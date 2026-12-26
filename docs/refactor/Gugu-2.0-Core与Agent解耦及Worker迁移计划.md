@@ -276,12 +276,12 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 #### 第 3 批 · 运行循环与存储重耦合模块
 - [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
 - [x] `MIG-021` 迁出 `run/`、`runner/`、`context/`、`providers/`、`config/`、`scenes/policy`、`skills/`、`tools/web/`、`tools/media-generation/` 核心运行引擎与工具模块（第 1–24 批已完成 **264 / 364，72.5%**；全部 `config/*`、`tools/web/*`、`runner/loop`、`core`、`runner`、`runtime`、`run/reconstruct`、`context/{assemble,prepare,builder,prompt-format,prompts,compaction-runtime}`、`providers/{runtime,index}` 均已迁入 `@gugu/agent`）。
-- [ ] `MIG-022` 剩余 76 个 DB 适配模块与 24 个宿主/域聚合接线模块（汇总入口 `index.ts`、`tools/files/*`、`tools/projects/{creation,mutation}-port`、`tools/undo/undo-port`、`tools/shell/manage`、`knowledge/read-port`、`rag/{context-builder,host-sources}`、`scenes/task/{index,mcp,tools}`、`subagent/service`、`tools/subagent`、`tools/owner` 等）留在 Core/宿主适配层，随 `MIG-030`–`MIG-032` 端口化与宿主切换逐步收口。
+- [x] `MIG-022` 已按 C 方案完成无 `adapters/` 中间层归位：3 个零 `@gugu/agent` 依赖的纯 SQL 模块（`scheduled-task-index-job.ts`、`provider-reasoning-state.ts`、`sqlite/user-sessions.ts`）迁入 `@gugu/database`；其余 98 个业务域/运行时模块归回 `packages/core/src/{calendar,clients,email,files,mcp,memory,mind,projects,search,tasks,terminals,undo,workspaces,attachments,knowledge,skills,rag,runtime,sessions,subagent}/`。
 
 #### 第 4 批 · 宿主切换与旧目录清空
 - [ ] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。
 - [ ] `MIG-031` Web Host 切换为直接启动 `@gugu/agent/worker` 并完成 PG/Redis 租约、排空、接管故障矩阵。
-- [ ] `MIG-032` 清空 `packages/core/src/agent/` 旧转发层与无用导出，完成全量 CI 与生产构建验收。
+- [x] `MIG-032` 已删除 `packages/core/src/agent/` 下全部 264 个单行转发壳、补齐三端 `@gugu/agent` 依赖、清理旧 `README.md` 并彻底删除 `packages/core/src/agent/` 目录（`check:shared-ts`、双宿主/UI 类型检查、`portable-boundary.test.ts` 与 Core 全量 `tests/agent/` 回归通过；宿主直启 `@gugu/agent/worker` 与生产构建/CI 仍由 `MIG-030`/`MIG-031` 承接）。
 
 ### 11.4 迁移护栏
 
