@@ -837,6 +837,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
+      '@node-rs/jieba':
+        specifier: 2.0.1
+        version: 2.0.1
       image-size:
         specifier: 2.0.4
         version: 2.0.4
