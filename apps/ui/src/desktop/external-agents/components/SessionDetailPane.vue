@@ -454,14 +454,10 @@ onUnmounted(stopTimer)
 }
 
 .ea-detail-head {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  height: var(--gugu-chat-header-height, 44px);
-  min-height: var(--gugu-chat-header-height, 44px);
-  padding: 0 13px;
   min-width: 0;
 }
 
