@@ -12,7 +12,6 @@ type SqlDataRuntime = {
     work: () => Promise<T>,
     options?: { signal?: AbortSignal },
   ): Promise<{ result: T; replayed?: boolean }>
-  [key: string]: unknown
 }
 import { strip } from '@gugu/agent/shared/values'
 import type { ToolDefinition } from '../contracts.js'

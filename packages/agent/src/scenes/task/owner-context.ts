@@ -4,9 +4,26 @@ import { assembleScheduledTaskContext } from './context.js'
 import type { ContextSourceSelection, RunIdentity } from '../../models.js'
 import type { ContextDataPorts, ContextSourcePorts } from '../../ports.js'
 type ScheduledTaskExecutionPlan = {
-  ownerId: string; id: number; name: string; cron: string; payload: string
-  channels: readonly string[]; groupScope?: { platform: string; [key: string]: unknown } | null
-  [key: string]: unknown
+  id: string
+  ownerId: string
+  name: string
+  payload: string
+  modelId?: string
+  fireAt?: number
+  executionMode?: 'reminder' | 'instruction'
+  channels: readonly string[]
+  deliveryTargets: Readonly<Record<string, unknown>>
+  groupScope?: Readonly<{
+    ownerId: string
+    platform: 'qq' | 'feishu' | 'telegram'
+    botId: string
+    scopeType: 'group'
+    scopeId: string
+  }>
+  authorizedTools: readonly string[]
+  emailAttachmentFilePaths: readonly string[]
+  workspaceId: number | null
+  filesystemGrantId: number | null
 }
 
 

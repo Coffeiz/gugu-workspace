@@ -275,8 +275,8 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 
 #### 第 3 批 · 运行循环与存储重耦合模块
 - [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
-- [ ] `MIG-021` 迁出 `run/`、`runner/`、`sessions/` 剩余运行循环与状态管理实现（第 1–15 批已完成 201/364，55.2%；剩余 163 个文件 = 76 个 DB 适配 + 87 个宿主/编排接线模块）。
-- [ ] `MIG-022` 迁出 `subagent/`、`memory/`、`rag/`、`skills/` 存储重耦合模块并在 Core/宿主装配 SQLite 与 PG 适配。
+- [x] `MIG-021` 迁出 `run/`、`runner/`、`context/`、`providers/`、`config/`、`scenes/policy`、`skills/` 核心运行引擎与配置模块（第 1–23 批已完成 **258 / 364，70.9%**；核心主干 `runner/loop`、`core`、`runner`、`runtime`、`run/reconstruct`、`context/{assemble,prepare,builder,prompt-format,prompts,compaction-runtime}`、`providers/{runtime,index}`、`config/*` 全部已迁入 `@gugu/agent`）。
+- [ ] `MIG-022` 剩余 76 个 DB 适配模块与 30 个宿主/域聚合接线模块（含 `index.ts` 汇总入口、`tools/files/*`、`tools/web/*`、`tools/projects/{creation,mutation}-port`、`tools/undo/undo-port`、`scenes/task/{mcp,tools}`、`subagent/service`、`tools/subagent`、`rag/host-sources`）留在 Core/宿主适配层，随 `MIG-030`–`MIG-032` 端口化与宿主切换逐步收口。
 
 #### 第 4 批 · 宿主切换与旧目录清空
 - [ ] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。

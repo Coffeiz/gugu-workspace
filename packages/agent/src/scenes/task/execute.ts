@@ -1,8 +1,25 @@
 import type { AssertScheduledTaskLease } from '@gugu/scheduler'
 type ScheduledTaskExecutionPlan = {
-  ownerId: string; id: number; name: string; cron: string; payload: string
-  channels: readonly string[]; deliveryChannels?: readonly string[]
-  [key: string]: unknown
+  id: string
+  ownerId: string
+  name: string
+  payload: string
+  modelId?: string
+  fireAt?: number
+  executionMode?: 'reminder' | 'instruction'
+  channels: readonly string[]
+  deliveryTargets: Readonly<Record<string, unknown>>
+  groupScope?: Readonly<{
+    ownerId: string
+    platform: 'qq' | 'feishu' | 'telegram'
+    botId: string
+    scopeType: 'group'
+    scopeId: string
+  }>
+  authorizedTools: readonly string[]
+  emailAttachmentFilePaths: readonly string[]
+  workspaceId: number | null
+  filesystemGrantId: number | null
 }
 import type { AgentRunner, RunCheckpoint, RunIdentity } from '../../models.js'
 import type { ToolDefinition } from '../../tools/contracts.js'
