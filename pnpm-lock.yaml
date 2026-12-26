@@ -822,6 +822,12 @@ importers:
       '@gugu/business-contracts':
         specifier: workspace:*
         version: link:../business-contracts
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      '@gugu/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
       zod:
         specifier: 4.6.7
         version: 4.6.7

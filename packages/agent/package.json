@@ -9,9 +9,20 @@
   "exports": {
     ".": "./dist/index.js",
     "./tools": "./dist/tools/index.js",
+    "./tools/*": "./dist/tools/*.js",
     "./protocol": "./dist/protocol/index.js",
     "./worker": "./dist/worker/index.js",
     "./ports/*": "./dist/ports/*.js",
+    "./models": "./dist/models.js",
+    "./ports": "./dist/ports.js",
+    "./observation": "./dist/observation.js",
+    "./logging": "./dist/logging.js",
+    "./shell-activity": "./dist/shell-activity.js",
+    "./search-contracts": "./dist/search-contracts.js",
+    "./chat-sse": "./dist/chat-sse.js",
+    "./capabilities/*": "./dist/capabilities/*.js",
+    "./attachments/*": "./dist/attachments/*.js",
+    "./scenes/*": "./dist/scenes/*.js",
     "./security/*": "./dist/security/*.js",
     "./interactions/*": "./dist/interactions/*.js",
     "./context/*": "./dist/context/*.js",
@@ -19,6 +30,7 @@
     "./sessions/*": "./dist/sessions/*.js",
     "./subagent/*": "./dist/subagent/*.js",
     "./run/*": "./dist/run/*.js",
+    "./runner/*": "./dist/runner/*.js",
     "./memory/*": "./dist/memory/*.js",
     "./skills/*": "./dist/skills/*.js"
   },
@@ -32,6 +44,8 @@
   },
   "dependencies": {
     "@gugu/business-contracts": "workspace:*",
+    "@gugu/model-gateway": "workspace:*",
+    "@gugu/sandbox": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
