@@ -1,6 +1,1 @@
-export { createImAgentContextBuilder, imActorContextPolicy, imAllowsPrompt, imChannelInstruction, imCanUseGroupOwnerMemory, imContextPolicy } from './context.js'
-export { desktopImGroupToolAllowed, imAllowsBuiltinSkill, imAllowsTool, imCanUseTool, imSkillToolsAvailable, imUnavailableTool, imVisibleToolNames, isImInternalDelegationTool } from './tools.js'
-export { imOwnerCanConfirm, imOwnerPrivate, isVerifiedImOwner, imFilePathPermission } from './owner/tools.js'
-export { imOwnerCanReadGroupMemory, imOwnerCanReadPrivateMemory, imOwnerMemoryMaintenanceAllowed } from './owner/memory.js'
-export { imMemberCanSearchOutsideCurrentGroup, imMemberCanReflectMemory } from './member/memory.js'
-export { imMemorySearchPlan } from './memory.js'
+export * from '@gugu/agent/scenes/im/index'
