@@ -1,7 +1,10 @@
 <template>
-  <div class="interaction-bubble" :class="{ 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
-    <div class="interaction-title">
+  <div class="interaction-bubble" :class="{ 'confirmation-gate-card': isConfirmationGate, 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
+    <div class="interaction-title" :class="{ 'confirmation-gate-title': isConfirmationGate }">
       <span v-if="isChoice" class="interaction-choice-icon"><Icon name="action.list" :size="15" /></span>
+      <span v-else-if="isConfirmationGate" class="confirmation-gate-icon" aria-hidden="true">
+        <Icon name="status.warning" :size="15" />
+      </span>
       <span>{{ msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
     </div>
     <GuguChatQuestionBatch v-if="msg.interaction?.questions?.length && !resolved && !expired"
@@ -12,12 +15,18 @@
       @submit="submitEmail" @cancel="cancelEmail" />
     <MarkdownView v-else-if="(isChoice || msg.interaction?.kind === 'question') && msg.interaction?.body"
       class="interaction-body interaction-body-markdown" :text="msg.interaction.body" />
-    <div v-else-if="!isChoice" class="interaction-body">{{ msg.interaction?.body }}</div>
+    <div v-else-if="!isChoice && commandBlock" class="interaction-body confirmation-gate-body">
+      <div v-if="commandBlock.before">{{ commandBlock.before }}</div>
+      <code class="confirmation-gate-command">{{ commandBlock.command }}</code>
+      <div v-if="commandBlock.after">{{ commandBlock.after }}</div>
+    </div>
+    <div v-else-if="!isChoice" class="interaction-body" :class="{ 'confirmation-gate-body': isConfirmationGate }">{{ msg.interaction?.body }}</div>
     <!-- 空 options 的存量提问（兜底按钮上线前创建的）不渲染空按钮区，避免悬空分隔线 -->
     <div v-if="!confirmationFeedback && !msg.interaction?.emailCompose && displayOptions.length" class="interaction-actions"
+         :class="{ 'confirmation-gate-actions': isConfirmationGate && displayOptions.length === 2 }"
          :role="isChoice ? 'group' : undefined" :aria-label="isChoice ? msg.interaction?.title : undefined">
       <ActionButton v-for="option in displayOptions" :key="option.id" class="interaction-option" fit
-                    :variant="isChoice ? 'secondary' : 'primary'"
+                    :variant="isChoice || option.id === 'cancel' || option.id === 'deny' ? 'secondary' : 'primary'"
                     :class="{ 'is-selected': optionSelected(option.id), 'is-custom-choice': option.id === CUSTOM_REPLY_OPTION_ID }"
                     :aria-pressed="!isMultiple || option.id === CUSTOM_REPLY_OPTION_ID ? optionSelected(option.id) : undefined"
                     :aria-expanded="option.id === CUSTOM_REPLY_OPTION_ID ? customExpanded : undefined"
@@ -140,6 +149,20 @@ const initiallyExpired = Boolean(
     && new Date(props.msg.interaction.expiresAt).getTime() <= Date.now()),
 )
 const expired = ref(initiallyExpired)
+const isConfirmationGate = computed(() =>
+  !isChoice.value && !props.msg.interaction?.questions?.length && !props.msg.interaction?.emailCompose,
+)
+const commandBlock = computed(() => {
+  const body = props.msg.interaction?.body
+  if (!isConfirmationGate.value || !body) return null
+  const match = /^([\s\S]*?)命令[：:]\s*([\s\S]+?)(?:\n(操作说明[：:][\s\S]*))?$/u.exec(body)
+  if (!match) return null
+  return {
+    before: match[1]?.trim() ?? '',
+    command: match[2]?.trim() ?? '',
+    after: match[3]?.trim() ?? '',
+  }
+})
 let expiryTimer: ReturnType<typeof setTimeout> | undefined
 const customInputActive = computed(() => Boolean(props.msg.interaction?.customInputActive))
 const isPausedConfirmation = computed(() => Boolean(
@@ -360,13 +383,6 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 
 <style scoped>
 .interaction-bubble { width: 100%; max-width: var(--chat-assistant-bubble-max-width, 88%); min-width: 0; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--card-radius); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card); }
-/* 确认门使用现有卡片令牌色与内容自适应宽度，不引入额外琥珀底色。 */
-.interaction-bubble:not(.is-choice):not(.has-question-batch):not(.is-resolved) {
-  inline-size: fit-content;
-  min-inline-size: min(100%, 300px);
-  max-inline-size: var(--chat-assistant-bubble-max-width, 88%);
-  border-color: var(--action-outline);
-}
 .has-question-batch { position: relative; }
 .has-question-batch .interaction-title { min-block-size: 32px; padding-inline-end: 40px; }
 .interaction-title { color: var(--content-primary); font-size: var(--font-size-md); font-weight: 650; line-height: var(--line-height-ui); }
@@ -438,4 +454,5 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 .is-resolved .interaction-confirmation-feedback { min-height: 0; }
 </style>
 
+<style scoped src="./confirmation-gate.css"></style>
 <style scoped src="./interaction-choice.css"></style>

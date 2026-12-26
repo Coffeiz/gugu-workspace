@@ -1,0 +1,79 @@
+/* GuguChat 与外部智能体共用的确认门卡片样式。
+   统一宽度、圆角、边框令牌、标题图标间距、命令代码块与真正 50/50 等宽按钮。 */
+
+.confirmation-gate-card {
+  box-sizing: border-box;
+  inline-size: fit-content;
+  min-inline-size: min(100%, 340px);
+  max-inline-size: var(--chat-assistant-bubble-max-width, 90%);
+  padding: 14px;
+  border: 1px solid var(--action-outline);
+  border-radius: var(--card-radius, var(--radius-md));
+  background: var(--surface-card-solid);
+  color: var(--content-primary);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card);
+}
+
+.confirmation-gate-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--content-primary);
+  font-size: var(--font-size-md);
+  font-weight: 650;
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.confirmation-gate-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--content-secondary);
+}
+
+.confirmation-gate-body {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 6px;
+  color: var(--content-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.confirmation-gate-command {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--content-divider);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.confirmation-gate-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.confirmation-gate-actions :deep(.app-action-button) {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+}
