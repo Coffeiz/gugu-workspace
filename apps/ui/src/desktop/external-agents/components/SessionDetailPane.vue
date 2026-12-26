@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch, type PropType } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
 import { renderChatMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
+import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import AgentDriverIcon from './AgentDriverIcon.vue'
 import InteractionPromptCard from './InteractionPromptCard.vue'
+import { DRIVER_LABELS } from '../utils/labels'
 import type {
-  ExternalDeliveryState,
+  ExternalAgentConnection,
+  ExternalAttachment,
   ExternalMessage,
   ExternalSessionDetail,
   ExternalToolCard,
@@ -15,6 +22,10 @@ import type {
 const props = defineProps({
   detail: {
     type: Object as PropType<ExternalSessionDetail | null>,
+    default: null,
+  },
+  connection: {
+    type: Object as PropType<ExternalAgentConnection | null>,
     default: null,
   },
   loading: {
@@ -28,6 +39,10 @@ const props = defineProps({
   draftText: {
     type: String,
     required: true,
+  },
+  attachments: {
+    type: Array as PropType<readonly ExternalAttachment[]>,
+    default: () => [],
   },
   canSend: {
     type: Boolean,
@@ -51,19 +66,40 @@ const emit = defineEmits<{
   unlink: []
   handoff: [message: ExternalMessage]
   respond: [payload: { optionId?: string; answer?: string }]
+  addFiles: [files: File[]]
+  addVoice: [durationSecs: number]
+  removeAttachment: [id: string]
+  selectModel: [modelId: string]
   'update:draftText': [value: string]
 }>()
 
-const stateLabels: Record<ExternalDeliveryState, string> = {
-  idle: '空闲',
-  recorded: '已登记',
-  running: '执行中',
-  waiting: '等待交互',
-  stopping: '停止中',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已停止',
-  unknown: '状态未知',
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const messagesEl = ref<HTMLElement | null>(null)
+const expandedGroups = ref<Set<string>>(new Set())
+const expandedTools = ref<Set<string>>(new Set())
+const recording = ref(false)
+const recordSecs = ref(0)
+let recordTimer: ReturnType<typeof setInterval> | null = null
+
+watch(() => props.detail?.id, () => {
+  void nextTick(() => {
+    if (messagesEl.value) messagesEl.value.scrollTop = 0
+  })
+})
+
+function toggleToolGroup(groupKey: string) {
+  const next = new Set(expandedGroups.value)
+  if (next.has(groupKey)) next.delete(groupKey)
+  else next.add(groupKey)
+  expandedGroups.value = next
+}
+
+function toggleToolDetail(toolId: number, expanded: boolean) {
+  const key = String(toolId)
+  const next = new Set(expandedTools.value)
+  if (expanded) next.add(key)
+  else next.delete(key)
+  expandedTools.value = next
 }
 
 const isBusy = computed(() =>
@@ -73,12 +109,79 @@ const isBusy = computed(() =>
 const isUnknown = computed(() => props.detail?.state === 'unknown')
 
 const driverLabel = computed(() =>
-  props.detail?.driverId === 'codex' ? 'Codex' : 'Antigravity',
+  props.detail ? DRIVER_LABELS[props.detail.driverId] : '',
 )
 
-function renderMessageHtml(text: string, streaming = false): string {
-  return streaming ? renderMdStream(text) : renderChatMd(text)
+const capabilities = computed(() => props.connection?.capabilities)
+const supportsAttachment = computed(() => Boolean(capabilities.value?.image || capabilities.value?.embeddedContext))
+const supportsAudio = computed(() => Boolean(capabilities.value?.audio))
+const supportsModelSelect = computed(() => Boolean(capabilities.value?.modelSelect && props.connection?.models?.length))
+
+const modelOptions = computed(() =>
+  (props.connection?.models ?? []).map(item => ({ value: item.id, label: item.label })),
+)
+
+const selectedModelLabel = computed(() => {
+  const id = props.detail?.selectedModelId ?? props.connection?.defaultModelId
+  const match = props.connection?.models?.find(item => item.id === id)
+  return match?.label ?? '默认模型'
+})
+
+function toChatToolMessages(tools: readonly ExternalToolCard[]): ChatMessage[] {
+  return tools.map((tool, index) => ({
+    id: index + 1 + Array.from(tool.toolId).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 100000, 0),
+    role: 'tool',
+    text: tool.summary ?? '',
+    html: '',
+    time: '',
+    toolName: tool.title,
+    toolStatus: tool.status === 'completed' ? 'success' : tool.status === 'failed' ? 'error' : 'running',
+    toolResult: tool.summary ?? undefined,
+  }))
 }
+
+function triggerFilePick() {
+  fileInputRef.value?.click()
+}
+
+function onFilesPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = input.files ? Array.from(input.files) : []
+  if (files.length) emit('addFiles', files)
+  input.value = ''
+}
+
+function startRecording() {
+  if (isBusy.value || isUnknown.value || recording.value) return
+  recording.value = true
+  recordSecs.value = 0
+  recordTimer = setInterval(() => {
+    recordSecs.value += 1
+  }, 1000)
+}
+
+function stopTimer() {
+  if (recordTimer) {
+    clearInterval(recordTimer)
+    recordTimer = null
+  }
+}
+
+function cancelRecording() {
+  stopTimer()
+  recording.value = false
+  recordSecs.value = 0
+}
+
+function confirmRecording() {
+  const secs = Math.max(1, recordSecs.value)
+  stopTimer()
+  recording.value = false
+  recordSecs.value = 0
+  emit('addVoice', secs)
+}
+
+onUnmounted(stopTimer)
 </script>
 
 <template>
@@ -90,21 +193,21 @@ function renderMessageHtml(text: string, streaming = false): string {
     </div>
 
     <template v-else>
-      <header class="mail-pane-toolbar ea-detail-head">
+      <!-- 顶栏沿用 GuguChat 单行结构：标题 + 真实工作区（删除/解除关联已在列表行 hover 提供） -->
+      <header class="mail-pane-toolbar chat-header ea-detail-head">
         <ActionButton class="ea-back-btn" fit variant="secondary" @click="emit('back')">
           <Icon name="action.back" size="sm" />
           <span>返回列表</span>
         </ActionButton>
         <div class="ea-head-identity">
-          <div class="ea-head-title-row">
-            <h2>{{ detail.title }}</h2>
-            <span class="ea-head-state" :class="`is-${detail.state}`">{{ stateLabels[detail.state] }}</span>
-          </div>
-          <span class="ea-head-sub">{{ driverLabel }} · {{ detail.workspace }} · {{ detail.nativeSessionId }}</span>
+          <h2>{{ detail.title }}</h2>
+          <span v-if="detail.workspace" class="ea-head-workspace" :title="detail.workspace">
+            <Icon name="file.folder" :size="12" />
+            <span>{{ detail.workspace }}</span>
+          </span>
         </div>
-        <div class="ea-head-actions">
+        <div v-if="isUnknown" class="ea-head-actions">
           <ActionButton
-            v-if="isUnknown"
             fit
             variant="primary"
             :disabled="reconciling"
@@ -112,9 +215,6 @@ function renderMessageHtml(text: string, streaming = false): string {
           >
             <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" size="sm" />
             <span>{{ reconciling ? '核对中…' : '核对结果' }}</span>
-          </ActionButton>
-          <ActionButton fit variant="secondary" :disabled="isBusy" @click="emit('unlink')">
-            解除关联
           </ActionButton>
         </div>
       </header>
@@ -124,19 +224,25 @@ function renderMessageHtml(text: string, streaming = false): string {
         <span>{{ detail.lastError }}</span>
       </div>
 
-      <div class="ea-messages scroll-surface">
-        <p v-if="loading" class="ea-hint-center">正在读取会话…</p>
+      <div ref="messagesEl" class="ea-messages scroll-surface">
+        <p v-if="loading && !detail.messages.length" class="ea-hint-center">正在读取会话…</p>
         <p v-else-if="!detail.messages.length && !streaming" class="ea-hint-center">
           会话已就绪，默认不传递咕咕历史、记忆或凭据。
         </p>
 
         <template v-for="msg in detail.messages" :key="msg.id">
-          <!-- 用户消息：复用 GuguChat .msg-user 右对齐气泡节奏 -->
-          <div v-if="msg.role === 'user'" class="ea-msg-row is-user">
+          <!-- 用户消息：复用 GuguChat .msg.user .msg-bubble -->
+          <div v-if="msg.role === 'user'" class="msg user">
             <div v-if="msg.handoffFrom" class="msg-quoted">
               转交自：{{ msg.handoffFrom.sessionTitle }}
             </div>
-            <div class="ea-bubble-user">{{ msg.text }}</div>
+            <div v-if="msg.attachments?.length" class="ea-msg-atts">
+              <span v-for="att in msg.attachments" :key="att.id" class="ea-msg-att-chip">
+                <Icon :name="att.kind === 'audio' ? 'communication.microphone' : 'file.document'" :size="12" />
+                <span>{{ att.name }}</span>
+              </span>
+            </div>
+            <div class="msg-bubble user-md">{{ msg.text }}</div>
           </div>
 
           <!-- 系统核对提示 -->
@@ -144,9 +250,10 @@ function renderMessageHtml(text: string, streaming = false): string {
             {{ msg.text }}
           </div>
 
-          <!-- 外部智能体消息：复用 GuguChat 标题行 + 工具胶囊 + 安全 Markdown -->
-          <article v-else class="ea-msg-row is-assistant">
-            <div class="ea-speaker-row">
+          <!-- 外部智能体消息：复用 GuguChat .msg.ai .msg-bubble + 工具胶囊 + 安全 Markdown -->
+          <article v-else class="msg ai">
+            <div class="msg-speaker ea-speaker-row">
+              <AgentDriverIcon :driver-id="detail.driverId" :size="13" class="ea-speaker-icon" />
               <span class="ea-speaker-name">{{ driverLabel }}</span>
               <button
                 v-if="canHandoff"
@@ -158,31 +265,42 @@ function renderMessageHtml(text: string, streaming = false): string {
               </button>
             </div>
 
-            <div v-if="msg.tools?.length" class="ea-tool-group">
-              <div v-for="tool in msg.tools" :key="tool.toolId" class="tool-event-head ea-tool-capsule">
-                <span class="tool-event-state" :class="tool.status === 'completed' ? 'is-success' : tool.status === 'failed' ? 'is-error' : 'is-running'" aria-hidden="true" />
-                <span class="tool-event-label" :title="tool.title">{{ tool.title }}</span>
-                <span v-if="tool.summary" class="tool-event-duration">{{ tool.summary }}</span>
-              </div>
-            </div>
+            <GuguChatToolActivity
+              v-if="msg.tools?.length"
+              :tools="toChatToolMessages(msg.tools)"
+              :session-id="null"
+              :expanded="expandedGroups.has(msg.id)"
+              :expanded-tools="expandedTools"
+              :awaiting-reply="false"
+              @toggle="toggleToolGroup(msg.id)"
+              @detail="toggleToolDetail"
+            />
 
-            <div class="ea-md-body" v-html="renderMessageHtml(msg.text)" />
+            <div class="msg-bubble md-body">
+              <MarkdownView :text="msg.text" :html="renderChatMd(msg.text)" chat render-math />
+            </div>
           </article>
         </template>
 
-        <article v-if="streaming" class="ea-msg-row is-assistant">
-          <div class="ea-speaker-row">
+        <article v-if="streaming" class="msg ai">
+          <div class="msg-speaker ea-speaker-row">
+            <AgentDriverIcon :driver-id="detail.driverId" :size="13" class="ea-speaker-icon" />
             <span class="ea-speaker-name">{{ driverLabel }}</span>
             <span class="ea-streaming-pill">生成中…</span>
           </div>
-          <div v-if="streaming.tools.length" class="ea-tool-group">
-            <div v-for="tool in streaming.tools" :key="tool.toolId" class="tool-event-head ea-tool-capsule">
-              <span class="tool-event-state" :class="tool.status === 'completed' ? 'is-success' : tool.status === 'failed' ? 'is-error' : 'is-running'" aria-hidden="true" />
-              <span class="tool-event-label" :title="tool.title">{{ tool.title }}</span>
-              <span v-if="tool.summary" class="tool-event-duration">{{ tool.summary }}</span>
-            </div>
+          <GuguChatToolActivity
+            v-if="streaming.tools.length"
+            :tools="toChatToolMessages(streaming.tools)"
+            :session-id="null"
+            :expanded="expandedGroups.has(streaming.messageId)"
+            :expanded-tools="expandedTools"
+            :awaiting-reply="true"
+            @toggle="toggleToolGroup(streaming.messageId)"
+            @detail="toggleToolDetail"
+          />
+          <div class="msg-bubble md-body">
+            <MarkdownView :text="streaming.text" :html="renderMdStream(streaming.text)" chat render-math />
           </div>
-          <div class="ea-md-body" v-html="renderMessageHtml(streaming.text, true)" />
         </article>
 
         <InteractionPromptCard
@@ -193,9 +311,31 @@ function renderMessageHtml(text: string, streaming = false): string {
         />
       </div>
 
-      <!-- 复用 GuguChat 底部胶囊输入条，并预留右下角安全距避免被咕咕悬浮球遮挡 -->
-      <footer class="ea-composer-area">
-        <div class="ea-composer-shell" :class="{ disabled: isBusy || isUnknown }">
+      <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
+      <footer class="chat-input-row ea-composer-bar" :class="{ disabled: isBusy || isUnknown }">
+        <input ref="fileInputRef" type="file" multiple hidden @change="onFilesPicked" />
+        <div v-if="attachments.length" class="chat-att-row">
+          <div v-for="att in attachments" :key="att.id" class="chat-att-chip">
+            <span class="chat-att-open">
+              <span v-if="att.previewUrl" class="chat-att-thumb">
+                <img :src="att.previewUrl" alt="" draggable="false" />
+              </span>
+              <Icon v-else :name="att.kind === 'audio' ? 'communication.microphone' : 'file.document'" :size="14" />
+              <span class="chat-att-name">{{ att.name }}</span>
+            </span>
+            <button
+              type="button"
+              class="chat-att-x"
+              title="移除附件"
+              aria-label="移除附件"
+              @click="emit('removeAttachment', att.id)"
+            >
+              <Icon name="action.close" :size="12" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="!recording" class="chat-input-editor">
           <textarea
             :value="draftText"
             class="ea-composer-input"
@@ -204,34 +344,96 @@ function renderMessageHtml(text: string, streaming = false): string {
             :placeholder="isUnknown
               ? '当前状态未知，请先点击右上角「核对结果」'
               : isBusy
-                ? '正在执行中，可点击右侧停止…'
-                : '发送指令给外部智能体（默认不携带咕咕历史与凭据）'"
+                ? '正在执行中，可点击停止…'
+                : '随便问…（支持附件、语音与当前智能体模型切换）'"
             rows="1"
             @input="emit('update:draftText', ($event.target as HTMLTextAreaElement).value)"
             @keydown.meta.enter.prevent="emit('send')"
             @keydown.ctrl.enter.prevent="emit('send')"
           />
-          <div class="ea-composer-end">
+        </div>
+
+        <div v-else class="rec-bar">
+          <span class="rec-indicator">
+            <span class="rec-dot" aria-hidden="true" />
+            <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
+          </span>
+          <span class="rec-mock-hint">正在模拟录音（完成后作为音频块附带）</span>
+          <div class="rec-actions">
+            <button type="button" class="rec-cancel" title="取消录音" aria-label="取消录音" @click="cancelRecording">
+              <Icon name="action.close" :size="14" />
+            </button>
+            <button type="button" class="send-btn" title="添加语音" aria-label="添加语音" @click="confirmRecording">
+              <Icon name="status.success" :size="14" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="!recording" class="chat-composer-tools">
+          <div class="chat-composer-tools__group">
+            <button
+              v-if="supportsAttachment"
+              type="button"
+              class="att-btn ea-tool-btn"
+              :disabled="isBusy || isUnknown"
+              title="添加图片或文件"
+              aria-label="添加图片或文件"
+              @click="triggerFilePick"
+            >
+              <Icon name="action.add" :size="16" />
+            </button>
+          </div>
+
+          <div class="chat-composer-tools__group chat-composer-tools__end">
+            <SelectPopup
+              v-if="supportsModelSelect"
+              class="chat-model-picker"
+              :model-value="detail.selectedModelId ?? connection?.defaultModelId ?? ''"
+              :options="modelOptions"
+              :selected-label="selectedModelLabel"
+              :disabled="isBusy || isUnknown"
+              preferred-placement="top"
+              aria-label="选择当前智能体模型"
+              @update:model-value="emit('selectModel', $event)"
+            >
+              <template #trigger="{ label }">
+                <AgentDriverIcon :driver-id="detail.driverId" :size="12" />
+                <span class="chat-composer-label" :title="label">{{ label }}</span>
+              </template>
+            </SelectPopup>
+
+            <button
+              v-if="supportsAudio && !isBusy"
+              type="button"
+              class="att-btn ea-tool-btn"
+              :disabled="isUnknown"
+              title="语音输入"
+              aria-label="语音输入"
+              @click="startRecording"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7a4.5 4.5 0 0 0 9 0M8 11.5V14M5.5 14h5"/></svg>
+            </button>
+
             <button
               v-if="isBusy"
               type="button"
-              class="ea-send-btn is-stop"
+              class="send-btn"
               title="停止"
               aria-label="停止"
               @click="emit('cancel')"
             >
-              <Icon name="action.stop-fill" size="sm" />
+              <Icon name="action.stop-fill" :size="14" />
             </button>
             <button
               v-else
               type="button"
-              class="ea-send-btn"
+              class="send-btn"
               title="发送"
               aria-label="发送"
               :disabled="!canSend"
               @click="emit('send')"
             >
-              <Icon name="action.send" size="sm" />
+              <Icon name="action.next" :size="14" />
             </button>
           </div>
         </div>
@@ -241,6 +443,7 @@ function renderMessageHtml(text: string, streaming = false): string {
 </template>
 
 <style scoped src="@/views/Mail/mail-layout.css"></style>
+<style scoped src="@/components/common/gugu-chat/composer/composer-shell.css"></style>
 <style scoped>
 .ea-empty-wrap {
   display: flex;
@@ -251,11 +454,14 @@ function renderMessageHtml(text: string, streaming = false): string {
 }
 
 .ea-detail-head {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--page-content-inset);
+  height: var(--gugu-chat-header-height, 44px);
+  min-height: var(--gugu-chat-header-height, 44px);
+  padding: 0 13px;
   min-width: 0;
 }
 
@@ -272,63 +478,39 @@ function renderMessageHtml(text: string, streaming = false): string {
 
 .ea-head-identity {
   flex: 1;
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ea-head-title-row {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   min-width: 0;
 }
 
-.ea-head-title-row h2 {
+.ea-head-identity h2 {
   margin: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-title);
-  line-height: 1.3;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  line-height: 1.45;
+  padding-block: 1px;
 }
 
-.ea-head-state {
+.ea-head-workspace {
   flex: none;
-  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
   background: var(--surface-soft);
   color: var(--content-secondary);
-}
-
-.ea-head-state.is-running,
-.ea-head-state.is-recorded,
-.ea-head-state.is-stopping {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
-}
-
-.ea-head-state.is-waiting,
-.ea-head-state.is-unknown {
-  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
-  color: var(--status-warning);
-}
-
-.ea-head-state.is-completed {
-  background: color-mix(in srgb, var(--status-success) 15%, transparent);
-  color: var(--status-success);
-}
-
-.ea-head-sub {
-  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-xs);
-  color: var(--content-secondary);
 }
 
 .ea-head-actions {
@@ -352,6 +534,7 @@ function renderMessageHtml(text: string, streaming = false): string {
 }
 
 .ea-messages {
+  --chat-assistant-bubble-max-width: 90%;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -368,15 +551,19 @@ function renderMessageHtml(text: string, streaming = false): string {
   color: var(--content-secondary);
 }
 
-.ea-msg-row {
+.msg {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
 
-.ea-msg-row.is-user {
+.msg.user {
   align-items: flex-end;
+}
+
+.msg.ai {
+  align-items: flex-start;
 }
 
 .msg-quoted {
@@ -388,16 +575,61 @@ function renderMessageHtml(text: string, streaming = false): string {
   font-size: var(--font-size-xs);
 }
 
-.ea-bubble-user {
-  max-width: 78%;
-  padding: 9px 14px;
-  border-radius: 16px 16px 4px 16px;
-  background: var(--gugu-chat-user-bubble-bg, color-mix(in srgb, var(--primary) 18%, var(--surface-card-solid)));
-  color: var(--content-primary);
-  font-size: var(--font-size-sm);
-  line-height: 1.55;
+.ea-msg-atts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 82%;
+}
+
+.ea-msg-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--content-divider);
+  background: var(--surface-soft);
+  font-size: 11px;
+  color: var(--content-secondary);
+}
+
+.msg-bubble {
+  padding: 9px 13px;
+  border-radius: 13px;
+  font-size: var(--gugu-body-size, var(--font-size-sm));
+  line-height: var(--gugu-body-line, 1.6);
+  max-width: 88%;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.msg.user .msg-bubble {
+  background: var(--gugu-chat-user-bg);
+  color: var(--gugu-chat-user-fg);
+  border-bottom-right-radius: 4px;
+  box-shadow: var(--gugu-chat-user-shadow);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.msg.ai .msg-bubble {
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: var(--chat-assistant-bubble-max-width, 88%);
+  background: var(--gugu-chat-assistant-bg);
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-bottom-left-radius: 4px;
+  box-shadow: var(--elevation-card), inset 0 1px 0 var(--gugu-chat-assistant-highlight);
+  color: var(--content-primary);
+}
+
+.msg-speaker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  max-width: var(--chat-assistant-bubble-max-width, 88%);
 }
 
 .ea-msg-system {
@@ -409,10 +641,8 @@ function renderMessageHtml(text: string, streaming = false): string {
   font-size: var(--font-size-xs);
 }
 
-.ea-speaker-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
+.ea-speaker-icon {
+  color: var(--content-secondary);
 }
 
 .ea-speaker-name {
@@ -434,156 +664,142 @@ function renderMessageHtml(text: string, streaming = false): string {
   font-size: 11px;
 }
 
-.ea-tool-group {
+
+
+/* 外部智能体输入栏外观直接复用 composer-shell.css，仅保留全局发送按钮主题色兜底。 */
+.chat-input-row.ea-composer-bar {
+  border-top-color: var(--content-divider);
+  background: var(--gugu-chat-composer-bg, transparent);
+  box-shadow: none;
+}
+
+.send-btn {
+  background: var(--gugu-chat-send-bg, var(--action-primary));
+  color: var(--content-on-accent, #fff);
+}
+
+.chat-att-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.tool-event-head.ea-tool-capsule {
+.chat-att-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  max-inline-size: 100%;
-  min-block-size: var(--gugu-chat-tool-capsule-min-height, 28px);
-  padding: 3px 10px;
+  gap: 4px;
+  max-width: 200px;
+  padding: 3px 6px 3px 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--content-divider);
-  border-radius: var(--radius-pill);
   background: var(--surface-soft);
   font-size: var(--font-size-xs);
-  line-height: var(--line-height-ui);
 }
 
-.tool-event-state {
+.chat-att-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--content-primary);
+}
+
+.chat-att-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--content-tertiary);
 }
 
-.tool-event-state.is-running { background: var(--action-primary); }
-.tool-event-state.is-success { background: var(--status-success); }
-.tool-event-state.is-error { background: var(--status-danger); }
+.chat-att-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 
-.tool-event-label {
+.chat-att-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--content-primary);
 }
 
-.tool-event-duration {
-  flex: none;
-  color: var(--content-tertiary, var(--content-secondary));
-  white-space: nowrap;
-}
-
-.ea-md-body {
-  color: var(--content-primary);
-  font-size: var(--font-size-sm);
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-
-.ea-md-body :deep(p) {
-  margin: 0 0 8px;
-}
-
-.ea-md-body :deep(p:last-child) {
-  margin-bottom: 0;
-}
-
-.ea-md-body :deep(ul),
-.ea-md-body :deep(ol) {
-  margin: 4px 0 8px;
-  padding-inline-start: 20px;
-}
-
-.ea-md-body :deep(code) {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--surface-soft);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.92em;
-}
-
-.ea-composer-area {
-  flex: none;
-  /* 右侧额外留白，避开桌面端右下角 GuguChat 悬浮球 */
-  padding: var(--space-sm) 76px var(--space-sm) var(--page-content-inset);
-  border-top: 1px solid var(--content-divider);
-}
-
-.ea-composer-shell {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-xs);
-  padding: 6px 8px 6px 14px;
-  border: 1px solid var(--content-divider);
-  border-radius: 18px;
-  background: var(--control-bg);
-  transition: border-color 0.15s ease;
-}
-
-.ea-composer-shell:focus-within {
-  border-color: var(--input-border-focus, var(--primary));
-}
-
-.ea-composer-shell.disabled {
-  opacity: 0.72;
-}
-
-.ea-composer-input {
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  max-height: 120px;
-  padding: 5px 0;
-  border: 0;
-  background: transparent;
-  color: var(--content-primary);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-  resize: none;
-  outline: none;
-}
-
-.ea-composer-end {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
-
-.ea-send-btn {
+.chat-att-x {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 18px;
+  height: 18px;
   border: 0;
   border-radius: 50%;
-  background: var(--action-primary, var(--primary));
-  color: var(--content-on-accent, #fff);
+  background: transparent;
+  color: var(--content-secondary);
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.12s ease;
 }
 
-.ea-send-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
+.chat-att-x:hover {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
 }
 
-.ea-send-btn.is-stop {
-  background: var(--surface-soft);
-  color: var(--content-primary);
+
+
+.rec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-height: 36px;
+}
+
+.rec-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  color: var(--status-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-danger);
+}
+
+.rec-mock-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--content-secondary);
+}
+
+.rec-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rec-cancel {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--content-divider);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--content-secondary);
+  cursor: pointer;
 }
 
 @media (max-width: 740px) {
-  .ea-composer-area {
-    padding-right: var(--page-content-inset);
+  .chat-input-row.ea-composer-bar {
+    padding-right: 13px;
   }
 }
 </style>

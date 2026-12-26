@@ -2,12 +2,23 @@ import { computed, ref } from 'vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError, showAppSuccess } from '@/composables/core/useAppToast'
 import { createMockExternalAgentsService } from '../mockService'
+import {
+  cancelRealGuguSession,
+  createGuguConnection,
+  createRealGuguSession,
+  deleteRealGuguSession,
+  getRealGuguSession,
+  isGuguSessionId,
+  listRealGuguSessions,
+  sendRealGuguMessage,
+} from '../guguService'
 import type {
   CreateExternalSessionInput,
   ExternalAgentConnection,
   ExternalAgentDriverId,
   ExternalAgentsEvent,
   ExternalAgentsService,
+  ExternalAttachment,
   ExternalDeliveryState,
   ExternalMessage,
   ExternalSessionDetail,
@@ -33,6 +44,7 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
   const driverFilter = ref<'all' | ExternalAgentDriverId>('all')
   const searchQuery = ref('')
   const draftText = ref('')
+  const pendingAttachments = ref<ExternalAttachment[]>([])
   const sending = ref(false)
   const reconciling = ref(false)
   const listScrollTop = ref(0)
@@ -42,6 +54,12 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
   const streamingDrafts = ref<Record<string, { messageId: string; text: string; tools: ExternalToolCard[] }>>({})
 
   const isMock = service.isMock
+
+  const selectedConnection = computed(() => {
+    const detail = selectedDetail.value
+    if (!detail) return null
+    return connections.value.find(item => item.driverId === detail.driverId) ?? null
+  })
 
   const filteredSessions = computed(() => {
     const query = searchQuery.value.trim().toLowerCase()
@@ -66,7 +84,7 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     if (detail.state === 'unknown') return false
     if (BUSY_STATES.has(detail.state)) return false
     if (sending.value) return false
-    return draftText.value.trim().length > 0
+    return draftText.value.trim().length > 0 || pendingAttachments.value.length > 0
   })
 
   const readyConnections = computed(() =>
@@ -207,14 +225,22 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
   async function loadInitial() {
     initialLoading.value = true
     try {
-      const [connList, sessionList] = await Promise.all([
+      const [mockConns, mockSessions] = await Promise.all([
         service.listConnections(),
         service.listSessions(),
       ])
-      connections.value = [...connList]
-      sessions.value = [...sessionList]
-      if (!selectedSessionId.value && sessionList[0]) {
-        await selectSession(sessionList[0].id, { openOnNarrow: false })
+      let guguSessions: ExternalSessionSummary[] = []
+      let guguConn = createGuguConnection('available')
+      try {
+        guguSessions = await listRealGuguSessions()
+      } catch {
+        guguConn = createGuguConnection('error')
+      }
+      connections.value = [guguConn, ...mockConns]
+      sessions.value = [...guguSessions, ...mockSessions]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      if (!selectedSessionId.value && sessions.value[0]) {
+        await selectSession(sessions.value[0].id, { openOnNarrow: false })
       }
     } catch (error) {
       showAppError(errorMessage(error))
@@ -227,6 +253,16 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     if (probingDriver.value) return
     probingDriver.value = driverId
     try {
+      if (driverId === 'gugu') {
+        const guguSessions = await listRealGuguSessions()
+        connections.value = connections.value.map(item =>
+          item.driverId === 'gugu' ? createGuguConnection('available') : item,
+        )
+        sessions.value = [...guguSessions, ...sessions.value.filter(item => item.driverId !== 'gugu')]
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        showAppSuccess('已刷新内置咕咕会话列表')
+        return
+      }
       const updated = await service.probeConnection(driverId)
       connections.value = connections.value.map(item =>
         item.driverId === driverId ? updated : item,
@@ -244,7 +280,9 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
     detailLoading.value = true
     try {
-      const detail = await service.getSession(sessionId)
+      const detail = isGuguSessionId(sessionId)
+        ? await getRealGuguSession(sessionId)
+        : await service.getSession(sessionId)
       if (selectedSessionId.value === sessionId) selectedDetail.value = detail
     } catch (error) {
       showAppError(errorMessage(error))
@@ -259,7 +297,9 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
 
   async function createSession(input: CreateExternalSessionInput) {
     try {
-      const created = await service.createSession(input)
+      const created = input.driverId === 'gugu'
+        ? await createRealGuguSession(input.title)
+        : await service.createSession(input)
       upsertSummary(created)
       selectedSessionId.value = created.id
       selectedDetail.value = created
@@ -275,16 +315,72 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     }
   }
 
+  function addFiles(files: readonly File[]) {
+    const next: ExternalAttachment[] = files.map((file, index) => ({
+      id: `att-${Date.now()}-${index}`,
+      name: file.name,
+      kind: file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : 'file',
+      mimeType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+    }))
+    pendingAttachments.value = [...pendingAttachments.value, ...next]
+  }
+
+  function addMockVoice(durationSecs: number) {
+    pendingAttachments.value = [
+      ...pendingAttachments.value,
+      {
+        id: `voice-${Date.now()}`,
+        name: `语音消息 ${durationSecs}s`,
+        kind: 'audio',
+        mimeType: 'audio/webm',
+        sizeBytes: Math.max(2048, durationSecs * 4096),
+        durationSecs,
+      },
+    ]
+  }
+
+  function removeAttachment(attachmentId: string) {
+    const target = pendingAttachments.value.find(item => item.id === attachmentId)
+    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl)
+    pendingAttachments.value = pendingAttachments.value.filter(item => item.id !== attachmentId)
+  }
+
+  async function selectModel(modelId: string) {
+    const detail = selectedDetail.value
+    if (!detail || detail.selectedModelId === modelId) return
+    try {
+      const updated = await service.setSessionModel(detail.id, modelId)
+      selectedDetail.value = updated
+      showAppSuccess('已切换当前会话模型')
+    } catch (error) {
+      showAppError(errorMessage(error))
+    }
+  }
+
   async function sendCurrentMessage() {
     const detail = selectedDetail.value
     const text = draftText.value.trim()
-    if (!detail || !text || !canSendInSelected.value) return
+    const attachments = pendingAttachments.value
+    if (!detail || (!text && !attachments.length) || !canSendInSelected.value) return
     sending.value = true
     draftText.value = ''
+    pendingAttachments.value = []
     try {
-      await service.sendMessage(detail.id, text, applyEvent)
+      if (isGuguSessionId(detail.id)) {
+        await sendRealGuguMessage(detail.id, text, applyEvent)
+      } else {
+        await service.sendMessage(
+          detail.id,
+          text || (attachments.length === 1 && attachments[0]?.kind === 'audio' ? '[语音消息]' : '[附件消息]'),
+          applyEvent,
+          attachments,
+        )
+      }
     } catch (error) {
       draftText.value = text
+      pendingAttachments.value = attachments
       showAppError(errorMessage(error))
     } finally {
       sending.value = false
@@ -306,6 +402,12 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     const detail = selectedDetail.value
     if (!detail) return
     try {
+      if (isGuguSessionId(detail.id)) {
+        await cancelRealGuguSession(detail.id)
+        selectedDetail.value = { ...detail, state: 'cancelled', updatedAt: new Date().toISOString() }
+        upsertSummary(selectedDetail.value)
+        return
+      }
       const updated = await service.cancelTurn(detail.id)
       selectedDetail.value = updated
       upsertSummary(updated)
@@ -347,32 +449,48 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     }
   }
 
-  async function unlinkCurrentSession() {
-    const detail = selectedDetail.value
-    if (!detail) return
-    if (BUSY_STATES.has(detail.state)) {
-      showAppError('当前会话有在途任务，请先停止或核对后再解除关联')
+  async function unlinkSession(sessionId?: string) {
+    const targetId = sessionId ?? selectedDetail.value?.id
+    if (!targetId) return
+    const summary = sessions.value.find(item => item.id === targetId)
+    const detail = selectedDetail.value?.id === targetId ? selectedDetail.value : null
+    const state = detail?.state ?? summary?.state
+    const title = detail?.title ?? summary?.title ?? '该会话'
+    const driverId = detail?.driverId ?? summary?.driverId ?? 'codex'
+    const isGugu = driverId === 'gugu'
+    if (!state) return
+    if (BUSY_STATES.has(state)) {
+      showAppError(isGugu ? '当前会话正在回复，请先停止后再删除' : '当前会话有在途任务，请先停止或核对后再解除关联')
       return
     }
     const accepted = await confirmDialog({
-      title: '解除关联会话',
-      message: `仅移除咕咕侧对「${detail.title}」的关联记录，不会删除 ${detail.driverId === 'codex' ? 'Codex' : 'Antigravity'} 原生历史。是否继续？`,
-      confirmText: '解除关联',
+      title: isGugu ? '删除咕咕会话' : '解除关联会话',
+      message: isGugu
+        ? `确定删除内置咕咕会话「${title}」吗？此操作将移除该会话记录。`
+        : `仅移除咕咕侧对「${title}」的关联记录，不会删除 ${driverId === 'codex' ? 'Codex' : 'Antigravity'} 原生历史。是否继续？`,
+      confirmText: isGugu ? '删除' : '解除关联',
       cancelText: '取消',
       tone: 'danger',
     })
     if (!accepted) return
     try {
-      await service.unlinkSession(detail.id)
-      sessions.value = sessions.value.filter(item => item.id !== detail.id)
-      selectedSessionId.value = sessions.value[0]?.id ?? null
-      selectedDetail.value = null
-      showDetailOnNarrow.value = false
-      if (selectedSessionId.value) await selectSession(selectedSessionId.value, { openOnNarrow: false })
-      showAppSuccess('已解除会话关联')
+      if (isGugu) await deleteRealGuguSession(targetId)
+      else await service.unlinkSession(targetId)
+      sessions.value = sessions.value.filter(item => item.id !== targetId)
+      if (selectedSessionId.value === targetId) {
+        selectedSessionId.value = sessions.value[0]?.id ?? null
+        selectedDetail.value = null
+        showDetailOnNarrow.value = false
+        if (selectedSessionId.value) await selectSession(selectedSessionId.value, { openOnNarrow: false })
+      }
+      showAppSuccess(isGugu ? '已删除咕咕会话' : '已解除会话关联')
     } catch (error) {
       showAppError(errorMessage(error))
     }
+  }
+
+  function unlinkCurrentSession() {
+    return unlinkSession()
   }
 
   return {
@@ -384,10 +502,12 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     filteredSessions,
     selectedSessionId,
     selectedDetail,
+    selectedConnection,
     detailLoading,
     driverFilter,
     searchQuery,
     draftText,
+    pendingAttachments,
     sending,
     reconciling,
     listScrollTop,
@@ -401,11 +521,16 @@ export function useExternalAgents(service: ExternalAgentsService = createMockExt
     selectSession,
     backToListOnNarrow,
     createSession,
+    addFiles,
+    addMockVoice,
+    removeAttachment,
+    selectModel,
     sendCurrentMessage,
     respondInteraction,
     cancelCurrentTurn,
     reconcileCurrentSession,
     handoffMessage,
+    unlinkSession,
     unlinkCurrentSession,
   }
 }

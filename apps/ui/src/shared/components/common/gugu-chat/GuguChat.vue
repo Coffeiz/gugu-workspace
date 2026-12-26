@@ -1,6 +1,7 @@
 <template>
   <!-- 迷你播放器 -->
   <GuguChatMiniPlayer
+    v-if="!embedded"
     :visible="!!audioStore.file && (miniPinned || open)"
     :style="miniPlayerStyle" :bars-playing="audioPlaying" :wave-bars="audioBars"
     :file-name="audioStore.file ? `${audioStore.file.displayName}.${audioStore.file.ext?.toLowerCase()}` : ''"
@@ -29,7 +30,7 @@
 
   <!-- 悬浮球 -->
   <GuguChatFab
-    v-if="!standalone && !hideFab" ref="fabRef" :drag-fab="dragFab"
+    v-if="!standalone && !embedded && !hideFab" ref="fabRef" :drag-fab="dragFab"
     :ripple-active="rippleActive" :fab-z="fabZ"
     :has-audio-file="!!audioStore.file" :spinning-back="spinningBack"
     :fab-jumping="fabJumping" :audio-playing="audioPlaying"
@@ -39,16 +40,17 @@
   <!-- 聊天窗口（单一元素，小/大状态通过位置过渡）。窗口外壳/标题栏/消息列表/输入框
        收在 GuguChatWindow.vue；扫码绑定弹窗与侧边栏通过插槽填充（ref 由本组件持有，
        供 useChatImConnect 使用）。 -->
-  <Transition name="chat-open" :css="!chatHandoff" @after-enter="onChatEntered" @after-leave="onChatLeft" @leave-cancelled="chatClosing = false">
+  <Transition name="chat-open" :css="!chatHandoff && !embedded" @after-enter="onChatEntered" @after-leave="onChatLeft" @leave-cancelled="chatClosing = false">
     <GuguChatWindow
-      v-if="open || chatClosing"
-      v-show="open"
-      :inert="!open"
+      v-if="embedded || open || chatClosing"
+      v-show="embedded || open"
+      :inert="!embedded && !open"
       ref="windowRef"
       @click.capture="onChatMailLink"
-      :class="{ 'chat-window--standalone': standalone, 'chat-window--compact': !standalone && !expanded }"
+      :embedded="embedded"
+      :class="{ 'chat-window--embedded': embedded, 'chat-window--standalone': standalone, 'chat-window--compact': !standalone && !embedded && !expanded }"
       :tabindex="standalone ? -1 : undefined"
-      :window-style="standalone ? { zIndex: chatZ } : windowStyle" :expanded="expanded" :resizing="resizing"
+      :window-style="embedded ? { position: 'relative', inset: 'auto', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', flex: '1 1 0', minWidth: '0', minHeight: '0', overflow: 'hidden', border: '0', borderRadius: 'inherit', boxShadow: 'none' } : standalone ? { zIndex: chatZ } : windowStyle" :expanded="embedded ? false : expanded" :resizing="resizing"
       :owner-z="chatZ"
       :streaming="streaming" :can-stop-run="sessions.some(session => session.id === sessionId && session.isRunning)"
       :is-chat-dragging="isChatDragging" :drop-files-as-references="!!referenceDroppedFile"
@@ -273,6 +275,8 @@ onUnmounted(() => {
 // 悬浮球转场动画在 audioStore.file 清空前触发（拿最后角度做转回归位动画）；
 // 播放器机制（暂停/进度/音量/语音条播放）全部收在 useChatAudio。
 const props = defineProps<{
+  embedded?: boolean
+  embeddedSessionId?: number | null
   hideFab?: boolean
   dragFab?: (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => void
   forwardFabReferences?: (references: readonly ChatReference[]) => void
@@ -544,6 +548,10 @@ function exitExpanded() {
 }
 
 onMounted(() => {
+  if (props.embedded) {
+    open.value = true
+    expanded.value = false
+  }
   if (!preferencesStore.loaded) void preferencesStore.fetch()
   if (props.automaticModeAccess) {
     void refreshAutomaticMode().catch(() => {}).finally(() => { automaticModeStatusLoaded.value = true })
@@ -569,8 +577,10 @@ onMounted(() => {
   }
   // 恢复上次会话：① 本标签刷新 → sessionStorage 仍在，直接接续；② 重开浏览器（sessionStorage 已清）
   //   → 仅当设置「重开接续上次」打开时，从 localStorage 的最近一段接续；否则开新对话。
-  const hasSecretPromptLink = Boolean(props.readInteractionSession && router.currentRoute.value.query.mcp_credential_prompt)
-  const saved = hasSecretPromptLink ? null : sessionStorage.getItem(SESSION_KEY)
+  const hasSecretPromptLink = !props.embedded && Boolean(props.readInteractionSession && router.currentRoute.value.query.mcp_credential_prompt)
+  const saved = props.embedded
+    ? (props.embeddedSessionId ? String(props.embeddedSessionId) : null)
+    : hasSecretPromptLink ? null : sessionStorage.getItem(SESSION_KEY)
               || (reopenResume.value ? localStorage.getItem(LAST_SESSION_KEY) : null)
   if (saved) {
     messages.value = []   // 续聊：立刻清掉默认问候占位，避免 loadSession 异步加载期间 animateGreeting 闪问候
@@ -590,6 +600,11 @@ onMounted(() => {
     void props.greetingAccess?.prefetch()
   }
   if (hasSecretPromptLink) void openSecretPromptLink()
+})
+
+watch(() => props.embeddedSessionId, (nextId) => {
+  if (!props.embedded || !nextId || nextId === sessionId.value) return
+  void loadSession(nextId, false)
 })
 
 async function openSecretPromptLink() {

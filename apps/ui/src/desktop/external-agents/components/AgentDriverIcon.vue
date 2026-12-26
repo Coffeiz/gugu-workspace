@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import type { PropType } from 'vue'
+import type { ExternalAgentDriverId } from '../types'
+
+defineProps({
+  driverId: {
+    type: String as PropType<ExternalAgentDriverId | 'claude'>,
+    required: true,
+  },
+  size: {
+    type: Number,
+    default: 14,
+  },
+})
+</script>
+
+<template>
+  <!-- 咕咕内置智能体：直接复用 /brand/bird-solid.svg，随 currentColor 适配明暗主题 -->
+  <span
+    v-if="driverId === 'gugu'"
+    class="ea-driver-icon ea-gugu-bird"
+    :style="{ width: `${size}px`, height: `${size}px` }"
+    aria-hidden="true"
+  />
+
+  <!-- Codex：简洁几何终端/六边形标识，随 currentColor 适配明暗主题 -->
+  <svg
+    v-else-if="driverId === 'codex'"
+    class="ea-driver-icon"
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5L12 2.5Z" />
+    <path d="m8.5 9.5 3 2.5-3 2.5" />
+    <path d="M13 14.5h3" />
+  </svg>
+
+  <!-- Antigravity：平滑反重力拱形丝带轮廓，随 currentColor 适配明暗主题 -->
+  <svg
+    v-else-if="driverId === 'antigravity'"
+    class="ea-driver-icon"
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M4.2 19.6c-.8-.3-1.1-1.2-.5-2.1 2.2-3.4 4.1-9.1 6-12.1 1.1-1.8 3.5-1.8 4.6 0 1.9 3 3.8 8.7 6 12.1.6.9.3 1.8-.5 2.1-1 .4-2-.1-2.8-1.1-1.5-2-3.2-3.6-5-3.6s-3.5 1.6-5 3.6c-.8 1-1.8 1.5-2.8 1.1Z"
+      fill="currentColor"
+    />
+  </svg>
+
+  <!-- Claude（预留）：放射星芒标识 -->
+  <svg
+    v-else
+    class="ea-driver-icon"
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    aria-hidden="true"
+  >
+    <path d="M12 3.5v17" />
+    <path d="M4.6 7.75 19.4 16.25" />
+    <path d="M19.4 7.75 4.6 16.25" />
+  </svg>
+</template>
+
+<style scoped>
+.ea-driver-icon {
+  display: block;
+  flex: none;
+}
+
+.ea-gugu-bird {
+  background-color: currentColor;
+  mask: url('/brand/bird-solid.svg') center / contain no-repeat;
+  -webkit-mask: url('/brand/bird-solid.svg') center / contain no-repeat;
+}
+</style>

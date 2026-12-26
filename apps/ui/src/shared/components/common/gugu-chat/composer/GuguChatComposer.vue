@@ -923,8 +923,7 @@ defineExpose({
 .att-btn:hover:not(:disabled) { opacity: 1; color: var(--control-fg-strong); background: var(--action-soft); }
 .automatic-mode-btn.active { color: var(--color-primary); opacity: 1; }
 .automatic-mode-btn:disabled { cursor: default; opacity: 0.45; }
-.chat-composer-tools, .chat-composer-tools__group { display: flex; align-items: center; min-width: 0; gap: var(--space-xs); }
-.chat-composer-tools { justify-content: space-between; }
+.chat-composer-tools__group { display: flex; align-items: center; min-width: 0; gap: var(--space-xs); }
 :global(.select-popup-host.chat-approval-menu) {
   min-width: 0;
   width: max-content;
@@ -933,39 +932,7 @@ defineExpose({
 @container (max-width: 320px) {
   .chat-composer-tools :deep(.chat-composer-approval-label) { display: none; }
 }
-.chat-composer-tools__end { margin-inline-start: auto; }
-.chat-composer-tools__end > button { flex-shrink: 0; }
-.chat-composer-tools .att-btn { width: 24px; border-radius: var(--radius-xs); }
 .chat-composer-section-divider { margin-top: 4px; border-top: 1px solid var(--panel-divider); }
-.chat-composer-tools :deep(.select-popup) { min-width: 0; max-width: 100%; }
-.chat-composer-tools :deep(.select-popup-trigger) {
-  justify-content: flex-start; min-width: 0; height: auto; min-height: 28px;
-  padding: 4px 6px; gap: var(--space-xs); border-color: transparent; background: transparent;
-  font-size: 11px;
-}
-.chat-composer-tools :deep(.select-popup-trigger:hover:not(:disabled)),
-.chat-composer-tools :deep(.select-popup-trigger.open) {
-  border-color: transparent; color: var(--control-fg-strong); background: var(--action-soft);
-}
-.chat-model-picker :deep(.select-popup-trigger:disabled) { opacity: 1; }
-.chat-composer-tools :deep(.select-popup-trigger > svg) { flex-shrink: 0; }
-.chat-composer-tools :deep(.select-popup-trigger > .chat-composer-label) {
-  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.chat-input-row {
-  container-type: inline-size;
-  min-height: var(--gugu-chat-composer-height);
-  box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
-  position: relative;
-  padding: 10px 13px;
-  border-top: 1px solid rgba(255,255,255,0.65);
-  background: rgba(255,255,255,0.55);
-  /* 命令菜单是本行的绝对定位子层；父级若再建立 backdrop 根，菜单会采样到
-     输入栏的已合成结果，而不是下面的消息内容。chat-main 已负责窗口底层材质。 */
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
-  flex-shrink: 0;
-}
 .chat-input-row.has-command-menu { z-index: calc(var(--scrollbar-overlay-z-index, 6) + 1); }
 .chat-command-menu {
   position: absolute;
@@ -1120,14 +1087,6 @@ defineExpose({
   outline: 2px solid var(--action-primary);
   outline-offset: 1px;
 }
-.chat-input-row textarea {
-  flex: 1; border: none; background: none;
-  font-size: 14px; color: var(--text-primary);
-  outline: none; font-family: var(--font-sans);
-  resize: none; line-height: 1.5; max-height: 120px; overflow-y: auto;
-  display: block; padding: 4px 0; vertical-align: middle;
-}
-.chat-input-editor { position: relative; flex: 1; min-width: 0; }
 .chat-input-editor :deep(.ProseMirror) {
   /* 随当前宽度自然换行，窗口过渡结束时无需重新测高。 */
   min-height: 40px; max-height: 120px; overflow-x: hidden; overflow-y: auto; outline: none;
@@ -1177,23 +1136,9 @@ defineExpose({
 .chat-input-editor :deep(.ProseMirror .mind-ref-label) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .exp-send-btn { width: 28px; height: 28px; border-radius: 8px; }
-
-/* ── 通用发送按钮 ── */
-/* 背景色不进这里、留给全局 token 接管：tokens/product.css 提供基础色，
-   theme-adoption.css 在暗色主题下用专门的 --gugu-chat-send-bg 覆盖，
-   避免 brand-gradient 在暗色下过于刺眼。scoped 硬编码背景会导致
-   跟全局 token 抢覆盖权——删掉，本组件只管尺寸/形状/交互。 */
-.send-btn {
-  width: 28px; height: 28px; border-radius: 8px; border: none;
-  color: white;
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
-  transition: transform 0.15s; flex-shrink: 0;
-}
-.send-btn svg { display: block; }
-.send-btn:hover:not(:disabled) { background: var(--action-primary-bg-hover); transform: none; }
-.send-btn:disabled { opacity: 0.55; cursor: default; }
 </style>
 
+<style scoped src="./composer-shell.css"></style>
 <style scoped src="../../controls/model-menu.css"></style>
 
 <style scoped>

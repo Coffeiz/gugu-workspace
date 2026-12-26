@@ -3,6 +3,7 @@ import { computed, ref, watch, type PropType } from 'vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import AgentDriverIcon from './AgentDriverIcon.vue'
 import { DEMO_WORKSPACES } from '../mockService'
 import type { CreateExternalSessionInput, ExternalAgentConnection, ExternalAgentDriverId } from '../types'
 
@@ -76,7 +77,10 @@ function submit() {
             :aria-checked="driverId === conn.driverId"
             @click="driverId = conn.driverId"
           >
-            <strong>{{ conn.displayName }}</strong>
+            <div class="ea-driver-option-head">
+              <AgentDriverIcon :driver-id="conn.driverId" :size="15" />
+              <strong>{{ conn.displayName }}</strong>
+            </div>
             <span>{{ conn.cliCommand }}</span>
           </button>
         </div>
@@ -189,6 +193,12 @@ function submit() {
 .ea-driver-option span {
   font-size: 11px;
   color: var(--content-secondary);
+}
+
+.ea-driver-option-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .ea-driver-option.active {

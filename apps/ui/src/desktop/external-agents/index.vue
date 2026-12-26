@@ -3,9 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+import AgentDriverIcon from './components/AgentDriverIcon.vue'
 import ConnectionCards from './components/ConnectionCards.vue'
 import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
+import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
 import HandoffModal from './components/HandoffModal.vue'
 import { useExternalAgents } from './composables/useExternalAgents'
@@ -22,16 +24,25 @@ onMounted(() => {
 })
 
 const filters = [
-  { id: 'all', label: '全部', icon: 'navigation.list' },
-  { id: 'codex', label: 'Codex', icon: 'admin.terminal' },
-  { id: 'antigravity', label: 'Antigravity', icon: 'admin.robot2' },
+  { id: 'all', label: '全部' },
+  { id: 'gugu', label: '咕咕' },
+  { id: 'codex', label: 'Codex' },
+  { id: 'antigravity', label: 'Antigravity' },
 ] as const
 
 const counts = computed<Record<'all' | ExternalAgentDriverId, number>>(() => ({
   all: agents.sessions.value.length,
+  gugu: agents.sessions.value.filter(item => item.driverId === 'gugu').length,
   codex: agents.sessions.value.filter(item => item.driverId === 'codex').length,
   antigravity: agents.sessions.value.filter(item => item.driverId === 'antigravity').length,
 }))
+
+const selectedGuguId = computed<number | null>(() => {
+  const id = agents.selectedSessionId.value
+  if (!id || !id.startsWith('gugu:')) return null
+  const num = Number(id.slice(5))
+  return Number.isSafeInteger(num) && num > 0 ? num : null
+})
 
 async function handleCreate(input: CreateExternalSessionInput) {
   newSessionOpen.value = false
@@ -55,8 +66,8 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
   <section id="desktop-external-agents" class="mail-page ea-page" aria-label="外部智能体">
     <PageLoadingState v-if="agents.initialLoading.value" />
 
+    <!-- 三栏布局（复用 Mail/Contacts 容器）：左栏快速切换不同 Agent，中栏 GuguChat 会话列表，右栏对话详情 -->
     <div v-else class="mail-columns" :class="{ 'show-reading': agents.showDetailOnNarrow.value }">
-      <!-- 第一栏：对齐联系人/邮箱页面左侧导航栏 -->
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner aria-label="智能体分类与连接">
         <header class="mail-pane-toolbar ea-nav-toolbar">
           <div class="ea-nav-title-row">
@@ -83,7 +94,8 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
             :aria-pressed="agents.driverFilter.value === item.id"
             @click="agents.driverFilter.value = item.id; agents.backToListOnNarrow()"
           >
-            <Icon :name="item.icon" size="sm" class="mail-nav-icon" />
+            <Icon v-if="item.id === 'all'" name="navigation.list" size="sm" class="mail-nav-icon" />
+            <AgentDriverIcon v-else :driver-id="item.id" :size="14" class="mail-nav-icon" />
             <span>{{ item.label }}</span>
             <span class="mail-nav-count">{{ counts[item.id] }}</span>
           </button>
@@ -96,21 +108,28 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
         />
       </nav>
 
-      <!-- 第二栏：可检索会话列表 -->
       <SessionListPane
         :sessions="agents.filteredSessions.value"
         :selected-session-id="agents.selectedSessionId.value"
         v-model:search-query="agents.searchQuery.value"
         v-model:scroll-top="agents.listScrollTop.value"
         @select="id => agents.selectSession(id)"
+        @unlink="id => agents.unlinkSession(id)"
       />
 
-      <!-- 第三栏：复用 GuguChat 结构的对话详情 -->
+      <!-- 选中内置咕咕会话时，直接内嵌真实 GuguChat 面板（完整复用工具卡、Subagent、工作区、模型、权限、表格与智能视图） -->
+      <section v-if="selectedGuguId !== null" class="glass-card mail-content ea-embedded-host" aria-label="咕咕会话">
+        <DesktopGuguChat embedded :embedded-session-id="selectedGuguId" />
+      </section>
+
       <SessionDetailPane
+        v-else
         :detail="agents.selectedDetail.value"
+        :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"
         :streaming="agents.activeStreaming.value"
         v-model:draft-text="agents.draftText.value"
+        :attachments="agents.pendingAttachments.value"
         :can-send="agents.canSendInSelected.value"
         :reconciling="agents.reconciling.value"
         :can-handoff="agents.otherSessionsForHandoff.value.length > 0"
@@ -121,6 +140,10 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
         @unlink="agents.unlinkCurrentSession"
         @handoff="openHandoff"
         @respond="agents.respondInteraction"
+        @add-files="agents.addFiles"
+        @add-voice="agents.addMockVoice"
+        @remove-attachment="agents.removeAttachment"
+        @select-model="agents.selectModel"
       />
     </div>
 
@@ -144,11 +167,14 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
 <style scoped src="@/views/Mail/mail-layout.css"></style>
 <style scoped>
 .ea-nav-toolbar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  padding: var(--space-sm) var(--page-content-inset);
+  height: var(--gugu-chat-header-height, 44px);
+  min-height: var(--gugu-chat-header-height, 44px);
+  padding: 0 var(--page-content-inset);
 }
 
 .ea-nav-title-row {
@@ -161,6 +187,7 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
 .ea-nav-toolbar h2 {
   margin: 0;
   font-size: var(--font-size-title);
+  line-height: 1.45;
 }
 
 .ea-mock-tag {
@@ -170,5 +197,16 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
   color: var(--primary);
   font-size: 10px;
   font-weight: 600;
+}
+
+.ea-embedded-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 </style>

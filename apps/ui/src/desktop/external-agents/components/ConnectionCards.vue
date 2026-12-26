@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
+import AgentDriverIcon from './AgentDriverIcon.vue'
+import { CONNECTION_STATE_LABELS } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalAgentDriverId } from '../types'
 
 defineProps({
@@ -17,25 +19,19 @@ defineProps({
 const emit = defineEmits<{
   probe: [driverId: ExternalAgentDriverId]
 }>()
-
-const stateLabels: Record<ExternalAgentConnection['state'], string> = {
-  available: '可用',
-  needs_login: '待登录',
-  not_installed: '未安装',
-  incompatible: '不兼容',
-  error: '异常',
-}
 </script>
 
 <template>
   <section class="ea-conn-section" aria-label="本机连接状态">
-    <span class="ea-conn-heading">本机连接</span>
     <div v-for="conn in connections" :key="conn.driverId" class="ea-conn-row">
-      <span class="ea-conn-dot" :class="`is-${conn.state}`" :title="stateLabels[conn.state]" aria-hidden="true" />
+      <span class="ea-conn-icon-wrap" :class="`is-${conn.state}`">
+        <AgentDriverIcon :driver-id="conn.driverId" :size="13" />
+      </span>
       <span class="ea-conn-info">
         <strong class="ea-conn-name">{{ conn.displayName }}</strong>
         <small class="ea-conn-meta">
-          {{ stateLabels[conn.state] }}<template v-if="conn.version"> · v{{ conn.version }}</template>
+          <span class="ea-conn-dot" :class="`is-${conn.state}`" aria-hidden="true" />
+          {{ CONNECTION_STATE_LABELS[conn.state] }}<template v-if="conn.version"> · v{{ conn.version }}</template>
         </small>
       </span>
       <button
@@ -58,77 +54,79 @@ const stateLabels: Record<ExternalAgentConnection['state'], string> = {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: var(--space-sm) var(--page-content-inset) var(--page-content-inset);
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-top: 1px solid var(--content-divider);
-}
-
-.ea-conn-heading {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--content-tertiary, var(--content-secondary));
-  letter-spacing: 0.03em;
 }
 
 .ea-conn-row {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 8px;
   min-width: 0;
+  padding: 2px 4px;
 }
 
-.ea-conn-dot {
+.ea-conn-icon-wrap {
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--content-tertiary, var(--content-secondary));
-}
-
-.ea-conn-dot.is-available {
-  background: var(--status-success);
-}
-
-.ea-conn-dot.is-needs_login,
-.ea-conn-dot.is-incompatible {
-  background: var(--status-warning);
-}
-
-.ea-conn-dot.is-error,
-.ea-conn-dot.is-not_installed {
-  background: var(--status-danger);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--content-primary);
 }
 
 .ea-conn-info {
   flex: 1;
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
 }
 
-.ea-conn-name,
-.ea-conn-meta {
+.ea-conn-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ea-conn-name {
   font-size: var(--font-size-xs);
   font-weight: 600;
+  line-height: 1.5;
+  padding-block: 1px;
   color: var(--content-primary);
 }
 
 .ea-conn-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
+  line-height: 1.5;
   color: var(--content-secondary);
 }
+
+.ea-conn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--content-tertiary, var(--content-secondary));
+}
+
+.ea-conn-dot.is-available { background: var(--status-success); }
+.ea-conn-dot.is-needs_login,
+.ea-conn-dot.is-incompatible { background: var(--status-warning); }
+.ea-conn-dot.is-error,
+.ea-conn-dot.is-not_installed { background: var(--status-danger); }
 
 .ea-conn-refresh {
   flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
   background: transparent;

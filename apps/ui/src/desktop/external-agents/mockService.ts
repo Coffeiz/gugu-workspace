@@ -4,6 +4,7 @@ import type {
   ExternalAgentDriverId,
   ExternalAgentsEvent,
   ExternalAgentsService,
+  ExternalAttachment,
   ExternalDeliveryState,
   ExternalMessage,
   ExternalSessionDetail,
@@ -80,6 +81,12 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
         statusMessage: '已就绪（Mock 演示环境）',
         lastCheckedAt: nowIso(),
         installHint: '可通过官方渠道安装 Codex CLI 并执行一次原生登录后重新检测。',
+        defaultModelId: 'gpt-5.3-codex',
+        models: [
+          { id: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', description: '默认编码模型' },
+          { id: 'gpt-5.2-codex', label: 'GPT-5.2 Codex', description: '稳健长任务' },
+          { id: 'o4-mini', label: 'o4-mini', description: '快速轻量推理' },
+        ],
         capabilities: {
           discover: true,
           readHistory: true,
@@ -87,7 +94,10 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
           cancel: true,
           permission: true,
           question: true,
-          modelSelect: false,
+          modelSelect: true,
+          image: true,
+          audio: true,
+          embeddedContext: true,
         },
       },
     ],
@@ -103,6 +113,12 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
         statusMessage: '已就绪（Mock 演示环境）',
         lastCheckedAt: nowIso(),
         installHint: '请确认本机已安装支持 ACP 协议的 Antigravity CLI 并完成登录。',
+        defaultModelId: 'gemini-3-pro',
+        models: [
+          { id: 'gemini-3-pro', label: 'Gemini 3 Pro', description: '复杂推理与架构' },
+          { id: 'gemini-3-flash', label: 'Gemini 3 Flash', description: '低延迟快速响应' },
+          { id: 'claude-sonnet-4.5', label: 'Claude Sonnet 4.5', description: '代码审查与重构' },
+        ],
         capabilities: {
           discover: true,
           readHistory: true,
@@ -110,7 +126,10 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
           cancel: true,
           permission: true,
           question: true,
-          modelSelect: false,
+          modelSelect: true,
+          image: true,
+          audio: true,
+          embeddedContext: true,
         },
       },
     ],
@@ -125,6 +144,7 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
         nativeSessionId: 'thr_8a92c1',
         title: '修复列表筛选分页边界',
         workspace: '~/Projects/gugu-web',
+        selectedModelId: 'gpt-5.3-codex',
         state: 'completed',
         updatedAt: new Date(Date.now() - 8 * 60_000).toISOString(),
         messageCount: 2,
@@ -171,6 +191,7 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
         nativeSessionId: 'acp_3f07d4',
         title: '复核分页修复与边界风险',
         workspace: '~/Projects/gugu-web',
+        selectedModelId: 'gemini-3-pro',
         state: 'waiting',
         updatedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
         messageCount: 2,
@@ -228,6 +249,7 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
         nativeSessionId: 'thr_5b10e9',
         title: '依赖升级检查（待核对）',
         workspace: '~/Projects/demo-app',
+        selectedModelId: 'gpt-5.3-codex',
         state: 'unknown',
         updatedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
         messageCount: 1,
@@ -254,6 +276,7 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
     userText: string,
     onEvent: (event: ExternalAgentsEvent) => void,
     handoffFrom?: ExternalMessage['handoffFrom'],
+    attachments?: readonly ExternalAttachment[],
   ) {
     const deliveryId = nextId('dlv')
     const userMsg: ExternalMessage = {
@@ -261,6 +284,7 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
       role: 'user',
       text: userText,
       createdAt: nowIso(),
+      attachments: attachments?.length ? attachments.map(item => ({ ...item })) : undefined,
       handoffFrom,
     }
     const nextMessages = [...detail.messages, userMsg]
@@ -293,13 +317,17 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
     }
     onEvent({ type: 'tool.updated', sessionId: detail.id, deliveryId, messageId: assistantId, tool: toolRunning })
 
+    const attSummary = attachments?.length
+      ? `已收到 ${attachments.length} 个附件（${attachments.map(a => a.kind === 'audio' ? `语音 ${a.durationSecs ?? 0}s` : a.name).join('、')}）。`
+      : ''
     const chunks = [
-      `已收到请求（${detail.driverId === 'codex' ? 'Codex' : 'Antigravity'} Mock 响应）。`,
+      `已收到请求（${detail.driverId === 'codex' ? 'Codex' : 'Antigravity'} · ${detail.selectedModelId ?? '默认模型'}）。`,
+      attSummary,
       '正在核对目标目录 ',
       `\`${detail.workspace}\` `,
       '的相关上下文与约束。\n\n',
-      '模拟结论：\n- 当前交互与事件流正常；\n- 接入 Phase 3 真实驱动后，此处将直接展示原生 stdio JSON-RPC 流式输出。',
-    ]
+      '模拟结论：\n- 当前附件、语音与模型切换交互正常；\n- 接入 Phase 3 真实驱动后，此处将通过协议能力协商发送原生内容块。',
+    ].filter(Boolean)
 
     let built = ''
     for (const chunk of chunks) {
@@ -412,12 +440,14 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
     async createSession(input: CreateExternalSessionInput) {
       await delay(120)
       const id = nextId(`sess-${input.driverId}`)
+      const conn = connections.get(input.driverId)
       const detail: ExternalSessionDetail = {
         id,
         driverId: input.driverId,
         nativeSessionId: `${input.driverId === 'codex' ? 'thr' : 'acp'}_${idSeed}`,
         title: input.title?.trim() || `${input.driverId === 'codex' ? 'Codex' : 'Antigravity'} 新任务`,
         workspace: input.workspace,
+        selectedModelId: conn?.defaultModelId,
         state: 'idle',
         updatedAt: nowIso(),
         messageCount: 0,
@@ -430,14 +460,23 @@ export function createMockExternalAgentsService(): ExternalAgentsService {
       return cloneDetail(detail)
     },
 
-    async sendMessage(sessionId, text, onEvent) {
+    async setSessionModel(sessionId, modelId) {
+      await delay(80)
+      const detail = sessions.get(sessionId)
+      if (!detail) throw new Error('会话不存在')
+      detail.selectedModelId = modelId
+      detail.updatedAt = nowIso()
+      return cloneDetail(detail)
+    },
+
+    async sendMessage(sessionId, text, onEvent, attachments) {
       const detail = sessions.get(sessionId)
       if (!detail) throw new Error('会话不存在')
       if (detail.state === 'unknown') throw new Error('当前会话状态未知，请先核对后再发送')
       if (detail.state === 'running' || detail.state === 'waiting' || detail.state === 'stopping') {
         throw new Error('当前会话有在途任务，请等待完成或先停止')
       }
-      await runSimulatedTurn(detail, text, onEvent)
+      await runSimulatedTurn(detail, text, onEvent, undefined, attachments)
     },
 
     async respondInteraction(sessionId, requestId, payload, onEvent) {
