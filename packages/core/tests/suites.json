@@ -189,6 +189,16 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/business-slices/mind-tasks.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
+  "tests/business-slices/clients-calendar.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/projects/business-slice.test.ts": {
     "markers": [],
     "layer": "L2",

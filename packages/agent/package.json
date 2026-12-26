@@ -10,7 +10,17 @@
     ".": "./dist/index.js",
     "./tools": "./dist/tools/index.js",
     "./protocol": "./dist/protocol/index.js",
-    "./worker": "./dist/worker/index.js"
+    "./worker": "./dist/worker/index.js",
+    "./ports/*": "./dist/ports/*.js",
+    "./security/*": "./dist/security/*.js",
+    "./interactions/*": "./dist/interactions/*.js",
+    "./context/*": "./dist/context/*.js",
+    "./rag/*": "./dist/rag/*.js",
+    "./sessions/*": "./dist/sessions/*.js",
+    "./subagent/*": "./dist/subagent/*.js",
+    "./run/*": "./dist/run/*.js",
+    "./memory/*": "./dist/memory/*.js",
+    "./skills/*": "./dist/skills/*.js"
   },
   "files": [
     "dist"

@@ -184,6 +184,7 @@ onUnmounted(() => {
         <button type="button" class="nav-item" :class="{ active: activeSection === 'notes' }" :aria-label="t('navigation.notes')" @click="emit('navigate', 'notes')"><Icon name="canvas.note" size="sm" /><span class="nav-label">{{ t('navigation.notes') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'canvases' }" :aria-label="t('navigation.canvases')" @click="emit('navigate', 'canvases')"><Icon name="canvas.graph" size="sm" /><span class="nav-label">{{ t('navigation.canvases') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'schedules' }" :aria-label="t('navigation.schedules')" @click="emit('navigate', 'schedules')"><Icon name="admin.alarm" size="sm" /><span class="nav-label">{{ t('navigation.schedules') }}</span></button>
+        <button type="button" class="nav-item" :class="{ active: activeSection === 'agents' }" aria-label="智能体" @click="emit('navigate', 'agents')"><Icon name="admin.robot2" size="sm" /><span class="nav-label">智能体</span></button>
       </div>
       <div class="nav-group">
         <span class="nav-group-label">{{ t('navigation.resources') }}</span>

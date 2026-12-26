@@ -901,6 +901,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
       '@gugu/business-contracts':
         specifier: workspace:*
         version: link:../business-contracts

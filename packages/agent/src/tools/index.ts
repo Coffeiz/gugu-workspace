@@ -90,3 +90,9 @@ export class AgentToolRegistry {
     }))
   }
 }
+
+export { createClientSliceTools } from './clients.js'
+export { createCalendarSliceTools } from './calendar.js'
+export { createNoteSliceTools } from './notes.js'
+export { createCanvasSliceTools } from './canvas.js'
+export { createScheduledTaskSliceTools } from './scheduled-tasks.js'

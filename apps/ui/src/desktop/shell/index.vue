@@ -56,6 +56,7 @@ import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
 import DesktopResources from '../resources/index.vue'
+import DesktopExternalAgents from '../external-agents/index.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
@@ -411,7 +412,7 @@ onMounted(() => perform(async () => {
       />
       <GlobalSearch ref="globalSearch" desktop class="topbar-search" />
     </header>
-    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases', 'is-mail-workspace': visibleSection === 'mail' }">
+    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases', 'is-mail-workspace': visibleSection === 'mail', 'is-agents-workspace': visibleSection === 'agents' }">
     <p v-if="error" class="desktop-error" role="alert">{{ error }}</p>
     <ActionButton v-if="pendingOperation" fit variant="secondary"
       :disabled="busy" @click="perform(recoverPendingOperation)">{{ $t('pageUi.checkPending') }}</ActionButton>
@@ -452,6 +453,7 @@ onMounted(() => perform(async () => {
       <DesktopResources v-if="activeSection === 'terminals'" />
     </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
+    <DesktopExternalAgents v-if="activeSection === 'agents'" />
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>
     </main>
@@ -533,7 +535,7 @@ onMounted(() => perform(async () => {
   box-shadow: 0 12px 34px rgb(0 0 0 / 8%);
   scroll-behavior: smooth;
 }
-.desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace { display: flex; flex-direction: column; }
+.desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace, .desktop-workbench.is-agents-workspace { display: flex; flex-direction: column; }
 .desktop-workbench.is-mail-workspace :deep(.mail-page) { flex: 1 1 0; }
 .desktop-workbench:has(.desktop-mind-page) { display: flex; overflow: hidden; }
 .desktop-workbench.is-canvas-workspace { --desktop-workspace-inset: 0px; }

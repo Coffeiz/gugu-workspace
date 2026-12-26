@@ -1,2 +1,1 @@
-export * from './media.js'
-export * from './mentions.js'
+export * from '@gugu/agent/context/messages/index'

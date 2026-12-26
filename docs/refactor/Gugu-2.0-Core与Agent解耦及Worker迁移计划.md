@@ -234,3 +234,57 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 | 未完成运行、检查点、交互与子 Agent | 按历史 phase 分组恢复，检查确认有效期、父子关系、去重和加密状态可读性 |
 | 技能、Memory、反思、RAG、知识相关记录 | 验证 owner、可见性、目录和索引来源，确认重建数据的范围及耗时 |
 | 图片、附件和生成文件 | 核对授权与引用目标，抽样验证旧消息中的实际读取及打开 |
+
+## 11. `core/src/agent` 完整迁出批次计划（绞杀者模式）
+
+### 11.1 现状基线（`41108f9b8`）
+
+- 已完成 `@gugu/business-contracts`、`@gugu/agent` 四入口骨架（`.`、`./tools`、`./protocol`、`./worker` 及 `runAgentWorkerStdio`）、项目读取与新增待办首个垂直切片及 Core 侧 `createCoreProjectSlicePort`（复用 `SqlDataRuntime.operationWithTransaction` 与 `core_operation_receipts`）。
+- `@gugu/model-gateway` 已确认 0 直接/传递依赖 `@gugu/core`。
+- 尚待迁出的 `packages/core/src/agent/` 共约 **365 个 `.ts` 文件、44,568 行代码**，其中存在 300+ 处对 `core` 其他模块的相对导入（`contracts`、`data`、`mind`、`mcp`、`skills` 等），不适合一次性整目录 `git mv`。
+
+### 11.2 分批迁出顺序
+
+迁出过程始终保持**单一事实来源**：每迁走一个模块，`packages/core/src/agent/` 原位置改为从 `@gugu/agent` re-export，避免长期维护两套并行实现。
+
+| 批次 | 迁出范围 | 前置条件 / 关键策略 | 验收门禁 |
+| --- | --- | --- | --- |
+| 第 1 批 · 纯规则与无 DB 模块 | `security/`、`interactions/`、`context/`（规范化历史、压缩、缓存锚点）、`providers/` 适配胶水 | 直接依赖 `@gugu/business-contracts` 与 `@gugu/model-gateway`，不引入 `core/src/data` | `packages/agent` 独立构建与单测通过，`core` 改为转发，前缀缓存与确认门回归全绿 |
+| 第 2 批 · 业务工具逐域迁出 | `projects` → `clients` → `calendar` → `note` → `canvas` → `scheduled-tasks` | 沿用 `createCoreProjectSlicePort` 样板，在 `@gugu/business-contracts` 补齐契约，在 `core` 保留领域服务、owner 校验与 `core_operation_receipts` 事务 | 每域覆盖 owner 隔离、幂等重放、参数冲突、旧代次拒绝及 Web/桌面/IM 权限一致 |
+| 第 3 批 · 运行循环与存储重耦合模块 | `run/`、`runner/`、`sessions/`、`subagent/`、`memory/`、`rag/`、`skills/` | 先定义 `AgentStoragePort` 等纯端口隔离 Kysely/SQLite/PG，再迁入实现；宿主装配 SQLite 与 PostgreSQL 适配 | 相同端口契约测试在 SQLite 与 PostgreSQL 均通过，断线恢复与检查点语义一致 |
+| 第 4 批 · 宿主切换与旧目录清空 | 清空 `packages/core/src/agent/` 转发层；Desktop 与 Web Host 切换为直接启动 `@gugu/agent/worker` | 先完成隔离环境及 devserver 的 PG/Redis 租约、排空、取消、崩溃接管故障矩阵 | `check:shared-ts` 与全量 CI 通过，生产构建无重复 Agent 实现，具备独立打包/分布式 Worker 部署能力 |
+
+### 11.3 迁移 TODO 清单
+
+#### 第 1 批 · 纯规则与无 DB 模块（已完成）
+- [x] `MIG-001` 迁出 `security/` 纯模块（`host-file-policy`、`shell-command-risk`、`workspace-write`）并在 Core 改为 re-export。
+- [x] `MIG-002` 迁出 `interactions/` 纯模块（`consume-action`、`consume-text`、`email-compose`、`projection`、`question-batch`、`secrets`）并在 Core 改为 re-export。
+- [x] `MIG-003` 迁出 `context/` 纯模块（`fragment-plan`、`fragments`、`snapshot-codec`、`history/time`、`messages/{media,mentions,index}`、`modules/workspace-instructions`）；保留绑定静态资源的 `prompts.ts` 在 Core。
+- [x] `MIG-004` 迁出 `rag/`（`contracts`、`tokenizer`、`ttl-cache`、`ranking/*`）、`sessions/`（`history-page`、`reference-context`、`selection-reference`、`state-labels`）、`subagent/searcher/{definition,prompt}`、`run/{dispatch-supervisor,shutdown}`、`memory/reflection/window`、`skills/{legacy-keys,tool-catalog}` 共 24 个纯模块。
+- [x] `MIG-005` 完成第 1 批回归验收（Core `context/`、`interactions/`、`security/`、`rag/`、`sessions/`、`subagent/`、`memory/`、`skills/` 共 72 文件 / 710 测试通过，`check:shared-ts` 与双宿主类型检查通过）。
+
+#### 第 2 批 · 业务工具逐域契约化
+- [x] `MIG-010` `projects` 垂直切片：`projects.list` + `projects.todos.add`（`@gugu/business-contracts`、`@gugu/agent/tools`、`createCoreProjectSlicePort` 及真实 SQLite + MiniMax M3.1 Flash 验收通过）。
+- [ ] `MIG-011` 🟡 `projects` 剩余读写与变更操作迁入 `@gugu/business-contracts`（含确认门与撤销语义）。
+- [x] `MIG-012` `clients` 垂直切片：`clients.list` + `clients.create`（含 SQLite `core_operation_receipts` 验收通过）。
+- [x] `MIG-013` `calendar` 垂直切片：`calendar.events.list` + `calendar.events.create`（含跨 owner 关联项目拒绝与 SQLite 验收通过）。
+- [ ] `MIG-014` `clients` / `calendar` 更新与删除操作契约化（含确认门）。
+- [x] `MIG-015` `note` 笔记域契约化与切片迁出（`notes.search`、`notes.create`，含 SQLite + `core_operation_receipts` 验收通过）。
+- [x] `MIG-016` `canvas` 画布域契约化与切片迁出（`canvas.list`、`canvas.create`，含跨 owner 关联项目拒绝与 SQLite 验收通过）。
+- [x] `MIG-017` `scheduled-tasks` 定时任务域契约化与切片迁出（`scheduled_tasks.list`、`scheduled_tasks.create`，含 SQLite + `core_operation_receipts` 验收通过）。
+
+#### 第 3 批 · 运行循环与存储重耦合模块
+- [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
+- [ ] `MIG-021` 迁出 `run/`、`runner/`、`sessions/` 剩余运行循环与状态管理实现。
+- [ ] `MIG-022` 迁出 `subagent/`、`memory/`、`rag/`、`skills/` 存储重耦合模块并在 Core/宿主装配 SQLite 与 PG 适配。
+
+#### 第 4 批 · 宿主切换与旧目录清空
+- [ ] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。
+- [ ] `MIG-031` Web Host 切换为直接启动 `@gugu/agent/worker` 并完成 PG/Redis 租约、排空、接管故障矩阵。
+- [ ] `MIG-032` 清空 `packages/core/src/agent/` 旧转发层与无用导出，完成全量 CI 与生产构建验收。
+
+### 11.4 迁移护栏
+
+- 每批必须独立可构建、可测试、可回滚；禁止在同一次提交里混做架构迁出与业务逻辑改写。
+- 未迁出前不得删除仍在被 `core`、Desktop 或 Web Host 消费的实现；也不得为“看起来整齐”而复制出第二份工具注册表或状态机。
+- 本计划为 `core/src/agent` 完整迁出的唯一路线图；进度同步回填至 [PRD-AGENT-11](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的唯一实施 TODO，不另建平行迁移文档。

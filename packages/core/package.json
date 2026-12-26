@@ -42,6 +42,10 @@
     "./desktop/loopscope-worker": "./dist/runtime/desktop-loopscope-worker.js",
     "./transport": "./dist/runtime/commands.js",
     "./projects/business-slice": "./dist/projects/business-slice.js",
+    "./clients/business-slice": "./dist/clients/business-slice.js",
+    "./calendar/business-slice": "./dist/calendar/business-slice.js",
+    "./mind/business-slice": "./dist/mind/business-slice.js",
+    "./tasks/business-slice": "./dist/tasks/business-slice.js",
     "./agent": "./dist/agent/index.js",
     "./agent/tool-result-format": "./dist/agent/providers/tool-result-format.js",
     "./agent/search-contracts": "./dist/agent/search-contracts.js",
@@ -265,6 +269,7 @@
     "migrate": "node dist/cli.js migrate"
   },
   "dependencies": {
+    "@gugu/agent": "workspace:*",
     "@gugu/business-contracts": "workspace:*",
     "@gugu/model-gateway": "workspace:*",
     "@gugu/charts": "workspace:*",
