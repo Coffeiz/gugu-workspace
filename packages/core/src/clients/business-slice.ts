@@ -1,14 +1,22 @@
 import {
   CLIENT_CREATE_METHOD,
+  CLIENT_DELETE_METHOD,
+  CLIENT_UPDATE_METHOD,
   CreateClientInputSchema,
+  DeleteClientInputSchema,
   ListClientsInputSchema,
+  UpdateClientInputSchema,
   type BusinessCallResult,
   type BusinessExecutionContext,
   type ClientBusinessPort,
   type CreateClientInput,
   type CreateClientOutput,
+  type DeleteClientInput,
+  type DeleteClientOutput,
   type ListClientsInput,
   type ListClientsOutput,
+  type UpdateClientInput,
+  type UpdateClientOutput,
 } from '@gugu/business-contracts'
 import { CoreError, dataContext } from '../contracts/index.js'
 import { nowUtc } from '../data/codec.js'
@@ -125,6 +133,85 @@ export function createCoreClientSlicePort(
           value: outcome.result,
           receiptId: callOptions.operationId,
         }
+      } catch (error) {
+        return mapCoreError(error)
+      }
+    },
+    async updateClient(
+      context: BusinessExecutionContext,
+      rawInput: UpdateClientInput,
+      callOptions: { operationId: string; signal?: AbortSignal },
+    ): Promise<BusinessCallResult<UpdateClientOutput>> {
+      const parsed = UpdateClientInputSchema.safeParse(rawInput)
+      if (!parsed.success) return { ok: false, error: { code: 'invalid_request', message: '更新联系人参数无效', retryable: false } }
+      if (!callOptions.operationId.trim()) return { ok: false, error: { code: 'invalid_request', message: '写操作缺少稳定 operationId', retryable: false } }
+      if (options.currentGeneration) {
+        const active = await options.currentGeneration(context.ownerId, context.runId)
+        if (active !== null && context.generation < active) {
+          return { ok: false, error: { code: 'stale_generation', message: '当前执行代次已过期，拒绝旧请求写入', retryable: false } }
+        }
+      }
+      try {
+        const outcome = await core.operationWithTransaction<UpdateClientOutput>(
+          dataContext(context.ownerId),
+          callOptions.operationId,
+          CLIENT_UPDATE_METHOD,
+          parsed.data,
+          async (tx, owner) => {
+            const repository = new SqlClientRepository(tx, owner, core.backend, nowUtc)
+            const current = await repository.get(parsed.data.clientId)
+            if (!current) throw new CoreError('not_found', '联系人不存在或不属于当前账号')
+            const patch: Record<string, unknown> = {}
+            if (parsed.data.name !== undefined) patch.name = parsed.data.name
+            if (parsed.data.email !== undefined) patch.email = parsed.data.email
+            if (parsed.data.phone !== undefined) patch.phone = parsed.data.phone
+            if (parsed.data.notes !== undefined) patch.notes = parsed.data.notes
+            const updated = await repository.update(current.id, patch)
+            if (!updated) throw new CoreError('not_found', '联系人不存在或不属于当前账号')
+            return { clientId: current.id, name: parsed.data.name ?? current.name }
+          },
+          { signal: callOptions.signal },
+        )
+        return { ok: true, replayed: outcome.replayed, value: outcome.result, receiptId: callOptions.operationId }
+      } catch (error) {
+        return mapCoreError(error)
+      }
+    },
+
+    async deleteClient(
+      context: BusinessExecutionContext,
+      rawInput: DeleteClientInput,
+      callOptions: { operationId: string; confirmationReceiptId: string; signal?: AbortSignal },
+    ): Promise<BusinessCallResult<DeleteClientOutput>> {
+      const parsed = DeleteClientInputSchema.safeParse(rawInput)
+      if (!parsed.success) return { ok: false, error: { code: 'invalid_request', message: '删除联系人参数无效', retryable: false } }
+      if (!callOptions.operationId.trim()) return { ok: false, error: { code: 'invalid_request', message: '写操作缺少稳定 operationId', retryable: false } }
+      if (!callOptions.confirmationReceiptId.trim()) {
+        return { ok: false, error: { code: 'forbidden', message: '删除联系人必须通过用户确认门', retryable: false } }
+      }
+      if (options.currentGeneration) {
+        const active = await options.currentGeneration(context.ownerId, context.runId)
+        if (active !== null && context.generation < active) {
+          return { ok: false, error: { code: 'stale_generation', message: '当前执行代次已过期，拒绝旧请求写入', retryable: false } }
+        }
+      }
+      try {
+        const outcome = await core.operationWithTransaction<DeleteClientOutput>(
+          dataContext(context.ownerId),
+          callOptions.operationId,
+          CLIENT_DELETE_METHOD,
+          { ...parsed.data, confirmationReceiptId: callOptions.confirmationReceiptId },
+          async (tx, owner) => {
+            const repository = new SqlClientRepository(tx, owner, core.backend, nowUtc)
+            const current = await repository.get(parsed.data.clientId)
+            if (!current) throw new CoreError('not_found', '联系人不存在或不属于当前账号')
+            const deleted = await repository.delete(current.id)
+            if (!deleted) throw new CoreError('not_found', '联系人不存在或不属于当前账号')
+            return { clientId: current.id, deleted: true }
+          },
+          { signal: callOptions.signal },
+        )
+        return { ok: true, replayed: outcome.replayed, value: outcome.result, receiptId: callOptions.operationId }
       } catch (error) {
         return mapCoreError(error)
       }

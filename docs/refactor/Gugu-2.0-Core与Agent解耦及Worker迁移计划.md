@@ -265,10 +265,10 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 
 #### 第 2 批 · 业务工具逐域契约化
 - [x] `MIG-010` `projects` 垂直切片：`projects.list` + `projects.todos.add`（`@gugu/business-contracts`、`@gugu/agent/tools`、`createCoreProjectSlicePort` 及真实 SQLite + MiniMax M3.1 Flash 验收通过）。
-- [ ] `MIG-011` 🟡 `projects` 剩余读写与变更操作迁入 `@gugu/business-contracts`（含确认门与撤销语义）。
+- [x] `MIG-011` `projects` 剩余读写与变更操作迁入 `@gugu/business-contracts`（`getProject`、`createProject`、`updateProject`、`archiveProject`、`deleteProject`，含 `expectedVersion` CAS、`confirmationReceiptId` 确认门与软删撤销语义）。
 - [x] `MIG-012` `clients` 垂直切片：`clients.list` + `clients.create`（含 SQLite `core_operation_receipts` 验收通过）。
 - [x] `MIG-013` `calendar` 垂直切片：`calendar.events.list` + `calendar.events.create`（含跨 owner 关联项目拒绝与 SQLite 验收通过）。
-- [ ] `MIG-014` `clients` / `calendar` 更新与删除操作契约化（含确认门）。
+- [x] `MIG-014` `clients` / `calendar` 更新与删除操作契约化（`updateClient`、`deleteClient`、`updateEvent`、`deleteEvent`，删除操作强制 `destructive: true` 与 `confirmationReceiptId`）。
 - [x] `MIG-015` `note` 笔记域契约化与切片迁出（`notes.search`、`notes.create`，含 SQLite + `core_operation_receipts` 验收通过）。
 - [x] `MIG-016` `canvas` 画布域契约化与切片迁出（`canvas.list`、`canvas.create`，含跨 owner 关联项目拒绝与 SQLite 验收通过）。
 - [x] `MIG-017` `scheduled-tasks` 定时任务域契约化与切片迁出（`scheduled_tasks.list`、`scheduled_tasks.create`，含 SQLite + `core_operation_receipts` 验收通过）。

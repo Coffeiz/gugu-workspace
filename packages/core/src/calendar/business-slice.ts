@@ -1,15 +1,23 @@
 import { sql } from 'kysely'
 import {
   CALENDAR_CREATE_EVENT_METHOD,
+  CALENDAR_DELETE_EVENT_METHOD,
+  CALENDAR_UPDATE_EVENT_METHOD,
   CreateCalendarEventInputSchema,
+  DeleteCalendarEventInputSchema,
   ListCalendarEventsInputSchema,
+  UpdateCalendarEventInputSchema,
   type BusinessCallResult,
   type BusinessExecutionContext,
   type CalendarBusinessPort,
   type CreateCalendarEventInput,
   type CreateCalendarEventOutput,
+  type DeleteCalendarEventInput,
+  type DeleteCalendarEventOutput,
   type ListCalendarEventsInput,
   type ListCalendarEventsOutput,
+  type UpdateCalendarEventInput,
+  type UpdateCalendarEventOutput,
 } from '@gugu/business-contracts'
 import { CoreError, dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc } from '../data/codec.js'
@@ -183,6 +191,129 @@ export function createCoreCalendarSlicePort(
           value: outcome.result,
           receiptId: callOptions.operationId,
         }
+      } catch (error) {
+        return mapCoreError(error)
+      }
+    },
+    async updateEvent(
+      context: BusinessExecutionContext,
+      rawInput: UpdateCalendarEventInput,
+      callOptions: { operationId: string; signal?: AbortSignal },
+    ): Promise<BusinessCallResult<UpdateCalendarEventOutput>> {
+      const parsed = UpdateCalendarEventInputSchema.safeParse(rawInput)
+      if (!parsed.success) return { ok: false, error: { code: 'invalid_request', message: '更新日程参数无效', retryable: false } }
+      if (!callOptions.operationId.trim()) return { ok: false, error: { code: 'invalid_request', message: '写操作缺少稳定 operationId', retryable: false } }
+      if (options.currentGeneration) {
+        const active = await options.currentGeneration(context.ownerId, context.runId)
+        if (active !== null && context.generation < active) {
+          return { ok: false, error: { code: 'stale_generation', message: '当前执行代次已过期，拒绝旧请求写入', retryable: false } }
+        }
+      }
+      try {
+        const outcome = await core.operationWithTransaction<UpdateCalendarEventOutput>(
+          dataContext(context.ownerId),
+          callOptions.operationId,
+          CALENDAR_UPDATE_EVENT_METHOD,
+          parsed.data,
+          async (tx, owner) => {
+            const current = await tx
+              .selectFrom('calendar_events')
+              .select(['id', 'version'])
+              .where('id', '=', parsed.data.eventId)
+              .where('user_id', '=', owner)
+              .where('deleted_at', 'is', null)
+              .executeTakeFirst()
+            if (!current) throw new CoreError('not_found', '日程不存在或不属于当前账号')
+            if (parsed.data.expectedVersion !== undefined && Number(current.version) !== parsed.data.expectedVersion) {
+              throw new CoreError('conflict', '日程版本已变更')
+            }
+            if (parsed.data.projectId !== undefined && parsed.data.projectId !== null) {
+              const found = await tx
+                .selectFrom('projects')
+                .select('id')
+                .where('id', '=', parsed.data.projectId)
+                .where('user_id', '=', owner)
+                .where('deleted_at', 'is', null)
+                .executeTakeFirst()
+              if (!found) throw new CoreError('not_found', '关联项目不存在或不属于当前账号')
+            }
+            const nextVersion = Number(current.version) + 1
+            const patch: Record<string, unknown> = { version: nextVersion }
+            if (parsed.data.title !== undefined) patch.title = parsed.data.title
+            if (parsed.data.date !== undefined) patch.date = parsed.data.date
+            if (parsed.data.time !== undefined) patch.time = parsed.data.time
+            if (parsed.data.endTime !== undefined) patch.end_time = parsed.data.endTime
+            if (parsed.data.type !== undefined) patch.type = parsed.data.type
+            if (parsed.data.projectId !== undefined) patch.project_id = parsed.data.projectId
+            if (parsed.data.description !== undefined) patch.description = parsed.data.description
+            const updated = await tx
+              .updateTable('calendar_events')
+              .set(patch)
+              .where('id', '=', parsed.data.eventId)
+              .where('user_id', '=', owner)
+              .where('version', '=', Number(current.version))
+              .where('deleted_at', 'is', null)
+              .executeTakeFirst()
+            if (Number(updated.numUpdatedRows) !== 1) throw new CoreError('conflict', '日程版本已变更')
+            return { eventId: parsed.data.eventId, version: nextVersion }
+          },
+          { signal: callOptions.signal },
+        )
+        return { ok: true, replayed: outcome.replayed, value: outcome.result, receiptId: callOptions.operationId }
+      } catch (error) {
+        return mapCoreError(error)
+      }
+    },
+
+    async deleteEvent(
+      context: BusinessExecutionContext,
+      rawInput: DeleteCalendarEventInput,
+      callOptions: { operationId: string; confirmationReceiptId: string; signal?: AbortSignal },
+    ): Promise<BusinessCallResult<DeleteCalendarEventOutput>> {
+      const parsed = DeleteCalendarEventInputSchema.safeParse(rawInput)
+      if (!parsed.success) return { ok: false, error: { code: 'invalid_request', message: '删除日程参数无效', retryable: false } }
+      if (!callOptions.operationId.trim()) return { ok: false, error: { code: 'invalid_request', message: '写操作缺少稳定 operationId', retryable: false } }
+      if (!callOptions.confirmationReceiptId.trim()) {
+        return { ok: false, error: { code: 'forbidden', message: '删除日程必须通过用户确认门', retryable: false } }
+      }
+      if (options.currentGeneration) {
+        const active = await options.currentGeneration(context.ownerId, context.runId)
+        if (active !== null && context.generation < active) {
+          return { ok: false, error: { code: 'stale_generation', message: '当前执行代次已过期，拒绝旧请求写入', retryable: false } }
+        }
+      }
+      try {
+        const outcome = await core.operationWithTransaction<DeleteCalendarEventOutput>(
+          dataContext(context.ownerId),
+          callOptions.operationId,
+          CALENDAR_DELETE_EVENT_METHOD,
+          { ...parsed.data, confirmationReceiptId: callOptions.confirmationReceiptId },
+          async (tx, owner) => {
+            const current = await tx
+              .selectFrom('calendar_events')
+              .select(['id', 'version'])
+              .where('id', '=', parsed.data.eventId)
+              .where('user_id', '=', owner)
+              .where('deleted_at', 'is', null)
+              .executeTakeFirst()
+            if (!current) throw new CoreError('not_found', '日程不存在或不属于当前账号')
+            if (parsed.data.expectedVersion !== undefined && Number(current.version) !== parsed.data.expectedVersion) {
+              throw new CoreError('conflict', '日程版本已变更')
+            }
+            const deleted = await tx
+              .updateTable('calendar_events')
+              .set({ deleted_at: databaseTime(nowUtc(), core.backend), version: Number(current.version) + 1 })
+              .where('id', '=', parsed.data.eventId)
+              .where('user_id', '=', owner)
+              .where('version', '=', Number(current.version))
+              .where('deleted_at', 'is', null)
+              .executeTakeFirst()
+            if (Number(deleted.numUpdatedRows) !== 1) throw new CoreError('conflict', '日程版本已变更')
+            return { eventId: parsed.data.eventId, canRestore: true }
+          },
+          { signal: callOptions.signal },
+        )
+        return { ok: true, replayed: outcome.replayed, value: outcome.result, receiptId: callOptions.operationId }
       } catch (error) {
         return mapCoreError(error)
       }
