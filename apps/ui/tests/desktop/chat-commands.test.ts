@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { agentCommandMenu } from '@gugu/core/agent/commands/menu'
+import { agentCommandMenu } from '@gugu/agent/commands/menu'
 
 const { listCommands } = vi.hoisted(() => ({ listCommands: vi.fn(async () => ({ commands: [] })) }))
 vi.mock('@/services/api', () => ({ agentApi: { listCommands } }))

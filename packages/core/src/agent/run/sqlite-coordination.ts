@@ -1,8 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
-import type { CancellationPort } from '../ports.js'
-import { createAgentRunEventStream, createAgentRunStateReader, type AgentRunEventReader } from './event-stream.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { CancellationPort } from '@gugu/agent/ports'
+import { createAgentRunEventStream, createAgentRunStateReader, type AgentRunEventReader } from '@gugu/agent/run/event-stream'
 import { sqliteAgentRunScope } from './sqlite-store.js'
 
 function createRunSignals() {

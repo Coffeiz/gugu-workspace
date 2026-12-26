@@ -61,7 +61,7 @@ import GuguChatToolBubble from './GuguChatToolBubble.vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import GuguChatViewedImage from './GuguChatViewedImage.vue'
-import { viewedImage } from '@gugu/core/agent/sessions/tool-labels'
+import { viewedImage } from '@gugu/agent/sessions/tool-labels'
 import type { ChatMessage, ChatFile, ChatReference } from '../../chatTypes'
 import { formatToolDuration, imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
 

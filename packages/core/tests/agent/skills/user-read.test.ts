@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { createFileSkillRuntime, createUserSkillBundle, isUserSkillBundleEnabled } from '../../../src/agent/skills/bundle-store.js'
-import { patchSkillDocument } from '../../../src/agent/skills/bundle.js'
+import { createFileSkillRuntime, createUserSkillBundle, isUserSkillBundleEnabled } from '@gugu/agent/skills/bundle-store'
+import { patchSkillDocument } from '@gugu/agent/skills/bundle'
 
 test('同名文件技能按用户隔离，停用后拒绝读取', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-read-'))

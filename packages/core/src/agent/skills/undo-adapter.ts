@@ -1,7 +1,7 @@
 import { UndoAdapterConflict, UndoAdapterUnsupported, type UndoMode, type UndoResourceAdapter } from '../../undo/state-machine.js'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
-import type { SkillStorageSource } from './bundle.js'
+import type { SkillStorageSource } from '@gugu/agent/skills/bundle'
 
 /** 文件移动由宿主完成，数据库回滚时由调用方执行返回的补偿操作。 */
 export interface SkillPackageUndoStorage {

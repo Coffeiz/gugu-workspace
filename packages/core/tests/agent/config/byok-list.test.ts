@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { createByokListService, type ByokListRow } from '../../../src/agent/config/byok.js'
+import { createByokListService, type ByokListRow } from '@gugu/agent/config/byok'
 
 it('列表不开启时拒绝，空列表不检查主密钥，失败不暴露信封', async () => {
   const owner = randomUUID(), secret = 'synthetic-cipher-secret'

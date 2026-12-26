@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { readDesktopDataInventory } from '../../src/data-portability/desktop-inventory.js'
-import { createUserSkillBundle } from '../../src/agent/skills/bundle-store.js'
+import { createUserSkillBundle } from '@gugu/agent/skills/bundle-store'
 
 it('用本地 SQLite 统计数据类别且只统计当前 owner 的技能', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-inventory-test-'))

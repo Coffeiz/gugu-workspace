@@ -6,8 +6,8 @@ import { databaseTime } from '../../../data/codec.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import type { Database } from '../../../data/schema.js'
 import { matchesNativeSearchSchema, providerSearchSchema, searchProvider, supportsProviderSearch } from '@gugu/model-gateway/providers/search'
-import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 import { z } from 'zod'
 
 /** 搜索 Schema、凭据及请求固定在同一可信运行绑定。 */

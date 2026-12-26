@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createTimeTool } from '../../../src/agent/tools/time/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createTimeTool } from '@gugu/agent/tools/time/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { collect, fixture, identity as runIdentity } from '../run/fixtures.js'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run-1' }

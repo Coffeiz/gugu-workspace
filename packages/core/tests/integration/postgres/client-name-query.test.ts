@@ -5,7 +5,7 @@ import { dataContext } from '../../../src/contracts/index.js'
 import { createPostgresRuntime } from '../../../src/data/postgres.js'
 import { tablesSql } from '../../../src/data/schema.js'
 import { createClientTools } from '../../../src/agent/tools/clients/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('联系人名称查询必须显式提供隔离的 GUGU_CORE_TEST_POSTGRES_URL')

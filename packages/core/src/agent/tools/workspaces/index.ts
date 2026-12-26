@@ -2,15 +2,15 @@ import { strip } from '../../../shared/values.js'
 import { createHash } from 'node:crypto'
 import type { Kysely } from 'kysely'
 import { CoreError, dataContext } from '../../../contracts/index.js'
-import type { RunIdentity, ToolResult } from '../../models.js'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { createKyselyWorkspaceDeclarationRuntime, type WorkspaceDeclarationDatabase } from '../../../workspaces/workspace-declarations-store.js'
 import { createKyselyAgentWorkspaceReader } from '../../../workspaces/workspace-list-store.js'
 import { createWorkspaceDeclarationUpdater, WorkspaceUpdateError } from '../../../workspaces/workspace-declarations.js'
-import { redactToolError } from '../../core.js'
+import { redactToolError } from '@gugu/agent/core'
 import { z } from 'zod'
 import type { createAgentWorkspaceQueries } from '../../../workspaces/workspace-list.js'
-import type { ToolDefinition } from '../contracts.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 
 /** 工作区组只读取声明，不将workspace_id当成directory_id或执行授权。 */
 const workspaceId = z.union([z.number().int().positive().safe(), z.string().trim().min(1).max(256)])
@@ -20,7 +20,7 @@ export function createWorkspaceReadTools(queries: ReturnType<typeof createAgentW
   return (Object.keys(validators) as (keyof typeof validators)[]).map(name => ({
     definition: { name, schema: { type: 'function', function: { name,
       description: name === 'list_workspaces' ? '列出当前用户可用的工作区。workspace_id 是工作区自身标识，不可与 project_id 混用。' : '读取当前用户工作区详情；workspace_id 是工作区自身标识，不可与 project_id 混用。',
-      parameters: z.toJSONSchema(validators[name]) as Record<string, import('../../models.js').Json> } } },
+      parameters: z.toJSONSchema(validators[name]) as Record<string, import('@gugu/agent/models').Json> } } },
     effect: 'read', validate(input) { return validators[name].safeParse(input) },
     async execute(input, scope) {
       const value = name === 'list_workspaces' ? await queries.list(scope.identity.ownerId, scope.signal)
@@ -48,7 +48,7 @@ export function createProjectWorkspaceBindingTool(apply: ProjectWorkspaceBinding
   return {
     definition: { name, schema: { type: 'function', function: { name,
       description: '将已登记的文件库工作区设为项目文件目录。仅修改项目，不切换当前会话的 Shell 默认目录。bound=false 解除关联，若解除的是当前目录，项目回到内置项目文件目录。先用 list_workspaces 获取 workspace_id。',
-      parameters: z.toJSONSchema(projectWorkspaceSchema) as Record<string, import('../../models.js').Json>,
+      parameters: z.toJSONSchema(projectWorkspaceSchema) as Record<string, import('@gugu/agent/models').Json>,
     } } },
     effect: 'write',
     validate: input => projectWorkspaceSchema.safeParse(input),

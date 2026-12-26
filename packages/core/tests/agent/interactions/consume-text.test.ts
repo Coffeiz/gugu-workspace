@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { consumeInteractionText } from '../../../src/agent/interactions/consume-text.js'
+import { consumeInteractionText } from '@gugu/agent/interactions/consume-text'
 
 function fixture(schema: Record<string, unknown> = { source: 'agent', allow_text_input: true, options: [{ id: '__custom_reply__' }] }) {
   const prompt = { id: 7, ownerId: 'owner-a', sessionId: 12, kind: 'question', status: 'active', expiresAt: new Date('2026-11-17T12:00:00Z'), resolvedAt: null as Date | null, schema }

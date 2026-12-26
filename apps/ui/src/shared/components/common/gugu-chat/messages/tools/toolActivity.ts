@@ -1,5 +1,5 @@
-import { isSubagentTool, readImageGenerationOutcome, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
-import { describeShellActivity } from '@gugu/core/agent/shell-activity'
+import { isSubagentTool, readImageGenerationOutcome, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/agent/sessions/tool-labels'
+import { describeShellActivity } from '@gugu/agent/shell-activity'
 import type { ImageGenerationState } from '@/components/common/models/ImageGenerationStatus.vue'
 import type { ChatMessage } from '../../chatTypes'
 

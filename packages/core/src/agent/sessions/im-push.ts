@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { databaseTime, integer, nowUtc, type Clock } from '../../data/codec.js'
-import { normalizePersistentArtifact } from '../context/history/attachment-refs.js'
+import { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs'
 
 export type ImPushPeer = {
   platform: 'qq' | 'feishu' | 'wechat' | 'telegram'

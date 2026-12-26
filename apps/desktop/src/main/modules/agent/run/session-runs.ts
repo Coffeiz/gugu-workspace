@@ -6,7 +6,7 @@ import type { createSqliteAgentAdmission, DesktopGroupSender } from '@gugu/core/
 import type { DesktopAgentChatReference } from '@gugu/core/desktop'
 import { createDesktopMcpCrypto } from '@gugu/core/host/tools'
 import { consumeSqliteInteraction } from '@gugu/core/host/sessions'
-import { InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
+import { InteractionConsumeError } from '@gugu/agent/interactions/consume-action'
 import { InteractionTextError } from '@gugu/core/agent'
 import { createSubagentDeliveryStore } from '@gugu/core/agent'
 import { settleCancelledSqliteSubagentWait, settleClosedSqliteInteraction, settleStoppedSqliteAgentRun } from '@gugu/core/host/run'

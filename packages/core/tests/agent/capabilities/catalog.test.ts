@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createCapabilityCatalog } from '../../../src/agent/capabilities/catalog.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createCapabilityCatalog } from '@gugu/agent/capabilities/catalog'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 describe('Core 能力目录', () => {
 it('只投影注册工具和内置 Skill 元数据，不回传 schema 或正文', () => {

@@ -10,7 +10,7 @@ import { createCanvasCreationPort, createCanvasCreateTool, createCanvasEditPort,
 import { createAgentPlaceableSearch } from '../../../src/mind/canvas-read.js'
 import type { CanvasEditPublication } from '../../../src/mind/canvas-edits.js'
 import type { MindCanvasCreateRuntime } from '../../../src/mind/canvas-create.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 // 创建与编辑共用同一个发布回调，两类事件的参数类型不同，Mock 必须同时接受。

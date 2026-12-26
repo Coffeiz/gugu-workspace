@@ -4,7 +4,7 @@ import { Kysely,SqliteDialect } from 'kysely'
 import { tablesSql,type Database } from '../../src/data/schema.js'
 import { createSqlMindCanvasReader } from '../../src/mind/canvas-read.js'
 import { createCanvasReadTools } from '../../src/agent/tools/canvas/index.js'
-import { createToolRegistry } from '../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、定位和owner边界',async()=>{
  const file=new SQLite(':memory:'),ddl=tablesSql('sqlite')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { createSecretInteractionConsumer } from '../../../src/agent/interactions/consume-secret.js'
+import { createSecretInteractionConsumer } from '@gugu/agent/interactions/consume-secret'
 
 const ownerId = '00000000-0000-4000-8000-000000000001'
 const serverId = '00000000-0000-4000-8000-000000000002'

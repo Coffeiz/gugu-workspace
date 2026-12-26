@@ -17,7 +17,7 @@ import { createServer, request, type Server } from 'node:http'
 import { createDesktopHostRpcDispatcher } from '@gugu/core/desktop/host-rpc'
 import { LocalRuntime } from '@gugu/core/local'
 import { CORE_SCHEMA_VERSION, DESKTOP_CHANNELS, MAX_FRAME, type DesktopAgentChatEvent, type DesktopAgentEventPage } from '@gugu/core/desktop'
-import { serializeAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import { serializeAgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
 import { imMemoryScopeFileKey, type ImMemoryScopeFile } from '@gugu/core/im/memory-source'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -33,7 +33,7 @@ import type { createDesktopAgentModelService } from '../src/main/modules/agent/m
 import { desktopAgentAttachmentHandlers } from '../src/main/modules/agent/attachments.js'
 import { DesktopLifecycle } from '../src/main/startup/lifecycle.js'
 import { desktopAgentToolPolicy } from '../src/main/modules/agent/tools/tool-policy.js'
-import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/core/agent/memory/reflection/window'
+import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
 import { closeHttpServer } from './support/http-server.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))

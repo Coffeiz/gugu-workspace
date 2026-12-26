@@ -1,4 +1,4 @@
-import { isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
 import { evaluateSandboxShell, stableJson, type RunIdentity } from '@gugu/core/agent'
 import { Executor, messages } from '@gugu/sandbox/executor'
 import {

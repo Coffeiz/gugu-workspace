@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { Pool, type PoolClient } from 'pg'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { createAgentInteractionRespondService } from '../../../../src/modules/agent/interactions/respond.js'
-import { consumeInteractionAction } from '@gugu/core/agent/interactions/consume-action'
+import { consumeInteractionAction } from '@gugu/agent/interactions/consume-action'
 import { createPostgresInteractionConsumeStore } from '../../../../src/modules/agent/interactions/consume.js'
 import { createPostgresImTextChoiceConsumer, ImInteractionLookupError, type ImInteractionTarget } from '../../../../src/modules/im/gateway/interactions/lookup.js'
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import Fastify from 'fastify'
-import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
+import { supportsConfiguredVoiceModel } from '@gugu/agent/config/voice-availability'
 import { createPostgresVoiceAvailabilityReader } from '../../../src/modules/agent/voice.js'
 import { registerVoiceAvailabilityRoute } from '../../../src/modules/agent/voice.js'
 

@@ -1,5 +1,5 @@
 import { modelNetwork } from '@gugu/model-gateway'
-import { isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
 import { createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
 import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
 import { sendImLinkButtons } from '@gugu/gateway'

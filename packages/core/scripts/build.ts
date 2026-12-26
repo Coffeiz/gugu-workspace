@@ -65,7 +65,7 @@ export async function buildCore(consume?: () => Promise<unknown>) {
     try {
       await compile([tsc, '-p', join(coreRoot, 'tsconfig.json'), '--outDir', staged])
       const skills = join(staged, 'agent/skills')
-      await buildAgentSkills({ outputDirectory: skills, builtinModule: join(skills, 'builtin.js') })
+      await buildAgentSkills({ outputDirectory: skills, builtinModule: join(coreRoot, '../agent/dist/skills/builtin.js') })
       publishDirectory(staged, output)
     } finally {
       rmSync(staged, { recursive: true, force: true })

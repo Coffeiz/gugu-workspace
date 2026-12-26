@@ -1,7 +1,7 @@
 import { CoreError } from '@gugu/core'
 import { createScheduledSendFileTool } from '@gugu/core/tools'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
-import { ChatAttachmentCapacityError } from '@gugu/core/agent/attachments/staging'
+import { ChatAttachmentCapacityError } from '@gugu/agent/attachments/staging'
 import { mkdtemp, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'

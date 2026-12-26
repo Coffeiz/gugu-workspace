@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../../../data/schema.js'
-import type { RunIdentity, ToolCall } from '../../models.js'
+import type { RunIdentity, ToolCall } from '@gugu/agent/models'
 import { createSessionPins, type SessionPins } from '../../sessions/pins.js'
-import type { createConfirmationGate, ConfirmationClaimReference } from '../confirmation.js'
-import type { ToolDefinition } from '../contracts.js'
+import type { createConfirmationGate, ConfirmationClaimReference } from '@gugu/agent/tools/confirmation'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 
 const inputSchema = z.strictObject({
   query: z.string().max(500).optional(),

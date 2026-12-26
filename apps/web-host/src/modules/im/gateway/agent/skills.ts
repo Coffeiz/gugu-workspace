@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { RunIdentity, Json, CanonicalRunPreparationPorts } from '@gugu/core/agent'
 import { createBuiltinSkillDefinitions, createFileSkillDefinitions, isUserSkillBundleEnabled, createSkillRegistry } from '@gugu/core/skills'
-import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
+import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
 import type { ImActor } from '@gugu/core/im/access'
-import { imAllowsBuiltinSkill, imCanUseTool, imSkillToolsAvailable, isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
-import { createAgentToolBrief } from '@gugu/core/agent/tool-brief'
+import { imAllowsBuiltinSkill, imCanUseTool, imSkillToolsAvailable, isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
+import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 
 const same = (a: RunIdentity, b: RunIdentity) => a.ownerId === b.ownerId && a.sessionId === b.sessionId && a.runId === b.runId
 const failure = () => new Error('IM 技能资源不可用')

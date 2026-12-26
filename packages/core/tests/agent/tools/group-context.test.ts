@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createGroupContextSearchTool, resolveGroupSpeaker } from '../../../src/agent/tools/im/group-context.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createGroupContextSearchTool, resolveGroupSpeaker } from '@gugu/agent/tools/im/group-context'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 const scope: ToolScope = { identity, roundId: 'round-a', signal: new AbortController().signal, execute: vi.fn(), resolution: null }

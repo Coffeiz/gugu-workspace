@@ -2,7 +2,7 @@ import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWa
 import { canonicalAgentToolName } from '@gugu/core/agent'
 import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, AgentRunBinding, AgentRuntimeOptions, CanonicalContextPorts, CanonicalRunContext, CanonicalRunPreparationPorts, ContextDataPorts, ContextSourcePorts, CurrentTurnSources, RunIdentity, HistoryIdentity } from '@gugu/core/agent'
-import { type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createProviderReasoningPersistence } from './reasoning/active.js'
 import type { OwnedCurrentMessage } from '../context/source.js'

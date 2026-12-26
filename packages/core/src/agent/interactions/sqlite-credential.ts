@@ -2,8 +2,8 @@ import { sql, type Transaction } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
 import { createMcpServerConfigLister } from '../../mcp/server-list.js'
-import type { PendingInteraction, RunIdentity } from '../models.js'
-import { describeMcpCredentialPrompt } from './prompt-description.js'
+import type { PendingInteraction, RunIdentity } from '@gugu/agent/models'
+import { describeMcpCredentialPrompt } from '@gugu/agent/interactions/prompt-description'
 import { sqliteMcpCredentialVersion } from './sqlite-consume.js'
 
 const intentKey = (identity: RunIdentity, request: PendingInteraction) => sql`

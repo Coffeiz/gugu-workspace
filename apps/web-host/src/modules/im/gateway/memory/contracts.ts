@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg'
 import type { CanonicalCompletionInput, CanonicalFinalizationPort, CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/core/agent'
-import type { ProviderRuntime } from '@gugu/core/providers'
+import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ImActor } from '@gugu/core/im/access'
 import type { AgentRunHistoryWrite } from '../../../agent/run/store.js'
 import type { ImAgentReconstructorOptions } from '../agent/reconstruct.js'

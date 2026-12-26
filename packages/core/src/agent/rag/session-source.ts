@@ -1,11 +1,11 @@
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { normalizeGlobalSearchQueries } from '@gugu/search'
-import { rankCandidates } from './ranking/rank-candidates.js'
-import type { RagRankCandidate } from './contracts.js'
-import type { RunIdentity } from '../models.js'
-import type { AgentObservationPort } from '../observation.js'
-import { recordAgentObservation } from '../observation.js'
+import { rankCandidates } from '@gugu/agent/rag/ranking/rank-candidates'
+import type { RagRankCandidate } from '@gugu/agent/rag/contracts'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import { recordAgentObservation } from '@gugu/agent/observation'
 
 type Row={message_id:number;session_id:number;role:string;content:string;title:string|null;summary:string|null;session_source:string|null;session_updated_at:unknown;match_count:number;created_at:unknown}
 function time(value:unknown):string { return value instanceof Date?value.toISOString():typeof value==='string'?value:'' }

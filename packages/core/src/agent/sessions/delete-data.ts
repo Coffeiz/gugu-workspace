@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from 'pg'
 import { withBorrowedAgentPostgres } from '../../data/borrowed-postgres.js'
 import type { Database } from '../../data/schema.js'
 import { dataContext } from '../../contracts/index.js'
-import type { AgentSessionDeleteRepository } from './delete.js'
+import type { AgentSessionDeleteRepository } from '@gugu/agent/sessions/delete'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 
 /** PostgreSQL session deletion. The row lock fences concurrent message inserts until all children are removed. */

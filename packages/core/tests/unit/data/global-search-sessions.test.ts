@@ -200,10 +200,10 @@ it('桌面独占句柄内查询复用同一连接，不另开数据库句柄', a
 
 it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读取且不暴露结构化消息',async()=>{
  const {createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
- const {createSessionReadTool,createSessionListTool}=await import('../../../src/agent/tools/sessions/directory.js')
+ const {createSessionReadTool,createSessionListTool}=await import('@gugu/agent/tools/sessions/directory')
  const {createSqlAgentSessionDirectoryReader}=await import('../../../src/agent/sessions/session-tools.js')
- const {createSessionSearchTool}=await import('../../../src/agent/tools/sessions/index.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const dir=await mkdtemp(join(tmpdir(),'gugu-conversation-read-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path)
@@ -252,10 +252,10 @@ it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读�
 })
 
 it('历史搜索经可信端口保留旧版分词、会话去重与无法定位保护',async()=>{
- const {createSessionSearchTool}=await import('../../../src/agent/tools/sessions/index.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const identity={ownerId:randomUUID(),sessionId:'9',runId:'run'},observed:{queries?:string[];mode?:string;limit?:number}={}
- let hits:Array<import('../../../src/agent/tools/sessions/index.js').SessionSearchHit>=[
+ let hits:Array<import('@gugu/agent/tools/sessions/index').SessionSearchHit>=[
   {session_id:'1',title:'合成会话',role:'user',text:'内容一',session_updated_at:'2026-01-02T03:04:00+08:00'},
   {session_id:'1',title:'重复',text:'内容二'},{message_id:8,source_id:'8',role:'assistant',text:'历史片段'},{session_id:'99',text:'不应显示的片段'}]
  const port={
@@ -287,8 +287,8 @@ it('历史搜索经可信端口保留旧版分词、会话去重与无法定位�
 })
 
 it('迁入的历史 RAG 来源适配保留会话关联、分块和范围元数据',async()=>{
- const {buildSourceDocuments}=await import('../../../src/agent/rag/index-builder.js')
- const {buildDocuments}=await import('../../../src/agent/rag/adapters/base.js')
+ const {buildSourceDocuments}=await import('@gugu/agent/rag/index-builder')
+ const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const owner={scope_type:'owner',scope_id:''}
  const docs=buildSourceDocuments({sessions:[
   {kind:'message',id:7,session_id:3,role:'user',title:'会话',content:'😀'.repeat(1200),version_parts:[7],scope:owner},
@@ -305,8 +305,8 @@ it('迁入的历史 RAG 来源适配保留会话关联、分块和范围元数�
 
 // 迁入 1.7.7 原来源适配测试，保持行为断言。
 import { strict as ragAssert } from 'node:assert'
-import { buildSourceDocuments } from '../../../src/agent/rag/index-builder.js'
-import { buildDocuments } from '../../../src/agent/rag/adapters/base.js'
+import { buildSourceDocuments } from '@gugu/agent/rag/index-builder'
+import { buildDocuments } from '@gugu/agent/rag/adapters/base'
 const ownerScope = { scope_type: "owner", scope_id: "owner-1" };
 
 it("退役的文件自动索引字段不会把文件正文送入 RAG 索引", () => {
@@ -383,11 +383,11 @@ it("summary 为正文前缀截断时不重复拼进检索文本（记忆注入�
 });
 
 // 迁入 1.7.7 原缓存和来源服务测试。
-import { RagSnapshotCache } from '../../../src/agent/rag/snapshot-cache.js'
-import { RagIndexCacheService } from '../../../src/agent/rag/index-cache-service.js'
-import { TtlCache } from '../../../src/agent/rag/ttl-cache.js'
-import { TsRagService, type RagServiceEngine } from '../../../src/agent/rag/rag-service.js'
-import type { RagResponse, RagSourceBatch } from '../../../src/agent/rag/contracts.js'
+import { RagSnapshotCache } from '@gugu/agent/rag/snapshot-cache'
+import { RagIndexCacheService } from '@gugu/agent/rag/index-cache-service'
+import { TtlCache } from '@gugu/agent/rag/ttl-cache'
+import { TsRagService, type RagServiceEngine } from '@gugu/agent/rag/rag-service'
+import type { RagResponse, RagSourceBatch } from '@gugu/agent/rag/contracts'
 
 
 
@@ -564,8 +564,8 @@ it('索引重建失败后再次搜索旧 revision 必须重建',async()=>{
 })
 
 it('旧版向量按来源、chunk 和版本匹配，拒绝非有限数并传播读取错误',async()=>{
- const {readRagDocumentVectors}=await import('../../../src/agent/rag/vector-reader.js')
- const docs=[{id:'m:1',parent_id:'m',document_version:'v1',chunk_index:1,source_type:'memory'}, {id:'k:0',parent_id:'k',document_version:'v1',chunk_index:0,source_type:'knowledge'}, {id:'p:0',source_id:'pattern',metadata:{vector_key:'pattern-key'},source_type:'memory'}] as import('../../../src/agent/rag/contracts.js').RagDocument[]
+ const {readRagDocumentVectors}=await import('@gugu/agent/rag/vector-reader')
+ const docs=[{id:'m:1',parent_id:'m',document_version:'v1',chunk_index:1,source_type:'memory'}, {id:'k:0',parent_id:'k',document_version:'v1',chunk_index:0,source_type:'knowledge'}, {id:'p:0',source_id:'pattern',metadata:{vector_key:'pattern-key'},source_type:'memory'}] as import('@gugu/agent/rag/contracts').RagDocument[]
  const values={memory:JSON.stringify({'rag:m:v1:1':{t:'model-v1',v:[1,2]}}),knowledge:JSON.stringify({'rag:k:v1:0':{t:'other',v:[3]}}),pattern:JSON.stringify({'pattern-key':{t:'model-v1',v:[4]}})}
  expect(await readRagDocumentVectors(docs,'model-v1',async kind=>values[kind])).toEqual({'m:1':[1,2],'p:0':[4]})
  expect(await readRagDocumentVectors(docs,'model-v1',async kind=>kind==='memory'?' {"rag:m:v1:1":{"t":"model-v1","v":[1e999]}}':null)).toEqual({})
@@ -575,15 +575,15 @@ it('旧版向量按来源、chunk 和版本匹配，拒绝非有限数并传播�
 })
 
 it('迁入的 RAG 排序文本与来源内分数归一保留旧版行为',async()=>{
- const {rankingText}=await import('../../../src/agent/rag/ranking/document-text.js')
- const {normalizeBySource}=await import('../../../src/agent/rag/ranking/normalize.js')
+ const {rankingText}=await import('@gugu/agent/rag/ranking/document-text')
+ const {normalizeBySource}=await import('@gugu/agent/rag/ranking/normalize')
  expect(rankingText({text:'展示标题\n正文',ranking_text:'正文'})).toBe('正文')
- const scores=normalizeBySource([{id:'a',source_type:'conversation',raw_score:2},{id:'b',source_type:'conversation',raw_score:4},{id:'c',source_type:'knowledge',raw_score:3}] as import('../../../src/agent/rag/contracts.js').RagRankCandidate[])
+ const scores=normalizeBySource([{id:'a',source_type:'conversation',raw_score:2},{id:'b',source_type:'conversation',raw_score:4},{id:'c',source_type:'knowledge',raw_score:3}] as import('@gugu/agent/rag/contracts').RagRankCandidate[])
  expect([...scores]).toEqual([['a',0],['b',1],['c',0.75]])
 })
 
 it('RAG 分词器缺少可信 Host 注入时拒绝检索，装配后不可替换',async()=>{
- const {configureRagJieba,tokenizeRaw}=await import('../../../src/agent/rag/tokenizer.js')
+ const {configureRagJieba,tokenizeRaw}=await import('@gugu/agent/rag/tokenizer')
  expect(()=>tokenizeRaw('hello')).toThrow('RAG 分词器未装配')
  const tokenizer={cut:(text:string)=>{if(text.includes('测试分词失败'))throw new Error('分词失败');return [text]}}
  configureRagJieba(tokenizer)
@@ -592,8 +592,8 @@ it('RAG 分词器缺少可信 Host 注入时拒绝检索，装配后不可替换
 })
 
 it('迁入的词法索引支持版本化重建和增量更新，并隔离 owner 与 scope',async()=>{
- const {createRagLexicalIndex}=await import('../../../src/agent/rag/lexical-index.js')
- const {buildDocuments}=await import('../../../src/agent/rag/adapters/base.js')
+ const {createRagLexicalIndex}=await import('@gugu/agent/rag/lexical-index')
+ const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const ownerScope={scope_type:'owner',scope_id:''},groupScope={scope_type:'group',scope_id:'g1',platform:'qq',bot_id:'b',group_id:'g1'}
  const make=(id:string,content:string,scope:typeof ownerScope)=>buildDocuments({source_type:'conversation',id,title:'合成',content,document_version:'v1',scope})[0]!
  const first=make('1','alpha beta',ownerScope),group=make('2','alpha group',groupScope),index=createRagLexicalIndex('owner-a')
@@ -625,8 +625,8 @@ it('迁入的词法索引支持版本化重建和增量更新，并隔离 owner 
 })
 
 it('向量融合仅处理已授权的词法候选，模型版本变更时保留词法结果',async()=>{
- const {createRagLexicalIndex}=await import('../../../src/agent/rag/lexical-index.js')
- const {buildDocuments}=await import('../../../src/agent/rag/adapters/base.js')
+ const {createRagLexicalIndex}=await import('@gugu/agent/rag/lexical-index')
+ const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const owner={scope_type:'owner',scope_id:''},group={scope_type:'group',scope_id:'g',platform:'qq',bot_id:'b',group_id:'g'}
  const make=(id:string,scope:typeof owner)=>buildDocuments({id,source_type:'memory',title:'合成',content:'alpha beta',document_version:'v1',scope})[0]!
  const first=make('1',owner),second=make('2',owner),privateDoc=make('3',group),index=createRagLexicalIndex('owner-a')
@@ -643,7 +643,7 @@ it('向量融合仅处理已授权的词法候选，模型版本变更时保留�
 
 it('持久 RAG 查询限制授权范围并在 embedding 中撤权时拒绝返回',async()=>{
  const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
- const {createScopedRagSearch}=await import('../../../src/agent/rag/scoped-search.js')
+ const {createScopedRagSearch}=await import('@gugu/agent/rag/scoped-search')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-scoped-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -681,7 +681,7 @@ it('持久 RAG 查询限制授权范围并在 embedding 中撤权时拒绝返回
 })
 
 it('查询 embedding 使用受控传输、限制重定向并且不泄露凭据或异常',async()=>{
- const {embedRagQuery}=await import('../../../src/agent/rag/query-embedding.js')
+ const {embedRagQuery}=await import('@gugu/agent/rag/query-embedding')
  const requests:Array<{url:string;headers:Readonly<Record<string,string>>;body?:unknown}>=[]
  const transport={request:async(request:{url:string;headers:Readonly<Record<string,string>>;body?:unknown})=>{
   requests.push(request)
@@ -702,7 +702,7 @@ it('查询 embedding 使用受控传输、限制重定向并且不泄露凭据�
 })
 
 it('查询 embedding 保留百炼载荷并限制响应体，取消时传播原原因',async()=>{
- const {embedRagQuery}=await import('../../../src/agent/rag/query-embedding.js')
+ const {embedRagQuery}=await import('@gugu/agent/rag/query-embedding')
  const settings={provider:'dashscope',baseUrl:'https://embedding.example/compatible-mode/v1',model:'synthetic-model',apiKey:'synthetic-secret',dimensions:2,multimodal:true}
  let sent:unknown,cancelled=false
  const result=await embedRagQuery(settings,'合成查询',{request:async request=>{
@@ -760,7 +760,7 @@ it('旧版持久索引读取隔离 owner、排除文件索引并用微秒游标�
 it('持久索引来源替换和单文档更新保留墓碑、归属与可恢复状态',async()=>{
  const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
  const {createSqlRagPersistentIndexWriter}=await import('../../../src/agent/rag/persistent-writer.js')
- const {buildDocuments}=await import('../../../src/agent/rag/adapters/base.js')
+ const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-writes-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -796,8 +796,8 @@ it('持久索引来源替换和单文档更新保留墓碑、归属与可恢复�
 it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群聊与其他 owner',async()=>{
  const {createSqlRagSessionSource,createSqlRagSessionSearch}=await import('../../../src/agent/rag/session-source.js')
  const {createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
- const {createSessionSearchTool}=await import('../../../src/agent/tools/sessions/index.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-history-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -887,7 +887,7 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
 })
 
 it('授权知识 Markdown 来源保留 record 语义并由持久 Worker 写入 owner 索引',async()=>{
- const {createKnowledgeRagSource}=await import('../../../src/agent/rag/knowledge-source.js')
+ const {createKnowledgeRagSource}=await import('@gugu/agent/rag/knowledge-source')
  const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-knowledge-source-')),path=join(dir,'core.db')
  try{
@@ -961,7 +961,7 @@ it('授权知识 Markdown 来源保留 record 语义并由持久 Worker 写入 o
 it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻止旧结果提交',async()=>{
  const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
  const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
- const {buildDocuments}=await import('../../../src/agent/rag/adapters/base.js')
+ const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-jobs-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -994,7 +994,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
    expect(await worker()).toBe('ready')
    expect((await reader.snapshot(ownerId)).documents.map(x=>x.content)).toEqual(['不得提交','第二条'])
    const {dataContext}=await import('../../../src/contracts/index.js')
-   const {createProjectRagSource}=await import('../../../src/agent/rag/project-source.js')
+   const {createProjectRagSource}=await import('@gugu/agent/rag/project-source')
    await runtime.transaction(dataContext(ownerId), data => data.clients.create({ name: '小北' }))
    const project=await runtime.transaction(dataContext(ownerId),data=>data.projects.create({name:'上线计划',client:'小北',status:'active',progress:40}))
    const projects=createProjectRagSource(runtime)
@@ -1015,7 +1015,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
    expect((await reader.delta(ownerId,indexed.watermark)).deletes).toContain(`project:project:${project.id}:0`)
    await sql`UPDATE rag_index_jobs SET status='queued',generation=generation+1,pending_source_ids='{',next_attempt_at=${now} WHERE source_type='note'`.execute(runtime.db)
    expect(await worker()).toBe('retrying')
-   const {createCalendarRagSource}=await import('../../../src/agent/rag/calendar-source.js')
+   const {createCalendarRagSource}=await import('@gugu/agent/rag/calendar-source')
    const {createKyselyCalendarReadPort}=await import('../../../src/calendar/read-store.js')
    await sql`INSERT INTO calendar_events(id,user_id,title,date,time,type,description,version,created_at) VALUES (1,${owner},'合成活动','2026-03-01',NULL,'meeting','活动正文',1,${now})`.execute(runtime.db)
    const calendar=createCalendarRagSource(createKyselyCalendarReadPort(runtime.db,'sqlite'))
@@ -1030,7 +1030,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
    expect(await calendarWorker()).toBe('ready')
    expect((await reader.snapshot(ownerId)).documents.some(item=>item.source_type==='calendar')).toBe(false)
    const {createSqlMindNoteReader}=await import('../../../src/mind/note-read.js')
-   const {createNoteRagSource}=await import('../../../src/agent/rag/note-source.js')
+   const {createNoteRagSource}=await import('@gugu/agent/rag/note-source')
    await sql`INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,indexed_hash,version,captured_at,created_at,updated_at) VALUES
     (1,${owner},'note','便签标题','# 便签标题\n正文','纯文本正文','user','hash-a',1,${now},${now},${now}),
     (2,${owner},'suggestion','建议','# 建议','建议内容','user','hash-b',2,${now},${now},${now}),
@@ -1048,7 +1048,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
    expect(await noteWorker()).toBe('ready')
    expect((await reader.snapshot(ownerId)).documents.some(item=>item.source_type==='note'&&item.source_id==='1')).toBe(false)
    const {createKyselyScheduledTaskRagReader}=await import('../../../src/tasks/task-list.js')
-   const {createScheduledTaskRagSource}=await import('../../../src/agent/rag/scheduled-task-source.js')
+   const {createScheduledTaskRagSource}=await import('@gugu/agent/rag/scheduled-task-source')
    await sql`INSERT INTO scheduled_tasks(id,user_id,event_id,name,payload,cron,schedule_kind,channels,enabled,created_at,updated_at) VALUES
     (1,${owner},NULL,'日常任务','合成指令','0 9 * * *','cron','',1,${now},${now}),
     (2,${owner},1,'活动提醒','提醒指令','0 8 * * *','cron','',0,${now},${now})`.execute(runtime.db)
@@ -1069,7 +1069,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
 })
 
 it('画布重建复用 Mind owner 查询、分页完整读取并把来源接入正式索引写入',async()=>{
- const {createCanvasRagSource}=await import('../../../src/agent/rag/canvas-source.js')
+ const {createCanvasRagSource}=await import('@gugu/agent/rag/canvas-source')
  const {createSqlMindCanvasReader}=await import('../../../src/mind/canvas-read.js')
  const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
  const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')

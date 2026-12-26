@@ -19,8 +19,8 @@ import { createMindCanvasCreation, MindCanvasMutationError } from '../../../mind
 import { createSqlMindCanvasCreateRuntime } from '../../../mind/canvas-create-sql.js'
 import { z } from 'zod'
 import type { createSqlMindCanvasReader } from '../../../mind/canvas-read.js'
-import type { ToolDefinition } from '../contracts.js'
-import { createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '../confirmation.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import { createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
 
 export const canvasConfirmationLabels = {
   canvas_delete: '删除画布及其内容',
@@ -61,7 +61,7 @@ function createCanvasDetailTools(reader:AgentCanvasReader):ToolDefinition[]{
   canvas_search:z.object({...common,query:z.string().optional(),q:z.string().optional(),queries:z.array(z.string()).optional(),types:z.array(z.enum(['canvas_note','project','file','event'])).optional(),mode:z.enum(['OR','AND']).optional()}).passthrough()}
  return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>({
   definition:{name,schema:{type:'function',function:{name,description:name==='canvas_get'?'读取画布分页节点和独立关系快照，审计仅给默认端点建议，不修改布局。':'在指定画布内搜索已有内容。仅查画布便签时传 types=[canvas_note]。结果包含可读标题、正文摘要、node_id 和用于定位的 item_id。',
-   parameters:(()=>{const result=z.toJSONSchema(schemas[name]) as Record<string,import('../../models.js').Json>;delete result.additionalProperties;return result})()}}},
+   parameters:(()=>{const result=z.toJSONSchema(schemas[name]) as Record<string,import('@gugu/agent/models').Json>;delete result.additionalProperties;return result})()}}},
   effect:'read',validate:input=>schemas[name].safeParse(input),
   async execute(input,scope){
    const args=input as import('../../../mind/canvas-read.js').AgentCanvasOptions
@@ -98,7 +98,7 @@ export function createCanvasPlaceableSearchTool(search: ReturnType<typeof import
     types: z.array(z.enum(['project','file','event'])).optional(), canvas_id: z.number().int().safe().optional(),
     mode: z.enum(['OR','AND']).optional(), limit: z.number().int().min(1).max(20).optional(), offset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 21).optional() }).passthrough()
   return { definition: { name: 'canvas_search_placeable', schema: { type: 'function', function: { name: 'canvas_search_placeable',
-    description: '搜索当前用户可放入画布的项目、文件和日历活动。提供 query 或 queries，可同时用 types 筛选，types 只接受 project、file、event。', parameters: z.toJSONSchema(schema) as Record<string,import('../../models.js').Json> } } },
+    description: '搜索当前用户可放入画布的项目、文件和日历活动。提供 query 或 queries，可同时用 types 筛选，types 只接受 project、file、event。', parameters: z.toJSONSchema(schema) as Record<string,import('@gugu/agent/models').Json> } } },
     effect: 'read', validate: input => schema.safeParse(input),
     async execute(input, scope) {
       const value = await search(scope.identity.ownerId, input as z.infer<typeof schema>, scope.signal)
@@ -109,18 +109,18 @@ export function createCanvasPlaceableSearchTool(search: ReturnType<typeof import
 }
 
 export interface CanvasCreateRequest {
-  identity: import('../../models.js').RunIdentity; roundId: string; toolCallId: string
+  identity: import('@gugu/agent/models').RunIdentity; roundId: string; toolCallId: string
   args: { title: string; project_id?: number | null }
 }
 export interface CanvasCreatePort {
-  create(input: CanvasCreateRequest & { signal: AbortSignal }): Promise<import('../../models.js').ToolResult>
-  reconcile(input: CanvasCreateRequest): Promise<import('../../models.js').ToolResult>
+  create(input: CanvasCreateRequest & { signal: AbortSignal }): Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input: CanvasCreateRequest): Promise<import('@gugu/agent/models').ToolResult>
 }
 /** 创建、Undo 和调用收据共用事务；提交未知只能查收据，不再次插入。 */
 export function createCanvasCreationPort(core: import('../../../data/runtime.js').SqlDataRuntime, publishChanged: import('../../../mind/canvas-create.js').MindCanvasCreateRuntime['publishChanged']): CanvasCreatePort {
   if (!core.receipts || typeof publishChanged !== 'function') throw new Error('画布创建后端未装配')
   const absent = new Error('画布创建收据不存在')
-  async function recover(input: CanvasCreateRequest): Promise<import('../../models.js').ToolResult> {
+  async function recover(input: CanvasCreateRequest): Promise<import('@gugu/agent/models').ToolResult> {
     try {
       const key = canvasCoordinate(input,'canvas.create')
       const stored = await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.create',input.args,async()=>{throw absent})
@@ -159,14 +159,14 @@ export function createCanvasCreationPort(core: import('../../../data/runtime.js'
 
 export function createCanvasCreateTool(port: CanvasCreatePort): ToolDefinition {
   const schema = z.object({title:z.string().min(1).refine(value=>[...value].length<=300).meta({maxLength:300}),project_id:z.number().int().safe().nullable().optional()}).passthrough()
-  return {definition:{name:'canvas_create',schema:{type:'function',function:{name:'canvas_create',description:'按用户要求创建指定标题和可选项目的画布。',parameters:z.toJSONSchema(schema) as Record<string,import('../../models.js').Json>}}},
+  return {definition:{name:'canvas_create',schema:{type:'function',function:{name:'canvas_create',description:'按用户要求创建指定标题和可选项目的画布。',parameters:z.toJSONSchema(schema) as Record<string,import('@gugu/agent/models').Json>}}},
     effect:'write',validate:input=>schema.safeParse(input),
     execute:(input,scope,call)=>port.create({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,args:input as CanvasCreateRequest['args'],signal:scope.signal}),
     reconcile:(input,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,args:input as CanvasCreateRequest['args']}),
   }
 }
 
-function canvasCoordinate(input: {identity:import('../../models.js').RunIdentity;roundId:string;toolCallId:string}, namespace: string) {
+function canvasCoordinate(input: {identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string}, namespace: string) {
     const context = dataContext(input.identity.ownerId)
     const parts = [namespace,context.ownerId,input.identity.sessionId,input.identity.runId,input.roundId,input.toolCallId]
     if (parts.some(value => typeof value !== 'string' || !value.trim())) throw new CoreError('invalid_request','工具运行身份无效')
@@ -177,16 +177,16 @@ function canvasCoordinate(input: {identity:import('../../models.js').RunIdentity
 
 
 export interface CanvasEditRequest {
-  identity: import('../../models.js').RunIdentity; roundId: string; toolCallId: string
+  identity: import('@gugu/agent/models').RunIdentity; roundId: string; toolCallId: string
   intent: import('../../../mind/canvas-edits.js').CanvasEditIntent
 }
 export interface CanvasEditPort {
-  apply(input: CanvasEditRequest & {signal: AbortSignal}): Promise<import('../../models.js').ToolResult>
-  reconcile(input: CanvasEditRequest): Promise<import('../../models.js').ToolResult>
+  apply(input: CanvasEditRequest & {signal: AbortSignal}): Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input: CanvasEditRequest): Promise<import('@gugu/agent/models').ToolResult>
 }
 
 export interface CanvasBatchRequest {
-  identity:import('../../models.js').RunIdentity;roundId:string;toolCallId:string;args:CanvasBatchIntent
+  identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string;args:CanvasBatchIntent
 }
 export interface CanvasBatchConfirmationPort {
   gate:ReturnType<typeof createConfirmationGate>
@@ -195,26 +195,26 @@ export interface CanvasBatchConfirmationPort {
 }
 export interface CanvasBatchPort {
   confirmation?:CanvasBatchConfirmationPort
-  apply(input:CanvasBatchRequest&{signal:AbortSignal;call:import('../../models.js').ToolCall;scope:import('../contracts.js').ToolScope}):Promise<import('../../models.js').ToolResult>
-  reconcile(input:CanvasBatchRequest):Promise<import('../../models.js').ToolResult>
+  apply(input:CanvasBatchRequest&{signal:AbortSignal;call:import('@gugu/agent/models').ToolCall;scope:import('@gugu/agent/tools/contracts').ToolScope}):Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input:CanvasBatchRequest):Promise<import('@gugu/agent/models').ToolResult>
 }
 
 export interface CanvasDeleteNotePort {
   confirmation?: CanvasBatchConfirmationPort
-  apply(input: CanvasEditRequest & { signal: AbortSignal; call: import('../../models.js').ToolCall; scope: import('../contracts.js').ToolScope }): Promise<import('../../models.js').ToolResult>
-  reconcile(input: CanvasEditRequest): Promise<import('../../models.js').ToolResult>
+  apply(input: CanvasEditRequest & { signal: AbortSignal; call: import('@gugu/agent/models').ToolCall; scope: import('@gugu/agent/tools/contracts').ToolScope }): Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input: CanvasEditRequest): Promise<import('@gugu/agent/models').ToolResult>
 }
-export interface CanvasDisconnectRequest { identity:import('../../models.js').RunIdentity;roundId:string;toolCallId:string;canvasId:number;relationIds:number[];batched:boolean }
+export interface CanvasDisconnectRequest { identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string;canvasId:number;relationIds:number[];batched:boolean }
 export interface CanvasDisconnectPort {
   confirmation?:CanvasBatchConfirmationPort
-  apply(input:CanvasDisconnectRequest&{signal:AbortSignal;call:import('../../models.js').ToolCall;scope:import('../contracts.js').ToolScope}):Promise<import('../../models.js').ToolResult>
-  reconcile(input:CanvasDisconnectRequest):Promise<import('../../models.js').ToolResult>
+  apply(input:CanvasDisconnectRequest&{signal:AbortSignal;call:import('@gugu/agent/models').ToolCall;scope:import('@gugu/agent/tools/contracts').ToolScope}):Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input:CanvasDisconnectRequest):Promise<import('@gugu/agent/models').ToolResult>
 }
-export interface CanvasDeleteRequest { identity:import('../../models.js').RunIdentity;roundId:string;toolCallId:string;canvasIds:number[];batched:boolean }
+export interface CanvasDeleteRequest { identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string;canvasIds:number[];batched:boolean }
 export interface CanvasDeletePort {
   confirmation?:CanvasBatchConfirmationPort
-  apply(input:CanvasDeleteRequest&{signal:AbortSignal;call:import('../../models.js').ToolCall;scope:import('../contracts.js').ToolScope}):Promise<import('../../models.js').ToolResult>
-  reconcile(input:CanvasDeleteRequest):Promise<import('../../models.js').ToolResult>
+  apply(input:CanvasDeleteRequest&{signal:AbortSignal;call:import('@gugu/agent/models').ToolCall;scope:import('@gugu/agent/tools/contracts').ToolScope}):Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input:CanvasDeleteRequest):Promise<import('@gugu/agent/models').ToolResult>
 }
 
 function batchOperationId(owner:string,canvasId:number,requestId:string){
@@ -261,7 +261,7 @@ export function createCanvasDeleteNotePort(core:import('../../../data/runtime.js
   if(!core.receipts||typeof publish!=='function')throw new Error('画布便签删除后端未装配')
   const absent=new Error('画布便签删除收据不存在')
   function intent(input:CanvasEditRequest):Extract<CanvasEditIntent,{action:'delete_note'}>{const source=input.intent as Extract<CanvasEditIntent,{action:'delete_note'}>;return {action:'delete_note',canvas_id:0,node_ids:source.node_ids,batched:source.batched}}
-  async function reconcile(input:CanvasEditRequest):Promise<import('../../models.js').ToolResult>{
+  async function reconcile(input:CanvasEditRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{const key=canvasCoordinate(input,'canvas.delete_note');const receipt=await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.delete_note',input.intent,async()=>{throw absent});return {kind:'completed',successful:true,mutated:false,value:receipt.result}}
     catch{return {kind:'unknown'}}
   }
@@ -322,7 +322,7 @@ export function createCanvasDeleteNoteTool(port:CanvasDeleteNotePort):ToolDefini
 export function createCanvasDisconnectPort(core:import('../../../data/runtime.js').SqlDataRuntime,publish:(event:Parameters<import('../../../mind/relation-delete-canvas.js').CanvasRelationDeleteRuntime['publishChanged']>[0])=>Promise<void>,confirmation?:CanvasBatchConfirmationPort):CanvasDisconnectPort{
   if(!core.receipts||typeof publish!=='function')throw new Error('画布关系删除后端未装配')
   const absent=new Error('画布关系删除收据不存在')
-  async function reconcile(input:CanvasDisconnectRequest):Promise<import('../../models.js').ToolResult>{
+  async function reconcile(input:CanvasDisconnectRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{const key=canvasCoordinate(input,'canvas.disconnect');const receipt=await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.disconnect',{canvas_id:input.canvasId,relation_ids:input.relationIds,batched:input.batched},async()=>{throw absent});return {kind:'completed',successful:true,mutated:false,value:receipt.result}}
     catch{return {kind:'unknown'}}
   }
@@ -373,7 +373,7 @@ export function createCanvasDisconnectPort(core:import('../../../data/runtime.js
 export function createCanvasDisconnectTool(port:CanvasDisconnectPort):ToolDefinition{
   const id=z.number().int().safe()
   const schema=z.object({canvas_id:id,relation_id:id.optional(),relation_ids:z.array(id).max(50).optional()}).strict().refine(value=>(value.relation_id===undefined)!==(value.relation_ids===undefined)).refine(value=>value.relation_ids===undefined||new Set(value.relation_ids).size===value.relation_ids.length)
-  const request=(input:z.infer<typeof schema>,identity:import('../../models.js').RunIdentity,roundId:string,toolCallId:string)=>{const batched=input.relation_ids!==undefined;return {identity,roundId,toolCallId,canvasId:input.canvas_id,relationIds:(batched?input.relation_ids!:[input.relation_id!]).sort((a,b)=>a-b),batched}}
+  const request=(input:z.infer<typeof schema>,identity:import('@gugu/agent/models').RunIdentity,roundId:string,toolCallId:string)=>{const batched=input.relation_ids!==undefined;return {identity,roundId,toolCallId,canvasId:input.canvas_id,relationIds:(batched?input.relation_ids!:[input.relation_id!]).sort((a,b)=>a-b),batched}}
   return {definition:{name:'canvas_disconnect',schema:{type:'function',function:{name:'canvas_disconnect',description:'删除指定画布中的一条或多条关系；批量最多 50 条，执行前需可信目标确认。',parameters:{type:'object',properties:{canvas_id:{type:'integer'},relation_id:{type:'integer'},relation_ids:{type:'array',maxItems:50,uniqueItems:true,items:{type:'integer'}}},required:['canvas_id'],oneOf:[{required:['relation_id'],not:{required:['relation_ids']}},{required:['relation_ids'],not:{required:['relation_id']}}],additionalProperties:false}}}},effect:'write',requiresInteraction:true,confirmationReplay:true,validate:input=>schema.safeParse(input),
     execute(input,scope,call){return port.apply({...request(input as z.infer<typeof schema>,scope.identity,scope.roundId,call.id),signal:scope.signal,call,scope})},
     reconcile(input,identity,call){return port.reconcile(request(input as z.infer<typeof schema>,identity,identity.roundId,call.id))},
@@ -398,7 +398,7 @@ async function canvasDeleteTargetSnapshot(core:CanvasSnapshotData,owner:string,c
 export function createCanvasDeletePort(core:import('../../../data/runtime.js').SqlDataRuntime,publish:(event:Parameters<import('../../../mind/canvas-delete.js').MindCanvasDeleteRuntime['publishChanged']>[0])=>Promise<void>,confirmation?:CanvasBatchConfirmationPort):CanvasDeletePort{
   if(!core.receipts||typeof publish!=='function')throw new Error('画布删除后端未装配')
   const absent=new Error('画布删除收据不存在')
-  async function reconcile(input:CanvasDeleteRequest):Promise<import('../../models.js').ToolResult>{
+  async function reconcile(input:CanvasDeleteRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{const key=canvasCoordinate(input,'canvas.delete'),ids=[...input.canvasIds].sort((a,b)=>a-b);const receipt=await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.delete',{canvas_ids:ids,batched:input.batched},async()=>{throw absent});return {kind:'completed',successful:true,mutated:false,value:receipt.result}}
     catch{return {kind:'unknown'}}
   }
@@ -442,7 +442,7 @@ export function createCanvasDeletePort(core:import('../../../data/runtime.js').S
 export function createCanvasDeleteTool(port:CanvasDeletePort):ToolDefinition{
   const id=z.number().int().safe()
   const schema=z.object({canvas_id:id.optional(),canvas_ids:z.array(id).max(20).optional()}).strict().refine(value=>(value.canvas_id===undefined)!==(value.canvas_ids===undefined)).refine(value=>value.canvas_ids===undefined||new Set(value.canvas_ids).size===value.canvas_ids.length)
-  const request=(input:z.infer<typeof schema>,identity:import('../../models.js').RunIdentity,roundId:string,toolCallId:string)=>{const batched=input.canvas_ids!==undefined;return {identity,roundId,toolCallId,canvasIds:batched?input.canvas_ids!:[input.canvas_id!],batched}}
+  const request=(input:z.infer<typeof schema>,identity:import('@gugu/agent/models').RunIdentity,roundId:string,toolCallId:string)=>{const batched=input.canvas_ids!==undefined;return {identity,roundId,toolCallId,canvasIds:batched?input.canvas_ids!:[input.canvas_id!],batched}}
   return {definition:{name:'canvas_delete',schema:{type:'function',function:{name:'canvas_delete',description:'删除一张或多张画布及其所有内容；批量最多 20 张，执行前需可信目标确认。',parameters:{type:'object',properties:{canvas_id:{type:'integer'},canvas_ids:{type:'array',maxItems:20,uniqueItems:true,items:{type:'integer'}}},oneOf:[{required:['canvas_id'],not:{required:['canvas_ids']}},{required:['canvas_ids'],not:{required:['canvas_id']}}],additionalProperties:false}}}},effect:'write',requiresInteraction:true,confirmationReplay:true,validate:input=>schema.safeParse(input),
     execute(input,scope,call){return port.apply({...request(input as z.infer<typeof schema>,scope.identity,scope.roundId,call.id),signal:scope.signal,call,scope})},
     reconcile(input,identity,call){return port.reconcile(request(input as z.infer<typeof schema>,identity,identity.roundId,call.id))},
@@ -452,7 +452,7 @@ export function createCanvasDeleteTool(port:CanvasDeletePort):ToolDefinition{
 export function createCanvasBatchPort(core:import('../../../data/runtime.js').SqlDataRuntime,publish:(event:import('../../../mind/canvas-edits.js').CanvasEditPublication)=>Promise<void>,confirmation?:CanvasBatchConfirmationPort, resolveFileReference?: ResolveCanvasFileReference):CanvasBatchPort{
   if(!core.receipts||typeof publish!=='function')throw new Error('画布批处理后端未装配')
   const absent=new Error('画布批处理收据不存在')
-  async function reconcile(input:CanvasBatchRequest):Promise<import('../../models.js').ToolResult>{
+  async function reconcile(input:CanvasBatchRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{
       const context=dataContext(input.identity.ownerId),operationId=batchOperationId(context.ownerId,input.args.canvas_id,input.args.request_id)
       const receipt=await core.operationWithTransaction(context,operationId,'agent.canvas.batch',input.args as unknown as Record<string,unknown>,async()=>{throw absent})
@@ -558,7 +558,7 @@ export function createCanvasBatchTool(port:CanvasBatchPort):ToolDefinition{
   const position=z.object({x:finite.optional(),y:finite.optional(),anchor:z.enum(['auto','viewport_center','viewport_top_left','viewport_top_right','viewport_bottom_left','viewport_bottom_right','near_node']).optional(),near_node_id:id.optional(),offset_x:finite.optional(),offset_y:finite.optional()}).passthrough().optional()
   const operation=z.object({kind:z.enum(['create_note','add_node','update_item','remove_item','delete_note','connect']),ref_type:z.enum(['project','file','event']).optional(),ref_id:z.union([id,z.string().regex(fileReferenceIdRegex)]).meta({'x-coerce-ref-id':true}).optional(),node_id:id.optional(),item_id:id.optional(),source_node_id:id.optional(),target_node_id:id.optional(),source_side:z.enum(['left','right']).optional(),target_side:z.enum(['left','right']).optional(),title:z.string().optional(),content:z.string().optional(),color:z.enum(PROJECT_COLOR_KEYS).optional(),x:finite.optional(),y:finite.optional(),width:finite.optional(),height:finite.optional(),z:id.optional(),collapsed:z.boolean().optional(),position}).passthrough()
   const schema=z.object({canvas_id:id,request_id:z.string().refine(value=>[...value].length<=120),operations:z.array(operation).min(1).max(20)}).passthrough()
-  return {definition:{name:'canvas_batch',schema:{type:'function',function:{name:'canvas_batch',description:'在一个事务中按顺序批量编排画布节点、便签和连接，最多 20 项；任一操作失败则整批回滚，request_id 用于安全重放。update_item 可用 x/y 或 position 锚点移动；删除便签须经过可信目标确认。',parameters:z.toJSONSchema(schema) as Record<string,import('../../models.js').Json>}}},effect:'write',requiresInteraction:true,confirmationReplay:true,validate:input=>schema.safeParse(input),
+  return {definition:{name:'canvas_batch',schema:{type:'function',function:{name:'canvas_batch',description:'在一个事务中按顺序批量编排画布节点、便签和连接，最多 20 项；任一操作失败则整批回滚，request_id 用于安全重放。update_item 可用 x/y 或 position 锚点移动；删除便签须经过可信目标确认。',parameters:z.toJSONSchema(schema) as Record<string,import('@gugu/agent/models').Json>}}},effect:'write',requiresInteraction:true,confirmationReplay:true,validate:input=>schema.safeParse(input),
     execute:(input,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,args:input as CanvasBatchIntent,signal:scope.signal,call,scope}),
     reconcile:(input,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,args:input as CanvasBatchIntent}),
   }
@@ -567,7 +567,7 @@ export function createCanvasBatchTool(port:CanvasBatchPort):ToolDefinition{
 export function createCanvasEditPort(core: import('../../../data/runtime.js').SqlDataRuntime, publish: (event: import('../../../mind/canvas-edits.js').CanvasEditPublication) => Promise<void>, resolveFileReference?: ResolveCanvasFileReference): CanvasEditPort {
   if(!core.receipts||typeof publish!=='function')throw new Error('画布编辑后端未装配')
   const absent=new Error('画布编辑收据不存在')
-  async function recover(input:CanvasEditRequest):Promise<import('../../models.js').ToolResult>{
+  async function recover(input:CanvasEditRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{
       const key=canvasCoordinate(input,'canvas.edit')
       const receipt=await core.operationWithTransaction(key.context,key.operationId,'agent.canvas.edit',input.intent,async()=>{throw absent})
@@ -631,13 +631,13 @@ export function createCanvasEditTools(port:CanvasEditPort):ToolDefinition[]{
     const args=input as z.infer<typeof layoutSchema>;return {action:'layout',canvas_id:args.canvas_id,entries:args.updates??[args as z.infer<typeof layoutEntry>],batched:args.updates!==undefined}
   }
   return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>{
-    const parameters=z.toJSONSchema(schemas[name]) as Record<string,import('../../models.js').Json>
+    const parameters=z.toJSONSchema(schemas[name]) as Record<string,import('@gugu/agent/models').Json>
     // 公开单项/批量互斥条件；内部refine在归一化之后仍再次验证。
     const singular=name==='canvas_update_note'?'node_id':'item_id',plural=name==='canvas_remove_node'?'item_ids':'updates',keys=name==='canvas_remove_node'?[]:name==='canvas_update_note'?noteKeys:layoutKeys
     parameters.oneOf=[{required:[singular],not:{required:[plural]},...(keys.length?{anyOf:keys.map(key=>({required:[key]}))}:{})},{required:[plural],not:{anyOf:[singular,...keys].map(key=>({required:[key]}))}}]
     if(plural==='updates'){
-      const properties=parameters.properties as Record<string,import('../../models.js').Json>
-      const batch=properties.updates as Record<string,import('../../models.js').Json>,entry=batch.items as Record<string,import('../../models.js').Json>
+      const properties=parameters.properties as Record<string,import('@gugu/agent/models').Json>
+      const batch=properties.updates as Record<string,import('@gugu/agent/models').Json>,entry=batch.items as Record<string,import('@gugu/agent/models').Json>
       entry.anyOf=keys.map(key=>({required:[key]}))
     }
     return {definition:{name,schema:{type:'function',function:{name,description:name==='canvas_update_node'?'调整画布条目位置、层级、折叠及便签尺寸，不修改业务来源。':name==='canvas_remove_node'?'仅移除画布视图，保留节点正文和业务来源。':'增量更新画布专属便签。替换选区时使用 find_replace 并传入重新读取到的 expected_version，原文必须唯一匹配。',parameters}}},
@@ -665,14 +665,14 @@ export function createCanvasPlacementTools(port:CanvasEditPort):ToolDefinition[]
     const args=input as z.infer<typeof refs>;return {action:'add',canvas_id:args.canvas_id,entries:args.nodes??[args],batched:args.nodes!==undefined}
   }
   return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>{
-    const parameters=z.toJSONSchema(schemas[name]) as Record<string,import('../../models.js').Json>
-    const properties=parameters.properties as Record<string,Record<string,import('../../models.js').Json>>,plural=name==='canvas_create_note'?'notes':'nodes'
+    const parameters=z.toJSONSchema(schemas[name]) as Record<string,import('@gugu/agent/models').Json>
+    const properties=parameters.properties as Record<string,Record<string,import('@gugu/agent/models').Json>>,plural=name==='canvas_create_note'?'notes':'nodes'
     const fields=name==='canvas_create_note'?Object.keys(noteFields):Object.keys(refFields)
     parameters.oneOf=name==='canvas_create_note'?[{required:[plural],not:{anyOf:fields.map(field=>({required:[field]}))}},{not:{required:[plural]}}]
       :[{required:['nodes'],not:{anyOf:fields.map(field=>({required:[field]}))}},{required:['node_id'],not:{anyOf:['nodes','ref_type','ref_id'].map(field=>({required:[field]}))}},{required:['ref_type','ref_id'],not:{anyOf:['nodes','node_id'].map(field=>({required:[field]}))}}]
-    const conditions:import('../../models.js').Json[]=[{if:{required:['x']},then:{required:['y']}},{if:{required:['y']},then:{required:['x']}},{if:{required:['anchor'],properties:{anchor:{const:'near_node'}}},then:{required:['near_node_id']}}]
+    const conditions:import('@gugu/agent/models').Json[]=[{if:{required:['x']},then:{required:['y']}},{if:{required:['y']},then:{required:['x']}},{if:{required:['anchor'],properties:{anchor:{const:'near_node'}}},then:{required:['near_node_id']}}]
     properties.position!.allOf=conditions
-    const entry=properties[plural]!.items as Record<string,import('../../models.js').Json>,entryProperties=entry.properties as Record<string,Record<string,import('../../models.js').Json>>
+    const entry=properties[plural]!.items as Record<string,import('@gugu/agent/models').Json>,entryProperties=entry.properties as Record<string,Record<string,import('@gugu/agent/models').Json>>
     entryProperties.position!.allOf=conditions
     if(name==='canvas_add_node')entry.oneOf=[{required:['node_id'],not:{anyOf:['ref_type','ref_id'].map(field=>({required:[field]}))}},{required:['ref_type','ref_id'],not:{required:['node_id']}}]
     return {definition:{name,schema:{type:'function',function:{name,description:name==='canvas_create_note'?'在指定画布创建专属便签，支持单项/批量及世界坐标或视口、相邻节点定位。':'放置已有业务引用或项目/文件/活动资源，不创建普通时间流笔记；项目和日历活动的 ref_id 使用搜索结果中的整数 ID，文件使用返回的文件库路径引用或拖拽引用；移动已放置条目使用 item_id，新增调用会保留现有布局。',parameters}}},effect:'write',
@@ -685,7 +685,7 @@ export function createCanvasPlacementTools(port:CanvasEditPort):ToolDefinition[]
 export function createCanvasAnchorTool(port:CanvasEditPort):ToolDefinition{
   const schema=z.object({canvas_id:z.number().int().safe(),relation_id:z.number().int().safe(),source_side:z.enum(['left','right']),target_side:z.enum(['left','right'])}).passthrough()
   const intent=(input:unknown):import('../../../mind/canvas-edits.js').CanvasEditIntent=>({...(input as z.infer<typeof schema>),action:'anchor',batched:false})
-  return {definition:{name:'canvas_update_anchor',schema:{type:'function',function:{name:'canvas_update_anchor',description:'修改画布关系端点，保留其他视图数据及关系语义。',parameters:z.toJSONSchema(schema) as Record<string,import('../../models.js').Json>}}},effect:'write',validate:input=>schema.safeParse(input),
+  return {definition:{name:'canvas_update_anchor',schema:{type:'function',function:{name:'canvas_update_anchor',description:'修改画布关系端点，保留其他视图数据及关系语义。',parameters:z.toJSONSchema(schema) as Record<string,import('@gugu/agent/models').Json>}}},effect:'write',validate:input=>schema.safeParse(input),
     execute:(input,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,intent:intent(input),signal:scope.signal}),
     reconcile:(input,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,intent:intent(input)})}
 }
@@ -694,7 +694,7 @@ export function createCanvasAnchorTool(port:CanvasEditPort):ToolDefinition{
 export function createCanvasRelationTools(port:CanvasEditPort):ToolDefinition[]{
   const schema=z.object({canvas_id:z.number().int().safe(),source_node_id:z.number().int().safe(),target_node_id:z.number().int().safe(),type:z.literal('related').optional(),source_side:z.enum(['left','right']).optional(),target_side:z.enum(['left','right']).optional(),allow_custom_anchor:z.boolean().optional()}).passthrough()
   const intent=(input:unknown):import('../../../mind/canvas-edits.js').CanvasEditIntent=>({...(input as z.infer<typeof schema>),action:'connect',batched:false})
-  return [createCanvasAnchorTool(port),{definition:{name:'canvas_connect',schema:{type:'function',function:{name:'canvas_connect',description:'连接同画布节点，默认related幂等关系；按实际几何保存端点，自定义端点必须显式声明。',parameters:z.toJSONSchema(schema) as Record<string,import('../../models.js').Json>}}},effect:'write',validate:input=>schema.safeParse(input),
+  return [createCanvasAnchorTool(port),{definition:{name:'canvas_connect',schema:{type:'function',function:{name:'canvas_connect',description:'连接同画布节点，默认related幂等关系；按实际几何保存端点，自定义端点必须显式声明。',parameters:z.toJSONSchema(schema) as Record<string,import('@gugu/agent/models').Json>}}},effect:'write',validate:input=>schema.safeParse(input),
     execute:(input,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,intent:intent(input),signal:scope.signal}),
     reconcile:(input,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,intent:intent(input)})}]
 }

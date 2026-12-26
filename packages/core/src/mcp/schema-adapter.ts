@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { invalidInputResult } from '../agent/tools/input-errors.js'
-import { normalizeToolInput } from '../agent/tools/normalize-input.js'
-import type { PreparedToolDefinition } from '../agent/models.js'
+import { invalidInputResult } from '@gugu/agent/tools/input-errors'
+import { normalizeToolInput } from '@gugu/agent/tools/normalize-input'
+import type { PreparedToolDefinition } from '@gugu/agent/models'
 
 const KEEP = new Set(['type','description','enum','const','format','minimum','maximum','minLength','maxLength','properties','required','items','additionalProperties','default'])
 const NAME = /^[A-Za-z0-9_]+$/

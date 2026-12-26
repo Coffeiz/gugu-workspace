@@ -9,7 +9,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '../../../src/tasks/task-list.js'
 import { createListScheduledTasksTool, createScheduledTaskWriteTools } from '../../../src/agent/tools/scheduled-tasks/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { normalizeSchedule, scheduleTimestamp } from '@gugu/scheduler'
 import type { ScheduledTaskCreateInput, ScheduledTaskPatch } from '@gugu/scheduler/tasks'
 

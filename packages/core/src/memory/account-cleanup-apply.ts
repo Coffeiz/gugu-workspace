@@ -1,4 +1,4 @@
-import { applyRememberEdit, type MemoryRow } from '../agent/memory/remember.js'
+import { applyRememberEdit, type MemoryRow } from '@gugu/agent/memory/remember'
 import { CoreError } from '../contracts/index.js'
 import { strip } from '../shared/values.js'
 import type { AccountMemoryCleanupPlan } from './account-cleanup-preview.js'

@@ -1,6 +1,6 @@
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { sql, type Kysely } from 'kysely'
-import type { MemoryRagScopeStatePort } from './memory-loader.js'
+import type { MemoryRagScopeStatePort } from '@gugu/agent/rag/memory-loader'
 
 type ScopeStateRow = {
   scope_version: number | string | null

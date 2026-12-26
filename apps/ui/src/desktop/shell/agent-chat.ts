@@ -1,6 +1,6 @@
 import { DesktopBridgeError } from '@desktop/bridge/bridge'
-import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
-import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
+import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
+import { parseAgentCommand } from '@gugu/agent/commands/menu'
 import type { DesktopAgentHistoryPage } from '@gugu/core/desktop'
 import {
   requestDesktopAgentSessions,

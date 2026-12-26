@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { webChatSessionAccess } from '@web/chat/sessionAccess'
 import { workspacesApi } from '@/services/api'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import { expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'

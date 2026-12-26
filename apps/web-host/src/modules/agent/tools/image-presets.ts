@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { imageGenerationDestination } from '@gugu/core/tools/media-generation'
+import { imageGenerationDestination } from '@gugu/agent/tools/media-generation/index'
 import { mutateConfigOverride, readConfigOverride, type ConfigDocument } from '../../../adapters/config/config-override-file.js'
 import { createPosixConfigFileLock } from '../../../adapters/config/posix-config-lock.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'

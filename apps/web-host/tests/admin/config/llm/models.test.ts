@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createLlmModelDirectory} from '@gugu/core/agent/config/llm-model-directory'
+import {createLlmModelDirectory} from '@gugu/agent/config/llm-model-directory'
 import type {ProviderTransport,ProviderHttpRequest} from '@gugu/model-gateway/providers'
 
 test('模型目录验证协议、去重排序、异常状态且不回显上游密钥',async()=>{

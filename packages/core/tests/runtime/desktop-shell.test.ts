@@ -1,13 +1,13 @@
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { formatToolResult } from '../../src/agent/providers/tool-result-format.js'
-import { createHostShellGrants, shellConfirmationMode } from '../../src/agent/security/shell-policy.js'
+import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
+import { createHostShellGrants, shellConfirmationMode } from '@gugu/agent/security/shell-policy'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
 import type { Kysely } from 'kysely'
 import type { Database } from '../../src/data/schema.js'
 import type { createSqliteToolConfirmation } from '../../src/agent/interactions/sqlite-confirmation.js'
-import type { ToolScope } from '../../src/agent/tools/contracts.js'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { createDesktopShellTool, isAmbiguousWindowsShellWorkdir } from '../../src/runtime/desktop-shell.js'
 
 vi.mock('@gugu/sandbox/desktop', async importOriginal => ({

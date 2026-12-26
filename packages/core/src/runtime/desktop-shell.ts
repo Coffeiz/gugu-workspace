@@ -1,7 +1,7 @@
 import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import { randomUUID } from 'node:crypto'
-import { createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '../agent/security/shell-policy.js'
-import { isIsolatedWorkspaceWrite } from '../agent/security/workspace-write.js'
+import { createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '@gugu/agent/security/shell-policy'
+import { isIsolatedWorkspaceWrite } from '@gugu/agent/security/workspace-write'
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -13,10 +13,10 @@ import { shellActivity } from '@gugu/sandbox/activity'
 import { Executor } from '@gugu/sandbox/executor'
 import { desktopShellPlatform } from '@gugu/sandbox/desktop'
 import { ExecutionError } from '@gugu/sandbox/contracts'
-import { createDesktopAgentShellTool, type AgentShellInput, type DesktopShellInput } from '../agent/tools/shell/index.js'
-import { actionApprovalMode } from '../agent/tools/confirmation.js'
+import { createDesktopAgentShellTool, type AgentShellInput, type DesktopShellInput } from '@gugu/agent/tools/shell/index'
+import { actionApprovalMode } from '@gugu/agent/tools/confirmation'
 import type { createSqliteToolConfirmation } from '../agent/interactions/sqlite-confirmation.js'
-import type { ToolResult } from '../agent/models.js'
+import type { ToolResult } from '@gugu/agent/models'
 
 const hostGrants = createHostShellGrants(30 * 60 * 1000)
 const localShellGrants = createHostShellGrants(30 * 60 * 1000)
@@ -24,7 +24,7 @@ export type DesktopShellMode = { mode: 'local' | 'isolated'; revision: string }
 
 export type DesktopHostAccess = { automaticMode: boolean; shellEnabled: boolean; dangerousEnabled: boolean }
 
-export function desktopHostAuthorization(access: DesktopHostAccess, identity: import('../agent/models.js').RunIdentity, digest: (value: unknown) => string) {
+export function desktopHostAuthorization(access: DesktopHostAccess, identity: import('@gugu/agent/models').RunIdentity, digest: (value: unknown) => string) {
   const platform = desktopShellPlatform()
   if (!platform || !access.shellEnabled) return null
   const version = digest([platform.id, access.shellEnabled, access.dangerousEnabled])
@@ -46,13 +46,13 @@ export async function createDesktopShellTool(
   db: Kysely<Database>,
   confirmation: ReturnType<typeof createSqliteToolConfirmation>,
   digest: (value: unknown) => string,
-  resolveAccess: (scope: import('../agent/tools/contracts.js').ToolScope) => Promise<DesktopHostAccess | null>,
+  resolveAccess: (scope: import('@gugu/agent/tools/contracts').ToolScope) => Promise<DesktopHostAccess | null>,
   readSharedWorkspace?: () => Promise<{ path: string; identity: string } | null>,
-  permissionIdentity?: import('../agent/models.js').RunIdentity,
+  permissionIdentity?: import('@gugu/agent/models').RunIdentity,
   moveToTrash?: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>,
   readExecutionMode?: () => Promise<DesktopShellMode>,
   background?: import('../agent/tools/shell/tasks.js').BackgroundShell,
-  currentAccess?: (identity: import('../agent/models.js').RunIdentity, signal: AbortSignal) => Promise<DesktopHostAccess | null>,
+  currentAccess?: (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal) => Promise<DesktopHostAccess | null>,
 ) {
   const platform = desktopShellPlatform()
   if (!platform) return undefined
@@ -60,7 +60,7 @@ export async function createDesktopShellTool(
   const fail = (error: string): ToolResult => ({
     kind: 'completed', successful: false, executed: false, mutated: false, value: { error },
   })
-  async function readAccess(scope: import('../agent/tools/contracts.js').ToolScope) {
+  async function readAccess(scope: import('@gugu/agent/tools/contracts').ToolScope) {
     await scope.assertCurrentRun?.()
     return resolveAccess(scope)
   }

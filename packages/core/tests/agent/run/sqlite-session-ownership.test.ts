@@ -8,7 +8,7 @@ import { createDesktopAgentSession } from '../../../src/agent/sessions/desktop.j
 import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
 import { createSqliteAgentAdmission, listActiveSqliteAgentRuns } from '../../../src/agent/run/sqlite-admission.js'
-import type { RunCheckpoint } from '../../../src/agent/models.js'
+import type { RunCheckpoint } from '@gugu/agent/models'
 
 /**
  * 会话执行位只跟随主 Agent 的运行：

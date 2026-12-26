@@ -1,4 +1,4 @@
-import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/core/agent/memory/reflection/window'
+import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/agent/memory/reflection/window'
 import { createHash, randomUUID } from 'node:crypto'
 import type { CanonicalCompletionInput, RunIdentity } from '@gugu/core/agent'
 import type { Pool } from 'pg'

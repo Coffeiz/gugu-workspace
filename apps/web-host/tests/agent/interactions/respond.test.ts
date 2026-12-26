@@ -4,7 +4,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import { Pool } from 'pg'
 import { consumeInteractionText } from '@gugu/core/agent'
-import { InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
+import { InteractionConsumeError } from '@gugu/agent/interactions/consume-action'
 import { registerAgentInteractionRespondRoute, createAgentInteractionRespondService } from '../../../src/modules/agent/interactions/respond.js'
 import { createPostgresInteractionTextStore } from '../../../src/modules/agent/interactions/consume.js'
 

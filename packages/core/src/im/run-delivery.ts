@@ -1,9 +1,9 @@
-import { isImInternalDelegationTool } from '../agent/scenes/im/index.js'
-import { isSubagentTool, resolveToolDisplayLabel, subagentToolTarget, toolLabelLocale, toolNames } from '../agent/sessions/tool-labels.js'
-import { searcherDefinition } from '../agent/subagent/searcher/definition.js'
-import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '../agent/sessions/state-labels.js'
-import type { AgentRunner, PortableValue, RunEvent, RunIdentity } from '../agent/models.js'
-import { normalizePersistentArtifact } from '../agent/context/history/attachment-refs.js'
+import { isImInternalDelegationTool } from '@gugu/agent/scenes/im/index'
+import { isSubagentTool, resolveToolDisplayLabel, subagentToolTarget, toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
+import { searcherDefinition } from '@gugu/agent/subagent/searcher/definition'
+import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/agent/sessions/state-labels'
+import type { AgentRunner, PortableValue, RunEvent, RunIdentity } from '@gugu/agent/models'
+import { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs'
 
 const compactionNotices = {
   'zh-CN': {

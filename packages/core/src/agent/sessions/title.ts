@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 
 export function createFirstTurnTitleWriter(db: Kysely<Database>, backend: 'sqlite' | 'postgres') {
   return async (input: {

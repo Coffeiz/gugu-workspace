@@ -4,7 +4,7 @@ import type { ProjectRecord } from '../../../contracts/index.js'
 import { createAgentProjectUpdater } from '../../../projects/project-update.js'
 import type { ProjectUpdateMetadata, ProjectUpdateRuntime } from '../../../projects/project-update.js'
 import { projectColorValue } from '../../../projects/colors.js'
-import type { RunIdentity } from '../../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import { createHash } from 'node:crypto'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { services } from '../../../data/repositories.js'
@@ -13,8 +13,8 @@ import { applyAgentProjectUpdateInTransaction } from '../../../projects/project-
 import { createKyselyProjectUpdateTransaction } from '../../../projects/update-store.js'
 import { prepareProjectStageChange } from '../../../projects/stages.js'
 import { projectResponse } from '../../../projects/project-projection.js'
-import { projectPersistentToolResult, redactToolError } from '../../core.js'
-import { resolveProject } from './selector.js'
+import { projectPersistentToolResult, redactToolError } from '@gugu/agent/core'
+import { resolveProject } from '@gugu/agent/tools/projects/selector'
 import type { ProjectMutationIntent, ProjectMutationOutcome, ProjectMutationPort } from './tools.js'
 
 type Rejection = Extract<ProjectMutationOutcome, { status: 'rejected' }>['value']
@@ -84,7 +84,7 @@ export function createProjectMutationPort(options: ProjectMutationPortOptions): 
 export interface DurableProjectMutationOptions {
   core: SqlDataRuntime
   runtime: Omit<ProjectUpdateRuntime, 'transaction'>
-  metadata?(identity: import('../../models.js').RunIdentity): ProjectUpdateMetadata
+  metadata?(identity: import('@gugu/agent/models').RunIdentity): ProjectUpdateMetadata
 }
 type Input = Parameters<ProjectMutationPort['apply']>[0]
 const absentReceipt = new Error('调用收据尚不存在')

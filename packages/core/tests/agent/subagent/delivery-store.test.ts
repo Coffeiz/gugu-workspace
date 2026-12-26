@@ -19,7 +19,7 @@ import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../
 import { createDesktopAgentSession, listDesktopAgentSessions } from '../../../src/agent/sessions/desktop.js'
 import { createSqlAgentToolEventDetails } from '../../../src/agent/sessions/tool-event-details.js'
 import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
-import type { RunCheckpoint } from '../../../src/agent/models.js'
+import type { RunCheckpoint } from '@gugu/agent/models'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 
 function communicationPorts(db: Parameters<typeof createAgentInbox>[0], secret: string) {

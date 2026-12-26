@@ -1,4 +1,4 @@
-import { contactInputs, contactProperties, validContactInput } from '../clients/reference.js'
+import { contactInputs, contactProperties, validContactInput } from '@gugu/agent/tools/clients/reference'
 import { createHash } from 'node:crypto'
 import type { Transaction } from 'kysely'
 import type { Database } from '../../../data/schema.js'
@@ -6,19 +6,19 @@ import {
   applyProjectTrashTargets, projectTrashConfirmationData, readProjectTrashTargets,
   type ProjectTrashResourceChangedEvent, type ProjectTrashStorage, type ProjectTrashTransaction,
 } from '../../../projects/project-trash.js'
-import { stableJson } from '../../context/history/canonical-history.js'
-import type { ConfirmationClaimReference, createConfirmationGate } from '../confirmation.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { ConfirmationClaimReference, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 import { z } from 'zod'
 import { dataContext, type ProjectRecord, type Stage, type Json } from '../../../contracts/index.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { PROJECT_COLOR_KEYS, projectColorKey } from '../../../projects/colors.js'
-import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
-import { resolveProject, type ProjectSelector } from './selector.js'
-import { PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, projectDeleteInputSchema, projectDeleteParameters } from './delete-project.js'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import { resolveProject, type ProjectSelector } from '@gugu/agent/tools/projects/selector'
+import { PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, projectDeleteInputSchema, projectDeleteParameters } from '@gugu/agent/tools/projects/delete-project'
 import { length } from '../../../shared/values.js'
-import { redactToolError } from '../../core.js'
-import { enrichToolError } from '../input-errors.js'
+import { redactToolError } from '@gugu/agent/core'
+import { enrichToolError } from '@gugu/agent/tools/input-errors'
 import type { ProjectStageOperation } from '../../../projects/stages.js'
 import { enqueueAgentRagRebuildInTransaction } from '../../rag/rebuild-worker.js'
 
@@ -75,8 +75,8 @@ export interface ProjectFileOverview {
   total_file_count: number
   root_file_count: number
   total_folder_count: number
-  location?: import('../../sessions/reference-context.js').ResolvedObjectPath
-  workspaces?: Array<{ id: string | number; name: string; available: boolean; location?: import('../../sessions/reference-context.js').ResolvedObjectPath }>
+  location?: import('@gugu/agent/sessions/reference-context').ResolvedObjectPath
+  workspaces?: Array<{ id: string | number; name: string; available: boolean; location?: import('@gugu/agent/sessions/reference-context').ResolvedObjectPath }>
 }
 
 const getInput = z.object({ project_id: z.number().int().safe().optional(), project: z.string().optional() }).passthrough()
@@ -290,7 +290,7 @@ export function createProjectMutationTools(port: ProjectMutationPort): ToolDefin
   }))
 }
 
-function projectMutationResult(outcome: ProjectMutationOutcome, name: string): import('../../models.js').ToolResult {
+function projectMutationResult(outcome: ProjectMutationOutcome, name: string): import('@gugu/agent/models').ToolResult {
   if (outcome.status === 'unknown') return { kind: 'unknown' }
   if (outcome.status === 'rejected') return { kind: 'completed', successful: false, mutated: false, value: outcome.value }
   const project = outcome.project

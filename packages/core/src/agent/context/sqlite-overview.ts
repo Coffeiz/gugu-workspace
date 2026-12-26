@@ -5,10 +5,10 @@ import type { Database } from '../../data/schema.js'
 import { dateKeyInTimeZone } from '../../shared/date-time.js'
 import { normalizePreferenceResponse, normalizePreferenceText, readPreferenceDocument } from '../../preferences/general.js'
 import type { PreferenceTextFiles } from '../../preferences/service.js'
-import type { RunIdentity } from '../models.js'
-import type { Json } from '../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { Json } from '@gugu/agent/models'
 import { sqliteAgentRunScope } from '../run/sqlite-store.js'
-import { buildAgentDynamicSnapshot, formatAgentProjects, formatAgentSource } from './prompt-format.js'
+import { buildAgentDynamicSnapshot, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
 
 export interface SqliteAgentOverviewData {
   projects: Json

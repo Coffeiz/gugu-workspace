@@ -5,7 +5,7 @@ import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transpo
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '@gugu/core/contracts'
 import { stableJson } from '@gugu/core/agent'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { agentPromptPreferenceFields } from '@gugu/core/agent'
 import { createWebAgentContextBuilder } from '@gugu/core/agent'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'

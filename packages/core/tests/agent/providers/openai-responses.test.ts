@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { CanonicalRunContext, CanonicalMessage } from '../../../src/agent/models.js'
-import type { CanonicalContextPorts, AgentRunnerPorts } from '../../../src/agent/ports.js'
+import type { CanonicalRunContext, CanonicalMessage } from '@gugu/agent/models'
+import type { CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
 import { createCanonicalRunner } from '../../../src/agent/index.js'
-import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
+import { connectProviderHarness } from '@gugu/agent/providers/runtime'
 import type { JsonObject, ProviderConfig, ProviderHttpRequest } from '@gugu/model-gateway/providers/contracts'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
@@ -327,7 +327,7 @@ describe('Responses真实请求与流终态', () => {
       const failure = transport(sse(...(afterOutput ? [{ type: 'response.output_text.delta', delta: '已有正文' },
         { type: 'response.output_item.done', item: { type: 'function_call', id: 'fc-failed', call_id: 'call-failed', name: 'lookup', arguments: '{"q":"合成"}' } }] : []),
         kind === 'response.failed' ? { type: kind, response: { status: 'failed', error } } : { type: kind, ...error }), { raw: true })
-      const emitted: import('../../../src/agent/models.js').ProviderEvent[] = []
+      const emitted: import('@gugu/agent/models').ProviderEvent[] = []
       await expect((async () => { for await (const event of responsesDriver.stream(invocation(), failure.deps)) emitted.push(event) })()).rejects.toMatchObject({ code: 'upstream' })
       expect(emitted.filter(event => event.type === 'complete')).toEqual([])
       expect(emitted.filter(event => event.type === 'token').map(event => event.type === 'token' ? event.text : '')).toEqual(afterOutput ? ['已有正文'] : [])
@@ -357,7 +357,7 @@ describe('Responses真实请求与流终态', () => {
     const error = { code: 'context_length_exceeded', message: 'maximum context length exceeded；合成私有超限正文' }
     const f = transport(sse(...(afterOutput ? [{ type: 'response.output_text.delta', delta: '已输出合成正文' }] : []),
       kind === 'response.failed' ? { type: kind, response: { status: 'failed', error } } : { type: kind, ...error }), { raw: true, chunkSize: 3 })
-    const emitted: import('../../../src/agent/models.js').ProviderEvent[] = []
+    const emitted: import('@gugu/agent/models').ProviderEvent[] = []
     let caught: unknown
     try { for await (const event of responsesDriver.stream(invocation(), f.deps)) emitted.push(event) }
     catch (error) { caught = error }

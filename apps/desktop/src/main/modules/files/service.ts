@@ -8,7 +8,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'nod
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
 import { desktopTrashTarget } from '@gugu/core/host/storage'
 import { hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '@gugu/core/host/tools'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'

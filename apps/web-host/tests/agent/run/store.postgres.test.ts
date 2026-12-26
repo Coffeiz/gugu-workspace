@@ -17,7 +17,7 @@ import { subagentLaunches } from '../../../../../packages/database/src/postgres/
 import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
 import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
-import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
+import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { definePostgresLogicalMigrations, runPostgresMigrations } from '../../../../../packages/database/src/postgres/migrate.js'
 import { backgroundShell } from '../../../../../packages/database/src/migrations/0085_background_shell.js'
 import { backgroundSlots } from '../../../../../packages/database/src/migrations/0086_background_slots.js'

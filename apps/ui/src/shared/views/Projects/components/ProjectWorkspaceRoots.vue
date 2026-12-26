@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, type PropType } from 'vue'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'

@@ -1,7 +1,7 @@
-import { sessionIndexTarget } from './session-index-target.js'
+import { sessionIndexTarget } from '@gugu/agent/rag/session-index-target'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
-import { buildSourceDocuments } from './index-builder.js'
+import { buildSourceDocuments } from '@gugu/agent/rag/index-builder'
 import type { RagRebuildSource } from './rebuild-worker.js'
 
 type SessionRow={id:number|string;user_id:string;title:string|null;summary:string|null;source:string|null;bot_id:string|null;chat_id:string|null;chat_type:string|null;updated_at:unknown;baseline_message_seq:number|string|null}

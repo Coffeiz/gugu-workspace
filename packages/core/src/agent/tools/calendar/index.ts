@@ -1,4 +1,4 @@
-import { contactInputs, contactProperties, validContactInput } from '../clients/reference.js'
+import { contactInputs, contactProperties, validContactInput } from '@gugu/agent/tools/clients/reference'
 import { contactFields, ContactLinkError } from '../../../clients/link.js'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
@@ -15,12 +15,12 @@ import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { createBorrowedKyselyCalendarMutationStores } from '../../../calendar/mutation-store.js'
 import { deleteCalendarEvents, EventDeleteError } from '../../../calendar/application/event-delete.js'
 import type { CalendarEventDeletePublication } from '../../../calendar/application/event-delete.js'
-import { reversibleApprovalMode, createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '../confirmation.js'
-import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
+import { reversibleApprovalMode, createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
 import { agentCalendarEventResponse } from '../../../calendar/application/event-read.js'
 import type { CalendarAgentReadPort, createAgentCalendarReader } from '../../../calendar/application/event-read.js'
 import type { CalendarEventProjectionInput } from '../../../calendar/event-projection.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 
 const schema = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   type: z.enum(['event', 'deadline']).optional(), subscription: z.string().trim().min(1).max(256).optional() }).passthrough()

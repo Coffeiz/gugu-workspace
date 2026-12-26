@@ -252,6 +252,9 @@ importers:
         specifier: 6.8.11
         version: 6.8.11(supports-color@7.2.0)
     devDependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -517,6 +520,9 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
     devDependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -580,6 +586,9 @@ importers:
       '@fastify/static':
         specifier: 10.1.5
         version: 10.1.5
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth

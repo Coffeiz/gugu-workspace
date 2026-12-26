@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Json, PreparedToolDefinition } from '../../../src/agent/models.js'
-import { normalizeToolInput } from '../../../src/agent/tools/normalize-input.js'
+import type { Json, PreparedToolDefinition } from '@gugu/agent/models'
+import { normalizeToolInput } from '@gugu/agent/tools/normalize-input'
 
 function definition(name = 'update_project'): PreparedToolDefinition {
   return { name, schema: { type: 'function', function: { name, parameters: { type: 'object', properties: {
@@ -70,8 +70,8 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { dataContext } from '../../../src/contracts/index.js'
 import { createClientTools } from '../../../src/agent/tools/clients/index.js'
 import { createListProjectsTool } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 describe('输入兼容经过真实 registry 与临时 SQLite', () => {
   it('旧名称、数字电话、文本ID及归档false归一后真实读写；重复批量ID不执行', async () => {
@@ -187,7 +187,7 @@ describe('有限容器兼容不替代Schema验证', () => {
 })
 
 import { z } from 'zod'
-import type { ToolDefinition } from '../../../src/agent/tools/contracts.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 
 function strictArrayRegistry(strictArrayFields?: readonly string[]) {
   const item = z.object({ file_id: z.number().int(), enabled: z.boolean(), content: z.string(), tags: z.array(z.string()).optional() }).strict()

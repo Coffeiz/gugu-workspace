@@ -68,19 +68,19 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     }
   }
   const entries = [
-    'agent/runtime.ts',
-    'agent/chat-service.ts',
-    'agent/run/dispatch-worker.ts',
-    'agent/run/dispatch-supervisor.ts',
-    'agent/run/reconstruct.ts',
-    'agent/run/event-stream.ts',
-    'agent/providers/index.ts',
-    'agent/skills/runtime.ts',
+    'runtime.ts',
+    'chat-service.ts',
+    'run/dispatch-worker.ts',
+    'run/dispatch-supervisor.ts',
+    'run/reconstruct.ts',
+    'run/event-stream.ts',
+    'providers/index.ts',
+    'skills/runtime.ts',
   ]
-  for (const entry of entries) inspect(resolve(source, entry))
+  for (const entry of entries) inspect(resolve(agent, entry))
   for (const entry of ['contracts', 'executor', 'policy']) inspect(resolve(sandbox, entry + '.ts'))
   for (const entry of entries.slice(0, 6))
-    expect(visited.has(resolve(source, entry)), `${entry} must remain inside the Core Agent runtime`).toBe(true)
+    expect(visited.has(resolve(agent, entry)), `${entry} must remain inside the Agent runtime`).toBe(true)
   expect(visited.size).toBeGreaterThan(2)
 })
 

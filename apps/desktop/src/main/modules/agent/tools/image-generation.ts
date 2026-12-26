@@ -1,7 +1,7 @@
 import { desktopDownloadWriter } from '@gugu/core/host/storage'
 import { saveAgentDownloadTo } from '@gugu/core/host/tools'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
+import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/agent/tools/media-generation/index'
 import { CoreError } from '@gugu/core/contracts'
 import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
 

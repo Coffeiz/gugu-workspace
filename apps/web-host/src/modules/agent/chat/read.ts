@@ -1,6 +1,6 @@
 import { visiblePendingQueueItems } from '@gugu/core/agent-sessions'
 import { projectAgentSessionGoal } from '@gugu/core/agent'
-import { replacePlatformMentionIds } from '@gugu/core/agent/context/messages'
+import { replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool } from 'pg'
 import type { RunCheckpoint } from '@gugu/core/agent'
 import { projectAgentHistoryPage, projectAgentMessageBodiesWithMentions, projectAgentTimelineEvents, type AgentInteractionHistoryWindow, type AgentMessageProjectionRow } from '@gugu/core/agent-sessions'

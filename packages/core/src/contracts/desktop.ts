@@ -3,7 +3,7 @@ import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
 export const DESKTOP_PROJECTS_UNDO_CONTEXT = 'desktop-projects'
 import type { ClientFields, ClientSummary } from './index.js'
-import type { DisplayItem } from '../agent/models.js'
+import type { DisplayItem } from '@gugu/agent/models'
 import type { ByokCommand, ByokResult, ByokTarget, DesktopAuxiliaryModelCommand, DesktopAuxiliaryModelResult } from '../byok/contracts.js'
 import type { ImGroupAttentionMode, ImGroupReplyMode } from '../im/group-settings.js'
 
@@ -437,7 +437,7 @@ export interface DesktopAgentAttachmentDownload {
   mime: string
   data: Uint8Array
 }
-export interface DesktopAgentChatReference { type: string; id: number | string; label: string; selection?: import('../agent/sessions/selection-reference.js').SelectionSnapshot }
+export interface DesktopAgentChatReference { type: string; id: number | string; label: string; selection?: import('@gugu/agent/sessions/selection-reference').SelectionSnapshot }
 /**
  * 附件上传命令：data 走整块 IPC 传输（小文件），sourcePath 走本机流式复制（大文件）。
  * sourcePath 由 preload 从用户挑定的 File 解析得到，渲染进程不直接提供任意路径。
@@ -618,7 +618,7 @@ export interface DesktopSearchResult {
       subtitle?: string
       date?: string
       canvas_id?: number
-      path_file?: { directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location?: import('../agent/sessions/reference-context.js').ResolvedObjectPath }
+      path_file?: { directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location?: import('@gugu/agent/sessions/reference-context').ResolvedObjectPath }
     }>
   }>
 }

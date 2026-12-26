@@ -1,6 +1,6 @@
 import { bindRemoteSession } from '@gugu/auth/client'
-import { createRemoteAgentDeepResearchClient, createRemoteAgentSearchAvailabilityClient, createRemoteAgentSimilarImageSearchClient, RemoteAgentSearchError } from '@gugu/core/agent/search-client'
-import { desktopDeepResearchInput, desktopSimilarImageHostInput } from '@gugu/core/agent/search-contracts'
+import { createRemoteAgentDeepResearchClient, createRemoteAgentSearchAvailabilityClient, createRemoteAgentSimilarImageSearchClient, RemoteAgentSearchError } from '@gugu/agent/search-client'
+import { desktopDeepResearchInput, desktopSimilarImageHostInput } from '@gugu/agent/search-contracts'
 import type { createRemoteSessionStore } from '../auth/store.js'
 import { DesktopError } from '../../core-host.js'
 

@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import type { Json, ToolResult } from '../../models.js'
+import type { Json, ToolResult } from '@gugu/agent/models'
 import { SubagentServiceError, type createSubagentService } from '../../subagent/service.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 
 const childId = z.string().regex(/^[0-9a-f]{8}$/u)
 const childInput = z.strictObject({ childId })

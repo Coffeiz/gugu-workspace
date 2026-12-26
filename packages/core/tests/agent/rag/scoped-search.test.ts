@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import type { RagDocument } from '../../../src/agent/rag/contracts.js'
-import { createRagLexicalCorpusCache } from '../../../src/agent/rag/lexical-index.js'
-import { createMemoryRagSource } from '../../../src/agent/rag/memory-source.js'
-import { createScopedRagSearch } from '../../../src/agent/rag/scoped-search.js'
-import { readRagDocumentVectors } from '../../../src/agent/rag/vector-reader.js'
-import { configureRagJieba } from '../../../src/agent/rag/tokenizer.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
+import { createRagLexicalCorpusCache } from '@gugu/agent/rag/lexical-index'
+import { createMemoryRagSource } from '@gugu/agent/rag/memory-source'
+import { createScopedRagSearch } from '@gugu/agent/rag/scoped-search'
+import { readRagDocumentVectors } from '@gugu/agent/rag/vector-reader'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
 
 beforeAll(() => configureRagJieba({ cut: text => [text] }))
 

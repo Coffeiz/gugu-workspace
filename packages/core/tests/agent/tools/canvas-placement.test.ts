@@ -7,7 +7,7 @@ import { beforeEach,afterEach,it,expect,vi,type Mock } from 'vitest'
 import { initializeSqlite,openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createCanvasEditPort,createCanvasPlacementTools,createCanvasRelationTools } from '../../../src/agent/tools/canvas/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect,fixture } from '../run/fixtures.js'
 let core:SqlDataRuntime,folder:string,owner:string,other:string,allowed:boolean
 let registry:ReturnType<typeof createToolRegistry>,publish:Mock<Parameters<typeof createCanvasEditPort>[1]>

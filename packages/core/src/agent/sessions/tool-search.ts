@@ -1,11 +1,11 @@
-import type { SessionSearchPort, SessionSearchHit } from '../tools/sessions/index.js'
-import type { AgentObservationPort } from '../observation.js'
-import type { RunIdentity } from '../models.js'
+import type { SessionSearchPort, SessionSearchHit } from '@gugu/agent/tools/sessions/index'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '../../data/runtime.js'
 import { createSqlAgentSessionSearchSources } from './data.js'
-import { configureRagJieba, type RagJieba } from '../rag/tokenizer.js'
+import { configureRagJieba, type RagJieba } from '@gugu/agent/rag/tokenizer'
 import { createSqlRagSessionSearch } from '../rag/session-source.js'
-import { getAgentRagJieba } from '../rag/node-jieba.js'
+import { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
 
 interface AgentSessionRagSearch {
   search(ownerId: string, queries: string[], mode: 'OR' | 'AND', limit: number, signal: AbortSignal): Promise<SessionSearchHit[]>

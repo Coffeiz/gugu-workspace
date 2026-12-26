@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test, vi } from 'vitest'
-import type { RunEvent, RunIdentity } from '../../src/agent/models.js'
+import type { RunEvent, RunIdentity } from '@gugu/agent/models'
 import { createImRunDelivery, createImRunDeliveryRecovery, formatImToolReceipt, ImRunDeliveryBlocked } from '../../src/im/run-delivery.js'
 import type { ImDeliveryResult, ImRunDeliveryPorts } from '../../src/im/run-delivery.js'
 import { fixture, identity } from '../agent/run/fixtures.js'

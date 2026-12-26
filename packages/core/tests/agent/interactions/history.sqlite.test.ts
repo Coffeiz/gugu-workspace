@@ -12,7 +12,7 @@ import { createSqlAgentInteractionHistory } from '../../../src/agent/sessions/in
 import { createSqliteInteractionActivator } from '../../../src/agent/interactions/sqlite-activate.js'
 import { createSqliteInteractionProjection } from '../../../src/agent/interactions/sqlite-projection.js'
 import { consumeSqliteInteraction, consumeSqliteInteractionChoice, consumeSqliteInteractionText } from '../../../src/agent/interactions/sqlite-consume.js'
-import { createAgentInteractionDescription } from '../../../src/agent/interactions/prompt-description.js'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
 
 it('桌面交互提示绑定到运行，重复激活复用原选项且隔离其他 owner', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-interaction-')), path = join(dir, 'core.db')

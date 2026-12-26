@@ -285,8 +285,8 @@ describe('Harness 交互等待、消费与恢复', () => {
 })
 
 it('真实 ask_user 注册器进入等待并在恢复时消费回答',async()=>{
- const {createAskUserTool}=await import('../../../src/agent/tools/meta/index.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createAskUserTool}=await import('@gugu/agent/tools/meta/index')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const call={id:'ask',name:'ask_user',input:{kind:'choice',title:'选择方案',body:'请选择',options:[{id:'one',label:'方案一'}]}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'已收到',calls:[]}]])
  f.ports.tools=createToolRegistry({tools:[createAskUserTool()],authorize:async()=>true}).tools
@@ -300,8 +300,8 @@ it('真实 ask_user 注册器进入等待并在恢复时消费回答',async()=>{
 })
 
 it('ask_user 拒绝不支持的授权、表单及伪造选项，撤权和取消不创建交互',async()=>{
- const {createAskUserTool}=await import('../../../src/agent/tools/meta/index.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createAskUserTool}=await import('@gugu/agent/tools/meta/index')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  let allowed=true
  const registry=createToolRegistry({tools:[createAskUserTool()],authorize:async()=>allowed})
  const scope={identity,roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不能执行')}}
@@ -316,9 +316,9 @@ it('ask_user 拒绝不支持的授权、表单及伪造选项，撤权和取消�
 })
 
 it('IM 的 ask_user 声明只支持单选，执行时拒绝多选参数', async () => {
-  const { createAskUserTool } = await import('../../../src/agent/tools/meta/index.js')
-  const { createToolRegistry } = await import('../../../src/agent/tools/registry.js')
-  const { imAskUserPolicy } = await import('../../../src/agent/interactions/prompt-description.js')
+  const { createAskUserTool } = await import('@gugu/agent/tools/meta/index')
+  const { createToolRegistry } = await import('@gugu/agent/tools/registry')
+  const { imAskUserPolicy } = await import('@gugu/agent/interactions/prompt-description')
   const tool = createAskUserTool(imAskUserPolicy)
   const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
   const [definition] = await registry.capabilities(identity)
@@ -344,8 +344,8 @@ it('IM 的 ask_user 声明只支持单选，执行时拒绝多选参数', async 
 })
 
 it('多题参数失败时指出根级字段，并提示可自行补齐整组标题', async () => {
-  const { createAskUserTool } = await import('../../../src/agent/tools/meta/index.js')
-  const { createToolRegistry } = await import('../../../src/agent/tools/registry.js')
+  const { createAskUserTool } = await import('@gugu/agent/tools/meta/index')
+  const { createToolRegistry } = await import('@gugu/agent/tools/registry')
   const registry = createToolRegistry({ tools: [createAskUserTool()], authorize: async () => true })
   const questions = [{ id: 'format', title: '格式' }, { id: 'length', title: '篇幅' }]
   const run = (input: Record<string, unknown>) => registry.tools.dispatch({ id: 'batch', name: 'ask_user', input }, {

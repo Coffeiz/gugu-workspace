@@ -9,7 +9,7 @@ import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createDurableProjectMutationPort } from '../../../src/agent/tools/projects/mutation-port.js'
 import { createProjectMutationTools, createProjectStageTools } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder:string,filename:string,core:SqlDataRuntime,owner:string,other:string,id:number,oldPrefix:string,allowed:boolean

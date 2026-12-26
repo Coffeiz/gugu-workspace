@@ -2,9 +2,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
-import type { PendingInteraction, RunIdentity } from '../models.js'
-import type { AgentPromptDescriptionPorts } from './prompt-description.js'
-import { prepareAgentInteractionPrompt } from './prompt-preparation.js'
+import type { PendingInteraction, RunIdentity } from '@gugu/agent/models'
+import type { AgentPromptDescriptionPorts } from '@gugu/agent/interactions/prompt-description'
+import { prepareAgentInteractionPrompt } from '@gugu/agent/interactions/prompt-preparation'
 
 /** 同一运行内重复激活返回已有提示，提示、动作和绑定在同一事务写入。 */
 export function createSqliteInteractionActivator(

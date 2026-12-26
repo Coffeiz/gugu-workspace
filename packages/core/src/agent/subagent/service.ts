@@ -1,12 +1,12 @@
-import type { RunIdentity } from '../models.js'
-import type { RunStore } from '../ports.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { RunStore } from '@gugu/agent/ports'
 import type { createAgentInbox } from './inbox.js'
 import type { createSubagentDeliveryStore } from './delivery-store.js'
-import type { DelegatedAgentInput } from './contracts.js'
-import { delegatedTerminalOutcome } from './runner.js'
-import { searcherDefinition } from './searcher/definition.js'
-import { projectToolDisplayFields } from '../sessions/tool-labels.js'
-import { searcherModuleIds } from './searcher/context.js'
+import type { DelegatedAgentInput } from '@gugu/agent/subagent/contracts'
+import { delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
+import { searcherDefinition } from '@gugu/agent/subagent/searcher/definition'
+import { projectToolDisplayFields } from '@gugu/agent/sessions/tool-labels'
+import { searcherModuleIds } from '@gugu/agent/subagent/searcher/context'
 
 export class SubagentServiceError extends Error {
   constructor(readonly code: 'RUN_NOT_FOUND' | 'AGENT_NOT_FOUND' | 'AGENT_UNAVAILABLE' | 'RUN_TERMINAL' | 'ROUND_NOT_FOUND') {

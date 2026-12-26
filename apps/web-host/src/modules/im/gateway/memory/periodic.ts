@@ -1,7 +1,7 @@
 import type {Json} from '@gugu/core/agent'
 import {parseStructuredJson} from '@gugu/model-gateway/providers'
 import {checkOwnerPeriodicOutput,type OwnerPeriodicField} from '@gugu/core/owner-periodic'
-import {imOwnerMemoryMaintenanceAllowed} from '@gugu/core/agent/scenes/im'
+import {imOwnerMemoryMaintenanceAllowed} from '@gugu/agent/scenes/im/index'
 import {strip} from '@gugu/core/shared/values'
 import {reportedReflectionUsage} from './usage.js'
 import type {createImReflectionFiles,ImReflectionFilePlan} from './files.js'

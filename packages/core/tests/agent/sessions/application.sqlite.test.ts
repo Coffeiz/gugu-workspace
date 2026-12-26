@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createAgentSessionApplication } from '../../../src/agent/sessions/application.js'
+import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
 import { createSqlAgentSessionRepository } from '../../../src/agent/sessions/data.js'
 
 test('正式 SQLite 会话改名、消息定位和 owner 隔离', async () => {
@@ -60,7 +60,7 @@ test('桌面技能引用解析当前用户文件，不暴露其他用户内容',
   const root = mkdtempSync(join(tmpdir(), 'gugu-skill-reference-'))
   const owner = randomUUID(), other = randomUUID()
   try {
-    const { createUserSkillBundle } = await import('../../../src/agent/skills/bundle-store.js')
+    const { createUserSkillBundle } = await import('@gugu/agent/skills/bundle-store')
     await createUserSkillBundle(root, owner, 'demo', '---\nname: 技能名称\ndescription: 技能简介\nmetadata:\n  gugu:\n    enabled: false\n---\n不应注入的正文')
     const references = [{ type: 'skill', id: 'demo', label: '伪造名称' }]
     const render = (id: string) => resolveDesktopChatReferences({} as never, id, references, '问题', undefined, false, undefined, root)

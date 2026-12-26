@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Fastify from 'fastify'
 import {registerLlmCapabilityOverrideRoute} from '../../../../src/modules/admin/llm-probe.js'
-import {createLlmCapabilityOverrideSetter} from '@gugu/core/agent/config/llm-capability-overrides'
+import {createLlmCapabilityOverrideSetter} from '@gugu/agent/config/llm-capability-overrides'
 import {LlmStrategyConfigurationError} from '@gugu/core/agent/config/llm-strategy'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 

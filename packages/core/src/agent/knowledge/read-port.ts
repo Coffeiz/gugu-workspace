@@ -1,12 +1,12 @@
 import { dataContext } from '../../contracts/index.js'
 import type { SqlDataRuntime } from '../../data/runtime.js'
-import type { KnowledgeReadPort, KnowledgeSearchHit } from '../tools/knowledge/index.js'
-import type { RunIdentity } from '../models.js'
-import { parseAgentKnowledgeRecord } from '../rag/knowledge-source.js'
-import { createScopedRagSearch } from '../rag/scoped-search.js'
+import type { KnowledgeReadPort, KnowledgeSearchHit } from '@gugu/agent/tools/knowledge/index'
+import type { RunIdentity } from '@gugu/agent/models'
+import { parseAgentKnowledgeRecord } from '@gugu/agent/rag/knowledge-source'
+import { createScopedRagSearch } from '@gugu/agent/rag/scoped-search'
 import { createSqlRagPersistentIndexReader } from '../rag/persistent-index.js'
-import type { RagSearchScope } from '../rag/contracts.js'
-import type { AgentKnowledgeReadStore } from './overview.js'
+import type { RagSearchScope } from '@gugu/agent/rag/contracts'
+import type { AgentKnowledgeReadStore } from '@gugu/agent/knowledge/overview'
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/u
 

@@ -1,4 +1,4 @@
-import type { EmailComposeSubmission } from '../../interactions/email-compose.js'
+import type { EmailComposeSubmission } from '@gugu/agent/interactions/email-compose'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Transaction } from 'kysely'
@@ -6,9 +6,9 @@ import { dataContext } from '../../../contracts/index.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import type { Database } from '../../../data/schema.js'
 import { strip } from '../../../shared/values.js'
-import type { Json, RunIdentity, ToolCall, ToolResult } from '../../models.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
-import type { ConfirmationClaimReference, createConfirmationGate, ConfirmationTargetSnapshot } from '../confirmation.js'
+import type { Json, RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { ConfirmationClaimReference, createConfirmationGate, ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
 
 const schema = z.object({
   account: z.uuid().optional(),

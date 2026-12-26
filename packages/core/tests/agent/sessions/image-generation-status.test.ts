@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { projectAgentTimelineEvents } from '../../../src/agent/sessions/message-projection.js'
+import { projectAgentTimelineEvents } from '@gugu/agent/sessions/message-projection'
 
 it.each(['completed', 'partial', 'failed', 'unknown'])('历史生图事件保留 %s 状态，详细输入和结果仍按需读取', status => {
   const [event] = projectAgentTimelineEvents([{ id: 1, displayTimeline: [

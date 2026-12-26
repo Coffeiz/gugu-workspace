@@ -10,10 +10,10 @@ import { CoreError, dataContext } from '../../../contracts/index.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import type { Database } from '../../../data/schema.js'
 import { deleteScheduledTaskInTransaction } from '../../../tasks/task-delete-data.js'
-import { stableJson } from '../../context/history/canonical-history.js'
-import type { Json, RunIdentity, ToolCall, ToolResult } from '../../models.js'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
-import type { ConfirmationClaimReference, ConfirmationTargetSnapshot, createConfirmationGate } from '../confirmation.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { Json, RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { ConfirmationClaimReference, ConfirmationTargetSnapshot, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 
 
 /** 可信 Host 绑定共享只读查询及平台能力；身份来自当前运行，不由模型指定。 */

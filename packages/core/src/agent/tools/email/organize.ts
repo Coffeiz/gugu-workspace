@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import type { Json, RunIdentity } from '../../models.js'
-import type { ToolDefinition } from '../contracts.js'
+import type { Json, RunIdentity } from '@gugu/agent/models'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { Kysely, Transaction } from 'kysely'
 import type { Database } from '../../../data/schema.js'
-import type { createConfirmationGate, ConfirmationClaimReference } from '../confirmation.js'
+import type { createConfirmationGate, ConfirmationClaimReference } from '@gugu/agent/tools/confirmation'
 
 const schema = z.strictObject({
   account: z.uuid(), validity: z.string().regex(/^\d{1,24}$/), uid: z.number().int().positive().max(0xffffffff),

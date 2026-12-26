@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createConfirmationGate, reversibleApprovalMode } from '../../../src/agent/tools/confirmation.js'
-import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '../../../src/agent/tools/confirmation.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createConfirmationGate, reversibleApprovalMode } from '@gugu/agent/tools/confirmation'
+import type { ConfirmationBinding, ConfirmationIntent, ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 function fixture() {
   const call = { id: 'call', name: 'delete_client', input: { client_id: 1, confirm: true, targets: [999] } }

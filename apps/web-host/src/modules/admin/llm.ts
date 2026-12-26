@@ -9,15 +9,15 @@ import type { FastifyReply } from 'fastify'
 
 import { SEEDREAM_IMAGE_MODEL } from '@gugu/model-gateway/providers/volcengine/models'
 import { ImagePresetError, type createImagePresetStore } from '../agent/tools/image-presets.js'
-import type { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
+import type { createAdminModelDirectory } from '@gugu/agent/config/admin-model-directory'
 
 
-import { readAdminLlmPresets } from '@gugu/core/agent/config'
+import { readAdminLlmPresets } from '@gugu/agent/config/index'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 
 
-import type { createLlmPresetSelection } from '@gugu/core/agent/config/llm-preset-selection'
+import type { createLlmPresetSelection } from '@gugu/agent/config/llm-preset-selection'
 
 
 type Preset = Record<string, unknown> & { id: string; provider: string; api_key: string; base_url: string; model: string }

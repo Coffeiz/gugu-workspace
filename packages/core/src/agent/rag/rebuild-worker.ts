@@ -1,9 +1,9 @@
-import { sessionIndexTarget } from './session-index-target.js'
+import { sessionIndexTarget } from '@gugu/agent/rag/session-index-target'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../../data/schema.js'
 import { dataContext } from '../../contracts/index.js'
 import { createSqlRagPersistentIndexWriter } from './persistent-writer.js'
-import type { RagDocument } from './contracts.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
 
 export type RagRebuildSource = (owner:string,sourceId:string|null,signal?:AbortSignal)=>Promise<readonly RagDocument[]>
 type Job={id:number;user_id:string;source_type:string;source_id:string;pending_source_ids:unknown;generation:number;attempts:number;lease_until:string}

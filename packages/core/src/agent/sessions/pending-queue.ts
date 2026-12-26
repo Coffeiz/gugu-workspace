@@ -1,5 +1,5 @@
 import { droppedFileReferenceId, workspaceFileReferenceId } from './desktop-references.js'
-import { selectionSnapshotSchema } from './selection-reference.js'
+import { selectionSnapshotSchema } from '@gugu/agent/sessions/selection-reference'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
 import type { Pool } from 'pg'

@@ -8,7 +8,7 @@ import { readConfigOverride } from '../../adapters/config/config-override-file.j
 import { resolvePlatformModelSettings } from '../agent/llm/platform.js'
 import { resolveImVoiceSettings } from '../im/gateway/media/config.js'
 import { readImagePresets } from '../agent/tools/image-presets.js'
-import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
+import { supportsConfiguredVoiceModel } from '@gugu/agent/config/voice-availability'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 
 // 后台唤醒和跨会话投递同样尊重目标会话的独立选择。

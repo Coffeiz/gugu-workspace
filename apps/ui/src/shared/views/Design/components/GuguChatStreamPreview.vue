@@ -17,7 +17,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
-import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'

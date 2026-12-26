@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createClientTools, createClientDeletePort, createClientDeleteTool, type ClientDeleteConfirmationPort } from '../../../src/agent/tools/clients/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolResult } from '../../../src/agent/models.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolResult } from '@gugu/agent/models'
 import { expectedBusinessError } from './error-fixtures.js'
 
 let folder: string, runtime: SqlDataRuntime, ownerId: string

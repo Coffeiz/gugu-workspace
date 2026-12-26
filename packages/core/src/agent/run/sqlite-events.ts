@@ -1,8 +1,8 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import type { RunEvent, RunIdentity } from '../models.js'
-import type { createAgentRunCodec } from './codec.js'
-import { compactToken, createAgentEventReplay, type TokenCursor } from './event-delta.js'
+import type { RunEvent, RunIdentity } from '@gugu/agent/models'
+import type { createAgentRunCodec } from '@gugu/agent/run/codec'
+import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/agent/run/event-delta'
 import type { sqliteAgentRunScope } from './sqlite-store.js'
 
 interface EventRow { event_id: string; sequence: number; nonce: Buffer; payload: Buffer }

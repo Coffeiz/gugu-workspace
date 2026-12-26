@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
-import type { AgentRunEventProjection } from '../run/event-projection.js'
+import type { AgentRunEventProjection } from '@gugu/agent/run/event-projection'
 import { createSqlAgentInteractionHistory } from '../sessions/interaction-history.js'
 
 /** 仅投影当前运行绑定的提示，选项令牌沿用交互历史的事务规则。 */

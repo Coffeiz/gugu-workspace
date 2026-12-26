@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads'
 import { defaultLoopScopeEndpoint, loopScopeTraceEnabled } from '@gugu/loopscope'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
-import type { AgentObservation, AgentObservationPort } from '../agent/observation.js'
+import type { AgentObservation, AgentObservationPort } from '@gugu/agent/observation'
 import type { LoopScopeWorkerMessage, LoopScopeWorkerReply } from './desktop-loopscope-worker.js'
 
 // 字节预算限制大正文积压，事件数限制大量小消息的跨线程排队。

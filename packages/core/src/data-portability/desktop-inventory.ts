@@ -1,5 +1,5 @@
 import { sqliteUserSessionFilter } from '../agent/sessions/sqlite-user-sessions.js'
-import { discoverSkillBundles } from '../agent/skills/bundle-store.js'
+import { discoverSkillBundles } from '@gugu/agent/skills/bundle-store'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'

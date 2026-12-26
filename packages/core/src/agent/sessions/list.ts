@@ -1,4 +1,4 @@
-import { replacePlatformMentionIds } from '../context/messages/mentions.js'
+import { replacePlatformMentionIds } from '@gugu/agent/context/messages/mentions'
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
 import { sqliteUserSessionFilter } from './sqlite-user-sessions.js'
 import type { Pool } from 'pg'

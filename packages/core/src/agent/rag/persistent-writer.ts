@@ -1,9 +1,9 @@
-import { sessionIndexTarget } from './session-index-target.js'
+import { sessionIndexTarget } from '@gugu/agent/rag/session-index-target'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { utc } from '../../shared/timestamps.js'
-import type { RagDocument } from './contracts.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
 
 type Projection = {
  scope_type: string; scope_id: string; platform: string; bot_id: string; group_id: string

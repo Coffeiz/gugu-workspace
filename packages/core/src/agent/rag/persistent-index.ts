@@ -1,6 +1,6 @@
 import { sql, type Kysely, type RawBuilder } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
-import type { RagDocument, RagSearchScope } from './contracts.js'
+import type { RagDocument, RagSearchScope } from '@gugu/agent/rag/contracts'
 
 export interface RagIndexCursor { timestamp:string; id:number }
 interface IndexRow {

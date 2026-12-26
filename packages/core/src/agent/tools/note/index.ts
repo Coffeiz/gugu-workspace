@@ -9,15 +9,15 @@ import { createSqlMindNoteMutator } from '../../../mind/note-mutations-sql.js'
 import { convertMindMarkdownLinks, applyMindLineEdits, replaceUniqueMindText, MindNoteContentError } from '../../../mind/note-content.js'
 import { strip } from '../../../shared/values.js'
 import { utc } from '../../../shared/timestamps.js'
-import { normalizeDateInput } from '../date-input.js'
+import { normalizeDateInput } from '@gugu/agent/tools/date-input'
 import { createHash } from 'node:crypto'
 import { CoreError,dataContext } from '../../../contracts/index.js'
 import { applyNoteLifecycle } from '../../../mind/note-lifecycle.js'
 import { MindNoteMutationError, prepareMindNoteUpdate } from '../../../mind/note-mutations.js'
 import { z } from 'zod'
 import { agentMindNodeDetail, type createAgentMindReader } from '../../../mind/note-read.js'
-import type { ToolDefinition } from '../contracts.js'
-import type { Json, RunIdentity, ToolResult } from '../../models.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import type { Json, RunIdentity, ToolResult } from '@gugu/agent/models'
 
 /** Mind组：搜索只召回note/canvas_note，详情可读同owner存活来源节点；关系与正文引用分别投影。 */
 export function createNoteReadTools(reader:ReturnType<typeof createAgentMindReader>):ToolDefinition[]{
@@ -42,12 +42,12 @@ export function createNoteReadTools(reader:ReturnType<typeof createAgentMindRead
 }
 
 export interface NoteLifecycleRequest {
-  identity:import('../../models.js').RunIdentity;roundId:string;toolCallId:string
+  identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string
   intent:import('../../../mind/note-lifecycle.js').NoteLifecycleIntent
 }
 export interface NoteLifecyclePort {
-  apply(input:NoteLifecycleRequest&{signal:AbortSignal}):Promise<import('../../models.js').ToolResult>
-  reconcile(input:NoteLifecycleRequest):Promise<import('../../models.js').ToolResult>
+  apply(input:NoteLifecycleRequest&{signal:AbortSignal}):Promise<import('@gugu/agent/models').ToolResult>
+  reconcile(input:NoteLifecycleRequest):Promise<import('@gugu/agent/models').ToolResult>
 }
 /** 收据与生命周期/Undo共用事务；恢复绝不重新选择“最近”笔记。 */
 export function createNoteLifecyclePort(core:import('../../../data/runtime.js').SqlDataRuntime,publish:(event:import('../../../mind/note-lifecycle.js').NoteLifecyclePublication)=>Promise<void>):NoteLifecyclePort{
@@ -60,7 +60,7 @@ export function createNoteLifecyclePort(core:import('../../../data/runtime.js').
     const hash=createHash('sha256').update(JSON.stringify(parts)).digest('hex'),id=hash.slice(0,12)+'5'+hash.slice(13,16)+'8'+hash.slice(17,32)
     return {context,operationId:[id.slice(0,8),id.slice(8,12),id.slice(12,16),id.slice(16,20),id.slice(20)].join('-')}
   }
-  async function recover(input:NoteLifecycleRequest):Promise<import('../../models.js').ToolResult>{
+  async function recover(input:NoteLifecycleRequest):Promise<import('@gugu/agent/models').ToolResult>{
     try{const k=key(input),receipt=await core.operationWithTransaction(k.context,k.operationId,'agent.note.lifecycle',input.intent,async()=>{throw absent})
       return {kind:'completed',successful:true,mutated:false,value:receipt.result}
     }catch{return {kind:'unknown'}}

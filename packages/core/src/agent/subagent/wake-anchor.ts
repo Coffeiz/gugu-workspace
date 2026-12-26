@@ -2,8 +2,8 @@ import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { databaseTime } from '../../data/codec.js'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
-import { assertRunIdentity } from '../run/codec.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import { assertRunIdentity } from '@gugu/agent/run/codec'
 
 export const backgroundWaitAnchorKind = 'subagent_background_wake'
 

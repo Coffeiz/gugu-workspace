@@ -1,5 +1,5 @@
-import { agentCommandHelp, isAgentCommandHelpArgument } from '../agent/commands/help.js'
-import { canonicalAgentCommandName, isPersonalWorkspaceSelection, parseAgentCommand } from '../agent/commands/menu.js'
+import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
+import { canonicalAgentCommandName, isPersonalWorkspaceSelection, parseAgentCommand } from '@gugu/agent/commands/menu'
 import { length, strip } from '../shared/values.js'
 
 export type ImShortcutState = 'idle' | 'thinking' | 'searching' | 'generating' | 'waiting_confirm' | 'waiting_agent'

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { dataContext } from '../../../contracts/index.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
-import type { RunIdentity, ToolResult } from '../../models.js'
-import type { UndoLastActionPort, UndoLastActionRequest } from './tools.js'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
+import type { UndoLastActionPort, UndoLastActionRequest } from '@gugu/agent/tools/undo/tools'
 
 const missing = new Error('Agent 撤销收据不存在')
 

@@ -1,5 +1,5 @@
-export { emptyRunUsage, initialReplyState } from '../agent/run/lifecycle.js'
-export { drainAgentRuns } from '../agent/run/shutdown.js'
+export { emptyRunUsage, initialReplyState } from '@gugu/agent/run/lifecycle'
+export { drainAgentRuns } from '@gugu/agent/run/shutdown'
 export { type DesktopGroupSender, admitSqliteBackgroundWake, createSqliteAgentAdmission, listActiveSqliteAgentRuns, registerSqliteAgentRun } from '../agent/run/sqlite-admission.js'
 export { settleCancelledSqliteSubagentWait, settleClosedSqliteInteraction, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '../agent/run/sqlite-recovery.js'
 export { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage } from '../agent/run/sqlite-retention.js'

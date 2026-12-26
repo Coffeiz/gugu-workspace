@@ -1,4 +1,4 @@
-import { readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { capabilitySnapshot } from '@gugu/model-gateway/providers'
 import type { RunIdentity } from '@gugu/core/agent'
 import { resolveHostEffectiveModelConfiguration } from './resolve.js'

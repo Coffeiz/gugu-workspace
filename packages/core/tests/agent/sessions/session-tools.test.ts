@@ -1,5 +1,5 @@
-import { describeSessionSendTarget, parseSessionSendInput } from '../../../src/agent/tools/sessions/directory.js'
-import { currentRunQuery } from '../../../src/agent/context/assemble.js'
+import { describeSessionSendTarget, parseSessionSendInput } from '@gugu/agent/tools/sessions/directory'
+import { currentRunQuery } from '@gugu/agent/context/assemble'
 import { Kysely, SqliteDialect } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { expect, it } from 'vitest'

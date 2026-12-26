@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { expect, it, vi } from 'vitest'
-import { createConfirmationGate, type ConfirmationIntent, type ConfirmationClaimReference } from '../../../src/agent/tools/confirmation.js'
+import { createConfirmationGate, type ConfirmationIntent, type ConfirmationClaimReference } from '@gugu/agent/tools/confirmation'
 import { createSendEmailTool, createDurableAgentEmailDelivery } from '../../../src/agent/tools/email/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 it('邮件默认使用可信账号邮箱，确认绑定邮件内容和附件版本，重放只读收据', async () => {
   const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }

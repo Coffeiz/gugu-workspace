@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { tmpdir } from 'node:os'
 import { ExecutionError } from '@gugu/sandbox/contracts'
 import { executeDesktopHostShell } from '../../../src/runtime/desktop-host-shell.js'
-import { createAgentShellTool, createDesktopAgentShellTool } from '../../../src/agent/tools/shell/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createAgentShellTool, createDesktopAgentShellTool } from '@gugu/agent/tools/shell/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture, identity, toolCall } from './fixtures.js'
 
 it.each([

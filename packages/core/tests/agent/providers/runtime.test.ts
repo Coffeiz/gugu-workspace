@@ -1,13 +1,13 @@
-import { historyCompactionMessages } from '../../../src/agent/run/history-compaction.js'
-import { formatToolResult, formatToolResults } from '../../../src/agent/providers/tool-result-format.js'
+import { historyCompactionMessages } from '@gugu/agent/run/history-compaction'
+import { formatToolResult, formatToolResults } from '@gugu/agent/providers/tool-result-format'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { buildFixedRequestPrefix } from '../../../src/agent/context/assemble.js'
+import { buildFixedRequestPrefix } from '@gugu/agent/context/assemble'
 import { formatSqliteAgentOverview } from '../../../src/agent/context/sqlite-overview.js'
-import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '../../../src/agent/ports.js'
-import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '../../../src/agent/models.js'
+import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '@gugu/agent/models'
 import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/agent/index.js'
-import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
+import { connectProviderHarness } from '@gugu/agent/providers/runtime'
 import { ProviderError, classifyProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
 import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
@@ -15,11 +15,11 @@ import { InProcessPrefixCoordinator, providerCacheSupported } from '@gugu/model-
 import type { PrefixCoordinator } from '@gugu/model-gateway/providers/cache'
 import { ProviderClientPool, providerConfigKey } from '@gugu/model-gateway/providers/client-pool'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers/sanitize'
-import { runContextBranch } from '../../../src/agent/memory/reflection.js'
+import { runContextBranch } from '@gugu/agent/memory/reflection'
 import type { JsonObject, ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import type { ProviderConfig, ProviderWire } from '@gugu/model-gateway/providers/contracts'
 import type { ProviderProbeSink, ProviderRequestProbe } from '@gugu/model-gateway/providers/cache-probe'
-import type { AgentObservation, AgentObservationPort } from '../../../src/agent/observation.js'
+import type { AgentObservation, AgentObservationPort } from '@gugu/agent/observation'
 import { RequestProbe } from '@gugu/model-gateway/providers/cache-probe'
 import { requestJson } from '@gugu/model-gateway/providers/http'
 import { listProviderModels, normalizedApiKey, providerDiagnosticRequest } from '@gugu/model-gateway/providers/diagnostics'
@@ -66,7 +66,7 @@ function setup(scripts: readonly ProviderScript[], options: { config?: ProviderC
       input: { ...identity, fixedPrefix: options.requestPrefix ?? [], history: (options.history ?? []).map((message, index) => ({ ...identity, id: `history-${index}`, messageSeq: index + 1, ...message, ...(Array.isArray(message.content) ? { contentJson: message.content, content: '' } : {}) })), preparedRag: { tail: [] }, extraReminder: options.extraReminder, currentUser: { persistedMessageId: 'current', message: { role: 'user', content: currentContent } } } }),
     preparation: { buildRag: async () => ({ tail: [] }) },
     prepareRequest: async () => ({ prefix: options.requestPrefix ?? [], dynamicTail: options.extraReminder ? [{ role: 'user', content: `[system-reminder]\n${options.extraReminder}\n[/system-reminder]` }] : [] }),
-    references: { dehydrate: async entry => mediaCodec(entry.message, false) as import('../../../src/agent/models.js').CanonicalMessage, hydrate: async entry => mediaCodec(entry.message, true) as import('../../../src/agent/models.js').CanonicalMessage },
+    references: { dehydrate: async entry => mediaCodec(entry.message, false) as import('@gugu/agent/models').CanonicalMessage, hydrate: async entry => mediaCodec(entry.message, true) as import('@gugu/agent/models').CanonicalMessage },
     compaction: { summarize: vi.fn(async () => { throw new Error('不应触发压缩') }) },
     finalization: { complete: vi.fn(async () => undefined) },
     currentRequest: () => { throw new Error('Provider接线应替换该端口') },
@@ -646,7 +646,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     expect(completion.projection?.modelIdentity).toBe('model-a')
     expect(stableJson(completion)).not.toContain('api_key')
     const projection = completion.projection as import('@gugu/model-gateway/providers/contracts').ProviderProjection
-    await expect(value.provider.completeBranch({ ...identity, ownerId: 'foreign-owner', modelIdentity: 'model-a', stableSystem: '固定人格', delta: '分支', tools: [], projection: projection as import('../../../src/agent/models.js').OpaqueProviderProjection<ProviderWire> })).rejects.toMatchObject({ code: 'input_rejected' })
+    await expect(value.provider.completeBranch({ ...identity, ownerId: 'foreign-owner', modelIdentity: 'model-a', stableSystem: '固定人格', delta: '分支', tools: [], projection: projection as import('@gugu/agent/models').OpaqueProviderProjection<ProviderWire> })).rejects.toMatchObject({ code: 'input_rejected' })
     expect(value.sent).toHaveLength(1)
     await value.provider.close()
   })

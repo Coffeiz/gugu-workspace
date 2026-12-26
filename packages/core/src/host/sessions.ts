@@ -6,6 +6,6 @@ export { createSqliteInteractionProjection } from '../agent/interactions/sqlite-
 export { desktopFileReferenceKey, droppedFileReferenceId, readDesktopTurnReferences, resolveDesktopChatReferences, workspaceFileReferenceId } from '../agent/sessions/desktop-references.js'
 export { createDesktopAgentSession, createSqliteAgentExecutionPhaseReader, listDesktopAgentSessions, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage } from '../agent/sessions/desktop.js'
 export { createSqlAgentSessionDirectoryReader, desktopSessionDeliveryTarget } from '../agent/sessions/session-tools.js'
-export { type DelegatedAgentLaunch } from '../agent/subagent/contracts.js'
+export { type DelegatedAgentLaunch } from '@gugu/agent/subagent/contracts'
 export { cleanupSubagentSessions } from '../agent/subagent/retention.js'
-export { createDelegatedAgentHarness, delegatedTerminalOutcome } from '../agent/subagent/runner.js'
+export { createDelegatedAgentHarness, delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'

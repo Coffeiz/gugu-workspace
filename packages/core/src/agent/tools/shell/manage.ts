@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { ToolDefinition } from '../contracts.js'
-import type { ConfirmationClaimReference, createConfirmationGate } from '../confirmation.js'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import type { ConfirmationClaimReference, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 import { type BackgroundShell, taskQuery } from './tasks.js'
 
 export function manageBackground(

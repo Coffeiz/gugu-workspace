@@ -14,7 +14,7 @@ it('真实 SQLite 注册器分页不截断总数且隔离 owner、软删和项�
   const { tablesSql } = await import('../../src/data/schema.js')
   const { createSqlMindCanvasReader } = await import('../../src/mind/canvas-read.js')
   const { createCanvasReadTools } = await import('../../src/agent/tools/canvas/index.js')
-  const { createToolRegistry } = await import('../../src/agent/tools/registry.js')
+  const { createToolRegistry } = await import('@gugu/agent/tools/registry')
   const connection = new SQLite(':memory:')
   const schema = tablesSql('sqlite')
   connection.pragma('foreign_keys = OFF')

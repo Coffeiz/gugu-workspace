@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import type { ContextSourceSelection, Json } from '@gugu/core/agent'
-import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { resolveImActor } from '@gugu/core/im/access'
 import { createImAgentContextServices, ImContextServicesError } from '../../../../src/modules/im/gateway/agent/services.js'
 

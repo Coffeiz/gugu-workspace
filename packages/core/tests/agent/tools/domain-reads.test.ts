@@ -14,7 +14,7 @@ import { createAgentWorkspaceQueries } from '../../../src/workspaces/workspace-l
 import { createKyselyAgentWorkspaceReader } from '../../../src/workspaces/workspace-list-store.js'
 import { createListEventsTool } from '../../../src/agent/tools/calendar/index.js'
 import { createWorkspaceReadTools } from '../../../src/agent/tools/workspaces/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder: string, core: SqlDataRuntime, owner: string, other: string, allowed: boolean

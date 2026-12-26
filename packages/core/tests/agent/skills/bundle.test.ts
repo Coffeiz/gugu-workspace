@@ -1,15 +1,15 @@
-import { createClawHubSearch, createClawHubSearchWithTransport } from '../../../src/agent/skills/clawhub.js'
-import { createClawHubDownload, createClawHubPreview, readClawHubArchive } from '../../../src/agent/skills/clawhub-download.js'
+import { createClawHubSearch, createClawHubSearchWithTransport } from '@gugu/agent/skills/clawhub'
+import { createClawHubDownload, createClawHubPreview, readClawHubArchive } from '@gugu/agent/skills/clawhub-download'
 import { zipSync, strToU8 } from 'fflate'
 import { migrateLegacySkillBundle, migrateLegacySkillBundles, projectLegacySkillBundle } from '../../../src/agent/skills/migration.js'
 import { mkdtemp, mkdir, writeFile, symlink, rm, readFile, readdir, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createFileSkillDefinitions, createFileSkillRuntime, createFileSkillRegistry, createUserSkillBundle, createUserSkillBundleReader, discoverUserSkillBundles, isUserSkillBundleEnabled, listUserSkillBundles, readUserSkillBundle, withFileSkillMetadata } from '../../../src/agent/skills/bundle-store.js'
-import { createAgentSkillRuntimePorts } from '../../../src/agent/skills/runtime.js'
+import { createFileSkillDefinitions, createFileSkillRuntime, createFileSkillRegistry, createUserSkillBundle, createUserSkillBundleReader, discoverUserSkillBundles, isUserSkillBundleEnabled, listUserSkillBundles, readUserSkillBundle, withFileSkillMetadata } from '@gugu/agent/skills/bundle-store'
+import { createAgentSkillRuntimePorts } from '@gugu/agent/skills/runtime'
 import { describe, expect, it } from 'vitest'
-import { createUserSkillDocument, parseSkillDocument, patchSkillDocument, serializeSkillDocument, userSkillDirectory } from '../../../src/agent/skills/bundle.js'
-import { stageSkillPackage } from '../../../src/agent/skills/package-stage.js'
+import { createUserSkillDocument, parseSkillDocument, patchSkillDocument, serializeSkillDocument, userSkillDirectory } from '@gugu/agent/skills/bundle'
+import { stageSkillPackage } from '@gugu/agent/skills/package-stage'
 
 describe('技能包文档', () => {
   it('新建技能使用共享校验并保存元数据', () => {
@@ -291,8 +291,8 @@ it('从 SQLite 迁移时仅导出当前用户并保留停用状态', async () =>
 })
 
 it('Agent 从文件目录发现并通过 use_skill 加载技能', async () => {
-  const { createToolRegistry } = await import('../../../src/agent/tools/registry.js')
-  const { createUseSkillTool } = await import('../../../src/agent/tools/meta/index.js')
+  const { createToolRegistry } = await import('@gugu/agent/tools/registry')
+  const { createUseSkillTool } = await import('@gugu/agent/tools/meta/index')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-agent-'))
   const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
   const identity = { ownerId: owner, sessionId: '1', runId: 'run' }
@@ -327,7 +327,7 @@ it('文件技能停用后不能再次列出或读取', async () => {
 })
 
 it('文件技能与内置技能共同注册并分别校验来源和用户权限', async () => {
-  const { createBuiltinSkillDefinitions } = await import('../../../src/agent/skills/builtin.js')
+  const { createBuiltinSkillDefinitions } = await import('@gugu/agent/skills/builtin')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-combined-'))
   const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
   const identity = { ownerId: owner, sessionId: '1', runId: 'run' }
@@ -514,7 +514,7 @@ it('文件技能搜索支持关键词组合并隔离用户，不搜索正文', a
   const owner = '00000000-0000-4000-8000-000000000001'
   const other = '00000000-0000-4000-8000-000000000002'
   try {
-    const { createFileSkillSearchSource } = await import('../../../src/agent/skills/search.js')
+    const { createFileSkillSearchSource } = await import('@gugu/agent/skills/search')
     await createUserSkillBundle(root, owner, 'demo', '---\nname: 文件整理\ndescription: 自动归档\n---\n秘密关键词')
     await createUserSkillBundle(root, other, 'private', '---\nname: 文件私有\ndescription: 自动归档\n---\n正文')
     const source = createFileSkillSearchSource(root)
@@ -577,7 +577,7 @@ it('事务迁移只归档当前用户的旧记录，冲突时保留数据库并�
 })
 
 it('迁移笔记技能引用时保留转义、跨行代码和围栏', async () => {
-  const { migrateMindSkillReferences } = await import('../../../src/agent/skills/migrate-mind.js')
+  const { migrateMindSkillReferences } = await import('@gugu/agent/skills/migrate-mind')
   const markdown = '😀 [[skill:42|真实]]\r\n\\[[skill:42|转义]] \\\\[[skill:42|真实]]\n`跨行\n[[skill:42|代码]]`\n~~~\n[[skill:42|围栏]]\n~~~\n[[project:42|项目]]'
   expect(migrateMindSkillReferences(markdown, new Map([['42', 'u7']]))).toBe(
     '😀 [[skill:u7|真实]]\r\n\\[[skill:42|转义]] \\\\[[skill:u7|真实]]\n`跨行\n[[skill:42|代码]]`\n~~~\n[[skill:42|围栏]]\n~~~\n[[project:42|项目]]',
@@ -585,7 +585,7 @@ it('迁移笔记技能引用时保留转义、跨行代码和围栏', async () =
 })
 
 it('文件技能删除确认绑定用户和整个目录，附属文件变化后拒绝确认', async () => {
-  const { readFileSkillDeleteTarget, describeFileSkillDeleteTarget } = await import('../../../src/agent/tools/skill-management/file-delete-target.js')
+  const { readFileSkillDeleteTarget, describeFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const { writeFile } = await import('node:fs/promises')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-target-'))
   const owner = '00000000-0000-4000-8000-000000000001', other = '00000000-0000-4000-8000-000000000002'
@@ -601,8 +601,8 @@ it('文件技能删除确认绑定用户和整个目录，附属文件变化后�
 })
 
 it('技能目录移动保留附属文件并可补偿，版本变化或其他用户不能移动', async () => {
-  const { createLocalSkillPackageMover } = await import('../../../src/agent/skills/package-move.js')
-  const { skillPackageDigest } = await import('../../../src/agent/skills/package-digest.js')
+  const { createLocalSkillPackageMover } = await import('@gugu/agent/skills/package-move')
+  const { skillPackageDigest } = await import('@gugu/agent/skills/package-digest')
   const { writeFile } = await import('node:fs/promises')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-move-'))
   const owner = '00000000-0000-4000-8000-000000000001', other = '00000000-0000-4000-8000-000000000002'
@@ -624,7 +624,7 @@ it('技能目录移动保留附属文件并可补偿，版本变化或其他用�
 })
 
 it('文件技能删除在确认通过前不触发删除端口', async () => {
-  const { createFileSkillDeleteTool } = await import('../../../src/agent/tools/skill-management/file-delete.js')
+  const { createFileSkillDeleteTool } = await import('@gugu/agent/tools/skill-management/file-delete')
   const { vi } = await import('vitest')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-gate-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
@@ -663,7 +663,7 @@ it('文件技能删除收据失败后恢复，重试只认领一次确认并重�
   const { Kysely, SqliteDialect, sql } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
   const { createDurableFileSkillDeletePort } = await import('../../../src/agent/tools/skill-management/file-delete-port.js')
-  const { readFileSkillDeleteTarget } = await import('../../../src/agent/tools/skill-management/file-delete-target.js')
+  const { readFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-port-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
   const file = new SQLite(':memory:')
@@ -701,7 +701,7 @@ it('本地技能删除在收据失败后恢复整个目录并允许重试', asyn
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
   const { createDurableFileSkillDeletePort } = await import('../../../src/agent/tools/skill-management/file-delete-port.js')
   const { createLocalFileSkillDeleteStorage } = await import('../../../src/agent/tools/skill-management/file-delete-storage.js')
-  const { readFileSkillDeleteTarget } = await import('../../../src/agent/tools/skill-management/file-delete-target.js')
+  const { readFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-local-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
   const file = new SQLite(':memory:')
@@ -768,7 +768,7 @@ it('迁移提交失败后保留旧记录，已写文件可用于再次尝试', a
 })
 
 it('Agent 文件技能写入只接受受限字段并将身份交给宿主事务', async () => {
-  const { createFileSkillManagementWriteTools } = await import('../../../src/agent/tools/skill-management/file-tools.js')
+  const { createFileSkillManagementWriteTools } = await import('@gugu/agent/tools/skill-management/file-tools')
   const { vi } = await import('vitest')
   const execute = vi.fn(async () => ({ kind: 'completed' as const, successful: true, mutated: true, value: { id: 'demo' } }))
   const reconcile = vi.fn(async () => ({ kind: 'unknown' as const }))
@@ -847,7 +847,7 @@ it('文件技能写入使用持久收据重放，授权撤销时补偿文件修�
 })
 
 it('Agent 编辑文件技能保留厂商元数据并校验新关联工具', async () => {
-  const { createAgentSkillDocument, updateAgentSkillDocument } = await import('../../../src/agent/tools/skill-management/file-document.js')
+  const { createAgentSkillDocument, updateAgentSkillDocument } = await import('@gugu/agent/tools/skill-management/file-document')
   const original = '---\nname: 原名称\ndescription: 描述\nmetadata:\n  vendor:\n    requires: [git]\n---\n原正文\n'
   const result = updateAgentSkillDocument(original, { id: 'demo', skill_name: '新名称', related_tools: ['read_file'] }, new Set(['read_file']))
   expect(parseSkillDocument(result)).toMatchObject({ name: '新名称', body: '原正文\n',

@@ -1,4 +1,4 @@
-import { normalizeContactToolFields } from '../normalize-input.js'
+import { normalizeContactToolFields } from '@gugu/agent/tools/normalize-input'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { strip } from '../../../shared/values.js'
@@ -10,12 +10,12 @@ import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { services } from '../../../data/repositories.js'
 import type { DataServices } from '../../../data/services.js'
 import { nowUtc } from '../../../data/codec.js'
-import type { ToolResult } from '../../models.js'
-import type { ToolDefinition } from '../contracts.js'
-import type { RunIdentity, ToolCall } from '../../models.js'
-import { redactToolError } from '../../core.js'
-import { enrichToolError } from '../input-errors.js'
-import { createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '../confirmation.js'
+import type { ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import type { RunIdentity, ToolCall } from '@gugu/agent/models'
+import { redactToolError } from '@gugu/agent/core'
+import { enrichToolError } from '@gugu/agent/tools/input-errors'
+import { createConfirmationGate, type ConfirmationClaimReference, type ConfirmationTargetSnapshot } from '@gugu/agent/tools/confirmation'
 import type { Database } from '../../../data/schema.js'
 import type { Transaction } from 'kysely'
 
@@ -100,7 +100,7 @@ export interface ClientDeleteRequest {
 export interface ClientDeletePort {
   destructive?: boolean
   confirmation?: ClientDeleteConfirmationPort
-  apply(input: ClientDeleteRequest & { signal: AbortSignal; call: ToolCall; scope: import('../contracts.js').ToolScope }): Promise<ToolResult>
+  apply(input: ClientDeleteRequest & { signal: AbortSignal; call: ToolCall; scope: import('@gugu/agent/tools/contracts').ToolScope }): Promise<ToolResult>
   reconcile(input: ClientDeleteRequest): Promise<ToolResult>
 }
 

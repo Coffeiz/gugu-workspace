@@ -1,8 +1,8 @@
 import type { Pool, PoolClient } from 'pg'
 import { randomUUID } from 'node:crypto'
 import { postgresDelegatedParentActive } from '@gugu/core/agent-sessions'
-import type { InteractionActionRecord, InteractionPromptRecord } from '@gugu/core/agent/interactions/consume-action'
-import { InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
+import type { InteractionActionRecord, InteractionPromptRecord } from '@gugu/agent/interactions/consume-action'
+import { InteractionConsumeError } from '@gugu/agent/interactions/consume-action'
 import type { InteractionResolution, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/core/agent'
 
 interface CheckpointReader<C> { readForUpdate(client: PoolClient, identity: RunIdentity): Promise<RunCheckpoint<C> | null> }

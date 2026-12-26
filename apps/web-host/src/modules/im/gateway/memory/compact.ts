@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { buildAgentStaticPrompt,createCompactionSummarizer,stableJson,type Usage } from '@gugu/core/agent'
-import { ProviderRuntime } from '@gugu/core/providers'
+import { ProviderRuntime } from '@gugu/agent/providers/index'
 import { createRedisAgentCancellationCommands } from '../../../../adapters/cache/redis-events.js'
 import { recordAgentUsage } from '../../../agent/run/usage.js'
 import { createPostgresImCompact } from './store.js'

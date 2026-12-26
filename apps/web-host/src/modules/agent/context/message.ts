@@ -1,4 +1,4 @@
-import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
+import { parseAgentCommand } from '@gugu/agent/commands/menu'
 import type { CurrentTurnSources, Json, RunIdentity } from '@gugu/core/agent'
 import { resolveCurrentTurnTextAttachments } from '@gugu/core/agent'
 import type { Pool } from 'pg'

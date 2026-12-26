@@ -11,12 +11,12 @@ import {
 import {
   createCoreAgentSessionSearchPort, createSessionPins, createSqlAgentPendingQueue, readAgentSessionContext,
 } from '@gugu/core/agent-sessions'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '@gugu/core/agent/knowledge/local-write'
-import { createAgentKnowledgeOverview } from '@gugu/core/agent/knowledge/overview'
+import { createAgentKnowledgeOverview } from '@gugu/agent/knowledge/overview'
 import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
-import { imAllowsBuiltinSkill } from '@gugu/core/agent/scenes/im'
+import { imAllowsBuiltinSkill } from '@gugu/agent/scenes/im/index'
 import {
   createAgentCalendarReader, createCalendarUndoAdapter, createKyselyCalendarAgentReadPort,
   createKyselyCalendarReadPort,
@@ -63,7 +63,7 @@ import {
   mapGlobalSearchResultToPlaceableReferences,
 } from '@gugu/core/mind'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
-import type { ProviderRuntime } from '@gugu/core/providers'
+import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import {
   adapterFor, ProviderError, providerErrorMessage, ProviderStreamSanitizer, readSearchResponse, stripThinking,
@@ -79,7 +79,7 @@ import {
   createFileSkillDefinitions, createFileSkillSearchSource, filterBuiltinSkillsByDisabledTools,
   formatBuiltinSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata, type BuiltinSkillDefinition,
 } from '@gugu/core/skills'
-import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
+import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
 import { createHostScheduledTaskQueries } from '@gugu/core/tasks/list'
 import type { ProjectFileOverview } from '@gugu/core/tools'
 import {

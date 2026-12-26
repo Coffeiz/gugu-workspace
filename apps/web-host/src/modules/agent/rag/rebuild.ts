@@ -6,7 +6,7 @@ enqueueMissingAgentRagBaselines,
 createSqlMemoryScopeStateReader
 } from '@gugu/core/agent/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { AgentKnowledgeReadStore } from '@gugu/core/agent/knowledge/overview'
+import type { AgentKnowledgeReadStore } from '@gugu/agent/knowledge/overview'
 import { startRagIndexWorker, type RagIndexWorkerOptions } from './worker.js'
 import { createLocalAgentMemoryRagStore } from './memory.js'
 import { createPostgresAgentMemoryIndexScopeReader } from './scopes.js'

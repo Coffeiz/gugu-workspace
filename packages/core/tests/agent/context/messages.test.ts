@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sanitizeMediaPayload, extractPlatformMentionIds, replacePlatformMentionIds } from '../../../src/agent/context/messages/index.js'
+import { sanitizeMediaPayload, extractPlatformMentionIds, replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 
 describe('Agent 消息共享安全投影', () => {
   it('递归移除媒体内容并保留普通文字和安全外部图片引用', () => {

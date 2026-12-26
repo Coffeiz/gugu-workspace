@@ -1,4 +1,4 @@
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { capabilitySnapshot } from '@gugu/model-gateway/providers'

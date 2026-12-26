@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
 import { DesktopError, desktopReply } from '../../core-host.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
 import type { desktopFiles } from './ipc.js'
 
 type PreviewFiles = Pick<ReturnType<typeof desktopFiles>, 'content' | 'handlers'>

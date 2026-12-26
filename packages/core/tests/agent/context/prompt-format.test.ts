@@ -1,4 +1,4 @@
-import { readAgentPrompt } from '../../../src/agent/context/prompts.js'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { describe, expect, it } from 'vitest'
 import { agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentMemory, formatAgentProjects, formatAgentSource } from '../../../src/agent/index.js'
 

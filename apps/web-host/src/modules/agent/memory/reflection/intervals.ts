@@ -1,5 +1,5 @@
-import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/core/agent/memory/reflection/window'
-import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
+import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/agent/memory/reflection/window'
+import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/agent/memory/owner-reflection-edits'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'

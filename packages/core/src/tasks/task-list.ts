@@ -117,6 +117,6 @@ export function createHostScheduledTaskQueries(core: import('../data/runtime.js'
   capabilities: () => ScheduledTaskCapabilities) {
   const queries = createScheduledTaskQueries(createKyselyScheduledTaskReader(core.db, core.backend), capabilities)
   return { queries, tools: {
-    list: (identity: import('../agent/models.js').RunIdentity, signal: AbortSignal) => queries.agent(identity.ownerId, signal),
+    list: (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal) => queries.agent(identity.ownerId, signal),
   } }
 }

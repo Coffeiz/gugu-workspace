@@ -1,1 +1,1 @@
-export { toolNames } from '@gugu/core/agent/sessions/tool-labels'
+export { toolNames } from '@gugu/agent/sessions/tool-labels'

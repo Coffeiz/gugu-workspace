@@ -18,7 +18,7 @@ import type { AdminLlmPresetOptions } from './llm.js'
 
 import type { FastifyInstance,FastifyReply,preHandlerHookHandler } from 'fastify'
 
-import type { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
+import type { createLlmPresetMutations } from '@gugu/agent/config/llm-preset-mutations'
 
 import { parseQueryBoolean } from '../../http/query-boolean.js'
 

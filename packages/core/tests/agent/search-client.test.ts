@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createRemoteAgentDeepResearchClient as createRemoteAgentDeepResearchClientWithTransport, createRemoteAgentSearchAvailabilityClient as createRemoteAgentSearchAvailabilityClientWithTransport, createRemoteAgentSimilarImageSearchClient as createRemoteAgentSimilarImageSearchClientWithTransport } from '../../src/agent/search-client.js'
+import { createRemoteAgentDeepResearchClient as createRemoteAgentDeepResearchClientWithTransport, createRemoteAgentSearchAvailabilityClient as createRemoteAgentSearchAvailabilityClientWithTransport, createRemoteAgentSimilarImageSearchClient as createRemoteAgentSimilarImageSearchClientWithTransport } from '@gugu/agent/search-client'
 
-import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '../../src/agent/search-contracts.js'
+import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 
 function bindTestSession(request: typeof fetch) {
   return (session: { origin: string; token: string }) => (path: string, init: RequestInit) => {

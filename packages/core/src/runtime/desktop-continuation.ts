@@ -1,11 +1,11 @@
 import { sql, type Kysely, type Transaction } from 'kysely'
-import { createAgentRunCodec, sameRunIdentity } from '../agent/run/codec.js'
-import { isRunQuestionAnswer } from '../agent/context/history/canonical-history.js'
-import { terminalRunStates } from '../agent/run/lifecycle.js'
+import { createAgentRunCodec, sameRunIdentity } from '@gugu/agent/run/codec'
+import { isRunQuestionAnswer } from '@gugu/agent/context/history/canonical-history'
+import { terminalRunStates } from '@gugu/agent/run/lifecycle'
 import { sqliteAgentRunScope, type PreviousSqliteCheckpoint } from '../agent/run/sqlite-store.js'
-import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../agent/models.js'
+import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/agent/models'
 import { crossRunProviderReasoning } from '@gugu/model-gateway/providers/cross-run-reasoning'
-import type { ProviderContinuationStore } from '../agent/providers/runtime.js'
+import type { ProviderContinuationStore } from '@gugu/agent/providers/runtime'
 import type { Database } from '../data/schema.js'
 
 type Scope = Parameters<ProviderContinuationStore['save']>[0]

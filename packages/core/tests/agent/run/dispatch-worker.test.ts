@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AgentRunReconstructionVersionError, createAgentDispatchWorker, initialReplyState } from '../../../src/agent/index.js'
 import type { AgentDispatchRuntimeLease, RunCheckpoint, RunEvent } from '../../../src/agent/index.js'
-import { emptyRunUsage } from '../../../src/agent/run/lifecycle.js'
+import { emptyRunUsage } from '@gugu/agent/run/lifecycle'
 
 interface Lease extends AgentDispatchRuntimeLease {
   token: string

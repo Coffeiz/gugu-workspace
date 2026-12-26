@@ -1,4 +1,4 @@
-import type { RunIdentity } from '../../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import { createKyselyScheduledTaskExecutionReader, type ScheduledTaskExecutionPlan } from '../../../tasks/run-now-read.js'
 import { createMcpServerConfigLister, type McpStoredServer } from '../../../mcp/server-list.js'

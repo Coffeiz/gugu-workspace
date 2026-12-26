@@ -1,2 +1,2 @@
 export * from './tools.js'
-export * from './delete-project.js'
+export * from '@gugu/agent/tools/projects/delete-project'

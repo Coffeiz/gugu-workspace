@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
@@ -170,7 +170,7 @@ describe('可信工具注册边界', () => {
   })
 })
 
-import type { ToolCall } from '../../../src/agent/models.js'
+import type { ToolCall } from '@gugu/agent/models'
 function boundaryDeferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(finish => { resolve = finish })
@@ -250,7 +250,7 @@ describe('工具调用可信身份与坐标的异步快照', () => {
 })
 
 import { z } from 'zod'
-import type { Json } from '../../../src/agent/models.js'
+import type { Json } from '@gugu/agent/models'
 
 describe('dispatch首个异步边界前保存可移植输入快照', () => {
   it('授权等待中修改嵌套object和array，handler仍接收初始校验结果且不污染原参数', async () => {

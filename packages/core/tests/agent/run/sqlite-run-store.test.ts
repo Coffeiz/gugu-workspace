@@ -12,30 +12,30 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
 import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
-import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
+import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
 import { createDesktopMemoryFiles } from '../../../src/agent/memory/desktop-files.js'
 import { createSqliteRememberMemory } from '../../../src/agent/memory/sqlite.js'
 import { compactDesktopSession } from '../../../src/runtime/desktop-manual-compaction.js'
-import { applyRememberEdit } from '../../../src/agent/memory/remember.js'
+import { applyRememberEdit } from '@gugu/agent/memory/remember'
 import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '../../../src/agent/run/sqlite-recovery.js'
 import { loadSqliteAgentRunSecret } from '../../../src/agent/run/sqlite-secret.js'
 import { createSqliteAgentPersistence, createSqliteAgentRuntime } from '../../../src/agent/run/sqlite-runtime.js'
 import { admitSqliteBackgroundWake, createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
 import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-coordination.js'
 import { applySqliteAgentSnapshot, createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
-import { savePreparedContext } from '../../../src/agent/context/history/attachment-refs.js'
-import { prepareContext } from '../../../src/agent/context/assemble.js'
-import { selectSessionHistory, restoreHistoryForRequest } from '../../../src/agent/context/history/ordering.js'
-import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
-import { contentText } from '../../../src/agent/context/compaction.js'
-import { MessageArea, stableJson } from '../../../src/agent/context/history/canonical-history.js'
+import { savePreparedContext } from '@gugu/agent/context/history/attachment-refs'
+import { prepareContext } from '@gugu/agent/context/assemble'
+import { selectSessionHistory, restoreHistoryForRequest } from '@gugu/agent/context/history/ordering'
+import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
+import { contentText } from '@gugu/agent/context/compaction'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
 import { createSessionRagSource } from '../../../src/agent/rag/session-index-source.js'
 import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
 import { writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
-import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
+import { contextAccessScopeHash, createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
-import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
+import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '@gugu/agent/models'
 
 it('桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-checkpoint-context-'))
@@ -1133,7 +1133,7 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
     await initializeSqlite(path)
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
-      const { createUserSkillBundle } = await import('../../../src/agent/skills/bundle-store.js')
+      const { createUserSkillBundle } = await import('@gugu/agent/skills/bundle-store')
       await createUserSkillBundle(directory, ownerId, 'demo', '---\nname: 文件技能\ndescription: 描述\n---\n秘密正文')
       const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试会话'))
       const admission = createSqliteAgentAdmission(runtime.db, { skillDataRoot: directory })

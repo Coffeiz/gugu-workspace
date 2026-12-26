@@ -4,7 +4,7 @@ import { CoreError } from '../../contracts/index.js'
 import type { PoolClient } from 'pg'
 import { withBorrowedAgentPostgres } from '../../data/borrowed-postgres.js'
 import type { Database } from '../../data/schema.js'
-import { stableJson } from '../context/history/canonical-history.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 
 export function agentChatReceiptKey(ownerId: string, sessionId: number | null | undefined,
   clientId: string, input: unknown) {

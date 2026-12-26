@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '../../../src/agent/sessions/ui-labels.js'
+import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/agent/sessions/ui-labels'
 
 it('按可信配置生成候选，忽略空覆盖并在每次读取时更新', () => {
   let overrides: Record<string, string | undefined> = { _thinking: '  甲 | \n 乙  ', _context_compaction: '', ordinary: '忽略' }

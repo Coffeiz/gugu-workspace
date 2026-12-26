@@ -1,7 +1,7 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
-import type { AgentSessionRepository } from './application.js'
+import type { AgentSessionRepository } from '@gugu/agent/sessions/application'
 import { asciiDecimalDigits, decimalDigitPattern } from '../../shared/unicode-decimal.js'
 import { createSqlAgentSessionDirectoryReader } from './session-tools.js'
 

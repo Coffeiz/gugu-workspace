@@ -1,6 +1,6 @@
 import { agentApi, workspacesApi } from '@/services/api'
-import { isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
-import { PERSONAL_WORKSPACE_ID, parseAgentCommand, parseDesktopWorkspaceCommand, workspaceOptionsReply } from '@gugu/core/agent/commands/menu'
+import { isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
+import { PERSONAL_WORKSPACE_ID, parseAgentCommand, parseDesktopWorkspaceCommand, workspaceOptionsReply } from '@gugu/agent/commands/menu'
 import type { ChatWorkspaceAccess } from '../chatTypes'
 
 export const webWorkspaceAccess: ChatWorkspaceAccess = {

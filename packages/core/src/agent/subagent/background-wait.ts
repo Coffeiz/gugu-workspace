@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
-import { assertRunIdentity } from '../run/codec.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import { assertRunIdentity } from '@gugu/agent/run/codec'
 
 export type BackgroundWait = { readonly shell: true; readonly toolCallId: string } | {
   readonly toolCallId: string

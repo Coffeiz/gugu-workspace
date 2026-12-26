@@ -4,7 +4,7 @@ import Fastify from 'fastify'
 import { afterEach, test } from 'node:test'
 import { createApp } from '../../../../src/app.js'
 import { createAdminLlmPresetTest } from '../../../../src/modules/admin/llm-probe.js'
-import { LlmPresetTestError } from '@gugu/core/agent/config'
+import { LlmPresetTestError } from '@gugu/agent/config/index'
 
 const apps: Array<ReturnType<typeof Fastify>> = []
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())) })

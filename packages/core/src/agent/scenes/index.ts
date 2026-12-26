@@ -1,5 +1,5 @@
-export { agentSceneFingerprint, sceneAllowsPrompt, sceneAllowsTool, sceneChannelPrompt, selectScheduledAgentScene, type AgentScene } from './policy.js'
+export { agentSceneFingerprint, sceneAllowsPrompt, sceneAllowsTool, sceneChannelPrompt, selectScheduledAgentScene, type AgentScene } from '@gugu/agent/scenes/policy'
 
-export { createGreetingScene, createGreetingGenerator } from './greeting/index.js'
+export { createGreetingScene, createGreetingGenerator } from '@gugu/agent/scenes/greeting/index'
 export { assembleScheduledTaskContext, createScheduledTaskRunToolPorts } from './task/index.js'
-export { assembleOwnerReflectionInput } from './reflection/index.js'
+export { assembleOwnerReflectionInput } from '@gugu/agent/scenes/reflection/index'

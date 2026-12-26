@@ -2,7 +2,7 @@ import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { createSubagentDeliveryStore } from '../subagent/delivery-store.js'
-import { sanitizeMediaPayload } from '../context/messages/index.js'
+import { sanitizeMediaPayload } from '@gugu/agent/context/messages/index'
 
 export class AgentToolEventSessionNotFoundError extends Error {
   readonly statusCode = 404

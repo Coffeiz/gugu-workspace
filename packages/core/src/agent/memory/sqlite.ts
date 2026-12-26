@@ -3,23 +3,23 @@ import { splitUserMemoryVectorChunks, userMemoryVectorChunkKey } from '../../byo
 import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import { stableJson } from '../context/history/canonical-history.js'
-import type { RunIdentity, ToolResult } from '../models.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
 import { sqliteAgentRunScope } from '../run/sqlite-store.js'
-import type { MemorySearchPort, RememberMemoryPort } from '../tools/memory/index.js'
+import type { MemorySearchPort, RememberMemoryPort } from '@gugu/agent/tools/memory/index'
 import { CoreError, dataContext } from '../../contracts/index.js'
-import { loadAgentMemoryContext, type AgentMemoryVectorSearchPort } from './context.js'
-import { createMemorySearch, MemorySearchAccessError } from '../rag/memory-search.js'
-import { configureRagJieba } from '../rag/tokenizer.js'
-import type { RagQueryEmbeddingSettings } from '../rag/query-embedding.js'
-import type { RagDocument } from '../rag/contracts.js'
-import type { RagVectorSource } from '../rag/vector-reader.js'
+import { loadAgentMemoryContext, type AgentMemoryVectorSearchPort } from '@gugu/agent/memory/context'
+import { createMemorySearch, MemorySearchAccessError } from '@gugu/agent/rag/memory-search'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
+import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
+import type { RagVectorSource } from '@gugu/agent/rag/vector-reader'
 import { enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction } from '../rag/rebuild-worker.js'
-import { embedRagQuery } from '../rag/query-embedding.js'
+import { embedRagQuery } from '@gugu/agent/rag/query-embedding'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
-import { getAgentRagJieba } from '../rag/node-jieba.js'
-import { forgetMemoryEdit, type MemoryRow } from './remember.js'
+import { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
+import { forgetMemoryEdit, type MemoryRow } from '@gugu/agent/memory/remember'
 
 type CallIdentity = Parameters<RememberMemoryPort['mutate']>[0]
 type MemoryInput = Parameters<RememberMemoryPort['mutate']>[1]
@@ -48,7 +48,7 @@ async function captureMemory(db: Kysely<Database>, ownerId: string, signal: Abor
     patterns: parseRows(rows.find(row => row.target === 'pattern')?.body),
     revision,
     storage: {
-      async readText(input: Parameters<import('./context.js').AgentMemoryContextStorage['readText']>[0]) {
+      async readText(input: Parameters<import('@gugu/agent/memory/context').AgentMemoryContextStorage['readText']>[0]) {
         input.signal?.throwIfAborted()
         return input.ownerId === ownerId ? files.get(input.key)?.slice(0, input.maxChars) ?? null : null
       },

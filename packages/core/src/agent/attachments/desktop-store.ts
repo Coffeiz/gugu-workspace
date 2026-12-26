@@ -1,9 +1,9 @@
-import { CHAT_ATTACHMENT_DIRECTORY } from './staging.js'
+import { CHAT_ATTACHMENT_DIRECTORY } from '@gugu/agent/attachments/staging'
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { databaseTime, nowUtc } from '../../data/codec.js'
 import type { Database } from '../../data/schema.js'
-import { assertChatAttachmentCapacity, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from './staging.js'
+import { assertChatAttachmentCapacity, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/agent/attachments/staging'
 import type { DesktopAgentAttachment } from '../../contracts/desktop.js'
 
 export interface DesktopChatAttachmentInput {

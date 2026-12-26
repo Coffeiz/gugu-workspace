@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createChatAttachmentDraftDeleter } from '../../../src/agent/attachments/delete-draft.js'
+import { createChatAttachmentDraftDeleter } from '@gugu/agent/attachments/delete-draft'
 
 describe('聊天附件草稿删除用例', () => {
   it('owner 的 draft 删除后才清理未引用字节并返回回执', async () => {

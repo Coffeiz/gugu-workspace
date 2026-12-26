@@ -3,13 +3,13 @@ import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { databaseTime, utc } from '../../data/codec.js'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
-import type { RunStore } from '../ports.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { RunStore } from '@gugu/agent/ports'
 import { readDelegatedPromptBindings } from '../sessions/interaction-history.js'
-import { delegatedTerminalOutcome } from './runner.js'
+import { delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
 import { registerSqliteAgentRun } from '../run/sqlite-admission.js'
-import { assertRunIdentity, createAgentRunCodec } from '../run/codec.js'
-import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from './contracts.js'
+import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
+import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from '@gugu/agent/subagent/contracts'
 
 export type SubagentDeliveryRow = {
   child_id: string

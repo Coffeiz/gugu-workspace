@@ -6,7 +6,7 @@ import { createDeferredProjectCreator, ProjectCreateIdempotencyConflictError, Pr
 import type { ProjectCreateRuntime } from '../../../projects/project-create.js'
 import { DEFAULT_PROJECT_COLOR, projectColorValue } from '../../../projects/colors.js'
 import { normalizeProjectStages } from '../../../projects/domain.js'
-import type { RunIdentity } from '../../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { CreateProjectToolResult, ProjectCreatePort } from './tools.js'
 
 const defaultStages: readonly Stage[] = [

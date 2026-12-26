@@ -1,9 +1,9 @@
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
-import type { RunIdentity } from '../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import type {
   AgentSessionPhase, SessionDirectoryPort, SessionDirectoryEntry, SessionMessageEntry, SessionReadInput, SessionReadResult, SessionSendTarget,
-} from '../tools/sessions/directory.js'
+} from '@gugu/agent/tools/sessions/directory'
 
 interface SessionRow { id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
 interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }

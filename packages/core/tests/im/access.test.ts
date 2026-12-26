@@ -1,9 +1,9 @@
-import { imLocalReadPermission } from '../../src/agent/scenes/im/owner/tools.js'
+import { imLocalReadPermission } from '@gugu/agent/scenes/im/owner/tools'
 import { sceneAllowsTool } from '../../src/agent/scenes/index.js'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { classifyImGroupInbound, defaultImTools, imActorInputFromPayload, imDisplayPolicy, resolveImAccess, resolveImActor } from '../../src/im/access.js'
-import { desktopImGroupToolAllowed, imCanUseGroupOwnerMemory, imCanUseTool, imContextPolicy, imVisibleToolNames } from '../../src/agent/scenes/im/index.js'
+import { desktopImGroupToolAllowed, imCanUseGroupOwnerMemory, imCanUseTool, imContextPolicy, imVisibleToolNames } from '@gugu/agent/scenes/im/index'
 import { userBotGroupFileToolsAllowed, userBotGroupToolFlags } from '../../src/im/user-bots.js'
 import type { ImActorInput, ImBotAccess, ImPlatform } from '../../src/im/access.js'
 

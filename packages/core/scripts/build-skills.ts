@@ -48,7 +48,7 @@ export async function buildAgentSkills(options: { sourceDirectory?:string, outpu
     const output = resolve(outputDirectory ?? join(coreRoot, 'dist/agent/skills'))
     const documents = await discoverSkillDocuments(source)
     // 动态导入必须发生在函数调用时，正常Core编译完成后。
-    const { createBuiltinSkillDefinitions } = await import(pathToFileURL(builtinModule ?? join(coreRoot, 'dist/agent/skills/builtin.js')).href)
+    const { createBuiltinSkillDefinitions } = await import(pathToFileURL(builtinModule ?? join(coreRoot, '../agent/dist/skills/builtin.js')).href)
     const definitions = await createBuiltinSkillDefinitions(documents.map(item => ({ name: item.name, async read(signal: AbortSignal) { signal.throwIfAborted(); return item.content } })), new AbortController().signal)
     if (definitions.length !== documents.length) throw new Error()
     const displayNames = new Set()
@@ -59,7 +59,7 @@ export async function buildAgentSkills(options: { sourceDirectory?:string, outpu
       displayNames.add(definition.name)
     }
     const javascript = moduleSource(documents)
-    const declaration = "import type { BuiltinSkillDocument } from './builtin.js'\n\nexport declare function createBundledSkillDocuments(): readonly BuiltinSkillDocument[]\n"
+    const declaration = "import type { BuiltinSkillDocument } from '@gugu/agent/skills/builtin'\n\nexport declare function createBundledSkillDocuments(): readonly BuiltinSkillDocument[]\n"
     await mkdir(output, { recursive: true })
     const outputInfo = await lstat(output)
     if (outputInfo.isSymbolicLink() || !outputInfo.isDirectory()) throw new Error()

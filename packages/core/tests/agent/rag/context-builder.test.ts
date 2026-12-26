@@ -10,7 +10,7 @@ import { createSqlRagPersistentIndexReader } from '../../../src/agent/rag/persis
 import { createAgentRagContextBuilder } from '../../../src/agent/rag/context-builder.js'
 import { createMemoryRagSource, createSqlMemoryScopeStateReader, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '../../../src/agent/rag/index.js'
 import { createSqliteAgentMemoryRagStorage } from '../../../src/agent/memory/sqlite.js'
-import type { RagDocument } from '../../../src/agent/rag/contracts.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
 
 describe('共享 Agent 自动 RAG 上下文构建器', () => {
   const cleanups: Array<() => Promise<void>> = []

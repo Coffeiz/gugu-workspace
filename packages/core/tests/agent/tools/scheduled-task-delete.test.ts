@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { createScheduledTaskDeleteTool } from '../../../src/agent/tools/scheduled-tasks/index.js'
-import { createConfirmationGate, type ConfirmationIntent } from '../../../src/agent/tools/confirmation.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { InteractionResolution } from '../../../src/agent/models.js'
+import { createConfirmationGate, type ConfirmationIntent } from '@gugu/agent/tools/confirmation'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { InteractionResolution } from '@gugu/agent/models'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 
 it('确认只绑定 owner 的独立任务；目标变化回滚 claim，批准后批删并重放原收据', async () => {

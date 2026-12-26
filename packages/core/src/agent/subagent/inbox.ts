@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import type { RunIdentity } from '../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { BackgroundWaitWake } from './background-wait.js'
-import { assertRunIdentity, createAgentRunCodec } from '../run/codec.js'
+import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
 
 export type AgentInboxTarget = { childId: string } | { parent: true }
 export type AgentInboxRow = { message_id: string; sender_session_id: string; sender_run_id: string; nonce: Buffer; payload: Buffer }

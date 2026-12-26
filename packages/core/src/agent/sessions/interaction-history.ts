@@ -1,5 +1,5 @@
-import { projectEmailCompose } from '../interactions/email-compose.js'
-import { readResolvedChoiceOptions } from '../interactions/projection.js'
+import { projectEmailCompose } from '@gugu/agent/interactions/email-compose'
+import { readResolvedChoiceOptions } from '@gugu/agent/interactions/projection'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'

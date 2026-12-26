@@ -1,4 +1,4 @@
-import { createAgentKnowledgeOverview, type AgentKnowledgeReadStore } from '@gugu/core/agent/knowledge/overview'
+import { createAgentKnowledgeOverview, type AgentKnowledgeReadStore } from '@gugu/agent/knowledge/overview'
 import { createScopedRagSearch, createSqlRagPersistentIndexReader, parseAgentKnowledgeRecord, type RagSearchScope } from '@gugu/core/agent/rag'
 import { type ContextDataPorts, type Json, type RunIdentity } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'

@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely'
-import { groupScopePrefix, type MemoryRagStorageReader } from '../../rag/memory-loader.js'
+import { groupScopePrefix, type MemoryRagStorageReader } from '@gugu/agent/rag/memory-loader'
 import { createImMaintenanceSource } from '../../../memory/im-maintenance-source.js'
 import type { ScheduledTaskExecutionPlan } from '../../../tasks/run-now-read.js'
 

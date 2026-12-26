@@ -9,10 +9,10 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import { imageSizeFromFile } from 'image-size/fromFile'
 import { CoreError } from '@gugu/core'
 import { removeLocalTree } from '@gugu/fs/node'
-import { assertChatAttachmentCapacity, chatAttachmentStorageKey, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/core/agent/attachments/staging'
+import { assertChatAttachmentCapacity, chatAttachmentStorageKey, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/agent/attachments/staging'
 import type { AgentAttachmentUploadOperations, AgentAttachmentUploadInput } from './upload.js'
-import type { ChatAttachmentDraftDeletePorts } from '@gugu/core/agent/attachments/delete-draft'
-import type { ChatAttachmentDraftClearPorts } from '@gugu/core/agent/attachments/clear-drafts'
+import type { ChatAttachmentDraftDeletePorts } from '@gugu/agent/attachments/delete-draft'
+import type { ChatAttachmentDraftClearPorts } from '@gugu/agent/attachments/clear-drafts'
 import { normalizeFileOwnerId } from '../../files/store.js'
 
 export async function copyOldWebChatAttachmentFiles(storageRoot: string) {

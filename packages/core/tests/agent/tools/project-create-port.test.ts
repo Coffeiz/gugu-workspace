@@ -10,9 +10,9 @@ import { createKyselyProjectCreateRuntime } from '../../../src/projects/create-s
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { agentProjectDispatchKey, createProjectCreationPort, createAgentProjectCreator } from '../../../src/agent/tools/projects/creation-port.js'
 import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { createOwnerToolRegistry } from '../../../src/agent/tools/owner.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
 import { collect, fixture } from '../run/fixtures.js'
 

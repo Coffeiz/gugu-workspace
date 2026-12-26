@@ -2,15 +2,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
-import type { InteractionResolution, RunIdentity } from '../models.js'
-import { consumeInteractionAction, InteractionConsumeError, type InteractionActionRecord, type InteractionPromptRecord } from './consume-action.js'
-import { resolvedSecretPromptResult } from './secrets.js'
-import { consumeInteractionText, InteractionTextError } from './consume-text.js'
+import type { InteractionResolution, RunIdentity } from '@gugu/agent/models'
+import { consumeInteractionAction, InteractionConsumeError, type InteractionActionRecord, type InteractionPromptRecord } from '@gugu/agent/interactions/consume-action'
+import { resolvedSecretPromptResult } from '@gugu/agent/interactions/secrets'
+import { consumeInteractionText, InteractionTextError } from '@gugu/agent/interactions/consume-text'
 
 import { createMcpServerConfigLister, type McpStoredServer } from '../../mcp/server-list.js'
 import type { McpEnvelopeCrypto } from '../../mcp/server-mutations.js'
-import { stableJson } from '../context/history/canonical-history.js'
-import { createSecretInteractionConsumer } from './consume-secret.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { createSecretInteractionConsumer } from '@gugu/agent/interactions/consume-secret'
 
 export function sqliteMcpCredentialVersion(row: McpStoredServer): string {
   return createHash('sha256').update(stableJson(row)).digest('hex')

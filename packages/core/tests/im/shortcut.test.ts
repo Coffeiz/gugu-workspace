@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agentCommandMenu } from '../../src/agent/commands/menu.js'
-import { agentCommandHelp } from '../../src/agent/commands/help.js'
+import { agentCommandMenu } from '@gugu/agent/commands/menu'
+import { agentCommandHelp } from '@gugu/agent/commands/help'
 import { chooseImInstantReactionEmoji, classifyImShortcutText, decideImShortcut, imReplyAwaitsAnswer, isExplicitImCancel, parseImShortcutCommand } from '../../src/im/shortcut.js'
 
 const own = { currentPlatformUserId: 'synthetic-initiator', activePlatformUserIds: ['synthetic-initiator'] }

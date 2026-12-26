@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { assembleSubagentCatalog } from '../../../src/agent/context/modules/subagent-catalog.js'
-import { createContextFragmentPlan } from '../../../src/agent/context/fragment-plan.js'
-import type { ContextModule } from '../../../src/agent/context/fragments.js'
-import { buildGreetingPrompt } from '../../../src/agent/scenes/greeting/index.js'
-import { createGreetingScene, type GreetingSourceReaders } from '../../../src/agent/scenes/greeting/index.js'
+import { assembleSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
+import { createContextFragmentPlan } from '@gugu/agent/context/fragment-plan'
+import type { ContextModule } from '@gugu/agent/context/fragments'
+import { buildGreetingPrompt } from '@gugu/agent/scenes/greeting/index'
+import { createGreetingScene, type GreetingSourceReaders } from '@gugu/agent/scenes/greeting/index'
 
 it('按选择和声明顺序加载并分区，完成顺序不影响预算与片段顺序', async () => {
   const skipped = vi.fn(() => '未选择')

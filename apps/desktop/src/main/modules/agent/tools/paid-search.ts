@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
 import { createDeepResearchTool, createSimilarImageSearchTool } from '@gugu/core/tools'
-import { desktopDeepResearchResult, MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
+import { desktopDeepResearchResult, MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 import { openLocalFile } from '@gugu/fs/node'
 
 export function bindDesktopPaidSearchTools(

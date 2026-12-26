@@ -1,6 +1,6 @@
-import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
+import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
 import type { DesktopGroupSender } from '../agent/run/sqlite-admission.js'
-import type { AgentObservationPort } from '../agent/observation.js'
+import type { AgentObservationPort } from '@gugu/agent/observation'
 import type { DesktopAgentChatReference } from '../contracts/desktop.js'
 import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import type { SqlDataRuntime } from '../data/runtime.js'

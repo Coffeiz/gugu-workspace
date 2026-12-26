@@ -1,9 +1,9 @@
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { lstat } from 'node:fs/promises'
 import { CoreError, dataContext } from '../../contracts/index.js'
-import { serializeSkillDocument, userSkillDirectory } from './bundle.js'
-import { createUserSkillBundle, readUserSkillBundle } from './bundle-store.js'
-import { migrateMindSkillReferences } from './migrate-mind.js'
+import { serializeSkillDocument, userSkillDirectory } from '@gugu/agent/skills/bundle'
+import { createUserSkillBundle, readUserSkillBundle } from '@gugu/agent/skills/bundle-store'
+import { migrateMindSkillReferences } from '@gugu/agent/skills/migrate-mind'
 
 export interface LegacySkillForMigration {
   id: string

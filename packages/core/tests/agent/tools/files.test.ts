@@ -7,7 +7,7 @@ import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
 import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
 import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
 const personalFilePath = '/personal/便签.txt'

@@ -3,11 +3,11 @@ import type { Transaction } from 'kysely'
 import { CoreError, dataContext } from '../../../contracts/index.js'
 import type { Database } from '../../../data/schema.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
-import { stableJson } from '../../context/history/canonical-history.js'
-import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
 import type { ClientDeleteConfirmationPort } from '../clients/index.js'
-import { readFileSkillDeleteTarget } from './file-delete-target.js'
-import type { FileSkillDeletePort } from './file-delete.js'
+import { readFileSkillDeleteTarget } from '@gugu/agent/tools/skill-management/file-delete-target'
+import type { FileSkillDeletePort } from '@gugu/agent/tools/skill-management/file-delete'
 
 type Identity = RunIdentity & { roundId: string }
 type Coordinate = { ownerId: string; id: string; operationId: string; identity: Identity }

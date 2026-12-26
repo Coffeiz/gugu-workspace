@@ -1,11 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
+import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
 import { Executor } from "@gugu/sandbox/executor"
 import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/agent/index.js"
 import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
-import { loadedSkills } from '../../../src/agent/context/loaded-skills.js'
+import { loadedSkills } from '@gugu/agent/context/loaded-skills'
 
 const identity = { ownerId: '小北', sessionId: 'session-1', runId: 'run-1' }
 const signal = () => new AbortController().signal

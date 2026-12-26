@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { SqlDataRuntime } from '../../data/runtime.js'
-import type { CanonicalMessage, HistoryIdentity, PersistedHistoryRow, RagContext, RunIdentity } from '../models.js'
-import { automaticRagSources, prepareAutomaticRagCorpus } from './automatic-corpus.js'
+import type { CanonicalMessage, HistoryIdentity, PersistedHistoryRow, RagContext, RunIdentity } from '@gugu/agent/models'
+import { automaticRagSources, prepareAutomaticRagCorpus } from '@gugu/agent/rag/automatic-corpus'
 import { createSqlRagPersistentIndexReader } from './persistent-index.js'
-import { createScopedRagSearch, type ScopedRagVectors } from './scoped-search.js'
-import type { RagSearchScope } from './contracts.js'
+import { createScopedRagSearch, type ScopedRagVectors } from '@gugu/agent/rag/scoped-search'
+import type { RagSearchScope } from '@gugu/agent/rag/contracts'
 
 const ownerScope: RagSearchScope = { scope_type: 'owner', scope_id: '' }
 

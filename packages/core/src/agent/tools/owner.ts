@@ -29,10 +29,10 @@ import type { ProjectCreateRuntime } from '../../projects/project-create.js'
 
 type AuthorizedToolName = 'generate_image' | 'shell' | 'create_project' | 'list_contacts' | 'create_contact' | 'update_contact' | 'delete_contact' | 'list_projects' | 'get_project' | 'get_current_time' | 'use_skill' | 'list_scheduled_tasks' | 'create_scheduled_task' | 'update_scheduled_task' | 'delete_scheduled_task' | 'global_search' | 'get_upcoming' | 'list_trash' | 'restore_item' | 'permanent_delete' | 'list_events' | 'create_event' | 'update_event' | 'delete_event' | 'list_workspaces' | 'create_workspace' | 'set_project_workspace' | 'undo_last_action' | 'update_project' | 'set_color' | 'archive_project' | 'add_stage' | 'remove_stage' | 'rename_stage' | 'set_stages' | 'update_stage' | 'note_search' | 'note_get' | 'search_tools' | 'canvas_list' | 'canvas_get' | 'canvas_search' | 'canvas_focus_node' | 'update_workspace' | 'canvas_search_placeable' | 'canvas_create' | 'canvas_batch' | 'canvas_delete_note' | 'canvas_disconnect' | 'canvas_delete' | 'list_skills' | 'create_skill' | 'update_skill' | 'call_tool' | 'manage_mcp_servers' | 'http_get' | 'web_search' | 'similar_image_search' | 'deep_research' | 'delete_skill' | 'note_create' | 'note_update' | 'canvas_update_node' | 'canvas_remove_node' | 'canvas_update_note' | 'canvas_create_note' | 'canvas_add_node' | 'canvas_update_anchor' | 'canvas_connect' | 'note_delete' | 'note_restore' | 'note_undo' | 'view_media' | 'delete_item' | 'send_item' | 'open_item' | 'save_attachment' | 'list_recent_attachments' | 'list_mail' | 'organize_mail' | 'send_email' | 'delete_knowledge' | 'delete_project' | 'web_download' | 'remember' | 'session_list' | 'session_read' | 'session_send'
 
-import type { RunIdentity } from '../models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 
 export interface OwnerToolOptions {
-  imageGeneration?: import('./contracts.js').ToolDefinition
+  imageGeneration?: import('@gugu/agent/tools/contracts').ToolDefinition
   subagentTools?: ReturnType<typeof import('./subagent/index.js').createSubagentServiceTools>
   groupContext?: GroupContextSearchPort
   imOwnerSession?: ImOwnerSessionBindPort
@@ -43,7 +43,7 @@ export interface OwnerToolOptions {
   /** 可信权限服务；模型输出不得决定此权限。 */
   authorize(identity: RunIdentity, name: AuthorizedToolName | 'send_link_buttons' | 'ask_user' | 'restore_item' | 'session_search' | 'search_memory' | 'read_knowledge' | 'save_knowledge' | 'update_knowledge'): Promise<boolean>
   /** 历史正文读取必须限定可信 owner；缺少共享读取服务时不开放。 */
-  unpinMessage?: import('./contracts.js').ToolDefinition
+  unpinMessage?: import('@gugu/agent/tools/contracts').ToolDefinition
   sessionPins?: import('../sessions/pins.js').SessionPins
   /** 会话互通：列表与读取端口（owner 限定）；缺少时不注册。 */
   sessions?: SessionDirectoryPort
@@ -163,7 +163,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       },
     })
     : null
-  function publishContactMutation(tool: import('./contracts.js').ToolDefinition): import('./contracts.js').ToolDefinition {
+  function publishContactMutation(tool: import('@gugu/agent/tools/contracts').ToolDefinition): import('@gugu/agent/tools/contracts').ToolDefinition {
     if (!options.publishClientsChanged || tool.effect !== 'write') return tool
     return { ...tool, async execute(input, scope, call) {
       const result = await tool.execute(input, scope, call)
@@ -175,7 +175,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const calendarDelete = options.calendarDelete?.confirmation ? createCalendarDeleteTool(options.calendarDelete) : undefined
   const clientDelete = options.clientDelete?.confirmation
     ? publishContactMutation(createClientDeleteTool(options.clientDelete)) : undefined
-  const groups: import('./contracts.js').ToolGroupDefinition[] = [
+  const groups: import('@gugu/agent/tools/contracts').ToolGroupDefinition[] = [
       ...(options.imageGeneration ? [{ id: 'media_generation', name: '生图', tools: [options.imageGeneration] }] : []),
       ...(options.sessionPins ? [{ id: 'session_pins', name: '会话置顶', tools: [createListPinsTool(options.sessionPins)] }] : []),
       ...(options.subagentTools ? [{ id: 'subagents', name: '子 Agent', tools: options.subagentTools }] : []),
