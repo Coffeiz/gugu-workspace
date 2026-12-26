@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { dataContext } from '@gugu/agent/shared/core-contracts'
 type SqlDataRuntime = {
+  receipts?: unknown
+  db?: unknown
   operationWithTransaction<T>(
     context: unknown,
     operationId: string,

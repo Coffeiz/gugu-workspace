@@ -1,6 +1,7 @@
 import { preferredPreset } from '../../byok/preference.js'
 import { saveAgentDownload } from './files/downloads.js'
 import { createHash } from 'node:crypto'
+import type { SqlDataRuntime } from '@gugu/core/data'
 import { createImageGenerationTool, imageGenerationDestination, imageGenerationConfirmationSummary, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
 import type { Pool } from 'pg'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
@@ -14,7 +15,7 @@ import { createWebMediaReaders } from './files/media.js'
 
 export async function bindWebImageGeneration(options: {
   pool: Pool
-  core: ImageGenerationPorts['core']
+  core: SqlDataRuntime
   lease: AgentDispatchLease
   configurationPath: string
   env: NodeJS.ProcessEnv

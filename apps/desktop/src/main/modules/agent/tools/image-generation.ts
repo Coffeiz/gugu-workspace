@@ -1,11 +1,12 @@
 import { desktopDownloadWriter } from '@gugu/core/host/storage'
 import { saveAgentDownloadTo } from '@gugu/core/host/tools'
+import type { SqlDataRuntime } from '@gugu/core/data'
 import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
 import { CoreError } from '@gugu/core/contracts'
 import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
 
 export async function bindDesktopImageGeneration(options: {
-  core: ImageGenerationPorts['core']
+  core: SqlDataRuntime
   sessionId: number | null
   ownerId: string
   enabled: boolean
