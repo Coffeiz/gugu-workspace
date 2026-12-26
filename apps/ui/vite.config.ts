@@ -31,7 +31,7 @@ const devSourceEntries: Record<string, string> = {
   '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.ts',
   '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.ts',
   '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.ts',
-  '@gugu/agent/sessions/tool-labels': 'node_modules/@gugu/core/src/agent/sessions/tool-labels.ts',
+  '@gugu/agent/sessions/tool-labels': 'node_modules/@gugu/agent/src/sessions/tool-labels.ts',
 }
 const devCoreSource = normalizePath(resolve(__dirname, 'node_modules/@gugu/core/src'))
 // workspace 包（packages/*）在 node_modules/@gugu 下是软链，源码改动要能热更新。
