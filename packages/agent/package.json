@@ -20,6 +20,7 @@
     "./shell-activity": "./dist/shell-activity.js",
     "./search-contracts": "./dist/search-contracts.js",
     "./chat-sse": "./dist/chat-sse.js",
+    "./shared/*": "./dist/shared/*.js",
     "./config/*": "./dist/config/*.js",
     "./providers/*": "./dist/providers/*.js",
     "./capabilities/*": "./dist/capabilities/*.js",
