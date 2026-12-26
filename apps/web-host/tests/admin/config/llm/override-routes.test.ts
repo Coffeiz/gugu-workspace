@@ -3,7 +3,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import {registerLlmCapabilityOverrideRoute} from '../../../../src/modules/admin/llm-probe.js'
 import {createLlmCapabilityOverrideSetter} from '@gugu/agent/config/llm-capability-overrides'
-import {LlmStrategyConfigurationError} from '@gugu/core/agent/config/llm-strategy'
+import {LlmStrategyConfigurationError} from '@gugu/agent/config/llm-strategy'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
 test('能力覆盖请求的字典转换和错误优先级一致，权限先于副作用',async()=>{

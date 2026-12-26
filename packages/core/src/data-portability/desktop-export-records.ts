@@ -5,7 +5,7 @@ import { openLocalFile } from '@gugu/fs/node'
 import { sql, type Transaction } from 'kysely'
 import type { Database } from '../data/schema.js'
 import { CoreError } from '../contracts/index.js'
-import { sqliteUserSessionFilter } from '../agent/sessions/sqlite-user-sessions.js'
+import { sqliteUserSessionFilter } from '@gugu/database/sqlite/user-sessions'
 import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 
 async function* scanAttachment(handle: FileHandle, size: number, emit: boolean) {

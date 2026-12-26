@@ -1,5 +1,5 @@
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
-import { ensureLlmPresets } from '@gugu/core/agent/config/llm-strategy'
+import { ensureLlmPresets } from '@gugu/agent/config/llm-strategy'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 
 export interface PlatformModelSettings {

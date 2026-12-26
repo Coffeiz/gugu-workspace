@@ -14,7 +14,7 @@ import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/agent/co
 import type { ProviderConfig,ProviderTransport } from '@gugu/model-gateway/providers'
 
 
-import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'
+import type { LlmStrategyMutator } from '@gugu/agent/config/llm-strategy'
 
 
 import { createLlmPresetMediaProbe,LlmPresetMediaProbeError } from '@gugu/agent/config/index'
@@ -25,7 +25,7 @@ import type { LlmMediaDimension } from '@gugu/agent/config/index'
 
 import { createLlmPresetTest,LlmPresetTestError } from '@gugu/agent/config/index'
 
-import { ensureLlmPresets } from '@gugu/core/agent/config/llm-strategy'
+import { ensureLlmPresets } from '@gugu/agent/config/llm-strategy'
 
 
 

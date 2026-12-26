@@ -32,7 +32,7 @@ import { createSmtpFileProbe, readSmtpFileSettings } from '../modules/admin/smtp
 import { createAdminEmailFileTest } from '../modules/admin/email.js'
 import { createAdminEmailPublishOperations } from '../modules/admin/email.js'
 import { createAdminEmailTranslator } from '../modules/admin/email.js'
-import { invalidateAllProviderReasoningStates } from '@gugu/core/agent/config/llm-strategy'
+import { invalidateAllProviderReasoningStates } from '@gugu/database/shared/provider-reasoning-state'
 import { createLlmPresetSelection } from '@gugu/agent/config/llm-preset-selection'
 import { createLlmCapabilityOverrideSetter } from '@gugu/agent/config/llm-capability-overrides'
 import { createLlmPresetMutations } from '@gugu/agent/config/llm-preset-mutations'

@@ -123,7 +123,6 @@
     "./maintenance/admin-status": "./dist/maintenance/admin-status.js",
     "./shared/secret-mask": "./dist/shared/secret-mask.js",
     "./byok/master-key": "./dist/byok/master-key.js",
-    "./agent/config/llm-strategy": "./dist/agent/config/llm-strategy.js",
     "./terminals/delete": "./dist/terminals/delete.js",
     "./terminals/metrics": "./dist/terminals/metrics.js",
     "./terminals/list": "./dist/terminals/list.js",

@@ -1,6 +1,6 @@
 import { replacePlatformMentionIds } from '@gugu/agent/context/messages/mentions'
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
-import { sqliteUserSessionFilter } from './sqlite-user-sessions.js'
+import { sqliteUserSessionFilter } from '@gugu/database/sqlite/user-sessions'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { databaseTime, utc } from '../../data/codec.js'

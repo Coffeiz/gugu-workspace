@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely'
-import { sqliteUserSessionFilter } from '../agent/sessions/sqlite-user-sessions.js'
+import { sqliteUserSessionFilter } from '@gugu/database/sqlite/user-sessions'
 import { CoreError, dataContext } from '../contracts/index.js'
 import { integer } from '../data/codec.js'
 import { isCanonicalSqliteTime } from '../data/sqlite-time-sql.js'

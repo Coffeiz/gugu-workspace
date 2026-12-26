@@ -1,5 +1,4 @@
 import { sql, type Kysely } from 'kysely'
-export { ensureLlmPresets, llmPresetKeys, LlmStrategyConfigurationError, type LlmStrategyMutator } from '@gugu/agent/config/llm-strategy'
 
 /** 全局配置变化只清 active continuation；不解密、不删除会话或 canonical history。 */
 export async function invalidateAllProviderReasoningStates<DB>(db: Kysely<DB>): Promise<number> {
