@@ -1,1 +1,1 @@
-export * from '@gugu/model-gateway/providers/volcengine/models'
+export * from '@gugu/agent/providers/volcengine/models'
