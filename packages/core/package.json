@@ -41,6 +41,7 @@
     "./desktop/model-transport": "./dist/runtime/desktop-model-transport.js",
     "./desktop/loopscope-worker": "./dist/runtime/desktop-loopscope-worker.js",
     "./transport": "./dist/runtime/commands.js",
+    "./projects/business-slice": "./dist/projects/business-slice.js",
     "./agent": "./dist/agent/index.js",
     "./agent/tool-result-format": "./dist/agent/providers/tool-result-format.js",
     "./agent/search-contracts": "./dist/agent/search-contracts.js",
@@ -264,6 +265,7 @@
     "migrate": "node dist/cli.js migrate"
   },
   "dependencies": {
+    "@gugu/business-contracts": "workspace:*",
     "@gugu/model-gateway": "workspace:*",
     "@gugu/charts": "workspace:*",
     "@gugu/database": "workspace:*",

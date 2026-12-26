@@ -17,6 +17,8 @@ packages:
   - "packages/sandbox"
   - "packages/search"
   - "packages/cli"
+  - "packages/business-contracts"
+  - "packages/agent"
   - "packages/external-agents"
   - "apps/desktop"
   - "apps/web-host"

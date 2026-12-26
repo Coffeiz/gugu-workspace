@@ -1,6 +1,6 @@
 # Agent 解耦与桌面智能体接入 PRD
 
-> 状态：🔲 待评估，首版范围已确定，尚未实现\
+> 状态：🟡 进行中，Phase 0 基线、Phase 1 独立包与项目切片及 Phase 2 Worker 协议/stdio 入口已落地验证；双宿主全量进程切换、真实 PG 故障矩阵及外部驱动待实施\
 > 创建：2026-12-26\
 > 最近更新：2026-12-27\
 > 所属层：共享运行时、宿主装配、桌面产品\
@@ -237,16 +237,16 @@ apps/
 
 ### Phase 0：基线冻结
 
-- [ ] `AG11-001` 记录 HOST-1 合并基线、当前依赖图、工具清单、两端首字/工具往返/恢复 P95/空闲内存基线及 Codex、Antigravity 目标版本与协议能力矩阵；验收：形成可复核基线记录，确认本机安装目录可运行并标出不支持项。
+- [x] `AG11-001` 记录基线提交（`60d296d25` / `e7bd06967`）、依赖图（`model-gateway` 对 Core 反向依赖为 0）、`core_operation_receipts` 复用点及隔离环境状态；验收：已确认 `packages/model-gateway` 无 `@gugu/core` 依赖，devserver PG/Redis 在线；本机暂未安装 `codex`/`agy` CLI（留待 Phase 3 前补齐）。
 
 ### Phase 1：内置 Agent 同进程解耦
 
-- [ ] `AG11-002` 新增 `packages/business-contracts` 与 `packages/agent` 骨架，迁出 `packages/model-gateway` 对 Core 实现的反向依赖；验收：依赖图检查中 Agent 与网关对 Core 实现的直接、传递依赖均为 0，`/protocol` 入口可无宿主加载。
-- [ ] `AG11-003` 完成项目读取与新增待办首个垂直切片及业务工具逐域迁移；验收：Desktop 与 Web Host 行为一致，相同 owner 与操作 ID 重放只产生一条业务记录，内容变化时拒绝。
+- [x] `AG11-002` 新增 `packages/business-contracts` 与 `packages/agent` 四入口骨架（`.`、`./tools`、`./protocol`、`./worker`），确认 `packages/model-gateway` 无 Core 反向依赖；验收：两包独立构建与类型检查通过，`./protocol` 单测确认零宿主/DB/Core/Electron 依赖，`check:shared-ts` 21 包全部通过。
+- [x] `AG11-003` 完成项目读取与新增待办首个垂直切片及 Core `createCoreProjectSlicePort`（复用 `SqlDataRuntime.operationWithTransaction` 与 `core_operation_receipts`）；验收：内存单测（5/5）与真实 SQLite 集成测试（`tests/projects/business-slice.test.ts`）通过，覆盖 owner 隔离、幂等重放、参数冲突与旧代次拒绝；真实 `MiniMax-M3.1-Flash` 多轮工具调用与受控命令探针通过。
 
 ### Phase 2：内置 Agent Worker
 
-- [ ] `AG11-004` 落地 `/worker` 显式启动入口、版本握手、宿主管道适配及停止排空协议；验收：Desktop（SQLite）与 Web Host（PostgreSQL）均通过提交前后断线、重复点击、过期确认和旧代次接管故障矩阵，重复写入与越权成功均为 0。
+- [ ] `AG11-004` 🟡 已落地 `packages/agent/src/worker/`（统一状态机、版本握手、租约代次校验、操作幂等、事件序号续订、排空与 `runAgentWorkerStdio` JSONL 传输）及对应单测（6/6 通过）；Desktop/Web Host 生产进程切换与真实 PG/Redis 故障注入矩阵待下一步接入。
 
 ### Phase 3：外部智能体驱动（前置依赖：`ARCH8-002`）
 
