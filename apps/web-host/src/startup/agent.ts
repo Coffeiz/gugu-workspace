@@ -667,7 +667,7 @@ export async function createAgentServices(options: AgentDependencies) {
         }, imAuthorize, {
           create_scheduled_task: confirmation('create_scheduled_task'),
           update_scheduled_task: confirmation('update_scheduled_task'),
-        }, () => accessVersion(lease.identity)),
+        }, () => accessVersion(lease.identity), canConfirm ? confirmation('note_delete') : undefined),
         ...(web || imOwner ? { imageGeneration: await imageTool(lease, imAuthorize) } : {}),
         ...(webDownload ? { webDownload } : {}),
         ...((web || privateIm) ? {

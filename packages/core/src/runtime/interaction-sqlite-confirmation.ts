@@ -22,7 +22,7 @@ import type { AgentPromptSpec } from '@gugu/agent/interactions/prompt-descriptio
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -117,7 +117,10 @@ export function createSqliteToolConfirmation(
       const input = request.toolCall.input
       let summary: string
       let context: AgentPromptSpec['context'] = {}
-      if (action === 'background_task') {
+      if (action === 'note_delete') {
+        const nodeId = (input as { node_id?: unknown } | null)?.node_id
+        summary = `删除笔记 #${typeof nodeId === 'number' ? nodeId : '未知'}（软删除，可恢复）`
+      } else if (action === 'background_task') {
         if (!input || typeof input !== 'object' || !('task_id' in input) || typeof input.task_id !== 'string')
           throw new CoreError('invalid_request', '后台任务无效')
         summary = '停止后台任务及其所有子进程：' + input.task_id

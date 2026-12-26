@@ -743,6 +743,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       canvas_delete_note: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete_note'),
       canvas_disconnect: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_disconnect'),
       canvas_delete: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete'),
+      note_delete: createSqliteToolConfirmation(db, authorizeWrite, 'note_delete'),
     }
     const automaticDeletion = async () => !scheduled && (await readDesktopShellPreferences()).automaticMode
     const calendarConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_event')
@@ -984,7 +985,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           throw new CoreError('storage_error', '工作区关联结果无效')
         return result.changed
       } } : {}),
-      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, publishMindChanged) } : {}),
+      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, publishMindChanged, interactive ? canvasConfirmations.note_delete : undefined) } : {}),
       ...(core.receipts ? { noteWrites: createNoteWritePort(core, { timezone: contextState.timezone,
         async validateFileReference(_owner, id, signal) { return Boolean(await resolveReferencedFile(id, signal)) },
         publish: publishMindChanged }) } : {}),

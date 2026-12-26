@@ -495,7 +495,7 @@ export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDe
 
   return { definition: { name, schema: { type: 'function', function: {
     name, description: PROJECT_DELETE_DESCRIPTION, parameters: projectDeleteParameters(),
-  } } }, effect: 'write', requiresInteraction: true, confirmationReplay: true,
+  } } }, effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,
   validate: input => projectDeleteInput.safeParse(input),
   execute: (input, scope, call) => apply({
     args: input as ProjectDeleteInput, identity: scope.identity, roundId: scope.roundId, toolCallId: call.id,

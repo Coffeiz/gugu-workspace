@@ -16,8 +16,9 @@ import { applyNoteLifecycle } from './note-lifecycle.js'
 import { MindNoteMutationError, prepareMindNoteUpdate } from './note-mutations.js'
 import { z } from 'zod'
 import { agentMindNodeDetail, type createAgentMindReader } from './note-read.js'
-import type { ToolDefinition } from '@gugu/agent/tools/contracts'
-import type { Json, RunIdentity, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { Json, RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ConfirmationClaimReference, ConfirmationTargetSnapshot, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 
 /** Mind组：搜索只召回note/canvas_note，详情可读同owner存活来源节点；关系与正文引用分别投影。 */
 export function createNoteReadTools(reader:ReturnType<typeof createAgentMindReader>):ToolDefinition[]{
@@ -41,16 +42,33 @@ export function createNoteReadTools(reader:ReturnType<typeof createAgentMindRead
   }))
 }
 
+export interface NoteLifecycleConfirmationPort {
+  gate: ReturnType<typeof createConfirmationGate>
+  claim(tx: import('kysely').Transaction<import('../data/schema.js').Database>, reference: ConfirmationClaimReference, signal: AbortSignal): Promise<boolean>
+}
 export interface NoteLifecycleRequest {
   identity:import('@gugu/agent/models').RunIdentity;roundId:string;toolCallId:string
   intent:import('./note-lifecycle.js').NoteLifecycleIntent
 }
 export interface NoteLifecyclePort {
-  apply(input:NoteLifecycleRequest&{signal:AbortSignal}):Promise<import('@gugu/agent/models').ToolResult>
+  confirmation?:NoteLifecycleConfirmationPort
+  apply(input:NoteLifecycleRequest&{signal:AbortSignal;call?:ToolCall;scope?:ToolScope}):Promise<import('@gugu/agent/models').ToolResult>
   reconcile(input:NoteLifecycleRequest):Promise<import('@gugu/agent/models').ToolResult>
 }
+function noteDeleteDigest(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex')}
+async function noteDeleteSnapshot(core:{db:import('kysely').Kysely<import('../data/schema.js').Database>|import('kysely').Transaction<import('../data/schema.js').Database>;backend:import('../data/repositories.js').Backend},rawOwner:string,nodeId:number,signal:AbortSignal):Promise<ConfirmationTargetSnapshot|null>{
+  signal.throwIfAborted()
+  const canonical=dataContext(rawOwner).ownerId,owner=core.backend==='sqlite'?canonical.replaceAll('-',''):canonical
+  let query=core.db.selectFrom('mind_nodes').select(['id','version']).where('user_id','=',owner).where('kind','=','note').where('id','=',nodeId).where('deleted_at','is',null)
+  if(core.backend==='postgres')query=query.forUpdate()
+  const row=await query.executeTakeFirst()
+  signal.throwIfAborted()
+  if(!row)return null
+  const id=Number(row.id),version=Number(row.version)
+  return {targetIds:{nodeIds:[id]},targetsDigest:noteDeleteDigest({nodeIds:[id]}),versionsDigest:noteDeleteDigest({notes:[{id,version}]})}
+}
 /** 收据与生命周期/Undo共用事务；恢复绝不重新选择“最近”笔记。 */
-export function createNoteLifecyclePort(core:import('../data/runtime.js').SqlDataRuntime,publish:(event:import('./note-lifecycle.js').NoteLifecyclePublication)=>Promise<void>):NoteLifecyclePort{
+export function createNoteLifecyclePort(core:import('../data/runtime.js').SqlDataRuntime,publish:(event:import('./note-lifecycle.js').NoteLifecyclePublication)=>Promise<void>,confirmation?:NoteLifecycleConfirmationPort):NoteLifecyclePort{
   if(!core.receipts||typeof publish!=='function')throw new Error('笔记生命周期后端未装配')
   const absent=new Error('笔记调用收据不存在')
   function key(input:NoteLifecycleRequest){
@@ -65,18 +83,43 @@ export function createNoteLifecyclePort(core:import('../data/runtime.js').SqlDat
       return {kind:'completed',successful:true,mutated:false,value:receipt.result}
     }catch{return {kind:'unknown'}}
   }
-  return {reconcile:recover,async apply(input){
+  return {confirmation,reconcile:recover,async apply(input){
     input.signal.throwIfAborted()
+    let verifiedClaim:ConfirmationClaimReference|undefined,targets:ConfirmationTargetSnapshot|null=null
+    if(input.intent.action==='delete'){
+      if(input.scope?.resolution?.status==='confirmed'){
+        const replay=await recover(input)
+        if(replay.kind==='completed')return replay
+      }
+      if(!confirmation||!input.call||!input.scope)return {kind:'completed',successful:false,mutated:false,value:{error:'笔记删除需要可信确认能力'}}
+      targets=await noteDeleteSnapshot(core,input.identity.ownerId,input.intent.node_id,input.signal)
+      if(!targets)return {kind:'completed',successful:false,mutated:false,value:{error:'找不到这条便签'}}
+      const digest=noteDeleteDigest(input.intent)
+      if(input.scope.resolution===null){
+        const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets)
+        return prepared.ok?{kind:'waiting',interaction:prepared.value}:{kind:'completed',successful:false,mutated:false,value:{error:'笔记删除确认无效或已过期'}}
+      }
+      const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets)
+      if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'笔记删除确认无效或已过期'}}
+      verifiedClaim=verified.value
+    }
     let callbackError:unknown,publication:import('./note-lifecycle.js').NoteLifecyclePublication|undefined
     try{
       const k=key(input),receipt=await core.operationWithTransaction(k.context,k.operationId,'agent.note.lifecycle',input.intent,async tx=>{
-        try{const result=await applyNoteLifecycle(tx,core.backend,k.context.ownerId,input.intent,k.operationId,input.signal);publication=result.publication;return result.value}
-        catch(error){callbackError=error;throw error}
+        try{
+          if(input.intent.action==='delete'){
+            if(!confirmation||!verifiedClaim||!targets)throw new MindNoteMutationError('笔记删除确认无效或已过期',409)
+            if(!await confirmation.claim(tx,verifiedClaim,input.signal))throw new MindNoteMutationError('笔记删除确认已使用或目标已变化',409)
+            const current=await noteDeleteSnapshot({db:tx,backend:core.backend},k.context.ownerId,input.intent.node_id,input.signal)
+            if(!current||current.targetsDigest!==targets.targetsDigest||current.versionsDigest!==targets.versionsDigest)throw new MindNoteMutationError('笔记删除确认已使用或目标已变化',409)
+          }
+          const result=await applyNoteLifecycle(tx,core.backend,k.context.ownerId,input.intent,k.operationId,input.signal);publication=result.publication;return result.value
+        }catch(error){callbackError=error;throw error}
       },{signal:input.signal})
       if(!receipt.replayed&&publication){try{await publish(publication)}catch{/* 提交后的通知失败不回滚。 */}}
       return {kind:'completed',successful:true,mutated:!receipt.replayed,value:receipt.result}
     }catch(error){
-      if(error===callbackError&&error instanceof MindNoteMutationError)return {kind:'completed',successful:false,mutated:false,value:{error:error.statusCode===409?(input.intent.action==='restore'?'便签状态已变化，请重新确认':input.intent.action==='undo'?'刚才的记录状态已变化，请重新确认':'便签刚被修改，请稍后重试'):error.message}}
+      if(error===callbackError&&error instanceof MindNoteMutationError)return {kind:'completed',successful:false,mutated:false,value:{error:error.statusCode===409?(input.intent.action==='restore'?'便签状态已变化，请重新确认':input.intent.action==='undo'?'刚才的记录状态已变化，请重新确认':input.intent.action==='delete'?error.message:'便签刚被修改，请稍后重试'):error.message}}
       if(error instanceof CoreError&&error.code==='conflict')return {kind:'completed',successful:false,mutated:false,value:{error:'操作标识已用于不同内容'}}
       if(input.signal.aborted&&error===callbackError)throw error
       return recover(input)
@@ -86,10 +129,10 @@ export function createNoteLifecyclePort(core:import('../data/runtime.js').SqlDat
 
 export function createNoteLifecycleTools(port:NoteLifecyclePort):ToolDefinition[]{
   const schemas={note_delete:z.object({node_id:z.number().int().safe()}).strict(),note_restore:z.object({node_id:z.number().int().safe()}).passthrough(),note_undo:z.object({}).passthrough()}
-  const descriptions={note_delete:'软删精确node_id对应的普通便签，可由note_restore恢复；不按关键词模糊删除。',note_restore:'恢复精确node_id对应的已软删普通便签，保留正文。',note_undo:'撤销当前用户最近创建的一条咕咕笔记，不影响用户自行创建的笔记。'}
+  const descriptions={note_delete:'软删精确node_id对应的普通便签，可由note_restore恢复；执行前必须确认，不按关键词模糊删除。',note_restore:'恢复精确node_id对应的已软删普通便签，保留正文。',note_undo:'撤销当前用户最近创建的一条咕咕笔记，不影响用户自行创建的笔记。'}
   function intent(name:keyof typeof schemas,input:unknown):import('./note-lifecycle.js').NoteLifecycleIntent{return name==='note_undo'?{action:'undo'}:{action:name==='note_restore'?'restore':'delete',node_id:(input as {node_id:number}).node_id}}
-  return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>({definition:{name,schema:{type:'function',function:{name,description:descriptions[name],parameters:z.toJSONSchema(schemas[name]) as Record<string,Json>}}},effect:'write',validate:input=>schemas[name].safeParse(input),
-    execute:(input,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,intent:intent(name,input),signal:scope.signal}),
+  return (Object.keys(schemas) as (keyof typeof schemas)[]).map(name=>({definition:{name,schema:{type:'function',function:{name,description:descriptions[name],parameters:z.toJSONSchema(schemas[name]) as Record<string,Json>}}},effect:'write',...(name==='note_delete'?{destructive:true,requiresInteraction:true,confirmationReplay:true}:{}),validate:input=>schemas[name].safeParse(input),
+    execute:(input,scope,call)=>port.apply({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,intent:intent(name,input),signal:scope.signal,call,scope}),
     reconcile:(input,identity,call)=>port.reconcile({identity,roundId:identity.roundId,toolCallId:call.id,intent:intent(name,input)})}))
 }
 

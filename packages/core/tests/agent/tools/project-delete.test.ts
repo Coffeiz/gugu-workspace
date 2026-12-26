@@ -88,7 +88,7 @@ it('批删在确认后共享一个事务和 Undo；级联目标变动时回滚�
           return true
         },
       })
-      const registry = createToolRegistry({ authorize: async identity => identity.ownerId === ownerId, tools: [tool] })
+      const registry = createToolRegistry({ authorize: async identity => identity.ownerId === ownerId, confirmationGatedDestructiveTools: [tool] })
       const confirmed: InteractionResolution = { interactionId: 'interaction', receiptId: 'approved', status: 'confirmed', value: null }
       const args = { project_ids: [second.id, first.id] }
       const dispatch = (id: string, resolution: InteractionResolution | null = null) => registry.tools.dispatch(

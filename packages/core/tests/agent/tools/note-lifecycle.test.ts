@@ -8,15 +8,46 @@ import { initializeSqlite,openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createNoteLifecyclePort,createNoteLifecycleTools } from '../../../src/mind/agent-note-tools.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createConfirmationGate } from '@gugu/agent/tools/confirmation'
+import type { InteractionResolution } from '@gugu/agent/models'
 import { collect,fixture } from '../run/fixtures.js'
 let core:SqlDataRuntime,folder:string,owner:string,other:string,allowed:boolean
 let registry:ReturnType<typeof createToolRegistry>,publish:Mock<Parameters<typeof createNoteLifecyclePort>[1]>
 const identity=()=>({ownerId:owner,sessionId:'1',runId:'note-lifecycle'})
-const scope=()=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不执行进程')}})
+const confirmedResolution:InteractionResolution={interactionId:'note-confirm',receiptId:'note-approved',status:'confirmed',value:null}
+const scope=(resolution:InteractionResolution|null=null)=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution,execute:async()=>{throw new Error('不执行进程')}})
 const call=(name:string,input:unknown,id=name)=>({id,name,input})
-const send=(name:string,input:unknown,id=name)=>registry.tools.dispatch(call(name,input,id),scope())
+const send=(name:string,input:unknown,id=name,resolution:InteractionResolution|null=name==='note_delete'?confirmedResolution:null)=>registry.tools.dispatch(call(name,input,id),scope(resolution))
 const rows=async(table:string)=>(await sql.raw<Record<string,unknown>>('SELECT * FROM '+table+' ORDER BY id').execute(core.db)).rows
-function mount(runtime=core){registry=createToolRegistry({groups:[{id:'mind',name:'笔记',tools:createNoteLifecycleTools(createNoteLifecyclePort(runtime,publish))}],authorize:async()=>allowed})}
+function makeConfirmation(){
+ const intents=new Map<string,any>()
+ const gate=createConfirmationGate({
+  now:()=>0,
+  authorize:async binding=>binding.ownerId===owner?'test-epoch':null,
+  async prepare(binding,snapshot){
+   const intent={schemaVersion:2 as const,binding,intentId:'intent-'+binding.toolCallId,interactionId:'note-confirm',operationId:'op-'+binding.toolCallId,
+    purpose:'action' as const,action:'note_delete',expiresAt:60000,authorizationEpoch:'test-epoch',
+    targetsDigest:snapshot.targetsDigest,versionsDigest:snapshot.versionsDigest}
+   intents.set(binding.toolCallId,intent);return intent
+  },
+  async inspect(_ref,binding){return intents.get(binding.toolCallId)??null},
+  async load(binding){
+   const intent=intents.get(binding.toolCallId);if(!intent)return null
+   return {intent,receipt:{schemaVersion:2 as const,binding,intentId:intent.intentId,interactionId:intent.interactionId,
+    receiptId:'note-approved',purpose:intent.purpose,action:intent.action,expiresAt:intent.expiresAt,status:'approved' as const}}
+  },
+ },{purpose:'action',action:'note_delete'})
+ return {gate,async claim(){return true}}
+}
+function mount(runtime=core){
+ const tools=createNoteLifecycleTools(createNoteLifecyclePort(runtime,publish,makeConfirmation()))
+ const deleteTool=tools.find(tool=>tool.definition.name==='note_delete')!
+ registry=createToolRegistry({
+  groups:[{id:'mind',name:'笔记',tools}],
+  confirmationGatedDestructiveTools:[deleteTool],
+  authorize:async()=>allowed,
+ })
+}
 beforeEach(async()=>{
  folder=await mkdtemp(join(tmpdir(),'gugu-note-lifecycle-'));await initializeSqlite(join(folder,'core.db'));const opened=await openSqliteRuntime(join(folder,'core.db'));core=opened.runtime;owner=opened.ownerId;other=randomUUID();allowed=true;publish=vi.fn(async()=>{})
  const key=owner.replaceAll('-',''),foreign=other.replaceAll('-',''),stamp='2026-11-15 00:00:00.123456'
@@ -35,7 +66,9 @@ afterEach(async()=>{await core?.close();await rm(folder,{recursive:true,force:tr
 it('精确软删/恢复保留正文、来源及微秒，版本各递增一次，Undo和事件提交后可见',async()=>{
  const before=(await rows('mind_nodes'))[0]!
  publish.mockImplementation(async event=>{const current=(await rows('mind_nodes')).find(row=>row.id===(event.operation==='delete'?event.nodeId:event.note.id))!;expect(current.version).toBe(event.operation==='delete'?4:5)})
- expect(await send('note_delete',{node_id:1})).toMatchObject({successful:true,mutated:true,value:{deleted_node_id:1,can_restore:true}})
+ expect(await send('note_delete',{node_id:1},'note_delete',null)).toMatchObject({kind:'waiting'})
+ expect((await rows('mind_nodes'))[0]!.deleted_at).toBeNull()
+ expect(await send('note_delete',{node_id:1},'note_delete',confirmedResolution)).toMatchObject({successful:true,mutated:true,value:{deleted_node_id:1,can_restore:true}})
  expect((await rows('mind_nodes'))[0]).toMatchObject({version:4,content_md:'# 正文',content_plain:'正文',origin:'user'})
  expect((await rows('mind_nodes'))[0]!.deleted_at).not.toBeNull()
  expect(await send('note_restore',{node_id:1})).toMatchObject({successful:true,mutated:true,value:{note:{node_id:1,kind:'note',title:'标题',captured_at:'2026-11-15T00:00:00.123456+00:00',content_md:'# 正文',content_plain:'正文',origin:'user',source:null}}})
@@ -58,10 +91,12 @@ it('撤销仅按created_at/id选择最近存活gugu note，重放/恢复收据�
  const nodes=await rows('mind_nodes');for(const id of [1,5,6])expect(nodes.find(row=>row.id===id)!.deleted_at).toBeNull()
 })
 it('同调用并发只删一次，提交应答丢失恢复原目标，改参冲突与未知收据不重做',async()=>{
- const input={node_id:1},result=await Promise.all([send('note_delete',input),send('note_delete',input)])
+ const input={node_id:1}
+ expect(await send('note_delete',input,'note_delete',null)).toMatchObject({kind:'waiting'})
+ const result=await Promise.all([send('note_delete',input),send('note_delete',input)])
  expect(result.filter(row=>row.kind==='completed'&&row.mutated)).toHaveLength(1)
  expect((await rows('mind_nodes'))[0]!.version).toBe(4)
- expect(await send('note_delete',{node_id:2})).toMatchObject({successful:false,value:{error:'操作标识已用于不同内容'}})
+ expect(await send('note_delete',{node_id:2})).toMatchObject({successful:false,value:{error:'笔记删除确认无效或已过期'}})
  const operation=core.operationWithTransaction.bind(core)
  vi.spyOn(core,'operationWithTransaction').mockImplementationOnce(async(...args)=>{await operation(...args);throw new Error('合成提交应答丢失')})
  expect(await send('note_undo',{})).toMatchObject({successful:true,mutated:false,value:{deleted_node_id:4}})
@@ -71,12 +106,14 @@ it('同调用并发只删一次，提交应答丢失恢复原目标，改参冲�
 it('取消和Undo失败回滚节点、版本及收据，通知失败不撤销已提交恢复',async()=>{
  const controller=new AbortController(),db=core.db.withPlugin({transformQuery:args=>args.node,async transformResult(args){if(args.result.rows.some(row=>row.id===1&&row.version===4))controller.abort();return args.result}})
  mount(new SqlDataRuntime(db,core.backend))
- expect(await registry.tools.dispatch(call('note_delete',{node_id:1}),{...scope(),signal:controller.signal})).toEqual({kind:'unknown'})
+ expect(await send('note_delete',{node_id:1},'note_delete',null)).toMatchObject({kind:'waiting'})
+ expect(await registry.tools.dispatch(call('note_delete',{node_id:1}),{...scope(confirmedResolution),signal:controller.signal})).toEqual({kind:'unknown'})
  expect((await rows('mind_nodes'))[0]).toMatchObject({version:3,deleted_at:null});expect(await rows('undo_operations')).toEqual([])
  mount();publish.mockRejectedValue(new Error('合成通知失败'))
  expect(await send('note_restore',{node_id:7})).toMatchObject({successful:true});expect((await rows('mind_nodes')).find(row=>row.id===7)).toMatchObject({version:4,deleted_at:null})
  await sql`DROP TABLE undo_operations`.execute(core.db)
- expect(await send('note_delete',{node_id:1},'undo-fail')).toEqual({kind:'unknown'})
+ expect(await send('note_delete',{node_id:1},'undo-fail',null)).toMatchObject({kind:'waiting'})
+ expect(await send('note_delete',{node_id:1},'undo-fail',confirmedResolution)).toEqual({kind:'unknown'})
  expect((await rows('mind_nodes'))[0]).toMatchObject({version:3,deleted_at:null})
 })
 it('撤权/组关闭/预先取消不执行，真实工具恢复结果进入Agent续轮',async()=>{

@@ -35,12 +35,13 @@ export function createWebAgentCanvasMutationPorts(options: {
   resolveFileReference?: Parameters<typeof createCanvasEditPort>[2]
   publish: Parameters<typeof createCanvasEditPort>[1]
   publishNote: Parameters<typeof createNoteLifecyclePort>[1]
+  noteDeleteConfirmation?: CanvasBatchConfirmationPort
 }) {
   const canvasEdits = createCanvasEditPort(options.core, options.publish, options.resolveFileReference)
   return {
     canvasEdits,
     canvasPlacements: canvasEdits,
     canvasRelations: canvasEdits,
-    noteLifecycle: createNoteLifecyclePort(options.core, options.publishNote),
+    noteLifecycle: createNoteLifecyclePort(options.core, options.publishNote, options.noteDeleteConfirmation),
   }
 }

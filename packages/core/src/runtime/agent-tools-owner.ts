@@ -175,6 +175,12 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const calendarDelete = options.calendarDelete?.confirmation ? createCalendarDeleteTool(options.calendarDelete) : undefined
   const clientDelete = options.clientDelete?.confirmation
     ? publishContactMutation(createClientDeleteTool(options.clientDelete)) : undefined
+  const scheduledTaskDeleteTool = options.scheduledTaskDelete
+  const canvasDeleteNoteTool = options.canvasDeleteNote?.confirmation ? createCanvasDeleteNoteTool(options.canvasDeleteNote) : undefined
+  const canvasDisconnectTool = options.canvasDisconnect?.confirmation ? createCanvasDisconnectTool(options.canvasDisconnect) : undefined
+  const canvasDeleteTool = options.canvasDelete?.confirmation ? createCanvasDeleteTool(options.canvasDelete) : undefined
+  const noteLifecycleTools = options.noteLifecycle ? createNoteLifecycleTools(options.noteLifecycle) : []
+  const noteDeleteTool = options.noteLifecycle?.confirmation ? noteLifecycleTools.find(tool => tool.definition.name === 'note_delete') : undefined
   const groups: import('@gugu/agent/tools/contracts').ToolGroupDefinition[] = [
       ...(options.imageGeneration ? [{ id: 'media_generation', name: '生图', tools: [options.imageGeneration] }] : []),
       ...(options.sessionPins ? [{ id: 'session_pins', name: '会话置顶', tools: [createListPinsTool(options.sessionPins)] }] : []),
@@ -238,9 +244,9 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
         ...(options.canvases ? createCanvasReadTools(options.canvases) : []),
         ...(options.canvasEdits ? createCanvasEditTools(options.canvasEdits) : []),
         ...(options.canvasBatch?.confirmation ? [createCanvasBatchTool(options.canvasBatch)] : []),
-        ...(options.canvasDeleteNote?.confirmation ? [createCanvasDeleteNoteTool(options.canvasDeleteNote)] : []),
-        ...(options.canvasDisconnect?.confirmation ? [createCanvasDisconnectTool(options.canvasDisconnect)] : []),
-        ...(options.canvasDelete?.confirmation ? [createCanvasDeleteTool(options.canvasDelete)] : []),
+        ...(canvasDeleteNoteTool ? [canvasDeleteNoteTool] : []),
+        ...(canvasDisconnectTool ? [canvasDisconnectTool] : []),
+        ...(canvasDeleteTool ? [canvasDeleteTool] : []),
         ...(options.canvasPlacements ? createCanvasPlacementTools(options.canvasPlacements) : []),
         ...(options.canvasRelations ? createCanvasRelationTools(options.canvasRelations) : []),
         ...(options.canvasPlaceableSearch ? [createCanvasPlaceableSearchTool(options.canvasPlaceableSearch)] : []),
@@ -253,7 +259,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.imReaction ? [{ id: 'im_reaction', name: '表情回应', tools: createImReactionTools('feishu', options.imReaction.port) }] : []),
       ...(options.groupContext ? [{ id: 'group_context', name: '当前群上下文', tools: [createGroupContextSearchTool(options.groupContext)] }] : []),
       { id: 'meta', name: '元工具', tools: [createSearchToolsTool(identity=>registry.capabilities(identity)),...(options.skills?[createUseSkillTool(options.skills)]:[]),...(options.askUser?[createAskUserTool(options.askUser)]:[]),...(options.callTool?[createCallToolAdapter()]:[])] },
-      ...(options.notes || options.noteLifecycle || options.noteWrites ? [{id:'mind',name:'思维笔记',tools:[...(options.notes?createNoteReadTools(options.notes):[]),...(options.noteLifecycle?createNoteLifecycleTools(options.noteLifecycle):[]),...(options.noteWrites?createNoteWriteTools(options.noteWrites):[])]}] : []),
+      ...(options.notes || options.noteLifecycle || options.noteWrites ? [{id:'mind',name:'思维笔记',tools:[...(options.notes?createNoteReadTools(options.notes):[]),...noteLifecycleTools.filter(tool => tool.definition.name !== 'note_delete' || Boolean(noteDeleteTool)),...(options.noteWrites?createNoteWriteTools(options.noteWrites):[])]}] : []),
       ...(options.listMail || options.sendEmail && !options.sendEmail.destructive ? [{ id: 'email', name: '邮件', tools: [
         ...(options.listMail ? [options.listMail] : []),
         ...(options.sendEmail && !options.sendEmail.destructive ? [options.sendEmail] : []),
@@ -279,6 +285,11 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.organizeMail ? [options.organizeMail] : []),
       ...(options.sendEmail?.destructive ? [options.sendEmail] : []),
       ...(options.projectDelete?.destructive ? [options.projectDelete] : []),
+      ...(scheduledTaskDeleteTool?.destructive ? [scheduledTaskDeleteTool] : []),
+      ...(canvasDeleteNoteTool?.destructive ? [canvasDeleteNoteTool] : []),
+      ...(canvasDisconnectTool?.destructive ? [canvasDisconnectTool] : []),
+      ...(canvasDeleteTool?.destructive ? [canvasDeleteTool] : []),
+      ...(noteDeleteTool?.destructive ? [noteDeleteTool] : []),
     ],
     preauthorizedDestructiveTools: [
       ...(options.sessions && options.sessionSend ? [createSessionSendTool(options.sessions, options.sessionSend)] : []),

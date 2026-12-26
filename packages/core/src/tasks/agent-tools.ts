@@ -203,7 +203,7 @@ export function createScheduledTaskDeleteTool(core: SqlDataRuntime, confirmation
         task_ids: { type: 'array', items: { type: 'integer' }, maxItems: 50, uniqueItems: true },
       } } as Record<string, Json>,
     } } },
-    effect: 'write', requiresInteraction: true, confirmationReplay: true,
+    effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,
     validate: input => deleteSchema.safeParse(input),
     execute: (args, scope, call) => apply({ args: args as DeleteInput, identity: scope.identity, roundId: scope.roundId, toolCallId: call.id }, scope, call),
     reconcile: (args, identity, call) => reconcile({ args: args as DeleteInput, identity, roundId: identity.roundId, toolCallId: call.id }),
