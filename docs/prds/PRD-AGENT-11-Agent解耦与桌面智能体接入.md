@@ -168,12 +168,11 @@ packages/
   module-sdk/                             【新增】复用 ARCH-8 清单、生命周期与宿主能力契约
     src/
   external-agents/                        【修改】已由 packages/agent-adapter 更名（@gugu/external-agents）
-    package.json                          【修改】包名与双入口 exports（./contracts、./server、./ui）
+    package.json                          【修改】包名与入口 exports（./manifest、./contracts、./server）
     src/
       manifest.ts                         【新增】声明 gugu.external-agents、桌面支持范围、导航/页面/命令
       shared/                             【新增】迁入 contracts.ts、ir.ts、桥接操作与校验（公开 ./contracts）
       server/                             【新增】会话服务、映射与投递逻辑、drivers/{codex,acp,antigravity}（公开 ./server）
-      ui/                                 【新增】智能体页面、连接卡、会话详情、交互表单、样式与 i18n（公开 ./ui）
     tests/                                【修改】驱动协议、状态机与契约单测
   core/
     src/
@@ -196,13 +195,14 @@ apps/
       workers/                            【修改】内置 Agent Worker 适配
       adapters/                           【修改】Web 宿主端口适配
   ui/
-    src/desktop/                          【修改】消费桌面装配计划，注入导航、主题与确认能力
+    src/desktop/external-agents/          【已落地 Mock 预览】双栏页面、连接状态、会话列表/详情、审批/提问、新建与转交弹窗（直接复用共享组件、GuguChat 样式与设计令牌）
     src/web/                              【不改】禁止导入 external-agents 的页面、驱动与翻译
 ```
 
 边界说明：
 
-- `packages/external-agents/src/server/` 仅由桌面主进程加载，渲染进程（`src/ui/` 与 `apps/ui/src/desktop/`）不得导入 Node 驱动或进程句柄。
+- `packages/external-agents/src/server/` 仅由桌面主进程加载，渲染进程（`apps/ui/src/desktop/`）不得导入 Node 驱动或进程句柄。
+- 桌面「智能体」UI 统一放在 `apps/ui/src/desktop/external-agents/`，直接复用公共控件、GuguChat Markdown 与设计令牌，不再在功能包内单独拆分 `./ui` 入口。
 - `apps/web-host` 与 `apps/ui/src/web/` 明确不修改、不选入 `@gugu/external-agents`，避免把桌面专属页面、驱动与翻译打入 Web 产物。
 - `packages/core/src/agent/tools/meta/tools.ts` 保持既有 `search_tools` / `call_tool` 契约不改，P5 阶段仅由薄 MCP Server 复用。
 
@@ -255,7 +255,7 @@ apps/
 
 ### Phase 4：桌面「智能体」区域（与 `ARCH8-003` 并行）
 
-- [ ] `AG11-007` 在 `@gugu/external-agents` UI 入口交付连接卡、两栏会话列表/详情、工具卡、权限/提问表单、人工「交给另一智能体」和解除关联流程；验收：真实安装包走通双驱动完整流程，窄窗返回保留筛选与滚动位置，确认弹窗符合统一组件规范，Web 生产产物中桌面模块/驱动/翻译为 0。
+- [ ] `AG11-007` 🟡 已在 `apps/ui/src/desktop/external-agents/` 完成双栏 Mock 预览版（专属驱动图标、GuguChat 无头像会话列表与 hover 解除关联、GuguChat 气泡/Markdown/通栏底栏、能力门控的附件/语音/Agent 自身模型选择、权限/提问卡片、人工「交给另一智能体」和统一 `ConfirmDialog`）；待接入 Phase 3 真实 IPC 驱动并完成真实安装包与 Web 产物隔离验收。
 
 ### Phase 5：统一会话通信与 MCP 工具复用（增量）
 

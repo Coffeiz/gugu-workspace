@@ -40,7 +40,7 @@ import {
   getDesktopRunState, listDesktopChatSessions, readDesktopChatQueue, readDesktopChatToolDetails, readDesktopImportedChatQueues, renameDesktopChatSession,
 } from '../agent-chat'
 
-const props = defineProps<{ standalone?: boolean }>()
+const props = defineProps<{ standalone?: boolean; hideInlineFab?: boolean; embedded?: boolean; embeddedSessionId?: number | null }>()
 if (props.standalone) useWindowTitle('Chat')
 const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
@@ -306,7 +306,7 @@ const handoffKey = 'gugu-desktop-chat-window-handoff'
 let disposeFab: (() => void) | undefined
 
 onMounted(() => {
-  if (!chatFabHost) return
+  if (props.embedded || !chatFabHost) return
   const offOpen = chatFabHost.onOpenChat(id => {
     const raw = localStorage.getItem(handoffKey)
     localStorage.removeItem(handoffKey)
@@ -370,6 +370,7 @@ onMounted(() => {
 onUnmounted(() => disposeFab?.())
 
 function onVisibility(visible: boolean) {
+  if (props.embedded) return
   if (props.standalone) {
     if (!visible) {
       settleConfirmDialog(false)
@@ -384,7 +385,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
 </script>
 
 <template>
-  <GuguChat ref="chat" :standalone="standalone" :hide-fab="ballDetached" :drag-fab="nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="chatFabHost?.setExpanded($event)"
+  <GuguChat ref="chat" :embedded="embedded" :embedded-session-id="embeddedSessionId" :standalone="standalone" :hide-fab="embedded || ballDetached || hideInlineFab" :drag-fab="!embedded && nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="val => !embedded && chatFabHost?.setExpanded(val)"
     @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose()"
     :forward-fab-references="ballDetached ? chatFabHost?.dropReferences : undefined"
     :im-access="imAccess"

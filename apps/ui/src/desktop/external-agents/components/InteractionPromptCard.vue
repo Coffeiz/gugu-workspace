@@ -2,6 +2,7 @@
 import { ref, type PropType } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import { DRIVER_LABELS } from '../utils/labels'
 import type { ExternalAgentDriverId, ExternalInteraction } from '../types'
 
 defineProps({
@@ -38,7 +39,7 @@ function submitAnswer() {
       />
       <strong class="ea-interaction-title">{{ interaction.title }}</strong>
       <span class="ea-interaction-source">
-        {{ driverId === 'codex' ? 'Codex' : 'Antigravity' }}
+        {{ DRIVER_LABELS[driverId] }}
       </span>
       <span v-if="interaction.risk" class="ea-interaction-risk" :class="`is-${interaction.risk}`">
         {{ interaction.risk === 'high' ? '高风险' : interaction.risk === 'medium' ? '中风险' : '低风险' }}
@@ -84,10 +85,16 @@ function submitAnswer() {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--status-warning) 42%, var(--content-divider));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--status-warning) 8%, var(--surface-card-solid));
+  box-sizing: border-box;
+  inline-size: fit-content;
+  min-inline-size: min(100%, 320px);
+  max-inline-size: var(--chat-assistant-bubble-max-width, 88%);
+  padding: 14px;
+  border: 1px solid var(--action-outline);
+  border-radius: var(--card-radius, var(--radius-md));
+  background: var(--surface-card-solid);
+  color: var(--content-primary);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card);
 }
 
 .ea-interaction-head {
@@ -95,7 +102,7 @@ function submitAnswer() {
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
-  color: var(--status-warning);
+  color: var(--content-secondary);
 }
 
 .ea-interaction-title {

@@ -21,6 +21,9 @@ export const CLIENT_METHODS = {
   sessionPrompt: 'session/prompt',
   sessionCancel: 'session/cancel',
   sessionSetMode: 'session/set_mode',
+  /** 稳定版 ACP 通过 session/set_config_option 切换模型、模式与推理强度。 */
+  sessionSetConfigOption: 'session/set_config_option',
+  /** 旧版预览方法，仅兼容未迁移到 configOptions 的服务端。 */
   sessionSetModel: 'session/set_model',
   logout: 'logout',
 } as const

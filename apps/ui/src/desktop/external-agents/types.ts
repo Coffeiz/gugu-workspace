@@ -1,6 +1,6 @@
 /** 桌面端「智能体」前端契约；与 @gugu/external-agents 目标 ./contracts 保持一致，便于 Phase 3 直接切换为真实 IPC 桥接。 */
 
-export type ExternalAgentDriverId = 'codex' | 'antigravity'
+export type ExternalAgentDriverId = 'gugu' | 'codex' | 'antigravity'
 
 export type ExternalAgentConnectionState =
   | 'not_installed'
@@ -17,6 +17,25 @@ export interface ExternalAgentCapabilities {
   permission: boolean
   question: boolean
   modelSelect: boolean
+  image: boolean
+  audio: boolean
+  embeddedContext: boolean
+}
+
+export interface ExternalModelOption {
+  id: string
+  label: string
+  description?: string
+}
+
+export interface ExternalAttachment {
+  id: string
+  name: string
+  kind: 'image' | 'audio' | 'file'
+  mimeType: string
+  sizeBytes: number
+  previewUrl?: string
+  durationSecs?: number
 }
 
 export interface ExternalAgentConnection {
@@ -29,6 +48,8 @@ export interface ExternalAgentConnection {
   statusMessage?: string
   lastCheckedAt?: string
   installHint: string
+  models?: readonly ExternalModelOption[]
+  defaultModelId?: string
   capabilities: ExternalAgentCapabilities
 }
 
@@ -77,6 +98,7 @@ export interface ExternalMessage {
   text: string
   createdAt: string
   streaming?: boolean
+  attachments?: readonly ExternalAttachment[]
   tools?: readonly ExternalToolCard[]
   handoffFrom?: {
     sessionId: string
@@ -100,6 +122,7 @@ export interface ExternalSessionSummary {
 
 export interface ExternalSessionDetail extends ExternalSessionSummary {
   messages: readonly ExternalMessage[]
+  selectedModelId?: string
   pendingInteraction: ExternalInteraction | null
   lastError?: string
 }
@@ -148,7 +171,13 @@ export interface ExternalAgentsService {
   listSessions(): Promise<readonly ExternalSessionSummary[]>
   getSession(sessionId: string): Promise<ExternalSessionDetail | null>
   createSession(input: CreateExternalSessionInput): Promise<ExternalSessionDetail>
-  sendMessage(sessionId: string, text: string, onEvent: (event: ExternalAgentsEvent) => void): Promise<void>
+  setSessionModel(sessionId: string, modelId: string): Promise<ExternalSessionDetail>
+  sendMessage(
+    sessionId: string,
+    text: string,
+    onEvent: (event: ExternalAgentsEvent) => void,
+    attachments?: readonly ExternalAttachment[],
+  ): Promise<void>
   respondInteraction(
     sessionId: string,
     requestId: string,

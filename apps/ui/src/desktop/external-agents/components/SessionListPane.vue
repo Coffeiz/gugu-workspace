@@ -3,7 +3,9 @@ import { onMounted, ref, type PropType } from 'vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SearchInput from '@/components/common/controls/SearchInput.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import type { ExternalDeliveryState, ExternalSessionSummary } from '../types'
+import AgentDriverIcon from './AgentDriverIcon.vue'
+import { formatRelativeTime, SESSION_LIST_STATE_LABELS } from '../utils/labels'
+import type { ExternalSessionSummary } from '../types'
 
 const props = defineProps({
   sessions: {
@@ -26,23 +28,12 @@ const props = defineProps({
 
 const emit = defineEmits<{
   select: [sessionId: string]
+  unlink: [sessionId: string]
   'update:searchQuery': [value: string]
   'update:scrollTop': [value: number]
 }>()
 
 const listEl = ref<HTMLElement | null>(null)
-
-const stateLabels: Record<ExternalDeliveryState, string> = {
-  idle: '空闲',
-  recorded: '已登记',
-  running: '执行中',
-  waiting: '待确认',
-  stopping: '停止中',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已停止',
-  unknown: '待核对',
-}
 
 onMounted(() => {
   if (listEl.value && props.scrollTop > 0) {
@@ -56,6 +47,7 @@ function onScroll(event: Event) {
 </script>
 
 <template>
+  <!-- 复用 Mail/Contacts 中栏容器 + GuguChatSidebar 的 exp-session-item 与 hover 操作 -->
   <section class="glass-card mail-list" data-overlay-scrollbar-owner aria-label="外部智能体会话列表">
     <header class="mail-pane-toolbar ea-list-toolbar">
       <SearchInput
@@ -68,36 +60,53 @@ function onScroll(event: Event) {
     </header>
     <div
       ref="listEl"
-      class="ea-list-scroll scroll-surface"
+      class="exp-session-list scroll-surface scroll-surface--compact"
       :class="{ 'empty-state-viewport': !sessions.length }"
       @scroll="onScroll"
     >
       <div
         v-for="session in sessions"
         :key="session.id"
-        class="ea-row selectable-list-card"
-        :class="{ selected: session.id === selectedSessionId }"
+        class="exp-session-item"
+        role="button"
+        tabindex="0"
+        :class="{
+          active: session.id === selectedSessionId,
+          'is-running': session.state === 'running' || session.state === 'recorded' || session.state === 'stopping',
+          'is-waiting': session.state === 'waiting' || session.state === 'unknown',
+        }"
+        :aria-pressed="session.id === selectedSessionId"
+        @click="emit('select', session.id)"
+        @keydown.enter.self="emit('select', session.id)"
+        @keydown.space.self.prevent="emit('select', session.id)"
       >
+        <div class="exp-session-copy">
+          <div class="exp-session-title-wrap">
+            <span class="exp-session-title">{{ session.title }}</span>
+          </div>
+          <div class="session-meta-row">
+            <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
+            <span class="exp-session-time">{{ formatRelativeTime(session.updatedAt) }}</span>
+            <span
+              v-if="SESSION_LIST_STATE_LABELS[session.state]"
+              class="exp-session-state"
+              :class="`is-${session.state}`"
+            >
+              {{ SESSION_LIST_STATE_LABELS[session.state] }}
+            </span>
+          </div>
+        </div>
         <button
           type="button"
-          class="ea-row-btn"
-          :aria-pressed="session.id === selectedSessionId"
-          @click="emit('select', session.id)"
+          class="exp-session-del"
+          title="解除关联"
+          aria-label="解除关联"
+          @click.stop="emit('unlink', session.id)"
         >
-          <span class="ea-row-avatar" :class="`is-${session.driverId}`" aria-hidden="true">
-            <Icon :name="session.driverId === 'codex' ? 'admin.terminal' : 'admin.robot2'" size="sm" />
-          </span>
-          <span class="ea-row-copy">
-            <span class="ea-row-top">
-              <strong class="ea-row-title">{{ session.title }}</strong>
-              <span class="ea-row-state" :class="`is-${session.state}`">
-                {{ stateLabels[session.state] }}
-              </span>
-            </span>
-            <small class="ea-row-meta">{{ session.workspace }}</small>
-          </span>
+          <Icon name="action.delete" :size="12" />
         </button>
       </div>
+
       <FirstUseEmptyState
         v-if="!sessions.length"
         :title="searchQuery.trim() ? '未找到匹配会话' : '暂无关联会话'"
@@ -112,125 +121,194 @@ function onScroll(event: Event) {
 <style scoped src="@/views/Mail/mail-layout.css"></style>
 <style scoped>
 .ea-list-toolbar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--page-content-inset);
+  height: var(--gugu-chat-header-height, 44px);
+  min-height: var(--gugu-chat-header-height, 44px);
+  padding: 0 var(--page-content-inset);
 }
 
 .ea-search {
   flex: 1;
   min-width: 0;
 }
-
-.ea-list-scroll {
+.exp-session-list {
   flex: 1;
-  min-height: 0;
   overflow-y: auto;
-  padding: var(--page-content-inset);
+  padding: var(--space-xs) var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
 }
 
-.ea-row {
+.exp-session-item {
+  min-height: 40px;
   display: flex;
   align-items: center;
-  min-width: 0;
+  gap: var(--space-xs);
   padding: var(--space-sm);
-  margin-block-end: var(--space-xs);
-}
-
-.ea-row-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--content-secondary);
   cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.ea-row-btn:focus-visible {
+.exp-session-item:hover:not(.active) {
+  background: var(--gugu-chat-session-hover, var(--sidebar-item-hover));
+  color: var(--content-primary);
+}
+
+.exp-session-item.active {
+  --gugu-chat-session-hover: var(--gugu-chat-session-active, var(--sidebar-item-active));
+  --sidebar-item-hover: var(--gugu-chat-session-active, var(--sidebar-item-active));
+  color: var(--gugu-chat-session-active-fg, var(--sidebar-item-active-fg));
+  background: var(--gugu-chat-session-active, var(--sidebar-item-active));
+  border-color: var(--sidebar-item-active-border);
+  box-shadow: var(--sidebar-item-active-shadow);
+}
+
+.exp-session-item:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: -2px;
 }
 
-.ea-row-avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 36px;
-  block-size: 36px;
-  border-radius: 50%;
-  background: var(--action-soft);
-  color: var(--action-primary);
-}
-
-.ea-row-copy {
-  flex: 1;
-  display: grid;
-  gap: 2px;
+.exp-session-copy {
   min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
 }
 
-.ea-row-top {
+.exp-session-title-wrap {
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-  min-width: 0;
 }
 
-.ea-row-title {
+.exp-session-title {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-body);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--content-primary);
 }
 
-.ea-row-meta {
+.exp-session-item.active .exp-session-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.session-meta-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: 16px;
+  padding-inline-end: 26px;
+  line-height: 1.45;
+}
+
+.exp-session-driver-icon {
+  opacity: 0.85;
+}
+
+.exp-session-workspace {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-xs);
+  line-height: 1.45;
+  padding-block: 1px;
   color: var(--content-secondary);
 }
 
-.ea-row-state {
+.exp-session-sep {
   flex: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--surface-soft);
+  font-size: var(--font-size-xs);
+  color: var(--content-tertiary);
+}
+
+.exp-session-time {
+  flex: none;
+  color: var(--content-tertiary);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.exp-session-state {
+  flex-shrink: 0;
+  padding: 2px var(--space-xs);
+  border-radius: var(--radius-compact);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
   color: var(--content-secondary);
+  background: var(--surface-soft);
 }
 
-.ea-row-state.is-running,
-.ea-row-state.is-recorded,
-.ea-row-state.is-stopping {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  color: var(--primary);
+.exp-session-state.is-running,
+.exp-session-state.is-recorded,
+.exp-session-state.is-stopping {
+  color: var(--selection-fg);
+  background: var(--selection-bg);
 }
 
-.ea-row-state.is-waiting,
-.ea-row-state.is-unknown {
-  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+.exp-session-state.is-waiting,
+.exp-session-state.is-unknown {
   color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
 }
 
-.ea-row-state.is-completed {
-  background: color-mix(in srgb, var(--status-success) 15%, transparent);
-  color: var(--status-success);
+.exp-session-state.is-failed {
+  color: var(--status-danger);
+  background: var(--status-danger-bg);
 }
 
-.ea-row-state.is-failed {
+.exp-session-del {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-compact);
+  border: none;
+  background: transparent;
+  color: var(--content-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  inset-inline-end: var(--space-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.exp-session-item:is(:hover, :focus-within) .exp-session-title-wrap {
+  padding-inline-end: 26px;
+}
+
+.exp-session-item:is(:hover, :focus-within) .exp-session-title {
+  text-overflow: clip;
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.25em), transparent);
+}
+
+.exp-session-item:is(:hover, :focus-within) .exp-session-del {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.exp-session-del:hover {
   background: var(--status-danger-bg);
   color: var(--status-danger);
 }

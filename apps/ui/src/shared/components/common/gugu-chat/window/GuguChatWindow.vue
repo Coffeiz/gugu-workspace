@@ -25,7 +25,7 @@
     <!-- 主区域（始终存在，消息列表永不销毁） -->
     <div class="chat-main" :class="{ 'is-expanded': expanded, 'is-resizing': resizing }">
       <div class="chat-header">
-        <template v-if="expanded && sessionId && !previewOnly">
+        <template v-if="(expanded || embedded) && sessionId && !previewOnly">
           <SessionTitleEdit
             :key="sessionId" class="chat-title"
             header
@@ -37,7 +37,7 @@
             {{ currentSessionGoalStatus === 'paused' ? t('chat.goalPausedShort') : t('chat.goalRunningShort') }}
           </span>
         </template>
-        <span v-else key="chat-placeholder-title" class="chat-title" :class="{ 'is-new-session': expanded && !sessionId }">{{ expanded ? currentSessionTitle : t('chatUi.gugu') }}</span>
+        <span v-else key="chat-placeholder-title" class="chat-title" :class="{ 'is-new-session': (expanded || embedded) && !sessionId }">{{ (expanded || embedded) ? currentSessionTitle : t('chatUi.gugu') }}</span>
         <GuguChatWorkspace v-if="sessionId && currentSessionWorkspaceName && workspaceAccess && !previewOnly"
           :key="sessionId" :session-id="sessionId" :name="currentSessionWorkspaceName"
           :access="workspaceAccess" :disabled="streaming || sessionSettling" @change="(id, name) => emit('workspace-change', id, name)" />
@@ -50,7 +50,7 @@
               :title="presenceTitle">
           <span class="status-dot" aria-hidden="true" /><span class="popup-status-label">{{ presenceText }}</span>
         </span>
-        <div class="btn-group">
+        <div v-if="!embedded" class="btn-group">
           <button v-if="!expanded" class="popup-icon-btn" @click="onEnterExpanded" :title="t('chat.expand')" :aria-label="t('chat.expand')">
             <Icon name="action.expand" :size="13" />
           </button>
@@ -195,6 +195,7 @@ import type { QueuedMessage } from '../queue/useChatQueue'
 
 const props = defineProps<{
   // 窗口展示
+  embedded?: boolean
   previewOnly?: boolean
   textOnly?: boolean
   windowStyle: Record<string, string | number>
@@ -537,6 +538,29 @@ defineExpose({
   height: var(--native-chat-height, auto);
 }
 .chat-window--standalone:focus { outline: none; }
+.chat-window--embedded {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  overflow: hidden;
+}
+.chat-window--embedded .chat-main {
+  --chat-assistant-bubble-max-width: 90%;
+  --chat-message-inset: var(--space-md);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat-window--embedded::after { display: none; }
 .chat-window::after {
   content: '';
   position: absolute; inset: 0;

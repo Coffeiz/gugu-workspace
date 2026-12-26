@@ -360,6 +360,13 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 
 <style scoped>
 .interaction-bubble { width: 100%; max-width: var(--chat-assistant-bubble-max-width, 88%); min-width: 0; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--card-radius); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card); }
+/* 确认门使用现有卡片令牌色与内容自适应宽度，不引入额外琥珀底色。 */
+.interaction-bubble:not(.is-choice):not(.has-question-batch):not(.is-resolved) {
+  inline-size: fit-content;
+  min-inline-size: min(100%, 300px);
+  max-inline-size: var(--chat-assistant-bubble-max-width, 88%);
+  border-color: var(--action-outline);
+}
 .has-question-batch { position: relative; }
 .has-question-batch .interaction-title { min-block-size: 32px; padding-inline-end: 40px; }
 .interaction-title { color: var(--content-primary); font-size: var(--font-size-md); font-weight: 650; line-height: var(--line-height-ui); }
