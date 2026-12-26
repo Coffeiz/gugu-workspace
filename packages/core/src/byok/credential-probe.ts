@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { createNodeProviderProbeTransport } from '@gugu/model-gateway/providers/transport/node'
 import { imageGenerationDestination } from '@gugu/model-gateway/providers/media/image-destination'
-import { redactToolError } from '../agent/core.js'
+import { redactToolError } from '@gugu/agent/core'
 
 export interface CredentialProbeInput {
   provider: string

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { AgentRunReconstructionVersionError, createAgentRunReconstructor, restoreAgentRequestPrefix, stableJson } from '../../../src/agent/index.js'
-import type { AgentRunBinding, ContextSourcePorts, RunIdentity } from '../../../src/agent/index.js'
+import { AgentRunReconstructionVersionError, createAgentRunReconstructor, restoreAgentRequestPrefix, stableJson } from '../../../src/runtime/agent-index.js'
+import type { AgentRunBinding, ContextSourcePorts, RunIdentity } from '../../../src/runtime/agent-index.js'
 
 const identity = { ownerId: '小北', sessionId: '会话', runId: '运行' }
 const lease = {

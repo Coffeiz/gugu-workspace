@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { resolveImMemorySearchScopes } from '../../src/im/memory-search-scopes.js'
 import type { ImActor } from '../../src/im/access.js'
-import type { AuthorizedMemoryScope } from '../../src/agent/rag/memory-loader.js'
+import type { AuthorizedMemoryScope } from '@gugu/agent/rag/memory-loader'
 
 const actor: ImActor = { ownerId: 'owner-a', platform: 'telegram', botId: '7', chatType: 'group', chatId: 'group-a',
   platformUserId: 'member-a', role: 'member', allowedToolNames: ['search_memory'], speakerRoles: null, verifiedOwner: false, ownerMentionAuthorized: false }

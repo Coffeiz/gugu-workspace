@@ -18,7 +18,7 @@ import { createGroupContextSearchTool } from '@gugu/core/tools'
 import { createDesktopGroupContextSearch } from '@gugu/core/host/im'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import { createHttpGetTool, type HttpGetPort } from '@gugu/core/tools'
-import { imCanUseTool, imFilePathPermission, imUnavailableTool } from '@gugu/core/agent/scenes/im'
+import { imCanUseTool, imFilePathPermission, imUnavailableTool } from '@gugu/agent/scenes/im/index'
 import { canonicalAgentToolName } from '@gugu/core/agent'
 
 export function createDesktopToolRuntime(options: {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createAgentRunStateReader } from '../../../src/agent/index.js'
+import { createAgentRunStateReader } from '../../../src/runtime/agent-index.js'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '1', runId: 'synthetic-run' }
 

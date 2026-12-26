@@ -1,4 +1,4 @@
-import {IM_REFLECTION_IDLE_SECONDS,IM_REFLECTION_PASSIVE_THRESHOLD} from '@gugu/core/agent/memory/reflection/window'
+import {IM_REFLECTION_IDLE_SECONDS,IM_REFLECTION_PASSIVE_THRESHOLD} from '@gugu/agent/memory/reflection/window'
 import {randomUUID} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
 import type {RunIdentity} from '@gugu/core/agent'

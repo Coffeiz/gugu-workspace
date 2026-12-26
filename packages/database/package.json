@@ -20,6 +20,9 @@
     "./sqlite/kysely": "./dist/sqlite/kysely.js",
     "./sqlite/driver": "./dist/sqlite/driver.js",
     "./sqlite/validate": "./dist/sqlite/validate.js",
+    "./shared/scheduled-task-index-job": "./dist/shared/scheduled-task-index-job.js",
+    "./shared/provider-reasoning-state": "./dist/shared/provider-reasoning-state.js",
+    "./sqlite/user-sessions": "./dist/sqlite/user-sessions.js",
     "./sqlite/interaction-prompts": "./dist/sqlite/interaction-prompts.js",
     "./sqlite/interaction-actions": "./dist/sqlite/interaction-actions.js"
   },

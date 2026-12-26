@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { createCanonicalContextPort } from '../../../src/agent/context/assemble.js'
+import { createCanonicalContextPort } from '@gugu/agent/context/assemble'
 import {
   limitRequestImages,
   MAX_IMAGES_PER_REQUEST,
@@ -8,8 +8,8 @@ import {
   replayHistoricalImages,
   resolveMaxImagesPerRequest,
   withHistoryImageReferences,
-} from '../../../src/agent/context/history/image-replay.js'
-import type { CanonicalMessage, PersistedHistoryRow } from '../../../src/agent/models.js'
+} from '@gugu/agent/context/history/image-replay'
+import type { CanonicalMessage, PersistedHistoryRow } from '@gugu/agent/models'
 import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import { createPolicy } from '@gugu/model-gateway/providers/base'
 import { prepareOpenAiCache } from '@gugu/model-gateway/providers/openai/history'

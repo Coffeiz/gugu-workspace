@@ -8,14 +8,14 @@ import { maskSecret } from '@gugu/core/shared/secret-mask'
 
 import type { FastifyReply } from 'fastify'
 
-import { createVoicePresetMutations,VoicePresetMutationError,VoicePresetMutationUnavailable } from '@gugu/core/agent/config/voice-presets-mutate'
+import { createVoicePresetMutations,VoicePresetMutationError,VoicePresetMutationUnavailable } from '@gugu/agent/config/voice-presets-mutate'
 
 import { MissingConfigOverrideError, mutateConfigOverride } from '../../adapters/config/config-override-file.js'
 
 import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lock.js'
 
 
-import { createVoicePresetsReader } from '@gugu/core/agent/config/voice-presets-read'
+import { createVoicePresetsReader } from '@gugu/agent/config/voice-presets-read'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 
@@ -23,11 +23,11 @@ import { readConfigOverride } from '../../adapters/config/config-override-file.j
 
 import { z } from 'zod'
 
-import { activeVoiceTestSettings,createAdminVoiceConnectionTest,createAdminVoiceProbe,resolveVoicePresetTest,VoicePresetTestError } from '@gugu/core/agent/config/voice-test'
+import { activeVoiceTestSettings,createAdminVoiceConnectionTest,createAdminVoiceProbe,resolveVoicePresetTest,VoicePresetTestError } from '@gugu/agent/config/voice-test'
 
 import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '@gugu/model-gateway/providers'
 
-export { createAdminVoiceProbe } from '@gugu/core/agent/config/voice-test'
+export { createAdminVoiceProbe } from '@gugu/agent/config/voice-test'
 
 
 type Preset = {

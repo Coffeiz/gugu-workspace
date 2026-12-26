@@ -49,6 +49,7 @@
     "@gugu/sandbox": "workspace:*",
     "@gugu/scheduler": "workspace:*",
     "@gugu/auth": "workspace:*",
+    "@gugu/agent": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/desktop-contracts": "workspace:*",
     "@gugu/fs": "workspace:*",

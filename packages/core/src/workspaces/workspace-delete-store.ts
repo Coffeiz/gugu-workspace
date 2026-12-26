@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
-import { enqueueScheduledTaskRagIndex } from '../agent/rag/scheduled-task-index-job.js'
+import { enqueueScheduledTaskRagIndex } from '@gugu/database/shared/scheduled-task-index-job'
 import type { WorkspaceDeletionRuntime } from './workspace-delete.js'
 
 /** 声明最小读取面；表结构和外键生命周期由平台schema维护，不在此建表。 */

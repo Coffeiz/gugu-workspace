@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentChatService } from '../../../src/agent/index.js'
-import type { AgentChatServicePorts } from '../../../src/agent/index.js'
+import { createAgentChatService } from '../../../src/runtime/agent-index.js'
+import type { AgentChatServicePorts } from '../../../src/runtime/agent-index.js'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '42', runId: 'run-synthetic' }
 

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { createAgentToolRegistry } from '../../../../src/modules/agent/tools/registry.js'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, createUserSkillBundle, isUserSkillBundleEnabled, patchSkillDocument } from '@gugu/core/skills'
-import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
+import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
 
 test('Web use_skill 经 Markdown head、Core registry 与 owner scoped Skill 端口加载并复验撤权', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-skill-runtime-'))

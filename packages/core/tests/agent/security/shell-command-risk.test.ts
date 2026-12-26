@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { classifyShellCommandRisk } from '../../../src/agent/security/shell-command-risk.js'
-import { evaluateSandboxShell } from '../../../src/agent/security/shell-policy.js'
+import { classifyShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
+import { evaluateSandboxShell } from '@gugu/agent/security/shell-policy'
 
 describe('classifyShellCommandRisk', () => {
   it('matches the baseline for safe, write, and dangerous command classes', () => {

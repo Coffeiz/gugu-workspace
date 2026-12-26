@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { stableJson } from '../agent/context/history/canonical-history.js'
-import type { ConfirmationClaimReference, createConfirmationGate } from '../agent/tools/confirmation.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { ConfirmationClaimReference, createConfirmationGate } from '@gugu/agent/tools/confirmation'
 import { validateInputArguments } from './schema-adapter.js'
-import type { PreparedToolDefinition, RunIdentity, ToolCall, ToolPlan, ToolResult } from '../agent/models.js'
-import type { ToolPort } from '../agent/ports.js'
+import type { PreparedToolDefinition, RunIdentity, ToolCall, ToolPlan, ToolResult } from '@gugu/agent/models'
+import type { ToolPort } from '@gugu/agent/ports'
 import type { McpStoredServer } from './server-list.js'
 import type { McpDirectoryTool, McpServiceSummary, McpToolLookup } from './tool-directory.js'
 

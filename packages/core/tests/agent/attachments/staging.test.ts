@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatAttachmentStorageKey, classifyChatAttachment, parseChatAttachmentFilename, planChatAttachmentProcessing, assertChatAttachmentCapacity } from '../../../src/agent/attachments/staging.js'
+import { chatAttachmentStorageKey, classifyChatAttachment, parseChatAttachmentFilename, planChatAttachmentProcessing, assertChatAttachmentCapacity } from '@gugu/agent/attachments/staging'
 
 describe('聊天附件暂存规则', () => {
 it('附件存储键限定用户目录且不会将不安全扩展名解释为路径', () => {

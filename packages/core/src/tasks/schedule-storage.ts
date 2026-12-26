@@ -8,7 +8,7 @@ import {
 import type { Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, uuid, type Clock } from '../data/codec.js'
-import { enqueueScheduledTaskRagIndex } from '../agent/rag/scheduled-task-index-job.js'
+import { enqueueScheduledTaskRagIndex } from '@gugu/database/shared/scheduled-task-index-job'
 import { revokeLockedTaskFilesystemAccess, type TaskFilesystemRevokeEffects } from '../workspaces/task-filesystem-revoke.js'
 
 export type { RepeatingTask } from '@gugu/database/scheduled-tasks'

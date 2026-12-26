@@ -50,7 +50,7 @@ export function createKyselyWorkspaceListReader(db: Kysely<WorkspaceListTables>,
 
 /** 与管理列表同属工作区域；关联名称及计数均在SQL内按同一owner验证。 */
 export function createKyselyAgentWorkspaceReader(db: Kysely<any>, backend: 'sqlite' | 'postgres',
-  directoryLocation?: (ownerId: string, directoryName: string) => import('../agent/sessions/reference-context.js').ResolvedObjectPath,
+  directoryLocation?: (ownerId: string, directoryName: string) => import('@gugu/agent/sessions/reference-context').ResolvedObjectPath,
 ): import('./workspace-list.js').WorkspaceAgentReadPort {
   return { async read(rawOwner, workspaceId, signal) {
     signal?.throwIfAborted()

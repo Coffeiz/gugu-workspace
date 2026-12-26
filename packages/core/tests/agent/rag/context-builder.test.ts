@@ -5,12 +5,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlRagPersistentIndexWriter } from '../../../src/agent/rag/persistent-writer.js'
-import { createSqlRagPersistentIndexReader } from '../../../src/agent/rag/persistent-index.js'
-import { createAgentRagContextBuilder } from '../../../src/agent/rag/context-builder.js'
-import { createMemoryRagSource, createSqlMemoryScopeStateReader, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '../../../src/agent/rag/index.js'
-import { createSqliteAgentMemoryRagStorage } from '../../../src/agent/memory/sqlite.js'
-import type { RagDocument } from '../../../src/agent/rag/contracts.js'
+import { createSqlRagPersistentIndexWriter } from '../../../src/rag/persistent-writer.js'
+import { createSqlRagPersistentIndexReader } from '../../../src/rag/persistent-index.js'
+import { createAgentRagContextBuilder } from '../../../src/rag/context-builder.js'
+import { createMemoryRagSource, createSqlMemoryScopeStateReader, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '../../../src/rag/index.js'
+import { createSqliteAgentMemoryRagStorage } from '../../../src/memory/agent-sqlite.js'
+import type { RagDocument } from '@gugu/agent/rag/contracts'
 
 describe('共享 Agent 自动 RAG 上下文构建器', () => {
   const cleanups: Array<() => Promise<void>> = []

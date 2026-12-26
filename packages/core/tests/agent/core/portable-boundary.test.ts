@@ -7,6 +7,8 @@ import { expect,it } from 'vitest'
 
 it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装载平台、驱动或SDK', () => {
   const source = fileURLToPath(new URL('../../../src', import.meta.url))
+  const agent = resolve(source, '../../agent/src')
+  const agentDist = resolve(agent, '../dist')
   const sandbox = resolve(source, '../../sandbox/src')
   const models = resolve(source, '../../model-gateway/src')
   const modelDist = resolve(models, '../dist')
@@ -29,6 +31,14 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     walk(parsed)
     for (const dependency of dependencies) {
       if (dependency === 'zod') continue
+      if (dependency.startsWith('@gugu/agent/')) {
+        const resolved = load.resolve(dependency)
+        expect(resolved.startsWith(agentDist + sep), dependency).toBe(true)
+        const entry = relative(agentDist, resolved)
+        expect(entry).toMatch(/\.js$/)
+        inspect(resolve(agent, entry.replace(/\.js$/, '.ts')))
+        continue
+      }
       if (dependency.startsWith('@gugu/model-gateway/')) {
         // 按包导出定位源码，继续追踪传输层及第三方运行时依赖。
         const resolved = load.resolve(dependency)
@@ -46,30 +56,31 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
       }
       expect(dependency, relative(source, file)).toMatch(/^\./)
       const target = resolve(dirname(file), dependency.replace(/\.js$/, '.ts'))
-      const within = [sandbox, models].find(root => file.startsWith(root + sep)) ?? source
+      const within = [agent, sandbox, models].find(root => file.startsWith(root + sep)) ?? source
       expect(relative(within, target).startsWith('..')).toBe(false)
       if (within === sandbox)
         expect(relative(sandbox, target).replaceAll('\\', '/')).not.toMatch(/^(linux|mxc|macos|windows)\//)
-      expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^(data|runtime)\//)
+      if (within === source)
+        expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^(data|runtime)\//)
       if (relative(source, file).replaceAll('\\', '/').startsWith('agent/context/history/'))
         expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^agent\/(core\.ts$|run\/|interactions\/)/)
       inspect(target)
     }
   }
   const entries = [
-    'agent/runtime.ts',
-    'agent/chat-service.ts',
-    'agent/run/dispatch-worker.ts',
-    'agent/run/dispatch-supervisor.ts',
-    'agent/run/reconstruct.ts',
-    'agent/run/event-stream.ts',
-    'agent/providers/index.ts',
-    'agent/skills/runtime.ts',
+    'runtime.ts',
+    'chat-service.ts',
+    'run/dispatch-worker.ts',
+    'run/dispatch-supervisor.ts',
+    'run/reconstruct.ts',
+    'run/event-stream.ts',
+    'providers/index.ts',
+    'skills/runtime.ts',
   ]
-  for (const entry of entries) inspect(resolve(source, entry))
+  for (const entry of entries) inspect(resolve(agent, entry))
   for (const entry of ['contracts', 'executor', 'policy']) inspect(resolve(sandbox, entry + '.ts'))
   for (const entry of entries.slice(0, 6))
-    expect(visited.has(resolve(source, entry)), `${entry} must remain inside the Core Agent runtime`).toBe(true)
+    expect(visited.has(resolve(agent, entry)), `${entry} must remain inside the Agent runtime`).toBe(true)
   expect(visited.size).toBeGreaterThan(2)
 })
 

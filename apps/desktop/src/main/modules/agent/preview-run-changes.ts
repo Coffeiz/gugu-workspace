@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http'
-import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
 
 export function streamPreviewRunChanges(res: ServerResponse,
   subscribe: (listener: (sessionId: number, interactionChanged?: true) => void) => () => void,

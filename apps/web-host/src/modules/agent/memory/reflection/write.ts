@@ -3,7 +3,7 @@ import type { Transaction } from 'kysely'
 import { dataContext } from '@gugu/core/contracts'
 import { enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction } from '@gugu/core/agent/rag'
 import { ownerReflectionFiles,
-  planOwnerReflectionEdits, type OwnerReflectionFile, type OwnerReflectionFiles } from '@gugu/core/agent/memory/owner-reflection-edits'
+  planOwnerReflectionEdits, type OwnerReflectionFile, type OwnerReflectionFiles } from '@gugu/agent/memory/owner-reflection-edits'
 import { stableJson } from '@gugu/core/agent'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import { openLocalFile, removeLocalTree, writeLocalFile } from '@gugu/fs/node'

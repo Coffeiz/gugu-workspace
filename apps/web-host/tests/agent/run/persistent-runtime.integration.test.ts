@@ -27,7 +27,7 @@ import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort
 import { createLocalAgentKnowledgeReadStore } from '../../../src/modules/agent/rag/knowledge.js'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 import { createKnowledgeRagSource, createSqlRagPersistentIndexReader, createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
-import { parseAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
+import { parseAgentKnowledgeEntry } from '@gugu/agent/knowledge/entry'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createFilesystemAuthorizationConfirmationStore } from '../../../src/modules/agent/sandbox/confirmations.js'
 import { createAgentInteractionRespondService } from '../../../src/modules/agent/interactions/respond.js'
@@ -35,7 +35,7 @@ import { createAgentSecretInteractionService } from '../../../src/modules/agent/
 import { createPostgresSecretInteraction } from '../../../src/modules/agent/interactions/secrets.js'
 import { createByokEnvelope } from '../../../src/modules/byok/crypto.js'
 import { projectAgentRunEvent } from '../../../src/modules/agent/run/events.js'
-import { consumeInteractionAction } from '@gugu/core/agent/interactions/consume-action'
+import { consumeInteractionAction } from '@gugu/agent/interactions/consume-action'
 import { createAgentChatService, createAgentInteractionDescription, createAgentRunner, processOneInteraction, stableJson,
   type AgentRunnerPorts, type CanonicalContextPorts, type RunIdentity } from '@gugu/core/agent'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
 import { Pool } from 'pg'
-import { createAgentSessionApplication } from '../../../src/agent/sessions/application.js'
-import { createPostgresAgentSessionRepository } from '../../../src/agent/sessions/data.js'
+import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
+import { createPostgresAgentSessionRepository } from '../../../src/sessions/data.js'
 
 async function contract(app: ReturnType<typeof createAgentSessionApplication>, seed: (owner: string, other: string) => Promise<void>) {
   const owner = randomUUID(), other = randomUUID()

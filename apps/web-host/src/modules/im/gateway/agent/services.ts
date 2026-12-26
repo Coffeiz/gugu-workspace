@@ -1,10 +1,10 @@
 import { projectSkillDirectoryEntry } from '@gugu/core/skills'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 import type { Pool } from 'pg'
 import { agentCurrentTimeReminder, asAgentContextRecord, type AgentStaticPromptInput, type CanonicalContextPorts,
   type ContextDataPorts, type ContextSourcePorts, type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/core/agent'
 import { type ImActor } from '@gugu/core/im/access'
-import { imActorContextPolicy, imCanUseTool } from '@gugu/core/agent/scenes/im'
+import { imActorContextPolicy, imCanUseTool } from '@gugu/agent/scenes/im/index'
 import { formatPlatformUserMemory } from '@gugu/core/im/memory-context'
 import type { SkillMetadata } from '@gugu/core/skills'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'

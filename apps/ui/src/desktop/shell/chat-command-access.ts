@@ -1,5 +1,5 @@
-import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
-import { agentCommandMenu, canonicalAgentCommandName, createImModelCommand, parseAgentCommand, parseAgentGoalArgument } from '@gugu/core/agent/commands/menu'
+import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
+import { agentCommandMenu, canonicalAgentCommandName, createImModelCommand, parseAgentCommand, parseAgentGoalArgument } from '@gugu/agent/commands/menu'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
 import type { ResolveChatCommand } from '@/components/common/gugu-chat/composer/chatCommands'

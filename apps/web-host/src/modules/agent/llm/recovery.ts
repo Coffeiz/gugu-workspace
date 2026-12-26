@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
-import { type ProviderRuntimeOptions } from '@gugu/core/providers'
+import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { withChatReasoning, type ProviderConfig } from '@gugu/model-gateway/providers'
 import { resolveByokLlm } from './byok.js'
 import type { AgentUsageConfig } from '../run/usage.js'

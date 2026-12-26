@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest'
-import {createImSendFileTool,type ImSendFilePort} from '../../../src/agent/tools/files/send-file.js'
-import {createToolRegistry} from '../../../src/agent/tools/registry.js'
+import {createImSendFileTool,type ImSendFilePort} from '@gugu/agent/tools/files/send-file'
+import {createToolRegistry} from '@gugu/agent/tools/registry'
 const identity={ownerId:'synthetic-owner',sessionId:'1',runId:'synthetic-run'}
 const signal=new AbortController().signal
 describe('IM发送文件最小已授权来源',()=>{

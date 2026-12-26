@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { projectRecentAttachments } from '../../../src/agent/attachments/recent.js'
+import { projectRecentAttachments } from '@gugu/agent/attachments/recent'
 
 it('以共享格式投影草稿和当前会话附件元数据', () => {
   const now = Date.parse('2026-11-21T00:05:00.000Z')

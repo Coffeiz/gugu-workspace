@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'

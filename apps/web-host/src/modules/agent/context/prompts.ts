@@ -1,4 +1,4 @@
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 
 export function createWebAgentPromptReader(root?: string): () => ReturnType<typeof readAgentPromptSet> {
   return () => readAgentPromptSet(root)

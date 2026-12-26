@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { textVersion, buildDocuments } from '../../../src/agent/rag/adapters/base.js'
-import { calendarAdapter } from '../../../src/agent/rag/adapters/calendar.js'
-import { canvasAdapter } from '../../../src/agent/rag/adapters/canvas.js'
-import { sessionAdapter } from '../../../src/agent/rag/adapters/sessions.js'
-import { noteAdapter } from '../../../src/agent/rag/adapters/note.js'
-import { scheduledTaskAdapter } from '../../../src/agent/rag/adapters/scheduled-tasks.js'
-import { buildSourceDocuments } from '../../../src/agent/rag/index-builder.js'
+import { textVersion, buildDocuments } from '@gugu/agent/rag/adapters/base'
+import { calendarAdapter } from '@gugu/agent/rag/adapters/calendar'
+import { canvasAdapter } from '@gugu/agent/rag/adapters/canvas'
+import { sessionAdapter } from '@gugu/agent/rag/adapters/sessions'
+import { noteAdapter } from '@gugu/agent/rag/adapters/note'
+import { scheduledTaskAdapter } from '@gugu/agent/rag/adapters/scheduled-tasks'
+import { buildSourceDocuments } from '@gugu/agent/rag/index-builder'
 
 const projectionFixture = JSON.parse(readFileSync(new URL('../../../../../docs/testing/fixtures/rag-conversation-projection.json', import.meta.url), 'utf8')) as {
   owner: string

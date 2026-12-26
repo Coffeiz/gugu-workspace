@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readAdminLlmPresets } from '../../../src/agent/config/llm-presets-read.js'
+import { readAdminLlmPresets } from '@gugu/agent/config/llm-presets-read'
 
 it('管理列表遮蔽密钥并返回 Core Provider 能力快照', () => {
   const result = readAdminLlmPresets({ ai_presets: {

@@ -252,6 +252,9 @@ importers:
         specifier: 6.8.11
         version: 6.8.11(supports-color@7.2.0)
     devDependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -517,6 +520,9 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
     devDependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -580,6 +586,9 @@ importers:
       '@fastify/static':
         specifier: 10.1.5
         version: 10.1.5
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -822,12 +831,39 @@ importers:
       '@gugu/business-contracts':
         specifier: workspace:*
         version: link:../business-contracts
+      '@gugu/fs':
+        specifier: workspace:*
+        version: link:../fs
       '@gugu/model-gateway':
         specifier: workspace:*
         version: link:../model-gateway
       '@gugu/sandbox':
         specifier: workspace:*
         version: link:../sandbox
+      '@gugu/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
+      '@gugu/search':
+        specifier: workspace:*
+        version: link:../search
+      '@node-rs/jieba':
+        specifier: 2.0.1
+        version: 2.0.1
+      image-size:
+        specifier: 2.0.4
+        version: 2.0.4
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
+      pdfjs-dist:
+        specifier: 6.4.299
+        version: 6.4.299
+      unzipper:
+        specifier: 0.12.5
+        version: 0.12.5
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
       zod:
         specifier: 4.6.7
         version: 4.6.7

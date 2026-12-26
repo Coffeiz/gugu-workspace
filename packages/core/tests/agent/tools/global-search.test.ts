@@ -9,9 +9,9 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createFileSearchSources, createGlobalSearchOperations } from '@gugu/search'
 import { createKyselySqliteGlobalSearchSources } from '../../../src/search/sqlite.js'
-import { createGlobalSearchTool } from '../../../src/agent/tools/global-search/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolResult } from '../../../src/agent/models.js'
+import { createGlobalSearchTool } from '@gugu/agent/tools/global-search/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolResult } from '@gugu/agent/models'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder: string, core: SqlDataRuntime, owner: string, other: string

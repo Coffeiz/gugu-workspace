@@ -1,7 +1,7 @@
 import type { DesktopProject, DesktopClient, DesktopCalendarEvent, DesktopCanvas, DesktopCanvasItem, DesktopNote, DesktopReply } from '@gugu/core/desktop'
 import type { DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences } from '@gugu/core/desktop'
 import type { DesktopProjectCollection, DesktopProjectDetails, DesktopScheduleCommand, DesktopScheduledTask } from '@gugu/core/desktop'
-import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
+import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import { agentSessionPreviewPath, desktopPreviewRoutes, projectBoardMethods, type DesktopBridge } from '@gugu/desktop-contracts'
 export type { DesktopTelegramSnapshot, DesktopAgentMediaDimension, DesktopAgentModelCapabilities, DesktopAgentModel, DesktopAgentModelEntry, DesktopAgentModelList, DesktopAgentMessage, DesktopAgentSession, SandboxStatus } from '@gugu/core/desktop'
 export type ProjectRow = DesktopProject

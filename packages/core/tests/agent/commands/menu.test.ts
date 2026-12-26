@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { agentCommandMenu } from '../../../src/agent/commands/menu.js'
+import { agentCommandMenu } from '@gugu/agent/commands/menu'
 
 it('返回规范命令的完整目录及插入文本，调用方修改不会污染下次读取', () => {
   const menu = agentCommandMenu()

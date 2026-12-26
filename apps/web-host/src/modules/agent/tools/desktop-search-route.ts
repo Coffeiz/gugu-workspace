@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import { desktopDeepResearchInput } from '@gugu/core/agent/search-contracts'
-import type { DesktopDeepResearchInput } from '@gugu/core/agent/search-contracts'
-import { desktopSimilarImageInput, MAX_DESKTOP_SEARCH_IMAGE_BASE64 } from '@gugu/core/agent/search-contracts'
-import type { DesktopSimilarImageInput } from '@gugu/core/agent/search-contracts'
+import { desktopDeepResearchInput } from '@gugu/agent/search-contracts'
+import type { DesktopDeepResearchInput } from '@gugu/agent/search-contracts'
+import { desktopSimilarImageInput, MAX_DESKTOP_SEARCH_IMAGE_BASE64 } from '@gugu/agent/search-contracts'
+import type { DesktopSimilarImageInput } from '@gugu/agent/search-contracts'
 import type { UserAuthOptions } from '../../auth/contracts.js'
 import { registerProtectedDomain } from '../../../http/user.js'
 

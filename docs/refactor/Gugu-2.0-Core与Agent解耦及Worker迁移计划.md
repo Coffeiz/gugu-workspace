@@ -259,29 +259,29 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 #### 第 1 批 · 纯规则与无 DB 模块（已完成）
 - [x] `MIG-001` 迁出 `security/` 纯模块（`host-file-policy`、`shell-command-risk`、`workspace-write`）并在 Core 改为 re-export。
 - [x] `MIG-002` 迁出 `interactions/` 纯模块（`consume-action`、`consume-text`、`email-compose`、`projection`、`question-batch`、`secrets`）并在 Core 改为 re-export。
-- [x] `MIG-003` 迁出 `context/` 纯模块（`fragment-plan`、`fragments`、`snapshot-codec`、`history/time`、`messages/{media,mentions,index}`、`modules/workspace-instructions`）；保留绑定静态资源的 `prompts.ts` 在 Core。
+- [x] `MIG-003` 迁出 `context/` 纯模块（`fragment-plan`、`fragments`、`snapshot-codec`、`history/time`、`messages/{media,mentions,index}`、`modules/workspace-instructions`、`compaction-runtime`、`prompts`）。
 - [x] `MIG-004` 迁出 `rag/`（`contracts`、`tokenizer`、`ttl-cache`、`ranking/*`）、`sessions/`（`history-page`、`reference-context`、`selection-reference`、`state-labels`）、`subagent/searcher/{definition,prompt}`、`run/{dispatch-supervisor,shutdown}`、`memory/reflection/window`、`skills/{legacy-keys,tool-catalog}` 共 24 个纯模块。
 - [x] `MIG-005` 完成第 1 批回归验收（Core `context/`、`interactions/`、`security/`、`rag/`、`sessions/`、`subagent/`、`memory/`、`skills/` 共 72 文件 / 710 测试通过，`check:shared-ts` 与双宿主类型检查通过）。
 
 #### 第 2 批 · 业务工具逐域契约化
 - [x] `MIG-010` `projects` 垂直切片：`projects.list` + `projects.todos.add`（`@gugu/business-contracts`、`@gugu/agent/tools`、`createCoreProjectSlicePort` 及真实 SQLite + MiniMax M3.1 Flash 验收通过）。
-- [ ] `MIG-011` 🟡 `projects` 剩余读写与变更操作迁入 `@gugu/business-contracts`（含确认门与撤销语义）。
+- [x] `MIG-011` `projects` 剩余读写与变更操作迁入 `@gugu/business-contracts`（`getProject`、`createProject`、`updateProject`、`archiveProject`、`deleteProject`，含 `expectedVersion` CAS、`confirmationReceiptId` 确认门与软删撤销语义）。
 - [x] `MIG-012` `clients` 垂直切片：`clients.list` + `clients.create`（含 SQLite `core_operation_receipts` 验收通过）。
 - [x] `MIG-013` `calendar` 垂直切片：`calendar.events.list` + `calendar.events.create`（含跨 owner 关联项目拒绝与 SQLite 验收通过）。
-- [ ] `MIG-014` `clients` / `calendar` 更新与删除操作契约化（含确认门）。
+- [x] `MIG-014` `clients` / `calendar` 更新与删除操作契约化（`updateClient`、`deleteClient`、`updateEvent`、`deleteEvent`，删除操作强制 `destructive: true` 与 `confirmationReceiptId`）。
 - [x] `MIG-015` `note` 笔记域契约化与切片迁出（`notes.search`、`notes.create`，含 SQLite + `core_operation_receipts` 验收通过）。
 - [x] `MIG-016` `canvas` 画布域契约化与切片迁出（`canvas.list`、`canvas.create`，含跨 owner 关联项目拒绝与 SQLite 验收通过）。
 - [x] `MIG-017` `scheduled-tasks` 定时任务域契约化与切片迁出（`scheduled_tasks.list`、`scheduled_tasks.create`，含 SQLite + `core_operation_receipts` 验收通过）。
 
 #### 第 3 批 · 运行循环与存储重耦合模块
 - [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
-- [ ] `MIG-021` 迁出 `run/`、`runner/`、`sessions/` 剩余运行循环与状态管理实现。
-- [ ] `MIG-022` 迁出 `subagent/`、`memory/`、`rag/`、`skills/` 存储重耦合模块并在 Core/宿主装配 SQLite 与 PG 适配。
+- [x] `MIG-021` 迁出 `run/`、`runner/`、`context/`、`providers/`、`config/`、`scenes/policy`、`skills/`、`tools/web/`、`tools/media-generation/` 核心运行引擎与工具模块（第 1–24 批已完成 **264 / 364，72.5%**；全部 `config/*`、`tools/web/*`、`runner/loop`、`core`、`runner`、`runtime`、`run/reconstruct`、`context/{assemble,prepare,builder,prompt-format,prompts,compaction-runtime}`、`providers/{runtime,index}` 均已迁入 `@gugu/agent`）。
+- [x] `MIG-022` 已按 C 方案完成无 `adapters/` 中间层归位：3 个零 `@gugu/agent` 依赖的纯 SQL 模块（`scheduled-task-index-job.ts`、`provider-reasoning-state.ts`、`sqlite/user-sessions.ts`）迁入 `@gugu/database`；其余 98 个业务域/运行时模块归回 `packages/core/src/{calendar,clients,email,files,mcp,memory,mind,projects,search,tasks,terminals,undo,workspaces,attachments,knowledge,skills,rag,runtime,sessions,subagent}/`。
 
 #### 第 4 批 · 宿主切换与旧目录清空
 - [ ] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。
 - [ ] `MIG-031` Web Host 切换为直接启动 `@gugu/agent/worker` 并完成 PG/Redis 租约、排空、接管故障矩阵。
-- [ ] `MIG-032` 清空 `packages/core/src/agent/` 旧转发层与无用导出，完成全量 CI 与生产构建验收。
+- [x] `MIG-032` 已删除 `packages/core/src/agent/` 下全部 264 个单行转发壳、补齐三端 `@gugu/agent` 依赖、清理旧 `README.md` 并彻底删除 `packages/core/src/agent/` 目录（`check:shared-ts`、双宿主/UI 类型检查、`portable-boundary.test.ts` 与 Core 全量 `tests/agent/` 回归通过；宿主直启 `@gugu/agent/worker` 与生产构建/CI 仍由 `MIG-030`/`MIG-031` 承接）。
 
 ### 11.4 迁移护栏
 

@@ -6,10 +6,10 @@ ProviderEvent,
 RunEvent,
 ToolPort,
 ToolResult
-} from "../../../src/agent/index.js"
-import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/agent/index.js"
-import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '../../../src/agent/tools/im/link-buttons.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+} from "../../../src/runtime/agent-index.js"
+import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/runtime/agent-index.js"
+import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
@@ -70,7 +70,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       [{ type: 'usage', usage }, { type: 'complete', text: '', calls: [toolCall] }],
       [{ type: 'complete', text: '合成回复', calls: [] }],
     ])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
     f.ports.observation = { record: event => observations.push(event) }
     f.ports.context.afterUsage = vi.fn(async context => ({ context, applied: false }))
     await collect(f.harness.start(identity))
@@ -86,7 +86,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       { id: 'call-a', name: 'read_alpha', input: { privateValue: '合成敏感值' } },
       { id: 'call-b', name: 'read_beta', input: {} },
     ] }], [{ type: 'complete', text: '已完成', calls: [] }]])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
     f.ports.observation = { record: event => observations.push(event) }
     f.ports.tools.plan = vi.fn(async () => ({ mode: 'parallel' as const, maxConcurrency: 2 }))
     f.ports.tools.dispatch = vi.fn(async call => call.name === 'read_alpha'
@@ -101,8 +101,8 @@ describe('Harness Run生命周期与持久化边界', () => {
   })
   it('不完整 Provider 轮将实际输出写入 LoopScope，并只写安全结构日志', async () => {
     const f = fixture([[{ type: 'complete', text: '合成截断输出', calls: [], finishReason: 'incomplete', incompleteReason: 'max_output_tokens' }]])
-    const observations: import('../../../src/agent/observation.js').AgentObservation[] = []
-    const logs: import('../../../src/agent/logging.js').AgentRunLogEvent[] = []
+    const observations: import('@gugu/agent/observation').AgentObservation[] = []
+    const logs: import('@gugu/agent/logging').AgentRunLogEvent[] = []
     f.ports.observation = { record: event => observations.push(event) }
     f.ports.log = { write: event => logs.push(event) }
     await collect(f.harness.start(identity))
@@ -1089,8 +1089,8 @@ describe('Harness Run生命周期与持久化边界', () => {
 })
 
 it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
- const {createSessionReadTool}=await import('../../../src/agent/tools/sessions/directory.js')
- const {createToolRegistry}=await import('../../../src/agent/tools/registry.js')
+ const {createSessionReadTool}=await import('@gugu/agent/tools/sessions/directory')
+ const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const call={id:'read-history',name:'session_read',input:{session_id:7}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))

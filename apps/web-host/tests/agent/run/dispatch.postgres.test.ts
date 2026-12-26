@@ -17,7 +17,7 @@ import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/
 import { subagentDeliverySchema } from '../../../../../packages/database/src/shared/subagent-deliveries.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
 import { subagentWaitSchema } from '../../../../../packages/database/src/shared/subagent-waits.js'
-import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
+import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { canonicalizeMessage, renderCanonicalEvents } from '@gugu/core/agent'
 import { materializeOwnedWebMessage } from '../../../src/modules/agent/context/message.js'
 import type { RunCheckpoint } from '@gugu/core/agent'

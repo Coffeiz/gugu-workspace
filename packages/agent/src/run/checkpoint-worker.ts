@@ -18,7 +18,7 @@ const pending = new Map<number, { resolve(value: Result): void; reject(error: Er
 function getWorker() {
   if (worker) return worker
   // 使用已发布的 Core codec，桌面普通制品和打包后的 Worker 共用同一密文协议。
-  const codec = pathToFileURL(createRequire(import.meta.url).resolve('@gugu/core/agent/run/codec')).href
+  const codec = pathToFileURL(createRequire(import.meta.url).resolve('@gugu/agent/run/codec')).href
   const script = `
     import { parentPort } from 'node:worker_threads'
     import { createAgentRunCodec } from ${JSON.stringify(codec)}

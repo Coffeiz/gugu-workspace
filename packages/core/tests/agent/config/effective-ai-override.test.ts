@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { applyAiOverride } from '../../../src/agent/config/effective-ai-override.js'
+import { applyAiOverride } from '@gugu/agent/config/effective-ai-override'
 // 模型设置的合成默认快照；不读取用户配置。
 const base = { provider:'qwen',api_key:'',base_url:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-max',max_tokens:25600,context_tokens:128000,thinking:'',reasoning_effort:'',reasoning_persistence:'off',image:false,image_detail:'auto',video:false,audio:false,api_format:'',ollama_mode:'local',ollama_api_mode:'native',ollama_keep_alive:'5m',deployment_mode:'cloud',local_runtime:'other',capability_overrides:{},capability_checked_at:'',capability_fingerprint:'',web_search_enabled:false }
 test('设置构造契约：有效字段浅覆盖、未知字段忽略', () => {

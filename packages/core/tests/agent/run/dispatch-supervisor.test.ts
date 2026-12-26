@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '../../../src/agent/index.js'
+import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '../../../src/runtime/agent-index.js'
 
 describe('Core Agent dispatch recovery supervisor', () => {
   it('订阅失败后仍扫描持久队列并重新订阅', async () => {

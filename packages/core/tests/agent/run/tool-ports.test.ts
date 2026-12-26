@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fixture, collect } from './fixtures.js'
 
-import { createAgentRunToolPorts } from '../../../src/agent/index.js'
-import type { CanonicalRunPreparationPorts, RunIdentity, ToolPort } from '../../../src/agent/index.js'
+import { createAgentRunToolPorts } from '../../../src/runtime/agent-index.js'
+import type { CanonicalRunPreparationPorts, RunIdentity, ToolPort } from '../../../src/runtime/agent-index.js'
 
 const capabilityPorts: CanonicalRunPreparationPorts['capabilities'] = {
   workspaceSupported: false,

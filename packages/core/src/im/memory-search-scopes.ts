@@ -1,7 +1,7 @@
 import type { ImActor } from './access.js'
-import type { AuthorizedMemoryScope } from '../agent/rag/memory-loader.js'
-import { MemorySearchAccessError, type MemorySearchScope } from '../agent/rag/memory-search.js'
-import { imMemorySearchPlan } from '../agent/scenes/im/memory.js'
+import type { AuthorizedMemoryScope } from '@gugu/agent/rag/memory-loader'
+import { MemorySearchAccessError, type MemorySearchScope } from '@gugu/agent/rag/memory-search'
+import { imMemorySearchPlan } from '@gugu/agent/scenes/im/memory'
 
 export interface ImMemorySearchPolicy { groupMemoryEnabled: boolean; memberMemoryEnabled: boolean }
 const deny = (): never => { throw new MemorySearchAccessError('当前身份没有可用的记忆召回范围') }

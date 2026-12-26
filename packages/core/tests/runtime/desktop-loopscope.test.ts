@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopAgentSession } from '../../src/agent/sessions/desktop.js'
+import { createDesktopAgentSession } from '../../src/sessions/desktop.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { createDesktopLoopScope } from '../../src/runtime/desktop-loopscope.js'
 

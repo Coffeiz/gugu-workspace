@@ -5,7 +5,7 @@ import { automaticRagSources, prepareAutomaticRagCorpus, createScopedRagSearch, 
 import type { ContextSourceSelection, HistoryIdentity, PersistedHistoryRow, RagContext } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { type ImActor, type ImBotAccess } from '@gugu/core/im/access'
-import { imCanUseGroupOwnerMemory, imContextPolicy } from '@gugu/core/agent/scenes/im'
+import { imCanUseGroupOwnerMemory, imContextPolicy } from '@gugu/agent/scenes/im/index'
 import { agentDispatchSource, type AgentDispatchLease } from '../../../agent/run/dispatch.js'
 import { createLocalAgentMemoryRagStore } from '../../../agent/rag/memory.js'
 import type { createPostgresImAccess } from '../inbound/access.js'

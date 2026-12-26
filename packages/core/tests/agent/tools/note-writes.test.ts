@@ -1,4 +1,4 @@
-import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
+import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
 import { applyMindLineEdits, replaceUniqueMindText } from '../../../src/mind/note-content.js'
 import { createAgentMindReader } from '../../../src/mind/note-read.js'
 import { randomUUID } from 'node:crypto'
@@ -8,8 +8,8 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createNoteWritePort, createNoteWriteTools } from '../../../src/agent/tools/note/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createNoteWritePort, createNoteWriteTools } from '../../../src/mind/agent-note-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提交并按调用收据重放', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gugu-note-writes-'))

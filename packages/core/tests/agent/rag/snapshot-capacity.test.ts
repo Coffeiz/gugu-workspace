@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlRagPersistentIndexReader } from '../../../src/agent/rag/persistent-index.js'
+import { createSqlRagPersistentIndexReader } from '../../../src/rag/persistent-index.js'
 
 it.each([true, false])('SQLite 索引超过缓存上限后下一轮能读到新文档（后台刷新 %s）', async background => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-rag-capacity-'))

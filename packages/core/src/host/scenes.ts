@@ -1,3 +1,3 @@
-export { imLocalReadPermission, isVerifiedImOwner } from '../agent/scenes/im/owner/tools.js'
-export { createScheduledTaskGroupMemorySearchPort } from '../agent/scenes/task/group-tools.js'
-export { type ScheduledShellBinding } from '../agent/scenes/task/shell.js'
+export { imLocalReadPermission, isVerifiedImOwner } from '@gugu/agent/scenes/im/owner/tools'
+export { createScheduledTaskGroupMemorySearchPort } from '../tasks/scene-group-tools.js'
+export { type ScheduledShellBinding } from '@gugu/agent/scenes/task/shell'

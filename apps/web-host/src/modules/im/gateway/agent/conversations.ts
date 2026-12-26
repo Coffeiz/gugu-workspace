@@ -1,4 +1,4 @@
-import { replacePlatformMentionIds } from '@gugu/core/agent/context/messages'
+import { replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool, PoolClient } from 'pg';
 import { normalizePersistentArtifact, stableJson } from '@gugu/core/agent';
 import type { RunIdentity } from '@gugu/core/agent';

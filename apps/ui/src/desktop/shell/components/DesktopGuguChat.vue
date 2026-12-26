@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { modelOrigin } from '@/utils/modelProviders'
 import { useWindowTitle } from '@desktop/useWindowTitle'
-import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
+import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import { isMailRecipient, openMailComposer, openMailDraft, readMailDraftLocation } from '@/api/mailLinks'
 import { createDesktopGreetingAccess } from '../greeting-access'
 import { createDesktopChatCommandAccess, listDesktopChatCommands } from '../chat-command-access'
@@ -31,9 +31,9 @@ import { useDesktopAppearance } from '../../useDesktopAppearance'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../agent-session-transport'
-import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
-import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/core/agent/sessions/ui-labels'
-import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/core/agent/sessions/state-labels'
+import { supportsConfiguredVoiceModel } from '@gugu/agent/config/voice-availability'
+import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/agent/sessions/ui-labels'
+import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/agent/sessions/state-labels'
 import {
   claimDesktopChatQueueItem, patchDesktopChatQueue, releaseDesktopChatQueueItem, replaceDesktopChatQueue, steerDesktopChatQueueItem,
   createDesktopChatEventStream, createDesktopChatSession, cancelDesktopChatSession, deleteDesktopChatSession, getDesktopChatHistory, getDesktopChatHistoryThroughMessage,

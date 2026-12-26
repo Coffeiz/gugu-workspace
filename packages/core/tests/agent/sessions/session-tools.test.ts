@@ -1,9 +1,9 @@
-import { describeSessionSendTarget, parseSessionSendInput } from '../../../src/agent/tools/sessions/directory.js'
-import { currentRunQuery } from '../../../src/agent/context/assemble.js'
+import { describeSessionSendTarget, parseSessionSendInput } from '@gugu/agent/tools/sessions/directory'
+import { currentRunQuery } from '@gugu/agent/context/assemble'
 import { Kysely, SqliteDialect } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { expect, it } from 'vitest'
-import { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from '../../../src/agent/sessions/session-tools.js'
+import { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from '../../../src/sessions/session-tools.js'
 
 it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => {
   const owner = '11111111-1111-4111-8111-111111111111'
@@ -76,7 +76,7 @@ it('当前轮检索区分咕咕转交资料与普通用户输入', () => {
 })
 
 it('桌面阶段按持久确认状态读取，过期后恢复运行态', async () => {
-  const { createSqliteAgentExecutionPhaseReader } = await import('../../../src/agent/sessions/desktop.js')
+  const { createSqliteAgentExecutionPhaseReader } = await import('../../../src/sessions/desktop.js')
   const { conversationMessageOrigin } = await import('../../../../database/src/migrations/0079_conversation_message_origin.js')
   const sqlite = new SQLite(':memory:')
   const db = new Kysely<import('../../../src/data/schema.js').Database>({ dialect: new SqliteDialect({ database: sqlite }) })

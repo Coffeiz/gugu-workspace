@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { seedreamModelLabel } from '@gugu/core/models/seedream'
+import { seedreamModelLabel } from '@gugu/agent/providers/volcengine/models'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import ImageGenerationDestination from '@/components/common/models/ImageGenerationDestination.vue'

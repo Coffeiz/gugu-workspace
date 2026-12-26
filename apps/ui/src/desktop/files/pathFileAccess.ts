@@ -1,6 +1,6 @@
 import type { DesktopFileDirectory } from '@gugu/core/desktop'
 import { resolveRelativeReferences } from '@gugu/core/files/relative-references'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
 import { downloadPathFile, pathFilesApi, type PathFileEntry, type PathFileRef } from '@/services/api'
 import type { PathFileAccess } from '@/services/pathFileAccess'
 import { callDesktopBridge, requestDesktopFile } from '@desktop/bridge/bridge'

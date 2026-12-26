@@ -81,10 +81,12 @@ export function createWebOwnerTools(options: AgentDependencies) {
     deleteConfirmation?: Parameters<typeof createWebAgentCalendarWritePorts>[0]['deleteConfirmation'],
     authorize?: () => Promise<boolean>,
     emailAuthorization?: Parameters<typeof createWebAgentScheduledTaskWrites>[1]['emailAuthorization'],
-    accessVersion = async () => await authorize?.() ? lease.input.accessVersion : ''): Promise<SharedOwnerToolOptions> {
+    accessVersion = async () => await authorize?.() ? lease.input.accessVersion : '',
+    noteDeleteConfirmation?: Parameters<typeof createWebAgentCanvasMutationPorts>[0]['noteDeleteConfirmation']): Promise<SharedOwnerToolOptions> {
     const mind = createWebAgentCanvasMutationPorts({
     core,
     resolveFileReference: resolveMindFile,
+    noteDeleteConfirmation,
     publish: async event => {
       if ('entityKind' in event) {
         await publisher.publishResourceChanged({

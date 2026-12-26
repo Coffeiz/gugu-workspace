@@ -1,9 +1,9 @@
-import { rankToolSearch } from '../../../src/agent/tools/meta/search-tools.js'
-import { createSearchToolsTool } from '../../../src/agent/tools/meta/index.js'
+import { rankToolSearch } from '@gugu/agent/tools/meta/search-tools'
+import { createSearchToolsTool } from '@gugu/agent/tools/meta/index'
 import { expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolDefinition } from '../../../src/agent/tools/contracts.js'
-import { createAgentToolBrief, projectAgentToolBrief } from '../../../src/agent/capabilities/brief.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import { createAgentToolBrief, projectAgentToolBrief } from '@gugu/agent/capabilities/brief'
 
 const identity = { ownerId: 'owner-a', sessionId: 'session-a', runId: 'run-a' }
 function definition(name: string, execute: ToolDefinition['execute']): ToolDefinition {

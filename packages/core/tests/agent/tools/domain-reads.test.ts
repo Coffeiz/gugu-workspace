@@ -12,9 +12,9 @@ import { createAgentCalendarReader } from '../../../src/calendar/application/eve
 import { createKyselyCalendarAgentReadPort } from '../../../src/calendar/read-store.js'
 import { createAgentWorkspaceQueries } from '../../../src/workspaces/workspace-list.js'
 import { createKyselyAgentWorkspaceReader } from '../../../src/workspaces/workspace-list-store.js'
-import { createListEventsTool } from '../../../src/agent/tools/calendar/index.js'
-import { createWorkspaceReadTools } from '../../../src/agent/tools/workspaces/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createListEventsTool } from '../../../src/calendar/agent-tools.js'
+import { createWorkspaceReadTools } from '../../../src/workspaces/agent-tools.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder: string, core: SqlDataRuntime, owner: string, other: string, allowed: boolean

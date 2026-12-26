@@ -1,6 +1,6 @@
 import { modelNetwork, modelTransport, providerNetwork } from '@gugu/model-gateway'
 import { createModelCatalog } from './model-catalog.js'
-import { createByokListService, type ByokEnvelope } from '@gugu/core/agent/config'
+import { createByokListService, type ByokEnvelope } from '@gugu/agent/config/index'
 import { createProviderCapabilityPreview } from '@gugu/core/byok/capabilities-preview'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { Pool } from 'pg'

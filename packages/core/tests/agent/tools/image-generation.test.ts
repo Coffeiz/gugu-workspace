@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ProviderHttpRequest, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import { createByokCredentialTestProbe } from '../../../src/byok/credential-probe.js'
 import { canReuseByokKeyForDestination } from '../../../src/byok/policy.js'
 import { inspectGenerationImage, minimaxImageOrigin, minimaxImageInput, prepareMiniMaxImageRequest } from '@gugu/model-gateway/providers/minimax/image-generation'
 import { listProviderModels } from '@gugu/model-gateway/providers/diagnostics'
 import { SEEDREAM_IMAGE_MODELS } from '@gugu/model-gateway/providers/volcengine/models'
-import { normalizePersistentArtifact } from '../../../src/agent/context/history/attachment-refs.js'
+import { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs'
 import { ARK_IMAGE_ORIGIN, SEEDREAM_IMAGE_MODEL, downloadSeedreamImage, inspectSeedreamReference, prepareSeedreamImageRequest, seedreamImageInput, seedreamImageInputFor } from '@gugu/model-gateway/providers/volcengine/image-generation'
-import { createImageGenerationTool, type ImageGenerationPorts } from '../../../src/agent/tools/media-generation/index.js'
+import { createImageGenerationTool, type ImageGenerationPorts } from '@gugu/agent/tools/media-generation/index'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
 const reference = Buffer.from(png)

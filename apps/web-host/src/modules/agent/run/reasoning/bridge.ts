@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg'
 import type { CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
-import { type ProviderRuntime } from '@gugu/core/providers'
+import { type ProviderRuntime } from '@gugu/agent/providers/index'
 import { crossRunProviderReasoning } from '@gugu/model-gateway/providers'
 import { commitReasoningState, loadReasoningState, type ReasoningIdentity } from './state.js'
 

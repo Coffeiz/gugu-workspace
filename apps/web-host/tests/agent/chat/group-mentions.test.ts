@@ -3,7 +3,7 @@ import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import { loadGroupMentionNames } from '../../../src/modules/agent/chat/mentions.js'
-import { extractPlatformMentionIds, replacePlatformMentionIds } from '@gugu/core/agent/context/messages'
+import { extractPlatformMentionIds, replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 
 test('only extracts explicit platform mentions and replaces known IDs in both wire forms', () => {
   assert.deepEqual(extractPlatformMentionIds('mail a@b.test <@member_1> <@!bot-2> <@member_1>'), ['member_1', 'bot-2'])

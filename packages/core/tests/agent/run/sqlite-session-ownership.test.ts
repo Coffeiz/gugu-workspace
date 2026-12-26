@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createDesktopAgentSession } from '../../../src/agent/sessions/desktop.js'
-import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
-import { createSqliteAgentAdmission, listActiveSqliteAgentRuns } from '../../../src/agent/run/sqlite-admission.js'
-import type { RunCheckpoint } from '../../../src/agent/models.js'
+import { createDesktopAgentSession } from '../../../src/sessions/desktop.js'
+import { createSubagentDeliveryStore } from '../../../src/subagent/delivery-store.js'
+import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/runtime/run-sqlite-store.js'
+import { createSqliteAgentAdmission, listActiveSqliteAgentRuns } from '../../../src/runtime/run-sqlite-admission.js'
+import type { RunCheckpoint } from '@gugu/agent/models'
 
 /**
  * 会话执行位只跟随主 Agent 的运行：

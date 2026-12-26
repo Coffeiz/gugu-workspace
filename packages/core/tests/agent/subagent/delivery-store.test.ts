@@ -2,24 +2,24 @@ import SQLite from 'better-sqlite3'
 import { initializeSchema } from '../../../../database/src/migrations/baseline/sqlite.js'
 import { logicalMigrations } from '../../../../database/src/migrations/catalog.js'
 import { migrateSqliteLogical } from '../../../../database/src/sqlite/logical-migrations.js'
-import { createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
-import { admitSqliteBackgroundWake } from '../../../src/agent/run/sqlite-admission.js'
+import { createSqliteAgentSessionSource } from '../../../src/runtime/context-sqlite-source.js'
+import { admitSqliteBackgroundWake } from '../../../src/runtime/run-sqlite-admission.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { sql } from 'kysely'
-import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
-import { claimBackgroundWait, dispatchBackgroundWait, flushBackgroundWaits, readReadyBackgroundWaits, registerBackgroundWait } from '../../../src/agent/subagent/background-wait.js'
-import { createAgentInbox } from '../../../src/agent/subagent/inbox.js'
-import { createSubagentServiceTools } from '../../../src/agent/tools/subagent/index.js'
-import { createSubagentService } from '../../../src/agent/subagent/service.js'
-import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-coordination.js'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
-import { createDesktopAgentSession, listDesktopAgentSessions } from '../../../src/agent/sessions/desktop.js'
-import { createSqlAgentToolEventDetails } from '../../../src/agent/sessions/tool-event-details.js'
+import { createSubagentDeliveryStore } from '../../../src/subagent/delivery-store.js'
+import { claimBackgroundWait, dispatchBackgroundWait, flushBackgroundWaits, readReadyBackgroundWaits, registerBackgroundWait } from '../../../src/subagent/background-wait.js'
+import { createAgentInbox } from '../../../src/subagent/inbox.js'
+import { createSubagentServiceTools } from '../../../src/subagent/tools.js'
+import { createSubagentService } from '../../../src/subagent/service.js'
+import { createSqliteAgentRunCoordination } from '../../../src/runtime/run-sqlite-coordination.js'
+import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/runtime/run-sqlite-store.js'
+import { createDesktopAgentSession, listDesktopAgentSessions } from '../../../src/sessions/desktop.js'
+import { createSqlAgentToolEventDetails } from '../../../src/sessions/tool-event-details.js'
 import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
-import type { RunCheckpoint } from '../../../src/agent/models.js'
+import type { RunCheckpoint } from '@gugu/agent/models'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 
 function communicationPorts(db: Parameters<typeof createAgentInbox>[0], secret: string) {
@@ -418,7 +418,7 @@ it.skipIf(!postgresUrl)('PostgreSQL 重连后复用已提交的终态和短 ID',
 })
 
 it('双向收件箱重启后按 Run 恢复，消费失败回滚且发送重放不重复入箱', async () => {
-  const { createAgentInbox } = await import('../../../src/agent/subagent/inbox.js')
+  const { createAgentInbox } = await import('../../../src/subagent/inbox.js')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-inbox-'))
   const path = join(directory, 'agent.sqlite')
   const secret = '合成收件箱密钥'

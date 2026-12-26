@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { CoreError } from '@gugu/core'
-import { parseChatAttachmentFilename } from '@gugu/core/agent/attachments/staging'
+import { parseChatAttachmentFilename } from '@gugu/agent/attachments/staging'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 
 export interface AgentAttachmentUploadInput {

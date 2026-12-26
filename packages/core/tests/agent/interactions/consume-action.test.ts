@@ -9,7 +9,7 @@ import {
   type InteractionConsumeTransaction,
   type InteractionCommandActionInput,
   type InteractionCommandActionResult,
-} from '../../../src/agent/interactions/consume-action.js'
+} from '@gugu/agent/interactions/consume-action'
 
 const now = new Date('2026-11-13T00:00:00.000Z')
 const tokenHash = createHash('sha256').update('token', 'utf8').digest('hex')

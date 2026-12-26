@@ -144,4 +144,70 @@ describe('Core 项目读写与新增待办垂直切片（真实 SQLite + core_op
       await h.dispose()
     }
   })
+
+  it('MIG-011: 支持 get/create/update/archive/delete 并校验确认回执与乐观锁版本', async () => {
+    const h = await createSqliteHarness()
+    try {
+      const port = createCoreProjectSlicePort(h.runtime)
+      const ctxA = { ownerId: OWNER_A, sessionId: '1', runId: 'run-a', generation: 1, scopes: ['projects:read', 'projects:write'] }
+
+      const created = await port.createProject!(
+        ctxA,
+        { name: '新项目', status: 'pending', color: 'blue' },
+        { operationId: '44444444-4444-4444-8444-444444444401' },
+      )
+      expect(created.ok).toBe(true)
+      if (!created.ok) return
+      const pid = created.value.projectId
+
+      const detail = await port.getProject!(ctxA, { projectId: pid })
+      expect(detail.ok).toBe(true)
+      if (detail.ok) expect(detail.value.name).toBe('新项目')
+
+      const badVersion = await port.updateProject!(
+        ctxA,
+        { projectId: pid, name: '旧版本更新', expectedVersion: 99 },
+        { operationId: '44444444-4444-4444-8444-444444444402' },
+      )
+      expect(badVersion.ok).toBe(false)
+      if (!badVersion.ok) expect(badVersion.error.code).toBe('conflict')
+
+      const updated = await port.updateProject!(
+        ctxA,
+        { projectId: pid, name: '已改名', expectedVersion: created.value.version },
+        { operationId: '44444444-4444-4444-8444-444444444403' },
+      )
+      expect(updated.ok).toBe(true)
+      if (!updated.ok) return
+
+      const archived = await port.archiveProject!(
+        ctxA,
+        { projectId: pid, archived: true, expectedVersion: updated.value.version },
+        { operationId: '44444444-4444-4444-8444-444444444404' },
+      )
+      expect(archived.ok).toBe(true)
+      if (!archived.ok) return
+
+      const unconfirmed = await port.deleteProject!(
+        ctxA,
+        { projectId: pid, expectedVersion: archived.value.version },
+        { operationId: '44444444-4444-4444-8444-444444444405', confirmationReceiptId: '' },
+      )
+      expect(unconfirmed.ok).toBe(false)
+      if (!unconfirmed.ok) expect(unconfirmed.error.code).toBe('forbidden')
+
+      const deleted = await port.deleteProject!(
+        ctxA,
+        { projectId: pid, expectedVersion: archived.value.version },
+        { operationId: '44444444-4444-4444-8444-444444444406', confirmationReceiptId: 'confirm-receipt-1' },
+      )
+      expect(deleted.ok).toBe(true)
+      if (deleted.ok) expect(deleted.value.canRestore).toBe(true)
+
+      const afterDelete = await port.getProject!(ctxA, { projectId: pid })
+      expect(afterDelete.ok).toBe(false)
+    } finally {
+      await h.dispose()
+    }
+  })
 })

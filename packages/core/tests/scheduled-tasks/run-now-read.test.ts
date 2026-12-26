@@ -8,8 +8,8 @@ import { databaseTime } from '../../src/data/codec.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../src/data/runtime.js'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskRunNowReader } from '../../src/tasks/run-now-read.js'
-import { createSqlImPushWriter } from '../../src/agent/sessions/im-push.js'
-import { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from '../../src/agent/sessions/retention.js'
+import { createSqlImPushWriter } from '../../src/sessions/im-push.js'
+import { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from '../../src/sessions/retention.js'
 
 let directory: string
 let runtime: SqlDataRuntime

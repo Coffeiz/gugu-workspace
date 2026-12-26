@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg'
-import { createBackgroundCheckpointCodec, type EncodedCheckpointContext } from '@gugu/core/agent/run/checkpoint-worker'
+import { createBackgroundCheckpointCodec, type EncodedCheckpointContext } from '@gugu/agent/run/checkpoint-worker'
 import type { RunCheckpoint, RunIdentity } from '@gugu/core/agent'
 
 export interface StoredCheckpoint {

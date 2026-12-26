@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { createAgentKnowledgeOverview, type AgentKnowledgeReadStore } from '../../../src/agent/knowledge/overview.js'
+import { createAgentKnowledgeOverview, type AgentKnowledgeReadStore } from '@gugu/agent/knowledge/overview'
 
 const owner = randomUUID(), other = randomUUID(), prefix = `${owner}/.agent/knowledge/entries/`
 const doc = (id: string, options: { owner?: string; type?: string; at?: string; active?: string; title?: string } = {}) => new TextEncoder().encode([

@@ -10,14 +10,14 @@ import { DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, projectColorKey, projectC
 import { prepareProjectCreate } from '../projects/domain.js'
 import { safeName } from '../projects/file-paths.js'
 import { SqlProjectRepository } from '../projects/repository.js'
-import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
-import { readDesktopChatAttachmentDrafts } from '../agent/attachments/desktop-store.js'
+import type { DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
+import { readDesktopChatAttachmentDrafts } from '../attachments/desktop-store.js'
 import { restoreArchiveAttachment, restoreArchiveSkills, type DesktopImportStorage, type ImportFileRollback } from './desktop-import-assets.js'
 import { restoreDesktopImMemory } from './desktop-im-memory.js'
 import { restoreDesktopOwnerMemory } from './desktop-owner-memory.js'
 import { restoreDesktopRelatedRecord } from './desktop-records.js'
 import { withDesktopBusinessArchive, type PortableRecord } from './desktop-preflight.js'
-import { desktopArchiveImportMethod as method } from '../agent/sessions/sqlite-user-sessions.js'
+import { desktopArchiveImportMethod as method } from '@gugu/database/sqlite/user-sessions'
 
 export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId: string, path: string, expectedDigest?: string, signal?: AbortSignal, memoryFiles?: DesktopMemoryFiles, storage: DesktopImportStorage = {}) {
   signal?.throwIfAborted()

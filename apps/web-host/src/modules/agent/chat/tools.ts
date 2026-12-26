@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import { sanitizeMediaPayload } from '@gugu/core/agent/context/messages'
+import { sanitizeMediaPayload } from '@gugu/agent/context/messages/index'
 import { AgentToolEventSessionNotFoundError, AgentToolEventDetailsNotFoundError, createPostgresAgentToolEventDetails } from '@gugu/core/agent-sessions'
 import type { Pool } from 'pg'
 

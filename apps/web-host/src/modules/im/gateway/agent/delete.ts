@@ -1,4 +1,4 @@
-import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
+import {createAgentRunCodec} from '@gugu/agent/run/codec'
 import type {Pool,PoolClient} from 'pg'
 import {deleteAgentSessionLocked,cleanupDeletedAgentSession,type AgentSessionDeletePorts} from '@gugu/core/agent-sessions'
 import type {CancellationPort,RunIdentity} from '@gugu/core/agent'

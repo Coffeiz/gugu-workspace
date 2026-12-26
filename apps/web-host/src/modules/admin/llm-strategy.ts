@@ -1,6 +1,6 @@
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
-import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'
+import type { LlmStrategyMutator } from '@gugu/agent/config/llm-strategy'
 
 import { mutateConfigOverride } from '../../adapters/config/config-override-file.js'
 

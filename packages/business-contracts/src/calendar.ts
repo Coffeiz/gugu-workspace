@@ -4,6 +4,8 @@ import type { BusinessCallResult } from './projects.js'
 
 export const CALENDAR_LIST_EVENTS_METHOD = 'calendar.events.list' as const
 export const CALENDAR_CREATE_EVENT_METHOD = 'calendar.events.create' as const
+export const CALENDAR_UPDATE_EVENT_METHOD = 'calendar.events.update' as const
+export const CALENDAR_DELETE_EVENT_METHOD = 'calendar.events.delete' as const
 
 export const CalendarEventTypeSchema = z.enum(['event', 'deadline'])
 export type CalendarEventType = z.infer<typeof CalendarEventTypeSchema>
@@ -53,6 +55,37 @@ export const CreateCalendarEventOutputSchema = z.strictObject({
 })
 export type CreateCalendarEventOutput = z.infer<typeof CreateCalendarEventOutputSchema>
 
+export const UpdateCalendarEventInputSchema = z.strictObject({
+  eventId: z.number().int().positive().safe(),
+  expectedVersion: z.number().int().nonnegative().safe().optional(),
+  title: z.string().trim().min(1).max(300).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+  type: CalendarEventTypeSchema.optional(),
+  projectId: z.number().int().positive().safe().nullable().optional(),
+  description: z.string().max(4000).nullable().optional(),
+})
+export type UpdateCalendarEventInput = z.infer<typeof UpdateCalendarEventInputSchema>
+
+export const UpdateCalendarEventOutputSchema = z.strictObject({
+  eventId: z.number().int().positive().safe(),
+  version: z.number().int().nonnegative().safe(),
+})
+export type UpdateCalendarEventOutput = z.infer<typeof UpdateCalendarEventOutputSchema>
+
+export const DeleteCalendarEventInputSchema = z.strictObject({
+  eventId: z.number().int().positive().safe(),
+  expectedVersion: z.number().int().nonnegative().safe().optional(),
+})
+export type DeleteCalendarEventInput = z.infer<typeof DeleteCalendarEventInputSchema>
+
+export const DeleteCalendarEventOutputSchema = z.strictObject({
+  eventId: z.number().int().positive().safe(),
+  canRestore: z.boolean(),
+})
+export type DeleteCalendarEventOutput = z.infer<typeof DeleteCalendarEventOutputSchema>
+
 /** 日历业务切片端口：由 Core / 宿主实现，Agent 工具只依赖此契约。 */
 export interface CalendarBusinessPort {
   listEvents(
@@ -65,10 +98,22 @@ export interface CalendarBusinessPort {
     input: CreateCalendarEventInput,
     options: { operationId: string; signal?: AbortSignal },
   ): Promise<BusinessCallResult<CreateCalendarEventOutput>>
+  updateEvent?(
+    context: BusinessExecutionContext,
+    input: UpdateCalendarEventInput,
+    options: { operationId: string; signal?: AbortSignal },
+  ): Promise<BusinessCallResult<UpdateCalendarEventOutput>>
+  deleteEvent?(
+    context: BusinessExecutionContext,
+    input: DeleteCalendarEventInput,
+    options: { operationId: string; confirmationReceiptId: string; signal?: AbortSignal },
+  ): Promise<BusinessCallResult<DeleteCalendarEventOutput>>
 }
 
 export const CALENDAR_SLICE_METHODS = {
   protocolVersion: BUSINESS_PROTOCOL_VERSION,
   listEvents: CALENDAR_LIST_EVENTS_METHOD,
   createEvent: CALENDAR_CREATE_EVENT_METHOD,
+  updateEvent: CALENDAR_UPDATE_EVENT_METHOD,
+  deleteEvent: CALENDAR_DELETE_EVENT_METHOD,
 } as const

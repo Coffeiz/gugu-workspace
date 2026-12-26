@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { ProviderEvent } from '../../../src/agent/models.js'
+import type { ProviderEvent } from '@gugu/agent/models'
 import type { JsonObject, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ProviderPolicy } from '@gugu/model-gateway/providers/contracts'
 import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 

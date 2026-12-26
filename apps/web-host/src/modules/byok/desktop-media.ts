@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { dataContext } from '@gugu/core/contracts'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { pcmWavDuration, type ProviderTransport } from '@gugu/model-gateway/providers'
-import { MINIMAX_IMAGE_MODEL, prepareRemoteImages } from '@gugu/core/tools/media-generation'
+import { MINIMAX_IMAGE_MODEL, prepareRemoteImages } from '@gugu/agent/tools/media-generation/index'
 import type { ImVoiceInput } from '@gugu/gateway/media'
 import { readImageBinding } from '../agent/tools/image-generation.js'
 

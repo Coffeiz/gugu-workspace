@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createToolRegistry } from '../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../src/agent/tools/contracts.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { createImReactionTools } from '../../src/im/reaction-tool.js'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }

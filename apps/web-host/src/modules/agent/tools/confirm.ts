@@ -1,4 +1,4 @@
-import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
+import { imOwnerCanConfirm } from '@gugu/agent/scenes/im/index'
 import { canonicalAgentToolName } from '@gugu/core/agent'
 import { postgresDelegatedParentActive } from '@gugu/core/agent-sessions'
 import { randomUUID } from 'node:crypto'

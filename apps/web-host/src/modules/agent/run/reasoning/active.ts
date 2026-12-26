@@ -1,7 +1,7 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
 import {assertRunCapabilities,isRunQuestionAnswer,stableJson,type CanonicalRunContext,type RunCheckpoint,type RunIdentity} from '@gugu/core/agent'
-import { type ProviderRuntime } from '@gugu/core/providers'
+import { type ProviderRuntime } from '@gugu/agent/providers/index'
 import { supportsCrossRunProviderReasoning } from '@gugu/model-gateway/providers'
 import {withPostgresTransaction} from '../../../../adapters/database/postgres-transaction.js'
 import {commitStagedResponsesReasoning,stageLoadedResponsesReasoning,commitStagedAnthropicReasoning,stageLoadedAnthropicReasoning,validatePrivateContinuation,type ProviderReasoningBinding} from './bridge.js'

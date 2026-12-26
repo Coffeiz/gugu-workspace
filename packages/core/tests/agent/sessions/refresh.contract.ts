@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createAgentSessionRefresh, createSqlAgentSessionRefreshRepository } from '../../../src/agent/sessions/refresh.js'
+import { createAgentSessionRefresh, createSqlAgentSessionRefreshRepository } from '../../../src/sessions/refresh.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 
 export const clock = () => '2026-11-14T12:00:00.123456Z'

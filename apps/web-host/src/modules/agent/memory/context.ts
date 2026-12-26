@@ -1,5 +1,5 @@
-import { loadAgentMemoryContext } from '@gugu/core/agent/memory/context'
-import type { AgentMemoryVectorSearchPort } from '@gugu/core/agent/memory/context'
+import { loadAgentMemoryContext } from '@gugu/agent/memory/context'
+import type { AgentMemoryVectorSearchPort } from '@gugu/agent/memory/context'
 import type { ContextDataPorts, HistoryIdentity } from '@gugu/core/agent'
 import { createLocalAgentMemoryRagStore } from '../rag/memory.js'
 

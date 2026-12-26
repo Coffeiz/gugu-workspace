@@ -8,8 +8,8 @@ import { dataContext } from '../../../src/contracts/index.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createKyselyCalendarReadPort } from '../../../src/calendar/read-store.js'
-import { createUpcomingTool } from '../../../src/agent/tools/overview/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createUpcomingTool } from '@gugu/agent/tools/overview/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder: string, core: SqlDataRuntime, owner: string, other: string, allowed: boolean

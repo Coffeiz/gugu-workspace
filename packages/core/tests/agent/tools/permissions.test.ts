@@ -1,9 +1,9 @@
-import { sceneAllowsTool } from '../../../src/agent/scenes/index.js'
+import { sceneAllowsTool } from '../../../src/runtime/scenes-index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { desktopImGroupToolAllowed, imCanUseTool, imUnavailableTool } from '../../../src/agent/scenes/im/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { desktopImGroupToolAllowed, imCanUseTool, imUnavailableTool } from '@gugu/agent/scenes/im/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ImActor } from '../../../src/im/access.js'
-import type { ToolDefinition, ToolScope } from '../../../src/agent/tools/contracts.js'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 
 type Actor = Parameters<typeof imCanUseTool>[0]
 const member: Actor = { allowedToolNames: [], role: 'member', platform: 'qq', chatType: 'group', verifiedOwner: false }

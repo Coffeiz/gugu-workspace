@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely'
-import { resolveGroupSpeaker, type GroupContextSearchPort } from '../agent/tools/im/group-context.js'
-import type { RunIdentity } from '../agent/models.js'
+import { resolveGroupSpeaker, type GroupContextSearchPort } from '@gugu/agent/tools/im/group-context'
+import type { RunIdentity } from '@gugu/agent/models'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
 

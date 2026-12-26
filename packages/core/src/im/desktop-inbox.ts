@@ -1,13 +1,13 @@
-import { canAcceptInteractionText } from '../agent/interactions/consume-text.js'
+import { canAcceptInteractionText } from '@gugu/agent/interactions/consume-text'
 import { createSqliteInboundStore } from './desktop-inbox-store.js'
-import { claimDesktopChatAttachments, stageDesktopChatAttachment, type DesktopChatAttachmentInput } from '../agent/attachments/desktop-store.js'
-import { IM_REFLECTION_IDLE_SECONDS, IM_REFLECTION_PASSIVE_THRESHOLD } from '../agent/memory/reflection/window.js'
+import { claimDesktopChatAttachments, stageDesktopChatAttachment, type DesktopChatAttachmentInput } from '../attachments/desktop-store.js'
+import { IM_REFLECTION_IDLE_SECONDS, IM_REFLECTION_PASSIVE_THRESHOLD } from '@gugu/agent/memory/reflection/window'
 import { isAttentionSourceKind } from './attention/directive.js'
-import type { RunIdentity } from '../agent/models.js'
+import type { RunIdentity } from '@gugu/agent/models'
 import { createHash } from 'node:crypto'
-import { readDelegatedPromptBindings } from '../agent/sessions/interaction-history.js'
-import { createDesktopAgentSession } from '../agent/sessions/desktop.js'
-import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
+import { readDelegatedPromptBindings } from '../sessions/interaction-history.js'
+import { createDesktopAgentSession } from '../sessions/desktop.js'
+import { createSqliteAgentAdmission } from '../runtime/run-sqlite-admission.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, dataContext, type Fields } from '../contracts/index.js'
 import { databaseTime, nowUtc } from '../data/codec.js'
@@ -787,4 +787,4 @@ export async function readDesktopImAttachmentReference(db: Kysely<Database>, own
     LIMIT 2`.execute(db)
   return rows.length === 1 ? rows[0]! : null
 }
-import { desktopImTimestamp, serializeDesktopOtherBotNames } from '../agent/run/sqlite-admission.js'
+import { desktopImTimestamp, serializeDesktopOtherBotNames } from '../runtime/run-sqlite-admission.js'

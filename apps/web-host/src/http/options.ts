@@ -12,7 +12,7 @@ import { type WechatConnectRouteOptions } from '../modules/im/connect/platforms/
 import { type TelegramConnectRouteOptions } from '../modules/im/connect/platforms/telegram/index.js'
 import type { DataExportDownloadOptions } from '../modules/data-portability/download.js'
 import type { createDataExportCreator } from '@gugu/core/data-portability/create-export'
-import type { LlmPresetTestResult } from '@gugu/core/agent/config'
+import type { LlmPresetTestResult } from '@gugu/agent/config/index'
 import { type TaskFilesystemAuthorizationOptions, type TaskFilesystemRevokeOptions } from '../modules/scheduled-tasks/access.js'
 import { type VoicePresetMutationOptions } from '../modules/admin/voice.js'
 import type { createDataExportDeleter } from '@gugu/core/data-portability/delete-export'

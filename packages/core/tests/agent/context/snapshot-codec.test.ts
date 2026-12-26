@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { sealAttachmentSnapshot, openAttachmentSnapshot, SNAPSHOT_CHUNK_BYTES, type SnapshotChunk, type SnapshotKeyring } from '../../../src/agent/context/snapshot-codec.js'
+import { sealAttachmentSnapshot, openAttachmentSnapshot, SNAPSHOT_CHUNK_BYTES, type SnapshotChunk, type SnapshotKeyring } from '@gugu/agent/context/snapshot-codec'
 const id = { ownerId:'owner', sessionId:'1', runId:'run', messageId:'2' }
 const master = randomBytes(32)
 const keyring: SnapshotKeyring = {

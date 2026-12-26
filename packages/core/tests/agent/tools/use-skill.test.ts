@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createSkillRegistry } from '../../../src/agent/skills/registry.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import { createUseSkillTool } from '../../../src/agent/tools/meta/index.js'
+import { createSkillRegistry } from '@gugu/agent/skills/registry'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createUseSkillTool } from '@gugu/agent/tools/meta/index'
 import { collect, fixture } from '../run/fixtures.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
 function setup() {
@@ -98,7 +98,7 @@ it('关联 Schema 只加入当前 Run 授权目录匹配项，撤权后不会再
 })
 
 it('内置技能按可用工具或禁用工具集合过滤，无关联工具的技能保持可见', async () => {
-  const { filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools } = await import('../../../src/agent/skills/builtin.js')
+  const { filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools } = await import('@gugu/agent/skills/builtin')
   const makeSkill = (key: string, related_tools: string[]) => ({
     id: key, key, name: key, description: '', emoji: '', category: '', source: 'builtin' as const,
     related_tools, load: async () => ({ content: '', contentDigest: 'd' }),

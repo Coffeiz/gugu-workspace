@@ -1,7 +1,7 @@
 import { createPinia } from 'pinia'
 import { createApp, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
-import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import { agentApi } from '@/services/api'
 import { webChatSessionAccess } from '@web/chat/sessionAccess'
 import { useLiveStore } from '@/stores/live'

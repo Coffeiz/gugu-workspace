@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
-import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
+import {createAgentRunCodec} from '@gugu/agent/run/codec'
 import {test} from 'node:test'
 import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import {dirname,join} from 'node:path'

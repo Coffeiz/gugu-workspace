@@ -7,7 +7,7 @@ import { createOwnerReflectionWork } from '../modules/agent/memory/reflection/wo
 import { createLocalOwnerReflectionWriter } from '../modules/agent/memory/reflection/write.js'
 import { createPostgresWebReflectionIntervals } from '../modules/agent/memory/reflection/intervals.js'
 import { createRedisAgentReflectionInbox, createRedisAgentReflectionQueue } from '../modules/agent/memory/reflection/queue.js'
-import { agentPromptDefaults, readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import { agentPromptDefaults, readAgentPrompt } from '@gugu/agent/context/prompts'
 import { createConfiguredWebAgentProviderBinding } from '../modules/agent/llm/configured.js'
 import { createRedisLeaseCommands } from '../adapters/cache/redis-events.js'
 import { writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'

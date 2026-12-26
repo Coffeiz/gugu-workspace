@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import { createVoiceAvailabilityReader, type VoiceAvailabilitySettings } from '@gugu/core/agent/config/voice-availability'
+import { createVoiceAvailabilityReader, type VoiceAvailabilitySettings } from '@gugu/agent/config/voice-availability'
 import { adapterFor, dashscopeAsrServiceForModel } from '@gugu/model-gateway/providers'
 
 type Envelope = { encrypted_value: string; nonce: string; encrypted_data_key: string; key_version: number }

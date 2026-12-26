@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/agent/index.js"
-import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectSessionHistory,stableJson } from "../../../src/agent/index.js"
+import type { Block,CanonicalMessage,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/runtime/agent-index.js"
+import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectSessionHistory,stableJson } from "../../../src/runtime/agent-index.js"
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function row(id: number, extra: Partial<PersistedHistoryRow> = {}): PersistedHistoryRow {

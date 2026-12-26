@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg'
 import { canonicalToolsUsed, projectCanonicalRunHistory, projectDurableHistoryCompaction } from '@gugu/core/agent'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/core/agent'
-import { sanitizeMediaPayload } from '@gugu/core/agent/context/messages'
+import { sanitizeMediaPayload } from '@gugu/agent/context/messages/index'
 import { recordAgentUsage, type AgentUsageConfig, type AgentUsageLabels } from '../run/usage.js'
 import { lockCanonicalHistoryBaseline } from './baseline.js'
 import type { AgentRunHistoryWrite } from '../run/store.js'

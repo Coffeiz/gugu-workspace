@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import type { ProjectCreatePort } from '../../../src/agent/tools/projects/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { ToolScope } from '../../../src/agent/tools/contracts.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
+import type { ProjectCreatePort } from '../../../src/projects/agent-index.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
 const args = { project_name: '新项目', start_date: '2026-11-14', deadline: '2026-11-30' }
 function setup() {

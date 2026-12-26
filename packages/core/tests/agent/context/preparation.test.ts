@@ -1,6 +1,6 @@
 import { describe,expect,it,vi } from 'vitest'
-import type { AgentObservation,CapabilityPreparationPorts,PreparationIdentity,RunIdentity } from "../../../src/agent/index.js"
-import { createCanonicalRunLoader,discoverToolsAndRecall,prepareContext,prepareRunCapabilities,stableJson } from "../../../src/agent/index.js"
+import type { AgentObservation,CapabilityPreparationPorts,PreparationIdentity,RunIdentity } from "../../../src/runtime/agent-index.js"
+import { createCanonicalRunLoader,discoverToolsAndRecall,prepareContext,prepareRunCapabilities,stableJson } from "../../../src/runtime/agent-index.js"
 
 const identity: PreparationIdentity = {
   ownerId: '小北',

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   ARK_IMAGE_ORIGIN, isRetiredSeedreamModel, SEEDREAM_IMAGE_MODEL, seedreamModel, seedreamModelLabel,
-} from '@gugu/core/models/seedream'
+} from '@gugu/agent/providers/volcengine/models'
 import { useI18n } from 'vue-i18n'
 import ModelPicker from './ModelPicker.vue'
 import ProviderSelect from './ProviderSelect.vue'

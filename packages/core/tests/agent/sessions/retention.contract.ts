@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { expect } from 'vitest'
-import { createSessionHistoryMaintenance } from '../../../src/agent/sessions/retention.js'
+import { createSessionHistoryMaintenance } from '../../../src/sessions/retention.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 
 /** 两个后端使用同一组历史。越权、待处理消息和置顶记录都不能被清理。 */

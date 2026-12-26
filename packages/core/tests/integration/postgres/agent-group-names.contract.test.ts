@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { Kysely, PostgresDialect } from 'kysely'
 import { expect, it } from 'vitest'
-import { createSqlAgentGroupNames } from '../../../src/agent/sessions/group-names.js'
+import { createSqlAgentGroupNames } from '../../../src/sessions/group-names.js'
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('必须提供隔离的 PG 测试地址')
 it('PG 群昵称只返回 owner 会话中候选人的最近有效名称', async () => {

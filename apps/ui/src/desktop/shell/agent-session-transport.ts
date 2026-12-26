@@ -1,5 +1,5 @@
 import { agentChatSessionReceiptSchema } from '@gugu/core/contracts'
-import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
+import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import type { DesktopAgentChatEvent, DesktopAgentMessage, DesktopAgentSession, DesktopBridge, DesktopReply } from '@gugu/core/desktop'
 import { getLocale } from '@/i18n'
 import { DesktopBridgeError } from '@desktop/bridge/bridge'

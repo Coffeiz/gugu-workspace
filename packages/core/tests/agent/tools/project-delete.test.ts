@@ -6,11 +6,11 @@ import { dataContext } from '../../../src/contracts/index.js'
 import { recordForwardUndoOperation } from '../../../src/data/undo.js'
 import { databaseTime, projectRecord } from '../../../src/data/codec.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createProjectDeleteTool } from '../../../src/agent/tools/projects/index.js'
-import { createConfirmationGate, type ConfirmationIntent } from '../../../src/agent/tools/confirmation.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
-import type { InteractionResolution } from '../../../src/agent/models.js'
-import type { ProjectDeleteRuntime } from '../../../src/agent/tools/projects/index.js'
+import { createProjectDeleteTool } from '../../../src/projects/agent-index.js'
+import { createConfirmationGate, type ConfirmationIntent } from '@gugu/agent/tools/confirmation'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import type { InteractionResolution } from '@gugu/agent/models'
+import type { ProjectDeleteRuntime } from '../../../src/projects/agent-index.js'
 
 it('批删在确认后共享一个事务和 Undo；级联目标变动时回滚，已提交的调用只重放结果', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-project-delete-'))
@@ -88,7 +88,7 @@ it('批删在确认后共享一个事务和 Undo；级联目标变动时回滚�
           return true
         },
       })
-      const registry = createToolRegistry({ authorize: async identity => identity.ownerId === ownerId, tools: [tool] })
+      const registry = createToolRegistry({ authorize: async identity => identity.ownerId === ownerId, confirmationGatedDestructiveTools: [tool] })
       const confirmed: InteractionResolution = { interactionId: 'interaction', receiptId: 'approved', status: 'confirmed', value: null }
       const args = { project_ids: [second.id, first.id] }
       const dispatch = (id: string, resolution: InteractionResolution | null = null) => registry.tools.dispatch(

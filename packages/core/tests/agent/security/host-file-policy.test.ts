@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyHostFilePath } from '../../../src/agent/security/host-file-policy.js'
+import { classifyHostFilePath } from '@gugu/agent/security/host-file-policy'
 
 describe('host-file-policy', () => {
   it('区分文件库、宿主机绝对路径与无效路径，不对敏感路径额外拦截', () => {

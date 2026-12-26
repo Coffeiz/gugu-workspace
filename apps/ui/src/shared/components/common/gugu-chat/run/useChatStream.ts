@@ -1,7 +1,7 @@
 import { localizedToolStatusLabel } from '../messages/messageDisplay'
 import { queueGeneratedImageMotion } from '../messages/generatedImageMotion'
 import { ref, type Ref } from 'vue'
-import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
+import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import { i18n, translateAgentError } from '@/i18n'
 import { agentApi, CLIENT_ID } from '@/services/api'
 import { isUnauthorizedResponse } from '@/services/authSession'

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { createScheduledShell, type ScheduledShellAuthorization, type ScheduledShellBinding } from '../../src/agent/scenes/task/shell.js'
-import type { ToolScope } from '../../src/agent/tools/contracts.js'
+import { createScheduledShell, type ScheduledShellAuthorization, type ScheduledShellBinding } from '@gugu/agent/scenes/task/shell'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 
 const facts = {
   adminEnabled: true, userEnabled: true, sandboxEnabled: true, sandboxReady: true,

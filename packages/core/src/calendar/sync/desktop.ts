@@ -7,7 +7,7 @@ import { readCalendarFeed } from './providers/ics.js'
 import { parseCalendarFeed } from './providers/ics-parser.js'
 import { pullCalendarSnapshot } from './snapshot.js'
 import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
-import { openStreamedAgentGet } from '../../agent/tools/web/streamed-http-get.js'
+import { openStreamedAgentGet } from '@gugu/agent/tools/web/streamed-http-get'
 import type { ExternalCalendarEvent } from './contracts.js'
 
 export async function desktopCalendarSync<DB>(db: Kysely<DB>, rawOwner: string, params: Fields, signal: AbortSignal) {

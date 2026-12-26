@@ -2,7 +2,7 @@ import { classifyGatewayGroupMessage, groupDisabledNoticeText, type ImReceivedMe
 import { readImReceivedInteraction } from '@gugu/gateway'
 import type { DesktopGroupDisabledNotice } from '../../group-disabled-notice.js'
 import type { DesktopImTextConsumer } from '../../interactions/text.js'
-import { desktopImGroupToolAllowed } from '@gugu/core/agent/scenes/im'
+import { desktopImGroupToolAllowed } from '@gugu/agent/scenes/im/index'
 import { transcribeDesktopImFile, type DesktopImVoice } from '../../inbound/voice.js'
 import { resolveImActor } from '@gugu/core/im/access'
 import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupFileToolsAllowed } from '@gugu/core/im/user-bots'

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { RagResponse, RagSourceBatch } from '../../../src/agent/rag/contracts.js'
-import { RagIndexCacheService } from '../../../src/agent/rag/index-cache-service.js'
-import { RagSnapshotCache } from '../../../src/agent/rag/snapshot-cache.js'
-import { TsRagService, type RagServiceEngine } from '../../../src/agent/rag/rag-service.js'
+import type { RagResponse, RagSourceBatch } from '@gugu/agent/rag/contracts'
+import { RagIndexCacheService } from '@gugu/agent/rag/index-cache-service'
+import { RagSnapshotCache } from '@gugu/agent/rag/snapshot-cache'
+import { TsRagService, type RagServiceEngine } from '@gugu/agent/rag/rag-service'
 
 function ok(fields: Record<string, unknown> = {}): RagResponse {
   return { status: 'ok', version: 'test', revision: 'r1', ...fields } as RagResponse

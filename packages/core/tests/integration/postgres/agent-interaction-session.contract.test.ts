@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { expect, it } from 'vitest'
-import { createSqlAgentInteractionSession, InteractionNotFoundError } from '../../../src/agent/sessions/interaction-session.js'
+import { createSqlAgentInteractionSession, InteractionNotFoundError } from '../../../src/sessions/interaction-session.js'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('PG 契约必须显式提供隔离的 GUGU_CORE_TEST_POSTGRES_URL')

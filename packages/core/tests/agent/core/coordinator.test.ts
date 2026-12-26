@@ -3,8 +3,8 @@ import type {
 ProviderEvent,
 RunEvent,
 ToolPort
-} from "../../../src/agent/index.js"
-import { createAgentRunner } from "../../../src/agent/index.js"
+} from "../../../src/runtime/agent-index.js"
+import { createAgentRunner } from "../../../src/runtime/agent-index.js"
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from '../run/fixtures.js'
 
 describe('Harness 流式协调、背压与事件顺序', () => {

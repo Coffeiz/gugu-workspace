@@ -6,7 +6,7 @@ import test from 'node:test'
 import type { Pool } from 'pg'
 import { createConfiguredWebAgentProviderBinding } from '../../src/modules/agent/llm/configured.js'
 import { encryptByokEnvelope } from '../../src/modules/byok/crypto.js'
-import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
+import { readAgentPrompt } from '@gugu/agent/context/prompts'
 
 function pool(): Pick<Pool, 'connect'> {
   const client = { async query() { return { rows: [], rowCount: 0 } }, release() {} }

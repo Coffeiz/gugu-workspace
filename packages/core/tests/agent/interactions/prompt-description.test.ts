@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { prepareAgentInteractionPrompt } from '../../../src/agent/interactions/prompt-preparation.js'
-import { createAgentInteractionDescription } from '../../../src/agent/interactions/prompt-description.js'
+import { prepareAgentInteractionPrompt } from '@gugu/agent/interactions/prompt-preparation'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
 
 const identity = { ownerId: 'owner-a', sessionId: '7', runId: 'run-a' }
 const emptyTrusted = {

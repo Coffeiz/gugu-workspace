@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { CoreError } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
 import { imMemoryScopeFileKey, type ImMemoryScopeFile } from '../im/memory-source.js'
-import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+import type { DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
 
 const indexRow = z.strictObject({
   platform: z.enum(['qq', 'wechat', 'feishu', 'telegram']), bot_id: z.string().min(1).max(256),

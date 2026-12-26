@@ -1,11 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
+import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
 import { Executor } from "@gugu/sandbox/executor"
-import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/agent/index.js"
-import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
-import { loadedSkills } from '../../../src/agent/context/loaded-skills.js'
+import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/runtime/agent-index.js"
+import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/runtime/agent-index.js"
+import { loadedSkills } from '@gugu/agent/context/loaded-skills'
 
 const identity = { ownerId: '小北', sessionId: 'session-1', runId: 'run-1' }
 const signal = () => new AbortController().signal
@@ -278,7 +278,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     const { ports } = fixture()
     const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }
     const reference = { type: 'attachment_ref', attach_id: 'synthetic-image' }
-    const replace = (value: import('../../../src/agent/index.js').Json, hydrate: boolean): import('../../../src/agent/index.js').Json => {
+    const replace = (value: import('../../../src/runtime/agent-index.js').Json, hydrate: boolean): import('../../../src/runtime/agent-index.js').Json => {
       if (Array.isArray(value)) return value.map(item => replace(item, hydrate))
       if (!value || typeof value !== 'object') return value
       if (!hydrate && value.type === 'image') return reference

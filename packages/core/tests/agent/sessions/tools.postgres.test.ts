@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
 import { Pool } from 'pg'
-import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createPostgresAgentToolEventDetails } from '../../../src/agent/sessions/tool-event-details.js'
+import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createPostgresAgentToolEventDetails } from '../../../src/sessions/tool-event-details.js'
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('PG 契约必须显式提供隔离的 GUGU_CORE_TEST_POSTGRES_URL')
 test('PostgreSQL 按 owner 读取并按物理列大小限制时间线', async () => {

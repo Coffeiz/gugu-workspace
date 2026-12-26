@@ -90,7 +90,7 @@ export interface ChatMessage {
   toolDisplayName?: string
   toolLabel?: string
   shellDescription?: string
-  shellActivity?: import('@gugu/core/agent/shell-activity').ShellActivity
+  shellActivity?: import('@gugu/agent/shell-activity').ShellActivity
   toolLabelOverride?: string
   _replayedTool?: boolean
   toolStatus?: 'queued' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'deferred' | 'cancelled' | 'stopped' | 'unknown'

@@ -1,4 +1,4 @@
-import { formatToolResult } from '../../../src/agent/providers/tool-result-format.js'
+import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,9 +9,9 @@ import { dataContext } from '../../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createAgentMindReader, extractMindReferences } from '../../../src/mind/note-read.js'
-import { createNoteReadTools } from '../../../src/agent/tools/note/index.js'
-import { createSearchToolsTool } from '../../../src/agent/tools/meta/index.js'
-import { createToolRegistry } from '../../../src/agent/tools/registry.js'
+import { createNoteReadTools } from '../../../src/mind/agent-note-tools.js'
+import { createSearchToolsTool } from '@gugu/agent/tools/meta/index'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { collect, fixture } from '../run/fixtures.js'
 
 let folder:string,core:SqlDataRuntime,owner:string,other:string,allowed:boolean,projectId:number,foreignId:number

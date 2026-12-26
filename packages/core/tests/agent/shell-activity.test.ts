@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { createAgentShellTool, createDesktopAgentShellTool } from '../../src/agent/tools/shell/index.js'
-import { describeShellActivity, shellOperationDescription } from '../../src/agent/shell-activity.js'
-import { projectAgentTimelineEvents } from '../../src/agent/sessions/message-projection.js'
+import { createAgentShellTool, createDesktopAgentShellTool } from '@gugu/agent/tools/shell/index'
+import { describeShellActivity, shellOperationDescription } from '@gugu/agent/shell-activity'
+import { projectAgentTimelineEvents } from '@gugu/agent/sessions/message-projection'
 
 it('终端工具接受可选的单行说明，历史调用仍可验证', () => {
   const tool = createAgentShellTool(async () => ({ kind: 'unknown' }))

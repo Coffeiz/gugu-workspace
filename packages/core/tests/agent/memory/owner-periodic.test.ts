@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'vitest'
-import type {Json} from '../../../src/agent/models.js'
+import type {Json} from '@gugu/agent/models'
 import {ownerPeriodicDue,ownerPeriodicAttemptState,ownerPeriodicSuccessState,normalizeOwnerPeriodicItems,checkOwnerPeriodicOutput} from '../../../src/memory/owner-periodic.js'
 
 const week=7*86400,now=2_000_000_000

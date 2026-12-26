@@ -121,12 +121,8 @@ function onScroll(event: Event) {
 <style scoped src="@/views/Mail/mail-layout.css"></style>
 <style scoped>
 .ea-list-toolbar {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
-  height: var(--gugu-chat-header-height, 44px);
-  min-height: var(--gugu-chat-header-height, 44px);
-  padding: 0 var(--page-content-inset);
 }
 
 .ea-search {
@@ -217,6 +213,7 @@ function onScroll(event: Event) {
 }
 
 .exp-session-driver-icon {
+  color: var(--content-secondary);
   opacity: 0.85;
 }
 
