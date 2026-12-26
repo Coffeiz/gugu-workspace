@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { RagDocument } from './contracts.js'
 import { prepareMemory, type AuthorizedMemoryScope, type MemoryRagScopeStatePort, type MemoryRagStorageReader } from './memory-loader.js'
-type RagRebuildSource = (ownerId: string, sourceId: string, signal?: AbortSignal) => Promise<readonly RagDocument[]>
+type RagRebuildSource = (ownerId: string, sourceId: string | null, signal?: AbortSignal) => Promise<readonly RagDocument[]>
 
 /**
  * 把 1.7.7 的 owner 与 IM memory 文件投影到 2.0 正式 RAG 索引。

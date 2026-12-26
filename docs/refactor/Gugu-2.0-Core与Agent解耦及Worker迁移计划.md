@@ -259,7 +259,7 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 #### 第 1 批 · 纯规则与无 DB 模块（已完成）
 - [x] `MIG-001` 迁出 `security/` 纯模块（`host-file-policy`、`shell-command-risk`、`workspace-write`）并在 Core 改为 re-export。
 - [x] `MIG-002` 迁出 `interactions/` 纯模块（`consume-action`、`consume-text`、`email-compose`、`projection`、`question-batch`、`secrets`）并在 Core 改为 re-export。
-- [x] `MIG-003` 迁出 `context/` 纯模块（`fragment-plan`、`fragments`、`snapshot-codec`、`history/time`、`messages/{media,mentions,index}`、`modules/workspace-instructions`）；保留绑定静态资源的 `prompts.ts` 在 Core。
+- [x] `MIG-003` 迁出 `context/` 纯模块（`fragment-plan`、`fragments`、`snapshot-codec`、`history/time`、`messages/{media,mentions,index}`、`modules/workspace-instructions`、`compaction-runtime`、`prompts`）。
 - [x] `MIG-004` 迁出 `rag/`（`contracts`、`tokenizer`、`ttl-cache`、`ranking/*`）、`sessions/`（`history-page`、`reference-context`、`selection-reference`、`state-labels`）、`subagent/searcher/{definition,prompt}`、`run/{dispatch-supervisor,shutdown}`、`memory/reflection/window`、`skills/{legacy-keys,tool-catalog}` 共 24 个纯模块。
 - [x] `MIG-005` 完成第 1 批回归验收（Core `context/`、`interactions/`、`security/`、`rag/`、`sessions/`、`subagent/`、`memory/`、`skills/` 共 72 文件 / 710 测试通过，`check:shared-ts` 与双宿主类型检查通过）。
 
@@ -275,7 +275,7 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 
 #### 第 3 批 · 运行循环与存储重耦合模块
 - [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
-- [ ] `MIG-021` 迁出 `run/`、`runner/`、`sessions/` 剩余运行循环与状态管理实现。
+- [ ] `MIG-021` 迁出 `run/`、`runner/`、`sessions/` 剩余运行循环与状态管理实现（第 1–15 批已完成 201/364，55.2%；剩余 163 个文件 = 76 个 DB 适配 + 87 个宿主/编排接线模块）。
 - [ ] `MIG-022` 迁出 `subagent/`、`memory/`、`rag/`、`skills/` 存储重耦合模块并在 Core/宿主装配 SQLite 与 PG 适配。
 
 #### 第 4 批 · 宿主切换与旧目录清空

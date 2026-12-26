@@ -1,4 +1,4 @@
-type BindRemoteRequest<Session> = (session: Session) => ((path: string, init?: RequestInit) => Promise<Response>) | null
+type BindRemoteRequest<Session> = (session: Session) => ((path: string, init: RequestInit) => Promise<Response>) | null
 import { desktopDeepResearchInput, desktopDeepResearchResult, desktopSimilarImageInput, type DesktopDeepResearchInput, type DesktopDeepResearchResult, type DesktopSimilarImageInput } from './search-contracts.js'
 
 export class RemoteAgentSearchError extends Error {
