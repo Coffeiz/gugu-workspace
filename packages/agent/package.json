@@ -37,6 +37,8 @@
     "./run/*": "./dist/run/*.js",
     "./runner/*": "./dist/runner/*.js",
     "./memory/*": "./dist/memory/*.js",
+    "./memory-clear": "./dist/memory-clear.js",
+    "./knowledge/*": "./dist/knowledge/*.js",
     "./skills/*": "./dist/skills/*.js"
   },
   "files": [
