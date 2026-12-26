@@ -213,6 +213,7 @@ function onScroll(event: Event) {
 }
 
 .exp-session-driver-icon {
+  color: var(--content-secondary);
   opacity: 0.85;
 }
 
