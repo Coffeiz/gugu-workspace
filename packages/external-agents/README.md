@@ -1,10 +1,10 @@
-# @gugu/agent-adapter
+# @gugu/external-agents
 
-> 迁移目标为 `@gugu/external-agents`。当前目录与发布入口尚未更名。[ARCH-8](../../docs/prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 定义整包交付与宿主装配规则。
+> 已由原 `@gugu/agent-adapter` 更名为 `@gugu/external-agents`（`packages/external-agents/`）。[ARCH-8](../../docs/prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 定义整包交付与宿主装配规则。
 
 首版计划在桌面「智能体」区域接入 Codex App Server 和 Antigravity CLI。外部智能体持有原生会话、工具与模型。内置咕咕的模型请求仍由 [Model Gateway](../model-gateway/README.md) 处理。
 
-当前只有公共类型、消息与事件定义、ACP 协议和测试。两个运行驱动、宿主装配与页面均待实现。根入口导出公共类型，`@gugu/agent-adapter/acp` 提供协议定义。详见 [AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
+当前只有公共类型、消息与事件定义、ACP 协议和测试。两个运行驱动、宿主装配与页面均待实现。根入口导出公共类型，`@gugu/external-agents/acp` 提供协议定义。详见 [AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
 
 ## 目标架构
 

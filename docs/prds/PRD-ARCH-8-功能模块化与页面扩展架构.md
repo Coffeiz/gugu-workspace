@@ -7,7 +7,7 @@
 > 关联模块：`packages/external-agents`、`packages/module-sdk`、`apps/ui`、`apps/desktop`、`apps/web-host`\
 > 关联文档：[HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [内置 Agent 迁移计划](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md)
 
-[首个试点](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 用于检验同一功能包能否交付运行入口和页面。现有 [agent-adapter](../../packages/agent-adapter/) 只提供驱动相关能力。模块清单、宿主选择和未启用端产物排除仍需独立验收。
+[首个试点](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 用于检验同一功能包能否交付运行入口和页面。现有 [external-agents](../../packages/external-agents/) 只提供驱动相关契约与 ACP 协议。模块清单、宿主选择和未启用端产物排除仍需独立验收。
 
 ## 1. 背景与目标
 
@@ -29,7 +29,7 @@
 
 前端从 [桌面入口](../../apps/ui/src/desktop/main.ts) 和 Web 入口组合共享组件。HOST-1 将两端启动、领域适配、平台能力及后台任务分别归入 startup、modules、adapters 和 workers。功能包沿用这些宿主边界。
 
-[现有适配包](../../packages/agent-adapter/README.md) 只有公共契约和 ACP 协议，当前包名为 `@gugu/agent-adapter`。本提案实施后更名为 `@gugu/external-agents`，承载外部智能体功能。内置 `@gugu/agent` 负责咕咕自身的执行循环。
+[现有外部智能体包](../../packages/external-agents/README.md) 已由 `@gugu/agent-adapter` 更名为 `@gugu/external-agents`，当前只有公共契约和 ACP 协议，待补齐模块清单、双入口构建与页面。内置 `@gugu/agent` 负责咕咕自身的执行循环。
 
 ### 2.2 要解决的问题
 
@@ -176,7 +176,7 @@ sequenceDiagram
 
 ### Phase 1：SDK 与包结构（`AG11-005` 前置）
 
-- [ ] `ARCH8-002` 完成 `packages/agent-adapter` 向 `@gugu/external-agents` 迁名、落地 `packages/module-sdk`、静态清单、前后端双入口构建、冲突检查及空宿主装配；验收：合成模块覆盖冲突/版本不兼容/部分初始化失败，桌面渲染包不引入 Node 驱动，构建与检查命令全部通过。
+- [ ] `ARCH8-002` 在已更名的 `packages/external-agents`（`@gugu/external-agents`）上落地 `packages/module-sdk`、静态清单、前后端双入口构建、冲突检查及空宿主装配；验收：合成模块覆盖冲突/版本不兼容/部分初始化失败，桌面渲染包不引入 Node 驱动，构建与检查命令全部通过。
 
 ### Phase 2：试点联调（与 `AG11-006` / `AG11-007` 并行）
 

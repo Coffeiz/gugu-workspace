@@ -115,7 +115,7 @@ flowchart LR
 
 ## 5. 桌面外部智能体接入
 
-按 [ARCH-8](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 将现有 `@gugu/agent-adapter` 更名并扩展为 `@gugu/external-agents`。先完成静态模块注册与独立构建，再接入驱动。页面和服务随同一包交付，宿主只选入一次。外部 CLI 的生命周期与内置 Worker 分开管理。第 8 节的内置 Agent 子入口规则仅适用于 `@gugu/agent`。
+按 [ARCH-8](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 将原 `@gugu/agent-adapter` 迁为 `@gugu/external-agents`（包目录与包名已完成更名，目录结构与模块注册待实施）。先完成静态模块注册与独立构建，再接入驱动。页面和服务随同一包交付，宿主只选入一次。外部 CLI 的生命周期与内置 Worker 分开管理。第 8 节的内置 Agent 子入口规则仅适用于 `@gugu/agent`。
 
 外部会话单独验收。先用模拟进程验证消息、审批与断线语义，再接通 Codex App Server 和 Antigravity CLI。只有桌面入口注册此功能。关闭入口前停止新投递，处理审批、排空运行并释放子进程。保留会话映射供恢复，不删除第三方历史。外部进程失败不影响内置聊天。
 

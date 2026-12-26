@@ -5,9 +5,9 @@
 > 最近更新：2026-12-27\
 > 所属层：共享运行时、宿主装配、桌面产品\
 > 关联模块：`packages/core`、`packages/agent`、`packages/business-contracts`、`packages/external-agents`、`packages/module-sdk`、`packages/model-gateway`、`apps/desktop`、`apps/web-host`、`apps/ui`\
-> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有适配包](../../packages/agent-adapter/README.md)
+> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有外部智能体包](../../packages/external-agents/README.md)
 
-[现有驱动](../../packages/agent-adapter/src/drivers/) 包含 ACP、Claude 和 Codex。验收还需覆盖 Codex 与 Antigravity 在桌面的会话、工具确认和恢复。包的入口与页面装配由 ARCH-8 维护，本文只验收具体智能体行为。
+[现有驱动](../../packages/external-agents/src/drivers/) 包含 ACP、Claude 和 Codex。验收还需覆盖 Codex 与 Antigravity 在桌面的会话、工具确认和恢复。包的入口与页面装配由 ARCH-8 维护，本文只验收具体智能体行为。
 
 ## 1. 背景与目标
 
@@ -30,9 +30,9 @@
 | --- | --- |
 | Core 仍承载运行循环、工具与业务服务，两端模块负责装配 | 直接引用仓库和业务表会绕过统一授权，妨碍进程独立 |
 | Model Gateway 引用 Core 的 Provider 传输与错误 | 拆出 Agent 后可能通过网关再次加载 Core |
-| [AgentDriver](../../packages/agent-adapter/src/contracts.ts) 已定义会话引用、分页和运行句柄 | 缺少运行驱动、能力快照、审批答复、提问和断线核对 |
-| [事件定义](../../packages/agent-adapter/src/ir.ts) 已有增量、工具、权限与结果未知 | 缺少事件顺序、取消终态、可关联交互和安全展示结构 |
-| [ACP 协议](../../packages/agent-adapter/src/drivers/acp/protocol.ts) 已有方法定义 | 尚无完整客户端、进程监督、桌面交互与投递记录 |
+| [AgentDriver](../../packages/external-agents/src/contracts.ts) 已定义会话引用、分页和运行句柄 | 缺少运行驱动、能力快照、审批答复、提问和断线核对 |
+| [事件定义](../../packages/external-agents/src/ir.ts) 已有增量、工具、权限与结果未知 | 缺少事件顺序、取消终态、可关联交互和安全展示结构 |
+| [ACP 协议](../../packages/external-agents/src/drivers/acp/protocol.ts) 已有方法定义 | 尚无完整客户端、进程监督、桌面交互与投递记录 |
 
 ### 2.2 用户能感知的问题
 
@@ -153,28 +153,65 @@ stateDiagram-v2
 
 工作目录需解析真实路径，校验工作区归属并检查链接越界。仅设置 cwd 无法隔离原生进程。启动前展示原生工具访问范围，无法满足所选限制时拒绝启动。桌面桥只暴露枚举操作与本地 ID，主进程校验窗口来源、账号和目录授权。不同咕咕账号共用同一 OS 账户时，无法证明原生历史归属则关闭全局发现，仅允许当前账号已绑定的会话。账户切换停止旧执行器并拒绝迟到事件。
 
-### 3.6 目标目录与构建边界
+### 3.6 目标文件目录树
 
-| 位置 | 工作 |
-| --- | --- |
-| `packages/business-contracts/src`、`packages/agent/src` | 新增共享业务契约及内置 Agent，内部目录见迁移手册第 8 节 |
-| `packages/core/src`、`packages/model-gateway/src` | 收拢业务与收据，迁出模型传输，清理反向依赖 |
-| `packages/external-agents/src/manifest.ts` | 声明 gugu.external-agents、桌面支持范围、导航、页面、命令和所需能力 |
-| `packages/external-agents/src/shared/` | 驱动契约、消息与事件、桥接操作及校验，公开 ./contracts |
-| `packages/external-agents/src/server/` | 会话服务、映射与投递逻辑、drivers/{codex,acp,antigravity}，公开 ./server |
-| `packages/external-agents/src/ui/` | 智能体页面、连接卡、会话状态、交互、样式和语言资源，公开 ./ui |
-| `packages/module-sdk/src/` | 复用 ARCH-8 清单、生命周期和宿主能力契约 |
-| `apps/desktop/src/main/modules/{agent,external-agents}` | 前者装配内置运行时，后者仅注入授权、存储与进程端口 |
-| `apps/desktop/src/main/{startup,workers,adapters}` | 启停、排空和受控 IPC，配套 desktop-contracts 与 preload |
-| `apps/web-host/src/{modules/agent,startup,workers,adapters}` | 只装配内置 Agent，验证部署与恢复 |
-| `apps/ui/src/desktop` | 消费桌面装配计划，注入导航、主题与确认能力 |
+```text
+packages/
+  business-contracts/                     【新增】跨进程业务契约（schema、版本、授权范围、公开错误）
+    src/
+  agent/                                  【新增】独立内置 Agent 运行时
+    src/
+      index.ts                            【新增】运行时工厂入口
+      tools/                              【新增】/tools 注册与能力发现入口
+      protocol/                           【新增】/protocol 纯协议数据与编解码入口（禁止引入宿主/DB）
+      worker/                             【新增】/worker 显式启动入口
+  module-sdk/                             【新增】复用 ARCH-8 清单、生命周期与宿主能力契约
+    src/
+  external-agents/                        【修改】已由 packages/agent-adapter 更名（@gugu/external-agents）
+    package.json                          【修改】包名与双入口 exports（./contracts、./server、./ui）
+    src/
+      manifest.ts                         【新增】声明 gugu.external-agents、桌面支持范围、导航/页面/命令
+      shared/                             【新增】迁入 contracts.ts、ir.ts、桥接操作与校验（公开 ./contracts）
+      server/                             【新增】会话服务、映射与投递逻辑、drivers/{codex,acp,antigravity}（公开 ./server）
+      ui/                                 【新增】智能体页面、连接卡、会话详情、交互表单、样式与 i18n（公开 ./ui）
+    tests/                                【修改】驱动协议、状态机与契约单测
+  core/
+    src/
+      agent/tools/sessions/directory.ts   【修改】P5 扩展 platform 字段、'all' 默认过滤与稳态枚举
+      agent/tools/meta/tools.ts           【不改】直接通过薄 MCP Server 复用 search_tools / call_tool
+  model-gateway/                          【修改】迁出模型传输，清理对 Core 的反向依赖
+apps/
+  desktop/
+    src/main/
+      modules/
+        agent/                            【修改】装配内置 Agent 运行时
+        external-agents/                  【新增】仅注入授权、存储与进程端口
+      startup/                            【修改】启停、排空与外部驱动生命周期管理
+      workers/                            【新增】内置 Agent Worker 进程监督
+      adapters/                           【修改】受控 IPC 与桥接适配
+  web-host/
+    src/
+      modules/agent/                      【修改】仅装配内置 Agent（不选入 external-agents）
+      startup/                            【修改】启停与排空
+      workers/                            【修改】内置 Agent Worker 适配
+      adapters/                           【修改】Web 宿主端口适配
+  ui/
+    src/desktop/                          【修改】消费桌面装配计划，注入导航、主题与确认能力
+    src/web/                              【不改】禁止导入 external-agents 的页面、驱动与翻译
+```
+
+边界说明：
+
+- `packages/external-agents/src/server/` 仅由桌面主进程加载，渲染进程（`src/ui/` 与 `apps/ui/src/desktop/`）不得导入 Node 驱动或进程句柄。
+- `apps/web-host` 与 `apps/ui/src/web/` 明确不修改、不选入 `@gugu/external-agents`，避免把桌面专属页面、驱动与翻译打入 Web 产物。
+- `packages/core/src/agent/tools/meta/tools.ts` 保持既有 `search_tools` / `call_tool` 契约不改，P5 阶段仅由薄 MCP Server 复用。
 
 ### 3.7 从现有包迁入完整功能包
 
 依照 ARCH-8，桌面宿主一次选入 `@gugu/external-agents`，生成 UI、桥接和服务注册。页面、服务和契约共用版本。首版菜单进入 `/agents`，页面按需加载。前端只调用受控客户端，主进程持有进程句柄，功能包决定会话、投递和恢复规则。第 3.5 节的宿主登记由宿主调用模块服务并注入受限存储完成。
 
-1. 将现有 `packages/agent-adapter` 目录与包名一起迁移。contracts.ts、ir.ts 归入 shared，ACP 线协议归入 server/drivers/acp。检查旧根入口与 /acp 调用方，迁移到公开契约或服务内部。现状链接随源码迁移更新。
-2. 同次变更核对 pnpm 工作区、锁文件、构建顺序、测试发现与元数据、开发监听及安装目录。确认无消费者后移除旧包名及旧导出，避免两套实现。
+1. `packages/agent-adapter` 目录与包名已迁为 `packages/external-agents`（`@gugu/external-agents`）；实施 `ARCH8-002` 时将 `contracts.ts`、`ir.ts` 归入 `shared/`，ACP 线协议归入 `server/drivers/acp/`。
+2. 同次变更核对 pnpm 工作区、锁文件、构建顺序、测试发现与元数据、开发监听及安装目录，确认无旧导出残留。
 3. 同时检查桌面与 Web 生产产物。桌面渲染包不得引入 Node 驱动，Web 不得含专属页面、异步块、翻译、服务或驱动。手输路由不能激活功能。任一入口不兼容时整包停止激活，内置咕咕继续可用。
 
 ### 3.8 统一会话通信与 MCP 工具复用
