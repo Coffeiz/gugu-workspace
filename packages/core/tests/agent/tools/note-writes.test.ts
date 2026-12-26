@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createNoteWritePort, createNoteWriteTools } from '../../../src/agent/tools/note/index.js'
+import { createNoteWritePort, createNoteWriteTools } from '../../../src/mind/agent-note-tools.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提交并按调用收据重放', async () => {

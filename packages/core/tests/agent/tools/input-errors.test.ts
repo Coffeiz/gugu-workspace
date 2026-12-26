@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { enrichToolError, invalidInputResult } from '@gugu/agent/tools/input-errors'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 import type { PreparedToolDefinition, ToolResult } from '@gugu/agent/models'
 function payload(result: ToolResult): Record<string, any> { if (result.kind !== 'completed') throw new Error('未完成'); return result.value as Record<string, any> }
 const tool: PreparedToolDefinition = { name: 'sample', schema: { type: 'function', function: { name: 'sample', parameters: { type: 'object', properties: { id: { type: 'integer' }, text: { type: 'string', minLength: 2, maxLength: 3 }, mode: { type: 'string', enum: ['one', 'two'] }, enabled: { type: 'boolean' } }, required: ['id'], additionalProperties: false } } } }
@@ -72,7 +72,7 @@ describe('业务错误增强保留返回类型', () => {
 
 it('同一运行中重复行编辑错误提示切换策略，查询工具不打断，成功后重置', async () => {
   const { repeatedInputHint } = await import('@gugu/agent/tools/input-errors')
-  const { createNoteWriteTools } = await import('../../../src/agent/tools/note/index.js')
+  const { createNoteWriteTools } = await import('../../../src/mind/agent-note-tools.js')
   const note = createNoteWriteTools({ async apply() { throw new Error() }, async reconcile() { throw new Error() } })
     .find(item => item.definition.name === 'note_update')!
   const invalid = payload(invalidInputResult(note.definition, { node_id: 1, line_edits: { content: '私密原文' } }))

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import type { ProjectCreatePort } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
+import type { ProjectCreatePort } from '../../../src/projects/agent-index.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'

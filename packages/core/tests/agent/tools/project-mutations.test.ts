@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
-import { createProjectMutationTools } from '../../../src/agent/tools/projects/index.js'
-import type { ProjectMutationPort, ProjectMutationOutcome } from '../../../src/agent/tools/projects/index.js'
+import { createProjectMutationTools } from '../../../src/projects/agent-index.js'
+import type { ProjectMutationPort, ProjectMutationOutcome } from '../../../src/projects/agent-index.js'
 import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
 import { CoreError } from '../../../src/contracts/index.js'
 import type { Fields, ProjectRecord } from '../../../src/contracts/index.js'
 import type { ProjectUpdateRuntime, ProjectUpdateTransaction } from '../../../src/projects/project-update.js'
-import { createProjectMutationPort } from '../../../src/agent/tools/projects/mutation-port.js'
+import { createProjectMutationPort } from '../../../src/projects/agent-mutation-port.js'
 import { expectedBusinessError } from './error-fixtures.js'
 
 const identity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }

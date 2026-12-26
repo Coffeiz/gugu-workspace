@@ -5,8 +5,8 @@ ReplyFacts,
 RunCheckpoint,RunEvent,RunIdentity,
 RunStore,
 ToolResult
-} from "../../../src/agent/index.js"
-import { createAgentRunner,AgentRunError } from "../../../src/agent/index.js"
+} from "../../../src/runtime/agent-index.js"
+import { createAgentRunner,AgentRunError } from "../../../src/runtime/agent-index.js"
 
 /** 多职责行为套件共享的明确fake adapter，不注册任何测试。 */
 export type Context = readonly string[]

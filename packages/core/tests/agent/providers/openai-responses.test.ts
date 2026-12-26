@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CanonicalRunContext, CanonicalMessage } from '@gugu/agent/models'
 import type { CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
-import { createCanonicalRunner } from '../../../src/agent/index.js'
+import { createCanonicalRunner } from '../../../src/runtime/agent-index.js'
 import { connectProviderHarness } from '@gugu/agent/providers/runtime'
 import type { JsonObject, ProviderConfig, ProviderHttpRequest } from '@gugu/model-gateway/providers/contracts'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'

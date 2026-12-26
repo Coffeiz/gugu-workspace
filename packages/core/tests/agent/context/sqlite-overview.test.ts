@@ -8,7 +8,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { createLocalPreferenceTextFiles } from '../../../src/preferences/text-files.js'
 import { desktopAgentPreference } from '../../../src/preferences/desktop-agent.js'
 import { createKyselyPreferenceDocumentStore } from '../../../src/preferences/document-store.js'
-import { readSqliteAgentOverviewData, readSqliteAgentStylePreferences, formatSqliteAgentOverview } from '../../../src/agent/context/sqlite-overview.js'
+import { readSqliteAgentOverviewData, readSqliteAgentStylePreferences, formatSqliteAgentOverview } from '../../../src/runtime/context-sqlite-overview.js'
 
 describe('Desktop SQLite Agent 上下文来源', () => {
   const cleanups: Array<() => Promise<void>> = []

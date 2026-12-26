@@ -5,10 +5,10 @@ import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 import { createTimeTool } from '@gugu/agent/tools/time/index'
 import { createUseSkillTool } from '@gugu/agent/tools/meta/index'
 import { createSkillRegistry } from '@gugu/agent/skills/registry'
-import { createClientTools } from '../../../src/agent/tools/clients/index.js'
-import { createListProjectsTool, createGetProjectTool } from '../../../src/agent/tools/projects/index.js'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
-import { createProjectMutationTools } from '../../../src/agent/tools/projects/index.js'
+import { createClientTools } from '../../../src/clients/agent-tools.js'
+import { createListProjectsTool, createGetProjectTool } from '../../../src/projects/agent-index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
+import { createProjectMutationTools } from '../../../src/projects/agent-index.js'
 
 const identity = { ownerId: 'owner-a', sessionId: 'session-a', runId: 'run-a' }
 function tool(name = 'example'): ToolDefinition {

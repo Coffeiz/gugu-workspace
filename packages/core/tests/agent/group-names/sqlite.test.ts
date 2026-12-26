@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlAgentGroupNames } from '../../../src/agent/sessions/group-names.js'
+import { createSqlAgentGroupNames } from '../../../src/sessions/group-names.js'
 
 it('正式 SQLite 群会话昵称按 owner、候选、微秒及 id 排序并校验所有候选时间', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-group-names-')), path = join(dir, 'core.db')

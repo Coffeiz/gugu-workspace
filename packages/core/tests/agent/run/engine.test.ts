@@ -6,8 +6,8 @@ ProviderEvent,
 RunEvent,
 ToolPort,
 ToolResult
-} from "../../../src/agent/index.js"
-import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/agent/index.js"
+} from "../../../src/runtime/agent-index.js"
+import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/runtime/agent-index.js"
 import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { Context } from './fixtures.js'

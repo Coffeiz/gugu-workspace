@@ -15,7 +15,7 @@ import { desktopShellPlatform } from '@gugu/sandbox/desktop'
 import { ExecutionError } from '@gugu/sandbox/contracts'
 import { createDesktopAgentShellTool, type AgentShellInput, type DesktopShellInput } from '@gugu/agent/tools/shell/index'
 import { actionApprovalMode } from '@gugu/agent/tools/confirmation'
-import type { createSqliteToolConfirmation } from '../agent/interactions/sqlite-confirmation.js'
+import type { createSqliteToolConfirmation } from './interaction-sqlite-confirmation.js'
 import type { ToolResult } from '@gugu/agent/models'
 
 const hostGrants = createHostShellGrants(30 * 60 * 1000)
@@ -51,7 +51,7 @@ export async function createDesktopShellTool(
   permissionIdentity?: import('@gugu/agent/models').RunIdentity,
   moveToTrash?: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>,
   readExecutionMode?: () => Promise<DesktopShellMode>,
-  background?: import('../agent/tools/shell/tasks.js').BackgroundShell,
+  background?: import('../terminals/agent-shell-tasks.js').BackgroundShell,
   currentAccess?: (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal) => Promise<DesktopHostAccess | null>,
 ) {
   const platform = desktopShellPlatform()

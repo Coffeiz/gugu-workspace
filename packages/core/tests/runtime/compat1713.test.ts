@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { unzipSync, zipSync } from 'fflate'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
-import { createDesktopMemoryFiles } from '../../src/agent/memory/desktop-files.js'
+import { createDesktopMemoryFiles } from '../../src/memory/agent-desktop-files.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { importDesktopBusinessArchive } from '../../src/data-portability/desktop-import.js'
 

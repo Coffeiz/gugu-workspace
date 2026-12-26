@@ -68,8 +68,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { dataContext } from '../../../src/contracts/index.js'
-import { createClientTools } from '../../../src/agent/tools/clients/index.js'
-import { createListProjectsTool } from '../../../src/agent/tools/projects/index.js'
+import { createClientTools } from '../../../src/clients/agent-tools.js'
+import { createListProjectsTool } from '../../../src/projects/agent-index.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ToolScope } from '@gugu/agent/tools/contracts'
 
@@ -115,7 +115,7 @@ describe('输入兼容经过真实 registry 与临时 SQLite', () => {
 })
 
 import { vi } from 'vitest'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 
 function containerDefinition(items: Record<string, any> = { type: 'object', properties: { label: { type: 'string' } } }): PreparedToolDefinition {
   return { name: 'test', schema: { type: 'function', function: { parameters: { type: 'object', properties: {

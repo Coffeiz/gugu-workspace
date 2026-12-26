@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalRunPreparationPorts,ContextSourcePorts,Json,PreparationPorts,SessionSnapshotState } from "../../../src/agent/index.js"
-import { DEFAULT_IDLE_TTL_MS,contextAccessScopeHash,updateBaselineSnapshot,createCanonicalRunLoader,createCanonicalSourceLoader,prepareContext,prepareRunContextSources,stableJson } from "../../../src/agent/index.js"
+import type { CanonicalRunPreparationPorts,ContextSourcePorts,Json,PreparationPorts,SessionSnapshotState } from "../../../src/runtime/agent-index.js"
+import { DEFAULT_IDLE_TTL_MS,contextAccessScopeHash,updateBaselineSnapshot,createCanonicalRunLoader,createCanonicalSourceLoader,prepareContext,prepareRunContextSources,stableJson } from "../../../src/runtime/agent-index.js"
 const identity = { ownerId: 'owner', sessionId: 'session', runId: 'run' }
 function fixture() {
   let id = 0, now = 0, builds = 0, ragCalls = 0

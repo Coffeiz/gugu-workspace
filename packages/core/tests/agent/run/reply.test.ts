@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest'
-import type { ReplyFacts } from "../../../src/agent/index.js"
-import { decideReply,goalCompleted,initialReplyState,stripGoalMarker,toolReplyProgress } from "../../../src/agent/index.js"
+import type { ReplyFacts } from "../../../src/runtime/agent-index.js"
+import { decideReply,goalCompleted,initialReplyState,stripGoalMarker,toolReplyProgress } from "../../../src/runtime/agent-index.js"
 
 const facts: ReplyFacts = {
   empty: false, narration: false, announcesIntent: false, endsWithColon: false, toolProgressOnly: false,

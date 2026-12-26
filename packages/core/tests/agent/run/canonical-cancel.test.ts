@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
 import { Executor } from "@gugu/sandbox/executor"
-import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,Lease,PersistedHistoryRow,PersistenceDelta,RunCheckpoint,RunEvent,RunIdentity,RunStore } from "../../../src/agent/index.js"
-import { blocks,createCanonicalRunner,AgentRunError,loadSessionHistory,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
+import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,Lease,PersistedHistoryRow,PersistenceDelta,RunCheckpoint,RunEvent,RunIdentity,RunStore } from "../../../src/runtime/agent-index.js"
+import { blocks,createCanonicalRunner,AgentRunError,loadSessionHistory,restorePreparedContext,stableJson } from "../../../src/runtime/agent-index.js"
 
 const identity: RunIdentity = { ownerId: 'owner-synthetic', sessionId: 'session-synthetic', runId: 'first-run' }
 const call = { id: 'completed-call', name: 'synthetic_lookup', input: { query: '合成查询' } }

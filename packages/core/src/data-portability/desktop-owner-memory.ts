@@ -2,7 +2,7 @@ import { sql, type Transaction } from 'kysely'
 import { z } from 'zod'
 import { CoreError } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
-import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+import type { DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
 
 const memoryRows = z.array(z.object({ text: z.string() }).passthrough())
 const document = z.record(z.string(), z.unknown())

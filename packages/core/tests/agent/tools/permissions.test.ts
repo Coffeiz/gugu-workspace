@@ -1,4 +1,4 @@
-import { sceneAllowsTool } from '../../../src/agent/scenes/index.js'
+import { sceneAllowsTool } from '../../../src/runtime/scenes-index.js'
 import { describe, expect, it, vi } from 'vitest'
 import { desktopImGroupToolAllowed, imCanUseTool, imUnavailableTool } from '@gugu/agent/scenes/im/index'
 import { createToolRegistry } from '@gugu/agent/tools/registry'

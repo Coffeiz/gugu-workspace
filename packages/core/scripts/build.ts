@@ -64,7 +64,7 @@ export async function buildCore(consume?: () => Promise<unknown>) {
     const staged = mkdtempSync(join(coreRoot, '.dist-build-'))
     try {
       await compile([tsc, '-p', join(coreRoot, 'tsconfig.json'), '--outDir', staged])
-      const skills = join(staged, 'agent/skills')
+      const skills = join(staged, 'skills')
       await buildAgentSkills({ outputDirectory: skills, builtinModule: join(coreRoot, '../agent/dist/skills/builtin.js') })
       publishDirectory(staged, output)
     } finally {

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../../../src/agent/sessions/tool-event-details.js'
+import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../../../src/sessions/tool-event-details.js'
 
 test('正式 SQLite schema 读取归属消息、脱敏及数据库侧字符阈值', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gugu-tool-details-')), path = join(dir, 'data.sqlite')

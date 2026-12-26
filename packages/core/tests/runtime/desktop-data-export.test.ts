@@ -9,12 +9,12 @@ import { importDesktopBusinessArchive } from '../../src/data-portability/desktop
 import { readDesktopDataInventory } from '../../src/data-portability/desktop-inventory.js'
 import { DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS } from '../../src/projects/colors.js'
 import { exportDesktopBusinessArchive } from '../../src/data-portability/desktop-export.js'
-import { createDesktopMemoryFiles } from '../../src/agent/memory/desktop-files.js'
-import { createDesktopChatAttachmentStore } from '../../src/agent/attachments/desktop-store.js'
+import { createDesktopMemoryFiles } from '../../src/memory/agent-desktop-files.js'
+import { createDesktopChatAttachmentStore } from '../../src/attachments/desktop-store.js'
 import { skillBundleDirectory } from '@gugu/agent/skills/bundle'
 import { createUserSkillBundle, discoverUserSkillBundles } from '@gugu/agent/skills/bundle-store'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { createSqlAgentSessionLister } from '../../src/agent/sessions/list.js'
+import { createSqlAgentSessionLister } from '../../src/sessions/list.js'
 import { createSqliteSessionSearch } from '../../src/search/sqlite-sessions.js'
 
 it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重复导入去重', async () => {

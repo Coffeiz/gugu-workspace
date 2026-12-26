@@ -45,7 +45,7 @@ export async function buildAgentSkills(options: { sourceDirectory?:string, outpu
   try {
     const { sourceDirectory, outputDirectory, builtinModule } = options
     const source = resolve(sourceDirectory ?? join(coreRoot, 'resources/skills'))
-    const output = resolve(outputDirectory ?? join(coreRoot, 'dist/agent/skills'))
+    const output = resolve(outputDirectory ?? join(coreRoot, 'dist/skills'))
     const documents = await discoverSkillDocuments(source)
     // 动态导入必须发生在函数调用时，正常Core编译完成后。
     const { createBuiltinSkillDefinitions } = await import(pathToFileURL(builtinModule ?? join(coreRoot, '../agent/dist/skills/builtin.js')).href)

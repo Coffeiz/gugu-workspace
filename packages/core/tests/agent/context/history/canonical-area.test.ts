@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,ContextServices,EntryInput,Json,OpaqueProviderProjection } from "../../../../src/agent/index.js"
-import { MessageArea,appendCanonicalEvents,atomicMessageUnits,buildCanonicalContext,canonicalEventStats,canonicalToolRound,canonicalizeMessage,contextDiagnostics,groupHistoryUnits,isInternalUserMessage,lastUserIndex,normalizeHistoryMessage,redactToolRequestHeaders,refreshCanonicalToolSchemas,renderCanonicalEvents,stableJson,toolSchemaDigest,userTextFromMessage } from "../../../../src/agent/index.js"
+import type { Block,CanonicalMessage,ContextServices,EntryInput,Json,OpaqueProviderProjection } from "../../../../src/runtime/agent-index.js"
+import { MessageArea,appendCanonicalEvents,atomicMessageUnits,buildCanonicalContext,canonicalEventStats,canonicalToolRound,canonicalizeMessage,contextDiagnostics,groupHistoryUnits,isInternalUserMessage,lastUserIndex,normalizeHistoryMessage,redactToolRequestHeaders,refreshCanonicalToolSchemas,renderCanonicalEvents,stableJson,toolSchemaDigest,userTextFromMessage } from "../../../../src/runtime/agent-index.js"
 
 function services(): ContextServices {
   let id = 0

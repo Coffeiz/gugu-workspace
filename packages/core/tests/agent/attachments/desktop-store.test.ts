@@ -9,12 +9,12 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { claimDesktopChatAttachments, createDesktopChatAttachmentStore } from '../../../src/agent/attachments/desktop-store.js'
+import { claimDesktopChatAttachments, createDesktopChatAttachmentStore } from '../../../src/attachments/desktop-store.js'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
 import { restoreHistoryForRequest } from '@gugu/agent/context/history/ordering'
-import { createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
-import { createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
-import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
+import { createSqliteAgentSessionSource } from '../../../src/runtime/context-sqlite-source.js'
+import { createSqliteAgentAdmission } from '../../../src/runtime/run-sqlite-admission.js'
+import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/sessions/desktop.js'
 
 it('本机附件暂存后随消息原子认领、历史可重读且重复消息不会重复消费', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-attachment-'))

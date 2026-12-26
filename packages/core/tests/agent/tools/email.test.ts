@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { expect, it, vi } from 'vitest'
 import { createConfirmationGate, type ConfirmationIntent, type ConfirmationClaimReference } from '@gugu/agent/tools/confirmation'
-import { createSendEmailTool, createDurableAgentEmailDelivery } from '../../../src/agent/tools/email/index.js'
+import { createSendEmailTool, createDurableAgentEmailDelivery } from '../../../src/email/agent-tools.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ToolScope } from '@gugu/agent/tools/contracts'
 

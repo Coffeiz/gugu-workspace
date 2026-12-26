@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 import { PROJECT_COLOR_PRESETS } from '../../../src/projects/colors.js'
 import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
 import type { ToolResult } from '@gugu/agent/models'

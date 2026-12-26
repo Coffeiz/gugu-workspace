@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { AgentRunError,ParallelDispatchCancelled,runParallelDispatches } from "../../../src/agent/index.js"
+import { AgentRunError,ParallelDispatchCancelled,runParallelDispatches } from "../../../src/runtime/agent-index.js"
 
 describe('独立工具批次并发与共享取消', () => {
   it('并发不越过配置上限，结果保持模型顺序，单项异常不终止兄弟任务', async () => {

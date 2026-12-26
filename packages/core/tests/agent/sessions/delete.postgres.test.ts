@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import { Kysely, PostgresDialect } from 'kysely'
 import { test } from 'vitest'
-import { createPostgresAgentSessionDeleteRepository } from '../../../src/agent/sessions/delete-data.js'
+import { createPostgresAgentSessionDeleteRepository } from '../../../src/sessions/delete-data.js'
 import { tablesSql } from '../../../src/data/schema.js'
-import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
+import { createSqlRagRebuildWorker } from '../../../src/rag/rebuild-worker.js'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下索引并推进重建代数', { skip: !url }, async () => {

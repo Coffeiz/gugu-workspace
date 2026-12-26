@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSkillRegistry, SkillRegistryError } from '../../../src/agent/skills/index.js'
-import type { SkillDefinition } from '../../../src/agent/skills/index.js'
+import { createSkillRegistry, SkillRegistryError } from '../../../src/skills/index.js'
+import type { SkillDefinition } from '../../../src/skills/index.js'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
 const signal = () => new AbortController().signal

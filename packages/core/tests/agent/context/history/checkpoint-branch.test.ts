@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { BranchInput,BranchPorts,CanonicalMessage,ContextReferenceCodec,ContextServices,Json,PreparedContext } from "../../../../src/agent/index.js"
-import { MessageArea,assertDurableCanonical,formatOwnerReflectionEvidence,restorePreparedContext,runContextBranch,runPrivateReflection,savePreparedContext,stableJson } from "../../../../src/agent/index.js"
+import type { BranchInput,BranchPorts,CanonicalMessage,ContextReferenceCodec,ContextServices,Json,PreparedContext } from "../../../../src/runtime/agent-index.js"
+import { MessageArea,assertDurableCanonical,formatOwnerReflectionEvidence,restorePreparedContext,runContextBranch,runPrivateReflection,savePreparedContext,stableJson } from "../../../../src/runtime/agent-index.js"
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: Json): CanonicalMessage => ({ role: 'user', content })
 function services(): ContextServices {

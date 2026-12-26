@@ -1,5 +1,5 @@
 import { CoreError, type Fields } from '../contracts/index.js'
-import { desktopMemoryFiles, type DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+import { desktopMemoryFiles, type DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
 
 /** 分片只在 Core 进程内暂存，由最后一片触发一次文件比较和原子替换。 */
 export function createDesktopMemoryTransfer(files: DesktopMemoryFiles) {

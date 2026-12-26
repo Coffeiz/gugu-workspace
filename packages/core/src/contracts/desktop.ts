@@ -1,4 +1,4 @@
-import type { PendingQueueChange } from '../agent/sessions/pending-queue.js'
+import type { PendingQueueChange } from '../sessions/pending-queue.js'
 import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
 export const DESKTOP_PROJECTS_UNDO_CONTEXT = 'desktop-projects'
@@ -473,7 +473,7 @@ export type DesktopAgentChatEvent =
 
 
 export type DesktopAgentSessionCommand =
-  | { action: 'pins'; id: number; command: import('../agent/sessions/pins.js').SessionPinCommand }
+  | { action: 'pins'; id: number; command: import('../sessions/pins.js').SessionPinCommand }
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }

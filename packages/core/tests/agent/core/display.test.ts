@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { canonicalToolsUsed,sealDisplayTimeline,updateDisplayItem, type MessageEntry, type RunCheckpoint } from "../../../src/agent/index.js"
+import { canonicalToolsUsed,sealDisplayTimeline,updateDisplayItem, type MessageEntry, type RunCheckpoint } from "../../../src/runtime/agent-index.js"
 
 const scope = { anchorMessageId: '17', now: '2026-01-01T00:00:00Z' }
 const tool = { kind: 'tool' as const, runId: 'run-synthetic', roundId: 'round-synthetic', toolCallId: 'call-synthetic', toolStatus: 'running' }

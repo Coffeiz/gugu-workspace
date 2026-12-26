@@ -5,8 +5,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
-import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
-import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
+import type { ReadFilePorts } from '../../../src/files/agent-index.js'
+import { createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/files/agent-index.js'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }

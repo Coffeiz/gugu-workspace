@@ -3,7 +3,7 @@ import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
 import { addUtcDaysToDateKey, dateKeyInTimeZone, startOfDateKeyInTimeZone } from '../shared/date-time.js'
 import { createAgentRunCodec } from '@gugu/agent/run/codec'
-import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
+import { loadSqliteAgentRunSecret } from './run-sqlite-secret.js'
 
 export async function readDesktopAgentUsage(db: Kysely<Database>, databasePath: string, ownerId: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')

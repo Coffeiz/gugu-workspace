@@ -6,7 +6,7 @@ endsWithColon,getGuardLocale,
 initialReplyState,
 isToolProgressOnly,isVerifyPlaceholder,looksLikeNarration,
 toolReplyProgress
-} from "../../../src/agent/index.js"
+} from "../../../src/runtime/agent-index.js"
 
 describe('真实文字分类与语言策略', () => {
   it('将来行动宣告触发意图跟进，征询问题不能变成执行授权', () => {

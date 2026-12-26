@@ -7,12 +7,12 @@ import { reconstructionStatusEvent, startupFailureEvent } from '@gugu/agent/run/
 import { projectPersistentToolInput } from '@gugu/agent/runner/tool-projection'
 import { projectAgentRunEvent } from '@gugu/agent/run/event-projection'
 import { projectImDelegationTool } from '../im/run-delivery.js'
-import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
-import { createSqliteAgentRunCoordination } from '../agent/run/sqlite-coordination.js'
-import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
-import { createSqliteAgentRunStore } from '../agent/run/sqlite-store.js'
-import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
-import { createSqliteInteractionProjection } from '../agent/interactions/sqlite-projection.js'
+import { createSqliteAgentAdmission } from './run-sqlite-admission.js'
+import { createSqliteAgentRunCoordination } from './run-sqlite-coordination.js'
+import { loadSqliteAgentRunSecret } from './run-sqlite-secret.js'
+import { createSqliteAgentRunStore } from './run-sqlite-store.js'
+import { settleClosedSqliteInteraction } from './run-sqlite-recovery.js'
+import { createSqliteInteractionProjection } from './interaction-sqlite-projection.js'
 
 /** 宿主可按运行和游标补读已提交的展示事件。 */
 export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath: string, ownerId: string) {

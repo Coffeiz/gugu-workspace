@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agentCurrentTimeReminderBody, createAgentContextBuilder, createWebAgentContextBuilder, formatAgentProjects, prepareContext } from '../../../src/agent/index.js'
-import type { ContextData, ContextSourceSelection } from '../../../src/agent/index.js'
+import { agentCurrentTimeReminderBody, createAgentContextBuilder, createWebAgentContextBuilder, formatAgentProjects, prepareContext } from '../../../src/runtime/agent-index.js'
+import type { ContextData, ContextSourceSelection } from '../../../src/runtime/agent-index.js'
 
 describe('Core Agent 上下文 builder', () => {
   it('固定可信快照到前缀，将时区时间放入动态尾且不污染静态提示', async () => {

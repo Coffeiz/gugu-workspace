@@ -3,7 +3,7 @@ import { discoverSkillBundles } from '@gugu/agent/skills/bundle-store'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
-import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+import type { DesktopMemoryFiles } from '../memory/agent-desktop-files.js'
 
 const sources = [
   ['preferences', 'user_preferences'],

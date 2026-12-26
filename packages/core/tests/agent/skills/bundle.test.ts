@@ -1,7 +1,7 @@
 import { createClawHubSearch, createClawHubSearchWithTransport } from '@gugu/agent/skills/clawhub'
 import { createClawHubDownload, createClawHubPreview, readClawHubArchive } from '@gugu/agent/skills/clawhub-download'
 import { zipSync, strToU8 } from 'fflate'
-import { migrateLegacySkillBundle, migrateLegacySkillBundles, projectLegacySkillBundle } from '../../../src/agent/skills/migration.js'
+import { migrateLegacySkillBundle, migrateLegacySkillBundles, projectLegacySkillBundle } from '../../../src/skills/migration.js'
 import { mkdtemp, mkdir, writeFile, symlink, rm, readFile, readdir, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -268,7 +268,7 @@ it('批量迁移检查重复标识并支持再次执行', async () => {
 it('从 SQLite 迁移时仅导出当前用户并保留停用状态', async () => {
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect } = await import('kysely')
-  const { createLegacySkillMigrationReader } = await import('../../../src/agent/skills/migration.js')
+  const { createLegacySkillMigrationReader } = await import('../../../src/skills/migration.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-sqlite-'))
   const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
   const other = '00000000-0000-4000-8000-000000000001'
@@ -528,7 +528,7 @@ it('文件技能搜索支持关键词组合并隔离用户，不搜索正文', a
 it('事务迁移只归档当前用户的旧记录，冲突时保留数据库并可安全重试', async () => {
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect } = await import('kysely')
-  const { cutoverLegacySkillBundles } = await import('../../../src/agent/skills/migration.js')
+  const { cutoverLegacySkillBundles } = await import('../../../src/skills/migration.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-cutover-'))
   const owner = '00000000-0000-4000-8000-000000000001'
   const other = '00000000-0000-4000-8000-000000000002'
@@ -662,7 +662,7 @@ it('文件技能删除收据失败后恢复，重试只认领一次确认并重�
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect, sql } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
-  const { createDurableFileSkillDeletePort } = await import('../../../src/agent/tools/skill-management/file-delete-port.js')
+  const { createDurableFileSkillDeletePort } = await import('../../../src/skills/tools-file-delete-port.js')
   const { readFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-port-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
@@ -699,8 +699,8 @@ it('本地技能删除在收据失败后恢复整个目录并允许重试', asyn
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect, sql } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
-  const { createDurableFileSkillDeletePort } = await import('../../../src/agent/tools/skill-management/file-delete-port.js')
-  const { createLocalFileSkillDeleteStorage } = await import('../../../src/agent/tools/skill-management/file-delete-storage.js')
+  const { createDurableFileSkillDeletePort } = await import('../../../src/skills/tools-file-delete-port.js')
+  const { createLocalFileSkillDeleteStorage } = await import('../../../src/skills/tools-file-delete-storage.js')
   const { readFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-delete-local-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
@@ -735,7 +735,7 @@ it('本地技能删除在收据失败后恢复整个目录并允许重试', asyn
 it('迁移提交失败后保留旧记录，已写文件可用于再次尝试', async () => {
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect } = await import('kysely')
-  const { cutoverLegacySkillBundles } = await import('../../../src/agent/skills/migration.js')
+  const { cutoverLegacySkillBundles } = await import('../../../src/skills/migration.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-cutover-retry-'))
   const owner = '00000000-0000-4000-8000-000000000001'
   const file = new SQLite(':memory:')
@@ -807,7 +807,7 @@ it('文件技能写入使用持久收据重放，授权撤销时补偿文件修�
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
-  const { createDurableFileSkillManagementPort } = await import('../../../src/agent/tools/skill-management/file-port.js')
+  const { createDurableFileSkillManagementPort } = await import('../../../src/skills/tools-file-port.js')
   const file = new SQLite(':memory:')
   const db = new Kysely({ dialect: new SqliteDialect({ database: file }) })
   file.exec('CREATE TABLE core_operation_receipts(owner_id TEXT, operation_id TEXT, fingerprint TEXT, method TEXT, result_json TEXT, created_at TEXT, PRIMARY KEY(owner_id,operation_id))')
@@ -861,7 +861,7 @@ it('收据提交结果未知时先恢复文件，再重试同一技能操作', a
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
-  const { createDurableFileSkillManagementPort } = await import('../../../src/agent/tools/skill-management/file-port.js')
+  const { createDurableFileSkillManagementPort } = await import('../../../src/skills/tools-file-port.js')
   const file = new SQLite(':memory:')
   const db = new Kysely({ dialect: new SqliteDialect({ database: file }) })
   file.exec(`CREATE TABLE core_operation_receipts(owner_id TEXT, operation_id TEXT, fingerprint TEXT, method TEXT, result_json TEXT, created_at TEXT, PRIMARY KEY(owner_id,operation_id));
@@ -892,8 +892,8 @@ it('本地 Agent 技能文件事务支持创建、更新及提交失败后的恢
   const { default: SQLite } = await import('better-sqlite3')
   const { Kysely, SqliteDialect, sql } = await import('kysely')
   const { SqlDataRuntime } = await import('../../../src/data/runtime.js')
-  const { createDurableFileSkillManagementPort } = await import('../../../src/agent/tools/skill-management/file-port.js')
-  const { createLocalAgentSkillMutationAdapter } = await import('../../../src/agent/tools/skill-management/file-storage.js')
+  const { createDurableFileSkillManagementPort } = await import('../../../src/skills/tools-file-port.js')
+  const { createLocalAgentSkillMutationAdapter } = await import('../../../src/skills/tools-file-storage.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-agent-skill-files-'))
   const file = new SQLite(':memory:')
   const db = new Kysely({ dialect: new SqliteDialect({ database: file }) })

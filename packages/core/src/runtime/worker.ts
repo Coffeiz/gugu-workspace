@@ -4,7 +4,7 @@ import { prepareDesktopOwnerFiles } from './desktop-owner-files.js'
 import { readClientRelated } from '../clients/related.js'
 import { matchesScheduledGroup, readDesktopScheduledGroups, readHostedScheduledGroups } from '../tasks/desktop-group-targets.js'
 import { createFileSkillSearchSource } from '@gugu/agent/skills/search'
-import { cutoverLegacySkillBundles } from '../agent/skills/migration.js'
+import { cutoverLegacySkillBundles } from '../skills/migration.js'
 import { createKyselySqliteGlobalSearchSources } from '../search/sqlite.js'
 import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopSchedulePrivateBinding, desktopScheduleImReminderVersion, type DesktopScheduleImTarget, ownsDesktopScheduleImTarget, readDesktopScheduleImTargets } from '../tasks/desktop-im.js'
 import { createGlobalSearchOperations, parseGlobalSearchQuery } from '@gugu/search'
@@ -13,13 +13,13 @@ import { mergeSkillToolCatalog, projectSkillToolCatalog } from '@gugu/agent/skil
 import { lstat, realpath, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { createChatAttachmentDraftClearer } from '@gugu/agent/attachments/clear-drafts'
-import { clearSqliteAgentMemory, forgetSqliteAgentMemory, readSqliteAgentMemory } from '../agent/memory/sqlite.js'
-import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
+import { clearSqliteAgentMemory, forgetSqliteAgentMemory, readSqliteAgentMemory } from '../memory/agent-sqlite.js'
+import { loadSqliteAgentRunSecret } from './run-sqlite-secret.js'
 import { readDesktopImAttachmentReference, nextDesktopQqSequence, recordDesktopImGroupMessage, readDesktopImGroupAttentionHistory, resumeDesktopImPendingAsk, readPendingDesktopImConnection, desktopImProjection, rejectDesktopImEvent, desktopImPrompt, admitDesktopImEvent, prepareDesktopImEvent, readDesktopImCancellationTarget, readDesktopImSessionId, updateDesktopImDelivery } from '../im/desktop-inbox.js'
 import { createKyselyNotificationOperations, recordLocalTaskNotice } from '../notifications/notifications.js'
 import { DESKTOP_CALENDAR_UNDO_CONTEXT, DESKTOP_PROJECTS_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
-import { createDesktopMemoryFiles } from '../agent/memory/desktop-files.js'
-import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
+import { createDesktopMemoryFiles } from '../memory/agent-desktop-files.js'
+import { settleClosedSqliteInteraction } from './run-sqlite-recovery.js'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { createDesktopRunModelTransport } from './desktop-model-transport.js'
@@ -28,15 +28,15 @@ import { createDesktopLoopScope } from './desktop-loopscope.js'
 import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
 import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
 import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
-import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
-import { applySessionPinCommand, createSessionPins } from '../agent/sessions/pins.js'
-import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../agent/sessions/pending-queue.js'
+import { createSqliteAgentAdmission } from './run-sqlite-admission.js'
+import { applySessionPinCommand, createSessionPins } from '../sessions/pins.js'
+import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
-import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../agent/sessions/tool-event-details.js'
-import { resetAgentSessionContext } from '../agent/sessions/delete-data.js'
-import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../agent/sessions/desktop.js'
+import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../sessions/tool-event-details.js'
+import { resetAgentSessionContext } from '../sessions/delete-data.js'
+import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../sessions/desktop.js'
 import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
-import { createSqlAgentSessionRepository } from '../agent/sessions/data.js'
+import { createSqlAgentSessionRepository } from '../sessions/data.js'
 import { object, safeInteger } from '../shared/values.js'
 import { parentPort, workerData } from 'node:worker_threads'
 import { dataContext, CoreError } from '../contracts/index.js'
@@ -114,7 +114,7 @@ import { projectRecord } from '../data/codec.js'
 import { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
 import { desktopOnboarding } from '../onboarding/desktop.js'
 import { markNewDesktopLibrary } from '../onboarding/desktop-examples.js'
-import { createDesktopChatAttachmentStore } from '../agent/attachments/desktop-store.js'
+import { createDesktopChatAttachmentStore } from '../attachments/desktop-store.js'
 
 interface Job {
   id: number
@@ -697,7 +697,7 @@ try {
                 job.params.interactive === true, job.params.modelId as string | undefined,
                 job.params.attachments as string[] | undefined, job.params.references as import('../contracts/desktop.js').DesktopAgentChatReference[] | undefined,
                 job.params.queueClaim as { key: number; token: string } | undefined, job.params.locale as string | undefined,
-                job.params.groupSender as import('../agent/run/sqlite-admission.js').DesktopGroupSender | undefined,
+                job.params.groupSender as import('./run-sqlite-admission.js').DesktopGroupSender | undefined,
                 job.params.resumePassiveMessage === true, job.params.quotedText as string | undefined)
               break
             case 'agent.sessions.runModel':

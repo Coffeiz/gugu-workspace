@@ -1,4 +1,4 @@
-import { resolveDesktopChatReferences } from '../../../src/agent/sessions/desktop-references.js'
+import { resolveDesktopChatReferences } from '../../../src/sessions/desktop-references.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { test } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
-import { createSqlAgentSessionRepository } from '../../../src/agent/sessions/data.js'
+import { createSqlAgentSessionRepository } from '../../../src/sessions/data.js'
 
 test('正式 SQLite 会话改名、消息定位和 owner 隔离', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gugu-agent-session-')), path = join(dir, 'core.db')

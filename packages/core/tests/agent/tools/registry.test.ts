@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
-import { createProjectTool } from '../../../src/agent/tools/projects/index.js'
+import { createProjectTool } from '../../../src/projects/agent-index.js'
 
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 function setup(effect: 'read' | 'write' = 'read', destructive = false) {

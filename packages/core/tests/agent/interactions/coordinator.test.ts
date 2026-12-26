@@ -3,8 +3,8 @@ import type {
 AgentRunnerPorts,
 ToolPort,
 ToolResult
-} from "../../../src/agent/index.js"
-import { createAgentRunner,AgentRunError } from "../../../src/agent/index.js"
+} from "../../../src/runtime/agent-index.js"
+import { createAgentRunner,AgentRunError } from "../../../src/runtime/agent-index.js"
 import type { Context } from '../run/fixtures.js'
 import { collect,deferred,fixture,identity,toolCall } from '../run/fixtures.js'
 

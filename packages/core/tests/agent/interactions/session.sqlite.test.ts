@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlAgentInteractionSession, InteractionNotFoundError } from '../../../src/agent/sessions/interaction-session.js'
+import { createSqlAgentInteractionSession, InteractionNotFoundError } from '../../../src/sessions/interaction-session.js'
 
 it('正式 SQLite 凭据深链保持 owner、真值、单次 JSON 解码与只读语义', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-prompt-')), path = join(dir, 'core.db')

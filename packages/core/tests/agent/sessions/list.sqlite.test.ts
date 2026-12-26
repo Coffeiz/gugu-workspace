@@ -7,7 +7,7 @@ import { test } from 'vitest'
 import { Kysely, SqliteDialect, sql } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlAgentSessionLister } from '../../../src/agent/sessions/list.js'
+import { createSqlAgentSessionLister } from '../../../src/sessions/list.js'
 
 const receiptTable = 'CREATE TABLE core_operation_receipts(owner_id text,method text,result_json text)'
 

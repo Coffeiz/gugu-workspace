@@ -9,13 +9,13 @@ import { createAgentCompactionPort } from '@gugu/agent/context/compaction-runtim
 import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { updateBaselineSnapshot } from '@gugu/agent/context/prepare'
-import { createSqliteAgentSessionSource, preserveSqliteSessionGoal } from '../agent/context/sqlite-source.js'
+import { createSqliteAgentSessionSource, preserveSqliteSessionGoal } from './context-sqlite-source.js'
 import { projectManualHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix, type HistoryCompactionRow } from '@gugu/agent/run/history-compaction'
-import { enqueueAgentRagRebuildInTransaction } from '../agent/rag/rebuild-worker.js'
+import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 import { ProviderRuntime } from '@gugu/agent/providers/runtime'
 import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
-import { appendDesktopAgentTurn } from '../agent/sessions/desktop.js'
-import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
+import { appendDesktopAgentTurn } from '../sessions/desktop.js'
+import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 

@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest'
 import { projectPersistentToolInput } from "@gugu/agent/runner/tool-projection"
-import { projectPersistentToolResult,redactToolError } from "../../../src/agent/index.js"
+import { projectPersistentToolResult,redactToolError } from "../../../src/runtime/agent-index.js"
 
 it('会话生图详情保留提示词、参考图和输出参数，同时清理凭据', () => {
   const input = {

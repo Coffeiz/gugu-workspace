@@ -199,9 +199,9 @@ it('桌面独占句柄内查询复用同一连接，不另开数据库句柄', a
 })
 
 it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读取且不暴露结构化消息',async()=>{
- const {createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
+ const {createSqlAgentSessionSearchSources}=await import('../../../src/sessions/data.js')
  const {createSessionReadTool,createSessionListTool}=await import('@gugu/agent/tools/sessions/directory')
- const {createSqlAgentSessionDirectoryReader}=await import('../../../src/agent/sessions/session-tools.js')
+ const {createSqlAgentSessionDirectoryReader}=await import('../../../src/sessions/session-tools.js')
  const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const dir=await mkdtemp(join(tmpdir(),'gugu-conversation-read-')),path=join(dir,'core.db')
@@ -642,7 +642,7 @@ it('向量融合仅处理已授权的词法候选，模型版本变更时保留�
 })
 
 it('持久 RAG 查询限制授权范围并在 embedding 中撤权时拒绝返回',async()=>{
- const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
+ const {createSqlRagPersistentIndexReader}=await import('../../../src/rag/persistent-index.js')
  const {createScopedRagSearch}=await import('@gugu/agent/rag/scoped-search')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-scoped-')),path=join(dir,'core.db')
  try{
@@ -718,7 +718,7 @@ it('查询 embedding 保留百炼载荷并限制响应体，取消时传播原�
 })
 
 it('旧版持久索引读取隔离 owner、排除文件索引并用微秒游标消费墓碑',async()=>{
- const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
+ const {createSqlRagPersistentIndexReader}=await import('../../../src/rag/persistent-index.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-persistent-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path)
@@ -758,8 +758,8 @@ it('旧版持久索引读取隔离 owner、排除文件索引并用微秒游标�
 })
 
 it('持久索引来源替换和单文档更新保留墓碑、归属与可恢复状态',async()=>{
- const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
- const {createSqlRagPersistentIndexWriter}=await import('../../../src/agent/rag/persistent-writer.js')
+ const {createSqlRagPersistentIndexReader}=await import('../../../src/rag/persistent-index.js')
+ const {createSqlRagPersistentIndexWriter}=await import('../../../src/rag/persistent-writer.js')
  const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-writes-')),path=join(dir,'core.db')
  try{
@@ -794,8 +794,8 @@ it('持久索引来源替换和单文档更新保留墓碑、归属与可恢复�
 })
 
 it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群聊与其他 owner',async()=>{
- const {createSqlRagSessionSource,createSqlRagSessionSearch}=await import('../../../src/agent/rag/session-source.js')
- const {createSqlAgentSessionSearchSources}=await import('../../../src/agent/sessions/data.js')
+ const {createSqlRagSessionSource,createSqlRagSessionSearch}=await import('../../../src/rag/session-source.js')
+ const {createSqlAgentSessionSearchSources}=await import('../../../src/sessions/data.js')
  const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-history-')),path=join(dir,'core.db')
@@ -828,8 +828,8 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
 })
 
 it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
- const {createSessionRagSource}=await import('../../../src/agent/rag/session-index-source.js')
- const {createSqlRagRebuildWorker,enqueueSqliteSessionIndex}=await import('../../../src/agent/rag/rebuild-worker.js')
+ const {createSessionRagSource}=await import('../../../src/rag/session-index-source.js')
+ const {createSqlRagRebuildWorker,enqueueSqliteSessionIndex}=await import('../../../src/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-conversation-index-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -888,7 +888,7 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
 
 it('授权知识 Markdown 来源保留 record 语义并由持久 Worker 写入 owner 索引',async()=>{
  const {createKnowledgeRagSource}=await import('@gugu/agent/rag/knowledge-source')
- const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
+ const {createSqlRagRebuildWorker}=await import('../../../src/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-knowledge-source-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -959,8 +959,8 @@ it('授权知识 Markdown 来源保留 record 语义并由持久 Worker 写入 o
 })
 
 it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻止旧结果提交',async()=>{
- const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
- const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
+ const {createSqlRagRebuildWorker}=await import('../../../src/rag/rebuild-worker.js')
+ const {createSqlRagPersistentIndexReader}=await import('../../../src/rag/persistent-index.js')
  const {buildDocuments}=await import('@gugu/agent/rag/adapters/base')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-jobs-')),path=join(dir,'core.db')
  try{
@@ -1071,8 +1071,8 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
 it('画布重建复用 Mind owner 查询、分页完整读取并把来源接入正式索引写入',async()=>{
  const {createCanvasRagSource}=await import('@gugu/agent/rag/canvas-source')
  const {createSqlMindCanvasReader}=await import('../../../src/mind/canvas-read.js')
- const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
- const {createSqlRagPersistentIndexReader}=await import('../../../src/agent/rag/persistent-index.js')
+ const {createSqlRagRebuildWorker}=await import('../../../src/rag/rebuild-worker.js')
+ const {createSqlRagPersistentIndexReader}=await import('../../../src/rag/persistent-index.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-canvas-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
