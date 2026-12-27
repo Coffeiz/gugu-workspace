@@ -134,5 +134,13 @@
     "productionEntry": "聊天回复提示音与桌面站内通知",
     "keyBehavior": "聊天内聚焦时静音，切出、收起和后台会话各提醒一次且重复事件不补响；桌面站内通知经主进程投递，权限状态从原生宿主刷新，拒绝时不投递",
     "ci": "frontend"
+  },
+  "apps/ui/tests/chat/composables/useSessionApproval.test.ts": {
+    "domain": "chat",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/sessions/useSessionApproval.ts",
+    "keyBehavior": "切换会话时保持权限状态与目标一致",
+    "ci": "frontend"
   }
 }

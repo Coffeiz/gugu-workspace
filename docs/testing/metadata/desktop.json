@@ -150,5 +150,37 @@
     "productionEntry": "桌面端 Agent 删除文件与删除项目工具 → Core 删除与撤销栈",
     "keyBehavior": "删除前整体核对目标并经过确认；删除项目连同项目目录移入回收站；撤销可恢复项目、同批日历活动与项目目录，目录搬移失败不留半恢复中间态",
     "ci": "desktop-node"
+  },
+  "apps/desktop/tests/local-search.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/auth/store.ts",
+    "keyBehavior": "本地搜索索引与加密存储边界",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/session-decisions.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/agent/run/runner.ts",
+    "keyBehavior": "跨会话权限作用域、归属校验和静默跟踪",
+    "ci": "desktop-node"
+  },
+  "apps/ui/tests/desktop/external-model-picker.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalComposer.vue",
+    "keyBehavior": "外部会话模型的选择与显示",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-voice.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalComposer.vue",
+    "keyBehavior": "外部会话输入区语音入口",
+    "ci": "frontend"
   }
 }

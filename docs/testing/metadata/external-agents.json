@@ -1,0 +1,50 @@
+{
+  "packages/external-agents/tests/acp/dsh-rename.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/dsh/rename.ts",
+    "keyBehavior": "同步外部会话标题",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/acp/workbuddy-delete.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/workbuddy/conversations.ts",
+    "keyBehavior": "外部会话删除及历史同步",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/acp/workbuddy.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/workbuddy/index.ts",
+    "keyBehavior": "恢复外部会话和消息历史",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/discovery.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/discovery/index.ts",
+    "keyBehavior": "跨平台定位外部智能体可执行文件",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/dsh-history.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/dsh/history.ts",
+    "keyBehavior": "读取并投影外部历史消息",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/usage-cache.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/usage-cache.ts",
+    "keyBehavior": "复用用量结果和刷新缓存",
+    "ci": "manual"
+  }
+}

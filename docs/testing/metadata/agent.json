@@ -1710,5 +1710,13 @@
     "productionEntry": "Core delete_item 工具与桌面端删除文件工具共用同一套契约",
     "keyBehavior": "单目标必须同时给 kind 与 path，批量改用 items 且不超过 50 项；归一化去重保留调用方顺序；参数 Schema 与确认摘要两端一致",
     "ci": "core-node"
+  },
+  "apps/web-host/tests/agent/tools/session-decisions.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L2",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/startup/agent.ts",
+    "keyBehavior": "跨会话权限作用域、归属校验和静默跟踪",
+    "ci": "web-host"
   }
 }

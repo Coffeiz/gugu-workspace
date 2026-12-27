@@ -193,5 +193,7 @@ it('MCP 与内置会话共享消息序列、来源与截断，排除 IM、摘要
   const result = await read('session_read', args)
   expect(result).toMatchObject({ messages: [{ message_id: 21, seq: 5, received_from_session_id: 7,
     received_from_session_title: '来源', received_from_agent: 'Codex', content: '😀'.repeat(1200) }], has_more: false })
+  expect(result).not.toBeNull()
+  if (result === null) throw new Error('会话读取返回空结果')
   expect(await createSqlAgentSessionDirectoryReader(core.db, 'sqlite').read(identity(), args, scope().signal)).toMatchObject(result)
 })

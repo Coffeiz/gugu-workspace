@@ -86,5 +86,13 @@
     "productionEntry": "apps/ui/src/shared/stores/ui.ts",
     "keyBehavior": "重连时通知去重和账号隔离",
     "ci": "frontend"
+  },
+  "apps/ui/tests/profile/ProfileToolPermissionsPane.test.ts": {
+    "domain": "profile",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/shared/components/common/profile/ProfileToolPermissionsPane.vue",
+    "keyBehavior": "个人设置工具权限编辑",
+    "ci": "frontend"
   }
 }
