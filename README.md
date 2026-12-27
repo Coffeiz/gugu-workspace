@@ -79,21 +79,32 @@ Browse images in the same folder or read Markdown in a formatted preview. Select
 
 - **Notes and canvas** — Use `@` in notes to link projects, files, or events and jump back to the original work. Compare creative directions by placing references and sticky notes side by side on the canvas.
 - **Calendar and reminders** — See milestones and deadlines across projects on one calendar to spot conflicts early. Set reminders and schedule recurring tasks.
-- **Away from your desk** — Capture ideas or check progress through QQ, WeChat, Feishu, or Telegram. See [channel support](docs/agent/en/08-CHANNELS.md).
 
 <p align="center">
   <img src="docs/assets/planning-en.gif" width="100%" alt="Follow a note to the brand canvas, review cover revisions, then open the calendar to check the handoff time">
 </p>
 
-## Meet Gugu, your workspace agent
+## Your agent workspace
 
-Gugu connects your projects, files, notes, and calendar. It can turn feedback in your notes into project tasks and add delivery dates to your calendar. It can also write code and use the terminal, though coding isn’t its specialty.
+Gugu is your built-in AI agent. It can turn feedback in your notes into project tasks, add deadlines to your calendar, and coordinate work with other agents.
 
-- **Pick up where you left off.** Gugu uses the current workspace, conversation history, attachments, and tool results to understand the task. It can summarize long conversations and look up earlier discussions in other chats you have access to.
-- **Keep your working preferences.** Long-term memory can retain details like file naming conventions and delivery preferences. When you need to check the original requirements, Gugu can search your knowledge base for the relevant documents.
-- **Follow group conversations.** Gugu uses sender details and quoted replies to follow who’s talking to whom. With automatic replies enabled, it can wait for a pause and check the latest messages before deciding whether to respond. Group rules stay separate from personal preferences, and other members don’t inherit your workspace permissions.
+- **On desktop** — Manage conversations, assign tasks, and track progress across Gugu, Codex, Antigravity, WorkBuddy, and DeepSeek Harness in one window.
+- **Messaging** — Gugu is the only agent you can message directly on WeChat, QQ, Feishu, or Telegram. It can coordinate with other agents and send a summary back to the same chat.
 
-Turn recurring workflows into [skills](docs/agent/en/05-TOOLS-AND-SKILLS.md), connect tools through MCP, or delegate subtasks to other agents. Learn more about [context](docs/agent/en/04-CONTEXT-ENGINEERING.md), [memory and reflection](docs/agent/en/07-MEMORY-AND-REFLECTION.md), and [group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md).
+<p align="center">
+  <img src="docs/assets/agents-en.gif" width="100%" alt="Simulated demo of Gugu receiving a Telegram request, asking Codex to check mobile layout and Antigravity to test signup, and reporting back on Telegram">
+</p>
+
+### What Gugu can do
+
+- **Pick up where you left off** — Gugu uses your workspace, chat history, attachments, and tool results. It can also look up discussions in other chats you have access to.
+- **Remember preferences** — Gugu can remember file naming conventions and delivery preferences. It can also search your knowledge base for the original requirements.
+- **Follow group chats** — With auto-replies enabled, Gugu uses sender details, quoted messages, and follow-ups to decide when to reply. Group rules stay separate from personal preferences, and members don’t inherit your workspace permissions.
+- **Use skills and tools** — Turn recurring workflows into skills or connect more tools through MCP.
+
+> Only Gugu’s own harness uses its long-term memory system. External agents don’t inherit Gugu’s memories. What they remember across sessions depends on their own capabilities and settings.
+
+[Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Context management](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Long-term memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) · [Messaging channels](docs/agent/en/08-CHANNELS.md) · [Group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md)
 
 ## Keep your workspace on your computer
 
