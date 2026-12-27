@@ -61,19 +61,19 @@ function update(changes: Partial<SecuritySettings>) {
 .card-head { display: flex; align-items: center; gap: 13px; margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 .card-icon { width: 38px; height: 38px; border-radius: 11px; background: var(--ic); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .card-title-block { flex: 1; }
-.card-title-block h3 { font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.88); }
-.card-title-block p { font-size: 12px; color: rgba(255,255,255,0.38); margin-top: 2px; }
+.card-title-block h3 { font-size: 14px; font-weight: 700; color: var(--content-heading); }
+.card-title-block p { font-size: 12px; color: var(--content-secondary); margin-top: 2px; }
 .toggle-group { display: flex; gap: 6px; }
 .compact-toggle { flex-shrink: 0; }
-.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.38); cursor: pointer; }
-.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: rgba(255,255,255,0.88); }
+.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: 13px; font-weight: 600; color: var(--content-secondary); cursor: pointer; }
+.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .span2 { grid-column: span 2; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field-label { font-size: 12px; color: rgba(255,255,255,0.55); }
-.field-input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.86); outline: none; }
+.field-label { font-size: 12px; color: var(--content-secondary); }
+.field-input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.06); color: var(--content-primary); outline: none; }
 .field-input:focus { border-color: color-mix(in srgb, var(--action-primary) 55%, transparent); }
-.field-hint { font-size: 11px; color: rgba(255,255,255,0.32); }
+.field-hint { font-size: 11px; color: var(--content-secondary); }
 .field-hint.error { color: #e07878; }
 @media (max-width: 700px) { .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }
 </style>

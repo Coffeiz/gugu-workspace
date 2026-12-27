@@ -457,7 +457,7 @@ function openProject(e: any) {
   font-size: 10px; font-weight: 600; color: var(--text-secondary);
   text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 9px;
 }
-.upcoming-empty { font-size: 11px; color: var(--text-secondary); opacity: 0.5; padding: 6px 0; }
+.upcoming-empty { font-size: 11px; color: var(--content-tertiary); padding: 6px 0; }
 .event-row { display: flex; align-items: center; margin-bottom: 7px; }
 .event-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
 .event-tag {

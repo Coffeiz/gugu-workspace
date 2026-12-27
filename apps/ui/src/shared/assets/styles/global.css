@@ -201,7 +201,7 @@ body {
   justify-content: space-between;
   margin-bottom: 14px;
 }
-.section-title { font-size: 15px; font-weight: 700; }
+.section-title { color: var(--content-heading); font-size: 15px; font-weight: 700; }
 .section-link { font-size: 13px; color: var(--color-primary); cursor: pointer; }
 
 /* ── 面板左侧栏静态 tint ── */
@@ -235,7 +235,7 @@ body {
               -webkit-backdrop-filter var(--modal-enter-duration) var(--modal-enter-easing);
 }
 
-input::placeholder, textarea::placeholder { color: var(--input-placeholder); opacity: .75; }
+input::placeholder, textarea::placeholder { color: var(--input-placeholder); opacity: 1; }
 
 /* Admin 大窗口与前台弹窗保持同一套原地淡入淡出节奏。 */
 .admin-modal-enter-active,

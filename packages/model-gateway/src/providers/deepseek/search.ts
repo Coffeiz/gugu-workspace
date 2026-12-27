@@ -2,9 +2,11 @@ import type { ProviderConfig } from '../contracts.js'
 import { failedProviderSearch, officialSearchHost, requestProviderSearch, type ProviderSearchAdapter, type SearchTarget } from '../search/http.js'
 import { deepseekSearchSchema } from './search-schema.js'
 
+export const deepseekSearchUrl = 'https://api.deepseek.com/v1/tools/search'
+
 function target(config: ProviderConfig): SearchTarget | null {
-  return officialSearchHost(config.base_url, 'https://api.deepseek.com/v1/tools/search', ['api.deepseek.com'])
-    ? { url: 'https://api.deepseek.com/v1/tools/search', label: 'DeepSeek 联网搜索', key: config.api_key?.trim() } : null
+  return officialSearchHost(config.base_url, deepseekSearchUrl, ['api.deepseek.com'])
+    ? { url: deepseekSearchUrl, label: 'DeepSeek 联网搜索', key: config.api_key?.trim() } : null
 }
 
 export const deepseekSearch: ProviderSearchAdapter = {

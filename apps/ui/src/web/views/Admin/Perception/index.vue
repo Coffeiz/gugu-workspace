@@ -327,7 +327,7 @@ onMounted(load)
 .data-section:first-of-type { margin-top: 28px; }
 .section-head { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-md); }
 .section-head > div { min-width: 0; }
-.section-head h3 { color: var(--content-secondary); font-size: 13px; font-weight: 700; line-height: 1.4; }
+.section-head h3 { color: var(--content-heading); font-size: 13px; font-weight: 700; line-height: 1.4; }
 .section-head p { margin-top: 3px; color: var(--content-tertiary); font-size: 11px; line-height: 1.45; }
 .chart-frame { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 14px var(--space-sm); background: var(--surface-soft); border: 1px solid var(--border-subtle); border-radius: 10px; }
 .compact-chart { max-width: none; }

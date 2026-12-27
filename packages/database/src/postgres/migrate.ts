@@ -12,6 +12,7 @@ const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_event
 const renameStage = { revision: sessionRevision, renamedTables: sessionTables }
 // 0081 删除了基线 workspaces 的第七列 enabled，两份历史指纹都保留其空位。
 const workspaceSlot = { revision: '0081_workspace_lifecycle', table: 'workspaces', position: 7 }
+const settingsStage = { revision: '0090_session_model_preferences', addedFields: ['agent_sessions.model_config_version'] }
 const baseline = definePostgresMigration({
   removedColumnSlot: workspaceSlot,
   revision: '0000_baseline',
@@ -23,6 +24,7 @@ const baseline = definePostgresMigration({
   downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
     renameStage,
+    settingsStage,
     { revision: '0084_relay_usage', addedFields: ['agent_usage.relay_call_id', 'agent_usage.relay_report'] },
     { revision: workspaceSlot.revision, removedFields: ['workspaces.enabled'] },
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
@@ -53,7 +55,7 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
     ...(item.id === '0085_background_shell' ? {
       downstreamStages: [{ revision: '0086_background_slots', addedFields: ['agent_background_tasks.slot'] }],
     } : {}),
-    ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables) } : {}),
+    ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables), downstreamStages:[settingsStage] } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }

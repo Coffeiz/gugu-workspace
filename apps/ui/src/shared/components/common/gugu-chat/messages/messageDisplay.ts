@@ -1,3 +1,4 @@
+import { effectiveTimezone } from '@/utils/userTimezone'
 import { isPreviewable } from '@/stores/preview'
 import { i18n } from '@/i18n'
 import type { ChatFile, ChatMessage } from '../chatTypes'
@@ -12,6 +13,29 @@ export function isImageFile(f: ChatFile) {
   if (f._thumbUrl) return true
   const isImg = IMG_EXTS.has((f.ext || '').toLowerCase())
   return isImg && (!!f.file_path || !!f.attach_id)
+}
+
+// 虚拟行卸载后仍可复用历史附件的尺寸，附件释放时一并回收。
+const measuredImages = new WeakMap<ChatFile, { width: number; height: number }>()
+
+export function rememberImageSize(file: ChatFile, event: Event) {
+  const image = event.target
+  if (image instanceof HTMLImageElement && image.naturalWidth && image.naturalHeight)
+    measuredImages.set(file, { width: image.naturalWidth, height: image.naturalHeight })
+}
+
+export function attachmentImageStyle(file: ChatFile) {
+  const measured = measuredImages.get(file)
+  const known = file.img_width && file.img_height && file.img_width > 0 && file.img_height > 0
+  const width = known ? file.img_width : measured?.width
+  const height = known ? file.img_height : measured?.height
+  if (!width || !height || width <= 0 || height <= 0) return
+  const limit = file.qq_face ? 128 : 260
+  return {
+    '--attachment-fit': '100%',
+    inlineSize: Math.min(width, limit * width / height) + 'px',
+    aspectRatio: width + ' / ' + height,
+  }
 }
 
 export function isAnimatedImageFile(f: ChatFile) {
@@ -68,4 +92,18 @@ export function displayQQFaces(text: string): string {
 export function localizedToolStatusLabel(event: { name?: string; label?: string; custom?: string; input?: unknown; shellDescription?: string; shellActivity?: ChatMessage['shellActivity'] }): string {
   return toolActivityLabel({ toolName: event.name, toolLabel: event.label, toolLabelOverride: event.custom, toolInput: event.input, shellDescription: event.shellDescription, shellActivity: event.shellActivity },
     (key, values) => values ? i18n.global.t(key, values) : i18n.global.t(key), key => i18n.global.te(key))
+}
+
+let clock: Intl.DateTimeFormat | undefined
+let clockZone = ''
+export function displayTime(createdAt: string): string {
+  if (!createdAt) return ''
+  const ms = Date.parse(createdAt)
+  if (!Number.isFinite(ms)) return ''
+  const timeZone = effectiveTimezone()
+  if (!clock || clockZone !== timeZone) {
+    clock = new Intl.DateTimeFormat('zh', { hour: '2-digit', minute: '2-digit', timeZone })
+    clockZone = timeZone
+  }
+  return clock.format(ms)
 }

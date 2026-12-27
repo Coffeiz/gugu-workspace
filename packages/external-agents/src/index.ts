@@ -1,2 +1,2 @@
-export type * from './contracts.js'
-export type * from './ir.js'
+export type * from './shared/contracts.js'
+export type * from './shared/ir.js'

@@ -9,6 +9,32 @@ export interface DesignToken {
   description: string
 }
 
+export const textLevels = [
+  {
+    name: '强调', opacity: '--text-opacity-100', example: '即时通讯',
+    roles: [
+      { name: '标题', variable: '--content-heading', description: '页面、弹窗和内容分区标题。' },
+      { name: '主要信息', variable: '--content-primary', description: '字段名称、列表项标题、关键数值。' },
+    ],
+  },
+  {
+    name: '正文', opacity: '--text-opacity-80', example: '咕咕正在整理项目进度。',
+    roles: [
+      { name: '正文', variable: '--content-body', description: '普通段落、默认导航项。' },
+    ],
+  },
+  {
+    name: '辅助', opacity: '--text-opacity-60', example: '更新于 09:30 · 3 条记录',
+    roles: [
+      { name: '辅助说明', variable: '--content-secondary', description: '功能说明、字段提示、摘要。' },
+      { name: '元数据', variable: '--content-tertiary', description: '时间、计数、占位符、导航分组标签。' },
+      { name: '禁用文字', variable: '--content-disabled', description: '不可操作的控件，配合禁用状态使用。' },
+    ],
+  },
+]
+
+export const textRoles = textLevels.flatMap(level => level.roles)
+
 export const tokenCatalog: DesignToken[] = [
   { name: '复选框尺寸', variable: '--control-checkbox-size', category: 'component', type: 'size', description: '原生、公共组件和自定义复选框共享的边长。' },
   { name: '复选框圆角', variable: '--control-checkbox-radius', category: 'component', type: 'size', description: '全局复选框统一圆角。' },
@@ -29,10 +55,12 @@ export const tokenCatalog: DesignToken[] = [
   { name: '玻璃悬停边界', variable: '--border-hover', category: 'semantic', type: 'color', description: '所有玻璃组件统一的悬停边界高光。' },
   { name: '细边界', variable: '--border-hairline', category: 'semantic', type: 'color', description: '低干扰分隔线和列表边界。' },
   { name: '默认边界', variable: '--border-default', category: 'semantic', type: 'color', description: '卡片和控件的默认边界。' },
-  { name: '主要文字', variable: '--content-primary', category: 'semantic', type: 'color', description: '正文与主要标题。' },
-  { name: '次要文字', variable: '--content-secondary', category: 'semantic', type: 'color', description: '辅助信息与弱化标签。' },
-  { name: '第三级文字', variable: '--content-tertiary', category: 'semantic', type: 'color', description: '时间、计数等低优先级信息。' },
-  { name: '禁用文字', variable: '--content-disabled', category: 'semantic', type: 'color', description: '不可用控件与弱化状态。' },
+  ...textRoles.map(({ name, variable, description }): DesignToken => ({
+    name, variable, description, category: 'semantic', type: 'color',
+  })),
+  ...textLevels.map(({ opacity, name }): DesignToken => ({
+    name: name + '不透明度', variable: opacity, description: '仅供语义文字令牌使用。', category: 'primitive', type: 'other',
+  })),
   { name: '主色', variable: '--action-primary', category: 'semantic', type: 'color', description: '主要操作与强调色。' },
   { name: '柔和操作表面', variable: '--action-soft', category: 'semantic', type: 'color', description: '次级操作与选中状态的柔和底色。' },
   { name: '成功状态', variable: '--status-success', category: 'semantic', type: 'color', description: '成功、完成状态。' },

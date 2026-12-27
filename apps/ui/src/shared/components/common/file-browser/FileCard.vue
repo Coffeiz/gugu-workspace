@@ -168,7 +168,7 @@ defineProps({
 }
 /* 输入框宽度限制在名称栏内，卡片根节点负责最终裁切。 */
 .fc-name:has(.rename-sizer) { overflow: visible; text-overflow: clip; }
-.fc-meta { color: var(--content-secondary); font-size: 9px; line-height: 1.15; opacity: 0.55; margin-top: var(--space-xs); }
+.fc-meta { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.15; margin-top: var(--space-xs); }
 
 .sel-cb-enter-from, .sel-cb-leave-to { opacity: 0; }
 /* leave 只走 opacity（同 filesListRows.css 的注释）：退出多选时 clearSelection 同帧移除

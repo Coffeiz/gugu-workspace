@@ -1,4 +1,5 @@
-import { classifyGatewayGroupMessage } from '@gugu/gateway'
+import { MissingImModel } from '../agent/provider.js'
+import { classifyGatewayGroupMessage, imModelNotice } from '@gugu/gateway'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import {  imActorInputFromPayload, resolveImAccess, type ImActor, type ImBotAccess } from '@gugu/core/im/access'
@@ -48,6 +49,7 @@ export function createPostgresImIngress(options: {
   ownerSession?(client: PoolClient, binding: NodeImBotBinding, payload: Readonly<Payload>): Promise<number | null>
   beforeCreateSession?(client:PoolClient,ownerId:string):Promise<void>
   retired?:Pick<ReturnType<typeof createImRetiredInbound>,'seen'|'seenLocked'>
+  modelNotice?(binding: NodeImBotBinding, payload: Readonly<Payload>, text: string, signal: AbortSignal): Promise<void>
   notify(): Promise<void>
   conversationChanged?(ownerId: string, sessionId: number): Promise<void>
   observePassiveLocked?(client:PoolClient,ownerId:string,sessionId:number,messageIds:readonly string[]):Promise<void>
@@ -106,6 +108,8 @@ export function createPostgresImIngress(options: {
     const actor = snapshot.actor(input), memoryEnabled = await options.memoryEnabled(binding.ownerId)
     if (typeof memoryEnabled !== 'boolean') throw new Error('IM 记忆配置无效')
     const identity = { ownerId: binding.ownerId, sessionId: String(anchor.sessionId), runId: randomUUID() }
+    // 先解析模型，配置缺失时不登记启动、不修改目标。
+    const accessVersion = await options.model.accessVersion(identity, actor, snapshot.bot, memoryEnabled)
     const goal = actor.role === 'owner' && imGoalCreation(binding, payload)
     if (goal) {
       await client.query(`UPDATE agent_sessions SET session_context=COALESCE(session_context,'{}'::jsonb)
@@ -114,13 +118,26 @@ export function createPostgresImIngress(options: {
     }
     const attention = trustedAttention === undefined ? undefined : parseImAttentionRecord(trustedAttention)
     if (!await registerAgentRunStartupLocked(client, identity)) throw new Error('IM 运行启动登记冲突')
-    const accessVersion = await options.model.accessVersion(identity, actor, snapshot.bot, memoryEnabled)
     await enqueueAgentRunLocked(client, options.secretKey, identity, { v: 3, source: 'im', origin: null,
       userMessageId: anchor.messageId, locale: null, accessVersion,
       im: { platform: binding.platform, botId: binding.botId, chatType: input.chatType, chatId: input.chatId,
         platformUserId: input.platformUserId, ...(batch ? { batch } : {}), ...(attention ? { attention } : {}) } }, 604800)
     signal.throwIfAborted()
     return identity.runId
+  }
+  async function dispatchMessage(...args: Parameters<typeof enqueue>) {
+    try { return await enqueue(...args) }
+    catch (error) {
+      if (!(error instanceof MissingImModel)) throw error
+      const [, binding, payload, , signal] = args
+      return { async notifyMissingModel() {
+        if (signal.aborted || !options.modelNotice) return
+        try {
+          if (await classify(options.pool, binding, payload) !== 'reply') return
+          await options.modelNotice(binding, payload, imModelNotice(error.issue, 'web'), signal)
+        } catch { options.diagnose('notify_pending') }
+      } }
+    }
   }
   async function notify() { try { await options.notify() } catch { options.diagnose('notify_pending') } }
   if (options.pendingAsks && !options.attention) throw new TypeError('延迟群回复必须装配正式注意力运行时')
@@ -209,7 +226,7 @@ export function createPostgresImIngress(options: {
           async onDispatch(client, segment) {
             const anchor = segment.anchors.at(-1)
             if (!anchor) throw new Error('IM 批次消息锚点缺失')
-            return enqueue(client, binding, segment.aggregate, anchor, signal,
+            return dispatchMessage(client, binding, segment.aggregate, anchor, signal,
               { batchKey: segment.batchKey, segmentKey: segment.segmentKey, messageIds: segment.anchors.map(item => item.messageId) },
               segment.aggregate._node_attention === undefined ? undefined : parseImAttentionRecord(segment.aggregate._node_attention))
           } })
@@ -247,7 +264,7 @@ export function createPostgresImIngress(options: {
         const batches = await ingress.handleBatch(binding, [{ eventId, payload }], signal)
         return batches[0]?.segments[0]?.anchors[0] ?? null
       }
-      const anchor = await store.persist(binding, payload, { eventId, mode: 'dispatch', onDispatch: (client, anchor) => enqueue(client, binding, payload, anchor, signal) })
+      const anchor = await store.persist(binding, payload, { eventId, mode: 'dispatch', onDispatch: (client, anchor) => dispatchMessage(client, binding, payload, anchor, signal) })
       if (anchor?.runId) await notify()
       return anchor
     },

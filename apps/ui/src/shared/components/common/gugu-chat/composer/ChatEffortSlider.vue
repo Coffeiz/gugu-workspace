@@ -20,7 +20,7 @@
     <div class="effort-labels">
       <button v-for="(option, i) in efforts" :key="option.value" type="button"
         :aria-pressed="i === preview" @click="effortIndex = i">
-        {{ i === 0 ? t('chatComposer.effortDefault') : option.label }}
+        {{ option.value === 'default' ? t('chatComposer.effortDefault') : option.label }}
       </button>
     </div>
   </div>

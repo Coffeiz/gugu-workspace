@@ -1,6 +1,6 @@
 import { modelNetwork } from '@gugu/model-gateway'
 import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
-import { createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
+import { createViewedImageCache, createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
 import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createPostgresFileReadOperations } from '../../../files/browse.js'
@@ -379,6 +379,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
       } : {}),
       ...ownerTools?.tools,
       ...(scope.chatType === 'group' && { viewMedia: createViewMediaTool({
+        cachePreview: createViewedImageCache(options.core.db, options.storageRoot, 'postgres'),
         groupImagesOnly: true,
         authorize: (candidate, signal) => {
           signal.throwIfAborted()

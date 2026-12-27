@@ -65,7 +65,7 @@ const readingHtml = computed(() => {
     link.removeAttribute('download')
   }
   // 正文保持无脚本隔离。只有用户点击的 HTTP(S) 链接在新标签打开。
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;padding:var(--space-md) var(--space-lg);font:14px/1.6 system-ui;overflow-wrap:anywhere}table{max-width:100%!important;margin-inline:auto!important}td,th,div,img{box-sizing:border-box;min-width:0!important;max-width:100%!important}img{height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:14px/1.6 system-ui;overflow-wrap:anywhere}:where(table,img){max-width:100%}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
 })
 const accountById = computed(() => new Map(accounts.value.map(item => [item.id, item])))
 const accountLabels = computed(() => new Map(accounts.value.map(item => [item.id, item.displayName || item.email])))
@@ -832,7 +832,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-pane-toolbar.mail-reading-toolbar { height: auto; flex-wrap: wrap; }
 .mail-reading-scroll { padding: var(--page-content-inset); }
 .mail-nav-group { display: grid; gap: var(--space-xs); border-top: 1px solid var(--content-divider); margin-top: var(--space-sm); padding-top: var(--space-sm); }
-.mail-nav-group h3, .mail-list-title { padding: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.mail-nav-group h3, .mail-list-title { padding: var(--space-sm); color: var(--content-heading); font-size: var(--font-size-sm); }
 .mail-account-label { display: grid; min-width: 0; }
 .mail-account-label, .mail-row { line-height: var(--line-height-ui); }
 .mail-account-label strong, .mail-account-label small, .mail-nav-row > span, .mail-row strong, .mail-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,3 +1,4 @@
+import { createDesktopAgentModelService } from '../src/main/modules/agent/model.js'
 import { desktopImEventKey } from '../src/main/modules/im/gateway/inbound/inbox.js'
 import { expect, it, vi } from 'vitest'
 import { createDesktopImDispatch, stopDesktopImRun, tryDesktopImRunControl } from '../src/main/modules/im/gateway/delivery/dispatch.js'
@@ -945,4 +946,46 @@ it('启动运行被 invalid_request 明确拒绝时结案并通知，避免队�
     text: '此附件暂不能单独发送，请补充文字说明',
   }), undefined)
   expect(report).toHaveBeenCalledExactlyOnceWith('dispatch_unavailable', expect.any(DesktopError), 'agent.sessions.startRun')
+})
+
+it.each([true, false])('本机 IM 模型失效和未配置时各提示一次并继续消费，未绑定时使用默认模型（群聊 %s）', async group => {
+  const controller = new AbortController()
+  const connection = { platform: 'qq', botId: 'bot', ownerId: 'desktop' } as const
+  const events = ['removed', 'empty', 'default'].map(eventId => ({
+    version: 1, kind: 'message.received', eventId, platformMessageId: eventId, text: group ? '@咕咕 测试' : '测试',
+    quotedText: null, botMentioned: group, scope: { ...connection, chatType: group ? 'group' : 'c2c',
+      chatId: group ? 'group' : null, platformUserId: 'owner' },
+  }))
+  let index = -1
+  const model = createDesktopAgentModelService({
+    read: async () => ({ legacy: false, state: index === 1 ? { items: [], defaultId: null } :
+      { items: [{ id: 'current', preset: { provider: 'local', model: 'test' } as never }], defaultId: 'current' } }),
+    write: vi.fn(), backupAndReset: vi.fn(),
+  })
+  const rejected: unknown[] = []
+  const runs: unknown[] = []
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') {
+      const event = events[++index]
+      if (!event) { controller.abort(); return null }
+      return { sessionId: 8, runId: null, eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: event.eventId }
+    }
+    if (method === 'agent.sessions.model') return index === 0 ? 'deleted' : null
+    if (method === 'im.inbox.reject') { rejected.push(params?.eventKey); return true }
+    if (method === 'agent.sessions.startRun') { runs.push(params); controller.abort(); return }
+    throw new Error('意外调用')
+  })
+  const send = vi.fn(async () => 'accepted' as const)
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event: events[index] }), shouldReEncrypt: false } },
+  }, model)
+  await dispatch({ connection, connectionId: 'a'.repeat(64), signal: controller.signal,
+    ...(group ? { group: { id: 'group', ownerPlatformUserId: 'owner',
+      async authorizeMessage() { return true }, async authorizeFile() { return false } } } : { userId: 'owner' }),
+    authorize: async () => !controller.signal.aborted, send })
+  expect(rejected).toEqual(events.slice(0, 2).map(event => desktopImEventKey(event)))
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenNthCalledWith(1, expect.objectContaining({ originalMessageId: 'removed', text: expect.stringContaining('重新选择模型') }), undefined)
+  expect(send).toHaveBeenNthCalledWith(2, expect.objectContaining({ originalMessageId: 'empty', text: expect.stringContaining('默认模型') }), undefined)
+  expect(runs).toEqual([expect.objectContaining({ clientId: 'default', modelId: 'current' })])
 })

@@ -79,7 +79,7 @@ export function chatTextFromDoc(doc: MindDocNode | null | undefined): string {
   return doc?.content ? renderBlocks(doc.content).join('\n') : ''
 }
 
-const messageQuoteLabels = new Set<string>(Object.values(chatUi).flatMap(messages => [messages.quotedGugu, messages.quotedSelf]))
+const messageQuoteLabels = new Set<string>(Object.values(chatUi).flatMap(messages => [messages.quotedGugu, messages.quotedSelf, messages.quotedCodex, messages.quotedAntigravity, messages.quotedDsh, messages.quotedWorkBuddy]))
 
 export function isChatMessageQuoteLabel(label: string): boolean {
   return messageQuoteLabels.has(label)

@@ -115,7 +115,8 @@ async function main(): Promise<number> {
     // 宿主请求超限时在本地拒绝，避免错误响应帧被桌面端误认为协议已失步。
     const image = request.method === 'agent.media.generateCloudImage'
     const chunked = Buffer.byteLength(JSON.stringify(frame)) + 1 > MAX_FRAME
-    if (chunked && !image) {
+    const searchImage = request.method === 'agent.search.image_search' && typeof request.params.image_base64 === 'string'
+    if (chunked && !image && !searchImage) {
       reject(new CoreError('invalid_request', '桌面 Agent 宿主请求超出协议限制'))
       return
     }
@@ -125,7 +126,7 @@ async function main(): Promise<number> {
       ...(image ? { image: new CloudImageParts('image_response_chunk') } : {}) })
     const transfer = async () => {
       if (!chunked) return send(frame)
-      for (const part of cloudImageFrames('image_request_chunk', request.requestId, request.params)) {
+      for (const part of cloudImageFrames(searchImage ? 'image_search_request_chunk' : 'image_request_chunk', request.requestId, request.params)) {
         if (request.signal.aborted) return
         await send(part)
       }

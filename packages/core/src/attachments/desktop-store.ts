@@ -1,3 +1,4 @@
+import { touchViewedImage } from './viewed-image-retention.js'
 import { CHAT_ATTACHMENT_DIRECTORY } from '@gugu/agent/attachments/staging'
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../contracts/index.js'
@@ -41,7 +42,7 @@ export async function stageDesktopChatAttachment(tx: Kysely<Database>, ownerId: 
   const extra = transcript || reservation || quoted ? JSON.stringify({ transcript, im: reservation, quoted }) : null
   const storageKey = `${CHAT_ATTACHMENT_DIRECTORY}/${input.attachId}`
   const { rows: usedRows } = await sql<{ used: number }>`SELECT coalesce(sum(size),0) AS used FROM chat_attachments
-    WHERE user_id=${owner} AND state IN ('draft','attached')`.execute(tx)
+    WHERE user_id=${owner} AND state IN ('draft','attached') AND extra->>'viewMedia' IS NULL`.execute(tx)
   assertChatAttachmentCapacity(Number(usedRows[0]?.used ?? 0), input.size, CHAT_ATTACHMENT_STAGING_BYTES)
   const at = databaseTime(nowUtc(), 'sqlite')
   await sql`INSERT INTO chat_attachments
@@ -71,7 +72,7 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
     async download(ownerId: string, attachId: string, includeLocalDraft = false): Promise<DesktopChatAttachmentStorage> {
       if (!/^[0-9a-f]{32}$/.test(attachId)) throw new CoreError('invalid_request', '附件标识无效')
       const owner = ownerKey(ownerId)
-      const { rows } = await sql<DesktopChatAttachmentStorage>`SELECT a.storage_key AS storageKey,a.name,a.ext,a.mime,a.size
+      const { rows } = await sql<DesktopChatAttachmentStorage & { preview: string | null }>`SELECT a.extra->>'viewMedia' AS preview,a.storage_key AS storageKey,a.name,a.ext,a.mime,a.size
         FROM chat_attachments a LEFT JOIN agent_messages m ON m.id=a.message_id
         LEFT JOIN agent_sessions s ON s.id=m.session_id
         WHERE a.user_id=${owner} AND a.attach_id=${attachId}
@@ -82,7 +83,9 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
       if (!attachment || attachment.storageKey !== `${CHAT_ATTACHMENT_DIRECTORY}/${attachId}`
         || !Number.isSafeInteger(Number(attachment.size)) || Number(attachment.size) < 0)
         throw new CoreError('not_found', '附件不存在或已过期')
-      return { ...attachment, size: Number(attachment.size) }
+      const { preview, ...file } = attachment
+      if (preview) await touchViewedImage(db, 'sqlite', owner, attachId)
+      return { ...file, size: Number(file.size) }
     },
     async forSession(ownerId: string, sessionId: number): Promise<string[]> {
       const owner = ownerKey(ownerId)

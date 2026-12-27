@@ -30,15 +30,13 @@ defineProps({
 <style scoped>
 .list-empty {
   display: flex; flex-direction: column; align-items: center;
-  gap: var(--space-sm); padding: 56px 0; color: var(--text-secondary); font-size: 12px; opacity: 0.5;
+  gap: var(--space-sm); padding: 56px 0; color: var(--content-tertiary); font-size: 12px;
 }
 .grid-empty {
   display: flex; flex-direction: column; align-items: center;
   gap: var(--space-sm); padding: 72px 0;
-  font-size: 12px; color: var(--text-secondary); opacity: 0.5;
+  font-size: 12px; color: var(--content-tertiary);
 }
-.grid-empty.trash-empty { opacity: 1; }
-.trash-empty .file-browser-empty-text { opacity: 0.5; }
 .file-browser-loading-spinner { width:20px; height:20px; border:2px solid var(--border-subtle); border-top-color:var(--action-primary); border-radius:50%; animation:file-browser-spin .75s linear infinite; }
 @keyframes file-browser-spin { to { transform:rotate(360deg); } }
 </style>

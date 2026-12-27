@@ -1,7 +1,7 @@
 import type { HostModelCatalog } from '@gugu/model-gateway/catalog'
 import { z } from 'zod'
 
-export const byokCapability = z.enum(['llm', 'embedding', 'speech_to_text', 'deep_research', 'similar_image_search', 'image_generation'])
+export const byokCapability = z.enum(['llm', 'embedding', 'speech_to_text', 'deep_research', 'image_search', 'image_generation'])
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const fields = z.object({
   provider: z.string().trim().min(1).max(64),

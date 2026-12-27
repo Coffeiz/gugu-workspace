@@ -243,6 +243,7 @@
     "parse5": "8.0.1",
     "pdfjs-dist": "6.4.299",
     "pinyin-pro": "3.29.5",
+    "postcss": "8.5.35",
     "unzipper": "0.12.5",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yaml": "^2.9.1",

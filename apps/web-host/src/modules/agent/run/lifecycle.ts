@@ -77,7 +77,7 @@ export function createWebAgentRunLifecycle(options: {
   const backgroundInbox = backgroundWaitDb ? createAgentInbox(backgroundWaitDb, options.secretKey) : null
   async function enqueueWake(parent: RunIdentity) {
     const identity = { ...parent, runId: randomUUID() }
-    const pin = await options.pin?.(identity, await sessionModelChoice(options.pool, identity))
+    const pin = await options.pin?.(identity, ...await sessionModelChoice(options.pool, identity))
     const accessVersion = pin?.accessVersion ?? await options.accessVersion(identity)
     await withPostgresTransaction(options.pool, async client => {
       const session = await client.query<{ last_message_seq: string }>(`SELECT last_message_seq FROM agent_sessions

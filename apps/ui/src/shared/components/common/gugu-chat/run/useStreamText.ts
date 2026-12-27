@@ -1,6 +1,6 @@
-import { onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { markdownStreamMotionDuration } from '../../content/markdownStreamMotion'
-import { scanChatMarkdownFences } from '../messages/markdown'
+import { renderMdStream, scanChatMarkdownFences } from '../messages/markdown'
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const revealInterval = 25
@@ -22,6 +22,7 @@ export function useStreamText(source: () => {
   text: string
   streaming: boolean
   hasFollowingMessage: boolean
+  revealOnArrival?: boolean
 }) {
   const displayed = shallowRef('')
   const presenting = shallowRef(false)
@@ -73,6 +74,8 @@ export function useStreamText(source: () => {
   }
 
   watch(source, current => {
+    // 整段到达的新回复也可分批展示，执行状态仍以真实事件为准。
+    const reveal = key === undefined && current.revealOnArrival && !!current.text
     const replaced = key !== undefined && key !== current.key
     const append = current.text.startsWith(target)
     const wasStreaming = streaming
@@ -81,16 +84,16 @@ export function useStreamText(source: () => {
     smartRanges = target.includes('gugu-ui') ? scanChatMarkdownFences(target.split('\n')).smartRanges : []
     streaming = current.streaming
     if (replaced || !append || current.hasFollowingMessage
-      || ((streaming || wasStreaming) && typeof window !== 'undefined'
+      || ((streaming || wasStreaming || reveal) && typeof window !== 'undefined'
         && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) {
       settle()
       return
     }
-    if (!streaming && !wasStreaming && !presenting.value) {
+    if (!streaming && !wasStreaming && !presenting.value && !reveal) {
       settle()
       return
     }
-    if (streaming) {
+    if (streaming || reveal) {
       stopFinishTimer()
       presenting.value = true
       if (!displayed.value && target) displayed.value = target.slice(0, prefixEnd(target, 0, 1))
@@ -105,4 +108,11 @@ export function useStreamText(source: () => {
     stopFinishTimer()
   })
   return { displayed, presenting }
+}
+
+// 流式阶段只渲染已展示的前缀，末批淡入结束后再交给各端的完整 Markdown 渲染。
+export function useAssistantMarkdown(source: Parameters<typeof useStreamText>[0], complete: () => string) {
+  const { displayed, presenting } = useStreamText(source)
+  const assistantHtml = computed(() => presenting.value ? renderMdStream(displayed.value) : complete())
+  return { displayed, presenting, assistantHtml }
 }

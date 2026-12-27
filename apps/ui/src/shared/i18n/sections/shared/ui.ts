@@ -46,6 +46,7 @@ export const sharedUiMessages = {
       states: {
         empty: '暂无内容',
         comingSoon: '咕了',
+        comingSoonShort: '咕了',
       },
     },
     preferences: {
@@ -109,6 +110,7 @@ export const sharedUiMessages = {
       mail: '邮箱',
       collaboration: '联系',
       customers: '联系人',
+      agents: '智能体',
       team: '团队',
       notifications: '通知',
       defaultTitle: '总览',
@@ -207,6 +209,7 @@ export const sharedUiMessages = {
       states: {
         empty: 'コンテンツがありません',
         comingSoon: '準備中',
+        comingSoonShort: '準備中',
       },
     },
     preferences: {
@@ -270,6 +273,7 @@ export const sharedUiMessages = {
       mail: 'メール',
       collaboration: 'つながり',
       customers: '連絡先',
+      agents: 'エージェント',
       team: 'チーム',
       notifications: '通知',
       defaultTitle: '概要',
@@ -368,6 +372,7 @@ export const sharedUiMessages = {
       states: {
         empty: 'Nothing here yet',
         comingSoon: 'Coming soon',
+        comingSoonShort: 'Soon',
       },
     },
     preferences: {
@@ -431,6 +436,7 @@ export const sharedUiMessages = {
       mail: 'Mail',
       collaboration: 'Connections',
       customers: 'Contacts',
+      agents: 'Agents',
       team: 'Team',
       notifications: 'Notifications',
       defaultTitle: 'Overview',
@@ -460,7 +466,7 @@ export const sharedUiMessages = {
       wechat: 'WeChat',
       logout: 'Log out',
       loggingOut: 'Logging out…',
-      markAllRead: 'Mark all as read',
+      markAllRead: 'Read all',
       clearNotifications: 'Clear',
       clearNotificationsTitle: 'Clear notifications',
       clearNotificationsMessage: 'Remove all system notifications. This cannot be undone.',

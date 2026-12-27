@@ -5,6 +5,8 @@ export const localDirectoriesKey: InjectionKey<() => Promise<{
   workspaces: { id: string; name: string }[]
 }>> = Symbol('terminalDirectories')
 
+export const addWorkspaceDirectoryKey: InjectionKey<() => Promise<string | null>> = Symbol('addWorkspaceDirectory')
+
 type TerminalSize = { cols: number; rows: number }
 type LocalPty = {
   open(size: TerminalSize, directoryId?: string): Promise<void>

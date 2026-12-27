@@ -18,6 +18,7 @@
     "./postgres/migrations/*": "./dist/postgres/test-fixtures/*.js",
     "./sqlite": "./dist/sqlite/migrate.js",
     "./sqlite/kysely": "./dist/sqlite/kysely.js",
+    "./sqlite/external-agents": "./dist/sqlite/external-agents.js",
     "./sqlite/driver": "./dist/sqlite/driver.js",
     "./sqlite/validate": "./dist/sqlite/validate.js",
     "./shared/scheduled-task-index-job": "./dist/shared/scheduled-task-index-job.js",

@@ -16,6 +16,7 @@ import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
 import type { DesktopAgentChatReference } from '../contracts/desktop.js'
 import { resolveDesktopChatReferences } from '../sessions/desktop-references.js'
 
+export type DesktopAgentSource = { id: number; title: string; driver: string }
 export type DesktopGroupSender = { id: string; name?: string; botId?: string; otherBotNames?: unknown; platformSentMs?: number; eventReceivedMs?: number }
 
 export function desktopImTimestamp(value: unknown): number | null {
@@ -43,6 +44,7 @@ export interface SqliteAgentChatInput {
   references?: DesktopAgentChatReference[]
   groupSender?: DesktopGroupSender
   quotedText?: string
+  agentSource?: DesktopAgentSource
   /** Gateway 已确认的桌面群延迟唤醒可复用同一条被动历史消息。 */
   resumePassiveMessage?: boolean
 }
@@ -178,9 +180,10 @@ export function createSqliteAgentAdmission(
             WHERE im.owner_id=${owner} AND im.session_id=${session} AND s.chat_type='group'`.execute(tx)
           if (!group.rows.length) throw new CoreError('invalid_request', '发言人资料仅适用于群会话')
         }
+        const source = input.agentSource
         const key = clientId ? agentChatReceiptKey(ownerId, session, clientId, {
           message, quotedText, attachments: [...new Set(input.attachments ?? [])], references: input.references ?? [],
-          sender: sender?.id ?? null,
+          sender: sender?.id ?? null, ...(source && { agentSource: source }),
         }) : null
         if (key) {
           const receipt = await readAgentChatReceipt(tx, key)
@@ -226,10 +229,14 @@ export function createSqliteAgentAdmission(
           && (!['file', 'canvas_note'].includes(ref.type) || !selectionSnapshotSchema.safeParse(ref.selection).success)))
           throw new CoreError('invalid_request', '选区引用无效')
         const referencedText = await resolveDesktopChatReferences(tx, ownerId, references, message, undefined, false, undefined, options.skillDataRoot)
-        const contentJson = referencedText === message ? null : JSON.stringify([{ type: 'text', text: referencedText }])
+        const contentJson = source ? JSON.stringify([
+          { type: 'agent-message', from_session_id: source.id, from_session_title: source.title,
+            from_source: source.driver, from_agent: source.driver, from_message_id: null, sent_at: nowUtc() },
+          { type: 'text', text: message },
+        ]) : referencedText === message ? null : JSON.stringify([{ type: 'text', text: referencedText }])
         const { rows } = passiveMessageId === undefined ? await sql<{ id: number }>`INSERT INTO agent_messages
-          (session_id,message_seq,role,content,quoted_text,client_message_id,references_json,content_json,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
-          VALUES(${session},${sequence},'user',${message},${quotedText},${clientId ?? null},${references.length ? JSON.stringify(references) : null},${contentJson},${at},${sender?.id ?? null},${sender?.name ?? null},${sender?.botId ?? null},${mentionFacts},${platformSentMs},${eventReceivedMs}) RETURNING id`.execute(tx) : { rows: [{ id: passiveMessageId }] }
+          (session_id,message_seq,role,content,quoted_text,client_message_id,references_json,content_json,origin,created_at,platform_user_id,platform_user_name,platform_bot_user_id,im_mention_facts,im_platform_sent_ms,im_event_received_ms)
+          VALUES(${session},${sequence},'user',${message},${quotedText},${clientId ?? null},${references.length ? JSON.stringify(references) : null},${contentJson},${source ? 'agent' : null},${at},${sender?.id ?? null},${sender?.name ?? null},${sender?.botId ?? null},${mentionFacts},${platformSentMs},${eventReceivedMs}) RETURNING id`.execute(tx) : { rows: [{ id: passiveMessageId }] }
         const userMessageId = rows[0]!.id
         const files = await claimDesktopChatAttachments(tx, ownerId, userMessageId, input.attachments ?? [], session, clientId)
         if (!message && !quotedText && referencedText === message && !files.some(file => file.kind === 'text' || file.kind === 'image'
@@ -238,7 +245,7 @@ export function createSqliteAgentAdmission(
         if (files.length) await sql`UPDATE agent_messages SET files=${JSON.stringify(files)} WHERE id=${userMessageId} AND session_id=${session}`.execute(tx)
         await registerSqliteAgentRun(tx, identity, userMessageId, sequence, at)
         const context = readAgentSessionContext(current.session_context, 'sqlite')
-        const command = parseAgentCommand(message)
+        const command = source ? null : parseAgentCommand(message)
         if (command?.recognized && command.name === 'goal' && !isAgentCommandHelpArgument(command.argument)
           && parseAgentGoalArgument(command.argument) === 'create'
           && (current.chat_type !== 'group' || sender?.id === current.platform_user_id)) {

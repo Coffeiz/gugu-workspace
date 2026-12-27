@@ -1,5 +1,5 @@
 import { resolveQqNoticeTarget, type QqNoticeKind } from '@gugu/gateway/qq'
-import { sendImGroupReplyCharts, type ImLinkButtonWire, type ImProcessNotice } from '@gugu/gateway'
+import { imModelNotice, sendImGroupReplyCharts, type ImLinkButtonWire, type ImProcessNotice } from '@gugu/gateway'
 import { createDesktopImChartRenderer } from './projection.js'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from '../../../agent/workspace-command.js'
 import type { DesktopImMediaRoute } from './attachments.js'
@@ -17,7 +17,7 @@ import { DesktopError } from '../../../../core-host.js'
 import { isDesktopCredentialDecryptError } from '../../../auth/store.js'
 import type { IpcHost } from '../../../../adapters/ipc/types.js'
 import { desktopImEventKey, type DesktopImEnvelope } from '../inbound/inbox.js'
-import type { createDesktopAgentModelService } from '../../../agent/model.js'
+import { MissingLocalModel, type createDesktopAgentModelService } from '../../../agent/model.js'
 
 type Prompt = { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }
 interface DesktopImStream {
@@ -214,6 +214,14 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               return
             }
             if (!item.runId) {
+              const sendNotice = async (text: string) => {
+                const reply = createImRequestedReply(event.scope, { ownerId: connection.ownerId,
+                  deliveryId: item.clientId, text }, connection.platform === 'qq' ? event.eventId : event.platformMessageId)
+                if (reply && await options.authorize()) {
+                  try { await options.send(reply, replyContext) }
+                  catch (sendError) { report?.('im_reply_send_failed', sendError) }
+                }
+              }
               const { semantic, command, unaddressed } = readImAddressedCommand(event)
               const available = agentCommandMenu().map(item => item.command.slice(1))
               let commandReply = command ? immediateImCommandReply(semantic, available) : null
@@ -359,7 +367,19 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 }
                 continue
               }
-              const selection = await model.resolveRunModelSelection(await callRpc<string | null>('agent.sessions.model', { id: item.sessionId }) ?? undefined)
+              const pinned = await callRpc<string | null>('agent.sessions.model', { id: item.sessionId })
+              let selection
+              try {
+                selection = await model.resolveRunModelSelection(pinned ?? undefined)
+              } catch (error) {
+                if (!(error instanceof MissingLocalModel) || signal.aborted) throw error
+                // 明确失效的绑定不能静默改投其他模型，也不能让旧消息在配置恢复后补发。
+                if (!await options.authorize()) return
+                if (!await inbox.settleInbound({ eventKey: item.eventKey })) return
+                if (options.group && !await options.group.authorizeMessage(event)) continue
+                await sendNotice(imModelNotice(pinned ? 'selection' : 'default', 'desktop'))
+                continue
+              }
               if (!await options.authorize()) return
               if (options.group && !await options.group.authorizeMessage(event)) continue
               try {
@@ -377,17 +397,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   report?.('dispatch_unavailable', error, 'agent.sessions.startRun')
                   if (!await options.authorize()) return
                   if (await inbox.settleInbound({ eventKey: item.eventKey })) {
-                    if (!options.group) {
-                      const reply = createImRequestedReply(event.scope, {
-                        ownerId: connection.ownerId,
-                        deliveryId: item.clientId,
-                        text: error.message || '这条消息暂时无法处理，请补充文字说明后重试。',
-                      }, connection.platform === 'qq' ? event.eventId : event.platformMessageId)
-                      if (reply && await options.authorize()) {
-                        try { await options.send(reply, replyContext) }
-                        catch (sendError) { report?.('im_reply_send_failed', sendError) }
-                      }
-                    }
+                    if (!options.group) await sendNotice(error.message || '这条消息暂时无法处理，请补充文字说明后重试。')
                     continue
                   }
                 }

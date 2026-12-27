@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  cfg: { agent: { conv_compress_enabled: true, greeting_enabled: false, parallel_tool_execution_enabled: true, parallel_tool_max_concurrency: 4 }, search: { deep_research_provider: 'tavily', similar_image_provider: 'baidu_qianfan', tavily_api_key: '' } },
+  cfg: { agent: { conv_compress_enabled: true, greeting_enabled: false, parallel_tool_execution_enabled: true, parallel_tool_max_concurrency: 4 }, search: { deep_research_provider: 'tavily', image_search_provider: 'baidu_qianfan', tavily_api_key: '' } },
   saveConfig: vi.fn(),
 }))
 vi.mock('@/stores/config', () => ({ useConfigStore: () => mocks }))
@@ -19,7 +19,7 @@ function select(config: RuntimeConfig, mode: typeof modes[number]) {
     case '行为': return { section: 'agent', draft: config.agentDraft, saving: config.behaviorSaving, saved: config.behaviorSaved, error: config.behaviorError, save: config.saveBehavior }
     case '深度研究': return { section: 'search', draft: config.deepResearchDraft, saving: config.deepResearchSaving, saved: config.deepResearchSaved, error: config.deepResearchError, save: config.saveDeepResearch }
     case '通用搜索': return { section: 'search', draft: config.generalSearchDraft, saving: config.generalSearchSaving, saved: config.generalSearchSaved, error: config.generalSearchError, save: () => config.saveSearch('general') }
-    case '相似图片': return { section: 'search', draft: config.similarImageDraft, saving: config.similarImageSaving, saved: config.similarImageSaved, error: config.similarImageError, save: () => config.saveSearch('similar') }
+    case '相似图片': return { section: 'search', draft: config.imageSearchDraft, saving: config.imageSearchSaving, saved: config.imageSearchSaved, error: config.imageSearchError, save: () => config.saveSearch('similar') }
   }
 }
 

@@ -1,17 +1,29 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
+import { groupModelOptions, modelChoices } from '../utils/modelGroups'
+import { requestDesktopAgentModel } from '../../account/agent-model-transport'
+import { local, label } from '../utils/locale'
 import { computed, ref, watch, type PropType } from 'vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
 import AgentDriverIcon from './AgentDriverIcon.vue'
-import { DEMO_WORKSPACES } from '../mockService'
-import type { CreateExternalSessionInput, ExternalAgentConnection, ExternalAgentDriverId } from '../types'
 
+import type { NativeDriver, ModelChoice, ExternalSessionDetail, CreateExternalSessionInput, ExternalAgentConnection, ExternalAgentDriverId } from '../types'
+
+const { t } = useI18n()
 const props = defineProps({
   show: {
     type: Boolean,
     default: false,
   },
+  listModels: { type: Function as PropType<(driver: NativeDriver) => Promise<ModelChoice[]>>, required: true },
+  create: { type: Function as PropType<(input: CreateExternalSessionInput, model?: string) => Promise<ExternalSessionDetail | null>>, required: true },
+  applyModel: { type: Function as PropType<(detail: ExternalSessionDetail, model: string) => Promise<void>>, required: true },
   connections: {
     type: Array as PropType<readonly ExternalAgentConnection[]>,
     required: true,
@@ -20,124 +32,149 @@ const props = defineProps({
 
 const emit = defineEmits<{
   close: []
-  create: [input: CreateExternalSessionInput]
 }>()
 
-const driverId = ref<ExternalAgentDriverId>('codex')
-const workspace = ref<string>(DEMO_WORKSPACES[0])
-const title = ref('')
-const initialPrompt = ref('')
-const consent = ref(false)
-
+const driverId = ref<ExternalAgentDriverId>('gugu')
 const readyDrivers = computed(() => props.connections.filter(item => item.state === 'available'))
+const isExternal = computed(() => driverId.value !== 'gugu')
+
+const {selectedDir,loadingDirs,options,selectedOption,loadDirectories,handleWorkspaceAdded}=useExternalWorkspaces()
 
 watch(() => props.show, open => {
   if (!open) return
   if (!readyDrivers.value.some(item => item.driverId === driverId.value)) {
-    driverId.value = readyDrivers.value[0]?.driverId ?? 'codex'
+    driverId.value = readyDrivers.value[0]?.driverId ?? 'gugu'
   }
-  consent.value = false
-  title.value = ''
-  initialPrompt.value = ''
-})
+  void loadDirectories()
+}, { immediate: true })
 
-const canSubmit = computed(() =>
+const choices = ref<readonly ModelChoice[]>([])
+const model = ref('')
+const loadingModels = ref(false)
+const busy = ref(false)
+const created = ref<ExternalSessionDetail | null>(null)
+const failed = ref(false)
+const modelGroups = computed(() => groupModelOptions([
+  { value: '', label: local('使用默认模型', 'Use default model', '既定のモデルを使用') },
+  ...modelChoices(choices.value).map(m => ({ ...m, value: m.id })),
+]))
+const pickAfterCreate = computed(() => isExternal.value && !choices.value.length && !loadingModels.value)
+
+watch([() => props.show, driverId], async ([open, driver], _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  model.value = ''
+  created.value = null
+  choices.value = []
+  failed.value = false
+  if (!open) return
+  loadingModels.value = true
+  try {
+    const items = driver === 'gugu'
+      ? (await requestDesktopAgentModel({ action: 'chat_list', waitForRefresh: true })).items
+        .map(item => ({ id: item.id, label: [item.provider, item.model].filter(Boolean).join(' · ') }))
+      : await props.listModels(driver)
+    if (!stale) choices.value = items
+  } catch {
+    if (!stale) failed.value = true
+  } finally {
+    if (!stale) loadingModels.value = false
+  }
+}, { immediate: true })
+
+const canSubmit = computed(() => !busy.value && !loadingModels.value &&
   readyDrivers.value.some(item => item.driverId === driverId.value)
-  && workspace.value.trim().length > 0
-  && consent.value,
+  && (!isExternal.value || (!loadingDirs.value && options.value.some(item => item.value === selectedDir.value))),
 )
 
-function submit() {
+function close() {
+  if (!busy.value) emit('close')
+}
+
+async function submit() {
   if (!canSubmit.value) return
-  emit('create', {
-    driverId: driverId.value,
-    workspace: workspace.value.trim(),
-    title: title.value.trim() || undefined,
-    initialPrompt: initialPrompt.value.trim() || undefined,
-  })
+  busy.value = true
+  try {
+    if (created.value) {
+      if (model.value && model.value !== created.value.selectedModelId) await props.applyModel(created.value, model.value)
+    } else {
+      const detail = await props.create({ driverId: driverId.value, workspace: selectedDir.value }, model.value || undefined)
+      if (pickAfterCreate.value && detail?.models?.length) {
+        created.value = detail
+        choices.value = detail.models
+        model.value = ''
+        failed.value = false
+        return
+      }
+    }
+    emit('close')
+  } catch (error) {
+    showAppError(errorMessage(error))
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-  <BaseModal :show="show" width="480px" background="var(--surface-card-solid)" @close="emit('close')">
+  <BaseModal :show="show" width="420px" background="var(--surface-card-solid)" @close="close">
     <div v-if="show" class="ea-modal card-close-anchor" role="dialog" aria-modal="true" aria-labelledby="ea-new-session-title">
-      <h2 id="ea-new-session-title" class="ea-modal-title">新建外部智能体任务</h2>
-      <CloseButton card-corner title="关闭" @click="emit('close')" />
+      <h2 id="ea-new-session-title" class="ea-modal-title">{{ label('新建会话') }}</h2>
+      <CloseButton card-corner :title="label('关闭')" @click="close" />
 
       <div class="ea-field">
-        <span class="ea-field-label">智能体</span>
-        <div class="ea-driver-options" role="radiogroup" aria-label="选择外部智能体">
+        <span class="ea-field-label">{{ t('navigation.agents') }}</span>
+        <div class="ea-driver-row" role="radiogroup" :aria-label="label('选择智能体')">
           <button
             v-for="conn in readyDrivers"
             :key="conn.driverId"
             type="button"
             role="radio"
             class="ea-driver-option"
+            :disabled="busy || !!created"
             :class="{ active: driverId === conn.driverId }"
             :aria-checked="driverId === conn.driverId"
             @click="driverId = conn.driverId"
           >
-            <div class="ea-driver-option-head">
-              <AgentDriverIcon :driver-id="conn.driverId" :size="15" />
-              <strong>{{ conn.displayName }}</strong>
-            </div>
-            <span>{{ conn.cliCommand }}</span>
+            <AgentDriverIcon :driver-id="conn.driverId" :size="15" />
+            <span>{{ conn.displayName }}</span>
           </button>
         </div>
       </div>
 
-      <div class="ea-field">
-        <span class="ea-field-label">工作目录</span>
-        <input
-          v-model="workspace"
-          type="text"
-          class="form-input"
-          aria-label="工作目录路径"
-          placeholder="例如：~/Projects/demo-app"
-        />
-        <div class="ea-preset-row">
-          <button
-            v-for="preset in DEMO_WORKSPACES"
-            :key="preset"
-            type="button"
-            class="ea-preset-chip"
-            @click="workspace = preset"
-          >
-            {{ preset }}
-          </button>
-        </div>
-      </div>
-
-      <div class="ea-field">
-        <span class="ea-field-label">会话标题（可选）</span>
-        <input
-          v-model="title"
-          type="text"
-          class="form-input"
-          aria-label="会话标题"
-          placeholder="例如：修复列表筛选分页边界"
+      <div v-if="isExternal" class="ea-field">
+        <span class="ea-field-label">{{ label('工作区') }}</span>
+        <WorkspaceSelectPopup
+          v-model="selectedDir"
+          :options="options"
+          :selected-label="selectedOption.label"
+          :disabled="loadingDirs || busy || !!created"
+          :busy="loadingDirs"
+          horizontal-align="start"
+          trigger-class="ea-dir-trigger"
+          :aria-label="label('选择工作区')"
+          @add-workspace="handleWorkspaceAdded"
+          @add-error="showAppError(errorMessage($event))"
         />
       </div>
 
       <div class="ea-field">
-        <span class="ea-field-label">首条指令（可选）</span>
-        <textarea
-          v-model="initialPrompt"
-          rows="2"
-          class="form-input control-resizable"
-          aria-label="首条指令"
-          placeholder="留空可先建立会话再输入"
-        />
+        <span class="ea-field-label">{{ local('模型', 'Model', 'モデル') }}</span>
+        <ChatModelPicker v-model="model" :groups="modelGroups" field :efforts="[]" effort-key="" :effort-index="-1"
+          :aria-label="local('选择模型', 'Select model', 'モデルを選択')"
+          :disabled="busy || loadingModels || !choices.length"
+          :selected-label="loadingModels ? local('正在读取模型…', 'Loading models…', 'モデルを取得中…')
+            : pickAfterCreate ? local('创建后选择模型', 'Choose after creation', '作成後にモデルを選択') : ''" />
+        <small v-if="failed" class="ea-field-label">
+          {{ local('暂时无法获取模型列表', 'Model list unavailable', 'モデル一覧を取得できません') }}
+        </small>
       </div>
-
-      <label class="ea-consent">
-        <input v-model="consent" type="checkbox" />
-        <span>我确认仅将此目录作为工作区，默认不向外部智能体发送咕咕历史、记忆或凭据。</span>
-      </label>
 
       <div class="ea-modal-footer">
-        <ActionButton fit variant="secondary" @click="emit('close')">取消</ActionButton>
-        <ActionButton fit variant="primary" :disabled="!canSubmit" @click="submit">创建会话</ActionButton>
+        <ActionButton v-if="!created" fit variant="secondary" :disabled="busy" @click="close">{{ label('取消') }}</ActionButton>
+        <ActionButton fit variant="primary" :disabled="!canSubmit" @click="submit" :aria-busy="busy">
+          {{ busy ? local('处理中…', 'Working…', '処理中…') : created ? local('完成', 'Done', '完了') : label('创建') }}
+        </ActionButton>
       </div>
     </div>
   </BaseModal>
@@ -155,13 +192,13 @@ function submit() {
 .ea-modal-title {
   margin: 0;
   font-size: var(--font-size-lg);
-  color: var(--text-primary);
+  color: var(--content-primary);
 }
 
 .ea-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-xs);
 }
 
 .ea-field-label {
@@ -170,72 +207,56 @@ function submit() {
   color: var(--content-secondary);
 }
 
-.ea-driver-options {
+.ea-driver-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-xs);
+}
+
+.ea-driver-row:has(> :nth-child(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .ea-driver-option {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-xs) var(--space-sm);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 var(--space-sm);
   border: 1px solid var(--content-divider);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-primary);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-
-.ea-driver-option span {
-  font-size: 11px;
   color: var(--content-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.ea-driver-option-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.ea-driver-option:hover:not(.active) {
+  background: var(--sidebar-item-hover);
+  color: var(--content-primary);
 }
 
 .ea-driver-option.active {
-  border-color: var(--primary);
-  background: var(--action-soft);
+  border-color: var(--sidebar-item-active-border);
+  background: var(--sidebar-item-active);
+  color: var(--sidebar-item-active-fg);
+  font-weight: 600;
 }
 
-.ea-preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+:deep(.ea-dir-trigger) {
+  width: 100%;
+  justify-content: space-between;
 }
 
-.ea-preset-chip {
-  padding: 2px 8px;
-  border: 1px solid var(--content-divider);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--content-secondary);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.ea-preset-chip:hover {
-  background: var(--action-soft);
-  color: var(--text-primary);
-}
-
-.ea-consent {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-xs);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-  color: var(--content-secondary);
-  cursor: pointer;
+:deep(.ea-dir-trigger > span:first-child) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ea-modal-footer {

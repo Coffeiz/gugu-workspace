@@ -1,3 +1,8 @@
+import { desktopImReflectionIdle } from './0096_desktop_im_reflection_idle.js'
+import { imageSearch } from './0095_image_search.js'
+import { sessionWorkspaceChanges } from './0093_session_workspace_changes.js'
+import {desktopRunReasoning} from './0091_desktop_run_reasoning.js'
+import {sessionModelPreferences} from './0090_session_model_preferences.js'
 import { shellBackgroundWaits } from './0087_shell_background_waits.js'
 import { backgroundSlots } from './0086_background_slots.js'
 import { backgroundShell } from './0085_background_shell.js'
@@ -55,4 +60,4 @@ import { workspaceLifecycle } from './0081_workspace_lifecycle.js'
 import { scheduledTaskLeases } from './0082_scheduled_task_leases.js'
 import { agentSessions } from './0080_agent_sessions.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases, userModelPresets, relayUsage, backgroundShell, backgroundSlots, shellBackgroundWaits] as const
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin, agentSessions, workspaceLifecycle, scheduledTaskLeases, userModelPresets, relayUsage, backgroundShell, backgroundSlots, shellBackgroundWaits, sessionModelPreferences,desktopRunReasoning,sessionWorkspaceChanges, imageSearch, desktopImReflectionIdle] as const

@@ -18,6 +18,8 @@ export interface LogicalMigration {
   readonly triggers?: readonly string[]
   /** 此迁移变更了这些已应用迁移所管理的 SQLite 对象。 */
   readonly refreshSqliteDefinitions?: readonly string[]
+  /** 仅用于单列补齐迁移。基线已有相同的可空整型列时保留其值。 */
+  readonly sqliteNullableIntegerColumn?: { readonly table: string; readonly column: string }
   readonly build: Build
   readonly after?: Partial<Record<MigrationEngine, Build>>
 }

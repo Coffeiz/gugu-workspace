@@ -103,6 +103,6 @@ function fmtDateTime(iso: string) {
 .tc-status.ended { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 10%, transparent); }
 .tc-payload { font-size: 12px; color: var(--text-secondary); background: rgba(0,0,0,0.035); border-radius: 8px; padding: var(--space-sm) var(--space-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-top: auto; }
-.tc-last { font-size: 11px; color: var(--text-secondary); opacity: 0.75; }
+.tc-last { font-size: 11px; color: var(--content-tertiary); }
 .tc-acts { display: flex; gap: var(--space-sm); flex-wrap: wrap; justify-content: flex-end; }
 </style>

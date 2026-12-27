@@ -37,7 +37,7 @@ import { assertImHostSchema, createImRuntimeSettings } from './host-settings.js'
 import { createImHostScans } from './host-scans.js'
 import { createImInteractionRecovery } from './interactions/recover.js'
 import { createGatewayBotConfig, createGatewayConfigChangePublisher, type TrustedGatewayBot } from './bot-config.js'
-import { createGatewaySupervisor } from '@gugu/gateway'
+import { createGatewaySupervisor, type ImConnectionIdentity, type ImConversationScope } from '@gugu/gateway'
 import { createPlatformConnections } from './connections.js'
 import { createPostgresGroupDisabledNotice } from './group-disabled-notice.js'
 import { createQqSocketFactory } from '@gugu/gateway/qq'
@@ -277,6 +277,26 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       }
       const memoryStorage = createLocalAgentMemoryRagStore(options.storageRoot)
       const byok = createByokService(options.core.db, options.pool, options.environment)
+      const sendControlReply = async (scope: ImConversationScope,
+        text: string, reply: { signal: AbortSignal; ownerOnly?: boolean }, source?: Readonly<Record<string, unknown>>) => {
+        reply.signal.throwIfAborted()
+        const binding = { ownerId: scope.ownerId, botId: scope.botId, platform: scope.platform }, wire = connections.sender(binding)
+        const authorize = async () => {
+          const bot = await access.readBot(scope)
+          return !!bot && (!reply.ownerOnly || resolveImAccess(scope, bot).role === 'owner')
+        }
+        if (!wire || !await authorize()) throw new Error('IM 控制回复平台不可用')
+        let outcome: string
+        if (wire.platform === 'telegram') outcome = (await wire.sender.text({ chatId: scope.chatId ?? scope.platformUserId, chatType: scope.chatType }, text, { signal: reply.signal, authorize })).outcome
+        else if (wire.platform === 'feishu') outcome = (await wire.sender.text(scope.chatId ?? scope.platformUserId, text, reply.signal, authorize)).outcome
+        else if (wire.platform === 'qq') outcome = (await wire.sender.text({ id: scope.chatId ?? scope.platformUserId, chatType: scope.chatType,
+          messageId: typeof source?.message_id === 'string' ? source.message_id : undefined,
+          messageFormat: await readTrustedQqMessageFormat(options.pool, binding, scope.chatType) }, text, reply.signal, authorize)).outcome
+        else if (wire.platform === 'wechat' && scope.chatType === 'c2c' && typeof source?.context_token === 'string' && source.context_token)
+          outcome = (await wire.sender.text({ userId: scope.platformUserId, contextToken: source.context_token }, text, reply.signal, authorize)).outcome
+        else throw new Error('微信控制回复缺少原始上下文；须由协议入站直接回复')
+        if (outcome !== 'accepted') throw new Error('IM 控制回复尚未送达')
+      }
       controls = createPostgresImControls({ pool: options.pool, redis: gatewayRedis, secretKey: options.secretKey, supportedPlatforms, readRoute, history,
         filesystemAuthorization: options.filesystemAuthorization,
         modelCatalog: {
@@ -333,25 +353,15 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
           async redeemConfirmation(_client, ownerId, code) { return confirmation.redeem(ownerId, code) },
         }, cancellation, wakeDispatch: () => runtime.wake('dispatch'), wakeInteractions: async () => runtime.wake('interaction'),
         invalidateBinding: () => supervisor.refresh(), publishBindingChanged: publishChanged, diagnose: report,
-        async reply(scope, text, reply) {
-          reply.signal.throwIfAborted()
-          const binding = { ownerId: scope.ownerId, botId: scope.botId, platform: scope.platform }, wire = connections.sender(binding)
-          const authorize = async () => {
-            const bot = await access.readBot(scope)
-            return !!bot && (!reply.ownerOnly || resolveImAccess(scope, bot).role === 'owner')
-          }
-          if (!wire || !await authorize()) throw new Error('IM 控制回复平台不可用')
-          let outcome: string
-          if (wire.platform === 'telegram') outcome = (await wire.sender.text({ chatId: scope.chatId ?? scope.platformUserId, chatType: scope.chatType }, text, { signal: reply.signal, authorize })).outcome
-          else if (wire.platform === 'feishu') outcome = (await wire.sender.text(scope.chatId ?? scope.platformUserId, text, reply.signal, authorize)).outcome
-          else if (wire.platform === 'qq') outcome = (await wire.sender.text({ id: scope.chatId ?? scope.platformUserId, chatType: scope.chatType,
-            messageFormat: await readTrustedQqMessageFormat(options.pool, binding, scope.chatType) }, text, reply.signal, authorize)).outcome
-          else throw new Error('微信控制回复缺少原始上下文；须由协议入站直接回复')
-          if (outcome !== 'accepted') throw new Error('IM 控制回复尚未送达')
-        },
+        reply: sendControlReply,
       })
       native = createPostgresImNativeInteractions({ pool: options.pool, secretKey: options.secretKey, supportedPlatforms, controls, readRoute, sender: connections.sender, diagnose: report })
       const ingressOptions = { pool: options.pool, secretKey: options.secretKey, supportedPlatforms, preflight: controls.preflight, model, memoryEnabled,
+        async modelNotice(binding: ImConnectionIdentity, payload: Readonly<Record<string, unknown>>, text: string, signal: AbortSignal) {
+          const source = Array.isArray(payload._batch_messages) ? payload._batch_messages.at(-1) : payload
+          const scope = imActorInputFromPayload(binding, source)
+          await sendControlReply(scope, text, { signal }, source)
+        },
         async beforeCreateSession(client:Parameters<typeof sessionRetention.beforeCreate>[0],ownerId:string){
           const result=await sessionRetention.beforeCreate(client,ownerId)
           for(const deleted of result.deleted)await historyRetention.enqueueCleanupLocked(client,ownerId,deleted.storageKeys)

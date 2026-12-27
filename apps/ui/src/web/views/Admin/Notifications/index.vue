@@ -197,17 +197,17 @@ onMounted(loadHistory)
   border-radius: 14px; padding: 22px 22px 18px; min-width: 0;
 }
 .compose-title {
-  font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.7);
+  font-size: 13px; font-weight: 700; color: var(--content-heading);
   margin-bottom: 18px;
 }
 
 .field { margin-bottom: var(--space-lg); }
 .field label {
   display: block; font-size: 11px; font-weight: 600;
-  color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--content-secondary); text-transform: uppercase; letter-spacing: 0.06em;
   margin-bottom: 7px;
 }
-.opt { font-weight: 400; text-transform: none; letter-spacing: 0; color: rgba(255,255,255,0.2); }
+.opt { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--content-tertiary); }
 .text-input {
   width: 100%; box-sizing: border-box;
   background: var(--input-bg); border: 1px solid var(--input-border);
@@ -227,16 +227,16 @@ onMounted(loadHistory)
 .channel-chip {
   padding: 6px var(--space-md); border-radius: 8px; cursor: pointer; font-size: 12px; font-family: inherit;
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.6); transition: all 0.12s; outline: none;
+  color: var(--content-body); transition: all 0.12s; outline: none;
 }
-.channel-chip:hover { border-color: color-mix(in srgb, var(--action-primary) 50%, transparent); color: rgba(255,255,255,0.85); }
+.channel-chip:hover { border-color: color-mix(in srgb, var(--action-primary) 50%, transparent); color: var(--content-primary); }
 .channel-chip.active {
   background: color-mix(in srgb, var(--action-primary) 25%, transparent); border-color: color-mix(in srgb, var(--action-primary) 70%, transparent); color: #fff; font-weight: 600;
 }
-.channel-hint { display: block; margin-top: 7px; font-size: 11px; color: rgba(255,255,255,0.35); }
+.channel-hint { display: block; margin-top: 7px; font-size: 11px; color: var(--content-secondary); }
 
 .preview-label {
-  font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.25);
+  font-size: 11px; font-weight: 600; color: var(--content-secondary);
   text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px;
 }
 /* 与用户端 NotificationBubble 1:1 一致的玻璃气泡：纵向布局、✕ 右上角、内容占满整宽 */
@@ -317,12 +317,12 @@ onMounted(loadHistory)
 .history-row:hover { background: rgba(255,255,255,0.06); }
 .hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover)); }
 .hr-body { flex: 1; min-width: 0; }
-.hr-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75); }
-.hr-content { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hr-meta { font-size: 11px; color: rgba(255,255,255,0.22); margin-top: 5px; }
+.hr-title { font-size: 13px; font-weight: 600; color: var(--content-heading); }
+.hr-content { font-size: 12px; color: var(--content-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-meta { font-size: 11px; color: var(--content-tertiary); margin-top: 5px; }
 .del-btn {
   flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px;
-  border: none; background: transparent; color: rgba(255,255,255,0.2);
+  border: none; background: transparent; color: var(--content-tertiary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; transition: background 0.12s, color 0.12s; padding: 0;
 }

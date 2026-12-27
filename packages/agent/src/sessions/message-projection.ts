@@ -33,6 +33,7 @@ export function agentMessageSource(value: unknown) {
     || !Number.isSafeInteger(block.from_session_id) || block.from_session_id < 1) return undefined
   return {
     from_session_id: block.from_session_id,
+    ...(typeof block.from_agent === 'string' && block.from_agent ? { from_agent: block.from_agent } : {}),
     from_session_title: typeof block.from_session_title === 'string' ? block.from_session_title : '',
     from_message_id: typeof block.from_message_id === 'number' && Number.isSafeInteger(block.from_message_id) && block.from_message_id > 0 ? block.from_message_id : null,
     sent_at: typeof block.sent_at === 'string' ? block.sent_at : null,

@@ -17,7 +17,7 @@ const electronCli = resolve(desktop, 'node_modules/electron/cli.js')
 const root = resolve(desktop, '../..')
 const tsc = resolve(desktop, 'node_modules/typescript/bin/tsc')
 const desktopBuild = [resolve(desktop, 'scripts/build/build.ts'), '--dev-cli']
-const compiledPackages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'model-gateway', 'business-contracts', 'agent', 'core', 'gateway']
+const compiledPackages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'model-gateway', 'external-agents', 'business-contracts', 'agent', 'core', 'gateway']
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),
   resolve(desktop, 'dist/preload/index.cjs'),

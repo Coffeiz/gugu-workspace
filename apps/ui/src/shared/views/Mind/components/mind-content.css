@@ -144,7 +144,7 @@
 .md-preview .np-code-lang,
 .ne-body .ProseMirror .ne-codeblock-lang {
   padding: var(--space-xs) var(--space-md); font-size: 10px; font-weight: 600;
-  color: var(--text-secondary); opacity: 0.8; text-transform: lowercase; letter-spacing: 0.03em;
+  color: var(--content-tertiary); text-transform: lowercase; letter-spacing: 0.03em;
   border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 14%, transparent);
   user-select: none;
 }

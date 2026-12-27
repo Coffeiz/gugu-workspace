@@ -5,7 +5,7 @@ import type {
   AgentSessionPhase, SessionDirectoryPort, SessionDirectoryEntry, SessionMessageEntry, SessionReadInput, SessionReadResult, SessionSendTarget,
 } from '@gugu/agent/tools/sessions/directory'
 
-interface SessionRow { id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
+interface SessionRow { workspace_id?: number | string | null; model_id:string|null; reasoning_effort:string|null; id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
 interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
 
 function ownerKey(raw: string, backend: 'postgres' | 'sqlite'): string {
@@ -61,12 +61,13 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
   const stamp = (column: string) => backend === 'postgres'
     ? sql`to_char(${sql.raw(column)} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') || 'Z'`
     : sql`${sql.raw(column)}`
+  const workspace = backend === 'postgres' ? sql`s.workspace_id` : sql`json_extract(s.session_context,'$.workspace_binding.directory_id')`
   const pageSize = 200
 
   async function sessionOf(owner: string, sessionId: number, deliverable = false): Promise<SessionRow | null> {
     const target = backend === 'sqlite' ? desktopSessionDeliveryTarget : sql`(s.source IS NULL OR s.source='web')`
     const source = deliverable ? sql`AND ${target}` : sql``
-    const result = await sql<SessionRow>`SELECT s.id, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
+    const result = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
       FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${source}`.execute(db)
     const row = result.rows[0]
     return row ? { ...row, id: Number(row.id) } : null
@@ -139,7 +140,12 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
   }
 
   const sessionEntry = (row: SessionRow, phase: AgentSessionPhase = 'idle'): SessionDirectoryEntry => ({
-    session_id: Number(row.id), title: row.title || '未命名对话', source: row.source, summary: row.summary || '', updated_at: timestamp(row.updated_at),
+    platform: 'gugu',
+    workspace_id: row.workspace_id ?? 'personal',
+    ...(row.model_id != null ? { model_id: row.model_id } : {}),
+    ...(row.reasoning_effort != null ? { reasoning_effort: row.reasoning_effort } : {}),
+    session_id: Number(row.id), title: row.title || '未命名对话', source: row.source,
+    summary: row.summary || '', updated_at: timestamp(row.updated_at),
     execution_phase: phase,
   })
 
@@ -150,16 +156,17 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
       const source = input.source === 'web' ? sql`AND (s.source IS NULL OR s.source='web')`
         : input.source ? sql`AND s.source=${input.source}` : sql``
       const status = input.status
-      const scanSize = status && status !== 'all' ? pageSize : input.limit
+      const scanSize = input.query || (status && status !== 'all') ? pageSize : input.limit
       const entries: SessionDirectoryEntry[] = []
       for (let offset = 0; entries.length < input.limit; offset += scanSize) {
         signal.throwIfAborted()
-        const { rows } = await sql<SessionRow>`SELECT s.id, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
+        const { rows } = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
           FROM agent_sessions s WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${source}
           ORDER BY s.updated_at DESC, s.id DESC LIMIT ${scanSize} OFFSET ${offset}`.execute(db)
         const phases = rows.length ? await executionPhases?.(rows.map(row => Number(row.id)), identity.ownerId) : undefined
         signal.throwIfAborted()
         for (const row of rows) {
+          if(input.query && !(row.title||'未命名对话').toLowerCase().includes(input.query.toLowerCase())) continue
           const entry = sessionEntry(row, phases?.get(Number(row.id)))
           if (!status || status === 'all' || entry.execution_phase === status) entries.push(entry)
           if (entries.length === input.limit) break

@@ -30,7 +30,7 @@ import {
 import { startDesktopPreviewAgent } from '../src/main/preview-agent.js'
 import { agentSessionHandlers } from '../src/main/modules/agent/ipc.js'
 import type { createDesktopAgentModelService } from '../src/main/modules/agent/model.js'
-import { desktopAgentAttachmentHandlers } from '../src/main/modules/agent/attachments.js'
+import { desktopAgentAttachmentHandlers, removeDesktopAgentAttachmentFiles } from '../src/main/modules/agent/attachments.js'
 import { DesktopLifecycle } from '../src/main/startup/lifecycle.js'
 import { desktopAgentToolPolicy } from '../src/main/modules/agent/tools/tool-policy.js'
 import { PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
@@ -183,6 +183,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     host.setHostRequestHandler(async ({ method, params }) => {
       if (method === 'agent.files.workspaceRoot') return readRoot(params.directoryId)
       if (method === 'agent.files.workspaceList') return []
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -633,6 +634,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         host = await launchCoreHost(process.execPath, entry, database)
       }
       host.setHostRequestHandler(async ({ method }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.log.append') return null
@@ -693,11 +695,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const host = await launchCoreHost(process.execPath, entry, database)
     try {
       host.setHostRequestHandler(createDesktopHostRpcDispatcher({
+        'agent.external.sessions': () => ['gugu'],
         'agent.tools.policy': () => ({ disabledTools: allowed ? [] : ['generate_image'] }),
         'agent.media.imageGeneration': resolveImage,
         'agent.media.generateCloudImage': generate,
         'agent.search.deep_research.available': () => false,
-        'agent.search.similar_image_search.available': () => false,
+        'agent.search.image_search.available': () => false,
         'agent.im.snapshot': () => ({ qq: false, feishu: false, wechat: false, telegram: false }),
         'agent.files.overview': () => ({ total: 0, folders: [], files: [], partial: false }),
         'agent.log.append': () => null,
@@ -795,6 +798,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     let localImageRound = 0
     let localImageReference: string | undefined
     let unreferencedImage: string | undefined
+    let filePayload: Record<string, unknown> = {}
+    let fileSearch = false
     let imageRequests = 0
     let imageModelRounds = 0
     let searchStarted!: () => void
@@ -842,19 +847,22 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         if (method === 'agent.files.acquireSkillLock') return skillFiles.acquireAgentSkillLock(params.operationId, signal)
         if (method === 'agent.files.releaseSkillLock') return skillFiles.releaseAgentSkillLock(params.operationId)
         if (method === 'agent.files.recordSkillHistory') return skillFiles.agentRecordSkillHistory(params)
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method === 'agent.files.resolveWorkspaceReference') return null
         if (method === 'agent.files.resolveDroppedReference') return dropped.resolve(params.id)
-        if (method === 'agent.search.similar_image_search.available') return searchScenario === 'image'
+        if (method === 'agent.search.image_search.available') return searchScenario === 'image'
         if (method === 'agent.search.deep_research.available') {
           expect(params).toEqual({})
           return searchScenario === 'research'
         }
-        if (method === 'agent.search.similar_image_search') {
+        if (method === 'agent.search.image_search') {
           imageRequests++
-          expect(params).toMatchObject({ attach_id: uploadedImageId, max_results: 3 })
+          if (fileSearch) {
+            filePayload = params
+          } else expect(params).toMatchObject({ attach_id: uploadedImageId, max_results: 3 })
           return { kind: 'completed', successful: true, mutated: false, value: {
-            results: [{ url: 'https://images.example.test/match.png' }],
+            count: 1, results: [{ image_url: 'https://images.example.test/match.png', score: 'synthetic-private-score' }],
           } }
         }
         if (method === 'agent.search.deep_research') {
@@ -965,7 +973,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const firstRound = imageModelRounds++ === 0
             const delta = firstRound
               ? { tool_calls: [{ index: 0, id: 'desktop-image', type: 'function', function: {
-                name: 'similar_image_search', arguments: JSON.stringify({ attach_id: uploadedImageId, max_results: 3 }),
+                name: 'image_search', arguments: JSON.stringify(fileSearch ? { path: '/personal/synthetic.png', max_results: 3 } : { attach_id: uploadedImageId, max_results: 3 }),
               } }] }
               : { content: '已找到相似图片' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: firstRound ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -1085,7 +1093,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(firstRequest.tools?.some(tool => tool.function?.name === 'read_knowledge')).toBe(true)
       expect(firstRequest.tools?.some(tool => tool.function?.name === 'read_file')).toBe(false)
       expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('deep_research')
-      expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('similar_image_search')
+      expect(firstRequest.tools?.map(tool => tool.function?.name)).not.toContain('image_search')
       expect(page.events).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'tool_done', name: 'list_skills', status: 'success' }),
         expect.objectContaining({ type: 'tool_done', name: 'use_skill', status: 'success' }),
@@ -1272,7 +1280,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ type: 'tool_done', name: 'search_tools', status: 'success' }),
       ]))
       expect(hostRequests).toEqual(expect.arrayContaining([
-        'agent.search.deep_research.available', 'agent.search.similar_image_search.available',
+        'agent.search.deep_research.available', 'agent.search.image_search.available',
       ]))
       await expect(host.request('agent.sessions.cancelRun', { id: searchSession.id, runId: searchRun.run_id }))
         .resolves.toMatchObject({ outcome: 'requested' })
@@ -1298,11 +1306,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         })
         expect(page.status).toBe('completed')
         expect(page.events).toEqual(expect.arrayContaining([
-          expect.objectContaining({ type: 'tool_done', name: 'similar_image_search', status: 'success' }),
+          expect.objectContaining({ type: 'tool_done', name: 'image_search', status: 'success' }),
         ]))
       }, { timeout: 5_000 })
       expect(imageRequests).toBe(1)
       expect(providerBodies.some(body => body.includes('https://images.example.test/match.png'))).toBe(true)
+      expect(providerBodies.some(body => body.includes('synthetic-private-score'))).toBe(false)
 
       searchScenario = 'question'
       const questionSession = await host.request<{ id: number }>('agent.sessions.create', { title: '澄清问题续接' })
@@ -1412,6 +1421,31 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(providerBodies[briefRequestIndex + 2]).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone)
       expect(providerBodies[briefRequestIndex + 2]).not.toContain('Pacific/Kiritimati')
       await host.request('preferences.desktop.update', { patch: { toolInjectionMode: 'full' } })
+
+      fileSearch = true
+      searchScenario = 'image'
+      const largeImage = Buffer.concat([png, Buffer.alloc(300 * 1024)])
+      for (const choice of ['cancel', 'changed', 'confirm'] as const) {
+        writeFileSync(join(personalRoot, 'synthetic.png'), largeImage)
+        imageModelRounds = 0
+        const target = await host.request<{ id: number }>('agent.sessions.create', { title: '图片外发确认' })
+        questionEvents.length = 0
+        await questions({ action: 'send', id: target.id, text: '按路径搜图', stream: true, operationId: randomUUID() }, receiveQuestionEvent)
+        const pending = questionEvents.find(event => event.type === 'projected' && event.event.type === 'interaction_required')
+        const fields = pending?.type === 'projected' ? pending.event : undefined
+        expect(fields).toMatchObject({ kind: 'confirm', body: expect.stringContaining('百度千帆') })
+        expect(imageRequests).toBe(1)
+        if (choice === 'changed') writeFileSync(join(personalRoot, 'synthetic.png'), png)
+        const token = (fields?.options as Array<{ id: string; token: string }>).find(x => x.id === (choice === 'cancel' ? 'cancel' : 'confirm'))?.token
+        const identity = { id: target.id, runId: questionEvents.find(event => event.type === 'session_id')?.run_id }
+        await questions({ action: 'respond', ...identity, promptId: fields?.prompt_id, token, operationId: randomUUID() })
+        await questions({ action: 'resume', ...identity, operationId: randomUUID() }, receiveQuestionEvent)
+        expect(imageRequests).toBe(choice === 'confirm' ? 2 : 1)
+      }
+      expect(Object.keys(filePayload).sort()).toEqual(['expected_provider', 'image_base64', 'max_results', 'operation_id'])
+      expect(filePayload.expected_provider).toBe('qianfan')
+      expect(filePayload.image_base64).toBe(largeImage.toString('base64'))
+      fileSearch = false
 
       const deleteTargets = [
         { scenario: 'skill-delete', tool: 'delete_skill', id: savedSkill.id, name: '合成阅读技能',
@@ -1565,6 +1599,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       host.setHostRequestHandler(async ({ method }) => {
         if (method === 'agent.memory.resolveReflectionModel') return config
         if (method === 'agent.schedules.im.privateTarget') return privateTarget
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.log.append') return null
@@ -1754,6 +1789,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const model = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
         api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, image: true } as const
       host.setHostRequestHandler(async ({ method, params }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -1865,15 +1901,35 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await host.request('agent.sessions.append', { id: removed.id, text: '合成问题', reply: '合成回答' }, randomUUID())
       const { messages } = await host.request<import('@gugu/core/desktop').DesktopAgentHistoryPage>('agent.sessions.history', { id: removed.id })
       const messageId = messages[0]!.id
-      const handler = agentSessionHandlers(host, {} as ReturnType<typeof createDesktopAgentModelService>)[DESKTOP_CHANNELS.agentSessions]!
+      const id = randomUUID().replaceAll('-', '')
+      const root = dirname(database)
+      const key = '.chat_attachments/' + id
+      mkdirSync(join(root, '.chat_attachments'), { recursive: true })
+      writeFileSync(join(root, key), 'preview')
+      await host.close()
+      const seed = new DatabaseSync(database)
+      try {
+        seed.prepare(`INSERT INTO chat_attachments
+          (attach_id,user_id,message_id,storage_key,name,ext,mime,kind,size,state,extra,created_at,attached_at)
+          SELECT ?,user_id,?,?,'图片.jpg','jpg','image/jpeg','image',7,'attached',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+          FROM agent_sessions WHERE id=?`).run(id, messageId, key, JSON.stringify({ viewMedia: 'a'.repeat(64) }), removed.id)
+      } finally { seed.close() }
+      host = await launchCoreHost(process.execPath, entry, database)
+      const handler = agentSessionHandlers(host, {} as ReturnType<typeof createDesktopAgentModelService>,
+        undefined, undefined, ids => removeDesktopAgentAttachmentFiles(root, ids))[DESKTOP_CHANNELS.agentSessions]!
       await expect(handler({ action: 'messageLocation', messageId })).resolves.toEqual({ id: messageId, sessionId: removed.id })
       await expect(host.request('agent.sessions.rename', { id: kept.id, title: '   ' }, randomUUID())).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(host.request('agent.sessions.rename', { id: kept.id, title: ' 新标题 ' }, randomUUID()))
         .resolves.toMatchObject({ id: kept.id, title: '新标题' })
       const operationId = randomUUID()
-      await expect(host.request('agent.sessions.delete', { id: removed.id }, operationId)).resolves.toBeNull()
+      expect(readFileSync(join(root, key), 'utf8')).toBe('preview')
+      await expect(handler({ action: 'delete', id: removed.id, operationId })).resolves.toBeNull()
+      expect(() => readFileSync(join(root, key))).toThrowError(expect.objectContaining({ code: 'ENOENT' }))
       await expect(host.request('agent.sessions.delete', { id: removed.id }, operationId)).resolves.toBeNull()
       await host.close()
+      const check = new DatabaseSync(database)
+      try { expect(check.prepare('SELECT 1 FROM chat_attachments WHERE attach_id=?').get(id)).toBeUndefined() }
+      finally { check.close() }
       host = await launchCoreHost(process.execPath, entry, database)
       await expect(host.request('agent.sessions.list', {})).resolves.toEqual([expect.objectContaining({ id: kept.id, title: '新标题' })])
       await expect(host.request('agent.sessions.history', { id: removed.id })).rejects.toMatchObject({ code: 'not_found' })
@@ -2355,6 +2411,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     async function launch() {
       const host = await launchCoreHost(process.execPath, entry, database)
       host.setHostRequestHandler(async ({ method }) => {
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method.endsWith('.available')) return false
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -2508,6 +2565,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         return resolveModel()
       }
       if (method === 'agent.memory.resolveEmbedding') return null
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
       if (method === 'agent.media.imageGeneration') return null
       if (method === 'agent.search.deep_research.available') return phase === 'inflight'
@@ -2563,7 +2621,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const bytes = Buffer.from('89504e470d0a1a0a', 'hex')
     mkdirSync(join(root, '.chat_attachments'))
     writeFileSync(join(root, '.chat_attachments', attachId), bytes)
-    const call = { id: 'synthetic-image', name: 'similar_image_search', input: { attach_id: attachId } }
+    const call = { id: 'synthetic-image', name: 'image_search', input: { attach_id: attachId } }
     const session = await (async () => {
       try {
         const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成重启会话'))
@@ -2599,7 +2657,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const host = await launchCoreHost(process.execPath,
       fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')), database)
     const lookup = vi.fn(async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
-      expect(method).toBe('agent.search.similar_image_search')
+      expect(method).toBe('agent.search.image_search')
       const hash = createHash('sha256').update(JSON.stringify([ownerId, String(session.id), session.runId, session.roundId, call.id])).digest('hex')
       expect(params).toEqual({
         operation_id: `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`,

@@ -17,8 +17,8 @@
   <!-- 咕咕消息（来自另一个会话的投递）用 subagent 的标题行形态：小鸟图标 + 名称，
        来源会话做成一个轻量跳转链接。标题行不做折叠，正文始终展开。 -->
   <div v-else-if="msg.agentMessage" class="msg-speaker msg-speaker-subagent agent-message-head">
-    <span class="msg-speaker-bird" aria-hidden="true"></span>
-    <span>{{ t('chatUi.agentMessage') }}</span>
+    <span v-if="!msg.agentMessage.from_agent" class="msg-speaker-bird" aria-hidden="true"></span>
+    <span>{{ msg.agentMessage.from_agent || t('chatUi.agentMessage') }}</span>
     <GuguChatAgentMessageSource :source="msg.agentMessage" />
   </div>
   <div v-else-if="memberSpeaker" class="msg-speaker">{{ memberSpeaker }}</div>
@@ -71,10 +71,14 @@
       @open="$emit('openFile', $event)" />
     <button v-else-if="f.qq_face || isImageFile(f)" type="button" class="msg-image-attachment"
             :class="{ 'msg-image-attachment--sticker': f.qq_face }"
+            :style="f.qq_face || imageCount <= 1 ? attachmentImageStyle(f) : undefined"
+            @load.capture="rememberImageSize(f, $event)"
             :aria-label="f.qq_face ? t('chat.viewEmoji') : attachmentName(f)" @click="$emit('openFile', f)">
       <img v-if="f.qq_face || isAnimatedImageFile(f)" v-lazy-face="f.file_path || f.attach_id"
            draggable="false" :alt="f.qq_face ? t('chat.viewEmoji') : attachmentName(f)" />
       <img v-else-if="f._thumbUrl" :src="f._thumbUrl" draggable="false" :alt="attachmentName(f)" />
+      <img v-else-if="imageCount === 1 && !(f.img_width && f.img_height)" v-preload-thumb="f.file_path || f.attach_id"
+           decoding="async" draggable="false" :alt="attachmentName(f)" />
       <img v-else v-lazy-thumb="f.file_path || f.attach_id" decoding="async" draggable="false" :alt="attachmentName(f)" />
     </button>
     <div v-else class="chat-file-card-actions chat-attachment-card">
@@ -168,24 +172,15 @@
       </ActionButton>
     </div>
   </div>
-  <div v-if="visibleTimestamp || showCopy" class="msg-footer">
-    <span v-if="visibleTimestamp" class="msg-time">{{ visibleTimestamp }}</span>
-    <button v-if="showCopy" class="msg-copy-btn" @click="$emit('copy', msg)" :title="t('chat.copy')">
-      <Icon name="status.success" v-if="copiedId === msg.id" :size="11" />
-      <Icon name="action.copy"  v-else :size="11" />
-    </button>
-    <button v-if="canPin && canQuoteMessage" type="button" class="msg-copy-btn"
-            :aria-pressed="pinned" :title="t(pinned ? 'chatUi.unpin' : 'chatUi.pin')" :aria-label="t(pinned ? 'chatUi.unpin' : 'chatUi.pin')"
-            @click="$emit('pin', msg)"><RiPushpinLine size="12px" aria-hidden="true" /></button>
-    <button v-if="canQuoteMessage" type="button" class="msg-copy-btn"
-            :title="t('chatUi.quoteMessage')" :aria-label="t('chatUi.quoteMessage')" @click="$emit('quote', msg)">
-      <RiReplyLine size="12px" aria-hidden="true" />
-    </button>
-  </div>
+  <GuguChatMessageFooter
+    :timestamp="visibleTimestamp" :copied="copiedId === msg.id" :show-copy="showCopy"
+    :can-quote="canQuoteMessage" :can-pin="canPin" :pinned="pinned"
+    @copy="$emit('copy', msg)" @quote="$emit('quote', msg)" @pin="$emit('pin', msg)"
+  />
 </template>
 
 <script setup lang="ts">
-import { RiPushpinLine, RiReplyLine } from '@remixicon/vue'
+import GuguChatMessageFooter from './GuguChatMessageFooter.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -207,10 +202,10 @@ import GuguChatGeneratedImage from './GuguChatGeneratedImage.vue'
 import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
 import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatReference, type InteractionAnswerMode } from '../chatTypes'
-import { renderMdStream, renderChatMd } from './markdown'
-import { useStreamText } from '../run/useStreamText'
+import { renderChatMd } from './markdown'
+import { useAssistantMarkdown } from '../run/useStreamText'
 import {
-  isImageFile, isAnimatedImageFile, canPreview, attachmentName,
+  isImageFile, isAnimatedImageFile, canPreview, attachmentName, attachmentImageStyle, rememberImageSize,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
 import { isUnconfirmedOutcome, chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../messages/chatPresentationAccess'
@@ -266,16 +261,12 @@ const isQqAttachmentPlaceholder = computed(() =>
 )
 const canQuoteMessage = computed(() => (props.msg.role === 'ai' || props.msg.role === 'user') && !props.msg.streaming && Boolean(props.msg.text?.trim()))
 const showCopy = computed(() => props.msg.role !== 'tool' && props.msg.role !== 'interaction' && Boolean(props.msg.text?.trim()))
-const { displayed, presenting } = useStreamText(() => ({
+const { displayed, presenting, assistantHtml } = useAssistantMarkdown(() => ({
   key: `${props.sessionId}:${props.msg._syncKey ?? props.msg.id}`,
   text: props.msg.role === 'ai' ? props.msg.text ?? '' : '',
   streaming: props.msg.role === 'ai' && Boolean(props.msg.streaming),
   hasFollowingMessage: Boolean(props.hasFollowingMessage),
-}))
-const assistantHtml = computed(() => {
-  if (!presenting.value) return props.msg.html ?? renderChatMd(props.msg.text, props.msg.references)
-  return renderMdStream(displayed.value)
-})
+}), () => props.msg.html ?? renderChatMd(props.msg.text, props.msg.references))
 const visibleTimestamp = computed(() => {
   const { msg, timestamp } = props
   if (!timestamp || msg.role === 'interaction') return undefined
@@ -351,6 +342,8 @@ const readBillingUrl = inject(chatBillingUrlKey, () => undefined)
 const billingUrl = computed(() => readBillingUrl?.())
 const readAttachmentImage = inject(chatAttachmentImageKey, undefined)
 const vLazyThumb = makeLazyThumbDirective('card', readAttachmentImage)
+// 无尺寸的单图在虚拟列表缓冲区内提前加载，避免进入视口后才开始测量。
+const vPreloadThumb = makeLazyThumbDirective('card', readAttachmentImage, undefined, true)
 // QQ 表情需要保留 GIF/动画 WebP，不能走会转成 JPEG 的 card 缩略图端点。
 const vLazyFace = makeLazyThumbDirective('full', readAttachmentImage)
 

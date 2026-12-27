@@ -58,6 +58,17 @@ defineProps({
     />
   </svg>
 
+  <svg v-else-if="driverId === 'dsh'" class="ea-driver-icon" :width="size" :height="size"
+    viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M2 10c3-4 8-4 12 0 1.8 1.7 3 1.8 4 .6-1.4-2-1.1-4.4.2-6.1.5 2 1.5 2.8 3.8 3.1-.3 2-1 3.3-2.5 4.2C18.5 16 15 19 10 19c-4 0-7.7-3-8-9zm4.5.5a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z"/>
+  </svg>
+  <svg v-else-if="driverId === 'workbuddy'" class="ea-driver-icon" :width="size" :height="size"
+    viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <g transform="rotate(-28 12 12)">
+      <path fill-rule="evenodd" d="M2 10V4.4Q2 2.6 3.6 3.4L8 5.8Q12 5 16 5.8L20.4 3.4Q22 2.6 22 4.4V10C25 17 20.5 21.5 12 21.5S-1 17 2 10ZM8.5 9A4.7 4.7 0 0 0 8.5 18.4H15.5A4.7 4.7 0 0 0 15.5 9Z" />
+      <path d="M9 12.6v2.2m6-2.2v2.2" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
+    </g>
+  </svg>
   <!-- Claude（预留）：放射星芒标识 -->
   <svg
     v-else

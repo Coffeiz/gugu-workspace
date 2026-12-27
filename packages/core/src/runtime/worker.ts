@@ -1,3 +1,6 @@
+import { sessionWorkspaceChange } from '../sessions/workspace-change.js'
+import { sessionWorkspaceDirectories } from '../sessions/desktop.js'
+import {sessionSettings} from '../sessions/model-settings.js'
 import { expiredBefore, localClaimWindowMs } from '@gugu/scheduler'
 import { createDesktopMemoryTransfer } from './desktop-memory-transfer.js'
 import { prepareDesktopOwnerFiles } from './desktop-owner-files.js'
@@ -33,6 +36,7 @@ import { applySessionPinCommand, createSessionPins } from '../sessions/pins.js'
 import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../sessions/tool-event-details.js'
+import { removeChatImageFile } from '../attachments/viewed-image-retention.js'
 import { resetAgentSessionContext } from '../sessions/delete-data.js'
 import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../sessions/desktop.js'
 import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
@@ -164,7 +168,7 @@ try {
     const requestId = ++hostRequestSequence
     let timeoutMs = 15_000
     if (method === 'agent.media.transcribe') timeoutMs = 30_000
-    if (method === 'agent.search.deep_research' || method === 'agent.search.similar_image_search') timeoutMs = 120_000
+    if (method === 'agent.search.deep_research' || method === 'agent.search.image_search') timeoutMs = 120_000
     // 云生图服务最多等待 780 秒，额外预留结果传输时间。
     if (method === 'agent.media.generateCloudImage') timeoutMs = 810_000
     // 为 QQ 分块上传和随后提交文件消息预留时间。
@@ -538,7 +542,7 @@ try {
               result = { reset: keys !== null }
               if (keys) for (const key of keys) {
                 if (/^\.chat_attachments\/[a-f0-9]{32}$/u.test(key))
-                  await rm(join(dirname(config.database), key), { force: true }).catch(() => undefined)
+                  await removeChatImageFile(dirname(config.database), key).catch(() => undefined)
               }
               break
             }
@@ -559,20 +563,10 @@ try {
               break
             case 'agent.sessions.model': {
               const id = safeInteger(job.params.id)
-              const owner = ownerId.replaceAll('-', '')
-              const modelId = job.params.modelId
-              if (modelId === undefined) {
-                const { rows } = await sql<{ model_id: string | null }>`SELECT model_id FROM agent_sessions
-                  WHERE id=${id} AND user_id=${owner}`.execute(runtime.db)
-                result = rows[0]?.model_id ?? null
-              } else {
-                if (typeof modelId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(modelId))
-                  throw new CoreError('invalid_request', '会话模型无效')
-                const { rows } = await sql`UPDATE agent_sessions SET model_id=${modelId}
-                  WHERE id=${id} AND user_id=${owner} RETURNING id`.execute(runtime.db)
-                if (!rows.length) throw new CoreError('not_found', '会话不存在')
-                result = null
-              }
+              const {modelId,effort,version,requestId,importOnly,full}=job.params
+              if(modelId!==undefined&&(typeof modelId!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(modelId)))throw new CoreError('invalid_request','会话模型无效')
+              const settings=await sessionSettings(runtime.db,'sqlite',ownerId,id,{modelId,effort:effort as string|undefined,version:version as number|undefined,requestId:requestId as string|undefined,importOnly:importOnly===true})
+              result=full?settings:modelId===undefined?settings.modelId:null
               break
             }
             case 'agent.sessions.shellMode': {
@@ -582,10 +576,29 @@ try {
               break
             }
             case 'agent.sessions.workspace':
-              result = await manageDesktopSessionWorkspace(runtime.db, ownerId, safeInteger(job.params.id),
-                job.params.action as 'list' | 'show', undefined,
-                () => hostRequest('agent.files.workspaceList', {}), job.params.imPlatform === undefined ? undefined
-                  : { platform: String(job.params.imPlatform), connectionId: String(job.params.imConnectionId) })
+            case 'agent.sessions.setWorkspace':
+              if (job.method === 'agent.sessions.workspace' && job.params.action === 'plan' ||
+                  job.method === 'agent.sessions.setWorkspace' && job.params.action === 'apply') {
+                const directories = sessionWorkspaceDirectories(await hostRequest('agent.files.workspaceList', {}))
+                result = await runtime.db.transaction().execute(tx => sessionWorkspaceChange(tx, 'sqlite', ownerId,
+                  safeInteger(job.params.id), { directories, workspace: String(job.params.directoryId),
+                    request: String(job.params.requestId), selfRun: job.params.selfRun as string | undefined,
+                    confirmed: job.params.action === 'apply' ? String(job.params.confirmed) : undefined }))
+                break
+              }
+              if (job.method === 'agent.sessions.workspace') {
+                result = await manageDesktopSessionWorkspace(runtime.db, ownerId, safeInteger(job.params.id),
+                  job.params.action as 'list' | 'show', undefined,
+                  () => hostRequest('agent.files.workspaceList', {}), job.params.imPlatform === undefined ? undefined
+                    : { platform: String(job.params.imPlatform), connectionId: String(job.params.imConnectionId) })
+                break
+              }
+              if (!job.operationId) throw new CoreError('invalid_request', '工作区绑定缺少操作标识')
+              result = (await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
+                tx => manageDesktopSessionWorkspace(tx, ownerId, safeInteger(job.params.id),
+                  job.params.action as 'bind' | 'unlink', job.params.directoryId,
+                  () => hostRequest('agent.files.workspaceList', {}), job.params.imPlatform === undefined ? undefined
+                  : { platform: String(job.params.imPlatform), connectionId: String(job.params.imConnectionId) }), { signal })).result
               break
             case 'agent.sessions.clearWorkspaceBindings': {
               const directoryId = job.params.directoryId as string
@@ -596,14 +609,6 @@ try {
               result = { ok: true }
               break
             }
-            case 'agent.sessions.setWorkspace':
-              if (!job.operationId) throw new CoreError('invalid_request', '工作区绑定缺少操作标识')
-              result = (await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-                tx => manageDesktopSessionWorkspace(tx, ownerId, safeInteger(job.params.id),
-                  job.params.action as 'bind' | 'unlink', job.params.directoryId,
-                  () => hostRequest('agent.files.workspaceList', {}), job.params.imPlatform === undefined ? undefined
-                  : { platform: String(job.params.imPlatform), connectionId: String(job.params.imConnectionId) }), { signal })).result
-              break
             case 'agent.sessions.queue': {
               const action = job.params.action
               if (action === 'read') result = await pendingQueue.readQueue(ownerId, job.params.queue_id as string)
@@ -690,7 +695,8 @@ try {
                 job.params.attachments as string[] | undefined, job.params.references as import('../contracts/desktop.js').DesktopAgentChatReference[] | undefined,
                 job.params.queueClaim as { key: number; token: string } | undefined, job.params.locale as string | undefined,
                 job.params.groupSender as import('./run-sqlite-admission.js').DesktopGroupSender | undefined,
-                job.params.resumePassiveMessage === true, job.params.quotedText as string | undefined)
+                job.params.resumePassiveMessage === true, job.params.quotedText as string | undefined,
+                job.params.agentSource as import('./run-sqlite-admission.js').DesktopAgentSource | undefined)
               break
             case 'agent.sessions.runModel':
               result = await agentRuns!.runModel(safeInteger(job.params.id), job.params.runId as string)

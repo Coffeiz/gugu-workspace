@@ -1,3 +1,4 @@
+import { finishWorkspaceChange } from '../sessions/workspace-change.js'
 import { randomUUID } from 'node:crypto'
 import { registerBackgroundWait } from '../subagent/background-wait.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
@@ -252,6 +253,7 @@ export function createSqliteAgentRunStore<C>(
         }
         if (change.history !== null) await options.writeHistory(tx, identity, change.history, checkpoint)
         if (terminalRunStates.has(checkpoint.status)) {
+          await finishWorkspaceChange(tx, 'sqlite', owner, session, run)
           if (!retainContinuation) await sql`DELETE FROM desktop_agent_continuations
             WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
           await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'

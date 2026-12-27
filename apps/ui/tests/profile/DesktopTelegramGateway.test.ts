@@ -61,3 +61,19 @@ it('桌面 Telegram 显示与其他群平台一致的回应、参与度、记忆
     expect(mocks.request).toHaveBeenCalledWith({ action: 'setPrivateStreaming', enabled: false })
   } finally { app.unmount(); host.remove() }
 })
+
+it.each([
+  ['credential_decrypt', 'desktopTelegram.credentialDecrypt'],
+  ['credential_store', 'desktopTelegram.credentialStore'],
+  ['unknown', 'desktopTelegram.failed'],
+])('Telegram 状态错误 %s 使用翻译键并隐藏原始错误', async (code, key) => {
+  mocks.request.mockRejectedValueOnce(Object.assign(new Error('原始错误'), { code }))
+  const host = document.createElement('div')
+  const app = createApp(DesktopTelegramGateway)
+  try {
+    app.mount(host)
+    await nextTick()
+    await nextTick()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(key)
+  } finally { app.unmount() }
+})

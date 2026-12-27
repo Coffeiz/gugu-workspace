@@ -69,11 +69,11 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.inbox.cancelRun': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.attachmentReference': ['platform', 'connectionId', 'sourceMessageId', 'sourceIndex'],
   'agent.sessions.list': [],
-  'agent.sessions.model': ['id', 'modelId'],
+  'agent.sessions.model': ['id', 'modelId','full','version','effort','requestId','importOnly'],
   'agent.sessions.shellMode': ['id', 'mode'],
-  'agent.sessions.workspace': ['id', 'action', 'imPlatform', 'imConnectionId'],
+  'agent.sessions.workspace': ['id', 'action', 'directoryId', 'selfRun', 'requestId', 'imPlatform', 'imConnectionId'],
   'agent.sessions.clearWorkspaceBindings': ['directoryId'],
-  'agent.sessions.setWorkspace': ['id', 'action', 'directoryId', 'imPlatform', 'imConnectionId'],
+  'agent.sessions.setWorkspace': ['id', 'action', 'requestId', 'selfRun', 'confirmed', 'directoryId', 'imPlatform', 'imConnectionId'],
   'agent.sessions.goal': ['id', 'action', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.compact': ['id', 'model', 'modelId', 'text', 'clientId', 'queueClaim', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.recoverStartup': [],
@@ -98,7 +98,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.memory.clear': [],
   'agent.memory.forget': ['query', 'revision'],
   'agent.sessions.cancelRun': ['id', 'runId'],
-  'agent.sessions.startRun': ['id', 'text', 'clientId', 'model', 'embedding', 'interactive', 'modelId', 'attachments', 'references', 'queueClaim', 'locale', 'groupSender', 'resumePassiveMessage', 'quotedText'],
+  'agent.sessions.startRun': ['id', 'text', 'clientId', 'model', 'embedding', 'interactive', 'modelId', 'attachments', 'references', 'queueClaim', 'locale', 'groupSender', 'resumePassiveMessage', 'quotedText', 'agentSource'],
   'agent.attachments.stage': ['attachment'],
   'agent.attachments.deleteDraft': ['attach_id'],
   'agent.attachments.clearDrafts': [],
@@ -297,6 +297,16 @@ export function validateCommandParams(method: string, params: Fields): void {
   if (method === 'agent.sessions.startRun') {
     safeInteger(params.id)
     object(params.model)
+    if (params.agentSource !== undefined) {
+      object(params.agentSource)
+      const { id, title, driver } = params.agentSource
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 2147483647 ||
+          typeof title !== 'string' || typeof driver !== 'string' || !driver ||
+          params.groupSender || params.queueClaim || params.quotedText || params.resumePassiveMessage ||
+          (Array.isArray(params.attachments) && params.attachments.length) ||
+          (Array.isArray(params.references) && params.references.length))
+        throw new CoreError('invalid_request', '智能体消息来源无效')
+    }
     if (params.queueClaim !== undefined) {
       object(params.queueClaim)
       safeInteger(params.queueClaim.key)
@@ -409,6 +419,13 @@ export function validateCommandParams(method: string, params: Fields): void {
       throw new CoreError('invalid_request', 'Shell 执行模式无效')
   }
   if (method === 'agent.sessions.workspace' || method === 'agent.sessions.setWorkspace' || method === 'agent.sessions.compact') {
+    if (params.action === 'plan' || params.action === 'apply') {
+      if (typeof params.directoryId !== 'string' || !/^(personal|desktop:[a-f0-9-]{36})$/.test(params.directoryId)
+        || typeof params.requestId !== 'string' || !/^[a-f0-9]{64}$/.test(params.requestId)
+        || (params.selfRun !== undefined && (typeof params.selfRun !== 'string' || !params.selfRun))
+        || (params.action === 'apply' && (typeof params.confirmed !== 'string' || !params.confirmed)))
+        throw new CoreError('invalid_request', '工作区变更参数无效')
+    }
     if ((params.imPlatform !== undefined || params.imConnectionId !== undefined)
       && (!['qq', 'wechat', 'telegram', 'feishu'].includes(String(params.imPlatform))
         || typeof params.imConnectionId !== 'string' || !/^[a-f0-9]{64}$/u.test(params.imConnectionId)))
@@ -416,7 +433,7 @@ export function validateCommandParams(method: string, params: Fields): void {
   }
   if (method === 'agent.sessions.workspace') {
     safeInteger(params.id)
-    if (params.action !== 'list' && params.action !== 'show')
+    if (params.action !== 'list' && params.action !== 'show' && params.action !== 'plan')
       throw new CoreError('invalid_request', '工作区查询操作无效')
   }
   if (method === 'agent.sessions.clearWorkspaceBindings'
@@ -424,7 +441,7 @@ export function validateCommandParams(method: string, params: Fields): void {
     throw new CoreError('invalid_request', '工作区 ID 无效')
   if (method === 'agent.sessions.setWorkspace') {
     safeInteger(params.id)
-    if (params.action !== 'bind' && params.action !== 'unlink'
+    if (params.action !== 'bind' && params.action !== 'unlink' && params.action !== 'apply'
       || (params.action === 'bind' && (typeof params.directoryId !== 'string'
         || !params.directoryId.trim() || params.directoryId.length > 256 || /[\p{Cc}]/u.test(params.directoryId)))
       || (params.action === 'unlink' && params.directoryId !== undefined))

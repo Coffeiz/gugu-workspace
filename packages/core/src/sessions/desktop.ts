@@ -1,3 +1,4 @@
+import { desktopBinding } from './workspace-change.js'
 import { clearSessionTasks } from './task-cleanup.js'
 import { randomUUID } from 'node:crypto'
 import { projectAgentHistoryPage } from '@gugu/agent/sessions/history-page'
@@ -85,13 +86,14 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
     const name = binding && typeof binding === 'object' && !Array.isArray(binding)
       && typeof (binding as Record<string, unknown>).workspace_name === 'string'
       ? (binding as Record<string, unknown>).workspace_name as string : null
-    return [row.id, name] as const
+    const directory = binding && typeof binding === 'object' && 'directory_id' in binding ? binding.directory_id : undefined
+    return [row.id, { workspaceName: name, workspaceId: typeof directory === 'string' ? directory : 'personal' }] as const
   }))
   return sessions.map(row => ({
     id: Number(row.id), title: String(row.title), updatedAt: String(row.updatedAt),
     ...(typeof row.source === 'string' ? { source: row.source } : {}),
     ...(typeof row.chatType === 'string' ? { chatType: row.chatType } : {}),
-    workspaceName: workspaceNames.get(Number(row.id)) ?? null,
+    ...workspaceNames.get(Number(row.id)),
     goalActive: row.goalActive === true,
     goalStatus: row.goalStatus === 'active' || row.goalStatus === 'paused' ? row.goalStatus : null,
     executionPhase: row.executionPhase === 'waiting_confirmation' || row.executionPhase === 'running' ? row.executionPhase : 'idle',
@@ -126,7 +128,7 @@ export async function manageDesktopSessionGoal(db: Kysely<Database>, owner: stri
 
 export interface DesktopSessionWorkspaceDirectory { id: string; name: string; commandNumber?: number }
 
-function sessionWorkspaceDirectories(value: unknown): DesktopSessionWorkspaceDirectory[] {
+export function sessionWorkspaceDirectories(value: unknown): DesktopSessionWorkspaceDirectory[] {
   if (!Array.isArray(value)) throw new CoreError('storage_error', '桌面工作区目录列表无效')
   const ids = new Set<string>()
   return value.flatMap(item => {
@@ -140,13 +142,6 @@ function sessionWorkspaceDirectories(value: unknown): DesktopSessionWorkspaceDir
     if (row.available === false) return []
     return [{ id: row.id, name: row.name, ...(typeof row.commandNumber === 'number' && Number.isSafeInteger(row.commandNumber) && row.commandNumber > 0 ? { commandNumber: row.commandNumber } : {}) }]
   })
-}
-
-function workspaceBinding(directory: DesktopSessionWorkspaceDirectory) {
-  return {
-    workspace_id: directory.id, workspace_name: directory.name, kind: 'directory', space: 'workspace',
-    project_id: null, directory_id: directory.id, directory_name: directory.name,
-  }
 }
 
 /** 桌面把会话绑定保存在 session_context；它不授予或修改 Shell 文件系统权限。 */
@@ -187,7 +182,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
     const boundId = binding && typeof binding === 'object' && !Array.isArray(binding)
       ? (binding as Record<string, unknown>).directory_id : undefined
     const current = directories.find(item => item.id === boundId)
-    return { workspace: current ? workspaceBinding(current) : null }
+    return { workspace: current ? desktopBinding(current.id, current.name) : null }
   }
   const update = async (tx: Kysely<Database>) => {
     const row = await read(tx)
@@ -196,7 +191,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
     const context = readAgentSessionContext(row.session_context, 'sqlite')
     if (action === 'unlink') delete context.workspace_binding
     else {
-      context.workspace_binding = workspaceBinding(matches[0]!)
+      context.workspace_binding = desktopBinding(matches[0]!.id, matches[0]!.name)
     }
     const current = readAgentSessionContext(row.session_context, 'sqlite').workspace_binding
     if (JSON.stringify(current ?? null) === JSON.stringify(context.workspace_binding ?? null))

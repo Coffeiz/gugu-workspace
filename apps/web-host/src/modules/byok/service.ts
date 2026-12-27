@@ -1,3 +1,4 @@
+import {combineAccountModels} from '@gugu/model-gateway/catalog'
 import { modelNetwork, modelTransport, providerNetwork } from '@gugu/model-gateway'
 import { createModelCatalog } from './model-catalog.js'
 import { createByokListService, type ByokEnvelope } from '@gugu/agent/config/index'
@@ -53,4 +54,13 @@ export function createByokService(db: SqlDataRuntime['db'], pool: Pool, env: Nod
     }) },
     providerCapabilityPreview: { preview: createProviderCapabilityPreview(enabled) },
   }
+}
+
+/** 会话菜单与工具使用相同的可用模型，不向工具传递凭据和服务地址。 */
+export async function sessionCatalog(db:SqlDataRuntime['db'],pool:Pool,env:NodeJS.ProcessEnv,owner:string){
+ const service=createByokService(db,pool,env)
+ const host=await service.modelCatalog.list(owner,'llm')
+ const enabled=await createByokGateReader(resolveConfigOverridePath(env),env)()
+ const personal=enabled?await service.credentialList.list(owner):undefined
+ return combineAccountModels(host,personal?.status==='ready'?personal.items.filter(item=>item.capability==='llm'):[])
 }

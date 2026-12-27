@@ -53,8 +53,11 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       initializeSchema(old, parent.ownerId)
       migrateSqliteLogical(old, 'apply', logicalMigrations.filter(item => item.id < '0073'))
       old.prepare('ATTACH DATABASE ? AS current_fixture').run(currentPath)
+      // 仅复制旧版会话列，后续迁移新增的字段不属于旧表。
+      const columns = old.prepare("SELECT name FROM pragma_table_info('conversation_sessions') ORDER BY cid")
+        .pluck().all().map(name => '"' + String(name).replaceAll('"', '""') + '"').join(',')
       old.exec(`
-        INSERT INTO conversation_sessions SELECT * FROM current_fixture.agent_sessions;
+        INSERT INTO conversation_sessions (${columns}) SELECT ${columns} FROM current_fixture.agent_sessions;
         INSERT INTO agent_subagent_deliveries SELECT * FROM current_fixture.agent_subagent_deliveries;
         INSERT INTO agent_subagent_sessions(child_run_id,child_session_id)
           SELECT child_run_id,child_session_id FROM current_fixture.agent_subagent_executions;

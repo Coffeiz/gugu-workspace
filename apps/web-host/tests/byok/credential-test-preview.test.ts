@@ -1,3 +1,5 @@
+import { crc32, inflateSync } from 'node:zlib'
+import { loadImage } from '@napi-rs/canvas'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import Fastify from 'fastify'
@@ -334,7 +336,8 @@ test('BYOK深度研究草稿按Tavily协议用固定Provider传输发送探针',
   assert.equal(closed, true)
 })
 
-test('BYOK相似图草稿用有效静态PNG按百度协议发起安全探针', async () => {
+for (const provider of ['baidu', 'deepseek']) test(`BYOK 图片搜索 ${provider} 测试请求包含可完整解码的 PNG`, async () => {
+  const deepseek = provider === 'deepseek'
   let captured: ProviderHttpRequest | undefined
   const probe = createByokCredentialTestProbe({}, {
     createTransport: () => ({
@@ -342,7 +345,8 @@ test('BYOK相似图草稿用有效静态PNG按百度协议发起安全探针', a
         captured = request
         return {
           status: 200, headers: {},
-          body: (async function* () { yield new TextEncoder().encode('{"result":{"res_data":{"res_items":[]}}}') })(),
+          body: (async function* () { yield new TextEncoder().encode(
+            deepseek ? '{"type":"image_to_image","results":[]}' : '{"result":{"res_data":{"res_items":[]}}}') })(),
           async cancel() {},
         }
       },
@@ -350,14 +354,60 @@ test('BYOK相似图草稿用有效静态PNG按百度协议发起安全探针', a
     }),
   })
 
-  const result = await probe({ provider: 'baidu', capability: 'similar_image_search', apiFormat: '',
+  const result = await probe({ provider, capability: 'image_search', apiFormat: '',
     baseUrl: '', model: '', apiKey: 'synthetic-key' })
 
-  assert.ok(captured, '百度相似图探测应经固定Provider传输发出请求')
-  assert.equal(captured.url, 'https://qianfan.baidubce.com/v2/tools/image_similar_info')
+  assert.ok(captured)
+  assert.equal(captured.url, deepseek ? 'https://api.deepseek.com/v1/tools/search' : 'https://qianfan.baidubce.com/v2/tools/image_similar_info')
   assert.equal(captured.headers.Authorization, 'Bearer synthetic-key')
   assert.equal(captured.headers['Content-Type'], 'application/json')
-  assert.deepEqual(captured.body, { image: 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAlklEQVR4nO3QMQ0AMAzAsPLHWC4rDB/L4T/K7O772egArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0A6OSM1jeqEVYAAAAAElFTkSuQmCC', count: 1 })
+  const body = captured.body as { image: string | { base64: string }; type?: string; count: number }
+  assert.equal(body.count, 1)
+  if (deepseek) assert.equal(body.type, 'image_to_image')
+  const encoded = typeof body.image === 'string' ? body.image : body.image.base64
+  const bytes = Buffer.from(encoded, 'base64')
+  assert.equal(bytes.toString('base64'), encoded)
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  // 部分解码器允许损坏的 PNG，只检查尺寸无法发现被截断的 IDAT。
+  const chunks: Buffer[] = []
+  for (let offset = 8; offset < bytes.length;) {
+    const end = offset + 8 + bytes.readUInt32BE(offset)
+    assert.ok(end + 4 <= bytes.length)
+    assert.equal(crc32(bytes.subarray(offset + 4, end)), bytes.readUInt32BE(end))
+    if (bytes.toString('ascii', offset + 4, offset + 8) === 'IDAT') chunks.push(bytes.subarray(offset + 8, end))
+    offset = end + 4
+  }
+  assert.ok(inflateSync(Buffer.concat(chunks)).length > 0)
+  const decoded = await loadImage(bytes)
+  assert.ok(decoded.width >= 10 && decoded.height >= 10)
   assert.deepEqual(result, { ok: true, status: 200, detail: '',
-    message: '百度千帆相似图搜索连接正常（本次测试可能消耗 1 次调用）' })
+    message: '图片搜索连接正常（本次测试可能消耗 1 次调用）' })
+})
+
+test('图片搜索区分上游拒绝、响应异常和网络故障，不透传原始错误', async () => {
+  for (const [status, expected] of [
+    [0, /网络连接失败/], [200, /数据异常/], [400, /参数或图片/], [401, /鉴权失败/],
+    [402, /余额不足/], [429, /调用频率/], [503, /暂时不可用/], [504, /超时/],
+  ] as const) {
+    const probe = createByokCredentialTestProbe({}, {
+      createTransport: () => ({
+        async request() {
+          if (!status) throw new Error('synthetic-private')
+          return {
+            status, headers: {},
+            body: (async function* () { yield Buffer.from('synthetic-private') })(),
+            async cancel() {},
+          }
+        },
+        async close() {},
+      }),
+    })
+    for (const provider of ['baidu', 'deepseek']) {
+      const result = await probe({ provider, capability: 'image_search', apiFormat: '',
+        baseUrl: '', model: '', apiKey: 'synthetic-key' })
+      assert.equal(result.ok, false)
+      assert.match(result.message, expected)
+      assert.doesNotMatch(JSON.stringify(result), /synthetic-/)
+    }
+  }
 })

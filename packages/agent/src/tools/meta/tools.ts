@@ -128,35 +128,7 @@ export function createSearchToolsTool(capabilities: (identity: RunIdentity) => P
       const request = inputSchema.parse(input)
       const directory = scope.discoverRelatedTools ? await scope.discoverRelatedTools('names' in request ? { names: request.names } : { server: request.mcp_server }) : await capabilities(scope.identity)
       scope.signal.throwIfAborted()
-      const available = directory.filter(tool => tool.name !== 'search_tools')
-      let matches: PreparedToolDefinition[]
-      let rejected: string[] | undefined
-      if ('query' in request) {
-        matches = rankToolSearch(request.query, available, request.limit)
-      } else {
-        const byName = new Map(available.map(tool => [tool.name, tool]))
-        matches = []
-        rejected = []
-        for (const name of request.names) {
-          const tool = byName.get(name)
-          if (tool) {
-            matches.push(tool)
-            byName.delete(name)
-          } else rejected.push(name)
-        }
-      }
-      const includeSchema = rejected !== undefined || matches.length === 1
-      const summaries = matches.map(summarizeTool)
-      const selection = { results: summaries, ...(rejected ? { rejected } : {}) }
-      if (!includeSchema || !matches.length)
-        return { kind: 'completed', successful: true, mutated: false, value: selection }
-      return {
-        kind: 'completed', successful: true, mutated: false,
-        value: { ...selection, results: matches.map((tool, index) => ({ ...summaries[index]!, schema: tool.schema })) },
-        // 完整定义走已有的 Canonical 事件去重，避免在模型工具结果里重复注入。
-        modelValue: { ...selection, schema_in_context: true },
-        canonicalEvents: toolDiscoveryEvents(matches),
-      }
+      return searchDirectory(directory,request)
     },
   }
 }
@@ -207,4 +179,40 @@ export function createAskUserTool(ports?: AskUserAuthorizationPort):ToolDefiniti
       const id=createHash('sha256').update(JSON.stringify([scope.identity.ownerId,scope.identity.sessionId,scope.identity.runId,scope.roundId,call.id])).digest('hex')
       return {kind:'waiting',interaction:{id:`question-${id}`,kind:'question',toolCall:call}}
     }}
+}
+
+function searchDirectory(directory:readonly PreparedToolDefinition[],request:{names:string[]}|{query:string;limit:number}){
+      const available = directory.filter(tool => tool.name !== 'search_tools')
+      let matches: PreparedToolDefinition[]
+      let rejected: string[] | undefined
+      if ('query' in request) {
+        matches = rankToolSearch(request.query, available, request.limit)
+      } else {
+        const byName = new Map(available.map(tool => [tool.name, tool]))
+        matches = []
+        rejected = []
+        for (const name of request.names) {
+          const tool = byName.get(name)
+          if (tool) {
+            matches.push(tool)
+            byName.delete(name)
+          } else rejected.push(name)
+        }
+      }
+      const includeSchema = rejected !== undefined || matches.length === 1
+      const summaries = matches.map(summarizeTool)
+      const selection = { results: summaries, ...(rejected ? { rejected } : {}) }
+      if (!includeSchema || !matches.length)
+        return { kind: 'completed' as const, successful: true, mutated: false, value: selection }
+      return {
+        kind: 'completed' as const, successful: true, mutated: false,
+        value: { ...selection, results: matches.map((tool, index) => ({ ...summaries[index]!, schema: tool.schema })) },
+        // 完整定义走已有的 Canonical 事件去重，避免在模型工具结果里重复注入。
+        modelValue: { ...selection, schema_in_context: true },
+        canonicalEvents: toolDiscoveryEvents(matches),
+      }
+}
+export function searchGrantedTools(tools:{name:string;description:string;inputSchema:Record<string,unknown>}[],input:unknown){
+ const parsed=z.union([z.strictObject({query:z.string().trim().min(1).max(200),limit:z.number().int().min(1).max(20).default(10)}),z.strictObject({names:z.array(z.string().min(1).max(80)).min(1).max(20)})]).parse(input)
+ return searchDirectory(tools.map(t=>({name:t.name,schema:{type:'function',function:{name:t.name,description:t.description,parameters:t.inputSchema as Json}}})),parsed).value
 }

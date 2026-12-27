@@ -1,41 +1,55 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
+import { label } from './utils/locale'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+import ConnectionCards from './components/ConnectionCards.vue'
 import AgentDriverIcon from './components/AgentDriverIcon.vue'
 import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
-import HandoffModal from './components/HandoffModal.vue'
 import { useExternalAgents } from './composables/useExternalAgents'
 import { CONNECTION_STATE_LABELS } from './utils/labels'
-import type { CreateExternalSessionInput, ExternalAgentDriverId, ExternalMessage } from './types'
+import type { ExternalAgentDriverId } from './types'
 
+const { t } = useI18n()
 const agents = useExternalAgents()
 
+provide('agentSessionLink', (number: number) => {
+  const session = agents.sessions.value.find(item => item.sessionNumber === number || item.id === `gugu:${number}`)
+  return session ? () => agents.selectSession(session.id) : undefined
+})
+
 const newSessionOpen = ref(false)
-const handoffOpen = ref(false)
-const handoffMessageRef = ref<ExternalMessage | null>(null)
 
 onMounted(() => {
   void agents.loadInitial()
 })
 
-const filters = [
-  { id: 'all', label: '全部' },
-  { id: 'gugu', label: '咕咕' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'antigravity', label: 'Antigravity' },
-] as const
+const filters = computed(() => [
+  { id: 'all', label: label('全部') },
+  { id: 'gugu', label: label('咕咕') },
+  ...nativeDrivers.map(id => ({ id, label: nativeProviders[id].name })),
+] as const)
 
 const counts = computed<Record<'all' | ExternalAgentDriverId, number>>(() => ({
   all: agents.sessions.value.length,
   gugu: agents.sessions.value.filter(item => item.driverId === 'gugu').length,
+  workbuddy: agents.sessions.value.filter(item => item.driverId === 'workbuddy').length,
+  dsh: agents.sessions.value.filter(item => item.driverId === 'dsh').length,
   codex: agents.sessions.value.filter(item => item.driverId === 'codex').length,
   antigravity: agents.sessions.value.filter(item => item.driverId === 'antigravity').length,
 }))
+
+const visibleFilters = computed(() => filters.value.filter(item => counts.value[item.id] > 0))
+watch(counts, value => {
+  if (!value[agents.driverFilter.value]) agents.driverFilter.value = 'all'
+})
 
 function connectionStateOf(driverId: ExternalAgentDriverId) {
   return agents.connections.value.find(item => item.driverId === driverId)?.state
@@ -48,38 +62,28 @@ const selectedGuguId = computed<number | null>(() => {
   return Number.isSafeInteger(num) && num > 0 ? num : null
 })
 
-async function handleCreate(input: CreateExternalSessionInput) {
-  newSessionOpen.value = false
-  await agents.createSession(input)
-}
-
-function openHandoff(message: ExternalMessage) {
-  handoffMessageRef.value = message
-  handoffOpen.value = true
-}
-
-async function confirmHandoff(payload: { targetSessionId: string; excerpt: string }) {
-  const source = handoffMessageRef.value
-  handoffOpen.value = false
-  if (!source) return
-  await agents.handoffMessage(source, payload.targetSessionId, payload.excerpt)
-}
 </script>
 
 <template>
-  <section id="desktop-external-agents" class="mail-page ea-page" aria-label="外部智能体">
+  <section id="desktop-external-agents" class="mail-page ea-page" :aria-label="label('外部智能体')">
     <PageLoadingState v-if="agents.initialLoading.value" />
 
     <!-- 三栏布局（复用 Mail/Contacts 容器）：左栏快速切换不同 Agent，中栏 GuguChat 会话列表，右栏对话详情 -->
     <div v-else class="mail-columns" :class="{ 'show-reading': agents.showDetailOnNarrow.value }">
-      <nav class="glass-card mail-folders" data-overlay-scrollbar-owner aria-label="智能体分类与连接">
+      <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="label('智能体分类与连接')">
         <header class="mail-pane-toolbar ea-nav-toolbar">
-          <h2>智能体</h2>
+          <h2>{{ t('navigation.agents') }}</h2>
+          <RefreshButton
+            :title="label('刷新')"
+            :loading="agents.refreshing.value"
+            @click="agents.refreshAll()"
+          />
           <ActionButton
             fit
             class="toolbar-icon-action"
-            aria-label="新建外部智能体任务"
-            title="新建任务"
+            :aria-label="label('新建会话')"
+            :title="label('新建会话')"
+            :loading="agents.creating.value"
             @click="newSessionOpen = true"
           >
             <Icon name="action.add" size="sm" />
@@ -88,7 +92,7 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
 
         <div class="mail-pane-scroll scroll-surface">
           <button
-            v-for="item in filters"
+            v-for="item in visibleFilters"
             :key="item.id"
             type="button"
             class="mail-nav-row"
@@ -109,6 +113,12 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
             <span v-else class="mail-nav-count">{{ counts[item.id] }}</span>
           </button>
         </div>
+        <ConnectionCards :connections="agents.connections.value.filter(c => c.driverId !== 'gugu')"
+          :refreshing="agents.refreshing.value" :selected="agents.selectedDetail.value"
+          :locating="agents.locating.value" @locate="agents.locate"
+          :logging-in="agents.loggingIn.value" @login="agents.probe('workbuddy', true, true)" @reconnect="agents.probe"
+          @retry-balance="agents.refreshUsage('dsh')"
+          :changing-mcp="agents.changingMcp.value" @toggle-mcp="agents.toggleMcp" />
       </nav>
 
       <SessionListPane
@@ -117,11 +127,12 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
         v-model:search-query="agents.searchQuery.value"
         v-model:scroll-top="agents.listScrollTop.value"
         @select="id => agents.selectSession(id)"
-        @unlink="id => agents.unlinkSession(id)"
+        @rename="agents.renameSession"
+        @delete-session="id => agents.deleteSession(id)"
       />
 
       <!-- 选中内置咕咕会话时，直接内嵌真实 GuguChat 面板（完整复用工具卡、Subagent、工作区、模型、权限、表格与智能视图） -->
-      <section v-if="selectedGuguId !== null" class="glass-card mail-content ea-embedded-host" aria-label="咕咕会话">
+      <section v-if="selectedGuguId !== null" class="glass-card mail-content ea-embedded-host" :aria-label="label('咕咕会话')">
         <DesktopGuguChat embedded :embedded-session-id="selectedGuguId" />
       </section>
 
@@ -130,23 +141,22 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
         :detail="agents.selectedDetail.value"
         :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"
-        :streaming="agents.activeStreaming.value"
         v-model:draft-text="agents.draftText.value"
-        :attachments="agents.pendingAttachments.value"
         :can-send="agents.canSendInSelected.value"
+        :can-configure="agents.canConfigureSelected.value"
         :reconciling="agents.reconciling.value"
-        :can-handoff="agents.otherSessionsForHandoff.value.length > 0"
         @back="agents.backToListOnNarrow"
-        @send="agents.sendCurrentMessage"
+        @rename="agents.renameSession"
+        @select-model="agents.selectModel"
+        :send="agents.sendCurrentMessage"
+        :saving-preference="agents.savingPreference.value"
+        :switching-workspace="agents.switchingWorkspace.value"
+        :creating="agents.opening.value"
+        @toggle-approval="agents.toggleApproval"
+        @workspace="agents.switchWorkspace"
         @cancel="agents.cancelCurrentTurn"
         @reconcile="agents.reconcileCurrentSession"
-        @unlink="agents.unlinkCurrentSession"
-        @handoff="openHandoff"
         @respond="agents.respondInteraction"
-        @add-files="agents.addFiles"
-        @add-voice="agents.addMockVoice"
-        @remove-attachment="agents.removeAttachment"
-        @select-model="agents.selectModel"
       />
     </div>
 
@@ -154,15 +164,9 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
       :show="newSessionOpen"
       :connections="agents.connections.value"
       @close="newSessionOpen = false"
-      @create="handleCreate"
-    />
-
-    <HandoffModal
-      :show="handoffOpen"
-      :source-message="handoffMessageRef"
-      :targets="agents.otherSessionsForHandoff.value"
-      @close="handoffOpen = false"
-      @confirm="confirmHandoff"
+      :list-models="agents.listModels"
+      :create="(input, model) => agents.createSession(input, false, model)"
+      :apply-model="agents.setInitialModel"
     />
   </section>
 </template>
@@ -172,20 +176,16 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
 .ea-nav-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-xs);
 }
 
 .ea-nav-toolbar h2 {
   margin: 0;
+  margin-inline-end: auto;
   font-size: var(--font-size-title);
   font-weight: 650;
   line-height: 1.4;
   white-space: nowrap;
-}
-
-.ea-nav-toolbar :deep(.toolbar-icon-action) {
-  flex: none;
 }
 
 .ea-nav-label {
@@ -219,22 +219,8 @@ async function confirmHandoff(payload: { targetSessionId: string; excerpt: strin
   background: var(--status-danger-bg);
 }
 
-.ea-nav-toolbar h2 {
-  margin: 0;
-  font-size: var(--font-size-title);
-  line-height: 1.45;
-}
-
-.ea-mock-tag {
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--action-soft);
-  color: var(--primary);
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .ea-embedded-host {
+  --gugu-chat-header-height: var(--panel-toolbar-height);
   position: relative;
   display: flex;
   flex-direction: column;

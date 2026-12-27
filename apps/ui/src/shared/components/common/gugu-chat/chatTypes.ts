@@ -53,7 +53,7 @@ export interface ChatMessage {
   text: string
   html?: string | null
   files?: ChatFile[]
-  agentMessage?: { from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
+  agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   sessionSendReceipt?: { target_session_id: number; message_id: number }
   generatedImageToolCallId?: string
   references?: ChatReference[]
@@ -158,6 +158,7 @@ export function findPendingTextInteractionId(
 // 聊天附件（暂存上传 attach_id / 文件库路径 file_path 两种来源共用的松散形状，字段来自不同
 // 代码路径按需附加，参见 ChatMessage 顶部注释同理）
 export interface ChatFile {
+  cachedPreview?: boolean
   attach_id?: string
   file_path?: string
   unavailable?: boolean

@@ -15,3 +15,10 @@ export { saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
 export { createProjectWorkspaceBindingTool } from '../workspaces/agent-tools.js'
 export { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
 export { createOrganizeMailTool } from '../email/agent-organize.js'
+
+export { externalToolCatalog, parseExternalOperation, isExternalIndex, type ExternalIndex } from '@gugu/agent/tools/meta/external'
+
+export {searchGrantedTools} from '@gugu/agent/tools/meta/index'
+
+export { startViewedImageMaintenance, removeChatImageFile } from '../attachments/viewed-image-retention.js'
+export { createViewedImageCache } from '../attachments/viewed-image.js'

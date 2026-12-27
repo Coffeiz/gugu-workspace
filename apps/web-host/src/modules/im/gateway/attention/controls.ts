@@ -109,7 +109,7 @@ export function createPostgresImControls(options: {
             await withPostgresTransaction(options.pool, async client => {
               const session = await options.resetContext?.readOwnerSession(client, scope)
               if (session == null) throw new Error('会话不存在')
-              await client.query('UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+              await client.query('UPDATE agent_sessions SET model_id=$3,model_config_version=model_config_version+CASE WHEN model_id IS DISTINCT FROM $3 THEN 1 ELSE 0 END WHERE id=$1 AND user_id=$2',
                 [session, scope.ownerId, id || 'platform'])
             })
           },

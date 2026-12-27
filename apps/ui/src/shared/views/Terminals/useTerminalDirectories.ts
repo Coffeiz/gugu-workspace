@@ -99,5 +99,11 @@ export function useTerminalDirectories(desktop: boolean, terminals: Ref<Terminal
     } catch { showAppError(t('terminalUi.directoryError')) }
     finally { saving.value = false }
   }
-  return { options, groups, value, label, refresh, change, saving }
+  async function bindAddedWorkspace(item: TerminalItem, picked: string) {
+    if (saving.value || !picked) return
+    await refresh()
+    await change(item, picked)
+  }
+
+  return { options, groups, value, label, refresh, change, bindAddedWorkspace, saving }
 }

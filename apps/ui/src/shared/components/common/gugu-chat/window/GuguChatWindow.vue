@@ -141,7 +141,7 @@
           :references="props.references" @update:references="emit('update:references', $event)"
           :pending-att="pendingAtt" :on-open-file="onOpenFile" :att-uploading="attUploading" :standalone-references="dropFilesAsReferences"
           :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :voice-input-available="voiceInputAvailable"
-          :expanded="expanded" :streaming="streaming" :can-stop-run="canStopRun" :vw="vw"
+          :expanded="expanded || embedded" :streaming="streaming" :can-stop-run="canStopRun" :vw="vw"
           :automatic-mode-enabled="automaticModeEnabled"
           :automatic-mode-available="automaticModeAvailable"
           :automatic-mode-saving="automaticModeSaving"
@@ -446,6 +446,7 @@ defineExpose({
 })
 </script>
 
+<style scoped src="../messages/chat-bubbles.css"></style>
 <style scoped src="./chatFloat.css"></style>
 <style scoped>
 .chat-pin-float {
@@ -1019,56 +1020,6 @@ defineExpose({
 
 /* .exp-send-btn/.send-btn 已随 GuguChatComposer.vue 迁移 */
 
-/* ── 消息气泡 ──
-   .msg 本体在 GuguChatMessageList.vue 渲染，.msg-bubble/.msg-files/.msg-footer 等
-   在 GuguChatMessageRow.vue 渲染——都是子组件，没有本文件的 data-v-GuguChat 属性，
-   整条选择器必须用 :deep() 才能跨组件边界匹配，否则样式全部失效（只剩默认 HTML 样式）。 */
-:deep(.msg) { display: flex; flex-direction: column; min-width: 0; }
-:deep(.msg.user) { align-items: flex-end; }
-:deep(.msg.ai) { align-items: flex-start; }
-/* 群成员消息（非 owner、非咕咕）：左侧，跟 ai 同一侧但气泡样式区分开，避免跟
-   咕咕的回复混淆。 */
-:deep(.msg.member) { align-items: flex-start; }
-:deep(.msg-bubble) {
-  padding: 9px 13px; border-radius: 13px;
-  font-size: var(--gugu-body-size); line-height: var(--gugu-body-line); max-width: 88%;
-  word-break: break-word; overflow-wrap: break-word;
-}
-:deep(.msg-bubble.md-body .md-view),
-:deep(.msg-bubble.md-body .md-view p),
-:deep(.msg-bubble.md-body .md-view li) {
-  line-height: 1.65;
-}
-:deep(.msg-bubble.md-body .md-view li + li:not(.chat-smart-timeline li, .chat-smart-rows > li)),
-:deep(.msg-bubble.md-body .md-view li > p + p) {
-  margin-block-start: var(--space-sm);
-}
-:deep(.msg-bubble.md-body .md-view :is(h1, h2, h3, h4, h5, h6)) {
-  margin-bottom: 7px;
-}
-:deep(.msg-bubble.md-body .md-table-scroll) { width: 100%; box-sizing: border-box; }
-:deep(.msg-bubble.md-body .md-table-scroll th),
-:deep(.msg-bubble.md-body .md-table-scroll td) {
-  padding-block: 6px;
-  white-space: nowrap; word-break: normal; overflow-wrap: normal;
-}
-:deep(.msg:is(.ai, .member) .msg-bubble) {
-  box-sizing: border-box; inline-size: fit-content;
-  max-inline-size: var(--chat-assistant-bubble-max-width); min-inline-size: 0;
-}
-:deep(.msg:is(.ai, .member) .msg-bubble:has(:is(table, pre, img, .chat-object-cards, .chat-smart-view, .chat-smart-stream, .md-mermaid))) {
-  inline-size: var(--chat-assistant-bubble-max-width);
-}
-:deep(.msg:is(.ai, .member) .msg-bubble:has(> .md-table-host:only-child > .md-view > .chat-object-cards:not(.is-multiple):only-child)),
-:deep(.msg.ai .msg-bubble:has(> .chat-assistant-block:only-child > .md-table-host > .md-view > .chat-object-cards:not(.is-multiple):only-child)) {
-  max-inline-size: min(var(--chat-assistant-bubble-max-width), calc(var(--chat-single-card-width) + 2 * var(--chat-markdown-padding-inline) + 2px));
-}
-:deep(.msg:is(.ai, .member) .msg-bubble),
-:deep(.md-view .chat-smart-view) {
-  background: var(--gugu-chat-assistant-bg); border: 1px solid var(--gugu-chat-assistant-border);
-  box-shadow: inset 0 1px 0 var(--gugu-chat-assistant-highlight);
-}
-:deep(.msg:is(.ai, .member) .msg-bubble) { border-bottom-left-radius: 4px; }
 :deep(.chat-assistant-content) {
   display: flex; flex-direction: column; align-items: flex-start;
   width: 100%; min-width: 0;
@@ -1484,10 +1435,6 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
 @media (prefers-reduced-motion: reduce) {
   :deep(.chat-smart-view-generating > [role="status"]::before) { animation: none; }
 }
-:deep(.msg.user .msg-bubble) {
-  background: var(--gugu-chat-user-bg); color: var(--gugu-chat-user-fg);
-  border-bottom-right-radius: 4px; box-shadow: var(--gugu-chat-user-shadow);
-}
 /* 用户气泡 MD 排版（.user-md）：md-view 默认把标题/加粗/引用映射到深色文字
    token，紫底上对比不足，重映射到气泡前景。行内代码叠半透明前景，代码块用
    近实心亮面板——hljs token 色是按浅底调的，透在紫底上会看不清。 */
@@ -1550,15 +1497,6 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-/* 引用/回复预览条：浅色小字，跟正文气泡区分开——只是提示"引用了什么"，不是正文。
-   截到 8 行，超出部分靠 hover 的原生 title 提示看全文，避免长引用只剩一小段看不出内容。 */
-:deep(.msg-quoted) {
-  max-width: 88%; margin-bottom: 4px; padding: 6px 10px;
-  font-size: 12.5px; line-height: 1.5; color: var(--text-secondary);
-  background: var(--action-soft); border-left: 2.5px solid var(--action-outline);
-  border-radius: 4px; white-space: pre-wrap; word-break: break-word;
-  display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden;
-}
 :deep(.msg-quoted-thumb) {
   display: block; width: 112px; height: 112px; margin-top: 5px; object-fit: cover;
   border-radius: 8px; cursor: pointer; border: 1px solid color-mix(in srgb, var(--action-primary) 18%, transparent);
@@ -1575,58 +1513,6 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
 }
 :deep(.msg-quoted-file:hover) { background: var(--gugu-chat-quoted-chip-bg-hover); }
 :deep(.msg-quoted-file svg) { vertical-align: -0.18em; margin-inline-end: var(--space-xs); }
-:deep(.msg-image-attachment) {
-  align-self: flex-start;
-  display: block;
-  inline-size: fit-content;
-  max-inline-size: min(320px, 100%);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--content-secondary);
-  cursor: pointer;
-  overflow: hidden;
-}
-:deep(.msg.user .msg-image-attachment) { align-self: flex-end; }
-:deep(.msg-qq-inline-image) {
-  max-inline-size: min(160px, 100%);
-  margin-block: var(--space-xs);
-}
-:deep(.msg-qq-inline-image img) { max-block-size: 120px; }
-:deep(.msg-image-attachment:focus-visible) { outline: 2px solid var(--border-focus); }
-:deep(.msg-image-attachment img) {
-  display: block;
-  max-inline-size: 100%;
-  max-block-size: 260px;
-  object-fit: contain;
-}
-:deep(.msg-image-attachment img:not([src])) { inline-size: min(128px, 100%); block-size: 72px; visibility: hidden; }
-:deep(.msg-image-attachment--sticker img) { max-inline-size: min(128px, 100%); max-block-size: 128px; }
-/* 咕咕发来的文件卡片 */
-:deep(.msg-files) { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; max-width: 88%; min-width: 0; }
-
-:deep(.msg-files.has-image-gallery) {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
-  inline-size: min(264px, 88%);
-}
-:deep(.msg.user .msg-files.has-image-gallery) { justify-content: flex-end; }
-:deep(.msg-files.has-image-gallery > .msg-image-attachment:not(.msg-image-attachment--sticker)) {
-  inline-size: calc((100% - var(--space-sm)) / 2);
-  box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent);
-  aspect-ratio: 4 / 3;
-}
-:deep(.msg-files.has-image-gallery > .msg-image-attachment:not(.msg-image-attachment--sticker) img) {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-}
-
 /* send_link_buttons 复用 ask_user 的气泡与按钮契约：链接仍是普通导航，不产生交互回调。 */
 :deep(.msg-link-buttons) {
   inline-size: var(--chat-assistant-bubble-max-width); max-inline-size: 100%; min-inline-size: 0;
@@ -1679,35 +1565,6 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
 :deep(.msg-voice.playing .mv-wave i) { transition: height 70ms linear, background 0.2s; }
 :deep(.msg-voice .mv-dur) { font-size: 12.5px; color: var(--gugu-chat-voice-duration); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 /* 用户(右侧)发的附件卡：气泡尾巴翻到右下、左下回正常圆角、容器右对齐 */
-:deep(.msg.user .msg-files) { align-items: flex-end; }
 :deep(.msg.user .msg-voice) { border-bottom-left-radius: 14px; border-bottom-right-radius: 5px; }
-:deep(.msg-footer) {
-  display: flex; align-items: center; gap: 4px;
-  margin-top: 3px; padding: 0 3px;
-}
-:deep(.msg-time) { font-size: 10px; color: var(--text-secondary); }
-:deep(.msg.user .msg-footer) { padding-inline-end: 0; }
-:deep(.msg.user .msg-footer > .msg-time) { order: 1; }
-:deep(.msg-copy-btn) {
-  width: 18px; height: 18px; border-radius: 4px; border: none;
-  background: none; color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; padding: 0; opacity: 0;
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-}
-:deep(.msg:hover .msg-copy-btn), :deep(.msg-copy-btn:focus-visible), :deep(.msg-copy-btn[aria-pressed="true"]) { opacity: 1; }
-:deep(.msg-copy-btn[aria-pressed="true"]) { color: var(--action-primary); }
-:deep(.msg-copy-btn:hover) { background: var(--gugu-chat-copy-hover-bg); color: var(--action-primary); }
-:deep(.msg-copy-btn svg) { display: block; }
-
-/* ── Markdown ── */
-/* md 排版由通用组件 MarkdownView 提供；这里只保留聊天气泡的内边距（渲染于
-   GuguChatMessageRow.vue，同样需要 :deep()） */
-:deep(.md-body) {
-  --chat-single-card-width: 420px;
-  --chat-markdown-padding-inline: 13px;
-  padding: 10px var(--chat-markdown-padding-inline);
-}
-
 /* .mini-player 与 .mp-开头的样式已随 GuguChatMiniPlayer.vue 迁移 */
 </style>

@@ -1,3 +1,4 @@
+import { imageSearchQuery, imageSearchRegion } from '@gugu/agent/search-contracts'
 import type { JsonObject, ProviderConfig, ProviderDriverDependencies } from '@gugu/model-gateway/providers/contracts'
 import { createHash } from 'node:crypto'
 import { sql, type Transaction } from 'kysely'
@@ -95,9 +96,9 @@ export function createDeepResearchTool(port: DeepResearchPort): ToolDefinition {
 
 /** 事务内保留额度并认领外呼，事务外请求 Provider，恢复只读取结果。 */
 export function createDurableAgentPaidSearch<Input extends { maxResults?: number }>(core: SqlDataRuntime, options: {
-  name: 'deep_research' | 'similar_image_search'
+  name: 'deep_research' | 'image_search'
   matches(identity: RunIdentity): boolean
-  prepare(input: Input, scope: ToolScope): Promise<{ error: string } | {
+  prepare(input: Input, scope: ToolScope, call: ToolCall): Promise<Extract<ToolResult, { kind: 'waiting' }> | { error: string } | {
     reservationSince: string
     reserve(tx: Transaction<Database>, pending: number): Promise<string | null>
     request(signal: AbortSignal): Promise<JsonObject>
@@ -105,10 +106,12 @@ export function createDurableAgentPaidSearch<Input extends { maxResults?: number
   recordUsage(tx: Transaction<Database>, ownerId: string, input: Input): Promise<void>
 }): PaidSearchPort<Input> {
   const research = options.name === 'deep_research'
-  const label = research ? '深度研究' : '相似图搜索'
+  const label = research ? '深度研究' : '图片搜索'
   if (!core.receipts) throw new Error(`${label}需要持久操作收据`)
-  const attemptMethod = `agent.${options.name}.attempt`
-  const outcomeMethod = `agent.${options.name}.outcome`
+  // 沿用持久化坐标，升级后仍能核对旧请求，避免重复外呼。
+  const receiptName = research ? options.name : 'similar_image_search'
+  const attemptMethod = `agent.${receiptName}.attempt`
+  const outcomeMethod = `agent.${receiptName}.outcome`
   const countedAttempts = research ? [attemptMethod, 'agent.similar_image_search.attempt'] : [attemptMethod]
   const absent = new Error('搜索收据不存在')
   const pending = { pending: true }
@@ -151,7 +154,8 @@ export function createDurableAgentPaidSearch<Input extends { maxResults?: number
       if (error !== absent) return { kind: 'unknown' }
     }
     signal.throwIfAborted()
-    const prepared = await options.prepare(input, scope)
+    const prepared = await options.prepare(input, scope, call)
+    if ('kind' in prepared) return prepared
     if ('error' in prepared) return searchRejected(prepared.error)
     try {
       const receipt = await core.operationWithTransaction(operation.context, operation.attemptId, attemptMethod, params(input), async (tx, owner) => {
@@ -186,50 +190,58 @@ export function createDurableAgentPaidSearch<Input extends { maxResults?: number
   } }
 }
 
-const similarImageSchema = z.object({
-  attach_id: z.string().optional(),
-  image_url: z.string().optional(),
+const imageSearchSchema = z.object({
+  path: z.string().trim().min(1).max(2048).refine(path => !path.includes('\0')).optional(),
+  attach_id: z.string().trim().min(1).max(256).optional(),
+  image_url: z.string().trim().min(1).max(2048).optional(),
+  query: imageSearchQuery.optional(),
+  region: imageSearchRegion.optional(),
   max_results: z.number().int().min(1).max(20).optional(),
-}).refine(args => args.attach_id !== undefined || args.image_url !== undefined)
-const similarImageUrlSchema = z.object({
-  image_url: z.string().trim().min(1).max(2_048),
-  max_results: z.number().int().min(1).max(20).optional(),
-})
+}).strict()
 
-type SimilarImageInput = { attachmentId: string; url: string; maxResults?: number }
-export type SimilarImageSearchPort = PaidSearchPort<SimilarImageInput>
-
-function normalizedImage(input: unknown): SimilarImageInput {
-  const args = input as z.infer<typeof similarImageSchema>
-  const attachmentId = args.attach_id?.trim() ?? ''
-  return { attachmentId, url: attachmentId ? '' : args.image_url?.trim() ?? '', maxResults: args.max_results }
+function normalizedImage(input: unknown) {
+  const args = input as z.infer<typeof imageSearchSchema>
+  return { ...(args.path ? { path: args.path } : {}), attachmentId: args.attach_id ?? '', url: args.image_url ?? '', maxResults: args.max_results,
+    ...(args.query ? { query: args.query } : {}), ...(args.region ? { region: args.region } : {}) }
 }
+export type ImageSearchPort = PaidSearchPort<ReturnType<typeof normalizedImage>>
 
-export function createSimilarImageSearchTool(port: SimilarImageSearchPort, options: { allowAttachments?: boolean } = {}): ToolDefinition {
-  const allowAttachments = options.allowAttachments !== false
-  const inputSchema = allowAttachments ? similarImageSchema : similarImageUrlSchema
+export function createImageSearchTool(port: ImageSearchPort, options: { allowAttachments?: boolean; allowPath?: boolean; text?: boolean } = {}): ToolDefinition {
+  const attachments = options.allowAttachments !== false
+  const inputSchema = imageSearchSchema.refine(args => {
+    if ((args.path && !options.allowPath) || (args.attach_id && !attachments)) return false
+    if ([args.path, args.attach_id, args.image_url].filter(Boolean).length > 1) return false
+    if (!options.text && (args.query || args.region)) return false
+    return !!(args.path || args.attach_id || args.image_url || (args.query && !args.region))
+  })
+  const axes = ['x_min', 'y_min', 'x_max', 'y_max']
+  const sources = ['image_url', ...(options.allowPath ? ['path'] : []), ...(attachments ? ['attach_id'] : []), ...(options.text ? ['query'] : [])]
   return {
-    definition: { name: 'similar_image_search', schema: { type: 'function', function: {
-      name: 'similar_image_search',
-      description: allowAttachments
-        ? '用已有的 JPG 或 PNG 附件、图片 URL 查找相似候选。'
-        : '用图片 URL 查找相似候选。',
-      parameters: { type: 'object', ...(allowAttachments ? {} : { required: ['image_url'] }), properties: {
-        ...(allowAttachments ? { attach_id: { type: 'string' } } : {}),
-        image_url: { type: 'string', ...(allowAttachments ? {} : { minLength: 1 }) },
+    definition: { name: 'image_search', schema: { type: 'function', function: {
+      name: 'image_search',
+      description: (options.text ? '按关键词搜索已有图片，也可为参考图补充文字或指定相对坐标区域。' : '用参考图搜索相似图片。')
+        + '参考图为 JPG/PNG，来源只选一种。' + (options.allowPath ? '可传已授权文件 path，图片将发送至搜索服务。' : '')
+        + '返回来源网页和图片链接，临时链接可能失效。',
+      parameters: { type: 'object', additionalProperties: false, properties: {
+        ...(options.allowPath ? { path: { type: 'string', minLength: 1, maxLength: 2048 } } : {}),
+        ...(attachments ? { attach_id: { type: 'string' } } : {}),
+        image_url: { type: 'string', minLength: 1, maxLength: 2048 },
+        ...(options.text ? { query: { type: 'string', minLength: 1, maxLength: 2000 },
+          region: { type: 'object', required: axes, additionalProperties: false,
+            properties: Object.fromEntries(axes.map(key => [key, { type: 'number', minimum: 0, maximum: 1 }])) } } : {}),
         max_results: { type: 'integer', minimum: 1, maximum: 20 },
-      }, ...(allowAttachments ? { anyOf: [{ required: ['attach_id'] }, { required: ['image_url'] }] } : {}) },
+      }, ...(sources.length === 1 ? { required: sources } : { anyOf: sources.map(key => ({ required: [key] })) }) },
     } } },
     effect: 'write',
+    ...(options.allowPath ? { requiresInteraction: true, confirmationReplay: true } : {}),
     validate(input) { return inputSchema.safeParse(input) },
     ...(port.reconcile ? { reconcile: (input: unknown, identity: RunIdentity & { roundId: string }, call: ToolCall) =>
       port.reconcile!(normalizedImage(input), identity, call) } : {}),
     async execute(input, scope, call) {
-      const normalized = normalizedImage(input)
-      if (!normalized.attachmentId && !normalized.url)
-        return searchRejected('需要提供当前图片、附件 ID 或网络图片地址')
+      const parsed = inputSchema.safeParse(input)
+      if (!parsed.success || (scope.resolution && !parsed.data.path)) return searchRejected('当前图片搜索服务不支持这组输入')
       scope.signal.throwIfAborted()
-      return port.search(normalized, scope, call)
+      return port.search(normalizedImage(parsed.data), scope, call)
     },
   }
 }

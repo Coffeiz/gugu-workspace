@@ -75,9 +75,7 @@ export async function bindDesktopImageGeneration(options: {
       if (!Array.isArray(result?.images)) throw new Error('云端生图结果无效')
       return result.images.map(image => inspectGenerationImage(Buffer.from(image, 'base64')))
     },
-    async openReference(reference, scope, call) {
-      return options.openReference(reference, scope, call)
-    },
+    openReference: options.openReference,
     async confirm(scope, call, { fingerprint }) {
       if (!scope.resolution && (await options.readPreferences()).automaticMode) return true
       if (!options.allowConfirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }

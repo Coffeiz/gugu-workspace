@@ -909,6 +909,19 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
       assert.deepEqual(values, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
       return { rowCount: active ? 1 : 0, rows: [] }
     } }
+    let inputDigest: string | null = null
+    let targetSnapshot: unknown
+    const gate = {
+      async prepare(toolCall: unknown, _scope: unknown, digest: string, targets: unknown) {
+        inputDigest = digest; targetSnapshot = structuredClone(targets)
+        return { ok: true as const, value: { id: 'delete-note-confirmation', kind: 'confirmation' as const, toolCall } }
+      },
+      async verify(_toolCall: unknown, _scope: unknown, digest: string, targets: unknown) {
+        return inputDigest === digest && JSON.stringify(targetSnapshot) === JSON.stringify(targets)
+          ? { ok: true as const, value: { intentId: 'note-delete-intent', operationId: 'note-delete-operation' } }
+          : { ok: false as const, code: 'confirmation_rejected' as const }
+      },
+    } as unknown as ClientDeleteConfirmationPort['gate']
     const ports = createAuthorizedWebAgentProductionRagRunPorts({
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
@@ -916,7 +929,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
       canvases: createSqlMindCanvasReader(runtime.db, 'sqlite'), canvasPlaceableSearch: createAgentPlaceableSearch(runtime.db, 'sqlite', async owner =>
         owner === identity.ownerId ? [{ id: 'personal/安全报告.md', label: '安全报告' }] : []),
       canvasCreation: createCanvasCreationPort(runtime, async () => { publications++ }),
-      ...createWebAgentCanvasMutationPorts({ core: runtime, publish: async () => { publications++ }, publishNote: async () => { publications++ },
+      ...createWebAgentCanvasMutationPorts({ core: runtime, noteDeleteConfirmation: { gate, async claim() { return true } }, publish: async () => { publications++ }, publishNote: async () => { publications++ },
         resolveFileReference: async (owner, id) => owner === ownerId && id === 'personal/安全报告.md' ? { label: '安全报告' } : null,
       }),
       notes: createAgentMindReader(runtime.db, 'sqlite'),
@@ -990,7 +1003,10 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     const foreignMutation = await ports.toolRegistry.tools.dispatch({ id: 'foreign-canvas-mutation', name: 'canvas_update_node', input: { canvas_id: 2, item_id: 23, x: 90, y: 90 } }, scope)
     assert.equal(foreignMutation.kind === 'completed' && foreignMutation.successful, false)
     assert.equal(await runtime.db.selectFrom('mind_canvas_items').select('x').where('id', '=', 23).executeTakeFirstOrThrow().then(row => Number(row.x)), 0)
-    const noteDeleted = await ports.toolRegistry.tools.dispatch({ id: 'note-delete', name: 'note_delete', input: { node_id: 13 } }, scope)
+    const deleteCall = { id: 'note-delete', name: 'note_delete', input: { node_id: 13 } }
+    assert.equal((await ports.toolRegistry.tools.dispatch(deleteCall, scope)).kind, 'waiting')
+    const noteDeleted = await ports.toolRegistry.tools.dispatch(deleteCall, { ...scope,
+      resolution: { interactionId: 'delete-note-confirmation', receiptId: 'trusted-note-receipt', status: 'confirmed', value: {} } })
     assert.ok(noteDeleted.kind === 'completed' && noteDeleted.successful && noteDeleted.mutated, JSON.stringify(noteDeleted))
     const noteRestored = await ports.toolRegistry.tools.dispatch({ id: 'note-restore', name: 'note_restore', input: { node_id: 13 } }, scope)
     assert.ok(noteRestored.kind === 'completed' && noteRestored.successful && noteRestored.mutated, JSON.stringify(noteRestored))
@@ -1501,7 +1517,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
     enabled: () => false,
   }
   const selected = ['call_tool', 'create_skill', 'update_skill', 'delete_skill', 'note_create', 'note_update', 'open_item',
-    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'similar_image_search', 'deep_research', 'synthetic_owner_tool']
+    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'image_search', 'deep_research', 'synthetic_owner_tool']
   const onlySelected = (names: readonly string[]) => selected.filter(name => names.includes(name))
   const signal = new AbortController().signal
   const missing = createAuthorizedWebAgentProductionRagRunPorts(options)
@@ -1515,7 +1531,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   const equipped = createAuthorizedWebAgentProductionRagRunPorts({
     ...options, callTool: true, noteWrites: {} as never, skillManagement: [tool('create_skill'), tool('update_skill')],
     enabledFilePresent: true, presentFile: { async resolve() { return { file: { referenceId: 'personal/preview.pdf', name: 'preview', ext: 'pdf', surface: 'browser' } } } },
-    webSearch: tool('web_search'), similarImageSearch: tool('similar_image_search'), deepResearch: tool('deep_research'),
+    webSearch: tool('web_search'), imageSearch: tool('image_search'), deepResearch: tool('deep_research'),
     mcpManagement: tool('manage_mcp_servers'), skillDelete: tool('delete_skill'),
     scheduledTaskDelete: tool('delete_scheduled_task'),
     imageGeneration: tool('synthetic_owner_tool'),

@@ -1,3 +1,4 @@
+import { externalChannel, type Command } from '@gugu/external-agents/contracts'
 import { desktopUpdateChannels, type DesktopUpdateBridge, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { chatFabChannels } from '../chat-fab-channels.js'
 import {
@@ -237,6 +238,14 @@ const bridge: DesktopBridge = Object.freeze({
   undoRedo: (contextId: string, undoId: string, operationId: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.undoRedo, contextId, undoId, operationId),
 })
 contextBridge.exposeInMainWorld('guguDesktop', bridge)
+contextBridge.exposeInMainWorld('guguExternalAgents', {
+  invoke: (command: Command) => ipcRenderer.invoke(externalChannel, command),
+  subscribe: (notify: (id: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, update: { id: string }) => notify(update.id)
+    ipcRenderer.on(externalChannel, listener)
+    return () => ipcRenderer.off(externalChannel, listener)
+  },
+})
 const bootQuery = new URLSearchParams(globalThis.location?.search)
 if (bootQuery.size && typeof MutationObserver !== 'undefined') {
   const shown = new Promise<void>(resolve => ipcRenderer.once(desktopBootShownChannel, () => resolve()))

@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import Icon from '@/components/common/icons/Icon.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
+import type { HarnessUsage } from '../types'
+import { local } from '../utils/locale'
+
+const props = defineProps<{ usage?: HarnessUsage; loading?: boolean; name: string; model?: string }>()
+const emit = defineEmits<{ retry: [] }>()
+const anchor = ref<HTMLButtonElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
+const open = ref(false)
+const pinned = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+const groups = computed(() => props.usage?.type === 'quota' ? props.usage.groups : [])
+const active = computed(() => {
+  const family = props.model?.match(/gemini|claude|gpt/i)?.[0]?.toLowerCase()
+  return groups.value.find(group => family && group.name.toLowerCase().includes(family)) ?? groups.value[0]
+})
+const remaining = computed(() => Math.min(100, ...(active.value?.windows.map(w => w.remaining) ?? [])))
+const percent = (n: number) => n > 0 && n < 1 ? '<1%' : Math.floor(n) + '%'
+const period = (n: number) => n === 10080 ? local('每周', 'Weekly', '週間')
+  : n % 60 === 0 ? local(n / 60 + ' 小时', n / 60 + 'h', n / 60 + ' 時間') : n + ' min'
+const reset = (time: number) => new Date(time).toLocaleString(local('zh-CN', 'en-US', 'ja-JP'), {
+  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+})
+const money = (amount: number, currency: string) => new Intl.NumberFormat(local('zh-CN', 'en-US', 'ja-JP'),
+  { style: 'currency', currency, maximumFractionDigits: 6 }).format(amount)
+
+function hide() {
+  clearTimeout(timer)
+  pinned.value = open.value = false
+}
+function enter() {
+  clearTimeout(timer)
+  if (!open.value) timer = setTimeout(() => { open.value = true }, 200)
+}
+function leave() {
+  clearTimeout(timer)
+  if (!pinned.value) timer = setTimeout(hide, 150)
+}
+function toggle() {
+  clearTimeout(timer)
+  if (pinned.value) hide()
+  else pinned.value = open.value = true
+}
+function outside(e: Event) {
+  const target = e.target as Node
+  if (!anchor.value?.contains(target) && !panel.value?.contains(target)) hide()
+}
+function escape(e: KeyboardEvent) {
+  if (e.key === 'Escape') hide()
+}
+watch(open, (visible, _, cleanup) => {
+  if (!visible) return
+  document.addEventListener('pointerdown', outside, true)
+  document.addEventListener('focusin', outside)
+  document.addEventListener('keydown', escape)
+  cleanup(() => {
+    document.removeEventListener('pointerdown', outside, true)
+    document.removeEventListener('focusin', outside)
+    document.removeEventListener('keydown', escape)
+  })
+})
+onScopeDispose(() => clearTimeout(timer))
+</script>
+
+<template>
+  <button ref="anchor" type="button" class="usage-trigger" :aria-expanded="open"
+    :aria-label="name + ' · ' + (active ? local('剩余', 'Remaining ', '残り') + percent(remaining) : local('账户余额', 'Balance', '残高'))"
+    @mouseenter="enter" @mouseleave="leave" @focus="enter" @blur="leave" @click.stop="toggle">
+    <svg v-if="active" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" :opacity="remaining === 0 ? 1 : 0.22" :class="{ danger: remaining === 0 }" />
+      <circle cx="8" cy="8" r="6" pathLength="100" transform="rotate(-90 8 8)"
+        :stroke-dasharray="remaining + ' 100'" :class="{ danger: remaining < 5, warning: remaining >= 5 && remaining <= 20 }" />
+    </svg>
+    <Icon v-else name="resource.wallet" :size="14" />
+  </button>
+  <PopupMenu :show="open" :anchor="anchor" placement="top">
+    <div ref="panel" class="usage-detail" @mouseenter="enter" @mouseleave="leave">
+      <section v-if="!usage" role="status">
+        <strong>{{ name }}</strong>
+        <div class="usage-line">
+          <span v-if="loading">{{ local('正在查询余额…', 'Checking balance…', '残高を確認中…') }}</span>
+          <template v-else>
+            <span>{{ local('余额暂不可用', 'Balance unavailable', '残高を取得できません') }}</span>
+            <ActionButton fit variant="secondary" @click="emit('retry')">
+              {{ local('重试', 'Retry', '再試行') }}
+            </ActionButton>
+          </template>
+        </div>
+      </section>
+      <template v-else-if="usage.type === 'quota'">
+        <section v-for="group in groups" :key="group.name">
+          <strong>{{ group.name }}</strong>
+          <div v-for="item in group.windows" :key="item.minutes" class="usage-window">
+            <div class="usage-line">
+              <span>{{ period(item.minutes) }}</span>
+              <span>{{ local('剩余', 'Remaining', '残り') }} {{ percent(item.remaining) }}</span>
+            </div>
+            <div class="track"><div :style="{ width: item.remaining + '%' }" /></div>
+            <small v-if="item.resetsAt">{{ local('重置时间', 'Resets', 'リセット') }} · {{ reset(item.resetsAt) }}</small>
+          </div>
+        </section>
+      </template>
+      <section v-else>
+        <strong>{{ name }}</strong>
+        <div v-for="wallet in usage.wallets" :key="wallet.currency + wallet.bonus" class="usage-line">
+          <span>{{ wallet.bonus ? local('赠金余额', 'Bonus balance', 'ボーナス残高') : local('充值余额', 'Paid balance', 'チャージ残高') }}</span>
+          <strong>{{ money(wallet.balance, wallet.currency) }}</strong>
+        </div>
+      </section>
+    </div>
+  </PopupMenu>
+</template>
+
+<style scoped>
+.usage-trigger {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--content-secondary);
+  cursor: pointer;
+}
+.usage-trigger:is(:hover, [aria-expanded="true"]) { background: var(--sidebar-item-hover); color: var(--content-primary); }
+.warning { color: var(--status-warning); }
+.danger { color: var(--status-danger); }
+.usage-detail { width: min(224px, 75vw); padding: var(--space-sm); font-size: var(--font-size-xs); color: var(--content-primary); font-variant-numeric: tabular-nums; }
+section + section { border-top: 1px solid var(--content-divider); margin-top: var(--space-md); padding-top: var(--space-md); }
+.usage-window, section > .usage-line { margin-top: var(--space-sm); }
+.usage-line { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.track { height: 4px; margin: 5px 0; background: var(--content-divider); border-radius: var(--radius-pill); }
+.track > div { height: 100%; background: var(--content-secondary); border-radius: inherit; }
+small { color: var(--content-secondary); font-size: 11px; }
+@media (prefers-reduced-motion: no-preference) {
+  circle { transition: stroke-dasharray 300ms ease; }
+  .track > div { transition: width 300ms ease; }
+}
+</style>

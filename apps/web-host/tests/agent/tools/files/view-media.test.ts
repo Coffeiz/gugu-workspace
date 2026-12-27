@@ -23,6 +23,10 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
   test(`view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用`, async () => {
     const tool = createViewMediaTool({
       authorize: async () => true, supportsImage: async () => true, mount: async () => null,
+      async cachePreview(_identity, image) {
+        assert.deepEqual(image, { bytes, mime, width: size, height: size })
+        return 'ab'.repeat(8)
+      },
       async open() { return { status: 200, headers: {}, body: (async function* () { yield bytes })(), cancel() {} } },
     })
     const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
@@ -30,7 +34,8 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     const result = await registry.tools.dispatch(call, scope)
     assert.equal(result.kind, 'completed')
     if (result.kind !== 'completed') return
-    assert.deepEqual(result.value, { mime, width: size, height: size })
+    assert.deepEqual(result.value, { mime, width: size, height: size, previewAttachId: 'ab'.repeat(8) })
+    assert.ok(!stableJson(result.modelValue).includes('ab'.repeat(8)))
     const codec = withViewMediaReferences(base)
     const checkpoint = createToolResultCheckpoint(codec, { digest: value => createHash('sha256').update(stableJson(value)).digest('hex') })
     const coordinate = { identity, round: 1, call }
@@ -328,7 +333,9 @@ test('群聊可查看本会话附件和公网图片，拒绝宿主路径、越�
   const root = await mkdtemp(join(tmpdir(), 'gugu-group-view-media-'))
   const ownId = 'a'.repeat(32)
   let allowed = true, attached = 0, requested = 0
+  let cacheAttempts = 0
   const tool = createCoreViewMediaTool({
+    async cachePreview() { cacheAttempts++; throw new Error('合成缓存容量不足') },
     groupImagesOnly: true, authorize: async () => allowed, supportsImage: async () => true,
     async openPath() { assert.fail('群聊不能访问宿主路径') },
     async openAttachment(candidate, id) {
@@ -363,6 +370,7 @@ test('群聊可查看本会话附件和公网图片，拒绝宿主路径、越�
     const revoked = await dispatch({ url: 'https://example.test/image' })
     assert.equal(revoked.kind === 'completed' && revoked.successful, false)
     assert.equal(attached, 1)
+    assert.equal(cacheAttempts, 1)
     assert.equal(requested, 2)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
+import { label } from '../utils/locale'
 import { onMounted, ref, type PropType } from 'vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SearchInput from '@/components/common/controls/SearchInput.vue'
@@ -28,7 +30,8 @@ const props = defineProps({
 
 const emit = defineEmits<{
   select: [sessionId: string]
-  unlink: [sessionId: string]
+  rename: [sessionId: string, title: string]
+  deleteSession: [sessionId: string]
   'update:searchQuery': [value: string]
   'update:scrollTop': [value: number]
 }>()
@@ -48,12 +51,12 @@ function onScroll(event: Event) {
 
 <template>
   <!-- 复用 Mail/Contacts 中栏容器 + GuguChatSidebar 的 exp-session-item 与 hover 操作 -->
-  <section class="glass-card mail-list" data-overlay-scrollbar-owner aria-label="外部智能体会话列表">
+  <section class="glass-card mail-list" data-overlay-scrollbar-owner :aria-label="label('外部智能体会话列表')">
     <header class="mail-pane-toolbar ea-list-toolbar">
       <SearchInput
         :model-value="searchQuery"
         class="ea-search"
-        placeholder="筛选会话或目录…"
+        :placeholder="label('筛选会话或目录…')"
         clearable
         @update:model-value="emit('update:searchQuery', $event)"
       />
@@ -81,9 +84,8 @@ function onScroll(event: Event) {
         @keydown.space.self.prevent="emit('select', session.id)"
       >
         <div class="exp-session-copy">
-          <div class="exp-session-title-wrap">
-            <span class="exp-session-title">{{ session.title }}</span>
-          </div>
+          <SessionTitleEdit :title="session.title" :running="session.state === 'running' || session.state === 'recorded'"
+            :on-rename="title => emit('rename', session.id, title)" />
           <div class="session-meta-row">
             <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
             <span class="exp-session-time">{{ formatRelativeTime(session.updatedAt) }}</span>
@@ -99,9 +101,9 @@ function onScroll(event: Event) {
         <button
           type="button"
           class="exp-session-del"
-          title="解除关联"
-          aria-label="解除关联"
-          @click.stop="emit('unlink', session.id)"
+          :title="label('删除会话')"
+          :aria-label="label('删除会话')"
+          @click.stop="emit('deleteSession', session.id)"
         >
           <Icon name="action.delete" :size="12" />
         </button>
@@ -109,8 +111,8 @@ function onScroll(event: Event) {
 
       <FirstUseEmptyState
         v-if="!sessions.length"
-        :title="searchQuery.trim() ? '未找到匹配会话' : '暂无关联会话'"
-        :description="searchQuery.trim() ? '尝试换一个关键词或切换左侧筛选' : '点击左侧新建按钮发起任务'"
+        :title="searchQuery.trim() ? label('未找到匹配会话') : label('暂无会话')"
+        :description="searchQuery.trim() ? label('尝试换一个关键词或切换左侧筛选') : label('点击左侧新建按钮发起任务')"
       >
         <template #icon><Icon name="admin.robot2" size="lg" /></template>
       </FirstUseEmptyState>
@@ -181,24 +183,7 @@ function onScroll(event: Event) {
   gap: var(--space-xs);
 }
 
-.exp-session-title-wrap {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-}
-
-.exp-session-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--content-primary);
-}
-
-.exp-session-item.active .exp-session-title {
+.exp-session-item.active :deep(.exp-session-title) {
   font-weight: var(--font-weight-semibold);
 }
 
@@ -253,8 +238,6 @@ function onScroll(event: Event) {
   background: var(--surface-soft);
 }
 
-.exp-session-state.is-running,
-.exp-session-state.is-recorded,
 .exp-session-state.is-stopping {
   color: var(--selection-fg);
   background: var(--selection-bg);
@@ -291,15 +274,11 @@ function onScroll(event: Event) {
   transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
-.exp-session-item:is(:hover, :focus-within) .exp-session-title-wrap {
-  padding-inline-end: 26px;
+.exp-session-item:is(:hover, :focus-within) :deep(.exp-session-title-wrap) {
+  padding-inline-end: 52px;
 }
 
-.exp-session-item:is(:hover, :focus-within) .exp-session-title {
-  text-overflow: clip;
-  mask-image: linear-gradient(to right, #000 calc(100% - 1.25em), transparent);
-}
-
+.exp-session-item:is(:hover, :focus-within) :deep(.exp-session-rename-btn),
 .exp-session-item:is(:hover, :focus-within) .exp-session-del {
   opacity: 1;
   pointer-events: auto;

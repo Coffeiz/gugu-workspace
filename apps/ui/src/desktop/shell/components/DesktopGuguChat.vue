@@ -13,7 +13,8 @@ import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
 import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
 import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
+import { fileBridge, referenceDroppedFile } from '../droppedReference'
+import type { DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
 import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
 import { createDesktopChatImAccess } from '../../im/chat-access'
@@ -23,15 +24,15 @@ import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 import { desktopData, desktopRemoteAccount, hasRemoteAccountBridge, DesktopBridgeError } from '@desktop/bridge/bridge'
-import { hasDesktopAgentModelBridge, requestDesktopAgentModel, requestDesktopAuxiliaryModel } from '../../account/agent-model-transport'
+import { hasDesktopAgentModelBridge, requestDesktopAgentModel } from '../../account/agent-model-transport'
 import {
-  deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, hasDesktopAgentAttachmentBridge, uploadDesktopAgentAttachment,
+  deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, uploadDesktopAgentAttachment,
 } from '../agent-attachment-transport'
 import { useDesktopAppearance } from '../../useDesktopAppearance'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../agent-session-transport'
-import { supportsConfiguredVoiceModel } from '@gugu/agent/config/voice-availability'
+import { readVoiceAvailability } from '../voice-input'
 import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/agent/sessions/ui-labels'
 import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/agent/sessions/state-labels'
 import {
@@ -84,6 +85,12 @@ if (hasDesktopAgentModelBridge()) {
         defaultId: (sessionId != null && sessionModelSnapshot?.sessionId === sessionId
           ? sessionModelSnapshot.modelId : null) ?? modelCatalogSnapshot.defaultId,
       }
+    },
+    async settings(id,input){
+      const generation=modelCatalogGeneration
+      const result=await requestDesktopAgentSessions({action:'model',id,full:true,...input})
+      if(generation===modelCatalogGeneration)sessionModelSnapshot={sessionId:id,modelId:result.modelId}
+      return result
     },
     async read(id) {
       const generation = modelCatalogGeneration
@@ -211,7 +218,6 @@ const sessionAccess: ChatSessionAccess = {
   },
 }
 
-const attachmentsAvailable = hasDesktopAgentAttachmentBridge()
 provide(chatAttachmentImageKey, readAttachment)
 const billingUrl = ref<string>()
 provide(chatBillingUrlKey, () => billingUrl.value)
@@ -243,28 +249,6 @@ function isAttachmentExpired(error: unknown) {
 
 async function readAttachment(id: string) {
   return (await downloadDesktopAgentAttachment(id)).blob
-}
-
-async function readVoiceAvailability() {
-  if (!attachmentsAvailable) return { available: false }
-  const result = await requestDesktopAuxiliaryModel({ action: 'list' })
-  if (result && 'items' in result && typeof result.voiceAvailable === 'boolean') return { available: result.voiceAvailable }
-  return {
-    available: !!result && 'items' in result && result.items.some(
-      model => model.capability === 'speech_to_text' && model.enabled && supportsConfiguredVoiceModel(model),
-    ),
-  }
-}
-function fileBridge() {
-  return (window as Window & { guguDesktop?: DesktopBridge }).guguDesktop
-}
-
-async function referenceDroppedFile(file: File) {
-  const bridge = fileBridge()
-  if (!bridge?.createDroppedFileReference) throw new DesktopBridgeError('unsupported', '请在桌面应用中拖入本机文件')
-  const result = await bridge.createDroppedFileReference(file, true)
-  if (result.ok === false) throw new DesktopBridgeError(result.error.code, result.error.message)
-  return result.result
 }
 
 const mainWindowReferenceTypes = new Set<ChatReference['type']>(['event', 'client', 'folder', 'canvas_note', 'skill', 'mcp', 'scheduled_task'])

@@ -20,7 +20,7 @@ function releaseAttachmentUrl(el: ThumbEl) {
 function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
   size: string
   readAttachment?: (id: string) => Promise<Blob>
-  onUnavailable?: () => void
+  onUnavailable?: (error?: unknown) => void
   eager: boolean
   sandboxUrl: (path: string) => string
 }) {
@@ -47,7 +47,7 @@ function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
       : getThumb(id, size)
   const current = () => el._thumbGeneration === generation && el._thumbKey === String(id)
   const load = () => {
-    const unavailable = () => { if (current()) onUnavailable?.() }
+    const unavailable = (error?: unknown) => { if (current()) onUnavailable?.(error) }
     if (readLocal && typeof id === 'string') {
       void readLocal(id).then(blob => {
         if (!current()) return
@@ -74,7 +74,7 @@ function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
   el._thumbObs = obs
 }
 
-export function makeLazyThumbDirective(size: string, readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: () => void, eager = false) {
+export function makeLazyThumbDirective(size: string, readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: (error?: unknown) => void, eager = false) {
   const files = usePathFileAccess()
   const options = {
     size, readAttachment, onUnavailable, eager,

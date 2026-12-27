@@ -734,6 +734,11 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
     toolName: 'view_media', toolStatus: 'success',
     toolInput: { path: '/tmp/synthetic.png' }, toolResult: { mime: 'image/png', width: 1440, height: 900 },
   }))
+  const previewAttachId = 'b'.repeat(16)
+  tools.push(message(6, 'tool', {
+    toolName: 'view_media', toolStatus: 'success', toolInput: { url: 'https://example.test/a.png' },
+    toolResult: { ...image, previewAttachId },
+  }))
   const host = document.createElement('div')
   const onOpenFile = vi.fn(), onReferenceClick = vi.fn()
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
@@ -745,19 +750,21 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
   try {
     app.use(i18n).mount(host)
     const summary = host.querySelector<HTMLButtonElement>('.viewed-summary')!
-    expect(summary.textContent).toContain(i18n.global.t('chatUi.viewedImages', { count: 3 }))
+    expect(summary.textContent).toContain(i18n.global.t('chatUi.viewedImages', { count: 4 }))
     const metadata = host.querySelector('.viewed-image-info')
     expect(metadata?.textContent).toContain('PNG · 1440 × 900')
     expect(metadata?.querySelector('button, img')).toBeNull()
     expect(host.textContent).not.toContain('/tmp/synthetic.png')
     const thumbnails = () => host.querySelectorAll('img')
-    expect(thumbnails()).toHaveLength(2)
+    expect(thumbnails()).toHaveLength(3)
+    thumbnails()[2]!.click()
+    expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ attach_id: previewAttachId }))
     thumbnails()[0]!.click()
     expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ attach_id, img_width: 120, ext: 'png' }))
     expect(thumbnails()[1]!.getAttribute('src')).toContain('reference=drop-test')
     thumbnails()[1]!.dispatchEvent(new Event('error'))
     await nextTick()
-    expect(thumbnails()).toHaveLength(1)
+    expect(thumbnails()).toHaveLength(2)
     host.querySelector<HTMLButtonElement>('button[title="' + i18n.global.t('viewerUi.imageLoadFailed') + '"]')!.click()
     expect(onReferenceClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'drop-test', type: 'file' }))
     summary.click()
@@ -766,7 +773,7 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
     await vi.waitFor(() => expect(thumbnails()).toHaveLength(0))
     summary.click()
     await nextTick()
-    expect(thumbnails()).toHaveLength(2)
+    expect(thumbnails()).toHaveLength(3)
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
@@ -882,4 +889,29 @@ it('空闲会话首次加载任务失败后退避重试，卸载后停止轮询'
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('缓存预览过期保留格式与尺寸，不再打开失效附件', async () => {
+  const host = document.createElement('div')
+  const id = 'a'.repeat(32)
+  const tools = [message(1, 'tool', {
+    toolName: 'view_media', toolStatus: 'success',
+    toolResult: { mime: 'image/jpeg', width: 1400, height: 394, previewAttachId: id },
+  })]
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() { queueMicrotask(() => this.callback([{ isIntersecting: true }])) }
+    disconnect() {}
+  })
+  const app = createApp({ render: () => h(GuguChatToolActivity, {
+    tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
+  }) })
+  app.provide(pathFileAccessKey, desktopPathFileAccess)
+  app.provide(chatAttachmentImageKey, async () => { throw Object.assign(new Error('不存在'), { code: 'not_found' }) })
+  try {
+    app.use(i18n).mount(host)
+    await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.previewExpired')))
+    expect(host.textContent).toContain('JPG · 1400 × 394')
+    expect(host.querySelector('.viewed-image')).toBeNull()
+  } finally { app.unmount(); vi.unstubAllGlobals() }
 })

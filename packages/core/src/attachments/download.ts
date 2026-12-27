@@ -1,3 +1,4 @@
+import { touchViewedImage } from './viewed-image-retention.js'
 import {sql,type Kysely} from 'kysely'
 import {CoreError,dataContext} from '../contracts/index.js'
 import {openAuthorizedRelativeFile} from '../files/read.js'
@@ -22,6 +23,7 @@ export function createAttachmentDownloader<DB,Handle>(db:Kysely<DB>,ports:Attach
    if(raw){try{meta=metadata(JSON.parse(raw))}catch{meta=null}}
   }
   if(!meta)throw new CoreError('not_found','附件不存在或已过期')
+  if(meta.viewMedia)await touchViewedImage(db,'postgres',owner,attachId)
   const key=meta.storage_key
   if(typeof key!=='string'||(!key.startsWith(`${owner}/`)&&!key.startsWith(`${owner.replaceAll('-','')}/.data-portability/imported/`)))throw new CoreError('not_found','附件已过期或物理文件丢失')
   let opened:{handle:Handle;size:number}|null

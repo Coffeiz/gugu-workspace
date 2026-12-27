@@ -150,9 +150,12 @@ function listSummary(state: ModelStore): DesktopAgentModelList {
   return { defaultId: state.defaultId, items: state.items.map(({ id, preset }) => ({ id, ...summary(preset) })) }
 }
 
+// 区分本地配置缺失与可重试的云端、网络故障。
+export class MissingLocalModel extends DesktopError {}
+
 function findModel(state: ModelStore, id: string): StoredModel {
   const entry = state.items.find(item => item.id === id)
-  if (!entry) throw new DesktopError('invalid_request', '该模型配置已不存在')
+  if (!entry) throw new MissingLocalModel('invalid_request', '该模型配置已不存在')
   return entry
 }
 
@@ -267,7 +270,7 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   }
 
   function selectLocalPreset(state: ModelStore, selected: string | null): StoredModel {
-    if (selected === null) throw new DesktopError('model_unavailable', '请先在模型配置中添加模型')
+    if (selected === null) throw new MissingLocalModel('model_unavailable', '请先在模型配置中添加模型')
     return findModel(state, selected)
   }
 

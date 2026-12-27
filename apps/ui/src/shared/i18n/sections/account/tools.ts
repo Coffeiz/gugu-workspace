@@ -1,9 +1,9 @@
 type LocaleMessages = Record<string, any>
 
 export function applyProfileToolSection(messages: Record<'zh-CN' | 'ja-JP' | 'en-US', LocaleMessages>) {
-  Object.assign((messages['zh-CN'] as Record<string, any>).profileToolUi, { desktopCapabilityHint: '为深度研究和相似图搜索选择提供商并填写 API Key。', smtpEnabled: '启用个人 SMTP' })
-  Object.assign((messages['ja-JP'] as Record<string, any>).profileToolUi, { desktopCapabilityHint: '深度調査と類似画像検索のプロバイダーを選択し、API Key を入力してください。', smtpEnabled: '個人 SMTP を有効化' })
-  Object.assign((messages['en-US'] as Record<string, any>).profileToolUi, { desktopCapabilityHint: 'Choose a provider and enter an API key for deep research and similar-image search.', smtpEnabled: 'Enable personal SMTP' })
+  Object.assign((messages['zh-CN'] as Record<string, any>).profileToolUi, { localRemoved: '已删除本机{capability}密钥', localSearchHint: '本机密钥加密保存在当前工作区。登录服务器后使用服务器端配置。', desktopCapabilityHint: '为深度研究和图片搜索选择提供商并填写 API Key。', smtpEnabled: '启用个人 SMTP' })
+  Object.assign((messages['ja-JP'] as Record<string, any>).profileToolUi, { localRemoved: 'ローカルの{capability}キーを削除しました', localSearchHint: 'キーはこのワークスペースに暗号化して保存されます。ログイン後はサーバー設定を使用します。', desktopCapabilityHint: '深度調査と画像検索のプロバイダーを選択し、API Key を入力してください。', smtpEnabled: '個人 SMTP を有効化' })
+  Object.assign((messages['en-US'] as Record<string, any>).profileToolUi, { localRemoved: 'Local key removed for {capability}', localSearchHint: 'Your key is encrypted in this workspace. When signed in, search uses server settings.', desktopCapabilityHint: 'Choose a provider and enter an API key for deep research and image search.', smtpEnabled: 'Enable personal SMTP' })
   Object.assign((messages['zh-CN'] as Record<string, any>).profileToolUi, { smtpTo: '测试收件人（默认注册邮箱）' })
   Object.assign((messages['ja-JP'] as Record<string, any>).profileToolUi, { smtpTo: 'テスト受信者（既定は登録メール）' })
   Object.assign((messages['en-US'] as Record<string, any>).profileToolUi, { smtpTo: 'Test recipient (defaults to account email)' })

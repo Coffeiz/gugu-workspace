@@ -185,7 +185,7 @@ async function save() {
 }
 .cb-pencil { flex-shrink: 0; color: var(--color-primary); opacity: 0.75; }
 .cb-placeholder {
-  flex: 1; min-width: 0; font-size: 13px; color: var(--text-secondary); opacity: 0.75;
+  flex: 1; min-width: 0; font-size: 13px; color: var(--content-tertiary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cb-placeholder :deep(> *) { display: inline; margin: 0; padding: 0; }
@@ -197,7 +197,7 @@ async function save() {
 .cb-placeholder :deep(.mind-dot) { margin-right: 3px; }
 .cb-placeholder :deep(.np-quote) { padding-left: 6px; border-left-width: 2px; }
 .cb-kbd {
-  flex-shrink: 0; font-size: 10px; color: var(--text-secondary); opacity: 0.55;
+  flex-shrink: 0; font-size: 10px; color: var(--content-tertiary);
   padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(0,0,0,0.08);
 }
 

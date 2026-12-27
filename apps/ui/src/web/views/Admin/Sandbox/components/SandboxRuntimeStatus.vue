@@ -58,7 +58,7 @@ const stateLabel = computed(() => failed.value && props.status.state === 'ready'
 .runtime-checks .status-grid .check-failed { color: var(--status-danger); }
 .section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .section-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.section-label { color: var(--content-primary); font-size: 13px; font-weight: 600; }
+.section-label { color: var(--content-heading); font-size: 13px; font-weight: 600; }
 .section-desc { color: var(--content-tertiary); font-size: 12px; }
 .panel-card { padding: 22px var(--space-xl); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
 .status-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }

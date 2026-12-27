@@ -102,7 +102,7 @@ import { type AdminAuditLogOptions } from '../modules/admin/audit.js'
 import { type AdminUserSettingsOptions } from '../modules/admin/users.js'
 import { type NotificationAdminHistoryOptions } from '../modules/notifications/admin.js'
 import { type FastifyRequest } from 'fastify'
-import type { DesktopAgentDeepResearchOptions, DesktopAgentSimilarImageOptions } from '../modules/agent/tools/desktop-search-route.js'
+import type { DesktopAgentDeepResearchOptions, DesktopAgentImageSearchOptions } from '../modules/agent/tools/desktop-search-route.js'
 import type { RequestContext } from '@gugu/core'
 import type { WorkspaceBindingOperations } from '../modules/workspaces/bindings.js'
 import type { WorkspaceDirectoryOperations } from '../modules/workspaces/routes.js'
@@ -287,7 +287,7 @@ export interface WebUiOptions {
   agentPendingQueueClaims?: Omit<AgentPendingQueueClaimRouteOptions, 'requireUser' | 'userIdFromRequest'>
   renameAgentSession?: (ownerId: string, sessionId: number, title: string) => Promise<RenamedAgentSession | null>
   deleteAgentSession?: AgentSessionDeleteOperations
-  agentSessionModel?: (ownerId: string, sessionId: number, modelId?: string) => Promise<{ modelId: string | null } | null>
+  agentSessionModel?: (ownerId: string, sessionId: number, modelId?: string, options?:{effort?:string;version?:number;importOnly?:boolean}) => Promise<{ modelId: string | null } | null>
   agentPins?: import('@gugu/core/agent-sessions').SessionPins
   listAgentMessages?: (ownerId: string, sessionId: number, options: AgentMessagePageOptions) => Promise<unknown>
   locateAgentMessage?: (ownerId: string, messageId: number) => Promise<{ id: number; sessionId: number } | null>
@@ -388,7 +388,7 @@ export interface WebUiOptions {
   credentialList?: Omit<CredentialListOptions, 'requireUser' | 'ownerIdFromRequest'>
   providerCapabilityPreview?: Omit<ProviderCapabilityPreviewOptions, 'requireUser'>
   desktopAgentDeepResearch?: DesktopAgentDeepResearchOptions
-  desktopAgentSimilarImageSearch?: DesktopAgentSimilarImageOptions
+  desktopAgentImageSearch?: DesktopAgentImageSearchOptions
   userSkillList?: Omit<UserSkillListOptions, 'requireUser' | 'ownerIdFromRequest'>
   accountDelete?: Omit<AccountDeleteOptions, 'requireUser' | 'ownerIdFromRequest'>
   secretPromptCancel?: Omit<SecretPromptCancelOptions, 'requireUser' | 'ownerIdFromRequest'>

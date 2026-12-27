@@ -1,3 +1,4 @@
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import { preferredPreset } from '../../byok/preference.js'
 import { saveAgentDownload } from './files/downloads.js'
 import { createHash } from 'node:crypto'
@@ -48,10 +49,7 @@ export async function bindWebImageGeneration(options: {
   const media = createWebMediaReaders({ authorize, currentSessionOnly: true, mount: options.mount, attachments: { pool, download: options.download } })
   return createImageGenerationTool({
     core, authorize, binding, withTransport: options.withTransport,
-    async openReference(reference, scope, call) {
-      return 'path' in reference ? media.openPath(scope.identity, reference.path, scope.signal, scope, call)
-        : await media.openAttachment?.(scope.identity, reference.attach_id, scope.signal) ?? null
-    },
+    openReference: bindMediaSource(media),
     async confirm(scope, call, { references, count, fingerprint }) {
       if (!scope.resolution && await options.automatic()) return true
       if (!confirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }

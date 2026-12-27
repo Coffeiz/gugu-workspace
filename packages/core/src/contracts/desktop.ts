@@ -399,9 +399,9 @@ export type DesktopReply<T> =
       ok: false
       error: { code: string; message: string; operationId?: string }
     }
-export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
+export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; workspaceId?: string; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
 export interface DesktopAgentMessage {
-  agentMessage?: { from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
+  agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   id: number
   role: 'user' | 'assistant'
   text: string
@@ -477,7 +477,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }
-  | { action: 'model'; id: number; modelId?: string }
+  | { action: 'model'; id: number; modelId?: string; full?: boolean; version?:number; effort?:string; importOnly?:boolean }
   | { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }
   | { action: 'workspace'; id: number; workspaceAction: 'list' | 'show' | 'bind' | 'unlink'; directoryId?: string; operationId: string }
   | { action: 'forgetMemory'; query: string; revision?: string }
@@ -640,7 +640,7 @@ export interface DesktopBridge {
   onTelegramConnectionChanged?(callback: () => void): () => void
   onAgentChatEvent?(callback: (event: DesktopAgentChatEvent) => void): () => void
   terminal(command: DesktopTerminalCommand): Promise<DesktopReply<DesktopTerminalResult>>
-  remoteByok(target: ByokTarget, command: ByokCommand): Promise<DesktopReply<ByokResult>>
+  remoteByok(target: ByokTarget | 'local-search', command: ByokCommand): Promise<DesktopReply<ByokResult>>
   moveDroppedFiles?(
     directoryId: DesktopFileDirectory, path: string,
     decide: (filename: string, canOverwrite: boolean) => Promise<'skip' | 'keep_both' | 'overwrite'>,

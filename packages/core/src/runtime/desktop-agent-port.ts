@@ -1,5 +1,5 @@
 import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
-import type { DesktopGroupSender } from './run-sqlite-admission.js'
+import type { DesktopAgentSource, DesktopGroupSender } from './run-sqlite-admission.js'
 import type { AgentObservationPort } from '@gugu/agent/observation'
 import type { DesktopAgentChatReference } from '../contracts/desktop.js'
 import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
@@ -23,7 +23,7 @@ export interface DesktopAgentRuntimePort {
   start(sessionId: number, text: string, clientId: string, config: ProviderConfig,
     embedding?: RagQueryEmbeddingSettings, interactive?: boolean, modelId?: string,
     attachments?: string[], references?: DesktopAgentChatReference[], queueClaim?: { key: number; token: string },
-    locale?: string, groupSender?: DesktopGroupSender, resumePassiveMessage?: boolean, quotedText?: string): Promise<unknown>
+    locale?: string, groupSender?: DesktopGroupSender, resumePassiveMessage?: boolean, quotedText?: string, agentSource?: DesktopAgentSource): Promise<unknown>
   runModel(sessionId: number, runId: string): Promise<string | null | undefined>
   respond(sessionId: number, runId: string, promptId: number, eventId: string,
     reply: { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string } | { secrets: Record<string, string> | null } | null,

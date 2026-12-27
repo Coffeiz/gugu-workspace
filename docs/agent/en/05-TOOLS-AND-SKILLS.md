@@ -44,17 +44,22 @@ Use `view_media` for existing media. Transcription depends on host configuration
 
 ## Cross-session tools
 
+> [Session tools](../../../packages/agent/src/tools/sessions/README.md) keep their original names in Gugu. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex and Antigravity independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `session_list`, for discovery and calls.
+>
+> The sending session controls approval. In confirmation mode, the user reviews the recipient and message before each send. Automatic approval sends directly. Both modes exclude IM access through MCP and require confirmation for model changes.
+
 For child execution and background waits, see [Subagents](13-SUBAGENT.md).
 
 An owner session needs the relevant host ports and permissions. A readable session may still reject delivery.
 
 | Tool | Inputs and behavior |
 | --- | --- |
-| `session_list` | Filter by `source` or `status` (`all`, `idle`, `running`, `waiting_confirmation`). Read each session’s `execution_phase`. |
+| `session_list` | Filter by `platform` (default `all`), title `query`, `source` or `status` (`all`, `idle`, `running`, `waiting_confirmation`). Read each session’s `execution_phase`. |
 | `session_read` | Pass `session_id` for recent messages. Optionally select one of `query`, `before_seq`, `after_seq` or `around_message_id`. Use `role` to filter and `has_more` to check for more visible messages. |
+| `session_set` | Use `get` to inspect the workspace, model and reasoning effort. Set `workspace_id` separately to switch this session or another idle session in place. The change requires confirmation and takes effect on the next run. |
 | `session_send` | Pass the destination `session_id` and a trimmed `message` of length 1–4000. Delivery proceeds without a second prompt after ownership and destination checks. |
 
-List and read default to 20 items and allow up to 50. Send targets another ordinary session owned by the same account or a verified Desktop IM direct chat. The current session, groups and internal subagents are excluded. Identical content sent between the same sessions within ten minutes reuses the receipt without inserting a duplicate. Use `session_read` to check progress. See [message origin](09-MESSAGE-PROTOCOL.md) and [channel delivery](08-CHANNELS.md).
+List and read default to 20 items and allow up to 50. Send targets another ordinary session owned by the same account, a verified Desktop IM direct chat or a bound external session. External sends reuse receipts by call ID. The current session, groups and internal subagents are excluded. For built-in sessions, identical content sent between the same sessions within ten minutes reuses the receipt without inserting a duplicate. Use `session_read` to check progress. See [message origin](09-MESSAGE-PROTOCOL.md) and [channel delivery](08-CHANNELS.md).
 
 ## Source guide
 

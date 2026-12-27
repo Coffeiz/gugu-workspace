@@ -89,7 +89,7 @@ const { state: imScopes, preview: imPreview, startPreview: startImPreview, apply
 .card-icon { width:38px; height:38px; border-radius:11px; background:var(--ic); display:flex; align-items:center; justify-content:center; flex:0 0 38px; }
 .card-icon svg { width:18px; height:18px; color:var(--stroke); }
 .card-title-block { flex:1; min-width:0; }
-.card-title-block h3 { color:var(--content-primary); font-size:var(--font-size-md,14px); font-weight:var(--font-weight-bold,700); line-height:var(--line-height-ui,1.4); }
+.card-title-block h3 { color: var(--content-heading); font-size:var(--font-size-md,14px); font-weight:var(--font-weight-bold,700); line-height:var(--line-height-ui,1.4); }
 .card-title-block p { margin-top:3px; color:var(--content-tertiary); font-size:var(--font-size-sm,12px); line-height:var(--line-height-body,1.5); }
 .behavior-grid { display:flex; flex-direction:column; gap:2px; }
 .behavior-item { display:flex; align-items:center; justify-content:space-between; gap:var(--space-lg); padding:14px 0; border-bottom:1px solid var(--panel-divider); }

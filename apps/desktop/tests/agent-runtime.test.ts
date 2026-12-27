@@ -88,6 +88,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -151,7 +152,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const debug: unknown[] = []
     const provider = createServer(async (request, response) => {
       const body = Buffer.concat(await Array.fromAsync(request)).toString('utf8')
-      const isTarget = body.includes('<<<GUGU_AGENT_MESSAGE_BEGIN>>>')
+      const isTarget = body.includes('[agent_message]\\n[from]')
       if (isTarget) received = body
       const round = isTarget ? 0 : ++sourceRounds
       const tool = round === 1
@@ -176,6 +177,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
       if (method === 'agent.schedules.im.deliver') outbound.push(params)
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -245,6 +247,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       diagnostics.push(method === 'agent.log.append' ? params.line : method)
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.im.authorizeGroupTool') return false
@@ -297,6 +300,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = provider.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -366,6 +370,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -417,6 +422,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.files.acquireSkillLock') return service.acquireAgentSkillLock(params.operationId, signal!)
       if (method === 'agent.files.releaseSkillLock') return service.releaseAgentSkillLock(params.operationId)
       if (method === 'agent.files.recordSkillHistory') return service.agentRecordSkillHistory(params)
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -465,6 +471,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
       if (method === 'agent.im.authorizeGroupTool') return false
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -560,6 +567,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const loopScope = createDesktopLoopScope(process.env, runtime.db, ownerId)
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
@@ -640,6 +648,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     })
     let shutdown: Promise<void> | undefined
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [
         'list_trash', 'restore_item', 'permanent_delete',
       ] }
@@ -648,7 +657,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
           shutdown ??= runs.close()
         return null
       }
-      if (method === 'agent.search.deep_research.available' || method === 'agent.search.similar_image_search.available') return false
+      if (method === 'agent.search.deep_research.available' || method === 'agent.search.image_search.available') return false
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
       throw new Error('未预期的宿主请求')
@@ -747,7 +756,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成本机 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method: string, params) => {
-      if (method === 'agent.search.deep_research.available' || method === 'agent.search.similar_image_search.available') return false
+      if (method === 'agent.search.deep_research.available' || method === 'agent.search.image_search.available') return false
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools }
       if (method === 'agent.memory.resolveEmbedding') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: true }
@@ -908,6 +918,7 @@ data: [DONE]
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
@@ -974,6 +985,7 @@ data: [DONE]
     if (!address || typeof address === 'string') throw new Error('合成服务未监听')
     const roots: unknown[] = []
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
         ? ['shell', 'generate_image', 'get_current_time'].includes(String(params.name)) : params.name === 'get_current_time'
@@ -1101,6 +1113,7 @@ data: [DONE]
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       hostCalls.push(method)
       if (method === 'agent.log.append') return null
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [
         'list_trash', 'restore_item', 'permanent_delete',
       ] }
@@ -1262,6 +1275,7 @@ data: [DONE]
     const config = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
       api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false } as const
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method.endsWith('.available') || method === 'agent.im.authorizeGroupTool') return false
       if (method === 'agent.log.append') return null
@@ -1402,10 +1416,11 @@ data: [DONE]
       }
       if (method === 'agent.memory.resolveReflectionModel') return config
       expect(params).toEqual({})
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [
         'list_trash', 'restore_item', 'permanent_delete',
       ] }
-      if (method === 'agent.search.similar_image_search.available') return false
+      if (method === 'agent.search.image_search.available') return false
       if (method === 'agent.search.deep_research.available') return false
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -1543,10 +1558,11 @@ data: [DONE]
         resolved++
         return config
       }
+      if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [
         'list_trash', 'restore_item', 'permanent_delete',
       ] }
-      if (method === 'agent.search.deep_research.available' || method === 'agent.search.similar_image_search.available') return false
+      if (method === 'agent.search.deep_research.available' || method === 'agent.search.image_search.available') return false
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
       throw new Error('未预期的宿主请求')
@@ -1869,6 +1885,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   const config = { provider: 'local', api_format: 'anthropic', base_url: `http://127.0.0.1:${address.port}/v1`,
     api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false }
   const hostRequest = async (method: string, params: Record<string, unknown>, signal?: AbortSignal) => {
+    if (method === 'agent.external.sessions') return ['gugu']
     if (method === 'agent.tools.policy') return { disabledTools: [] }
     if (method === 'agent.log.append') return null
     if (method === 'agent.schedules.im.privateTarget') return { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' }
@@ -2181,6 +2198,7 @@ it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('
   }
   const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
     if (method === 'agent.memory.resolveReflectionModel') return config
+    if (method === 'agent.external.sessions') return ['gugu']
     if (method === 'agent.tools.policy') return { disabledTools: filterWait ? ['agent_wait', 'agent_inbox'] : [] }
     if (method === 'agent.files.workspaceRoot') return { path: directory, identity: '合成工作区' }
     if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }

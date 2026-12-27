@@ -121,7 +121,8 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       )).rows[0]?.model_id
       const credential = input.credential_id !== undefined ? input.credential_id
         : modelChoiceOf(storedModel)
-      const pin = await scheduling.pin?.(identity, credential, input.reasoning_effort)
+      const effort=input.reasoning_effort??(credential!=null?(await client.query<{reasoning_effort:string}>('SELECT reasoning_effort FROM agent_session_model_preferences WHERE session_id=$1 AND model_id=$2',[sessionId,String(credential)])).rows[0]?.reasoning_effort:undefined)
+      const pin = await scheduling.pin?.(identity, credential, effort)
       if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
       if (isNew && input.credential_id !== undefined) await client.query(
         'UPDATE agent_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',

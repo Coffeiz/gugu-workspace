@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "predev": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
     "prebuild": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
-    "pretypecheck": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
+    "pretypecheck": "pnpm --filter @gugu/external-agents build && pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
     "typecheck": "tsc -p tsconfig.vite.json && vue-tsc --noEmit",
     "typecheck:strict": "vue-tsc -p tsconfig.strict.json --noEmit",
     "i18n:scan": "node scripts/check-i18n-static.ts",
@@ -101,6 +101,7 @@
   "devDependencies": {
     "@gugu/agent": "workspace:*",
     "@gugu/core": "workspace:*",
+    "@gugu/external-agents": "workspace:*",
     "@gugu/desktop-contracts": "workspace:*",
     "@playwright/test": "^1.62.1",
     "@stryker-mutator/core": "10.0.0",

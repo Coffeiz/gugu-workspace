@@ -341,7 +341,7 @@ onUnmounted(() => {
   display: flex; align-items: center; gap: var(--space-xs);
   padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; flex-shrink: 0;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); }
+.toolbar-count { font-size: 12px; color: var(--content-tertiary); }
 .debug-search {
   width: 280px; height: 34px; padding: 0 11px; box-sizing: border-box;
   border-radius: 8px; font-size: 12px;
@@ -352,9 +352,9 @@ onUnmounted(() => {
 /* .icon-btn 基础用 Admin 全局样式（AdminApp.vue）；本页保留 active 变体（实时开关） */
 .icon-btn.active { background: rgba(100,200,160,0.12); border-color: rgba(100,200,160,0.3); color: rgba(100,200,160,0.9); }
 .page-nav { display: flex; align-items: center; gap: 6px; }
-.page-btn { height: 34px; padding: 0 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.65); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.page-btn { height: 34px; padding: 0 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.04); color: var(--content-body); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .page-btn:disabled { opacity: 0.4; cursor: default; }
-.page-label { min-width: 48px; text-align: center; font-size: 12px; color: rgba(255,255,255,0.45); white-space: nowrap; }
+.page-label { min-width: 48px; text-align: center; font-size: 12px; color: var(--content-secondary); white-space: nowrap; }
 
 .live-dot {
   width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;

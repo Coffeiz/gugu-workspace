@@ -100,6 +100,7 @@ const themeRefinementsCss = load('./theme-refinements.css')
 const designOverridesCss = load('./design-overrides.css')
 const lightPaletteCss = [brandPalettesCss]
 const guguChatVue = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
+  + load('../../components/common/gugu-chat/messages/chat-bubbles.css')
 const guguFabVue = load('../../components/common/gugu-chat/window/GuguChatFab.vue')
 const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')

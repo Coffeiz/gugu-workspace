@@ -10,10 +10,11 @@ import { webMindAccess } from '@web/mind/access'
 import { projectAccessKey } from '@/api/projects'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { webProjectAccess } from '@web/projects/access'
+import { splitChatMessageQuotes } from '@/components/common/gugu-chat/messages/cards/chatDocText'
 import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
 import { pathFilesApi } from '@/services/api'
 import { createWebChatModelCatalog } from '@web/chat/modelCatalog'
-import { chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { chatAttachmentImageKey, chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
 import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
 import { applyChatCardSnapshots, stripChatCardSnapshotMarkers } from '@/components/common/gugu-chat/messages/cards/chatCardSnapshots'
@@ -907,4 +908,54 @@ it('上下键回看本人消息后恢复草稿，组合键直接引导，输入�
     app.unmount()
     host.remove()
   }
+})
+
+it.each(['codex', 'antigravity'] as const)('%s 引用复用编辑器原子节点，正文能从历史恢复并可整块退格删除', async author => {
+  const update = vi.fn()
+  const { app, host, composer } = mountComposer(createWebChatModelCatalog(() => 42), [], { 'onUpdate:modelValue': update })
+  try {
+    await nextTick()
+    composer.value!.insertMessageQuote('第一行\n**第二行**', false, author)
+    await nextTick()
+    const draft = update.mock.lastCall![0] as string
+    expect(draft.toLowerCase()).toContain(author)
+    expect(splitChatMessageQuotes(draft + '\n继续')).toEqual({ quotes: ['第一行\n**第二行**'], body: '继续' })
+    const editor = host.querySelector('.chat-prosemirror')!
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(update.mock.lastCall![0]).toBe('')
+    expect(editor.querySelector('blockquote')).toBeNull()
+  } finally { app.unmount(); host.remove() }
+})
+
+it('单图附件按原始比例预留高度，旧附件重新挂载时复用已加载的尺寸', () => {
+  const file = { name: '示例.png', ext: 'png', attach_id: 'sample-image' }
+  const readImage = vi.fn(async () => new Blob())
+  const mountImage = (attachment: typeof file & { _thumbUrl?: string; img_width?: number; img_height?: number }) => {
+    const host = document.createElement('div')
+    const app = createApp(GuguChatMessageRow, {
+      msg: { id: 1, role: 'user', time: '', text: '', files: [attachment] },
+      sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer',
+      copiedId: null, voicePlayingId: null, voiceBars: [],
+    }).use(i18n).provide(chatAttachmentImageKey, readImage)
+    app.mount(host)
+    const image = host.querySelector('img')!
+    return { app, image, style: image.parentElement!.style }
+  }
+  const known = mountImage({ ...file, _thumbUrl: 'blob:example', img_width: 400, img_height: 800 })
+  try {
+    expect(known.style.inlineSize).toBe('130px')
+    expect(known.style.aspectRatio).toBe('400 / 800')
+  } finally { known.app.unmount() }
+  const first = mountImage(file)
+  try {
+    expect(readImage).toHaveBeenCalledWith(file.attach_id)
+    Object.defineProperties(first.image, { naturalWidth: { value: 400 }, naturalHeight: { value: 800 } })
+    first.image.dispatchEvent(new Event('load'))
+  } finally { first.app.unmount() }
+  const again = mountImage(file)
+  try {
+    expect(again.style.inlineSize).toBe('130px')
+    expect(again.style.aspectRatio).toBe('400 / 800')
+  } finally { again.app.unmount() }
 })

@@ -12,13 +12,13 @@ import { expect, it, vi } from 'vitest'
 import { createHttpGetTool, createWebDownloadTool, type HttpGetPort } from '@gugu/agent/tools/web/index'
 import { saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
 import { createAgentWebEgress, openStreamedAgentGet } from '@gugu/agent/tools/web/streamed-http-get'
-import { createDeepResearchTool, createSimilarImageSearchTool, createWebSearchTool } from '../../../src/search/agent-tools.js'
+import { createDeepResearchTool, createImageSearchTool, createWebSearchTool } from '../../../src/search/agent-tools.js'
 import { fakeDependencies, fakeResponse } from '../providers/fixtures.js'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { desktopTransportOptions } from '@gugu/model-gateway/providers/transport/desktop'
 import { retryClock } from '@gugu/model-gateway/providers/retry'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
-import { similarImageProbe } from '@gugu/model-gateway/providers/similar-image'
+import { qianfanImageSearch } from '@gugu/model-gateway/providers/image-search/qianfan'
 
 function mount(port: HttpGetPort, authorize: (name: string) => Promise<boolean> = async () => true) {
   const registry = createToolRegistry({ tools: [createHttpGetTool(port)], authorize: (_identity, name) => authorize(name) })
@@ -262,17 +262,17 @@ it('deep_research 使用可信运行身份、默认深度并保留完成和失�
   expect(research).toHaveBeenCalledTimes(1)
 })
 
-it('相似图搜索先归一旧版数字字符串结果数，再按整数范围校验', async () => {
+it('图片搜索先归一旧版数字字符串结果数，再按整数范围校验', async () => {
   const { scope } = mount({ async get() { return httpResponse('') } })
   const search = vi.fn(async (input: { attachmentId: string; url: string; maxResults?: number }) => ({
     kind: 'completed' as const, successful: true, mutated: false,
     value: { count: input.maxResults ?? 15, results: [] },
   }))
   const registry = createToolRegistry({
-    tools: [createSimilarImageSearchTool({ search })],
+    tools: [createImageSearchTool({ search })],
     authorize: async () => true,
   })
-  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar', name: 'similar_image_search', input }, scope())
+  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar', name: 'image_search', input }, scope())
 
   await expect(dispatch({ attach_id: 'attach-1', max_results: '5' }))
     .resolves.toMatchObject({ successful: true, value: { count: 5 } })
@@ -288,9 +288,9 @@ it('相似图 URL 模式拒绝本地附件 ID，并转发有效 URL', async () =
     kind: 'completed' as const, successful: true, mutated: false,
     value: { image: input.url, count: input.maxResults ?? 15 },
   }))
-  const tool = createSimilarImageSearchTool({ search }, { allowAttachments: false })
+  const tool = createImageSearchTool({ search }, { allowAttachments: false })
   const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
-  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar-url', name: 'similar_image_search', input }, scope())
+  const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'similar-url', name: 'image_search', input }, scope())
 
   await expect(dispatch({ attach_id: 'local-attachment' })).resolves.toMatchObject({
     successful: false, executed: false,
@@ -309,7 +309,7 @@ it('相似图结果超出预算时省略长链接，保留完整候选链接和�
       { title: '完整地址', objurl: 'https://example.invalid/image.png' },
     ] },
   })])
-  const report = await similarImageProbe('synthetic-key', Uint8Array.of(1), 2, dependencies, new AbortController().signal)
+  const report = await qianfanImageSearch('synthetic-key', Uint8Array.of(1), 2, dependencies, new AbortController().signal)
   expect(report).toMatchObject({
     request_id: 'synthetic-request', count: 2,
     results: [{ image_url: null }, { image_url: 'https://example.invalid/image.png' }],
@@ -594,4 +594,26 @@ it('显式局域网地址与回环可以直连，特殊地址和域名不可借�
     expect(desktopReadAddress(new URL('http://' + host))).toBeDefined()
   for (const host of ['169.254.169.254', '100.100.100.200', '0.0.0.0', '[fd00:ec2::254]', 'example.org', 'localhost.example.org'])
     expect(desktopReadAddress(new URL('http://' + host))).toBeUndefined()
+})
+
+it('图片搜索按服务开放文字与区域，严格拒绝歧义输入，旧名只用于识别历史', async () => {
+  const search = vi.fn(async (_input: unknown) => ({ kind: "completed" as const, successful: true, mutated: false, value: { count: 0 } }))
+  const basic = createImageSearchTool({ search })
+  const rich = createImageSearchTool({ search }, { text: true, allowPath: true })
+  const path = '/personal/example.png'
+  expect(basic.validate({ path }).success).toBe(false)
+  for (const input of [{ path, attach_id: 'a' }, { path, image_url: 'https://example.org/a' }, { image_base64: 'abc' }])
+    expect(rich.validate(input).success).toBe(false)
+  const region = { x_min: 0, y_min: 0, x_max: 1, y_max: 0.5 }
+  expect(basic.validate({ query: '海报' }).success).toBe(false)
+  expect(basic.validate({ attach_id: 'a', query: '海报' }).success).toBe(false)
+  for (const input of [{}, { query: ' ' }, { query: '海报', region }, { image_url: 'x', attach_id: 'a' },
+    { attach_id: 'a', region: { ...region, x_min: 1 } }, { query: '海报', provider: 'qianfan' }])
+    expect(rich.validate(input).success).toBe(false)
+  const { scope } = mount({ async get() { return httpResponse('') } })
+  const registry = createToolRegistry({ tools: [rich], authorize: async () => true })
+  for (const input of [{ query: '海报' }, { attach_id: 'a', query: '海报', region }, { path, query: '构图', region }])
+    await expect(registry.tools.dispatch({ name: 'image_search', id: 'image', input }, scope())).resolves.toMatchObject({ successful: true })
+  expect(search.mock.calls[2]?.[0]).toMatchObject({ path, query: '构图', region })
+  expect(search.mock.calls[1]?.[0]).toMatchObject({ attachmentId: 'a', query: '海报', region })
 })

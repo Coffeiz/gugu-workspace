@@ -13,7 +13,7 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
   const db = new Kysely({ dialect: new SqliteDialect({ database: sqlite }) })
   try {
     sqlite.exec(`
-      CREATE TABLE agent_sessions (id INTEGER, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
+      CREATE TABLE agent_sessions (id INTEGER PRIMARY KEY, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
       CREATE TABLE agent_session_send_receipts (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
       CREATE TABLE desktop_im_sessions (owner_id TEXT, session_id INTEGER);
       CREATE TABLE agent_messages (id INTEGER, session_id INTEGER, message_seq INTEGER, role TEXT, content TEXT, content_json TEXT, created_at TEXT, sent_at TEXT, canonical_batch_id TEXT);
@@ -28,7 +28,28 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
     sqlite.prepare("INSERT INTO agent_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
     sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5)').run(owner.replaceAll('-', ''))
-    sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
+    sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN session_context TEXT; ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
+    sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN model_id TEXT")
+    const {compileLogicalMigrations}=await import('../../../../database/src/migrations/plan.js')
+    const {sessionModelPreferences}=await import('../../../../database/src/migrations/0090_session_model_preferences.js')
+    for(const item of compileLogicalMigrations('sqlite',[sessionModelPreferences])[0]!.statements)sqlite.exec(item.sql)
+    const {sessionSettings}=await import('../../../src/sessions/model-settings.js')
+    const settings=(input:Parameters<typeof sessionSettings>[4])=>sessionSettings(db,'sqlite',owner,1,input)
+    await expect(settings({})).resolves.toMatchObject({version:0,preferences:{}})
+    await expect(settings({modelId:'one',version:0,importOnly:true,effort:'high'})).resolves.toMatchObject({version:1})
+    await expect(settings({modelId:'two',version:0})).rejects.toThrow()
+    await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({version:2})
+    await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({replayed:true,version:2})
+    await expect(settings({modelId:'one'})).resolves.toMatchObject({preferences:{one:'high'}})
+    await expect(reader.list(identity,{platform:'gugu',query:'本人',limit:5},signal)).resolves.toMatchObject([{platform:'gugu',model_id:'one',reasoning_effort:'high'}])
+    await expect(settings({modelId:'one',effort:'default'})).resolves.toMatchObject({version:4})
+    await expect(settings({modelId:'one',effort:'high',importOnly:true})).resolves.toEqual({modelId:'one',version:4,preferences:{}})
+    // 工具执行成功后还要写入严格 JSON 快照，缺省的模型与档位不能携带 undefined。
+    const sessions = await reader.list(identity, { platform: 'gugu', limit: 6 }, signal)
+    const detail = await reader.read(identity, { session_id: 1, limit: 2 }, signal)
+    expect(sessions).toHaveLength(3)
+    expect({ sessions, detail }).toStrictEqual(JSON.parse(JSON.stringify({ sessions, detail })))
+    await expect(sessionSettings(db,'sqlite',owner,3,{modelId:'one'})).rejects.toThrow()
     await expect(reader.target?.(identity, 5, signal)).resolves.toMatchObject({ session_id: 5 })
     sqlite.exec("UPDATE agent_sessions SET chat_type='group' WHERE id=5")
     await expect(reader.target?.(identity, 1, signal)).resolves.toMatchObject({ session_id: 1 })
@@ -109,6 +130,7 @@ it('从原始发送入参重建确认摘要，字符串 ID 与数字 ID 的摘�
   expect(describeSessionSendTarget(parsed.data, target)).toEqual(
     describeSessionSendTarget({ session_id: 516, message: '合成正文' }, target),
   )
-  for (const session_id of ['', '0', '1e3', '0x204', '2147483648'])
+  expect(parseSessionSendInput({session_id:'2147483648',message:'合成正文'}).success).toBe(true)
+  for (const session_id of ['', '0', '1e3', '0x204', '9007199254740992'])
     expect(parseSessionSendInput({ session_id, message: '合成正文' }).success).toBe(false)
 })

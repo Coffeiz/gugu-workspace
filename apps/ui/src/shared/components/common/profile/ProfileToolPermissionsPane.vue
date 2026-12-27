@@ -31,18 +31,39 @@
       <div v-if="smtpMessage" class="pm-msg" :class="smtpMessageType">{{ smtpMessage }}</div>
     </div>
     <div class="pm-sep"></div>
-    <div class="pm-section">
+    <div class="pm-section capability-section">
       <div class="pm-section-label">{{ t('profileToolUi.capabilityCredentials') }}</div>
-      <p class="pm-field-hint">{{ t(desktop ? 'profileToolUi.desktopCapabilityHint' : 'profileToolUi.capabilityHint') }}</p>
-      <div v-for="item in capabilityItems" :key="item.capability" class="pm-field-row capability-row">
-        <div class="pm-field-desc"><span class="pm-field-name">{{ t(item.labelKey) }}</span><span class="pm-field-hint">{{ t(item.hintKey) }}</span></div>
-        <div class="capability-editor"><AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :placeholder="t('profileToolUi.selectProvider')" /><input v-model="item.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileToolUi.keepKeyPlaceholder')" /><ActionButton fit variant="secondary" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null" :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">{{ testingCapability === (item.id ?? -1) ? t('profileToolUi.testing') : t('common.actions.test') }}</ActionButton><ActionButton fit :disabled="item.saving || !item.provider" @click="saveCapability(item)">{{ item.saving ? t('sharedUi.saving') : item.id ? t('common.actions.update') : t('sharedUi.save') }}</ActionButton></div>
+      <p class="pm-field-hint">{{ t(localOnly ? 'profileToolUi.localSearchHint' : desktop ? 'profileToolUi.desktopCapabilityHint' : 'profileToolUi.capabilityHint') }}</p>
+      <div class="capability-fields">
+        <template v-for="item in capabilityItems" :key="item.capability">
+          <div class="capability-heading">
+            <span class="pm-field-name">{{ t(item.labelKey) }}</span>
+            <span v-if="item.capability === 'deep_research'" class="pm-field-hint">{{ t('profileToolUi.deepResearchHint') }}</span>
+            <span v-else-if="item.provider === 'deepseek'" class="pm-field-hint">{{ t('profileToolUi.imageSearchHint') }}</span>
+            <span v-else-if="item.provider === 'qianfan'" class="pm-field-hint">{{ t('profileToolUi.qianfanHint') }}</span>
+          </div>
+          <div class="capability-editor">
+            <AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :disabled="item.saving" :aria-label="t(item.labelKey)"
+              :placeholder="t('profileToolUi.selectProvider')" @update:model-value="item.value = ''" />
+            <input v-model="item.value" class="form-input" type="password" autocomplete="new-password"
+              :aria-label="t(item.labelKey) + ' API Key'" :disabled="item.saving || !item.provider || item.provider === serverDefault"
+              :placeholder="item.provider === item.savedProvider ? t('profileToolUi.keepKeyPlaceholder') : 'API Key'" />
+            <ActionButton fit variant="secondary" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value.trim() && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null"
+              :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">
+              {{ testingCapability === item.capability ? t('profileToolUi.testing') : t('common.actions.test') }}
+            </ActionButton>
+            <ActionButton fit :disabled="item.saving || !item.provider || (item.provider !== serverDefault && item.provider !== item.savedProvider && !item.value.trim()) || (item.provider === serverDefault && !item.id)" @click="saveCapability(item)">
+              {{ item.saving ? t('sharedUi.saving') : localOnly && item.id && item.provider === serverDefault ? t('common.actions.delete') : item.id ? t('common.actions.update') : t('sharedUi.save') }}
+            </ActionButton>
+          </div>
+        </template>
       </div>
       <div v-if="capabilityMessage" class="pm-msg" :class="capabilityMessageType">{{ capabilityMessage }}</div>
     </div>
   </div>
 </template>
 <script setup lang="ts">
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { useLocalPreferencesAccess, type CapabilityCredentialInput } from '@/services/localPreferencesAccess'
 import { inject, onActivated, onMounted, reactive, ref } from 'vue'
 import { byokApi, preferencesApi } from '@/services/api'
@@ -60,26 +81,27 @@ const local = useLocalPreferencesAccess()?.capabilities?.()
 const prefsStore = usePreferencesStore()
 const { t } = useI18n()
 const capabilityMessage = ref(''); const capabilityMessageType = ref('ok')
-const testingCapability = ref<number | null>(null)
+const testingCapability = ref<CapabilityCredentialInput['capability'] | null>(null)
+const localOnly = ref(false)
 const serverDefault = '__server_default__'
-const initialProvider = desktop ? '' : serverDefault
 const modelProviders = [
   { value: 'tavily', labelKey: 'profileToolUi.tavily' },
   { value: 'baidu', labelKey: 'profileToolUi.baiduSearch' },
   { value: 'you', labelKey: 'profileToolUi.youCom' },
 ]
 function providersFor(capability: string) {
-  const providers = capability === 'similar_image_search'
+  const providers = capability === 'image_search'
     ? [{ value: 'qianfan', labelKey: 'profileToolUi.baiduQianfan' }]
     : modelProviders
   const options = providers.map(provider => ({ value: provider.value, label: t(provider.labelKey) }))
-  if (!desktop) options.unshift({ value: serverDefault, label: t('profileToolUi.serverDefault') })
+  if (capability === 'image_search') options.unshift({ value: 'deepseek', label: 'DeepSeek' })
+  options.unshift({ value: serverDefault, label: t(localOnly.value ? 'profileToolUi.localDisabled' : 'profileToolUi.serverDefault') })
   return options
 }
-type CapabilityItem = Required<CapabilityCredentialInput> & { labelKey: string; hintKey: string; id: number | null; savedProvider?: string; saving: boolean }
+type CapabilityItem = Required<CapabilityCredentialInput> & { labelKey: string; id: number | null; savedProvider?: string; saving: boolean }
 const capabilityItems = reactive<CapabilityItem[]>([
-  { capability: 'deep_research', labelKey: 'profileToolUi.deepResearch', hintKey: 'profileToolUi.deepResearchHint', provider: initialProvider, value: '', id: null, saving: false },
-  { capability: 'similar_image_search', labelKey: 'profileToolUi.similarImageSearch', hintKey: 'profileToolUi.similarImageSearchHint', provider: initialProvider, value: '', id: null, saving: false },
+  { capability: 'deep_research', labelKey: 'profileToolUi.deepResearch', provider: serverDefault, value: '', id: null, saving: false },
+  { capability: 'image_search', labelKey: 'profileToolUi.imageSearch', provider: serverDefault, value: '', id: null, saving: false },
 ])
 const smtp = reactive({ host: '', port: 587, user: '', password: '', fromAddr: '', toAddr: '', useSsl: false, enabled: true, configured: false, saving: false, testing: false })
 const smtpMessage = ref('')
@@ -87,11 +109,13 @@ const smtpMessageType = ref('ok')
 async function loadCapabilities() {
   try {
     const rows = local ? await local.list() : (await byokApi.list()).items || []
+    localOnly.value = local?.isLocal?.() === true
     for (const item of capabilityItems) {
       const row = pickByokCredential(rows, item.capability)
       item.id = row?.id ?? null
-      item.provider = row?.provider ?? initialProvider
-      item.savedProvider = row?.provider
+      const provider = item.capability === 'image_search' && ['baidu', 'baidu_qianfan'].includes(row?.provider ?? '') ? 'qianfan' : row?.provider
+      item.provider = provider ?? serverDefault
+      item.savedProvider = provider
       item.value = ''
     }
   } catch (error) {
@@ -115,17 +139,24 @@ onMounted(async () => {
   }
 })
 async function saveCapability(item: CapabilityItem) {
-  if (!item.provider || (desktop && item.provider === serverDefault)) return
+  if (!item.provider) return
   if (item.provider === serverDefault) {
+    if (localOnly.value && !item.id) return
     if (!item.id) { capabilityMessage.value = t('profileToolUi.useServerDefault', { capability: t(item.labelKey) }); capabilityMessageType.value = 'ok'; return }
+    if (!await confirmDialog({ title: t(item.labelKey), tone: 'danger', message: t('profileToolUi.removeCredential'),
+      confirmText: t('common.actions.delete') })) {
+      item.provider = item.savedProvider ?? serverDefault
+      return
+    }
     item.saving = true
     capabilityMessage.value = ''
     try {
-      await byokApi.remove(item.id)
+      if (local) await local.remove(item.id)
+      else await byokApi.remove(item.id)
       item.id = null
       item.savedProvider = undefined
       item.value = ''
-      capabilityMessage.value = t('profileToolUi.switchedToServerDefault', { capability: t(item.labelKey) })
+      capabilityMessage.value = t(localOnly.value ? 'profileToolUi.localRemoved' : 'profileToolUi.switchedToServerDefault', { capability: t(item.labelKey) })
       capabilityMessageType.value = 'ok'
     } catch (e) {
       capabilityMessage.value = e instanceof Error ? e.message : t('profileToolUi.restoreDefaultFailed')
@@ -151,8 +182,8 @@ async function saveCapability(item: CapabilityItem) {
   } finally { item.saving = false }
 }
 async function testCapability(item: CapabilityItem) {
-  if (!item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider))) return
-  testingCapability.value = item.id ?? -1
+  if (!item.provider || item.provider === serverDefault || (!item.value.trim() && (!item.id || item.savedProvider !== item.provider))) return
+  testingCapability.value = item.capability
   capabilityMessage.value = ''
   try {
     const payload = { provider: item.provider, capability: item.capability, value: item.value }
@@ -202,11 +233,34 @@ async function testSmtp() {
 </script>
 
 <style>
-.capability-row .pm-field-desc { min-width: 0; flex: 1 1 auto; }
-.capability-editor { display: flex; gap: var(--space-xs); align-items: center; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
-.capability-editor .asel-wrap { flex: 0 0 130px; width: 130px; min-width: 0; }
-.capability-editor .asel-trigger { width: 100%; min-width: 0 !important; padding-left: var(--space-sm); padding-right: var(--space-sm); }
-.capability-editor .form-input { flex: 1 1 120px; width: 150px; min-width: 90px; height: 34px; box-sizing: border-box; }
+.capability-section { container-type: inline-size; }
+.capability-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto auto;
+  gap: var(--space-sm);
+}
+.capability-editor + .capability-heading { margin-top: var(--space-xs); }
+.capability-heading { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--space-sm); }
+.capability-heading .pm-field-name { flex: none; line-height: 1.5; }
+.capability-heading .pm-field-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capability-editor {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.capability-editor .asel-trigger, .capability-editor .form-input {
+  width: 100%; min-width: 0; height: 34px; box-sizing: border-box;
+}
+@container (max-width: 490px) {
+  .capability-fields { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .capability-editor .select-popup { grid-column: 1 / -1; justify-self: start; }
+}
+@container (max-width: 320px) {
+  .capability-editor .form-input { grid-column: 1 / -1; }
+  .capability-editor > button:first-of-type { grid-column: 2; }
+}
 .smtp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-md); }
 .smtp-grid .form-input { min-width: 0; height: 34px; box-sizing: border-box; }
 .smtp-actions { display: flex; gap: var(--space-sm); justify-content: flex-start; margin-top: 0; }

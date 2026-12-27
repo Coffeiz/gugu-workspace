@@ -45,7 +45,8 @@ export function createDesktopToolRuntime(options: {
   researchAvailable: unknown
   imageSearchAvailable: unknown
   deepResearch: ToolDefinition
-  similarImageSearch: ToolDefinition
+  imageSearch: ToolDefinition
+  memberImageSearch?: ToolDefinition
   webSearch: ToolDefinition | undefined
   httpGet: HttpGetPort
   viewMedia: ToolDefinition
@@ -56,11 +57,11 @@ export function createDesktopToolRuntime(options: {
   const { db, ownerId, sessionId, interactive, imSession, groupChat, registry, mcpCrypto,
     resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills, agentClock,
     groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable, deepResearch,
-    similarImageSearch, webSearch, httpGet, sendFile, delegationTools } = options
+    imageSearch, webSearch, httpGet, sendFile, delegationTools } = options
   // 可用性只决定是否开放新调用。已有调用的收据查询保留原工具的参数校验与运行授权。
   const recoveryTools = [
     ...(researchAvailable === true ? [] : [deepResearch]),
-    ...(imageSearchAvailable === true ? [] : [similarImageSearch]),
+    ...(imageSearchAvailable === true ? [] : [imageSearch]),
   ]
   const unavailableSearch = new Set(recoveryTools.map(tool => tool.definition.name))
   const searchRecovery = createToolRegistry({ tools: recoveryTools, authorize }).tools
@@ -98,7 +99,7 @@ export function createDesktopToolRuntime(options: {
     groupScheduleList, ...scheduleWrites,
     createGroupContextSearchTool(createDesktopGroupContextSearch(db, identity => authorizeGroupTool(identity, 'group_context_search'))),
     ...(webSearch ? [webSearch] : []),
-    ...(imageSearchAvailable === true ? [similarImageSearch] : []),
+    ...(imageSearchAvailable === true ? [imageSearch] : []),
     createHttpGetTool(httpGet), options.viewMedia,
     ...(sendFile ? [sendFile] : []),
   ]
@@ -139,11 +140,12 @@ export function createDesktopToolRuntime(options: {
       const allowedDelegation = await Promise.all(delegated.filter(tool => delegationNames.has(tool.name)
         && canonicalAgentToolName(tool.name) !== 'call_tool').map(async tool =>
         await authorizeGroupTool(identity, tool.name) ? tool : null))
-      const memberSchema = options.memberSendFile?.definition.schema
-      const visible = memberSchema && group.some(tool => tool.name === 'send_item')
+      const restricted = group.some(tool => tool.name === 'send_item' || tool.name === 'image_search')
         && !await authorizeGroupTool(identity, imFilePathPermission)
-        ? group.map(tool => tool.name === 'send_item' ? { ...tool, schema: memberSchema } : tool)
-        : group
+      const visible = restricted ? group.map(tool => {
+        const member = tool.name === 'send_item' ? options.memberSendFile : tool.name === 'image_search' ? options.memberImageSearch : undefined
+        return member ? { ...tool, schema: member.definition.schema } : tool
+      }) : group
       return [...visible, ...allowedDelegation.filter((tool): tool is PreparedToolDefinition => tool !== null)]
     }
     const actor = imSession ? await desktopPrivateImOwner(identity) : null

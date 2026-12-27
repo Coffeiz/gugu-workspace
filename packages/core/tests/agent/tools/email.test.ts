@@ -195,6 +195,29 @@ it('完整邮件只提取正文并保留底色与惰性背景图', () => {
   expect(html).not.toContain('url(')
 })
 
+it('收件保留收据的居中、图标、分栏和窄屏排版，发件不引入样式表', () => {
+  const source = '<head><style>.receipt{max-width:660px;margin:0 auto}.logo{width:80px}'
+    + '.column{display:inline-block;width:50%}@media only screen and (max-width: 600px){.column{width:100% !important}}</style></head>'
+    + '<body><main class="receipt"><img class="logo" src="cid:logo"><div class="column">账单</div><div class="column">合计</div></main></body>'
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('class="receipt"')
+  expect(html).toContain('class="logo"')
+  expect(html).toContain('.receipt{max-width:660px;margin:0 auto}')
+  expect(html).toContain('.logo{width:80px}')
+  expect(html).toContain('.column{display:inline-block;width:50%}')
+  expect(html).toContain('@media only screen and (max-width: 600px){.column{width:100%!important}}')
+  expect(sanitizeEmailHtml(source)).not.toMatch(/<style|class=/)
+})
+
+it('收件排版剔除远程样式、字体、追踪资源与脚本，损坏样式不影响正文', () => {
+  const html = sanitizeEmailHtml('<style>@import "https://example.test/track";@font-face{src:url(remote)}'
+    + '.card{color:#333;background:url(remote);filter:url(remote);position:fixed;width:expression(bad)}</style>'
+    + '<style>.broken{</style><div class="card" onclick="bad()">正文</div><script>bad()</script>', true)
+  expect(html).toContain('正文')
+  expect(html).toContain('color:#333')
+  expect(html).not.toMatch(/import|font-face|remote|track|fixed|expression|onclick|script|broken/)
+})
+
 it('阅读邮件忽略 1 像素图片并保留叠加布局定位', () => {
   const html = sanitizeEmailHtml('<img width="1" height="1" src="https://example.test/pixel"><img style="width:1px;height:1px" src="https://example.test/pixel2"><div style="position:relative"><img style="position:absolute;right:4px;top:3px;width:16px" src="https://example.test/icon"></div>', true)
   expect(html).not.toContain('pixel')

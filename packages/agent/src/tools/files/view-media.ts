@@ -1,14 +1,16 @@
+import { imagePreviewSource } from '../../sessions/image-preview.js'
+import { bindMediaSource, type MediaReaders } from './media-source.js'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import { MediaFileSizeError, readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
 import type { FileHandle } from 'node:fs/promises'
 import { z } from 'zod'
-import type { HistoryIdentity, Json, MessageEntry, RunIdentity, ToolCall, ToolResult } from '../../models.js'
+import type { HistoryIdentity, Json, MessageEntry, RunIdentity } from '../../models.js'
 import { stableJson } from '../../context/history/canonical-history.js'
 import type { ContextReferenceCodec } from '../../ports.js'
 import type { ProviderHttpResponse } from '@gugu/model-gateway/providers/contracts'
-import type { ToolDefinition, ToolScope } from '../contracts.js'
+import type { ToolDefinition } from '../contracts.js'
 import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '@gugu/model-gateway/providers/video'
 import { MIMO_AUDIO_NATIVE_EXTS } from '@gugu/model-gateway/providers/mimo/media'
 import { adapterFor } from '@gugu/model-gateway/providers/registry'
@@ -202,14 +204,12 @@ async function readUrl(open: (url: string, signal: AbortSignal) => Promise<Provi
 }
 
 /** 媒体读取、校验和引用生命周期由 Web 与 Desktop 共用；宿主只注入授权根与安全公网传输。 */
-export function createViewMediaTool(options: ViewMediaPorts & {
+export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<OpenedMediaFile> & {
   authorize(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   supportsImage(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  cachePreview?(identity: RunIdentity, image: { bytes: Uint8Array; mime: string; width: number; height: number }, signal: AbortSignal): Promise<string>
   groupImagesOnly?: boolean
   requiresHostConfirmation?: boolean
-  openPath(identity: RunIdentity, path: string, signal: AbortSignal, scope: ToolScope, call: ToolCall):
-    Promise<OpenedMediaFile | Extract<ToolResult, { kind: 'waiting' }> | { error: string } | null>
-  openAttachment?(identity: RunIdentity, attachId: string, signal: AbortSignal): Promise<OpenedMediaFile | null>
   open(url: string, signal: AbortSignal, useProxy?: boolean, identity?: RunIdentity): Promise<ProviderHttpResponse>
   /** 未预期失败只进宿主诊断日志，不暴露给模型；缺省时保持静默。 */
   report?(error: unknown, identity: RunIdentity): void
@@ -217,6 +217,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
   const error = (message: string) => ({
     kind: 'completed' as const, successful: false, mutated: false, executed: false, value: { error: message },
   })
+  const openSource = bindMediaSource(options)
   const supportsAttachments = !!options.openAttachment
   const sourceSchema = options.groupImagesOnly ? urlSchema : baseSchema
   const schema = supportsAttachments ? z.union([sourceSchema, attachmentSchema]) : sourceSchema
@@ -246,7 +247,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
       try {
         const input = value as z.infer<typeof schema>
         if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作')
-        let preview: { previewReference?: string; previewPath?: string } | undefined
+        let preview: { previewAttachId?: string; previewReference?: string; previewPath?: string } | undefined
         const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
           kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions, ...(dimensions && preview) },
           modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block,
@@ -294,29 +295,24 @@ export function createViewMediaTool(options: ViewMediaPorts & {
         let bytes: Buffer
         let name = ''
         let mimeHint: string | undefined
-        if ('attach_id' in input) {
-          const file = await options.openAttachment?.(identity, input.attach_id, signal)
-          if (!file) return error('没有找到可访问的媒体附件')
-          name = file.name ?? ''
+        if ('attach_id' in input || 'path' in input) {
+          if ('path' in input && options.groupImagesOnly) return error('群聊只支持图片附件和公网图片链接')
+          const file = await openSource(input, scope, call)
+          if (!file) return error('attach_id' in input ? '没有找到可访问的媒体附件' : input.path.startsWith('/references/')
+            ? '找不到这个媒体引用，请重新拖入原文件后再试'
+            : '无法从会话工作区读取该媒体文件，请检查路径，或重新添加文件引用')
+          if ('kind' in file) return file
+          if ('error' in file) return error(file.error)
+          if ('path' in input) {
+            if (file.previewReference) preview = { previewReference: file.previewReference }
+            else if (file.previewPath && file.previewPath !== input.path) preview = { previewPath: file.previewPath }
+          }
+          name = file.name ?? ('path' in input ? input.path : '')
           if (options.groupImagesOnly && file.size > maxBytes) {
             await file.handle.close()
             return error('图片超过查看工具的大小限制')
           }
           const streamed = options.groupImagesOnly ? null : await streamLocalVideo(file, name)
-          if (streamed) return streamed
-          bytes = await readMediaFile(file, byteLimit(name), signal)
-        } else if ('path' in input) {
-          if (options.groupImagesOnly) return error('群聊只支持图片附件和公网图片链接')
-          const file = await options.openPath(identity, input.path, signal, scope, call)
-          if (!file) return error(input.path.startsWith('/references/')
-            ? '找不到这个媒体引用，请重新拖入原文件后再试'
-            : '无法从会话工作区读取该媒体文件，请检查路径，或重新添加文件引用')
-          if ('kind' in file) return file
-          if ('error' in file) return error(file.error)
-          if (file.previewReference) preview = { previewReference: file.previewReference }
-          else if (file.previewPath && file.previewPath !== input.path) preview = { previewPath: file.previewPath }
-          name = file.name ?? input.path
-          const streamed = await streamLocalVideo(file, name)
           if (streamed) return streamed
           bytes = await readMediaFile(file, byteLimit(name), signal)
         } else {
@@ -384,6 +380,16 @@ export function createViewMediaTool(options: ViewMediaPorts & {
         if (!mime || !width || !height || width * height > maxPixels) return error('图片格式或尺寸不受支持')
         if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化')
         signal.throwIfAborted()
+        if (options.cachePreview && !imagePreviewSource(input, preview ?? {})) {
+          try {
+            preview = { previewAttachId: await options.cachePreview(identity, { bytes, mime, width, height }, signal) }
+          } catch (failure) {
+            signal.throwIfAborted()
+            try { options.report?.(failure, identity) } catch { /* 预览和诊断不影响已读取的图片。 */ }
+          }
+          signal.throwIfAborted()
+          if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化')
+        }
         return success(mime, `图片尺寸：${width} × ${height}`, {
           type: 'image', source: { type: 'base64', media_type: mime, data: bytes.toString('base64') },
         }, { width, height })

@@ -56,7 +56,7 @@ import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
 import DesktopResources from '../resources/index.vue'
-import DesktopExternalAgents from '../external-agents/index.vue'
+const DesktopExternalAgents = defineAsyncComponent(() => import('../external-agents/index.vue'))
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'

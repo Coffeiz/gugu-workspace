@@ -107,13 +107,15 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
         if (command.action === 'model' && 'id' in command && typeof command.id === 'number'
           && Number.isSafeInteger(command.id) && command.id > 0) {
           const modelId = 'modelId' in command ? command.modelId : undefined
+          const {full,version,effort,importOnly}=command as Record<string,unknown>
+          if(version!==undefined&&!Number.isSafeInteger(version)||effort!==undefined&&typeof effort!=='string')throw new DesktopError('invalid_request','会话模型参数无效')
           if (modelId !== undefined) {
             const catalog = await model.listForChat()
-            if (!catalog.items.some(item => item.id === modelId))
+            if (!catalog.items.some(item => item.id === modelId&&(!effort||effort==='default'||item.reasoningEfforts?.includes(effort))))
               throw new DesktopError('invalid_request', '会话模型不可用')
           }
           return host.request('agent.sessions.model', { id: command.id,
-            ...(modelId === undefined ? {} : { modelId }) })
+            ...(full===true?{full}:{}),...(modelId === undefined ? {} : { modelId,version,effort,importOnly:importOnly===true }) })
         }
         if (command.action === 'pins' && 'id' in command && typeof command.id === 'number' && 'command' in command)
           return host.request('agent.sessions.pins', { id: command.id, command: command.command })

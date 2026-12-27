@@ -1,3 +1,6 @@
+import {localTools} from './modules/external-agents/local-tools.js'
+import { externalChannel } from '@gugu/external-agents/contracts'
+import { desktopExternalAgents } from './modules/external-agents/index.js'
 import { startProviderList } from '@gugu/model-gateway/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
 import { desktopMediaTools, desktopMediaToolsDirectory } from './modules/agent/media-tools.js'
@@ -96,6 +99,7 @@ import { createLocalWorkspaceSync } from './modules/auth/local-seed.js'
 import { workspaceHandlers } from './modules/workspaces/ipc.js'
 import { createDesktopCalendarSync } from './modules/calendar/sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
+import { createLocalSearch } from './modules/agent/local-search/index.js'
 import { createDesktopPaidSearchHost } from './modules/agent/paid-search-host.js'
 import { createDesktopMailService } from './modules/mail/index.js'
 import { createDesktopMailAttachmentResolver } from './modules/mail/attachments.js'
@@ -303,6 +307,7 @@ else {
         const previous = workspaceWindow
         try {
           await workspaces.resolve(next)
+          await external.resetApprovalsForAccountSwitch()
           const previousShutdown = closeDesktop(previous)
           try {
             const ready = await startWorkspace(workspaces, next, previous, async () => {
@@ -458,8 +463,9 @@ else {
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
       desktopTrack = createDesktopTrack(dataDirectory, localEncryption, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
+      const localSearch = activeAccount === null ? createLocalSearch(dataDirectory, localEncryption, egress.createTransport, bytes => !nativeImage.createFromBuffer(bytes).isEmpty()) : undefined
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
-        readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+        readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES), localSearch)
       const cloudImage = createDesktopCloudImage(remoteSessionStore, remoteFetch)
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
@@ -645,6 +651,7 @@ else {
           else mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
           return null
         },
+        'agent.external.sessions': params => external.route(params),
         'agent.clients.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           projectSyncSchedule.wake('push-local')
@@ -700,8 +707,8 @@ else {
         'network.resolveProxy': async params => await egress.resolveOriginProxy(params.origin) ?? null,
         'agent.search.deep_research': paidSearchRpc,
         'agent.search.deep_research.available': paidSearchRpc,
-        'agent.search.similar_image_search': paidSearchRpc,
-        'agent.search.similar_image_search.available': paidSearchRpc,
+        'agent.search.image_search': paidSearchRpc,
+        'agent.search.image_search.available': paidSearchRpc,
         'agent.files.globalSearch': (params, signal) => {
           const { queries, mode, perType } = params
           if (!Array.isArray(queries) || queries.length > 8
@@ -1106,7 +1113,35 @@ else {
           installDialogOpen = false
         }
       }
+      const external = desktopExternalAgents({
+        async pickClient(name) {
+          const result = await fileDialogs.open({
+            title: '选择 ' + name + ' 应用或命令行程序',
+            properties: ['openFile', 'showHiddenFiles'],
+            filters: process.platform === 'win32' ? [{ name, extensions: ['exe', 'cmd', 'bat'] }] : undefined,
+          })
+          return result.canceled ? undefined : result.filePaths[0]
+        },
+        tools: localTools(host, agentModel, async message => {
+          if (!mainWindow || mainWindow.isDestroyed() || switching || closing) return false
+          const result = await dialog.showMessageBox(mainWindow, {
+            type: 'question', message, detail: '操作可能产生模型费用，并将内容发送给服务商。仅允许本次操作。',
+            buttons: ['取消', '允许'], defaultId: 0, cancelId: 0,
+          })
+          return result.response === 1
+        }, () => files.agentWorkspaceList()),
+        resolveDrop: id => droppedReferences.resolve(id, true),
+        owner: workspace.uid,
+        directory: dataDirectory,
+        available: () => !switching && !closing,
+        resolve: id => files.agentWorkspaceRoot(id),
+        publish: update => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(externalChannel, update)
+        },
+      })
+      scope.add(external.close)
       const handlers: import('./adapters/ipc/types.js').IpcHandlers = {
+        ...external.handlers,
         [desktopUpdateChannels.command]: async command => {
           if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()
@@ -1298,7 +1333,7 @@ else {
               throw new DesktopError('conflict', '请等工作区切换、同步或归档完成后再修改账号安全设置')
             handlingArchive = true
             return () => { handlingArchive = false }
-          }, cloudModels.rememberBalance),
+          }, cloudModels.rememberBalance, localSearch),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -1607,6 +1642,8 @@ else {
         startReminders()
         report('host.started')
         if (!smoke && !closing) {
+          // 切换账号时，等当前回调退出、旧工作区释放后再探测。
+          setImmediate(() => void external.preconnect().catch(() => report('external.preconnect_failed')))
           for (const gateway of gateways)
             void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
         }

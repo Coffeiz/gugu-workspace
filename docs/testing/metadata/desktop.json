@@ -1,4 +1,12 @@
 {
+  "apps/desktop/tests/external-tools.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/external-agents",
+    "productionEntry": "apps/desktop/src/main/modules/external-agents/local-tools.ts",
+    "keyBehavior": "外部会话仅能发现授权查询，输出排除正文、指令与本机路径，分页中撤权立即停止",
+    "ci": "desktop-node"
+  },
   "apps/desktop/tests/files.test.ts": {
     "domain": "desktop-files",
     "layer": "L2",

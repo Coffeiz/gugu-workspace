@@ -1,0 +1,354 @@
+import { dirname, join } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import type { ApprovalMode } from '../shared/ir.js'
+import { isExternalRunActive, nativeProviders, type ExternalDeliveryState, type NativeDriver } from '../shared/ui.js'
+
+export interface WorkspaceChange {
+  before: Binding
+  directory: string
+  target: { path: string; identity: string }
+  receipt?: { request: string; value: string }
+}
+
+export interface Binding {
+  id: string
+  driver: NativeDriver
+  approval: ApprovalMode
+  instance: string
+  native: string
+  directory: string
+  workspace: string
+  identity: string
+  title: string
+  unnamed?: boolean
+  updated: string
+  model: string | null
+  intent: string | null
+  number: number
+  mcpGeneration: string | null
+  revision: number
+  effort: string | null
+  latest: string | null
+  state: ExternalDeliveryState
+  run: string | null
+}
+// 未投递的本地草稿不持有原生会话或写锁，标记不能作为原生 ID 发给客户端。
+export const draftSession = (b: Binding) => b.native === 'draft:' + b.id
+export const blocked = (state: ExternalDeliveryState) => isExternalRunActive(state) || state === 'unknown'
+const active = "('recorded','running','waiting','stopping')"
+const select =
+  "SELECT s.*,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.run FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
+
+// 空标题表示尚未命名。展示名只在读取时生成，用户手动输入相同文字也能保留。
+function displayBinding(row: Binding) {
+  if (row.title) return row
+  row.unnamed = true
+  row.title = nativeProviders[row.driver].name + ' · ' + (row.workspace.split(/[\\/]/).pop() || '新会话')
+  return row
+}
+
+export class Registry {
+  readonly generation = randomUUID()
+  constructor(
+    private db: DatabaseSync,
+    private owner: string,
+  ) {
+    this.db
+      .prepare(
+        'INSERT OR IGNORE INTO external_preferences(session) SELECT id FROM external_sessions WHERE owner=? AND NOT EXISTS(SELECT 1 FROM external_preferences p WHERE p.session=external_sessions.id)',
+      )
+      .run(owner)
+    this.revoke()
+  }
+  clientRoot(kind: 'codex' | 'discovery') {
+    const db = this.db.location()
+    return db ? join(dirname(realpathSync(db)), kind, createHash('sha256').update(this.owner).digest('hex')) : undefined
+  }
+  private transaction<T>(fn: () => T) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = fn()
+      this.db.exec('COMMIT')
+      return result
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  private revoke() {
+    this.transaction(() => {
+      const scope = 'session IN (SELECT id FROM external_sessions WHERE owner=?)'
+      // 原生 ID 绑定之前不会发送提示词。中断的草稿可以继续编辑，不需要核对不存在的原生轮次。
+      this.db.prepare(`UPDATE external_deliveries SET state='failed' WHERE state='recorded'
+        AND session IN (SELECT id FROM external_sessions WHERE owner=? AND native=('draft:' || id))`).run(this.owner)
+      this.db
+        .prepare(`UPDATE external_deliveries SET state='unknown' WHERE state IN ${active} AND ${scope}`)
+        .run(this.owner)
+      this.db
+        .prepare(
+          `UPDATE external_interactions SET consumed=1 WHERE consumed=0 AND delivery IN (SELECT id FROM external_deliveries WHERE ${scope})`,
+        )
+        .run(this.owner)
+    })
+  }
+  hasInstance(driver: NativeDriver, instance: string) {
+    return !!this.db.prepare('SELECT 1 FROM external_sessions WHERE owner=? AND driver=? AND instance=? LIMIT 1')
+      .get(this.owner, driver, instance)
+  }
+  list() {
+    return (this.db.prepare(select + ' ORDER BY s.updated DESC').all(this.owner) as unknown as Binding[]).map(displayBinding)
+  }
+  has(id: string) {
+    return !!this.db.prepare('SELECT 1 FROM external_sessions WHERE owner=? AND id=?').get(this.owner, id)
+  }
+  hasCompletedDelivery(id: string) {
+    return !!this.db.prepare(`
+      SELECT 1 FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
+      WHERE s.owner=? AND s.id=? AND d.state='completed' LIMIT 1
+    `).get(this.owner, id)
+  }
+  get(id: string) {
+    const row = this.db.prepare(select + ' AND s.id=?').get(this.owner, id)
+    if (!row) throw new Error()
+    return displayBinding(row as unknown as Binding)
+  }
+  create(
+    b: Pick<Binding, 'driver' | 'instance' | 'native' | 'directory' | 'workspace' | 'identity' | 'title'>,
+    id: string = randomUUID(),
+  ) {
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          'INSERT INTO external_sessions(id,owner,driver,instance,native,directory,workspace,identity,title,updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        )
+        .run(
+          id,
+          this.owner,
+          b.driver,
+          b.instance,
+          b.native,
+          b.directory,
+          b.workspace,
+          b.identity,
+          b.title,
+          new Date().toISOString(),
+        )
+      this.db.prepare('INSERT INTO external_preferences(session) VALUES (?)').run(id)
+      return this.get(id)
+    })
+  }
+  bindNative(b: Binding, native: string) {
+    if (!draftSession(b) || !native || native.startsWith('draft:')) throw new Error()
+    const changed = this.db.prepare(`UPDATE external_sessions SET native=?
+      WHERE id=? AND owner=? AND native=? AND latest=? AND instance=? AND workspace=?`)
+      .run(native, b.id, this.owner, b.native, b.latest, b.instance, b.workspace)
+    if (changed.changes !== 1) throw new Error('会话已变化')
+    return this.get(b.id)
+  }
+  setApproval(id: string, mode: ApprovalMode, revision: number) {
+    // 弹窗等待期间可能已切换工作区，旧确认不能授权新目录。
+    const result = this.db.prepare(`UPDATE external_preferences SET approval=?, revision=revision+1
+      WHERE session=? AND revision=? AND session IN (SELECT id FROM external_sessions WHERE owner=?)`)
+      .run(mode, id, revision, this.owner)
+    if (result.changes !== 1) throw new Error('会话不可用')
+  }
+  resetApprovals(driver?: NativeDriver, instance?: string) {
+    this.db.prepare(`UPDATE external_preferences SET approval='confirm', revision=revision+1
+      WHERE approval='auto' AND session IN (SELECT id FROM external_sessions
+        WHERE owner=? AND (? IS NULL OR driver=?) AND (? IS NULL OR instance<>?))`)
+      .run(this.owner, driver ?? null, driver ?? null, instance ?? null, instance ?? null)
+  }
+  mcpEnabled(driver: NativeDriver) {
+    return !!this.db.prepare('SELECT 1 FROM external_mcp WHERE owner=? AND driver=?').get(this.owner, driver)
+  }
+  setMcp(driver: NativeDriver, enabled: boolean) {
+    // 每次重新授权都使用新标识，避免撤销前的连接恢复权限。
+    if (enabled) {
+      this.db.prepare('INSERT INTO external_mcp(owner,driver,generation) VALUES (?,?,?) ON CONFLICT DO NOTHING')
+        .run(this.owner, driver, randomUUID())
+    } else {
+      this.db.prepare('DELETE FROM external_mcp WHERE owner=? AND driver=?').run(this.owner, driver)
+    }
+  }
+  preference(id: string, model: string) {
+    this.get(id)
+    return this.db.prepare('SELECT effort FROM external_efforts WHERE session=? AND model=?').get(id, model)
+      ?.effort as string | undefined
+  }
+  configReceipt(id: string, request: string) {
+    this.get(id)
+    return this.db
+      .prepare('SELECT receipt FROM external_config_receipts WHERE session=? AND request=?')
+      .get(id, request)?.receipt as string | undefined
+  }
+  beginConfig(b: Binding, request: string) {
+    const current = this.get(b.id)
+    if (blocked(current.state) || current.intent || current.revision !== b.revision) throw new Error()
+    this.db.prepare('UPDATE external_preferences SET intent=? WHERE session=?').run(request, b.id)
+  }
+  private finishConfigRow(id: string, request: string, value: string) {
+    if (this.get(id).intent !== request) throw new Error()
+    this.db.prepare('UPDATE external_preferences SET intent=NULL WHERE session=?').run(id)
+    this.db
+      .prepare('INSERT INTO external_config_receipts(session,request,receipt) VALUES(?,?,?)')
+      .run(id, request, value)
+  }
+  selectModel(
+    id: string,
+    model: string,
+    effort?: string,
+    receipt?: { request: string; value: string; revision: number },
+    activeDelivery?: string,
+  ) {
+    this.transaction(() => {
+      const b = this.get(id)
+      if (
+        b.state === 'unknown' ||
+        (blocked(b.state) && (receipt || !activeDelivery || activeDelivery !== b.latest)) ||
+        (b.intent && b.intent !== receipt?.request) ||
+        (receipt && receipt.revision !== b.revision)
+      )
+        throw new Error()
+      if (b.model !== model || (b.effort ?? undefined) !== effort) {
+        this.db
+          .prepare('UPDATE external_sessions SET model=? WHERE id=? AND owner=?')
+          .run(model, id, this.owner)
+        this.db.prepare('UPDATE external_preferences SET revision=revision+1 WHERE session=?').run(id)
+        if (effort)
+          this.db
+            .prepare('INSERT OR REPLACE INTO external_efforts(session,model,effort) VALUES(?,?,?)')
+            .run(id, model, effort)
+        else this.db.prepare('DELETE FROM external_efforts WHERE session=? AND model=?').run(id, model)
+      }
+      if (receipt) {
+        if (b.intent) this.finishConfigRow(id, receipt.request, receipt.value)
+        else
+          this.db
+            .prepare('INSERT INTO external_config_receipts(session,request,receipt) VALUES(?,?,?)')
+            .run(id, receipt.request, receipt.value)
+      }
+    })
+  }
+  receipt(id: string, client: string) {
+    this.get(id)
+    return this.db
+      .prepare('SELECT rowid message_id,id run_id FROM external_deliveries WHERE session=? AND client=?')
+      .get(id, client) as { message_id: number; run_id: string } | undefined
+  }
+  deliverySources(id: string) {
+    return this.db.prepare(`SELECT d.source FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
+      WHERE s.owner=? AND s.id=? AND d.source IS NOT NULL`).all(this.owner, id)
+  }
+  record(id: string, client: string, digest: string, source?: string) {
+    return this.transaction(() => {
+      const b = this.get(id)
+      const old = this.db
+        .prepare('SELECT digest FROM external_deliveries WHERE session=? AND client=?')
+        .get(id, client)
+      if (old) {
+        if (old.digest !== digest) throw new Error()
+        return null
+      }
+      if (blocked(b.state) || b.intent) throw new Error()
+      const delivery = randomUUID()
+      this.db
+        .prepare(
+          "INSERT INTO external_deliveries(id,session,client,digest,generation,source,state) VALUES (?,?,?,?,?,?,'recorded')",
+        )
+        .run(delivery, id, client, digest, this.generation, source ?? null)
+      this.db
+        .prepare('UPDATE external_sessions SET latest=?,updated=? WHERE id=? AND owner=?')
+        .run(delivery, new Date().toISOString(), id, this.owner)
+      return delivery
+    })
+  }
+  advance(id: string, state: ExternalDeliveryState, seq: number, run?: string, request?: string, workspace?: WorkspaceChange, title?: string) {
+    this.transaction(() => {
+      const updated = this.db
+        .prepare(
+          `UPDATE external_deliveries SET state=?,seq=?,run=coalesce(?,run) WHERE id=? AND generation=? AND seq<? AND state IN ${active}`,
+        )
+        .run(state, seq, run ?? null, id, this.generation, seq)
+      if (!updated.changes) throw new Error()
+      if (state === 'completed' && title) {
+        this.db.prepare(`UPDATE external_sessions SET title=? WHERE owner=? AND latest=? AND title=''
+          AND NOT EXISTS (SELECT 1 FROM external_deliveries d
+            WHERE d.session=external_sessions.id AND d.state='completed' AND d.id<>?)`)
+          .run(title, this.owner, id, id)
+      }
+      if (workspace && workspace.before.latest === id) this.commitWorkspace(workspace)
+      if (request)
+        this.db
+          .prepare('INSERT INTO external_interactions(id,delivery,generation,expires) VALUES (?,?,?,?)')
+          .run(request, id, this.generation, Date.now() + 120000)
+      if (state !== 'waiting')
+        this.db.prepare('UPDATE external_interactions SET consumed=1 WHERE delivery=? AND consumed=0').run(id)
+    })
+  }
+  consume(delivery: string, request: string) {
+    if (
+      !this.db
+        .prepare(
+          'UPDATE external_interactions SET consumed=1 WHERE id=? AND delivery=? AND generation=? AND consumed=0 AND expires>?',
+        )
+        .run(request, delivery, this.generation, Date.now()).changes
+    )
+      throw new Error()
+  }
+  resolve(b: Binding, state: string) {
+    if (b.latest && ['completed', 'cancelled', 'failed'].includes(state))
+      this.db
+        .prepare(
+          "UPDATE external_deliveries SET state=? WHERE id=? AND state='unknown' AND session IN (SELECT id FROM external_sessions WHERE owner=?)",
+        )
+        .run(state, b.latest, this.owner)
+  }
+  // 核对后仅解除该条投递的阻塞，不把未知结果写成执行成功。
+  acknowledge(id: string, delivery: string, state: 'acknowledged' | 'recovered' = 'acknowledged') {
+    const result = this.db.prepare(`UPDATE external_deliveries SET state=?
+      WHERE id=? AND session=? AND state='unknown' AND EXISTS (
+        SELECT 1 FROM external_sessions WHERE owner=? AND id=? AND latest=? AND driver IN ('antigravity','dsh','workbuddy')
+      )`).run(state, delivery, id, this.owner, id, delivery)
+    if (result.changes !== 1) throw new Error('待核对的投递已变化')
+  }
+  switchWorkspace(change: WorkspaceChange) {
+    return this.transaction(() => this.commitWorkspace(change))
+  }
+  private commitWorkspace({ before, directory, target, receipt }: WorkspaceChange) {
+    const current = this.get(before.id)
+    if (blocked(current.state) || current.intent || current.latest !== before.latest ||
+        current.revision !== before.revision || current.number !== before.number ||
+        current.native !== before.native || current.instance !== before.instance) throw new Error()
+    this.db.prepare(
+      'UPDATE external_sessions SET directory=?,workspace=?,identity=?,updated=? WHERE id=? AND owner=?',
+    ).run(directory, target.path, target.identity, new Date().toISOString(), before.id, this.owner)
+    this.db.prepare("UPDATE external_preferences SET revision=revision+1, approval='confirm' WHERE session=?").run(before.id)
+    if (receipt) this.db.prepare('INSERT INTO external_config_receipts(session,request,receipt) VALUES(?,?,?)')
+      .run(before.id, receipt.request, receipt.value)
+    return this.get(before.id)
+  }
+  rename(id: string, title: string) {
+    this.get(id)
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) throw new Error()
+    this.db
+      .prepare('UPDATE external_sessions SET title=? WHERE id=? AND owner=?')
+      .run(title.trim(), id, this.owner)
+  }
+  removeDeletedSession(id: string, verifiedMissing = false) {
+    this.transaction(() => {
+      const current = this.get(id)
+      if (blocked(current.state) && current.state !== 'unknown') throw new Error()
+      if ((current.state === 'unknown' || current.intent) && !verifiedMissing) throw new Error()
+      this.db.prepare('DELETE FROM external_sessions WHERE owner=? AND id=?').run(this.owner, id)
+    })
+  }
+  close() {
+    try {
+      this.revoke()
+    } finally {
+      this.db.close()
+    }
+  }
+}

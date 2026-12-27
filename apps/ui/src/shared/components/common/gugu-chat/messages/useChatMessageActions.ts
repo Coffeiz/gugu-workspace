@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { shallowRef, onScopeDispose } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePreviewStore } from '@/stores/preview'
 import { pathFilesApi } from '@/services/api'
@@ -14,7 +14,7 @@ import type { ChatFile, ChatMessage } from '../chatTypes'
 export function useChatMessageActions(props: { readAttachment?: (id: string) => Promise<Blob> }, messages: () => ChatMessage[] = () => []) {
   const { t } = useI18n()
   const files = usePathFileAccess()
-  const copiedId = ref<number | null>(null)
+  const { copiedId, copyMsg } = useChatMessageCopy<number>()
 
   async function downloadFile(f: ChatFile) {
     if (f.attach_id) {
@@ -88,7 +88,16 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
     downloadFile(f)
   }
 
-  async function copyMsg(msg: ChatMessage) {
+  return { copiedId, downloadFile, openFileFromChat, copyMsg }
+}
+
+export function useChatMessageCopy<Id extends string | number>() {
+  const { t } = useI18n()
+  const copiedId = shallowRef<Id | null>(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => clearTimeout(timer))
+
+  async function copyMsg(msg: Pick<ChatMessage, 'text' | 'references'> & { id: Id }) {
     // 复制消息源 Markdown，保留标题、列表、围栏代码块等语法；渲染后的纯文本会把这些结构压平。
     const copied = await copyTextToClipboard(selectionMessageText(msg.text, msg.references))
     if (!copied) {
@@ -96,8 +105,9 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
       return
     }
     copiedId.value = msg.id
-    setTimeout(() => { if (copiedId.value === msg.id) copiedId.value = null }, 1500)
+    clearTimeout(timer)
+    timer = setTimeout(() => { if (copiedId.value === msg.id) copiedId.value = null }, 1500)
   }
 
-  return { copiedId, downloadFile, openFileFromChat, copyMsg }
+  return { copiedId, copyMsg }
 }

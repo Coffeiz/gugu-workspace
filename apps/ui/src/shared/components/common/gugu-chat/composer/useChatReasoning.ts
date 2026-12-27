@@ -18,12 +18,15 @@ export function useChatReasoning(
   session: () => number | null | undefined,
   active: () => { value: string; reasoningEfforts?: string[] } | undefined,
   translate: (key: string) => string,
+  persist?: (id:number,model:string,effort:string)=>void,
 ) {
+  const server=ref<Choices>()
   const draft = ref<Choices>({})
   const saved = ref(readChoices())
   const options = computed(() => buildThinkingOptions({ reasoning_efforts: active()?.reasoningEfforts }, translate))
   const key = (sid: number, id: string) => JSON.stringify([account(), sid, id])
   watch([account, session, accountBoundaryEpoch], () => {
+    server.value=undefined
     draft.value = {}
     saved.value = readChoices()
   })
@@ -34,6 +37,13 @@ export function useChatReasoning(
   onUnmounted(() => window.removeEventListener('storage', syncWindow))
 
   function save(sid: number, values: Choices) {
+    if(persist){
+      for(const [model,effort] of Object.entries(values)){
+        if(sid===session())server.value={...server.value,[model]:effort}
+        persist(sid,model,effort)
+      }
+      return
+    }
     const data = readChoices()
     for (const [id, effort] of Object.entries(values)) {
       if (effort === 'default') delete data[key(sid, id)]
@@ -44,7 +54,7 @@ export function useChatReasoning(
   }
   function effortFor(sid = session(), id = active()?.value) {
     if (!id || !account()) return
-    const effort = sid == null ? draft.value[id] : saved.value[key(sid, id)]
+    const effort = sid == null ? draft.value[id] : server.value?server.value[id]:saved.value[key(sid, id)]
     if (effort && effort !== 'default' && (id !== active()?.value || options.value.some(o => o.value === effort))) return effort
   }
   const index = computed({
@@ -66,5 +76,17 @@ export function useChatReasoning(
       if (owner && owner === account() && epoch === accountBoundaryEpoch.value && Object.keys(choices).length) save(sid, choices)
     }
   }
-  return { options, index, effortFor, captureDraft }
+  function hydrate(sid:number,preferences:Choices,id:string,version:number){
+    server.value=preferences
+    const legacy=key(sid,id)
+    const data=readChoices()
+    const effort=data[legacy]
+    if(!effort)return
+    if(preferences[id]===effort){
+      delete data[legacy]
+      saved.value=data
+      try{localStorage.setItem(storageKey,JSON.stringify(data))}catch{/* 保留旧值供下次重试 */}
+    }else if(version===0&&options.value.some(o=>o.value===effort))return effort
+  }
+  return { options, index, effortFor, captureDraft,hydrate }
 }

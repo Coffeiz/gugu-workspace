@@ -1,5 +1,6 @@
 import { sessionRevision, sessionTables } from '../migrations/0080_agent_sessions.js'
 import { createHash } from 'node:crypto'
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type SQLite from 'better-sqlite3'
 import { logicalMigrations } from '../migrations/catalog.js'
 import { compileLogicalMigrations, type LogicalMigration } from '../migrations/plan.js'
@@ -8,8 +9,9 @@ import { DatabaseError } from '../shared/error.js'
 
 const ledger = 'gugu_logical_migrations'
 
-export function migrateSqliteLogical(db: SQLite.Database, action: MigrationAction,
+export function migrateSqliteLogical(db: SQLite.Database | DatabaseSync, action: MigrationAction,
   catalog: readonly LogicalMigration[] = logicalMigrations): MigrationStatus {
+  const prepare = (sql:string) => db.prepare(sql)
   const plans = compileLogicalMigrations('sqlite', catalog)
   const definition = (name: string) => (db.prepare(
     'SELECT type, sql FROM main.sqlite_schema WHERE name=?').get(name) as { type: string; sql: string | null } | undefined)
@@ -21,7 +23,7 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
     return createHash('sha256').update(JSON.stringify(objects)).digest('hex')
   }
   const run = () => {
-    const ledgerColumns = db.pragma('main.table_info(gugu_logical_migrations)') as { name: string }[]
+    const ledgerColumns = prepare('PRAGMA main.table_info(gugu_logical_migrations)').all() as { name: string }[]
     const legacyLedger = ledgerColumns.map(column => column.name).join(',') === 'id,checksum'
     if (legacyLedger) {
       const entries = db.prepare('SELECT id, checksum FROM main.gugu_logical_migrations ORDER BY id').all() as { id: string; checksum: string }[]
@@ -59,7 +61,18 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
     for (const migration of pending) {
       if (migration.prerequisites?.some(name => !definition(name)))
         throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移缺少依赖对象')
-      for (const { sql, parameters } of migration.statements) db.prepare(sql).run(...parameters)
+      const column = migration.sqliteNullableIntegerColumn
+      if (column && migration.statements.length !== 1)
+        throw new DatabaseError('schema_upgrade_required', 'SQLite 补列迁移只能包含一条语句')
+      const existing = column && prepare(`SELECT type, "notnull", dflt_value, pk, hidden
+        FROM pragma_table_xinfo(?, 'main') WHERE name=?`).get(column.table, column.column) as
+        { type: string; notnull: number; dflt_value: string | null; pk: number; hidden: number } | undefined
+      if (existing) {
+        if (existing.type.toUpperCase() !== 'INTEGER' || existing.notnull || existing.dflt_value !== null || existing.pk || existing.hidden)
+          throw new DatabaseError('schema_upgrade_required', 'SQLite 现有列与迁移定义不兼容')
+      } else {
+        for (const { sql, parameters } of migration.statements) prepare(sql).run(...parameters as SQLInputValue[])
+      }
       if (migration.id === sessionRevision) renamed = true
       for (const id of migration.refreshSqliteDefinitions ?? []) {
         const previous = plans.find(plan => plan.id === id && plan.id < migration.id)
@@ -71,6 +84,17 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
       db.prepare('INSERT INTO main.gugu_logical_migrations(id,checksum,definition_hash) VALUES(?,?,?)').run(migration.id, migration.checksum, fingerprint(migration))
     }
     return 'applied'
+  }
+  if (!('transaction' in db)) {
+    db.exec(action === 'apply' ? 'BEGIN IMMEDIATE' : 'BEGIN')
+    try {
+      const status = run()
+      db.exec('COMMIT')
+      return status
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
   }
   const transaction = db.transaction(run)
   return action === 'apply' ? transaction.immediate() : transaction.deferred()

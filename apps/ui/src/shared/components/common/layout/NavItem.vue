@@ -35,7 +35,7 @@ function go() {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-xs);
   font-size: var(--font-size-md);

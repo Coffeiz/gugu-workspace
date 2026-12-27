@@ -154,7 +154,7 @@ onMounted(load)
 .card-icon { width: 38px; height: 38px; border-radius: 11px; background: var(--ic); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .card-icon :deep(svg) { width: 18px; height: 18px; color: var(--stroke); }
 .card-title-block { min-width: 0; flex: 1; }
-.card-title-block h3 { margin: 0; color: var(--content-primary); font-size: 14px; font-weight: 700; line-height: 1.4; }
+.card-title-block h3 { margin: 0; color: var(--content-heading); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
 .scope-note { margin: 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }

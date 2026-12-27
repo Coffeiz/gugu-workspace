@@ -1,0 +1,6 @@
+/* 文字仅保留三档不透明度，组件通过语义颜色使用。 */
+:root {
+  --text-opacity-100: 100%;
+  --text-opacity-80: 80%;
+  --text-opacity-60: 60%;
+}

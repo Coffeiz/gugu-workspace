@@ -100,7 +100,7 @@ const statusText = computed(() => {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.35; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }
-.fc-meta { font-size: 9px; color: var(--text-secondary); opacity: 0.55; margin-top: var(--space-xs); }
+.fc-meta { font-size: var(--font-size-xs); color: var(--content-tertiary); margin-top: var(--space-xs); }
 .fc-ghost .fc-ext-badge { opacity: 0.6; }
 .fc-ghost .fc-icon-area { opacity: 0.35; }
 .fc-ghost .fc-label { opacity: 0.75; }

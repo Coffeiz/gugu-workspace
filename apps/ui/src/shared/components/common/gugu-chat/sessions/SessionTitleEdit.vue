@@ -38,7 +38,7 @@
     </span>
     <span v-else ref="sidebarTitle" class="exp-session-title" :class="{ 'is-running-title': running, 'is-overflowing': titleOverflows }" :title="title" :aria-label="running ? title : undefined" @dblclick.stop="startEdit()">
       <span ref="sidebarTitleText" class="exp-session-title-text">
-        <template v-if="running"><span v-for="(character, index) in titleCharacters" :key="index" class="session-title-character" :style="{ animationDelay: `${index * 60 % 1200}ms` }" aria-hidden="true">{{ character }}</span></template>
+        <template v-if="running"><span v-for="(character, index) in titleCharacters" :key="index" class="session-title-character" :style="{ animationDelay: `${index * waveStep}ms` }" aria-hidden="true">{{ character }}</span></template>
         <template v-else>{{ title }}</template>
       </span>
     </span>
@@ -85,11 +85,13 @@ const props = defineProps<{
   onRename: (title: string) => void
   /** 顶部标题栏模式：单击标题进入编辑，不显示重命名按钮 */
   header?: boolean
-  /** 仅网页会话运行时启用逐字波浪动画。 */
+  /** 会话运行时启用逐字波浪动画。 */
   running?: boolean
 }>()
 const { t } = useI18n()
 const titleCharacters = computed(() => Array.from(props.title))
+// 波峰持续周期的 40%，留出剩余 60% 让整行依次起跳。
+const waveStep = computed(() => Math.min(60, 720 / Math.max(1, titleCharacters.value.length - 1)))
 
 const editing = ref(false)
 const draft = ref('')

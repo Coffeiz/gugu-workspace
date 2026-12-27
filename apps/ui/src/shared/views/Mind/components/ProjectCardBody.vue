@@ -69,7 +69,7 @@ const { currentStageLabel, curTodoTotal, curDoneCount, stageProgress, nameColor,
 .proj-client { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.15; color: var(--text-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
 .proj-client svg { opacity: 0.85; }
 .proj-client.empty { opacity: 0.75; }
-.proj-stage { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; line-height: 1.15; color: var(--text-secondary); white-space: nowrap; flex-shrink: 0; opacity: 0.75; }
+.proj-stage { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; line-height: 1.15; color: var(--content-tertiary); white-space: nowrap; flex-shrink: 0; }
 .ps-label { overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
 .ps-count { font-size: 9px; line-height: 1.15; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .card-footer { display: flex; align-items: center; justify-content: space-between; }

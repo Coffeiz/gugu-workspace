@@ -1,0 +1,212 @@
+import type { ApprovalMode, MediaContent } from './ir.js'
+export const nativeProviders = {
+  codex: {
+    name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI 后运行 codex login',
+    effort: 'turn', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
+  },
+  antigravity: {
+    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'automatic', install: '安装 Antigravity CLI 后运行 agy login',
+    effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
+  },
+  workbuddy: {
+    name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版，首次使用需微信登录',
+    effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: false,
+  },
+  dsh: {
+    name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness 并配置 ACP 模型',
+    effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
+  },
+} as const
+export const nativeDrivers = Object.keys(nativeProviders) as NativeDriver[]
+export type ExternalAgentDriverId = 'gugu' | keyof typeof nativeProviders
+
+export type ExternalAgentConnectionState =
+  | 'not_installed'
+  | 'incompatible'
+  | 'installed'
+  | 'needs_login'
+  | 'available'
+  | 'error'
+
+export interface ExternalAgentCapabilities {
+  nativeDelete?: boolean
+  discover: boolean
+  readHistory: boolean
+  resume: boolean
+  cancel: boolean
+  permission: boolean
+  question: boolean
+  modelSelect: boolean
+  image: boolean
+  audio: boolean
+  embeddedContext: boolean
+}
+
+export type QuotaWindow = { minutes: number; remaining: number; resetsAt?: number }
+export type HarnessUsage =
+  | { type: 'quota'; groups: { name: string; windows: QuotaWindow[] }[] }
+  | { type: 'balance'; wallets: { currency: 'CNY' | 'USD'; balance: number; bonus: boolean }[] }
+
+export interface ExternalAgentConnection {
+  usage?: HarnessUsage
+  driverId: ExternalAgentDriverId
+  displayName: string
+  mcpEnabled?: boolean
+  cliCommand: string
+  state: ExternalAgentConnectionState
+  version?: string
+  accountLabel?: string
+  statusMessage?: string
+  lastCheckedAt?: string
+  installHint: string
+  capabilities: ExternalAgentCapabilities
+}
+
+export type ExternalDeliveryState =
+  | 'idle'
+  | 'recorded'
+  | 'running'
+  | 'waiting'
+  | 'stopping'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'recovered'
+  | 'acknowledged'
+  | 'unknown'
+
+export function isExternalRunActive(state: ExternalDeliveryState) {
+  return state === 'recorded' || state === 'running' || state === 'waiting' || state === 'stopping'
+}
+
+export interface ExternalToolCard {
+  description?: string
+  commandAction?: 'read' | 'directory' | 'search' | 'command'
+  toolId: string
+  title: string
+  summary?: string
+  input?: string
+  durationMs?: number
+  status: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown'
+  startedAt?: string
+  updatedAt: string
+}
+
+export interface ExternalInteractionOption {
+  id: string
+  label: string
+  kind: 'allow_once' | 'deny'
+}
+
+export interface ExternalInteraction {
+  requestId: string
+  deliveryId: string
+  kind: 'permission' | 'question'
+  title: string
+  target?: string
+  risk?: 'low' | 'medium' | 'high'
+  description: string
+  options?: readonly ExternalInteractionOption[]
+  placeholder?: string
+  createdAt: string
+  expired?: boolean
+}
+
+export interface ExternalMessage {
+  media?: readonly MediaContent[]
+  fileLabels?: readonly string[]
+  unsent?: boolean
+  references?: { type: 'file' | 'folder'; id: string; label: string }[]
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  text: string
+  createdAt: string
+  streaming?: boolean
+  tools?: readonly ExternalToolCard[]
+  handoffFrom?: MessageOrigin
+}
+
+export interface MessageOrigin {
+  sessionNumber: number
+  sessionTitle: string
+  driverId: ExternalAgentDriverId
+}
+
+export interface ExternalSessionSummary {
+  draftSession?: boolean
+  sessionNumber?: number
+  id: string
+  driverId: ExternalAgentDriverId
+  nativeSessionId?: string
+  title: string
+  workspace: string
+  state: ExternalDeliveryState
+  updatedAt: string
+  messageCount: number
+  hasPendingInteraction: boolean
+  lastPreview: string
+}
+
+export interface ModelChoice {
+  group?: string
+  name?: string
+  image?: boolean
+  audio?: boolean
+  efforts?: string[]
+  family?: string
+  variant?: string
+  id: string
+  label: string
+}
+export interface ExternalSessionDetail extends ExternalSessionSummary {
+  titleSync?: 'local' | 'pending' | 'synced' | 'failed'
+  revision?: number
+  directoryId?: string
+  approval?: ApprovalMode
+  effort?: string
+  models?: readonly ModelChoice[]
+  selectedModelId?: string
+  messages: readonly ExternalMessage[]
+  pendingInteraction: ExternalInteraction | null
+  reviewDelivery?: string
+  lastError?: string
+}
+
+export type NativeDriver = Exclude<ExternalAgentDriverId, 'gugu'>
+export interface CreateExternalSessionInput {
+  driverId: ExternalAgentDriverId
+  workspace: string
+  title?: string
+}
+export type * from './contracts.js'
+export type * from './ir.js'
+import { externalAgentsManifest } from '../manifest.js'
+export const externalChannel = 'gugu:external-agents:v' + externalAgentsManifest.apiVersion
+export type Answer = { optionId?: string; answer?: string }
+export type Command =
+  | { action: 'models'; driverId: NativeDriver }
+  | { action: 'usage'; driverId: NativeDriver }
+  | { action: 'locate'; driverId: NativeDriver }
+  | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean }
+  | { action: 'create'; id: string; input: CreateExternalSessionInput }
+  | { action: 'list' }
+  | { action: 'catalog'; driverId: NativeDriver; force?: boolean }
+  | { action: 'read' | 'cancel' | 'reconcile'; id: string }
+  | { action: 'acknowledge'; id: string; delivery: string; confirmed: true }
+  | { action: 'removeLocal'; id: string; confirmed: true; sessionNumber: number; updatedAt: string }
+  | { action: 'delete'; id: string; confirmed: true; missingOnly?: true }
+  | { action: 'mcp'; driverId: NativeDriver; enabled: boolean }
+  | { action: 'rename'; id: string; title: string }
+  | { action: 'workspace'; id: string; workspace: string; revision: number }
+  | { action: 'model'; id: string; model: string; effort?: string }
+  | { action: 'approval'; id: string; mode: ApprovalMode; revision: number }
+  | {
+      action: 'send'
+      directoryId?: string
+      id: string
+      clientId: string
+      text: string
+      files?: MediaContent[]
+      references?: string[]
+    }
+  | { action: 'respond'; id: string; requestId: string; payload: Answer }

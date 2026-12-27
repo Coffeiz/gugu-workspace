@@ -4,6 +4,7 @@ export type RuntimeEvent =
   | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
   | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
   | 'host.database_unavailable' | 'host.rag_unavailable'
+  | 'external.preconnect_failed'
   | 'scheduled_tasks.check_failed'
   | 'calendar.sync_failed'
   | 'web_push.failed'
@@ -47,6 +48,7 @@ const levels = new Map(Object.entries({
   'host.shutdown_phase_slow': 'warn', 'host.shutdown_phase_failed': 'error',
   'host.core_worker_exit': 'error', 'host.core_timeout': 'warn',
   'host.core_recovered': 'info', 'host.core_recovery_failed': 'error',
+  'external.preconnect_failed': 'warn',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
   'calendar.sync_failed': 'warn',

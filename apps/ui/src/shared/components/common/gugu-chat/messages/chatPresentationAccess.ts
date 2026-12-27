@@ -2,7 +2,9 @@ import type { ChatMessage } from '../chatTypes'
 import type { InjectionKey } from 'vue'
 import type { ChatCommandOption } from '../composer/chatCommands'
 
+export interface ChatPreferences {modelId:string|null; version:number; preferences:Record<string,string>}
 export interface ChatModelCatalog {
+  settings?(sessionId:number,input?:{modelId:string;version:number;effort?:string;importOnly?:boolean}):Promise<ChatPreferences>
   selectionKey: string | (() => string | null)
   modelSource?: (id: string) => ReturnType<typeof import('@/utils/modelProviders').modelOrigin>
   select(sessionId: number, id: string | null): Promise<void>

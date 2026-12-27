@@ -16,7 +16,7 @@ type SqlDataRuntime = {
 import type { Json, RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import {
   downloadMiniMaxImage, inspectGenerationImage, MAX_REFERENCE_IMAGE_BYTES, minimaxImageInput, prepareMiniMaxImageRequest,
-  type GenerationImage, type ImageReference,
+  type GenerationImage,
 } from '@gugu/model-gateway/providers/minimax/image-generation'
 export { MINIMAX_IMAGE_MODEL, MINIMAX_IMAGE_ORIGIN, minimaxImageOrigin, minimaxImageInput, inspectGenerationImage, prepareMiniMaxImageRequest, downloadMiniMaxImage, MAX_REFERENCE_IMAGE_BYTES } from '@gugu/model-gateway/providers/minimax/image-generation'
 import {
@@ -26,7 +26,7 @@ import type { ImageGenerationResponse } from '@gugu/model-gateway/providers/medi
 export { imageGenerationDestination } from '@gugu/model-gateway/providers/media/image-destination'
 import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
-import { readMediaFile, type ReadableMediaFile } from '../files/media-file.js'
+import { readMediaSource, type OpenMediaSource } from '../files/media-source.js'
 import type { ImSendFileInput, ImSendFilePort } from '../files/send-file.js'
 
 type Completed = Extract<ToolResult, { kind: 'completed' }>
@@ -50,7 +50,7 @@ export type ImageGenerationPorts = {
   core: SqlDataRuntime
   authorize(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   binding(identity: RunIdentity, signal: AbortSignal): Promise<Binding | null>
-  openReference(reference: ImageReference, scope: ToolScope, call: ToolCall): Promise<ReadableMediaFile | Waiting | { error: string } | null>
+  openReference: OpenMediaSource
   confirm(scope: ToolScope, call: ToolCall, summary: { references: number; count: number; fingerprint: string }): Promise<true | Waiting | { error: string }>
   withTransport<T>(signal: AbortSignal, run: (transport: ProviderTransport) => Promise<T>): Promise<T>
   generateManaged?(version: string, requestId: string, args: unknown, references: readonly GenerationImage[], signal: AbortSignal): Promise<GenerationImage[]>
@@ -160,10 +160,10 @@ export function createImageGenerationTool(ports: ImageGenerationPorts, selected:
       let request: ((transport: ProviderTransport, signal: AbortSignal) => Promise<ImageGenerationResponse>) | undefined
       try {
         for (const reference of args.reference_images ?? []) {
-          const source = await ports.openReference(reference, scope, call)
+          const source = await readMediaSource(ports.openReference, reference, scope, call, ark ? Math.min(remaining, ARK_REFERENCE_IMAGE_LIMIT) : remaining)
           if (source && 'kind' in source) return source
           if (!source || 'error' in source) return refused('参考图不可访问，请检查文件或会话附件权限')
-          const bytes = await readMediaFile(source, ark ? Math.min(remaining, ARK_REFERENCE_IMAGE_LIMIT) : remaining, signal)
+          const { bytes } = source
           const image = ark ? inspectSeedreamReference(bytes) : inspectGenerationImage(bytes, true)
           images.push(image)
           remaining -= image.bytes.byteLength

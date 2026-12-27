@@ -45,7 +45,7 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
   await admin.query(`CREATE SCHEMA "${schema}"`);pool=new Pool({connectionString:dbUrl,options:`-c search_path=${schema} -c lock_timeout=2000`,max:4})
   const db=pool
   await db.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean);
-   CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id));
+   CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),active_run_id text);
    CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
    CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id varchar(128),token text,fence bigint,expires_at timestamptz);
    CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id varchar(128),version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));

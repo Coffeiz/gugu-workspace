@@ -1,3 +1,4 @@
+import {createViewedImageCache} from '@gugu/core/agent'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {createAgentRunCodec} from '@gugu/agent/run/codec'
@@ -59,6 +60,29 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    assert.equal(oldReflection,1);assert.equal(await service.remove(f.ownerId,x.s.id,legacy),false)
    const y=await seed();assert.equal(await service.remove(f.otherOwnerId,y.s.id,legacy),false)
    assert.equal((await f.pool.query('SELECT 1 FROM agent_sessions WHERE id=$1',[y.s.id])).rowCount,1)
+  })
+  await t.test('删除 IM 会话后，持久清理任务移除工具图片与回收标记',async()=>{
+   const x=await seed()
+   await dispatch(x,'completed')
+   await f.pool.query("UPDATE agent_run_dispatch SET state='done' WHERE run_id=$1",[x.run])
+   const cache=createViewedImageCache(f.core.db,f.storageRoot,'postgres')
+   const bytes=Buffer.from('synthetic')
+   const expired=await cache(x.identity,{bytes,mime:'image/jpeg',width:12,height:6},new AbortController().signal)
+   await f.pool.query("UPDATE chat_attachments SET created_at=now()-interval '31 days' WHERE attach_id=$1",[expired])
+   const id=await cache(x.identity,{bytes,mime:'image/jpeg',width:12,height:6},new AbortController().signal)
+   const path=join(f.storageRoot,f.ownerId,'.chat_attachments',id+'.jpg')
+   assert.notEqual(id,expired)
+   await assert.rejects(readFile(join(dirname(path),expired+'.jpg')),{code:'ENOENT'})
+   assert.deepEqual(await readFile(path),bytes)
+   assert.equal(await service.remove(f.ownerId,x.s.id,legacy),true)
+   assert.equal((await f.pool.query('SELECT 1 FROM chat_attachments WHERE attach_id=$1',[id])).rowCount,0)
+   const storage=createPostgresChatAttachmentDraftDeletePorts(f.pool,f.storageRoot,{strictCleanup:true})
+   const gc=createImHistoryRetention({pool:f.pool,beforeRemoveLocked:()=>assert.fail(),pendingAsk:async()=> 'clear',removeIfUnreferenced:storage.removeUnreferenced})
+   try {
+    assert.equal(await gc.processCleanup(),1)
+    await assert.rejects(readFile(path),{code:'ENOENT'})
+    await assert.rejects(readFile(join(dirname(path),'.view-media-'+id+'.jpg')),{code:'ENOENT'})
+   } finally {await gc.close()}
   })
   await t.test('Node Web绑定会话先墓碑+持久GC，不调用普通会话清理；真实终端来源隔离、GC可重启',async()=>{
    const x=await seed(),key=`${f.ownerId}/.chat_attachments/delete-node.bin`,path=join(f.storageRoot,key)

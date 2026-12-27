@@ -553,14 +553,14 @@ async function setPriority(n: number) {
 .proj-client.empty { opacity: 0.75; }
 .proj-stage {
   display: inline-flex; align-items: center; gap: var(--space-xs);
-  font-size: 10px; line-height: 1.15; color: var(--text-secondary);
-  white-space: nowrap; flex-shrink: 0; opacity: 0.75;
+  font-size: 10px; line-height: 1.15; color: var(--content-tertiary);
+  white-space: nowrap; flex-shrink: 0;
   padding: var(--space-xs) var(--space-xs); margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-xs)); border-radius: 6px;
   cursor: pointer; transition: background 0.12s, opacity 0.12s;
 }
-.proj-stage:hover, .proj-stage.open { background: rgba(0,0,0,0.06); opacity: 1; }
+.proj-stage:hover, .proj-stage.open { background: var(--surface-soft); color: var(--content-primary); }
 .ps-label { overflow: hidden; text-overflow: ellipsis; max-width: 130px; line-height: 1.5; }
-.ps-count { font-size: 9px; line-height: 1.15; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.ps-count { font-size: var(--font-size-xs); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ps-caret { opacity: 0.5; flex-shrink: 0; transition: transform 0.16s; }
 .proj-stage.open .ps-caret { transform: translateY(-0.35px) rotate(180deg); }
 
@@ -602,7 +602,7 @@ async function setPriority(n: number) {
 }
 .tp-item:hover .tp-del { opacity: 0.55; }
 .tp-del:hover { opacity: 1 !important; background: var(--status-danger-bg); color: var(--status-danger); }
-.tp-empty { font-size: 12px; color: var(--text-secondary); opacity: 0.55; text-align: center; padding: var(--space-xs) 0 var(--space-xs); }
+.tp-empty { font-size: 12px; color: var(--content-tertiary); text-align: center; padding: var(--space-xs) 0 var(--space-xs); }
 .tp-add {
   width: 100%; padding: var(--space-xs); border: 1px dashed var(--content-outline);
   background: none; border-radius: 9px; font-size: 12px; color: var(--text-secondary);

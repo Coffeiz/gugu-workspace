@@ -1,0 +1,1254 @@
+import { nativeDrivers, nativeProviders } from '../shared/ui.js'
+import { Discovery } from './discovery/index.js'
+import { DiscoveryCache } from './discovery/cache.js'
+import { ConnectionManager } from './connection-manager.js'
+import { CodexHome } from './codex-home.js'
+import { SessionPool } from './session-pool.js'
+import { agentMessagePolicy, formatAgentMessageText, unwrapDeliveredText } from '@gugu/model-gateway/projection'
+import { SessionCatalog, validNativeId } from './catalog.js'
+import { PartialSelection } from './drivers/models.js'
+import { mergeTool, settleTool } from './drivers/tools.js'
+import { randomUUID } from 'node:crypto'
+import { displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
+import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent } from '../shared/ir.js'
+import type { ExternalSessionRef } from '../shared/contracts.js'
+import type {
+  Command,
+  ExternalSessionDetail,
+  ExternalMessage,
+  MessageOrigin,
+  NativeDriver,
+  ExternalDeliveryState,
+} from '../shared/ui.js'
+import { Registry, blocked, draftSession, type Binding, type WorkspaceChange } from './store.js'
+import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
+import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
+export { Registry }
+export { ExternalDirectory, windowMessages, type LocalTools } from './directory.js'
+type Directory = { path: string; identity: string }
+
+function shortTitle(text: string) {
+  const line = text.trim().split(/[\r\n]/, 1)[0]!.replace(/\s+/g, ' ')
+  const chars = Array.from(line)
+  return chars.length > 32 ? chars.slice(0, 31).join('') + '…' : line
+}
+
+type Live = {
+  approval: ApprovalMode
+  initialRevision: number
+  preferenceRevision: number
+  syncTitle?: boolean
+  firstTitle?: string
+  workspace?: WorkspaceChange
+  sendGate?: { requestId: string; settle: (allowed: boolean) => void }
+  warm?: boolean
+  client: NativeDriverClient
+  delivery: string
+  seq: number
+  sent: boolean
+  stop: boolean
+}
+const writerBusy = 'Codex 尚未释放会话写锁，暂时无法核对执行结果。'
+const now = () => new Date().toISOString()
+class EmptyWorkBuddyHistory extends Error {}
+const missingWorkBuddyHistory = 'WorkBuddy 在当前工作区未返回已有会话的历史，请核对目录后重新加载。'
+const unknown = '连接已中断，无法确认执行结果。请点击「核对结果」，确认任务结束后再发送。'
+const ref = (b: Binding): ExternalSessionRef => ({
+  runnerId: 'local',
+  driverInstanceId: b.instance,
+  nativeSessionId: b.native,
+})
+function driver(v: string): NativeDriver {
+  const id = nativeDrivers.find(id => id === v)
+  if (!id) throw new Error()
+  return id
+}
+export class ExternalService {
+  private readonly managers = new Map<NativeDriver, ConnectionManager>()
+  private readonly discovery: Discovery
+  private readonly pool: SessionPool
+  private readonly codex?: CodexHome
+  private starting = new Set<string>()
+
+  private take(id: NativeDriver) {
+    const snapshot = this.managers.get(id)?.snapshot
+    if (!snapshot?.instance || !snapshot.status.version || snapshot.instance !== this.identities.get(id)) return
+    const client = this.pool.take(id)
+    this.pool.warm(id, snapshot.instance, snapshot.status.version)
+    if (client) this.clients.add(client)
+    return client
+  }
+  private active = new Map<string, Live>()
+  private clients = new Set<NativeDriverClient>()
+  private cache = new Map<string, ExternalSessionDetail>()
+  private identities = new Map<string, string>()
+  private closed = false
+  private deleting = new Set<string>()
+  private configuring = new Set<string>()
+  private restoring = new Map<string, Promise<void>>()
+  constructor(
+    private store: Registry,
+    private directory: (id: string) => Promise<Directory>,
+    private changed: (id: string, delivery: string, seq: number, generation: string) => void,
+    private resolveDrop?: (id: string) => Promise<{ path: string; type?: string } | null>,
+  ) {
+    const cache = new DiscoveryCache(store.clientRoot('discovery'),
+      (id, instance) => store.hasInstance(id, instance))
+    this.discovery = new Discovery(cache)
+    const root = store.clientRoot('codex')
+    if (root) this.codex = new CodexHome(root, () => store.list(), cache)
+    this.pool = new SessionPool(this.codex, this.discovery)
+  }
+  accessFor?: (id: string) => import('./mcp.js').McpAccess | undefined
+  private client(id: NativeDriver, mode?: ApprovalMode, session?: string) {
+    if (this.closed) throw new Error()
+    const client = new NativeDriverClient(driver(id), mode, session ? this.accessFor?.(session) : undefined, this.codex, this.discovery)
+    this.clients.add(client)
+    return client
+  }
+  private release(client: NativeDriverClient) {
+    this.clients.delete(client)
+    client.close()
+  }
+  close() {
+    this.closed = true
+    for (const manager of this.managers.values()) manager.close()
+    this.managers.clear()
+    this.pool.close()
+    this.codex?.close()
+    for (const client of this.clients) client.close()
+    for (const live of this.active.values()) live.sendGate?.settle(false)
+    this.active.clear()
+    this.clients.clear()
+    this.checked.clear()
+    this.cache.clear()
+    this.store.close()
+  }
+  private readonly catalog = new SessionCatalog()
+  visibleBindings() {
+    return this.store.list().filter(b => this.catalog.visible(b))
+  }
+  private syncCatalog(id: NativeDriver, force = false, validate?: () => void) {
+    // DSH 列表会省略活跃会话，无法根据缺席清理绑定。
+    if (!nativeProviders[id].syncCatalog) return Promise.resolve()
+    return this.catalog.sync(id, force, async () => {
+      const snapshot = this.store.list().filter(b => b.driver === id && validNativeId(b.native))
+      if (!snapshot.length) return
+      const { client, instance } = await this.manager(id).get()
+      if (!client || !instance) throw new Error()
+      const bindings = snapshot.filter(b => b.instance === instance)
+      if (!bindings.length || this.closed) return
+      const states = await client.catalog(new Set(bindings.map(b => b.native)))
+      const eligible = (b: Binding) => {
+        if (this.closed || this.active.has(b.id) || this.configuring.has(b.id) ||
+            this.deleting.has(b.id) || !this.store.has(b.id)) return false
+        const current = this.store.get(b.id)
+        return current.driver === id && current.instance === instance && current.native === b.native &&
+          current.number === b.number && current.identity === b.identity &&
+          current.revision === b.revision && current.latest === b.latest &&
+          current.intent === b.intent && current.state === b.state &&
+          (!blocked(current.state) || current.state === 'unknown')
+      }
+      for (const b of bindings) {
+        if (!eligible(b)) continue
+        if (!states.has(b.native)) {
+          // 管理连接只能读。需要恢复线程时借用独立进程，完成后立即释放写锁。
+          const presence = await client.inspectSession(ref(b), async () => {
+            const inspector = this.client(id)
+            try {
+              if ((await inspector.probe()).instance !== instance || !eligible(b)) return 'unknown'
+              return await inspector.inspectSession(ref(b))
+            } finally {
+              this.release(inspector)
+            }
+          }).catch(() => 'unknown' as const)
+          // 精确读取能确认存在，但无法区分归档。仅正常列表命中时解除隐藏。
+          if (presence !== 'exists') states.set(b.native, presence)
+        }
+      }
+      // 同时打开列表首项时，等待原生历史恢复完成，再复核是否仍是同一次绑定。
+      await Promise.all(bindings.map(b => this.restoring.get(b.id)))
+      if (this.closed) return
+      await client.verify(instance)
+      validate?.()
+      for (const b of bindings) {
+        const presence = states.get(b.native)
+        if (!presence || presence === 'unknown' || !eligible(b) || this.restoring.has(b.id)) continue
+        if (presence === 'missing') {
+          this.removeBinding(b, true)
+        } else {
+          if (!this.catalog.setArchived(b.id, presence === 'archived')) continue
+          this.cache.delete(b.id)
+        }
+        this.changed(b.id, 'catalog', 1, this.store.generation)
+      }
+    })
+  }
+  private removeBinding(b: Binding, missing: boolean) {
+    this.store.removeDeletedSession(b.id, missing)
+    this.catalog.setArchived(b.id, false)
+    this.checked.delete(b.id)
+    this.cache.delete(b.id)
+  }
+  // 路径只能由桌面宿主的原生文件选择器提供。
+  async selectInstallation(value: string, path: string, validate: () => void) {
+    const id = driver(value)
+    const check = () => {
+      validate()
+      if (this.closed || [...this.clients].some(client => client.driver === id)) throw new Error()
+    }
+    check()
+    await this.discovery.select(id, path, check)
+    this.pool.discard(id)
+    this.managers.get(id)?.close()
+    this.managers.delete(id)
+    this.identities.delete(id)
+  }
+
+  // 主窗口就绪后仅启动管理连接，执行进程等进入智能体页面再预热。
+  async preconnect() {
+    if (this.closed) return
+    await Promise.all(nativeDrivers.map(id => this.manager(id).get()))
+  }
+  resetApprovals() {
+    this.store.resetApprovals()
+  }
+  private manager(id: NativeDriver) {
+    let manager = this.managers.get(id)
+    if (manager) return manager
+    manager = new ConnectionManager(id, ({ status, instance }, notify) => {
+      if (this.closed) return
+      this.pool.discard(id)
+      if (instance && status.version) {
+        this.store.resetApprovals(id, instance)
+        this.identities.set(id, instance)
+        this.invalidateAccount(id)
+      } else if (status.state !== 'error') {
+        if (status.state === 'needs_login' || status.state === 'installed') this.store.resetApprovals(id)
+        this.identities.delete(id)
+        this.invalidateAccount(id)
+      }
+      if (notify) this.changed('connection:' + id, 'connection', 1, this.store.generation)
+    }, this.codex, this.discovery)
+    this.managers.set(id, manager)
+    return manager
+  }
+  private invalidateAccount(id: NativeDriver) {
+    for (const [key, detail] of this.cache) {
+      if (detail.driverId === id && this.store.get(key).instance !== this.identities.get(id)) {
+        const live = this.active.get(key)
+        if (live) {
+          this.commit(this.store.get(key), live, 'unknown')
+          this.active.delete(key)
+          live.client.close()
+        }
+        this.cache.delete(key)
+      }
+    }
+  }
+  connected(b: Binding) {
+    return !this.closed && this.identities.get(b.driver) === b.instance
+  }
+  private async root(b: Binding) {
+    const dir = await this.directory(b.directory)
+    if (this.closed || dir.path !== b.workspace || dir.identity !== b.identity) throw new Error()
+    return dir.path
+  }
+  private view(b: Binding): ExternalSessionDetail {
+    const cached = this.cache.get(b.id)
+    return {
+      id: b.id,
+      title: b.title,
+      titleSync: cached?.titleSync,
+      draftSession: draftSession(b),
+      sessionNumber: b.number + 2147483647,
+      driverId: b.driver,
+      workspace: b.workspace,
+      directoryId: b.directory,
+      approval: b.approval,
+      effort: b.effort ?? (nativeProviders[b.driver].effort === 'config' ? cached?.effort : undefined),
+      revision: b.revision,
+      updatedAt: b.updated,
+      state: b.state,
+      messageCount: cached?.messages.length ?? 0,
+      hasPendingInteraction: b.state === 'waiting',
+      lastPreview: cached?.messages.at(-1)?.text.slice(0, 80) ?? '',
+      selectedModelId: b.model ?? cached?.selectedModelId,
+      models: cached?.models,
+      messages: cached?.messages ?? [],
+      pendingInteraction: cached?.pendingInteraction ?? null,
+      lastError: b.intent ? '模型修改结果待核对' : b.state === 'unknown' ? cached?.lastError ?? unknown : cached?.lastError,
+    }
+  }
+  async applyPreference(
+    b: Binding,
+    request: string,
+    model: string,
+    effort: string | undefined,
+    result: Record<string, unknown>,
+    valid: () => void,
+  ) {
+    if (
+      this.deleting.has(b.id) ||
+      this.configuring.has(b.id) ||
+      this.active.has(b.id) ||
+      this.restoring.has(b.id)
+    )
+      throw new Error()
+    const receipt = { request, revision: b.revision, value: JSON.stringify(result) }
+    if (draftSession(b) || b.driver === 'codex' || !result.changed) {
+      this.store.selectModel(b.id, model, effort, receipt)
+      this.changed(b.id, request, 1, this.store.generation)
+      return result
+    }
+    this.configuring.add(b.id)
+    const client = this.client(b.driver)
+    let attempted = false
+    try {
+      const path = await this.root(b)
+      if ((await client.probe(false, path)).instance !== b.instance) throw new Error()
+      await client.resume(ref(b), path)
+      if (!client.models.options.some((o) => o.id === model)) throw new Error()
+      valid()
+      this.store.beginConfig(b, request)
+      attempted = true
+      const configured = nativeProviders[b.driver].effort === 'config'
+      if (client.models.current !== model || !configured) await client.selectModel(model)
+      if (configured && effort) await client.selectEffort(effort)
+      valid()
+      const actualEffort = configured ? client.models.effort : effort
+      const verified = { ...result, status: 'verified',
+        ...(configured && { current: { model_id: model, reasoning_effort: actualEffort ?? 'default' } }),
+      }
+      this.store.selectModel(b.id, model, actualEffort, { ...receipt, value: JSON.stringify(verified) })
+      const cached = this.cache.get(b.id)
+      if (cached && configured) {
+        cached.models = client.models.options
+        cached.effort = actualEffort
+      }
+      return verified
+    } catch (error) {
+      if (error instanceof PartialSelection && attempted && !this.closed) {
+        const partial = {
+          ...result,
+          status: 'partial',
+          current: { model_id: error.actual },
+          error: '档位未生效，请核对当前模型',
+        }
+        this.store.selectModel(b.id, error.actual, undefined, { ...receipt, value: JSON.stringify(partial) })
+        return partial
+      }
+      return attempted
+        ? { status: 'unknown', error: '未能核对原生模型，请先核对会话' }
+        : { error: '无法验证目标会话或模型' }
+    } finally {
+      this.configuring.delete(b.id)
+      this.release(client)
+      if (!this.closed) this.changed(b.id, request, 1, this.store.generation)
+    }
+  }
+  private historyMessages(b: Binding, items: readonly AgentMessage[]) {
+    // 原生历史只有 user 角色。仅凭当前账号、目标会话的投递凭证恢复来源，旧版 UUID 不猜测归属。
+    const origins = new Map<string, MessageOrigin>()
+    for (const { source } of this.store.deliverySources(b.id)) {
+      if (typeof source !== 'string' || !source.startsWith('{')) continue
+      const record = JSON.parse(source)
+      origins.set(record.digest, record.origin)
+    }
+    return items.map<ExternalMessage>((m) => {
+      const { text, ...attachments } = displayContent(m.content)
+      const digest = m.role === 'user' && origins.size ? fingerprint(text) : ''
+      const handoffFrom = origins.get(digest)
+      if (handoffFrom) origins.delete(digest)
+      return {
+        id: m.id,
+        ...attachments,
+        handoffFrom,
+        role: m.role === 'user' ? 'user' : 'assistant',
+        createdAt: m.createdAt ?? '',
+        tools: m.tools?.map((t) => settleTool(t)),
+        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : text) : { text }),
+      }
+    })
+  }
+  private checkHistory(b: Binding, items: readonly AgentMessage[]) {
+    if (b.driver === 'workbuddy' && !items.length && this.store.hasCompletedDelivery(b.id))
+      throw new EmptyWorkBuddyHistory()
+  }
+  private async restore(b: Binding, check: boolean) {
+    const reconcile = check && b.driver === 'codex' && b.state === 'unknown' ? b.run : null
+    const shared = b.driver === 'codex' && !reconcile
+    let dedicated: NativeDriverClient | undefined
+    let historyLoaded = false
+    try {
+      const path = await this.root(b)
+      if (this.closed) return
+      const manager = shared ? this.manager(b.driver) : this.managers.get(b.driver)
+      const warm = !shared && manager?.snapshot?.instance === b.instance && this.connected(b)
+        ? await this.pool.takeForHistory(b) : undefined
+      let client: NativeDriverClient
+      if (shared && manager) {
+        const snapshot = await manager.get()
+        if (!snapshot.client || snapshot.instance !== b.instance || this.closed) throw new Error()
+        client = snapshot.client
+      } else if (warm) {
+        dedicated = warm
+        this.clients.add(warm)
+        client = warm
+        if (!this.connected(b) || manager?.snapshot?.instance !== b.instance) throw new Error()
+        await client.verify(b.instance)
+        await this.root(b)
+        if (!this.connected(b) || !client.usable || manager?.snapshot?.client === undefined) throw new Error()
+      } else {
+        dedicated = this.client(b.driver)
+        client = dedicated
+        const info = await client.probe(false, path)
+        if (manager?.snapshot?.instance && manager.snapshot.instance !== info.instance) {
+          void manager.get(true).catch(() => {})
+          throw new Error()
+        }
+        if (!manager) this.store.resetApprovals(b.driver, info.instance)
+        if (info.instance !== b.instance) throw new Error()
+        if (!manager) this.identities.set(b.driver, info.instance)
+      }
+      if (draftSession(b)) {
+        const models = await this.draftModels(client)
+        if (!this.closed && draftSession(this.store.get(b.id))) this.cache.set(b.id, { ...this.view(b), models })
+        return
+      }
+      let resumed = false
+      if (reconcile) {
+        const run = reconcile
+        const state = await client.reconcile(ref(b), run).catch(async error => {
+          if (!(error instanceof UnloadedThread) || this.closed) throw error
+          // 未加载不等于已删除。恢复同一线程后只重查原轮次，不重发消息。
+          await client.resume(ref(b), path)
+          resumed = true
+          return client.reconcile(ref(b), run)
+        })
+        if (this.closed) return
+        this.store.resolve(b, state)
+      }
+      // 浏览和刷新 Codex 历史只读，不为探测可写性加载线程。
+      const readOnly = b.driver === 'codex' && !resumed
+      const history = readOnly ? await client.readCodexHistory(ref(b), path)
+        : { ...await (resumed ? client.readMessages(ref(b)) : client.restoreHistory(ref(b), path)), models: client.models }
+      if (shared && (manager?.snapshot?.client !== client || !client.usable)) throw new Error()
+      if (this.closed) return
+      if (this.managers.get(b.driver)?.snapshot?.instance && !this.connected(b)) throw new Error()
+      if (!readOnly && check && b.intent && client.models.selected && !this.configuring.has(b.id)) {
+        const value = { status: 'reconciled', current: { model_id: client.models.current } }
+        this.store.selectModel(b.id, client.models.current, client.models.effort, {
+          request: b.intent,
+          value: JSON.stringify(value),
+          revision: this.store.get(b.id).revision,
+        })
+      }
+      let current = this.store.get(b.id)
+      if (current.latest !== b.latest || this.active.has(b.id)) return
+      if (nativeProviders[current.driver].protocol === 'acp' && client.readHistory && current.state === 'unknown' && !current.intent &&
+          current.latest && current.run && canResumeAcp(current.run, current.native, history.items)) {
+        this.store.acknowledge(current.id, current.latest, 'recovered')
+        current = this.store.get(b.id)
+      }
+      this.checkHistory(current, history.items)
+      const messages = !client.readHistory
+        ? this.cache.get(b.id)?.messages ?? [] : this.historyMessages(b, history.items)
+      this.cache.set(b.id, {
+        ...this.view(current),
+        messages,
+        effort: current.effort ?? (!current.model || current.model === history.models.current ? history.models.effort : undefined),
+        models: history.models.options,
+        selectedModelId: current.model ?? history.models.current,
+        reviewDelivery: check && current.driver !== 'codex' && current.state === 'unknown' && !current.intent
+          ? current.latest ?? undefined : undefined,
+        lastError: undefined,
+      })
+      historyLoaded = true
+    } catch (error) {
+      if (!this.closed && error instanceof MissingHistory && validNativeId(b.native))
+        void this.syncCatalog(b.driver, true).catch(() => {})
+      if (!this.closed && !this.active.has(b.id))
+        this.cache.set(b.id, {
+          ...this.view(b),
+          reviewDelivery: undefined,
+          lastError: error instanceof EmptyWorkBuddyHistory ? missingWorkBuddyHistory :
+            error instanceof WriterBusy ? writerBusy :
+            error instanceof MissingHistory
+              ? nativeProviders[b.driver].name + ' 未找到原生会话。咕咕会在核实后自动清理记录。'
+              : '原生历史暂不可用，请检查登录账号和工作区后刷新。',
+        })
+    } finally {
+      if (dedicated) this.release(dedicated)
+      // 读取完成后再补位，避免后台启动与前台的历史插件争用资源。
+      const snapshot = this.managers.get(b.driver)?.snapshot
+      if (dedicated && historyLoaded && this.connected(b) && snapshot?.instance === b.instance && snapshot.status.version)
+        this.pool.warmAfterHistory(b, snapshot.status.version)
+    }
+  }
+  private readonly checked = new Map<string, { delivery: string | null; at: number }>()
+  private async read(b: Binding, check = false) {
+    if (this.deleting.has(b.id) || !this.catalog.visible(b)) throw new Error()
+    if (this.configuring.has(b.id)) return this.view(b)
+    const previous = this.checked.get(b.id)
+    const pending = b.state === 'unknown' || (!!b.intent && !this.configuring.has(b.id))
+    const key = b.intent ?? b.latest
+    if (pending && !this.active.has(b.id) && (!previous || previous.delivery !== key || Date.now() - previous.at > 10000))
+      check = true
+    // 失败的恢复结果可用于展示，但不能阻止用户再次读取。保留已有会话的运行错误和消息。
+    const cached = this.cache.get(b.id)
+    if (
+      !this.active.has(b.id) &&
+      (check || !cached || cached.lastError === missingWorkBuddyHistory || (cached.lastError && !cached.models && !cached.messages.length))
+    ) {
+      let task = this.restoring.get(b.id)
+      if (!task) {
+        if (pending) this.checked.set(b.id, { delivery: key, at: Date.now() })
+        task = this.restore(b, check).finally(() => this.restoring.delete(b.id))
+        this.restoring.set(b.id, task)
+      }
+      await task
+    }
+    return this.view(this.store.get(b.id))
+  }
+  async requestWorkspace(b: Binding, directory: string, self: boolean, request: string,
+    valid: () => void, confirm: (message: string) => Promise<boolean>) {
+    const live = this.active.get(b.id)
+    const result = { session_id: b.number + 2147483647, platform: b.driver,
+      previous: { workspace_id: b.directory }, current: { workspace_id: directory },
+      changed: b.directory !== directory, effective_from: 'next_run', active_run_affected: false }
+    if (live?.workspace?.receipt?.request === request) return { ...result, replayed: true }
+    if (live?.workspace) return { error: '本轮已安排工作区切换，请等待任务结束' }
+    if (!result.changed) return result
+    if (live && b.driver === 'workbuddy') return { error: '请在任务结束后切换工作区，以便核对 WorkBuddy 历史。' }
+    if (!draftSession(b) && !nativeProviders[b.driver].switchWorkspace) return { error: '目标智能体仅支持在原工作区继续会话' }
+    if (self ? !live || !live.sent || live.stop || live.delivery !== b.latest || b.state !== 'running'
+      : blocked(b.state) || live) return { error: '目标会话忙碌' }
+    const target = await this.directory(directory)
+    valid()
+    if (!await confirm(`${b.driver} #${result.session_id}「${b.title}」切换工作区
+${b.workspace} → ${target.path}
+下轮生效，恢复请求确认。`))
+      return { error: '需要用户确认' }
+    const verified = await this.directory(directory)
+    valid()
+    const current = this.store.get(b.id)
+    if (!this.connected(b) || current.latest !== b.latest || current.revision !== b.revision ||
+        current.title !== b.title || target.identity !== verified.identity || target.path !== verified.path)
+      return { error: '会话或目录已变化，请重新确认' }
+    const change = { before: b, directory, target, receipt: { request, value: JSON.stringify(result) } }
+    if (live) {
+      // 本轮原生连接仍占用写锁。终态事务只更改下轮绑定，不重载运行中的原生会话。
+      if (this.active.get(b.id) !== live || live.stop || live.workspace || current.state !== 'running')
+        return { error: '当前任务已变化' }
+      live.workspace = change
+    } else {
+      await this.switchWorkspace({ action: 'workspace', id: b.id, workspace: directory, revision: b.revision }, valid, change)
+    }
+    return result
+  }
+  private async switchWorkspace(c: Extract<Command, { action: 'workspace' }>, validate?: () => void, change?: WorkspaceChange) {
+    const b = this.store.get(c.id)
+    if (this.deleting.has(b.id) || !str(c.workspace).trim() || b.revision !== c.revision || blocked(b.state) || b.intent ||
+        this.active.has(b.id) || this.configuring.has(b.id) || this.restoring.has(b.id) ||
+        !this.connected(b)) throw new Error()
+    if (b.directory === c.workspace) return this.view(b)
+    if (!draftSession(b) && !nativeProviders[b.driver].switchWorkspace) throw new Error()
+
+    // 用独立的请求确认连接恢复同一原生会话，不发送消息，也不沿用旧目录的批准。
+    const client = this.client(b.driver)
+    this.configuring.add(b.id)
+    try {
+      const target = change?.target ?? await this.directory(c.workspace)
+      if (draftSession(b)) {
+        validate?.()
+        if (!this.connected(b) || this.closed) throw new Error()
+        const current = this.store.switchWorkspace(change ?? { before: b, directory: c.workspace, target })
+        this.changed(b.id, 'workspace', current.revision, this.store.generation)
+        return this.view(current)
+      }
+      if ((await client.probe(false, target.path)).instance !== b.instance) throw new Error()
+      validate?.()
+      if (!this.connected(b)) throw new Error()
+      await client.resume(ref(b), target.path)
+      const history = await client.readMessages(ref(b))
+      this.checkHistory(b, history.items)
+      await client.verify(b.instance)
+      const verified = await this.directory(c.workspace)
+      validate?.()
+      if (!this.connected(b) || target.path !== verified.path || target.identity !== verified.identity)
+        throw new Error()
+      const cached = this.cache.get(b.id)
+      const messages = cached?.messages.length ? cached.messages : this.historyMessages(b, history.items)
+      const current = this.store.switchWorkspace(change ?? { before: b, directory: c.workspace, target })
+      const detail: ExternalSessionDetail = {
+        ...this.view(current),
+        messages,
+        messageCount: messages.length,
+        approval: 'confirm',
+        models: client.models.options,
+        selectedModelId: current.model ?? cached?.selectedModelId ?? client.models.current,
+        lastError: undefined,
+      }
+      this.cache.set(b.id, detail)
+      this.changed(b.id, 'workspace', current.revision, this.store.generation)
+      return detail
+    } finally {
+      this.configuring.delete(b.id)
+      this.release(client)
+    }
+  }
+  private async draftModels(client: NativeDriverClient) {
+    const choices = await client.listModels()
+    return choices.map(choice => ({ ...choice, image: client.models.image, audio: client.models.audio }))
+  }
+  private async create(c: Extract<Command, { action: 'create' }>, validate?: () => void) {
+    const { driverId, workspace, title } = c.input
+    if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200)) throw new Error()
+    const id = driver(driverId)
+    if (!str(workspace).trim() || !/^[a-f0-9-]{36}$/.test(str(c.id)) ||
+        this.starting.has(c.id) || this.store.has(c.id)) throw new Error()
+    this.starting.add(c.id)
+    let client: NativeDriverClient | undefined
+    try {
+      const instance = this.identities.get(id)
+      const dir = await this.directory(workspace)
+      validate?.()
+      if (!instance || this.closed || this.identities.get(id) !== instance) throw new Error()
+      const warm = this.take(id)
+      client = warm ?? this.client(id)
+      if (warm) await client.verify(instance)
+      else if ((await client.probe(false, dir.path)).instance !== instance) throw new Error()
+      validate?.()
+      if (this.closed || this.identities.get(id) !== instance) throw new Error()
+      const defer = client.deferCreation
+      const created = defer ? undefined : await client.create(dir.path, undefined, title?.trim())
+      const native = created ? created.session.ref.nativeSessionId : 'draft:' + c.id
+      const models = defer ? await this.draftModels(client) : client.models.options
+      const verified = await this.directory(workspace)
+      validate?.()
+      if (
+        this.closed ||
+        this.identities.get(id) !== instance ||
+        verified.path !== dir.path ||
+        verified.identity !== dir.identity
+      )
+        throw new Error()
+      const b = this.store.create(
+        {
+          instance,
+          driver: id,
+          directory: workspace,
+          workspace: dir.path,
+          identity: dir.identity,
+          native,
+          title: created?.title ?? title?.trim() ?? '',
+        },
+        c.id,
+      )
+      const detail = {
+        ...this.view(b),
+        models,
+        effort: client.models.effort,
+        selectedModelId: client.models.current,
+      }
+      this.cache.set(b.id, detail)
+      return detail
+    } finally {
+      if (client) this.release(client)
+      this.starting.delete(c.id)
+    }
+  }
+  // 同轮只有输入栏写入的下一轮偏好可以推进版本，撤权和身份变化仍会使旧授权失效。
+  validRunRevision(source: Binding, current: Binding) {
+    if (source.revision === current.revision) return true
+    const live = this.active.get(source.id)
+    return live && live.delivery === source.latest && live.initialRevision === source.revision &&
+      live.preferenceRevision === current.revision
+  }
+  private preferenceRun(b: Binding) {
+    const live = this.active.get(b.id)
+    if (b.intent || b.state === 'unknown' || this.restoring.has(b.id) || this.deleting.has(b.id) ||
+        this.configuring.has(b.id) || !this.connected(b) || (blocked(b.state) && !live) ||
+        (live && (live.workspace || live.delivery !== b.latest || live.preferenceRevision !== b.revision))) throw new Error()
+    return live
+  }
+  // 授权只取自发起会话的当前投递，目标会话继续使用自己的审批模式。
+  async approveSend(source: Binding, target: string, message: string): Promise<boolean> {
+    const live = this.active.get(source.id)
+    const view = this.cache.get(source.id)
+    const current = this.store.get(source.id)
+    if (!live || !view || !live.sent || live.stop || !this.connected(current) ||
+        current.latest !== source.latest || live.delivery !== source.latest ||
+        !this.validRunRevision(source, current) || !source.mcpGeneration || current.mcpGeneration !== source.mcpGeneration ||
+        !['recorded', 'running'].includes(current.state) || view.pendingInteraction) return false
+    if (live.approval === 'auto') return true
+    const requestId = randomUUID()
+    let resolve!: (value: boolean) => void
+    const pending = new Promise<boolean>((done) => { resolve = done })
+    const timer = setTimeout(() => {
+      if (live.sendGate?.requestId !== requestId) return
+      live.sendGate.settle(false)
+      view.lastError = '请求已过期或取消，未授权本次操作。'
+      this.commit(source, live, 'running')
+    }, 120000)
+    timer.unref()
+    live.sendGate = {
+      requestId,
+      settle(allowed) {
+        clearTimeout(timer)
+        live.sendGate = undefined
+        resolve(allowed)
+      },
+    }
+    view.pendingInteraction = {
+      requestId, deliveryId: live.delivery, kind: 'permission', title: '向其他会话发送消息',
+      description: target, target: message, createdAt: now(),
+      options: [
+        {id: 'deny', kind: 'deny', label: '拒绝'},
+        {id: 'allow', kind: 'allow_once', label: '仅本次允许'},
+      ],
+    }
+    this.commit(source, live, 'waiting', undefined, requestId)
+    return pending
+  }
+
+  private async rename(b: Binding, title: string, revalidate?: () => void) {
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) throw new Error()
+    const instance = this.identities.get(b.driver)
+    const validate = () => {
+      revalidate?.()
+      if (this.identities.get(b.driver) !== instance) throw new Error()
+      if (this.closed || this.deleting.has(b.id) || this.restoring.has(b.id)) throw new Error()
+      const current = this.store.get(b.id)
+      if (current.native !== b.native || current.instance !== b.instance || current.identity !== b.identity ||
+          current.title !== b.title || !this.catalog.visible(current)) throw new Error()
+    }
+    validate()
+    const live = this.active.get(b.id)
+    const local = !(live?.client.canRename || this.managers.get(b.driver)?.snapshot?.client?.canRename ||
+      NativeDriverClient.nativeRename(b.driver))
+    let client: NativeDriverClient | undefined
+    this.configuring.add(b.id)
+    try {
+      if (!local && !draftSession(b) && !live) {
+        if ((instance && instance !== b.instance) || blocked(b.state) || b.intent) throw new Error()
+        const workspace = await this.root(b)
+        client = this.client(b.driver)
+        const info = await client.probe(false, workspace, true)
+        if (info.instance !== b.instance) throw new Error()
+        validate()
+        title = await client.renameSession(ref(b), workspace, title.trim(), validate)
+        await client.verify(b.instance)
+        await this.root(b)
+        validate()
+      }
+      this.store.rename(b.id, title)
+      if (live && !local) live.syncTitle = true
+      const detail = this.view(this.store.get(b.id))
+      const cached = this.cache.get(b.id)
+      detail.titleSync = local ? 'local' : client ? 'synced' : 'pending'
+      if (cached) {
+        cached.title = detail.title
+        cached.titleSync = detail.titleSync
+      }
+      this.changed(b.id, randomUUID(), 1, this.store.generation)
+      return detail
+    } finally {
+      if (client) this.release(client)
+      this.configuring.delete(b.id)
+    }
+  }
+  async invoke(c: Command, revalidate?: () => void, origin?: MessageOrigin) {
+    if (this.closed || !c || typeof c !== 'object') throw new Error()
+    if ('id' in c && this.deleting.has(c.id)) throw new Error()
+    if ('id' in c && this.configuring.has(c.id) && c.action !== 'read') throw new Error()
+    if ('id' in c && c.action !== 'create' && !this.catalog.visible(this.store.get(c.id)))
+      throw new Error('会话已归档')
+    switch (c.action) {
+      case 'models': {
+        const id = driver(c.driverId)
+        const manager = this.manager(id)
+        if (id !== 'codex') {
+          // 优先使用当前账号实际会话的目录，不为浏览模型创建或恢复会话。
+          for (const b of this.visibleBindings()) {
+            if (b.driver !== id || !this.connected(b)) continue
+            const choices = this.cache.get(b.id)?.models
+            if (choices?.length) return choices
+          }
+        }
+        const snapshot = id === 'codex' ? await manager.get() : manager.snapshot
+        if (!snapshot?.client) throw new Error()
+        const choices = await snapshot.client.listModels()
+        revalidate?.()
+        if (this.closed || manager.snapshot !== snapshot) throw new Error()
+        return choices
+      }
+      case 'usage':
+        return this.manager(driver(c.driverId)).usage()
+      case 'probe': {
+        const id = driver(c.driverId)
+        const login = nativeProviders[id].activation === 'manual' && c.login === true
+        const { status, instance } = await this.manager(id).get(login || c.force === true, false, login)
+        if (!this.closed && instance && status.version) this.pool.warm(id, instance, status.version)
+        return { ...status, mcpEnabled: this.store.mcpEnabled(id) }
+      }
+      case 'catalog':
+        return this.syncCatalog(driver(c.driverId), c.force === true, revalidate)
+      case 'list':
+        return this.visibleBindings().map((b) => {
+          const { messages, pendingInteraction, lastError, ...summary } = this.view(b)
+          return summary
+        })
+      case 'create':
+        return this.create(c, revalidate)
+      case 'workspace':
+        return this.switchWorkspace(c, revalidate)
+      case 'acknowledge': {
+        const b = this.store.get(c.id)
+        if (c.confirmed !== true || !c.delivery || b.latest !== c.delivery ||
+            this.cache.get(c.id)?.reviewDelivery !== c.delivery || this.active.has(c.id) ||
+            this.restoring.has(c.id) || b.intent || !this.connected(b)) throw new Error('请重新核对会话')
+        revalidate?.()
+        this.store.acknowledge(c.id, c.delivery)
+        const detail = this.view(this.store.get(c.id))
+        this.cache.set(c.id, detail)
+        this.changed(c.id, c.delivery, 1, this.store.generation)
+        return detail
+      }
+      case 'read':
+      case 'reconcile': {
+        const detail = await this.read(this.store.get(c.id), c.action === 'reconcile')
+        if (c.action === 'reconcile' && detail.state === 'unknown')
+          detail.reviewDelivery = this.cache.get(c.id)?.reviewDelivery
+        return detail
+      }
+      case 'approval':
+      case 'model': {
+        const b = this.store.get(c.id)
+        const live = this.preferenceRun(b)
+        const detail = this.cache.get(b.id)
+        if (!detail?.models?.length) throw new Error()
+        revalidate?.()
+        if (c.action === 'approval') {
+          if (!nativeProviders[b.driver].automatic || c.revision !== b.revision ||
+              !['auto', 'confirm'].includes(c.mode)) throw new Error()
+          this.store.setApproval(b.id, c.mode, c.revision)
+        } else {
+          const model = detail.models.find(m => m.id === c.model)
+          if (!model || (c.effort !== undefined && !model.efforts?.includes(c.effort))) throw new Error()
+          const effort = c.effort ?? (c.model !== b.model ? this.store.preference(c.id, c.model) : undefined)
+          this.store.selectModel(c.id, c.model, effort, undefined, live?.delivery)
+          detail.effort = effort
+        }
+        const current = this.store.get(b.id)
+        if (live) live.preferenceRevision = current.revision
+        this.changed(b.id, c.action, current.revision, this.store.generation)
+        return this.view(current)
+      }
+      case 'mcp': {
+        const id = driver(c.driverId)
+        if (typeof c.enabled !== 'boolean' || (c.enabled && !this.identities.has(id))) throw new Error()
+        revalidate?.()
+        this.store.setMcp(id, c.enabled)
+        if (!c.enabled) {
+          for (const [key, live] of this.active) {
+            if (live.client.driver === id && live.sendGate) this.commit(this.store.get(key), live, 'running')
+          }
+        }
+        return c.enabled
+      }
+      case 'rename':
+        return this.rename(this.store.get(c.id), c.title, revalidate)
+      case 'removeLocal': {
+        // 独立确认只移除本账号的静止绑定，不探测、不恢复、不删除原生会话。
+        if (c.confirmed !== true) throw new Error()
+        const restoring = this.restoring.get(c.id)
+        if (restoring) await restoring
+        revalidate?.()
+        if (this.closed || this.deleting.has(c.id) || this.active.has(c.id) ||
+            this.restoring.has(c.id) || this.configuring.has(c.id)) throw new Error()
+        const b = this.store.get(c.id)
+        if (b.number + 2147483647 !== c.sessionNumber || b.updated !== c.updatedAt ||
+            blocked(b.state) || b.intent || !this.catalog.visible(b)) throw new Error()
+        this.removeBinding(b, false)
+        this.changed(b.id, 'removed', 1, this.store.generation)
+        return { status: 'removed' }
+      }
+      case 'delete': {
+        if (c.confirmed !== true) throw new Error()
+        const restoring = this.restoring.get(c.id)
+        if (restoring) await restoring
+        if (this.closed || this.deleting.has(c.id)) throw new Error()
+        const b = this.store.get(c.id)
+        if (!draftSession(b) && !nativeProviders[b.driver].nativeDelete &&
+            !this.managers.get(b.driver)?.snapshot?.client?.canDelete) throw new Error()
+        const missingOnly = c.missingOnly === true || b.state === 'unknown' || !!b.intent
+        const validate = () => {
+          revalidate?.()
+          const current = this.store.get(b.id)
+          if (
+            this.closed ||
+            this.restoring.has(b.id) ||
+            this.active.has(b.id) ||
+            this.configuring.has(b.id) ||
+            (blocked(current.state) && current.state !== 'unknown') ||
+            current.state !== b.state ||
+            current.intent !== b.intent ||
+            current.latest !== b.latest ||
+            current.native !== b.native ||
+            current.instance !== b.instance
+          )
+            throw new Error()
+        }
+        validate()
+        if (draftSession(b) && !missingOnly) {
+          this.removeBinding(b, false)
+          return
+        }
+        const client = this.client(b.driver)
+        this.deleting.add(b.id)
+        try {
+          const workspace = b.driver === 'workbuddy' ? await this.root(b) : undefined
+          const info = workspace ? await client.probe(false, workspace, true) : await client.probe()
+          if (info.instance !== b.instance) throw new Error()
+          if (workspace) await client.deleteSession(ref(b), validate, missingOnly, workspace)
+          else if (missingOnly) await client.deleteSession(ref(b), validate, true)
+          else if (b.driver === 'dsh') await client.deleteSession(ref(b), validate, false, await this.root(b))
+          else await client.deleteSession(ref(b), validate)
+          validate()
+          this.removeBinding(b, missingOnly)
+          return
+        } catch (error) {
+          if (error instanceof WriterBusy) return { status: missingOnly ? 'pending' : 'writer_busy' }
+          throw error
+        } finally {
+          this.deleting.delete(b.id)
+          this.release(client)
+        }
+      }
+      case 'send': {
+        if (!/^[a-f0-9-]{36}$/.test(str(c.clientId))) throw new Error()
+        // 来源只能由宿主的会话工具传入，拒绝界面冒充其他会话。
+        if ('source' in c) throw new Error()
+        const ids = c.references ?? []
+        if (!Array.isArray(ids) || ids.length > 50 || typeof c.text !== 'string') throw new Error()
+        const paths = await Promise.all(
+          [...new Set(ids)].map(async (id) => {
+            if (typeof id !== 'string' || !id.startsWith('drop-')) throw new Error()
+            const file = await this.resolveDrop?.(id)
+            if (!file) throw new Error()
+            const type: 'file' | 'folder' = file.type === 'folder' ? 'folder' : 'file'
+            return { id, type, path: file.path }
+          }),
+        )
+        const text = paths.length ? withPaths(c.text, paths) : c.text
+        const b = this.store.get(c.id)
+        await this.read(b)
+        if (this.deleting.has(b.id) || this.configuring.has(b.id) || !this.connected(b) ||
+            (c.directoryId !== undefined && c.directoryId !== b.directory) ||
+            this.store.get(b.id).revision !== b.revision)
+          throw new Error()
+        const current = this.view(this.store.get(b.id))
+        if (current.lastError === missingWorkBuddyHistory || (!current.models?.length && current.lastError)) throw new Error()
+        const model = current.models?.find((m) => m.id === current.selectedModelId)
+        const displayInput = promptInput(c.text, c.files, model)
+        revalidate?.()
+        const sentAt = now()
+        const body = origin
+          ? agentMessagePolicy + '\n' + formatAgentMessageText({
+              from_agent: origin.driverId, from_session_id: origin.sessionNumber,
+              from_session_title: origin.sessionTitle, sent_at: sentAt, text,
+            })
+          : text
+        const input = origin || paths.length ? promptInput(body, c.files, model) : displayInput
+        const delivery = this.store.record(
+          b.id,
+          c.clientId,
+          fingerprint(
+            // 保留摘要第二位的空值，确保已登记的普通消息和工具投递仍能去重。
+            JSON.stringify([origin ? [text, c.files, origin.sessionNumber] : input, null, current.selectedModelId, current.effort, current.approval]),
+          ),
+          origin ? JSON.stringify({ origin, digest: fingerprint(body) }) : undefined,
+        )
+        if (delivery) {
+          const warm = current.approval === 'confirm' && !this.store.mcpEnabled(b.driver) ? this.take(b.driver) : undefined
+          const live: Live = {
+            approval: b.approval,
+            initialRevision: b.revision,
+            preferenceRevision: b.revision,
+            firstTitle: b.unnamed && !origin ? shortTitle(c.text) : undefined,
+            warm: !!warm,
+            client: warm ?? this.client(b.driver, current.approval, b.id),
+            delivery,
+            seq: 0,
+            sent: false,
+            stop: false,
+          }
+          this.active.set(b.id, live)
+          const detail = this.view(this.store.get(b.id))
+          detail.messages = [
+            ...detail.messages,
+            {
+              id: randomUUID(),
+              role: 'user',
+              references: paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) })),
+              ...displayContent(displayInput),
+              createdAt: sentAt,
+              handoffFrom: origin,
+            },
+          ]
+          detail.lastError = undefined
+          this.cache.set(b.id, detail)
+          this.changed(b.id, delivery, live.seq, this.store.generation)
+          void this.run(this.store.get(b.id), live, input, current.effort).catch(() =>
+            this.release(live.client),
+          )
+        }
+        return this.view(this.store.get(b.id))
+      }
+      case 'respond':
+      case 'cancel': {
+        const b = this.store.get(c.id)
+        const live = this.active.get(b.id)
+        if (!live || live.delivery !== b.latest || live.stop) throw new Error()
+        if (c.action === 'respond') {
+          const card = this.cache.get(b.id)?.pendingInteraction
+          if (!card || card.requestId !== c.requestId || b.state !== 'waiting') throw new Error()
+          if (
+            card.kind === 'question'
+              ? !str(c.payload.answer).trim() || str(c.payload.answer).length > 8000
+              : !card.options?.some((o) => o.id === c.payload.optionId)
+          )
+            throw new Error()
+          this.store.consume(live.delivery, c.requestId)
+          if (live.sendGate?.requestId === c.requestId) {
+            live.sendGate.settle(c.payload.optionId === 'allow')
+            this.commit(b, live, 'running')
+            return this.view(this.store.get(b.id))
+          }
+          try {
+            live.client.respond(c.requestId, c.payload)
+          } catch {
+            live.client.close()
+            throw new Error()
+          }
+        } else {
+          live.stop = true
+          this.commit(b, live, 'stopping')
+          if (live.sent && b.run) await live.client.cancel(ref(b)).catch(() => live.client.close())
+        }
+        return this.view(this.store.get(b.id))
+      }
+      default:
+        throw new Error()
+    }
+  }
+  private commit(b: Binding, live: Live, state: ExternalDeliveryState, run?: string, request?: string) {
+    if (this.closed || this.active.get(b.id) !== live) return
+    if (state !== 'waiting') live.sendGate?.settle(false)
+    const workspace = !blocked(state) && live.workspace &&
+      this.store.get(b.id).mcpGeneration === live.workspace.before.mcpGeneration ? live.workspace : undefined
+    const title = state === 'completed' && live.firstTitle !== undefined
+      ? shortTitle(live.client.suggestedTitle) || live.firstTitle : undefined
+    this.store.advance(live.delivery, state, ++live.seq, run, request, workspace, title)
+    const view = this.cache.get(b.id)
+    if (view) {
+      if (workspace) view.approval = 'confirm'
+      view.state = state
+      if (state !== 'waiting') view.pendingInteraction = null
+      if (!blocked(state) || state === 'unknown')
+        for (const m of view.messages) {
+          m.streaming = false
+          if (m.tools) m.tools = m.tools.map((t) => settleTool(t, state === 'cancelled'))
+        }
+    }
+    this.changed(b.id, live.delivery, live.seq, this.store.generation)
+  }
+  private async run(b: Binding, live: Live, input: AgentContent[], effort?: string) {
+    const { client } = live
+    // 草稿绑定原生 ID 时会重读账本，投递参数仍使用入队快照。
+    const model = b.model
+    try {
+      const path = await this.root(b)
+      if (live.warm) await client.verify(b.instance)
+      else if ((await client.probe(false, path)).instance !== b.instance) throw new Error()
+      client.onUsage = usage => {
+        if (!this.closed && this.managers.get(b.driver)?.publishUsage(b.instance, usage))
+          this.changed('usage:' + b.driver, 'usage', 1, this.store.generation)
+      }
+      if (draftSession(b)) {
+        if (live.stop) return this.commit(b, live, 'cancelled')
+        const { session } = await client.create(path)
+        if (this.closed || this.active.get(b.id) !== live) return
+        b = this.store.bindNative(b, session.ref.nativeSessionId)
+        if (!b.unnamed) live.syncTitle = true
+      } else {
+        // 只重试明确被拒绝的恢复请求。开始投递后绝不重发。
+        const delays = [300, 1000, 1500]
+        for (;;) {
+          try {
+            await client.resume(ref(b), path)
+            break
+          } catch (error) {
+            const delay = delays.shift()
+            if (!(error instanceof WriterBusy) || b.driver !== 'codex' || !delay) throw error
+            await new Promise(resolve => setTimeout(resolve, delay))
+            if (this.closed || this.active.get(b.id) !== live) return
+            if (live.stop) return this.commit(b, live, 'cancelled')
+            await this.root(b)
+            await client.verify(b.instance)
+          }
+        }
+      }
+      if (!this.connected(b)) throw new Error()
+      if (b.driver === 'workbuddy' && this.store.hasCompletedDelivery(b.id))
+        this.checkHistory(b, (await client.readMessages(ref(b))).items)
+      if (model && model !== client.models.current) await client.selectModel(model)
+      if (nativeProviders[b.driver].effort === 'config') {
+        if (effort) await client.selectEffort(effort)
+        const view = this.cache.get(b.id)
+        if (view) {
+          view.models = client.models.options
+          if (live.initialRevision === live.preferenceRevision) view.effort = client.models.effort
+        }
+      }
+      const detail = this.cache.get(b.id)
+      if (detail?.draftSession) {
+        detail.models = client.models.options
+        detail.selectedModelId = client.models.current
+        detail.draftSession = false
+      }
+      await this.root(b)
+      if (this.active.get(b.id) !== live) return
+      if (live.stop) return this.commit(b, live, 'cancelled')
+      live.sent = true
+      const turn = await client.send(ref(b), input, effort)
+      this.commit(b, live, live.stop ? 'stopping' : live.sendGate ? 'waiting' : 'running', turn.nativeRunId)
+      if (live.stop) await client.cancel(ref(b)).catch(() => client.close())
+      for await (const event of turn.events) {
+        if (this.closed || this.active.get(b.id) !== live) return
+        this.apply(b, live, event)
+      }
+      // 事件流结束却没有终态时，不能让已失去执行者的会话一直显示运行中。
+      const state = this.cache.get(b.id)?.state
+      if (state && blocked(state) && state !== 'unknown') this.commit(b, live, 'unknown')
+    } catch (e) {
+      if (this.closed || this.active.get(b.id) !== live) return
+      const view = this.cache.get(b.id)
+      if (view && e instanceof EmptyWorkBuddyHistory) {
+        view.lastError = missingWorkBuddyHistory
+        const message = view.messages.at(-1)
+        if (message?.role === 'user') message.unsent = true
+      } else if (view && e instanceof WriterBusy && !live.sent) {
+        view.lastError = '消息未发送。Codex 仍持有此会话的写锁，释放后可重新发送。'
+        const message = view.messages.at(-1)
+        if (message?.role === 'user') message.unsent = true
+      } else if (view) view.lastError = '请求未能执行，请检查原生账号、目录授权及客户端版本。'
+      this.commit(b, live, live.sent && !(e instanceof Rejected) ? 'unknown' : 'failed')
+    } finally {
+      if (this.active.get(b.id) === live) this.active.delete(b.id)
+      this.release(client)
+      // 草稿和运行中保留手动标题，写锁释放后仅同步元数据，绝不重发消息。
+      if (live.syncTitle && !this.closed && this.store.has(b.id)) {
+        const current = this.store.get(b.id)
+        if (!draftSession(current) && current.latest === live.delivery && !current.unnamed) {
+          try {
+            await this.rename(current, current.title)
+          } catch {
+            const view = this.cache.get(b.id)
+            if (!this.closed && view) {
+              view.titleSync = 'failed'
+              this.changed(b.id, live.delivery, ++live.seq, this.store.generation)
+            }
+          }
+        }
+      }
+      // 等待断开的客户端释放写锁。仅为本次断线补查一次，不重新投递。
+      if (!this.closed && this.cache.get(b.id)?.state === 'unknown') {
+        setTimeout(() => {
+          if (this.closed || !this.store.has(b.id)) return
+          const current = this.store.get(b.id)
+          if (current.latest !== live.delivery || current.state !== 'unknown' || this.active.has(b.id)) return
+          void this.read(current, true).then(detail => {
+            if (!this.closed && detail.state !== 'unknown' && this.store.has(b.id) &&
+                this.store.get(b.id).latest === live.delivery)
+              this.changed(b.id, live.delivery, live.seq + 1, this.store.generation)
+          }, () => { /* 会话删除或关闭后不再核对。 */ })
+        }, 3000).unref()
+      }
+    }
+  }
+  private apply(b: Binding, live: Live, event: AgentRunEvent) {
+    const view = this.cache.get(b.id)!
+    let state: ExternalDeliveryState = live.stop
+      ? 'stopping'
+      : view.pendingInteraction
+        ? 'waiting'
+        : 'running'
+    switch (event.type) {
+      case 'message.delta':
+      case 'message.completed': {
+        const id = event.type === 'message.delta' ? event.messageId : event.message.id
+        let msg = view.messages.find((m) => m.id === id)
+        if (!msg) {
+          msg = { id, role: 'assistant', text: '', createdAt: now() }
+          view.messages = [...view.messages, msg]
+        }
+        if (event.type === 'message.delta') {
+          msg.streaming = true
+          msg.text += event.text
+        } else {
+          msg.streaming = false
+          Object.assign(msg, displayContent(event.message.content))
+        }
+        break
+      }
+      case 'tool.updated': {
+        const key = 'tool:' + live.delivery + ':' + event.toolId
+        const card = view.messages.find((m) => m.id === key)
+        const tool = mergeTool(event, card?.tools?.[0])
+        const previous = view.messages.at(-1)
+        if (!card && previous?.streaming) previous.streaming = false
+        if (card) card.tools = [tool]
+        else
+          view.messages = [
+            ...view.messages,
+            { id: key, role: 'assistant', text: '', createdAt: now(), tools: [tool] },
+          ]
+        break
+      }
+      case 'permission.requested':
+      case 'question.requested':
+        if (live.stop || live.sendGate) {
+          live.client.respond(event.interaction.requestId, {}, true)
+          return
+        }
+        view.pendingInteraction = { ...event.interaction, deliveryId: live.delivery }
+        return this.commit(b, live, 'waiting', undefined, event.interaction.requestId)
+      case 'interaction.closed':
+        if (live.sendGate) return
+        if (event.expired) view.lastError = '请求已过期或取消，未授权本次操作。'
+        state = live.stop ? 'stopping' : 'running'
+        break
+      case 'run.completed':
+        state = 'completed'
+        break
+      case 'run.cancelled':
+        state = 'cancelled'
+        break
+      case 'run.unknown':
+        state = 'unknown'
+        break
+      case 'run.failed':
+        state = 'failed'
+        view.lastError =
+          event.code === 'refusal'
+            ? '原生客户端拒绝了请求。'
+            : event.code.startsWith('max_')
+              ? '已达到原生执行限制。'
+              : '原生执行失败，请检查客户端。'
+    }
+    this.commit(b, live, state)
+  }
+}

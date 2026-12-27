@@ -132,14 +132,14 @@ onMounted(load)
 
 .item-user {
   font-size: 12px; font-weight: 600;
-  color: rgba(255,255,255,0.65);
+  color: var(--content-body);
 }
 .item-time {
-  font-size: 11px; color: rgba(255,255,255,0.25);
+  font-size: 11px; color: var(--content-tertiary);
   margin-left: auto;
 }
 .item-content {
-  font-size: 13px; color: rgba(255,255,255,0.72);
+  font-size: 13px; color: var(--content-body);
   line-height: 1.65; white-space: pre-wrap;
 }
 
@@ -151,10 +151,10 @@ onMounted(load)
 .page-btn {
   font-size: 12px; font-weight: 500; padding: 6px var(--space-lg); border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.45); cursor: pointer; transition: all 0.15s;
+  color: var(--content-secondary); cursor: pointer; transition: all 0.15s;
   font-family: var(--font-sans, sans-serif);
 }
-.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
+.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 .page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.page-info { font-size: 12px; color: rgba(255,255,255,0.3); min-width: 60px; text-align: center; }
+.page-info { font-size: 12px; color: var(--content-tertiary); min-width: 60px; text-align: center; }
 </style>

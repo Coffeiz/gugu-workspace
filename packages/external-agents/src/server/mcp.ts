@@ -1,0 +1,83 @@
+import { randomBytes } from 'node:crypto'
+import { createServer, type Socket } from 'node:net'
+import { Frames, object, str, type Frame } from './rpc.js'
+
+export interface McpTool {
+  name: string
+  description: string
+  inputSchema: Frame
+}
+export interface McpAccess {
+  tools: McpTool[]
+  call(name: string, args: Frame, id: string): Promise<unknown>
+}
+// 每轮独立的 stdio 桥，凭据仅通过环境传递。关闭连接时撤销本轮能力。
+const relay =
+  "const s=require('node:net').connect(Number(process.env.GUGU_PORT),'127.0.0.1',()=>{s.write(JSON.stringify({method:'attach',key:process.env.GUGU_KEY})+'\\n');process.stdin.pipe(s);s.pipe(process.stdout)});s.on('error',()=>process.exit(1));s.on('close',()=>process.exit())"
+export async function openMcp(access: McpAccess) {
+  const key = randomBytes(32).toString('hex')
+  const sockets = new Set<Socket>()
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    socket.on('error', () => socket.destroy())
+    socket.setTimeout(5000, () => socket.destroy())
+    let attached = false
+    const frames = new Frames()
+    socket.on('data', (chunk) => {
+      try {
+        frames.push(Buffer.from(chunk), (f) => {
+          if (!attached) {
+            if (f.method !== 'attach' || f.key !== key) throw new Error()
+            attached = true
+            socket.setTimeout(0)
+            return
+          }
+          if (!('id' in f)) return
+          const send = (data: Frame) => {
+            if (!socket.destroyed) socket.write(JSON.stringify({ jsonrpc: '2.0', id: f.id, ...data }) + '\n')
+          }
+          void respond(access, f).then(
+            (result) => send({ result }),
+            () => send({ error: { code: -32602, message: '工具调用失败或未授权' } }),
+          )
+        })
+      } catch {
+        socket.destroy()
+      }
+    })
+  })
+  server.maxConnections = 8
+  await new Promise<void>((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error()
+  const env = { GUGU_KEY: key, GUGU_PORT: String(address.port), ELECTRON_RUN_AS_NODE: '1' }
+  const command = process.execPath,
+    args = ['-e', relay]
+  return {
+    env,
+    command,
+    args,
+    close() {
+      server.close()
+      for (const socket of sockets) socket.destroy()
+    },
+  }
+}
+export type McpBridge = Awaited<ReturnType<typeof openMcp>>
+async function respond(access: McpAccess, f: Frame) {
+  const p = object(f.params)
+  if (f.method === 'initialize')
+    return {
+      protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(str(p.protocolVersion))
+        ? p.protocolVersion
+        : '2025-06-18',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'gugu', version: '1.0.0' },
+    }
+  if (f.method === 'ping') return {}
+  if (f.method === 'tools/list') return { tools: access.tools }
+  if (f.method !== 'tools/call' || !access.tools.some((t) => t.name === p.name)) throw new Error()
+  const value = await access.call(str(p.name), object(p.arguments), String(f.id))
+  return { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !!object(value).error }
+}

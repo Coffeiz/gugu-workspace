@@ -4,7 +4,7 @@
     <div v-if="pendingAtt.length || attUploading" class="chat-att-row">
       <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
         <button type="button" class="chat-att-open" :title="attachmentName(a)"
-          @click="onOpenFile(a)">
+          :disabled="!onOpenFile" @click="onOpenFile?.(a)">
           <span v-if="a._thumbUrl" class="chat-att-thumb">
             <img :src="a._thumbUrl" alt="" draggable="false" />
           </span>
@@ -57,7 +57,7 @@
         <button type="button" class="popup-menu-item" @click="openSelectionSource">{{ t('selectionUi.openSource') }}</button>
       </template>
     </ContextMenu>
-    <input ref="fileInput" type="file" multiple style="display:none" @change="onFilePicked" />
+    <input ref="fileInput" :accept="fileAccept" type="file" multiple style="display:none" @change="onFilePicked" />
     <div v-if="!recording" class="chat-input-editor" @click="onEditorClick">
       <EditorContent v-if="chatEditor" :editor="chatEditor" />
     </div>
@@ -86,8 +86,11 @@
       </div>
     </div>
     <div v-if="!recording" class="chat-composer-tools">
-      <div v-if="!textOnly" class="chat-composer-tools__group">
-        <SelectPopup :options="addOptions" preferred-placement="top" :aria-label="t('chat.addAttachment')" @update:model-value="addToComposer" @click="loadComposerSkills">
+      <div v-if="!textOnly || fileAccept || automaticModeAvailable" class="chat-composer-tools__group">
+        <button v-if="fileAccept" class="att-btn" type="button" :aria-label="t('chat.addAttachment')" :title="t('chat.addAttachment')" @click="fileInput?.click()">
+          <Icon name="action.add" :size="16" />
+        </button>
+        <SelectPopup v-else-if="!textOnly" :options="addOptions" preferred-placement="top" :aria-label="t('chat.addAttachment')" @update:model-value="addToComposer" @click="loadComposerSkills">
           <template #trigger><Icon name="action.add" :size="16" /></template>
           <template #options="{ select }">
             <div class="chat-model-section">{{ t('chatComposer.context') }}</div>
@@ -119,25 +122,19 @@
         </SelectPopup>
       </div>
       <div class="chat-composer-tools__group chat-composer-tools__end">
-        <SelectPopup ref="modelPopup" class="chat-model-picker" @click="modelCursor = null" @keydown="onModelKeydown" v-if="catalogModels.length > 0" v-model="modelChoice" :disabled="!modelsLoaded || selectingModel" :options="modelOptions" :placeholder="t('chatComposer.model')" preferred-placement="top" :aria-label="t('chatComposer.model')">
+        <slot name="models" />
+        <ChatModelPicker v-if="catalogModels.length" ref="modelPopup" v-model="modelChoice"
+          :groups="modelGroups" :disabled="!modelsLoaded || selectingModel" :efforts="efforts"
+          :effort-key="modelKey + ':' + modelChoice" v-model:effort-index="effortIndex">
           <template #trigger="{ label }">
             <span class="chat-composer-label" :title="selectedModelLabel(label)">{{ expanded ? selectedModelLabel(label) : compactModelLabel || label }}</span>
           </template>
-          <template #options="{ select }">
-            <template v-for="(group, index) in modelGroups" :key="group.key">
-              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ group.title }}</div>
-              <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
-                :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
-                <span>{{ model.name ?? model.label }}{{ model.ordinal ? ' · ' + model.ordinal : '' }}</span>
-                <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
-              </button>
-            </template>
-            <ChatEffortSlider v-if="efforts.length > 1" :key="modelKey + ':' + modelChoice"
-              v-model="effortIndex" :efforts="efforts" />
-          </template>
-        </SelectPopup>
-        <button v-if="voiceInputAvailable" class="att-btn" @click="onStartRecord" :title="t('chat.voiceInput')" :aria-label="t('chat.voiceInput')">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7a4.5 4.5 0 0 0 9 0M8 11.5V14M5.5 14h5"/></svg>
+        </ChatModelPicker>
+        <button v-if="voiceInputAvailable" class="att-btn" type="button" @click="onStartRecord"
+          :disabled="voicePending || attUploading" :aria-busy="voicePending"
+          :title="voicePending ? t('common.status.processing') : voiceInputTitle || t('chat.voiceInput')" :aria-label="t('chat.voiceInput')">
+          <Icon v-if="voicePending" class="voice-loading" name="status.loading" :size="16" />
+          <svg v-else width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7a4.5 4.5 0 0 0 9 0M8 11.5V14M5.5 14h5"/></svg>
         </button>
         <button v-if="streaming || canStopRun" type="button" class="send-btn" :class="{ 'exp-send-btn': expanded }"
           :title="t('chatUi.interruptRun')" :aria-label="t('chatUi.interruptRun')"
@@ -145,7 +142,7 @@
           <Icon name="action.stop-fill" :size="expanded ? 14 : 13" />
         </button>
         <button v-if="!(streaming || canStopRun) || hasDraft" type="button" class="send-btn" :class="{ 'exp-send-btn': expanded }"
-          @click="sendOrChooseModel()">
+          :disabled="sendDisabled" @click="sendOrChooseModel()">
           <Icon name="action.next" :size="expanded ? 14 : 13" />
         </button>
       </div>
@@ -154,11 +151,11 @@
 </template>
 
 <script setup lang="ts">
-import ChatEffortSlider from './ChatEffortSlider.vue'
+import ChatModelPicker, { type ModelOption } from './ChatModelPicker.vue'
 import { useChatReasoning } from './useChatReasoning'
 import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import type { SelectionSnapshot } from '../../selection/selectionDraft'
-import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, useSlots, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Node } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -201,15 +198,19 @@ const props = defineProps<{
   previewOnly?: boolean
   queueDraftLoading?: boolean
   textOnly?: boolean
+  fileAccept?: string
+  sendDisabled?: boolean
   modelValue: string
   sessionId?: number | null
   references: ChatReference[]
   standaloneReferences?: boolean
   pendingAtt: ChatFile[]
-  onOpenFile: (file: ChatFile) => void
+  onOpenFile?: (file: ChatFile) => void
   attUploading: boolean
   recording: boolean
   voiceInputAvailable: boolean
+  voicePending?: boolean
+  voiceInputTitle?: string
   recordSecs: number
   recordLevels?: number[]
   expanded: boolean
@@ -286,6 +287,7 @@ async function handleRuntimeReferenceDrop(objectIds: readonly string[]) {
 }
 
 useRuntimeAction(async action => {
+  if (props.textOnly) return
   if (action.type !== 'move' && action.type !== 'move-group') return
   if (action.toSurfaceId !== CHAT_REF_SURFACE_ID) return
   await handleRuntimeReferenceDrop(action.type === 'move-group' ? action.objectIds : [action.objectId])
@@ -375,14 +377,20 @@ function chatDoc(text: string, references: ChatReference[]): MindDocNode {
   }) }
 }
 
-function insertMessageQuote(text: string, ownMessage: boolean) {
+function insertMessageQuote(text: string, ownMessage: boolean, author?: 'codex' | 'antigravity' | 'dsh' | 'workbuddy' | 'gugu') {
   const editor = chatEditor.value
   if (!editor || props.previewOnly || props.recording || !text.trim()) return
   const characters = Array.from(text.trim())
   const excerpt = characters.slice(0, 1500).join('') + (characters.length > 1500 ? '…' : '')
+  const label = ownMessage ? 'chatUi.quotedSelf'
+    : author === 'codex' ? 'chatUi.quotedCodex'
+    : author === 'workbuddy' ? 'chatUi.quotedWorkBuddy'
+    : author === 'dsh' ? 'chatUi.quotedDsh'
+    : author === 'antigravity' ? 'chatUi.quotedAntigravity'
+    : 'chatUi.quotedGugu'
   const quote = {
     type: 'messageQuote',
-    attrs: { label: t(ownMessage ? 'chatUi.quotedSelf' : 'chatUi.quotedGugu'), excerpt },
+    attrs: { label: t(label), excerpt },
   }
   const { doc } = editor.state
   const appendAt = doc.lastChild?.type.name === 'paragraph' && !doc.lastChild.content.size
@@ -466,13 +474,13 @@ function openModelCommand() {
     return
   }
   chatEditor.value?.commands.clearContent()
-  modelCursor.value = null
   modelPopup.value.show()
 }
 
 const inputHistory = useChatInputHistory(() => props.sessionId, () => props.messages ?? [])
 
 function sendOrChooseModel(steer = false) {
+  if (props.sendDisabled) return
   inputHistory.reset()
   if (modelCatalog && /^\/model$/iu.test(props.modelValue.trim())) openModelCommand()
   else if (steer) props.onSend(true)
@@ -686,36 +694,11 @@ const approvalOptions = computed(() => [
   { value: 'confirm', label: t('chatComposer.confirm'), icon: 'admin.shield' as const },
   { value: 'auto', label: t('chatComposer.auto'), icon: 'action.speed-fill' as const },
 ])
-const modelPopup = ref<InstanceType<typeof SelectPopup> | null>(null)
-const modelCursor = ref<number | null>(null)
-const highlightedModel = computed(() => modelCursor.value === null
-  ? modelChoice.value : modelOptions.value[modelCursor.value]?.value)
-function onModelKeydown(event: KeyboardEvent) {
-  if (!modelPopup.value?.open || !modelOptions.value.length) return
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    modelCursor.value = null
-    modelPopup.value.close()
-    return
-  }
-  const options = modelOptions.value
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const current = modelCursor.value ?? options.findIndex(option => option.value === modelChoice.value)
-    modelCursor.value = (current + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
-  } else if (event.key === 'Enter' && modelCursor.value !== null) {
-    event.preventDefault()
-    const option = options[modelCursor.value]
-    modelCursor.value = null
-    if (option) modelChoice.value = option.value
-    modelPopup.value.close()
-  }
-}
+const modelPopup = ref<InstanceType<typeof ChatModelPicker> | null>(null)
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-type ModelOption = { value: string; label: string; name?: string; ordinal?: string; free?: boolean }
-const modelCatalog = inject(chatModelCatalogKey)
+const modelCatalog = useSlots().models ? undefined : inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
 const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
 const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key), modelCatalog?.modelSource).map((option, index) => ({
@@ -789,7 +772,13 @@ const modelChoice = computed({
     modelLoadRevision++
     pendingModelSelection = (async () => {
       try {
-        await modelCatalog.select(sessionId, value || null)
+        if(modelCatalog.settings&&value&&settingsVersion!==undefined){
+          await writes
+          if(key!==modelKey.value)return false
+          const result=await modelCatalog.settings(sessionId,{modelId:value,version:settingsVersion})
+          settingsVersion=result.version
+          announceSettings(sessionId)
+        }else await modelCatalog.select(sessionId, value || null)
         if (key === modelKey.value) catalogDefaultId.value = value
         return true
       } catch (error) {
@@ -803,9 +792,35 @@ const modelChoice = computed({
     })()
   },
 })
-const { options: efforts, index: effortIndex, effortFor, captureDraft } = useChatReasoning(
+let settingsVersion:number|undefined
+let writes=Promise.resolve()
+const changes=typeof BroadcastChannel==='function'&&!props.previewOnly&&modelCatalog?.settings?new BroadcastChannel('gugu-session-settings'):undefined
+function announceSettings(id:number){
+  changes?.postMessage({account:modelAccount.value,id})
+}
+if(changes)changes.onmessage=({data})=>{
+  if(data?.account===modelAccount.value&&data.id===props.sessionId)void refreshModels()
+}
+function saveEffort(id:number,modelId:string,effort:string,importOnly=false){
+  const owner=modelAccount.value
+  writes=writes.then(async()=>{
+    if(!modelCatalog?.settings||owner!==modelAccount.value)return
+    const version=importOnly?0:id===props.sessionId&&settingsVersion!==undefined?settingsVersion:(await modelCatalog.settings(id)).version
+    if(owner!==modelAccount.value)return
+    const result=await modelCatalog.settings(id,{modelId,effort,version,importOnly})
+    if(owner!==modelAccount.value)return
+    if(id===props.sessionId)settingsVersion=result.version
+    announceSettings(id)
+    if(importOnly&&result.version>0)void refreshModels()
+  }).catch(error=>{
+    if(owner!==modelAccount.value)return
+    showAppError(errorMessage(error,t('chatUi.networkError')))
+    if(!importOnly)void refreshModels()
+  })
+}
+const { options: efforts, index: effortIndex, effortFor, captureDraft,hydrate } = useChatReasoning(
   () => modelAccount.value, () => props.sessionId,
-  () => catalogModels.value.find(item => item.value === modelChoice.value), key => t(key),
+  () => catalogModels.value.find(item => item.value === modelChoice.value), key => t(key),modelCatalog?.settings?saveEffort:undefined,
 )
 const draftModelId = ref<string>()
 let modelLoadRevision = 0
@@ -815,15 +830,22 @@ async function refreshModels() {
   const revision = ++modelLoadRevision
   try {
     const sessionId = props.sessionId
-    const [result, storedId] = await Promise.all([
+    const [result, stored] = await Promise.all([
       modelCatalog.list(),
-      sessionId == null ? Promise.resolve(draftModelId.value) : modelCatalog.read(sessionId),
+      sessionId == null ? Promise.resolve(draftModelId.value) : modelCatalog.settings?.(sessionId)??modelCatalog.read(sessionId),
     ])
+    const settings=typeof stored==='object'&&stored!==null?stored:undefined
+    const storedId=typeof stored==='string'?stored:settings?.modelId
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
       catalogDefaultId.value = storedId === 'platform' ? catalog.items.find(item => ['server', 'host'].includes(modelCatalog?.modelSource?.(item.id) ?? ''))?.id ?? '' : storedId ?? catalog.defaultId ?? ''
       catalogItems.value = catalog.items
       modelsLoaded.value = true
+      if(settings&&sessionId!=null){
+        settingsVersion=settings.version
+        const legacy=hydrate(sessionId,settings.preferences,catalogDefaultId.value,settings.version)
+        if(legacy&&!catalog.refreshing)saveEffort(sessionId,catalogDefaultId.value,legacy,true)
+      }
       return true
     }
     if (applyCatalog(result) && result.refreshing) {
@@ -837,10 +859,10 @@ async function refreshModels() {
   }
 }
 watch([modelAccount, modelKey], ([account], [previousAccount]) => {
+  settingsVersion=undefined
   draftModelId.value = undefined
   modelLoadRevision++
   modelsLoaded.value = false
-  modelCursor.value = null
   modelPopup.value?.close()
   // 同一账号切换会话时保留按钮和上次标签，直到当前会话的模型读取完成。
   if (account !== previousAccount) {
@@ -856,6 +878,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   modelLoadRevision++
+  changes?.close()
   window.removeEventListener('gugu-chat-models-changed', refreshModels)
   window.removeEventListener('focus', refreshModels)
 })
@@ -914,13 +937,6 @@ defineExpose({
   background: color-mix(in srgb, var(--content-primary) 8%, transparent);
 }
 .chat-att-chip.att-up { color: var(--content-secondary); }
-.att-btn { flex-shrink: 0; background: none; border: none; cursor: pointer; color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center; height: 28px; padding: 0;
-  opacity: 0.7; transition: opacity 0.15s, color 0.15s, background-color 0.15s; }   /* 与发送按钮(28)等高，底对齐时中心也对齐 */
-.att-btn:hover:not(:disabled) { opacity: 1; color: var(--control-fg-strong); background: var(--action-soft); }
-.automatic-mode-btn.active { color: var(--color-primary); opacity: 1; }
-.automatic-mode-btn:disabled { cursor: default; opacity: 0.45; }
-.chat-composer-tools__group { display: flex; align-items: center; min-width: 0; gap: var(--space-xs); }
 :global(.select-popup-host.chat-approval-menu) {
   min-width: 0;
   width: max-content;
@@ -984,6 +1000,10 @@ defineExpose({
 .chat-command-copy strong { font-size: 12px; font-weight: 650; }
 .chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 /* 录音条：录音时替换输入框与底部工具栏 */
+@media (prefers-reduced-motion: no-preference) {
+  .voice-loading { animation: voice-spin .8s linear infinite; }
+}
+@keyframes voice-spin { to { transform: rotate(360deg); } }
 .rec-bar {
   display: flex;
   align-items: center;
@@ -1137,16 +1157,3 @@ defineExpose({
 
 <style scoped src="./composer-shell.css"></style>
 <style scoped src="../../controls/model-menu.css"></style>
-
-<style scoped>
-
-.chat-model-free-tag {
-  margin-inline-start: auto;
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--action-soft);
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
-}
-</style>

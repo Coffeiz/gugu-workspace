@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import type { Pool, PoolClient } from 'pg';
 import { createPostgresImConversationStore, ImConversationError } from '../../../../src/modules/im/gateway/agent/conversations.js';
 import type { ImConversationAnchor, ImConversationAttachments } from '../../../../src/modules/im/gateway/agent/conversations.js';
+import { MissingImModel } from '../../../../src/modules/im/gateway/agent/provider.js'
 import { createPostgresImIngress } from '../../../../src/modules/im/gateway/inbound/ingress.js';
 import { createImInboundEnvelope } from '../../../../src/modules/im/gateway/inbound/envelope.js';
 import type { ImAttentionRecord } from '@gugu/core/im/attention/directive';
@@ -73,7 +74,8 @@ function fixture() {
       }
       if (sql.startsWith("UPDATE gugu_im_inbound_segments SET state='completed'")) {
         const row = local.segments.find(row => row.prefix === JSON.stringify(values.slice(0, 5)) && row.segment_key === values[5])!;
-        row.state = 'completed'; row.run_id = values[6]; return rows([row]);
+        row.state = 'completed'; row.run_id = values[6]; row.mode = values[7];
+        row.sealed_payload = JSON.parse(String(values[8])); return rows([row]);
       }
       if (sql.includes('FROM user_bots b JOIN users')) return values[1] === owner && values[2] === botPlatform && allowed ? rows([{ id: '71', owner_id: owner, platform: botPlatform, enabled: true,
         owner_platform_user_id: 'synthetic-user', group_allowed_tools: [], group_owner_memory_enabled: false, ...groupPolicy, is_active: true, account_status: 'active' }]) : rows([]);
@@ -154,6 +156,30 @@ test('正式Ingress把可信身份与消息事务接到真实startup/加密v3调
   assert.equal(await ingress.handle(binding, { ...payload, bot_id: binding.botId, message_id: 'control' }, '103-0', signal), null);
   assert.equal(f.db().messages.length, 1);
 });
+test('缺少模型且提示投递失败时，修复配置后重投旧消息不补跑，新消息可启动', async () => {
+  const f = fixture(), notices: string[] = [];
+  let missing = true;
+  const ingress = createPostgresImIngress({ pool: f.pool, secretKey, attachments: { mode: 'text-only' },
+    supportedPlatforms: () => ['telegram'], async preflight() { return 'enqueue'; },
+    model: { async accessVersion() { if (missing) throw new MissingImModel('default'); return 'a'.repeat(64); } },
+    async memoryEnabled() { return false; }, async notify() {}, diagnose() {},
+    async modelNotice(_binding, _payload, text) { notices.push(text); throw new Error('合成投递错误'); },
+  });
+  const signal = new AbortController().signal;
+  const items = [{ eventId: '100-0', payload: { ...payload, bot_id: binding.botId } }];
+  await ingress.handleBatch(binding, items, signal);
+  assert.equal(f.db().startups.length, 0);
+  assert.equal(f.db().dispatches.length, 0);
+  missing = false;
+  await ingress.handleBatch(binding, items, signal);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!, /默认模型/);
+  assert.equal(f.db().dispatches.length, 0);
+  await ingress.handleBatch(binding, [{ eventId: '101-0', payload: { ...payload, bot_id: binding.botId,
+    message_id: 'next', platform_message_id: 'next' } }], signal);
+  assert.equal(f.db().dispatches.length, 1);
+});
+
 test('正式Ingress预检后合批只登记一个加密Run，重复整批与部分重领均复用', async () => {
   const f = fixture(); let controls = false, checks = 0, modelCalls = 0, notices = 0;
   const ingress = createPostgresImIngress({ pool: f.pool, secretKey, attachments: { mode: 'text-only' },
@@ -691,6 +717,23 @@ test('隔离PG：真实并发路由锁、事务回滚、历史去重和密封rou
     assert.equal(passiveRows.length, 1); assert.equal(passiveRows[0].run_id, null); assert.equal(passiveRows[0].state, 'passive');
     const { createImInboundEnvelope } = await import('../../../../src/modules/im/gateway/inbound/envelope.js');
     assert.equal(createImInboundEnvelope(secretKey).open(binding, passiveRows[0].sealed_payload)._node_stream_event_id, '1700000000001-0');
+    const notifications: string[] = []
+    const missing = createPostgresImIngress({ pool, secretKey, attachments: { mode: 'text-only' }, supportedPlatforms: () => ['telegram'],
+      preflight: async () => 'enqueue', model: { async accessVersion() { throw new MissingImModel('selection') } },
+      memoryEnabled: async () => true, notify: async () => {}, diagnose() {},
+      async modelNotice(_b, _p, text) { notifications.push(text) } })
+    const signal = new AbortController().signal
+    const group = { ...passive, bot_mentioned: true, message_id: 'missing-group', platform_message_id: 'missing-group' }
+    const items = [{ eventId: '1700000000004-0', payload: group }]
+    assert.equal(await missing.prepareAdmitted(binding, group, items[0]!.eventId, signal), true)
+    await Promise.all([missing.handleBatch(binding, items, signal), missing.handleBatch(binding, items, signal)])
+    assert.equal(await missing.prepareAdmitted(binding, group, items[0]!.eventId, signal), false)
+    const direct = { ...payload, message_id: 'missing-private', platform_message_id: 'missing-private' }
+    await missing.handle(binding, direct, '1700000000005-0', signal)
+    await missing.handle(binding, direct, '1700000000005-0', signal)
+    assert.equal(notifications.length, 2)
+    for (const text of notifications) assert.match(text, /重新选择模型/)
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM agent_messages WHERE im_platform_message_id IN ('missing-group','missing-private') AND run_id IS NULL")).rows[0].n, 2)
     assert.equal(await ingress.prepareAdmitted(binding, { ...passive, message_id: 'fresh-native', platform_message_id: 'fresh-native' }, '1700000000004-0', new AbortController().signal), true);
     assert.equal(modelCalls, 0);
     const legacyGroup = { ...payload, chat_type: 'group', chat_id: 'synthetic-legacy-room',

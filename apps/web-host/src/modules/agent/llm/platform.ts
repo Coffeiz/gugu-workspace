@@ -99,7 +99,11 @@ export function resolvePlatformModelSettings(document: RecordValue, env: NodeJS.
   }
 }
 
+export function configuredLlm(item: ProviderConfig) {
+  return Boolean(item.model?.trim() && (item.api_key?.trim() || item.provider === 'local'
+    || item.provider === 'ollama' && item.ollama_mode !== 'cloud'))
+}
+
 function isAvailablePreset(item: ProviderConfig & { id: string }) {
-  return Boolean(item && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) && item.model?.trim()
-    && (item.api_key?.trim() || item.provider === 'local' || item.provider === 'ollama' && item.ollama_mode !== 'cloud'))
+  return Boolean(item && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) && configuredLlm(item))
 }

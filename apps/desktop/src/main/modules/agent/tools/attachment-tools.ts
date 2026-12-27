@@ -107,7 +107,7 @@ export function createDesktopAttachmentTools(options: {
             JOIN agent_messages m ON m.id=a.message_id
             JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
             WHERE a.user_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')}
-              AND s.id=${Number(identity.sessionId)} AND a.state='attached'
+              AND s.id=${Number(identity.sessionId)} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
             ORDER BY a.created_at DESC,a.attach_id DESC LIMIT 1`.execute(db)).rows.map(row => row.attach_id)
         : input.source === 'attach_ids' ? [...(input.attach_ids ?? [])] : [input.attach_id ?? '']
       if (input.source === 'latest' && ids.length === 0)

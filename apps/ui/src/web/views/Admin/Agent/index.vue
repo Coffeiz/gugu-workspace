@@ -224,15 +224,15 @@
         @save="saveDeepResearch"
       />
 
-      <SimilarImageConfig
+      <ImageSearchConfig
         v-if="activeTab === 'behavior' && behaviorTab === 'search'"
-        :draft="similarImageDraft"
-        :test="searchTest.baidu_similar_images"
-        :saving="similarImageSaving"
-        :saved="similarImageSaved"
-        :error="similarImageError"
-        @test="testSearch('baidu_similar_images')"
-        @reset="resetSimilarImageSearch"
+        :draft="imageSearchDraft"
+        :test="imageSearchDraft.image_search_provider === 'deepseek' ? searchTest.deepseek_images : searchTest.baidu_similar_images"
+        :saving="imageSearchSaving"
+        :saved="imageSearchSaved"
+        :error="imageSearchError"
+        @test="testSearch(imageSearchDraft.image_search_provider === 'deepseek' ? 'deepseek_images' : 'baidu_similar_images')"
+        @reset="resetImageSearch"
         @save="saveSearch('similar')"
       />
 
@@ -268,7 +268,7 @@ import ModelPresetList from './components/ModelPresetList.vue'
 import LlmPresetEditor from './llm/components/LlmPresetEditor.vue'
 import DeepResearchConfig from './runtime-config/components/DeepResearchConfig.vue'
 import ParallelToolExecutionControl from './runtime-config/components/ParallelToolExecutionControl.vue'
-import SimilarImageConfig from './runtime-config/components/SimilarImageConfig.vue'
+import ImageSearchConfig from './runtime-config/components/ImageSearchConfig.vue'
 import { useMultimodalProbe } from './llm/useMultimodalProbe'
 import ImageGenerationConfig from './runtime-config/components/ImageGenerationConfig.vue'
 import VoiceModelConfig from './runtime-config/components/VoiceModelConfig.vue'
@@ -283,7 +283,7 @@ const route = useRoute()
 const { t } = useI18n()
 const standaloneMode = computed(() => route.path === '/agent-behavior' ? 'behavior' : '')
 const runtimeConfig = useAgentRuntimeConfig()
-const { agentDraft, behaviorSaving, behaviorSaved, behaviorError, resetBehavior, saveBehavior, generalSearchDraft, deepResearchDraft, similarImageDraft, generalSearchSaving, generalSearchSaved, generalSearchError, deepResearchSaving, deepResearchSaved, deepResearchError, deepResearchTest, similarImageSaving, similarImageSaved, similarImageError, resetGeneralSearch, resetDeepResearch, resetSimilarImageSearch, searchTest, testSearch, testDeepResearch, saveDeepResearch, saveSearch } = runtimeConfig
+const { agentDraft, behaviorSaving, behaviorSaved, behaviorError, resetBehavior, saveBehavior, generalSearchDraft, deepResearchDraft, imageSearchDraft, generalSearchSaving, generalSearchSaved, generalSearchError, deepResearchSaving, deepResearchSaved, deepResearchError, deepResearchTest, imageSearchSaving, imageSearchSaved, imageSearchError, resetGeneralSearch, resetDeepResearch, resetImageSearch, searchTest, testSearch, testDeepResearch, saveDeepResearch, saveSearch } = runtimeConfig
 const llmPresets = useLlmPresets(adminStore, configStore, agentDraft)
 const { presets, presetsLoading, llmMsg, llmMsgParts, llmMsgError, testingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, deletePreset, testPreset } = llmPresets
 const mcpSaving = ref(false)
@@ -554,7 +554,7 @@ onMounted(async () => {
   await configStore.fetchConfig()
   Object.assign(agentDraft, configStore.cfg.agent)
   resetGeneralSearch()
-  resetSimilarImageSearch()
+  resetImageSearch()
   fetchPresets()
 })
 
@@ -582,8 +582,8 @@ onMounted(async () => {
 }
 .card-icon svg { width: 18px; height: 18px; color: var(--stroke); }
 .card-title-block { flex: 1; }
-.card-title-block h3 { font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.88); }
-.card-title-block p  { font-size: 12px; color: rgba(255,255,255,0.38); margin-top: 2px; }
+.card-title-block h3 { font-size: 14px; font-weight: 700; color: var(--content-heading); }
+.card-title-block p  { font-size: 12px; color: var(--content-secondary); margin-top: 2px; }
 /* ── 操作栏 ── */
 .card-actions {
   display: flex; align-items: center; gap: 10px;
@@ -596,7 +596,7 @@ onMounted(async () => {
   flex: 1; font-size: 12px; color: #5ab899;
   display: flex; align-items: center; gap: 5px;
 }
-.save-hint.muted { color: rgba(255,255,255,0.28); }
+.save-hint.muted { color: var(--content-tertiary); }
 .save-hint.error { color: #e07878; }
 
 /* ── 行为配置 ── */
@@ -610,8 +610,8 @@ onMounted(async () => {
 }
 .behavior-item:last-child { border-bottom: none; }
 .behavior-label { display: flex; flex-direction: column; gap: 3px; }
-.behavior-label span:first-child { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.8); }
-.behavior-desc { font-size: 12px; color: rgba(255,255,255,0.3); }
+.behavior-label span:first-child { font-size: 13px; font-weight: 500; color: var(--content-secondary); }
+.behavior-desc { font-size: 12px; color: var(--content-secondary); }
 
 .behavior-input {
   width: 72px;

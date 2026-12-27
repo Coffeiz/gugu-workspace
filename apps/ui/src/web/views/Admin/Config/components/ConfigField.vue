@@ -26,7 +26,7 @@ defineEmits(['update:modelValue'])
 
 .field-label {
   font-size: 11px; font-weight: 600;
-  color: rgba(255,255,255,0.3);
+  color: var(--content-secondary);
   text-transform: uppercase; letter-spacing: 0.06em;
 }
 

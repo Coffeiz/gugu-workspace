@@ -158,9 +158,9 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 }
 .section-label {
   font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-  color: rgba(255,255,255,0.5);
+  color: var(--content-heading);
 }
-.section-desc { font-size: 12px; color: rgba(255,255,255,0.25); flex: 1; }
+.section-desc { font-size: 12px; color: var(--content-secondary); flex: 1; }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue，统一 34×34） */
 
@@ -177,11 +177,11 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .qf-label {
   display: flex; align-items: center; gap: var(--space-sm);
-  font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.4);
+  font-size: 12px; font-weight: 600; color: var(--content-secondary);
   letter-spacing: 0.04em;
 }
 .qf-hint {
-  font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.2);
+  font-size: 11px; font-weight: 400; color: var(--content-secondary);
   letter-spacing: 0; text-transform: none;
 }
 .qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
@@ -189,15 +189,15 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px;
   font-size: 13px; outline: none;
 }
-.qf-unit { font-size: 12px; color: rgba(255,255,255,0.3); white-space: nowrap; }
+.qf-unit { font-size: 12px; color: var(--content-tertiary); white-space: nowrap; }
 .qf-presets { display: flex; gap: 6px; flex-wrap: wrap; }
 .preset-chip {
   padding: 3px 10px; border-radius: 7px; font-size: 11px; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.04);
-  color: rgba(255,255,255,0.4); transition: all 0.12s;
+  color: var(--content-secondary); transition: all 0.12s;
 }
-.preset-chip:hover { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.7); }
+.preset-chip:hover { background: rgba(255,255,255,0.09); color: var(--content-primary); }
 .global-footer {
   display: flex; align-items: center; justify-content: space-between;
   margin-top: 18px; padding-top: 14px;
@@ -229,7 +229,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   grid-template-columns: 200px 1fr 80px 120px;
   padding: 9px var(--space-lg);
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: rgba(255,255,255,0.25);
+  color: var(--content-secondary);
   border-bottom: 1px solid var(--panel-divider);
 }
 .ut-row {
@@ -251,29 +251,29 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 }
 .user-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .display-name {
-  font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.82);
+  font-size: 13px; font-weight: 500; color: var(--content-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.username-sub { font-size: 11px; color: rgba(255,255,255,0.3); }
+.username-sub { font-size: 11px; color: var(--content-tertiary); }
 
-.quota-used  { font-size: 12px; color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
-.quota-sep   { font-size: 12px; color: rgba(255,255,255,0.2); }
+.quota-used  { font-size: 12px; color: var(--content-body); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
+.quota-sep   { font-size: 12px; color: var(--content-tertiary); }
 
 
 .quota-badge {
   display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: 11px; font-weight: 600;
 }
 .quota-badge.custom  { background: rgba(140,100,200,0.12); color: rgba(170,130,230,0.9); }
-.quota-badge.default { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.3); }
+.quota-badge.default { background: rgba(255,255,255,0.06); color: var(--content-tertiary); }
 
 .col-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .action-btn {
   height: 28px; padding: 0 var(--space-md); border-radius: 8px; font-size: 12px; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.12);
   background: rgba(255,255,255,0.07);
-  color: rgba(255,255,255,0.65); transition: all 0.15s; white-space: nowrap;
+  color: var(--content-body); transition: all 0.15s; white-space: nowrap;
 }
-.action-btn:hover { background: rgba(255,255,255,0.13); color: rgba(255,255,255,0.9); border-color: rgba(255,255,255,0.2); }
+.action-btn:hover { background: rgba(255,255,255,0.13); color: var(--content-primary); border-color: rgba(255,255,255,0.2); }
 .action-btn.danger { border-color: rgba(220,80,80,0.25); color: rgba(220,100,100,0.75); background: rgba(220,80,80,0.06); }
 .action-btn.danger:hover { background: rgba(220,80,80,0.14); color: rgba(240,120,120,0.95); border-color: rgba(220,80,80,0.4); }
 

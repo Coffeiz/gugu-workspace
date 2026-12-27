@@ -261,9 +261,15 @@ importers:
       '@gugu/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@gugu/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
+      '@gugu/external-agents':
+        specifier: workspace:*
+        version: link:../../packages/external-agents
       '@gugu/fs':
         specifier: workspace:*
         version: link:../../packages/fs
@@ -529,6 +535,9 @@ importers:
       '@gugu/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
+      '@gugu/external-agents':
+        specifier: workspace:*
+        version: link:../../packages/external-agents
       '@playwright/test':
         specifier: ^1.62.1
         version: 1.62.1
@@ -1015,6 +1024,9 @@ importers:
       pinyin-pro:
         specifier: 3.29.5
         version: 3.29.5
+      postcss:
+        specifier: 8.5.35
+        version: 8.5.35
       unzipper:
         specifier: 0.12.5
         version: 0.12.5
@@ -1127,6 +1139,10 @@ importers:
         version: 4.1.12(@types/node@26.6.6)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.4.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
 
   packages/external-agents:
+    dependencies:
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
     devDependencies:
       '@types/node':
         specifier: 26.6.6

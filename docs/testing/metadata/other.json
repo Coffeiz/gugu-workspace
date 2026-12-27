@@ -127,11 +127,27 @@
     "keyBehavior": "按名称创建独立工作区目录，拒绝路径逃逸与重名覆盖",
     "ci": "desktop-node"
   },
+  "packages/external-agents/tests/codex-home.test.ts": {
+    "domain": "acp-protocol",
+    "layer": "L2",
+    "owner": "packages/external-agents/src",
+    "productionEntry": "packages/external-agents/src/server/codex-home.ts",
+    "keyBehavior": "独立会话目录、认证隔离、迁移断点恢复与删除后不再导入",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/runtime.test.ts": {
+    "domain": "acp-protocol",
+    "layer": "L2",
+    "owner": "packages/external-agents/src",
+    "productionEntry": "packages/external-agents/src/server/store.ts",
+    "keyBehavior": "隔离迁移、会话去重、断线恢复、一次性授权与协议分片",
+    "ci": "manual"
+  },
   "packages/external-agents/tests/acp/protocol.test.ts": {
     "domain": "acp-protocol",
     "layer": "L1",
     "owner": "packages/external-agents/src",
-    "productionEntry": "packages/external-agents/src/drivers/acp/protocol.ts",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/protocol.ts",
     "keyBehavior": "按 JSON-RPC 请求响应与通知形状分类，拒绝不合法消息",
     "ci": "manual"
   }

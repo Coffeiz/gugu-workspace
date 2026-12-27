@@ -1,13 +1,13 @@
 import { isOpenAiFileAsr, transcribeOpenAiAsr } from '@gugu/model-gateway/providers/openai/asr'
 import { createHash } from 'node:crypto'
-import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, imageSearchError, imageSearchProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { createNodeProviderProbeTransport } from '@gugu/model-gateway/providers/transport/node'
 import { imageGenerationDestination } from '@gugu/model-gateway/providers/media/image-destination'
 import { redactToolError } from '@gugu/agent/core'
 
 export interface CredentialProbeInput {
   provider: string
-  capability: 'deep_research' | 'similar_image_search' | 'embedding' | 'llm' | 'speech_to_text' | 'image_generation'
+  capability: 'deep_research' | 'image_search' | 'embedding' | 'llm' | 'speech_to_text' | 'image_generation'
   apiFormat: string
   baseUrl: string
   model: string
@@ -169,23 +169,14 @@ async function deepResearchCredentialProbe(input: CredentialProbeInput, transpor
   }
 }
 
-const similarImageProbePng = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAlklEQVR4nO3QMQ0AMAzAsPLHWC4rDB/L4T/K7O772egArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0BugArQE6QGuADtAaoAO0A6OSM1jeqEVYAAAAAElFTkSuQmCC'
-
-async function similarImageCredentialProbe(input: CredentialProbeInput, transport: ProviderTransport) {
+async function imageSearchCredentialProbe(input: CredentialProbeInput, transport: ProviderTransport) {
+  const signal = AbortSignal.timeout(30_000)
   try {
-    const image = Buffer.from(similarImageProbePng, 'base64')
-    const result = await similarImageProbe(input.apiKey, image, 1, { transport, digest: requestDigest }, AbortSignal.timeout(30_000))
-    const errors: Record<string, string> = {
-      invalid_api_key: '百度相似图搜索 API Key 格式无效，请使用服务提供的 ASCII API Key',
-      upstream_auth: '百度相似图搜索鉴权失败，请检查 API Key',
-      upstream_rate_limited: '百度相似图搜索调用频率或额度已用尽，请稍后重试',
-      upstream_unavailable: '百度相似图搜索暂时不可用，请稍后重试',
-      upstream_error: '百度相似图搜索请求失败，请检查服务配置或网络',
-    }
-    if (result.error_code) return { ok: false, status: 0, detail: '', message: errors[String(result.error_code)] ?? errors.upstream_error }
-    return { ok: true, status: 200, detail: '', message: '百度千帆相似图搜索连接正常（本次测试可能消耗 1 次调用）' }
+    const result = await imageSearchProbe(input.provider, input.apiKey, { transport, digest: requestDigest }, signal)
+    if (result.error_code) return { ok: false, status: 0, detail: '', message: imageSearchError(String(result.error_code)).error }
+    return { ok: true, status: 200, detail: '', message: '图片搜索连接正常（本次测试可能消耗 1 次调用）' }
   } catch {
-    return { ok: false, status: 0, detail: '', message: '百度相似图搜索网络连接失败，请稍后重试' }
+    return { ok: false, status: 0, detail: '', message: imageSearchError(signal.aborted ? 'upstream_timeout' : 'upstream_error').error }
   }
 }
 
@@ -244,7 +235,7 @@ export function createByokCredentialTestProbe(environment: NodeJS.ProcessEnv, op
     const createTransport = () => options.createTransport?.(local)
       ?? createNodeProviderProbeTransport(environment, local)
     if (input.capability === 'deep_research') return withTransport(createTransport, transport => deepResearchCredentialProbe(input, transport))
-    if (input.capability === 'similar_image_search') return withTransport(createTransport, transport => similarImageCredentialProbe(input, transport))
+    if (input.capability === 'image_search') return withTransport(createTransport, transport => imageSearchCredentialProbe(input, transport))
     if (input.capability === 'image_generation') return withTransport(createTransport, transport => imageGenerationCredentialProbe(input, transport))
     if (input.capability === 'embedding') {
       let apiKey: string

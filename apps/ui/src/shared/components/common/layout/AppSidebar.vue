@@ -219,7 +219,7 @@ onUnmounted(() => {
 
 <style scoped>
 .notif-anchor { position:relative; }
-.notif-btn { width:100%; display:flex; align-items:center; gap:9px; padding:10px 12px; border-radius:var(--radius-xs); font-size:14px; font-family:var(--font-sans); color:#767980; background:none; border:1px solid transparent; cursor:pointer; text-align:left; transition:all .15s; }
+.notif-btn { width:100%; display:flex; align-items:center; gap:var(--space-md); padding:10px 12px; border-radius:var(--radius-xs); font-size:14px; font-family:var(--font-sans); color:#767980; background:none; border:1px solid transparent; cursor:pointer; text-align:left; transition:all .15s; }
 .notif-btn:hover { background:color-mix(in srgb, var(--action-primary) 8%, transparent); color:var(--text-primary); }
 .nav-icon { flex-shrink:0; }.nav-label-text { flex:1; }.badge { background:color-mix(in srgb, var(--action-primary) 42%, transparent); color:white; font-size:10px; font-weight:700; padding:1px 6px; border-radius:20px; min-width:18px; text-align:center; }
 .avatar-img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
@@ -230,7 +230,7 @@ onUnmounted(() => {
 .theme-mode-quick button.active { color:var(--selection-fg); background:var(--surface-raised); box-shadow:none; }
 /* settings-popup 保留原来的纯 translateY 淡入淡出；不要交给通用 popup scale cadence。 */
 .popup-enter-active,.popup-leave-active { transition:opacity .15s,transform .15s; }.popup-enter-from,.popup-leave-to { opacity:0; transform:translateY(6px); }
-.soon-item { width:100%; display:flex; align-items:center; gap:9px; padding:9px 4px 9px 10px; border-radius:var(--radius-xs); font-size:13px; font-family:var(--font-sans); color:rgba(30,32,40,.28); border:1px solid transparent; cursor:default; pointer-events:none; }.soon-badge { width:max-content; min-width:0; box-sizing:border-box; margin-left:auto; margin-right:0; font-size:9px; font-weight:600; letter-spacing:.04em; color:rgba(30,32,40,.22); background:rgba(0,0,0,.06); padding:2px 7px; border-radius:20px; flex-shrink:0; text-align:center; white-space:nowrap; }
+.soon-item { width:100%; display:flex; align-items:center; gap:var(--space-md); padding:9px 4px 9px var(--space-md); border-radius:var(--radius-xs); font-size:13px; font-family:var(--font-sans); color:rgba(30,32,40,.28); border:1px solid transparent; cursor:default; pointer-events:none; }.soon-badge { width:max-content; min-width:0; box-sizing:border-box; margin-left:auto; margin-right:0; font-size:9px; font-weight:600; letter-spacing:.04em; color:rgba(30,32,40,.22); background:rgba(0,0,0,.06); padding:2px 7px; border-radius:20px; flex-shrink:0; text-align:center; white-space:nowrap; }
 </style>
 
 <style src="./account-popup.css"></style>

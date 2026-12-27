@@ -9,3 +9,5 @@ export { createSqlAgentSessionDirectoryReader, desktopSessionDeliveryTarget } fr
 export { type DelegatedAgentLaunch } from '@gugu/agent/subagent/contracts'
 export { cleanupSubagentSessions } from '../subagent/retention.js'
 export { createDelegatedAgentHarness, delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
+export {sessionSettings,type SessionSettings,type SessionSettingsInput} from '../sessions/model-settings.js'
+export { sessionWorkspaceChange, finishWorkspaceChange } from '../sessions/workspace-change.js'

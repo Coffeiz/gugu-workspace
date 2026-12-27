@@ -1,5 +1,5 @@
 type BindRemoteRequest<Session> = (session: Session) => ((path: string, init: RequestInit) => Promise<Response>) | null
-import { desktopDeepResearchInput, desktopDeepResearchResult, desktopSimilarImageInput, type DesktopDeepResearchInput, type DesktopDeepResearchResult, type DesktopSimilarImageInput } from './search-contracts.js'
+import { desktopDeepResearchInput, desktopDeepResearchResult, desktopImageSearchInput, type DesktopDeepResearchInput, type DesktopDeepResearchResult, type DesktopImageSearchInput } from './search-contracts.js'
 
 export class RemoteAgentSearchError extends Error {
   constructor(readonly code: string, message: string) {
@@ -39,7 +39,7 @@ async function readResult(response: Response, signal: AbortSignal): Promise<unkn
 }
 
 export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRemoteRequest<Session>) {
-  return async (session: Session, capability: 'deep-research' | 'similar-image', signal?: AbortSignal) => {
+  return async (session: Session, capability: 'deep-research' | 'image-search', signal?: AbortSignal) => {
     const request = bind(session)
     if (!request) return false
     const deadline = AbortSignal.timeout(5_000)
@@ -55,7 +55,8 @@ export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRem
         return false
       }
       const result = await readResult(response, connection)
-      return !!result && typeof result === 'object' && 'available' in result && result.available === true
+      if (!result || typeof result !== 'object' || !('available' in result) || result.available !== true) return false
+      return capability === 'image-search' && 'text' in result && result.text === true ? 'multimodal' : true
     } catch {
       signal?.throwIfAborted()
       return false
@@ -66,13 +67,13 @@ export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRem
 async function postSearch<Session>(
   bind: BindRemoteRequest<Session>,
   session: Session,
-  input: DesktopDeepResearchInput | DesktopSimilarImageInput | undefined,
-  capability: 'deep-research' | 'similar-image',
+  input: DesktopDeepResearchInput | DesktopImageSearchInput | undefined,
+  capability: 'deep-research' | 'image-search',
   signal?: AbortSignal,
 ): Promise<DesktopDeepResearchResult> {
   const request = bind(session)
   const research = capability === 'deep-research'
-  const label = research ? '深度研究' : '相似图片搜索'
+  const label = research ? '深度研究' : '图片搜索'
   if (!request || !input)
     throw new RemoteAgentSearchError('invalid_request', research ? '远程搜索请求或会话无效' : '远程图片搜索请求或会话无效')
   signal?.throwIfAborted()
@@ -117,7 +118,7 @@ export function createRemoteAgentDeepResearchClient<Session>(bind: BindRemoteReq
     postSearch(bind, session, desktopDeepResearchInput.safeParse(input).data, 'deep-research', signal)
 }
 
-export function createRemoteAgentSimilarImageSearchClient<Session>(bind: BindRemoteRequest<Session>) {
-  return (session: Session, input: DesktopSimilarImageInput, signal?: AbortSignal) =>
-    postSearch(bind, session, desktopSimilarImageInput.safeParse(input).data, 'similar-image', signal)
+export function createRemoteAgentImageSearchClient<Session>(bind: BindRemoteRequest<Session>) {
+  return (session: Session, input: DesktopImageSearchInput, signal?: AbortSignal) =>
+    postSearch(bind, session, desktopImageSearchInput.safeParse(input).data, 'image-search', signal)
 }

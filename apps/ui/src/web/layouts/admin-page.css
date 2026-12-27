@@ -51,7 +51,7 @@
 .admin-main :deep(.page-title-block) { min-width: 0; }
 .admin-main :deep(.page-title) {
   margin: 0;
-  color: var(--content-primary);
+  color: var(--content-heading);
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
@@ -91,7 +91,7 @@
 
 .admin-main :deep(.card-head h3) {
   margin: 0;
-  color: var(--content-primary);
+  color: var(--content-heading);
   font-size: var(--font-size-lg);
   font-weight: 600;
   line-height: 1.25;

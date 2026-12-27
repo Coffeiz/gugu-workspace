@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { createApp, h, nextTick, reactive, effectScope, ref } from 'vue'
+import { expect, it, vi } from 'vitest'
+import { toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
+import { getLocale, i18n } from '@/i18n'
+import { installEnterDirective } from '@/directives/enter'
+import { toolActivityLabel } from '@/components/common/gugu-chat/messages/tools/toolActivity'
+import { externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
+import { useMessageBottom } from '@desktop/external-agents/composables/useMessageBottom'
+import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
+import type { ExternalMessage } from '@desktop/external-agents/types'
+
+it('外部回复按字素分批淡入，收尾显示完整 Markdown，历史消息不重播', async () => {
+  const message = reactive<ExternalMessage>({
+    id: 'first', role: 'assistant', text: '👩‍💻正在整理项目文件', createdAt: '', streaming: true,
+  })
+  const host = document.createElement('div')
+  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false })).use(i18n)
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
+  const animate = vi.fn()
+  Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    app.mount(host)
+    expect(host.textContent?.trim()).toBe('👩‍💻')
+    expect(animate).toHaveBeenCalled()
+    message.text += '，已生成 **项目清单**。'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(25)
+    expect(host.textContent!.trim().length).toBeGreaterThan('👩‍💻'.length)
+    expect(host.textContent).not.toContain('项目清单')
+    message.streaming = false
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(host.querySelector('strong')?.textContent).toBe('项目清单')
+    animate.mockClear()
+    message.id = 'history'
+    message.text = '历史消息直接完整显示'
+    await nextTick()
+    expect(host.textContent?.trim()).toBe(message.text)
+    expect(animate).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+    if (original) Object.defineProperty(Element.prototype, 'animate', original)
+    else Reflect.deleteProperty(Element.prototype, 'animate')
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('DSH 正文与终态同时到达时分批展示，切换会话后历史直接显示', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const answer = { id: 'answer', role: 'assistant' as const, createdAt: '', text: '正在检查 **项目配置**', streaming: false }
+  const finished = ref(false)
+  const session = ref('first')
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: session.value, driverId: 'dsh', title: '测试', workspace: 'personal', state: finished.value ? 'completed' : 'running',
+      pendingInteraction: null, updatedAt: '', messageCount: finished.value ? 2 : 1, hasPendingInteraction: false, lastPreview: '',
+      messages: [{ id: 'prompt', role: 'user', text: '检查', createdAt: '' }, ...(finished.value ? [answer] : [])],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    app.mount(host)
+    finished.value = true
+    await nextTick()
+    const reply = () => host.querySelector('.msg.ai .msg-bubble')?.textContent?.trim()
+    expect(reply()).toBe('正')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(host.querySelector('.msg.ai strong')?.textContent).toBe('项目配置')
+    session.value = 'history'
+    await nextTick()
+    expect(reply()).toBe('正在检查 项目配置')
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('外部工具沿用咕咕标题，优先显示操作描述，旧命令保留详情并推断动作', () => {
+  const names = toolNames[toolLabelLocale(getLocale())]
+  const input = "/bin/zsh -lc 'git diff'"
+  const base = { status: 'completed' as const, updatedAt: '', input }
+  const rows = externalChatRows([{ id: 'a', role: 'assistant', createdAt: '', text: '', tools: [
+    { ...base, toolId: '1', title: 'commandExecution' },
+    { ...base, toolId: '2', title: 'run_command', description: '核对改动范围' },
+    { ...base, toolId: '3', title: 'commandExecution', commandAction: 'read', input: 'custom' },
+  ] }])
+  expect(rows[0]?.tools?.map(tool => toolActivityLabel(tool, key => key, () => false)))
+    .toEqual([names.shell_git_diff, '核对改动范围', names.shell_read])
+  expect(rows[0]?.tools?.[0]?.toolInput).toBe(input)
+})
+
+it('连续工具共用一组，回复、用户消息和生图结果分隔后续工具', () => {
+  const tool = (id: string, title = '搜索'): ExternalMessage => ({
+    id, role: 'assistant', text: '', createdAt: '',
+    tools: [{toolId: id, title, status: 'completed', summary: id, updatedAt: ''}],
+  })
+  const reply: ExternalMessage = {id:'reply', role:'assistant', text:'已找到', createdAt:''}
+  const rows = externalChatRows([
+    tool('1'), tool('2'), tool('3'), tool('4'), reply, tool('5', 'generate_image'), tool('6'),
+    {...reply, id:'user', role:'user'}, tool('7'),
+  ])
+  expect(rows.map(r => r.tools?.length ?? r.msg.role)).toEqual([4, 'assistant', 1, 1, 'user', 1])
+  expect(rows[0]?.tools?.map(t => t.toolResult)).toEqual(['1', '2', '3', '4'])
+  expect(rows[1]?.msg).toBe(reply)
+})
+
+const insertQuote = vi.fn()
+vi.mock('@desktop/external-agents/components/ExternalComposer.vue', () => ({
+  default: { setup(_: unknown, { expose }: { expose: (api: object) => void }) {
+    expose({ insertMessageQuote: insertQuote })
+    return () => null
+  } },
+}))
+
+it('智能体转入与用户输入即使同文也分别显示，点击来源可回到原会话', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const select = vi.fn()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const message = { role: 'user' as const, text: '核对文件', createdAt: '' }
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'target', driverId: 'codex', title: '目标', workspace: 'personal', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 2, hasPendingInteraction: false, lastPreview: '',
+      messages: [
+        { ...message, id: 'one', handoffFrom: { sessionNumber: 8, sessionTitle: '项目周报', driverId: 'gugu' } },
+        { ...message, id: 'two' },
+        { id: 'three', role: 'assistant', createdAt: '2026-01-01T09:15:00Z', text: '**核对完成**' },
+        { id: 'four', role: 'assistant', createdAt: '', text: '进行中', streaming: true },
+      ],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  app.provide('agentSessionLink', (id: number) => () => select(id))
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    const source = host.querySelector<HTMLButtonElement>('.msg.member button')
+    expect(source?.textContent).toContain('项目周报')
+    expect(host.querySelector('.msg.member .msg-bubble')?.textContent).toContain('核对文件')
+    expect(host.querySelector('.msg.user')?.textContent?.trim()).toBe('核对文件')
+    source!.click()
+    expect(select).toHaveBeenCalledWith(8)
+    const buttons = (key: string) => Array.from(host.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label="' + i18n.global.t(key) + '"]',
+    ))
+    expect(buttons('chatUi.pin')).toHaveLength(0)
+    expect(host.querySelectorAll('.msg-time')).toHaveLength(1)
+    buttons('chat.copy')[2]!.click()
+    expect(writeText).toHaveBeenCalledWith('**核对完成**')
+    const quotes = buttons('chatUi.quoteMessage')
+    expect(quotes).toHaveLength(3)
+    quotes.forEach(button => button.click())
+    expect(insertQuote.mock.calls).toEqual([['核对文件', 'gugu'], ['核对文件', 'self'], ['**核对完成**', 'codex']])
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('纯图片消息保留缩略图，文本文件可展开且不解析为网页', async () => {
+  const { default: ExternalAttachments } = await import('@desktop/external-agents/components/ExternalAttachments.vue')
+  const rows = externalChatRows([
+    { id: 'media', role: 'user', createdAt: '', text: '', media: [{ type: 'image', data: 'AQ==', mimeType: 'image/png' }] },
+    { id: 'file', role: 'user', createdAt: '', text: '看看\n\n[示例.md]\n<script>示例</script>' },
+  ])
+  expect(rows).toHaveLength(2)
+  expect(rows[1]?.body).toBe('看看')
+  expect(externalChatRows([{ id: 'single', role: 'user', createdAt: '', text: '[示例.txt]\n文件正文' }])[0]?.files)
+    .toEqual([{ name: '示例.txt', content: '文件正文' }])
+  const host = document.createElement('div')
+  const app = createApp(() => rows.map(row => h(ExternalAttachments, { message: row.msg, files: row.files }))).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AQ==')
+    host.querySelector('img')?.click()
+    await nextTick()
+    expect(document.body.querySelector('[role="dialog"] img')?.getAttribute('src')).toBe('data:image/png;base64,AQ==')
+    host.querySelector('summary')?.click()
+    expect(host.querySelector('details')?.open).toBe(true)
+    expect(host.querySelector('pre')?.textContent).toBe('<script>示例</script>')
+    expect(host.querySelector('script')).toBeNull()
+  } finally { app.unmount() }
+})
+
+it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，切换会话重新贴底', async () => {
+  const scope = effectScope()
+  const viewport = ref<HTMLElement | null>(null)
+  const content = ref<HTMLElement | null>(null)
+  const session = ref('one')
+  const el = document.createElement('div')
+  let height = 900
+  let size = 400
+  let top = 0
+  Object.defineProperties(el, {
+    scrollHeight: { get: () => height },
+    clientHeight: { get: () => size },
+    scrollTop: { get: () => top, set: (n: number) => { top = Math.min(n, height - size) } },
+  })
+  const callbacks = new Map<Element, () => void>()
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(readonly callback: () => void) {}
+    observe(node: Element) { callbacks.set(node, this.callback) }
+    disconnect() { callbacks.clear() }
+  })
+  try {
+    scope.run(() => useMessageBottom(viewport, content, () => session.value))
+    viewport.value = el
+    content.value = document.createElement('div')
+    await nextTick()
+    expect(top).toBe(500)
+    height += 240
+    callbacks.get(content.value)!()
+    expect(top).toBe(740)
+    size -= 30
+    callbacks.get(el)!()
+    expect(top).toBe(770)
+    el.scrollTop -= 40
+    el.dispatchEvent(new Event('scroll'))
+    height += 100
+    callbacks.get(content.value)!()
+    expect(top).toBe(730)
+    session.value = 'two'
+    await nextTick()
+    expect(top).toBe(870)
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('外部会话顶部显示会话名，单击改名只提交当前会话，切换后退出编辑', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const current = ref({ id: 'first', title: '项目周报' })
+  const rename = vi.fn((_id: string, title: string) => { current.value.title = title })
+  const app = createApp(() => h(Pane, {
+    detail: {
+      ...current.value, driverId: 'codex', workspace: 'personal', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [],
+    },
+    draftText: '', send: async () => false, onRename: rename,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const title = () => host.querySelector<HTMLElement>('header [contenteditable]')!
+  try {
+    app.mount(host)
+    expect(title().textContent).toBe('项目周报')
+    title().click()
+    await nextTick()
+    title().textContent = ' 本周进度 '
+    title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await nextTick()
+    expect(rename).toHaveBeenCalledExactlyOnceWith('first', '本周进度')
+    expect(title().textContent).toBe('本周进度')
+    title().click()
+    await nextTick()
+    title().textContent = '未提交'
+    current.value = { id: 'second', title: '新会话' }
+    await nextTick()
+    expect(title().textContent).toBe('新会话')
+    expect(title().getAttribute('contenteditable')).toBe('false')
+    expect(rename).toHaveBeenCalledOnce()
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

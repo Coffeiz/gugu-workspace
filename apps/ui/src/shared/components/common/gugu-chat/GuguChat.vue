@@ -76,7 +76,7 @@
       :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued" :on-change-queued="changeQueued" :queue-draft-loading="queueDraftLoading" @edit-queued="editQueuedMessage"
       :input-text="queueDraftPreview?.text ?? inputText" @update:input-text="!queueDraftPreview && (inputText = $event)"
       :references="queueDraftPreview?.references ?? inputReferences" @update:references="!queueDraftPreview && (inputReferences = $event)"
-      :pending-att="queueDraftPreview?.attachments ?? pendingAtt" :att-uploading="attUploading"
+      :pending-att="queueDraftPreview?.attachments ?? pendingAtt" :att-uploading="attUploading && !voicePending" :voice-pending="voicePending"
       :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :vw="vw"
       :voice-input-available="voiceInputAvailable"
       :on-remove-att="removeAtt"
@@ -134,8 +134,7 @@
 </template>
 
 <script setup lang="ts">
-import { subscribeModelConfigChanged } from '@/services/modelConfigEvents'
-let stopModelConfigRefresh: (() => void) | undefined
+import { useVoiceAvailability } from './composer/useVoiceAvailability'
 import { selectionDraftEvent, type SelectionDraft } from '../selection/selectionDraft'
 import { mailRecipientFromClick } from '@/api/mailLinks'
 import type { ChatHttpStreamAccess } from './run/chatHttpStream'
@@ -562,8 +561,6 @@ onMounted(() => {
   }).finally(() => {
     automaticModeStatusLoaded.value = true
   })
-  window.addEventListener('gugu-model-settings-changed', loadVoiceAvailability)
-  stopModelConfigRefresh = subscribeModelConfigChanged(() => { void loadVoiceAvailability() })
   window.addEventListener('beforeunload', saveProgress)
   // 小窗也需要会话权限摘要，避免只有展开聊天窗口后才知道当前 Session 的授权状态。
   void fetchSessions()
@@ -629,8 +626,6 @@ async function openSecretPromptLink() {
 }
 onUnmounted(() => {
   stopPendingQueueRecovery = true
-  window.removeEventListener('gugu-model-settings-changed', loadVoiceAvailability)
-  stopModelConfigRefresh?.()
   window.removeEventListener('beforeunload', saveProgress)
 })
 
@@ -641,7 +636,7 @@ function _chatTip(text: string) { messages.value.push({ id: mkid(), role: 'ai', 
 // 附件（选择/拖拽/粘贴/暂存上传）与语音录制的唯一状态所有权在 useChatAttachments；
 // 这里单次实例化，因为 send() 仍需要直接读 pendingAtt 来拼发送 payload。
 const {
-  pendingAtt, attUploading, onFilePicked,
+  pendingAtt, attUploading, voicePending, onFilePicked,
   isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave, onChatDrop, onPaste,
   removeAtt,
   recording, recordSecs, recordLevels, startRecord, stopRecord, cancelRecord,
@@ -938,17 +933,9 @@ const {
 })
 const imSessionsOf = (platform: ImPlatformKey) => imSessions.value.filter(s => s.source === platform)
 
-const voiceInputAvailable = ref(false)
-let voiceAvailabilityRequest = 0
-async function loadVoiceAvailability() {
-  const request = ++voiceAvailabilityRequest
-  try {
-    const result = await (props.readVoiceAvailability ?? agentApi.getVoiceAvailability)()
-    if (request === voiceAvailabilityRequest) voiceInputAvailable.value = result?.available === true
-  } catch {
-    if (request === voiceAvailabilityRequest) voiceInputAvailable.value = false
-  }
-}
+const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(
+  () => (props.readVoiceAvailability ?? agentApi.getVoiceAvailability)(),
+)
 // 离线时随机显示「QQ/微信/飞书 离线」之一（每次打开换一个，暗示这些渠道还没接上）
 const _OFFLINE_LABEL_KEYS = ['qqOffline', 'wechatOffline', 'feishuOffline', 'telegramOffline'] as const
 const offlineLabel = ref('离线')

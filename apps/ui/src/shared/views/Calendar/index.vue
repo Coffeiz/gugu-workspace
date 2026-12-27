@@ -1330,8 +1330,8 @@ watch([projectTimelines, dragOverRange], () => _weekBarsCache.clear())
   border: 1px solid rgba(210,175,40,0.4);
 }
 .sidebar-ev-desc { font-size: 11px; color: var(--text-secondary); margin-top: var(--space-xs); line-height: 1.4; display: flex; align-items: flex-start; gap: var(--space-xs); }
-.sidebar-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); padding: var(--space-lg) 0; color: var(--text-secondary); font-size: 12px; opacity: 0.55; }
-.sidebar-section-title { font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: var(--space-sm); }
+.sidebar-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); padding: var(--space-lg) 0; color: var(--content-tertiary); font-size: 12px; }
+.sidebar-section-title { font-size: 10px; font-weight: 600; color: var(--content-heading); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: var(--space-sm); }
 .upcoming-item { display: flex; align-items: center; margin-bottom: var(--space-sm); }
 .upcoming-item:last-child { margin-bottom: 0; }
 

@@ -10,6 +10,7 @@ const events = new Map(Object.entries({
   'host.shutdown_phase_slow': '关闭耗时较长',
   'host.shutdown_phase_failed': '关闭失败',
   'host.database_unavailable': '数据库不可用',
+  'external.preconnect_failed': '外部智能体后台预连接失败',
   'host.rag_unavailable': '知识检索不可用',
   'host.trash_purge_unavailable': '回收站清理不可用',
   'host.search_usage_unavailable': '搜索用量统计不可用',

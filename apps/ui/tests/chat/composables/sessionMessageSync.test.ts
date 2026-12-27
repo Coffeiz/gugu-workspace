@@ -255,7 +255,7 @@ describe('search result message loading', () => {
     const readHistoryThroughMessage = vi.fn(async () => ({
       messages: [], timelineEvents: [{
         kind: 'tool', eventId: 'recovered-search', messageId: 17, toolCallId: 'search-call',
-        toolName: 'similar_image_search', toolStatus: 'success', detailsAvailable: true,
+        toolName: 'image_search', toolStatus: 'success', detailsAvailable: true,
         detailSource: { kind: 'timeline', messageId: 17, index: 0 },
       }],
       pagination: { oldestId: 17, hasMore: true },

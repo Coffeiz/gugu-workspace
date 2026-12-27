@@ -13,9 +13,9 @@ import { withPostgresTransaction } from '../../adapters/database/postgres-transa
 
 // 后台唤醒和跨会话投递同样尊重目标会话的独立选择。
 export async function sessionModelChoice(pool: Pick<Pool, 'query'>, identity: { ownerId: string; sessionId: string }) {
-  const result = await pool.query<{ model_id: string | null }>(
-    'SELECT model_id FROM agent_sessions WHERE user_id=$1 AND id=$2', [identity.ownerId, identity.sessionId])
-  return modelChoiceOf(result.rows[0]?.model_id)
+  const result = await pool.query<{ model_id: string | null;effort:string|null }>(
+    'SELECT model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) effort FROM agent_sessions s WHERE user_id=$1 AND id=$2', [identity.ownerId, identity.sessionId])
+  return [modelChoiceOf(result.rows[0]?.model_id),result.rows[0]?.effort??undefined] as const
 }
 
 export function createModelCatalog(pool: Pool, path: string, env: NodeJS.ProcessEnv) {

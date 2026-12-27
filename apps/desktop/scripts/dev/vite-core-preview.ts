@@ -5,6 +5,7 @@ import { createDesktopImVoiceTranscriber, createDesktopVoiceTranscriber } from '
 import { transcribeDesktopToolAudio } from '../../src/main/modules/agent/media-transcription.ts'
 import { createImAudioProcessor } from '@gugu/gateway/media/audio'
 import { bindDesktopScheduledIm } from '../../src/main/modules/scheduled-tasks/im.ts'
+import { createLocalSearch } from '../../src/main/modules/agent/local-search/index.js'
 import { createDesktopPaidSearchHost } from '../../src/main/modules/agent/paid-search-host.ts'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/modules/mail/index.ts'
@@ -222,8 +223,8 @@ export function desktopCorePreview(desktopRoot: string) {
               ? model.resolveReflectionModel(params.modelIdentity, params.modelId) : unsupported(),
             'agent.search.deep_research': paidSearchRpc,
             'agent.search.deep_research.available': paidSearchRpc,
-            'agent.search.similar_image_search': paidSearchRpc,
-            'agent.search.similar_image_search.available': paidSearchRpc,
+            'agent.search.image_search': paidSearchRpc,
+            'agent.search.image_search.available': paidSearchRpc,
             'agent.email.accounts': params => Object.keys(params).length === 0 ? desktopMail.listAccounts() : unsupported(),
             'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
             'agent.email.organize': (params, signal) => desktopMail.organizeForAgent(params, signal),
@@ -388,8 +389,9 @@ export function desktopCorePreview(desktopRoot: string) {
           }
         }
         const desktopMail = createDesktopMailService(credentialDirectory, encryption, undefined, undefined, undefined, resolveModelProxy)
+        const localSearch = activeAccount === null ? createLocalSearch(directory, encryption, newTransport) : undefined
         const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
-          readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+          readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES), localSearch)
         // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
         const notificationListeners = new Set<()=>void>()
         const preferenceListeners = new Set<()=>void>()
@@ -440,7 +442,7 @@ export function desktopCorePreview(desktopRoot: string) {
           [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
           ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
           ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
-            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake('notices')), memorySync, switchWorkspace),
+            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake('notices')), memorySync, switchWorkspace, undefined, undefined, localSearch),
           ...desktopLogHandlers(directory),
           ...desktopMail.handlers,
           ...files.handlers,

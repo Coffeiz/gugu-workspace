@@ -184,7 +184,7 @@ onUnmounted(() => {
         <button type="button" class="nav-item" :class="{ active: activeSection === 'notes' }" :aria-label="t('navigation.notes')" @click="emit('navigate', 'notes')"><Icon name="canvas.note" size="sm" /><span class="nav-label">{{ t('navigation.notes') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'canvases' }" :aria-label="t('navigation.canvases')" @click="emit('navigate', 'canvases')"><Icon name="canvas.graph" size="sm" /><span class="nav-label">{{ t('navigation.canvases') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'schedules' }" :aria-label="t('navigation.schedules')" @click="emit('navigate', 'schedules')"><Icon name="admin.alarm" size="sm" /><span class="nav-label">{{ t('navigation.schedules') }}</span></button>
-        <button type="button" class="nav-item" :class="{ active: activeSection === 'agents' }" aria-label="智能体" @click="emit('navigate', 'agents')"><Icon name="admin.robot2" size="sm" /><span class="nav-label">智能体</span></button>
+        <button type="button" class="nav-item" :class="{ active: activeSection === 'agents' }" :aria-label="t('navigation.agents')" @click="emit('navigate', 'agents')"><Icon name="admin.robot2" size="sm" /><span class="nav-label">{{ t('navigation.agents') }}</span></button>
       </div>
       <div class="nav-group">
         <span class="nav-group-label">{{ t('navigation.resources') }}</span>
@@ -200,7 +200,14 @@ onUnmounted(() => {
           :aria-label="t('navigation.customers')" @click="emit('navigate', 'contacts')">
           <Icon name="communication.customer" size="sm" /><span class="nav-label">{{ t('navigation.customers') }}</span>
         </button>
-        <div class="nav-item soon-item" :aria-label="`${t('navigation.team')} ${t('common.states.comingSoon')}`"><Icon name="communication.team" size="sm" /><span class="nav-label">{{ t('navigation.team') }}</span><span class="soon-badge">{{ t('common.states.comingSoon') }}</span></div>
+        <div class="nav-item soon-item" :aria-label="`${t('navigation.team')} ${t('common.states.comingSoon')}`">
+          <Icon name="communication.team" size="sm" />
+          <span class="nav-label">{{ t('navigation.team') }}</span>
+          <span class="soon-badge" aria-hidden="true">
+            <span class="soon-full">{{ t('common.states.comingSoon') }}</span>
+            <span class="soon-short">{{ t('common.states.comingSoonShort') }}</span>
+          </span>
+        </div>
       </div>
       <div class="nav-group">
         <span class="nav-group-label">{{ t('navigation.notifications') }}</span>
@@ -253,6 +260,7 @@ onUnmounted(() => {
 }
 .sidebar-brand :deep(.brand) { margin-bottom: 0; }
 .desktop-sidebar nav {
+  container: sidebar-nav / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -267,22 +275,26 @@ onUnmounted(() => {
 .desktop-sidebar nav::-webkit-scrollbar { display: none; }
 .nav-group { position: relative; display: grid; gap: 3px; padding: 0 0 9px; }
 .nav-group:not(:last-child)::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
-.nav-group-label { padding: 7px 12px 3px; color: var(--text-tertiary, var(--text-secondary)); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
-.nav-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; color: var(--content-secondary, var(--text-secondary)); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.nav-group-label { padding: 7px 12px 3px; color: var(--sidebar-label-fg); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
+.nav-item { display: flex; align-items: center; gap: var(--space-md); width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--sidebar-item-hover); }
 .nav-item.active { color: var(--sidebar-item-active-fg); background: var(--sidebar-item-active); border-color: var(--sidebar-item-active-border); box-shadow: var(--sidebar-item-selected-shadow); font-weight: 650; }
 .nav-item.soon-item {
-  height: auto;
-  min-height: 38px;
-  padding-block: 4px;
   padding-inline-end: 2px;
   color: var(--content-disabled);
   cursor: default;
   pointer-events: none;
 }
-.soon-item .nav-label { white-space: normal; overflow-wrap: anywhere; }
+.soon-short { display: none; }
+@container sidebar-nav (max-width: 155px) {
+  .nav-item { gap: var(--space-xs); padding-inline: var(--space-xs); }
+  .nav-item .nav-label { margin-inline-start: var(--space-xs); }
+  .nav-group-label { padding-inline: var(--space-xs); }
+  .soon-full { display: none; }
+  .soon-short { display: inline; }
+}
 .nav-count {
   margin-inline-start: auto;
   flex: none;
@@ -295,7 +307,7 @@ onUnmounted(() => {
   font-weight: var(--font-weight-bold);
   text-align: center;
 }
-.soon-badge { margin-inline-start: auto; flex: 0 1 auto; min-inline-size: min-content; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
+.soon-badge { margin-inline-start: auto; flex: none; white-space: nowrap; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
 .sidebar-update { flex: none; margin-bottom: var(--space-xs); }
 .sidebar-update :deep(.app-action-button-content) { min-width: 0; }
 .sidebar-update :deep(svg) { flex-shrink: 0; }

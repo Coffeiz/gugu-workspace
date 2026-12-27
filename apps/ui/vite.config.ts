@@ -28,6 +28,8 @@ const release = uiRelease()
 const devSourceEntries: Record<string, string> = {
   '@arco-design/web-vue/dist/arco.css': 'node_modules/@arco-design/web-vue/dist/arco.css',
   'xterm/css/xterm.css': 'node_modules/xterm/css/xterm.css',
+  // 开发服务忽略 dist，直接监听驱动契约，避免新页面和缓存的旧驱动列表混用。
+  '@gugu/external-agents/contracts': 'node_modules/@gugu/external-agents/src/shared/ui.ts',
   '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.ts',
   '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.ts',
   '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.ts',

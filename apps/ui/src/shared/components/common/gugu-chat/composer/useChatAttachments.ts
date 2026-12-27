@@ -21,10 +21,13 @@ export function useChatAttachments(options: {
   deleteDraftAttachment?: (id: string) => Promise<unknown>
   captureDraftTarget?: () => DraftAttachmentTarget
   onError: (text: string) => void
-  onVoiceSent: () => void   // 录完即发：语音上传成功后通知调用方触发 send()
+  onVoiceSent?: () => void
+  onRecording?: (file: File) => Promise<void>
 }) {
+  let disposed = false
   const pendingAtt   = ref<ChatFile[]>([])     // 待发送的聊天附件（已上传暂存）
   const attUploading = ref(false)
+  const voicePending = ref(false)
 
   async function uploadAttachFiles(files: File[], opts: { voice?: boolean } = {}, target = options.captureDraftTarget?.()) {
     if (!files.length) return 0
@@ -191,15 +194,17 @@ export function useChatAttachments(options: {
     return 'webm'
   }
   async function startRecord() {
-    if (recording.value) return
+    if (recording.value || voicePending.value || attUploading.value) return
     // getUserMedia 只在安全环境（HTTPS / localhost）可用——http 访问时 navigator.mediaDevices 直接是 undefined、连权限都不弹
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       options.onError(i18n.global.t('chatUi.recordingSecureContext')); return
     }
     if (!window.MediaRecorder) { options.onError(i18n.global.t('chatUi.recordingUnsupported')); return }
     const target = options.captureDraftTarget?.()
+    voicePending.value = true
     try {
       _recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (disposed) { _recStream.getTracks().forEach(track => track.stop()); _recStream = null; return }
       const mime = _pickRecMime()
       _recorder = mime ? new MediaRecorder(_recStream, { mimeType: mime }) : new MediaRecorder(_recStream)
       _recMime = _recorder.mimeType || mime || 'audio/webm'
@@ -218,7 +223,7 @@ export function useChatAttachments(options: {
       } else {
         options.onError(i18n.global.t('chatUi.recordingFailed') + (e?.message ? ` ${e.message}` : ''))
       }
-    }
+    } finally { voicePending.value = false }
   }
   function stopRecord()   { if (recording.value && _recorder) { _recCancelled = false; _recorder.stop() } }   // 结束并发送
   function cancelRecord() { if (recording.value && _recorder) { _recCancelled = true;  _recorder.stop() } }   // 丢弃
@@ -229,22 +234,28 @@ export function useChatAttachments(options: {
     _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
     const chunks = _recChunks, mime = _recMime, cancelled = _recCancelled
     _recChunks = []; _recorder = null
-    if (cancelled || !chunks.length) return
+    if (disposed || cancelled || !chunks.length) return
     const blob = new Blob(chunks, { type: mime })
     if (!blob.size) return
     const file = new File([blob], `语音_${Date.now()}.${_recExt(mime)}`, { type: mime })
-    const uploaded = await uploadAttachFiles([file], { voice: true }, target)
-    if (uploaded > 0 && (!target || target.isCurrent())) options.onVoiceSent()   // 录完即发（含可能已输入的文字）
+    if (options.onRecording) return options.onRecording(file)
+    voicePending.value = true
+    let uploaded
+    try {
+      uploaded = await uploadAttachFiles([file], { voice: true }, target)
+    } finally { voicePending.value = false }
+    if (uploaded > 0 && (!target || target.isCurrent())) options.onVoiceSent?.()   // 录完即发（含可能已输入的文字）
   }
 
   onUnmounted(() => {
+    disposed = true
     _stopAnalyser()
     if (_recTimer) { clearInterval(_recTimer); _recTimer = null }
     _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
   })
 
   return {
-    pendingAtt, attUploading, uploadAttachFiles, onFilePicked,
+    pendingAtt, attUploading, voicePending, uploadAttachFiles, onFilePicked,
     chatDrag, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave, onChatDrop, onPaste,
     removeAtt,
     recording, recordSecs, recordLevels, startRecord, stopRecord, cancelRecord,

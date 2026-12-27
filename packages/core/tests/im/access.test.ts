@@ -67,15 +67,15 @@ test('平台身份与Bot所有者、平台和内部ID共同验证，显示身份
 test('群权限保留搜图和发送文件，过滤已退役的文件读取权限', () => {
   const scope = { ...input, platformUserId: 'sender-member' }
   assert.deepEqual(resolveImAccess(scope, {
-    ...bot, groupAllowedTools: ['similar_image_search', 'read_file', 'send_item'],
-  }).allowedToolNames, ['similar_image_search', 'send_item'])
+    ...bot, groupAllowedTools: ['image_search', 'read_file', 'send_item'],
+  }).allowedToolNames, ['image_search', 'send_item'])
   assert.deepEqual(resolveImAccess(scope, {
-    ...bot, groupAllowedTools: ['similar_image_search'],
-  }).allowedToolNames, ['similar_image_search'])
+    ...bot, groupAllowedTools: ['image_search'],
+  }).allowedToolNames, ['image_search'])
 })
 
 test('共享群工具规则保留搜索到HTTP读取的权限映射，但不开放附件准入', () => {
-  const allTools = ['web_search', 'http_get', 'similar_image_search', 'send_item', 'group_context_search']
+  const allTools = ['web_search', 'http_get', 'image_search', 'send_item', 'group_context_search']
   assert.deepEqual(userBotGroupToolFlags(allTools), {
     groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupHistorySearchEnabled: true,
   })

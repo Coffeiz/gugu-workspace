@@ -1,3 +1,5 @@
+import {sessionSettings} from '@gugu/core/host/sessions'
+import {sessionCatalog} from '../modules/byok/service.js'
 import { createAccountRoutes } from './accounts.js'
 import { createWebCalendarSync, registerCalendarSchedulers } from './calendar.js'
 import { filterConfiguredAgentTools } from '@gugu/core/agent'
@@ -104,6 +106,7 @@ import { createServiceStatusReader } from '../modules/admin/runtime.js'
 import { resolveAdminUpdateMode } from '../modules/admin/runtime.js'
 import { createServiceRestarter } from '../modules/admin/runtime.js'
 import { createRedisServiceStatusCommands } from '../adapters/cache/redis-events.js'
+import { startViewedImageMaintenance } from '@gugu/core/agent'
 import { createAttachmentDownloader } from '@gugu/core/agent/attachments/download'
 import { createChatAttachmentDraftDeleter } from '@gugu/agent/attachments/delete-draft'
 import { createChatAttachmentDraftClearer } from '@gugu/agent/attachments/clear-drafts'
@@ -169,7 +172,7 @@ import { readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
 import { createDesktopPlatformModel } from '../modules/byok/desktop-platform-model.js'
 import { resolvePlatformModelSettings } from '../modules/agent/llm/platform.js'
 import { createByokService } from '../modules/byok/service.js'
-import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteSimilarImageExecutor } from '../modules/agent/tools/search.js'
+import { createDesktopImageDiscovery, createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteImageSearchExecutor } from '../modules/agent/tools/search.js'
 import { createByokGateReader } from '../modules/byok/policy.js'
 import { createPostgresAgentEmbeddingSettingsResolver } from '../modules/byok/store.js'
 import { createAgentRagEmbeddingTransportFactory } from '../modules/agent/rag/transport.js'
@@ -1262,16 +1265,12 @@ export async function createWebUiApp(
       ? im.removeSession(ownerId, sessionId, sessionDeletePorts, () => legacySessionDelete.remove(ownerId, sessionId))
       : legacySessionDelete.remove(ownerId, sessionId) },
     lookupAgentInteractionSession: createInteractionSessionLookup(pool).get,
-    async agentSessionModel(ownerId, sessionId, modelId) {
-      const preset = modelId?.startsWith('preset:') && createModelCatalog(pool,runtimeConfigPath,env).entries('llm').some(item => item.id === modelId)
-      const result = modelId === undefined
-        ? await pool.query<{ model_id: string | null }>(
-          'SELECT model_id FROM agent_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
-        : await pool.query<{ model_id: string }>(`UPDATE agent_sessions SET model_id=$3
-          WHERE user_id=$1 AND id=$2 AND ($4 OR $3='platform' OR EXISTS (
-            SELECT 1 FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id::text=$3
-          )) RETURNING model_id`, [ownerId, sessionId, modelId,Boolean(preset)])
-      return result.rows[0] ? { modelId: result.rows[0].model_id } : null
+    async agentSessionModel(ownerId,sessionId,modelId,options){
+      if(modelId!==undefined&&modelId!=='platform'){
+        const model=(await sessionCatalog(core.db,pool,env,ownerId)).items.find(item=>item.id===modelId)
+        if(!model||options?.effort&&options.effort!=='default'&&!model.reasoningEfforts?.includes(options.effort))return null
+      }else if(options?.effort)return null
+      return sessionSettings(core.db,'postgres',ownerId,sessionId,{modelId,...options})
     },
     agentPins: createSessionPins(core.db, 'postgres'),
     listAgentMessages,
@@ -1754,9 +1753,9 @@ export async function createWebUiApp(
       run: createDesktopRemoteDeepResearchExecutor(desktopRemoteSearch),
       available: createDesktopRemoteSearchAvailability(desktopRemoteSearch, 'deepResearch'),
     },
-    desktopAgentSimilarImageSearch: {
-      run: createDesktopRemoteSimilarImageExecutor(desktopRemoteSearch),
-      available: createDesktopRemoteSearchAvailability(desktopRemoteSearch, 'similarImageSearch'),
+    desktopAgentImageSearch: {
+      run: createDesktopRemoteImageSearchExecutor(desktopRemoteSearch),
+      discover: createDesktopImageDiscovery(desktopRemoteSearch),
     },
     userSkillList: {
       async list(ownerId) {
@@ -1802,7 +1801,9 @@ export async function createWebUiApp(
   if (agentRunLifecycle)
     app.addHook('preClose', async () => { await background?.close(); await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
   if (!schedulerOnly) registerCalendarSchedulers(app, calendarSync, pool, runtimeLog)
+  let stopImageMaintenance: (() => Promise<void>) | undefined
   app.addHook('onClose', async () => {
+    await stopImageMaintenance?.()
     if (webPush) await shutdownStep(runtimeLog, 'web_push', () => webPush.close())
     if (accountMemoryCleanup) await shutdownStep(runtimeLog, 'account_memory', () => accountMemoryCleanup.close())
     try {
@@ -1835,6 +1836,7 @@ export async function createWebUiApp(
     },
     async startWorkers() {
     await agentRunLifecycle?.start()
+    stopImageMaintenance ??= startViewedImageMaintenance(core.db, config.storageLocalPath, 'postgres')
     await backgroundWorkers.start()
     webPush?.start()
   } }

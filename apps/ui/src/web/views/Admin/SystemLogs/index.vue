@@ -183,7 +183,7 @@ onMounted(load)
   display: flex; align-items: center; gap: var(--space-xs);
   padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; flex-shrink: 0;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
+.toolbar-count { font-size: 12px; color: var(--content-tertiary); margin-left: var(--space-xs); }
 .load-error {
   margin: var(--space-md) var(--admin-page-inset) 0;
   padding: 9px var(--space-md);
@@ -204,11 +204,11 @@ onMounted(load)
 .pg-btn {
   width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
   border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s;
+  color: var(--content-secondary); cursor: pointer; transition: all 0.15s;
 }
-.pg-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
+.pg-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 .pg-btn:disabled { opacity: 0.3; cursor: default; }
-.pg-info { font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: center; }
+.pg-info { font-size: 12px; color: var(--content-tertiary); min-width: 60px; text-align: center; }
 </style>
 
 <style scoped src="../../../../shared/components/common/logs/admin-log-table.css"></style>

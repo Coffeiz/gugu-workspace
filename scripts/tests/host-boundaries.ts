@@ -15,9 +15,11 @@ export function hostBoundaryErrors(file: string, source: string): string[] {
   if (!app && !shared) return []
   const errors = new Set<string>()
   const domain = /^apps\/(?:desktop\/src\/main|web-host\/src)\/modules\/([^/]+)\//u.exec(file)?.[1]
-  if (domain && !domains.has(domain)) errors.add('请登记宿主领域并核对双端命名 ' + domain)
+  if (domain && !domains.has(domain) && !(app === 'desktop' && domain === 'external-agents')) errors.add('请登记宿主领域并核对双端命名 ' + domain)
   function check(specifier: string) {
     const target = specifier.startsWith('.') ? posix.join(posix.dirname(file), specifier) : specifier
+    if (app === 'web-host' && /^(?:packages|@gugu)\/external-agents(?:\/|$)/u.test(target))
+      errors.add('Web 宿主不得加载桌面智能体 ' + specifier)
     const host = /^(?:apps\/|@gugu\/)(web-host|desktop)(?:\/|$)/u.exec(target)?.[1]
     // 日志对照测试加载两端真实脱敏适配器，生产入口始终禁止反向依赖。
     const parity = file === 'apps/desktop/tests/agent-log.test.ts' && [

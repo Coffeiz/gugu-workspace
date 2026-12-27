@@ -1,23 +1,35 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch, type PropType } from 'vue'
+import { isExternalRunActive, nativeProviders } from '@gugu/external-agents/contracts'
+import { label, local } from '../utils/locale'
+import { computed, ref, watch, type PropType } from 'vue'
+import { useMessageBottom } from '../composables/useMessageBottom'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import AgentDriverIcon from './AgentDriverIcon.vue'
+import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
+import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguChatMessageFooter.vue'
+import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
+import ExternalAttachments from './ExternalAttachments.vue'
+import ExternalReply from './ExternalReply.vue'
+import ExternalComposer from './ExternalComposer.vue'
+import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
+import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
+import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import type { MediaContent } from '../types'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import { openDrop } from '../../shell/droppedReference'
+import { findClickedChatReference } from '@/components/common/gugu-chat/chatTypes'
+import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
+import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
-import { renderChatMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import AgentDriverIcon from './AgentDriverIcon.vue'
+import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
+import { externalChatRows } from '../utils/externalChatRows'
 import InteractionPromptCard from './InteractionPromptCard.vue'
-import { DRIVER_LABELS } from '../utils/labels'
-import type {
-  ExternalAgentConnection,
-  ExternalAttachment,
-  ExternalMessage,
-  ExternalSessionDetail,
-  ExternalToolCard,
-} from '../types'
+import { driverLabel } from '../utils/labels'
+import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail } from '../types'
 
 const props = defineProps({
   detail: {
@@ -32,18 +44,18 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  streaming: {
-    type: Object as PropType<{ messageId: string; text: string; tools: ExternalToolCard[] } | null>,
-    default: null,
-  },
   draftText: {
     type: String,
     required: true,
   },
-  attachments: {
-    type: Array as PropType<readonly ExternalAttachment[]>,
-    default: () => [],
+  send: {
+    type: Function as PropType<(files: MediaContent[], text: string, references: string[]) => Promise<boolean>>,
+    required: true,
   },
+  savingPreference: Boolean,
+  switchingWorkspace: Boolean,
+  creating: Boolean,
+  canConfigure: Boolean,
   canSend: {
     type: Boolean,
     default: false,
@@ -52,40 +64,75 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  canHandoff: {
-    type: Boolean,
-    default: false,
-  },
 })
 
 const emit = defineEmits<{
   back: []
-  send: []
+  rename: [id: string, title: string]
+  workspace: [directoryId: string]
+  toggleApproval: []
   cancel: []
+  selectModel: [id: string, effort?: string]
   reconcile: []
-  unlink: []
-  handoff: [message: ExternalMessage]
   respond: [payload: { optionId?: string; answer?: string }]
-  addFiles: [files: File[]]
-  addVoice: [durationSecs: number]
-  removeAttachment: [id: string]
-  selectModel: [modelId: string]
   'update:draftText': [value: string]
 }>()
 
-const fileInputRef = ref<HTMLInputElement | null>(null)
+function renameHandler(id: string) {
+  return (title: string) => emit('rename', id, title)
+}
+
+const { loadDirectories, options, loadingDirs } = useExternalWorkspaces()
+const hasFiles = ref(false)
+const locked = computed(
+  () => !props.canSend || props.creating || props.savingPreference || hasFiles.value || !!props.draftText,
+)
+function switchWorkspace(workspace: string) {
+  const d = props.detail
+  if (!d || locked.value || workspace === d.directoryId) return
+  emit('workspace', workspace)
+}
+const composer = ref<InstanceType<typeof ExternalComposer>>()
+const { copiedId, copyMsg } = useChatMessageCopy<string>()
+function quoteMessage(msg: ExternalMessage) {
+  if (!props.detail) return
+  const author = msg.handoffFrom?.driverId ?? (msg.role === 'user' ? 'self' : props.detail.driverId)
+  composer.value?.insertMessageQuote(msg.text, author)
+}
+function openReference(event: MouseEvent, msg: ExternalMessage) {
+  const reference = findClickedChatReference(event.target, msg.references)
+  if (reference) openDrop(reference)
+}
+const activity = computed(() => {
+  const d = props.detail
+  if (!d) return ''
+  if (d.state === 'recorded') return local('等待响应', 'Waiting for a response', '応答待ち')
+  if (d.state === 'stopping') return label('停止中')
+  if (d.state === 'waiting')
+    return d.pendingInteraction?.kind === 'question'
+      ? local('等待回答', 'Waiting for your answer', '回答待ち')
+      : label('待确认')
+  if (
+    d.state !== 'running' ||
+    d.messages.at(-1)?.streaming ||
+    d.messages.some((m) => m.tools?.some((t) => t.status === 'running'))
+  )
+    return ''
+  return local('思考中', 'Thinking', '思考中')
+})
 const messagesEl = ref<HTMLElement | null>(null)
 const expandedGroups = ref<Set<string>>(new Set())
 const expandedTools = ref<Set<string>>(new Set())
-const recording = ref(false)
-const recordSecs = ref(0)
-let recordTimer: ReturnType<typeof setInterval> | null = null
-
-watch(() => props.detail?.id, () => {
-  void nextTick(() => {
-    if (messagesEl.value) messagesEl.value.scrollTop = 0
-  })
-})
+watch(
+  () => props.detail?.id,
+  () => {
+    expandedGroups.value.clear()
+    expandedTools.value.clear()
+    hasFiles.value = false
+    void loadDirectories()
+  },
+  { immediate: true },
+)
 
 function toggleToolGroup(groupKey: string) {
   const next = new Set(expandedGroups.value)
@@ -103,347 +150,207 @@ function toggleToolDetail(toolId: number, expanded: boolean) {
 }
 
 const isBusy = computed(() =>
-  Boolean(props.detail && ['recorded', 'running', 'waiting', 'stopping'].includes(props.detail.state)),
+  Boolean(props.detail && isExternalRunActive(props.detail.state)),
 )
+
+// ACP 可能在同一次刷新中送达正文和终态。仅为当前会话执行期间新增的末条回复播放动效。
+const arrivingReplyId = ref<string>()
+watch([() => props.detail, isBusy], ([detail], [previous, wasBusy]) => {
+  arrivingReplyId.value = undefined
+  if (!detail || !previous || previous.id !== detail.id || !wasBusy) return
+  const last = detail.messages.at(-1)
+  if (last?.role === 'assistant' && last.text && !last.streaming && !previous.messages.some(m => m.id === last.id))
+    arrivingReplyId.value = last.id
+})
 
 const isUnknown = computed(() => props.detail?.state === 'unknown')
 
-const driverLabel = computed(() =>
-  props.detail ? DRIVER_LABELS[props.detail.driverId] : '',
-)
-
-const capabilities = computed(() => props.connection?.capabilities)
-const supportsAttachment = computed(() => Boolean(capabilities.value?.image || capabilities.value?.embeddedContext))
-const supportsAudio = computed(() => Boolean(capabilities.value?.audio))
-const supportsModelSelect = computed(() => Boolean(capabilities.value?.modelSelect && props.connection?.models?.length))
-
-const modelOptions = computed(() =>
-  (props.connection?.models ?? []).map(item => ({ value: item.id, label: item.label })),
-)
-
-const selectedModelLabel = computed(() => {
-  const id = props.detail?.selectedModelId ?? props.connection?.defaultModelId
-  const match = props.connection?.models?.find(item => item.id === id)
-  return match?.label ?? '默认模型'
+const fixedWorkspace = computed(() => {
+  const id = props.detail?.driverId
+  return id && id !== 'gugu' && !props.detail?.draftSession && !nativeProviders[id].switchWorkspace
 })
 
-function toChatToolMessages(tools: readonly ExternalToolCard[]): ChatMessage[] {
-  return tools.map((tool, index) => ({
-    id: index + 1 + Array.from(tool.toolId).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 100000, 0),
-    role: 'tool',
-    text: tool.summary ?? '',
-    html: '',
-    time: '',
-    toolName: tool.title,
-    toolStatus: tool.status === 'completed' ? 'success' : tool.status === 'failed' ? 'error' : 'running',
-    toolResult: tool.summary ?? undefined,
-  }))
-}
+const rows = computed(() => externalChatRows(props.detail?.messages ?? []))
 
-function triggerFilePick() {
-  fileInputRef.value?.click()
-}
-
-function onFilesPicked(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = input.files ? Array.from(input.files) : []
-  if (files.length) emit('addFiles', files)
-  input.value = ''
-}
-
-function startRecording() {
-  if (isBusy.value || isUnknown.value || recording.value) return
-  recording.value = true
-  recordSecs.value = 0
-  recordTimer = setInterval(() => {
-    recordSecs.value += 1
-  }, 1000)
-}
-
-function stopTimer() {
-  if (recordTimer) {
-    clearInterval(recordTimer)
-    recordTimer = null
-  }
-}
-
-function cancelRecording() {
-  stopTimer()
-  recording.value = false
-  recordSecs.value = 0
-}
-
-function confirmRecording() {
-  const secs = Math.max(1, recordSecs.value)
-  stopTimer()
-  recording.value = false
-  recordSecs.value = 0
-  emit('addVoice', secs)
-}
-
-onUnmounted(stopTimer)
+const messageContent = ref<HTMLElement | null>(null)
+useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
 </script>
 
 <template>
-  <section class="glass-card mail-content ea-detail" data-overlay-scrollbar-owner aria-label="外部智能体会话详情">
-    <div v-if="!detail" class="ea-empty-wrap empty-state-viewport">
-      <FirstUseEmptyState title="选择一个会话" description="查看执行记录、处理审批或新建任务开始对话。">
+  <section
+    class="glass-card mail-content ea-detail"
+    @dragenter.capture="composer?.onChatDragEnter($event)"
+    @dragover.capture="composer?.onChatDragOver($event)"
+    @dragleave.capture="composer?.onChatDragLeave($event)"
+    @drop.capture.prevent.stop="composer?.onChatDrop($event)"
+    data-overlay-scrollbar-owner
+    :aria-label="label('外部智能体会话详情')"
+  >
+    <div v-if="!detail && loading" class="ea-empty-wrap"><PageLoadingState /></div>
+    <div v-else-if="!detail" class="ea-empty-wrap empty-state-viewport">
+      <FirstUseEmptyState
+        :title="label('选择一个会话')"
+        :description="label('查看执行记录、处理审批或新建任务开始对话。')"
+      >
         <template #icon><Icon name="admin.robot2" size="lg" /></template>
       </FirstUseEmptyState>
     </div>
 
     <template v-else>
-      <!-- 顶栏沿用 GuguChat 单行结构：标题 + 真实工作区（删除/解除关联已在列表行 hover 提供） -->
+      <!-- 顶栏沿用 GuguChat 单行结构：标题 + 真实工作区（删除已在列表行 hover 提供） -->
+      <GuguChatDropOverlay v-if="composer?.isChatDragging" kind="reference" />
       <header class="mail-pane-toolbar chat-header ea-detail-head">
         <ActionButton class="ea-back-btn" fit variant="secondary" @click="emit('back')">
           <Icon name="action.back" size="sm" />
-          <span>返回列表</span>
+          <span>{{ label('返回列表') }}</span>
         </ActionButton>
         <div class="ea-head-identity">
-          <h2>{{ detail.title }}</h2>
-          <span v-if="detail.workspace" class="ea-head-workspace" :title="detail.workspace">
-            <Icon name="file.folder" :size="12" />
-            <span>{{ detail.workspace }}</span>
-          </span>
+          <h2 v-if="creating">{{ detail.title }}</h2>
+          <SessionTitleEdit
+            v-else
+            :key="detail.id"
+            header
+            :title="detail.title"
+            :on-rename="renameHandler(detail.id)"
+          />
+          <WorkspaceSelectPopup
+            class="chat-workspace-picker"
+            :options="options"
+            :model-value="detail.directoryId"
+            :selected-label="options.find((o) => o.value === detail?.directoryId)?.label ?? detail.workspace"
+            :disabled="locked && !fixedWorkspace"
+            :read-only-reason="fixedWorkspace ? local('如需切换工作区，请新建会话。', 'Start a new session to switch workspaces.', '作業領域を切り替えるには、新しい会話を作成してください。') : ''"
+            :busy="loadingDirs || creating || switchingWorkspace"
+            :show-chevron="false"
+            auto-flip
+            horizontal-align="center"
+            :aria-label="label('选择工作区')"
+            :title="fixedWorkspace ? local('仅可在原工作区继续', 'Requires the original workspace', '元の作業領域が必要です') : local('切换工作区，保留当前会话并恢复请求确认', 'Keep this session and reset approvals to ask first', '会話を維持し、承認を確認モードに戻します')"
+            @open="!fixedWorkspace && loadDirectories()"
+            @update:model-value="switchWorkspace"
+            @add-workspace="switchWorkspace"
+            @add-error="showAppError(errorMessage($event))"
+          />
         </div>
-        <div v-if="isUnknown" class="ea-head-actions">
-          <ActionButton
-            fit
-            variant="primary"
-            :disabled="reconciling"
-            @click="emit('reconcile')"
-          >
+        <div v-if="isUnknown || detail.lastError" class="ea-head-actions">
+          <ActionButton fit variant="primary" :disabled="reconciling" @click="emit('reconcile')">
             <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" size="sm" />
-            <span>{{ reconciling ? '核对中…' : '核对结果' }}</span>
+            <span>{{ creating ? local('重试', 'Retry', '再試行') : reconciling ? label('核对中…') : label('核对结果') }}</span>
           </ActionButton>
         </div>
       </header>
 
       <div v-if="detail.lastError" class="ea-unknown-banner" role="alert">
         <Icon name="status.warning" size="sm" />
-        <span>{{ detail.lastError }}</span>
+        <span>{{ label(detail.lastError) }}</span>
+      </div>
+
+      <div v-if="detail.titleSync === 'failed'" class="ea-unknown-banner" role="alert">
+        <Icon name="status.warning" size="sm" />
+        <span>{{ local('标题仅保存在咕咕，未同步到原生会话。', 'Title saved only in Gugu.', 'タイトルは Gugu にのみ保存されました。') }}</span>
+        <ActionButton fit @click="emit('rename', detail.id, detail.title)">
+          {{ local('重试同步', 'Retry sync', '同期を再試行') }}
+        </ActionButton>
       </div>
 
       <div ref="messagesEl" class="ea-messages scroll-surface">
-        <p v-if="loading && !detail.messages.length" class="ea-hint-center">正在读取会话…</p>
-        <p v-else-if="!detail.messages.length && !streaming" class="ea-hint-center">
-          会话已就绪，默认不传递咕咕历史、记忆或凭据。
-        </p>
+        <div ref="messageContent" class="ea-message-content">
+          <p v-if="loading && !detail.messages.length" class="ea-hint-center">{{ label('正在读取会话…') }}</p>
+          <p v-else-if="creating && !detail.lastError" class="ea-hint-center">{{ detail.title }}</p>
+          <p v-else-if="!detail.messages.length && !detail.lastError" class="ea-hint-center">
+            {{ label('会话已就绪，默认不传递咕咕历史、记忆或凭据。') }}
+          </p>
 
-        <template v-for="msg in detail.messages" :key="msg.id">
-          <!-- 用户消息：复用 GuguChat .msg.user .msg-bubble -->
-          <div v-if="msg.role === 'user'" class="msg user">
-            <div v-if="msg.handoffFrom" class="msg-quoted">
-              转交自：{{ msg.handoffFrom.sessionTitle }}
+          <template v-for="({ msg, tools, body, quotes, files, timestamp }, index) in rows" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
+            <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
+            <div v-else class="msg" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+              <div v-if="msg.handoffFrom" class="ea-origin">
+                <AgentDriverIcon :driver-id="msg.handoffFrom.driverId" />
+                <span>{{ driverLabel(msg.handoffFrom.driverId) }}</span>
+                <GuguChatAgentMessageSource :source="{
+                  from_session_id: msg.handoffFrom.sessionNumber,
+                  from_session_title: msg.handoffFrom.sessionTitle,
+                  from_message_id: null, sent_at: null,
+                }" />
+              </div>
+              <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
+                :message="msg" :files="files" />
+              <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
+              <div v-if="msg.role === 'user' && (body || msg.references?.length)" class="msg-bubble"
+                   :class="msg.handoffFrom ? 'md-body' : 'user-md'" @click="openReference($event, msg)">
+                <MarkdownView
+                  v-if="msg.handoffFrom || msg.references?.length"
+                  :text="body"
+                  :html="renderChatMd(body, msg.references ?? [])"
+                  chat
+                />
+                <span v-else class="ea-plain-text">{{ body }}</span>
+              </div>
+              <GuguChatToolActivity
+                v-else-if="tools"
+                :tools="tools"
+                :session-id="null"
+                :expanded="expandedGroups.has(msg.id)"
+                :expanded-tools="expandedTools"
+                :awaiting-reply="false"
+                @toggle="toggleToolGroup(msg.id)"
+                @detail="toggleToolDetail"
+              />
+
+              <ExternalReply
+                v-else-if="msg.role === 'assistant' && msg.text"
+                :message="msg"
+                :has-following-message="index < rows.length - 1"
+                :reveal-on-arrival="arrivingReplyId === msg.id"
+              />
+              <GuguChatMessageFooter
+                v-if="!tools"
+                :timestamp="msg.unsent ? local('未发送', 'Not sent', '未送信') : timestamp"
+                :show-copy="!!msg.text.trim()"
+                :copied="copiedId === msg.id"
+                :can-quote="!!msg.text.trim() && !msg.streaming"
+                @copy="copyMsg(msg)"
+                @quote="quoteMessage(msg)"
+              />
             </div>
-            <div v-if="msg.attachments?.length" class="ea-msg-atts">
-              <span v-for="att in msg.attachments" :key="att.id" class="ea-msg-att-chip">
-                <Icon :name="att.kind === 'audio' ? 'communication.microphone' : 'file.document'" :size="12" />
-                <span>{{ att.name }}</span>
-              </span>
-            </div>
-            <div class="msg-bubble user-md">{{ msg.text }}</div>
+          </template>
+
+          <div v-if="activity" class="chat-generation-status">
+            <GuguChatActivityLine :label="activity" indicator="dots" />
           </div>
-
-          <!-- 系统核对提示 -->
-          <div v-else-if="msg.role === 'system'" class="ea-msg-system">
-            {{ msg.text }}
-          </div>
-
-          <!-- 外部智能体消息：复用 GuguChat .msg.ai .msg-bubble + 工具胶囊 + 安全 Markdown -->
-          <article v-else class="msg ai">
-            <div class="msg-speaker ea-speaker-row">
-              <AgentDriverIcon :driver-id="detail.driverId" :size="13" class="ea-speaker-icon" />
-              <span class="ea-speaker-name">{{ driverLabel }}</span>
-              <button
-                v-if="canHandoff"
-                type="button"
-                class="card-link-btn ea-handoff-btn"
-                @click="emit('handoff', msg)"
-              >
-                交给另一智能体
-              </button>
-            </div>
-
-            <GuguChatToolActivity
-              v-if="msg.tools?.length"
-              :tools="toChatToolMessages(msg.tools)"
-              :session-id="null"
-              :expanded="expandedGroups.has(msg.id)"
-              :expanded-tools="expandedTools"
-              :awaiting-reply="false"
-              @toggle="toggleToolGroup(msg.id)"
-              @detail="toggleToolDetail"
-            />
-
-            <div class="msg-bubble md-body">
-              <MarkdownView :text="msg.text" :html="renderChatMd(msg.text)" chat render-math />
-            </div>
-          </article>
-        </template>
-
-        <article v-if="streaming" class="msg ai">
-          <div class="msg-speaker ea-speaker-row">
-            <AgentDriverIcon :driver-id="detail.driverId" :size="13" class="ea-speaker-icon" />
-            <span class="ea-speaker-name">{{ driverLabel }}</span>
-            <span class="ea-streaming-pill">生成中…</span>
-          </div>
-          <GuguChatToolActivity
-            v-if="streaming.tools.length"
-            :tools="toChatToolMessages(streaming.tools)"
-            :session-id="null"
-            :expanded="expandedGroups.has(streaming.messageId)"
-            :expanded-tools="expandedTools"
-            :awaiting-reply="true"
-            @toggle="toggleToolGroup(streaming.messageId)"
-            @detail="toggleToolDetail"
+          <InteractionPromptCard
+            v-if="detail.pendingInteraction && !detail.pendingInteraction.expired"
+            :key="detail.pendingInteraction.requestId"
+            :interaction="detail.pendingInteraction"
+            :driver-id="detail.driverId"
+            @respond="emit('respond', $event)"
           />
-          <div class="msg-bubble md-body">
-            <MarkdownView :text="streaming.text" :html="renderMdStream(streaming.text)" chat render-math />
-          </div>
-        </article>
-
-        <InteractionPromptCard
-          v-if="detail.pendingInteraction && !detail.pendingInteraction.expired"
-          :interaction="detail.pendingInteraction"
-          :driver-id="detail.driverId"
-          @respond="emit('respond', $event)"
-        />
+        </div>
       </div>
 
       <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
-      <footer class="chat-input-row ea-composer-bar" :class="{ disabled: isBusy || isUnknown }">
-        <input ref="fileInputRef" type="file" multiple hidden @change="onFilesPicked" />
-        <div v-if="attachments.length" class="chat-att-row">
-          <div v-for="att in attachments" :key="att.id" class="chat-att-chip">
-            <span class="chat-att-open">
-              <span v-if="att.previewUrl" class="chat-att-thumb">
-                <img :src="att.previewUrl" alt="" draggable="false" />
-              </span>
-              <Icon v-else :name="att.kind === 'audio' ? 'communication.microphone' : 'file.document'" :size="14" />
-              <span class="chat-att-name">{{ att.name }}</span>
-            </span>
-            <button
-              type="button"
-              class="chat-att-x"
-              title="移除附件"
-              aria-label="移除附件"
-              @click="emit('removeAttachment', att.id)"
-            >
-              <Icon name="action.close" :size="12" />
-            </button>
-          </div>
-        </div>
-
-        <div v-if="!recording" class="chat-input-editor">
-          <textarea
-            :value="draftText"
-            class="ea-composer-input"
-            aria-label="发送消息给外部智能体"
-            :disabled="isBusy || isUnknown"
-            :placeholder="isUnknown
-              ? '当前状态未知，请先点击右上角「核对结果」'
-              : isBusy
-                ? '正在执行中，可点击停止…'
-                : '随便问…（支持附件、语音与当前智能体模型切换）'"
-            rows="1"
-            @input="emit('update:draftText', ($event.target as HTMLTextAreaElement).value)"
-            @keydown.meta.enter.prevent="emit('send')"
-            @keydown.ctrl.enter.prevent="emit('send')"
-          />
-        </div>
-
-        <div v-else class="rec-bar">
-          <span class="rec-indicator">
-            <span class="rec-dot" aria-hidden="true" />
-            <span class="rec-time">{{ String(Math.floor(recordSecs / 60)).padStart(2, '0') }}:{{ String(recordSecs % 60).padStart(2, '0') }}</span>
-          </span>
-          <span class="rec-mock-hint">正在模拟录音（完成后作为音频块附带）</span>
-          <div class="rec-actions">
-            <button type="button" class="rec-cancel" title="取消录音" aria-label="取消录音" @click="cancelRecording">
-              <Icon name="action.close" :size="14" />
-            </button>
-            <button type="button" class="send-btn" title="添加语音" aria-label="添加语音" @click="confirmRecording">
-              <Icon name="status.success" :size="14" />
-            </button>
-          </div>
-        </div>
-
-        <div v-if="!recording" class="chat-composer-tools">
-          <div class="chat-composer-tools__group">
-            <button
-              v-if="supportsAttachment"
-              type="button"
-              class="att-btn ea-tool-btn"
-              :disabled="isBusy || isUnknown"
-              title="添加图片或文件"
-              aria-label="添加图片或文件"
-              @click="triggerFilePick"
-            >
-              <Icon name="action.add" :size="16" />
-            </button>
-          </div>
-
-          <div class="chat-composer-tools__group chat-composer-tools__end">
-            <SelectPopup
-              v-if="supportsModelSelect"
-              class="chat-model-picker"
-              :model-value="detail.selectedModelId ?? connection?.defaultModelId ?? ''"
-              :options="modelOptions"
-              :selected-label="selectedModelLabel"
-              :disabled="isBusy || isUnknown"
-              preferred-placement="top"
-              aria-label="选择当前智能体模型"
-              @update:model-value="emit('selectModel', $event)"
-            >
-              <template #trigger="{ label }">
-                <AgentDriverIcon :driver-id="detail.driverId" :size="12" />
-                <span class="chat-composer-label" :title="label">{{ label }}</span>
-              </template>
-            </SelectPopup>
-
-            <button
-              v-if="supportsAudio && !isBusy"
-              type="button"
-              class="att-btn ea-tool-btn"
-              :disabled="isUnknown"
-              title="语音输入"
-              aria-label="语音输入"
-              @click="startRecording"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3.5 7a4.5 4.5 0 0 0 9 0M8 11.5V14M5.5 14h5"/></svg>
-            </button>
-
-            <button
-              v-if="isBusy"
-              type="button"
-              class="send-btn"
-              title="停止"
-              aria-label="停止"
-              @click="emit('cancel')"
-            >
-              <Icon name="action.stop-fill" :size="14" />
-            </button>
-            <button
-              v-else
-              type="button"
-              class="send-btn"
-              title="发送"
-              aria-label="发送"
-              :disabled="!canSend"
-              @click="emit('send')"
-            >
-              <Icon name="action.next" :size="14" />
-            </button>
-          </div>
-        </div>
-      </footer>
+      <ExternalComposer
+        ref="composer"
+        :key="detail.id"
+        :detail="detail"
+        :draft="draftText"
+        :busy="isBusy"
+        :can-configure="canConfigure && !creating && !savingPreference"
+        :can-send="canSend && !creating && !savingPreference"
+        :send="send"
+        @draft="emit('update:draftText', $event)"
+        @files="hasFiles = $event"
+        @model="(id, effort) => emit('selectModel', id, effort)"
+        @toggle="emit('toggleApproval')"
+        @cancel="emit('cancel')"
+      />
     </template>
   </section>
 </template>
 
+<style scoped src="@/components/common/gugu-chat/messages/chat-bubbles.css"></style>
 <style scoped src="@/views/Mail/mail-layout.css"></style>
-<style scoped src="@/components/common/gugu-chat/composer/composer-shell.css"></style>
+<style scoped src="@/components/common/gugu-chat/sessions/workspace-picker.css"></style>
 <style scoped>
 .ea-empty-wrap {
   display: flex;
@@ -453,6 +360,7 @@ onUnmounted(stopTimer)
   padding: var(--space-xl);
 }
 
+.ea-detail { position: relative; }
 .ea-detail-head {
   display: flex;
   align-items: center;
@@ -492,23 +400,6 @@ onUnmounted(stopTimer)
   padding-block: 1px;
 }
 
-.ea-head-workspace {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 240px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-soft);
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
-  line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .ea-head-actions {
   display: flex;
   flex: none;
@@ -532,12 +423,16 @@ onUnmounted(stopTimer)
 .ea-messages {
   --chat-assistant-bubble-max-width: 90%;
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-md) var(--page-content-inset);
+}
+
+.ea-message-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-height: 100%;
 }
 
 .ea-hint-center {
@@ -547,85 +442,18 @@ onUnmounted(stopTimer)
   color: var(--content-secondary);
 }
 
-.msg {
+.ea-origin {
+  margin-bottom: 6px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.msg.user {
-  align-items: flex-end;
-}
-
-.msg.ai {
-  align-items: flex-start;
-}
-
-.msg-quoted {
-  max-width: 78%;
-  padding: 4px 10px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-soft);
+  align-items: center;
+  max-width: 100%;
+  gap: var(--space-2);
   color: var(--content-secondary);
   font-size: var(--font-size-xs);
 }
 
-.ea-msg-atts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 82%;
-}
-
-.ea-msg-att-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--content-divider);
-  background: var(--surface-soft);
-  font-size: 11px;
-  color: var(--content-secondary);
-}
-
-.msg-bubble {
-  padding: 9px 13px;
-  border-radius: 13px;
-  font-size: var(--gugu-body-size, var(--font-size-sm));
-  line-height: var(--gugu-body-line, 1.6);
-  max-width: 88%;
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-.msg.user .msg-bubble {
-  background: var(--gugu-chat-user-bg);
-  color: var(--gugu-chat-user-fg);
-  border-bottom-right-radius: 4px;
-  box-shadow: var(--gugu-chat-user-shadow);
+.ea-plain-text {
   white-space: pre-wrap;
-}
-
-.msg.ai .msg-bubble {
-  box-sizing: border-box;
-  inline-size: fit-content;
-  max-inline-size: var(--chat-assistant-bubble-max-width, 88%);
-  background: var(--gugu-chat-assistant-bg);
-  border: 1px solid var(--gugu-chat-assistant-border);
-  border-bottom-left-radius: 4px;
-  box-shadow: var(--elevation-card), inset 0 1px 0 var(--gugu-chat-assistant-highlight);
-  color: var(--content-primary);
-}
-
-.msg-speaker {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  width: 100%;
-  max-width: var(--chat-assistant-bubble-max-width, 88%);
 }
 
 .ea-msg-system {
@@ -637,165 +465,4 @@ onUnmounted(stopTimer)
   font-size: var(--font-size-xs);
 }
 
-.ea-speaker-icon {
-  color: var(--content-secondary);
-}
-
-.ea-speaker-name {
-  font-size: var(--font-size-xs);
-  font-weight: 650;
-  color: var(--content-secondary);
-}
-
-.ea-streaming-pill {
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--action-soft);
-  color: var(--primary);
-  font-size: 11px;
-}
-
-.ea-handoff-btn {
-  margin-inline-start: auto;
-  font-size: 11px;
-}
-
-
-
-/* 外部智能体输入栏外观直接复用 composer-shell.css，仅保留全局发送按钮主题色兜底。 */
-.chat-input-row.ea-composer-bar {
-  border-top-color: var(--content-divider);
-  background: var(--gugu-chat-composer-bg, transparent);
-  box-shadow: none;
-}
-
-.send-btn {
-  background: var(--gugu-chat-send-bg, var(--action-primary));
-  color: var(--content-on-accent, #fff);
-}
-
-.chat-att-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chat-att-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 200px;
-  padding: 3px 6px 3px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--content-divider);
-  background: var(--surface-soft);
-  font-size: var(--font-size-xs);
-}
-
-.chat-att-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--content-primary);
-}
-
-.chat-att-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  overflow: hidden;
-  flex: none;
-}
-
-.chat-att-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.chat-att-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-att-x {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--content-secondary);
-  cursor: pointer;
-}
-
-.chat-att-x:hover {
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
-
-
-
-.rec-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  min-height: 36px;
-}
-
-.rec-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-size-xs);
-  color: var(--status-danger);
-  font-variant-numeric: tabular-nums;
-}
-
-.rec-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--status-danger);
-}
-
-.rec-mock-hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-size-xs);
-  color: var(--content-secondary);
-}
-
-.rec-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.rec-cancel {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--content-divider);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--content-secondary);
-  cursor: pointer;
-}
-
-@media (max-width: 740px) {
-  .chat-input-row.ea-composer-bar {
-    padding-right: 13px;
-  }
-}
 </style>

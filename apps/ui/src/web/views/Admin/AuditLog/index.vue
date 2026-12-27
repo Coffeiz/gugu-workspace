@@ -339,16 +339,16 @@ onMounted(() => { load(); loadSecurity() })
 .filter-input  { width: 180px; }
 
 .date-range { display: flex; align-items: center; gap: 6px; }
-.date-sep   { color: rgba(255,255,255,0.25); font-size: 12px; }
+.date-sep   { color: var(--content-tertiary); font-size: 12px; }
 
 .btn-export {
   display: flex; align-items: center; gap: 6px;
   height: 34px; padding: 0 14px; border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.6); font-size: 13px; cursor: pointer;
+  color: var(--content-body); font-size: 13px; cursor: pointer;
   transition: all 0.15s;
 }
-.btn-export:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.85); }
+.btn-export:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: var(--content-primary); }
 .btn-export:disabled { opacity: 0.35; cursor: default; }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue）；spin 保留给下方 .spinner */
@@ -377,19 +377,19 @@ onMounted(() => { load(); loadSecurity() })
 .log-table thead tr { border-bottom: 1px solid var(--panel-divider); }
 .log-table th {
   padding: 11px var(--space-lg); text-align: left;
-  color: rgba(255,255,255,0.3); font-weight: 600;
+  color: var(--content-secondary); font-weight: 600;
   font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
 }
 .log-table td {
-  padding: 11px var(--space-lg); color: rgba(255,255,255,0.65);
+  padding: 11px var(--space-lg); color: var(--content-body);
   border-bottom: 1px solid var(--panel-divider);
 }
 .log-table tbody tr:last-child td { border-bottom: none; }
 
-.col-time { color: rgba(255,255,255,0.35); white-space: nowrap; font-size: 12px; }
-.col-user { color: rgba(255,255,255,0.8); font-weight: 500; }
-.col-desc { color: rgba(255,255,255,0.55); }
-.col-ip   { color: rgba(255,255,255,0.3); font-size: 12px; font-family: var(--font-family-mono); }
+.col-time { color: var(--content-tertiary); white-space: nowrap; font-size: 12px; }
+.col-user { color: var(--content-body); font-weight: 500; }
+.col-desc { color: var(--content-secondary); }
+.col-ip   { color: var(--content-tertiary); font-size: 12px; font-family: var(--font-family-mono); }
 
 .tag {
   display: inline-block; padding: 2px var(--space-sm); border-radius: 20px;
@@ -406,15 +406,15 @@ onMounted(() => { load(); loadSecurity() })
   display: flex; align-items: center; gap: var(--space-md);
   padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
-.page-info { font-size: 12px; color: rgba(255,255,255,0.3); flex: 1; }
+.page-info { font-size: 12px; color: var(--content-tertiary); flex: 1; }
 .page-btns { display: flex; align-items: center; gap: var(--space-sm); }
 .page-btn {
   width: 28px; height: 28px; border-radius: 7px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.5); cursor: pointer; display: flex;
+  color: var(--content-secondary); cursor: pointer; display: flex;
   align-items: center; justify-content: center; transition: all 0.15s;
 }
-.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.8); }
+.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: var(--content-primary); }
 .page-btn:disabled { opacity: 0.25; cursor: default; }
-.page-num { font-size: 13px; color: rgba(255,255,255,0.5); min-width: 60px; text-align: center; }
+.page-num { font-size: 13px; color: var(--content-secondary); min-width: 60px; text-align: center; }
 </style>

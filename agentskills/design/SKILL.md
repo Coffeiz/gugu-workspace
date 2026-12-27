@@ -21,6 +21,24 @@ description: 产品设计规范摘要。Glassmorphism 视觉风格、色板系�
 - **玻璃视觉**：常驻内容面板以半透明 tint、细边框和阴影建立层次；应用/Admin 导航侧栏保留真实 `backdrop-filter`，临时浮层也可按需使用
 - **冷紫灰调色板**：主色 `#7b7fb2`，所有颜色通过 CSS 变量（design token）管理
 
+## 文字层级
+
+Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../apps/ui/src/shared/assets/styles/tokens/semantic/content.css)。在开发环境打开 `/design` 的「03 · Semantic Tokens → 文字层级」核对样例。
+
+文字不透明度上限为三档，定义在[共享基础令牌](../../apps/ui/src/shared/assets/styles/tokens/foundation/text-opacity.css)。同档语义通过字号、字重和布局区分。SaaS 官网沿用独立中性灰基色，复用相同三档。
+
+| 档位 | 不透明度 | 语义令牌与用途 |
+| --- | ---: | --- |
+| 强调 | 100% | `--content-heading` 用于页面、弹窗、内容分区标题。`--content-primary` 用于字段名称、列表项标题和关键数值。 |
+| 正文 | 80% | `--content-body` 用于普通段落和默认导航项。 |
+| 辅助 | 60% | `--content-secondary` 用于说明和提示，`--content-tertiary` 用于时间、计数、占位符和导航分组标签，`--content-disabled` 用于禁用控件。 |
+
+- 禁用控件同时使用正确的禁用属性和组件状态样式，不额外降低文字透明度。
+- 先判断信息用途，再选字号和字重。「消息偏好」「即时通讯」等内容分区标题即使字号小也用最高对比度。设置页分区使用 `--font-size-sm` 和 `--font-weight-bold`。
+- 组件直接写 `color: var(--content-body)` 等语义颜色。底层 `--text-opacity-*` 仅供令牌定义。不要硬编码黑白透明色、给父容器叠加透明度或单独覆盖暗色文字。占位符使用 `--input-placeholder` 并保持 `opacity: 1`。
+- `--content-muted` 是元数据的兼容别名。新代码使用明确的语义令牌。选中、危险、状态和强调背景上的文字使用对应组件令牌。
+- 验收时切换亮暗主题，检查实际表面上的标题、正文、说明和禁用项。修改档位时同步更新 [设计页目录](../../apps/ui/src/shared/views/Design/data/tokenCatalog.ts) 与本表，页面从 CSS 读取实际百分比。
+
 ## 交互规范
 
 - Hover 提升：`translateY(-2px)` + 阴影加深

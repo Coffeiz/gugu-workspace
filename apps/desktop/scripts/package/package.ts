@@ -138,6 +138,11 @@ const desktopBuildKey = fast ? fingerprintPaths([
 ], toolchain + ':' + packagedOrigins.release + ':' + packagedOrigins.cloud) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
+  join(desktop, 'dist/main/history.js'),
+  join(desktop, 'dist/main/wallet.js'),
+  join(desktop, 'dist/main/catalog.js'),
+  join(desktop, 'dist/main/conversations.js'),
+  join(desktop, 'dist/main/rename.js'),
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
   join(desktop, 'dist/preload/mac-privacy-helper.cjs'),

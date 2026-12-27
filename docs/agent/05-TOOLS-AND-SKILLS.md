@@ -56,17 +56,22 @@ flowchart TD
 
 ## 跨会话工具
 
+> [Session 工具](../../packages/agent/src/tools/sessions/README.md)在咕咕内部沿用原名。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex 和 Antigravity 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `session_list` 等业务原名。
+>
+> 跨会话发送遵循发起会话的审批模式。「请求确认」逐次展示目标和正文，「自动批准」直接投递。两种模式均不允许通过 MCP 访问 IM，变更模型仍需确认。
+
 子任务的委派、等待与回投见[子 Agent](13-SUBAGENT.md)。
 
 在具备相应端口与权限的主人会话中，可按以下顺序交接工作。列表能看到的会话未必能接收消息。
 
 | 工具 | 输入与行为 |
 | --- | --- |
-| `session_list` | 用 `source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
+| `session_list` | 用 `platform`（默认 `all`）、标题 `query`、`source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
 | `session_read` | 指定 `session_id`。默认读最近消息，或在 `query`、`before_seq`、`after_seq`、`around_message_id` 中任选一项。支持 `role` 过滤。根据 `has_more` 判断是否还有可展示消息。 |
+| `session_set` | `get` 查询会话工作区、模型和档位。`set` 单独传 `workspace_id` 可切换自身或指定空闲会话的工作区，确认后下轮生效，保留原会话。 |
 | `session_send` | 指定目标 `session_id` 和去掉首尾空白后长度为 1–4000 的 `message`。通过归属与目标校验后直接投递，不弹二次确认。 |
 
-列举和读取默认返回 20 项，最多 50 项。发送只面向本人其他普通会话和桌面端核验通过的 IM 私聊。禁止发给当前会话、群聊或内部子会话。相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `session_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
+列举和读取默认返回 20 项，最多 50 项。咕咕可向本人其他普通会话、桌面端核验通过的 IM 私聊和已绑定的外部会话发送消息。外部投递按调用标识去重。禁止发给当前会话、群聊或内部子会话。内置会话中，相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `session_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
 
 ## 验证
 

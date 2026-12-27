@@ -1,16 +1,14 @@
 import {
-  cancelDesktopChatSession,
+  renameDesktopChatSession,
   createDesktopChatSession,
   deleteDesktopChatSession,
   listDesktopChatSessions,
 } from '../shell/agent-chat'
 import {
   requestDesktopAgentSessions,
-  streamDesktopAgentMessage,
 } from '../shell/agent-session-transport'
 import type {
   ExternalAgentConnection,
-  ExternalAgentsEvent,
   ExternalDeliveryState,
   ExternalMessage,
   ExternalSessionDetail,
@@ -154,6 +152,12 @@ export async function getRealGuguSession(sessionId: string): Promise<ExternalSes
   }
 }
 
+export async function selectGuguModel(sessionId: string, modelId: string) {
+  const id = parseGuguSessionId(sessionId)
+  if (!id) throw new Error('会话无效')
+  await requestDesktopAgentSessions({ action: 'model', id, modelId })
+}
+
 export async function createRealGuguSession(title?: string): Promise<ExternalSessionDetail> {
   const created = await createDesktopChatSession(title?.trim() || '新对话')
   const sessionTitle = created.title?.trim() || `咕咕会话 #${created.id}`
@@ -175,80 +179,18 @@ export async function createRealGuguSession(title?: string): Promise<ExternalSes
   }
 }
 
-const activeControllers = new Map<string, AbortController>()
-
-export async function sendRealGuguMessage(
-  sessionId: string,
-  text: string,
-  onEvent: (event: ExternalAgentsEvent) => void,
-): Promise<void> {
-  const numericId = parseGuguSessionId(sessionId)
-  if (!numericId) throw new Error('无效的咕咕会话 ID')
-
-  const controller = new AbortController()
-  activeControllers.set(sessionId, controller)
-  const assistantId = `gugu-stream-${Date.now()}`
-  const userMsg: ExternalMessage = {
-    id: `gugu-user-${Date.now()}`,
-    role: 'user',
-    text,
-    createdAt: new Date().toISOString(),
-  }
-
-  onEvent({ type: 'message.completed', sessionId, message: userMsg })
-  onEvent({ type: 'state.changed', sessionId, state: 'running' })
-
-  let built = ''
-  try {
-    await streamDesktopAgentMessage(
-      {
-        action: 'send',
-        id: numericId,
-        text,
-        operationId: `ea-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      },
-      chunk => {
-        if (!chunk) return
-        built += chunk
-        onEvent({ type: 'message.delta', sessionId, messageId: assistantId, text: chunk })
-      },
-      controller.signal,
-    )
-    const assistantMsg: ExternalMessage = {
-      id: assistantId,
-      role: 'assistant',
-      text: built,
-      createdAt: new Date().toISOString(),
-    }
-    if (built) onEvent({ type: 'message.completed', sessionId, message: assistantMsg })
-    onEvent({ type: 'run.completed', sessionId, state: 'completed' })
-  } catch (error) {
-    if (controller.signal.aborted) {
-      onEvent({ type: 'run.cancelled', sessionId, state: 'cancelled' })
-      return
-    }
-    onEvent({
-      type: 'run.failed',
-      sessionId,
-      state: 'failed',
-      errorMessage: error instanceof Error ? error.message : '发送失败',
-    })
-  } finally {
-    activeControllers.delete(sessionId)
-  }
-}
-
-export async function cancelRealGuguSession(sessionId: string): Promise<void> {
-  activeControllers.get(sessionId)?.abort()
-  activeControllers.delete(sessionId)
-  const numericId = parseGuguSessionId(sessionId)
-  if (numericId) await cancelDesktopChatSession(numericId)
-}
-
 export async function deleteRealGuguSession(sessionId: string): Promise<void> {
   const numericId = parseGuguSessionId(sessionId)
   if (numericId) {
     await deleteDesktopChatSession(numericId)
     sessionMetaCache.delete(numericId)
   }
+}
+
+export async function renameRealGuguSession(id: string, title: string) {
+  const key = parseGuguSessionId(id)
+  if (key === null) throw new Error()
+  await renameDesktopChatSession(key, title)
+  const meta = sessionMetaCache.get(key)
+  if (meta) meta.title = title
 }

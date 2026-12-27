@@ -1,5 +1,5 @@
 import {dataContext} from '@gugu/agent/shared/core-contracts'
-export const allowedUserBotTools:readonly string[]=Object.freeze(['web_search','http_get','similar_image_search','send_item','group_context_search','view_media'])
+export const allowedUserBotTools:readonly string[]=Object.freeze(['web_search','http_get','image_search','send_item','group_context_search','view_media'])
 export type UserBotImPlatform='qq'|'feishu'|'telegram'|'wechat'
 /** 持久流式投递由 QQ、飞书和 Telegram 支持；微信 iLink 仅提供私聊状态反馈。 */
 export function defaultUserBotPrivateStreamingEnabled(platform:UserBotImPlatform):boolean {
@@ -17,10 +17,10 @@ export function defaultUserBotGroupSettings(platform:UserBotImPlatform) {
   memberMemoryEnabled:true,
  }
 }
-const groupWebTools = ['http_get','similar_image_search','send_item'] as const
+const groupWebTools = ['http_get','image_search','send_item'] as const
 export function normalizeUserBotTools(configured:unknown):string[] {
  if(!Array.isArray(configured))return [...allowedUserBotTools]
- const allowed=[...new Set(configured.filter((name):name is string=>typeof name==='string' && allowedUserBotTools.includes(name)))]
+ const allowed=[...new Set(configured.map(name => name === 'similar_image_search' ? 'image_search' : name).filter((name):name is string=>typeof name==='string' && allowedUserBotTools.includes(name)))]
  if(allowed.includes('web_search')&&!allowed.includes('http_get'))allowed.splice(allowed.indexOf('web_search')+1,0,'http_get')
  if(groupWebTools.every(name=>allowed.includes(name))&&!allowed.includes('view_media'))allowed.push('view_media')
  return allowed
@@ -35,7 +35,7 @@ const groupFileToolNames = groupToolSets.groupWebToolsEnabled
 export function userBotGroupFileToolsAllowed(configured:unknown):boolean {
  if(configured&&typeof configured==='object'&&!Array.isArray(configured))
   return (configured as {groupWebToolsEnabled?:unknown}).groupWebToolsEnabled===true
- const tools=new Set(Array.isArray(configured)?configured.filter((name):name is string=>typeof name==='string'):[])
+ const tools=new Set(Array.isArray(configured)?configured.map(name => name === 'similar_image_search' ? 'image_search' : name).filter((name):name is string=>typeof name==='string'):[])
  return groupFileToolNames.some(name=>tools.has(name))
 }
 export type UserBotGroupToolPatch = Partial<Record<keyof typeof groupToolSets, boolean>>

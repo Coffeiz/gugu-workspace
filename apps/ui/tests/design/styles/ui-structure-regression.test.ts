@@ -60,6 +60,7 @@ const noteCard = load('../../views/Mind/components/NoteCard.vue')
 const captureBar = load('../../views/Mind/components/CaptureBar.vue')
 const referenceSuggestMenu = load('../../components/common/content/ReferenceSuggestMenu.vue')
 const chatComposer = load('../../components/common/gugu-chat/composer/GuguChatComposer.vue')
+  + load('../../components/common/gugu-chat/composer/composer-shell.css')
 const chatInteraction = load('../../components/common/gugu-chat/interactions/GuguChatInteraction.vue')
 const chatWindow = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
 const guguChat = load('../../components/common/gugu-chat/GuguChat.vue')
@@ -183,8 +184,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('GuguChat 主体使用静态背景，关闭窗口时也不恢复 backdrop-filter', () => {
-    const chatMainStart = chatWindow.indexOf('.chat-main {')
-    const chatMainBlock = chatWindow.slice(chatMainStart, chatWindow.indexOf('}', chatMainStart))
+    const chatMainBlock = cssBlock(chatWindow, '\n.chat-main {')
     const chatLeaveBlock = cssBlock(chatWindow, '.chat-open-leave-active')
     expect(chatMainBlock).toContain('background: var(--gugu-chat-main-bg);')
     expect(chatMainBlock).toContain('backdrop-filter: none;')

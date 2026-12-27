@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/agent/run/codec'
 import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/agent/run/event-delta'
+import { finishWorkspaceChange } from '@gugu/core/host/sessions'
 import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
 import { createPostgresAgentPendingQueue } from '@gugu/core/agent-sessions'
 import { AgentAttachmentClaimError, claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '../chat/attachments.js'
@@ -404,6 +405,9 @@ export function createPostgresAgentRunStore<C>(
           await options.writeHistory(client, identity, change.history, change.checkpoint)
         else if (['completed', 'failed', 'cancelled', 'unknown'].includes(change.checkpoint.status))
           await options.recordTerminalUsage?.(client, identity, change.checkpoint)
+        if (['completed', 'failed', 'cancelled', 'unknown'].includes(change.checkpoint.status))
+          await withBorrowedAgentPostgres(client, tx => finishWorkspaceChange(tx, 'postgres', identity.ownerId,
+            sessionNumber(identity.sessionId), identity.runId))
         return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
       remember(change.checkpoint, encrypted.contextVersion, token)

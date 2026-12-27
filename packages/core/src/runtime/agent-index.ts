@@ -116,3 +116,6 @@ export { backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '../subagent
 export { markSubagentExecutionRunning } from '../subagent/delivery-store.js'
 export { BackgroundShell, taskQuery, taskViewQuery } from '../terminals/agent-shell-tasks.js'
 export { manageBackground } from '../terminals/agent-shell-manage.js'
+
+export { startViewedImageMaintenance, removeChatImageFile } from '../attachments/viewed-image-retention.js'
+export { createViewedImageCache } from '../attachments/viewed-image.js'

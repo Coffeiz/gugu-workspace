@@ -41,7 +41,9 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
               if (!Number.isSafeInteger(id) || id < 1 || request.method === 'PUT'
                 && (typeof modelId !== 'string' || !modelIdPattern.test(modelId)))
                 return reply.code(422).send({ detail: '会话模型参数无效' })
-              const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined)
+              const {effort,version,importOnly}=(request.body??{}) as Record<string,unknown>
+              if(effort!==undefined&&typeof effort!=='string'||version!==undefined&&typeof version!=='number'||importOnly!==undefined&&typeof importOnly!=='boolean')return reply.code(422).send({detail:'会话模型参数无效'})
+              const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined,{effort,version,importOnly})
               return result ?? reply.code(404).send({ detail: '会话或模型不可用' })
             },
           })

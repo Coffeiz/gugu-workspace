@@ -243,7 +243,6 @@ h3 {
   align-items: center;
   gap: 4px;
   font-size: 10.5px;
-  color: var(--text-secondary);
-  opacity: .85;
+  color: var(--content-tertiary);
 }
 </style>

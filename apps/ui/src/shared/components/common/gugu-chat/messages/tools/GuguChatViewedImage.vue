@@ -1,5 +1,5 @@
 <template>
-  <button v-if="canPreview" type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
+  <button v-if="canPreview && !expired" type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
     :aria-label="label" :title="failed ? t('viewerUi.imageLoadFailed') : label" @click="open">
     <Icon v-if="failed" name="file.image" :size="18" />
     <img v-else-if="file.reference" :src="thumbnail" loading="lazy" alt="" @error="failed = true" />
@@ -8,20 +8,21 @@
   <div v-else class="viewed-image-info" :aria-label="label">
     <span class="viewed-image-icon"><Icon name="file.image" :size="18" /></span>
     <span class="viewed-image-info-text">
-      <span>{{ label }}</span>
+      <span>{{ expired ? t('chatUi.previewExpired') : label }}</span>
       <span class="viewed-image-meta">{{ format }}<template v-if="dimensions"> · {{ dimensions }}</template></span>
     </span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import { decodeMindFileReference } from '@/composables/mind/fileReference'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { ChatFile, ChatReference } from '../../chatTypes'
 import { chatAttachmentImageKey } from '../../messages/chatPresentationAccess'
+import { API_BASE } from '../../chatConstants'
 import { makeLazyThumbDirective } from '../lazyThumbDirective'
 
 const props = defineProps<{ file: ChatFile & { reference?: string }; index: number }>()
@@ -33,7 +34,23 @@ const canPreview = computed(() => Boolean(props.file.reference || props.file.fil
 const format = computed(() => (props.file.ext ?? '').toUpperCase())
 const dimensions = computed(() => props.file.img_width && props.file.img_height
   ? `${props.file.img_width} × ${props.file.img_height}` : '')
-const vLazyThumb = makeLazyThumbDirective('card', inject(chatAttachmentImageKey, undefined), () => { failed.value = true })
+const expired = ref(false)
+const readAttachment = inject(chatAttachmentImageKey, undefined)
+watch(() => props.file.attach_id, () => { expired.value = false; failed.value = false })
+// 有期限的预览不使用无限期驻留的缩略图缓存。只向宿主请求附件，不重新访问原始 URL。
+async function readPreview(id: string) {
+  if (readAttachment) return readAttachment(id)
+  const response = await fetch(`${API_BASE}/agent/attachment/${encodeURIComponent(id)}/thumb?size=card`, {
+    credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) throw new Error('预览请求失败', { cause: response.status })
+  return response.blob()
+}
+const vLazyThumb = makeLazyThumbDirective('card', props.file.cachedPreview ? readPreview : readAttachment, error => {
+  if (props.file.cachedPreview && ((error as { code?: string })?.code === 'not_found'
+    || (error instanceof Error && [404, 410].includes(Number(error.cause))))) expired.value = true
+  else failed.value = true
+})
 const ratio = computed(() => Math.max(0.45, Math.min(1.8, (props.file.img_width || 1) / (props.file.img_height || 1))))
 const label = computed(() => props.file.file_path?.split('/').pop()?.replace(/\.[^.]+$/u, '') || `${t('agent.image')} ${props.index}`)
 const thumbnail = computed(() => {

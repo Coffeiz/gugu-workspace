@@ -148,15 +148,15 @@ onMounted(load)
 
 <style scoped>
 .ops-page > .page-header { margin-bottom: var(--admin-page-header-gap); }
-.ops-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: rgba(255,255,255,0.9); }
+.ops-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
 .ops-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .ops-range { display: flex; gap: 2px; background: rgba(255,255,255,0.05); border-radius: 9px; padding: 3px; }
 .range-btn {
   font-size: 12px; padding: 5px 11px; border-radius: 7px; border: none;
-  background: none; color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s;
+  background: none; color: var(--content-secondary); cursor: pointer; transition: all 0.15s;
 }
-.range-btn:hover { color: rgba(255,255,255,0.8); }
-.range-btn.active { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.95); font-weight: 600; }
+.range-btn:hover { color: var(--content-primary); }
+.range-btn.active { background: rgba(255,255,255,0.12); color: var(--content-primary); font-weight: 600; }
 
 .ops-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
 
@@ -182,32 +182,32 @@ onMounted(load)
   border-radius: 14px; padding: var(--space-lg) 18px;
 }
 .ops-card.warn { border-color: rgba(210,150,60,0.4); background: rgba(210,150,60,0.08); }
-.oc-label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: var(--space-sm); }
+.oc-label { font-size: 12px; color: var(--content-secondary); margin-bottom: var(--space-sm); }
 .oc-value { font-size: 26px; font-weight: 700; line-height: 1; }
-.oc-value i { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.5); margin-left: 2px; font-style: normal; }
-.oc-hint { font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 6px; }
+.oc-value i { font-size: 15px; font-weight: 600; color: var(--content-secondary); margin-left: 2px; font-style: normal; }
+.oc-hint { font-size: 11px; color: var(--content-secondary); margin-top: 6px; }
 
 /* section */
 .ops-section { margin-bottom: var(--space-xl); }
-.sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: var(--space-md); }
+.sec-title { font-size: 13px; font-weight: 600; color: var(--content-heading); margin-bottom: var(--space-md); }
 
 /* 延迟分布 */
 .lat-bars { display: flex; flex-direction: column; gap: 6px; }
 .lat-row { display: flex; align-items: center; gap: 10px; }
-.lat-label { width: 64px; font-size: 12px; color: rgba(255,255,255,0.5); text-align: right; flex-shrink: 0; }
+.lat-label { width: 64px; font-size: 12px; color: var(--content-secondary); text-align: right; flex-shrink: 0; }
 .lat-track { flex: 1; height: 18px; background: rgba(255,255,255,0.05); border-radius: 5px; overflow: hidden; }
 .lat-fill { height: 100%; background: linear-gradient(90deg, var(--action-primary), var(--action-primary-hover)); border-radius: 5px; transition: width 0.3s; }
-.lat-cnt { width: 48px; font-size: 12px; color: rgba(255,255,255,0.55); flex-shrink: 0; }
+.lat-cnt { width: 48px; font-size: 12px; color: var(--content-body); flex-shrink: 0; }
 
 /* 明细表 */
 .ops-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ops-table th {
-  text-align: left; font-weight: 600; color: rgba(255,255,255,0.4);
+  text-align: left; font-weight: 600; color: var(--content-secondary);
   padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--panel-divider); font-size: 12px;
 }
 .ops-table th.num, .ops-table td.num { text-align: right; }
 .ops-table td { padding: 9px var(--space-md); border-bottom: 1px solid var(--panel-divider); }
-.tool-name { font-family: var(--font-mono, monospace); color: rgba(255,255,255,0.85); }
+.tool-name { font-family: var(--font-mono, monospace); color: var(--content-primary); }
 .ops-table td.bad { color: #e58a8a; font-weight: 600; }
 .ops-table td.warn { color: #d9a94e; }
 </style>

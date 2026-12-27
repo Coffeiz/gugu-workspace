@@ -33,3 +33,39 @@ test('正式 SQLite schema 读取归属消息、脱敏及数据库侧字符阈�
     } finally { await runtime.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('工作区切换校验归属，空闲目标原地切换，自身仅在对应运行结束后切换', async () => {
+  const { sessionWorkspaceChange, finishWorkspaceChange } = await import('../../../src/sessions/workspace-change.js')
+  const dir = mkdtempSync(join(tmpdir(), 'gugu-session-')), path = join(dir, 'data.sqlite')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const { db } = runtime
+    try {
+      const owner = ownerId.replaceAll('-', '')
+      await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+        VALUES (1,${owner},'会话',0,'','web',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`.execute(db)
+      const directory = { id: 'desktop:' + randomUUID(), name: '文档' }
+      const input = { request: 'cross', workspace: directory.id, directories: [directory] }
+      const read = async () => (await sql<{id: string|null}>`SELECT json_extract(session_context,'$.workspace_binding.directory_id') AS id FROM agent_sessions WHERE id=1`.execute(db)).rows[0]!.id
+      await assert.rejects(sessionWorkspaceChange(db, 'sqlite', randomUUID(), 1, input))
+      const plan = await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, input)
+      assert.equal(await read(), null)
+      await assert.rejects(sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...input, directories: [], confirmed: plan.version }))
+      await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...input, confirmed: plan.version })
+      assert.equal(await read(), directory.id)
+      assert.equal((await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, input)).result.replayed, true)
+      await sql`UPDATE agent_sessions SET active_run_id='run' WHERE id=1`.execute(db)
+      const reset = { ...input, request: 'reset', workspace: 'personal' }
+      await assert.rejects(sessionWorkspaceChange(db, 'sqlite', ownerId, 1, reset))
+      const self = { ...reset, selfRun: 'run' }
+      const { version } = await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, self)
+      await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...self, confirmed: version })
+      await assert.rejects(sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...self, request: 'again' }))
+      await finishWorkspaceChange(db, 'sqlite', owner, 1, 'stale')
+      assert.equal(await read(), directory.id)
+      await finishWorkspaceChange(db, 'sqlite', owner, 1, 'run')
+      assert.equal(await read(), null)
+    } finally { await runtime.close() }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

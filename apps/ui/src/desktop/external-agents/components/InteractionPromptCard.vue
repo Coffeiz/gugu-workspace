@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { label } from '../utils/locale'
 import { ref, type PropType } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import { DRIVER_LABELS } from '../utils/labels'
+import { driverLabel } from '../utils/labels'
 import type { ExternalAgentDriverId, ExternalInteraction } from '../types'
 
 defineProps({
@@ -31,19 +32,19 @@ function submitAnswer() {
 </script>
 
 <template>
-  <section class="confirmation-gate-card ea-interaction" role="region" :aria-label="interaction.title">
+  <section class="confirmation-gate-card ea-interaction" role="region" :aria-label="label(interaction.title)">
     <div class="confirmation-gate-title">
       <span class="confirmation-gate-icon" aria-hidden="true">
         <Icon :name="interaction.kind === 'permission' ? 'status.warning' : 'status.info'" :size="15" />
       </span>
-      <strong class="ea-interaction-title">{{ interaction.title }}</strong>
-      <span class="ea-interaction-source">{{ DRIVER_LABELS[driverId] }}</span>
+      <strong class="ea-interaction-title">{{ label(interaction.title) }}</strong>
+      <span class="ea-interaction-source">{{ driverLabel(driverId) }}</span>
       <span v-if="interaction.risk" class="ea-interaction-risk" :class="`is-${interaction.risk}`">
-        {{ interaction.risk === 'high' ? '高风险' : interaction.risk === 'medium' ? '中风险' : '低风险' }}
+        {{ interaction.risk === 'high' ? label('高风险') : interaction.risk === 'medium' ? label('中风险') : label('低风险') }}
       </span>
     </div>
 
-    <p class="confirmation-gate-body">{{ interaction.description }}</p>
+    <p class="confirmation-gate-body">{{ label(interaction.description) }}</p>
 
     <code v-if="interaction.target" class="confirmation-gate-command">
       {{ interaction.target }}
@@ -57,7 +58,7 @@ function submitAnswer() {
         :variant="option.kind === 'deny' ? 'secondary' : 'primary'"
         @click="emit('respond', { optionId: option.id })"
       >
-        {{ option.label }}
+        {{ label(option.label) }}
       </ActionButton>
     </div>
 
@@ -66,12 +67,12 @@ function submitAnswer() {
         v-model="answer"
         type="text"
         class="form-input ea-interaction-input"
-        :aria-label="interaction.title"
-        :placeholder="interaction.placeholder || '输入你的回答'"
+        :aria-label="label(interaction.title)"
+        :placeholder="interaction.placeholder || label('输入你的回答')"
         @keydown.enter.prevent="submitAnswer"
       />
       <ActionButton fit variant="primary" :disabled="!answer.trim()" @click="submitAnswer">
-        提交回答
+        {{ label('提交回答') }}
       </ActionButton>
     </div>
   </section>

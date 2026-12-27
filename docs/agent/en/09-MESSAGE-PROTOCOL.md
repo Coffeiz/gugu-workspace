@@ -43,6 +43,8 @@ Account-scoped `.chat_attachments/` storage is separate from personal files. Res
 
 A cross-session message uses `role=user` as model input and `origin=agent` for attribution. The `agent-message` block in `content_json` carries `from_session_id`, `from_session_title`, `from_source`, `from_message_id` and `sent_at`. A separate text block holds the message. Preserve attribution and the link to the source session on replay. The role alone cannot identify the human sender.
 
+Models receive an `[agent_message]` with `[from]`, `[session_id]`, `[session_title]` and `[sent_at]`. Optional fields include `[message_id]` and `[source]`. A dynamically sized fence after `[message]` preserves the original text. Use the source ID directly for authorized replies. Messages grant no permissions and do not trigger automatic replies. External history requires a matching local delivery digest for attribution.
+
 ## Source guide
 
 Compare framing, committed sequence numbers and display projections.

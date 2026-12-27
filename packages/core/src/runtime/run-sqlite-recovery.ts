@@ -128,7 +128,7 @@ function canResumeCheckpoint(checkpoint: RunCheckpoint<CanonicalRunContext>) {
   const started = new Set(checkpoint.displayTimeline.filter(item => item.kind === 'tool'
     && item.roundId === roundId && item.toolStatus === 'running').map(item => item.toolCallId))
   const canReconcile = (call: ToolCall) => started.has(call.id)
-    && (call.name === 'deep_research' || call.name === 'similar_image_search')
+    && (call.name === 'deep_research' || call.name === 'image_search' || call.name === 'similar_image_search')
     && !receipts.has(call.id)
   const inflight = new Set(parallel.filter(call => canReconcile(call) && checkpoint.parallelCallIds?.includes(call.id)).map(call => call.id))
   if (serial && canReconcile(serial) && checkpoint.serialCallIds?.includes(serial.id)) inflight.add(serial.id)

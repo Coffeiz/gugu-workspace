@@ -10,7 +10,7 @@ export function classifyImGroupInbound(input: { platform: ImPlatform; chatType: 
   if (typeof settings.readOnly !== 'boolean' || typeof settings.requiresAt !== 'boolean') throw new TypeError('IM 群回应策略无效')
   return settings.readOnly || !input.groupMentioned && (settings.requiresAt || input.mentionsOtherBot) ? 'passive' : 'reply'
 }
-export const defaultImTools: readonly string[] = Object.freeze(['web_search', 'http_get', 'similar_image_search', 'save_attachment'])
+export const defaultImTools: readonly string[] = Object.freeze(['web_search', 'http_get', 'image_search', 'save_attachment'])
 
 /** 只能由 Host 从可信 Bot 存储读取；平台消息不得自行提供绑定和权限。 */
 export interface ImBotAccess {

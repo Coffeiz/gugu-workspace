@@ -27,24 +27,21 @@
             <input v-if="renaming" v-model="renameValue" class="terminal-rename" maxlength="200" @keydown.enter="saveRename" @keydown.esc="cancelRename" />
             <div v-else class="terminal-heading">
               <h2>{{ selected.name }}</h2>
-              <SelectPopup v-if="selected.source === 'user' && selected.mode === 'interactive-pty' && !selected.sessionId && !selected.runId"
-                class="terminal-directory" :options="directories.options.value" :model-value="directories.value(selected)"
-                :selected-label="directories.label(selected)" :aria-label="t('terminalUi.directory')" auto-flip
-                :disabled="directories.saving.value || !ptyEnabled" @click="directories.refresh" @update:model-value="directories.change(selected, $event)">
-                <template #options="{ select: choose }">
-                  <template v-for="group in directories.groups.value" :key="group.key">
-                    <template v-if="group.title">
-                      <div class="popup-menu-sep" role="separator"></div>
-                      <div class="terminal-directory-heading" role="heading" aria-level="3">{{ group.title }}</div>
-                    </template>
-                    <button v-for="option in group.items" :key="option.value" type="button" class="popup-menu-item" :class="{ active: directories.value(selected) === option.value }"
-                      @mousedown.stop.prevent @click="choose(option.value)">
-                      <Icon :name="option.value === 'personal' ? 'user.default' : option.value.startsWith('project:') ? 'navigation.projects' : 'file.folder-chart'" size="sm" />
-                      {{ option.label }}
-                    </button>
-                  </template>
-                </template>
-              </SelectPopup>
+              <WorkspaceSelectPopup
+                v-if="selected.source === 'user' && selected.mode === 'interactive-pty' && !selected.sessionId && !selected.runId"
+                class="terminal-directory"
+                :groups="directories.groups.value"
+                :model-value="directories.value(selected)"
+                :selected-label="directories.label(selected)"
+                :aria-label="t('terminalUi.directory')"
+                auto-flip
+                :disabled="directories.saving.value || !ptyEnabled"
+                :busy="directories.saving.value"
+                @open="directories.refresh"
+                @update:model-value="directories.change(selected, $event)"
+                @add-workspace="directories.bindAddedWorkspace(selected, $event)"
+                @add-error="showAppError(t('terminalUi.directoryError'))"
+              />
             </div>
             <span>{{ desktop ? t('terminalUi.desktopSystemShell') : selected.mode === 'agent-events' ? t('terminals.agentEvents') : `${selected.shellMode} · ${selected.networkProfile}` }}<template v-if="!desktop"> · {{ selected.outputChars }} {{ t('terminalUi.characters') }}</template></span>
             <small v-if="selected.sessionId || selected.runId" class="terminal-associations">{{ t('terminals.session') }} {{ selected.sessionId ?? '—' }} · Run {{ selected.runId ?? '—' }}</small>
@@ -109,7 +106,8 @@
 </template>
 
 <script setup lang="ts">
-import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
+import { showAppError } from '@/composables/core/useAppToast'
 import { useTerminalDirectories } from './useTerminalDirectories'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'

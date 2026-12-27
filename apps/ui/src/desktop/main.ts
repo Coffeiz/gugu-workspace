@@ -9,7 +9,8 @@ import { desktopSearchAccess } from './search/access'
 import { localPreferencesAccessKey } from '@/services/localPreferencesAccess'
 import { desktopPreferencesAccess } from './account/preferencesAccess'
 import { requestDesktopTerminal } from './bridge/bridge'
-import { localDirectoriesKey, localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { addWorkspaceDirectoryKey, localDirectoriesKey, localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { pickDesktopWorkspace } from './files/useDesktopWorkspaces'
 import { createDesktopPtyTransport } from './terminals/ptyTransport'
 import { mailAccessKey } from '@/api/mail'
 import { desktopMailAccess } from './mail/access'
@@ -71,6 +72,7 @@ export async function mountDesktop() {
   app.provide(localPreferencesAccessKey, desktopPreferencesAccess)
   if ('guguDesktop' in window) {
     app.provide(localPtyAccessKey, createDesktopPtyTransport)
+    app.provide(addWorkspaceDirectoryKey, pickDesktopWorkspace)
     app.provide(localDirectoriesKey, async () => {
       const { directories } = await requestDesktopTerminal({ action: 'directories' })
       if (!directories) throw new Error('终端目录不可用')

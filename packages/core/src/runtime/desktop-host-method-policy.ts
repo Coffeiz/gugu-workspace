@@ -1,6 +1,7 @@
 /** 桌面宿主 RPC 的传输契约。Worker 只能调用标为 worker 的方法，Core 可以直连宿主。 */
 const desktopHostMethods = {
   'agent.chat.reply': 'worker',
+  'agent.external.sessions': 'worker',
   'agent.clients.changed': 'worker',
   'agent.mind.changed': 'worker',
   'agent.cloud.authorize': 'worker',
@@ -55,8 +56,8 @@ const desktopHostMethods = {
   'agent.schedules.modelCatalog': 'worker',
   'agent.search.deep_research': 'worker',
   'agent.search.deep_research.available': 'worker',
-  'agent.search.similar_image_search': 'worker',
-  'agent.search.similar_image_search.available': 'worker',
+  'agent.search.image_search': 'worker',
+  'agent.search.image_search.available': 'worker',
   'agent.shell.trash': 'worker',
   'agent.tools.policy': 'worker',
   'network.resolveProxy': 'worker',

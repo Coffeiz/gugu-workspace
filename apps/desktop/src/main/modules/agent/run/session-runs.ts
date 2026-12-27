@@ -1,8 +1,10 @@
+import {withChatReasoning} from '@gugu/model-gateway/providers'
+import {sessionSettings} from '@gugu/core/host/sessions'
 import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
 import { desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
 import { randomUUID } from 'node:crypto'
 import { admitSqliteBackgroundWake, registerSqliteAgentRun } from '@gugu/core/host/run'
-import type { createSqliteAgentAdmission, DesktopGroupSender } from '@gugu/core/host/run'
+import type { createSqliteAgentAdmission, DesktopAgentSource, DesktopGroupSender } from '@gugu/core/host/run'
 import type { DesktopAgentChatReference } from '@gugu/core/desktop'
 import { createDesktopMcpCrypto } from '@gugu/core/host/tools'
 import { consumeSqliteInteraction } from '@gugu/core/host/sessions'
@@ -20,6 +22,14 @@ import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
 import { CoreError, dataContext } from '@gugu/core/contracts'
 import { sql } from 'kysely'
 import { databaseTime, nowUtc } from '@gugu/core/data'
+
+export async function saveRunModel(tx:import('kysely').Kysely<import('@gugu/core/data').Database>,identity:{ownerId:string;sessionId:string;runId:string},id:string,config:ProviderConfig){
+ const owner=dataContext(identity.ownerId).ownerId.replaceAll('-','')
+ await sql`INSERT INTO desktop_agent_run_models(user_id,session_id,run_id,model_id)
+   VALUES(${owner},${identity.sessionId},${identity.runId},${id})`.execute(tx)
+ await sql`INSERT INTO desktop_run_reasoning(user_id,session_id,run_id,thinking,effort)
+   VALUES(${owner},${identity.sessionId},${identity.runId},${config.thinking??null},${config.reasoning_effort??null})`.execute(tx)
+}
 
 export function createDesktopSessionRuns(options: {
   db: SqlDataRuntime['db']
@@ -53,6 +63,12 @@ export function createDesktopSessionRuns(options: {
     await history.afterSettled(ownerId, sessionId)
   }
 
+  async function resumeConfig(sessionId:number,runId:string,config:ProviderConfig):Promise<ProviderConfig>{
+    const owner=dataContext(ownerId).ownerId.replaceAll('-','')
+    const {rows:[saved]}=await sql<{thinking:string|null;effort:string|null}>`SELECT thinking,effort FROM desktop_run_reasoning WHERE user_id=${owner} AND session_id=${sessionId} AND run_id=${runId}`.execute(db)
+    return saved?{...config,thinking:saved.thinking,reasoning_effort:saved.effort??undefined}:config
+  }
+
   async function runModel(sessionId: number, runId: string) {
     const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
     const { rows: [row] } = await sql<{ model_id: string }>`SELECT model_id FROM desktop_agent_run_models
@@ -65,9 +81,10 @@ export function createDesktopSessionRuns(options: {
     const identity = checkpoint.identity
     const sessionId = Number(identity.sessionId)
     const modelId = await runModel(sessionId, identity.runId)
-    const config = await hostRequest('agent.memory.resolveReflectionModel', {
+    let config = await hostRequest('agent.memory.resolveReflectionModel', {
       modelIdentity: checkpoint.context.modelIdentity, modelId,
     }, signal) as ProviderConfig | null
+    if(config)config=await resumeConfig(sessionId,identity.runId,config)
     if (!config || reflectionModelIdentity(config) !== checkpoint.context.modelIdentity) return false
     signal.throwIfAborted()
     const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
@@ -115,9 +132,10 @@ export function createDesktopSessionRuns(options: {
     const previous = await store.read(parent)
     if (previous?.status !== 'completed' || !previous.context) return false
     const modelId = await runModel(sessionId, parent.runId)
-    const config = await hostRequest('agent.memory.resolveReflectionModel', {
+    let config = await hostRequest('agent.memory.resolveReflectionModel', {
       modelIdentity: previous.context.modelIdentity, modelId,
     }, signal) as ProviderConfig | null
+    if(config)config=await resumeConfig(sessionId,parent.runId,config)
     if (!config || reflectionModelIdentity(config) !== previous.context.modelIdentity) return false
     const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
     signal.throwIfAborted()
@@ -127,8 +145,7 @@ export function createDesktopSessionRuns(options: {
     try {
       const anchor = await db.transaction().execute(async tx => {
         const value = await admitSqliteBackgroundWake(tx, identity)
-        if (value !== null && modelId) await sql`INSERT INTO desktop_agent_run_models(user_id,session_id,run_id,model_id)
-          VALUES(${dataContext(ownerId).ownerId.replaceAll('-', '')},${sessionId},${identity.runId},${modelId})`.execute(tx)
+        if (value !== null && modelId) await saveRunModel(tx,identity,modelId,config)
         return value
       })
       if (anchor === null) {
@@ -200,10 +217,11 @@ export function createDesktopSessionRuns(options: {
       if (!state || state.identity) continue
       const identity = { ownerId, sessionId: String(row.id), runId: row.run_id }
       const prepared = await (async () => {
-        const pinned = await sql<{ model_id: string | null }>`SELECT model_id FROM agent_sessions WHERE id=${row.id} AND user_id=${owner}`.execute(db)
-        const modelId = pinned.rows[0]?.model_id
+        const pinned = await sessionSettings(db,'sqlite',ownerId,row.id)
+        const modelId = pinned.modelId
         const selected = await hostRequest('agent.sessions.deliveryModel', modelId ? { modelId } : {}, signal) as { id: string; config: ProviderConfig }
         const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
+        selected.config=withChatReasoning(selected.config,pinned.preferences[selected.id])
         return { selected, runtime: await createRunRuntime(row.id, selected.config, embedding ?? undefined, true, undefined, selected.id, undefined, true) }
       })().catch(() => null)
       if (!prepared) { signal.throwIfAborted(); continue }
@@ -220,8 +238,7 @@ export function createDesktopSessionRuns(options: {
             RETURNING message_id`.execute(tx)
           if (!receipt.rows.length) return false
           await registerSqliteAgentRun(tx, identity, row.message_id, row.seq, databaseTime(nowUtc(), 'sqlite'))
-          await sql`INSERT INTO desktop_agent_run_models(user_id,session_id,run_id,model_id)
-            VALUES(${owner},${row.id},${row.run_id},${selected.id})`.execute(tx)
+          await saveRunModel(tx,identity,selected.id,selected.config)
           return true
         })
         if (!admitted) { await agent.close(); continue }
@@ -252,7 +269,7 @@ export function createDesktopSessionRuns(options: {
     resumeCheckpoint, startBackgroundWake, drainSessionDeliveries, requeueUnstartedSessionDeliveries,
     async start(sessionId: number, text: string, clientId: string, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings, interactive = false, modelId?: string,
       attachments: string[] = [], references: DesktopAgentChatReference[] = [], queueClaim?: { key: number; token: string }, locale?: string,
-      groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string) {
+      groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string, agentSource?: DesktopAgentSource) {
       if (responding.has(sessionId)) throw new CoreError('busy', '会话已有运行中的任务')
       const active = await admission.active(ownerId, sessionId)
       if (active?.identity && running.has(sessionId)) throw new CoreError('busy', '会话已有运行中的任务')
@@ -261,7 +278,7 @@ export function createDesktopSessionRuns(options: {
         !groupSender && isDesktopChatMessage(clientId))
       try {
         const stream = await agent.service.start(ownerId, { session_id: sessionId, message: text,
-          client_message_id: clientId, attachments, references, queueClaim, groupSender, resumePassiveMessage, quotedText }, undefined)
+          client_message_id: clientId, attachments, references, queueClaim, groupSender, resumePassiveMessage, quotedText, agentSource }, undefined)
         const iterator = stream[Symbol.asyncIterator]()
         const first = await iterator.next()
         if (first.done || typeof first.value.run_id !== 'string') throw new Error('运行确认缺失')
@@ -318,7 +335,7 @@ export function createDesktopSessionRuns(options: {
         }
         const active = running.get(sessionId)
         if (active && active.runId !== runId) throw new CoreError('conflict', '会话运行已变更')
-        const { agent, checkpoint, drainReflections } = await createRunRuntime(sessionId, config, embedding, true, identity,
+        const { agent, checkpoint, drainReflections } = await createRunRuntime(sessionId, await resumeConfig(sessionId,runId,config), embedding, true, identity,
           await runModel(sessionId, runId) ?? undefined)
         try {
           if (checkpoint?.status !== 'waiting' || !checkpoint.pending)

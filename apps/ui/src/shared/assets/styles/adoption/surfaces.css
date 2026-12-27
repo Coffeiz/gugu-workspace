@@ -20,7 +20,7 @@ html[data-family='mono'] .mini-player {
 html[data-theme][data-family] .admin-layout :is(
   .config-card,
   .usage-stat-card,
-  .similar-image-card,
+  .image-search-card,
   .deep-research-card,
   .panel-card,
   .memory-subpanel,

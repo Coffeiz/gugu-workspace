@@ -1,0 +1,303 @@
+<script setup lang="ts">
+import { nativeProviders } from '@gugu/external-agents/contracts'
+import { computed, ref, nextTick, onBeforeUnmount, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
+import { useVoiceAvailability } from '@/components/common/gugu-chat/composer/useVoiceAvailability'
+import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
+import { buildThinkingOptions } from '@/utils/llmThinkingOptions'
+import { showAppError } from '@/composables/core/useAppToast'
+import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/voice-input'
+import { openDrop, referenceDroppedFile } from '../../shell/droppedReference'
+import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { groupModelOptions, modelChoices } from '../utils/modelGroups'
+import { local } from '../utils/locale'
+import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
+
+const props = defineProps<{
+  detail: ExternalSessionDetail
+  draft: string
+  canConfigure: boolean
+  canSend: boolean
+  busy: boolean
+  send: (files: MediaContent[], text: string, references: string[]) => Promise<boolean>
+}>()
+const emit = defineEmits<{
+  draft: [text: string]
+  files: [pending: boolean]
+  model: [id: string, effort?: string]
+  toggle: []
+  cancel: []
+}>()
+const { t } = useI18n()
+const provider = computed(() => props.detail.driverId === 'gugu' ? undefined : nativeProviders[props.detail.driverId])
+const models = computed(() => props.detail.models ?? [])
+const selected = computed(() => models.value.find((m) => m.id === props.detail.selectedModelId))
+const family = (m: ModelChoice) => m.family || m.id
+const variants = computed(() => models.value.filter((m) => selected.value && family(m) === family(selected.value)))
+const choices = computed(() => modelChoices(models.value))
+const modelGroups = computed(() => groupModelOptions(choices.value))
+const levels = computed(() => {
+  const active = selected.value
+  if (!active) return []
+  if (provider.value?.effort === 'config') {
+    const known = buildThinkingOptions({ reasoning_efforts: active.efforts }, t)
+    return (active.efforts ?? []).map(value => known.find(o => o.value === value)
+      ?? { value, label: value === 'off' ? t('profileByokUi.disableThinking') : value })
+  }
+  if (!active.family) return buildThinkingOptions({ reasoning_efforts: active.efforts }, t)
+  const ranks = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+  const values = ranks.filter((v) => variants.value.some((m) => m.variant === v))
+  return buildThinkingOptions({ reasoning_efforts: values }, t).filter(
+    (o) => o.value !== 'default' || variants.value.some((m) => !m.variant),
+  )
+})
+const index = computed(() =>
+  levels.value.findIndex((o) => o.value === (selected.value?.variant || props.detail.effort || 'default')),
+)
+function changeLevel(i: number) {
+  const level = levels.value[i]?.value
+  const m = selected.value
+  if (!m || !level || !props.canConfigure) return
+  if (!m.family) emit('model', m.id, level === 'default' ? undefined : level)
+  else {
+    const variant = variants.value.find((v) => (v.variant || 'default') === level)
+    if (variant) emit('model', variant.id)
+  }
+}
+function changeModel(id: string) {
+  const pick = choices.value.find((c) => c.value === id)
+  if (pick && props.canConfigure && (!selected.value || family(selected.value) !== id)) emit('model', pick.id)
+}
+const accept = computed(() =>
+  [
+    '.txt',
+    '.md',
+    '.csv',
+    '.json',
+    ...(selected.value?.image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : []),
+    ...(selected.value?.audio
+      ? [
+          'audio/mp4',
+          'audio/ogg',
+          'audio/webm',
+          'audio/wav',
+          'audio/mpeg',
+          '.m4a',
+          '.wav',
+          '.mp3',
+          '.ogg',
+          '.webm',
+        ]
+      : []),
+  ].join(','),
+)
+const parts = new Map<string, MediaContent | string>()
+let disposed = false
+const sending = ref(false)
+const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(readVoiceAvailability)
+void loadVoiceAvailability()
+const composer = ref<InstanceType<typeof GuguChatComposer>>()
+const references = ref<ChatReference[]>([])
+const {
+  pendingAtt,
+  attUploading,
+  recording,
+  voicePending,
+  recordSecs,
+  recordLevels,
+  startRecord: beginRecording,
+  stopRecord,
+  cancelRecord,
+  onChatDrop,
+  isChatDragging,
+  onChatDragEnter,
+  onChatDragOver,
+  onChatDragLeave,
+  onFilePicked,
+  onPaste,
+  removeAtt,
+} = useChatAttachments({
+  async onDropFiles(files) {
+    if (disposed || sending.value) return
+    try {
+      if (files.length + references.value.length > 50) throw new Error()
+      const dropped = await Promise.all(files.map(referenceDroppedFile))
+      if (!disposed) for (const reference of dropped) composer.value?.insertReferenceChip(reference)
+    } catch {
+      showAppError(
+        local(
+          '无法引用，请拖入最多 50 个有效的本机文件或文件夹。',
+          'Drop up to 50 valid local files or folders.',
+          '有効なファイルまたはフォルダーを50件までドロップしてください。',
+        ),
+      )
+    }
+  },
+  async uploadAttachment(file) {
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    const raw = file.type.split(';')[0].toLowerCase()
+    // 系统选择器可能使用 audio/x-m4a、audio/x-wav，或没有给出 MIME。
+    const audioTypes: Record<string, string> = {
+      m4a: 'audio/mp4',
+      wav: 'audio/wav',
+      mp3: 'audio/mpeg',
+      ogg: 'audio/ogg',
+      webm: 'audio/webm',
+    }
+    const mimeType =
+      !raw || raw === 'application/octet-stream' || raw.startsWith('audio/') || raw === 'video/mp4'
+        ? (audioTypes[ext ?? ''] ?? raw)
+        : raw
+    const id = crypto.randomUUID()
+    const size = pendingAtt.value.reduce((n, f) => n + (f.size || 0), 0) + file.size
+    const invalid = () =>
+      new Error(
+        local(
+          '请检查文件格式和大小，最多 8 个，共 4 MiB，文本合计最多 64000 字符。',
+          'Check format and size. Up to 8 files, 4 MiB and 64000 text characters.',
+          '形式とサイズを確認してください。最大8件、合計4 MiB、テキスト64000文字まで。',
+        ),
+      )
+    if (!file.size || size > 4 * 1024 * 1024 || parts.size >= 8) throw invalid()
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (disposed) throw new Error()
+    if (accept.value.split(',').includes(mimeType)) {
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      parts.set(id, { type: mimeType.startsWith('image') ? 'image' : 'audio', mimeType, data: btoa(binary) })
+    } else if (ext && ['txt', 'md', 'csv', 'json'].includes(ext) && bytes.length <= 256000 && !bytes.includes(0)) {
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      if (content.length > 64000) throw invalid()
+      parts.set(id, content)
+    } else throw invalid()
+    return { attach_id: id, ext, name: file.name, size: file.size }
+  },
+  deleteDraftAttachment: async (id) => parts.delete(id),
+  onError: showAppError,
+  async onRecording(file) {
+    const original = props.draft
+    voicePending.value = true
+    let text
+    try {
+      text = await transcribeDesktopRecording(file)
+      if (!text) throw new Error()
+    } catch {
+      if (!disposed) showAppError(local('录音转写失败，请检查咕咕的语音识别设置。', 'Transcription failed. Check Gugu speech settings.', '文字起こしに失敗しました。Gugu の音声認識設定を確認してください。'))
+      return
+    } finally {
+      voicePending.value = false
+    }
+    if (disposed) return
+    const unchanged = original === props.draft
+    const merged = [props.draft, text].filter(Boolean).join('\n')
+    emit('draft', merged)
+    await nextTick()
+    if (!voiceDraftOnly && unchanged && props.draft === merged) await submit()
+  },
+})
+// 录音或转写期间遇到运行中的任务，即使转写完成时已空闲，也不自动发送。
+let voiceDraftOnly = false
+function startRecord() {
+  voiceDraftOnly = props.busy || !props.canSend
+  return beginRecording()
+}
+watch(() => props.busy, busy => {
+  if (busy) voiceDraftOnly = true
+}, { flush: 'sync' })
+
+function insertMessageQuote(text: string, author: ExternalSessionDetail['driverId'] | 'self') {
+  composer.value?.insertMessageQuote(text, author === 'self', author === 'self' ? undefined : author)
+}
+defineExpose({ insertMessageQuote, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
+const hasFiles = computed(() => !!pendingAtt.value.length || attUploading.value || recording.value || voicePending.value)
+watch(hasFiles, (value) => emit('files', value))
+const disabled = computed(
+  () => !props.canSend || props.busy || sending.value || attUploading.value || voicePending.value || recording.value || (!props.draft.trim() && !pendingAtt.value.length),
+)
+async function submit() {
+  if (disabled.value || disposed) return
+  const attachments = [...pendingAtt.value]
+  const files: MediaContent[] = []
+  let text = props.draft
+  for (const f of attachments) {
+    const part = parts.get(f.attach_id!)
+    if (typeof part === 'string') text += '\n\n[' + f.name + ']\n' + part
+    else if (part) files.push(part)
+  }
+  if (text.length > 64000)
+    return showAppError(
+      local(
+        '消息和文本附件合计最多 64000 字符',
+        'Message and text files exceed 64000 characters',
+        '合計64000文字までです',
+      ),
+    )
+  sending.value = true
+  try {
+    if (
+      await props.send(
+        files,
+        text,
+        references.value.map((r) => String(r.id)),
+      )
+    ) {
+      attachments.forEach(removeAtt)
+      references.value = []
+    }
+  } finally {
+    sending.value = false
+  }
+}
+onBeforeUnmount(() => {
+  disposed = true
+  pendingAtt.value.forEach(removeAtt)
+  parts.clear()
+})
+</script>
+
+<template>
+  <GuguChatComposer
+    :queue-draft-loading="sending"
+    text-only
+    expanded
+    :owner-z="0"
+    :vw="0"
+    ref="composer"
+    v-model:references="references"
+    :model-value="draft"
+    @update:model-value="emit('draft', $event)"
+    :pending-att="pendingAtt"
+    :att-uploading="attUploading"
+    :voice-pending="voicePending"
+    :file-accept="accept"
+    :on-file-picked="onFilePicked"
+    :on-paste="onPaste"
+    :on-remove-att="removeAtt"
+    :on-reference-click="openDrop"
+    :recording="recording"
+    :record-secs="recordSecs"
+    :record-levels="recordLevels"
+    :voice-input-available="voiceInputAvailable"
+    :voice-input-title="busy ? local('转写到草稿，不自动发送', 'Transcribe to draft without sending', '下書きに文字起こしし、自動送信しません') : local('使用咕咕语音识别，转为文字后发送', 'Transcribe with Gugu and send as text', 'Gugu で音声を文字に変換して送信')"
+    :on-start-record="startRecord"
+    :on-stop-record="stopRecord"
+    :on-cancel-record="cancelRecord"
+    :automatic-mode-available="!!provider?.automatic"
+    :automatic-mode-enabled="detail.approval === 'auto'"
+    :automatic-mode-saving="!canConfigure"
+    :on-toggle-automatic-mode="() => emit('toggle')"
+    :streaming="busy"
+    :send-disabled="disabled"
+    :on-send="submit"
+    :on-stop-streaming="() => emit('cancel')"
+  >
+    <template #models>
+      <ChatModelPicker v-if="choices.length" :groups="modelGroups" :disabled="!canConfigure || !!pendingAtt.length || attUploading"
+        :model-value="selected ? family(selected) : ''" @update:model-value="changeModel"
+        :effort-key="selected ? family(selected) : ''" :efforts="levels" :effort-index="index"
+        @update:effort-index="changeLevel" />
+    </template>
+  </GuguChatComposer>
+</template>

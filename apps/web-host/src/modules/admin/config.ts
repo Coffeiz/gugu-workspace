@@ -28,6 +28,19 @@ const runtimeSandboxPatch = z.strictObject({
   network_profile: z.enum(['none', 'egress']).optional(),
 })
 
+const searchPatch = z.strictObject({
+  image_search_provider: z.enum(['baidu_qianfan', 'deepseek']),
+  baidu_qianfan_api_key: z.string().max(4096),
+  image_search_deepseek_api_key: z.string().max(4096),
+  image_search_default_count: z.number().int().min(1).max(20),
+  image_search_timeout_seconds: z.number().int().min(5).max(60),
+  image_search_limit_daily: z.number().int().nonnegative().nullable(),
+  max_results: z.number().int().min(1).max(50),
+  deep_research_provider: z.enum(['baidu', 'you', 'tavily']),
+  tavily_api_key: z.string().max(4096),
+  deep_research_baidu_api_key: z.string().max(4096),
+  deep_research_you_api_key: z.string().max(4096),
+}).partial()
 const searchQuotaPatch = z.strictObject({ default_search_limit_daily: z.number().int().min(0).nullable() })
 
 function currentData(options: AdminConfigOptions): ConfigDocument {
@@ -52,7 +65,17 @@ function currentData(options: AdminConfigOptions): ConfigDocument {
   }
   const sandbox = object(saved.sandbox)
   const quota = object(saved.quota)
+  const search = object(saved.search)
   const merged: ConfigDocument = {
+    search: Object.fromEntries(Object.keys(searchPatch.shape).flatMap(key => {
+      const old = key.replace(/^image_search_/, 'similar_image_')
+      const value = Object.hasOwn(search, key) ? search[key] : search[old] ?? options.env['SEARCH__' + key.toUpperCase()]
+      if (key === 'image_search_default_count' && value != null)
+        return [[key, Math.max(1, Math.min(20, Number(value) || 15))]]
+      if (typeof value === 'string' && /^\d+$/.test(value) && ['max_results', 'image_search_timeout_seconds', 'image_search_limit_daily'].includes(key))
+        return [[key, Number(value)]]
+      return value === undefined ? [] : [[key, value]]
+    })),
     quota: { default_search_limit_daily: quota.default_search_limit_daily ?? null },
     sandbox: {
       ephemeral_quota_bytes: Number(options.env.SANDBOX__EPHEMERAL_QUOTA_BYTES ?? sandbox.ephemeral_quota_bytes ?? 1024 * 1024 * 1024),
@@ -120,7 +143,7 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
     const payload = object(request.body)
     const patch = object(payload.patch)
     if (!Object.keys(patch).length) return reply.code(400).send({ detail: '配置内容无效' })
-    const allowed = new Set(['db', 'redis', 'storage', 'smtp', 'security', 'im', 'agent', 'sandbox', 'quota'])
+    const allowed = new Set(['db', 'redis', 'storage', 'smtp', 'security', 'im', 'agent', 'sandbox', 'quota', 'search'])
     if (Object.keys(patch).some((key) => !allowed.has(key))) return reply.code(400).send({ detail: '配置段不受支持' })
     if (Object.hasOwn(patch, 'agent')) {
       const agent = object(patch.agent)
@@ -131,13 +154,15 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
       return reply.code(422).send({ detail: '沙盒运行配置无效，请检查配额和网络规则' })
     if (Object.hasOwn(patch, 'quota') && !searchQuotaPatch.safeParse(patch.quota).success)
       return reply.code(422).send({ detail: '仅支持配置每日搜索次数上限' })
+    if (Object.hasOwn(patch, 'search') && !searchPatch.safeParse(patch.search).success)
+      return reply.code(422).send({ detail: '搜索配置无效，请检查供应商和参数范围' })
     const clean = stripUnchangedSecrets(patch)
     const storage = object(clean.storage)
     if (storage.backend !== undefined && storage.backend !== 'local')
       return reply.code(400).send({ detail: 'Gugu 2.0 自托管版只支持本地文件系统' })
     try {
       await updateConfigOverride(options.path, clean, createPosixConfigFileLock(), { allowCreate: true })
-      const restartRequired = Object.keys(clean).some(key => key !== 'agent' && !(key === 'sandbox' && Object.keys(object(clean.sandbox)).every(field => field === 'network_profile')))
+      const restartRequired = Object.keys(clean).some(key => key !== 'agent' && key !== 'search' && !(key === 'sandbox' && Object.keys(object(clean.sandbox)).every(field => field === 'network_profile')))
       return { ok: true, restart_required: restartRequired,
         detail: restartRequired ? '配置已保存，重启 Node Host 后生效' : '配置已保存' }
     } catch {

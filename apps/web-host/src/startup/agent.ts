@@ -1,3 +1,7 @@
+import { createViewedImageCache } from '@gugu/core/agent'
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
+import {sessionCatalog} from '../modules/byok/service.js'
+import {configureSession} from '../modules/agent/tools/session-settings.js'
 import { BackgroundShell, manageBackground } from '@gugu/core/agent'
 import { createWebReflection } from './reflection.js'
 import { filterConfiguredAgentTools } from '@gugu/core/agent'
@@ -111,7 +115,7 @@ import { createPostgresSecretInteraction } from '../modules/agent/interactions/s
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
-import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
+import { createWebMediaReaders, createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
@@ -306,8 +310,8 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'session_send' || action === 'permanent_delete'
+          if (action === 'image_search' || action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+            || action === 'session_set' || action === 'session_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -515,6 +519,7 @@ export async function createAgentServices(options: AgentDependencies) {
         audio: audioProcessor, diagnose() {},
       })
       return createViewMediaTool({
+        cachePreview: createViewedImageCache(core.db, config.storageLocalPath, 'postgres'),
         model: async (identity, signal) => modelIdentity ? (await resolve(identity, modelIdentity, signal)).config : null,
         async video(selected, run) {
           const transport = transportFactory.snapshot(selected).create()
@@ -633,7 +638,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
-        pin: async identity => providerBinding.pin(identity, await sessionModelChoice(pool, identity)),
+        pin: async identity => providerBinding.pin(identity, ...await sessionModelChoice(pool, identity)),
         diagnose(identity, phase, error) {
           agentLog.diagnose('session_send_failed', { identity, phase, error })
         },
@@ -660,7 +665,7 @@ export async function createAgentServices(options: AgentDependencies) {
       }
       return {
         ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
-        sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
+        sessions:{...sessions,receipt:delivery?.receipt,...(web||imOwner?{configure:configureSession(core.db,()=>sessionCatalog(core.db,pool,env,lease.identity.ownerId),confirmation('session_set'))}:{})},
         sessionSend: delivery?.sessionSend,
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
         ...await commonTools(lease, timezone, calendarConfirmation && {
@@ -715,12 +720,40 @@ export async function createAgentServices(options: AgentDependencies) {
         } : {}),
       }
     }
+    function ownerSearchPorts(lease: AgentDispatchLease, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
+      authorize?: () => Promise<boolean>) {
+      const owner = lease.input.source === 'web' || (lease.input.source === 'im' && !!authorize)
+      const confirmation = owner && (lease.input.source !== 'im' || imOwnerCanConfirm(lease.input.im, !!authorize, 'image_search'))
+        ? makeConfirmation(lease, 'image_search', authorize) : undefined
+      const current = () => authorize ? authorize() : dispatch.isCurrent(lease)
+      return createWebAgentSearchPorts({
+        identity: lease.identity, binding, readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
+        research: {
+          pool, readConfig: () => readConfigOverride(overridePath), environment: env, timezone: serverTimezone,
+          schemaApplied: searchUsageSchemaApplied, imageStorageRoot: config.storageLocalPath,
+          durable: { core, authorize: ownerAuthorization(lease, authorize).authorizeRunWrite },
+          files: owner && bubblewrapRootfs ? {
+            open: bindMediaSource(createWebMediaReaders({
+              authorize: current, mount: identity => mountAgentMedia(identity, lease.input.source === 'web'),
+            })),
+            authorize: current,
+            automatic: () => sessionAutomaticMode(lease.identity),
+            confirmation: confirmation && {
+              gate: confirmation.gate,
+              claim: (ref, signal) => core.db.transaction().execute(tx => confirmation.claim(tx, ref, signal)),
+            },
+          } : undefined,
+          keyForVersion: version => confirmationKeys[String(version)] ?? '',
+        },
+      })
+    }
     imOwnerTools = async (lease, timezone, authorize, binding, verifiedOwner) => {
       if (lease.input.source !== 'im' || !verifiedOwner) return { tools: {} }
       const tools = await ownerRunTools(lease, timezone, binding, authorize)
+      const { imageSearch, deepResearch } = await ownerSearchPorts(lease, binding, authorize)
       const canConfirm = lease.input.im.platform !== 'wechat'
       return {
-        tools: { ...tools, subagentTools: createSubagentServiceTools(subagents) },
+        tools: { ...tools, imageSearch, deepResearch, subagentTools: createSubagentServiceTools(subagents) },
         historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
@@ -941,7 +974,6 @@ export async function createAgentServices(options: AgentDependencies) {
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {
-          const { authorizeRunWrite } = ownerAuthorization(lease)
           const fileSkills = lease.input.source === 'web' ? (await fileSkillDefinitions(lease.identity.ownerId)).definitions : []
           return {
             askUser: createWebAgentAskUserAuthorization({
@@ -949,17 +981,7 @@ export async function createAgentServices(options: AgentDependencies) {
               enabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
             }),
             callTool: true,
-            ...await createWebAgentSearchPorts({
-              identity: lease.identity, binding: _binding,
-              readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
-              research: {
-                pool, readConfig: () => readConfigOverride(overridePath), environment: env, timezone: serverTimezone,
-                schemaApplied: searchUsageSchemaApplied,
-                durable: { core, authorize: authorizeRunWrite },
-                imageStorageRoot: config.storageLocalPath,
-                keyForVersion: version => confirmationKeys[String(version)] ?? '',
-              },
-            }),
+            ...await ownerSearchPorts(lease, _binding),
             ...await ownerRunTools(lease, await context.loadTimezone(lease.identity), _binding),
             sendFile: createPresentFileTool(createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }), 'send_item'),

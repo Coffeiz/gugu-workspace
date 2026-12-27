@@ -10,6 +10,11 @@ import { type ByokListRow } from '@gugu/agent/config/index'
 import { createHmac } from 'node:crypto'
 import type { CredentialDestination } from '@gugu/core/byok/policy'
 
+function assertSearchProvider(provider: string) {
+ if (!['deepseek', 'qianfan', 'baidu_qianfan', 'baidu'].includes(provider))
+   throw Object.assign(new Error('请选择受支持的图片搜索服务'), { statusCode: 422 })
+}
+
 function assertImageGenerationDestination(input: { provider?: string; api_format?: string; base_url?: string; model?: string }) {
   if (!imageGenerationDestination(input))
     throw Object.assign(new Error('请选择受支持的生图模型及官方接口'), { statusCode: 422 })
@@ -20,7 +25,7 @@ export class ByokEncryptionUnavailable extends Error {
  constructor(cause: unknown) { super('BYOK 加密服务暂不可用，请联系管理员检查凭据主密钥。', { cause }) }
 }
 
-export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'similar_image_search'|'speech_to_text'|'embedding'|'image_generation';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
+export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'image_search'|'speech_to_text'|'embedding'|'image_generation';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
 
 export interface EncryptedCredential {ciphertext:string;nonce:string;encryptedDataKey:string;keyVersion:number}
 
@@ -34,6 +39,7 @@ export interface CreateCredentialOptions {transaction:<T>(work:(query:Query)=>Pr
 export function createCredentialCreator(options:CreateCredentialOptions){
  return async(ownerId:string,input:CredentialInput, makeDefault = true):Promise<CreatedCredential>=>{
   if(!options.enabled())throw Object.assign(new Error('用户 BYOK 未开放'),{statusCode:403})
+  if (input.capability === 'image_search') assertSearchProvider(input.provider)
   if (input.capability === 'image_generation') assertImageGenerationDestination(input)
   const owner=dataContext(ownerId).ownerId,webSupported=input.capability==='llm'&&supportsByokWebSearch(input.provider,input.api_format??'',input.base_url??''),web=input.web_search_enabled??webSupported
   if(web&&!webSupported)throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
@@ -149,6 +155,7 @@ export function createCredentialPatch<DB>(db:Kysely<DB>,options:CredentialPatchO
    const selected=await sql<Row>`SELECT * FROM user_provider_credentials WHERE user_id=${owner} AND id=${credentialId} FOR UPDATE`.execute(tx)
    const row=selected.rows[0];if(!row)throw new CoreError('not_found','凭据不存在')
    const provider=input.provider??row.provider,format=input.api_format??row.api_format,url=input.base_url??row.base_url,model=input.model??row.model
+   if (row.capability === 'image_search') assertSearchProvider(provider)
    if (row.capability === 'image_generation') assertImageGenerationDestination({ provider, api_format: format, base_url: url, model })
    const allowEmpty=allowsEmptyByokKey(row.capability,provider,url)
    let envelope:Awaited<ReturnType<CredentialPatchOptions['encrypt']>>|null=null
@@ -236,11 +243,13 @@ export async function readPostgresLlmCredentialSnapshot(
       max_tokens,context_tokens,thinking,reasoning_effort,reasoning_persistence,image,video,audio,image_detail,web_search_enabled
     FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id=$2`, [ownerId, id])
   const credential = result.rows[0]
-  if (!credential) throw new LlmCredentialUnavailable()
+  if (!credential) throw new MissingLlmCredential()
   const credentialVersion = createHmac('sha256', versionSecret)
     .update(JSON.stringify(['agent-credential-v2', ownerId, credential])).digest('hex')
   return { credential, credentialId: id, credentialVersion }
 }
+
+export class MissingLlmCredential extends LlmCredentialUnavailable {}
 
 export interface ByokCredential {
   provider: string; api_format: string; base_url: string; model: string

@@ -11,6 +11,8 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读取使用 `SessionDirectoryPort`，跨会话搜索使用 `SessionSearchPort`。平台私聊和群聊使用 `ImConversationScope`。迁移 0080 后只使用 `agent_sessions`、`agent_messages.message_seq` 等新表列。检索来源与导出格式独立于表名。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
 
+新增或修改外部智能体驱动时，遵守[客户端发现与接入规范](../../packages/external-agents/README.md#客户端发现与接入规范)。所有连接复用统一定位服务，安装路径与会话身份分离，记录不同平台的模拟回归和实机验证范围。按[外部会话删除规范](../../packages/external-agents/README.md#外部会话删除规范)核对历史归属、单会话删除能力、确认范围及隔离会话验收结果。原生删除失败不得静默改为本地解绑。
+
 ## 开发监听
 
 日常开发使用 `corepack pnpm --filter ./apps/web-host dev`。开发监听首次启动和依赖声明变更时按锁文件安装，按依赖顺序增量编译共享包，随后检查 Web Host 类型及模块导入。检查通过后才正常停止旧 Host 并启动新进程。检查失败时保留已运行的 Host，等待下一次源码变更。不要另启 Node 或 TypeScript 的独立监听绕开上述顺序。

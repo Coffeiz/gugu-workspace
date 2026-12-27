@@ -1,20 +1,22 @@
+import { prepareSearchFile, type SearchFileAccess } from '@gugu/agent/tools/files/search-image'
+import { readMediaFile } from '@gugu/agent/tools/files/media-file'
 import { createHash } from 'node:crypto'
 import { decryptByokCredential } from '../../byok/crypto.js'
 import { type ByokCredential } from '../../byok/store.js'
 import type { Pool } from 'pg'
-import { imageSize } from 'image-size'
+import { validateImageSize, readPublicSearchImage } from '@gugu/model-gateway/providers/image-search/input'
 import { loadImage } from '@napi-rs/canvas'
 import { CompiledQuery, type Transaction } from 'kysely'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import { openLocalFile } from '@gugu/fs/node'
 import { isOwnedFilePath } from '../../files/store.js'
 import { adminSearchTestSettings } from '../../admin/search.js'
-import { deepResearchProbe, normalizedApiKey, similarImageProbe, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { deepResearchProbe, normalizedApiKey, searchImages, imageSearchError, imageSearchProvider, type ProviderTransport } from '@gugu/model-gateway/providers'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { ToolScope } from '@gugu/core/tools'
-import { MAX_DESKTOP_SEARCH_IMAGE_BYTES as MAX_SEARCH_IMAGE_BYTES, type DesktopDeepResearchInput, type DesktopSimilarImageInput } from '@gugu/agent/search-contracts'
+import { MAX_DESKTOP_SEARCH_IMAGE_BYTES as MAX_SEARCH_IMAGE_BYTES, type DesktopDeepResearchInput, type DesktopImageSearchInput } from '@gugu/agent/search-contracts'
 import type { SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'
-import { createAgentHttpGetPort, createDeepResearchTool, createDurableAgentPaidSearch, createSimilarImageSearchTool, createWebSearchTool, type HttpGetPort, type ToolDefinition } from '@gugu/core/tools'
+import { createAgentHttpGetPort, createDeepResearchTool, createDurableAgentPaidSearch, createImageSearchTool, createWebSearchTool, type HttpGetPort, type ToolDefinition } from '@gugu/core/tools'
 import { dateKeyInTimeZone, startOfDateKeyInTimeZone } from '../../../shared/date-time.js'
 import { createPublicAgentEgress } from '../../../adapters/network/safe-egress-proxy.js'
 import type { WebAgentBinding } from '../run/reconstruct.js'
@@ -63,9 +65,19 @@ async function desktopRemoteSearchPorts(options: DesktopRemoteSearchOptions, own
 }
 
 export function createDesktopRemoteSearchAvailability(
-  options: DesktopRemoteSearchOptions, capability: 'deepResearch' | 'similarImageSearch',
+  options: DesktopRemoteSearchOptions, capability: 'deepResearch' | 'imageSearch',
 ) {
-  return async (ownerId: string) => Boolean((await desktopRemoteSearchPorts(options, ownerId, 'availability'))[capability])
+  return async (ownerId: string) => {
+    const ports = await desktopRemoteSearchPorts(options, ownerId, 'availability')
+    return Boolean(ports[capability])
+  }
+}
+
+export function createDesktopImageDiscovery(options: DesktopRemoteSearchOptions) {
+  return async (ownerId: string) => {
+    const ports = await desktopRemoteSearchPorts(options, ownerId, 'availability')
+    return { available: !!ports.imageSearch, text: ports.imageText === true }
+  }
 }
 
 function desktopSearchScope(identity: RunIdentity, signal: AbortSignal): ToolScope {
@@ -93,20 +105,24 @@ export function createDesktopRemoteDeepResearchExecutor(options: DesktopRemoteSe
 }
 
 /** 图片 URL 沿用 Web 的安全出站、BYOK、每日额度和幂等收据。 */
-export function createDesktopRemoteSimilarImageExecutor(options: DesktopRemoteSearchOptions) {
-  return async (ownerId: string, input: DesktopSimilarImageInput, signal: AbortSignal) => {
+export function createDesktopRemoteImageSearchExecutor(options: DesktopRemoteSearchOptions) {
+  return async (ownerId: string, input: DesktopImageSearchInput, signal: AbortSignal) => {
     const bytes = 'image_base64' in input ? Buffer.from(input.image_base64, 'base64') : undefined
     const uploadedImage = bytes ? { bytes, id: createHash('sha256').update(bytes).digest('hex') } : undefined
     const ports = await desktopRemoteSearchPorts(options, ownerId, input.operation_id, uploadedImage, input.reconcile_only)
-    const tool = ports.similarImageSearch
+    if (!input.reconcile_only && 'expected_provider' in input && input.expected_provider &&
+        input.expected_provider !== (ports.imageText ? 'deepseek' : 'qianfan'))
+      return { kind: 'completed' as const, successful: false, mutated: false, value: { error: '图片搜索服务已变更，请重新发起搜索' } }
+    const tool = ports.imageSearch
     if (!tool) return input.reconcile_only ? { kind: 'unknown' as const }
-      : { kind: 'completed', successful: false, mutated: false, value: { error: '相似图片搜索暂不可用，请检查服务器搜索配置' } }
+      : { kind: 'completed', successful: false, mutated: false, value: { error: '图片搜索暂不可用，请检查服务器搜索配置' } }
     const toolInput = {
-      ...('image_url' in input ? { image_url: input.image_url } : { attach_id: 'image_digest' in input ? input.image_digest : uploadedImage!.id }),
+      ...('image_url' in input ? { image_url: input.image_url } : 'image_digest' in input ? { attach_id: input.image_digest } : uploadedImage ? { attach_id: uploadedImage.id } : {}),
+      ...(input.query ? { query: input.query } : {}), ...(input.region ? { region: input.region } : {}),
       ...(input.max_results === undefined ? {} : { max_results: input.max_results }),
     }
     const scope = desktopSearchScope({ ownerId, sessionId: '1', runId: input.operation_id }, signal)
-    const call = { id: input.operation_id, name: 'similar_image_search', input: toolInput }
+    const call = { id: input.operation_id, name: 'image_search', input: toolInput }
     signal.throwIfAborted()
     if (input.reconcile_only) return tool.reconcile?.(toolInput, { ...scope.identity, roundId: scope.roundId }, call) ?? { kind: 'unknown' }
     return tool.execute(toolInput, scope, call)
@@ -122,6 +138,7 @@ interface PaidSearchSettings {
   timezone: string
   imageStorageRoot?: string
   uploadedImage?: DesktopSearchImage
+  files?: SearchFileAccess
   durable?: {
     core: SqlDataRuntime
     authorize(tx: Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
@@ -137,7 +154,7 @@ export async function createWebAgentSearchPorts(options: {
   digest(value: unknown): string
   egress?: Pick<ReturnType<typeof createPublicAgentEgress>, 'assertConfigured' | 'withTransport'>
   research?: PaidSearchSettings
-}): Promise<{ httpGet?: HttpGetPort; webSearch?: ToolDefinition; deepResearch?: ToolDefinition; similarImageSearch?: ToolDefinition }> {
+}): Promise<{ httpGet?: HttpGetPort; webSearch?: ToolDefinition; deepResearch?: ToolDefinition; imageSearch?: ToolDefinition; imageText?: boolean }> {
   const identity = Object.freeze({ ...options.identity })
   const modelIdentity = options.binding.selection.modelIdentity
   if (!modelIdentity) return {}
@@ -168,9 +185,9 @@ async function createPaidSearchPorts(options: {
   withTransport: ReturnType<typeof createPublicAgentEgress>['withTransport']
   research: PaidSearchSettings
   reconcileOnly?: boolean
-}): Promise<{ deepResearch?: ToolDefinition; similarImageSearch?: ToolDefinition }> {
+}): Promise<{ deepResearch?: ToolDefinition; imageSearch?: ToolDefinition; imageText?: boolean }> {
   const { identity, withTransport } = options
-  const ports: { deepResearch?: ToolDefinition; similarImageSearch?: ToolDefinition } = {}
+  const ports: { deepResearch?: ToolDefinition; imageSearch?: ToolDefinition; imageText?: boolean } = {}
   const bound = options.research
   if (!bound.schemaApplied) return ports
   try {
@@ -180,7 +197,7 @@ async function createPaidSearchPorts(options: {
 
   const matches = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
     && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
-  const credentials = async (capability: 'deep_research' | 'similar_image_search') => {
+  const credentials = async (capability: 'deep_research' | 'image_search') => {
     const doc = searchConfiguration(bound.readConfig(), bound.environment)
     const search = doc.search
     const quota = doc.quota
@@ -191,21 +208,21 @@ async function createPaidSearchPorts(options: {
     )
     const credential = override.rows[0]
     const provider = capability === 'deep_research' ? credential?.provider || config.deep_research_provider || 'tavily'
-      : search.similar_image_provider ?? 'baidu_qianfan'
-    if (capability === 'deep_research' ? !['tavily', 'baidu', 'you'].includes(String(provider)) : provider !== 'baidu_qianfan') return null
+      : imageSearchProvider(credential ? credential.provider : search.image_search_provider ?? 'baidu_qianfan')
+    if (capability === 'deep_research' ? !['tavily', 'baidu', 'you'].includes(String(provider)) : !provider) return null
     const platformKeys = {
       tavily: config.tavily_api_key, baidu: config.deep_research_baidu_api_key, you: config.deep_research_you_api_key,
-      baidu_qianfan: config.baidu_qianfan_api_key,
+      qianfan: config.baidu_qianfan_api_key, deepseek: config.image_search_deepseek_api_key,
     }
     const key = credential ? decryptByokCredential(credential, bound.keyForVersion) : platformKeys[provider as keyof typeof platformKeys]
     if (!key) return null
-    const image = capability === 'similar_image_search'
-    const dailyLimit = Object.hasOwn(image ? search : quota, image ? 'similar_image_limit_daily' : 'default_search_limit_daily')
-      ? configInteger(image ? search.similar_image_limit_daily : quota.default_search_limit_daily, null)
+    const image = capability === 'image_search'
+    const dailyLimit = Object.hasOwn(image ? search : quota, image ? 'image_search_limit_daily' : 'default_search_limit_daily')
+      ? configInteger(image ? search.image_search_limit_daily : quota.default_search_limit_daily, null)
       : image ? 10 : null
     return { provider: String(provider), key: normalizedApiKey(key), dailyLimit,
-      maxResults: configInteger(image ? search.similar_image_default_count : search.max_results, image ? 15 : 5) || (image ? 15 : 5),
-      timeoutMs: Math.min(60, Math.max(5, configInteger(search.similar_image_timeout_seconds, 20) ?? 20)) * 1000,
+      maxResults: configInteger(image ? search.image_search_default_count : search.max_results, image ? 15 : 5) || (image ? 15 : 5),
+      timeoutMs: Math.min(60, Math.max(5, configInteger(search.image_search_timeout_seconds, 20) ?? 20)) * 1000,
     }
   }
 
@@ -221,7 +238,7 @@ async function createPaidSearchPorts(options: {
     return status.rows[0] ?? null
   }
 
-  async function available(capability: 'deep_research' | 'similar_image_search') {
+  async function available(capability: 'deep_research' | 'image_search') {
     try { return Boolean((await credentials(capability))?.key) }
     catch { return false }
   }
@@ -237,7 +254,7 @@ async function createPaidSearchPorts(options: {
   const { core, authorize } = durable
   function reservation(candidate: RunIdentity, signal: AbortSignal, image: boolean, dailyLimit: number | null) {
     const now = new Date(), start = dayStart(now)
-    const label = image ? '相似图搜索' : '深度研究'
+    const label = image ? '图片搜索' : '深度研究'
     return {
       reservationSince: new Date(Math.min(start.getTime(), now.getTime() - 120_000)).toISOString(),
       async reserve(tx: Transaction<Database>, pending: number) {
@@ -281,40 +298,50 @@ async function createPaidSearchPorts(options: {
       return target.rows[0]?.ready === true
     } catch { return false }
   }
-  if (options.reconcileOnly || (storageRoot && await available('similar_image_search') && await imageAttachmentsReady())) ports.similarImageSearch = createSimilarImageSearchTool(createDurableAgentPaidSearch(core, {
-    name: 'similar_image_search', matches,
-    async prepare(input, scope) {
+  const provider = options.reconcileOnly ? undefined : await credentials('image_search').then(c => c?.provider).catch(() => undefined)
+  const attachments = Boolean(storageRoot && await imageAttachmentsReady())
+  const text = options.reconcileOnly || provider === 'deepseek'
+  if (text) ports.imageText = true
+  if (options.reconcileOnly || (provider && (text || attachments || bound.files))) ports.imageSearch = createImageSearchTool(createDurableAgentPaidSearch(core, {
+    name: 'image_search', matches,
+    async prepare(input, scope, call) {
       const { signal } = scope
       signal.throwIfAborted()
       try {
-        const current = await credentials('similar_image_search')
-        if (!current?.key) return { error: '相似图搜索尚未配置或未启用，请管理员先在 Admin 配置百度千帆 API Key' }
+        const current = await credentials('image_search')
+        if (!current?.key || current.provider !== provider) return { error: '图片搜索配置已变更，请重新发起查询' }
+        const file = input.path && bound.files
+          ? await prepareSearchFile(bound.files, input.path, scope, call, current.provider, options.digest(current.key))
+          : undefined
+        if (file && !('bytes' in file)) return file
+        if (input.path && !file) return { error: '当前会话无权读取文件' }
         return {
           ...reservation(scope.identity, signal, true, current.dailyLimit),
           async request(requestSignal) {
-            let image: SearchImage
+            let image: SearchImage | undefined
             try {
               const uploaded = bound.uploadedImage
-              if (uploaded && uploaded.id === input.attachmentId) image = { bytes: uploaded.bytes }
+              if (file) image = file
+              else if (uploaded && uploaded.id === input.attachmentId) image = { bytes: uploaded.bytes }
               else if (input.attachmentId && storageRoot)
                 image = await readOwnedSearchImage(bound.pool, storageRoot, identity.ownerId, input.attachmentId, requestSignal)
               else if (input.attachmentId) return { error: '找不到这个图片附件，可能已过期' }
-              else image = await withTransport(requestSignal, transport => readPublicSearchImage(transport, input.url, requestSignal))
-              if ('error' in image) return image
-              const error = await verifySearchImage(image.bytes, requestSignal)
+              else if (input.url) image = await withTransport(requestSignal, transport => readPublicSearchImage(transport, input.url, requestSignal))
+              if (image && 'error' in image) return image
+              const error = image && await verifySearchImage(image.bytes, requestSignal, text)
               if (error) return { error }
               const permitted = await core.db.transaction().execute(tx => authorize(tx, scope.identity, requestSignal))
-              if (!permitted) return { error: '当前运行无权进行相似图搜索' }
+              if (!permitted) return { error: '当前运行无权进行图片搜索' }
             } catch {
               // 此处尚未请求付费 Provider，可安全释放用量预留。
-              return requestSignal.aborted ? { error: '相似图搜索已取消' } : imageSearchError('upstream_error')
+              return requestSignal.aborted ? { error: '图片搜索已取消' } : imageSearchError('upstream_error')
             }
-            if (requestSignal.aborted) return { error: '相似图搜索已取消' }
+            if (requestSignal.aborted) return { error: '图片搜索已取消' }
             const count = Math.min(20, Math.max(1, input.maxResults ?? current.maxResults))
-            const value = await withTransport(requestSignal, transport => similarImageProbe(current.key, image.bytes, count,
-              { transport, digest: options.digest }, requestSignal, current.timeoutMs, { preserveUnknownOutcome: true }))
+            const value = await withTransport(requestSignal, transport => searchImages(current.provider, current.key, { image: image?.bytes, query: input.query, region: input.region, count },
+              { transport, digest: options.digest }, requestSignal, current.timeoutMs, true))
             if (typeof value.error_code === 'string') return imageSearchError(value.error_code)
-            return Array.isArray(value.results) && value.results.length === 0 ? { ...value, note: '没有找到相似结果' } : value
+            return Array.isArray(value.results) && value.results.length === 0 ? { ...value, note: '没有找到图片' } : value
           },
         }
       } catch {
@@ -323,13 +350,12 @@ async function createPaidSearchPorts(options: {
       }
     },
     recordUsage: (tx, owner) => recordUsage(tx, owner, '[similar-image]'),
-  }))
+  }), { text, allowPath: !!bound.files || options.reconcileOnly, allowAttachments: options.reconcileOnly || attachments || !!bound.uploadedImage })
   return ports
 }
 
-const MAX_SEARCH_IMAGE_PIXELS = 16_000_000
 type SearchImage = { bytes: Buffer } | { error: string }
-const tooLarge = { error: '图片超过百度接口的 4MB 限制' }
+const tooLarge = { error: '图片超过 4 MiB 限制' }
 
 async function readOwnedSearchImage(pool: Pick<Pool, 'query'>, root: string, owner: string, attachmentId: string, signal: AbortSignal): Promise<SearchImage> {
   const result = await pool.query<{ kind: string; ext: string; size: string | number; storage_key: string }>(
@@ -339,53 +365,23 @@ async function readOwnedSearchImage(pool: Pick<Pool, 'query'>, root: string, own
   const attachment = result.rows[0]
   if (!attachment || !isOwnedFilePath(owner, attachment.storage_key)) return { error: '找不到这个图片附件，可能已过期' }
   if (attachment.kind !== 'image') return { error: '指定附件不是图片' }
-  if (!['jpg', 'jpeg', 'png'].includes(attachment.ext.toLowerCase())) return { error: '相似图搜索只支持 JPG 和 PNG 图片' }
+  if (!['jpg', 'jpeg', 'png'].includes(attachment.ext.toLowerCase())) return { error: '图片搜索只支持 JPG 和 PNG 图片' }
   if (Number(attachment.size) > MAX_SEARCH_IMAGE_BYTES) return tooLarge
   const opened = await openLocalFile(root, attachment.storage_key)
   if (!opened) return { error: '找不到这个图片附件，可能已过期' }
-  try {
-    if (opened.size > MAX_SEARCH_IMAGE_BYTES) return tooLarge
-    if (opened.size !== Number(attachment.size)) return { error: '图片内容无法解析' }
-    const bytes = Buffer.alloc(opened.size + 1)
-    const result = await opened.handle.read(bytes, 0, bytes.length, 0)
-    signal.throwIfAborted()
-    if (result.bytesRead !== opened.size) return { error: '图片内容无法解析' }
-    return { bytes: bytes.subarray(0, opened.size) }
-  } finally { await opened.handle.close() }
-}
-
-async function readPublicSearchImage(transport: ProviderTransport, rawUrl: string, signal: AbortSignal): Promise<SearchImage> {
-  const invalid = { error: '网络图片下载失败，无法进行相似图搜索' }
-  try {
-    const url = /^[a-z][a-z0-9+.-]*:\/\//iu.test(rawUrl) ? rawUrl : `https://${rawUrl}`
-    const response = await transport.request({ url, method: 'GET', headers: {}, timeoutMs: 30_000 }, signal)
-    try {
-      if (response.status < 200 || response.status >= 300) return invalid
-      if (Number(response.headers['content-length'] ?? 0) > MAX_SEARCH_IMAGE_BYTES) return tooLarge
-      const chunks: Uint8Array[] = []
-      let total = 0
-      for await (const chunk of response.body) {
-        signal.throwIfAborted()
-        total += chunk.byteLength
-        if (total > MAX_SEARCH_IMAGE_BYTES) return tooLarge
-        chunks.push(chunk)
-      }
-      signal.throwIfAborted()
-      return { bytes: Buffer.concat(chunks, total) }
-    } finally { await response.cancel() }
-  } catch {
-    signal.throwIfAborted()
-    return invalid
+  if (opened.size !== Number(attachment.size)) {
+    await opened.handle.close()
+    return { error: '图片内容无法解析' }
   }
+  return { bytes: await readMediaFile(opened, MAX_SEARCH_IMAGE_BYTES, signal) }
 }
 
-export async function verifySearchImage(bytes: Buffer, signal: AbortSignal): Promise<string | null> {
+export async function verifySearchImage(bytes: Buffer, signal: AbortSignal, deepseek = false): Promise<string | null> {
   signal.throwIfAborted()
   if (bytes.length > MAX_SEARCH_IMAGE_BYTES) return tooLarge.error
   try {
-    const header = imageSize(bytes)
-    if (header.type !== 'jpg' && header.type !== 'png') return '图片实际格式不是 JPG 或 PNG'
-    if (!header.width || !header.height || header.width * header.height > MAX_SEARCH_IMAGE_PIXELS) return '图片尺寸超出解析限制'
+    const invalid = validateImageSize(bytes, deepseek)
+    if (invalid) return invalid
     const image = await loadImage(bytes)
     signal.throwIfAborted()
     if (!image.width || !image.height) return '图片内容无法解析'
@@ -394,19 +390,6 @@ export async function verifySearchImage(bytes: Buffer, signal: AbortSignal): Pro
     signal.throwIfAborted()
     return '图片内容无法解析'
   }
-}
-
-function imageSearchError(code: string) {
-  const messages: Record<string, string> = {
-    invalid_api_key: '百度相似图搜索 API Key 格式无效，请使用服务提供的 ASCII API Key',
-    upstream_timeout: '相似图搜索请求超时，请稍后重试',
-    upstream_auth: '百度相似图搜索鉴权失败，请管理员检查 API Key',
-    upstream_rate_limited: '百度相似图搜索调用频率或额度已用尽，请稍后重试',
-    upstream_unavailable: '百度相似图搜索暂时不可用，请稍后重试',
-    upstream_error: '相似图搜索网络连接失败，请稍后重试',
-  }
-  return { error_code: code === 'upstream_unavailable' ? 'upstream_error' : code,
-    error: messages[code] ?? messages.upstream_error! }
 }
 
 function searchConfiguration(document: unknown, environment: Readonly<Record<string, string | undefined>>) {
@@ -418,7 +401,12 @@ function searchConfiguration(document: unknown, environment: Readonly<Record<str
       key.startsWith(`${prefix}__`) && value !== undefined ? [[key.slice(prefix.length + 2).toLowerCase(), value]] : []))
     return { ...nested, ...setting, ...asRecord(asRecord(document)[name]) }
   }
-  return { search: section('search'), quota: section('quota') }
+  const search = section('search')
+  for (const field of ['provider', 'limit_daily', 'timeout_seconds', 'default_count']) {
+    const key = 'image_search_' + field
+    if (!(key in search) && 'similar_image_' + field in search) search[key] = search['similar_image_' + field]
+  }
+  return { search, quota: section('quota') }
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

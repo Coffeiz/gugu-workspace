@@ -610,7 +610,7 @@ async function handleCreate() {
 
 label, .section-label {
   font-size: 11px; font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--content-heading);
   text-transform: uppercase; letter-spacing: 0.07em;
   display: flex; align-items: center; gap: 7px;
 }
@@ -706,7 +706,7 @@ input:not(.name-input):not(.header-name-input):focus:not(:disabled) {
   padding: 2px 12px 6px;
 }
 .tpl-list { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; }
-.tpl-empty { font-size: 12px; color: var(--text-secondary); opacity: 0.6; padding: 6px 12px; }
+.tpl-empty { font-size: 12px; color: var(--content-tertiary); padding: 6px 12px; }
 .tpl-item {
   display: flex; align-items: center; gap: 2px;
   padding: 0 6px 0 4px; min-height: 40px;
@@ -721,7 +721,7 @@ input:not(.name-input):not(.header-name-input):focus:not(:disabled) {
 .tpl-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
 .tpl-stages-preview {
   display: block; min-width: 0; max-width: 160px;
-  font-size: 10px; line-height: 1.5; color: var(--text-secondary); opacity: 0.7;
+  font-size: 10px; line-height: 1.5; color: var(--content-tertiary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tpl-rename-btn, .tpl-del-btn {

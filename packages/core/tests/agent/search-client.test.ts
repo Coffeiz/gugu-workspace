@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createRemoteAgentDeepResearchClient as createRemoteAgentDeepResearchClientWithTransport, createRemoteAgentSearchAvailabilityClient as createRemoteAgentSearchAvailabilityClientWithTransport, createRemoteAgentSimilarImageSearchClient as createRemoteAgentSimilarImageSearchClientWithTransport } from '@gugu/agent/search-client'
+import { createRemoteAgentDeepResearchClient as createRemoteAgentDeepResearchClientWithTransport, createRemoteAgentSearchAvailabilityClient as createRemoteAgentSearchAvailabilityClientWithTransport, createRemoteAgentImageSearchClient as createRemoteAgentImageSearchClientWithTransport } from '@gugu/agent/search-client'
 
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/agent/search-contracts'
 
@@ -11,7 +11,7 @@ function bindTestSession(request: typeof fetch) {
   }
 }
 
-const createRemoteAgentSimilarImageSearchClient = (request: typeof fetch) => createRemoteAgentSimilarImageSearchClientWithTransport(bindTestSession(request))
+const createRemoteAgentImageSearchClient = (request: typeof fetch) => createRemoteAgentImageSearchClientWithTransport(bindTestSession(request))
 const createRemoteAgentSearchAvailabilityClient = (request: typeof fetch) => createRemoteAgentSearchAvailabilityClientWithTransport(bindTestSession(request))
 const createRemoteAgentDeepResearchClient = (request: typeof fetch) => createRemoteAgentDeepResearchClientWithTransport(bindTestSession(request))
 
@@ -27,12 +27,12 @@ it('远程搜索只公开服务器确认可用的能力', async () => {
     expect(init?.redirect).toBe('error')
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-session-token')
     const path = (input as URL).pathname
-    if (path === '/api/v1/agent/desktop-search/similar-image') return new Response(null, { status: 404 })
+    if (path === '/api/v1/agent/desktop-search/image-search') return new Response(null, { status: 404 })
     expect(path).toBe('/api/v1/agent/desktop-search/deep-research')
     return Response.json({ available: true })
   })
   await expect(client(session, 'deep-research')).resolves.toBe(true)
-  await expect(client(session, 'similar-image')).resolves.toBe(false)
+  await expect(client(session, 'image-search')).resolves.toBe(false)
 })
 
 describe('desktop remote deep research client', () => {
@@ -76,7 +76,7 @@ describe('desktop remote similar image search client', () => {
   it('uses the authenticated HTTPS origin and posts only the image URL', async () => {
     let target: URL | undefined
     let init: RequestInit | undefined
-    const client = createRemoteAgentSimilarImageSearchClient(async (input, options) => {
+    const client = createRemoteAgentImageSearchClient(async (input, options) => {
       target = input as URL
       init = options
       return new Response(JSON.stringify({ kind: 'completed', successful: true, mutated: false, value: [] }), { status: 200 })
@@ -87,7 +87,7 @@ describe('desktop remote similar image search client', () => {
       image_url: 'https://images.example.test/synthetic.png', max_results: 4,
     })
 
-    expect(target?.href).toBe('https://search.example.test/api/v1/agent/desktop-search/similar-image')
+    expect(target?.href).toBe('https://search.example.test/api/v1/agent/desktop-search/image-search')
     expect(init?.credentials).toBe('omit')
     expect(init?.redirect).toBe('error')
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-session-token')
@@ -102,7 +102,7 @@ describe('desktop remote similar image search client', () => {
     const operation_id = 'acf6ac9c-663e-491a-a50c-3056c4c98d19'
     const image_base64 = Buffer.alloc(MAX_DESKTOP_SEARCH_IMAGE_BYTES).toString('base64')
     let calls = 0
-    const client = createRemoteAgentSimilarImageSearchClient(async (_input, init) => {
+    const client = createRemoteAgentImageSearchClient(async (_input, init) => {
       calls++
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-session-token')
       const body = JSON.parse(String(init?.body))
@@ -121,7 +121,7 @@ describe('desktop remote similar image search client', () => {
 
   it('rejects malformed operation IDs before making a network request', async () => {
     let called = false
-    const client = createRemoteAgentSimilarImageSearchClient(async () => {
+    const client = createRemoteAgentImageSearchClient(async () => {
       called = true
       return new Response('{}', { status: 200 })
     })
@@ -145,15 +145,15 @@ it('取消桌面搜索会取消进行中的 HTTP 请求', async () => {
   const deepResearch = createRemoteAgentDeepResearchClient(request)(session, {
     operation_id, query: '合成查询',
   }, controller.signal)
-  const similarImage = createRemoteAgentSimilarImageSearchClient(request)(session, {
+  const imageSearch = createRemoteAgentImageSearchClient(request)(session, {
     operation_id, image_url: 'https://images.example.test/synthetic.png',
   }, controller.signal)
   controller.abort()
   await expect(deepResearch).rejects.toBe(controller.signal.reason)
-  await expect(similarImage).rejects.toBe(controller.signal.reason)
+  await expect(imageSearch).rejects.toBe(controller.signal.reason)
 })
 
-it.each(['deep-research', 'similar-image'] as const)('取消 %s 时释放已经开始读取的响应流，并保留取消原因', async capability => {
+it.each(['deep-research', 'image-search'] as const)('取消 %s 时释放已经开始读取的响应流，并保留取消原因', async capability => {
   const controller = new AbortController()
   const reading = Promise.withResolvers<void>()
   let released = false
@@ -164,7 +164,7 @@ it.each(['deep-research', 'similar-image'] as const)('取消 %s 时释放已经�
   const operation_id = 'acf6ac9c-663e-491a-a50c-3056c4c98d19'
   const result = capability === 'deep-research'
     ? createRemoteAgentDeepResearchClient(request)(session, { operation_id, query: '合成查询' }, controller.signal)
-    : createRemoteAgentSimilarImageSearchClient(request)(session, { operation_id, image_url: 'https://images.example.test/synthetic.png' }, controller.signal)
+    : createRemoteAgentImageSearchClient(request)(session, { operation_id, image_url: 'https://images.example.test/synthetic.png' }, controller.signal)
   await reading.promise
   controller.abort()
   await expect(result).rejects.toBe(controller.signal.reason)

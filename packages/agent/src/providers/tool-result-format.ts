@@ -1,3 +1,4 @@
+import { textFence } from '@gugu/model-gateway/projection'
 import { numberedContent, physicalLines } from '../shared/physical-lines.js'
 import type { CanonicalMessage, Json } from '../models.js'
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '../tools/configuration.js'
@@ -23,6 +24,14 @@ function shellReceipt(fields: Fields): Fields {
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
 function visibleFields(name: string, fields: Fields, failed: boolean, outcome: string): Fields {
   const result = name === 'shell' || name === 'background_task' ? shellReceipt(fields) : { ...fields }
+  if (name === 'image_search') {
+    delete result.request_id
+    if (Array.isArray(result.results)) result.results = result.results.map(item => {
+      const row = object(item)
+      return row ? Object.fromEntries(Object.entries(row).filter(([key, value]) =>
+        ['title', 'source_url', 'image_url', 'snippet', 'width', 'height', 'similarity'].includes(key) && value != null)) : {}
+    })
+  }
   if (result.success === !failed) delete result.success
   if (result.ok === !failed) delete result.ok
   if (result.status === outcome) delete result.status
@@ -99,9 +108,7 @@ function render(root: Json, label: string, lines: string[]): void {
 
 function scalar(value: Json, prefix: string, lines: string[]): void {
   if (typeof value === 'string' && (/[\r\n]/u.test(value) || /\[(stdout|stderr)\]$/u.test(prefix) && value)) {
-    let width = 3
-    for (const match of value.matchAll(/`+/gu)) width = Math.max(width, match[0].length + 1)
-    const fence = '`'.repeat(width)
+    const fence = textFence(value)
     lines.push(prefix, fence, value + (value.endsWith('\n') ? '' : '\n') + fence)
     return
   }

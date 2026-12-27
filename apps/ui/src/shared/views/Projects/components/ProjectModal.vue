@@ -314,7 +314,7 @@ function setStage(key: string) {
 }
 
 .section-label {
-  font-size: 10px; font-weight: 600; color: var(--text-secondary);
+  font-size: 10px; font-weight: 600; color: var(--content-heading);
   text-transform: uppercase; letter-spacing: 0.07em;
   display: flex; align-items: center; gap: 6px; flex-shrink: 0;
 }

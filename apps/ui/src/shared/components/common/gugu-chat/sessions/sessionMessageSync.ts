@@ -1,7 +1,6 @@
 import type { ChatSessionHistory } from './useChatSessions'
 import type { ChatFile, ChatMessage, ChatReference } from '../chatTypes'
-import { displayQQFaces } from '../messages/messageDisplay'
-import { effectiveTimezone } from '@/utils/userTimezone'
+import { displayQQFaces, displayTime } from '../messages/messageDisplay'
 import { nextTick, type Ref } from 'vue'
 import { agentApi } from '@/services/api'
 import { i18n } from '@/i18n'
@@ -11,12 +10,6 @@ type SpeakerResolver = (
   platformUserId: string | null | undefined,
   platformUserName: string | null | undefined,
 ) => { role: string; speakerLabel?: string }
-
-function displayTime(createdAt: string) {
-  return new Date(createdAt).toLocaleTimeString('zh', {
-    hour: '2-digit', minute: '2-digit', timeZone: effectiveTimezone(),
-  })
-}
 
 function displayEventKey(event: { eventId?: string }) {
   if (!event.eventId) throw new Error('展示事件缺少稳定身份，需要完成本版本数据迁移')

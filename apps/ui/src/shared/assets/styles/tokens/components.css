@@ -96,8 +96,8 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --sidebar-bg: var(--surface-sidebar);
   --sidebar-border: var(--border-default);
   --sidebar-highlight: var(--theme-highlight-side);
-  --sidebar-label-fg: var(--theme-content-secondary);
-  --sidebar-item-fg: var(--theme-content-secondary);
+  --sidebar-label-fg: var(--content-tertiary);
+  --sidebar-item-fg: var(--content-body);
   --sidebar-item-hover: var(--action-soft);
   /* 暗色调色板未单独声明 active-bg 时，回退到 raised surface，避免选中项只剩边框。 */
   --sidebar-item-active: var(--theme-sidebar-active-bg, var(--surface-raised));
@@ -122,6 +122,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --page-content-inset: var(--space-md);
   --toolbar-compact-control-height: var(--control-height-sm);
   --toolbar-row-height: calc(var(--toolbar-compact-control-height) + 2 * var(--toolbar-inset));
+  --panel-toolbar-height: calc(var(--toolbar-row-height) + 1px);
   --toolbar-action-min-width: 96px;
   --web-workspace-top-inset: 20px;
   --topbar-search-result-icon: var(--content-secondary);
@@ -246,6 +247,5 @@ html[data-theme='dark'][data-family] {
   --design-section-bg: var(--glass-card-background);
   --design-section-border: var(--glass-card-border);
   --design-card-bg: var(--glass-card-background);
-  --sidebar-item-fg: var(--theme-content-primary);
   --sidebar-item-active: var(--surface-raised);
 }

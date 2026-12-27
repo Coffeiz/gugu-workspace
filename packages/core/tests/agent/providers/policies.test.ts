@@ -13,7 +13,7 @@ import { MINIMAX_M3_MEDIA_LIMITS, prepareMiniMaxVideo, uploadMiniMaxVideo } from
 import { dashscopeAsrEndpoint, dashscopeAsrServiceForModel, dashscopeAsrTranscript, minimaxAsrEndpoint, transcribeCompatibleAsr, transcribeMiniMax, MINIMAX_ASR_MAX_DURATION_SECONDS, MINIMAX_ASR_MAX_FILE_BYTES } from '@gugu/model-gateway/providers/asr'
 import { minimaxErrorDetails } from '@gugu/model-gateway/providers/minimax/errors'
 import { deepResearchProbe } from '@gugu/model-gateway/providers/deep-research'
-import { similarImageProbe } from '@gugu/model-gateway/providers/similar-image'
+import { qianfanImageSearch } from '@gugu/model-gateway/providers/image-search/qianfan'
 import { fakeDependencies, fakeResponse, invocation, readRequestBody, requestJsonBody } from './fixtures.js'
 import { adapterFor, capabilitySnapshot, providerSelection } from '@gugu/model-gateway/providers/registry'
 import { genericThinkingParams } from '@gugu/model-gateway/providers/base'
@@ -72,7 +72,7 @@ describe('BYOK百度相似图 Provider 请求和统一投影', () => {
       first: { title: '候选图', site_name: '示例站', fromurl: 'https://source.example.test/page', objurl: 'https://source.example.test/image.png',
         detail_page: 'https://source.example.test/detail', sim_level: '高', width: 640, height: 480 },
     } } } })])
-    const result = await similarImageProbe('synthetic-key', new Uint8Array([1, 2, 3]), 2, f.dependencies, new AbortController().signal)
+    const result = await qianfanImageSearch('synthetic-key', new Uint8Array([1, 2, 3]), 2, f.dependencies, new AbortController().signal)
     expect(f.requests[0]).toMatchObject({ url: 'https://qianfan.baidubce.com/v2/tools/image_similar_info',
       headers: { Authorization: 'Bearer synthetic-key', 'Content-Type': 'application/json' }, body: { image: 'AQID', count: 2 } })
     expect(result).toEqual({ results: [{ title: '候选图', site_name: '示例站', source_url: 'https://source.example.test/page',
@@ -661,4 +661,32 @@ describe('兼容及DashScope ASR独立网络契约', () => {
     await transcribeCompatibleAsr(media, ai('openai', { provider, base_url: 'http://127.0.0.1:11434/v1' }), { ...f.dependencies, toWav }, signal())
     expect(f.requests[0]!.allowLocal).toBe(provider !== 'unknown')
   })
+})
+
+it('DeepSeek 图片搜索按输入构造请求，保留来源，过滤临时凭据和冗余字段', async () => {
+  const { searchImages } = await import('@gugu/model-gateway/providers')
+  const region = { x_min: 0, x_max: 1, y_min: 0, y_max: 0.5 }
+  const f = fakeDependencies([
+    fakeResponse({ type: 'text_to_image', results: [{ title: '海报', url: 'https://example.test/page',
+      image: { originurl: 'https://example.test/a.jpg', url: 'https://example.test/temp', thumbnail_url: 'x' },
+      snippet: '参考', content: ['忽略'], rerank_score: 3 }] }),
+    fakeResponse({ type: 'image_to_image', results: [] }),
+    fakeResponse({ type: 'image_to_image', results: [] }),
+    fakeResponse({ type: 'text_to_image' }),
+  ])
+  const run = (input: Parameters<typeof searchImages>[2]) =>
+    searchImages('deepseek', 'synthetic-key', input, f.dependencies, new AbortController().signal)
+  expect(await run({ query: '海报', count: 21 })).toEqual({ error_code: 'invalid_input' })
+  expect(await run({ image: Uint8Array.of(1), region: { ...region, x_min: 1 }, count: 1 })).toEqual({ error_code: 'invalid_input' })
+  expect(f.requests).toHaveLength(0)
+  expect(await run({ query: '海报', count: 2 })).toEqual({ count: 1, results: [
+    { title: '海报', source_url: 'https://example.test/page', image_url: 'https://example.test/a.jpg', snippet: '参考' },
+  ] })
+  expect(f.requests[0]?.body).toEqual({ type: 'text_to_image', query: '海报', count: 2 })
+  const image = Uint8Array.of(1, 2, 3)
+  expect(await run({ image, count: 1 })).toEqual({ count: 0, results: [] })
+  expect(f.requests[1]?.body).toEqual({ type: 'image_to_image', image: { base64: 'AQID' }, count: 1 })
+  await run({ image, query: '红色', region, count: 1 })
+  expect(f.requests[2]?.body).toEqual({ type: 'image_to_image', query: '红色', image: { base64: 'AQID', region }, count: 1 })
+  expect(await run({ query: '海报', count: 1 })).toHaveProperty('error_code')
 })

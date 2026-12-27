@@ -1,4 +1,20 @@
 {
+  "apps/ui/tests/desktop/external-reply.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalReply.vue",
+    "keyBehavior": "外部智能体流式回复分批淡入并完整收尾，切换历史消息不重播",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-session-delete.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "原生会话删除必须确认，取消和原生删除失败时保留列表记录",
+    "ci": "frontend"
+  },
   "apps/ui/e2e/mind-canvas-note.spec.ts": {
     "domain": "ui",
     "layer": "L2",

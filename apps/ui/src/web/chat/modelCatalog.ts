@@ -11,6 +11,7 @@ export const webHostModels = {
 
 export function createWebChatModelCatalog(userId: () => number | string | null | undefined): ChatModelCatalog {
   return {
+    settings:(id,input)=>input?put(`/agent/sessions/${id}/model`,input):get(`/agent/sessions/${id}/model`),
     modelSource: modelOrigin,
     selectionKey: () => {
       const id = userId()

@@ -34,16 +34,16 @@ Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入
 | 渐变主色 | `linear-gradient(135deg, #7b7fb2, #9590c4)` |
 | 激活态背景 | `rgba(123,127,178,0.18~0.20)` |
 | 激活态边框 | `rgba(123,127,178,0.32~0.35)` |
-| 激活态文字 | `rgba(255,255,255,0.88~0.92)` |
-| 主文字 | `rgba(255,255,255,0.88)` |
-| 次要文字 | `rgba(255,255,255,0.45~0.55)` |
-| 辅助文字 | `rgba(255,255,255,0.28~0.35)` |
+| 激活态文字 | `var(--sidebar-item-active-fg)` |
+| 主文字 | `var(--content-primary)` |
+| 次要文字 | `var(--content-secondary)` |
+| 辅助文字 | `var(--content-tertiary)` |
 | 分割线 | `rgba(255,255,255,0.07~0.09)` |
 | 成功 | `#5ab899` / `rgba(90,184,153,0.x)` |
 | 错误 | `rgba(220,80,80,0.x)` / `#e07878` |
 | 警告 | `rgba(210,160,60,0.x)` |
 
-主题边界：Admin 默认保持暗色，不跟随主应用的 `light/dark/system` 切换。迁移目标是在布局入口增加 `.admin-theme` 作用域；字号、间距、圆角档位、状态语义、动效和滚动条行为可以共享，页面背景、面板、文字、边框、阴影和透明度使用 Admin 独立映射。
+Admin 默认使用暗色。Web Host 和 SaaS 管理端共用[三档文字层级](../SKILL.md#文字层级)，页面与分区标题用 `--content-heading`，正文用 `--content-body`。管理端可独立调整表面、边框和阴影。
 
 ---
 
@@ -69,8 +69,8 @@ Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入
 页面标题用 `.page-header`；已有统一外边距的容器内使用 `.page-header--inset` 去掉页头自身内边距。独立页签使用 `.admin-page-tabs`，正文使用 `.admin-page-panels`，纵向卡片区再加 `.admin-page-panel-stack`。表格、图表和卡片内部按各自组件规格排布。
 
 **标题区子元素规范**（`.page-title-block`）：
-- 页面标题（`.page-title`）：`font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1`
-- 页面描述（`.page-desc`）：`font-size: 12px; color: rgba(255,255,255,0.35); margin-top: var(--space-xs)`
+- 页面标题（`.page-title`）：`font-size: 22px; font-weight: 700; color: var(--content-heading); line-height: 1`
+- 页面描述（`.page-desc`）：`font-size: 12px; color: var(--content-secondary); margin-top: var(--space-xs)`
 
 ---
 
@@ -80,8 +80,8 @@ Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入
 
 **品牌区**：
 - Logo 图标：`34×34px`，`border-radius: 10px`，紫灰渐变背景，内含 SVG 图标
-- 产品名：`16px / 700`，`rgba(255,255,255,0.92)`
-- 副标签"管理后台"：`10px`，`rgba(255,255,255,0.3)`
+- 产品名：`16px / 700`，`var(--content-heading)`
+- 副标签"管理后台"：`10px`，`var(--content-tertiary)`
 
 **分割线（`.sidebar-rule`）**：
 - `height: 1px`，两端透明渐变：`linear-gradient(90deg, transparent, rgba(255,255,255,0.07) 30%, rgba(255,255,255,0.07) 70%, transparent)`
@@ -89,27 +89,27 @@ Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入
 
 **导航组标题（`.nav-group-label`）**：
 - `10px / 600 / uppercase / letter-spacing: 0.08em`
-- `rgba(255,255,255,0.2)`，`padding: 0 10px; margin-bottom: 4px`
+- `var(--content-tertiary)`，`padding: 0 10px; margin-bottom: 4px`
 
 **导航项（`.nav-item`）**：
 
 | 状态 | 样式 |
 |------|------|
-| 默认 | `rgba(255,255,255,0.45)`，透明背景 |
-| hover | `rgba(255,255,255,0.75)`，`rgba(255,255,255,0.06)` 背景 |
-| 激活（`.router-link-active`） | `rgba(255,255,255,0.92)` + `rgba(255,255,255,0.1)` 背景 + `border: 1px solid rgba(255,255,255,0.12)` + `font-weight: 600` |
-| 禁用（`.disabled`） | `rgba(255,255,255,0.18)`，不可点击 |
+| 默认 | `var(--content-body)`，透明背景 |
+| hover | `var(--content-primary)`，`rgba(255,255,255,0.06)` 背景 |
+| 激活（`.router-link-active`） | `var(--sidebar-item-active-fg)` + `rgba(255,255,255,0.1)` 背景 + `border: 1px solid rgba(255,255,255,0.12)` + `font-weight: 600` |
+| 禁用（`.disabled`） | `var(--content-disabled)`，不可点击 |
 
 图标：`15×15px`，前台 SVG 内联（`stroke-width: 1.5`），后续可迁移至 Phosphor
 
 **Soon 标签（`.nav-badge`）**：
-- `9px / 600`，`rgba(255,255,255,0.2)` 文字 + `rgba(255,255,255,0.05)` 背景，胶囊形
+- `9px / 600`，`var(--content-tertiary)` 文字 + `rgba(255,255,255,0.05)` 背景，胶囊形
 
 **用户卡片（底部）**：
 - `padding: 10px`，`border-radius: 14px`，`rgba(255,255,255,0.07)` 背景
 - 头像：`32px` 圆，紫青渐变，首字母大写
-- 用户名：`13px / 600`，`rgba(255,255,255,0.75)`
-- 退出按钮：`24×24px`，`border-radius: 7px`，`rgba(255,255,255,0.28)` → hover `0.7`
+- 用户名：`13px / 600`，`var(--content-body)`
+- 退出按钮：`24×24px`，`border-radius: 7px`，`var(--content-tertiary)` → hover `var(--content-primary)`
 
 ---
 
@@ -130,8 +130,8 @@ box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
 
 - `display: flex; align-items: center; gap: 13px; margin-bottom: 20px`
 - 图标区：`38×38px`，`border-radius: 11px`，由 `--ic`（背景）和 `--stroke`（颜色）CSS 变量控制
-- 标题：`14px / 700`，`rgba(255,255,255,0.88)`
-- 描述：`12px`，`rgba(255,255,255,0.38)`
+- 标题：`14px / 700`，`var(--content-heading)`
+- 描述：`12px`，`var(--content-secondary)`
 
 ### 按钮规范
 
@@ -149,7 +149,7 @@ hover：`opacity: 0.88`；disabled：`opacity: 0.5`
 padding: 6px 14px; border-radius: 9px;
 border: 1px solid rgba(255,255,255,0.1);
 background: rgba(255,255,255,0.06);
-color: rgba(255,255,255,0.45); font-size: 13px;
+color: var(--content-secondary); font-size: 13px;
 ```
 
 **图标按钮（`.icon-btn`，Admin 全局唯一定义）**：样式在 **`AdminApp.vue` 非 scoped `<style>`**（只进 admin 打包、不影响前台同名类），**所有页面共用、别在页面里再定义**（历史上各页复制了 7 份 + `.btn-refresh`/`.svc-refresh` 变体，2026-07-02 已全部收编）：
@@ -157,7 +157,7 @@ color: rgba(255,255,255,0.45); font-size: 13px;
 width: 34px; height: 34px; border-radius: 9px;
 border: 1px solid rgba(255,255,255,0.1);
 background: rgba(255,255,255,0.05);
-color: rgba(255,255,255,0.5);
+color: var(--content-secondary);
 display: flex; align-items: center; justify-content: center;
 ```
 旋转动画（点击转一圈，非持续转）：`.icon-btn.spinning svg { animation: admin-icon-spin 0.5s ease-out; }`；图标统一 `<PhArrowClockwise :size="15" weight="bold" />`。
@@ -165,8 +165,8 @@ display: flex; align-items: center; justify-content: center;
 **全局规则：刷新按钮只在手动点击时旋转**，初始加载不触发。实现方式：用独立的 `refreshing` ref 控制 `.spinning` class，不与 `loading` 绑定；`load(manual = false)` 中 `refreshing.value = manual`，`onMounted` 调用 `load()` 不传参。
 
 **切换按钮组（`.toggle-btn`）**：
-- 默认：`padding: 6px 16px; border-radius: 9px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.38)`
-- 激活：`background: rgba(123,127,178,0.2); border-color: rgba(123,127,178,0.35); color: rgba(255,255,255,0.88); font-weight: 600`
+- 默认：`padding: 6px 16px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--content-secondary)`
+- 激活：`background: rgba(123,127,178,0.2); border-color: rgba(123,127,178,0.35); color: var(--content-primary); font-weight: 600`
 - **字重切换防位移**：按钮须设 `display: inline-flex; flex-direction: column; align-items: center`，加 `::after { content: attr(data-label); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }` 预留加粗宽度，模板同步加 `:data-label="label"`
 
 **Tab 按钮（`.tab-btn`）**：同 toggle-btn，`padding: 7px 18px; border-radius: 10px`，同样需要字重防位移处理
@@ -176,7 +176,7 @@ display: flex; align-items: center; justify-content: center;
 padding: 7px 14px; border-radius: 9px; font-size: 12px;
 border: 1px solid rgba(255,255,255,0.1);
 background: rgba(255,255,255,0.06);
-color: rgba(255,255,255,0.5);
+color: var(--content-secondary);
 ```
 
 ### 表单输入（Admin 版）
@@ -186,7 +186,7 @@ color: rgba(255,255,255,0.5);
 padding: 7px 12px; border-radius: 9px;
 border: 1px solid rgba(255,255,255,0.1);
 background: rgba(255,255,255,0.06);
-font-size: 13px; color: rgba(255,255,255,0.75);
+font-size: 13px; color: var(--content-body);
 ```
 focus：`border-color: rgba(123,127,178,0.4); box-shadow: 0 0 0 3px rgba(123,127,178,0.1)`
 
@@ -229,12 +229,12 @@ Admin 后台所有下拉/弹窗使用暗色版本，与前台 `.popup-menu` 结�
 
 | 子类 | 样式 |
 |------|------|
-| `.popup-menu-item` | `rgba(255,255,255,0.72)`，hover `rgba(255,255,255,0.07)` 背景 + `rgba(255,255,255,0.92)` |
+| `.popup-menu-item` | `var(--content-body)`，hover `rgba(255,255,255,0.07)` 背景 + `var(--content-primary)` |
 | `.popup-menu-item.active` | `rgba(160,150,235,0.95)` + `font-weight: 600` |
 | `.popup-menu-item.danger` | `rgba(220,100,100,0.9)`，hover 红色背景 |
 | `.popup-menu-sep` | `rgba(255,255,255,0.08)`，`margin: 3px 6px` |
-| `.popup-close-btn` | `rgba(255,255,255,0.35)`，hover `rgba(255,255,255,0.08)` 背景 |
-| `.popup-menu-shortcut` | `rgba(255,255,255,0.3)` |
+| `.popup-close-btn` | `var(--content-secondary)`，hover `rgba(255,255,255,0.08)` 背景 |
+| `.popup-menu-shortcut` | `var(--content-tertiary)` |
 
 所有弹窗通过 `<Teleport to="body">` 渲染，用 `getBoundingClientRect()` + `window.scrollY` 定位，避免被 `overflow: hidden` 裁剪。
 
@@ -256,7 +256,7 @@ overflow: hidden;
 /* 表头行 */
 font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
 text-transform: uppercase;
-color: rgba(255,255,255,0.25);
+color: var(--content-tertiary);
 border-bottom: 1px solid rgba(255,255,255,0.07);
 padding: 10px 16px;
 
@@ -266,7 +266,7 @@ border-bottom: 1px solid rgba(255,255,255,0.05);
 padding: 10~12px 16px;
 ```
 
-**IP 地址**：`font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; color: rgba(255,255,255,0.3)`
+**IP 地址**：`font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; color: var(--content-tertiary)`
 
 **操作类型标签**（色块）：
 
@@ -301,9 +301,9 @@ font-size: 11px; color: rgba(240,120,120,0.85);
 width: 30px; height: 30px; border-radius: 8px;
 border: 1px solid rgba(255,255,255,0.09);
 background: rgba(255,255,255,0.05);
-color: rgba(255,255,255,0.5);
+color: var(--content-secondary);
 /* 页码信息 */
-font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: center;
+font-size: 12px; color: var(--content-tertiary); min-width: 60px; text-align: center;
 ```
 
 页面内分页（前端分页）默认 20/50/100 条可选，日志页面默认 50 条。

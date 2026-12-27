@@ -1177,3 +1177,24 @@ it('WAL 双连接竞争同一运行时仅一个租约生效，接管后旧租约
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+it('外部智能体转入咕咕的正文与来源独立保存，不能触发用户目标命令', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-agent-source-'))
+  try {
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '目标'))
+      const input = { session_id: session.id, message: '/goal 整理资料', client_message_id: 'test-transfer',
+        agentSource: { id: 2147483649, title: '资料清单', driver: 'Codex' } }
+      const admission = createSqliteAgentAdmission(runtime.db)
+      const result = await admission.prepare(ownerId, input)
+      expect(result.goalMode).toBeFalsy()
+      expect(await readDesktopAgentMessages(runtime.db, ownerId, session.id)).toMatchObject([
+        { text: input.message, agentMessage: { from_session_id: input.agentSource.id, from_session_title: '资料清单', from_agent: 'Codex' } },
+      ])
+      await expect(admission.prepare(ownerId, { ...input, agentSource: undefined })).rejects.toThrow()
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

@@ -875,7 +875,7 @@ onBeforeUnmount(() => {
 .ne-body .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left; height: 0; pointer-events: none;
-  color: var(--text-secondary); opacity: 0.5;
+  color: var(--content-tertiary);
 }
 
 /* 编辑态下用描边标记选中的引用。 */

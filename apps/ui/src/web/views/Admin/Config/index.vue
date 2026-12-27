@@ -400,32 +400,32 @@ async function testSmtp() {
 .card-title-block,
 #sec-storage :deep(.card-title-block) { flex: 1; }
 .card-title-block h3,
-#sec-storage :deep(.card-title-block h3) { font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.88); }
+#sec-storage :deep(.card-title-block h3) { font-size: 14px; font-weight: 700; color: var(--content-heading); }
 .card-title-block p,
-#sec-storage :deep(.card-title-block p)  { font-size: 12px; color: rgba(255,255,255,0.38); margin-top: 2px; }
+#sec-storage :deep(.card-title-block p)  { font-size: 12px; color: var(--content-secondary); margin-top: 2px; }
 
 .field-grid,
 #sec-storage :deep(.field-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .field-grid :deep(.span2),
 #sec-storage :deep(.field-grid .span2) { grid-column: span 2; }
 
-#sec-storage :deep(.config-card-note) { margin: 0; color: rgba(255,255,255,0.35); font-size: 12px; line-height: 1.5; text-align: right; }
+#sec-storage :deep(.config-card-note) { margin: 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; text-align: right; }
 
 .toggle-group { display: flex; gap: 6px; margin-bottom: var(--space-lg); }
 .provider-grid { flex-wrap: wrap; }
 .toggle-btn {
   padding: 6px 18px; border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.38);
+  font-size: 13px; font-weight: 600; color: var(--content-secondary);
   cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), filter var(--motion-hover-control) var(--motion-ease-standard);
 }
 .toggle-btn.active {
   background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent);
-  color: rgba(255,255,255,0.88);
+  color: var(--content-primary);
 }
 .toggle-btn { display: inline-flex; flex-direction: column; align-items: center; }
 .toggle-btn[data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
-.toggle-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.6); }
+.toggle-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: var(--content-primary); }
 .toggle-btn.active:hover { filter: brightness(1.12); }
 
 /* ── 卡片底栏 ── */
@@ -435,7 +435,7 @@ async function testSmtp() {
   border-top: 1px solid var(--panel-divider); gap: var(--space-md);
 }
 .conn-preview {
-  font-size: 11px; color: rgba(255,255,255,0.25);
+  font-size: 11px; color: var(--content-tertiary);
   font-family: var(--font-family-mono);
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -451,9 +451,9 @@ async function testSmtp() {
   display: flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 500; padding: 6px 14px; border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.07);
-  color: rgba(255,255,255,0.5); cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  color: var(--content-secondary); cursor: pointer; transition: all 0.15s; white-space: nowrap;
 }
-.btn-test:hover:not(.loading) { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); color: rgba(255,255,255,0.75); }
+.btn-test:hover:not(.loading) { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.2); color: var(--content-primary); }
 .btn-test.loading { opacity: 0.5; cursor: default; }
 
 /* ── 保存栏 ── */
@@ -466,15 +466,15 @@ async function testSmtp() {
   position: sticky; bottom: 12px;
 }
 .save-hint { flex: 1; font-size: 12px; color: #5ab899; display: flex; align-items: center; gap: 5px; }
-.save-hint.muted { color: rgba(255,255,255,0.3); }
+.save-hint.muted { color: var(--content-tertiary); }
 .save-hint.error { color: #e07878; }
 
 .btn-ghost {
   padding: 7px var(--space-lg); border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.45); font-size: 13px; cursor: pointer; transition: all 0.15s;
+  color: var(--content-secondary); font-size: 13px; cursor: pointer; transition: all 0.15s;
 }
-.btn-ghost:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7); }
+.btn-ghost:hover { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 
 .btn-primary {
   display: flex; align-items: center; gap: 6px;

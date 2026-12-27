@@ -907,10 +907,10 @@ onBeforeUnmount(() => {
 .ntp-loading-more { min-height: 38px; padding: var(--space-sm) var(--space-sm) var(--space-md); }
 .ntp-day-label {
   display: flex; align-items: baseline; gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xs) var(--space-sm); font-size: 12px; font-weight: 600; color: var(--text-secondary);
+  padding: var(--space-md) var(--space-xs) var(--space-sm); font-size: 12px; font-weight: 600; color: var(--content-heading);
 }
 .ntp-day-label:first-child { padding-top: var(--space-xs); }
-.ntp-day-label .n { font-weight: 400; opacity: var(--mind-notes-meta-opacity, 0.7); }
+.ntp-day-label .n { font-weight: 400; color: var(--content-tertiary); }
 .ntp-item {
   display: block;
   width: 100%;
@@ -921,7 +921,7 @@ onBeforeUnmount(() => {
    不能像 NoteCard 旧底稿那样硬编码浅色 rgb，暗色下会变成浅底配浅字不可读 */
 .ntp-item.tint-palette { background: var(--note-paper-palette); }
 .ni-head { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs); }
-.ni-time { font-size: 11px; color: var(--text-secondary); opacity: var(--mind-notes-meta-opacity, 0.85); font-variant-numeric: tabular-nums; flex: none; }
+.ni-time { font-size: 11px; color: var(--content-tertiary); font-variant-numeric: tabular-nums; flex: none; }
 .ni-title {
   flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--text-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
@@ -1072,14 +1072,14 @@ html[data-theme='dark'] html[data-theme='dark'] .rp-editor :deep(.app-action-but
   margin-top: var(--space-md); padding-top: var(--space-md);
   border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
-.info-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: var(--space-sm); }
+.info-title { font-size: 12px; font-weight: 600; color: var(--content-heading); margin-bottom: var(--space-sm); }
 .kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); padding: var(--space-xs) 0; }
-.kv .k { font-size: 12px; color: var(--text-secondary); opacity: var(--mind-notes-meta-opacity, 0.8); flex: none; }
+.kv .k { font-size: 12px; color: var(--content-tertiary); flex: none; }
 .kv .v { font-size: 12.5px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .record-date-value { display: flex; align-items: center; justify-content: flex-end; width: 98px; flex: 0 0 98px; min-width: 0; }
 .record-date-value :deep(.dp-wrap) { width: 100%; }
 .record-date-value :deep(.dp-input) { min-height: 30px; padding: var(--space-xs) var(--space-sm); box-sizing: border-box; font-size: 12px; }
-.info-empty { font-size: 12px; color: var(--text-secondary); opacity: var(--mind-notes-meta-opacity, 0.75); line-height: 1.6; }
+.info-empty { font-size: 12px; color: var(--content-tertiary); line-height: 1.6; }
 </style>
 <!-- 只读正文的排版结构（np-tasks / np-quote / 代码块…）是全局样式，NoteCard.vue 用同一份；
      本页独立于 Mind 路由挂载时也要加载它，否则任务/引用块退化为裸列表 -->

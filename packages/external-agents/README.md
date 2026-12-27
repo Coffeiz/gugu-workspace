@@ -1,135 +1,304 @@
 # @gugu/external-agents
 
-> 已由原 `@gugu/agent-adapter` 更名为 `@gugu/external-agents`（`packages/external-agents/`）。整包交付与宿主装配遵循 [ARCH-8](../../docs/prds/PRD-ARCH-8-功能模块化与页面扩展架构.md)，具体智能体行为与验收遵循 [AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
+在桌面端的「智能体」中使用本机 Codex、Antigravity、DeepSeek Harness 和 WorkBuddy。内置咕咕继续通过 GuguChat 使用自己的模型、工具和历史。Web 不加载外部驱动或页面。
 
-`@gugu/external-agents` 负责面向桌面端「智能体」区域的**契约、统一事件 IR、投递状态机与驱动协议层**，首版接入本机 **Codex App Server** 与 **Antigravity CLI（ACP）**。桌面端页面 UI 统一维护在 `apps/ui/src/desktop/external-agents/`，直接复用共享组件、设计令牌与 GuguChat 渲染能力，不被 `apps/ui/src/web/` 或 `apps/web-host/` 引入。
+## 使用
 
-内置咕咕的模型请求仍由 [Model Gateway](../model-gateway/README.md) 处理。
+1. 安装并登录 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Antigravity CLI](https://antigravity.google/)。在本机运行 `codex login` 或 `agy login`，回到智能体页面重新检测。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。
+2. 新建会话，选择可用客户端和已授权工作区，Codex 和 Antigravity 立即建立原生会话。DeepSeek Harness 和 WorkBuddy 先保存本地草稿，首次发送时才在最终选定的目录中创建原生会话。创建成功后即使没有发送消息，重启后也能重新打开。文件操作和命令在原生客户端的权限范围内执行，内容可能发送到对应服务。
+3. 点击模型名选择模型和推理强度。首次发送前，可点击顶栏工作区切换目录。发送后，Codex、Antigravity 和 WorkBuddy 仍可在当前会话切换目录，历史和模型偏好保留，自动批准恢复为「请求确认」。如需隔离历史，请单独新建会话。
+4. 遇到操作请求时，检查对象和风险并按次确认。请勿在回答中输入密码或密钥。可在执行时停止，离开页面后任务继续。
+5. 需要其他智能体复核时，直接告诉当前智能体目标会话和要发送的内容。外部客户端发起协作前，先[启用咕咕 MCP](#为客户端启用咕咕-mcp)。
+6. 删除未投递的草稿只清理本地记录。WorkBuddy 和 DeepSeek Harness 会请求删除对应的原生历史。删除 Codex 会话只删除咕咕管理的历史，原生应用里的原件保留。删除 Antigravity 会话仍会删除对应的原生历史。上述操作均无法撤销。取消确认不会修改记录。若原生客户端占用会话或无法确认删除结果，可在第二次确认时选择「仅从咕咕移除」。这一步只清理当前账号的本地登记、偏好和回执，不再请求原生删除，也不会中断原生任务。
 
-## 目标设计
+## 客户端发现与接入规范
+
+咕咕按当前桌面账号自动查找已支持的客户端。未安装、版本不兼容或连接异常时，在「智能体」左下角点击文件夹图标，选择本机应用或对应 CLI。取消不会修改选择。刷新图标重新检测，首次使用 WorkBuddy 仍需主动点击「微信登录」。手动定位不授予 MCP 权限。
+
+| 平台 | 自动发现来源 | 手动定位 |
+| --- | --- | --- |
+| Windows | 用户命令目录、PATH、App Paths、卸载信息、常用安装目录、用户与公共开始菜单。注册表检查当前用户和本机的 32 位与 64 位视图 | 可在其他盘选择应用或 CLI。npm 包装脚本仅用于定位已知入口 |
+| macOS | 用户命令目录、PATH、常见命令目录、Launch Services、系统和用户应用目录、Spotlight | 选择匹配产品标识的应用包，或选择独立 CLI |
+| Linux | 用户命令目录、PATH、npm、系统命令目录、Snap 和产品目录 | 选择独立 CLI。当前未适配 WorkBuddy 的 Linux 应用包 |
+
+移动前建议先用新版在原安装位置成功连接一次。之后同账号、同配置目录更换安装位置可以继续原会话。若首次升级前已搬迁且无法精确证明旧绑定，请先恢复原位置并重新连接。原有登记保留，不按会话标题猜测归属。
+
+### 新增驱动检查清单
+
+1. 在[共享契约](src/shared/ui.ts)登记驱动与授权方式，在[产品描述](src/server/discovery/types.ts)登记安装布局。按需补充系统查询和候选解析。管理连接、预热、执行和历史恢复共用[定位服务](src/server/discovery/)，禁止在协议驱动内复制查找逻辑。
+2. 顺序为手动位置、最近成功位置、平台候选。候选每次重新校验，文件失效后继续查找。只允许本机绝对路径。Windows 不执行注册表命令、快捷方式参数或批处理脚本。禁止扫描整盘、拼接 Shell 或由渲染进程传入启动命令。系统查询须限时、限制输出和搜索范围。
+3. 确认入口后按产品固定参数调用，独立校验版本、协议和登录身份。仅完整握手成功才记录最近成功位置。选择路径与登录分离，客户端未登录时遵守主动授权要求。发现客户端不代表支持所有原生接口，删除、恢复等仍须验证能力。
+4. 账号目录按咕咕 owner 隔离，定位记录只包含路径和身份摘要映射。新实例按驱动、原生身份和配置范围计算。旧实例只在同一 owner、驱动、原始程序路径与身份精确匹配时承接，一份旧绑定只能映射到一个配置范围。保留 Codex 私有目录和原生 ID。拒绝通过目录名或近似账号跨身份复用。
+5. 增加[定位回归](tests/discovery.test.ts)，覆盖非默认盘、空格与中文、入口失效、取消选择、未授权、换账号、重启和迁移。用隔离会话验收旧版创建、新版读回、换位置续聊、重启读回、撤走入口重新发现及删除测试数据。分别记录模拟测试与各平台实机结果。
+
+## 调用路径
 
 ```mermaid
-flowchart TD
-  User["用户从桌面「智能体」页面发送消息"] --> UI["apps/ui/src/desktop/external-agents（双栏布局 / GuguChat 风格对话）"]
-  UI --> Bridge["桌面受控桥接（仅暴露枚举操作与本地 ID）"]
-  Bridge --> Host["桌面宿主（校验身份、工作区与目录授权）"]
-  Host --> Server["src/server（会话服务、投递状态机、串行锁）"]
-  Server --> Store[("本机映射、投递与交互记录")]
-  Server --> Driver{"选择驱动"}
-  Driver --> Codex["Codex App Server (stdio JSON-RPC)"]
-  Driver --> Agy["Antigravity 专用适配 (agy acp)"]
-  Agy --> ACP["ACP 客户端"]
-  Codex --> Events["统一运行事件 IR"]
-  ACP --> Events
-  Events --> Server
-  Events --> UI
+flowchart TB
+  UI["桌面智能体页面"] -->|受控 IPC| Host["桌面宿主<br/>账号与目录授权"]
+  Host --> Service["会话服务<br/>投递、核对和交互"]
+  Service --> Ledger["账号独立 SQLite<br/>映射、请求摘要和状态"]
+  Service --> Catalog["后台目录核对<br/>仅匹配已绑定 ID"]
+  Catalog -->|只读| Manager["管理连接<br/>账号、健康检查、目录、额度"]
+  Service -->|预连接、Codex 只读历史| Manager
+  Manager --> Client
+  Service --> Execution["独立执行连接<br/>结束即关闭"]
+  Execution --> Client["本机驱动<br/>进程、协议帧与超时"]
+  Client --> Codex["Codex App Server"]
+  Client --> ACP["通用 ACP 客户端"]
+  ACP --> Agy["Antigravity"]
+  ACP --> WB["WorkBuddy 内置程序"]
+  ACP --> DSH["DeepSeek Harness"]
+  Service -.状态变更通知.-> UI
 ```
 
-核心设计约束：
+- [桌面页面](../../apps/ui/src/desktop/external-agents/) 复用共享控件和 Markdown 渲染。桌面主进程的[宿主适配](../../apps/desktop/src/main/modules/external-agents/)提供可信目录和账号。渲染进程不能传入任意 CLI 命令或原生会话 ID。
+- [契约](src/shared/) 与[清单](src/manifest.ts)不依赖 Node 驱动。主窗口就绪后后台探测客户端。仅展示本机显式绑定的会话。原生目录只用于匹配已有 ID，不导入其他会话。
+- [服务](src/server/index.ts)按原生身份和目录授权复核绑定。[账本](src/server/store.ts)先登记再投递，相同请求不会重发。正文和工具卡可从原生历史恢复，交互表单仅在当前连接有效。回答不写入本机账本。
+- [独立迁移](../database/src/sqlite/external-agents.ts)沿用 SQLite 逻辑迁移与结构校验，数据位于账号目录的 `external-agents.db`。不占用 Core 主库，也不进入同步、记忆和检索。
+- 删除与解绑遵循[外部会话删除规范](#外部会话删除规范)。后台目录核对只处理已确认缺失的绑定。
+- 断线后撤销未答授权。读取待核对会话时自动查询，运行中断后延迟补查一次。并发读取共享查询，自动查询按投递限频，不重发请求。Codex 按原生会话和轮次编号确认终态。
+- Antigravity 无法查询历史轮次终态。仅当原客户端进程已退出、同账号同工作区的原生历史中最新一条纯文本输入唯一匹配投递摘要、后续有非空助手回复且没有未结束的工具时，记录为 `recovered`，允许继续对话，不判定任务成功。旧回执、附件或证据不足时仍需点击「核对结果」，在原生客户端确认已停止后选择「已结束，继续会话」，记录为 `acknowledged`。取消、账号不匹配、读取失败或投递变化时不放行。
 
-- **先登记再投递**：每次发送先记录本地投递 ID（`Recorded`），同一 `owner + sessionId + clientRequestId` 幂等去重，参数摘要不同拒绝。
-- **会话级串行**：以真实原生会话为粒度串行执行，跨窗口共享锁，同一会话同时只允许一个在途任务。
-- **失联不盲目重发**：进程退出或回执丢失进入 `Unknown` 终态前状态，阻止重复发送并保留核对入口；只有经原生协议查证后才能转为 `Completed` / `Failed` / `Cancelled` 或重新接管。
-- **交互一次消费**：审批与提问绑定原生请求 ID、连接代次与有效期，一次消费、过期拒绝；进程退出或账号切换立即撤销待答权限。
-- **能力门控的多模态与模型选择**：首版支持按驱动协商能力动态开放附件（图片/文件）、音频内容块（客户端负责录音）与 **Agent 自身模型选择**（与咕咕内置模型预设严格隔离）。
-- **安全与隔离**：默认不向外部智能体传入咕咕历史、私人记忆、模型密钥、IM 消息或服务器凭据。跨智能体转交必须由用户选中摘录并显式确认。
-- **按需探测**：冷启动不拉起外部 CLI；仅在进入「智能体」区域或用户点击检测时按需探测版本与登录态。
+## 外部会话删除规范
 
-首版不包含网页外部智能体入口、远程执行器、开放任意 ACP 命令、Claude 驱动（仅预留目录）、第三方插件安装、自动下载 CLI 或迁移原生历史。
+所有驱动优先删除咕咕实际绑定的那一份会话历史。接入前必须明确历史归属、删除接口和成功凭据。`nativeDelete` 表示驱动可以删除所管理的历史，不能据此推断原客户端的其他副本也会删除。
 
-## 包职责与边界
+| 绑定对象 | 删除范围与确认文案要求 | 当前实现 |
+|---|---|---|
+| 未绑定原生 ID 的草稿 | 只删除本地草稿，不发原生请求 | DSH、WorkBuddy 首发前 |
+| 原生历史 | 说明将删除指定客户端中的该条历史，操作不可撤销 | Antigravity 先通过 `agy conversations clean --dry-run` 精确匹配唯一完整 ID。DSH 通过 `reserveDeletion` 加锁，核对目录并拒绝级联删除。WorkBuddy 通过内置本机服务删除并复核历史 |
+| 独立副本 | 明示删除咕咕管理的历史，原应用中的原件保留 | Codex 仅在独立的 `CODEX_HOME` 中执行 `thread/delete` |
+| 无可验证的删除接口 | 明示「仅从咕咕移除」并点明哪个客户端保留历史 | 仅适用于未提供单会话删除能力的驱动 |
 
-| 层级 | 负责内容 | 禁止事项 |
-| --- | --- | --- |
-| 本包 `src/manifest.ts`（`./manifest`） | 静态声明模块 ID `gugu.external-agents`、桌面支持范围、导航入口 `/agents` 与命令 | 导入 Node 驱动、数据库或宿主实现 |
-| 本包 `src/shared/`（`./contracts`） | 公共契约、统一事件 IR、能力快照、桥接操作枚举、投递状态枚举与校验逻辑 | 引入 Electron、Node 进程句柄、数据库或 UI 组件 |
-| 本包 `src/server/`（`./server`） | `AgentDriver` 实现（Codex、Antigravity、ACP 客户端）、会话映射/投递状态机/交互消费服务、进程监督与脱敏分类 | 直接查询业务表、绕过宿主授权、把敏感原文写入日志 |
-| 桌面 UI `apps/ui/src/desktop/external-agents/` | 双栏页面、专属驱动图标、GuguChat 样式会话列表/消息气泡/发送栏、确认卡片、新建与转交弹窗（复用 `@/components/...` 与设计令牌） | 导入 `src/server/`、Node 驱动或原生进程句柄 |
-| 桌面宿主 `apps/desktop` | 身份绑定、真实路径与工作区校验、受控存储/迁移/进程端口注入、启停排空与受控 IPC 桥接 | 复制驱动协议逻辑或各自维护工具清单 |
-| Web 宿主 `apps/web-host`、`apps/ui/src/web/` | 不选入、不加载本包及桌面 UI 目录 | 打包任何本包页面、异步块、翻译、服务或驱动 |
+### 能力判定与执行
 
-### 导出入口
+1. ACP 先检查本次握手的 `sessionCapabilities.delete`，声明支持时调用 `session/delete`。未声明时，仅使用已验证能精确删除单个会话的驱动专属接口。两者都没有时仅提供本地移除。恢复会话、终止后台任务和批量清理不代表支持删除。禁止直接改写客户端私有数据库或删除历史文件。
+2. 前端使用统一确认弹窗说明会话名称、客户端和影响范围。取消不修改记录。执行前等待历史读取结束，服务端复核账号、实例、绑定和任务状态。确认后目标或能力变化时中止，不得扩大删除范围。
+3. 有在途任务时先停止。投递或模型变更结果待核对时，只允许核实原生记录是否缺失。Codex 先用 `thread/read`，仅在线程未加载时通过独立连接执行 `thread/resume` 核对。Antigravity 只做预检。
+4. 请求删除历史后，只有删除成功或原生端明确确认对应完整 ID 不存在，才清理本地登记及关联回执。占用、超时、账号不符或结果未知时保留绑定，禁止自动改为本地移除或盲目重试。
+5. 仅移除绑定须独立确认。服务端复核当前账号、本地编号和更新时间，无在途任务、未决投递和模型变更时才清理本地关联。不得调用原生删除或中断原生任务。
 
-| 目标入口 | 作用 | 允许加载方 |
-| --- | --- | --- |
-| `@gugu/external-agents/manifest` | 静态模块清单 | 桌面装配器、构建检查 |
-| `@gugu/external-agents/contracts` | 共享契约、事件 IR 与校验 | 主进程、渲染进程、测试 |
-| `@gugu/external-agents/server` | 会话服务与驱动实现 | 仅桌面主进程、Node 测试 |
+### 新驱动与版本升级验收
 
-> 桌面 UI 不再在 `packages/external-agents/` 内单独维护 `./ui` 入口，统一放在 `apps/ui/src/desktop/external-agents/`，避免把公共控件层拆成额外依赖包。
+- 记录握手能力、专属接口和历史归属。仅能解绑时明确记录限制。客户端新增删除能力后，用隔离会话验证再更新上表和产品说明。
+- 覆盖取消、占用、目标变化、原生缺失、超时及二次确认。用两条独立测试会话核对目标和相邻记录，重启后分别验证咕咕与原生端的历史是否符合确认文案。仅移除绑定时还须验证没有发出原生删除请求。
 
-## 目录结构
+## ACP 适配目录
 
 ```text
-packages/external-agents/
-├── package.json                        # [待更新] 迁移为 ./manifest、./contracts、./server 三入口
-├── tsconfig.json                       # [已有] 严格 TypeScript 配置
-├── README.md                           # [已有] 本说明文档
-├── src/
-│   ├── manifest.ts                     # [待新增] 静态模块清单（gugu.external-agents）
-│   ├── shared/                         # [待迁入] 公共契约、统一事件 IR 与校验
-│   │   ├── index.ts                    # [待新增] ./contracts 入口
-│   │   ├── contracts.ts                # [待迁移自 src/contracts.ts] 驱动、会话与能力快照契约
-│   │   ├── ir.ts                       # [待迁移自 src/ir.ts] 统一消息、工具、交互与状态事件 IR
-│   │   ├── delivery.ts                 # [待新增] 投递状态机枚举、转移规则与错误分类
-│   │   └── bridge.ts                   # [待新增] 桌面桥接操作枚举与参数/结果校验
-│   └── server/                         # [待迁入] 仅桌面主进程加载
-│       ├── index.ts                    # [待新增] ./server 入口
-│       ├── service.ts                  # [待新增] 会话映射、串行锁、投递登记与交互一次消费服务
-│       └── drivers/                    # [待迁入]
-│           ├── acp/                    # [已有 → 待迁入] ACP 客户端与线协议（已含 session/set_config_option）
-│           │   ├── index.ts
-│           │   └── protocol.ts
-│           ├── codex/                  # [已有 README → 待实现驱动] Codex App Server 驱动
-│           ├── antigravity/            # [待新增] Antigravity CLI（agy acp）驱动适配
-│           └── claude/                 # [已有 README，首版仅预留]
-└── tests/
-    ├── acp/
-    │   └── protocol.test.ts            # [已有] ACP 协议单测
-    ├── delivery/                       # [待新增] 投递状态机、并发串行与交互一次消费单测
-    └── drivers/                        # [待新增] Codex / Antigravity 合成协议帧回归
-
-apps/ui/src/desktop/external-agents/    # [已落地 Mock 预览] 桌面端「智能体」UI
-├── types.ts                            # 对齐目标 ./contracts 的前端类型契约
-├── mockService.ts                      # 内存 Mock 服务（流式、附件/语音、模型切换、审批/提问、Unknown 核对）
-├── index.vue                           # 双栏布局主页面
-├── utils/
-│   └── labels.ts                       # 驱动名、状态文案、时间与目录显示辅助
-├── composables/
-│   └── useExternalAgents.ts            # 状态编排、附件/语音、模型切换与 ConfirmDialog 集成
-└── components/
-    ├── AgentDriverIcon.vue             # Codex / Antigravity / Claude 单色 SVG 品牌标识
-    ├── ConnectionCards.vue             # 左栏底部紧凑本机连接状态行
-    ├── SessionListPane.vue             # 复用 GuguChat exp-session-item 样式与 hover 解除关联
-    ├── SessionDetailPane.vue           # 复用 GuguChat 气泡、安全 Markdown 与通栏底栏发送区
-    ├── InteractionPromptCard.vue       # 权限审批与提问卡片（使用现有卡片令牌色与自适应宽度）
-    ├── NewSessionModal.vue             # 新建任务弹窗（目录与隔离确认）
-    └── HandoffModal.vue                # 「交给另一智能体」摘录预览确认弹窗
+src/server/drivers/acp/
+├── client.ts         握手、创建、恢复、发送与取消
+├── protocol.ts       协议常量
+├── providers.ts      适配器契约与注册
+├── antigravity/      登录、沙箱参数、原生会话目录与额度
+├── dsh/              实例识别、模型目录、历史、钱包和原生删除插件
+└── workbuddy/        内置启动环境、主动授权与原生删除
 ```
 
-## 协议映射摘要
+新增客户端时，在共享驱动清单中声明连接策略。自动连接使用 `automatic`，需要用户首次主动授权的客户端使用 `manual` 并实现激活状态检查。不要在 RPC 传输层添加客户端业务判断。
 
-| 操作 | Codex App Server | Antigravity（`agy acp`） |
+## WorkBuddy
+
+1. 安装 WorkBuddy 桌面版。咕咕通过统一定位服务查找其内置程序，无需额外安装 CodeBuddy CLI。当前适配带有轻量版 CodeBuddy 的安装包。
+2. 首次打开「智能体」时只检测安装路径。看到 WorkBuddy 显示「已安装」后，点击「微信登录」才会启动内置程序，在官方页面完成授权。首次使用需单独登录，之后复用独立配置目录 `~/.gugu/workbuddy` 中由内置程序管理的登录状态。咕咕不导入桌面应用的凭据，也不会在后台触发登录。
+3. 显示可用后，新建 WorkBuddy 会话，选择工作区。支持按次确认、停止、模型选择和原会话恢复。切换工作区时同时设置执行进程目录和 ACP 的 `cwd`。不导入桌面历史。删除已发送的会话时，会一并删除咕咕专用配置下对应的 WorkBuddy 历史。
+
+首次登录成功会留下空目录标记，重启后自动恢复管理连接并校验身份。授权失效时清除标记，点击「重新登录」再次授权。连接异常时点击「重试」。普通刷新不发起登录，执行进程按会话启动。
+
+轻量版需要同时启动本机服务和 ACP。服务只绑定 IPv4 回环地址，使用随机端口和密码认证。普通会话通过标准输入输出运行 ACP，只有原生删除与缺失核对使用独立进程的本机 HTTP 接口。启动横幅不落日志。咕咕使用账号与企业标识生成实例指纹。握手和创建空会话都不能证明已登录。安装包升级后若不再提供对应入口或协议，请重新核对兼容性。
+
+### WorkBuddy 原生删除
+
+内置程序的 ACP 握手未声明 `sessionCapabilities.delete`，但同进程提供单会话 HTTP 接口。[删除适配器](src/server/drivers/acp/workbuddy/conversations.ts)只使用咕咕单独启动的本机服务，不连接用户已运行的网关，不读取桌面应用凭据。每次操作使用独立随机密码，仅接受该子进程在 ACP 首帧前声明的回环地址，禁止重定向。
+
+1. 复核工作区路径、目录身份和登录实例。按工作区查询会话列表，匹配唯一完整 ID 和真实目录。通过 `GET /api/v1/sessions/{id}/history` 核对目标。仅列表缺项或普通 HTTP 404 均不能证明会话已删除。
+2. 目标被占用或任务结果待核对时不发送删除指令。删除前再次核对账号与绑定，再发一次 `DELETE /api/v1/sessions/{id}`，附带已核实的 `cwd`。
+3. 收到 204 后，重新查询该 ID 的历史。仅在返回 404 且错误码为 `SESSION_NOT_FOUND` 时确认删除。超时、结果矛盾或无法验证时保留本地记录，用户可另行确认仅移除绑定。旧版本已解绑的记录不会批量补删。
+
+## DeepSeek Harness
+
+在「智能体」页面确认 DeepSeek Harness 显示可用，点击新建，选择客户端和工作区。咕咕使用 `dsh --profile acp`。连接状态表示本地协议已就绪，模型凭据和额度由 Harness 管理，握手不发送模型请求。ACP 未返回云端账号，实例按默认配置目录的真实路径与文件系统身份绑定。咕咕账号之间的登记与 MCP 授权相互隔离。
+
+- **继续对话**　`session/resume` 恢复原生上下文，当前 ACP 不回放消息时，咕咕并行通过临时插件调用 `sessionPersistence.open(id, "read")`，按 ID 打开单个会话，无需遍历目录。核对会话和工作区且原生恢复成功后，向页面及 `session_read` 提供用户文本、助手文本及工具卡。跳过系统注入和推理内容。咕咕不读取 DSH 私有历史文件，也不在账本另存正文。
+- **工作区与删除**　首次发送前可切换目录。已有原生会话恢复时 DSH 强制校验原目录，点击顶栏可查看说明。删除时通过 DSH 的 `sessionPersistence.reserveDeletion` 取得写锁，核对工作区和完整 ID 后删除单个根会话。有关联子会话、占用或无法核实范围时保留记录，可另行确认只移除咕咕绑定。结果未知时先在原生端核实，再确认任务已结束。
+- **模型与工具**　按 ACP 的 `configOptions` 展示模型来源及当前模型支持的档位。图片、音频随握手能力显示。自动模式按请求应答单次授权。按需单独开启咕咕 MCP。
+- **扩展驱动**　[客户端](src/server/drivers/acp/client.ts)处理协议版本、恢复方式、MCP 注入、发送和取消。[驱动注册表](src/server/drivers/acp/providers.ts)声明共享契约，各客户端的参数、身份与可选能力放在独立目录。Antigravity 仍要求 `loadSession`，不因新增 `resume` 支持降低原来的回放要求。
+
+## 协议差异
+
+| 操作 | Codex | Antigravity |
 | --- | --- | --- |
-| 启动与探测 | stdio JSON-RPC，`initialize` → `initialized`，再检查账户 | stdio JSON-RPC，`initialize` 协商 ACP 版本、认证与能力 |
-| 创建会话 | `thread/start` | `session/new`（传入授权目录，返回 `configOptions`） |
-| 已有会话 | `thread/list`、`thread/read`、`thread/resume` | 按协商能力发现；支持 `loadSession` 时调用 `session/load` |
-| 模型选择 | `model/list`、`modelProvider/default/set` | `session/set_config_option`（兼容旧版 `session/set_model`） |
-| 发送与媒体 | `turn/start`（支持文本、`image`/`localImage`、`audio`/`localAudio`） | `session/prompt`（按 `promptCapabilities` 传文本、图片、音频块） |
-| 审批与提问 | 处理命令/文件审批与用户输入请求 | `session/request_permission` 映射可选项，无法表达的明确拒绝 |
-| 停止与终态 | `turn/interrupt`，等待 `turn/completed` | `session/cancel`，解读响应 `stopReason` |
+| 连接 | `codex app-server`，初始化后读取账号 | `agy acp --sandbox`，检查登录、协议版本与恢复能力 |
+| 创建与恢复 | `thread/start`、`thread/resume`、`thread/read` | `session/new`、`session/load` |
+| 模型 | `model/list`，按轮次指定模型 | 从会话读取模型，通过 `session/set_config_option` 核对模型和推理档 |
+| 发送与停止 | `turn/start`、`turn/interrupt`，等待轮次终态 | `session/prompt`、`session/cancel`，检查停止原因 |
+| 交互 | 命令和文件审批、用户输入、单题工具 | 单次权限、单字段表单、待答的 `ask_question` 单题 |
 
-## 统一会话通信与 MCP 复用（后续增量 Phase 5）
+跨会话投递统一使用 `[agent_message]`，包含发送方、会话编号、发送时的标题和时间。回复时直接取来源编号，仍受工具授权限制。原生历史只有与当前账号、目标会话的投递摘要匹配时才恢复来源，用户手写同名标签不能获得智能体身份。
 
-作为独立增量切片（不阻塞单会话驱动首发），外部会话将复用既有契约而不另造新工具名：
+## 切换工作区
 
-- 通过 `session_list` / `session_read` / `session_send` 的 `platform` 字段与稳态枚举统一发现与收发，外部投递共用 `toolCallId` 收据去重与会话串行锁。
-- 通过薄 MCP Server 复用现有 `search_tools` / `call_tool`；默认关闭，按连接/会话显式开启可用工具范围。
+咕咕和启用 MCP 的外部客户端可通过 `session_set` 请求切换本账号的会话工作区。先用 `list_workspaces` 查询可用 ID，再按[工具契约](../agent/src/tools/sessions/README.md)单独设置 `workspace_id`。省略 `session_id` 表示调用方自身，指定编号可操作其他空闲会话。即使开启自动批准，切换仍需用户确认。
 
-## 参考
+自身切换在本轮结束时提交。外部会话在途请求只保留在当前进程，若进程异常退出或原生任务结果未知，先核对绑定。下次投递按新目录恢复原生会话，目录身份不符时停止，不能自动改建新会话。
 
-- [Codex App Server](https://developers.openai.com/codex/app-server/)
-- [Claude Agent SDK 会话浏览器](https://platform.claude.com/cookbook/claude-agent-sdk-05-building-a-session-browser)
-- [Agent Client Protocol](https://agentclientprotocol.com/protocol/overview)
-- [T3 Code 编排设计](https://github.com/pingdotgg/t3code/blob/main/docs/orchestration-v2/README.md)
-- [HAPI 架构](https://github.com/tiann/hapi/blob/main/docs/guide/how-it-works.md)
+手动切换前先处理草稿、附件和在途任务。等待审批、投递结果未知或配置尚未核对时无法切换。可切换到个人文件或已授权的工作区。原目录里的文件不会移动，历史消息里提到的路径也不会改写。
+
+桌面宿主解析目录 ID。Codex 使用 `thread/resume`，Antigravity 使用 `session/load`，WorkBuddy 同时指定进程目录和 `session/load` 目标目录。恢复后再次校验账号、目录身份和会话版本，再提交本地绑定并通知其他窗口。失败时保留原绑定，不创建会话、不发送消息。切换成功后，后续执行使用新目录和请求确认模式，客户端的咕咕 MCP 开关保持不变。
+
+## Codex 登录与会话隔离
+
+在原生 Codex 登录 ChatGPT 即可。咕咕使用同一套 CLI 和工作文件，在桌面账号目录下维护[独立的 CODEX_HOME](src/server/codex-home.ts)。原生应用可以同时打开旧会话。咕咕中的新消息、归档和删除只影响咕咕副本，两个客户端的聊天记录不会双向同步。
+
+| 内容 | 处理方式 |
+| --- | --- |
+| 登录 | 原生 CLI 提供短期访问凭据，主进程通过标准输入交给独立进程。登录文件和刷新令牌留在原处。登录失效后回到 Codex 登录并重新检测 |
+| 配置 | 单向更新私有的 `config.toml`、`AGENTS.md` 和 `AGENTS.override.md`。已有的 `skills`、`rules`、`agents`、`prompts` 目录通过链接复用。修改这些共享目录会影响两端 |
+| 本机状态 | 会话文件、SQLite、运行缓存与写锁独立。工作区仍是用户选择的实际目录，文件改动两端可见 |
+| 旧会话 | 首次使用时只复制本账号已绑定、身份和路径匹配的历史。保留原件和原生 ID，重建分页索引后再开放会话。中断后可重新检测继续，不会重放旧消息 |
+
+## 原生会话目录
+
+下表中 Codex 的原生端指咕咕管理的独立实例。
+
+页面先显示本地索引。连接检测成功、选择会话和应用恢复到前台时，在后台按客户端核对。同一客户端的并发请求共用一次查询，通常间隔 60 秒。手动刷新、重新连接和明确缺失的历史可提前核对。不在应用启动时拉起客户端，也不定时轮询。
+
+| 原生结果 | 咕咕处理 |
+| --- | --- |
+| 正常存在 | 保留绑定。取消归档后恢复显示 |
+| Codex 已归档 | 从页面和会话工具中隐藏，保留绑定。可见性缓存在当前进程内，重启后重新核对 |
+| 列表未命中 | 逐个核对完整原生 ID，不能只凭列表缺项删除 |
+| 原生端明确报告该 ID 不存在 | 自动清理该账号下的绑定和关联回执，通知页面更新，绝不调用原生删除接口 |
+| 登录异常、账号不符、目录不完整、写入冲突或结果不明 | 保留原记录。修复连接后可手动刷新 |
+
+[目录模块](src/server/catalog.ts)分别遍历 Codex 正常和归档分页，Antigravity 使用 `conversations list --limit 0` 并核对数量。核对前后校验原生身份，跳过执行中、配置中、删除中和投递已变化的记录。目录只判断会话是否存在，任务结果另按轮次核对。
+
+## 输入与权限
+
+使用输入框左下角的加号或粘贴添加附件。每次最多 8 个，共 4 MiB。TXT、Markdown、CSV 和 JSON 按 UTF-8 读取并随消息发送，合计不超过 64000 字符。支持图片时可添加 PNG、JPEG、WebP 或 GIF。支持 ACP 音频时可添加音频文件。麦克风使用咕咕语音识别，向智能体发送转写文字。文件内容可能进入原生历史。通过加号或粘贴添加的附件只传内容。聊天中可点击图片放大、播放音频或展开文本文件。支持历史回放的客户端可在重新打开会话时恢复内联媒体。只有本机路径的历史记录仅展示名称，不自动读取文件或下载远程图片。
+
+从系统拖入文件或文件夹会插入引用。发送时，桌面端校验引用并把本机路径交给当前智能体，路径可能进入原生历史。每条消息最多引用 50 项，文件夹不会自动展开。历史回放仅恢复名称，不会重新授予打开权限。
+
+双击会话标题或点击铅笔即可改名。咕咕会话在聊天和智能体页面共用标题，外部会话按下表同步。等待响应、思考、工具调用和审批在消息区显示。展开工具可查看原生客户端提供的命令和输出。未收到结束事件时显示状态未知。
+
+主窗口就绪后，桌面主进程在后台并行为各客户端建立一条[管理连接](src/server/connection-manager.ts)。即使不进入智能体页面，也可能看到对应的管理进程。预连接不恢复会话、不注入咕咕 MCP、不发送消息。打开页面时先展示本地列表，探测未完成时复用在途请求，已完成时直接读取状态。切换页面保留连接。后台检查账号与版本，断开后自动重连。点击智能体页面顶部的刷新按钮可重新检测所有客户端并更新额度。
+
+### 历史读取与进程复用
+
+同一会话的并发读取合并为一次。不同会话各自保存消息顺序、工具卡与模型选择。工具更新按调用 ID 原位合并。每种驱动最多[预热一个空闲进程](src/server/session-pool.ts)，未使用 10 分钟后释放。预热进程没有会话绑定和 MCP 授权，取用前重新校验身份，只服务一次操作，结束后关闭。等待审批或回答期间保留当前任务。
+
+| 驱动 | 读取方式 | 复用范围 |
+| --- | --- | --- |
+| Codex | 并行请求 `thread/read` 和 `model/list`，读取前后核对账号，校验线程与工作区 | 普通浏览使用管理连接，不申请写锁。同一连接只合并尚未完成的模型目录请求。未知轮次核对可使用独立预热进程，仅在线程未加载时恢复 |
+| Antigravity | `session/load` 回放历史 | 取用当前账号的独立预热进程 |
+| DeepSeek Harness | 并行恢复会话和按 ID 只读查询，二者都成功才展示 | 取用当前账号的独立预热进程 |
+| WorkBuddy | `session/load` 回放历史，执行进程目录必须与工作区一致 | 主动授权并成功读取历史后，按账号、路径和目录身份预热。首次打开或更换目录时按需启动 |
+
+Codex 的写锁仍在独立目录内生效。原生应用打开自己的同名线程不占咕咕副本的锁。发送前遇到占用，咕咕会在约 3 秒内重试恢复会话。持续占用时标记「未发送」，等写锁释放后可手动重发。咕咕不会强行解锁或自动重发消息。
+
+### 运行中的输入栏
+
+模型、推理档位和审批模式按会话保存。输入栏显示下一轮选择。执行中改动会提示「设置将在下一轮生效」。Codex 按轮传入推理档位，Antigravity 使用原生模型变体，其他驱动按原生目录开放选项。
+
+- 登记投递时固定本轮模型、推理和审批模式。首次发送绑定原生 ID 时也沿用该快照。新偏好写入本机账本，下一轮恢复或创建原生会话后再应用，不向在途客户端发配置请求。
+- 当前轮的跨会话发送仍按启动时的权限审批。仅允许当前投递通过输入栏推进偏好版本，原有 MCP 授权代次、账号和投递校验仍然有效。工具发起的配置写入继续走原有确认和忙碌检查。
+- 录音和转写复用咕咕 ASR。运行中录音仅追加到草稿，转写期间任务结束也不发送。空闲时录音沿用原有发送行为，编辑过草稿则只追加。未配置语音识别时隐藏麦克风。
+- 在途任务不能重复投递或通过输入栏切换工作区。结果未知时先核对。上传中或有待发附件时保留模型锁定，避免切到不兼容的模型。
+
+| 授权 | Codex | Antigravity |
+| --- | --- | --- |
+| 请求确认（默认） | 工作区写入沙箱，按原生请求审批 | 启用终端沙箱，按原生请求审批 |
+| 自动批准 | 完全访问，可操作工作区外文件和使用网络 | 保留终端沙箱，CLI 自动批准工具权限 |
+
+WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自动模式仍可能要求用户审批。DSH 保留原生沙箱，仅在操作范围明确且提供 `allow_once` 时自动应答，不选择永久许可。请求中缺少标题时，先核对命令、网址或文件路径，也可按同轮工具 ID 关联操作。无法识别范围时只提供拒绝并说明原因。
+
+自动批准需要明确确认。运行中切回请求确认也从下一轮生效。如需立即结束当前授权下的执行，请停止任务。重启桌面服务后保留选择。切换工作区、退出或切换桌面账号、检测到对应外部客户端退出或更换账号时恢复请求确认。原生提问需手动回答。未知请求不自动批准。
+
+## 消息操作与时间
+
+三种外部会话共用 GuguChat 的消息底栏。用户和智能体的文字消息都能复制，生成结束后可引用。工具记录不显示这组操作，外部会话暂不提供置顶。
+
+引用会在输入框中插入带来源的摘录，最多保留 1500 个字符，超出部分用省略号标记。在紧随引用的空段落开头按一次退格即可删除整块。发送时摘录作为 Markdown 文本进入当前会话，不传递原生回复 ID，也不重新附加文件或授予文件访问权限。
+
+时间按咕咕设置的时区显示。实时消息使用发送或收到首段回复的时间。重新打开时，Codex 优先读取消息的毫秒时间，缺失时用户消息取轮次开始时间，助手消息取轮次结束时间。Antigravity 读取 ACP 回放提供的 ISO 时间。没有可用时间的历史消息留空，不用打开会话的时间补齐。
+
+## 回归
+
+运行 `corepack pnpm --filter @gugu/external-agents test` 检查分帧、模型协商、迁移回滚、账号隔离、交互消费和异常恢复。真实 CLI 另在隔离目录验收，分别检查登录、创建、增量回复、拒绝审批、提交回答、停止、重开续聊和执行中断线。记录平台、客户端版本、模型与状态，不记录消息正文和凭据。
+
+## 查看剩余额度
+
+把指针移到连接行右侧的圆环或钱包上查看详情。点击可以固定浮层，按 Esc 或点击外部关闭。没有可靠数据时隐藏图标，连接状态和 MCP 仍可独立使用。
+
+| 客户端 | 显示内容 | 读取方式 |
+|---|---|---|
+| Codex | 原生返回的各个周期及重置时间。只有周额度时仅显示周额度 | 管理连接调用 `account/rateLimits/read`，执行期间接收 `account/rateLimits/updated` |
+| Antigravity | Gemini、Claude/GPT 等原生模型组各自的 5 小时和每周额度 | `agy usage --json`，读取分组中的剩余比例 |
+| DeepSeek Harness | 按币种分别显示充值余额和赠金余额。累计消费请在原生账户的「查询用量」里查看 | 通过单次 `dsh --profile acp --patch` 加载临时只读插件，调用 `deepseekAccount.getBalance`。结束后清理临时目录，不修改用户配置 |
+
+圆环显示当前模型组中最低的剩余百分比。无法匹配时使用客户端返回的第一组。额度由原生账户管理，咕咕只展示数据，不参与计费。页面可见时每两分钟检查一次，回到前台也会检查。缓存仅保存在当前连接内，断开或重连即失效。查询不会创建对话或占用会话写锁。
+
+## 为客户端启用咕咕 MCP
+
+此开关控制外部客户端访问当前咕咕账号的工具。若只需要[让咕咕联系外部会话](#让咕咕联系外部会话)，无需启用。启用前请确认你信任该客户端，读取的会话内容可能发送给模型服务商。
+
+1. 在智能体页面左下角，点击对应客户端连接行中的插头图标。确认后，该客户端在当前咕咕账号下的所有新旧会话从下一轮起都能使用下表中的工具。各客户端分别设置，默认关闭。无需先选择会话，插头高亮表示已启用。
+2. 桌面应用每轮临时提供 stdio 服务，仅公布 `gugu_search_tools` 和 `gugu_call_tool`。不修改 CLI 全局配置，单独从终端启动的客户端不会因此得到权限。
+3. 跨会话发送遵循发起会话的审批模式。「请求确认」显示目标和消息正文，「自动批准」直接发送。更改模型仍需单独确认。
+4. 再次点击插头并确认停用，立即阻止已有连接后续调用，取消待审批的跨会话发送。未连接时隐藏 MCP 和用量入口，保留已有授权。重新连接后可在同一行停用。
+
+例如，只为 Codex 启用时，已有的 Codex 会话从下一轮起可查询已绑定的 Antigravity 会话。Antigravity 自身仍无权调用咕咕工具。撤销 Codex 授权不会撤回已送达的消息。
+
+### 发现与调用
+
+先向 `gugu_search_tools` 传入 `{"query":"会话"}` 搜索，或传入 `{"names":["session_list"]}` 获取参数定义。再向 `gugu_call_tool` 传入业务原名和参数。
+
+```json
+{"tool_name":"session_list","arguments":{"platform":"gugu","query":"资料整理"}}
+```
+
+| 授权范围 | 可发现的业务工具 |
+| --- | --- |
+| 会话列表、历史、发送 | `session_list`、`session_read`、`session_send` |
+| 查询或申请修改模型、推理档位及会话工作区 | `session_set` |
+| 项目、笔记、日历、画布、定时任务、工作区（只读） | `list_projects`、`note_search`、`list_events`、`canvas_list`、`list_scheduled_tasks`、`list_workspaces` |
+
+六类只读查询接受可选的 `query`，按标题或名称过滤，最多返回 50 条标识和标题。日程另含日期和时间。查询不返回正文、任务指令或本机路径。未授权工具无法通过猜测名称调用。此入口不开放邮件、IM、记忆、Shell、绑定管理或授权修改。
+
+## 跨会话协作
+
+例如，在已启用咕咕 MCP 的 Codex 会话中输入「把上面的修复方案发给 Antigravity 的『方案复核』会话，请它检查遗漏的边界条件」。
+
+1. 发起方用 `session_list` 定位目标，再用 `session_send` 发送指定文本。审批遵循发起会话的设置。
+2. 目标会话用自己的模型和工作区处理消息。消息上方显示来源，点击可回到原会话。不会自动复制完整历史、附件或工作区。
+3. 投递回执仅说明发送状态。需要查看复核结果时，打开目标会话或请发起方用 `session_read` 读取回复。
+
+## 让咕咕联系外部会话
+
+在咕咕中使用不带前缀的 [Session 工具](../agent/src/tools/sessions/README.md)。通过 `session_list` 按平台和标题取得本地会话 ID，用 `session_send` 投递，再用 `session_read` 查看目标回复。需要换模型时，调用 `session_set` 的 get 查询目标驱动支持的组合，set 修改下一轮选择。当前轮次保持原配置。
+
+[模型适配器](src/server/drivers/models.ts) 负责原生选项与统一字段的转换。Codex 需区分下一轮偏好与实际运行值，Antigravity 需逐项核对模型和思考级别。原生状态未知时先核对，禁止根据缓存宣告成功。
+
+## 打包与回退
+
+桌面包包含驱动、会话登记和 MCP 桥。外部 CLI 仍由用户安装并登录。打包后请在隔离账号下验证各客户端能发现授权工具、读取测试会话、撤权后无法继续访问。Web 构建不包含此入口。
+
+[0092_external_mcp](../database/src/migrations/0092_external_mcp.ts) 在桌面独立账本中新增 `external_mcp`，按 `owner` 和 `driver` 保存授权标识。迁移移除 `external_preferences.grants`，保留会话、模型偏好和投递记录。旧授权不转为客户端权限，升级后需要分别重新开启。授权仅保存在本机。
+
+[0094_external_approval](../database/src/migrations/0094_external_approval.ts) 为本机账本的 `external_preferences` 增加会话权限模式。旧会话升级后默认请求确认。确认时校验会话版本，切换工作区后旧弹窗不能授予新目录自动批准权限。
+
+升级前停止接单，等待在途任务结束，退出应用，备份旧应用和完整数据目录。升级后核对会话列表、工作区绑定和配置。回退时退出新版，另存新版数据，再配套恢复旧应用与升级前目录。不要让旧程序直接打开升级后的数据库。回退不会撤销外部客户端已经执行的操作。
+
+
+## 外部会话改名
+
+| 驱动 | 从咕咕写入的目标 |
+| --- | --- |
+| ACP 声明标题能力 | 优先用 `session/set_title`，显示原生返回的标题 |
+| Codex | `thread/name/set`，仅限咕咕独立 Codex 目录中的同一线程 |
+| DeepSeek Harness | 通过 DSH 标题服务改名并刷盘 |
+| WorkBuddy | 通过独立鉴权的本机服务改名，仅限绑定目录下的同一会话 |
+| Antigravity 未声明标题能力 | 仅改咕咕显示名，并提示用户 |
+
+空闲会话在原生写入成功后更新本地标题。草稿和运行中的会话先保留手动标题，首轮或当前轮结束释放写锁后同步。同步失败可在会话顶部重试。改名不会发送对话、触发推理或同步其他账号、其他配置目录中的同名会话。原生客户端主动改名暂不反向覆盖咕咕的手动标题。

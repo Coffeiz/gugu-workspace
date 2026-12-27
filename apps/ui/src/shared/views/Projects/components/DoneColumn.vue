@@ -88,7 +88,7 @@ onUnmounted(() => {
 }
 .done-col .col-body { display:flex; flex-direction:column; gap:var(--space-xs); flex:1; overflow-y:auto; min-width:0; box-sizing:border-box; overflow-x:hidden; scrollbar-gutter:auto; margin-inline: calc(-1 * var(--page-content-inset)); padding: var(--space-sm) var(--page-content-inset) var(--page-content-inset); }
 .done-col .done-layout-root { display:flex; flex-direction:column; width:100%; min-width:0; }
-.done-col .col-empty { display:flex; align-items:center; justify-content:center; min-height:96px; color:var(--text-secondary); opacity:.4; }
+.done-col .col-empty { display:flex; align-items:center; justify-content:center; min-height:96px; color: var(--content-tertiary); }
 .done-col .recent-done { margin-bottom:var(--space-sm); }
 .done-col .recent-done-label { display:flex; align-items:center; gap:var(--space-xs); font-size:11px; font-weight:600; color:#5a9e88; padding:0 var(--space-xs) var(--space-xs); }
 .done-col .month-cards { display:flex; flex-direction:column; gap:var(--space-xs); padding:var(--space-xs); box-sizing:border-box; }

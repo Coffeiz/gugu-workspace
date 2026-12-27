@@ -76,7 +76,7 @@ const visibleRows = computed(() => rows.flatMap(row => {
 .contact-section-title {
   margin: 0; padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--content-divider);
-  color: var(--content-primary); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold);
+  color: var(--content-heading); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold);
 }
 .contact-form .contact-section-title { margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-md)) 0; }
 .contact-methods { margin: 0; }

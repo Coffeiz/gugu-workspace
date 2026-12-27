@@ -132,7 +132,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 <style scoped>
 .svc-page > .page-header { margin-bottom: var(--admin-page-header-gap); }
-.svc-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: rgba(255,255,255,0.9); }
+.svc-page { padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
 .svc-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .svc-deps { display: flex; gap: 6px; }
 .dep { font-size: 11px; padding: 3px 9px; border-radius: 6px; }
@@ -146,10 +146,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
   border-radius: 12px; padding: var(--space-md) 18px; margin-bottom: var(--space-lg);
 }
-.q-label { font-size: 12px; color: rgba(255,255,255,0.4); }
+.q-label { font-size: 12px; color: var(--content-secondary); }
 .q-stat { display: flex; align-items: baseline; gap: 6px; cursor: help; }
-.q-stat b { font-size: 18px; font-weight: 600; color: rgba(255,255,255,0.92); }
-.q-stat i { font-size: 11px; font-style: normal; color: rgba(255,255,255,0.4); }
+.q-stat b { font-size: 18px; font-weight: 600; color: var(--content-primary); }
+.q-stat i { font-size: 11px; font-style: normal; color: var(--content-secondary); }
 .q-stat.warn b { color: #fbbf24; }
 .q-stat.warn i { color: rgba(251,191,36,0.7); }
 
@@ -170,8 +170,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .svc-status.stale { color: #fbbf24; }
 .svc-status.offline { color: #f87171; }
 
-.svc-meta { display: flex; flex-wrap: wrap; gap: 6px var(--space-lg); font-size: 12px; color: rgba(255,255,255,0.7); }
-.svc-meta div span { color: rgba(255,255,255,0.35); margin-right: 6px; }
+.svc-meta { display: flex; flex-wrap: wrap; gap: 6px var(--space-lg); font-size: 12px; color: var(--content-tertiary); }
+.svc-meta div span { color: var(--content-tertiary); margin-right: 6px; }
 
 .svc-gateways { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 5px; }
 .svc-gw {
@@ -181,7 +181,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 
 .svc-jobs { margin-top: 10px; }
-.svc-jobs-count { font-size: 11px; color: rgba(255,255,255,0.4); }
+.svc-jobs-count { font-size: 11px; color: var(--content-secondary); }
 
 .svc-card-actions { margin-top: auto; padding-top: 14px; display: flex; justify-content: flex-end; }
 .svc-restart {
@@ -190,7 +190,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 }
 .svc-restart:hover:not(:disabled) { background: rgba(224,138,138,0.18); }
 .svc-restart:disabled { opacity: 0.5; cursor: default; }
-.svc-self { font-size: 11px; color: rgba(255,255,255,0.3); }
+.svc-self { font-size: 11px; color: var(--content-tertiary); }
 .svc-msg { margin-top: var(--space-sm); font-size: 11.5px; color: #74c69d; }
 .svc-msg.bad { color: #e08a8a; }
 </style>

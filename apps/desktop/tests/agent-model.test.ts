@@ -86,7 +86,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
   const longReply = '长回复。'.repeat(8_000)
   const searches = [
     { prompt: '合成深度研究请求', tool: 'deep_research', args: { query: '合成检索词', max_results: 2 }, hostDefaults: { depth: 'basic' } },
-    { prompt: '合成相似图片搜索请求', tool: 'similar_image_search', args: { image_url: 'https://example.com/synthetic.png', max_results: 2 }, hostDefaults: {} },
+    { prompt: '合成图片搜索请求', tool: 'image_search', args: { image_url: 'https://example.com/synthetic.png', max_results: 2 }, hostDefaults: {} },
   ]
   const searchCalls: string[] = []
   let goalRounds = 0
@@ -412,6 +412,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         if (method === 'agent.files.workspaceList') return [{
           id: 'desktop:33333333-3333-4333-8333-333333333333', name: '合成桌面工作区',
         }]
+        if (method === 'agent.external.sessions') return ['gugu']
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method === 'agent.memory.resolveEmbedding') return null
         if (method === 'agent.email.accounts') return []
@@ -423,7 +424,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
           return { kind: 'completed', successful: true, mutated: false, value: { summary: '合成研究结果' } }
         }
         expect(params).toEqual({})
-        if (method === 'agent.search.similar_image_search.available') return true
+        if (method === 'agent.search.image_search.available') return true
         if (method === 'agent.search.deep_research.available') return true
         if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
         if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }

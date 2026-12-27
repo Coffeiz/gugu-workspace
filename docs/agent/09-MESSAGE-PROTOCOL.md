@@ -55,6 +55,8 @@ sequenceDiagram
 
 跨会话消息在目标会话中使用 `role=user` 触发处理，`origin=agent` 标记实际来源。`content_json` 的 `agent-message` 块携带 `from_session_id`、`from_session_title`、`from_source`、`from_message_id` 和 `sent_at`，正文在独立文本块。界面据此展示咕咕消息和回到来源会话的入口。历史回放时保留来源，不能仅凭角色显示为用户亲自发送。
 
+模型收到统一的 `[agent_message]` 消息。发送方、来源编号、标题和时间分别使用 `[from]`、`[session_id]`、`[session_title]`、`[sent_at]`，可选字段有 `[message_id]` 和 `[source]`。`[message]` 之后是带动态围栏的原文。回复时可直接引用来源编号，无需查询最近会话。消息不授予权限，也不自动触发回执。外部历史按本机投递摘要核验来源，手写标签不能取得智能体身份。
+
 ## 源码入口
 
 对照帧格式、持久事件序号和展示投影。

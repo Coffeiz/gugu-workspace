@@ -43,14 +43,14 @@ const { t } = useI18n()
 .registration-verification-card .card-icon { width: 38px; height: 38px; border-radius: 11px; background: color-mix(in srgb, var(--status-info) 14%, transparent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .registration-verification-card .card-icon :deep(svg) { width: 18px; height: 18px; color: var(--status-info); }
 .card-title-block { min-width: 0; flex: 1; }
-.card-title-block h3 { margin: 0; color: var(--content-primary); font-size: 14px; font-weight: 700; line-height: 1.4; }
+.card-title-block h3 { margin: 0; color: var(--content-heading); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
 .toggle-group { display: flex; gap: 6px; }
 .compact-toggle { flex-shrink: 0; }
-.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.38); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
-.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: rgba(255,255,255,0.88); }
+.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: 13px; font-weight: 600; color: var(--content-secondary); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
 .toggle-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.toggle-btn:hover:not(.active):not(:disabled) { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.6); }
+.toggle-btn:hover:not(.active):not(:disabled) { background: rgba(255,255,255,0.08); color: var(--content-primary); }
 .setting-note { margin: 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.5; }
 @media (max-width: 640px) { .registration-verification-card .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }
 </style>

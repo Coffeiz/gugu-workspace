@@ -2,8 +2,7 @@
 import { computed, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
-import SelectPopup from '@/components/common/controls/SelectPopup.vue'
-import Icon from '@/components/common/icons/Icon.vue'
+import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { ChatWorkspaceAccess } from '../chatTypes'
 
@@ -18,13 +17,13 @@ const { t } = useI18n()
 const rows = ref<Awaited<ReturnType<ChatWorkspaceAccess['list']>>>([])
 const loading = ref(false)
 const saving = ref(false)
+
 const options = computed(() => [
   { value: PERSONAL_WORKSPACE_ID, label: t('filesUi.personalFiles'), icon: 'user.default' },
   ...rows.value.map(row => ({ value: String(row.id), label: row.name, icon: 'file.folder-chart' })),
 ])
 
 const selectedOption = computed(() => options.value.find(option => option.label === props.name))
-const selectedIcon = computed(() => selectedOption.value?.icon ?? 'file.folder-chart')
 
 async function refresh() {
   if (loading.value) return
@@ -46,33 +45,39 @@ async function select(value: string) {
   } catch (error) { showAppError(errorMessage(error)) }
   finally { saving.value = false }
 }
+
+async function handleWorkspaceAdded(picked: string) {
+  if (saving.value || props.disabled) return
+  saving.value = true
+  try {
+    rows.value = await props.access.list(props.sessionId)
+    const added = rows.value.find(item => String(item.id) === picked)
+    if (added) {
+      await props.access.select(props.sessionId, added.id)
+      emit('change', props.sessionId, added.name)
+    }
+  } catch (error) { showAppError(errorMessage(error)) }
+  finally { saving.value = false }
+}
 </script>
 
 <template>
-  <SelectPopup class="chat-workspace-picker" :options="options" :selected-label="name" :model-value="selectedOption?.value"
-    :aria-label="`${t('projectWorkspaceUi.select')} · ${name}`" :disabled="disabled || saving" auto-flip horizontal-align="center"
-    @click="refresh" @update:model-value="select">
-    <template #trigger="{ label }">
-      <Icon :name="selectedIcon" size="sm" tone="inherit" />
-      <span class="workspace-picker-label">{{ label }}</span>
-    </template>
-    <template #options="{ select: choose }">
-      <template v-for="(option, index) in options" :key="option.value">
-        <div v-if="index === 1" class="popup-menu-sep" role="separator"></div>
-        <button type="button" class="popup-menu-item"
-          :class="{ active: selectedOption?.value === option.value }"
-          :disabled="loading || saving" @mousedown.stop.prevent @click="choose(option.value)">
-          <Icon :name="option.icon" size="sm" tone="inherit" />
-          {{ option.label }}
-        </button>
-      </template>
-    </template>
-  </SelectPopup>
+  <WorkspaceSelectPopup
+    class="chat-workspace-picker"
+    :options="options"
+    :selected-label="name"
+    :model-value="selectedOption?.value ?? ''"
+    :aria-label="`${t('projectWorkspaceUi.select')} · ${name}`"
+    :disabled="disabled || saving"
+    :busy="loading || saving"
+    :show-chevron="false"
+    auto-flip
+    horizontal-align="center"
+    @open="refresh"
+    @update:model-value="select"
+    @add-workspace="handleWorkspaceAdded"
+    @add-error="showAppError(errorMessage($event))"
+  />
 </template>
 
-<style scoped>
-.chat-workspace-picker { flex: 0 1 auto; min-width: 0; }
-.chat-workspace-picker :deep(.select-popup-trigger) { min-width: 0; max-width: 100%; height: 28px; padding: 0 7px; gap: 5px; justify-content: flex-start; font-size: inherit; color: var(--theme-content-tertiary); }
-.chat-workspace-picker :deep(.select-popup-trigger:not(:hover, :focus-visible, .open)) { background: transparent; border-color: transparent; }
-.workspace-picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-</style>
+<style scoped src="./workspace-picker.css"></style>

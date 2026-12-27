@@ -44,9 +44,9 @@
   padding: 0 10px; margin-bottom: var(--space-xs);
 }
 .nav-item {
-  display: flex; align-items: center; gap: 9px;
+  display: flex; align-items: center; gap: var(--space-md);
   padding: 9px 10px; border-radius: var(--radius-xs);
-  font-size: var(--font-size-md); color: var(--content-secondary);
+  font-size: var(--font-size-md); color: var(--content-body);
   text-decoration: none; cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.15s;

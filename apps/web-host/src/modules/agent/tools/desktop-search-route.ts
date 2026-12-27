@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { desktopDeepResearchInput } from '@gugu/agent/search-contracts'
 import type { DesktopDeepResearchInput } from '@gugu/agent/search-contracts'
-import { desktopSimilarImageInput, MAX_DESKTOP_SEARCH_IMAGE_BASE64 } from '@gugu/agent/search-contracts'
-import type { DesktopSimilarImageInput } from '@gugu/agent/search-contracts'
+import { desktopImageSearchInput, MAX_DESKTOP_SEARCH_IMAGE_BASE64 } from '@gugu/agent/search-contracts'
+import type { DesktopImageSearchInput } from '@gugu/agent/search-contracts'
 import type { UserAuthOptions } from '../../auth/contracts.js'
 import { registerProtectedDomain } from '../../../http/user.js'
 
@@ -11,9 +11,10 @@ export interface DesktopAgentDeepResearchOptions {
   run(ownerId: string, input: DesktopDeepResearchInput, signal: AbortSignal): Promise<unknown>
 }
 
-export interface DesktopAgentSimilarImageOptions {
+export interface DesktopAgentImageSearchOptions {
+  discover?(ownerId: string): Promise<{ available: boolean; text: boolean }>
   available?(ownerId: string): Promise<boolean>
-  run(ownerId: string, input: DesktopSimilarImageInput, signal: AbortSignal): Promise<unknown>
+  run(ownerId: string, input: DesktopImageSearchInput, signal: AbortSignal): Promise<unknown>
 }
 
 function watchSearchDisconnect(request: FastifyRequest, reply: FastifyReply) {
@@ -69,36 +70,40 @@ export function registerDesktopAgentDeepResearchRoute(
   }))
 }
 
-export function registerDesktopAgentSimilarImageRoute(
+export function registerDesktopAgentImageSearchRoute(
   app: FastifyInstance,
   auth: UserAuthOptions,
-  options: DesktopAgentSimilarImageOptions,
+  options: DesktopAgentImageSearchOptions,
 ) {
   registerProtectedDomain(app, auth, (routes, userFromRequest) => {
-    routes.get('/api/v1/agent/desktop-search/similar-image', {
-      preHandler: async request => { void userFromRequest(request) },
-    }, async request => ({
-      available: await options.available?.(userFromRequest(request).requestContext.data.ownerId) ?? false,
-    }))
-    routes.post('/api/v1/agent/desktop-search/similar-image', {
-      bodyLimit: MAX_DESKTOP_SEARCH_IMAGE_BASE64 + 4096,
-      preHandler: async request => { void userFromRequest(request) },
-    }, async (request, reply) => {
-      const parsed = desktopSimilarImageInput.safeParse(request.body)
-      if (!parsed.success) return reply.code(422).send({ detail: '相似图片搜索请求无效' })
-      const connection = watchSearchDisconnect(request, reply)
-      try {
-        connection.signal.throwIfAborted()
-        const ownerId = userFromRequest(request).requestContext.data.ownerId
-        const result = await options.run(ownerId, parsed.data, connection.signal)
-        if (connection.signal.aborted) return reply.code(499).send({ detail: '搜索请求已取消' })
-        return result
-      } catch {
-        if (connection.signal.aborted) return reply.code(499).send({ detail: '搜索请求已取消' })
-        return reply.code(503).send({ detail: '相似图片搜索暂不可用，请稍后重试' })
-      } finally {
-        connection.dispose()
-      }
-    })
+    // 旧版桌面仍按原路径提交图片，共用同一校验、执行与收据。
+    for (const path of ['/api/v1/agent/desktop-search/image-search', '/api/v1/agent/desktop-search/similar-image']) {
+      routes.get(path, {
+        preHandler: async request => { void userFromRequest(request) },
+      }, async request => {
+        const owner = userFromRequest(request).requestContext.data.ownerId
+        return options.discover ? options.discover(owner) : { available: await options.available?.(owner) ?? false }
+      })
+      routes.post(path, {
+        bodyLimit: MAX_DESKTOP_SEARCH_IMAGE_BASE64 + 16384,
+        preHandler: async request => { void userFromRequest(request) },
+      }, async (request, reply) => {
+        const parsed = desktopImageSearchInput.safeParse(request.body)
+        if (!parsed.success) return reply.code(422).send({ detail: '图片搜索请求无效' })
+        const connection = watchSearchDisconnect(request, reply)
+        try {
+          connection.signal.throwIfAborted()
+          const ownerId = userFromRequest(request).requestContext.data.ownerId
+          const result = await options.run(ownerId, parsed.data, connection.signal)
+          if (connection.signal.aborted) return reply.code(499).send({ detail: '搜索请求已取消' })
+          return result
+        } catch {
+          if (connection.signal.aborted) return reply.code(499).send({ detail: '搜索请求已取消' })
+          return reply.code(503).send({ detail: '图片搜索暂不可用，请稍后重试' })
+        } finally {
+          connection.dispose()
+        }
+      })
+    }
   })
 }

@@ -1,3 +1,8 @@
+import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
+import { searchUploadSummary } from '@gugu/agent/tools/files/search-image'
+import { imFilePathPermission } from '@gugu/agent/scenes/im/index'
+import {saveRunModel} from './session-runs.js'
+import {bindSessionDirectory} from '../sessions/external-directory.js'
 import { BackgroundShell, manageBackground, taskViewQuery } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import {
@@ -52,7 +57,7 @@ import {
 } from '@gugu/core/host/storage'
 import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '@gugu/core/host/tasks'
 import {
-  createCurrentTurnImageReferences, createViewMediaTool, desktopReadPorts, readDesktopChatAttachmentDrafts,
+  createCurrentTurnImageReferences, createViewMediaTool, createViewedImageCache, startViewedImageMaintenance, desktopReadPorts, readDesktopChatAttachmentDrafts,
   readViewMediaImage, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, withViewMediaReferences,
   type CurrentTurnAttachment,
 } from '@gugu/core/host/tools'
@@ -252,7 +257,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       FROM chat_attachments a
       JOIN agent_messages m ON m.id=a.message_id
       JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
-      WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached'
+      WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
         ${scope === 'owner' ? sql`` : sql`AND s.id=${session}`}
         ${scope !== 'turn' ? sql`` : sql`AND (m.run_id=${identity.runId} OR EXISTS (
           SELECT 1 FROM agent_run_admissions r WHERE r.user_id=a.user_id AND r.user_message_id=a.message_id
@@ -275,7 +280,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
   }
 
-  const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest)
+  const paidSearchTools = bindDesktopPaidSearchTools(hostRequest, resolveOwnedAttachment, digest, core)
   const knowledgeStore = createLocalAgentKnowledgeReadStore(knowledgeRoot)
   const readKnowledgeOverview = createAgentKnowledgeOverview(knowledgeStore)
   const running = new Map<number, { runId: string; cancel(): Promise<unknown>; done: Promise<void> }>()
@@ -315,6 +320,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   let builtinSkills: Promise<BuiltinSkillDefinition[]> | undefined
   const readBuiltinSkills = () => (builtinSkills ??= createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal))
   const ragWorker = startAccountRag(core, ownerId, memoryFiles, knowledgeStore)
+  const stopPreviewMaintenance = startViewedImageMaintenance(db, dirname(databasePath), 'sqlite')
   const stopRetention = startDesktopAgentRetention(db, () => runTasks.size > 0)
 
   const scheduledImContext = createDesktopScheduledImContext({ db, ownerId, memoryFiles, hostRequest })
@@ -469,11 +475,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       } : {}),
     }) : undefined
-    const [researchAvailable, imageSearchAvailable] = await Promise.all([
+    const [researchAvailable, imageMode] = await Promise.all([
       hostRequest('agent.search.deep_research.available', {}),
-      hostRequest('agent.search.similar_image_search.available', {}),
+      hostRequest('agent.search.image_search.available', {}),
     ])
-    const { deepResearch, similarImageSearch } = paidSearchTools()
+    const imageSearchAvailable = imageMode === true || imageMode === 'multimodal'
     const authorize = async (identity: RunIdentity) => {
       if (scheduled) {
         const expected = scheduled.identity
@@ -619,6 +625,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
     }
     const viewMedia = createViewMediaTool({
+      cachePreview: createViewedImageCache(db, dirname(databasePath), 'sqlite'),
       groupImagesOnly: groupChat,
       streamMiniMaxVideo: isCloudModelId(modelId),
       model: async () => config,
@@ -824,6 +831,23 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
+    const openReference = bindMediaSource({
+      openPath: (identity, path, signal, scope, call) =>
+        mediaReaders.openPath(identity, path, signal, { ...scope, resolution: null }, call, true),
+      openAttachment: (identity, id, signal) => mediaReaders.openAttachment(identity, id, signal, true),
+    })
+    const searchConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'image_search',
+      async () => searchUploadSummary(imageMode === 'multimodal' ? 'deepseek' : 'qianfan'))
+    const { deepResearch, imageSearch } = paidSearchTools(undefined, imageMode !== true, scheduled ? undefined : {
+      open: openReference,
+      authorize: async ({ identity, signal }) => await authorizeWrite(db, identity, signal)
+        && await authorizeOwnerTool(identity, imFilePathPermission, signal),
+      automatic: async () => (await readDesktopShellPreferences()).automaticMode,
+      confirmation: interactive && imSession?.platform !== 'wechat' ? {
+        gate: searchConfirmation.gate,
+        claim: (ref, signal) => db.transaction().execute(tx => searchConfirmation.claim(tx, ref, signal)),
+      } : undefined,
+    })
     const { imageGeneration, imageConfirmation } = await bindDesktopImageGeneration({
       core, ownerId, sessionId, digest, hostRequest, dataDirectory: dirname(databasePath),
       authorizeWrite, authorizeOwner: (identity, signal) => authorizeOwnerTool(identity, 'generate_image', signal),
@@ -832,12 +856,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       allowConfirmation: interactive,
       readPreferences: readDesktopShellPreferences,
       withTransport: egress.withTransport,
-      async openReference(reference, scope, call) {
-        const { identity, signal } = scope
-        return 'path' in reference
-          ? mediaReaders.openPath(identity, reference.path, signal, { ...scope, resolution: null }, call, true)
-          : mediaReaders.openAttachment(identity, reference.attach_id, signal, true)
-      },
+      openReference,
     })
     const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', createSqliteAgentExecutionPhaseReader(db))
     const sessions = {
@@ -855,9 +874,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
     }
     const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery) : undefined
+    const directory = delivery && !scheduled
+      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,hostRequest)
+      : {sessions:delivery ? {...sessions,receipt:delivery.receipt}:sessions,sessionSend:delivery?.sessionSend}
     const registry = createOwnerToolRegistry({
-      sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
-      sessionSend: delivery?.sessionSend,
+      ...directory,
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { sessionPins: createSessionPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
@@ -875,7 +896,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         (ref,signal) => db.transaction().execute(tx => stopConfirmation.claim(tx,ref,signal))) } : {}),
       ...(interactive ? { diskTrashTools: [deleteItem] } : {}),
       linkButtons,
-      core, authorize, webSearch,
+      core, authorize: async (identity,name) => await authorize(identity) && (!imSession||!name.startsWith('session_')||await authorizeOwnerTool(identity,name)), webSearch,
       webDownload: createDesktopWebDownload({
         dataRoot: dirname(databasePath), authorized: authorize,
         readTarget: (signal, folderPath) => hostRequest('agent.files.downloadTarget', folderPath === undefined ? {} : { folderPath }, signal),
@@ -883,7 +904,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         open: openToolUrl,
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
-      similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,
+      imageSearch: imageSearchAvailable === true ? imageSearch : undefined,
       skills: scheduled ? undefined : skills, skillMetadata, callTool: true, knowledge, viewMedia,
       ...(knowledgeDeletePort ? { knowledgeDelete: createKnowledgeDeleteTool(knowledgeDeletePort) } : {}),
       knowledgeWrites: createLocalAgentKnowledgeWritePort(core, knowledgeRoot, knowledgeStore, publishDesktopKnowledgeFile),
@@ -946,7 +967,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const attached = await sql<RecentAttachmentRow>`SELECT a.attach_id,a.name,a.ext,a.kind,NULL AS platform,a.size,a.img_width,a.img_height,a.duration,a.created_at
             FROM chat_attachments a JOIN agent_messages m ON m.id=a.message_id
             JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
-            WHERE a.user_id=${owner} AND s.id=${Number(identity.sessionId)} AND a.state='attached'
+            WHERE a.user_id=${owner} AND s.id=${Number(identity.sessionId)} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
             ORDER BY a.attached_at DESC,a.created_at DESC LIMIT 20`.execute(db)
           signal.throwIfAborted()
           if (!await authorize(identity)) throw new CoreError('conflict', '近期附件运行授权已失效')
@@ -1033,7 +1054,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           claim: (reference, signal) => db.transaction().execute(tx => mcpCallConfirmation.claim(tx, reference, signal)),
         },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
-        deepResearch, similarImageSearch, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
+        deepResearch, imageSearch, memberImageSearch: groupChat ? paidSearchTools(undefined, imageMode !== true).imageSearch : undefined, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
         delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
       })
     const adapter = adapterFor(config)
@@ -1165,6 +1186,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
+        if (name === 'image_search') return searchConfirmation.describe(tx, identity, request)
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
         if (name === 'organize_mail') return mailConfirmation.describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
@@ -1237,8 +1259,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           if (input.queueClaim) await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(
             tx, identity.ownerId, Number(identity.sessionId), input.queueClaim.key, input.queueClaim.token,
           )
-          if (modelId) await sql`INSERT INTO desktop_agent_run_models(user_id, session_id, run_id, model_id)
-            VALUES(${dataContext(identity.ownerId).ownerId.replaceAll('-', '')}, ${identity.sessionId}, ${identity.runId}, ${modelId})`.execute(tx)
+          if(modelId&&config)await saveRunModel(tx,identity,modelId,config)
         },
       },
       projection: createSqliteInteractionProjection(db, secret),
@@ -1528,8 +1549,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           claimed_at_ms=NULL,last_error='reflection_interrupted'
         WHERE owner_id=${owner} AND status='processing'`.execute(db)
       const signal = AbortSignal.timeout(5_000)
-      const { deepResearch, similarImageSearch } = paidSearchTools(signal)
-      const recovery = createToolRegistry({ tools: [deepResearch, similarImageSearch], authorize: authorizeSearchRecovery })
+      const { deepResearch, imageSearch } = paidSearchTools(signal)
+      const recovery = createToolRegistry({ tools: [deepResearch, imageSearch], authorize: authorizeSearchRecovery })
       let childSecret: string | undefined
       await sessionRuns.requeueUnstartedSessionDeliveries()
       await settleExclusiveSqliteAgentRuns(db, databasePath, ownerId, (call, identity) =>
@@ -1562,7 +1583,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         subagentWakeAbort.abort()
         subagentRuntime.clearInteractionTimers()
         const results = await Promise.allSettled([
-          background?.close(), deliveryWorker.close(), stopRetention(), reflection.close(), ragWorker.close(),
+          background?.close(), deliveryWorker.close(), stopRetention(), stopPreviewMaintenance(), reflection.close(), ragWorker.close(),
           drainAgentRuns([...runTasks], () => Promise.allSettled([...running.values()].map(run => run.cancel()))),
           subagentWake.drain(),
         ])

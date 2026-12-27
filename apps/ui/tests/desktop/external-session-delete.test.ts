@@ -1,0 +1,792 @@
+// @vitest-environment jsdom
+import ConnectionCards from '@desktop/external-agents/components/ConnectionCards.vue'
+import { createGuguConnection } from '@desktop/external-agents/guguService'
+import { i18n } from '@/i18n'
+import { createApp, h, nextTick, effectScope } from 'vue'
+import { expect, it, vi } from 'vitest'
+import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
+import { useExternalAgents } from '@desktop/external-agents/composables/useExternalAgents'
+import { createExternalClient } from '@desktop/external-agents/client'
+
+it('删除前说明原生历史的范围，取消与失败时保留会话', async () => {
+  const scope = effectScope()
+  const remove = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), deleteSession: remove }))!
+  const dialog = useConfirmDialog()
+  vi.useFakeTimers()
+  try {
+    agents.sessions.value = [
+      {
+        id: 'test',
+        driverId: 'codex',
+        title: '测试会话',
+        workspace: 'personal',
+        state: 'idle',
+        updatedAt: '',
+        messageCount: 0,
+        hasPendingInteraction: false,
+        lastPreview: '',
+      },
+    ]
+    for (const [accepted, count] of [
+      [false, 0],
+      [true, 1],
+      [true, 2],
+    ] as const) {
+      const pending = agents.deleteSession('test')
+      expect(dialog.active.value?.tone).toBe('danger')
+      expect(dialog.active.value?.message).toMatch(/原始记录不受影响|original in the Codex app will be kept|元の記録は残ります/)
+      dialog.settle(accepted)
+      await pending
+      expect(remove).toHaveBeenCalledTimes(count)
+      expect(agents.sessions.value).toHaveLength(count === 2 ? 0 : 1)
+      vi.advanceTimersByTime(300)
+    }
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+    vi.useRealTimers()
+  }
+})
+
+it('点击创建立即打开会话，等待期间可输入，空会话登记后发送失败仍保留输入', async () => {
+  const scope = effectScope()
+  const creation = Promise.withResolvers<import('@desktop/external-agents/types').ExternalSessionDetail>()
+  const reply = Promise.withResolvers<never>()
+  const detail = vi.fn().mockReturnValueOnce(creation.promise).mockReturnValueOnce(reply.promise)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    agents.connections.value = [
+      {
+        driverId: 'codex',
+        state: 'available',
+        displayName: 'Codex',
+        cliCommand: 'codex',
+        installHint: '',
+        capabilities: {
+          discover: false,
+          readHistory: true,
+          resume: true,
+          cancel: true,
+          permission: true,
+          question: true,
+          modelSelect: true,
+          image: false,
+          audio: false,
+          embeddedContext: false,
+        },
+      },
+    ]
+    const input = {driverId:'codex',workspace:'personal'} as const
+    const creating = agents.createSession(input)
+    const row = agents.selectedDetail.value!
+    expect(detail).toHaveBeenCalledExactlyOnceWith({action:'create',id:row.id,input})
+    expect(agents.filteredSessions.value[0]?.id).toBe(row.id)
+    agents.draftText.value = '草稿'
+    expect(await agents.sendCurrentMessage([], '草稿', [])).toBe(false)
+    creation.resolve({...row, title:'新会话'})
+    await creating
+    expect(agents.draftText.value).toBe('草稿')
+    expect(agents.sessions.value[0]).toMatchObject({id:row.id,messageCount:0,title:'新会话'})
+    expect(detail).toHaveBeenCalledTimes(1)
+    const sent = agents.sendCurrentMessage([], '草稿', [])
+    expect(agents.selectedDetail.value?.messages[0]?.text).toBe('草稿')
+    expect(await agents.sendCurrentMessage([], '草稿', [])).toBe(false)
+    expect(detail).toHaveBeenLastCalledWith(expect.objectContaining({action:'send',id:row.id}))
+    reply.reject(new Error())
+    expect(await sent).toBe(false)
+    expect(agents.draftText.value).toBe('草稿')
+    expect(agents.selectedDetail.value?.messages).toEqual([])
+  } finally {
+    scope.stop()
+  }
+})
+
+it('创建失败不保留虚假列表项，原地重试不丢失输入', async () => {
+  const scope = effectScope()
+  const detail = vi.fn().mockRejectedValueOnce(new Error())
+  const agents = scope.run(() => useExternalAgents({...createExternalClient(), detail}))!
+  try {
+    await agents.createSession({driverId:'antigravity', workspace:'personal'})
+    const row = agents.selectedDetail.value!
+    expect(row.lastError).toBeTruthy()
+    expect(agents.filteredSessions.value).toHaveLength(0)
+    agents.draftText.value = '待发送'
+    detail.mockResolvedValueOnce({...row, title:'空会话', lastError:undefined})
+    await agents.reconcileCurrentSession()
+    expect(agents.sessions.value[0]?.id).toBe(row.id)
+    expect(agents.draftText.value).toBe('待发送')
+  } finally {
+    scope.stop()
+  }
+})
+
+it('后台创建完成后不抢回用户已经切换的会话', async () => {
+  const scope = effectScope()
+  const creation = Promise.withResolvers<import('@desktop/external-agents/types').ExternalSessionDetail>()
+  const detail = vi.fn().mockReturnValueOnce(creation.promise)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    const task = agents.createSession({ driverId: 'codex', workspace: 'personal' })
+    const pending = agents.selectedDetail.value!
+    detail.mockResolvedValueOnce({ ...pending, id: 'other', title: '另一个会话' })
+    await agents.selectSession('other')
+    agents.draftText.value = '继续输入'
+    creation.resolve({ ...pending, title: '空会话' })
+    await task
+    expect(agents.selectedDetail.value?.id).toBe('other')
+    expect(agents.draftText.value).toBe('继续输入')
+    expect(agents.sessions.value[0]?.id).toBe(pending.id)
+  } finally {
+    scope.stop()
+  }
+})
+
+it('人工核对可取消，确认仅放行当前投递，不自动发消息', async () => {
+  const scope = effectScope()
+  const current = {
+    id: 'test', sessionNumber: 2147483650, driverId: 'antigravity' as const, title: '测试', workspace: 'personal', state: 'unknown' as const,
+    updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [], pendingInteraction: null,
+  }
+  const detail = vi.fn().mockResolvedValueOnce({ ...current, reviewDelivery: 'one' })
+    .mockResolvedValueOnce({ ...current, reviewDelivery: 'one' }).mockResolvedValueOnce({ ...current, state: 'acknowledged' })
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  agents.selectedSessionId.value = current.id
+  agents.selectedDetail.value = current
+  const dialog = useConfirmDialog()
+  try {
+    for (const accepted of [false, true]) {
+      const task = agents.reconcileCurrentSession()
+      await vi.waitFor(() => expect(dialog.active.value?.message).toContain('Antigravity'))
+      dialog.settle(accepted)
+      await task
+      expect(agents.sessions.value[0]?.sessionNumber).toBe(current.sessionNumber)
+      expect(agents.selectedDetail.value?.state).toBe(accepted ? 'acknowledged' : 'unknown')
+    }
+    expect(detail.mock.calls.map(([command]) => command.action)).toEqual(['reconcile', 'reconcile', 'acknowledge'])
+    expect(detail).toHaveBeenLastCalledWith({ action: 'acknowledge', id: current.id, delivery: 'one', confirmed: true })
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+  }
+})
+
+it('连接行无需选择会话即可授权，取消不变更，离线仍能撤销', async () => {
+  const scope = effectScope()
+  const setMcp = vi.fn(async (_id: string, enabled: boolean) => enabled)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), setMcp }))!
+  agents.connections.value = [
+    { ...createGuguConnection(), driverId: 'codex', displayName: 'Codex' },
+    { ...createGuguConnection('error'), driverId: 'antigravity', displayName: 'Antigravity' },
+  ]
+  const dialog = useConfirmDialog()
+  const host = document.createElement('div')
+  const app = createApp(() => h(ConnectionCards, {
+    connections: agents.connections.value, changingMcp: agents.changingMcp.value, onToggleMcp: agents.toggleMcp,
+  })).use(i18n)
+  try {
+    app.mount(host)
+    const [button, offline] = host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+    expect(offline).toBeUndefined()
+    for (const [accept, enabled] of [[false, false], [true, true], [false, true], [true, false]] as const) {
+      const conn = agents.connections.value[0]!
+      if (conn.state === 'available') button!.click()
+      else {
+        expect(host.querySelector('button[aria-pressed]')).toBeNull()
+        // 离线隐藏入口，仍保留底层撤销与取消确认契约。
+        void agents.toggleMcp(conn)
+      }
+      await vi.waitFor(() => expect(dialog.active.value?.title).toContain('Codex'))
+      dialog.settle(accept)
+      await vi.waitFor(() => expect(agents.changingMcp.value).toBeNull())
+      await nextTick()
+      expect(!!conn.mcpEnabled).toBe(enabled)
+      if (conn.state === 'available') expect(button!.getAttribute('aria-pressed')).toBe(String(enabled))
+      if (enabled) agents.connections.value[0]!.state = 'error'
+      await nextTick()
+    }
+    expect(setMcp.mock.calls).toEqual([['codex', true], ['codex', false]])
+  } finally {
+    dialog.cancelAll()
+    app.unmount()
+    scope.stop()
+  }
+})
+
+it('待核对的外部会话可确认清理孤儿，取消不请求，确认也不允许删除原生历史', async () => {
+  const scope = effectScope()
+  const remove = vi.fn().mockResolvedValue(undefined)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), deleteSession: remove }))!
+  const dialog = useConfirmDialog()
+  try {
+    agents.sessions.value = [{
+      id: 'orphan', driverId: 'antigravity', title: '测试', workspace: 'personal',
+      state: 'unknown', updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '',
+    }]
+    for (const accepted of [false, true]) {
+      const pending = agents.deleteSession('orphan')
+      await vi.waitFor(() => expect(dialog.active.value?.message).toContain('Antigravity'))
+      dialog.settle(accepted)
+      await pending
+      expect(agents.sessions.value).toHaveLength(accepted ? 0 : 1)
+      if (!accepted) expect(remove).not.toHaveBeenCalled()
+    }
+    expect(remove).toHaveBeenCalledExactlyOnceWith('orphan', true)
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+  }
+})
+
+it('后台移除选中的外部会话后清空详情，切回应用触发核对，离开页面后停止监听', async () => {
+  const scope = effectScope()
+  let publish!: (id: string) => void
+  const syncCatalog = vi.fn().mockResolvedValue(undefined)
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(), syncCatalog,
+    subscribe(cb) { publish = cb; return () => {} },
+    list: async () => [],
+  }))!
+  try {
+    agents.selectedSessionId.value = 'removed'
+    window.dispatchEvent(new Event('focus'))
+    expect(syncCatalog.mock.calls.map(([driver]) => driver)).toEqual(['codex', 'antigravity', 'workbuddy', 'dsh'])
+    publish('removed')
+    await vi.waitFor(() => expect(agents.selectedSessionId.value).toBeNull())
+    expect(agents.selectedDetail.value).toBeNull()
+  } finally {
+    scope.stop()
+  }
+  window.dispatchEvent(new Event('focus'))
+  expect(syncCatalog).toHaveBeenCalledTimes(4)
+})
+
+it.each(['writer_busy', 'failed'])('原生删除返回 %s 后可独立取消或确认仅从咕咕移除', async reason => {
+  const scope = effectScope()
+  const remove = vi.fn(async () => {
+    if (reason === 'failed') throw new Error()
+    return 'writer_busy' as const
+  })
+  const removeLocal = vi.fn().mockResolvedValue(undefined)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), deleteSession: remove, removeLocal }))!
+  const dialog = useConfirmDialog()
+  try {
+    agents.sessions.value = [{
+      id: 'test', driverId: 'codex', title: '测试', workspace: 'personal', sessionNumber: 2147483648,
+      state: 'completed', updatedAt: 'today', messageCount: 1, hasPendingInteraction: false, lastPreview: '',
+    }]
+    for (const confirmed of [false, true]) {
+      const task = agents.deleteSession('test')
+      await vi.waitFor(() => expect(dialog.active.value?.message).toContain('Codex'))
+      dialog.settle(true)
+      await vi.waitFor(() => expect(dialog.active.value?.confirmText).toMatch(/^(仅从咕咕移除|Remove from Gugu only|Gugu からのみ削除)$/))
+      expect(dialog.active.value?.tone).toBe('danger')
+      dialog.settle(confirmed)
+      await task
+      expect(agents.sessions.value).toHaveLength(confirmed ? 0 : 1)
+      if (!confirmed) expect(removeLocal).not.toHaveBeenCalled()
+    }
+    expect(remove).toHaveBeenCalledTimes(2)
+    expect(removeLocal).toHaveBeenCalledExactlyOnceWith('test', 2147483648, 'today')
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+  }
+})
+
+it('连接变更只读主进程快照，手动重连才强制探测，离开页面后不再活动', async () => {
+  const scope = effectScope()
+  let publish!: (id: string) => void
+  const probe = vi.fn(async (driverId: 'codex' | 'antigravity', force = false) => ({
+    ...createGuguConnection(force ? 'available' : 'error'), driverId,
+  }))
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(), probe, syncCatalog: async () => {},
+    subscribe(cb) { publish = cb; return () => {} },
+  }))!
+  try {
+    publish('connection:codex')
+    await vi.waitFor(() => expect(agents.connections.value[0]?.state).toBe('error'))
+    expect(probe).toHaveBeenCalledWith('codex', false)
+    await agents.probe('codex')
+    expect(probe).toHaveBeenLastCalledWith('codex', true)
+    expect(agents.connections.value[0]?.state).toBe('available')
+  } finally {
+    scope.stop()
+  }
+  publish('connection:codex')
+  expect(probe).toHaveBeenCalledTimes(2)
+})
+
+it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 在原会话切换目录，等待期间不能发送或重复切换', async driverId => {
+  const scope = effectScope()
+  const pending = Promise.withResolvers<import('@desktop/external-agents/types').ExternalSessionDetail>()
+  const detail = vi.fn().mockReturnValue(pending.promise)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    const session = {
+      id: 'original', driverId, title: '原会话', directoryId: 'personal', workspace: 'personal',
+      revision: 5, state: 'completed' as const, updatedAt: '', messageCount: 1, hasPendingInteraction: false,
+      lastPreview: '历史', approval: 'confirm' as const, pendingInteraction: null,
+      messages: [{ id: 'first', role: 'assistant' as const, text: '历史', createdAt: '' }],
+    }
+    agents.connections.value = [{ ...createGuguConnection('available'), driverId }]
+    agents.selectedSessionId.value = session.id
+    agents.selectedDetail.value = session
+    agents.sessions.value = [session]
+    const task = agents.switchWorkspace('next')
+    expect(agents.canSendInSelected.value).toBe(false)
+    await agents.switchWorkspace('other')
+    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'workspace', id: session.id, workspace: 'next', revision: 5 })
+    pending.resolve({ ...session, revision: 6, directoryId: 'next', workspace: 'next' })
+    await task
+    expect(agents.canSendInSelected.value).toBe(true)
+    expect(agents.selectedSessionId.value).toBe(session.id)
+    expect(agents.sessions.value).toMatchObject([{ id: session.id, workspace: 'next' }])
+    expect(agents.selectedDetail.value).toMatchObject({ directoryId: 'next', messages: session.messages })
+  } finally {
+    scope.stop()
+  }
+})
+
+it('连接与历史仍在等待时，智能体页面已展示本地列表', async () => {
+  const scope = effectScope()
+  const gate = Promise.withResolvers<void>()
+  const row = {
+    id: 'local', driverId: 'codex' as const, title: '本地会话', workspace: 'personal', state: 'idle' as const,
+    updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '',
+  }
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(),
+    subscribe: () => () => {},
+    list: async () => [row],
+    syncCatalog: async () => {},
+    probe: async driverId => {
+      await gate.promise
+      return { ...createGuguConnection(), driverId }
+    },
+    detail: async () => {
+      await gate.promise
+      return { ...row, messages: [], pendingInteraction: null, approval: 'confirm' as const }
+    },
+  }))!
+  const loading = agents.loadInitial()
+  try {
+    await vi.waitFor(() => expect(agents.initialLoading.value).toBe(false))
+    expect(agents.sessions.value).toContainEqual(row)
+    expect(agents.detailLoading.value).toBe(true)
+    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(false)
+    gate.resolve()
+    await loading
+    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(true)
+  } finally { gate.resolve(); scope.stop() }
+})
+
+it.each(['codex', 'antigravity'] as const)('%s 取消或工作区已变时不保存自动批准，确认仅作用于当前会话版本', async driverId => {
+  const scope = effectScope()
+  const detail = vi.fn()
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  const dialog = useConfirmDialog()
+  const row = {
+    id: 'one', driverId, title: '示例', workspace: 'personal', revision: 1, state: 'idle' as const,
+    updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [],
+    pendingInteraction: null, approval: 'confirm' as const,
+  }
+  try {
+    agents.connections.value = [{ ...createGuguConnection('available'), driverId }]
+    agents.selectedSessionId.value = row.id
+    agents.selectedDetail.value = row
+    for (const action of ['cancel', 'changed', 'allow']) {
+      const pending = agents.toggleApproval()
+      await vi.waitFor(() => expect(dialog.active.value?.tone).toBe('danger'))
+      if (action === 'changed') agents.selectedDetail.value = { ...row, revision: 2, workspace: 'next' }
+      detail.mockResolvedValue({ ...agents.selectedDetail.value, revision: 3, approval: 'auto' })
+      dialog.settle(action !== 'cancel')
+      await pending
+      if (action !== 'allow') expect(detail).not.toHaveBeenCalled()
+    }
+    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'approval', id: row.id, mode: 'auto', revision: 2 })
+    expect(agents.selectedDetail.value?.approval).toBe('auto')
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+  }
+})
+
+it.each(['completed', 'recovered', 'unknown'] as const)('进入会话后列表与核对结果保持一致 %s', async state => {
+  const scope = effectScope()
+  const row = {
+    id: 'one', driverId: state === 'recovered' ? 'antigravity' as const : 'codex' as const,
+    title: '示例', workspace: 'personal', state: 'unknown' as const, updatedAt: '',
+    messageCount: 0, hasPendingInteraction: false, lastPreview: '',
+  }
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(),
+    detail: async () => ({ ...row, state, approval: 'confirm' as const, messages: [], pendingInteraction: null }),
+  }))!
+  try {
+    agents.sessions.value = [row]
+    await agents.selectSession(row.id)
+    expect(agents.selectedDetail.value?.state).toBe(state)
+    expect(agents.sessions.value[0]?.state).toBe(state)
+  } finally {
+    scope.stop()
+  }
+})
+
+it.each([true, false])('WorkBuddy 删除可取消，只有未发送草稿仅移除本地绑定（草稿 %s）', async draftSession => {
+  const scope = effectScope()
+  const removeLocal = vi.fn().mockResolvedValue(undefined)
+  const deleteSession = vi.fn().mockResolvedValue(undefined)
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), removeLocal, deleteSession }))!
+  const dialog = useConfirmDialog()
+  agents.sessions.value = [{
+    id: 'workbuddy-test', draftSession, sessionNumber: 2147483650, driverId: 'workbuddy', title: '测试', workspace: 'personal',
+    state: 'completed', updatedAt: 'now', messageCount: 1, hasPendingInteraction: false, lastPreview: '',
+  }]
+  try {
+    for (const accepted of [false, true]) {
+      const pending = agents.deleteSession('workbuddy-test')
+      await vi.waitFor(() => expect(dialog.active.value?.message).toMatch(draftSession ? /草稿|draft|下書き/ : /WorkBuddy/))
+      dialog.settle(accepted)
+      await pending
+      expect(agents.sessions.value).toHaveLength(accepted ? 0 : 1)
+      expect(removeLocal).toHaveBeenCalledTimes(accepted && draftSession ? 1 : 0)
+      expect(deleteSession).toHaveBeenCalledTimes(accepted && !draftSession ? 1 : 0)
+    }
+    if (draftSession) expect(removeLocal).toHaveBeenCalledWith('workbuddy-test', 2147483650, 'now')
+    else expect(deleteSession).toHaveBeenCalledWith('workbuddy-test', false)
+  } finally {
+    dialog.cancelAll()
+    scope.stop()
+  }
+})
+
+it('额度环按当前模型组显示最少剩余量，悬停后可固定，外部点击关闭', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(() => h(ConnectionCards, {
+    connections: [{
+      ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity',
+      usage: { type: 'quota', groups: [
+        { name: 'Gemini Models', windows: [{ minutes: 300, remaining: 90 }] },
+        { name: 'Claude and GPT models', windows: [{ minutes: 300, remaining: 55 }, { minutes: 10080, remaining: 12 }] },
+      ] },
+    }],
+    selected: { id: 'one', driverId: 'antigravity', selectedModelId: 'claude-test', approval: 'confirm',
+      messages: [], pendingInteraction: null, title: '示例', workspace: 'personal', state: 'idle',
+      updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '' },
+  })).use(i18n)
+  vi.useFakeTimers()
+  try {
+    app.mount(host)
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+    expect(trigger.getAttribute('aria-label')).toContain('12%')
+    trigger.dispatchEvent(new MouseEvent('mouseenter'))
+    await vi.advanceTimersByTimeAsync(210)
+    expect(document.body.textContent).toContain('55%')
+    trigger.click()
+    trigger.dispatchEvent(new MouseEvent('mouseleave'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.useRealTimers()
+  }
+})
+
+it('WorkBuddy 在点击微信登录后更新连接，并阻止重复授权', async () => {
+  const scope = effectScope()
+  const gate = Promise.withResolvers<void>()
+  const probe = vi.fn(async () => {
+    await gate.promise
+    return { ...createGuguConnection('available'), driverId: 'workbuddy' as const }
+  })
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(), probe, syncCatalog: async () => {}, subscribe: () => () => {},
+  }))!
+  try {
+    const pending = agents.probe('workbuddy', true, true)
+    expect(agents.loggingIn.value).toBe(true)
+    await agents.probe('workbuddy', true, true)
+    expect(probe.mock.calls).toEqual([['workbuddy', true, true]])
+    gate.resolve()
+    await pending
+    expect(agents.loggingIn.value).toBe(false)
+    expect(agents.connections.value.find(c => c.driverId === 'workbuddy')?.state).toBe('available')
+  } finally { gate.resolve(); scope.stop() }
+})
+
+it('只注册部分驱动时，智能体整页和新建会话入口仍可用', { timeout: 20000 }, async () => {
+  vi.resetModules()
+  vi.doMock('@gugu/external-agents/contracts', async (importOriginal) => {
+    const contracts = await importOriginal<typeof import('@gugu/external-agents/contracts')>()
+    return { ...contracts, nativeDrivers: ['codex'], nativeProviders: { codex: contracts.nativeProviders.codex } }
+  })
+  const host = document.createElement('div')
+  let app: ReturnType<typeof createApp> | undefined
+  try {
+    const { default: Page } = await import('@desktop/external-agents/index.vue')
+    app = createApp(Page).use(i18n)
+    app.mount(host)
+    const { label } = await import('@desktop/external-agents/utils/locale')
+    await vi.waitFor(() => expect([...host.querySelectorAll('button')].map(b => b.getAttribute('aria-label')))
+      .toContain(label('新建会话')))
+  } finally {
+    app?.unmount()
+    vi.doUnmock('@gugu/external-agents/contracts')
+    vi.resetModules()
+  }
+})
+
+it('没有外部智能体时连接区不占用侧栏空间', () => {
+  const host = document.createElement('div')
+  const app = createApp(() => h(ConnectionCards, { connections: [] })).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.childElementCount).toBe(0)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('检测到 WorkBuddy 后展示安装状态，只有点击登录按钮才发起授权', async () => {
+  const login = vi.fn()
+  const host = document.createElement('div')
+  const connection = { ...createGuguConnection('available'), driverId: 'workbuddy' as const,
+    displayName: 'WorkBuddy', state: 'installed' as const }
+  const app = createApp(() => h(ConnectionCards, { connections: [connection], onLogin: login })).use(i18n)
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(host.textContent).toContain('WorkBuddy')
+    expect(host.querySelectorAll('button')).toHaveLength(1)
+    expect(host.querySelector('[aria-pressed]')).toBeNull()
+    expect(login).not.toHaveBeenCalled()
+    const button = [...host.querySelectorAll('button')].find(b => /微信登录|WeChat/.test(b.textContent ?? ''))
+    expect(button?.disabled).toBe(false)
+    button!.click()
+    expect(login).toHaveBeenCalledTimes(1)
+  } finally { app.unmount() }
+})
+
+it('客户端断开时允许重连，异常时可以重新定位，恢复后才显示已授权的 MCP 开关', () => {
+  const host = document.createElement('div')
+  const reconnect = vi.fn()
+  for (const state of ['needs_login', 'error', 'available'] as const) {
+    const conn = { ...createGuguConnection('available'), displayName: 'Codex', driverId: 'codex' as const, mcpEnabled: true, state }
+    const app = createApp(() => h(ConnectionCards, { connections: [conn], onReconnect: reconnect })).use(i18n)
+    try {
+      app.mount(host)
+      const buttons = host.querySelectorAll('button')
+      expect(buttons).toHaveLength(state === 'error' ? 2 : 1)
+      const button = buttons[buttons.length - 1]!
+      if (state === 'available') {
+        expect(button.getAttribute('aria-pressed')).toBe('true')
+      } else {
+        expect(button.hasAttribute('aria-pressed')).toBe(false)
+        button.click()
+        expect(reconnect).toHaveBeenCalledWith('codex')
+        reconnect.mockClear()
+      }
+    } finally { app.unmount() }
+  }
+})
+
+it('DSH 未读到余额时保留钱包入口，重试后显示充值和赠金', async () => {
+  const scope = effectScope()
+  const usage = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue({
+    type: 'balance', wallets: [
+      { currency: 'CNY', balance: 5.25, bonus: false },
+      { currency: 'CNY', balance: 0, bonus: true },
+    ],
+  })
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), usage }))!
+  agents.connections.value = [{ ...createGuguConnection('available'), driverId: 'dsh', displayName: 'DSH' }]
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(() => h(ConnectionCards, {
+    connections: agents.connections.value, onRetryBalance: () => agents.refreshUsage('dsh'),
+  })).use(i18n)
+  try {
+    app.mount(host)
+    await agents.refreshUsage('dsh')
+    host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+    await nextTick()
+    const retry = document.body.querySelector<HTMLButtonElement>('[role="status"] button')
+    expect(retry).not.toBeNull()
+    retry!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('5.25'))
+    expect(document.body.textContent).toContain('0.00')
+  } finally {
+    app.unmount()
+    host.remove()
+    scope.stop()
+  }
+})
+
+it('创建时把模型写入新会话，展示服务确认的模型且不提前发送消息', async () => {
+  const scope = effectScope()
+  const detail = vi.fn().mockImplementation(async ({ id, model }: { id: string; model?: string }) => ({
+    id, driverId: 'dsh', messages: [], selectedModelId: model, revision: model ? 2 : 1,
+  }))
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    await agents.createSession({ driverId: 'dsh', workspace: 'personal' }, false, 'fast')
+    expect(detail).toHaveBeenCalledTimes(2)
+    expect(detail).toHaveBeenLastCalledWith({ action: 'model', id: detail.mock.calls[0]![0].id, model: 'fast' })
+    expect(agents.selectedDetail.value).toMatchObject({ selectedModelId: 'fast', revision: 2 })
+  } finally {
+    scope.stop()
+  }
+})
+
+it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模型只创建一次', async () => {
+  const { default: Modal } = await import('@desktop/external-agents/components/NewSessionModal.vue')
+  const slow = Promise.withResolvers<{ id: string; label: string }[]>()
+  const listModels = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue([])
+  const create = vi.fn().mockResolvedValue({ id: 'one', models: [{ id: 'fast', label: 'Fast' }] })
+  const applyModel = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(() => h(Modal, {
+    show: true, listModels, create, applyModel,
+    connections: (['codex', 'workbuddy'] as const).map(driverId => ({
+      ...createGuguConnection('available'), driverId, displayName: driverId,
+    })),
+  })).use(i18n)
+  try {
+    app.mount(host)
+    await vi.waitFor(() => expect(host.querySelectorAll('[role=radio]')).toHaveLength(2))
+    host.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click()
+    await nextTick()
+    slow.resolve([{ id: 'old', label: 'Old' }])
+    await nextTick()
+    const trigger = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].at(-1)!
+    const submit = () => [...host.querySelectorAll('button')].at(-1)!.click()
+    expect(trigger().disabled).toBe(true)
+    expect(create).not.toHaveBeenCalled()
+    submit()
+    await vi.waitFor(() => expect(trigger().disabled).toBe(false))
+    trigger().click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Fast'))
+    const option = [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Fast')
+    option!.click()
+    await nextTick()
+    submit()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(applyModel).toHaveBeenCalledWith(expect.objectContaining({ id: 'one' }), 'fast')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('新建 DSH 会话按来源展示同名模型，提交保留选中来源的完整 ID', async () => {
+  const { default: Modal } = await import('@desktop/external-agents/components/NewSessionModal.vue')
+  const create = vi.fn().mockResolvedValue(null)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(() => h(Modal, {
+    show: true, create, applyModel: vi.fn(),
+    listModels: async () => ['API', 'Account'].map(group => ({
+      group, name: 'Flash', label: group + ' · Flash', id: group + '/flash',
+    })),
+    connections: [{ ...createGuguConnection('available'), driverId: 'dsh', displayName: 'DSH' }],
+  })).use(i18n)
+  try {
+    app.mount(host)
+    await vi.waitFor(() => {
+      const trigger = [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].at(-1)!
+      expect(trigger.disabled).toBe(false)
+      trigger.click()
+    })
+    await nextTick()
+    const choices = [...document.body.querySelectorAll('button')].filter(b => b.textContent?.trim() === 'Flash')
+    expect(choices).toHaveLength(2)
+    expect(choices[0]!.previousElementSibling?.textContent).toBe('API')
+    expect(choices[1]!.previousElementSibling?.textContent).toBe('Account')
+    choices[1]!.click()
+    await nextTick()
+    ;[...host.querySelectorAll('button')].at(-1)!.click()
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ driverId: 'dsh' }), 'Account/flash')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('新建模型选项折叠推理档位，保留可提交的模型 ID 和独立型号', async () => {
+  const { modelChoices } = await import('@desktop/external-agents/utils/modelGroups')
+  const options = modelChoices([
+    { id: 'demo-high', label: 'Demo (High)', family: 'demo', variant: 'high' },
+    { id: 'demo-medium', label: 'Demo (Medium)', family: 'demo', variant: 'medium' },
+    { id: 'demo-low', label: 'Demo (Low)', family: 'demo', variant: 'low' },
+    { id: 'other-neon', label: 'Other (Neon)' },
+    { id: 'other', label: 'Other (Carbon)' },
+  ])
+  expect(options.map(m => [m.id, m.label])).toEqual([
+    ['demo-medium', 'Demo'], ['other-neon', 'Other (Neon)'], ['other', 'Other (Carbon)'],
+  ])
+})
+
+it('未安装时允许选择入口，取消不探测，选定后只刷新目标且不启动微信登录', async () => {
+  const scope = effectScope()
+  const locate = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const conn = { ...createGuguConnection('available'), displayName: 'WorkBuddy', driverId: 'workbuddy' as const }
+  const probe = vi.fn().mockResolvedValue({ ...conn, state: 'installed' })
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), subscribe: () => () => {}, locate, probe }))!
+  agents.connections.value = [{ ...conn, state: 'not_installed' }]
+  const host = document.createElement('div')
+  const app = createApp(() => h(ConnectionCards, { connections: agents.connections.value, onLocate: agents.locate })).use(i18n)
+  try {
+    app.mount(host)
+    const choose = host.querySelector<HTMLButtonElement>('button[aria-label*="WorkBuddy"]')!
+    expect(host.querySelector('[aria-pressed]')).toBeNull()
+    choose.click()
+    await nextTick()
+    expect(locate).toHaveBeenCalledWith('workbuddy')
+    await vi.waitFor(() => expect(agents.locating.value).toBe(false))
+    expect(probe).not.toHaveBeenCalled()
+    choose.click()
+    await vi.waitFor(() => expect(agents.connections.value[0]?.state).toBe('installed'))
+    expect(probe).toHaveBeenCalledExactlyOnceWith('workbuddy', true)
+  } finally {
+    app.unmount()
+    scope.stop()
+  }
+})
+
+it.each(['recorded', 'running', 'waiting', 'stopping', 'unknown'] as const)(
+  '外部会话 %s 禁止重复发送和切换工作区，只有结果未知时锁定偏好',
+  async state => {
+    const scope = effectScope()
+    const session = {
+      id: 'session', driverId: 'codex' as const, title: '示例', workspace: 'personal', directoryId: 'personal',
+      revision: 2, state, updatedAt: '', messageCount: 0, hasPendingInteraction: false,
+      lastPreview: '', approval: 'auto' as const, pendingInteraction: null, messages: [],
+    }
+    const detail = vi.fn().mockResolvedValue(session)
+    const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+    try {
+      agents.connections.value = [{ ...createGuguConnection('available'), driverId: 'codex' }]
+      agents.selectedSessionId.value = session.id
+      agents.selectedDetail.value = session
+      expect(agents.canConfigureSelected.value).toBe(state !== 'unknown')
+      expect(await agents.sendCurrentMessage([], '草稿', [])).toBe(false)
+      await agents.switchWorkspace('other')
+      expect(detail).not.toHaveBeenCalled()
+      await agents.selectModel('next', 'high')
+      await agents.toggleApproval()
+      if (state === 'unknown') expect(detail).not.toHaveBeenCalled()
+      else {
+        expect(detail).toHaveBeenCalledWith({ action: 'model', id: session.id, model: 'next', effort: 'high' })
+        expect(detail).toHaveBeenCalledWith({ action: 'approval', id: session.id, mode: 'confirm', revision: 2 })
+      }
+    } finally { scope.stop() }
+  },
+)

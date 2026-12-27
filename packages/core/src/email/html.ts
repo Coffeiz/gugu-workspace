@@ -1,8 +1,10 @@
+import { parse as parseCss, type ChildNode } from 'postcss'
 import { parse, parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 
 const tags = new Set('a b blockquote br code div em h1 h2 h3 img hr i li ol p pre span strong table tbody td th thead tr u ul'.split(' '))
+const readingTags = new Set('main header footer section article address dl dt dd small center tfoot colgroup col sup sub'.split(' '))
 const blocked = new Set('head title script style iframe object embed svg math template noscript'.split(' '))
-const empty = new Set(['br', 'hr', 'img'])
+const empty = new Set(['br', 'hr', 'img', 'col'])
 const attributes: Readonly<Record<string, readonly string[]>> = {
   div: ['bgcolor'],
   a: ['href', 'title', 'target', 'rel'],
@@ -13,7 +15,7 @@ const attributes: Readonly<Record<string, readonly string[]>> = {
   th: ['width', 'align', 'valign', 'bgcolor', 'colspan', 'rowspan'],
 }
 const styles = new Set('background background-color border border-bottom border-left border-radius border-top color display color-scheme font-family font-size font-weight background-position background-repeat background-size height line-height margin max-height max-width object-fit overflow padding text-align text-decoration width filter'.split(' '))
-const readingStyles = new Set('position top right bottom left z-index opacity vertical-align min-width min-height letter-spacing border-spacing border-collapse table-layout margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left'.split(' '))
+const readingStyles = new Set('box-sizing float clear white-space word-break overflow-wrap font-style font text-transform text-indent border-right flex flex-direction flex-wrap flex-basis justify-content align-items gap position top right bottom left z-index opacity vertical-align min-width min-height letter-spacing border-spacing border-collapse table-layout margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left'.split(' '))
 const color = /^(?:#[0-9a-f]{3,8}|rgba?\([\d.,% /+-]+\)|transparent|none)$/iu
 const border = /^(?:0|[\d.]+px)\s+(?:solid|dashed)\s+(?:#[0-9a-f]{3,8}|rgba?\([\d.,% /+-]+\)|transparent)$/iu
 const safeFunctions = new Set(['rgb', 'rgba', 'brightness', 'contrast', 'grayscale', 'saturate', 'opacity'])
@@ -36,7 +38,35 @@ function sanitizeStyle(value: string, reading = false): string {
   }).join(';')
 }
 
+// 仅重建收件排版规则。原始选择器、声明和外部资源不能直接拼进 iframe。
+function readingSheet(text: string): string {
+  function rules(nodes: ChildNode[], media = false): string {
+    return nodes.map(node => {
+      if (!media && node.type === 'atrule' && node.name === 'media' && node.nodes
+        && /^(?:(?:only )?(?:screen|all) and )?\((?:min|max)-(?:device-)?width\s*:\s*\d+(?:px|em|rem)\)$/i.test(node.params))
+        return `@media ${node.params}{${rules(node.nodes, true)}}`
+      if (node.type !== 'rule') return ''
+      const selectors = node.selectors.filter(selector =>
+        selector.length <= 256 && /^[a-z0-9_.*#>+~ -]+$/i.test(selector))
+      if (!selectors.length) return ''
+      const declarations = node.nodes.map(item => {
+        if (item.type !== 'decl' || !/^[a-z-]+$/i.test(item.prop) || /[;!=]/.test(item.value)) return ''
+        const safe = sanitizeStyle(`${item.prop}:${item.value}`, true)
+        return safe && item.important ? safe + '!important' : safe
+      }).filter(Boolean)
+      return declarations.length ? `${selectors.join(',')}{${declarations.join(';')}}` : ''
+    }).join('')
+  }
+  try {
+    return rules(parseCss(text.trim().replace(/^<!--|-->$/g, '')).nodes)
+  } catch {
+    // 单个损坏的样式块不影响其他样式与正文。
+    return ''
+  }
+}
+
 function safeAttribute(tag: string, name: string, value: string, reading = false): string | null {
+  if (reading && (name === 'class' || name === 'id')) return value
   if (name === 'style') return sanitizeStyle(value, reading) || null
   if (!attributes[tag]?.includes(name)) return null
   if (name === 'href' && (!/^(?:https?:\/\/|mailto:)/iu.test(value) || /[\p{Cc}\p{Cf}]/u.test(value))) return null
@@ -74,7 +104,7 @@ function isMailTrackingPixel(node: DefaultTreeAdapterTypes.Element): boolean {
   return dimension('width') && dimension('height')
 }
 
-/** 解析 HTML 后仅重建邮件安全子集，不保留原始标记或远程图片。 */
+/** 解析 HTML 后仅重建邮件安全子集，远程图片仅保留为惰性属性。 */
 export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): string {
   // 完整邮件的 head 由文档解析器处理，避免把 title 当成正文文本。
   const document = preserveRemoteImages ? parse(input) : undefined
@@ -82,13 +112,24 @@ export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): 
   const body = html?.childNodes.find(node => node.nodeName === 'body') as DefaultTreeAdapterTypes.Element | undefined
   const root = body ?? parseFragment(input)
   const output: string[] = []
+  const sheets: string[] = []
+  function collectSheet(node: DefaultTreeAdapterTypes.Element) {
+    const css = readingSheet(node.childNodes.map(child => 'value' in child ? child.value : '').join(''))
+    if (css) sheets.push(css)
+  }
+  const head = html?.childNodes.find(node => node.nodeName === 'head') as DefaultTreeAdapterTypes.Element | undefined
+  for (const node of head?.childNodes ?? []) {
+    if ('tagName' in node && node.tagName === 'style') collectSheet(node)
+  }
   if (body) {
     const style = sanitizeStyle(body.attrs.find(attr => attr.name === 'style')?.value ?? '', true)
     const background = safeAttribute('div', 'bgcolor', body.attrs.find(attr => attr.name === 'bgcolor')?.value ?? '')
     const presentation = [background && `background-color:${background}`, style].filter(Boolean).join(';')
     const backgroundImage = mailBackground(body)
-    if (presentation || backgroundImage)
-      output.push(`<div${presentation ? ` style="${escape(presentation)}"` : ''}${backgroundImage ? ` data-mail-background="${escape(backgroundImage)}"` : ''}>`)
+    const identity = body.attrs.filter(attr => attr.name === 'class' || attr.name === 'id')
+      .map(attr => ` ${attr.name}="${escape(attr.value)}"`).join('')
+    if (presentation || backgroundImage || identity)
+      output.push(`<div${identity}${presentation ? ` style="${escape(presentation)}"` : ''}${backgroundImage ? ` data-mail-background="${escape(backgroundImage)}"` : ''}>`)
   }
   const wrapped = output.length > 0
   const stack: Array<DefaultTreeAdapterTypes.ChildNode | string> = [...root.childNodes].reverse()
@@ -96,10 +137,12 @@ export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): 
     const node = stack.pop()!
     if (typeof node === 'string') { output.push(node); continue }
     if ('value' in node && node.nodeName === '#text') { output.push(escape(node.value)); continue }
-    if (!('tagName' in node) || blocked.has(node.tagName) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue
+    if (!('tagName' in node) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue
+    if (preserveRemoteImages && node.tagName === 'style') collectSheet(node)
+    if (blocked.has(node.tagName)) continue
     const tag = node.tagName
     if (preserveRemoteImages && tag === 'img' && isMailTrackingPixel(node)) continue
-    if (tags.has(tag)) {
+    if (tags.has(tag) || (preserveRemoteImages && readingTags.has(tag))) {
       const attrs = node.attrs.flatMap(attr => {
         if (attr.namespace || attr.prefix) return []
         if (preserveRemoteImages && tag === 'img' && attr.name === 'src') {
@@ -117,5 +160,6 @@ export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): 
     for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]!)
   }
   if (wrapped) output.push('</div>')
+  if (sheets.length) output.push(`<style>${sheets.join('')}</style>`)
   return output.join('')
 }

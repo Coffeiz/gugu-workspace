@@ -494,7 +494,8 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE agent_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz);
+    await pool.query(`CREATE TABLE agent_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz, model_id text);
+      CREATE TABLE agent_session_model_preferences(session_id integer, model_id text, reasoning_effort text);
       CREATE TABLE agent_messages(id integer, session_id integer, message_seq integer, role text, content text, content_json jsonb, created_at timestamptz, sent_at timestamptz, canonical_batch_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
@@ -510,7 +511,9 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
     assert.deepEqual((await reader.list(identity, { status: 'waiting_confirmation', limit: 10 }, signal)).map(item => item.session_id), [1])
     assert.equal(await reader.read(identity, { session_id: 2, limit: 1 }, signal), null)
     const result = await reader.read(identity, { session_id: 1, query: '目标', limit: 1 }, signal)
-    assert.equal(result?.execution_phase, 'waiting_confirmation')
+    assert.ok(result && !('error' in result))
+    assert.deepEqual(result, JSON.parse(JSON.stringify(result)))
+    assert.equal(result.execution_phase, 'waiting_confirmation')
     assert.equal(result?.has_more, false)
     assert.equal(result?.messages[0]?.message_id, 2)
     await pool.query("UPDATE interaction_prompts SET expires_at=now()-interval '1 minute'")
@@ -560,9 +563,11 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
       content: input.message, content_json: rows[0]?.content_json, files: null, references_json: null,
     }, async () => { throw new Error('咕咕消息不应读取附件') }, '1')
     const canonical = canonicalizeMessage(materialized.currentUser!.message)
-    const projected = JSON.stringify(renderCanonicalEvents([canonical]))
-    assert.match(projected, /来自会话 #1「来源」/)
-    assert.match(projected, /<<<GUGU_AGENT_MESSAGE_BEGIN>>>.*合成正文.*<<<GUGU_AGENT_MESSAGE_END>>>/)
+    const projected = renderCanonicalEvents([canonical])[0]!.content
+    assert.ok(Array.isArray(projected))
+    const envelope = String((projected[0] as { text: string }).text)
+    assert.ok(envelope.startsWith('[agent_message]\n[from]gugu\n[session_id]1\n[session_title]来源\n'))
+    assert.ok(envelope.endsWith('[message]\n```\n合成正文\n```'))
     assert.equal(notifications, 1)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('second'), signal)), /"dispatch":"replayed"/)
     assert.equal(notifications, 1)

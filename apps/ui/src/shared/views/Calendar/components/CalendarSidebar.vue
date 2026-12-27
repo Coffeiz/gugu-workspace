@@ -227,9 +227,9 @@ const externalProviderLabels = {
 .ev-event-badge { background: rgba(210,175,40,0.15); color: #a07c00; border: 1px solid rgba(210,175,40,0.4); }
 .sidebar-ev-desc { font-size: 11px; color: var(--text-secondary); margin-top: var(--space-xs); line-height: 1.4; display: flex; align-items: flex-start; gap: var(--space-xs); }
 .sidebar-ev-desc > span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-.sidebar-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); padding: var(--space-lg) 0; color: var(--text-secondary); font-size: 12px; opacity: 0.55; }
+.sidebar-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); padding: var(--space-lg) 0; color: var(--content-tertiary); font-size: 12px; }
 .sidebar-divider { flex: 0 0 1px; height: 1px; background: var(--content-divider); margin: var(--space-md) 0; }
-.sidebar-section-title { font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: var(--space-sm); }
+.sidebar-section-title { font-size: 10px; font-weight: 600; color: var(--content-heading); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: var(--space-sm); }
 .sidebar-notes { display: flex; flex-direction: column; gap: var(--space-xs); }
 .sidebar-note-count { margin-left: var(--space-xs); color: var(--text-tertiary, var(--text-secondary)); font-variant-numeric: tabular-nums; }
 .sidebar-note { flex-direction: column; gap: var(--space-xs); text-align: start; }

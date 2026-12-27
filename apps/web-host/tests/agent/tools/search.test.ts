@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createCanvas } from '@napi-rs/canvas'
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Pool } from 'pg'
@@ -14,7 +14,7 @@ import { createWebAgentConfirmationAuthorization } from '../../../src/modules/ag
 import type { ContextSourceSelection } from '@gugu/core/agent'
 import { createHttpGetTool, createToolRegistry, createWebDownloadTool } from '@gugu/core/tools'
 import { createPublicAgentEgress } from '../../../src/adapters/network/safe-egress-proxy.js'
-import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSimilarImageExecutor, createWebAgentHttpGetPort, createWebAgentSearchPorts, verifySearchImage } from '../../../src/modules/agent/tools/search.js'
+import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteImageSearchExecutor, createWebAgentHttpGetPort, createWebAgentSearchPorts, verifySearchImage } from '../../../src/modules/agent/tools/search.js'
 
 const identity = { ownerId: 'owner-search', sessionId: '5', runId: 'run-search' }
 const scope = {
@@ -60,7 +60,7 @@ test('Node 搜索用量迁移未应用时保留基础搜索并关闭付费搜索
   })
   assert.equal(ports.webSearch?.definition.name, 'web_search')
   assert.equal(ports.deepResearch, undefined)
-  assert.equal(ports.similarImageSearch, undefined)
+  assert.equal(ports.imageSearch, undefined)
 })
 
 test('http_get 通过安全公网传输读取 HTML，保留链接并删除页面脚本和导航', async () => {
@@ -199,11 +199,23 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
   let releaseImage!: () => void
   let notifyImage!: () => void
   const imageBlocked = new Promise<void>(resolve => { releaseImage = resolve })
+  const filePng = createCanvas(64, 64).toBuffer('image/png')
   const imageStarted = new Promise<void>(resolve => { notifyImage = resolve })
   const requests: ProviderHttpRequest[] = []
   const transport: ProviderTransport = {
     async request(request) {
       requests.push(request)
+      if (request.url === 'https://api.deepseek.com/v1/tools/search') {
+        assert.equal(request.headers.Authorization, 'Bearer synthetic-personal')
+        const { type } = request.body as { type: string }
+        if (type === 'image_to_image') assert.deepEqual(request.body, {
+          type, image: { base64: filePng.toString('base64') }, query: '构图', count: 2,
+        })
+        else assert.deepEqual(request.body, { type: 'text_to_image', query: '海报', count: 2 })
+        return { status: 200, headers: {}, body: (async function* () {
+          yield Buffer.from(JSON.stringify({ type, results: [] }))
+        })(), async cancel() {} }
+      }
       if (request.url.endsWith('/image_similar_info')) {
         const body = request.body as { image: string; count: number }
         assert.equal(request.headers.Authorization, 'Bearer synthetic-baidu')
@@ -256,7 +268,7 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
         egress: { assertConfigured() {}, async withTransport(_signal, execute) { return execute(transport) } },
         research: { pool, schemaApplied: true, environment: {}, keyForVersion: () => '', timezone: 'Asia/Shanghai',
           imageStorageRoot: storageRoot,
-          readConfig: () => ({ search: { tavily_api_key: 'synthetic', baidu_qianfan_api_key: 'synthetic-baidu', similar_image_limit_daily: 1 }, quota: { default_search_limit_daily: 1 } }),
+          readConfig: () => ({ search: { tavily_api_key: 'synthetic', baidu_qianfan_api_key: 'synthetic-baidu', image_search_limit_daily: 1 }, quota: { default_search_limit_daily: 1 } }),
           durable: { core, async authorize(tx, candidate, signal) {
             return (await authority.authorizeInTransaction(tx, candidate, signal))?.endsWith(`:${version}`) === true
           } },
@@ -337,7 +349,7 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
         secretKey: defaultOptions.secretKey, digest: defaultOptions.digest,
       }
       const research = createDesktopRemoteDeepResearchExecutor(settings)
-      const image = createDesktopRemoteSimilarImageExecutor(settings)
+      const image = createDesktopRemoteImageSearchExecutor(settings)
       const result = { kind: 'completed', successful: true, mutated: true, value: { results: [] } }
       const operation_id = randomUUID()
       const query = '合成查询'
@@ -390,16 +402,16 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
           } })
         } } }
         const ports = await createWebAgentSearchPorts(options)
-        assert.ok(ports.similarImageSearch)
-        const { tools } = createToolRegistry({ tools: [ports.similarImageSearch], authorize: async () => true })
-        const call = (id: string, input: object) => ({ id, name: 'similar_image_search', input })
+        assert.ok(ports.imageSearch)
+        const { tools } = createToolRegistry({ tools: [ports.imageSearch], authorize: async () => true })
+        const call = (id: string, input: object) => ({ id, name: 'image_search', input })
         return {
           send: (id: string, input: object) => tools.dispatch(call(id, input), { ...scope, identity: bound.id }),
           recover: (id: string, input: object) => tools.reconcile(call(id, input), { ...bound.id, roundId: scope.roundId }),
         }
       }
       const image = await imageFor(first), otherRun = await imageFor(second), unowned = await imageFor(foreign)
-      const missing = await image.send('foreign-attachment', { attach_id: 'foreign-image', image_url: 'http://127.0.0.1/image.png' })
+      const missing = await image.send('foreign-attachment', { attach_id: 'foreign-image' })
       assert.ok(missing.kind === 'completed' && !missing.successful)
       assert.match(JSON.stringify(missing.value), /找不到这个图片附件/u)
       const privateUrl = await image.send('private-url', { image_url: 'http://127.0.0.1/image.png' })
@@ -417,7 +429,7 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
         } finally { clearTimeout(timer) }
         const imageExhausted = await otherRun.send('duplicate-slot', { attach_id: 'owned-image' })
         assert.ok(imageExhausted.kind === 'completed' && !imageExhausted.successful)
-        assert.match(JSON.stringify(imageExhausted.value), /相似图搜索次数已用完/u)
+        assert.match(JSON.stringify(imageExhausted.value), /图片搜索次数已用完/u)
         const sharedQuota = await peer.send('深度研究也计入在途相似图', 'shared-quota')
         assert.ok(sharedQuota.kind === 'completed' && !sharedQuota.successful)
         assert.match(JSON.stringify(sharedQuota.value), /3 次\/天/u)
@@ -427,12 +439,12 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
       const report = await running
       assert.ok(report.kind === 'completed' && report.successful && report.mutated)
       assert.deepEqual(JSON.parse(JSON.stringify(report.value)), {
-        results: [], request_id: 'synthetic-image-response', count: 0, note: '没有找到相似结果',
+        results: [], count: 0, note: '没有找到图片',
       })
       assert.ok(JSON.stringify(await image.recover('paid-image', args)) === JSON.stringify({ ...report, mutated: false }))
       const revokedUpload = await unowned.send('upload-revoked', { image_url: 'https://example.invalid/admitted.png' })
       assert.ok(revokedUpload.kind === 'completed' && !revokedUpload.successful)
-      assert.match(JSON.stringify(revokedUpload.value), /当前运行无权进行相似图搜索/u)
+      assert.match(JSON.stringify(revokedUpload.value), /当前运行无权进行图片搜索/u)
       assert.equal(requests.length, 5)
       await pool.query("UPDATE agent_run_dispatch SET state='selected' WHERE run_id=$1", [foreign.id.runId])
       const uncertain = { attach_id: 'foreign-image', max_results: 7 }
@@ -441,6 +453,52 @@ test('付费搜索通过持久认领预留额度，结果或未知状态均不�
       assert.equal(requests.length, 6)
       assert.deepEqual((await pool.query("SELECT user_id,query FROM search_usage WHERE query LIKE '[similar-image]%'")).rows,
         [{ user_id: owner, query: '[similar-image]' }])
+    })
+    await t.test('个人 DeepSeek 覆盖千帆，路径外发验证权限，文字和文件重放不重复计费', async () => {
+      const { encryptByokEnvelope } = await import('../../../src/modules/byok/crypto.js')
+      const encrypted = encryptByokEnvelope('synthetic-personal', 'synthetic-wrap', 1)
+      await pool.query("INSERT INTO user_provider_credentials VALUES (1,$1,'image_search',true,'deepseek',$2,$3,$4,1)",
+        [owner, encrypted.ciphertext, encrypted.nonce, encrypted.encryptedDataKey])
+      const ds = await bind(owner, '4')
+      ds.prepared.research!.keyForVersion = () => 'synthetic-wrap'
+      ds.prepared.research!.readConfig = () => ({ search: { image_search_provider: 'baidu_qianfan',
+        image_search_limit_daily: 20, baidu_qianfan_api_key: 'synthetic-baidu' } })
+      const file = join(storageRoot, 'example.png')
+      await writeFile(file, filePng)
+      let automatic = false
+      let opens = 0
+      ds.prepared.research!.files = {
+        authorize: async () => true, automatic: async () => automatic,
+        async open(source) {
+          if (!('path' in source) || source.path !== '/personal/example.png') return null
+          opens++
+          return { size: filePng.length, handle: await open(file, 'r') }
+        },
+      }
+      const ports = await createWebAgentSearchPorts(ds.prepared)
+      assert.ok(ports.imageText && ports.imageSearch)
+      const { tools } = createToolRegistry({ tools: [ports.imageSearch], authorize: async () => true })
+      const before = requests.length
+      for (let i = 0; i < 2; i++) {
+        const result = await tools.dispatch({ id: 'ds-image', name: 'image_search', input: { query: '海报', max_results: 2 } },
+          { ...scope, identity: ds.id })
+        assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
+      }
+      assert.equal(requests.length, before + 1)
+      const searchFile = (id: string, path = '/personal/example.png') => tools.dispatch({
+        id, name: 'image_search', input: { path, query: '构图', max_results: 2 },
+      }, { ...scope, identity: ds.id })
+      assert.match(JSON.stringify(await searchFile('blocked')), /无法确认/)
+      automatic = true
+      assert.match(JSON.stringify(await searchFile('missing', '/personal/missing.png')), /无法读取/)
+      assert.equal(requests.length, before + 1)
+      const result = await searchFile('authorized')
+      assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
+      await rm(file)
+      const replay = await searchFile('authorized')
+      assert.ok(replay.kind === 'completed' && replay.successful)
+      assert.equal(opens, 2)
+      assert.equal(requests.length, before + 2)
     })
   } finally {
     release()

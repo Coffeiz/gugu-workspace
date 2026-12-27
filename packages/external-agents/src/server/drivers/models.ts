@@ -1,0 +1,118 @@
+import { object, rows, str, type Frame, type Rpc } from '../rpc.js'
+import type { ModelChoice } from '../../shared/ui.js'
+
+type CatalogTransport = Pick<Rpc, 'call'>
+
+export class PartialSelection extends Error {
+  readonly actual: string
+  constructor(actual: string) {
+    super('模型已切换，推理档位不可用')
+    this.actual = actual
+  }
+}
+function choices(field?: Frame) {
+  return rows(field?.options).flatMap(group => Array.isArray(group.options)
+    ? rows(group.options).map(item => ({ ...item, groupName: str(group.name) } as Frame))
+    : [group])
+}
+
+export class SessionModels {
+  audio = false
+  image = false
+  get selected() {
+    return this.options.find((m) => m.id === this.current)
+  }
+  options: ModelChoice[] = []
+  current = ''
+  get effort() {
+    return str(this.config.find(o => o.id === 'reasoning_effort')?.currentValue) || undefined
+  }
+  private configOnly = false
+  private readOptions() {
+    const field = this.config.find(o => o.id === 'model')
+    this.current = str(field?.currentValue)
+    const efforts = choices(this.config.find(o => o.id === 'reasoning_effort')).map(o => str(o.value)).filter(Boolean)
+    this.options = choices(field).filter(o => str(o.value)).map(o => ({
+      ...(str(o.groupName) && { group: str(o.groupName), name: str(o.name) || str(o.value) }),
+      id: str(o.value), label: [str(o.groupName), str(o.name) || str(o.value)].filter(Boolean).join(' · '),
+      image: this.image, audio: this.audio, efforts: o.value === this.current ? efforts : undefined,
+    }))
+  }
+  private config: Frame[] = []
+  loadCodex(data: Frame, page: Frame) {
+    this.current = str(data.model)
+    this.options = rows(page.data)
+      .filter((m) => !m.hidden && str(m.model))
+      .map((m) => ({
+        id: str(m.model),
+        image: Array.isArray(m.inputModalities) && m.inputModalities.includes('image'),
+        efforts: rows(m.supportedReasoningEfforts)
+          .map((e) => str(e.reasoningEffort))
+          .filter(Boolean),
+        label: str(m.displayName) || str(m.model),
+      }))
+    this.current ||= str(rows(page.data).find((m) => m.isDefault)?.model)
+  }
+  async load(rpc: CatalogTransport, acp: boolean, data: Frame) {
+    if (!acp) return this.loadCodex(data, await rpc.call('model/list', { includeHidden: false }))
+    this.config = rows(data.configOptions)
+    const models = object(data.models)
+    this.configOnly = !Array.isArray(models.availableModels)
+    if (this.configOnly) return this.readOptions()
+    this.current = str(models.currentModelId)
+    const sources = new Map(choices(this.config.find(o => o.id === 'model')).map(o => [str(o.value), str(o.groupName)]))
+    const supported = this.names()
+    this.options = rows(models.availableModels)
+      .filter((m) => supported.some((name) => m.modelId === name || str(m.modelId).startsWith(name + '-')))
+      .map((m) => {
+        const id = str(m.modelId)
+        const family = supported.find((n) => id === n || id.startsWith(n + '-'))!
+        return {
+          id,
+          family,
+          group: sources.get(family) || undefined,
+          variant: id.slice(family.length + 1),
+          image: this.image,
+          audio: this.audio,
+          label: str(m.name) || id,
+        }
+      })
+  }
+  private names() {
+    return choices(this.config.find((o) => o.id === 'model'))
+      .map((o) => str(o.value))
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+  }
+  private async set(rpc: CatalogTransport, sessionId: string, configId: string, value: string) {
+    const field = this.config.find(o => o.id === configId)
+    if (!choices(field).some(o => o.value === value)) throw new Error()
+    const result = await rpc.call('session/set_config_option', { sessionId, configId, value })
+    this.config = rows(result.configOptions)
+    if (!this.config.some(o => o.id === configId && o.currentValue === value)) throw new Error()
+    if (this.configOnly) this.readOptions()
+  }
+  async selectEffort(rpc: CatalogTransport, sessionId: string, effort: string) {
+    if (effort !== this.effort) await this.set(rpc, sessionId, 'reasoning_effort', effort)
+  }
+  async select(rpc: CatalogTransport, acp: boolean, sessionId: string, id: string) {
+    if (!this.options.some((m) => m.id === id)) throw new Error()
+    if (acp) {
+      const name = this.names().find((n) => id === n || id.startsWith(n + '-'))
+      if (!name) throw new Error()
+      await this.set(rpc, sessionId, 'model', name)
+      if (id !== name) {
+        const level = id.slice(name.length + 1)
+        if (
+          !rows(this.config.find((o) => o.id === 'thought_level')?.options).some((o) => o.value === level)
+        ) {
+          const actual = str(this.config.find((o) => o.id === 'thought_level')?.currentValue)
+          this.current = actual ? name + '-' + actual : name
+          throw new PartialSelection(this.current)
+        }
+        await this.set(rpc, sessionId, 'thought_level', level)
+      }
+    }
+    this.current = id
+  }
+}

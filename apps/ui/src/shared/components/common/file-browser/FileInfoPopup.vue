@@ -199,7 +199,7 @@ const { startDrag } = useWindowDrag(posX, posY, (x, y) => {
 .fp-info-row { display: flex; flex-direction: column; gap: var(--space-xs); }
 .fp-info-label {
   font-size: 10px; font-weight: 600;
-  color: var(--text-secondary); opacity: .6;
+  color: var(--content-tertiary);
   text-transform: uppercase; letter-spacing: 0.04em;
 }
 .fp-info-val {

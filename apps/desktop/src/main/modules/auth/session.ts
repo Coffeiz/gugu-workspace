@@ -22,6 +22,7 @@ export function createRemoteAccountHandlers(
   switchWorkspace?: (session: RemoteSession | null, options?: { removePreviousDatabase: true }) => Promise<boolean>,
   holdWorkspaceForAccountChange?: () => () => void,
   rememberCreditBalances?: (session: RemoteSession, balances: RemoteCreditBalances) => void,
+  localSearch?: ReturnType<typeof import('../agent/local-search/index.js').createLocalSearch>,
 ) {
   // 只串行化工作区和本地凭据切换，远端读取与同步不占用切换队列。
   let tail: Promise<unknown> = Promise.resolve()
@@ -144,6 +145,8 @@ export function createRemoteAccountHandlers(
     },
     [DESKTOP_CHANNELS.remoteByok]: async (target: unknown, value: unknown) => {
       const command = byokCommand.safeParse(value)
+      if (target === 'local-search' && command.success && localSearch && !await store.read())
+        return localSearch.configure(command.data)
       const expected = byokTarget.safeParse(target)
       if (!command.success || !expected.success) throw new DesktopError('invalid_request', '凭据参数无效')
       const session = await store.read()

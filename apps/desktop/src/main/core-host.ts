@@ -337,15 +337,15 @@ export class CoreHost {
           this.hostControllers.get(message.requestId)?.abort()
           continue
         }
-        if (message.v === 2 && message.event === 'image_request_chunk' && this.imageChunksAvailable
+        if (message.v === 2 && (message.event === 'image_request_chunk' || message.event === 'image_search_request_chunk') && this.imageChunksAvailable
           && typeof message.requestId === 'number' && Number.isSafeInteger(message.requestId) && message.requestId > 0) {
           const id = message.requestId
-          const parts = this.imageInputs.get(id) ?? new CloudImageParts('image_request_chunk')
+          const parts = this.imageInputs.get(id) ?? new CloudImageParts(message.event)
           const params = parts.append(message)
           if (!params) this.imageInputs.set(id, parts)
           else {
             this.imageInputs.delete(id)
-            void this.answerHostRequest(id, 'agent.media.generateCloudImage', params)
+            void this.answerHostRequest(id, message.event === 'image_search_request_chunk' ? 'agent.search.image_search' : 'agent.media.generateCloudImage', params)
           }
           continue
         }
