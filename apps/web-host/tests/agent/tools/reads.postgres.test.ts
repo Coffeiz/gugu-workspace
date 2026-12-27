@@ -2,7 +2,7 @@ import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import { calendarSync } from '../../../../../packages/database/src/migrations/0059_calendar_sync.js'
 import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
 import { scheduledTaskMode } from '@gugu/database/postgres/migrations/0022_scheduled_task_mode'
-import { createNoteLifecyclePort } from '@gugu/core/tools'
+import { createConfirmationGate, createNoteLifecyclePort, type ConfirmationIntent } from '@gugu/core/tools'
 import { createCanvasCreationPort, createCanvasEditPort } from '@gugu/core/tools'
 import { createAgentPlaceableSearch } from '@gugu/core/mind'
 import { createBuiltinSkillDefinitions, createBuiltinSkillMetadataReader, createUserSkillBundle, withFileSkillMetadata } from '@gugu/core/skills'
@@ -44,6 +44,7 @@ type RuntimePorts = Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'exe
 async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: string, reject = false, custom?: {
   registry: ReturnType<typeof createAgentToolRegistry>
   names: string[]
+  confirm?: boolean
   calls: Array<{ id: string; name: string; input: unknown }>
 }) {
   const identity = { ownerId, sessionId: '1', runId: randomUUID() }
@@ -128,6 +129,12 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
   const events: RunEvent[] = []
   try {
     for await (const event of instance.harness.start(identity)) events.push(event)
+    if (custom?.confirm) {
+      assert.ok(events.some(event => event.type === 'interaction_required'))
+      for await (const event of instance.harness.resume(identity, {
+        interactionId: 'note-confirm', receiptId: 'note-approved', status: 'confirmed', value: null,
+      })) events.push(event)
+    }
     if (providerAssertion) throw providerAssertion
     assert.equal(requests, 2, JSON.stringify(events.at(-1)?.payload))
     assert.equal(events.at(-1)?.payload.status, 'completed', JSON.stringify(events.at(-1)?.payload))
@@ -541,12 +548,29 @@ test('笔记删除/恢复/撤销经真实Host与PG续轮，owner/类型边界及
   const stamp='2026-11-15 00:00:00.123456+00'
   for(const [id,user,kind,origin,created] of [[1,owner,'note','user','2026-11-15 20:00:00+00'],[2,owner,'note','gugu','2026-11-15 01:00:00+00'],[3,owner,'note','gugu','2026-11-15 02:00:00+00'],[4,other,'note','gugu','2026-11-15 21:00:00+00'],[5,owner,'canvas_note','gugu','2026-11-15 22:00:00+00']] as const)
    await pool.query("INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at) VALUES($1,$2,$3,'标题','# 正文','正文',$4,3,$5,$6,$5)",[id,user,kind,origin,stamp,created])
-  const options={core,noteLifecycle:createNoteLifecyclePort(core,async()=>{events++}),authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
+  let intent: ConfirmationIntent | null = null
+  const gate = createConfirmationGate({
+    now: () => 0,
+    authorize: async binding => binding.ownerId === owner ? 'note-test-epoch' : null,
+    async prepare(binding, targets) {
+      intent = { schemaVersion: 2, binding, intentId: 'note-intent', operationId: 'note-operation',
+        interactionId: 'note-confirm', purpose: 'action', action: 'note_delete', authorizationEpoch: 'note-test-epoch',
+        expiresAt: 60_000, targetsDigest: targets.targetsDigest, versionsDigest: targets.versionsDigest }
+      return intent
+    },
+    async inspect() { return intent },
+    async load() {
+      return intent && { intent, receipt: { schemaVersion: 2, binding: intent.binding,
+        intentId: intent.intentId, interactionId: intent.interactionId, receiptId: 'note-approved',
+        purpose: intent.purpose, action: intent.action, expiresAt: intent.expiresAt, status: 'approved' } }
+    },
+  }, { purpose: 'action', action: 'note_delete' })
+  const options={core,noteLifecycle:createNoteLifecyclePort(core,async()=>{events++},{gate,async claim(){return true}}),authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
   const registry=createAgentToolRegistry(options)
   const calls=[{id:'delete-note',name:'note_delete',input:{node_id:1}},{id:'restore-note',name:'note_restore',input:{node_id:1}},{id:'undo-note',name:'note_undo',input:{}}]
   // 同轮工具按既有计划并发；删除→恢复存在依赖，应由独立用户Run依次完成。
   const rounds=[]
-  for(const call of calls)rounds.push(await runReadRound(core,owner,'UTC',false,{registry,names,calls:[call]}))
+  for(const call of calls)rounds.push(await runReadRound(core,owner,'UTC',false,{registry,names,calls:[call],confirm:call.name==='note_delete'}))
   const result={identity:rounds[2]!.identity,wireResults:new Map(rounds.flatMap(round=>[...round.wireResults]))}
   assert.deepEqual(result.wireResults.get('delete-note'),{deleted_node_id:1,can_restore:true})
   assert.deepEqual(result.wireResults.get('undo-note'),{deleted_node_id:3,can_restore:true})

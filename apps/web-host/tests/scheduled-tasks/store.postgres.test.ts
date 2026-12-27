@@ -250,7 +250,7 @@ test('定时任务写入验证 owner、事务与实际到期消费', { skip: !ur
       let claimed = 0
       const deleteRegistry = createToolRegistry({
         authorize: async candidate => candidate.ownerId === owner,
-        tools: [createScheduledTaskDeleteTool(core, {
+        confirmationGatedDestructiveTools: [createScheduledTaskDeleteTool(core, {
           gate, async claim() { claimed++; return true },
         }, async (_, id) => { published.push(id) })],
       })

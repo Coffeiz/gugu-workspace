@@ -15,7 +15,7 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     sqlite.exec(`
       CREATE TABLE agent_sessions (id INTEGER PRIMARY KEY, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
       CREATE TABLE agent_session_send_receipts (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
-      CREATE TABLE desktop_im_sessions (owner_id TEXT, session_id INTEGER);
+      CREATE TABLE desktop_im_sessions (owner_id TEXT, session_id INTEGER, platform TEXT);
       CREATE TABLE agent_messages (id INTEGER, session_id INTEGER, message_seq INTEGER, role TEXT, content TEXT, content_json TEXT, created_at TEXT, sent_at TEXT, canonical_batch_id TEXT);
       INSERT INTO agent_sessions VALUES
         (1, '${owner.replaceAll('-', '')}', '本人', NULL, NULL, '2026-01-01'),
@@ -27,7 +27,7 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     for (let i = 1; i <= 210; i++) insert.run(i, i, i === 1 ? '更早 命中' : i === 207 ? '普通' : i === 210 ? '最近 命中' : '')
     const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
     sqlite.prepare("INSERT INTO agent_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
-    sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5)').run(owner.replaceAll('-', ''))
+    sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5, ?)').run(owner.replaceAll('-', ''), 'wechat')
     sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN session_context TEXT; ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
     sqlite.exec(`
       ALTER TABLE agent_sessions ADD COLUMN model_id TEXT;
@@ -109,6 +109,8 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
   try {
     sqlite.exec(`CREATE TABLE agent_sessions(id integer,user_id text,active_run_id text);
       CREATE TABLE conversation_messages(id integer);
+      CREATE TABLE agent_run_controls(user_id text,session_id integer,run_id text,cancel_requested integer);
+      CREATE TABLE agent_session_send_receipts(target_session_id integer,dispatch text);
       CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,updated_at_ms integer);
       CREATE TABLE agent_interaction_bindings(user_id text,session_id integer,run_id text,prompt_id integer);
       CREATE TABLE interaction_prompts(id integer,user_id text,session_id integer,status text,expires_at text);

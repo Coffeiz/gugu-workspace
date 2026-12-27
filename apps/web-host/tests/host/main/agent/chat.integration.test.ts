@@ -1614,6 +1614,19 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.equal(noteDeleteResponse.status, 200, noteDeleteSse)
     assert.match(noteDeleteSse, /"type":"done"/u)
     assert.ok(noteDeleteSse.includes('note_delete'))
+    const noteConfirmationLine = noteDeleteSse.split('\n').find(line => line.startsWith('data: ') && line.includes('"type":"interaction_required"'))
+    assert.ok(noteConfirmationLine, noteDeleteSse)
+    const noteConfirmation = JSON.parse(noteConfirmationLine.slice(6)) as { prompt_id: number; options: Array<{ id: string; token: string }> }
+    const noteToken = noteConfirmation.options.find(option => option.id === 'confirm')?.token
+    assert.ok(noteToken)
+    const noteResume = await fetch(base + `/api/v1/agent/interactions/${noteConfirmation.prompt_id}/resume`, {
+      method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: noteToken }), signal: AbortSignal.timeout(4000),
+    })
+    assert.equal(noteResume.status, 200, await noteResume.clone().text())
+    await waitFor(async () => (await pool.query(
+      'SELECT 1 FROM mind_nodes WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL', [ownerNoteId, owner],
+    )).rowCount === 1, AbortSignal.timeout(8000), () => '笔记删除确认后仍未落库')
     const softDeletedNote = await pool.query<{ deleted_at: Date | null; version: number; content_md: string }>(
       'SELECT deleted_at,version,content_md FROM mind_nodes WHERE id=$1 AND user_id=$2', [ownerNoteId, owner],
     )

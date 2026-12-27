@@ -13,7 +13,7 @@ it('返回规范命令的完整目录及插入文本，调用方修改不会污�
     { command: '/forget', label: '忘记一条记忆', description: '输入要忘记的内容', insert: '/forget ' },
     { command: '/workspace', label: '工作区', description: '查看、绑定、解除或删除工作区', insert: '/workspace ' },
     { command: '/model', label: '选择模型', description: '查看和切换模型', insert: '/model' },
-    { command: '/auto', label: '自动模式', description: '查看或开启、关闭自动模式', insert: '/auto ' },
+    { command: '/auto', label: '自动模式', description: '查看或切换当前会话的自动模式', insert: '/auto ' },
     { command: '/help', label: '命令帮助', description: '查看全部命令说明', insert: '/help' },
   ])
   menu[0]!.label = '临时修改'

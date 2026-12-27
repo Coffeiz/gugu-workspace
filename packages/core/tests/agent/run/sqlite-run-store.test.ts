@@ -613,7 +613,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
       const first = await collect(await service.start(ownerId, input, undefined))
       const second = await collect(await service.start(ownerId, input, undefined))
       expect(first.map(event => event.type)).toEqual(['session_id', 'done'])
-      expect(second).toEqual(first)
+      expect(second).toEqual([{ ...first[0], replayed: true }, ...first.slice(1)])
       expect(starts).toBe(1)
       expect(await admission.active(ownerId, session.id)).toEqual({ identity: null, executionState: 'idle' })
       const runId = String(first[0]?.run_id)

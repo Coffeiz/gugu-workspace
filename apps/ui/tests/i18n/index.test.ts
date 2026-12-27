@@ -41,11 +41,11 @@ describe('i18n locale policy', () => {
       profileWorkspacesUi: { automaticMode: string }
     }).profileWorkspacesUi
     const zhChat = (messages['zh-CN'] as unknown as {
-      chat: { automaticMode: string; automaticModeOn: string; automaticModeOff: string }
+      chat: { automaticMode: string }
     }).chat
     expect(messages['zh-CN'].agent.automaticMode).toBe('自动模式')
     expect(zhProfile.automaticMode).toBe('自动模式')
-    expect(zhChat).toMatchObject({ automaticMode: '自动模式', automaticModeOn: '关闭自动模式', automaticModeOff: '开启自动模式' })
+    expect(zhChat.automaticMode).toBe('自动模式')
     expect(messages['ja-JP'].agent.automaticMode).toBe('自動モード')
     expect((messages['ja-JP'] as unknown as { chat: { automaticMode: string } }).chat.automaticMode).toBe('自動モード')
     expect(messages['en-US'].agent.automaticMode).toBe('Automatic mode')
