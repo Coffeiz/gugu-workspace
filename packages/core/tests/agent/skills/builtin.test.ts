@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBuiltinSkillDefinitions } from '@gugu/agent/skills/builtin'
 import { createSkillRegistry } from '../../../src/skills/index.js'
 import { createAgentSkillRuntimePorts } from '@gugu/agent/skills/runtime'
-import { createBundledSkillDocuments } from '../../../dist/agent/skills/bundled.js'
+import { createBundledSkillDocuments } from '../../../dist/skills/bundled.js'
 import { discoverSkillDocuments } from '../../../scripts/build-skills.ts'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }

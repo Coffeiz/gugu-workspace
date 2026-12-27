@@ -1,10 +1,12 @@
 # Gugu 2.0 — Python → Node.js / TypeScript 全量依赖迁移矩阵
 
-> 这是 2026-11 的依赖盘点。旧服务与兼容包已移除，现行依赖请查阅 [pnpm 工作区](../../pnpm-workspace.yaml)、[锁文件](../../pnpm-lock.yaml)和[许可清单](../../licenses/THIRD-PARTY-NOTICES.md)。
+> [已归档] 保留迁移时的设计和验证范围。当前实现见[工作区架构](../../architecture/README.md)。
 
-> 对照[当时的架构设计](Gugu-2.0-架构说明.md)和[迁移任务清单](Gugu-2.0-迁移任务清单.md)可查阅各阶段的决策与验收范围。
+> 这是 2026-11 的依赖盘点。旧服务与兼容包已移除，现行依赖请查阅 [pnpm 工作区](../../../pnpm-workspace.yaml)、[锁文件](../../../pnpm-lock.yaml)和[许可清单](../../../licenses/THIRD-PARTY-NOTICES.md)。
+
+> 对照[当时的架构设计](%5B已归档%5DGugu-2.0-架构说明.md)和[迁移任务清单](../Gugu-2.0-迁移任务清单.md)可查阅各阶段的决策与验收范围。
 > **当时的依赖基线**：Core 与 LoopScope 的 `better-sqlite3` 固定为 13.2.0，类型包固定为 9.6.0；驱动上游使用 SQLite 3.54.1。各目标平台原生制品仍须分别验证。首批 Core 已采用 Kysely、Zod、better-sqlite3、pg 与 Node 26；Drizzle 等并列项保留为原始候选，不代表同时采用。其他依赖只有存在真实迁移调用链及验收结果时才能标为已替换。
-> 桌面端由 Electron 主进程、Preload 与 Node Core 组成。共享执行策略与平台适配由 [Sandbox](../../packages/sandbox/) 提供，运行和构建步骤见[桌面说明](../../apps/desktop/README.md)。
+> 桌面端由 Electron 主进程、Preload 与 Node Core 组成。共享执行策略与平台适配由 [Sandbox](../../../packages/sandbox) 提供，运行和构建步骤见[桌面说明](../../../apps/desktop/README.md)。
 > 下表保留 PR #116 的包名和历史路径用于追溯。旧版依赖和候选库不属于当前安装步骤。
 
 > 归档类型为技术迁移计划草案。\
@@ -75,11 +77,11 @@
 | `lark-oapi>=1.7.4,<2.0.0` | 飞书 WS 长连/API | `@larksuiteoapi/node-sdk` | M | 消息事件顺序、卡片交互、重连、媒体上传/下载 |
 | `oss2>=2.18.0` | 阿里云 OSS | `ali-oss`（候选） | M | 分片上传、签名 URL、分页、权限、迁移回滚 |
 
-2026-11-13 Provider 切片未新增 Node Provider SDK 依赖：Chat/Responses/Anthropic/Ollama 的 wire、usage、原生续接和错误映射由 `packages/core/src/agent/providers/` 实际实现，Node 专属 HTTP/DNS/TLS/代理仅从独立入口装配。旧 SDK 内部累加器异常白名单、httpx/httpx2 对象桥接退役，不机械复制语言内部异常类；已收到正文/工具参数/私有推理后的请求禁止重放。URL/DNS 固定、重定向拒绝、分阶段超时、真实合成 TLS/代理和流取消有运行回归，默认环境代理、CA 文件/目录读取及实际网络快照池键也已有生产实现和真实回归；搜索可显式关闭环境继承，SOCKS 明确不支持，真实 Host 网络配置热更新装配仍待验收。具体差异及未完成项见 [Provider 映射](../testing/node-agent-provider-parity.md)，不能据此宣称 M6 或生产入口已整体迁移。
+2026-11-13 Provider 切片未新增 Node Provider SDK 依赖：Chat/Responses/Anthropic/Ollama 的 wire、usage、原生续接和错误映射由 `packages/core/src/agent/providers/` 实际实现，Node 专属 HTTP/DNS/TLS/代理仅从独立入口装配。旧 SDK 内部累加器异常白名单、httpx/httpx2 对象桥接退役，不机械复制语言内部异常类；已收到正文/工具参数/私有推理后的请求禁止重放。URL/DNS 固定、重定向拒绝、分阶段超时、真实合成 TLS/代理和流取消有运行回归，默认环境代理、CA 文件/目录读取及实际网络快照池键也已有生产实现和真实回归；搜索可显式关闭环境继承，SOCKS 明确不支持，真实 Host 网络配置热更新装配仍待验收。具体差异及未完成项见 [Provider 映射](../../testing/node-agent-provider-parity.md)，不能据此宣称 M6 或生产入口已整体迁移。
 
 > QQ 目前为 raw WebSocket + HTTP；微信 iLink 有独立适配代码，它们**虽不是上述 pip 包**，仍须迁移消息、媒体、幂等、Gateway、trace_id 与重试逻辑。
 
-2026-11-18 实现进展：Web Host 固定使用 `@larksuiteoapi/node-sdk@1.76.0` 与 `ws@8.22.0`；微信 AES 使用 `node:crypto`，四平台 HTTP 复用受控传输。`main.ts` 已接真实生产资源与 Node IM bootstrap，包括永久准入、持久批次、媒体 claim/恢复、IM-only 调度、原平台回复、交互与出站恢复扫描。默认 Python 归属下不启动 Node 消费者；真实平台、全媒体转码及部署切换仍按 [IM Gateway 迁移清单](Gugu-2.0-IM-Gateway迁移清单.md) 分别验收，不能据依赖安装或隔离网络替身判定平台验收通过。
+2026-11-18 实现进展：Web Host 固定使用 `@larksuiteoapi/node-sdk@1.76.0` 与 `ws@8.22.0`；微信 AES 使用 `node:crypto`，四平台 HTTP 复用受控传输。`main.ts` 已接真实生产资源与 Node IM bootstrap，包括永久准入、持久批次、媒体 claim/恢复、IM-only 调度、原平台回复、交互与出站恢复扫描。默认 Python 归属下不启动 Node 消费者；真实平台、全媒体转码及部署切换仍按 [IM Gateway 迁移清单](%5B已归档%5DGugu-2.0-IM-Gateway迁移清单.md) 分别验收，不能据依赖安装或隔离网络替身判定平台验收通过。
 
 群注意力接入生产 Ingress、当前策略复核与既有 Harness 回复门；延迟 ASK 走内部持久 resume 收据和正式 v3 Run 入队，成功平台回执与加密事实同事务保存。Node 独立 Redis issued/取消证明丢失时取消旧唤醒。生产 `resources()` 读取真实 PG/本地 FS/配置，不依赖 Python 消费者双写补齐。
 

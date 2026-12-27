@@ -35,11 +35,11 @@ WebHost 通过共享文件模块在用户存储根内创建工作区，新增目
 3. 清理草稿、消息和会话时检查引用，区分数据库提交和磁盘回收。清理失败先核对记录和引用，不能直接删除整个目录。
 4. 备份和恢复时保留数据库与附件目录的对应关系。已执行的桌面 `0074` 和 Web `0075` 登记继续有效，后续变更采用统一编号。迁移后分别验证历史图片、下载、当前账号访问和跨账号拒绝。
 
-相关实现见 [Core 附件](../../packages/core/src/agent/attachments/)、[Web 路由与持久化](../../apps/web-host/src/modules/agent/attachments/) 和[桌面运行时](../../apps/desktop/src/main/modules/agent/run/runner.ts)。
+相关实现见 [Core 附件](../../packages/agent/src/attachments)、[Web 路由与持久化](../../apps/web-host/src/modules/agent/attachments/) 和[桌面运行时](../../apps/desktop/src/main/modules/agent/run/runner.ts)。
 
 ## 技能、记忆和检索
 
-每个文件技能目录包含 `SKILL.md` 及可选资源。按 frontmatter 发现技能，按当前权限加载正文和目录，撤权或删除后不能继续读取。记忆文件与知识内容按作用域保存，数据库中的检索索引是投影。重建索引前先确认原始内容完整，见[技能规范](../../packages/core/src/agent/skills/README.md)和[检索规范](../../packages/core/src/agent/rag/README.md)。
+每个文件技能目录包含 `SKILL.md` 及可选资源。按 frontmatter 发现技能，按当前权限加载正文和目录，撤权或删除后不能继续读取。记忆文件与知识内容按作用域保存，数据库中的检索索引是投影。重建索引前先确认原始内容完整，见[技能规范](../../packages/core/resources/skills/README.md)和[检索规范](../../packages/agent/src/rag/)。
 
 ## 备份、迁移与恢复
 

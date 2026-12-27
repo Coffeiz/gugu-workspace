@@ -4,7 +4,7 @@
 > 创建：2026-11-14
 > 最近更新：2026-12-26
 > 所属层：共享 Core、双宿主、GuguChat 与 IM
-> 关联模块：[命令](../../packages/core/src/agent/commands/help.ts)、[会话](../../packages/core/src/agent/sessions/list.ts)、[运行入口](../../packages/core/src/agent/chat-service.ts)、[Runner](../../packages/core/src/agent/runner/loop.ts)、[聊天窗口](../../apps/ui/src/shared/components/common/gugu-chat/window/GuguChatWindow.vue)
+> 关联模块：[命令](../../packages/agent/src/commands/help.ts)、[会话](../../packages/core/src/sessions/list.ts)、[运行入口](../../packages/agent/src/chat-service.ts)、[Runner](../../packages/agent/src/runner/loop.ts)、[聊天窗口](../../apps/ui/src/shared/components/common/gugu-chat/window/GuguChatWindow.vue)
 > 关联文档：[上下文与子 Agent](PRD-AGENT-8-可组合上下文与子Agent运行时.md)、[后台 Shell](PRD-SHELL-7-后台shell长任务与死任务退出.md)、[可选持久推理](PRD-LLM-36-Responses持久推理与时限续接.md)、[双库迁移](../../packages/database/README.md)
 
 ## 0. 实际状态
@@ -12,7 +12,7 @@
 | 能力 | 状态 | 当前依据 |
 | --- | --- | --- |
 | 创建、查询、暂停、恢复、取消 | 🟡 部分完成 | 命令与 `goal_text / goal_status / goal_mode` 已存在，取消会清空旧字段。列表仅投影 active、paused 或空。 |
-| 续轮 | 🟡 部分完成 | [上下文入口](../../packages/core/src/agent/context/sqlite-source.ts)注入标记要求，[执行循环](../../packages/core/src/agent/runner/loop.ts)在回复后调用 `goalCompleted`，未命中则 `appendReminder`。 |
+| 续轮 | 🟡 部分完成 | [上下文入口](../../packages/core/src/runtime/context-sqlite-source.ts)注入标记要求，[执行循环](../../packages/agent/src/runner/loop.ts)在回复后调用 `goalCompleted`，未命中则 `appendReminder`。 |
 | 状态呈现 | 🟡 部分完成 | 窗口头部已有目标图标，尚不能展示独立目标的进度、阻塞和证据。 |
 | 跨运行恢复、证据校验、无进展保护 | 🔲 待实施 | 现有 Run 检查点和收件箱提供基础。没有完整的目标级验收结论。 |
 

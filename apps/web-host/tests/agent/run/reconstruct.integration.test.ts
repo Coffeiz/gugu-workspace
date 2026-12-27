@@ -14,7 +14,7 @@ import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/prov
 import { createRedisAgentCancellationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { createAgentDispatchWorker } from '@gugu/core/agent'
+import { createAgentDispatchWorker } from '@gugu/agent/worker'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createWebAgentReconstructor, createWebImMemoryLoader, type WebAgentReconstructionResources } from '../../../src/modules/agent/run/reconstruct.js'
 import { createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'

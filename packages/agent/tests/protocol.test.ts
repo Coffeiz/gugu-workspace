@@ -39,3 +39,10 @@ test('Worker 协议帧编解码往返一致且拒绝超长帧与版本不符', (
   assert.throws(() => decodeWorkerRequest(' '.repeat(MAX_WORKER_FRAME_BYTES + 1)), RangeError)
   assert.throws(() => decodeWorkerRequest(JSON.stringify({ ...req, protocolVersion: 2 })))
 })
+
+test('多字节字符按 UTF-8 字节限制帧大小', () => {
+  const response = { protocolVersion: AGENT_WORKER_PROTOCOL_VERSION, requestId: 'r', timestamp: 'now', ok: true,
+    result: '字'.repeat(Math.ceil(MAX_WORKER_FRAME_BYTES / 3)) }
+  assert.throws(() => encodeWorkerFrame(response), RangeError)
+  assert.throws(() => decodeWorkerResponse(JSON.stringify(response)), RangeError)
+})

@@ -34,8 +34,8 @@
   "packages/core/tests/integration/agent-queue-sqlite.contract.test.ts": {
     "domain": "agent-queue",
     "layer": "L1",
-    "owner": "packages/core/src/agent/pending-queue",
-    "productionEntry": "packages/core/src/agent/sessions/pending-queue.ts",
+    "owner": "packages/core/src/sessions/pending-queue.ts",
+    "productionEntry": "packages/core/src/sessions/pending-queue.ts",
     "keyBehavior": "SQLite 待发队列事务、认领、排序与隔离",
     "ci": "core-node"
   },
@@ -58,8 +58,8 @@
   "packages/core/tests/integration/postgres/agent-queue.contract.test.ts": {
     "domain": "agent-queue",
     "layer": "L2",
-    "owner": "packages/core/src/agent/pending-queue",
-    "productionEntry": "packages/core/src/agent/sessions/pending-queue.ts",
+    "owner": "packages/core/src/sessions/pending-queue.ts",
+    "productionEntry": "packages/core/src/sessions/pending-queue.ts",
     "keyBehavior": "隔离 PostgreSQL 待发队列事务和认领契约",
     "ci": "core-node"
   },
@@ -90,7 +90,7 @@
   "packages/core/tests/integration/postgres/agent-group-names.contract.test.ts": {
     "domain": "agent-sessions",
     "layer": "L2",
-    "owner": "packages/core/src/agent/sessions",
+    "owner": "packages/agent/src/sessions",
     "productionEntry": "GET /agent/sessions/{session_id}/messages",
     "keyBehavior": "隔离 PostgreSQL 群成员最近有效昵称与归属",
     "ci": "core-node"
@@ -98,7 +98,7 @@
   "packages/core/tests/integration/postgres/agent-interaction-history.contract.test.ts": {
     "domain": "agent-sessions",
     "layer": "L2",
-    "owner": "packages/core/src/agent/sessions",
+    "owner": "packages/agent/src/sessions",
     "productionEntry": "GET /agent/sessions/{session_id}/messages",
     "keyBehavior": "交互历史投影、令牌轮换和事务隔离",
     "ci": "core-node"
@@ -106,7 +106,7 @@
   "packages/core/tests/integration/postgres/agent-interaction-session.contract.test.ts": {
     "domain": "agent-sessions",
     "layer": "L2",
-    "owner": "packages/core/src/agent/sessions",
+    "owner": "packages/agent/src/sessions",
     "productionEntry": "GET /agent/interactions/{prompt_id}/session",
     "keyBehavior": "隔离 PostgreSQL 凭据交互深链与历史兼容",
     "ci": "core-node"

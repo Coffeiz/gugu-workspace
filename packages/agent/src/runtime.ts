@@ -4,9 +4,6 @@ import type { CanonicalContextPorts, CanonicalRunPreparationPorts, AgentRunnerPo
 import type { HarnessExecutorPorts } from '@gugu/sandbox/contracts'
 import { connectProviderHarness, connectProviderHarnessWithContextFactory } from './providers/runtime.js'
 import type { ProviderRuntimeOptions, ProviderContextFactoryInput } from './providers/runtime.js'
-import { createAgentChatService, type AgentChatServicePorts } from './chat-service.js'
-import { createAgentDispatchSupervisor, type AgentDispatchSupervisorPorts } from './run/dispatch-supervisor.js'
-import { createAgentDispatchWorker, type AgentDispatchRuntimeLease, type AgentDispatchWorkerPorts } from './run/dispatch-worker.js'
 import type { AgentObservationPort } from './observation.js'
 
 /**
@@ -38,57 +35,6 @@ export function createAgentRuntime(options: AgentRuntimeOptions) {
     runtime: { ...options.runtime, observation, provider: connected.provider },
   })
   return { harness, provider: connected.provider, close: () => connected.provider.close() }
-}
-
-/** 持久 Chat、调度执行与恢复共用一个 Worker；Host 提供端口并显式启停。 */
-export function createAgentDispatchRuntime<C, L extends AgentDispatchRuntimeLease, I>(options: {
-  chat: Omit<AgentChatServicePorts<C, I>, 'harness' | 'dispatch' | 'active'>
-  worker: Omit<AgentDispatchWorkerPorts<C, L>, 'dispatch' | 'failStart'>
-  dispatch: AgentDispatchWorkerPorts<C, L>['dispatch']
-    & Pick<AgentChatServicePorts<C, I>, 'active'>
-    & Pick<NonNullable<AgentChatServicePorts<C, I>['dispatch']>, 'requestCancel' | 'retryReconstruction'>
-    & { failStart: AgentDispatchWorkerPorts<C, L>['failStart']; listReady: AgentDispatchSupervisorPorts['listReady'] }
-  supervisor: Omit<AgentDispatchSupervisorPorts, 'kick' | 'listReady'>
-}) {
-  const { dispatch } = options
-  const worker = createAgentDispatchWorker({ ...options.worker, dispatch, failStart: lease => dispatch.failStart(lease) })
-  const supervisor = createAgentDispatchSupervisor({ ...options.supervisor, listReady: limit => dispatch.listReady(limit), kick: worker.kick })
-  const service = createAgentChatService<C, I>({
-    ...options.chat,
-    active: (owner, session, runId) => dispatch.active(owner, session, runId),
-    dispatch: {
-      kick: worker.kick,
-      notify: supervisor.notify,
-      diagnose: () => options.supervisor.diagnose('worker_failed'),
-      requestCancel: (owner, session) => dispatch.requestCancel(owner, session),
-      retryReconstruction: dispatch.retryReconstruction?.bind(dispatch),
-    },
-  })
-  let running: ReturnType<typeof supervisor.start> | undefined
-  let closing: Promise<void> | undefined
-  return {
-    service,
-    async start() {
-      if (closing) await closing
-      if (!running) {
-        worker.reopen()
-        running = supervisor.start()
-      }
-      const current = running
-      try { await current } catch (error) {
-        if (running === current) running = undefined
-        throw error
-      }
-    },
-    close() {
-      if (closing) return closing
-      if (!running) return Promise.resolve()
-      const drain = worker.close()
-      closing = running.then(current => current.stop())
-        .finally(() => drain).finally(() => { running = undefined; closing = undefined })
-      return closing
-    },
-  }
 }
 
 export interface AgentRuntimeContextFactoryOptions extends Omit<AgentRuntimeOptions, 'context'> {

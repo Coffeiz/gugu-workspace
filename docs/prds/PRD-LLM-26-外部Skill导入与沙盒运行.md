@@ -14,7 +14,7 @@
 | 项目 | 状态 | 验收依据或剩余工作 |
 | --- | --- | --- |
 | ClawHub 搜索与预览 | 已交付 | [界面测试](../../apps/ui/tests/skills/ClawHubSearch.test.ts) |
-| 下载、校验、安装与回滚 | 已交付 | [下载校验](../../packages/core/src/agent/skills/clawhub-download.ts)和[安装回归](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖目录冲突和登记失败清理 |
+| 下载、校验、安装与回滚 | 已交付 | [下载校验](../../packages/agent/src/skills/clawhub-download.ts)和[安装回归](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖目录冲突和登记失败清理 |
 | 通用 Git 导入 | 待评估 | 定义来源、锁定修订和审核流程 |
 | 外部命令与依赖 | 待评估 | 独立验证命令授权、用户沙盒、依赖隔离和 FlyAI 样例 |
 
@@ -54,7 +54,7 @@ Skill 元数据审核与注册
 - 通过 `use_skill` 注入正文；
 - 由 Tool Registry、ownership 和确认门决定实际权限。
 
-[技能包规范](../../packages/core/src/agent/skills/README.md) 已定义下载校验和安装事务。[Web 安装测试](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖撤销、重名保护及登记失败回滚。安装包中的脚本不会在下载时执行。本文仍待验证的专用运行能力包括：
+[技能包规范](../../packages/core/resources/skills/README.md) 已定义下载校验和安装事务。[Web 安装测试](../../apps/web-host/tests/skills/clawhub-install.test.ts)覆盖撤销、重名保护及登记失败回滚。安装包中的脚本不会在下载时执行。本文仍待验证的专用运行能力包括：
 
 - 直接从受支持的 Git 仓库审核和导入 Skill；
 - 按审核清单自动安装隔离的运行时依赖；
@@ -223,7 +223,7 @@ filesystem_policy: sandbox-only
 - 仓库中的一个或多个标准 `SKILL.md`；
 - 可选的受控 runtime manifest。
 
-[ClawHub 下载](../../packages/core/src/agent/skills/clawhub-download.ts)已接入双端暂存与发布。压缩包会检查路径越界、符号链接、大小、跨平台保留文件名和规范化后重名。导入不授予执行命令的权限。后续导入源必须复用同一个导入服务。
+[ClawHub 下载](../../packages/agent/src/skills/clawhub-download.ts)已接入双端暂存与发布。压缩包会检查路径越界、符号链接、大小、跨平台保留文件名和规范化后重名。导入不授予执行命令的权限。后续导入源必须复用同一个导入服务。
 
 ### 7.2 Manifest
 

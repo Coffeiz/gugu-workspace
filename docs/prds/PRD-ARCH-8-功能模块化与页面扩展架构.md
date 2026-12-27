@@ -5,7 +5,7 @@
 > 最近更新：2026-12-27\
 > 所属层：应用装配、前端框架、宿主运行时\
 > 关联模块：`packages/external-agents`、`packages/module-sdk`、`apps/ui`、`apps/desktop`、`apps/web-host`\
-> 关联文档：[HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [内置 Agent 迁移计划](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md)
+> 关联文档：[HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [内置 Agent 迁移计划](../refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md)
 
 [首个试点](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 用于检验同一功能包能否交付运行入口和页面。现有 [external-agents](../../packages/external-agents/) 只提供驱动相关契约与 ACP 协议。模块清单、宿主选择和未启用端产物排除仍需独立验收。
 
@@ -219,5 +219,5 @@ sequenceDiagram
 
 - [宿主目标目录与生命周期](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md)
 - [首个试点及协议能力矩阵](PRD-AGENT-11-Agent解耦与桌面智能体接入.md)
-- [业务、进程与存储边界](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md)
+- [业务、进程与存储边界](../refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md)
 - [现行架构导航](../architecture/README.md)

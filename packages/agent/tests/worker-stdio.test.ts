@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import {
   AGENT_WORKER_PROTOCOL_VERSION,
+  MAX_WORKER_FRAME_BYTES,
   decodeWorkerResponse,
   encodeWorkerFrame,
   type WorkerResponseEnvelope,
@@ -29,7 +30,7 @@ test('runAgentWorkerStdio 支持 JSONL 帧握手、运行、事件续订、畸�
       workerId: 'w-stdio-1',
       hostKind: 'desktop',
       capabilities: ['projects.slice', 'stdio'],
-      migrationReady: async () => true,
+      authorize: async owner => owner !== 'untrusted', migrationReady: async () => true,
       lease: {
         currentGeneration: async () => 1,
         recordStart: async () => ({ accepted: true, replayed: false }),
@@ -44,6 +45,8 @@ test('runAgentWorkerStdio 支持 JSONL 帧握手、运行、事件续订、畸�
 
   // 发送畸形帧，应返回 invalid_request 且不崩溃
   input.write('not-json\n')
+  input.write(Buffer.alloc(MAX_WORKER_FRAME_BYTES, 32))
+  input.write('超限\r\n')
   // 发送合法握手
   input.write(
     encodeWorkerFrame({
@@ -71,7 +74,7 @@ test('runAgentWorkerStdio 支持 JSONL 帧握手、运行、事件续订、畸�
   input.write(
     encodeWorkerFrame({
       protocolVersion: AGENT_WORKER_PROTOCOL_VERSION,
-      requestId: 'sub-1',
+      requestId: 'sub-1', ownerId: 'owner-a', sessionId: '1',
       type: 'events.subscribe',
       timestamp: '2026-12-27T00:00:00.000Z',
       payload: { runId: 'run-stdio-1', afterSequence: 1 },
@@ -88,7 +91,10 @@ test('runAgentWorkerStdio 支持 JSONL 帧握手、运行、事件续订、畸�
     }),
   )
 
+  input.write('not-processed\n')
   await loop
+  assert.equal(responses.length, 6)
+  assert.equal(responses[1]?.error?.message, '协议帧超限')
 
   const byId = new Map(responses.map(r => [r.requestId, r]))
   assert.equal(byId.get('unknown')?.ok, false)

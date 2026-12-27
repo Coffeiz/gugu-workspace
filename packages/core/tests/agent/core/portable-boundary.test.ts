@@ -62,8 +62,8 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
         expect(relative(sandbox, target).replaceAll('\\', '/')).not.toMatch(/^(linux|mxc|macos|windows)\//)
       if (within === source)
         expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^(data|runtime)\//)
-      if (relative(source, file).replaceAll('\\', '/').startsWith('agent/context/history/'))
-        expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^agent\/(core\.ts$|run\/|interactions\/)/)
+      if (relative(agent, file).replaceAll('\\', '/').startsWith('context/history/'))
+        expect(relative(agent, target).replaceAll('\\', '/')).not.toMatch(/^(core\.ts$|run\/|interactions\/)/)
       inspect(target)
     }
   }
@@ -76,6 +76,8 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     'run/event-stream.ts',
     'providers/index.ts',
     'skills/runtime.ts',
+    'worker/dispatch.ts',
+    'worker/lifecycle.ts',
   ]
   for (const entry of entries) inspect(resolve(agent, entry))
   for (const entry of ['contracts', 'executor', 'policy']) inspect(resolve(sandbox, entry + '.ts'))

@@ -192,7 +192,7 @@ it.each(['canvas_delete_note','canvas_batch'] as const)('%s 在事务 claim 期�
  },{purpose:'action',action:'delete_canvas_note'})
  const confirmation:CanvasBatchConfirmationPort={gate,async claim(tx){await sql`UPDATE mind_nodes SET version=version+1 WHERE id=1`.execute(tx);return true}}
  const tool=name==='canvas_batch'?createCanvasBatchTool(createCanvasBatchPort(core,publish,confirmation)):createCanvasDeleteNoteTool(createCanvasDeleteNotePort(core,publish,confirmation))
- registry=createToolRegistry({tools:[tool],authorize:async()=>allowed})
+ registry=createToolRegistry({...(tool.destructive ? {confirmationGatedDestructiveTools:[tool]} : {tools:[tool]}),authorize:async()=>allowed})
  const input=name==='canvas_batch'?{canvas_id:1,request_id:'claim-change',operations:[{kind:'delete_note',node_id:1}]}:{node_id:1}
  const toolCall=call(name,input,'claim-change')
  expect((await registry.tools.dispatch(toolCall,scope())).kind).toBe('waiting')
@@ -212,7 +212,7 @@ it('独立便签删除按旧版单项/批量结果执行，确认绑定目标版
  },{purpose:'action',action:'delete_canvas_note'})
  const confirmation:CanvasBatchConfirmationPort={gate,async claim(_tx,reference){claimCalls++;if(!allowClaim||claimed||reference.intentId!=='intent-note-delete')return false;claimed=true;return true}}
  const tools=[createCanvasDeleteNoteTool(createCanvasDeleteNotePort(core,publish,confirmation))]
- registry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools}],authorize:async()=>allowed})
+ registry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools}],confirmationGatedDestructiveTools:tools,authorize:async()=>allowed})
  const beforeNotes=await rows('mind_nodes'),beforeItems=await rows('mind_canvas_items')
  const input={notes:[{node_id:2},{node_id:1}]},toolCall=call('canvas_delete_note',input,'confirmed-note-delete')
  const waiting=await registry.tools.dispatch(toolCall,scope())
@@ -261,7 +261,7 @@ it.each(['canvas_disconnect','canvas_delete'] as const)('%s 在事务 claim 期�
   return true
  }}
  const tool=name==='canvas_disconnect'?createCanvasDisconnectTool(createCanvasDisconnectPort(core,publish,confirmation)):createCanvasDeleteTool(createCanvasDeletePort(core,publish,confirmation))
- registry=createToolRegistry({tools:[tool],authorize:async()=>allowed})
+ registry=createToolRegistry({confirmationGatedDestructiveTools:[tool],authorize:async()=>allowed})
  const input=name==='canvas_disconnect'?{canvas_id:1,relation_id:1}:{canvas_id:1}
  const toolCall=call(name,input,'claim-change')
  expect((await registry.tools.dispatch(toolCall,scope())).kind).toBe('waiting')
@@ -283,7 +283,7 @@ it('关系断开按批量目标排序与结果契约确认，claim失败无副�
  },{purpose:'action',action:'delete_canvas_relation'})
  const confirmation:CanvasBatchConfirmationPort={gate,async claim(_tx,reference){claimCalls++;if(!allowClaim||claimed||reference.intentId!=='intent-disconnect')return false;claimed=true;return true}}
  const port=createCanvasDisconnectPort(core,publish,confirmation)
- registry=createToolRegistry({tools:[createCanvasDisconnectTool(port)],authorize:async()=>allowed})
+ registry=createToolRegistry({confirmationGatedDestructiveTools:[createCanvasDisconnectTool(port)],authorize:async()=>allowed})
  expect(await send('canvas_disconnect',{canvas_id:1,relation_ids:[]},'empty-relations')).toMatchObject({successful:false,value:{error:'relation_ids 必须是 1-50 个关联 id'}})
  expect(await send('canvas_disconnect',{canvas_id:1,relation_ids:[999]},'missing-relation')).toMatchObject({successful:false,value:{error:'关联 999 不存在'}})
  expect(await send('canvas_disconnect',{canvas_id:2,relation_id:1},'foreign-canvas')).toMatchObject({successful:false,value:{error:'关联不存在'}})
@@ -310,7 +310,7 @@ it('画布级联删除批量共享快照确认和原子收据，复用Mind级联
  },{purpose:'action',action:'delete_canvas'})
  const confirmation:CanvasBatchConfirmationPort={gate,async claim(_tx,reference){claimCalls++;if(!allowClaim||claimed||reference.intentId!=='intent-canvas-delete')return false;claimed=true;return true}}
  const port=createCanvasDeletePort(core,publish,confirmation)
- registry=createToolRegistry({tools:[createCanvasDeleteTool(port)],authorize:async()=>allowed})
+ registry=createToolRegistry({confirmationGatedDestructiveTools:[createCanvasDeleteTool(port)],authorize:async()=>allowed})
  expect(await send('canvas_delete',{canvas_ids:[]},'empty-canvases')).toMatchObject({successful:false,value:{error:'canvas_ids 必须是 1-20 个画布 id'}})
  expect(await send('canvas_delete',{canvas_ids:[1,999]},'missing-canvas')).toMatchObject({successful:false,value:{error:'画布 999 不存在'}})
  const input={canvas_ids:[3,1]},toolCall=call('canvas_delete',input,'confirmed-canvas-delete')

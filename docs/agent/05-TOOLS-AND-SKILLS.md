@@ -14,22 +14,22 @@ flowchart TD
 
 图中只画通过校验的路径。排查时对照原始参数、归一化记录与执行参数。例如 `session_id` 从数字字符串转换为整数时，目标解析与摘要必须使用一致的规范值。无法解析、越权或目标变化时停止执行。
 
-[调用计划](../../packages/core/src/agent/runner/tool-plan.ts)负责同轮的串并行分组。[持久投影](../../packages/core/src/agent/runner/tool-projection.ts)决定哪些参数与结果可以保存。模型输入、用户看到的摘要及业务回执可能不同，核对副作用时以业务记录为准。
+[调用计划](../../packages/agent/src/runner/tool-plan.ts)负责同轮的串并行分组。[持久投影](../../packages/agent/src/runner/tool-projection.ts)决定哪些参数与结果可以保存。模型输入、用户看到的摘要及业务回执可能不同，核对副作用时以业务记录为准。
 
 ## 从注册到执行
 
-1. 在 [tools/](../../packages/core/src/agent/tools/README.md) 的领域组定义工具、参数、执行端口和副作用分类。宿主提供当前平台可以执行的端口，场景再依据可信身份、配置和授权限制可见范围。
-2. [capabilities/](../../packages/core/src/agent/capabilities/) 从本轮可用定义生成工具声明和可检索目录。`search_tools` 可以按名称或关键字发现工具。精确名称被拒绝时，先核对该 Run 的目录和权限，再看模型绑定及宿主端口。
+1. 在 [tools/](../../packages/agent/src/tools) 的领域组定义工具、参数、执行端口和副作用分类。宿主提供当前平台可以执行的端口，场景再依据可信身份、配置和授权限制可见范围。
+2. [capabilities/](../../packages/agent/src/capabilities) 从本轮可用定义生成工具声明和可检索目录。`search_tools` 可以按名称或关键字发现工具。精确名称被拒绝时，先核对该 Run 的目录和权限，再看模型绑定及宿主端口。
 3. 工具简介用于发现。需要完整参数时按返回的 Schema 调用。执行器会重新校验能力、参数、取消状态和执行权。需要确认的操作必须绑定具体目标和可信确认。预授权工具仍需通过实时授权。
 4. 返回结果时保留调用关联。写入结果未知时查询回执和目标状态，避免重复写入。原始异常和凭据不得进入可见错误。
 
 ## 自动批准与删除
 
-桌面和 Web Host 在共享确认门内判断可恢复的删除。自动模式允许移入回收站、恢复文件或目录、软删日历事件和删除可撤销的用户技能。联系人、画布及其便签和关系、知识条目、永久删除仍需确认。切换模式不会批准已弹出的请求，也不会扩大工具可用范围。详见[删除操作的确认门](../../packages/core/src/agent/tools/README.md#删除操作的确认门)。
+桌面和 Web Host 在共享确认门内判断可恢复的删除。自动模式允许移入回收站、恢复文件或目录、软删日历事件和删除可撤销的用户技能。联系人、画布及其便签和关系、知识条目、永久删除仍需确认。切换模式不会批准已弹出的请求，也不会扩大工具可用范围。详见[删除操作的确认门](../../packages/agent/src/tools#删除操作的确认门)。
 
 ## 同轮调用如何排队
 
-[注册表](../../packages/core/src/agent/tools/registry.ts)逐项判断调用能否并行。并发上限默认 5，配置值必须是 1 到 128 之间的整数。这个上限约束同一计划中的并发执行数。
+[注册表](../../packages/agent/src/tools/registry.ts)逐项判断调用能否并行。并发上限默认 5，配置值必须是 1 到 128 之间的整数。这个上限约束同一计划中的并发执行数。
 
 | 输入 | 调度决定 |
 | --- | --- |
@@ -41,7 +41,7 @@ flowchart TD
 
 ## 技能来源与目录
 
-[技能规范](../../packages/core/src/agent/skills/README.md)约定内置技能随 Core 发布。文件技能以 `SKILL.md` 为入口，通过 frontmatter 声明 `name`、`description` 等信息。`use_skill` 按需读取已授权正文；`related_tools` 提供提示，不能授权工具。
+[技能规范](../../packages/core/resources/skills/README.md)约定内置技能随 Core 发布。文件技能以 `SKILL.md` 为入口，通过 frontmatter 声明 `name`、`description` 等信息。`use_skill` 按需读取已授权正文；`related_tools` 提供提示，不能授权工具。
 
 | 来源 | 用户数据根目录下的位置 | Web Shell 只读视图 |
 | --- | --- | --- |
@@ -76,4 +76,4 @@ flowchart TD
 
 从注册表的 plan 与 dispatch 跟到单次调用。
 
-[`tools/registry.ts`](../../packages/core/src/agent/tools/registry.ts) → [`runner/tool-plan.ts`](../../packages/core/src/agent/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../packages/core/src/agent/runner/tool-execution.ts)
+[`tools/registry.ts`](../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../packages/agent/src/runner/tool-execution.ts)

@@ -1,8 +1,8 @@
 # Gugu Core 迁移 Node.js / TypeScript 方案
 
-> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../../OVERVIEW.md)。
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
-> **历史归档（2026-11-12）**：当前架构、完成状态和任务统一见 [当前任务清单](../../Gugu-2.0-迁移任务清单.md)与[架构说明](../../Gugu-2.0-架构说明.md)。
+> **历史归档（2026-11-12）**：当前架构、完成状态和任务统一见 [当前任务清单](../Gugu-2.0-迁移任务清单.md)与[架构说明](%5B已归档%5DGugu-2.0-架构说明.md)。
 > 本文保留原时点的设计/实现/验证，不维护实时状态；正文中的旧技术路线和待办不能作为当前实施依据。
 
 > 状态：待评审的迁移方案，尚未实施。
@@ -196,7 +196,7 @@ Rust 从应用资源装配 Node 与 JS 入口，不通过 Shell 拼命令。发�
 
 可信 Node Core 需要访问自己的数据库，它不是放进 MXC 的待执行工具。Agent 启动的 Shell、MCP stdio 或脚本才经 Execution Port 接受受限执行。原生 Broker 留在各端，Core 不直接调用任意 child_process/fs API 绕过授权。
 
-之前 Windows MXC 六项验证通过，但严格禁止 UI 时 Node 负载初始化失败。此次迁移不以放宽 UI 默认策略解决它，也不把 Core 能启动解释成沙箱中的 Node 工具能启动。完整 Node/MCP/PTY 负载仍按 [MXC 验证记录](Gugu-Desktop与MXC验证.md) 补测；macOS Adapter 单独验收。
+之前 Windows MXC 六项验证通过，但严格禁止 UI 时 Node 负载初始化失败。此次迁移不以放宽 UI 默认策略解决它，也不把 Core 能启动解释成沙箱中的 Node 工具能启动。完整 Node/MCP/PTY 负载仍按 [MXC 验证记录](%5B已归档%5DGugu-Desktop与MXC验证.md) 补测；macOS Adapter 单独验收。
 
 Node Permission Model 可作为误用防护，不能替代 OS 沙箱；官方明确它不提供抵御恶意代码的安全保证。因此不以 `--permission` 开关作为不可信工具执行的隔离证据。[Node Permission Model](https://github.com/nodejs/node/blob/v26.13.0/doc/api/permissions.md)。
 
@@ -306,9 +306,9 @@ Node Core 首批采用专用 Node 26 job/运行时层，不仅修改根 `engines
 
 ## 12. 与已有文档的关系
 
-- [职责划分方案](../../../architecture/_archive/Gugu-Core与桌面端职责划分方案.md)：产品边界和 Core/Broker/入口关系继续适用；其中 Python + SQLAlchemy 的技术路线由本方案提议替换，待实施验收后更新完成状态。
-- [顶层包与数据统一层](Gugu-Core顶层包与数据统一层.md)：描述当前 Python 实现事实，作为行为和数据基线保留。
-- [桌面与 MXC 验证](Gugu-Desktop与MXC验证.md)：保留已有实测证据和平台缺口，Node 迁移后需要重新验证相关路径。
-- [项目数据切片实现说明](Gugu-Core项目数据切片实现说明.md)：保留历史实现说明，不把尚未完成的 Node 方案反写成已实现。
+- [职责划分方案](../../architecture/_archive/Gugu-Core与桌面端职责划分方案.md)：产品边界和 Core/Broker/入口关系继续适用；其中 Python + SQLAlchemy 的技术路线由本方案提议替换，待实施验收后更新完成状态。
+- [顶层包与数据统一层](%5B已归档%5DGugu-Core顶层包与数据统一层.md)：描述当前 Python 实现事实，作为行为和数据基线保留。
+- [桌面与 MXC 验证](%5B已归档%5DGugu-Desktop与MXC验证.md)：保留已有实测证据和平台缺口，Node 迁移后需要重新验证相关路径。
+- [项目数据切片实现说明](%5B已归档%5DGugu-Core项目数据切片实现说明.md)：保留历史实现说明，不把尚未完成的 Node 方案反写成已实现。
 
 建议先批准 N0–N2 的具体路线，交付 Node Core 与桌面数据闭环；N3 的 Web 事务切换方案是下一项重点评审。选择 Node 是共享运行时的方向决定，不自动证明全后端重写、RAG 重写或两平台发布已经完成。

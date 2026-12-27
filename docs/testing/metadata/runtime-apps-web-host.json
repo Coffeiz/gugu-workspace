@@ -131,7 +131,7 @@
     "domain": "admin",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "packages/core/src/agent/config/voice-test.ts；apps/web-host/src/modules/admin/voice.ts；@gugu/core/providers",
+    "productionEntry": "packages/agent/src/config/voice-test.ts；apps/web-host/src/modules/admin/voice.ts；@gugu/core/providers",
     "keyBehavior": "语音测试按配置回退、遮罩 Key 回退和产品线并调用探针；不支持的格式、模型和产品线在发起网络请求前按接口约定拒绝；use_config=false 不读取保存 Key，空识别响应仍成功",
     "ci": "web-host"
   },

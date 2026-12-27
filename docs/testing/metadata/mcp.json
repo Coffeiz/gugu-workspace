@@ -42,7 +42,7 @@
   "apps/web-host/tests/mcp/server-create-postgres.test.ts": {
     "domain": "mcp",
     "layer": "L2",
-    "owner": "packages/core/src/agent/tools/mcp-management.ts + packages/core/src/mcp/server-create.ts",
+    "owner": "packages/core/src/mcp/agent-management-tools.ts + packages/core/src/mcp/server-create.ts",
     "productionEntry": "apps/web-host/src/main.ts MCP 添加、更新与私密交互接线",
     "keyBehavior": "确认认领与新增、更换或清空凭据槽位、加密意图及收据原子提交。失败保留旧凭据，重放复用表单，配置变化拒绝私密提交，恢复不携带凭据值",
     "ci": "web-host"

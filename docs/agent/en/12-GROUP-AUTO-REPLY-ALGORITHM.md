@@ -175,4 +175,4 @@ Replay the same event to check deduplication. Use distinct events on the same to
 
 - [Shared scoring](../../../packages/core/src/im/attention/algorithm.ts) and [thresholds](../../../packages/core/src/im/attention/types.ts).
 - [Web gateway attention](../../../apps/web-host/src/modules/im/gateway/attention/) handles admission, waiting and receipts.
-- The [IM scene](../../../packages/core/src/agent/scenes/im/) handles reply or silence within the Run.
+- The [IM scene](../../../packages/agent/src/scenes/im) handles reply or silence within the Run.

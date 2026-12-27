@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AgentRunReconstructionVersionError, createAgentDispatchWorker, initialReplyState } from '../../../src/runtime/agent-index.js'
+import { createAgentDispatchWorker } from '@gugu/agent/worker'
+import { AgentRunReconstructionVersionError, initialReplyState } from '../../../src/runtime/agent-index.js'
 import type { AgentDispatchRuntimeLease, RunCheckpoint, RunEvent } from '../../../src/runtime/agent-index.js'
 import { emptyRunUsage } from '@gugu/agent/run/lifecycle'
 

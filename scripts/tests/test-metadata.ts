@@ -41,6 +41,6 @@ export function ciFor(file) {
   if (file.startsWith('scripts/release/')) return 'docker-release'
   if (file.startsWith('scripts/licenses/')) return 'web-host'
   if (file.startsWith('loopscope/')) return 'loopscope'
-  if (/^packages\/(?:core|fs)\//.test(file)) return 'core-node'
+  if (/^packages\/(?:agent|business-contracts|core|fs)\//.test(file)) return 'core-node'
   return 'manual'
 }

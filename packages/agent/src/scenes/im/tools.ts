@@ -1,6 +1,6 @@
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '../../tools/configuration.js'
 import { allowedUserBotTools, normalizeUserBotTools } from '@gugu/agent/shared/im-user-bots'
-type ImActor = { ownerId: string; platform: 'qq' | 'feishu' | 'wechat' | 'telegram'; botId: string; chatType: 'c2c' | 'group'; chatId: string; platformUserId: string; role: 'owner' | 'member' | 'unknown'; verifiedOwner: boolean; allowedToolNames?: readonly string[] | null }
+type ImActor = { ownerId: string; platform: 'qq' | 'feishu' | 'wechat' | 'telegram'; botId: string; chatType: 'c2c' | 'group'; chatId: string | null; platformUserId: string; role: 'owner' | 'member' | 'unknown'; verifiedOwner: boolean; allowedToolNames?: readonly string[] | null }
 import { isVerifiedImOwner, imOwnerAllowsTool, imFilePathPermission, imLocalReadPermission } from './owner/tools.js'
 import { imMemberAllowsTool } from './member/tools.js'
 

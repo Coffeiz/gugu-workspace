@@ -2,7 +2,7 @@
 
 > 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。 下文的 Linux MXC 仅为旧版验收记录。当前 Linux Web Host 统一使用 [原生 Bubblewrap](../../packages/sandbox/README.md)。
 
-联系人条目中保留当时验收使用的旧工具名。当前 Node 工具目录使用 [联系人新名称和参数](../refactor/Gugu-2.0-Agent工具与技能注册机制.md#联系人工具命名)，旧名字仍可用于执行和恢复。历史验收结果记录的是当时的版本。
+联系人条目中保留当时验收使用的旧工具名。当前 Node 工具目录使用 [联系人新名称和参数](../refactor/archived/%5B已归档%5DGugu-2.0-Agent工具与技能注册机制.md#联系人工具命名)，旧名字仍可用于执行和恢复。历史验收结果记录的是当时的版本。
 
 
 > 当前数据库初始化统一使用 [Database 包的编号迁移](../../packages/database/README.md)。下文中的分模块命令、手工 SQL 和升级步骤为改造期间的历史记录。
@@ -315,7 +315,7 @@ Core 源码和测试类型检查通过，`git diff --check` 通过。新增测�
 
 ## 注册器统一方案（2026-11-14）
 
-按用户决定，Tools 和 Skill 正文都使用显式注册器及配置入口；详见 [工具与技能注册机制](../refactor/Gugu-2.0-Agent工具与技能注册机制.md)。工具支持 register/registerGroup/configure，保持旧 tools 数组构造兼容；技能支持 register/configure/catalog/load。注册和启用分离，配置不能代替 Host 能力、用户授权或确认。配置未知名称/非法类型原子拒绝，等待授权时停用不能绕过，技能正文由可信 Host loader 提供。
+按用户决定，Tools 和 Skill 正文都使用显式注册器及配置入口；详见 [工具与技能注册机制](../refactor/archived/%5B已归档%5DGugu-2.0-Agent工具与技能注册机制.md)。工具支持 register/registerGroup/configure，保持旧 tools 数组构造兼容；技能支持 register/configure/catalog/load。注册和启用分离，配置不能代替 Host 能力、用户授权或确认。配置未知名称/非法类型原子拒绝，等待授权时停用不能绕过，技能正文由可信 Host loader 提供。
 
 本轮整合 Node 工具及技能 6 文件、67 通过、0 失败/跳过，测试源码类型检查通过；含工具注册器10项、Skill注册器18项。该结果含项目详情新增回归（概览端口仍使用替身），不等于 get_project 的真实文件计数已验收。Host已提供共享概览查询，但注册表端到端验收尚未完成。两种注册器的持久配置、管理UI和use_skill生产调用方均未据此标为完成。
 

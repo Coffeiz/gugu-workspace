@@ -32,9 +32,9 @@ flowchart TD
 ## 执行顺序
 
 1. **准入。** 宿主在事务中处理本次消息、附件、准入回执及运行登记。相同身份、会话范围和客户端消息 ID 的重放需要校验输入指纹，不能用新内容覆盖旧请求。
-2. **调度。** [运行层](../../packages/core/src/agent/run/) 通过调度与租约确定执行者。恢复时验证持久记录与检查点；已取消或失去执行权的运行不得继续提交工具副作用。
-3. **准备。** [Runner](../../packages/core/src/agent/runner.ts) 接收已经授权的场景、模型绑定、[上下文](04-CONTEXT-ENGINEERING.md)和[能力目录](05-TOOLS-AND-SKILLS.md)。
-4. **模型轮次。** [循环](../../packages/core/src/agent/runner/loop.ts) 消费模型事件，区分正文、工具请求和结束条件。工具请求进入执行器，结果与对应调用关联，成为后续轮次的输入。
+2. **调度。** [运行层](../../packages/agent/src/run) 通过调度与租约确定执行者。恢复时验证持久记录与检查点；已取消或失去执行权的运行不得继续提交工具副作用。
+3. **准备。** [Runner](../../packages/agent/src/runner.ts) 接收已经授权的场景、模型绑定、[上下文](04-CONTEXT-ENGINEERING.md)和[能力目录](05-TOOLS-AND-SKILLS.md)。
+4. **模型轮次。** [循环](../../packages/agent/src/runner/loop.ts) 消费模型事件，区分正文、工具请求和结束条件。工具请求进入执行器，结果与对应调用关联，成为后续轮次的输入。
 5. **交互。** 缺少参数或需要授权时，持久化待处理状态。只有合法回复才能消费交互；重连后从持久状态恢复卡片。权限确认不能由普通文本自动替代。
 6. **收束。** 处理最终结果、取消或失败，持久化终态与历史投影，再由宿主处理平台投递。消息送达和工具写入是否成功应分别核对。
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ## 对照源码理解循环
 
-[runner.ts](../../packages/core/src/agent/runner.ts) 负责准备执行，[core.ts](../../packages/core/src/agent/core.ts) 导出公共接口，实际循环在 [createAgentRunner](../../packages/core/src/agent/runner/loop.ts)。下面五个阶段对应检查点的 `phase`。`waiting` 属于 `status`，恢复时还需要原阶段和等待对象。
+[runner.ts](../../packages/agent/src/runner.ts) 负责准备执行，[core.ts](../../packages/agent/src/core.ts) 导出公共接口，实际循环在 [createAgentRunner](../../packages/agent/src/runner/loop.ts)。下面五个阶段对应检查点的 `phase`。`waiting` 属于 `status`，恢复时还需要原阶段和等待对象。
 
 ### 如何读检查点
 
@@ -67,13 +67,13 @@ flowchart TD
 | --- | --- | --- |
 | `prepare` | 第 0 轮准备初始上下文。提前返回时可以直接完成或失败，无需请求模型。 | 没有模型调用时，先检查 `earlyExitReason` 和终态。 |
 | `idle` | 接纳可用输入、评估预算，在需要时压缩，准备新一轮 | 检查是否提交了 `round_start`。使用量触发的预压缩与模型拒绝超长输入后的恢复有不同原因码。 |
-| `provider` | 消费流事件，记录正文、用量和调用请求 | 根据[恢复边界](../../packages/core/src/agent/runner/provider-recovery.ts)核对游标和文本清理状态。屏幕上已有文字不能证明整轮已提交。 |
+| `provider` | 消费流事件，记录正文、用量和调用请求 | 根据[恢复边界](../../packages/agent/src/runner/provider-recovery.ts)核对游标和文本清理状态。屏幕上已有文字不能证明整轮已提交。 |
 | `tools` | 保存调用计划、在途调用和已知结果，按调用关联写回上下文 | 核对 `callIndex`、`inflightCall`、`inflightCalls` 和 `toolResults`。有在途写操作时先对账。 |
 | `decision` | 检查收件箱、子任务结果、目标是否完成和场景回复策略 | 无工具调用仍可能继续。目标未完成可追加提醒，回复分类器也可要求重试。 |
 
 ### 一轮里出现多个调用
 
-[计划拆分](../../packages/core/src/agent/runner/tool-plan.ts)先检查调用 ID。已有隔离结果的调用直接使用其结果，串行项按原请求顺序排列，其余可并发项受计划上限约束。[工具执行器](../../packages/core/src/agent/runner/tool-execution.ts)遇到结果未知时，可通过 `reconcileAfterUnknown` 核实。不要依据完成先后把结果配给下一条调用。
+[计划拆分](../../packages/agent/src/runner/tool-plan.ts)先检查调用 ID。已有隔离结果的调用直接使用其结果，串行项按原请求顺序排列，其余可并发项受计划上限约束。[工具执行器](../../packages/agent/src/runner/tool-execution.ts)遇到结果未知时，可通过 `reconcileAfterUnknown` 核实。不要依据完成先后把结果配给下一条调用。
 
 例如同轮请求读取资料和写入笔记。若写入后进程中断，先查写入对应的调用 ID、业务回执与目标记录。读取成功只证明资料可用。重连页面应补读事件，再决定运行是否真的需要恢复。
 
@@ -95,4 +95,4 @@ flowchart TD
 
 从循环分支跟到工具调用。进程重启后从重建入口反查。
 
-[`runner/loop.ts`](../../packages/core/src/agent/runner/loop.ts) → [`runner/tool-execution.ts`](../../packages/core/src/agent/runner/tool-execution.ts) → [`run/reconstruct.ts`](../../packages/core/src/agent/run/reconstruct.ts)
+[`runner/loop.ts`](../../packages/agent/src/runner/loop.ts) → [`runner/tool-execution.ts`](../../packages/agent/src/runner/tool-execution.ts) → [`run/reconstruct.ts`](../../packages/agent/src/run/reconstruct.ts)

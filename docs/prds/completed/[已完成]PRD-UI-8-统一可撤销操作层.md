@@ -5,7 +5,7 @@
 > 状态：Phase 0–4 已完成（文件库、项目、日历、思维画布、历史面板与保留期清理）
 > 创建：2026-09-09
 > 所属层：UI / Runtime / Domain Services
-> 关联文档：[PRD-UI-2-统一实时事件更新.md](%5B已完成%5DPRD-UI-2-统一实时事件更新.md)、[PRD-UI-7-本地交互与服务端同步一致性.md](%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)、[PRD-FS-4-顶层Workspace文件库空间.md](%5B已完成%5DPRD-FS-4-顶层Workspace文件库空间.md)、[文件存储架构方案.md](../../refactor/_archive/%5B已完成%5D文件存储架构方案.md)
+> 关联文档：[PRD-UI-2-统一实时事件更新.md](%5B已完成%5DPRD-UI-2-统一实时事件更新.md)、[PRD-UI-7-本地交互与服务端同步一致性.md](%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)、[PRD-FS-4-顶层Workspace文件库空间.md](%5B已完成%5DPRD-FS-4-顶层Workspace文件库空间.md)、[文件存储架构方案.md](../../refactor/completed/%5B已完成%5D文件存储架构方案.md)
 > 关联模块：backend/app/services/、backend/app/core/events.py、frontend/src/interaction/、frontend/src/stores/
 
 ---

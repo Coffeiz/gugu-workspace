@@ -1,6 +1,8 @@
 # Gugu 2.0 Agent 工具与技能注册机制
 
-> 这里保留注册机制的设计记录。现行注册、发现及可见范围见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)和[技能目录规范](../../packages/core/src/agent/skills/README.md)。
+> [已归档] 保留迁移时的设计和验证范围。当前实现见[工作区架构](../../architecture/README.md)。
+
+> 这里保留注册机制的设计记录。现行注册、发现及可见范围见[工具与技能](../../agent/05-TOOLS-AND-SKILLS.md)和[技能目录规范](../../../packages/core/resources/skills/README.md)。
 
 ## 决策
 
@@ -34,13 +36,13 @@ registry.configure({ groups: { clients: true }, tools: { update_contact: false }
 
 当前注册器复用既有 ToolPort/Executor。危险工具在可信持久确认链接通前始终拒绝开放，即使配置设置 true。普通工具不接受模型伪造的交互确认；写入结果未知返回 unknown，不在恢复时重放。当前配置更新不强制中断已经启动的操作，执行中的取消继续遵循 Harness 的 signal 和资源清理契约。
 
-已有输入兼容实际发生时，成功对象可带`input_adaptations`，只报告固定规则和可信Schema路径，不回显参数值。列表、字符串、错误、待确认及未知写入结果保持既有结构；反馈不影响授权、确认或工具启用配置。未知字段名及任意wrapper键的安全回显策略仍未完成，不能把修复回执视为Python全部输入协议已迁移。具体行为与真实SQLite回归见[输入兼容记录](../testing/node-agent-input-contract-parity.md)。
+已有输入兼容实际发生时，成功对象可带`input_adaptations`，只报告固定规则和可信Schema路径，不回显参数值。列表、字符串、错误、待确认及未知写入结果保持既有结构；反馈不影响授权、确认或工具启用配置。未知字段名及任意wrapper键的安全回显策略仍未完成，不能把修复回执视为Python全部输入协议已迁移。具体行为与真实SQLite回归见[输入兼容记录](../../testing/node-agent-input-contract-parity.md)。
 
 ## 技能正文注册器
 
 实现：`packages/core/src/agent/skills/{contracts,registry,index}.ts`；公开入口 `@gugu/core/skills`。
 
-[内置技能](../../packages/core/resources/skills/README.md)随 Core 一起构建。文件技能由可信宿主在当前账号范围内解析 `SKILL.md` 和 frontmatter。技能名称与描述用于发现，正文按需读取。
+[内置技能](../../../packages/core/resources/skills/README.md)随 Core 一起构建。文件技能由可信宿主在当前账号范围内解析 `SKILL.md` 和 frontmatter。技能名称与描述用于发现，正文按需读取。
 
 - `SkillDefinition` 包含稳定 `id/name/description` 以及可信 `load(identity,signal)`；loader 从共享技能服务读取正文和 contentDigest，不接受模型传入 owner、物理路径或凭据。
 - `createSkillRegistry({skills?,configuration?,authorize})` 创建独立注册器；`register(skill)` 显式注册。空 ID、重名及无效 loader 拒绝。
@@ -66,7 +68,7 @@ const body = await skills.load('S1', identity, signal)
 
 两种注册器都已提供显式注册、配置启停和调用时权限校验。配置入口是可信 Host 的内存 API，不会读取或改写用户运行配置；配置持久化、管理 UI、热更新广播和各 Host 的配置来源尚待接线，不视为已经实现。
 
-Tool 的领域切片状态见 [工具迁移清单](../testing/node-agent-tools-parity.md)。Skill 注册器不等同于 Python `use_skill`、内置技能资源、用户技能 CRUD、当前上下文去重及 contentDigest 标记已全部迁移；这些真实调用方与服务仍须分别接入和验收。
+Tool 的领域切片状态见 [工具迁移清单](../../testing/node-agent-tools-parity.md)。Skill 注册器不等同于 Python `use_skill`、内置技能资源、用户技能 CRUD、当前上下文去重及 contentDigest 标记已全部迁移；这些真实调用方与服务仍须分别接入和验收。
 
 行为回归位于 `packages/core/tests/agent/tools/registry.test.ts` 和 `packages/core/tests/agent/skills/registry.test.ts`，保护注册失败原子性、配置启停、撤权、可信身份、错误脱敏与取消。注册器通过不代表任一领域后端或生产 Host 已完成迁移。
 

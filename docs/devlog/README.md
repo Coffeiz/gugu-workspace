@@ -126,7 +126,7 @@
 
 按主题查阅详细切片记录：
 
-- [Node WebUI API 迁移清单](../refactor/Gugu-2.0-Node-WebUI-API迁移清单.md)：逐路由状态与当前验收边界。
+- [Node WebUI API 迁移清单](../refactor/archived/%5B已归档%5DGugu-2.0-Node-WebUI-API迁移清单.md)：逐路由状态与当前验收边界。
 - 项目、日历、工作区与文件：检索本目录内 `Node`、`项目日历`、`工作区`、`文件` 标题。
 - 认证、注册、账户与偏好：检索 `注册`、`认证`、`头像`、`邮箱`、`偏好`、`SMTP` 标题。
 - Agent 会话与运行时：检索 `Node Agent`、`RunStore`、`Live SSE` 标题。

@@ -51,7 +51,7 @@ it('确认只绑定 owner 的独立任务；目标变化回滚 claim，批准后
       const published: number[] = []
       const registry = createToolRegistry({
         authorize: async candidate => candidate.ownerId === ownerId,
-        tools: [createScheduledTaskDeleteTool(core, {
+        confirmationGatedDestructiveTools: [createScheduledTaskDeleteTool(core, {
           gate,
           async claim(tx) {
             claims++

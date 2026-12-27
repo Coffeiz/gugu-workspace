@@ -7,7 +7,7 @@ import { createConnection } from 'node:net'
 const host = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(host, '../..')
 const tsc = resolve(host, 'node_modules/typescript/bin/tsc')
-const packages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'model-gateway', 'core', 'gateway']
+const packages = ['updater', 'log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'model-gateway', 'business-contracts', 'agent', 'core', 'gateway']
 const manifests = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc']
 const hostArgs = ['--import', 'tsx', 'src/main.ts']
 const uiDir = resolve(root, 'apps/ui')
@@ -112,7 +112,7 @@ async function prepare() {
     }
     await run('图表包检查', [resolve(root, 'packages/charts/scripts/build.ts')])
   }
-  if (skillsBuildNeeded || !existsSync(resolve(root, 'packages/core/dist/agent/skills/bundled.js'))) {
+  if (skillsBuildNeeded || !existsSync(resolve(root, 'packages/core/dist/skills/bundled.js'))) {
     await run('内置技能编译', [resolve(root, 'packages/core/scripts/build-skills.ts')])
   }
   await run('Web Host 类型检查', [tsc, '-p', 'tsconfig.build.json', '--noEmit', '--incremental',

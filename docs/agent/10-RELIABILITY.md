@@ -12,7 +12,7 @@ flowchart TD
   A["中断"] --> E["执行者中断"] --> F["重新取得租约"] --> G["重建与校验"] --> H["核对在途调用"] --> I["继续或报告阻塞"]
 ```
 
-[重建逻辑](../../packages/core/src/agent/run/reconstruct.ts)核验持久快照、授权版本和模型绑定范围。若请求前缀无法按原快照重建，先检查阻塞原因。擅自换账号或换模型再接着执行会改变原任务的授权或输入。
+[重建逻辑](../../packages/agent/src/run/reconstruct.ts)核验持久快照、授权版本和模型绑定范围。若请求前缀无法按原快照重建，先检查阻塞原因。擅自换账号或换模型再接着执行会改变原任务的授权或输入。
 
 | 隔离验证 | 预期结果 |
 | --- | --- |
@@ -43,7 +43,7 @@ HTTP 200 只表明请求已被接收。流开始后遇到 `api_error` 或 HTTP 2
 
 ## 取消与恢复
 
-[运行层](../../packages/core/src/agent/run/)的 `lifecycle.ts`、`cancellation.ts`、`dispatch-worker.ts`、`checkpoint-worker.ts`、`reconstruct.ts` 与 `finalization.ts` 分别管理运行推进、取消、派发、检查点、重建与收束。宿主实现数据库和平台操作。执行权丢失后，旧执行者不能继续提交结果。进程退出要停止接收新工作、处理尚在执行的任务并释放资源。
+[运行层](../../packages/agent/src/run)的 `lifecycle.ts`、`cancellation.ts`、`dispatch-worker.ts`、`checkpoint-worker.ts`、`reconstruct.ts` 与 `finalization.ts` 分别管理运行推进、取消、派发、检查点、重建与收束。宿主实现数据库和平台操作。执行权丢失后，旧执行者不能继续提交结果。进程退出要停止接收新工作、处理尚在执行的任务并释放资源。
 
 恢复必须核对 owner、会话、运行标识、当前租约和检查点状态。交互恢复还要确认提示是否仍有效。删除会话时需要检查待处理消息、活动任务和外部引用。不能通过清空数据库或 Redis 消除表面错误。
 
@@ -59,4 +59,4 @@ HTTP 200 只表明请求已被接收。流开始后遇到 `api_error` 或 HTTP 2
 
 按调度、重建与终结的顺序定位最后一次成功提交。
 
-[`run/dispatch-worker.ts`](../../packages/core/src/agent/run/dispatch-worker.ts) → [`run/reconstruct.ts`](../../packages/core/src/agent/run/reconstruct.ts) → [`run/finalization.ts`](../../packages/core/src/agent/run/finalization.ts)
+[`run/dispatch-worker.ts`](../../packages/agent/src/run/dispatch-worker.ts) → [`run/reconstruct.ts`](../../packages/agent/src/run/reconstruct.ts) → [`run/finalization.ts`](../../packages/agent/src/run/finalization.ts)

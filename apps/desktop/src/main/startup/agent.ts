@@ -1,3 +1,4 @@
+import { createDesktopAgentWorker } from '@gugu/agent/worker'
 import { followProviderList } from '@gugu/model-gateway/providerlist'
 import { fileURLToPath } from 'node:url'
 import type { DesktopAgentRuntimeModule } from '@gugu/core/host/storage'
@@ -16,7 +17,16 @@ export function createDesktopAgentRuns(
   memoryFiles?: RuntimeArgs[5], observation?: RuntimeArgs[6],
   promptDirectory = fileURLToPath(new URL('../agent-prompts/', import.meta.url)),
 ) {
-  return createRuns(core, databasePath, ownerId, notify, hostRequest, memoryFiles, observation, promptDirectory)
+  const runs = createRuns(core, databasePath, ownerId, notify, hostRequest, memoryFiles, observation, promptDirectory)
+  const worker = createDesktopAgentWorker(runs, () => new CoreError('conflict', '桌面 Agent 正在停止'))
+  return {
+    ...runs,
+    start: worker.bind(runs.start),
+    respond: worker.bind(runs.respond),
+    runScheduledInstruction: worker.guard(runs.runScheduledInstruction),
+    reconcileInterruptedRuns: worker.recover,
+    close: worker.close,
+  }
 }
 
 export const desktopAgentRuntimeModule = {

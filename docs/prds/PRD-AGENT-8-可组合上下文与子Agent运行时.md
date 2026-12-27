@@ -4,9 +4,9 @@
 > 创建：2026-11-17
 > 最近更新：2026-12-26
 > 关联模块：`packages/core/src/agent/context/`、`apps/web-host/src/modules/agent/`、`apps/desktop/src/main/modules/agent/`
-> 背景参考：[Gugu 2.0 架构说明](../refactor/Gugu-2.0-架构说明.md)、[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)
+> 背景参考：[Gugu 2.0 架构说明](../refactor/archived/%5B已归档%5DGugu-2.0-架构说明.md)、[PRD-AGENT-7 目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)
 
-本需求负责父子会话的委派、收件箱、确认和恢复。[交付存储](../../packages/core/src/agent/subagent/delivery-store.ts) 与 [Searcher](../../packages/core/src/agent/subagent/searcher/) 已有实现，自定义定义管理和完整双端确认仍须验收。[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 负责运行时拆包和外部智能体，不重复维护这些产品行为。
+本需求负责父子会话的委派、收件箱、确认和恢复。[交付存储](../../packages/core/src/subagent/delivery-store.ts) 与 [Searcher](../../packages/agent/src/subagent/searcher) 已有实现，自定义定义管理和完整双端确认仍须验收。[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 负责运行时拆包和外部智能体，不重复维护这些产品行为。
 
 ## 0. 实际状态
 

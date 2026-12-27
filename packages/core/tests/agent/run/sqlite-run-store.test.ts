@@ -1146,3 +1146,34 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+it('WAL 双连接竞争同一运行时仅一个租约生效，接管后旧租约释放不能覆盖新租约', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'agent-wal-'))
+  const path = join(directory, 'data.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const peer = await openSqliteRuntime(path)
+      try {
+        for (const r of [runtime, peer.runtime]) await sql`PRAGMA busy_timeout=20`.execute(r.db)
+        const mode = await sql<{ journal_mode: string }>`PRAGMA journal_mode`.execute(peer.runtime.db)
+        expect(mode.rows[0]?.journal_mode).toBe('wal')
+        const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '并发恢复'))
+        const id = { ownerId, sessionId: String(session.id), runId: randomUUID() }
+        let now = Date.now()
+        const ports = [runtime, peer.runtime].map(r => createSqliteAgentRunLeasePort(r.db, { now: () => now }))
+        const claims = await Promise.all(ports.map(port => port.acquire(id)))
+        expect(claims.filter(Boolean)).toHaveLength(1)
+        const first = claims.findIndex(Boolean)
+        const next = ports[1 - first]!
+        now += 3_600_000
+        const lease = await next.acquire(id)
+        expect(lease).toBeTruthy()
+        await ports[first]!.release(id, claims[first]!)
+        expect(await ports[first]!.acquire(id)).toBeNull()
+        await next.release(id, lease!)
+      } finally { await peer.runtime.close() }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

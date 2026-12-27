@@ -23,7 +23,7 @@
 | 桌面与 Web | [桌面架构](architecture/desktop/README.md) · [Electron 开发](../apps/desktop/README.md) · [Fastify 服务](../apps/web-host/README.md) |
 | 前端 | [架构](frontend/ARCHITECTURE.md) · [设计](frontend/DESIGN.md) · [同步](frontend/SYNC.md) · [安全](frontend/SECURITY.md) · [测试](frontend/TESTING.md) |
 | 身份与存储 | [账号与 API](architecture/ACCOUNTS.md) · [权限](architecture/PERMISSIONS.md) · [文件生命周期](backend/storage.md) · [数据库迁移](../packages/database/README.md) |
-| Agent 运行时 | [专题索引](agent/00-INDEX.md) · [请求生命周期](agent/03-AGENT-LOOP.md) · [子会话](agent/13-SUBAGENT.md) · [共享实现](../packages/core/src/agent/README.md) |
+| Agent 运行时 | [专题索引](agent/00-INDEX.md) · [请求生命周期](agent/03-AGENT-LOOP.md) · [子会话](agent/13-SUBAGENT.md) · [共享实现](../packages/agent/README.md) |
 | 验证与发布 | [测试](testing/README.md) · [性能](testing/performance.md) · [CI](ops/ci.md) · [发布](ops/release.md) · [更新器](../packages/updater/README.md) |
 
 ## 参与开发与查阅历史

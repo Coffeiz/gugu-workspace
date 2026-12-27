@@ -27,6 +27,8 @@ export interface AgentWorkerPorts {
   workerId: string
   hostKind: 'desktop' | 'web-host' | 'saas'
   capabilities?: readonly string[]
+  /** 必须使用连接绑定的可信身份核对请求，不能仅依赖帧内的标识。 */
+  authorize(ownerId: string, sessionId: string, runId: string): Promise<boolean>
   migrationReady(): Promise<boolean>
   lease: AgentWorkerLeasePort
   executeRun(input: {
@@ -45,7 +47,7 @@ export interface AgentWorkerInstance {
   readonly state: AgentWorkerLifecycleState
   handle(request: WorkerRequestEnvelope): Promise<WorkerResponseEnvelope>
   drain(deadlineMs?: number): Promise<{ drained: boolean; remainingRuns: number }>
-  eventsAfter(runId: string, afterSequence: number): readonly AgentWorkerRunEvent[]
+  eventsAfter(ownerId: string, sessionId: string, runId: string, afterSequence: number): readonly AgentWorkerRunEvent[]
 }
 
 /** 统一 Agent Worker 运行器。导入本模块不会自行启动监听，须由宿主显式调用。 */
@@ -53,22 +55,30 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
   const now = ports.now ?? (() => new Date().toISOString())
   let state: AgentWorkerLifecycleState = 'initializing'
   let handshaked = false
-  const activeRuns = new Map<string, { controller: AbortController; generation: number; promise: Promise<void> }>()
+  const activeRuns = new Map<string, { controller: AbortController; operationId: string }>()
   const eventLogs = new Map<string, AgentWorkerRunEvent[]>()
   const sequences = new Map<string, number>()
 
+  const pendingStarts = new Set<string>()
+  const drained = new Set<() => void>()
+  const keyOf = (owner: string, session: string, run: string) => JSON.stringify([owner, session, run])
+  function eventsAfter(owner: string, session: string, run: string, after: number) {
+    return (eventLogs.get(keyOf(owner, session, run)) ?? []).filter(event => event.sequence > after)
+  }
+
   function appendEvent(raw: Omit<AgentWorkerRunEvent, 'sequence' | 'eventId' | 'timestamp'>) {
-    const next = (sequences.get(raw.runId) ?? 0) + 1
-    sequences.set(raw.runId, next)
+    const key = keyOf(raw.ownerId, raw.sessionId, raw.runId)
+    const next = (sequences.get(key) ?? 0) + 1
+    sequences.set(key, next)
     const event: AgentWorkerRunEvent = {
       ...raw,
       sequence: next,
       eventId: `${raw.runId}:${next}`,
       timestamp: now(),
     }
-    const list = eventLogs.get(raw.runId) ?? []
+    const list = eventLogs.get(key) ?? []
     list.push(event)
-    eventLogs.set(raw.runId, list)
+    eventLogs.set(key, list)
   }
 
   function ok(requestId: string, result: unknown): WorkerResponseEnvelope {
@@ -96,24 +106,33 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
     }
   }
 
+  const stopping = () => state === 'draining' || state === 'stopped'
+  const remainingRuns = () => activeRuns.size + pendingStarts.size
+  function settle() {
+    if (remainingRuns() === 0) {
+      if (state === 'draining') {
+        state = 'stopped'
+        for (const done of drained) done()
+      }
+      else if (state === 'running') state = 'ready'
+    }
+  }
   async function drain(deadlineMs = 5_000): Promise<{ drained: boolean; remainingRuns: number }> {
     state = 'draining'
-    if (activeRuns.size === 0) {
+    if (remainingRuns() === 0) {
       state = 'stopped'
       return { drained: true, remainingRuns: 0 }
     }
-    const pending = [...activeRuns.values()].map(item => item.promise.catch(() => undefined))
-    let timeoutHandle: ReturnType<typeof setTimeout> | undefined
-    const finished = await Promise.race([
-      Promise.all(pending).then(() => true),
-      new Promise<boolean>(resolve => {
-        timeoutHandle = setTimeout(() => resolve(false), deadlineMs)
-        timeoutHandle.unref?.()
-      }),
-    ])
-    if (timeoutHandle) clearTimeout(timeoutHandle)
-    const remaining = activeRuns.size
-    if (finished || remaining === 0) state = 'stopped'
+    await new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(timer)
+        drained.delete(done)
+        resolve()
+      }
+      const timer = setTimeout(done, deadlineMs)
+      drained.add(done)
+    })
+    const remaining = remainingRuns()
     return { drained: remaining === 0, remainingRuns: remaining }
   }
 
@@ -135,6 +154,10 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
       if (!ready) {
         return fail(request.requestId, 'storage_error', '数据库迁移尚未完成，暂不接单', true)
       }
+      if (stopping()) return fail(request.requestId, 'conflict', '已停止接单')
+      if (parsed.data.hostKind !== ports.hostKind || parsed.data.workerId !== ports.workerId)
+        return fail(request.requestId, 'conflict', '宿主或实例不匹配')
+      if (handshaked) return fail(request.requestId, 'conflict', '已完成握手')
       handshaked = true
       state = 'ready'
       return ok(request.requestId, {
@@ -167,13 +190,19 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
     if (request.type === 'events.subscribe') {
       const parsed = WorkerSubscribePayloadSchema.safeParse(request.payload)
       if (!parsed.success) return fail(request.requestId, 'invalid_request', '事件订阅参数无效')
-      const events = (eventLogs.get(parsed.data.runId) ?? []).filter(event => event.sequence > parsed.data.afterSequence)
+      if (!request.ownerId || !request.sessionId || (request.runId && request.runId !== parsed.data.runId))
+        return fail(request.requestId, 'invalid_request', '事件订阅身份无效')
+      if (!await ports.authorize(request.ownerId, request.sessionId, parsed.data.runId))
+        return fail(request.requestId, 'conflict', '无权访问该运行')
+      const events = eventsAfter(request.ownerId, request.sessionId, parsed.data.runId, parsed.data.afterSequence)
       return ok(request.requestId, { runId: parsed.data.runId, events })
     }
 
     if (request.type === 'run.cancel') {
-      if (!request.runId) return fail(request.requestId, 'invalid_request', '缺少 runId')
-      const current = activeRuns.get(request.runId)
+      if (!request.ownerId || !request.sessionId || !request.runId) return fail(request.requestId, 'invalid_request', '取消身份无效')
+      if (!await ports.authorize(request.ownerId, request.sessionId, request.runId))
+        return fail(request.requestId, 'conflict', '无权访问该运行')
+      const current = activeRuns.get(keyOf(request.ownerId, request.sessionId, request.runId))
       if (!current) return ok(request.requestId, { runId: request.runId, cancelled: false })
       current.controller.abort(new Error('cancelled_by_host'))
       return ok(request.requestId, { runId: request.runId, cancelled: true })
@@ -189,67 +218,85 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
       const parsed = WorkerRunStartPayloadSchema.safeParse(request.payload)
       if (!parsed.success) return fail(request.requestId, 'invalid_request', 'Run 启动参数无效')
 
-      const activeGeneration = await ports.lease.currentGeneration(request.ownerId, request.runId)
-      if (activeGeneration !== null && parsed.data.generation < activeGeneration) {
-        return fail(request.requestId, 'stale_generation', '当前执行代次已过期，拒绝旧 Worker 提交')
-      }
-
-      const startRecord = await ports.lease.recordStart({
-        ownerId: request.ownerId,
-        sessionId: request.sessionId,
-        runId: request.runId,
-        operationId: parsed.data.operationId,
-        generation: parsed.data.generation,
-        input: parsed.data.input,
-      })
-      if (!startRecord.accepted) {
-        const code = startRecord.reason === 'stale_generation' ? 'stale_generation' : 'conflict'
-        return fail(request.requestId, code, 'Run 启动请求被租约或幂等校验拒绝')
-      }
-      if (startRecord.replayed) {
-        return ok(request.requestId, { runId: request.runId, accepted: true, replayed: true })
-      }
-
-      const ownerId = request.ownerId
-      const sessionId = request.sessionId
-      const runId = request.runId
-      const controller = new AbortController()
-      state = 'running'
-      appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.accepted', payload: {} })
-
-      const promise = (async () => {
-        try {
-          await ports.executeRun({
-            ownerId,
-            sessionId,
-            runId,
-            generation: parsed.data.generation,
-            text: parsed.data.input,
-            signal: controller.signal,
-            emit: event => appendEvent(event),
-          })
-          if (controller.signal.aborted) {
-            appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.cancelled', payload: {} })
-          } else {
-            appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.completed', payload: {} })
-          }
-        } catch {
-          appendEvent({
-            ownerId,
-            sessionId,
-            runId,
-            generation: parsed.data.generation,
-            kind: controller.signal.aborted ? 'run.cancelled' : 'run.failed',
-            payload: controller.signal.aborted ? {} : { code: 'internal_error' },
-          })
-        } finally {
-          activeRuns.delete(runId)
-          if (state === 'running' && activeRuns.size === 0) state = 'ready'
+      const key = keyOf(request.ownerId, request.sessionId, request.runId)
+      const current = activeRuns.get(key)
+      if (current && current.operationId !== parsed.data.operationId)
+        return fail(request.requestId, 'conflict', '运行已在执行')
+      if (pendingStarts.has(key)) return fail(request.requestId, 'conflict', '运行正在登记', true)
+      pendingStarts.add(key)
+      try {
+        if (!await ports.authorize(request.ownerId, request.sessionId, request.runId))
+          return fail(request.requestId, 'conflict', '无权访问该运行')
+        const activeGeneration = await ports.lease.currentGeneration(request.ownerId, request.runId)
+        if (activeGeneration !== null && parsed.data.generation !== activeGeneration) {
+          return fail(request.requestId, 'stale_generation', '当前执行代次已过期，拒绝旧 Worker 提交')
         }
-      })()
 
-      activeRuns.set(runId, { controller, generation: parsed.data.generation, promise })
-      return ok(request.requestId, { runId, accepted: true, replayed: false })
+        if (stopping()) return fail(request.requestId, 'conflict', '已停止接单')
+        const startRecord = await ports.lease.recordStart({
+          ownerId: request.ownerId,
+          sessionId: request.sessionId,
+          runId: request.runId,
+          operationId: parsed.data.operationId,
+          generation: parsed.data.generation,
+          input: parsed.data.input,
+        })
+        if (!startRecord.accepted) {
+          const code = startRecord.reason === 'stale_generation' ? 'stale_generation' : 'conflict'
+          return fail(request.requestId, code, 'Run 启动请求被租约或幂等校验拒绝')
+        }
+        if (startRecord.replayed) {
+          return ok(request.requestId, { runId: request.runId, accepted: true, replayed: true })
+        }
+
+        if (activeRuns.has(key)) return fail(request.requestId, 'conflict', '运行已在执行')
+        const ownerId = request.ownerId
+        const sessionId = request.sessionId
+        const runId = request.runId
+        const controller = new AbortController()
+        if (!stopping()) state = 'running'
+        appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.accepted', payload: {} })
+
+        void Promise.resolve().then(async () => {
+          try {
+            await ports.executeRun({
+              ownerId,
+              sessionId,
+              runId,
+              generation: parsed.data.generation,
+              text: parsed.data.input,
+              signal: controller.signal,
+              emit: event => {
+                if (activeRuns.get(key)?.controller === controller)
+                  appendEvent({ ...event, ownerId, sessionId, runId, generation: parsed.data.generation })
+              },
+            })
+            if (controller.signal.aborted) {
+              appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.cancelled', payload: {} })
+            } else {
+              appendEvent({ ownerId, sessionId, runId, generation: parsed.data.generation, kind: 'run.completed', payload: {} })
+            }
+          } catch {
+            appendEvent({
+              ownerId,
+              sessionId,
+              runId,
+              generation: parsed.data.generation,
+              kind: controller.signal.aborted ? 'run.cancelled' : 'run.failed',
+              payload: controller.signal.aborted ? {} : { code: 'internal_error' },
+            })
+          } finally {
+            activeRuns.delete(key)
+            settle()
+          }
+        })
+
+        activeRuns.set(key, { controller, operationId: parsed.data.operationId })
+        return ok(request.requestId, { runId, accepted: true, replayed: false })
+      } finally {
+        pendingStarts.delete(key)
+        settle()
+      }
     }
 
     return fail(request.requestId, 'invalid_request', '未知 Worker 操作')
@@ -261,10 +308,13 @@ export function createAgentWorker(ports: AgentWorkerPorts): AgentWorkerInstance 
     },
     handle,
     drain,
-    eventsAfter(runId, afterSequence) {
-      return (eventLogs.get(runId) ?? []).filter(event => event.sequence > afterSequence)
-    },
+    eventsAfter,
   }
 }
 
 export { runAgentWorkerStdio, type AgentWorkerStdioOptions } from './stdio.js'
+
+export { createAgentDispatchSupervisor, agentDispatchReadyChannel } from '../run/dispatch-supervisor.js'
+export { createAgentDispatchWorker } from '../run/dispatch-worker.js'
+export { createAgentDispatchRuntime } from './dispatch.js'
+export { createDesktopAgentWorker } from './lifecycle.js'

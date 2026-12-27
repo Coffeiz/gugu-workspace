@@ -297,13 +297,13 @@ Agent 工具和后台任务
 
 ## 12. 实施状态
 
-- 阶段 0 已完成：基线见 `docs/refactor/ORM规范化阶段0基线.md`，扫描器为 `backend/scripts/checks/check_orm_boundaries.py`，默认只报告存量。
+- 阶段 0 已完成：基线见 `docs/refactor/archived/[已归档]ORM规范化阶段0基线.md`，扫描器为 `backend/scripts/checks/check_orm_boundaries.py`，默认只报告存量。
 - 阶段 1 曾以 `--diff-base` 检查新增高风险 ORM 行，作为存量迁移期间的临时棘轮；该模式不会证明存量问题已修复，不应替代严格扫描。
 - 当前 Agent 工具使用 `--agent-strict` 全量守卫；ORM 查询和写入迁移完成后，严格扫描必须通过，不得通过增量基线隐藏存量违规。
 - 现有 `check_ownership.py`、`check_confirm_gate.py` 和 `check_utcnow.py` 继续作为独立守卫；它们不替代后续文件域 Service 迁移。
 - 阶段 2 已完成文件域试点：文件夹列表/下载、回收站列表/内容/恢复/永久删除、FileService 写操作，以及 Agent 文件工具的浏览、创建、移动、复制、删除和回收站操作均已收口到 `services/files/` 或 `FileService`，并补充跨用户回归测试。
 - 阶段 3 已完成主要领域的 Service 化：项目列表、详情计数、创建落库和项目删除时文件软删已迁移到 `services/projects.py`；日历事件及活动提醒的查询、创建、删除已迁移到 `services/calendar.py`；思维面板的主要画布查询、节点写入、连接写入、引用节点和批量事务已迁移到 `services/mind_canvas.py`；客户、独立定时任务、历史对话、总览、时间流思维查询、群上下文和搜索用量已分别建立对应 Service。这里的“主要领域已迁移”不等于 Agent 工具已经完全没有 ORM，残余清理按 9.5 执行。
-- 阶段 4 已完成已迁移 Agent 工具的兼容入口清点，并删除画布 Agent 的 `_canvas_item` 旧包装；画布 API、时间流便签 API 的查询/写入入口已统一复用领域 Service，完整调用方清单见 `docs/refactor/ORM规范化调用方清单.md`。
+- 阶段 4 已完成已迁移 Agent 工具的兼容入口清点，并删除画布 Agent 的 `_canvas_item` 旧包装；画布 API、时间流便签 API 的查询/写入入口已统一复用领域 Service，完整调用方清单见 `docs/refactor/archived/[已归档]ORM规范化调用方清单.md`。
 - 当前仍不能宣称全仓阶段 4 完成：身份、对话清理、账户删除和文件诊断等后台 Service 的显式事务边界需要分别核对。画布功能开发与 ORM 收口必须保持独立提交。
 
 ## 13. 实施 TODO

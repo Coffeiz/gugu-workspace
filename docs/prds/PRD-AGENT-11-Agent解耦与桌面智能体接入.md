@@ -1,11 +1,11 @@
 # Agent 解耦与桌面智能体接入 PRD
 
-> 状态：🟡 进行中，Phase 0 基线、Phase 1 独立包与项目切片及 Phase 2 Worker 协议/stdio 入口已落地验证；双宿主全量进程切换、真实 PG 故障矩阵及外部驱动待实施\
+> 状态：🟡 进行中。AG11-001 至 AG11-004 已完成，内置 Worker 已接入两个宿主并通过隔离数据库故障回归。外部驱动、桌面模块和发布验收按后续任务单独跟进。\
 > 创建：2026-12-26\
 > 最近更新：2026-12-27\
 > 所属层：共享运行时、宿主装配、桌面产品\
 > 关联模块：`packages/core`、`packages/agent`、`packages/business-contracts`、`packages/external-agents`、`packages/module-sdk`、`packages/model-gateway`、`apps/desktop`、`apps/web-host`、`apps/ui`\
-> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有外部智能体包](../../packages/external-agents/README.md)
+> 关联文档：[ARCH-8](PRD-ARCH-8-功能模块化与页面扩展架构.md) · [HOST-1](completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) · [迁移与恢复手册](../refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) · [现有外部智能体包](../../packages/external-agents/README.md)
 
 [现有驱动](../../packages/external-agents/src/drivers/) 包含 ACP、Claude 和 Codex。验收还需覆盖 Codex 与 Antigravity 在桌面的会话、工具确认和恢复。包的入口与页面装配由 ARCH-8 维护，本文只验收具体智能体行为。
 
@@ -246,7 +246,7 @@ apps/
 
 ### Phase 2：内置 Agent Worker
 
-- [ ] `AG11-004` 🟡 已落地 `packages/agent/src/worker/`（统一状态机、版本握手、租约代次校验、操作幂等、事件序号续订、排空与 `runAgentWorkerStdio` JSONL 传输）及对应单测（6/6 通过）；Desktop/Web Host 生产进程切换与真实 PG/Redis 故障注入矩阵待下一步接入。
+- [x] `AG11-004` 内置 Worker 已由桌面子进程和 Web Host 直接装配。共享包负责接单、排空与调度，SQLite WAL 双连接竞争、PostgreSQL 租约接管、Redis 唤醒丢失及交互恢复已验证。JSONL 传输单独测试，生产保留现有 RPC 与持久队列。详见迁移记录。
 
 ### Phase 3：外部智能体驱动（前置依赖：`ARCH8-002`）
 

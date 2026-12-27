@@ -2,7 +2,7 @@
 
 [Index](00-INDEX.md) · [简体中文](../05-TOOLS-AND-SKILLS.md)
 
-[Domain tool groups](../../../packages/core/src/agent/tools/README.md) define schemas, effects and handlers. Hosts supply platform ports. Scenes apply trusted identity, configuration and session grants. [Capabilities](../../../packages/core/src/agent/capabilities/) projects the resulting definitions into model declarations and a searchable catalog.
+[Domain tool groups](../../../packages/agent/src/tools) define schemas, effects and handlers. Hosts supply platform ports. Scenes apply trusted identity, configuration and session grants. [Capabilities](../../../packages/agent/src/capabilities) projects the resulting definitions into model declarations and a searchable catalog.
 
 ## From declaration to receipt
 
@@ -14,7 +14,7 @@ flowchart TD
 
 The chart shows accepted paths. Compare raw input, recorded adaptations and executed values. For example, when a numeric string becomes an integer `session_id`, target lookup and any summary must use the same canonical value. Stop on invalid input, revoked access or a changed target.
 
-[Planning](../../../packages/core/src/agent/runner/tool-plan.ts) groups calls for serial or parallel work. [Projection](../../../packages/core/src/agent/runner/tool-projection.ts) controls persisted input and output. Model input, displayed summaries and business receipts serve different purposes. Verify side effects against business records.
+[Planning](../../../packages/agent/src/runner/tool-plan.ts) groups calls for serial or parallel work. [Projection](../../../packages/agent/src/runner/tool-projection.ts) controls persisted input and output. Model input, displayed summaries and business receipts serve different purposes. Verify side effects against business records.
 
 ## Discovery and dispatch
 
@@ -22,7 +22,7 @@ If `search_tools` rejects a name, inspect the Run catalog, grants, provider bind
 
 ## Scheduling calls in one round
 
-The [registry](../../../packages/core/src/agent/tools/registry.ts) classifies each call. The default concurrency cap is 5 per plan. Overrides must be integers from 1 through 128.
+The [registry](../../../packages/agent/src/tools/registry.ts) classifies each call. The default concurrency cap is 5 per plan. Overrides must be integers from 1 through 128.
 
 | Input | Scheduling decision |
 | --- | --- |
@@ -34,7 +34,7 @@ For six eligible lookups and one `ask_user`, at most five lookups run concurrent
 
 ## File skills
 
-[Skills](../../../packages/core/src/agent/skills/README.md) use `SKILL.md` frontmatter for discovery and `use_skill` to load authorized instructions. `related_tools` grants no permissions. Under the account data root, user packages live in `.agent/skills/user/<slug>/` and market packages in `.agent/skills/clawhub/<slug>/`. Web Shell sees a read-only `/skills/user/` or `/skills/clawhub/` path. Desktop uses the actual account directory. Group chat must not load private owner file skills.
+[Skills](../../../packages/core/resources/skills/README.md) use `SKILL.md` frontmatter for discovery and `use_skill` to load authorized instructions. `related_tools` grants no permissions. Under the account data root, user packages live in `.agent/skills/user/<slug>/` and market packages in `.agent/skills/clawhub/<slug>/`. Web Shell sees a read-only `/skills/user/` or `/skills/clawhub/` path. Desktop uses the actual account directory. Group chat must not load private owner file skills.
 
 Verify discovery, schema, execution and revocation across hosts and IM identities. Use controlled substitutes for external writes.
 
@@ -60,4 +60,4 @@ List and read default to 20 items and allow up to 50. Send targets another ordin
 
 Follow plan and dispatch from the registry to one invocation.
 
-[`tools/registry.ts`](../../../packages/core/src/agent/tools/registry.ts) → [`runner/tool-plan.ts`](../../../packages/core/src/agent/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../../packages/core/src/agent/runner/tool-execution.ts)
+[`tools/registry.ts`](../../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../../packages/agent/src/runner/tool-execution.ts)

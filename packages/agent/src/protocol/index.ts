@@ -23,7 +23,7 @@ export const AgentWorkerRunEventSchema = z.strictObject({
   ownerId: z.string().min(1).max(64),
   generation: z.number().int().positive().safe(),
   sequence: z.number().int().positive().safe(),
-  eventId: z.string().min(1).max(128),
+  eventId: z.string().min(1).max(160),
   kind: z.enum([
     'run.accepted',
     'run.delta',
@@ -101,18 +101,18 @@ export const MAX_WORKER_FRAME_BYTES = 1024 * 1024
 
 export function encodeWorkerFrame(message: WorkerRequestEnvelope | WorkerResponseEnvelope): string {
   const encoded = JSON.stringify(message)
-  if (encoded.length > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 协议帧超过最大允许长度')
+  if (Buffer.byteLength(encoded) > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 协议帧超过最大允许长度')
   return encoded + '\n'
 }
 
 export function decodeWorkerRequest(raw: string): WorkerRequestEnvelope {
-  if (raw.length > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 请求帧超过最大允许长度')
+  if (Buffer.byteLength(raw) > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 请求帧超过最大允许长度')
   const parsed: unknown = JSON.parse(raw)
   return WorkerRequestEnvelopeSchema.parse(parsed)
 }
 
 export function decodeWorkerResponse(raw: string): WorkerResponseEnvelope {
-  if (raw.length > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 响应帧超过最大允许长度')
+  if (Buffer.byteLength(raw) > MAX_WORKER_FRAME_BYTES) throw new RangeError('Worker 响应帧超过最大允许长度')
   const parsed: unknown = JSON.parse(raw)
   return WorkerResponseEnvelopeSchema.parse(parsed)
 }

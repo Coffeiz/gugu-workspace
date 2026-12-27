@@ -332,7 +332,9 @@ export function createSqliteAgentRunLeasePort(
       const { owner, session, run } = sqliteAgentRunScope(identity)
       const token = randomUUID()
       const at = now()
+      let entered = false
       const row = await db.transaction().execute(async tx => {
+        entered = true
         const { rows } = await sql<{ fence: number }>`
           INSERT INTO agent_run_leases(user_id,session_id,run_id,token,fence,expires_at_ms)
           SELECT user_id,id,${run},${token},1,${at + ttlMs}
@@ -355,6 +357,8 @@ export function createSqliteAgentRunLeasePort(
         if (!occupied.rows.length) throw new AgentSessionOccupiedError()
         return rows[0]!
       }).catch(error => {
+        // 仅 BEGIN 抢写锁失败时视为未认领，事务内错误或提交结果不明仍需上抛。
+        if (!entered && error && (error.code === 'SQLITE_BUSY' || error.code === 'SQLITE_LOCKED')) return null
         if (error instanceof AgentSessionOccupiedError) return null
         throw error
       })

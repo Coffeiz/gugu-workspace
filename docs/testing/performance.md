@@ -18,7 +18,7 @@
 | Web API | 连接池等待、授权、领域查询、事务、序列化和网络 | [Fastify 宿主](../../apps/web-host/README.md)、[数据库](../../packages/database/README.md) |
 | 文件与媒体 | 列表、缩略图命中、读取、传输、解码；分开测试大文件和大量小文件 | [存储](../backend/storage.md) |
 | 对话 | 消息准入、排队、模型首段输出、工具、最终提交和投递 | [运行循环](../agent/03-AGENT-LOOP.md)、[LoopScope](../agent/11-LOOPSCOPE.md) |
-| 检索与记忆 | 来源读取、索引更新、冷/热查询、过滤、排序、注入 | [共享检索层](../../packages/core/src/agent/rag/README.md) |
+| 检索与记忆 | 来源读取、索引更新、冷/热查询、过滤、排序、注入 | [共享检索层](../../packages/agent/src/rag/) |
 | IM | 平台入站、去重、注意力等待、运行、平台确认、重连 | [渠道](../agent/08-CHANNELS.md) |
 | Shell | 环境可用性、授权、启动、命令、输出回收和清理 | [沙箱](../ops/sandbox-path-privacy.md) |
 

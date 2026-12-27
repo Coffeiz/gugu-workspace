@@ -291,16 +291,8 @@ try {
       executionState: result ? 'idle' : 'baseline_updating' }
   }
   let queue = Promise.resolve()
-  let startupRecovery: Promise<void> | undefined
   function recoverStartup() {
-    if (!config.exclusive || !agentRuns) return
-    if (!startupRecovery) {
-      startupRecovery = agentRuns.reconcileInterruptedRuns().catch(error => {
-        startupRecovery = undefined
-        throw error
-      })
-    }
-    return startupRecovery
+    if (config.exclusive) return agentRuns?.reconcileInterruptedRuns()
   }
   port.on('message', (message: Job | HostResponse) => {
     if ('event' in message) {

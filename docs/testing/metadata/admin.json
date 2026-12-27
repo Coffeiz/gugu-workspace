@@ -82,7 +82,7 @@
   "apps/web-host/tests/admin/config/llm/models.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-model-directory.ts",
+    "owner": "packages/agent/src/config/llm-model-directory.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "模型目录请求与适配器对照",
     "ci": "web-host"
@@ -90,7 +90,7 @@
   "apps/web-host/tests/admin/config/llm/model-routes.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/admin-model-directory.ts",
+    "owner": "packages/agent/src/config/admin-model-directory.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "模型目录管理员HTTP语义",
     "ci": "web-host"
@@ -114,7 +114,7 @@
   "apps/web-host/tests/admin/config/llm/write.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-preset-mutations.ts",
+    "owner": "packages/agent/src/config/llm-preset-mutations.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "LLM预设创建更新配置与对照",
     "ci": "web-host"
@@ -122,7 +122,7 @@
   "apps/web-host/tests/admin/config/llm/write-routes.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-preset-mutations.ts",
+    "owner": "packages/agent/src/config/llm-preset-mutations.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "LLM预设创建更新HTTP协议",
     "ci": "web-host"
@@ -130,7 +130,7 @@
   "apps/web-host/tests/admin/config/llm/overrides.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-capability-overrides.ts",
+    "owner": "packages/agent/src/config/llm-capability-overrides.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "能力覆盖配置和消费者对照",
     "ci": "web-host"
@@ -138,7 +138,7 @@
   "apps/web-host/tests/admin/config/llm/override-routes.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-capability-overrides.ts",
+    "owner": "packages/agent/src/config/llm-capability-overrides.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "能力覆盖HTTP参数与管理员权限",
     "ci": "web-host"
@@ -154,7 +154,7 @@
   "apps/web-host/tests/admin/config/llm/selection.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-preset-selection.ts",
+    "owner": "packages/agent/src/config/llm-preset-selection.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "LLM预设激活删除规则和消费者",
     "ci": "web-host"
@@ -162,7 +162,7 @@
   "apps/web-host/tests/admin/config/llm/selection-routes.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/llm-preset-selection.ts",
+    "owner": "packages/agent/src/config/llm-preset-selection.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "LLM预设激活删除管理员权限",
     "ci": "web-host"
@@ -282,7 +282,7 @@
   "apps/web-host/tests/admin/config/voice/write.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/voice-presets-mutate.ts",
+    "owner": "packages/agent/src/config/voice-presets-mutate.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "语音配置写入锁与密钥保留",
     "ci": "web-host"
@@ -290,7 +290,7 @@
   "apps/web-host/tests/admin/config/voice/read.test.ts": {
     "domain": "admin",
     "layer": "L2",
-    "owner": "packages/core/src/agent/config/voice-presets-read.ts",
+    "owner": "packages/agent/src/config/voice-presets-read.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "语音预设密钥遮蔽和只读投影",
     "ci": "web-host"

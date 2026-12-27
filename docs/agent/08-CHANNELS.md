@@ -45,7 +45,7 @@ Web 与桌面是对话入口，也能分别托管 IM 机器人。下表按仓库
 ### 使用矩阵时还要核对什么
 
 1. **展示设置**。QQ、飞书、Telegram 新建配置默认开启私聊流式回复。群聊初始回复方式为仅响应提及。开启群聊与启用自动回复是两项设置。工具通知、输入状态、临时草稿与最终消息分别核对。
-2. **交互权限**。[主人确认规则](../../packages/core/src/agent/scenes/im/owner/tools.ts)只约束需要确认的动作。能看见工具不保证当前渠道能完成确认。群里不收集凭据，按提示转到登录后的私密页面。引用作者只用于解释上下文。
+2. **交互权限**。[主人确认规则](../../packages/agent/src/scenes/im/owner/tools.ts)只约束需要确认的动作。能看见工具不保证当前渠道能完成确认。群里不收集凭据，按提示转到登录后的私密页面。引用作者只用于解释上下文。
 3. **媒体处理**。语音能否进入模型取决于平台是否给出转写或可读取音频、宿主是否配置语音能力。表中上限来自[共享出站校验](../../packages/gateway/src/runtime/media-delivery.ts)，不代表平台或具体媒体类型一定接受该大小。群图表需有渲染器，按正文顺序穿插 PNG。平台结果未知时先核对回执，避免重复投递。
 4. **接入新渠道**。先实现[平台适配器](../../packages/gateway/src/platforms/)，再分别接入 [Web Host](../../apps/web-host/src/modules/im/gateway/connections.ts) 和 [Desktop](../../apps/desktop/src/main/modules/im/gateway/platforms/)。用合成事件验证重复入站、主人与成员权限、引用缺失、交互过期和发送结果未知。同步更新两版矩阵。
 
@@ -67,7 +67,7 @@ flowchart TD
 1. **解析与去重。** 从平台获取事件，确定平台、机器人、聊天、发言人、消息及引用标识。重投事件先检查处理记录。
 2. **可信身份。** 根据已绑定机器人、主人身份、会话和群设置确定访问范围。显示名、转发文字或模型声明都不能证明主人身份。
 3. **准入。** 私聊和群聊分别检查设置。群消息还需经过[群聊自动回复规则](12-GROUP-AUTO-REPLY-ALGORITHM.md)。被准入的消息仍可能在运行中决定保持静默。
-4. **执行。** [IM 场景](../../packages/core/src/agent/scenes/im/)装配渠道上下文与工具策略，复用共享模型循环。相同配置下，已验证主人与主会话共享工具和模型能力。普通成员只获得成员范围的权限。群聊不会加载主人的文件技能。仅当主人身份与绑定均已核验且开启群聊主人记忆召回时，主人的群聊请求才可召回个人记忆。该开关不授予群聊向私人记忆写入反思结果的权限。
+4. **执行。** [IM 场景](../../packages/agent/src/scenes/im)装配渠道上下文与工具策略，复用共享模型循环。相同配置下，已验证主人与主会话共享工具和模型能力。普通成员只获得成员范围的权限。群聊不会加载主人的文件技能。仅当主人身份与绑定均已核验且开启群聊主人记忆召回时，主人的群聊请求才可召回个人记忆。该开关不授予群聊向私人记忆写入反思结果的权限。
 5. **投递。** 渠道处理文本、媒体和交互，按回执推进投递进度。重连时分别核对入站、运行与投递状态，避免重复执行或重复发送。
 
 ## 例子：同一条消息出现两次
@@ -90,4 +90,4 @@ flowchart TD
 
 从场景追到 Run 终态。平台实际投递还需检查宿主回执。
 
-[`scenes/im/`](../../packages/core/src/agent/scenes/im/) → [`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`run/finalization.ts`](../../packages/core/src/agent/run/finalization.ts)
+[`scenes/im/`](../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`run/finalization.ts`](../../packages/agent/src/run/finalization.ts)

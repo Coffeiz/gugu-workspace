@@ -326,7 +326,7 @@ Run 支持多选导出。导出保留原始 Span，并附加按 Round 组织的�
 
 ## 9. 现有实现与目录
 
-- [Core 观测端口](../../packages/core/src/agent/observation.ts)提供运行、模型与工具事件。Web Host 和桌面宿主选择是否装配观测接收方。
+- [Core 观测端口](../../packages/agent/src/observation.ts)提供运行、模型与工具事件。Web Host 和桌面宿主选择是否装配观测接收方。
 - [共享桥接包](../../packages/loopscope/)负责连接观测事件与 Collector。[Web Host 模块](../../apps/web-host/src/modules/loopscope/)处理开发入口的请求。
 - [LoopScope](../../loopscope/README.md)包含 TypeScript Collector、SQLite 存储和 Vue 前端，有独立的启动步骤。开发时按该文档核对 `LOOPSCOPE_ENABLED` 与 `LOOPSCOPE_ENDPOINT`。
 
@@ -398,4 +398,4 @@ Prefix Diff 相关回归至少覆盖：
 
 先查观测端口和运行侧采集位置。
 
-[`observation.ts`](../../packages/core/src/agent/observation.ts) → [`runner/observation.ts`](../../packages/core/src/agent/runner/observation.ts)
+[`observation.ts`](../../packages/agent/src/observation.ts) → [`runner/observation.ts`](../../packages/agent/src/runner/observation.ts)

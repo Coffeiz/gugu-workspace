@@ -45,7 +45,7 @@ Web and Desktop are chat clients and can each host IM bots. The tables describe 
 ### Applying the matrix
 
 1. **Presentation.** New QQ, Feishu and Telegram bots default to private streaming. Group replies default to mentions only. Enabling group chat and enabling automatic replies are separate settings. Check tool notices, typing, drafts and final messages separately.
-2. **Authorization.** [Owner confirmation policy](../../../packages/core/src/agent/scenes/im/owner/tools.ts) governs actions requiring approval. A discoverable tool can still require an unavailable approval path. Keep credentials out of groups and use the authenticated private form when prompted. Quote attribution provides context only.
+2. **Authorization.** [Owner confirmation policy](../../../packages/agent/src/scenes/im/owner/tools.ts) governs actions requiring approval. A discoverable tool can still require an unavailable approval path. Keep credentials out of groups and use the authenticated private form when prompted. Quote attribution provides context only.
 3. **Media.** Voice input depends on a transcript or accessible audio and host speech support. The [outbound validator](../../../packages/gateway/src/runtime/media-delivery.ts) sets the general ceilings above. Platforms and media types can impose tighter limits. Group diagrams require a renderer and appear as PNGs between text segments. Reconcile uncertain receipts before retrying.
 4. **Adding a channel.** Implement the [adapter](../../../packages/gateway/src/platforms/), then wire [Web Host](../../../apps/web-host/src/modules/im/gateway/connections.ts) and [Desktop](../../../apps/desktop/src/main/modules/im/gateway/platforms/). Test duplicate events, owner and member permissions, missing quotes, expired prompts and uncertain delivery using synthetic events. Update both matrices.
 
@@ -67,7 +67,7 @@ Correlate the platform event, bound session, Run, final text and outbound receip
 1. Parse the event and check deduplication records.
 2. Resolve the bound bot, verified owner, chat type, sender and session. Display names and forwarded text cannot establish owner identity.
 3. Apply chat settings and [group attention](12-GROUP-AUTO-REPLY-ALGORITHM.md). An admitted Run can still remain silent.
-4. The [IM scene](../../../packages/core/src/agent/scenes/im/) uses the common model loop. Keep model and tool support consistent for verified owners. Enforce member scope. Group chats exclude owner file skills. Personal memory retrieval requires a verified owner, a matching bot binding and the group owner memory setting. It does not authorize group reflections to write to private memory.
+4. The [IM scene](../../../packages/agent/src/scenes/im) uses the common model loop. Keep model and tool support consistent for verified owners. Enforce member scope. Group chats exclude owner file skills. Personal memory retrieval requires a verified owner, a matching bot binding and the group owner memory setting. It does not authorize group reflections to write to private memory.
 5. Track delivery separately from admission and execution. Check receipts before sending again.
 
 [Web IM](../../../apps/web-host/src/modules/im/gateway/) defaults to disabled. Set `IM__RUNTIME_OWNER=node` to enable consumption or `disabled` to stop it. Check the database lock, Redis, bot settings and platform connection. [Desktop IM](../../../apps/desktop/src/main/modules/im/) runs under the local host. Stop the original consumer before switching. Changing the consumer does not move user data.
@@ -84,4 +84,4 @@ The Desktop [runner](../../../apps/desktop/src/main/modules/agent/run/runner.ts)
 
 Trace the scene to the final Run state. Check host receipts for platform delivery.
 
-[`scenes/im/`](../../../packages/core/src/agent/scenes/im/) → [`chat-service.ts`](../../../packages/core/src/agent/chat-service.ts) → [`run/finalization.ts`](../../../packages/core/src/agent/run/finalization.ts)
+[`scenes/im/`](../../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`run/finalization.ts`](../../../packages/agent/src/run/finalization.ts)

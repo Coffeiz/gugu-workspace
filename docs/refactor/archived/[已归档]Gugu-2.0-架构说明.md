@@ -1,15 +1,17 @@
 # Gugu 2.0 架构说明
 
-> 本文保留迁移期间的目标设计和目录草案。当前实现见[工作区架构](../architecture/README.md)、[后端总览](../backend/OVERVIEW.md)及[桌面说明](../../apps/desktop/README.md)。
+> [已归档] 保留迁移时的设计和验证范围。当前实现见[工作区架构](../../architecture/README.md)。
 
-> 2026-12-13 更新。旧服务与兼容包已移除，API、Agent、IM 和后台任务由 Node.js 宿主与共享包提供。实施状态与待验收范围见[迁移任务清单](Gugu-2.0-迁移任务清单.md)。
-> 下文保留的旧版模块名称、对照路径和候选架构用于追溯当时的决策。请按[部署手册](../ops/deploy.md)选择运行方式。
+> 本文保留迁移期间的目标设计和目录草案。当前实现见[工作区架构](../../architecture/README.md)、[后端总览](../../backend/OVERVIEW.md)及[桌面说明](../../../apps/desktop/README.md)。
+
+> 2026-12-13 更新。旧服务与兼容包已移除，API、Agent、IM 和后台任务由 Node.js 宿主与共享包提供。实施状态与待验收范围见[迁移任务清单](../Gugu-2.0-迁移任务清单.md)。
+> 下文保留的旧版模块名称、对照路径和候选架构用于追溯当时的决策。请按[部署手册](../../ops/deploy.md)选择运行方式。
 
 ## 1. 目标架构与产品边界
 
 ### 1.1 已确定的方向
 
-- Web 与桌面使用 Node.js 运行共享业务逻辑，各自的 Host 装配平台能力。数据升级遵循[编号迁移](../../packages/database/README.md)。缺少必要依赖时返回明确错误。
+- Web 与桌面使用 Node.js 运行共享业务逻辑，各自的 Host 装配平台能力。数据升级遵循[编号迁移](../../../packages/database/README.md)。缺少必要依赖时返回明确错误。
 
 - `apps/ui/` 提供 Web 与桌面共用的 Vue 工作台。`apps/web-host/` 是 Fastify 服务入口，`apps/desktop/` 是 Electron 宿主。共享业务逻辑和数据契约在 `packages/` 维护。
 - `packages/core/` 承载可复用的领域规则、应用用例、统一数据运行时和 Agent 编排，目标语言为 TypeScript，完整桌面/服务端 Runtime 由 Node 承载。Core 不反向依赖 Web Host、SaaS 或 Electron 源码。跨端图表栅格化和 Mermaid 共享表现规则位于独立的 `packages/charts/`；Host 通过显式渲染入口调用，worker 隔离不替代 Host 的能力授权或生产工具注册。
@@ -25,10 +27,10 @@
 - **Agent 文件操作目标**：2.0 收敛通用文件 CRUD 工具，目标由受授权的 Shell 完成目录列表、读取、搜索、创建、编辑、复制、移动及重命名等操作，并在替代能力验收后删除相应独立 Agent 工具及其注册、Schema 和提示词。删除、覆盖和批量写入仍须落实危险操作确认；Shell 不能绕过用户隔离、工作区授权根、资源和网络策略。此项是目标，不表示当前 Shell/MXC 在所有端已满足条件。
 - 删除旧工具前须盘点调用方和数据影响，并验证权限隔离、路径与符号链接、并发、失败恢复，以及适用的配额、撤销、资源刷新和引用行为。Office/PDF 提取可作为 Shell 可调用能力另行提供；附件读取、文件展示或发送涉及会话/消息语义，单独评估其接口和替代方案。项目、日历、笔记等业务用例继续经业务接口执行，不以直接操作数据库替代事务。无合适 Shell 的端按平台能力显式提供受限方案，不假设移动端可运行任意 Shell。
 - `packages/fs` 提供授权根下的路径操作。Linux Web Host 的默认工作区、个人文件和项目文件使用同一套磁盘目录列表、内容流、新建目录、上传和移动能力。Host 从已认证身份解析授权根，默认工作区校验目录归属，项目文件校验活动项目归属并复用 Shell 的项目路径解析。文件库和终端在授权范围内访问同一份文件。
-- 文件列表、预览、下载、新建目录、上传、复制、路径移动和磁盘回收无需新增 `files` 或 `folders` 记录。移动、上传、复制和还原拒绝覆盖同名目标；旧版文件记录关联的路径在引用迁移前拒绝使用新接口移动，以保留原有引用。项目详情统一显示磁盘文件。历史阶段标签和附件引用纳入[统一文件迁移](./Gugu-2.0-文件迁移.md)。网页全局文件搜索读取授权目录。磁盘回收站在用户私有目录保存实体、原位置和删除时间。旧回收记录和历史引用仍需迁移。个人文件入口统计使用磁盘首层目录，点击当前目录面包屑可重新读盘，终端写盘无需登记或等待索引。路径视图支持框选、选中后批量剪切和同一授权根内粘贴。
+- 文件列表、预览、下载、新建目录、上传、复制、路径移动和磁盘回收无需新增 `files` 或 `folders` 记录。移动、上传、复制和还原拒绝覆盖同名目标；旧版文件记录关联的路径在引用迁移前拒绝使用新接口移动，以保留原有引用。项目详情统一显示磁盘文件。历史阶段标签和附件引用纳入[统一文件迁移](../completed/%5B已完成%5DGugu-2.0-文件迁移.md)。网页全局文件搜索读取授权目录。磁盘回收站在用户私有目录保存实体、原位置和删除时间。旧回收记录和历史引用仍需迁移。个人文件入口统计使用磁盘首层目录，点击当前目录面包屑可重新读盘，终端写盘无需登记或等待索引。路径视图支持框选、选中后批量剪切和同一授权根内粘贴。
 - Linux/NAS 自托管版 2.0 只支持本地文件系统存储，取消应用在线文件/附件/记忆存储的 OSS/S3 后端及其直传、预签名 URL、对象配额和对象搬移 API。升级路径必须包含旧版 OSS 数据的盘点与迁移/导出验收；不能在数据去向未确认时直接禁用旧对象读取。独立备份目标可另行设计，SaaS 云端对象存储由 SaaS 架构单独决定，不受此项取消决定约束。
 - 2.0 不把旧版“DB File 记录 ↔ 物理文件对象”双向对账和互相修复作为常规 Admin 能力；幽灵记录、孤儿文件导入/删除、路径镜像迁移仅可作为旧 FS 兼容数据迁移期的一次性诊断/修复工具。完成旧数据去向、完整性及恢复验收后，退役对应 Admin 页面、API 和维护任务。后续 Admin 存储页定位为存储健康与迁移/派生索引状态；若仍维护持久配额账本，可独立保留账本与 FS 实际占用核对，不与文件对象身份对账混为一体。缺失 FS 目录不得作为删除用户账号的依据。
-- 共享检索与排序逻辑位于 [Core RAG](../../packages/core/src/agent/rag/README.md)。索引可从获准访问的数据重建。检索结果仍需在读取时验证权限和来源。
+- 共享检索与排序逻辑位于 [Core RAG](../../../packages/agent/src/rag/)。索引可从获准访问的数据重建。检索结果仍需在读取时验证权限和来源。
 - Linux/NAS 自部署保留多用户，执行后端目标改为直接使用 Bubblewrap 创建受授权的隔离环境；2.0 不再维护 Linux Docker 执行沙箱。SaaS 不使用该 Linux 自部署执行方案，也不提供因此隐含的宿主机命令能力。Bubblewrap 后端必须在 Linux 上落实账号间的工作区、进程、资源和网络边界后，才可作为多用户通用执行后端启用；系统环境调用不等于无边界的宿主机 Shell。
 - Admin 的 Shell 管理随执行后端去 Docker 化：退役 Docker/Rootless/镜像状态、容器重建/重启和 Docker 网络诊断等实现专属控制；Linux/NAS 自托管保留通用执行环境健康/能力状态、全局启停、用户与 Agent 授权、危险操作策略、资源配额、网络策略和执行审计。网络及资源限制由 Bubblewrap/Host 的受控执行边界落实。SaaS 不展示或开放 Linux 自部署 Shell 管理；桌面端使用本地 Host 的权限和状态界面。
 - **2.0 出网目标**：Linux/NAS 不再把旧 Docker sandbox 专用 egress 网络及代理作为部署依赖。Web Host 自身调用模型、邮件、更新和外部服务时使用系统网络，并可按部署配置普通代理；对用户或模型提供的 URL，继续执行地址、DNS、重定向及连接目标的安全校验。沙箱策略只约束实际置于沙箱内的进程，不自动约束 Host 请求。
@@ -41,7 +43,7 @@
 | 产品/入口 | 数据与运行职责 | FS / 执行职责 | 当前状态 |
 | --- | --- | --- | --- |
 | macOS / Windows Desktop | Electron Host 装配本地 Node Core、SQLite、稳定本地所有者；默认家节点 | 授权目录内直接读写文件；系统凭据和原生执行 Broker | Electron + Node 数据验证壳已实现；完整 Agent、FS 产品接入和正式发行未完成 |
-| Linux / NAS 自托管 | Fastify Web Host、多用户 Core、PostgreSQL、Redis | 原生 Linux 可选装 Bubblewrap。Compose 默认启用断网 Bubblewrap，隔离检查通过后才执行命令。 | Node 提供 Vue 主站、管理后台、HTTP/SSE、后台任务与 IM 接入。运行入口见[部署手册](../ops/deploy.md)。 |
+| Linux / NAS 自托管 | Fastify Web Host、多用户 Core、PostgreSQL、Redis | 原生 Linux 可选装 Bubblewrap。Compose 默认启用断网 Bubblewrap，隔离检查通过后才执行命令。 | Node 提供 Vue 主站、管理后台、HTTP/SSE、后台任务与 IM 接入。运行入口见[部署手册](../../ops/deploy.md)。 |
 | SaaS | 多用户 PostgreSQL、云同步、连接路由；按启用能力装配常驻 Core Runtime 副本 | 不装配 Linux 自部署的 Bubblewrap 执行后端；长期无用户 FS，需要端侧资源时走显式授权的任务转交 | 新 Node SaaS Host 与云同步尚未实现；旧 FS 仅为过渡兼容 |
 | Mobile | 可作为远端入口，后续也可承载独立本地数据/Runtime | 仅实现移动平台允许的文件和系统能力 | 目标方案；只承诺共享可移植 TS 边界，不假定能运行完整 Node、桌面原生模块或任意 Shell |
 | Web 控制台、IM 等入口 | 请求转换、连接、展示；业务事实由选定 Runtime 持久化 | 不因能够连接 Runtime 而获得端侧权限 | 现有入口保留；跨设备绑定/路由待实现 |
@@ -65,7 +67,7 @@ flowchart TB
 
 Domain/Contracts 不导入 Node、SQL 或具体 Host；Application/Agent 面向明确的数据及平台契约。Core 外层的 Data Runtime 可以使用 Kysely、SQLite、PostgreSQL 等库，共用 schema、编码和事务实现。Host 提供配置、私有数据位置及生命周期，不复制领域规则，不把全局运行配置注入内层模块。
 
-Agent 工具和技能正文采用显式注册、可信 Host 装配与调用时授权；配置不能替代权限或确认。契约与尚未接线的范围见 [Agent 工具与技能注册机制](Gugu-2.0-Agent工具与技能注册机制.md)。
+Agent 工具和技能正文采用显式注册、可信 Host 装配与调用时授权；配置不能替代权限或确认。契约与尚未接线的范围见 [Agent 工具与技能注册机制](%5B已归档%5DGugu-2.0-Agent工具与技能注册机制.md)。
 
 Agent 的时间上下文由 Host 按平台约定注入：Web Host 使用用户设置的时区，桌面 Host 使用运行机器的系统时区。共享时间工具只消费 Host 提供的可信时区，不从用户资料或会话快照推断、覆盖桌面机器时区。
 
@@ -90,7 +92,7 @@ flowchart LR
 - **桌面构建与发布**：一次版本发布使用同一源码提交和版本号，Windows/macOS 在同一发布流水线中作为独立平台任务构建，完成后汇总为同一版本的 artifacts。macOS 签名/公证在 macOS runner 完成；Windows 产物在 Windows runner 构建并按发布配置签名。开发期可产出未签名验证包；正式分发需显式要求签名，缺失凭据时不得静默发布未签名包。CPU 架构与 macOS 是否提供 Universal 包按发行支持矩阵确定；每个平台产物分别做安装/启动 smoke。electron-builder 支持多目标配置，但原生依赖与 macOS 签名存在目标平台约束，不能将“单次流水线”理解成必须由单台机器打包全部平台；参考 [electron-builder 多平台构建](https://www.electron.build/v26/docs/features/multi-platform-build/)、[代码签名](https://www.electron.build/v26/docs/features/code-signing/) 与 [Electron 签名说明](https://www.electronjs.org/docs/latest/tutorial/code-signing)。
 - **Core 进程**：首个 Electron 版本继续随包独立 Node 26，通过固定可执行路径、固定参数和 `shell: false` 启动，清理环境注入；复用现有 NDJSON v2、Worker、schema 17 和操作收据。schema 17 增加可重建的 `knowledge_index_entries` RAG 索引表，schema 16 增加用户偏好文档，schema 15 增加反馈表，schema 14 增加引导状态表，schema 13 增加 SMTP 设置表，schema 12 增加交互动作表，schema 11 增加通知和交互提示表，schema 10 增加定时任务及触发收据表，schema 9 增加画布项和关系表，schema 8 增加日历事件与 RAG 任务表，schema 7 增加 Mind 画布表，schema 6 增加 Agent 会话表，schema 5 增加 Mind 节点表，schema 4 增加 Undo 持久化基础，旧库需显式备份升级；这不代表各业务的双库迁移已经完成。Core 不导入 Electron，不在 UI/Main 执行同步数据库工作，不启动 localhost HTTP 服务或依赖系统 PATH。
 - **运行时版本与 ABI**：Electron 自带 Node 的版本不等于 Core 声明的 Node 26。本阶段保留独立 Node，接受新增包体成本并纳入 N0 预算；`better-sqlite3` 仅在独立 Node 的 Worker 加载，按该 Node ABI 和目标架构装配。未来若改为 Electron `utilityProcess`，须先验证内嵌 Node、Core engines 和原生模块 ABI，再单独决策；启动失败不能自动切换运行时。Electron 原生模块的 ABI 差异见 [官方说明](https://www.electronjs.org/docs/latest/tutorial/using-native-node-modules)。
-- **执行协调器与平台适配**由 [共享沙盒包](../../packages/sandbox/README.md) 维护。Host 传入可信身份、授权材料和真实目录。Linux 仅装配原生 Bubblewrap，桌面单独装配 MXC SDK。桌面 `sandbox/diagnostics.ts` 只负责探测与脱敏诊断。
+- **执行协调器与平台适配**由 [共享沙盒包](../../../packages/sandbox/README.md) 维护。Host 传入可信身份、授权材料和真实目录。Linux 仅装配原生 Bubblewrap，桌面单独装配 MXC SDK。桌面 `sandbox/diagnostics.ts` 只负责探测与脱敏诊断。
 - **装配与发行**：按 `apps/desktop/electron-builder.yml` 使用 **electron-builder**，由 `apps/desktop/scripts/package/package.ts` 装配 Core 制品、目标架构依赖与许可证，并生成安装包；`apps/desktop/scripts/verify/smoke.ts` 运行独立制品冒烟。Windows NSIS 定制归入 `apps/desktop/installer/windows/`。固定 Electron、electron-builder 及后续更新依赖的稳定版本后再改锁文件。UI/Main/Preload 可放 ASAR；独立 Node、Core/Worker、生产依赖及原生 helper 通过真实资源目录分发，独立 Node 不依赖 Electron 的 ASAR 虚拟文件系统。pnpm workspace 依赖收集、资源摘要和安装后路径必须实测。参见 [electron-builder 稳定版配置](https://www.electron.build/v26/docs/configuration/) 与 [ASAR 限制](https://www.electronjs.org/docs/latest/tutorial/asar-archives)。
 - **更新**：`main/updater.ts` 管理版本检查、下载/校验及用户确认安装；调用 `lifecycle.ts` 停止接收写入、收敛未完成操作并退出 Core 后再安装。发行签名、更新来源校验、失败后的可启动版本及数据 schema 回滚分别验收；验证版不默认开启生产更新通道。后续可接入 `electron-updater`，具体格式及平台要求按 [官方更新文档](https://www.electron.build/v26/docs/features/auto-update/) 冻结。
 
@@ -125,7 +127,7 @@ SaaS 尚无当前仓库内的 Node Host。稳定后可维持独立私有仓库�
 
 同名业务模块在 Core 和 Host 中分别承担业务实现与入口适配，不维护两套规则。按需拆分领域规则、用例与仓储，不要求每个模块创建相同的空目录，也不为每条接口增加一层。2.0 尚未发布：现有内部调用、测试及导出应随迁移同步切换，确认无调用方后删除仅为旧 Node 目录或导出保留的转发层；仍要兑现已确定的产品行为和数据迁移契约；旧版代码可从 Git 历史查阅。
 
-目录迁移的逐域状态和验收范围见[迁移任务清单](Gugu-2.0-迁移任务清单.md)。新调用方直接引用目标模块。旧目录在并行切片交接后逐项移除。
+目录迁移的逐域状态和验收范围见[迁移任务清单](../Gugu-2.0-迁移任务清单.md)。新调用方直接引用目标模块。旧目录在并行切片交接后逐项移除。
 
 Web Host 的 `app.ts` 与 `main.ts` 是组合根，不承担逐路由业务实现。`app.ts` 创建 Fastify 实例、安装共享认证/错误/请求上下文边界、提供健康检查并注册业务域插件；各 `modules/<domain>/routes.ts` 汇总本域路由并作为 Fastify 插件挂载，单条路由可继续留在同域现有文件中。`main.ts` 负责解析启动配置、建立 PostgreSQL/Core/Redis 等共享资源、调用 Host 装配、启动服务与 Worker，并管理关闭顺序。只有当一个业务域确有多项平台依赖或生命周期需要集中构造时，才在 `modules/<domain>/host.ts` 放该域 Host 工厂；不要求每个目录都创建它。
 
@@ -393,7 +395,7 @@ IM 消息解析和规范化、可信身份对照后的权限规则、会话范�
 
 `apps/web-host/src/modules/im/gateway/` 承担配置解密和通知、连接监督、平台 WS/HTTP 协议、媒体传输、入站加密及具体 Redis/PG 适配。平台 ACK 不代表业务交互已获授权，Runner outbox ACK 也不代表平台回复已投递；入站、运行和出站收据必须各自保留作用域与恢复语义。未知投递结果不能自动重发。
 
-`apps/web-host/src/main.ts` 已通过 `modules/im/gateway/bootstrap.ts` 接入可信 Bot/群授权、永久控制准入与秘密阶段 CAS、持久批次、Redis Streams Worker、本地媒体与严格 IM v3 调度重建器。`production-resources.ts` 从真实 PG/本地 FS/配置组合来源、工具、交互、同一 Provider 的压缩和反思以及平台回复。Gateway 分流后的队列使用独立准入密封，Worker 不得重新把旧文本交给新交互。Web 重建器继续只接 Web v2；IM 调度和恢复扫描只领取已验明的 IM 来源。未启用 IM 消费时不会启动这些消费者。逐平台实现与验收见 [IM Gateway 迁移清单](Gugu-2.0-IM-Gateway迁移清单.md)。
+`apps/web-host/src/main.ts` 已通过 `modules/im/gateway/bootstrap.ts` 接入可信 Bot/群授权、永久控制准入与秘密阶段 CAS、持久批次、Redis Streams Worker、本地媒体与严格 IM v3 调度重建器。`production-resources.ts` 从真实 PG/本地 FS/配置组合来源、工具、交互、同一 Provider 的压缩和反思以及平台回复。Gateway 分流后的队列使用独立准入密封，Worker 不得重新把旧文本交给新交互。Web 重建器继续只接 Web v2；IM 调度和恢复扫描只领取已验明的 IM 来源。未启用 IM 消费时不会启动这些消费者。逐平台实现与验收见 [IM Gateway 迁移清单](%5B已归档%5DGugu-2.0-IM-Gateway迁移清单.md)。
 
 工具发现和执行复用同一授权注册器；受限成员不读取 owner 业务资料，群静态人格使用独立的群偏好投影。正式 system 随 checkpoint 冻结，恢复请求从相同访问范围的权威快照还原固定前缀。控制组合复用真实绑定/秘密/选项/取消事务，取消目标在首次准入时冻结。异步上下文工厂用同一 ProviderRuntime 装配压缩和 finalizer 后才创建 Harness；反思 Job 与成功历史同事务登记，独立消费者使用有界租约、原权限、文件 journal/CAS 和清除围栏。飞书卡片、QQ可选私聊流及Telegram私聊draft/图文通过共享流式入口、独立平台加密状态和操作收据投递；半事件和未知结果保持待处理，独立出站恢复不重跑 Provider。平台不支持的交互或尚未装配的工具明确拒绝，不能旁路发送正文或注册空 Schema。
 
@@ -407,13 +409,13 @@ Web Host 通过 `IM__RUNTIME_OWNER` 控制 IM 消费。默认 `disabled`，需�
 
 媒体决策复用 Core Provider 规则，Host 承担授权文件、实际解码/ffprobe/ffmpeg、上传与加密缓存；只修改模型输入副本，checkpoint 仍保存原附件引用。Responses、Anthropic、OpenAI Chat和Ollama的当前Run私有状态由Host在RunStore checkpoint事务中单独加密，绑定当前 Run/ref/上下文版本，恢复沿原引用装回 Provider；跨 Run 只发布成功历史事务的状态，配置指纹使用可信配置/凭据/权限的稳定版本，不使用含 Run/nonce 的模型身份。协议不兼容通过 Core 明确通知 Host，以冻结版本 CAS 失效成功状态；Core 不持有数据库实现。Anthropic跨Run成功载荷仅含历史tool ID对应的thinking块和final tail，加载时以当前可信模型/owner/scope重绑内部身份；完整Node响应块仅用于活动Run精确恢复，不声称跨Run原始wire逐块相等。OpenAI Chat/Ollama只保存当前Run恢复材料，不发布跨Run成功状态。off仍失效旧成功状态，但不禁用当前Run工具轮私有恢复。HEIC保持旧默认入口的明确拒绝。
 
-IM 自动保留、删除和回收按 owner 独立协调。成功历史与已提交入站使用宿主登记的保留目标。会话删除时核对在途任务、交互状态和持久引用，再安排回收。历史版本的保留验收见 [IM Gateway 迁移清单](Gugu-2.0-IM-Gateway迁移清单.md)。
+IM 自动保留、删除和回收按 owner 独立协调。成功历史与已提交入站使用宿主登记的保留目标。会话删除时核对在途任务、交互状态和持久引用，再安排回收。历史版本的保留验收见 [IM Gateway 迁移清单](%5B已归档%5DGugu-2.0-IM-Gateway迁移清单.md)。
 
 1. 一个完整业务命令由同一个 UoW/连接拥有事务。仓储不自行 commit；项目、撤销记录、关联元数据、需要可靠投递的 outbox 必须一起设计。
 2. 同一部署的同一写域只有一个权威写入口。2.0 在 Node 命令和授权能力具备时开放对应 Web 操作，未迁完的操作保持未接入。数据迁移与恢复使用显式流程。
 3. SQLite 与 PG 通过同一业务契约验收，差异集中在 Adapter：用户隔离、UUID、UTC 微秒、缺字段/null、布尔/整数、JSON、排序、CAS、回滚与持久化均需验证。
 4. 当前本地 schema 为 **3**、正式桌面 NDJSON 为 **v2**。业务写入与操作收据同事务提交；相同操作 ID/内容重读原结果，内容不一致冲突。未知提交状态不自动重放修改。
-5. 本地数据库升级前停止应用并备份。按[数据库规范](../../packages/database/README.md)核对版本和可用迁移。回滚时恢复备份及其对应的应用版本。
+5. 本地数据库升级前停止应用并备份。按[数据库规范](../../../packages/database/README.md)核对版本和可用迁移。回滚时恢复备份及其对应的应用版本。
 6. SQLite 由专属 Worker 调度完整用例，Host 单实例；队列、帧、超时和取消有明确边界。线程异步不等于数据库可随意并发写入。
 7. 文件字节与 SQL 不能天然共享事务。先确定暂存、引用提交、幂等任务、补偿/对账和用户可见终态，再迁移文件联动命令。
 8. 凭据只由 Host 安全配置/系统凭据来源注入；测试不读取或覆盖用户 `.env`、`config.override.json`、真实数据目录或部署数据库。

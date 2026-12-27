@@ -1,14 +1,14 @@
 // 使用合成语料和同一份快照，比较重建与增量更新的词法检索。
 import assert from 'node:assert/strict'
-import { createRagLexicalCorpusCache } from '../dist/agent/rag/lexical-index.js'
-import { configureRagJieba } from '../dist/agent/rag/tokenizer.js'
-import { getAgentRagJieba } from '../dist/agent/rag/node-jieba.js'
-import { createScopedRagSearch } from '../dist/agent/rag/scoped-search.js'
+import { createRagLexicalCorpusCache } from '@gugu/agent/rag/lexical-index'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
+import { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
+import { createScopedRagSearch } from '@gugu/agent/rag/scoped-search'
 
 const jieba = getAgentRagJieba()
 let cuts = 0
 configureRagJieba({ cut(text, hmm) { cuts++; return jieba.cut(text, hmm) } })
-const documents: import('../dist/agent/rag/contracts.js').RagDocument[] = Array.from({ length: 22_000 }, (_, i) => ({
+const documents: import('@gugu/agent/rag/contracts').RagDocument[] = Array.from({ length: 22_000 }, (_, i) => ({
   id: String(i), source_type: 'conversation', scope_type: 'owner', scope_id: '',
   text: '云雀项目验收记录设备采购进度周例会问题与接口测试报告。'.repeat(5) + ' 合成编号 ' + i,
   metadata: { kind: 'message', message_id: i + 1 },
@@ -20,7 +20,7 @@ for (const optimized of [false, true]) {
   let revision = 1
   cuts = 0
   const search = createScopedRagSearch({
-    index: { async snapshot(){throw Error('不应读取全量快照')},async delta(){throw Error('不应读取增量')}, async snapshotForScope() { return { documents: structuredClone(current), revision: String(revision), watermark: null } } },
+    index: { async snapshotForScope() { return { documents: structuredClone(current), revision: String(revision), watermark: null } } },
     authorize: async () => true,
     ...(optimized ? { lexicalCorpus: createRagLexicalCorpusCache() } : {}),
   })

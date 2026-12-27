@@ -43,4 +43,4 @@ Development traces may contain controlled input/output for diagnosis, but tokens
 
 Start with observation contracts and runner instrumentation.
 
-[`observation.ts`](../../../packages/core/src/agent/observation.ts) → [`runner/observation.ts`](../../../packages/core/src/agent/runner/observation.ts)
+[`observation.ts`](../../../packages/agent/src/observation.ts) → [`runner/observation.ts`](../../../packages/agent/src/runner/observation.ts)

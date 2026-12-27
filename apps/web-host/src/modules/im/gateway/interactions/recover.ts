@@ -2,7 +2,7 @@ import { createSerialWorker, type SerialWorker } from '../../../../workers/admis
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { CanonicalRunContext, InteractionResolution, RunIdentity } from '@gugu/core/agent'
-import { createAgentDispatchWorker } from '@gugu/core/agent'
+import { createAgentDispatchWorker } from '@gugu/agent/worker'
 import { agentDispatchSource, decryptAgentDispatchInput, type AgentDispatchLease, type createPostgresAgentDispatch } from '../../../agent/run/dispatch.js'
 import { createPostgresInteractionResumeQueue } from '../../../agent/interactions/resume.js'
 import { lockAgentRunSession } from '../../../agent/run/start.js'

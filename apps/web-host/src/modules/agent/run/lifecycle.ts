@@ -5,7 +5,8 @@ import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
 import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
 import { randomUUID } from 'node:crypto'
-import { createAgentDispatchRuntime, createAgentInbox, createAgentRunStateReader, createSubagentDeliveryStore, flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline, writeBackgroundWakeAnchor } from '@gugu/core/agent'
+import { createAgentDispatchRuntime } from '@gugu/agent/worker'
+import { createAgentInbox, createAgentRunStateReader, createSubagentDeliveryStore, flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline, writeBackgroundWakeAnchor } from '@gugu/core/agent'
 import type { AgentObservationPort, CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
@@ -101,8 +102,19 @@ export function createWebAgentRunLifecycle(options: {
       }, options.dispatchTtlSeconds)
     })
   }
-  const lifecycle = createAgentDispatchRuntime<CanonicalRunContext, AgentDispatchLease, AgentChatInput>({
+  const db = options.db
+  return createAgentDispatchRuntime<CanonicalRunContext, AgentDispatchLease, AgentChatInput>({
     dispatch,
+    async recover() {
+      if (!db) return true
+      // 未初始化业务库时保留管理端配置入口，不启动恢复和调度。
+      const { rows: [schema] } = await options.pool.query("SELECT to_regclass('agent_run_checkpoints') IS NOT NULL AS ready")
+      if (!schema?.ready) return false
+      await migrateWebSubagentStartups(db, options.secretKey)
+      await createSubagentDeliveryStore(db, options.secretKey, undefined, 'postgres').repairTerminalDeliveries(eventStore)
+      await options.background?.startRecovery()
+      return true
+    },
     worker: {
       async reconstruct(lease) {
         const { ownerId, sessionId } = lease.identity
@@ -153,16 +165,4 @@ export function createWebAgentRunLifecycle(options: {
       async failStart(identity) { await startup.failStart(identity) },
     },
   })
-  if (!options.db) return lifecycle
-  const db = options.db
-  const deliveries = createSubagentDeliveryStore(db, options.secretKey, undefined, 'postgres')
-  return { ...lifecycle, async start() {
-    // 未初始化业务库时保留管理端配置入口，不启动 Agent 恢复和调度。
-    const { rows: [schema] } = await options.pool.query("SELECT to_regclass('agent_run_checkpoints') IS NOT NULL AS ready")
-    if (!schema?.ready) return
-    await migrateWebSubagentStartups(db, options.secretKey)
-    await deliveries.repairTerminalDeliveries(eventStore)
-    await options.background?.startRecovery()
-    await lifecycle.start()
-  } }
 }

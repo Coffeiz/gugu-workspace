@@ -1,8 +1,8 @@
 # @gugu/agent
 
-独立内置 Agent 运行时包。与业务数据层（`@gugu/core`）、业务契约层（`@gugu/business-contracts`）、模型传输层（`@gugu/model-gateway`）及外部智能体适配包（`@gugu/external-agents`）职责分离，供 Desktop、Web Host 及未来分布式 SaaS Worker 共用同一套运行入口与协议。
+独立内置 Agent 运行时包。与业务数据层（`@gugu/core`）、业务契约层（`@gugu/business-contracts`）、模型传输层（`@gugu/model-gateway`）及外部智能体适配包（`@gugu/external-agents`）职责分离，供 Desktop 与 Web Host 共用同一套运行入口与协议。
 
-> 进度与路线图见 [PRD-AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/Gugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
+> 进度与路线图见 [PRD-AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
 
 ## 子入口与职责
 
@@ -11,11 +11,11 @@
 | 入口 | 导出路径 | 职责与边界 |
 | --- | --- | --- |
 | `@gugu/agent` | `dist/index.js` | 运行时工厂（`createAgentRuntime`）及工具注册聚合，只依赖端口与契约 |
-| `@gugu/agent/tools` | `dist/tools/index.js` | 工具注册表（`AgentToolRegistry`）与业务切片工具（当前已落地项目读取与新增待办） |
+| `@gugu/agent/tools` | `dist/tools/index.js` | 工具注册表（`AgentToolRegistry`）与业务切片工具（项目、联系人、日历、笔记、画布及定时任务） |
 | `@gugu/agent/protocol` | `dist/protocol/index.js` | **纯协议定义与 JSONL 帧编解码**；禁止引入 `@gugu/core`、数据库驱动、Electron、Fastify、`node:fs`/`http`/`child_process` |
 | `@gugu/agent/worker` | `dist/worker/index.js` | 统一 Agent Worker 运行器（`createAgentWorker`）与显式启动的 stdio 传输循环（`runAgentWorkerStdio`） |
 
-## 目标目录结构（完成迁出后）
+## 主要目录
 
 ```text
 packages/agent/
@@ -28,7 +28,7 @@ packages/agent/
 │   ├── worker/               统一 Worker 生命周期、排空、健康检查与 stdio/IPC 传输
 │   ├── ports/                纯端口契约（业务、模型、存储、沙箱、宿主能力）
 │   ├── tools/                工具注册表、能力发现与各域工具定义（经 @gugu/business-contracts 调用 Core）
-│   ├── runtime/              Run 循环、Runner、调度、取消与崩溃恢复
+│   ├── run/ 和 runner/       运行循环、调度、取消与恢复
 │   ├── context/              规范化历史、压缩、前缀缓存锚点
 │   ├── interactions/         提问、确认门与一次性消费契约
 │   ├── sessions/             会话目录与状态投影
@@ -44,7 +44,7 @@ packages/agent/
 ## 依赖方向
 
 ```text
-Desktop / Web Host / SaaS Worker
+Desktop / Web Host
         │
         ├── @gugu/agent ──► @gugu/business-contracts
         │       └──► @gugu/model-gateway
@@ -56,15 +56,17 @@ Desktop / Web Host / SaaS Worker
 - 业务事务、owner 校验、资源版本与操作收据（`core_operation_receipts`）由 Core 通过 `@gugu/business-contracts` 端口实现。
 - 外部智能体（Codex / Antigravity / Claude Code）原生会话与驱动由 `@gugu/external-agents` 独立管理，不混入本包。
 
-## 当前状态与迁移策略
+## 宿主接入
 
-- **已落地**：四子入口骨架、纯协议与编解码、`createAgentWorker` / `runAgentWorkerStdio`、项目读取与新增待办垂直切片工具。
-- **待迁出**：`packages/core/src/agent/` 中现有运行循环、工具与重耦合模块正按「绞杀者模式」分 4 批迁入本包（详见迁移计划 §11）。迁出过程中保持单一事实来源，每迁出一块即在 Core 改为从 `@gugu/agent` 转发，不并行维护两套实现。
+- [桌面](../../apps/desktop/src/main/startup/agent.ts) 在账号子进程里调用 `createDesktopAgentWorker`。恢复、接单与关闭共享生命周期，持久化沿用 SQLite。
+- [Web Host](../../apps/web-host/src/modules/agent/run/lifecycle.ts) 调用 `createAgentDispatchRuntime`，通过端口接入 PostgreSQL、Redis 和宿主权限检查。并发启动共享一次恢复，关闭时先停止接单。
+- `createAgentWorker` 和 `runAgentWorkerStdio` 提供可选的 JSONL 传输。宿主必须提供可信授权和租约端口。内存事件只用于当前进程内续订。产品运行沿用各宿主的持久事件库。
+- 业务工具由宿主注入授权后的实现。Core 仍依赖本包的运行契约和共享实现，Agent 不反向加载 Core。
 
 ## 构建与测试
 
 ```bash
-corepack pnpm --filter @gugu/agent build
+corepack pnpm --filter '@gugu/agent...' build
 corepack pnpm --filter @gugu/agent typecheck
 corepack pnpm --filter @gugu/agent test
 ```

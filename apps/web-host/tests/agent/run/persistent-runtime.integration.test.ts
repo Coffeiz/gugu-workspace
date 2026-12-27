@@ -46,7 +46,7 @@ import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-l
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL, redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', { skip: !(databaseUrl && redisUrl) && '需要显式隔离 PG 与 Redis', timeout: 30000 }, async t => {
-  const schema = `gugu_agent_e2e_${randomUUID().replaceAll('-', '')}`, owner = '00000000-0000-4000-8000-000000000111', other = '00000000-0000-4000-8000-000000000112'
+  const schema = `gugu_agent_e2e_${randomUUID().replaceAll('-', '')}`, owner: string = randomUUID(), other: string = randomUUID()
   const admin = new Pool({ connectionString: databaseUrl, max: 1 })
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 8 })

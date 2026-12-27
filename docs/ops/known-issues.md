@@ -20,7 +20,7 @@
 
 - 影响范围为启用隔离 Shell 的原生 Linux Web Host，普通模式下由 Searcher 子任务向父会话申请确认。
 - [生产入口集成测试](../../apps/web-host/tests/host/main/agent/searcher.integration.test.ts)在绑定项目的会话中派单。父任务登记后台等待并结束后，子任务进入 `waiting`，从父会话恢复的确认卡片没有可选动作。自动模式的同一项目写入和普通主会话的确认续跑均能完成。
-- [子任务的确认资格检查](../../apps/web-host/src/modules/agent/tools/confirm.ts)识别尚未结束的后台等待。[历史交互查询](../../packages/core/src/agent/sessions/interaction-history.ts)和[确认续跑](../../apps/web-host/src/modules/agent/interactions/resume.ts)在 PostgreSQL 上只认可运行中或等待中的父任务。
+- [子任务的确认资格检查](../../apps/web-host/src/modules/agent/tools/confirm.ts)识别尚未结束的后台等待。[历史交互查询](../../packages/core/src/sessions/interaction-history.ts)和[确认续跑](../../apps/web-host/src/modules/agent/interactions/resume.ts)在 PostgreSQL 上只认可运行中或等待中的父任务。
 - 可由主会话直接执行需要确认的操作。后续核对三处的判断条件，并覆盖父任务取消、超时、错误归属和确认重放。
 
 ## 2026-12-09 · 调查中：QQ 合并转发在 Bot 入站正文中重复展开

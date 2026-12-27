@@ -361,7 +361,7 @@ it('子 checkpoint 已提交而交付未提交时，SQLite 重开后并发 wait 
   } finally { await rm(directory, { force: true, recursive: true }) }
 })
 
-const postgresUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
+const postgresUrl = process.env.GUGU_CORE_TEST_POSTGRES_URL
 it.skipIf(!postgresUrl)('PostgreSQL 重连后复用已提交的终态和短 ID', async () => {
   const [{ randomUUID }, { Pool }, { createPostgresRuntime }, { subagentDeliveries }] = await Promise.all([
     import('node:crypto'), import('pg'), import('../../../src/data/postgres.js'),

@@ -8,7 +8,7 @@
 >
 > 关联模块：`packages/core/src/agent/tools/media-generation/`、`packages/core/src/agent/scenes/chat/`、`apps/desktop/src/main/modules/agent/`、`apps/web-host/src/modules/agent/`
 >
-> 背景参考：[媒体生成工具设计](../../../packages/core/src/agent/tools/media-generation/README.md)、[MiniMax 文生图](https://platform.minimax.cn/docs/api-reference/image-generation-h3-generations)、[MiniMax 图片编辑](https://platform.minimax.cn/docs/api-reference/image-generation-h3-edits)
+> 背景参考：[媒体生成工具设计](../../../packages/agent/src/tools/media-generation/)、[MiniMax 文生图](https://platform.minimax.cn/docs/api-reference/image-generation-h3-generations)、[MiniMax 图片编辑](https://platform.minimax.cn/docs/api-reference/image-generation-h3-edits)
 
 ## 0. 实际状态
 

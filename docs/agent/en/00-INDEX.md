@@ -25,7 +25,7 @@ For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries]
 
 The English files are kept in sync with the current implementation. Historical proposals under ../_archive are excluded from the active documentation set.
 
-[Host deployment](../../ops/deploy_en.md) · [Shared runtime](../../../packages/core/src/agent/README.md) · [Architecture decisions](../../adr/) · [Historical designs](../_archive/)
+[Host deployment](../../ops/deploy_en.md) · [Shared runtime](../../../packages/agent/README.md) · [Architecture decisions](../../adr/) · [Historical designs](../_archive/)
 
 ## Troubleshooting by symptom
 

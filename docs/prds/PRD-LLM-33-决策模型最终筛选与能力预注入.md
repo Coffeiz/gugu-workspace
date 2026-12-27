@@ -12,7 +12,7 @@
 
 | 能力 | 结果 | 状态 | 说明 |
 |---|---|---|---|
-| RAG 召回与注入 | [Core 召回](../../packages/core/src/agent/rag/README.md)完成候选排序、过滤与预算裁剪 | ✅ 已完成 | 尚无独立决策模型做最终筛选。检索算法对照见 [RAG-11](PRD-RAG-11-全量KNN与HNSW检索评估.md)。 |
+| RAG 召回与注入 | [Core 召回](../../packages/agent/src/rag/)完成候选排序、过滤与预算裁剪 | ✅ 已完成 | 尚无独立决策模型做最终筛选。检索算法对照见 [RAG-11](PRD-RAG-11-全量KNN与HNSW检索评估.md)。 |
 | 工具能力选择 | Registry/授权快照与能力目录推荐已存在；推荐只重排，不裁掉授权工具 | 🟡 部分完成 | 全量 Schema 与简介/固定 Adapter 两种注入模式已存在；当前没有按本轮语义预先选择并直接注入具体 Schema 的决策策略。 |
 | Skill 注入 | Run 准备阶段提供 Skill metadata；Skill 正文通过 `use_skill` 按需加载 | 🟡 部分完成 | 当前没有基于决策模型的本轮 Skill 正文预注入。 |
 | 决策模型配置与协议 | 主 LLM、Embedding 与 Provider 配置已有独立路径 | 🔲 待实施 | 尚无独立 `decision` 模型角色、决策协议适配器或 Admin/用户决策模型设置。 |

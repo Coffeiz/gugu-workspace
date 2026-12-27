@@ -1,12 +1,47 @@
 # Gugu 2.0 Core 与 Agent 解耦及 Worker 迁移计划
 
-> 状态 · 待评审，尚未开始实施
+> 状态 · [已完成] 内置 Agent 源码迁出与双宿主 Worker 接入
 > 范围 · Gugu 2.0 Desktop、WebHost 及两端共用的 Agent 运行时
 > 依据 · Core 与 Agent 解耦及统一 Worker 架构提案与架构审查
 
+## 交付结论
+
+第 11 节的源码迁出和双宿主接入已完成。下文保留原设计便于追溯，实际执行入口和验证范围以本节为准。没有新增用户数据库迁移，也没有开启第二条消费队列。
+
+```mermaid
+flowchart TB
+  D[Desktop 账号子进程] --> DW[createDesktopAgentWorker]
+  W[Web Host 服务] --> WW[createAgentDispatchRuntime]
+  subgraph A["@gugu/agent/worker"]
+    DW --> G[接单与关停控制]
+    WW --> G
+  end
+  DW --> S[桌面执行端口及 SQLite WAL]
+  WW --> P[PostgreSQL 租约及 Redis 唤醒]
+  S --> R[共享 Agent 运行循环]
+  P --> R
+  R --> B[宿主授权的 Core 业务端口]
+```
+
+- **桌面**由 [启动模块](../../../apps/desktop/src/main/startup/agent.ts) 在已有账号子进程内创建 Worker。独占实例才恢复中断的 Run。并发恢复共用一次执行，失败可重试。关停拒绝新请求，等待接单结束，再由宿主停止在途运行。
+- **Web Host** 由 [运行生命周期](../../../apps/web-host/src/modules/agent/run/lifecycle.ts) 直接装配 [持久调度器](../../../packages/agent/src/worker/dispatch.ts)。业务库未就绪时保留管理入口。恢复完成后开始调度。PostgreSQL 保存执行事实和租约，Redis 传递唤醒，丢失通知仍能补读。
+- **传输**沿用桌面 RPC 和 Web 持久调度。可选的 [JSONL 入口](../../../packages/agent/src/worker/stdio.ts) 另行验证握手、账号授权、代次、幂等、事件续订和排空。它的进程内事件缓存不能代替持久事件库。两端均未另起独立 JSONL 服务。
+- **业务边界**见 [Agent 包](../../../packages/agent/README.md)。模型运行、可移植工具及权限策略归 Agent，宿主注入各域服务，Core 持有事务、权限与操作收据。旧目录和临时转发文件已删除。
+
+### 故障验收与回退
+
+| 场景 | 验收证据 |
+| --- | --- |
+| 桌面并发与接管 | [WAL 双连接](../../../packages/core/tests/agent/run/sqlite-run-store.test.ts) 验证同一运行只能取得一份租约、过期接管及旧租约迟到释放。仅在事务开始前遇到锁竞争时返回未认领，事务内错误继续上抛。 |
+| 启动和关闭 | [接单与恢复](../../../packages/agent/tests/worker.test.ts)、[并发启停](../../../packages/core/tests/agent/run/dispatch-supervisor.test.ts) 覆盖并发启动、恢复重试、停止接单和重启。桌面运行时、会话流及账号工作区通过本地测试。 |
+| 多实例与断线 | [Web 运行测试](../../../apps/web-host/tests/agent/run) 和 [IM 恢复](../../../apps/web-host/tests/im/gateway/interactions/recover.test.ts) 在隔离 PostgreSQL 与 Redis 上通过，覆盖租约竞争、通知丢失、重放、取消、停机和确认恢复。 |
+| 构建 | 删除隔离环境中 Agent 与业务契约的构建产物后从 Core 重建成功。脚本、宿主类型、依赖边界与测试登记均需随入口变动复查。 |
+
+回退时先停止接单并排空，核对活动租约和未完成的交互，再整体回退同一版本的宿主及共享包。保留原数据库，确认只有一套消费者启动。生产灰度、完整安装包与镜像发布、性能基线对比及外部 CLI 实机验收不在本次自动化验证范围内，分别按发布流程和 AGENT-11 跟进。
+
 ## 1. 目标与交付边界
 
-以 [HOST-1](../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) 合并后的目录为起点。先分离源码依赖，再切换执行进程。每一步均可独立停止。需求、桌面智能体和外部驱动验收见 [AGENT-11](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
+以 [HOST-1](../../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md) 合并后的目录为起点。先分离源码依赖，再切换宿主的执行入口。每一步均可独立停止。需求、桌面智能体和外部驱动验收见 [AGENT-11](../../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md)。
 
 | 决策 | 首期交付 | 后续评审 |
 | --- | --- | --- |
@@ -72,7 +107,7 @@ flowchart LR
 
 退出时区分 Provider 请求、工具执行和交互等待。Provider 请求按现行能力取消或恢复。已提交工具结果按收据恢复。待确认交互保留其有效期和所属运行。未持久化的事件不得被当成已经交付的最终结果。日志只记录事件类别、脱敏标识、时延及分类错误。
 
-## 4. 分阶段实施
+## 4. 原分阶段方案与发布条件
 
 ### 阶段 0 · 基线盘点与验收冻结
 
@@ -115,7 +150,7 @@ flowchart LR
 
 ## 5. 桌面外部智能体接入
 
-按 [ARCH-8](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 将原 `@gugu/agent-adapter` 迁为 `@gugu/external-agents`（包目录与包名已完成更名，目录结构与模块注册待实施）。先完成静态模块注册与独立构建，再接入驱动。页面和服务随同一包交付，宿主只选入一次。外部 CLI 的生命周期与内置 Worker 分开管理。第 8 节的内置 Agent 子入口规则仅适用于 `@gugu/agent`。
+按 [ARCH-8](../../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 将原 `@gugu/agent-adapter` 迁为 `@gugu/external-agents`。模块注册和驱动验收统一跟踪 AGENT-11 后续条目。先完成静态模块注册与独立构建，再接入驱动。页面和服务随同一包交付，宿主只选入一次。外部 CLI 的生命周期与内置 Worker 分开管理。第 8 节的内置 Agent 子入口规则仅适用于 `@gugu/agent`。
 
 外部会话单独验收。先用模拟进程验证消息、审批与断线语义，再接通 Codex App Server 和 Antigravity CLI。只有桌面入口注册此功能。关闭入口前停止新投递，处理审批、排空运行并释放子进程。保留会话映射供恢复，不删除第三方历史。外部进程失败不影响内置聊天。
 
@@ -132,11 +167,11 @@ flowchart LR
 | 交付与性能 | 开发监听、桌面打包、WebHost 镜像及阶段 0 确定的性能阈值 |
 | 可观测性 | 脱敏错误、恢复分类、可关联事件，以及业务数据和凭据不进入可见日志 |
 
-每阶段交付评审记录、基线对比、测试结果、已知风险及下一阶段准入结论。跨端数据库变更采用统一编号、共享契约和校验，SQLite 与 PostgreSQL 各执行适配步骤。源码实施、数据库操作、流水线触发与发布待单独安排。
+每阶段交付评审记录、基线对比、测试结果、已知风险及下一阶段准入结论。跨端数据库变更采用统一编号、共享契约和校验，SQLite 与 PostgreSQL 各执行适配步骤。本次源码验收见开头的交付结论，部署与发布另行验证。
 
 ## 7. 仓库定位
 
-目标目录依据 [HOST-1 第 3 节](../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md)。实施前记录实际合并提交并校对调用方。以下路径表示目标位置，不要求预建空目录。
+目标目录依据 [HOST-1 第 3 节](../../prds/completed/%5B已完成%5DPRD-HOST-1-双宿主模块与运行生命周期统一.md)。实施前记录实际合并提交并校对调用方。以下路径表示目标位置，不要求预建空目录。
 
 ## 8. 目标目录与迁移映射
 
@@ -186,7 +221,7 @@ packages/
 
 根入口只提供内置运行时。通过 `./tools`、`./protocol`、`./worker` 分别导出编译产物与生成声明。协议入口不能经根入口加载运行依赖。工具只依赖端口，Worker 组合工具与运行时。禁止通过源码别名绕过导出。阶段 0 核查 Gateway、Scheduler 和 CLI 的间接依赖。
 
-## 9. Worker 接口与部署细则
+## 9. 原拟独立进程接口与部署细则（设计参考）
 
 ### 9.1 启动器与配置
 
@@ -241,7 +276,7 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 
 - 已完成 `@gugu/business-contracts`、`@gugu/agent` 四入口骨架（`.`、`./tools`、`./protocol`、`./worker` 及 `runAgentWorkerStdio`）、项目读取与新增待办首个垂直切片及 Core 侧 `createCoreProjectSlicePort`（复用 `SqlDataRuntime.operationWithTransaction` 与 `core_operation_receipts`）。
 - `@gugu/model-gateway` 已确认 0 直接/传递依赖 `@gugu/core`。
-- 尚待迁出的 `packages/core/src/agent/` 共约 **365 个 `.ts` 文件、44,568 行代码**，其中存在 300+ 处对 `core` 其他模块的相对导入（`contracts`、`data`、`mind`、`mcp`、`skills` 等），不适合一次性整目录 `git mv`。
+- 迁移前的 `packages/core/src/agent/` 共约 **365 个 `.ts` 文件、44,568 行代码**，其中存在 300+ 处对 `core` 其他模块的相对导入（`contracts`、`data`、`mind`、`mcp`、`skills` 等），不适合一次性整目录 `git mv`。
 
 ### 11.2 分批迁出顺序
 
@@ -254,7 +289,7 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 | 第 3 批 · 运行循环与存储重耦合模块 | `run/`、`runner/`、`sessions/`、`subagent/`、`memory/`、`rag/`、`skills/` | 先定义 `AgentStoragePort` 等纯端口隔离 Kysely/SQLite/PG，再迁入实现；宿主装配 SQLite 与 PostgreSQL 适配 | 相同端口契约测试在 SQLite 与 PostgreSQL 均通过，断线恢复与检查点语义一致 |
 | 第 4 批 · 宿主切换与旧目录清空 | 清空 `packages/core/src/agent/` 转发层；Desktop 与 Web Host 切换为直接启动 `@gugu/agent/worker` | 先完成隔离环境及 devserver 的 PG/Redis 租约、排空、取消、崩溃接管故障矩阵 | `check:shared-ts` 与全量 CI 通过，生产构建无重复 Agent 实现，具备独立打包/分布式 Worker 部署能力 |
 
-### 11.3 迁移 TODO 清单
+### 11.3 迁移验收清单（19/19）
 
 #### 第 1 批 · 纯规则与无 DB 模块（已完成）
 - [x] `MIG-001` 迁出 `security/` 纯模块（`host-file-policy`、`shell-command-risk`、`workspace-write`）并在 Core 改为 re-export。
@@ -275,16 +310,16 @@ Desktop 先沿用本机 Core 进程，验证独立执行后由宿主启动 Agent
 
 #### 第 3 批 · 运行循环与存储重耦合模块
 - [x] `MIG-020` 定义纯端口 `AgentStoragePort`（隔离 Kysely / SQLite / PostgreSQL 方言，`packages/agent/src/ports/storage.ts`）。
-- [x] `MIG-021` 迁出 `run/`、`runner/`、`context/`、`providers/`、`config/`、`scenes/policy`、`skills/`、`tools/web/`、`tools/media-generation/` 核心运行引擎与工具模块（第 1–24 批已完成 **264 / 364，72.5%**；全部 `config/*`、`tools/web/*`、`runner/loop`、`core`、`runner`、`runtime`、`run/reconstruct`、`context/{assemble,prepare,builder,prompt-format,prompts,compaction-runtime}`、`providers/{runtime,index}` 均已迁入 `@gugu/agent`）。
+- [x] `MIG-021` 迁出 `run/`、`runner/`、`context/`、`providers/`、`config/`、`scenes/policy`、`skills/`、`tools/web/`、`tools/media-generation/` 核心运行引擎与工具模块（中期统计已由最终目录核验取代，全部 `config/*`、`tools/web/*`、`runner/loop`、`core`、`runner`、`runtime`、`run/reconstruct`、`context/{assemble,prepare,builder,prompt-format,prompts,compaction-runtime}`、`providers/{runtime,index}` 均已迁入 `@gugu/agent`）。
 - [x] `MIG-022` 已按 C 方案完成无 `adapters/` 中间层归位：3 个零 `@gugu/agent` 依赖的纯 SQL 模块（`scheduled-task-index-job.ts`、`provider-reasoning-state.ts`、`sqlite/user-sessions.ts`）迁入 `@gugu/database`；其余 98 个业务域/运行时模块归回 `packages/core/src/{calendar,clients,email,files,mcp,memory,mind,projects,search,tasks,terminals,undo,workspaces,attachments,knowledge,skills,rag,runtime,sessions,subagent}/`。
 
 #### 第 4 批 · 宿主切换与旧目录清空
-- [ ] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。
-- [ ] `MIG-031` Web Host 切换为直接启动 `@gugu/agent/worker` 并完成 PG/Redis 租约、排空、接管故障矩阵。
-- [x] `MIG-032` 已删除 `packages/core/src/agent/` 下全部 264 个单行转发壳、补齐三端 `@gugu/agent` 依赖、清理旧 `README.md` 并彻底删除 `packages/core/src/agent/` 目录（`check:shared-ts`、双宿主/UI 类型检查、`portable-boundary.test.ts` 与 Core 全量 `tests/agent/` 回归通过；宿主直启 `@gugu/agent/worker` 与生产构建/CI 仍由 `MIG-030`/`MIG-031` 承接）。
+- [x] `MIG-030` Desktop 宿主切换为直接启动 `@gugu/agent/worker` 并完成 SQLite/WAL 故障矩阵。
+- [x] `MIG-031` Web Host 切换为直接启动 `@gugu/agent/worker` 并完成 PG/Redis 租约、排空、接管故障矩阵。
+- [x] `MIG-032` 已删除 `packages/core/src/agent/` 下全部 264 个单行转发壳、补齐三端 `@gugu/agent` 依赖、清理旧 `README.md` 并彻底删除 `packages/core/src/agent/` 目录（`check:shared-ts`、双宿主/UI 类型检查、`portable-boundary.test.ts` 与 Core 全量 `tests/agent/` 回归通过）。
 
 ### 11.4 迁移护栏
 
 - 每批必须独立可构建、可测试、可回滚；禁止在同一次提交里混做架构迁出与业务逻辑改写。
 - 未迁出前不得删除仍在被 `core`、Desktop 或 Web Host 消费的实现；也不得为“看起来整齐”而复制出第二份工具注册表或状态机。
-- 本计划为 `core/src/agent` 完整迁出的唯一路线图；进度同步回填至 [PRD-AGENT-11](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的唯一实施 TODO，不另建平行迁移文档。
+- 本计划为 `core/src/agent` 完整迁出的唯一路线图；进度同步回填至 [PRD-AGENT-11](../../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 的唯一实施 TODO，不另建平行迁移文档。

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '../../../src/runtime/agent-index.js'
+import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '@gugu/agent/worker'
 
 describe('Core Agent dispatch recovery supervisor', () => {
   it('订阅失败后仍扫描持久队列并重新订阅', async () => {
@@ -71,7 +71,9 @@ describe('Core Agent dispatch recovery supervisor', () => {
     let release!: () => void
     const connecting = new Promise<void>(resolve => { release = resolve })
     let subscriptions = 0, closed = 0
+    let recoveries = 0
     const runtime = createAgentDispatchRuntime({
+      async recover() { return ++recoveries > 1 },
       chat: {
         cancellation: { async request() {}, async notify() {} },
         async prepare() { throw new Error('未发起 Chat') },
@@ -111,11 +113,21 @@ describe('Core Agent dispatch recovery supervisor', () => {
         diagnose() {},
       },
     })
-    const work = [runtime.start(), runtime.start(), runtime.close()]
+    await Promise.all([runtime.start(), runtime.start()])
+    expect(recoveries).toBe(1)
+    await expect(runtime.service.start('owner', {}, undefined)).rejects.toThrow('停止接单')
+    const work = [runtime.start(), runtime.start()]
+    await vi.waitFor(() => expect(subscriptions).toBe(1))
+    expect(recoveries).toBe(2)
+    work.push(runtime.close())
     release()
     await Promise.all(work)
     expect({ subscriptions, closed }).toEqual({ subscriptions: 1, closed: 1 })
+    await expect(runtime.service.start('owner', {}, undefined)).rejects.toThrow('停止接单')
+    await expect(runtime.service.wake('owner', 1)).rejects.toThrow('停止接单')
+    await expect(runtime.service.retryReconstruction!('owner', 1)).rejects.toThrow('停止接单')
     await runtime.start()
+    await expect(runtime.service.start('owner', {}, undefined)).rejects.toThrow('未发起 Chat')
     await runtime.close()
     expect({ subscriptions, closed }).toEqual({ subscriptions: 2, closed: 2 })
   })

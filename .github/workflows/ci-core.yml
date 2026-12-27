@@ -36,4 +36,6 @@ jobs:
           pnpm --filter @gugu/fs test
           pnpm --filter @gugu/core test:list
           pnpm --filter @gugu/core typecheck:tests
+          pnpm --filter @gugu/business-contracts test
+          pnpm --filter @gugu/agent test
           pnpm --filter @gugu/core test:all

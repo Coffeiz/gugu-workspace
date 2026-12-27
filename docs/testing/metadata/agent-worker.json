@@ -1,0 +1,74 @@
+{
+  "packages/agent/tests/domain-slices.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/index.ts",
+    "productionEntry": "多域工具注册",
+    "keyBehavior": "一次装配后各领域调用对应端口",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/projects-slice.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/index.ts",
+    "productionEntry": "项目工具",
+    "keyBehavior": "校验归属、重复提交和失效代次",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/protocol.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/protocol/index.ts",
+    "productionEntry": "Worker协议",
+    "keyBehavior": "校验协议版本、帧字节上限和依赖边界",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/worker-stdio.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/worker/stdio.ts",
+    "productionEntry": "标准流传输",
+    "keyBehavior": "畸形帧拒绝、握手和优雅退出",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/worker.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/worker/index.ts",
+    "productionEntry": "Worker生命周期",
+    "keyBehavior": "验证授权、代次、续订与排空",
+    "ci": "core-node"
+  },
+  "packages/business-contracts/tests/contracts.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/business-contracts/src/index.ts",
+    "productionEntry": "业务契约",
+    "keyBehavior": "校验操作信封和稳定序列化",
+    "ci": "core-node"
+  },
+  "packages/core/tests/business-slices/clients-calendar.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/clients/business-slice.ts",
+    "productionEntry": "联系人及日历端口",
+    "keyBehavior": "按账号读取联系人与日历",
+    "ci": "core-node"
+  },
+  "packages/core/tests/business-slices/mind-tasks.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/mind/business-slice.ts",
+    "productionEntry": "笔记画布及任务端口",
+    "keyBehavior": "验证各域查询范围及归属",
+    "ci": "core-node"
+  },
+  "packages/core/tests/projects/business-slice.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/core/src/projects/business-slice.ts",
+    "productionEntry": "项目事务端口",
+    "keyBehavior": "校验操作收据、重复提交与事务一致性",
+    "ci": "core-node"
+  }
+}

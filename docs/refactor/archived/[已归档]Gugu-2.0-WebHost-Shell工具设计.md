@@ -1,6 +1,6 @@
 # Gugu 2.0 Web Host Shell 工具设计
 
-> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
 Linux/NAS 自部署 Web Host 的所有沙盒入口均已迁移到原生 Bubblewrap。原生部署和一体化镜像从共享工具清单构建独立的只读 Debian 根，默认断网。桌面端的 MXC SDK 独立装配。
 
@@ -8,7 +8,7 @@ Linux/NAS 自部署 Web Host 的所有沙盒入口均已迁移到原生 Bubblewr
 
 Agent 用受授权的 Shell 操作本地文件，支持列目录、读取、搜索、创建、编辑、复制、移动和重命名。默认 sandbox 不暴露宿主系统目录或宿主配置，只提供独立、可控的运行环境和授权文件；只有显式 `scope=system` 且通过独立授权后才允许访问服务所在系统环境。文件正文以本地 FS 为真源；Shell 不直接操作业务数据库。附件读取、展示和发送仍走独立消息接口。删除、覆盖及批量写入必须由执行边界落实确认策略，不能只依赖提示词或命令分类器。
 
-命令分类和确认由 `packages/core/src/agent/security/` 负责。执行契约、授权策略、进程隔离和能力探测统一由 [共享沙盒包](../../packages/sandbox/README.md) 维护。Web Host 负责可信身份、目录授权、运行配置及终端事件。
+命令分类和确认由 `packages/core/src/agent/security/` 负责。执行契约、授权策略、进程隔离和能力探测统一由 [共享沙盒包](../../../packages/sandbox/README.md) 维护。Web Host 负责可信身份、目录授权、运行配置及终端事件。
 
 ## 分层与代码位置
 
@@ -50,7 +50,7 @@ Host 在每次调用依据可信 owner 查询活动工作区和授权，构建�
 
 Bubblewrap 在隔离根中映射 `/personal`、`/project`、`/workspace/<目录>`。存在技能目录时，`/skills` 只读挂载用户和 ClawHub 技能。授权依据是当前用户的目录与项目记录，不能根据显示名称推断。
 
-`prepareTerminalMounts` 逐级固定目录句柄，限定相对工作目录或已挂载的绝对路径。禁止目录穿越、符号链接逃逸和根替换。重叠的只读与可写根必须用真实进程验证，见[可选 Linux 测试](../testing/README.md)。
+`prepareTerminalMounts` 逐级固定目录句柄，限定相对工作目录或已挂载的绝对路径。禁止目录穿越、符号链接逃逸和根替换。重叠的只读与可写根必须用真实进程验证，见[可选 Linux 测试](../../testing/README.md)。
 
 ## 隔离、生命周期与数据
 
@@ -75,7 +75,7 @@ Bubblewrap 在隔离根中映射 `/personal`、`/project`、`/workspace/<目录>
 
 ## 实现与验收记录
 
-Linux 运行根及一体化镜像的最新验收结果见[运行环境迁移 PRD](../prds/completed/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。以下保留各阶段的测试范围。
+Linux 运行根及一体化镜像的最新验收结果见[运行环境迁移 PRD](../../prds/completed/%5B已完成%5DPRD-SANDBOX-2-Linux沙盒运行环境迁移.md)。以下保留各阶段的测试范围。
 
 Linux 的 Agent Shell、网页单次命令、PTY、IM Harness 及 MCP stdio 统一由 `packages/sandbox/src/linux/bubblewrap/` 启动。三类进程共用 `resource-scope.ts`。Web Host 不装配桌面 MXC SDK。
 
@@ -83,13 +83,13 @@ Web Host 命令终端与 Agent Shell 已接入同一个命令执行器，默认�
 
 AppArmor 授权由部署管理员按主机策略配置一次。服务账号不能把宿主路径当作沙盒凭据，执行器只继承经过授权的目录句柄。
 
-PTY 使用 Linux `forkpty` 启动器，通过控制管道调整尺寸。原生进程使用 systemd 用户 scope，容器使用受限 cgroup、进程资源上限和专用 seccomp 策略。就绪检查分别实测命令、PTY、MCP 标准流和代理。具体配额、安装及升级步骤见 [Linux 沙盒部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。
+PTY 使用 Linux `forkpty` 启动器，通过控制管道调整尺寸。原生进程使用 systemd 用户 scope，容器使用受限 cgroup、进程资源上限和专用 seccomp 策略。就绪检查分别实测命令、PTY、MCP 标准流和代理。具体配额、安装及升级步骤见 [Linux 沙盒部署说明](../../../apps/web-host/deploy/bubblewrap/README.md)。
 
 在 Node 26 的 Linux 虚拟机上，认证 WebSocket 已连接真实 PTY，验证了异主访问拒绝、动态工作区挂载、输入和尺寸调整、撤权退出。挂载目标由沙箱自己的临时文件系统提供，挂载完成后父目录转为只读。Web Agent 通过生产注册器、隔离 PostgreSQL 的可信确认和真实 Bubblewrap 验证了未确认不写入、确认后执行一次、参数篡改与重放拒绝、账号停用拒绝，以及授权绝对路径。该测试使用合成的确认提交记录。
 
 隔离 PostgreSQL 与 Redis 下，生产确认服务消费用户选项令牌并从恢复队列继续同一个 Agent Run。合成模型的第二轮收到了真实 Shell 工具结果。显式 `scope=system` 经双侧启用及每次确认后，使用 Web Host 服务账号读取了沙盒外的合成文件。该执行路径清空命令环境并记录脱敏审计指纹。
 
-用户侧栏从工作区接口读取终端可用性。终端策略「自动」随已保存配置生效，入口还要求 Bubblewrap 就绪及当前账号的 Shell 权限。当前 Linux 后端默认断网，管理员可以开启[内置受控代理](../../apps/web-host/deploy/bubblewrap/README.md#管理员控制的沙盒代理)。
+用户侧栏从工作区接口读取终端可用性。终端策略「自动」随已保存配置生效，入口还要求 Bubblewrap 就绪及当前账号的 Shell 权限。当前 Linux 后端默认断网，管理员可以开启[内置受控代理](../../../apps/web-host/deploy/bubblewrap/README.md#管理员控制的沙盒代理)。
 
 Chromium 中实际渲染了终端组件。浏览器键盘输入经 Vite 和认证 WebSocket 到达 Linux PTY，并收到真实执行结果和工作区提示符。终端页面的新建和删除没有纳入这次组件验收。
 
