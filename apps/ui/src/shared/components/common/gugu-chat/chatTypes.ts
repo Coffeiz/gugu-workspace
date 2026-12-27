@@ -54,7 +54,7 @@ export interface ChatMessage {
   html?: string | null
   files?: ChatFile[]
   agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
-  sessionSendReceipt?: { target_session_id: number; message_id: number }
+  sessionSendReceipt?: { target_session_id: number; message_id: number; delivery_id?: string }
   generatedImageToolCallId?: string
   references?: ChatReference[]
   /** send_link_buttons 的 Web 渲染（PRD-LLM-24）：URL 均经服务端安全校验。 */
@@ -115,6 +115,7 @@ export interface ChatMessage {
     secretFields?: Array<{ name: string; label: string; type?: 'secret' }>
     allowTextInput?: boolean
     customInputActive?: boolean
+    sessionSetting?: boolean
     taskPaused?: boolean
     delegated?: boolean
     submitting?: boolean
@@ -223,10 +224,10 @@ export interface ChatWorkspaceAccess {
   select(sessionId: number, workspaceId: number | string): Promise<unknown>
 }
 
-export type ChatSessionBadge = 'running' | 'waiting_confirmation' | 'unread'
+export type ChatSessionBadge = 'running' | 'queued' | 'stopping' | 'waiting_confirmation' | 'unread'
 
 export interface ChatSession {
-  executionPhase?: 'idle' | 'running' | 'waiting_confirmation'
+  executionPhase?: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'
   id: number
   title: string
   source?: string

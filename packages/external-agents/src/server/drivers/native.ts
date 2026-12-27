@@ -20,6 +20,7 @@ import { acpProviders, type AcpProvider } from './acp/providers.js'
 import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
 import { SessionModels } from './models.js'
+import { PermissionStats, type Decision } from '../permissions.js'
 import { interaction, pendingQuestion } from './interaction.js'
 
 // Codex 消息时间为毫秒，轮次时间为秒。ACP 回放可能完全没有消息时间。
@@ -116,6 +117,7 @@ export function codexPolicy(mode: ApprovalMode) {
 
 // 一个连接只服务一个原生会话及一次投递，断线后不会向新进程补发。
 export class NativeDriverClient implements AgentDriver {
+  readonly permissions = new PermissionStats()
   readonly models = new SessionModels()
   selectModel(id: string) {
     return this.models.select(this.rpc, this.acp, this.native, id)
@@ -201,12 +203,13 @@ export class NativeDriverClient implements AgentDriver {
     if (this.driver !== 'codex') {
       if (!this.provider?.usage) return
       const usage = await this.provider.usage(version, this.command.bind(this))
-      await this.verify(this.instance)
+      await this.verify(this.instance).catch(() => { throw new LoginRequired() })
       return usage
     }
     await this.codex?.verify(this.authStamp)
     const result = await this.rpc.call('account/rateLimits/read', {}, 12000)
-    if (result.accountId && result.accountId !== this.accountId) return
+    if (result.accountId && result.accountId !== this.accountId) throw new LoginRequired()
+    await this.codex?.verify(this.authStamp)
     return codexUsage(result)
   }
 
@@ -660,8 +663,8 @@ export class NativeDriverClient implements AgentDriver {
     const entry = this.pending
     if (!entry || requestId !== entry.request.prompt.requestId) throw new Error()
     const result = entry.request.reply(payload, expired)
-    this.clear()
     if (entry.id === undefined) {
+      this.clear()
       // 已结束的原生轮次没有 JSON-RPC 请求 ID，用户提交后才向同一会话发送回答。
       this.live?.push({ type: 'interaction.closed', requestId, expired })
       if (expired) return this.finish('cancelled')
@@ -670,6 +673,7 @@ export class NativeDriverClient implements AgentDriver {
       return
     }
     this.rpc.write({ id: entry.id, result })
+    this.clear(expired ? 'expired' : payload.optionId === 'allow' ? 'allowed' : 'denied')
     this.live?.push({ type: 'interaction.closed', requestId, expired })
   }
   private wait(request: NonNullable<ReturnType<typeof interaction>>, id: unknown) {
@@ -687,7 +691,8 @@ export class NativeDriverClient implements AgentDriver {
     })
     return
   }
-  private clear() {
+  private clear(outcome: Decision = 'expired') {
+    if (this.pending?.request.prompt.kind === 'permission') this.permissions.native.finish(outcome)
     clearTimeout(this.pending?.timer)
     this.pending = undefined
   }
@@ -761,11 +766,17 @@ export class NativeDriverClient implements AgentDriver {
       if (this.seenRequests.size >= 1024) throw new Error()
       this.seenRequests.add(frame.id)
       const request = interaction(method, p, this.toolScopes.get(str(object(p.toolCall).toolCallId)))
-      if (!request || this.pending) return this.reject(frame)
+      if (!request) return this.reject(frame)
+      if (request.prompt.kind === 'permission') {
+        this.permissions.native.requests++
+        if (this.pending) this.permissions.native.finish('denied')
+      }
+      if (this.pending) return this.reject(frame)
       // DSH 的 ACP 只支持逐次决策，自动模式仍只选当前请求声明的单次许可。
       if (this.provider?.permission === 'once' && this.mode === 'auto' && method === 'session/request_permission' &&
           request.prompt.options?.some(o => o.kind === 'allow_once')) {
         this.rpc.write({ id: frame.id, result: request.reply({ optionId: 'allow' }) })
+        this.permissions.native.finish('auto_allowed')
         return
       }
       return this.wait(request, frame.id)

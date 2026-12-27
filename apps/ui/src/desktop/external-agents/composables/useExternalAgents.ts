@@ -27,7 +27,7 @@ import type {
 export function useExternalAgents(service = createExternalClient()) {
   const initialLoading = ref(true)
   const refreshing = ref(false)
-  const connections = ref<(ExternalAgentConnection & { usageLoading?: boolean })[]>([])
+  const connections = ref<ExternalAgentConnection[]>([])
   const sessions = ref<ExternalSessionSummary[]>([])
   const selectedSessionId = ref<string | null>(null)
   const selectedDetail = ref<ExternalSessionDetail | null>(null)
@@ -127,26 +127,42 @@ export function useExternalAgents(service = createExternalClient()) {
     void service.syncCatalog(driverId, force).catch(() => {})
   }
   const usageReads = new Map<NativeDriver, number>()
-  async function refreshUsage(id: NativeDriver) {
+  const usageTimers = new Map<NativeDriver, ReturnType<typeof setTimeout>>()
+  function clearUsageTimer(id: NativeDriver) {
+    clearTimeout(usageTimers.get(id))
+    usageTimers.delete(id)
+  }
+  async function refreshUsage(id: NativeDriver, force = false) {
     const connection = connections.value.find(c => c.driverId === id)
-    if (disposed || connection?.state !== 'available') return
+    if (disposed || document.hidden || !nativeProviders[id].usageInterval || connection?.state !== 'available') return
+    clearUsageTimer(id)
     const revision = (usageReads.get(id) ?? 0) + 1
     usageReads.set(id, revision)
-    connection.usageLoading = true
-    const usage = await service.usage(id).catch(() => undefined)
-    if (!disposed && usageReads.get(id) === revision && connections.value.includes(connection)) {
-      connection.usageLoading = false
-      connection.usage = usage
+    const current = () => !disposed && usageReads.get(id) === revision && connections.value.includes(connection)
+    let delay = 30_000
+    try {
+      const state = await service.usage(id, force)
+      if (!current()) return
+      connection.usageState = state
+      // 查询完成时主进程主动通知。仅在通知丢失时补查状态。
+      if (state && !state.refreshing) delay = Math.max(1, state.nextAt - Date.now())
+    } catch {
+      if (!current()) return
+      connection.usageState = {
+        expired: false, ...connection.usageState,
+        failed: true, refreshing: false, nextAt: Date.now() + delay,
+      }
     }
+    if (!document.hidden) usageTimers.set(id, setTimeout(() => void refreshUsage(id), delay))
   }
-  const usageTimer = setInterval(() => {
-    if (!document.hidden) nativeDrivers.forEach(refreshUsage)
-  }, 120000)
 
   function foreground() {
-    if (document.hidden || refreshing.value) return
+    if (document.hidden) {
+      nativeDrivers.forEach(clearUsageTimer)
+      return
+    }
     for (const id of nativeDrivers) {
-      syncCatalog(id)
+      if (!refreshing.value) syncCatalog(id)
       void refreshUsage(id)
     }
   }
@@ -189,7 +205,7 @@ export function useExternalAgents(service = createExternalClient()) {
     disposed = true
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
-    clearInterval(usageTimer)
+    nativeDrivers.forEach(clearUsageTimer)
     clearTimeout(timer)
     unsubscribe?.()
   })
@@ -205,7 +221,7 @@ export function useExternalAgents(service = createExternalClient()) {
     } finally { locating.value = false }
   }
 
-  async function probe(driverId: ExternalAgentDriverId, force = true, login = false) {
+  async function probe(driverId: ExternalAgentDriverId, force = true, login = false, refresh = false) {
     if (driverId === 'gugu' || !service.subscribe) return
     if (disposed || probing.has(driverId)) return
     probing.add(driverId)
@@ -214,9 +230,10 @@ export function useExternalAgents(service = createExternalClient()) {
       const updated = await (login ? service.probe(driverId, true, true) : service.probe(driverId, force))
       if (disposed) return
       if (updated.state === 'available')
-        syncCatalog(driverId, force || connections.value.some(c => c.driverId === driverId && c.state !== 'available'))
+        syncCatalog(driverId, refresh || force || connections.value.some(c => c.driverId === driverId && c.state !== 'available'))
       connections.value = [...connections.value.filter((c) => c.driverId !== driverId), updated]
-      void refreshUsage(driverId)
+      clearUsageTimer(driverId)
+      void refreshUsage(driverId, refresh)
       const current = selectedDetail.value
       if (updated.state === 'available' && current?.driverId === driverId && !opening.value)
         update(await service.detail({ action: current.lastError ? 'reconcile' : 'read', id: current.id }))
@@ -229,11 +246,32 @@ export function useExternalAgents(service = createExternalClient()) {
     }
   }
 
+  let pendingSessionNumber: number | undefined
+  function openSessionNumber(number: number) {
+    if (initialLoading.value) {
+      pendingSessionNumber = number
+      return
+    }
+    const target = sessions.value.find(item => item.sessionNumber === number || item.id === `gugu:${number}`)
+    if (!target) {
+      showAppError(local('会话不存在或无法访问', 'Session unavailable', '会話にアクセスできません'))
+      return
+    }
+    if (!filteredSessions.value.includes(target)) {
+      searchQuery.value = ''
+      if (driverFilter.value !== 'all') driverFilter.value = target.driverId
+    }
+    void selectSession(target.id)
+  }
+
   async function refreshAll(force = true) {
     if (refreshing.value) return
     refreshing.value = true
     try {
-      const connectionsReady = Promise.all(nativeDrivers.map(id => probe(id, force)))
+      const connectionsReady = Promise.all(nativeDrivers.map(id => {
+        const available = connections.value.some(c => c.driverId === id && c.state === 'available')
+        return probe(id, force && !available, false, force)
+      }))
       const [gugu, native] = await Promise.allSettled([listRealGuguSessions(), service.list()])
       connections.value = [
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
@@ -246,7 +284,10 @@ export function useExternalAgents(service = createExternalClient()) {
       if (native.status === 'rejected') showAppError(errorMessage(native.reason))
       initialLoading.value = false
       clearMissingSelection()
-      if (!selectedSessionId.value && sessions.value[0])
+      if (pendingSessionNumber !== undefined) {
+        openSessionNumber(pendingSessionNumber)
+        pendingSessionNumber = undefined
+      } else if (!selectedSessionId.value && sessions.value[0])
         void selectSession(sessions.value[0].id, { openOnNarrow: false })
       await connectionsReady
     } finally {
@@ -746,6 +787,7 @@ export function useExternalAgents(service = createExternalClient()) {
     locate,
     locating,
     selectSession,
+    openSessionNumber,
     backToListOnNarrow,
     listModels: service.models,
     setInitialModel: async (detail: ExternalSessionDetail, model: string) => update(await setInitialModel(detail, model)),

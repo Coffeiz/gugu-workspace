@@ -1,4 +1,4 @@
-import { advanceQuestionBatch, questionBatchText, readQuestionBatch, type AskQuestionAnswer } from './question-batch.js'
+import { advanceQuestionBatch, questionReviewText, questionBatchText, readQuestionBatch, validateQuestionAnswers, type AskQuestionAnswer } from './question-batch.js'
 export interface InteractionTextPrompt {
   id: number
   ownerId: string
@@ -85,24 +85,29 @@ export async function consumeInteractionText(
       const prior = Array.isArray(schema.question_progress) ? schema.question_progress as AskQuestionAnswer[] : []
       const events = Array.isArray(schema.question_events) ? schema.question_events : []
       const base = { prompt_id: prompt.id, session_id: prompt.sessionId, kind: prompt.kind, context, event_id: options.eventId }
-      if (events.includes(options.eventId)) return { ...base, result: { status: 'question_replay' } }
+      if (events.includes(options.eventId)) return { ...base, result: { status: 'question_replay', text: '' } }
       const question = questions[prior.length]
-      if (!question || prior.length !== options.questionIndex)
-        return { ...base, result: { status: 'question_next', text: questionBatchText(questions, prior.length) } }
       const text = options.text.trim()
-      if (!text || Array.from(text).length > 2000) throw new InteractionTextError('text_invalid', '回答不能为空或过长')
       const cancelled = text === '取消问答'
-      const number = /^[1-8１-８]$/u.test(text) ? Number(text.normalize('NFKC')) : 0
-      const chosen = question.options?.[number - 1] ?? question.options?.find(option => option.label === text || option.id === text)
-      const progress = advanceQuestionBatch(schema, questions,
-        { question_id: question.id, ...(chosen ? { option_ids: [chosen.id] } : { text }) }, options.eventId, timestamp)
-      if (!cancelled && !progress.complete) {
+      const review = !question && validateQuestionAnswers(questions, prior)
+      const next = (message: string) => ({ ...base, result: { status: 'question_next', text: message } })
+      if (prior.length !== options.questionIndex || (review && !cancelled && text !== '确认提交'))
+        return next(review ? questionReviewText(questions, review) : questionBatchText(questions, prior.length))
+      if (!text || Array.from(text).length > 2000 || (!question && !review))
+        throw new InteractionTextError('text_invalid', '答案无效或过长')
+      if (question && !cancelled) {
+        const number = /^[1-8１-８]$/u.test(text) ? Number(text.normalize('NFKC')) : 0
+        const chosen = question.options?.[number - 1] ?? question.options?.find(option => option.label === text || option.id === text)
+        if (text === '确认提交' || (number && question.options?.length && !chosen))
+          return next(questionBatchText(questions, prior.length))
+        const progress = advanceQuestionBatch(schema, questions,
+          { question_id: question.id, ...(chosen ? { option_ids: [chosen.id] } : { text }) }, options.eventId, timestamp)
         prompt.schema = progress.schema
         await tx.commit()
-        return { ...base, result: { status: 'question_next', text: questionBatchText(questions, progress.answers.length) } }
+        return next(progress.complete ? questionReviewText(questions, progress.answers) : questionBatchText(questions, progress.answers.length))
       }
       const result = { kind: prompt.kind, status: cancelled ? 'cancelled' : 'answered', prompt_id: prompt.id, option_id: null, value: null,
-        text: cancelled ? '已取消问答' : '已提交全部答案', ...(cancelled ? {} : { answers: progress.answers }) }
+        text: cancelled ? '已取消问答' : '已提交全部答案', ...(cancelled ? {} : { answers: review }) }
       prompt.status = 'resolved'
       prompt.resolvedAt = timestamp
       prompt.schema = { ...schema, resolved_result: result }

@@ -66,6 +66,19 @@ afterEach(() => {
 })
 
 describe('GuguChatInteraction', () => {
+  it('权限卡展示差异与排队范围，他端处理后不再提供提交入口', async () => {
+    const msg = reactive(interactionMessage([{id:'confirm',label:'确认',token:'synthetic'}]))
+    Object.assign(msg.interaction!,{sessionSetting:true,body:'会话 #1 → 咕咕 #2 · 工作区 personal\n权限 confirm → auto（仅排队任务，启动时生效 task-1）。'})
+    mounted = mountInteraction(msg)
+    expect(mounted.host.textContent).toContain('chatUi.permission.confirm → chatUi.permission.auto')
+    expect(mounted.host.textContent).toContain('chatUi.permission.queued')
+    msg.interaction!.resolved = true
+    await nextTick()
+    expect(mounted.host.textContent).toContain('chatUi.permission.handled')
+    expect(mounted.host.querySelector('.interaction-option')).toBeNull()
+    expect(mounted.onSelect).not.toHaveBeenCalled()
+  })
+
   it('单题选项卡片将说明里的粗体、行内代码和列表渲染为 Markdown', () => {
     const msg = interactionMessage([{ id: 'a', label: '方案 A', token: 'synthetic' }])
     Object.assign(msg.interaction!, {

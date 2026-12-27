@@ -4,8 +4,15 @@ import { actionApprovalMode, type ActionApprovalPolicy } from '../tools/confirma
 
 export function createSessionShellGrants(durationMs: number, now = Date.now) {
   const grants = new Map<string, { expiresAt: number; authorization: string }>()
-  const key = ({ ownerId, sessionId }: RunIdentity) => JSON.stringify([ownerId, sessionId])
+  const key = ({ ownerId, sessionId }: Pick<RunIdentity, 'ownerId' | 'sessionId'>) => JSON.stringify([ownerId, sessionId])
   return {
+    revoke(identity: Pick<RunIdentity, 'ownerId' | 'sessionId'>) {
+      grants.delete(key(identity))
+    },
+    active(identity: Pick<RunIdentity, 'ownerId' | 'sessionId'>) {
+      const grant = grants.get(key(identity))
+      return !!grant && grant.expiresAt > now()
+    },
     permits(identity: RunIdentity, authorization: string) {
       const id = key(identity)
       const grant = grants.get(id)
@@ -29,6 +36,12 @@ export function createHostShellGrants(durationMs: number, now = Date.now) {
   return createSessionShellGrants(durationMs, now)
 }
 
+
+// 会话设置和本机 Shell 必须操作同一份缓存。文件授权和隔离执行不共享此授权。
+export const sessionShellGrants = {
+  sqlite: createSessionShellGrants(30 * 60 * 1000),
+  postgres: createSessionShellGrants(30 * 60 * 1000),
+}
 
 export interface ShellPolicyFacts {
   adminEnabled: boolean

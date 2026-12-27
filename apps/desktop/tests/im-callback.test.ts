@@ -39,7 +39,7 @@ it('QQ 无消息 ID 回调仍需绑定用户和已投递的提示', async () => 
   expect(request.mock.calls.filter(([method]) => method === 'agent.sessions.respond')).toEqual([
     ['agent.sessions.respond', expect.objectContaining({ id: 8, runId: 'run', promptId: 7, token: 'synthetic-action' })],
   ])
-  expect(request).toHaveBeenCalledWith('im.inbox.prompt', expect.objectContaining({ platform: 'qq', messageId: null, promptId: 7 }))
+  expect(request).toHaveBeenCalledWith('im.inbox.prompt', expect.objectContaining({ platform: 'qq', messageId: null, promptId: 7, token: 'synthetic-action' }))
 })
 
 it('QQ 群确认只能由原群中的任务发起人提交', async () => {

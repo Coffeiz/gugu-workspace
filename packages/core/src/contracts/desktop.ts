@@ -15,8 +15,10 @@ export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
+export const CHUNKED_AGENT_METHODS = ['external.read', 'calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
 export const DESKTOP_METHODS = [
+  'external.read',
+  'external.imReply',
   'calendar.sync',
   'core.info',
   'im.inbox.admit',
@@ -53,6 +55,8 @@ export const DESKTOP_METHODS = [
   'agent.sessions.pins',
   'agent.sessions.messageLocation',
   'agent.sessions.toolDetails',
+  'agent.sessions.approval',
+  'agent.sessions.tracking',
   'agent.sessions.backgroundTask',
   'agent.sessions.subagentSnapshot',
   'agent.sessions.events',
@@ -399,7 +403,7 @@ export type DesktopReply<T> =
       ok: false
       error: { code: string; message: string; operationId?: string }
     }
-export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; workspaceId?: string; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
+export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; workspaceId?: string; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
 export interface DesktopAgentMessage {
   agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   id: number
@@ -482,13 +486,15 @@ export type DesktopAgentSessionCommand =
   | { action: 'workspace'; id: number; workspaceAction: 'list' | 'show' | 'bind' | 'unlink'; directoryId?: string; operationId: string }
   | { action: 'forgetMemory'; query: string; revision?: string }
   | { action: 'list' }
-  | { action: 'create'; title: string; operationId: string; greeting?: string }
+  | { action: 'create'; title: string; operationId: string; greeting?: string; approvalMode?: 'auto' | 'confirm' }
   | { action: 'rename'; id: number; title: string; operationId: string }
   | { action: 'delete'; id: number; operationId: string }
   | { action: 'messages'; id: number }
   | { action: 'messageLocation'; messageId: number }
   | { action: 'history'; id: number; before?: number }
   | { action: 'toolDetails'; id: number; messageId: number; index: number }
+  | { action: 'approval'; id: number; command: import('../sessions/approval.js').SessionApprovalCommand }
+  | { action: 'tracking'; id: number; command: import('../sessions/tracking.js').TrackingCommand }
   | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
   | { action: 'resume'; id: number; runId: string; operationId: string }

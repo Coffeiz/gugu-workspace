@@ -24,6 +24,12 @@ function shellReceipt(fields: Fields): Fields {
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
 function visibleFields(name: string, fields: Fields, failed: boolean, outcome: string): Fields {
   const result = name === 'shell' || name === 'background_task' ? shellReceipt(fields) : { ...fields }
+  if (name === 'search_tools' && Array.isArray(result.results)) {
+    result.results = result.results.map(item => {
+      const row = object(item)
+      return row && object(row.schema) ? { ...row, schema: JSON.stringify(row.schema) } : item
+    })
+  }
   if (name === 'image_search') {
     delete result.request_id
     if (Array.isArray(result.results)) result.results = result.results.map(item => {
@@ -95,7 +101,7 @@ function render(root: Json, label: string, lines: string[]): void {
       scalar(value, prefix, lines)
       continue
     }
-    const entries = Object.entries(value)
+    const entries = Object.entries(value).filter(([, field]) => field !== undefined)
     if (!entries.length && prefix) lines.push(prefix + (Array.isArray(value) ? '[]' : '{}'))
     if (entries.length && prefix) lines.push(prefix)
     for (let i = entries.length - 1; i >= 0; i--) {
@@ -136,6 +142,12 @@ function projectText(name: string, content: Json, isError: boolean) {
   const visible = fields && builtin ? visibleFields(name, fields, failed, outcome) : value
   render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines)
   return { content: lines.join('\n'), ...(failed ? { is_error: true } : {}) }
+}
+
+/** 入口已校验业务原名和可见字段。与模型上下文共享状态判定，避免重复解析文本。 */
+export function projectToolResult(name: string, value: unknown) {
+  const result = projectText(name, value as Json, false)
+  return { text: result.content, isError: result.is_error === true }
 }
 
 export function formatToolResult(name: string, content: string, isError: boolean): string {

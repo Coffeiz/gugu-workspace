@@ -7,8 +7,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { safeStorage } from 'electron'
 import { deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
-import { redactToolError, type RunEvent } from '@gugu/core/agent'
-import { immediateImCommandReply, isExplicitImCancel, normalizeImWorkspaceArgument, runImAutomaticModeCommand, runImForgetCommand } from '@gugu/core/im/shortcut'
+import { questionBatchText, readQuestionBatch, redactToolError, type RunEvent } from '@gugu/core/agent'
+import { immediateImCommandReply, isExplicitImCancel, normalizeImWorkspaceArgument, runImSessionApproval, runImForgetCommand } from '@gugu/core/im/shortcut'
 import { agentCommandMenu, createImModelCommand, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/agent/commands/menu'
 import { formatImCompactionNotice } from '@gugu/core/im/run-delivery'
 import { isAttentionSourceKind } from '@gugu/core/im/attention/directive'
@@ -290,18 +290,8 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   }
                 }
                 if (!commandReply && command.name === 'auto') {
-                  commandReply = await runImAutomaticModeCommand(command.argument, {
-                    owner: !options.group || event.scope.platformUserId === options.group.ownerPlatformUserId,
-                    enabled: true,
-                    async read() {
-                      return (await callRpc<DesktopAppearancePreferences>('preferences.desktop.get')).automaticModeEnabled === true
-                    },
-                    async write(enabled) {
-                      const saved = await host.request<DesktopAppearancePreferences>('preferences.desktop.update',
-                        { patch: { automaticModeEnabled: enabled } })
-                      return saved.automaticModeEnabled === true
-                    },
-                  })
+                  commandReply = await runImSessionApproval(command.argument, owner, true,
+                    command => callRpc('agent.sessions.approval', { id: item.sessionId, command }))
                 }
                 if (!commandReply && command.name === 'forget') {
                   commandReply = await runImForgetCommand(command.argument,
@@ -492,7 +482,11 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 if (entry.type === 'interaction_required' && entry.resolved !== true
                   && typeof entry.prompt_id === 'number' && Array.isArray(entry.secret_fields)) {
                   if (!entry.secret_fields.length && Array.isArray(entry.options)) {
-                    const prompt = projectImChoiceButtons(entry as unknown as Prompt, true)
+                    const batch = !options.group && readQuestionBatch(entry)
+                    const raw = entry as unknown as Prompt
+                    const prompt = batch ? { ...raw, body:questionBatchText(batch,0),
+                      options:raw.options.filter(option => option.id === '__cancel_questions__') }
+                      : projectImChoiceButtons(raw, true)
                     if (prompt) current.prompt = prompt
                   }
                 }
@@ -551,7 +545,17 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   && (!options.group || await options.group.authorizeMessage(event)),
                 send: sendPrompt,
                 async settle(messageId) {
-                  await callRpc('im.inbox.prompt', { ...request, action: 'settle', messageId })
+                  // 只重试幂等回执。平台已收到卡片，不能再发送一次。
+                  for (const backoff of [0, 250, 1000, 2000]) {
+                    if (backoff) await delay(backoff, undefined, {signal})
+                    try {
+                      await callRpc('im.inbox.prompt', { ...request, action: 'settle', messageId })
+                      break
+                    } catch (error) {
+                      if (backoff === 2000 || !(error instanceof DesktopError)
+                        || !['closed','busy','unknown_result'].includes(error.code)) throw error
+                    }
+                  }
                   if (!messageId && secretButtonToken)
                     await sendNotice(`secret-text:${prompt.prompt_id}`, '请先在此私聊发送「输入凭据」，然后单独发送一条纯文本凭据。', 'reply', true)
                 },

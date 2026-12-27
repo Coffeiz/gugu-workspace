@@ -1,18 +1,22 @@
 import type { ApprovalMode, MediaContent } from './ir.js'
 export const nativeProviders = {
   codex: {
+    usageInterval: 120_000,
     name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI 后运行 codex login',
     effort: 'turn', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
   },
   antigravity: {
+    usageInterval: 300_000,
     name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'automatic', install: '安装 Antigravity CLI 后运行 agy login',
     effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
   },
   workbuddy: {
+    usageInterval: 0,
     name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版，首次使用需微信登录',
     effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: false,
   },
   dsh: {
+    usageInterval: 180_000,
     name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness 并配置 ACP 模型',
     effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
   },
@@ -47,8 +51,17 @@ export type HarnessUsage =
   | { type: 'quota'; groups: { name: string; windows: QuotaWindow[] }[] }
   | { type: 'balance'; wallets: { currency: 'CNY' | 'USD'; balance: number; bonus: boolean }[] }
 
-export interface ExternalAgentConnection {
+export interface UsageSnapshot {
   usage?: HarnessUsage
+  updatedAt?: number
+  nextAt: number
+  refreshing: boolean
+  failed: boolean
+  expired: boolean
+}
+
+export interface ExternalAgentConnection {
+  usageState?: UsageSnapshot
   driverId: ExternalAgentDriverId
   displayName: string
   mcpEnabled?: boolean
@@ -185,7 +198,7 @@ export const externalChannel = 'gugu:external-agents:v' + externalAgentsManifest
 export type Answer = { optionId?: string; answer?: string }
 export type Command =
   | { action: 'models'; driverId: NativeDriver }
-  | { action: 'usage'; driverId: NativeDriver }
+  | { action: 'usage'; driverId: NativeDriver; force?: boolean }
   | { action: 'locate'; driverId: NativeDriver }
   | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean }
   | { action: 'create'; id: string; input: CreateExternalSessionInput }
@@ -210,3 +223,5 @@ export type Command =
       references?: string[]
     }
   | { action: 'respond'; id: string; requestId: string; payload: Answer }
+
+export { dispatchReceipt, preferenceReceipt } from './session-results.js'

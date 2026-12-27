@@ -61,6 +61,7 @@ pnpm --filter @gugu/core migrate check --database "<数据库文件>"
 - PostgreSQL 共用原有迁移账本和锁。SQLite 在基线初始化或验证后执行逻辑迁移，用 `BEGIN IMMEDIATE` 串行写入独立的逻辑迁移账本，并校验受管理对象。
 - 首条共享迁移 `0049_conversation_role_sequence` 为会话列表按角色查询最新消息提供索引。新增对象若涉及 PostgreSQL 基线已跟踪的表，需要更新基线的结构跟踪规则。
 - `0050_agent_chat_receipts` 为两端加入聊天准入回执表。Core 管理请求指纹与重放，迁移只管理表、唯一键及随会话或消息删除的外键。
+- `0098_session_notifications` 在 SQLite 和 PostgreSQL 建立 `agent_session_notifications`，按来源会话、派发和事件去重，随来源会话删除。它是 IM 待投递表，只保存事件标识、状态和调度时间。Core 在跟踪事务中登记事件，宿主投递时重新校验绑定。会话进度不写入 `site_notifications`。
 
 `src/postgres/test-fixtures/` 保留部分供测试使用的 DDL 夹具。测试仍通过原有子路径访问，正式迁移清单只加载当前基线和逻辑迁移。
 

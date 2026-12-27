@@ -10,7 +10,7 @@ import { createLinkButtonsTools, type LinkButtonDeliveryPort } from './agent-too
 import { createAskUserTool, createCallToolAdapter, type AskUserAuthorizationPort } from './agent-tools-index.js'
 import type { RecentAttachmentsPort, FilePresentationPort } from './agent-tools-index.js'
 import { createSessionSearchTool, type SessionSearchPort } from './agent-tools-index.js'
-import { createSessionListTool, createSessionSetTool, createSessionReadTool, createSessionSendTool, type SessionDirectoryPort, type SessionSendGatePort } from './agent-tools-index.js'
+import { createSessionListTool, createSessionInteractTool, createSessionSetTool, createSessionReadTool, createSessionSendTool, type SessionDirectoryPort, type SessionSendGatePort } from './agent-tools-index.js'
 import { createMemorySearchTool, createRememberTool, type MemorySearchPort, type RememberMemoryPort } from './agent-tools-index.js'
 import { createKnowledgeReadTool, createKnowledgeWriteTools, type KnowledgeReadPort, type KnowledgeWritePort } from './agent-tools-index.js'
 import { createCanvasPlacementTools, createCanvasRelationTools, createCanvasEditTools, createCanvasBatchTool, createCanvasDeleteNoteTool, createCanvasDisconnectTool, createCanvasDeleteTool, type CanvasBatchPort, type CanvasDeleteNotePort, type CanvasDisconnectPort, type CanvasDeletePort, type CanvasEditPort } from './agent-tools-index.js'
@@ -27,7 +27,7 @@ import { createClientTools, createClientDeleteTool, createCanvasReadTools, creat
 import type { ClientDeletePort, CalendarDeletePort, CalendarEventCreateToolPort, CalendarEventUpdateToolPort, WorkspaceMutationPort, WorkspaceCreatePort, ProjectMutationPort, ProjectFileOverview, ScheduledTaskListPort, UseSkillPorts } from './agent-tools-index.js'
 import type { ProjectCreateRuntime } from '../projects/project-create.js'
 
-type AuthorizedToolName = 'generate_image' | 'shell' | 'create_project' | 'list_contacts' | 'create_contact' | 'update_contact' | 'delete_contact' | 'list_projects' | 'get_project' | 'get_current_time' | 'use_skill' | 'list_scheduled_tasks' | 'create_scheduled_task' | 'update_scheduled_task' | 'delete_scheduled_task' | 'global_search' | 'get_upcoming' | 'list_trash' | 'restore_item' | 'permanent_delete' | 'list_events' | 'create_event' | 'update_event' | 'delete_event' | 'list_workspaces' | 'create_workspace' | 'set_project_workspace' | 'undo_last_action' | 'update_project' | 'set_color' | 'archive_project' | 'add_stage' | 'remove_stage' | 'rename_stage' | 'set_stages' | 'update_stage' | 'note_search' | 'note_get' | 'search_tools' | 'canvas_list' | 'canvas_get' | 'canvas_search' | 'canvas_focus_node' | 'update_workspace' | 'canvas_search_placeable' | 'canvas_create' | 'canvas_batch' | 'canvas_delete_note' | 'canvas_disconnect' | 'canvas_delete' | 'list_skills' | 'create_skill' | 'update_skill' | 'call_tool' | 'manage_mcp_servers' | 'http_get' | 'web_search' | 'image_search' | 'deep_research' | 'delete_skill' | 'note_create' | 'note_update' | 'canvas_update_node' | 'canvas_remove_node' | 'canvas_update_note' | 'canvas_create_note' | 'canvas_add_node' | 'canvas_update_anchor' | 'canvas_connect' | 'note_delete' | 'note_restore' | 'note_undo' | 'view_media' | 'delete_item' | 'send_item' | 'open_item' | 'save_attachment' | 'list_recent_attachments' | 'list_mail' | 'organize_mail' | 'send_email' | 'delete_knowledge' | 'delete_project' | 'web_download' | 'remember' | 'session_list' | 'session_read' | 'session_set' | 'session_send'
+type AuthorizedToolName = 'generate_image' | 'shell' | 'create_project' | 'list_contacts' | 'create_contact' | 'update_contact' | 'delete_contact' | 'list_projects' | 'get_project' | 'get_current_time' | 'use_skill' | 'list_scheduled_tasks' | 'create_scheduled_task' | 'update_scheduled_task' | 'delete_scheduled_task' | 'global_search' | 'get_upcoming' | 'list_trash' | 'restore_item' | 'permanent_delete' | 'list_events' | 'create_event' | 'update_event' | 'delete_event' | 'list_workspaces' | 'create_workspace' | 'set_project_workspace' | 'undo_last_action' | 'update_project' | 'set_color' | 'archive_project' | 'add_stage' | 'remove_stage' | 'rename_stage' | 'set_stages' | 'update_stage' | 'note_search' | 'note_get' | 'search_tools' | 'canvas_list' | 'canvas_get' | 'canvas_search' | 'canvas_focus_node' | 'update_workspace' | 'canvas_search_placeable' | 'canvas_create' | 'canvas_batch' | 'canvas_delete_note' | 'canvas_disconnect' | 'canvas_delete' | 'list_skills' | 'create_skill' | 'update_skill' | 'call_tool' | 'manage_mcp_servers' | 'http_get' | 'web_search' | 'image_search' | 'deep_research' | 'delete_skill' | 'note_create' | 'note_update' | 'canvas_update_node' | 'canvas_remove_node' | 'canvas_update_note' | 'canvas_create_note' | 'canvas_add_node' | 'canvas_update_anchor' | 'canvas_connect' | 'note_delete' | 'note_restore' | 'note_undo' | 'view_media' | 'delete_item' | 'send_item' | 'open_item' | 'save_attachment' | 'list_recent_attachments' | 'list_mail' | 'organize_mail' | 'send_email' | 'delete_knowledge' | 'delete_project' | 'web_download' | 'remember' | 'session_list' | 'session_read' | 'session_interact' | 'session_set' | 'session_send'
 
 import type { RunIdentity } from '@gugu/agent/models'
 
@@ -181,6 +181,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const canvasDeleteTool = options.canvasDelete?.confirmation ? createCanvasDeleteTool(options.canvasDelete) : undefined
   const noteLifecycleTools = options.noteLifecycle ? createNoteLifecycleTools(options.noteLifecycle) : []
   const noteDeleteTool = options.noteLifecycle?.confirmation ? noteLifecycleTools.find(tool => tool.definition.name === 'note_delete') : undefined
+  const sessionInteract=options.sessions?.interact?createSessionInteractTool(options.sessions):undefined
   const sessionSet=options.sessions?.configure?createSessionSetTool(options.sessions):undefined
   const groups: import('@gugu/agent/tools/contracts').ToolGroupDefinition[] = [
       ...(options.imageGeneration ? [{ id: 'media_generation', name: '生图', tools: [options.imageGeneration] }] : []),
@@ -196,7 +197,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.diskTrashTools ? [{ id: 'trash', name: '磁盘回收站', tools: options.diskTrashTools.filter(tool => !tool.destructive) }] : []),
       { id: 'clients', name: '联系人', tools: [...createClientTools(options.core).map(publishContactMutation), ...(clientDelete && !clientDelete.destructive ? [clientDelete] : [])] },
       ...(options.sessionSearch || options.sessions ? [{ id:'sessions', name:'会话', tools:[
-        ...(sessionSet?[sessionSet]:[]),
+        ...(sessionSet?[sessionSet]:[]), ...(sessionInteract?[sessionInteract]:[]),
         ...(options.sessionSearch?[createSessionSearchTool(options.sessionSearch)]:[]),
         ...(options.sessions?[createSessionListTool(options.sessions), createSessionReadTool(options.sessions)]:[]),
       ] }] : []),
@@ -277,7 +278,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const registry: ReturnType<typeof createToolRegistry> = createToolRegistry({
     confirmationGatedDestructiveTool: options.shell,
     confirmationGatedDestructiveTools: [
-      ...(sessionSet?[sessionSet]:[]),
+      ...(sessionSet?[sessionSet]:[]), ...(sessionInteract?[sessionInteract]:[]),
       ...(options.backgroundTask ? [options.backgroundTask] : []),
       ...(calendarDelete ? [calendarDelete] : []),
       ...(options.unpinMessage ? [options.unpinMessage] : []),

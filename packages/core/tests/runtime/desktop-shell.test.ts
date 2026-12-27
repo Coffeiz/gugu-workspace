@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
-import { createHostShellGrants, shellConfirmationMode } from '@gugu/agent/security/shell-policy'
+import { sessionShellGrants, createHostShellGrants, shellConfirmationMode } from '@gugu/agent/security/shell-policy'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
 import type { Kysely } from 'kysely'
@@ -69,6 +69,7 @@ it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用�
       successful: true, value: { scope: 'system', cwd: workspace, stdout: expect.stringContaining('合成证据') },
     })
     expect(verify).toHaveBeenCalledOnce()
+    expect(sessionShellGrants.sqlite.active(scope.identity)).toBe(true)
     workspaceAvailable = false
     expect(await run({ command, workdir: directory }, { ...scope, identity: { ...scope.identity, runId: 'next' } })).toMatchObject({
       successful: true, value: { scope: 'system', cwd: directory },
@@ -76,14 +77,17 @@ it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用�
     expect(prepare).toHaveBeenCalledOnce()
     expect(platform.createExecutor).not.toHaveBeenCalled()
     workspaceAvailable = true
+    sessionShellGrants.sqlite.revoke(scope.identity)
+    expect(await run({ command })).toMatchObject({ kind: 'waiting' })
+    expect(await run({ command }, { ...scope, resolution: {} as NonNullable<ToolScope['resolution']> })).toMatchObject({ successful: true })
     revision = 'mode-changed'
     expect(await run({ command })).toMatchObject({ kind: 'waiting' })
-    expect(prepare).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledTimes(3)
     automaticMode = true
     expect(await run({ command }, { ...scope, identity: { ...scope.identity, sessionId: 'automatic-local' } })).toMatchObject({
       successful: true, value: { scope: 'system', cwd: workspace },
     })
-    expect(prepare).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledTimes(3)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

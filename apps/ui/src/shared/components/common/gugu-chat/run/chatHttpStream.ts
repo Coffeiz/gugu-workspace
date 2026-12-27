@@ -15,6 +15,7 @@ export interface ChatHttpStreamAccess {
     references: ChatReference[]
     credentialId?: number | string | null
     reasoningEffort?: string
+    approvalMode?: 'auto' | 'confirm'
     greeting?: string
   }, signal?: AbortSignal): Promise<Response>
   resume(sessionId: number, runId: string | undefined, signal: AbortSignal): Promise<Response>
@@ -39,6 +40,7 @@ export const chatHttpStream: ChatHttpStreamAccess = {
         attachments: attachments.map(file => file.attach_id),
         references,
         ...(credentialId === undefined ? {} : { credential_id: credentialId }),
+        ...(input.approvalMode ? { approval_mode: input.approvalMode } : {}),
         ...(greeting ? { greeting } : {}),
       }),
       signal,

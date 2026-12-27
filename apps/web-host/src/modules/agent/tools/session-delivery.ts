@@ -1,3 +1,4 @@
+import { subscribeSession } from '@gugu/core/agent-sessions'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
@@ -57,11 +58,12 @@ export function createPostgresSessionDelivery(options: {
             phase = 'transaction_commit'
             return result
           }
+          const subscription = (run: string) => subscribeSession(tx, Number(sender.sessionId), input.session_id, run, input.notify)
           const client = agentRunTransactionQuery(tx)
           const callId = request.toolCallId
           const replay = () => readReceipt(client, sender, input.session_id, callId)
           const previous = await replay()
-          if (previous) return readyToCommit({ message_id: Number(previous.message_id), dispatch: 'replayed' as const })
+          if (previous) return readyToCommit({ ...await subscription(previous.target_run_id), message_id: Number(previous.message_id), dispatch: 'replayed' as const })
           const target = (await client.query<{ last_message_seq: string; title: string | null }>(`SELECT last_message_seq,title FROM agent_sessions
             WHERE id=$1 AND user_id=$2 AND (source IS NULL OR source='web') FOR UPDATE`, [input.session_id, sender.ownerId])).rows[0]
           if (!target) throw new Error('目标会话不可用或已变化')
@@ -77,7 +79,7 @@ export function createPostgresSessionDelivery(options: {
           [Number(sender.sessionId), sender.runId, sender.roundId, callId, input.session_id, messageId, runId, dispatch])
           if (duplicate) {
             await saveReceipt(Number(duplicate.message_id), duplicate.target_run_id, 'replayed')
-            return readyToCommit({ message_id: Number(duplicate.message_id), dispatch: 'replayed' as const })
+            return readyToCommit({ ...await subscription(duplicate.target_run_id), message_id: Number(duplicate.message_id), dispatch: 'replayed' as const })
           }
           const source = (await client.query<{ title: string | null; source: string | null; message_id: number | null }>(`SELECT s.title,s.source,
             (SELECT m.id FROM agent_messages m WHERE m.session_id=s.id AND m.run_id=$3 AND m.role='user'
@@ -106,7 +108,7 @@ export function createPostgresSessionDelivery(options: {
             [identity.ownerId, input.session_id, identity.runId])
           const dispatch = state.rows[0]?.state === 'queued' ? 'queued' as const : 'started' as const
           await saveReceipt(messageId, identity.runId, dispatch)
-          return readyToCommit({ message_id: messageId, dispatch })
+          return readyToCommit({ ...await subscription(identity.runId), message_id: messageId, dispatch })
         }))
         if (result.dispatch !== 'replayed') await observe(sender, () => 'notify', () => options.notify(identity))
         return { kind: 'completed', successful: true, mutated: result.dispatch !== 'replayed',

@@ -1,3 +1,4 @@
+import { initializeSessionApproval } from './approval.js'
 import { desktopBinding } from './workspace-change.js'
 import { clearSessionTasks } from './task-cleanup.js'
 import { randomUUID } from 'node:crypto'
@@ -49,15 +50,20 @@ const isRunning = sql<boolean>`((s.execution_state='baseline_updating' AND s.act
 /** 桌面会话工具和列表共用当前运行与有效确认的阶段口径。 */
 export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
   return async (ids: number[], owner: string) => {
-    if (!ids.length) return new Map<number, 'idle' | 'running' | 'waiting_confirmation'>()
+    if (!ids.length) return new Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>()
     const user = dataContext(owner).ownerId.replaceAll('-', '')
-    const { rows } = await sql<{ id: number; phase: 'idle' | 'running' | 'waiting_confirmation' }>`
+    const { rows } = await sql<{ id: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>`
       SELECT s.id, CASE WHEN EXISTS (
+        SELECT 1 FROM agent_run_controls c WHERE c.user_id=s.user_id AND c.session_id=s.id
+          AND c.run_id=${currentRun} AND c.cancel_requested=1
+      ) THEN 'stopping' WHEN EXISTS (
         SELECT 1 FROM agent_interaction_bindings b
         JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
         WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
           AND p.status='active' AND julianday(p.expires_at)>julianday('now')
-      ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running' ELSE 'idle' END AS phase
+      ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
+      WHEN EXISTS (SELECT 1 FROM agent_session_send_receipts r WHERE r.target_session_id=s.id
+        AND r.dispatch='queued') THEN 'queued' ELSE 'idle' END AS phase
       FROM agent_sessions s WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
     return new Map(rows.map(row => [row.id, row.phase]))
   }
@@ -96,7 +102,7 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
     ...workspaceNames.get(Number(row.id)),
     goalActive: row.goalActive === true,
     goalStatus: row.goalStatus === 'active' || row.goalStatus === 'paused' ? row.goalStatus : null,
-    executionPhase: row.executionPhase === 'waiting_confirmation' || row.executionPhase === 'running' ? row.executionPhase : 'idle',
+    executionPhase: row.executionPhase === 'waiting_confirmation' || row.executionPhase === 'running' || row.executionPhase === 'queued' || row.executionPhase === 'stopping' ? row.executionPhase : 'idle',
     isRunning: row.isRunning === true, lastAssistantId: Number(row.lastAssistantId ?? 0),
   }))
 }
@@ -235,7 +241,7 @@ export async function clearDesktopWorkspaceBindings(tx: Kysely<Database>, ownerI
       THEN json_extract(session_context,'$.workspace_binding.directory_id')=${directoryId} ELSE false END`.execute(tx)
 }
 
-export async function createDesktopAgentSession(tx: Transaction<Database>, owner: string, title: unknown, greeting?: unknown): Promise<DesktopAgentSession> {
+export async function createDesktopAgentSession(tx: Transaction<Database>, owner: string, title: unknown, greeting?: unknown, approvalMode?: unknown): Promise<DesktopAgentSession> {
   if (typeof title !== 'string' || !title.trim() || title.length > 200)
     throw new CoreError('invalid_request', '会话标题无效')
   if (greeting !== undefined && (typeof greeting !== 'string' || greeting.length > 2000))
@@ -248,6 +254,7 @@ export async function createDesktopAgentSession(tx: Transaction<Database>, owner
     VALUES (${user}, ${title.trim()}, 0, '', 'web', 0, ${opening ? 1 : 0}, ${time}, ${time})
     RETURNING id`.execute(tx)
   const id = Number(row.rows[0]!.id)
+  await initializeSessionApproval(tx, 'sqlite', owner, id, approvalMode, true)
   if (opening) await sql`INSERT INTO agent_messages
     (session_id, message_seq, role, content, created_at, sent_at)
     VALUES (${id}, 1, 'assistant', ${opening}, ${time}, ${time})`.execute(tx)

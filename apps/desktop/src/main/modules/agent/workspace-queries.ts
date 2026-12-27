@@ -7,7 +7,7 @@ type WorkspaceDirectory = { id: string; name: string; available?: boolean; locat
 
 export const desktopWorkspaceId = /^desktop:[0-9a-f-]{36}$/u
 
-function directories(value: unknown): WorkspaceDirectory[] {
+export function agentWorkspaceDirectories(value: unknown): WorkspaceDirectory[] {
   if (!Array.isArray(value)) throw new CoreError('storage_error', '桌面工作区列表无效')
   return value.flatMap(row => {
     if (!row || typeof row !== 'object' || Array.isArray(row))
@@ -35,7 +35,7 @@ function directories(value: unknown): WorkspaceDirectory[] {
 export function createDesktopWorkspaceReadPort(hostRequest: HostRequest): WorkspaceAgentReadPort {
   return { async read(_ownerId, workspaceId, signal) {
     signal?.throwIfAborted()
-    const rows = directories(await hostRequest('agent.files.workspaceList', {}, signal))
+    const rows = agentWorkspaceDirectories(await hostRequest('agent.files.workspaceList', {}, signal))
     signal?.throwIfAborted()
     const selected = workspaceId === undefined ? rows
       : typeof workspaceId === 'string' ? rows.filter(row => row.id === workspaceId) : []

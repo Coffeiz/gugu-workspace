@@ -1,0 +1,364 @@
+import { sessionShellGrants } from '@gugu/agent/security/shell-policy'
+import type { SessionDirectoryEntry } from '@gugu/agent/tools/sessions/directory'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { readQuestionBatch, validateQuestionAnswers, QUESTION_BATCH_SUBMIT } from '@gugu/agent/interactions/question-batch'
+import { settings, resolveApproval, writeApproval } from './approval.js'
+import { createHash } from 'node:crypto'
+import { sql, type Kysely } from 'kysely'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
+import type { SessionDirectoryPort, SessionInteractionInput } from '@gugu/agent/tools/sessions/directory'
+import type { Database } from '../data/schema.js'
+import type { createSqliteToolConfirmation } from '../runtime/interaction-sqlite-confirmation.js'
+import { dataContext } from '../contracts/index.js'
+import { sessionSettings } from './model-settings.js'
+import { createSqlAgentInteractionHistory } from './interaction-history.js'
+
+type Db = Kysely<Database>
+type Dialect = 'sqlite' | 'postgres'
+type Gate = Pick<ReturnType<typeof createSqliteToolConfirmation>, 'gate' | 'claim'>
+type Data = Record<string, unknown>
+type Interaction = NonNullable<SessionDirectoryPort['interact']>
+type Configuration = NonNullable<SessionDirectoryPort['configure']>
+type Input = Parameters<Interaction>[0] | Parameters<Configuration>[0]
+type Reply = { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string }
+type Options = {
+  db: Db
+  backend: Dialect
+  secret?: string
+  enabled: boolean
+  authorizeGroupRead?(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  privateHandoff?(identity:RunIdentity,text:string,signal:AbortSignal):Promise<boolean>
+  automaticEnabled: boolean
+  desktopSettings?(tx: Db, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  baseline(owner: string): Promise<boolean>
+  confirm?: Gate
+  respond?: Gate
+  summaries?: Map<string, string>
+  submit(owner: string, session: number, run: string, prompt: number, event: string, reply: Reply): Promise<void>
+  external?(name: string, input: Data, key: string, identity: RunIdentity, signal: AbortSignal): Promise<Data>
+}
+const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const ownerKey = (owner: string, dialect: Dialect) => {
+  const id = dataContext(owner).ownerId
+  return dialect === 'sqlite' ? id.replaceAll('-', '') : id
+}
+const done = (value: Data): ToolResult => ({ kind: 'completed', successful: !value.error,
+  mutated: !!value.changed && !value.replayed, value })
+const unavailable = { error: '请在目标会话处理此请求', code: 'unsupported' }
+const stale = { error: '请求已变化、已处理或已失效，请重新查询', status: 'expired' }
+async function activePrompt(options: Options, identity: RunIdentity, input: SessionInteractionInput) {
+  const { db, backend } = options
+  const owner = ownerKey(identity.ownerId, backend)
+  const { rows } = await sql<{ prompt_id: number; run_id: string; interaction_id: string }>
+    `SELECT b.prompt_id,b.run_id,b.interaction_id FROM agent_interaction_bindings b
+    JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+    JOIN agent_run_checkpoints c ON c.user_id=b.user_id AND c.session_id=b.session_id AND c.run_id=b.run_id
+    WHERE b.user_id=${owner} AND b.session_id=${input.session_id} AND p.status='active' AND c.status='waiting'
+    ${input.delivery_id ? sql`AND b.run_id=${input.delivery_id} AND EXISTS (
+      SELECT 1 FROM agent_session_send_receipts r WHERE r.session_id=${Number(identity.sessionId)}
+      AND r.target_session_id=b.session_id AND r.target_run_id=b.run_id)` : sql``}`.execute(db)
+  const ids = rows.map(row => ({ ...row, id: hash([owner,input.session_id,row.run_id,row.interaction_id,row.prompt_id]) }))
+  const row = input.interaction_id ? ids.find(r => r.id === input.interaction_id) : ids.length === 1 ? ids[0] : undefined
+  if (!row) return { result: input.interaction_id ? stale : ids.length ? { status: 'waiting', interactions: ids.map(r => ({ interaction_id: r.id })) } : { status: 'none' } }
+  const [prompt] = await createSqlAgentInteractionHistory(db, backend, undefined, options.secret)(
+    identity.ownerId, input.session_id, { restoreActive: true, includeToolName: true, promptId: row.prompt_id })
+  if (!prompt || prompt.resolved) return { result: stale }
+  const permission = prompt.kind === 'confirm'
+  const kind = permission ? 'permission' : prompt.kind === 'form' ? 'credential' :
+    prompt.selection_mode === 'multiple' ? 'multi_choice' : prompt.options.some(o => o.id !== '__custom_reply__') ? 'choice' : 'text'
+  const restricted = !prompt.tool_name || ['session_set','session_interact','send_email'].includes(prompt.tool_name)
+    || (!permission && prompt.tool_name !== 'ask_user')
+  const meta = { status: 'waiting', interaction_id: row.id, kind, expires_at: prompt.expires_at, requires_owner: true }
+  if (kind === 'credential' || restricted || prompt.email_compose || prompt.secret_fields.length ||
+      !['choice','question','confirm'].includes(prompt.kind) || prompt.body.length > 600 ||
+      /password|credential|token|secret|口令|验证码|密码|密钥|凭据/i.test(JSON.stringify([prompt.title,prompt.body,prompt.options.map(o => [o.id,o.label]),prompt.questions])))
+    return { result: input.action === 'get' ? { ...meta, can_respond: false,
+      ...(prompt.tool_name === 'session_set' && { purpose: 'approval_change' }) } : unavailable }
+  const invalid = { result: { error: '请选择当前有效的答案', code: 'invalid_answer' } }
+  if (prompt.questions) {
+    const questions = readQuestionBatch({questions:prompt.questions})
+    const option = prompt.options.find(o => o.id === QUESTION_BATCH_SUBMIT)
+    if (!questions || !option || permission || prompt.options.some(o => /^__question_\d+_\d+__$/.test(o.id))) return {result:unavailable}
+    if (input.action === 'get') return {result:{...meta,kind:'questions',questions,
+      format:'answer 传完整 JSON 数组，每题提供 question_id 和 option_ids 或 text'}}
+    let raw: unknown
+    try { raw = JSON.parse(input.answer ?? '') } catch { return invalid }
+    const answers = validateQuestionAnswers(questions,raw)
+    if (!answers) return invalid
+    const lines = questions.map((q,i) => {
+      const a = answers[i]!
+      const value = a.text ?? a.option_ids?.map(id => q.options?.find(o => o.id === id)?.label).join('、')
+      return [q.title,q.body,'答复【' + value + '】'].filter(Boolean).join(' · ')
+    })
+    const summary = [`会话 #${identity.sessionId} → 咕咕 #${input.session_id} · ${prompt.title}`,...lines].join('\n')
+    return {summary,version:hash([row.id,questions,answers,prompt.expires_at]),async commit(event:string) {
+      await options.submit(identity.ownerId,input.session_id,row.run_id,row.prompt_id,event,
+        {token:option.token,customAnswer:JSON.stringify(answers)})
+      return {status:'submitted',interaction_id:row.id,changed:true,resumed:false}
+    }}
+  }
+  const choices = prompt.options.filter(o => o.id !== '__custom_reply__').map(({id,label}) => ({id,label}))
+  // 普通单选仅接受原始主人消息逐字指定的答复。工具调用、引用、其他 Agent 投递都不能提供委托。
+  const canRelay = kind === 'choice' && prompt.tool_name === 'ask_user' &&
+    !/批准|授权|同意|权限|支付|购买|付款|转账|发送|外发|删除|执行|覆盖|上传|凭证|敏感|approve|allow|grant|permit|pay|send|delete|execute|upload|overwrite/i
+      .test([prompt.title,prompt.body,...choices.map(o => o.label)].join(' ')) &&
+    new Set(choices.map(o => o.label)).size === choices.length && choices.every(o => !/[\r\n]/.test(o.label))
+  const prefix = `代答 #${input.session_id} ${row.prompt_id} `
+  if (input.action === 'get') return { result: { ...meta, ...(canRelay && {delegation_format:prefix + '选项原文'}), summary: prompt.body, title: prompt.title,
+    options: choices, allow_custom_answer: prompt.allow_text_input } }
+  const selected = input.option_ids ?? (input.option_id ? [input.option_id] : [])
+  if (selected.some(id => !choices.some(choice => choice.id === id)) ||
+      (selected.length && Boolean(input.option_ids) !== (kind === 'multi_choice')) ||
+      (input.answer && (!prompt.allow_text_input || permission || input.answer.length > 240))) return invalid
+  const option = prompt.options.find(o => o.id === (input.answer ? '__custom_reply__' : selected[0]))
+  if (!option && !(input.answer && prompt.custom_input_active)) return invalid
+  const answer = input.answer ?? selected.map(id => choices.find(o => o.id === id)!.label).join('、')
+  const summary = `会话 #${identity.sessionId} → 咕咕 #${input.session_id}\n目标请求：${prompt.title} · ${prompt.body}\n本次答复【${answer}】`
+  if (summary.length > 950) return { result: unavailable }
+  return { summary, version: hash([row.id, summary, choices, prompt.expires_at]),
+    relay: canRelay && input.option_id && !prompt.custom_input_active ? prefix + answer : null,
+    async commit(event: string) {
+      const submit = (reply: Reply) => options.submit(identity.ownerId, input.session_id, row.run_id, row.prompt_id, event, reply)
+      if (input.answer && kind !== 'multi_choice') {
+        if (!prompt.custom_input_active) await submit({ token: option!.token })
+        await options.submit(identity.ownerId, input.session_id, row.run_id, row.prompt_id, event + '-text', { text: input.answer })
+      } else await submit({ token: option!.token, selectedOptionIds: input.option_ids, customAnswer: input.answer })
+      return { status: 'submitted', interaction_id: row.id, changed: true, resumed: false }
+    } }
+}
+
+const groupRestriction = '群聊仅支持主人查询配置，不能向群聊发起普通投递或修改权限'
+const privateRestriction = '当前渠道不支持修改此私聊配置'
+
+function directoryAccess(entry: SessionDirectoryEntry, current: boolean, options: Options, bound = true, groupOwner = false) {
+  const external = entry.session_id > 2147483647
+  const group = entry.chat_type === 'group'
+  const privateReadOnly = !external && options.backend === 'postgres' && entry.source !== 'web' && !!entry.source
+  const available = options.enabled && bound
+  const writable = available && !group && !privateReadOnly
+  const change = writable && !!options.confirm && (!external || entry.capabilities?.change_approval_mode === true)
+  return {
+    read: true, send: !current && (writable || (external && groupOwner && options.backend === 'sqlite' && bound)),
+    get_settings: available || (groupOwner && group && current),
+    change_approval_mode: change,
+    approval_scopes: change ? (external ? ['session'] : ['run','session']) : [],
+    ...(group ? {restriction_reason:groupRestriction} : privateReadOnly ? {restriction_reason:privateRestriction}
+      : !bound ? {restriction_reason:'私聊绑定已变化，请重新核对连接'} : {}),
+  }
+}
+
+function permissionState(options: Options, identity: RunIdentity, id: number, automatic: boolean,
+  state: Awaited<ReturnType<typeof settings>>) {
+  const { default_mode, session_mode, run_mode, effective_mode, effective_scope } =
+    resolveApproval(state, automatic, options.automaticEnabled)
+  return {
+    default_mode, session_mode, run_mode, effective_mode, effective_scope,
+    shell_grants: {host:sessionShellGrants[options.backend].active({ownerId:identity.ownerId, sessionId:String(id)}), isolated:false},
+    baseline: session_mode ?? default_mode, approval_mode: effective_mode, approval_scope: run_mode ? 'run' : 'session', temporary: !!run_mode,
+  }
+}
+
+/** 只有此处可以把经一次性认领的决定提交给目标。模型无法传递 expected 或收据。 */
+export function withSessionDecisions(base: SessionDirectoryPort, options: Options): SessionDirectoryPort {
+  const { db, backend } = options
+  async function perform(input: Input, scope: Parameters<Interaction>[1], call: Parameters<Interaction>[2], approval: boolean): Promise<ToolResult> {
+    const { identity, signal } = scope
+    const id = input.session_id
+    const source = Number(identity.sessionId)
+    const external = id > 2147483647
+    const changeSettings = approval && input.action === 'set' && !('approval_mode' in input && input.approval_mode)
+    if (changeSettings && (!options.external || !options.desktopSettings)) return done(unavailable)
+    if (options.privateHandoff) {
+      // 群内不创建可被其他成员点击的审批。私聊必须重新查询目标并走同一个确认门。
+      const request = changeSettings ? `申请修改会话 #${id} 设置` : approval && 'approval_mode' in input
+        ? `申请将会话 #${id} 权限改为 ${input.approval_mode}（${input.approval_scope === 'session' ? '持续用于会话':'仅当前任务'}）`
+        : `需要处理会话 #${id} 的待答请求`
+      const sent = await options.privateHandoff(identity,`群聊中的咕咕${request}。请在本私聊重新提出需求并核对确认卡，或在原客户端处理。尚未执行任何操作。`,signal)
+      return done(sent ? {status:'private_handoff',changed:false,message:'请主人在私聊中继续处理'} : unavailable)
+    }
+    if (!options.enabled || !Number.isSafeInteger(source) || source <= 0 || (external && !options.external) ||
+        (!approval && source === id) || !await base.target?.(identity, id, signal)) return done(unavailable)
+    const intent = hash([approval,stableJson(input)])
+    const key = hash([identity.ownerId,source,identity.runId,scope.roundId,call.id])
+    const owner = ownerKey(identity.ownerId, backend)
+    const { rows: [prior] } = await sql<{ intent: string; result: string }>`SELECT d.intent,d.result
+      FROM agent_session_decisions d JOIN agent_sessions s ON s.id=d.session_id
+      WHERE s.user_id=${owner} AND s.id=${source} AND d.request_id=${key}`.execute(db)
+    if (prior) return done(prior.intent === intent ? { ...JSON.parse(prior.result), replayed: true } : stale)
+    let version: string, summary: string
+    let relay: string | null = null
+    let apply: ((tx: Db) => Promise<Data>) | undefined
+    let forward: (() => Promise<Data>) | undefined
+    if (external || changeSettings) {
+      const invoke = (expected?: string) => options.external!(changeSettings ? 'session_set' : approval ? 'session_approval' : 'session_interact',
+        { ...input, ...(expected && { expected }) }, key, identity, signal)
+      const result = await invoke()
+      if (input.action === 'get' || typeof result.version !== 'string' || typeof result.summary !== 'string') return done(result)
+      version = result.version
+      summary = result.summary
+      forward = () => invoke(version)
+    } else if (approval && 'approval_mode' in input && input.approval_mode) {
+      const delivery = input.delivery_id ? {source,run:input.delivery_id} : undefined
+      const state = await settings(db,backend,identity.ownerId,id,false,delivery)
+      if (!state) return done(unavailable)
+      const mode = input.approval_mode
+      if (mode === 'auto' && !options.automaticEnabled) return done({ error: '宿主未开放自动模式' })
+      const kind = input.approval_scope ?? 'run'
+      const run = kind === 'session' ? '' : delivery?.run ?? state.active_run_id
+      if (run === null || (kind === 'run' && !run)) return done({ error: '需要唯一的活动任务', code: 'ambiguous' })
+      const baseline = await options.baseline(identity.ownerId)
+      const existing = run ? state.override : state.preference
+      const previous = existing?.mode ?? state.preference?.mode ?? (baseline ? 'auto' : 'confirm')
+      if (existing?.mode === mode && (run || !state.override)) return done({ changed: false, current: mode, scope: kind })
+      version = hash([state.version,baseline])
+      summary = `会话 #${source} → 咕咕 #${id} · 工作区 ${state.workspace ?? '个人文件'}\n权限 ${previous} → ${mode}（${run ? (state.queued ? '仅排队任务，启动时生效 ' : '仅当前任务 ') + run : '持续用于此会话，清除临时覆盖'}）。确认后对后续操作生效，自动模式可自动批准允许的工具，例如执行命令或修改文件。可再次设置为确认模式。已弹出的请求仍须单独处理。`
+      apply = async tx => {
+        const fresh = await settings(tx, backend, identity.ownerId, id, true, delivery)
+        if (!fresh || fresh.version !== state.version) return stale
+        await writeApproval(tx, id, fresh.binding, mode, run)
+        return { status: 'applied', previous, current: mode, scope: kind, changed: true,
+          effective_from: state.queued ? 'on_start' : 'subsequent_operations', pending_operation_approved: false, ...(run && { delivery_id: run }) }
+      }
+    } else {
+      const plan = await activePrompt(options,identity,input as SessionInteractionInput)
+      if (plan.result) return done(plan.result)
+      version = plan.version
+      summary = plan.summary
+      if ('relay' in plan && typeof plan.relay === 'string') relay = plan.relay
+      forward = () => plan.commit(key)
+    }
+    const gate = approval ? options.confirm : options.respond
+    if (!gate || summary.length > 1000) return done(unavailable)
+    const snapshot = { targetsDigest: intent, versionsDigest: hash(version), displaySummary: summary,
+      targetRefs: {session_id: [String(id)]} }
+    const authorizedRelay = async (client:Db) => {
+      if (!relay || approval || scope.resolution) return false
+      const anchor = backend === 'sqlite'
+        ? sql`JOIN agent_run_admissions a ON a.session_id=s.id AND a.user_id=s.user_id AND a.run_id=${identity.runId}
+              JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=s.id`
+        : sql`JOIN agent_messages m ON m.session_id=s.id AND m.run_id=${identity.runId}`
+      const {rows} = await sql`SELECT 1 FROM agent_sessions s ${anchor}
+        WHERE s.id=${source} AND s.user_id=${owner} AND s.active_run_id=${identity.runId}
+          AND coalesce(s.chat_type,'c2c')='c2c' AND m.role='user' AND m.origin IS NULL AND m.content=${relay}`.execute(client)
+      return rows.length === 1
+    }
+    // 只有普通设置允许沿用发起方的自动模式，修改权限本身始终需要主人确认。
+    const automatic = async (client: Db) => changeSettings && !scope.resolution && options.automaticEnabled &&
+      !!options.desktopSettings && await options.desktopSettings(client, identity, signal)
+    const auto = await automatic(db)
+    const delegated = await authorizedRelay(db)
+    if (!scope.resolution && !delegated && !auto) {
+      const result = await gate.gate.prepare(call, scope, intent, snapshot)
+      if (!result.ok) return done(stale)
+      options.summaries?.set(intent + snapshot.versionsDigest, summary)
+      return { kind: 'waiting', interaction: result.value }
+    }
+    const verified = delegated || auto ? null : await gate.gate.verify(call,scope,intent,snapshot)
+    if (verified && !verified.ok) return done(stale)
+    const unknown = { status: 'unknown', error: '结果待核对，请查询目标状态，不要重新提交' }
+    const result = await db.transaction().execute(async tx => {
+      const allowed = verified ? await gate.claim(tx,verified.value,signal)
+        : auto ? await automatic(tx) : await authorizedRelay(tx)
+      if (!allowed) return stale
+      signal.throwIfAborted()
+      const inserted = await sql`INSERT INTO agent_session_decisions(session_id,request_id,intent,result)
+        VALUES(${source},${key},${intent},${JSON.stringify(unknown)}) ON CONFLICT DO NOTHING RETURNING request_id`.execute(tx)
+      if (!inserted.rows.length) return stale
+      if (!apply) return unknown
+      const value = await apply(tx)
+      await sql`UPDATE agent_session_decisions SET result=${JSON.stringify(value)}
+        WHERE session_id=${source} AND request_id=${key}`.execute(tx)
+      return value
+    })
+    // 只在事务成功提交后撤销目标会话的本机 Shell 授权。取消、过期和收据重放都不影响缓存。
+    if (apply && 'approval_mode' in input && input.approval_mode === 'confirm' && 'changed' in result && result.changed)
+      sessionShellGrants[backend].revoke({ownerId:identity.ownerId,sessionId:String(id)})
+    if (!forward || result !== unknown) return done(result)
+    signal.throwIfAborted()
+    // 认领后跨进程投递失败只能核对，不再次向原生客户端发送。
+    const receipt = await forward().then(value => delegated ? {...value,answered_by:'gugu',label:'咕咕代答'} : value).catch(() => unknown)
+    await sql`UPDATE agent_session_decisions SET result=${JSON.stringify(receipt)}
+      WHERE session_id=${source} AND request_id=${key} AND intent=${intent}`.execute(db)
+    return done(receipt)
+  }
+  return {
+    ...base,
+    async list(identity,input,signal) {
+      const rows = await base.list(identity,input,signal)
+      const groupOwner = await options.authorizeGroupRead?.(identity,signal)
+      return Promise.all(rows.map(async row => {
+        const current = Number(identity.sessionId) === row.session_id
+        const checkBinding = options.enabled && backend === 'sqlite' && row.chat_type === 'c2c'
+        const bound = !checkBinding || !!await base.target?.(identity,row.session_id,signal)
+        return { ...row, is_current:current, capabilities:directoryAccess(row,current,options,bound,groupOwner) }
+      }))
+    },
+    interact: (input,scope,call) => perform(input,scope,call,false),
+    async configure(input,scope,call) {
+      const id = input.session_id
+      const current = Number(scope.identity.sessionId) === id
+      // 群内只能由本轮经核验的主人查询本群，不能通过省略编号读取其他会话。
+      const groupOwner = !options.enabled && current && input.action === 'get'
+        && await options.authorizeGroupRead?.(scope.identity,scope.signal)
+      if (!options.enabled && input.action === 'get' && !groupOwner) return done(unavailable)
+      const entry = (options.enabled || groupOwner) && id <= 2147483647
+        ? await base.lookup?.(scope.identity.ownerId,id,scope.signal) : null
+      if (groupOwner && entry?.chat_type !== 'group') return done(unavailable)
+      // 查询权来自 owner 目录，不能靠放宽投递目标范围来读取群聊。
+      if (entry && (entry.chat_type === 'group' || (backend === 'postgres' && entry.source && entry.source !== 'web'))) {
+        const capabilities = directoryAccess(entry,current,options,true,groupOwner)
+        if (input.action !== 'get') return done({error:capabilities.restriction_reason,code:'read_only_session'})
+        return done({
+          session_id:id, platform:'gugu', title:entry.title, source:entry.source, chat_type:entry.chat_type,
+          is_current:current, workspace_id:entry.workspace_id, model:{id:entry.model_id ?? null},
+          ...permissionState(options,scope.identity,id,await options.baseline(scope.identity.ownerId),
+            await settings(db, backend, scope.identity.ownerId, id, false, undefined, true)),
+          capabilities:{ ...capabilities, change_workspace:false, change_model:false, change_reasoning:false,
+            can_interact:false, can_respond:false, approval_modes:[] },
+        })
+      }
+      if (input.approval_mode || (input.action === 'set' && options.desktopSettings)) return perform(input,scope,call,true)
+      // 本机私聊不在外部智能体可见目录中。用主人目录和实时绑定校验，不能放宽外部入口。
+      const state = input.action === 'get' && input.session_id <= 2147483647 && options.enabled
+        ? await settings(db,backend,scope.identity.ownerId,input.session_id) : null
+      let result: ToolResult
+      if (state && backend === 'sqlite' && (state.connection || state.chat_type === 'c2c')) {
+        const target = await base.target?.(scope.identity,input.session_id,scope.signal)
+        if (!target) return done(unavailable)
+        const config = await sessionSettings(db,backend,scope.identity.ownerId,input.session_id)
+        result = done({ session_id:input.session_id, platform:'gugu', title:target.title,
+          workspace_id:state.workspace ?? 'personal',version:config.version,
+          model:{id:config.modelId, reasoning_effort:config.preferences[config.modelId ?? ''] ?? 'default'},
+          capabilities:{change_workspace:false,change_model:false,change_reasoning:false} })
+      } else {
+        if (!base.configure) return done(unavailable)
+        result = await base.configure(input,scope,call)
+      }
+      if (input.action !== 'get' || result.kind !== 'completed' || !result.successful) return result
+      const data = result.value as Data
+      const capabilities = data.capabilities as Data | undefined
+      const { enabled } = options
+      const access = {
+        can_interact: enabled,
+        can_respond: enabled && !!options.respond,
+        change_approval_mode: enabled && !!options.confirm,
+      }
+      if (input.session_id > 2147483647) {
+        return done({ ...data, is_current:current,
+          supports_remote_interaction: access.can_respond && data.supports_remote_interaction === true,
+          capabilities: { ...capabilities,
+          can_interact: access.can_interact && capabilities?.can_interact === true,
+          can_respond: access.can_respond && capabilities?.can_interact === true,
+          change_approval_mode: access.change_approval_mode && capabilities?.change_approval_mode === true,
+        } })
+      }
+      if (!enabled) return result
+      if (!state) return result
+      const automatic = await options.baseline(scope.identity.ownerId)
+      return done({ ...data, is_current:current, source:entry?.source ?? data.source, chat_type:entry?.chat_type ?? null,
+        ...permissionState(options,scope.identity,id,automatic,state),
+        capabilities: { ...capabilities, ...access, ...(entry && directoryAccess(entry,current,options)),
+          approval_modes: access.change_approval_mode ? options.automaticEnabled ? ['confirm','auto'] : ['confirm'] : [] } })
+    },
+  }
+}

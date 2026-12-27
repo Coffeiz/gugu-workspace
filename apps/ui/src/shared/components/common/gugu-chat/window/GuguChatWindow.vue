@@ -142,6 +142,7 @@
           :pending-att="pendingAtt" :on-open-file="onOpenFile" :att-uploading="attUploading" :standalone-references="dropFilesAsReferences"
           :recording="recording" :record-secs="recordSecs" :record-levels="recordLevels" :voice-input-available="voiceInputAvailable"
           :expanded="expanded || embedded" :streaming="streaming" :can-stop-run="canStopRun" :vw="vw"
+          :approval-title="approvalTitle" :approval-temporary="approvalTemporary"
           :automatic-mode-enabled="automaticModeEnabled"
           :automatic-mode-available="automaticModeAvailable"
           :automatic-mode-saving="automaticModeSaving"
@@ -207,7 +208,9 @@ const props = defineProps<{
   automaticModeEnabled: boolean
   automaticModeAvailable: boolean
   automaticModeSaving: boolean
-  onToggleAutomaticMode: () => void
+  approvalTitle?: string
+  approvalTemporary?: boolean
+  onToggleAutomaticMode: (mode: 'auto' | 'confirm') => void
   isChatDragging: boolean
   dropFilesAsReferences?: boolean
   currentSessionTitle: string

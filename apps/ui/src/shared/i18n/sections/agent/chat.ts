@@ -9,6 +9,9 @@ Object.assign(chatUi['zh-CN'], {
   modelThinking: '思考中',
   contextCompacted: '上下文已压缩',
   providerInputTooLarge: '这次发给模型的内容太长。请缩短消息、减少附件，或分段发送。',
+  tracking: { interaction: '等待处理', completed: '已完成', failed: '失败', cancelled: '已取消', unknown: '待核对', stop: '停止跟踪', error: '跟踪更新失败' },
+  sessionQueued: '排队中', sessionStopping: '停止中',
+  permission: { title: '会话权限', confirmAction:'确认修改', cancelAction:'取消', confirm: '逐次确认', auto: '自动', run: '仅当前任务', queued: '仅指定排队任务，启动时生效', session: '持续用于此会话，清除临时覆盖', next: '持续用于此会话，下次运行生效', risk: '自动模式可能允许执行命令、修改文件和访问网络。可切回确认模式。待批操作需单独处理。', details: '核对原始请求', confirmed: '已确认，执行结果请查看工具回执', handled: '请求已处理' },
   sessionRunning: '运行中', sessionWaitingConfirmation: '等待确认', agentMessage: '咕咕消息', sessionSendReceipt: '已发送到 #{id}', sessionUnread: '有未读回复',
   minimaxProviderError: 'MiniMax 请求失败（上游 {tag}，错误码 {minimax_code} / {minimax_error_type}：{minimax_message}）。诊断编号 {diagnostic_id}；MiniMax 请求 ID：{minimax_request_id}',
   minimaxErrorCodes: {
@@ -56,6 +59,9 @@ Object.assign(chatUi['ja-JP'], {
   modelThinking: '思考中',
   contextCompacted: 'コンテキストを圧縮しました',
   providerInputTooLarge: 'モデルに送った内容が長すぎます。メッセージを短くするか、添付を減らすか、分けて送信してください。',
+  tracking: { interaction: '回答待ち', completed: '完了', failed: '失敗', cancelled: 'キャンセル済み', unknown: '要確認', stop: '追跡を停止', error: '追跡の更新に失敗しました' },
+  sessionQueued: '待機中', sessionStopping: '停止中',
+  permission: { title: 'セッション権限', confirmAction:'変更を確認', cancelAction:'キャンセル', confirm: '毎回確認', auto: '自動', run: '今回のタスクのみ', queued: '指定したタスクの開始時に適用', session: 'このセッションで継続し、一時設定を解除', next: '次の実行からこのセッションで継続', risk: '自動モードではコマンド実行、ファイル変更、ネットワーク接続が許可される場合があります。確認モードに戻せます。保留中の操作は別途確認してください。', details: '元のリクエスト', confirmed: '確認済み。結果はツールの応答をご覧ください', handled: '処理済み' },
   sessionRunning: '実行中', sessionWaitingConfirmation: '確認待ち', agentMessage: '咕咕メッセージ', sessionSendReceipt: '#{id} に送信済み', sessionUnread: '未読の返信',
   minimaxProviderError: 'MiniMax リクエスト失敗（上流 {tag}、エラーコード {minimax_code} / {minimax_error_type}：{minimax_message}）。診断 ID {diagnostic_id}。MiniMax リクエスト ID：{minimax_request_id}',
   minimaxErrorCodes: {
@@ -103,6 +109,9 @@ Object.assign(chatUi['en-US'], {
   modelThinking: 'Thinking',
   contextCompacted: 'Context compacted',
   providerInputTooLarge: 'The input was too large for the model. Shorten the message, remove attachments, or send it in parts.',
+  tracking: { interaction: 'Awaiting response', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', unknown: 'Check status', stop: 'Stop tracking', error: 'Tracking update failed' },
+  sessionQueued: 'Queued', sessionStopping: 'Stopping',
+  permission: { title: 'Session permissions', confirmAction:'Confirm change', cancelAction:'Cancel', confirm: 'Ask each time', auto: 'Automatic', run: 'Current task only', queued: 'Queued task only, effective on start', session: 'This session, clearing temporary overrides', next: 'This session, starting next run', risk: 'Automatic mode may allow commands, file changes and network access. You can switch back. Pending actions still require separate approval.', details: 'Original request', confirmed: 'Confirmed. Check the tool result for the outcome.', handled: 'Already handled' },
   sessionRunning: 'Running', sessionWaitingConfirmation: 'Awaiting confirmation', agentMessage: 'Gugu message', sessionSendReceipt: 'Sent to #{id}', sessionUnread: 'Unread reply',
   minimaxProviderError: 'MiniMax request failed (upstream {tag}, error code {minimax_code} / {minimax_error_type}: {minimax_message}). Diagnostic ID {diagnostic_id}; MiniMax request ID: {minimax_request_id}',
   minimaxErrorCodes: {

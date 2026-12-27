@@ -5,7 +5,14 @@ import type { ImPreflightScope } from '../inbound/preflight.js'
 
 export type ImTextChoiceResult = { readonly status: 'awaiting_text' | 'selected' | 'replay' | 'error' | 'question_next'; readonly text?: string }
 
+// 编号仅用于定位，认证、会话归属和单次消费仍由宿主核验。
+export function parseImDecision(text: string) {
+  const match = /^#([1-9][0-9]{0,9})\s+(确认|取消|confirm|cancel)$/iu.exec(text.trim())
+  if (!match || Number(match[1]) > 2147483647) return null
+  return { promptId: Number(match[1]), option: /^(确认|confirm)$/iu.test(match[2]!) ? 'confirm' : 'cancel' }
+}
 export interface ImTextChoicePrompt {
+  readonly promptId?: number
   readonly kind: string
   readonly secret: boolean
   readonly allowTextInput: boolean
@@ -17,6 +24,12 @@ export function selectImTextChoice(prompt: ImTextChoicePrompt, text: string):
   { readonly action: 'option'; readonly token: string } | { readonly action: 'text' } | null {
   const value = text.trim()
   if (prompt.secret || !value) return null
+  const decision = parseImDecision(value)
+  if (decision) {
+    if (prompt.kind !== 'confirm' || prompt.promptId !== decision.promptId) return null
+    const choice = prompt.options.find(option => option.id === decision.option)
+    return choice?.token ? { action:'option', token:choice.token } : null
+  }
   if (['choice', 'confirm'].includes(prompt.kind) && Array.from(value).length <= 200) {
     const index = isDecimalDigits(value) ? Number(asciiDecimalDigits(value)) : 0
     const folded = casefoldSearchText(value)
@@ -55,7 +68,7 @@ export function createImTextChoiceConsumer(options: {
   }
   consumeText?(prompt: ScopedImTextPrompt, text: string, scope: ImPreflightScope, signal: AbortSignal): Promise<ImChoiceReceipt>
   /** 最近活动 choice/confirm 优先，然后可接收文本的 prompt；必须绑定完整 session scope。 */
-  find(scope: ImPreflightScope, signal: AbortSignal, text?: string): Promise<readonly ScopedImTextPrompt[] | { readonly replayed: true }>
+  find(scope: ImPreflightScope, signal: AbortSignal, text?: string): Promise<readonly ScopedImTextPrompt[] | { readonly replayed: true } | { readonly ambiguous: true }>
   /** 临执行再次检查可信 Bot/作用域和 prompt-session 绑定；不能只按 owner 查询。 */
   authorize(scope: ImPreflightScope, promptId: number, sessionId: number, signal: AbortSignal): Promise<boolean>
 }) {
@@ -66,7 +79,13 @@ export function createImTextChoiceConsumer(options: {
     signal.throwIfAborted()
     const prompts = await options.find(scope, signal, text)
     // 已提交动作而普通inbox收据尚未落地的重试；lookup必须按scope+event定位原消费。
+    if ('ambiguous' in prompts) return { status:'error' }
     if ('replayed' in prompts) return { status: 'replay' }
+    const decision = parseImDecision(text)
+    if (!decision && new Set(prompts.map(prompt => prompt.promptId)).size > 1)
+      return { status:'error' }
+    if (decision && (scope.chatType !== 'c2c' || !prompts.some(p => p.promptId === decision.promptId)))
+      return { status:'error' }
     for (const prompt of prompts) {
       if (!sameScope(prompt.scope, scope) || !Number.isSafeInteger(prompt.promptId) || prompt.promptId <= 0 ||
         !Number.isSafeInteger(prompt.sessionId) || prompt.sessionId <= 0) throw new Error('IM 交互作用域无效')
@@ -90,6 +109,6 @@ export function createImTextChoiceConsumer(options: {
       return result.result.status === 'awaiting_text' ? { status: 'awaiting_text' }
         : { status: 'selected', ...(typeof result.result.text === 'string' ? { text: result.result.text } : {}) }
     }
-    return null
+    return decision ? { status:'error' } : null
   }
 }

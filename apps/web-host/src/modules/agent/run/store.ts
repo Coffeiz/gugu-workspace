@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/agent/run/codec'
 import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/agent/run/event-delta'
-import { finishWorkspaceChange } from '@gugu/core/host/sessions'
+import { finishWorkspaceChange, wakeSessionTracking } from '@gugu/core/host/sessions'
 import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
 import { createPostgresAgentPendingQueue } from '@gugu/core/agent-sessions'
 import { AgentAttachmentClaimError, claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '../chat/attachments.js'
@@ -411,6 +411,8 @@ export function createPostgresAgentRunStore<C>(
         return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
       remember(change.checkpoint, encrypted.contextVersion, token)
+      if (['waiting','completed','cancelled','failed','unknown'].includes(change.checkpoint.status))
+        wakeSessionTracking('postgres')
       if (change.checkpoint.status === 'completed' && change.checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {
         try { await options.onSubagentDeliveryCommitted(identity) }
         catch { /* 等待已提交，调度循环会重新扫描。 */ }

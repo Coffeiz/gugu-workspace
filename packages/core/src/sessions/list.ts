@@ -9,7 +9,7 @@ type Row = { title_bot_id?: string | null; id: number; title: string; source: st
 export interface AgentSessionListRuntime {
   activeStatuses(sessionIds: number[], ownerId: string): Promise<Map<number, boolean>>
   /** 可选执行阶段（运行中/等待确认/空闲）；缺省时由 activeStatuses 推断。 */
-  executionPhases?(sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'waiting_confirmation'>>
+  executionPhases?(sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>>
   workspaceShellSupported(): boolean
   /** SQLite 必须明确声明工作区存储是否装配；未装配时任何绑定均禁止读取。 */
   sqliteWorkspace?: 'available' | 'unavailable'
@@ -114,7 +114,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const files = backend === 'postgres' ? sql`message.files::text` : sql`message.files`
     const [running, phases, replies] = await Promise.all([
       runtime.activeStatuses(ids, normalized),
-      runtime.executionPhases ? runtime.executionPhases(ids, normalized) : Promise.resolve(new Map<number, 'idle' | 'running' | 'waiting_confirmation'>()),
+      runtime.executionPhases ? runtime.executionPhases(ids, normalized) : Promise.resolve(new Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>()),
       // 按会话倒序走序号索引，找到可见回复即停止，避免聚合整段历史。
       webIds.length ? sql<{ session_id: number; id: number | null }>`
         SELECT s.id AS session_id, (

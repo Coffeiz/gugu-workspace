@@ -22,10 +22,7 @@ export async function listDesktopChatCommands() {
   return [...commands, { command: '/shell', label: 'Shell', description: '查看或切换当前会话的 Shell 执行模式', insert: '/shell ' }]
 }
 
-export function createDesktopChatCommandAccess(automaticMode: {
-  read(): Promise<boolean>
-  write(enabled: boolean): Promise<boolean>
-}): ResolveChatCommand {
+export function createDesktopChatCommandAccess(): ResolveChatCommand {
   const t = i18n.global.t
   const runModelCommand = createImModelCommand()
   return (text, sessionId) => {
@@ -39,7 +36,7 @@ export function createDesktopChatCommandAccess(automaticMode: {
       return { text: current.mode === 'local'
         ? '当前会话使用本机 Shell。普通模式首次执行需确认，自动批准模式直接执行。' : '当前会话在工作区隔离环境中执行 Shell。' }
     }
-    if (!command?.recognized) return undefined
+    if (!command?.recognized || command.name === 'auto') return undefined
     const { name } = command
     const argument = command.argument.toLowerCase()
     const goalAction = name === 'goal' && !isAgentCommandHelpArgument(argument) ? parseAgentGoalArgument(argument) : null
@@ -73,17 +70,6 @@ export function createDesktopChatCommandAccess(automaticMode: {
       }
       if (name === 'new')
         return argument ? { text: `/new　${t('chat.newCommandDescription')}` } : { newSession: true }
-      if (name === 'auto') {
-        if (argument && !['status', 'on', 'off'].includes(argument))
-          return { text: t('chat.automaticModeCommandUsage') }
-        const enabled = argument === 'on' || argument === 'off'
-          ? await automaticMode.write(argument === 'on')
-          : await automaticMode.read()
-        return {
-          text: t(enabled ? 'chat.automaticModeEnabledStatus' : 'chat.automaticModeDisabledStatus'),
-          automaticModeEnabled: enabled,
-        }
-      }
       if (name === 'memory') {
         if (argument) return { text: t('chat.memoryCommandUsage') }
         const { text } = await requestDesktopAgentSessions({ action: 'readMemory' })

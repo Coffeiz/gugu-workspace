@@ -25,7 +25,7 @@ export async function deliverImPrompt<T>(ports: {
 
 /** 原生卡片只投递可消费的单选动作，自定义回复沿用普通文本续接。 */
 export function projectImChoiceButtons<T extends {
-  kind?: unknown; selection_mode?: unknown; task_paused?: unknown; body?: string
+  prompt_id?: number; kind?: unknown; selection_mode?: unknown; task_paused?: unknown; body?: string
   resolved?: unknown; secret_fields?: readonly unknown[]
   options: { id: string; token: string }[]
 }>(prompt: T, includeTextHint = false): T | null {
@@ -34,6 +34,8 @@ export function projectImChoiceButtons<T extends {
     return null
   const options = prompt.options.filter(option => Boolean(option.token))
   if (!options.length) return null
+  if (prompt.kind === 'confirm' && prompt.prompt_id && ['confirm','cancel'].every(id => options.some(o => o.id === id)))
+    return { ...prompt, options, body: [prompt.body, `私聊可回复「#${prompt.prompt_id} 确认」或「#${prompt.prompt_id} 取消」。`].filter(Boolean).join('\n') }
   if (!includeTextHint || !options.some(option => option.id === '__custom_reply__')) return { ...prompt, options }
   return { ...prompt, options, body: [prompt.body, '如需自由作答，请点击「自定义回复」后发送文字。'].filter(Boolean).join('\n') }
 }

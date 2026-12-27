@@ -1,4 +1,4 @@
-import { desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
+import { subscribeSession, desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { CoreError, dataContext } from '@gugu/core/contracts'
@@ -62,7 +62,8 @@ export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
         await sql`INSERT INTO agent_session_send_receipts
           (session_id,run_id,round_id,tool_call_id,target_session_id,message_id,target_run_id,dispatch)
           VALUES(${sender.sessionId},${sender.runId},${sender.roundId},${toolCallId},${targetId},${messageId},${runId},${dispatch})`.execute(tx)
-        return { target_session_id: targetId, message_id: messageId, dispatch }
+        return { target_session_id: targetId, message_id: messageId, dispatch,
+          ...await subscribeSession(tx, Number(sender.sessionId), targetId, runId, input.notify) }
       })
       if (result.dispatch === 'queued') wake()
       return { kind: 'completed', successful: true, mutated: result.dispatch === 'queued', value: result }

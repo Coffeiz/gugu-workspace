@@ -20,6 +20,8 @@ export function requestDesktopAgentSessions(command: { action: 'readMemory' }): 
 export function requestDesktopAgentSessions(command: { action: 'messageLocation'; messageId: number }): Promise<{ id: number; sessionId: number }>
 export function requestDesktopAgentSessions(command: { action: 'history'; id: number; before?: number }): Promise<import('@gugu/core/desktop').DesktopAgentHistoryPage>
 export function requestDesktopAgentSessions(command: { action: 'toolDetails'; id: number; messageId: number; index: number }): Promise<Record<string, unknown>>
+export function requestDesktopAgentSessions(command: { action: 'approval'; id: number; command: import('@gugu/core/agent-sessions').SessionApprovalCommand }): Promise<import('@gugu/core/agent-sessions').SessionApproval>
+export function requestDesktopAgentSessions(command: { action: 'tracking'; id: number; command: import('@gugu/core/agent-sessions').TrackingCommand }): Promise<import('@gugu/core/agent-sessions').TrackingResult>
 export function requestDesktopAgentSessions(command: { action: 'backgroundTask'; id: number; query: Record<string, unknown> }): Promise<unknown>
 export function requestDesktopAgentSessions(command: { action: 'subagentSnapshot'; id: number; runId: string; childId: string }): Promise<Record<string, unknown>>
 export function requestDesktopAgentSessions(command: Extract<import('@gugu/core/desktop').DesktopAgentSessionCommand, { action: 'respond' }>): Promise<import('@gugu/core/desktop').DesktopAgentInteractionReply>

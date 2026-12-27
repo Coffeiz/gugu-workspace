@@ -1,3 +1,4 @@
+import { withSessionDecisions, sessionAutomatic } from '@gugu/core/host/sessions'
 import { createViewedImageCache } from '@gugu/core/agent'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import {sessionCatalog} from '../modules/byok/service.js'
@@ -151,6 +152,7 @@ import type { TaskWriteOptions } from '../modules/scheduled-tasks/store.js'
 import type { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
 
 export interface AgentDependencies {
+  notifySessionOwner?(source:number,text:string,ownerId:string,delivery:string|null,sourceRun:string|null):Promise<boolean>
   config: WebUiConfig
   pool: Pool
   core: SqlDataRuntime
@@ -311,7 +313,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
           if (action === 'image_search' || action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'session_set' || action === 'session_send' || action === 'permanent_delete'
+            || action === 'session_interact' || action === 'session_set' || action === 'session_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -567,7 +569,7 @@ export async function createAgentServices(options: AgentDependencies) {
         const readScope = lease.input.source === 'web' ? readAgentShellSnapshot.interactiveWeb : readAgentShellSnapshot
         const snapshot = await readScope(identity.ownerId, identity.sessionId, report)
         if (snapshot && !snapshot.facts.userEnabled) report?.('user_disabled')
-        return snapshot?.facts.userEnabled ? snapshot : null
+        return snapshot?.facts.userEnabled ? { ...snapshot, automaticModeEnabled: await sessionAutomaticMode(identity) } : null
       }
       const read = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal) => {
         if (!await authorizeFiles(identity, signal, diagnose)) return null
@@ -665,7 +667,25 @@ export async function createAgentServices(options: AgentDependencies) {
       }
       return {
         ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
-        sessions:{...sessions,receipt:delivery?.receipt,...(web||imOwner?{configure:configureSession(core.db,()=>sessionCatalog(core.db,pool,env,lease.identity.ownerId),confirmation('session_set'))}:{})},
+        sessions: web || imOwner ? withSessionDecisions({
+          ...sessions, receipt: delivery?.receipt,
+          configure: configureSession(core.db, () => sessionCatalog(core.db,pool,env,lease.identity.ownerId), confirmation('session_set')),
+        }, {
+          db: core.db, backend: 'postgres', secret: config.secretKey, enabled: web || !!privateIm,
+          authorizeGroupRead: imOwner?.chatType === 'group' ? async () => !!await imAuthorize?.() : undefined,
+          privateHandoff: imOwner?.chatType === 'group' ? async (identity,text) =>
+            !!await imAuthorize?.() && !!await options.notifySessionOwner?.(Number(identity.sessionId),text,identity.ownerId,null,identity.runId) : undefined,
+          automaticEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
+          baseline: async owner => config.workspaceRuntimeSettings.automaticModeEnabled &&
+            (await pool.query(`SELECT data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
+              FROM user_preferences WHERE user_id=$1`, [owner])).rows[0]?.automatic === true,
+          confirm: confirmation('session_set'), respond: confirmation('session_interact'),
+          async submit(owner,_target,_run,prompt,event,reply) {
+            if (!agentInteractionRespond?.resumeText) throw new Error('交互不可用')
+            if ('text' in reply) await agentInteractionRespond.resumeText(owner,prompt,reply.text,event)
+            else await agentInteractionRespond.respond(owner,prompt,reply.token,event,reply.selectedOptionIds,reply.customAnswer)
+          },
+        }) : { ...sessions, receipt: delivery?.receipt },
         sessionSend: delivery?.sessionSend,
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
         ...await commonTools(lease, timezone, calendarConfirmation && {
@@ -925,7 +945,7 @@ export async function createAgentServices(options: AgentDependencies) {
         FROM agent_sessions s
         JOIN user_preferences p ON p.user_id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
-      return row?.automatic === true
+      return sessionAutomatic(core.db, 'postgres', parent.ownerId, Number(parent.sessionId), row?.automatic === true, parent.runId)
     }
     async function imageTool(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
       const confirmation = lease.input.source === 'im' && !imOwnerCanConfirm(lease.input.im, !!imAuthorize, 'generate_image')
@@ -1267,6 +1287,7 @@ export async function createAgentServices(options: AgentDependencies) {
     })
     const interactionProjection = createPostgresInteractionProjection(pool, config.secretKey)
     agentRunLifecycle = createWebAgentRunLifecycle({
+      automaticModeEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
       background,
       pool, db: core.db, subagents, secretKey: config.secretKey, storageRoot: config.storageLocalPath, redisUrl: agentRedisUrl, dispatchTtlSeconds: 7 * 24 * 60 * 60,
       observation: loopScopeTrace?.observation, runAgent: options.runAgent,

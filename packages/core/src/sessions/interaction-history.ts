@@ -16,6 +16,7 @@ export function deriveInteractionActionToken(ownerId: string, promptId: number, 
 }
 
 export interface AgentInteractionHistoryWindow {
+  readonly includeToolName?: boolean
   readonly restoreActive: boolean
   readonly startAtMs?: string
   readonly endBeforeMs?: string
@@ -223,9 +224,10 @@ export function createSqlAgentInteractionHistory(db: Kysely<any>, backend: 'post
         const call = truthy(context.tool_call_id) ? formatStoredValue(context.tool_call_id) : null
         const fields = schema.secret_fields, secretFields = Array.isArray(fields) ? fields : typeof fields === 'string' ? Array.from(fields) : fields && typeof fields === 'object' ? Object.keys(fields) : []
         output.push({ id: row.id, session_id: sessionId, kind: row.kind,
-          title: route ? `Searcher (${route.child_id}) · ${row.title}` : row.title, body: row.body, tool_call_id: call,
+          title: route ? `Searcher (${route.child_id}) · ${row.title}` : row.title, body: row.body, tool_call_id: call, ...(window.includeToolName && { tool_name: String(context.tool_name ?? "") }),
           ...(route ? { run_id: route.run_id, delegated: true as const } : {}),
           email_compose: projectEmailCompose(context, resolved),
+          ...(context.tool_name === 'session_set' && {session_setting:true}),
           task_paused: !route && row.kind === 'confirm' && !!call, options, secret_fields: secretFields,
           ...(Array.isArray(schema.questions) ? { questions: schema.questions, question_answers: resolved.answers } : {}),
           allow_text_input: schema.source === 'agent' && truthy(schema.allow_text_input), custom_input_active: truthy(schema.custom_input_active),

@@ -216,6 +216,16 @@ async function navigateTo(section: string, query?: { object_id: string }) {
 }
 
 const globalSearch = ref<InstanceType<typeof GlobalSearch> | null>(null)
+const agentSessionTarget = computed(() => {
+  const value = route.query.session
+  if (route.name !== 'agents' || typeof value !== 'string') return
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 2147483647 ? id : undefined
+})
+function consumeAgentSessionTarget(id: number) {
+  if (agentSessionTarget.value === id) void router.replace({ query: { ...route.query, session: undefined } })
+}
+
 const routedPage = ref<{ openNewDraft?: () => Promise<void> } | null>(null)
 let menuNavigationRequested = false
 
@@ -453,7 +463,7 @@ onMounted(() => perform(async () => {
       <DesktopResources v-if="activeSection === 'terminals'" />
     </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
-    <DesktopExternalAgents v-if="activeSection === 'agents'" />
+    <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @navigated="consumeAgentSessionTarget" />
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>
     </main>

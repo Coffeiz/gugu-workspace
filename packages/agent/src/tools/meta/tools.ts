@@ -161,7 +161,7 @@ export function createAskUserTool(ports?: AskUserAuthorizationPort):ToolDefiniti
   })
   const parameters = z.toJSONSchema(schema)
   if (!batch) delete parameters.properties?.questions
-  const batchHint = batch ? '一次询问 2 至 5 题时，根级只传 kind: questions、title（整组选题标题，由你概括）和 questions。每题需要 id、title；body、options 和多选设置按题填写。整组答完后一次返回 answers，每题按作答方式返回 option_ids 或 text。' : '当前一次只支持一个问题。请逐题调用，每次收到回答后再问下一题。'
+  const batchHint = batch && ports?.singleChoiceOnly ? '私聊可用 kind: questions、title 和 questions 一次询问 2 至 5 题，每题提供 id、title 和可选的 body、options。逐题收集单选或文本，核对提交后返回 answers。' : batch ? '一次询问 2 至 5 题时，根级只传 kind: questions、title（整组选题标题，由你概括）和 questions。每题需要 id、title；body、options 和多选设置按题填写。整组答完后一次返回 answers，每题按作答方式返回 option_ids 或 text。' : '当前一次只支持一个问题。请逐题调用，每次收到回答后再问下一题。'
   const selectionHint = ports?.singleChoiceOnly
     ? '选项只支持单选。' : '需要用户勾选多项时使用 selection_mode: multiple，并提供可选项。'
   return {definition:{name:'ask_user',schema:{type:'function',function:{name:'ask_user',description:`向用户提出澄清问题，等待回答后继续。${batchHint}${selectionHint}权限授权和危险操作使用专门的确认流程。`,parameters:parameters as Record<string,import('../../models.js').Json>}}},effect:'read',requiresInteraction:true,strictArrayFields:['options', 'questions'],validate:input=>schema.safeParse(input),

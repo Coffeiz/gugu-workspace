@@ -189,16 +189,21 @@ export function createPostgresAgentActiveStatusReader(pool: Pick<Pool, 'query'>,
 
 /** 会话执行阶段：存在未处理的交互提问时为等待确认，否则有当前运行即运行中。 */
 export function createPostgresAgentExecutionPhaseReader(pool: Pick<Pool, 'query'>) {
-  return async (sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'waiting_confirmation'>> => {
+  return async (sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>> => {
     if (!sessionIds.length) return new Map()
-    const { rows } = await pool.query<{ id: number; phase: 'idle' | 'running' | 'waiting_confirmation' }>(
+    const { rows } = await pool.query<{ id: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>(
       `SELECT s.id, CASE
+         WHEN EXISTS (SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id
+           AND d.run_id=selected.run_id AND d.cancel_requested) THEN 'stopping'
          WHEN EXISTS (
            SELECT 1 FROM agent_interaction_bindings b
            JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
            WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=selected.run_id
              AND p.status='active' AND p.expires_at > clock_timestamp()) THEN 'waiting_confirmation'
-         WHEN selected.run_id IS NOT NULL THEN 'running' ELSE 'idle' END AS phase
+         WHEN selected.run_id IS NOT NULL THEN 'running'
+         WHEN EXISTS (SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id
+           AND d.state='queued' AND NOT d.cancel_requested AND d.request_expires_at>clock_timestamp())
+           THEN 'queued' ELSE 'idle' END AS phase
        FROM agent_sessions s CROSS JOIN LATERAL (SELECT ${currentRunId} AS run_id) selected
        WHERE s.user_id=$1 AND s.id=ANY($2::integer[])`,
       [ownerId, sessionIds],

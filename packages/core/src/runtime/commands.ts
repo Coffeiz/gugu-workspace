@@ -57,7 +57,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.qq.sequence': ['botId', 'messageId', 'maxReplies'],
   'im.inbox.projection': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'key', 'fingerprint', 'version', 'state', 'outcome', 'uploadId', 'part', 'total', 'chunk'],
   'im.inbox.delivery': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'noticeKey', 'replyFact'],
-  'im.inbox.prompt': ['platform', 'connectionId', 'action', 'promptId', 'messageId', 'eventKey', 'runId', 'initiator', 'token'],
+  'im.inbox.prompt': ['option', 'platform', 'connectionId', 'action', 'promptId', 'messageId', 'eventKey', 'runId', 'initiator', 'token'],
   'im.inbox.reject': ['platform', 'connectionId', 'eventKey'],
   'im.inbox.recordGroup': ['platform', 'connectionId', 'eventKey', 'text', 'quotedText', 'attachments', 'platformUserId', 'platformUserName', 'ownerPlatformUserId', 'platformBotUserId', 'otherBotNames', 'platformSentMs', 'eventReceivedMs'],
   'im.inbox.groupAttentionHistory': ['platform', 'connectionId'],
@@ -68,6 +68,8 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.inbox.status': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.cancelRun': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.attachmentReference': ['platform', 'connectionId', 'sourceMessageId', 'sourceIndex'],
+  'external.read': ['name', 'args'],
+  'external.imReply': ['source', 'external', 'delivery', 'target', 'text'],
   'agent.sessions.list': [],
   'agent.sessions.model': ['id', 'modelId','full','version','effort','requestId','importOnly'],
   'agent.sessions.shellMode': ['id', 'mode'],
@@ -77,12 +79,14 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.goal': ['id', 'action', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.compact': ['id', 'model', 'modelId', 'text', 'clientId', 'queueClaim', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.recoverStartup': [],
-  'agent.sessions.create': ['title', 'greeting'],
+  'agent.sessions.create': ['title', 'greeting', 'approvalMode'],
   'agent.sessions.rename': ['id', 'title'],
   'agent.sessions.resetImContext': ['id', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.delete': ['id'],
   'agent.sessions.messages': ['id'],
   'agent.sessions.messageLocation': ['messageId'],
+  'agent.sessions.approval': ['id','command'],
+  'agent.sessions.tracking': ['id','command'],
   'agent.sessions.pins': ['id', 'command'],
   'agent.sessions.history': ['id', 'before'],
   'agent.sessions.toolDetails': ['id', 'messageId', 'index'],
@@ -105,7 +109,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.attachments.download': ['attach_id', 'include_local_draft'],
   'agent.attachments.forSession': ['id'],
   'agent.sessions.runModel': ['id', 'runId'],
-  'agent.sessions.respond': ['id', 'runId', 'promptId', 'eventId', 'token', 'selectedOptionIds', 'customAnswer', 'text', 'secrets', 'model', 'embedding'],
+  'agent.sessions.respond': ['id', 'runId', 'promptId', 'eventId', 'token', 'selectedOptionIds', 'customAnswer', 'text', 'questionIndex', 'secrets', 'model', 'embedding'],
   'agent.sessions.append': ['id', 'text', 'reply', 'clientId'],
   'agent.sessions.queue': ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'key', 'claim_token', 'expected_run_id', 'change'],
   'skills.tools': ['offset'],
@@ -463,6 +467,9 @@ export function validateCommandParams(method: string, params: Fields): void {
     if (params.customAnswer !== undefined && (typeof params.token !== 'string' || typeof params.customAnswer !== 'string'
       || !params.customAnswer.trim() || Buffer.byteLength(params.customAnswer) > 8_000))
       throw new CoreError('invalid_request', '自定义回复无效')
+    if (params.questionIndex !== undefined && (typeof params.text !== 'string' ||
+      typeof params.questionIndex !== 'number' || !Number.isInteger(params.questionIndex) || params.questionIndex < 0 || params.questionIndex > 5))
+      throw new CoreError('invalid_request', '问答步骤无效')
     const recovering = !secret && params.eventId === undefined && params.token === undefined && params.text === undefined
     if (typeof params.model.model !== 'string' || !params.model.model.trim() || params.model.model.length > 200
       || typeof params.model.base_url !== 'string' || params.model.base_url.length > 500

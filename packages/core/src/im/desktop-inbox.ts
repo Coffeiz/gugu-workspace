@@ -5,7 +5,7 @@ import { IM_REFLECTION_IDLE_SECONDS, IM_REFLECTION_PASSIVE_THRESHOLD } from '@gu
 import { isAttentionSourceKind } from './attention/directive.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import { createHash } from 'node:crypto'
-import { readDelegatedPromptBindings } from '../sessions/interaction-history.js'
+import { deriveInteractionActionToken, readDelegatedPromptBindings } from '../sessions/interaction-history.js'
 import { createDesktopAgentSession } from '../sessions/desktop.js'
 import { createSqliteAgentAdmission } from '../runtime/run-sqlite-admission.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
@@ -435,7 +435,7 @@ export function updateDesktopImDelivery(db: Kysely<Database>, ownerId: string, f
 }
 
 /** 确认提示独立于最终回复登记，绑定收件与同一 Run 的持久提示。 */
-export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fields: Fields): Promise<unknown> {
+export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fields: Fields, secret?: string): Promise<unknown> {
   const owner = ownerId.toLowerCase().replaceAll('-', '')
   const { platform, connectionId } = connectionScope(fields)
   const { action, promptId, messageId, eventKey, runId } = fields
@@ -555,7 +555,8 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
         AND p.state='accepted' AND q.kind IN ('choice','question')
         AND json_extract(q.schema_json,'$.source')='agent'
         AND json_extract(q.schema_json,'$.context.tool_name')='ask_user'
-        AND json_extract(q.schema_json,'$.allow_text_input')=1
+        AND (json_extract(q.schema_json,'$.allow_text_input')=1
+          OR json_extract(q.schema_json,'$.serial_questions')=1)
         ${matchInitiator}
         ${initiator === undefined ? sql`` : sql`AND (json_extract(q.schema_json,'$.desktop_text_event_id')=${eventKey}
           OR json_extract(q.schema_json,'$.custom_input_active')=1)`}
@@ -563,26 +564,70 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
           OR (i.state='running' AND r.status='waiting' AND q.status='active'
             AND julianday(q.expires_at)>julianday('now')))
       ORDER BY replayed DESC, p.prompt_id DESC`.execute(db)
+    let candidate: (Omit<(typeof rows)[number], 'schema_json'> & {questionIndex?:number}) | undefined
     for (const { schema_json, ...target } of rows) {
       if (target.replayed) return target
       const schema = JSON.parse(schema_json)
-      if (canAcceptInteractionText({
+      const serial = initiator === undefined && schema.serial_questions === true && Array.isArray(schema.questions)
+      if (serial && schema.question_events?.includes(eventKey)) return {...target,replayed:1}
+      if (serial || canAcceptInteractionText({
         allowTextInput: true, customInputActive: schema.custom_input_active === true,
         options: Array.isArray(schema.options) ? schema.options : [],
-      })) return target
+      })) {
+        if (candidate && candidate.promptId !== target.promptId) return { ambiguous: true }
+        candidate = serial ? {...target,questionIndex:schema.question_progress?.length ?? 0} : target
+      }
     }
-    return null
+    return candidate ?? null
   }
   if (typeof promptId !== 'number' || !Number.isSafeInteger(promptId) || promptId <= 0)
     throw new CoreError('invalid_request', '本机 IM 提示标识无效')
+  if (action === 'numbered') {
+    if (!secret || initiator !== undefined || !['confirm','cancel'].includes(String(fields.option))) return null
+    const { rows: [row] } = await sql<{ sessionId:number; runId:string; actionId:number; digest:string }>`
+      SELECT i.session_id AS sessionId,i.run_id AS runId,a.id AS actionId,a.token_hash AS digest
+      FROM desktop_im_prompts p JOIN desktop_im_inbox i USING(owner_id,platform,connection_id,event_key)
+      JOIN agent_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+      JOIN agent_run_checkpoints c ON c.user_id=i.owner_id AND c.session_id=s.id AND c.run_id=i.run_id
+      JOIN interaction_prompts q ON q.user_id=s.user_id AND q.session_id=s.id AND q.id=p.prompt_id
+      JOIN interaction_actions a ON a.prompt_id=q.id
+      WHERE p.owner_id=${owner} AND p.platform=${platform} AND p.connection_id=${connectionId}
+        AND p.state='accepted' AND p.prompt_id=${promptId} AND coalesce(s.chat_type,'c2c')='c2c'
+        AND c.status='waiting' AND q.kind='confirm' AND q.status='active'
+        AND julianday(q.expires_at)>julianday('now') AND a.status='pending'
+        AND a.option_id=${fields.option} AND a.action_type=a.option_id`.execute(db)
+    if (!row) return null
+    const token = deriveInteractionActionToken(ownerId,promptId,row.actionId,secret)
+    if (createHash('sha256').update(token).digest('hex') !== row.digest) return null
+    return { sessionId:row.sessionId,runId:row.runId,token }
+  }
   if (action === 'lookup') {
     if (!(platform === 'qq' && messageId === null)
       && (typeof messageId !== 'string' || !messageId || messageId.length > 512)) return null
+    // QQ 私聊回调可能没有消息 ID。仅在发送结算中断时，核实原卡、原连接和未消费动作。
+    // 这里只定位待处理运行，真正的消费仍要在 respond 事务中认领一次性令牌。
+    const proof = platform === 'qq' && initiator === undefined && messageId === null &&
+      typeof fields.token === 'string' && /^[A-Za-z0-9_-]{32}$/.test(fields.token)
+      ? createHash('sha256').update(fields.token).digest('hex') : null
+    const interrupted = proof ? sql`OR (p.state='sending' AND p.message_id IS NULL AND EXISTS(
+      SELECT 1 FROM desktop_im_sessions im
+      JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+      JOIN agent_run_checkpoints c ON c.user_id=s.user_id AND c.session_id=s.id AND c.run_id=i.run_id
+      JOIN agent_interaction_bindings b ON b.user_id=c.user_id AND b.session_id=c.session_id AND b.run_id=c.run_id
+      JOIN interaction_prompts q ON q.id=b.prompt_id AND q.user_id=b.user_id AND q.session_id=b.session_id
+      JOIN interaction_actions a ON a.prompt_id=q.id
+      WHERE im.owner_id=p.owner_id AND im.platform=p.platform AND im.connection_id=p.connection_id
+        AND im.session_id=i.session_id AND coalesce(s.chat_type,'c2c')='c2c' AND b.prompt_id=p.prompt_id
+        AND c.status='waiting' AND q.kind='confirm' AND q.status='active' AND julianday(q.expires_at)>julianday('now')
+        AND a.status='pending' AND a.token_hash=${proof} AND julianday(a.expires_at)>julianday('now')
+        AND a.option_id IN ('confirm','cancel') AND a.action_type=a.option_id
+    ))` : sql``
     const result = await sql<{ sessionId: number; runId: string }>`
       SELECT i.session_id AS sessionId, i.run_id AS runId
       FROM desktop_im_prompts p JOIN desktop_im_inbox i USING (owner_id,platform,connection_id,event_key)
       WHERE p.owner_id=${owner} AND p.platform=${platform} AND p.connection_id=${connectionId}
-        AND p.prompt_id=${promptId} AND p.state='accepted' AND (${messageId} IS NULL OR p.message_id=${messageId}) AND i.state='running'
+        AND p.prompt_id=${promptId} AND i.state='running'
+        AND ((p.state='accepted' AND (${messageId} IS NULL OR p.message_id=${messageId})) ${interrupted})
         ${matchInitiator}`.execute(db)
     return result.rows[0] ?? null
   }

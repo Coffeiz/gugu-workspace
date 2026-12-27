@@ -1,6 +1,6 @@
 <template>
   <span class="session-state-indicator" :class="state" role="status" :title="label" :aria-label="label">
-    <template v-if="state === 'waiting_confirmation'">{{ label }}</template>
+    <template v-if="state !== 'running' && state !== 'unread'">{{ label }}</template>
   </span>
 </template>
 
@@ -12,6 +12,7 @@ import type { ChatSessionBadge } from '../chatTypes'
 const props = defineProps<{ state: ChatSessionBadge }>()
 const { t } = useI18n()
 const label = computed(() => t(props.state === 'waiting_confirmation' ? 'chatUi.sessionWaitingConfirmation'
+  : props.state === 'queued' ? 'chatUi.sessionQueued' : props.state === 'stopping' ? 'chatUi.sessionStopping'
   : props.state === 'running' ? 'chatUi.sessionRunning' : 'chatUi.sessionUnread'))
 </script>
 
@@ -20,7 +21,7 @@ const label = computed(() => t(props.state === 'waiting_confirmation' ? 'chatUi.
 .session-state-indicator { flex-shrink: 0; display: block; width: fit-content; max-width: 100%; align-self: flex-start; color: var(--selection-fg); }
 .running { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .unread { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.waiting_confirmation {
+.queued, .stopping, .waiting_confirmation {
   padding-inline: var(--space-xs);
   border-radius: var(--radius-pill);
   background: var(--status-warning-bg);

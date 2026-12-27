@@ -140,6 +140,7 @@ export function mapSessionInteraction(item: any, mkid: () => number, existing?: 
         : Array.isArray(item.options) ? item.options : previous?.options ?? [],
       allowTextInput: Boolean(item.allow_text_input ?? previous?.allowTextInput),
       customInputActive: Boolean(item.custom_input_active ?? previous?.customInputActive),
+      sessionSetting: Boolean(item.session_setting ?? previous?.sessionSetting),
       taskPaused: Boolean(item.task_paused ?? previous?.taskPaused),
       ...(item.delegated === true || previous?.delegated ? { delegated: true } : {}),
       secretFields: Array.isArray(item.secret_fields) ? item.secret_fields : previous?.secretFields,

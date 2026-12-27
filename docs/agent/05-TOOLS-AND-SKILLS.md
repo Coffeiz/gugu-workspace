@@ -56,9 +56,13 @@ flowchart TD
 
 ## 跨会话工具
 
-> [Session 工具](../../packages/agent/src/tools/sessions/README.md)在咕咕内部沿用原名。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex 和 Antigravity 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `session_list` 等业务原名。
+> [Session 工具](../../packages/agent/src/tools/sessions/README.md)在咕咕内部沿用原名。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex、Antigravity、DSH 和 WorkBuddy 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `session_list` 等业务原名。
+
+对外结果和内置 Agent 共用 `[tool_result]` 文本格式，工具发现另附结构化 Schema。对外查询遵循[字段白名单](../../packages/external-agents/README.md#对外工具的参数和结果)，例如笔记仅按标题匹配。CLI 命令保留 JSON 输出。
+
+[五类详情](../../packages/external-agents/README.md#按会话权限读取详情)沿用发起会话本轮的权限模式。自动批准时直接读取，请求确认时逐次显示权限卡。项目、普通笔记、画布和定时任务按编号读取。图片只接受当前会话工作区相对路径，使用原生图片块，不向正文写入编码数据。
 >
-> 跨会话发送遵循发起会话的审批模式。「请求确认」逐次展示目标和正文，「自动批准」直接投递。两种模式均不允许通过 MCP 访问 IM，变更模型仍需确认。
+> MCP 发送消息和修改模型、推理档位、工作区都遵循发起会话本轮的审批模式。「请求确认」逐次展示消息或变更内容，「自动批准」直接执行。两种模式均不允许通过 MCP 访问 IM 或修改权限。
 
 子任务的委派、等待与回投见[子 Agent](13-SUBAGENT.md)。
 

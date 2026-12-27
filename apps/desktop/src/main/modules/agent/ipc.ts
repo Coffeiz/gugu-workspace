@@ -117,6 +117,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           return host.request('agent.sessions.model', { id: command.id,
             ...(full===true?{full}:{}),...(modelId === undefined ? {} : { modelId,version,effort,importOnly:importOnly===true }) })
         }
+        if (command.action === 'approval' && 'id' in command && 'command' in command)
+          return host.request('agent.sessions.approval', { id: command.id, command: command.command })
+        if (command.action === 'tracking' && 'id' in command && 'command' in command)
+          return host.request('agent.sessions.tracking', { id: command.id, command: command.command })
         if (command.action === 'pins' && 'id' in command && typeof command.id === 'number' && 'command' in command)
           return host.request('agent.sessions.pins', { id: command.id, command: command.command })
         if (command.action === 'disconnect' && 'operationId' in command && typeof command.operationId === 'string') {
@@ -326,6 +330,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           return host.request('agent.sessions.messages', { id: command.id })
         if (command.action === 'create' && 'title' in command && 'operationId' in command && typeof command.operationId === 'string')
           return host.request('agent.sessions.create', {
+            ...('approvalMode' in command ? { approvalMode: command.approvalMode } : {}),
             title: command.title, ...('greeting' in command ? { greeting: command.greeting } : {}),
           }, command.operationId)
       }

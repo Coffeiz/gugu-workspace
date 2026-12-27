@@ -14,6 +14,7 @@ export interface AgentChatEvent {
 /** 即时命令可没有 Run，续看也可能没有原始用户消息 ID。 */
 export const agentChatSessionReceiptSchema = z.object({
   type: z.literal('session_id'),
+  replayed: z.boolean().optional(),
   session_id: z.number().int().positive(),
   user_message_id: z.number().int().positive().optional(),
   run_id: agentChatRunIdSchema.optional(),

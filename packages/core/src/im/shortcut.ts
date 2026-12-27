@@ -1,3 +1,4 @@
+import type { SessionApproval, SessionApprovalCommand } from '../sessions/approval.js'
 import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
 import { canonicalAgentCommandName, isPersonalWorkspaceSelection, parseAgentCommand } from '@gugu/agent/commands/menu'
 import { length, strip } from '../shared/values.js'
@@ -60,6 +61,18 @@ export function immediateImCommandReply(text: string, available: readonly string
     argument ? canonicalAgentCommandName(argument === '?' || argument === '？' ? 'help' : argument) : '', available,
     { '/workspace': '查看、绑定或解除当前会话的工作区' })
   return isAgentCommandHelpArgument(argument) ? agentCommandHelp(name, available) : null
+}
+
+export function runImSessionApproval(argument: string, owner: boolean, enabled: boolean,
+  request: (command: SessionApprovalCommand) => Promise<SessionApproval>) {
+  return runImAutomaticModeCommand(argument, {
+    owner, enabled,
+    async read() { return (await request({ action: 'read' })).effective_mode === 'auto' },
+    async write(automatic) {
+      const { version } = await request({ action: 'read' })
+      return (await request({ action: 'set', mode: automatic ? 'auto' : 'confirm', version })).effective_mode === 'auto'
+    },
+  })
 }
 
 /** IM 和桌面共用旧命令的参数语义；无参数只查询。 */

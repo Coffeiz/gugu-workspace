@@ -168,7 +168,9 @@ export function createPostgresImNativeInteractions(options:{
         if(admitted.status==='first')token=admitted.token
         const result=await options.controls.consumeNativeAction(trusted,parsed.promptId,parsed.token,signal,admitted.status!=='first')
         if(token)await admission.finish(scope,token,'consumed')
-        if (result.nextQuestion) {
+        if (result.nextQuestion?.review) {
+          await options.controls.replyQuestion?.(trusted, result.nextQuestion.text, signal)
+        } else if (result.nextQuestion) {
           const { index, text } = result.nextQuestion
           const { rows: [current] } = await options.pool.query<{ interaction_id: string; tool_call_id: string }>(
             'SELECT interaction_id,tool_call_id FROM agent_interaction_bindings WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND prompt_id=$4',
@@ -184,7 +186,7 @@ export function createPostgresImNativeInteractions(options:{
           }
         }
         if(platform==='qq'&&!result.accepted)options.diagnose?.('qq_interaction_action_rejected')
-        const feedback = result.nextQuestion ? '已保存本题答案，请回答下一题。' : result.awaitingText ? '请直接发送你的回复，咕咕会继续处理。' : '已确认收到选择；咕咕将继续处理。'
+        const feedback = result.nextQuestion ? '已保存本题答案，请查看后续提示。' : result.awaitingText ? '请直接发送你的回复，咕咕会继续处理。' : '已确认收到选择；咕咕将继续处理。'
         return{consumed:true,accepted:result.accepted,...(platform==='feishu'&&result.accepted?{response:{
           toast:{type:'info',content:result.awaitingText?feedback:'已收到选择。'},card:buildFeishuCompletedActionCard(feedback)
         }}:{})}

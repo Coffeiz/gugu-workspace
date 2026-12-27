@@ -35,6 +35,7 @@ export function createWebAgentRunLifecycle(options: {
   runAgent?: SerialWorker
   storageRoot?: string
   redisUrl: string
+  automaticModeEnabled?: boolean
   dispatchTtlSeconds: number
   accessVersion(identity: RunIdentity): Promise<string>
   pin?(identity: RunIdentity, credentialId?: number | string | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
@@ -64,6 +65,7 @@ export function createWebAgentRunLifecycle(options: {
     storageRoot: options.storageRoot,
     dispatchSecret: options.secretKey,
     dispatchTtlSeconds: options.dispatchTtlSeconds,
+    automaticModeEnabled: options.automaticModeEnabled === true,
     observation: options.observation,
   })
   const cancellation = createRedisAgentRunCancellationPort(redis, subscribe)

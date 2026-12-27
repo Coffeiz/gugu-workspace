@@ -1,0 +1,86 @@
+import { ConnectionManager } from '../src/server/connection-manager.js'
+import { LoginRequired, NativeDriverClient } from '../src/server/drivers/native.js'
+import { afterEach, expect, it, vi } from 'vitest'
+import { UsageCache } from '../src/server/usage-cache.js'
+import type { HarnessUsage } from '../src/shared/ui.js'
+
+const balance = (amount: number): HarnessUsage => ({
+  type: 'balance', wallets: [{ currency: 'CNY', balance: amount, bonus: false }],
+})
+
+afterEach(() => vi.useRealTimers())
+
+it('到期立即返回旧值，后台只读一次，按完成时间重新计时', async () => {
+  vi.useFakeTimers()
+  const pending = Promise.withResolvers<HarnessUsage>()
+  const load = vi.fn(() => pending.promise)
+  const cache = new UsageCache(180000, load, vi.fn())
+  cache.publish(balance(5))
+  await vi.advanceTimersByTimeAsync(179999)
+  expect(cache.read().refreshing).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(cache.read()).toMatchObject({ usage: balance(5), refreshing: true })
+  cache.read(true)
+  expect(load).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(5000)
+  pending.resolve(balance(4))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cache.read()).toMatchObject({ usage: balance(4), refreshing: false, nextAt: Date.now() + 180000 })
+})
+
+it('退避保留余额，十五分钟后标记过期，手动成功后清除失败标记', async () => {
+  vi.useFakeTimers()
+  const load = vi.fn<() => Promise<HarnessUsage | undefined>>().mockRejectedValue(new Error())
+  const cache = new UsageCache(300000, load, vi.fn())
+  cache.publish(balance(3))
+  await vi.advanceTimersByTimeAsync(300000)
+  for (const delay of [15000, 60000, 180000, 180000]) {
+    expect(cache.read().refreshing).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cache.read()).toMatchObject({ failed: true, refreshing: false, nextAt: Date.now() + delay, usage: balance(3) })
+    await vi.advanceTimersByTimeAsync(delay)
+  }
+  await vi.advanceTimersByTimeAsync(165000)
+  expect(cache.read().expired).toBe(true)
+  await vi.advanceTimersByTimeAsync(0)
+  load.mockResolvedValueOnce(balance(1))
+  cache.read(true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cache.read()).toMatchObject({ expired: false, failed: false, usage: balance(1) })
+})
+
+it('推送优于迟到的请求，关闭后旧请求不再发出通知', async () => {
+  vi.useFakeTimers()
+  const gate = Promise.withResolvers<HarnessUsage>()
+  const changed = vi.fn()
+  const cache = new UsageCache(120000, () => gate.promise, changed)
+  cache.read()
+  cache.publish(balance(1))
+  gate.resolve(balance(2))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cache.read().usage).toEqual(balance(1))
+  cache.read(true)
+  cache.close()
+  changed.mockClear()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(changed).not.toHaveBeenCalled()
+  expect(cache.snapshot().usage).toBeUndefined()
+})
+
+it('管理连接接收主动额度，身份过期后旧连接无法重新填充缓存', async () => {
+  const manager = new ConnectionManager('codex', () => {})
+  vi.spyOn(NativeDriverClient.prototype, 'probe').mockResolvedValue({ instance: 'one', version: '1' })
+  vi.spyOn(NativeDriverClient.prototype, 'readUsage').mockRejectedValue(new LoginRequired())
+  try {
+    const { client } = await manager.get()
+    client?.onUsage?.(balance(8))
+    expect(manager.usage()?.usage).toEqual(balance(8))
+    manager.usage(true)
+    await vi.waitFor(() => expect(manager.snapshot?.status.state).toBe('needs_login'))
+    client?.onUsage?.(balance(9))
+    expect(manager.usageState).toBeUndefined()
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})

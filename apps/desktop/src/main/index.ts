@@ -476,7 +476,10 @@ else {
           return invalidHostRequest()
         return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
       }
-      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel)
+      const admitIm = createDesktopImInbox(host, localEncryption, dataDirectory, agentModel, async (platform,connectionId,text) => {
+        for (const chunk of text.match(/[\s\S]{1,1500}/gu) ?? [])
+          await scheduledIm('agent.schedules.im.deliver',{target:{platform,chatType:'c2c'},connectionId,text:chunk},AbortSignal.timeout(10000))
+      })
       const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, localEncryption)
       const imAttachments = createDesktopImAttachmentSender(dataDirectory, localEncryption, error =>
         report('gateway.qq_upload_failed', { uploadStage: error.stage, httpStatus: error.statusCode, upstreamCode: error.errorCode }),
@@ -1122,14 +1125,8 @@ else {
           })
           return result.canceled ? undefined : result.filePaths[0]
         },
-        tools: localTools(host, agentModel, async message => {
-          if (!mainWindow || mainWindow.isDestroyed() || switching || closing) return false
-          const result = await dialog.showMessageBox(mainWindow, {
-            type: 'question', message, detail: '操作可能产生模型费用，并将内容发送给服务商。仅允许本次操作。',
-            buttons: ['取消', '允许'], defaultId: 0, cancelId: 0,
-          })
-          return result.response === 1
-        }, () => files.agentWorkspaceList()),
+        tools: localTools(host, agentModel, () => files.agentWorkspaceList()),
+        deliverReply: input => host.request('external.imReply', input),
         resolveDrop: id => droppedReferences.resolve(id, true),
         owner: workspace.uid,
         directory: dataDirectory,

@@ -94,8 +94,8 @@ export function desktopHistoryToWebShape(page: DesktopAgentHistoryPage, active =
   }
 }
 
-export async function createDesktopChatSession(title: string, greeting?: string) {
-  return requestDesktopAgentSessions({ action: 'create', title, operationId: crypto.randomUUID(), ...(greeting ? { greeting } : {}) })
+export async function createDesktopChatSession(title: string, greeting?: string, approvalMode?: 'auto' | 'confirm') {
+  return requestDesktopAgentSessions({ action: 'create', title, operationId: crypto.randomUUID(), ...(approvalMode ? { approvalMode } : {}), ...(greeting ? { greeting } : {}) })
 }
 
 export async function renameDesktopChatSession(id: number, title: string) {

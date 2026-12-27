@@ -263,7 +263,15 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
                 }, groupId)
               return
             }
-            await callback(connection, scopeFor(userId), userId, { ...data }, authorize)
+            if (action.operator !== userId) return
+            try {
+              const result = await callback(connection, scopeFor(userId), userId, { ...data }, authorize)
+              if (result.accepted) return
+            } catch (error) {
+              report?.('qq-interaction-resume-failed', error)
+            }
+            if (await authorize()) await sender.text({ id:userId,chatType:'c2c',messageFormat:'compat' },
+              '暂时无法确认这次选择是否生效。请在咕咕客户端查看原会话，已处理的操作无需重复提交。',signal,authorize)
             return
           }
           const group = kind === 'GROUP_AT_MESSAGE_CREATE' || kind === 'GROUP_MESSAGE_CREATE'

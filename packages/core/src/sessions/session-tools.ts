@@ -1,3 +1,4 @@
+import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { RunIdentity } from '@gugu/agent/models'
@@ -5,7 +6,7 @@ import type {
   AgentSessionPhase, SessionDirectoryPort, SessionDirectoryEntry, SessionMessageEntry, SessionReadInput, SessionReadResult, SessionSendTarget,
 } from '@gugu/agent/tools/sessions/directory'
 
-interface SessionRow { workspace_id?: number | string | null; model_id:string|null; reasoning_effort:string|null; id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
+interface SessionRow { chat_type: string | null; workspace_id?: number | string | null; model_id:string|null; reasoning_effort:string|null; id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
 interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
 
 function ownerKey(raw: string, backend: 'postgres' | 'sqlite'): string {
@@ -58,28 +59,60 @@ export const desktopSessionDeliveryTarget = sql`(s.source IS NULL OR s.source='w
 export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: 'postgres' | 'sqlite',
   executionPhases?: (ids: number[], ownerId: string) => Promise<Map<number, AgentSessionPhase>>,
 ): SessionDirectoryPort {
+  return sessionQueries(db, backend, executionPhases)
+}
+
+// 外部入口在查询阶段排除 IM，避免被过滤的记录影响列表长度及分页。
+export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
+  executionPhases?: (ids: number[], ownerId: string) => Promise<Map<number, AgentSessionPhase>>,
+  external = false,
+) {
+  async function directoryPhases(ids:number[], ownerId:string) {
+    const phases = await executionPhases?.(ids,ownerId)
+    if (!phases) return
+    const waiting = ids.filter(id => phases.get(id) === 'waiting_confirmation')
+    if (!waiting.length) return phases
+    const tool = backend === 'sqlite' ? sql`json_extract(p.schema_json,'$.context.tool_name')` : sql`p.schema_json #>> '{context,tool_name}'`
+    const {rows} = await sql<{session_id:number}>`SELECT DISTINCT b.session_id FROM agent_interaction_bindings b
+      JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+      JOIN agent_sessions s ON s.id=b.session_id AND s.user_id=b.user_id AND s.active_run_id=b.run_id
+      WHERE b.session_id IN (${sql.join(waiting)}) AND b.user_id=${ownerKey(ownerId,backend)}
+        AND p.status='active' AND p.kind IN ('choice','question') AND ${tool}='ask_user'`.execute(db)
+    for (const row of rows) phases.set(Number(row.session_id),'waiting_input')
+    return phases
+  }
+  const visibility = external ? sql`AND (s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
+    AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im WHERE im.owner_id=s.user_id AND im.session_id=s.id)` : sql``
   const stamp = (column: string) => backend === 'postgres'
     ? sql`to_char(${sql.raw(column)} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') || 'Z'`
     : sql`${sql.raw(column)}`
   const workspace = backend === 'postgres' ? sql`s.workspace_id` : sql`json_extract(s.session_context,'$.workspace_binding.directory_id')`
+  const imJoin = backend === 'sqlite'
+    ? sql`LEFT JOIN desktop_im_sessions im ON im.owner_id=s.user_id AND im.session_id=s.id` : sql``
+  const origin = backend === 'sqlite' ? sql`coalesce(im.platform,s.source,'web')` : sql`coalesce(s.source,'web')`
+  const chatType = backend === 'sqlite'
+    ? sql`CASE WHEN im.platform IS NOT NULL THEN coalesce(s.chat_type,'c2c') ELSE s.chat_type END` : sql`s.chat_type`
   const pageSize = 200
 
   async function sessionOf(owner: string, sessionId: number, deliverable = false): Promise<SessionRow | null> {
     const target = backend === 'sqlite' ? desktopSessionDeliveryTarget : sql`(s.source IS NULL OR s.source='web')`
     const source = deliverable ? sql`AND ${target}` : sql``
-    const result = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
-      FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${source}`.execute(db)
+    const result = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, ${origin} AS source, ${chatType} AS chat_type, s.summary, ${stamp('s.updated_at')} AS updated_at
+      FROM agent_sessions s ${imJoin} WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${visibility} ${source}`.execute(db)
     const row = result.rows[0]
     return row ? { ...row, id: Number(row.id) } : null
   }
 
   function toEntry(row: MessageRow): SessionMessageEntry {
     const { text, fromSessionId, sentAt } = projectSessionMessageContent(row)
+    const source = fromSessionId === null ? undefined
+      : parseBlocks(row.content_json)?.map(agentMessageSource).find(item => item?.from_session_id === fromSessionId)
     const role = row.role === 'assistant' ? 'assistant' as const : 'user' as const
     return {
       message_id: Number(row.id), seq: Number(row.message_seq), role,
       content: Array.from(text).slice(0, 1200).join(''), created_at: timestamp(row.created_at),
       ...(row.sent_at ? { sent_at: timestamp(row.sent_at) } : {}),
+      ...(source && { received_from_agent: source.from_agent ?? 'gugu', received_from_session_title: source.from_session_title }),
       ...(fromSessionId !== null ? { received_from_session_id: fromSessionId, sent_at: sentAt ?? timestamp(row.sent_at) } : {}),
     }
   }
@@ -144,26 +177,36 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
     workspace_id: row.workspace_id ?? 'personal',
     ...(row.model_id != null ? { model_id: row.model_id } : {}),
     ...(row.reasoning_effort != null ? { reasoning_effort: row.reasoning_effort } : {}),
-    session_id: Number(row.id), title: row.title || '未命名对话', source: row.source,
+    session_id: Number(row.id), title: row.title || '未命名对话', source: row.source, chat_type: row.chat_type,
     summary: row.summary || '', updated_at: timestamp(row.updated_at),
     execution_phase: phase,
+    ...(phase === 'waiting_input' || phase === 'waiting_confirmation' ? {
+      interaction: { kind: phase === 'waiting_input' ? 'question' : 'confirmation', title:phase === 'waiting_input' ? '等待回答' : '等待确认', requires_owner: true },
+    } : {}),
   })
 
   return {
-    async list(identity, input, signal) {
+    async lookup(ownerId: string, id: number, signal: AbortSignal) {
+      signal.throwIfAborted()
+      const session = await sessionOf(ownerKey(ownerId, backend), id)
+      if (!session) return null
+      const phase = (await directoryPhases([id], ownerId))?.get(id)
+      signal.throwIfAborted()
+      return sessionEntry(session, phase)
+    },
+    async list(identity: Pick<RunIdentity,'ownerId'>, input: Parameters<SessionDirectoryPort['list']>[1], signal: AbortSignal) {
       signal.throwIfAborted()
       const owner = ownerKey(identity.ownerId, backend)
-      const source = input.source === 'web' ? sql`AND (s.source IS NULL OR s.source='web')`
-        : input.source ? sql`AND s.source=${input.source}` : sql``
+      const source = input.source ? sql`AND ${origin}=${input.source}` : sql``
       const status = input.status
       const scanSize = input.query || (status && status !== 'all') ? pageSize : input.limit
       const entries: SessionDirectoryEntry[] = []
       for (let offset = 0; entries.length < input.limit; offset += scanSize) {
         signal.throwIfAborted()
-        const { rows } = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, s.source, s.summary, ${stamp('s.updated_at')} AS updated_at
-          FROM agent_sessions s WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${source}
+        const { rows } = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, ${origin} AS source, ${chatType} AS chat_type, s.summary, ${stamp('s.updated_at')} AS updated_at
+          FROM agent_sessions s ${imJoin} WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${visibility} ${source}
           ORDER BY s.updated_at DESC, s.id DESC LIMIT ${scanSize} OFFSET ${offset}`.execute(db)
-        const phases = rows.length ? await executionPhases?.(rows.map(row => Number(row.id)), identity.ownerId) : undefined
+        const phases = rows.length ? await directoryPhases(rows.map(row => Number(row.id)), identity.ownerId) : undefined
         signal.throwIfAborted()
         for (const row of rows) {
           if(input.query && !(row.title||'未命名对话').toLowerCase().includes(input.query.toLowerCase())) continue
@@ -175,12 +218,12 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
       }
       return entries
     },
-    async read(identity: RunIdentity, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | null> {
+    async read(identity: Pick<RunIdentity,'ownerId'>, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | null> {
       signal.throwIfAborted()
       const owner = ownerKey(identity.ownerId, backend)
       const session = await sessionOf(owner, input.session_id)
       if (!session) return null
-      const phase = (await executionPhases?.([session.id], identity.ownerId))?.get(session.id)
+      const phase = (await directoryPhases([session.id], identity.ownerId))?.get(session.id)
       const limit = input.limit
       const role = input.role ?? 'all'
       let rows: MessageRow[] = []
@@ -217,7 +260,7 @@ export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: '
       signal.throwIfAborted()
       return { ...sessionEntry(session, phase), messages: rows.map(toEntry), has_more: hasMore }
     },
-    async rejectionReason(identity, sessionId) {
+    async rejectionReason(identity: RunIdentity, sessionId: number) {
       const session = await sessionOf(ownerKey(identity.ownerId, backend), sessionId)
       if (!session) return null
       if (!await sessionOf(ownerKey(identity.ownerId, backend), sessionId, true)) return '目标会话不接受投递，暂不支持群聊'

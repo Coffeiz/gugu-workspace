@@ -64,7 +64,7 @@ export function useChatSession(options: {
   onQueuePersistenceError?: (error: unknown) => void
   onQueueDispatchError?: (error: unknown) => void
   trackMessageSent?: (turn: number) => void
-  onAutomaticModeCommand?: () => Promise<void>
+  draftApproval?: () => 'auto' | 'confirm' | undefined
   onSyncSmallH: () => void            // 按内容真实高度重新计算窗口高
   onOpenItem?: (item: { kind: 'file' | 'folder'; id: string }) => void
 }) {
@@ -204,11 +204,11 @@ export function useChatSession(options: {
   const sessions = ref<ChatSession[]>([])
   const ownerPlatformUserId = ref<string | null>(null)
   const isGroupSession = ref(false)
-  let _chatViewGeneration = 0
-  const getViewGeneration = () => _chatViewGeneration
+  const viewGeneration = ref(0)
+  const getViewGeneration = () => viewGeneration.value
   const bumpViewGeneration = () => {
     invalidateScrollRequests()
-    return ++_chatViewGeneration
+    return ++viewGeneration.value
   }
 
   const sidebarRuns = new Map<number, SidebarRunStatus>()
@@ -620,7 +620,7 @@ export function useChatSession(options: {
     onQueueDispatchError: options.onQueueDispatchError,
     readPendingQueue: id => options.sessionAccess ? options.sessionAccess.readPendingQueue(id) : agentApi.getPendingQueue(id),
     trackMessageSent: options.trackMessageSent,
-    onAutomaticModeCommand: options.onAutomaticModeCommand,
+    draftApproval: options.draftApproval,
     onOpenItem: options.onOpenItem,
   })
   const {

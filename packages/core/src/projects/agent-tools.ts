@@ -44,26 +44,30 @@ export function createListProjectsTool(core: SqlDataRuntime): ToolDefinition {
     },
     async execute(input, scope) {
       const args = input as z.infer<typeof listInput>
-      const projects = await core.transaction(dataContext(scope.identity.ownerId),
-        data => data.projects.list(args.archived ?? false), { signal: scope.signal })
-      // Core codec 已将时间规范化为 UTC 并保留微秒；字符串排序不受本机时区或毫秒截断影响。
-      // Agent 工具 按更新时间降序；通用 Core 列表的创建时间排序不属于工具契约。
-      const selected = projects.filter(project => !args.status || project.status === args.status)
-        .sort((a, b) => a.updated_at === b.updated_at ? 0 : a.updated_at < b.updated_at ? 1 : -1)
-      const value = selected.map(project => {
-        const stages = projectStages(project)
-        return {
-          id: project.id, name: project.name, status: project.status,
-          color: projectColorKey(project.color), deadline: project.deadline,
-          start_date: project.start_date, client: project.client, contact_id: project.contact_id ?? null,
-          stages_done: stages.filter(stage => stage.done).length, stages_total: stages.length,
-        }
-      })
+      const value = await listAgentProjects(core, scope.identity.ownerId, args, scope.signal)
       return { kind: 'completed', successful: true, mutated: false, value }
     },
   }
 }
 
+
+export async function listAgentProjects(core: SqlDataRuntime, ownerId: string, args: z.infer<typeof listInput>, signal: AbortSignal) {
+  const projects = await core.transaction(dataContext(ownerId),
+    data => data.projects.list(args.archived ?? false), { signal })
+  // Core codec 已将时间规范化为 UTC 并保留微秒；字符串排序不受本机时区或毫秒截断影响。
+  // Agent 工具 按更新时间降序；通用 Core 列表的创建时间排序不属于工具契约。
+  const selected = projects.filter(project => !args.status || project.status === args.status)
+    .sort((a, b) => a.updated_at === b.updated_at ? 0 : a.updated_at < b.updated_at ? 1 : -1)
+  return selected.map(project => {
+    const stages = projectStages(project)
+    return {
+      id: project.id, name: project.name, status: project.status,
+      color: projectColorKey(project.color), deadline: project.deadline,
+      start_date: project.start_date, client: project.client, contact_id: project.contact_id ?? null,
+      stages_done: stages.filter(stage => stage.done).length, stages_total: stages.length,
+    }
+  })
+}
 
 function projectStages(project: ProjectRecord): Stage[] {
   // 阶段字段中非法 JSON 是空列表；合法但结构错误的值仍失败。
@@ -123,19 +127,26 @@ export function createGetProjectTool(options: {
       if ('error' in project) return { kind: 'completed', successful: false, mutated: false, value: project }
       scope.signal.throwIfAborted()
       const { location, workspaces, ...files } = overviewInput.parse(await options.fileOverview(scope.identity, project.id, scope.signal))
-      const stages = projectStages(project)
       return { kind: 'completed', successful: true, mutated: false, value: {
-        id: project.id, name: project.name, status: project.status, priority: project.priority,
-        summary: project.summary, files, ...(location ? { location } : {}),
+        ...agentProjectDetail(project), files, ...(location ? { location } : {}),
         ...(workspaces?.length ? { workspaces } : {}),
-        client: project.client, contact_id: project.contact_id ?? null, start_date: project.start_date,
-        deadline: project.deadline, color: projectColorKey(project.color), current_stage: project.current_stage,
-        archived: project.archived, stages: stages.map(stage => ({
-          key: stage.key ?? null, label: stage.label ?? null, done: stage.done === undefined ? false : stage.done,
-          todos: (stage.todos === undefined ? [] : stage.todos).map(todo => ({ id: todo.id ?? null, text: todo.text ?? null, done: todo.done === undefined ? false : todo.done })),
-        })),
+        client: project.client, contact_id: project.contact_id ?? null,
       } }
     },
+  }
+}
+
+export function agentProjectDetail(project: ProjectRecord) {
+  const stages = projectStages(project)
+  return {
+    id: project.id, name: project.name, status: project.status, priority: project.priority,
+    summary: project.summary,
+    start_date: project.start_date,
+    deadline: project.deadline, color: projectColorKey(project.color), current_stage: project.current_stage,
+    archived: project.archived, stages: stages.map(stage => ({
+      key: stage.key ?? null, label: stage.label ?? null, done: stage.done === undefined ? false : stage.done,
+      todos: (stage.todos === undefined ? [] : stage.todos).map(todo => ({ id: todo.id ?? null, text: todo.text ?? null, done: todo.done === undefined ? false : todo.done })),
+    })),
   }
 }
 

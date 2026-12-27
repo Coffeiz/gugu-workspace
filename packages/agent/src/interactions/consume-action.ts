@@ -1,4 +1,4 @@
-import { advanceQuestionBatch, questionBatchText, QUESTION_BATCH_CANCEL, QUESTION_BATCH_SUBMIT, readQuestionBatch, validateQuestionAnswers, type AskQuestionAnswer } from './question-batch.js'
+import { advanceQuestionBatch, questionReviewText, questionBatchText, QUESTION_BATCH_CANCEL, QUESTION_BATCH_SUBMIT, readQuestionBatch, validateQuestionAnswers, type AskQuestionAnswer } from './question-batch.js'
 import { parseEmailComposeSubmission, type EmailComposeSubmission } from './email-compose.js'
 import { createHash } from 'node:crypto'
 
@@ -65,6 +65,7 @@ export interface InteractionActionResult {
   option_id: string
   selected_option_ids?: string[]
   question_index?: number
+  question_review?: boolean
   answers?: AskQuestionAnswer[]
   email_submission?: EmailComposeSubmission
   custom_answer?: string
@@ -192,18 +193,14 @@ export async function consumeInteractionAction(
           throw new InteractionConsumeError('action_invalid', '该问题已经处理，请回答当前题目')
         const progress = advanceQuestionBatch(schema, questions, { question_id: question.id, option_ids: [option.id] }, options.eventId, timestamp)
         const result: InteractionActionResult = {
-          kind: prompt.kind, status: progress.complete ? 'answered' : 'question_next', prompt_id: prompt.id,
-          option_id: action.optionId, value: null, text: progress.complete ? '已提交全部答案' : questionBatchText(questions, current + 1),
-          ...(progress.complete ? { answers: progress.answers } : { question_index: current + 1 }),
+          kind: prompt.kind, status: 'question_next', prompt_id: prompt.id,
+          option_id: action.optionId, value: null, text: progress.complete ? questionReviewText(questions, progress.answers) : questionBatchText(questions, current + 1),
+          question_index: current + 1, question_review: progress.complete,
         }
         action.status = 'consumed'
         action.consumedAt = timestamp
         action.consumedEventId = options.eventId
-        prompt.schema = progress.complete ? { ...progress.schema, resolved_result: result } : progress.schema
-        if (progress.complete) {
-          prompt.status = 'resolved'
-          prompt.resolvedAt = timestamp
-        }
+        prompt.schema = progress.schema
         await tx.commit()
         return { prompt_id: prompt.id, session_id: prompt.sessionId, kind: prompt.kind,
           option_id: action.optionId, action_type: action.actionType, context: actionContext, result }

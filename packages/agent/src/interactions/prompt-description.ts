@@ -54,6 +54,7 @@ export function createAgentInteractionDescription<Client>(
   } }
 }
 
+export const privateImAskUserPolicy = Object.freeze({ singleChoiceOnly: true, allowQuestionBatch: true })
 export const imAskUserPolicy = Object.freeze({ singleChoiceOnly: true, allowQuestionBatch: false })
 
 export function describeAskUserPrompt(input: unknown, policy: { singleChoiceOnly?: boolean; allowQuestionBatch?: boolean } = {}): AgentPromptSpec {

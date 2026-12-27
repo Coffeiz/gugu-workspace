@@ -70,7 +70,7 @@ async function consumeSecretInTransaction(tx: Transaction<Database>, prompt: Int
   return { result: readSavedAnswer(prompt) }
 }
 
-type Reply = { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string } | { secrets: Record<string, string> | null }
+type Reply = { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string; questionIndex?: number } | { secrets: Record<string, string> | null }
 
 export function consumeSqliteInteractionText(
   db: Kysely<Database>, identity: RunIdentity, promptId: number, text: string, eventId: string,
@@ -89,7 +89,7 @@ export async function consumeSqliteInteraction(
   db: Kysely<Database>, identity: RunIdentity, promptId: number, reply: Reply | null, eventId: string,
   pending?: { id: string; version: number }, encryptSecret?: McpEnvelopeCrypto['encrypt'],
   authorize?: (tx: Transaction<Database>) => Promise<boolean>,
-): Promise<{ resolution: InteractionResolution | null; awaitingText: boolean }> {
+): Promise<{ resolution: InteractionResolution | null; awaitingText: boolean; nextQuestion?: string; replayed?: boolean }> {
   const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
   const unavailable = async (): Promise<never> => { throw new CoreError('conflict', '桌面交互命令尚未接入') }
   return db.transaction().execute(async tx => {
@@ -142,7 +142,7 @@ export async function consumeSqliteInteraction(
                 prompt.schema.desktop_text_event_id = eventId
               },
             }),
-          }, { ...options, text: reply.text })
+          }, { ...options, text: reply.text, questionIndex:prompt.schema.serial_questions === true ? reply.questionIndex : undefined })
       : consumeInteractionAction({
       transaction: run => run({
         ...shared,
@@ -169,6 +169,8 @@ export async function consumeSqliteInteraction(
     if (result instanceof InteractionConsumeError || result instanceof InteractionTextError) return result
     const answer = result.result
     const status = answer.status
+    if (status === 'question_replay') return {resolution:null,awaitingText:true,replayed:true}
+    if (status === 'question_next' && 'text' in answer) return {resolution:null,awaitingText:true,nextQuestion:String(answer.text)}
     if (status === 'awaiting_text') return { resolution: null, awaitingText: true }
     let receiptId = `desktop-prompt:${promptId}`
     if (row.kind === 'confirm' && status === 'confirmed') {

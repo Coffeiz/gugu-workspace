@@ -1,3 +1,4 @@
+import { createSessionApprovalCommand } from '../sessions/approval.js'
 import { sessionWorkspaceChange } from '../sessions/workspace-change.js'
 import { sessionWorkspaceDirectories } from '../sessions/desktop.js'
 import {sessionSettings} from '../sessions/model-settings.js'
@@ -32,6 +33,7 @@ import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
 import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
 import type { ProviderConfig } from '@gugu/model-gateway/providers/contracts'
 import { createSqliteAgentAdmission } from './run-sqlite-admission.js'
+import { createTrackingCommand } from '../sessions/tracking.js'
 import { applySessionPinCommand, createSessionPins } from '../sessions/pins.js'
 import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
@@ -391,7 +393,8 @@ try {
           result = await rejectDesktopImEvent(runtime.db, ownerId, job.params)
         } else if (job.method === 'im.inbox.prompt') {
           validateCommandParams(job.method, job.params)
-          result = await desktopImPrompt(runtime.db, ownerId, job.params)
+          result = await desktopImPrompt(runtime.db, ownerId, job.params, job.params.action === 'numbered'
+            ? await loadSqliteAgentRunSecret(runtime.db, config.database) : undefined)
         } else if (job.method === 'im.chart.render') {
           validateCommandParams(job.method, job.params)
           const { type, source } = job.params
@@ -646,6 +649,12 @@ try {
               }
               break
             }
+            case 'agent.sessions.approval':
+              result = await createSessionApprovalCommand(runtime.db, 'sqlite')(ownerId,safeInteger(job.params.id, 0),job.params.command)
+              break
+            case 'agent.sessions.tracking':
+              result = await createTrackingCommand(runtime.db, 'sqlite')(ownerId,safeInteger(job.params.id),job.params.command)
+              break
             case 'agent.sessions.pins':
               result = await applySessionPinCommand(createSessionPins(runtime.db, 'sqlite'), ownerId,
                 safeInteger(job.params.id), job.params.command)
@@ -705,7 +714,7 @@ try {
               result = await agentRuns!.respond(safeInteger(job.params.id), job.params.runId as string,
                 safeInteger(job.params.promptId), typeof job.params.eventId === 'string' ? job.params.eventId : '',
                 typeof job.params.token === 'string' ? { token: job.params.token, selectedOptionIds: job.params.selectedOptionIds as string[] | undefined, customAnswer: job.params.customAnswer as string | undefined }
-                  : typeof job.params.text === 'string' ? { text: job.params.text }
+                  : typeof job.params.text === 'string' ? { text: job.params.text, questionIndex:job.params.questionIndex as number | undefined }
                     : Object.hasOwn(job.params, 'secrets') ? { secrets: job.params.secrets as Record<string, string> | null } : null,
                 job.params.model as ProviderConfig, job.params.embedding as RagQueryEmbeddingSettings | undefined)
               break
@@ -739,7 +748,7 @@ try {
             case 'agent.sessions.create': {
               if (!job.operationId) throw new CoreError('invalid_request', '创建会话必须提供稳定操作标识')
               const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-                tx => createDesktopAgentSession(tx, ownerId, job.params.title, job.params.greeting), { signal })
+                tx => createDesktopAgentSession(tx, ownerId, job.params.title, job.params.greeting, job.params.approvalMode), { signal })
               result = outcome.result
               break
             }
@@ -1236,6 +1245,15 @@ try {
         } else if (job.method === 'calendar.sync') {
           validateCommandParams(job.method, job.params)
           result = await desktopCalendarSync(runtime.db, ownerId, job.params, signal)
+        } else if (job.method === 'external.imReply') {
+          validateCommandParams(job.method, job.params)
+          const { deliverImReply } = await import('../sessions/im-reply.js')
+          result = await deliverImReply(runtime.db, ownerId, job.params,
+            payload => hostRequest('agent.schedules.im.deliver', payload, signal))
+        } else if (job.method === 'external.read') {
+          validateCommandParams(job.method, job.params)
+          const { readExternalTool } = await import('./external-read.js')
+          result = await readExternalTool(runtime, ownerId, job.params, signal)
         } else if (job.method === 'calendar.list') {
           validateCommandParams(job.method, job.params)
           result = await createCalendarEventReader(createKyselyCalendarReadPort(runtime.db, runtime.backend)).list(ownerId)

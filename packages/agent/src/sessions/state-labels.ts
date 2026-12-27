@@ -69,7 +69,7 @@ export const BUILTIN_AGENT_TOOL_STATE_LABELS: Readonly<Record<string, string>> =
   session_search: '搜历史对话',
   session_list: '列出会话',
   session_read: '读取会话消息',
-  session_set: '会话设置',
+  session_interact: '处理会话交互', session_set: '会话设置',
   session_send: '发送咕咕消息',
   search_memory: '搜索记忆',
   organize_mail: '整理邮件',

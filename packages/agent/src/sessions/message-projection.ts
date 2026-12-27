@@ -77,7 +77,7 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
   const sessionSendReceipt = sendResult && typeof sendResult.target_session_id === 'number'
     && Number.isSafeInteger(sendResult.target_session_id) && sendResult.target_session_id > 0
     && typeof sendResult.message_id === 'number' && Number.isSafeInteger(sendResult.message_id) && sendResult.message_id > 0
-    ? { target_session_id: sendResult.target_session_id, message_id: sendResult.message_id } : undefined
+    ? { target_session_id: sendResult.target_session_id, message_id: sendResult.message_id, ...(typeof sendResult.delivery_id === 'string' && {delivery_id:sendResult.delivery_id}) } : undefined
   const emailReceipt = tool?.name === 'send_email' ? projectEmailComposeReceipt(item.toolResult) : undefined
   const imageGenerationOutcome = tool?.name === 'generate_image' ? readImageGenerationOutcome(item.toolResult) : undefined
   const image = tool?.name === 'view_media' && item.toolStatus === 'success'

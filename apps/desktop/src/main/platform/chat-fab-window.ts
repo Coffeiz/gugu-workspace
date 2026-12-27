@@ -937,6 +937,9 @@ export function registerChatFabWindow(options: {
       const validId = (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
         || (typeof id === 'string' && /^[1-9][0-9]{0,15}$/u.test(id) && Number.isSafeInteger(Number(id)))
       switch (type) {
+        case 'agent-session':
+          if (validId && Number(id) > 2147483647) break
+          throw new DesktopError('invalid_request', '智能体会话编号无效')
         case 'mail-draft': {
           if (typeof id !== 'string' || id.length > 1024) throw new DesktopError('invalid_request', '草稿引用无效')
           let reference: unknown

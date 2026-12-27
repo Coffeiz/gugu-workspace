@@ -815,15 +815,16 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.onOpenItem).toHaveBeenCalledWith({ kind: 'file', id: 'personal/合成1.txt' })
   })
 
-  it('自动模式命令完成后刷新偏好，避免聊天开关与服务端设置脱节', async () => {
-    const options = createOptions([])
-    options.inputText.value = '/auto on'
-    options.onAutomaticModeCommand = vi.fn(async () => {})
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([{ type: 'done' }])))
-
-    await useChatStream(options).send()
-
-    expect(options.onAutomaticModeCommand).toHaveBeenCalledOnce()
+  it('首条消息携带草稿权限，已有会话发送时不覆盖权限', async () => {
+    for (const id of [null, 42]) {
+      const options = createOptions([], ref<number | null>(id))
+      options.inputText.value = '开始'
+      options.draftApproval = () => 'confirm'
+      const request = vi.fn(async (_url: unknown, _init: RequestInit) => sseResponse([{ type: 'done' }]))
+      vi.stubGlobal('fetch', request)
+      await useChatStream(options).send()
+      expect(JSON.parse(String(request.mock.calls[0]![1].body)).approval_mode).toBe(id ? undefined : 'confirm')
+    }
   })
 
   it.each([

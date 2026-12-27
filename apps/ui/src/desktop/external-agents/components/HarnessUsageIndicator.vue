@@ -3,17 +3,20 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
-import type { HarnessUsage } from '../types'
+import type { UsageSnapshot } from '../types'
 import { local } from '../utils/locale'
 
-const props = defineProps<{ usage?: HarnessUsage; loading?: boolean; name: string; model?: string }>()
+const props = defineProps<{ state?: UsageSnapshot; wallet: boolean; name: string; model?: string }>()
 const emit = defineEmits<{ retry: [] }>()
 const anchor = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const open = ref(false)
 const pinned = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
-const groups = computed(() => props.usage?.type === 'quota' ? props.usage.groups : [])
+const usage = computed(() => props.state?.usage)
+const loading = computed(() => !props.state || props.state.refreshing)
+const kind = computed(() => props.wallet ? local('账户余额', 'Balance', '残高') : local('剩余额度', 'Quota', '残り枠'))
+const groups = computed(() => usage.value?.type === 'quota' ? usage.value.groups : [])
 const active = computed(() => {
   const family = props.model?.match(/gemini|claude|gpt/i)?.[0]?.toLowerCase()
   return groups.value.find(group => family && group.name.toLowerCase().includes(family)) ?? groups.value[0]
@@ -68,23 +71,23 @@ onScopeDispose(() => clearTimeout(timer))
 
 <template>
   <button ref="anchor" type="button" class="usage-trigger" :aria-expanded="open"
-    :aria-label="name + ' · ' + (active ? local('剩余', 'Remaining ', '残り') + percent(remaining) : local('账户余额', 'Balance', '残高'))"
+    :aria-label="name + ' · ' + (active ? local('剩余', 'Remaining ', '残り') + percent(remaining) : kind)" :class="{ warning: state?.expired }"
     @mouseenter="enter" @mouseleave="leave" @focus="enter" @blur="leave" @click.stop="toggle">
     <svg v-if="active" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <circle cx="8" cy="8" r="6" :opacity="remaining === 0 ? 1 : 0.22" :class="{ danger: remaining === 0 }" />
       <circle cx="8" cy="8" r="6" pathLength="100" transform="rotate(-90 8 8)"
         :stroke-dasharray="remaining + ' 100'" :class="{ danger: remaining < 5, warning: remaining >= 5 && remaining <= 20 }" />
     </svg>
-    <Icon v-else name="resource.wallet" :size="14" />
+    <Icon v-else :name="wallet ? 'resource.wallet' : loading ? 'status.loading' : 'status.warning'" :size="14" />
   </button>
   <PopupMenu :show="open" :anchor="anchor" placement="top">
     <div ref="panel" class="usage-detail" @mouseenter="enter" @mouseleave="leave">
       <section v-if="!usage" role="status">
         <strong>{{ name }}</strong>
         <div class="usage-line">
-          <span v-if="loading">{{ local('正在查询余额…', 'Checking balance…', '残高を確認中…') }}</span>
+          <span v-if="loading">{{ local('正在查询…', 'Checking…', '確認中…') }}</span>
           <template v-else>
-            <span>{{ local('余额暂不可用', 'Balance unavailable', '残高を取得できません') }}</span>
+            <span>{{ kind + local('暂不可用', ' unavailable', 'を取得できません') }}</span>
             <ActionButton fit variant="secondary" @click="emit('retry')">
               {{ local('重试', 'Retry', '再試行') }}
             </ActionButton>
@@ -110,6 +113,17 @@ onScopeDispose(() => clearTimeout(timer))
           <span>{{ wallet.bonus ? local('赠金余额', 'Bonus balance', 'ボーナス残高') : local('充值余额', 'Paid balance', 'チャージ残高') }}</span>
           <strong>{{ money(wallet.balance, wallet.currency) }}</strong>
         </div>
+      </section>
+      <section v-if="usage && state?.updatedAt" class="usage-line">
+        <small>
+          <span v-if="state.expired" class="warning">{{ local('数据已过期', 'Outdated', '期限切れ') }} · </span>
+          <span v-else-if="state.failed" class="warning">{{ local('刷新失败', 'Refresh failed', '更新失敗') }} · </span>
+          {{ local('更新于', 'Updated', '更新') }} {{ reset(state.updatedAt) }}
+        </small>
+        <small v-if="loading">{{ local('更新中…', 'Updating…', '更新中…') }}</small>
+        <ActionButton v-else-if="state.failed || state.expired" fit variant="secondary" @click="emit('retry')">
+          {{ local('重试', 'Retry', '再試行') }}
+        </ActionButton>
       </section>
     </div>
   </PopupMenu>

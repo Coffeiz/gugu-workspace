@@ -349,6 +349,36 @@ it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 在原会话切换�
   }
 })
 
+it('回执在列表加载前到达时直接打开目标，后续跳转解除遮挡目标的筛选', async () => {
+  const scope = effectScope()
+  const row = {
+    id: 'first', driverId: 'codex' as const, title: '最近会话', workspace: 'personal', state: 'idle' as const,
+    updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', sessionNumber: 2147483648,
+  }
+  const target = { ...row, id: 'second', sessionNumber: 2147483649, driverId: 'antigravity' as const }
+  const detail = vi.fn(async ({ id }: { id: string }) => ({
+    ...(id === row.id ? row : target), messages: [], pendingInteraction: null, approval: 'confirm' as const,
+  }))
+  const agents = scope.run(() => useExternalAgents({
+    ...createExternalClient(), subscribe: () => () => {}, list: async () => [row, target],
+    syncCatalog: async () => {}, probe: async driverId => ({ ...createGuguConnection(), driverId }), detail,
+  }))!
+  try {
+    agents.openSessionNumber(row.sessionNumber)
+    agents.openSessionNumber(target.sessionNumber)
+    await agents.loadInitial()
+    expect(agents.selectedSessionId.value).toBe(target.id)
+    expect(detail).toHaveBeenCalledWith({ action: 'read', id: target.id })
+    expect(detail).not.toHaveBeenCalledWith({ action: 'read', id: row.id })
+    agents.driverFilter.value = 'antigravity'
+    agents.searchQuery.value = '无匹配'
+    agents.openSessionNumber(row.sessionNumber)
+    expect(agents.filteredSessions.value).toContainEqual(row)
+    expect(agents.selectedSessionId.value).toBe(row.id)
+    expect(agents.showDetailOnNarrow.value).toBe(true)
+  } finally { scope.stop() }
+})
+
 it('连接与历史仍在等待时，智能体页面已展示本地列表', async () => {
   const scope = effectScope()
   const gate = Promise.withResolvers<void>()
@@ -468,10 +498,10 @@ it('额度环按当前模型组显示最少剩余量，悬停后可固定，外�
   const app = createApp(() => h(ConnectionCards, {
     connections: [{
       ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity',
-      usage: { type: 'quota', groups: [
+      usageState: { nextAt: 0, failed: false, expired: false, refreshing: false, usage: { type: 'quota', groups: [
         { name: 'Gemini Models', windows: [{ minutes: 300, remaining: 90 }] },
         { name: 'Claude and GPT models', windows: [{ minutes: 300, remaining: 55 }, { minutes: 10080, remaining: 12 }] },
-      ] },
+      ] } },
     }],
     selected: { id: 'one', driverId: 'antigravity', selectedModelId: 'claude-test', approval: 'confirm',
       messages: [], pendingInteraction: null, title: '示例', workspace: 'personal', state: 'idle',
@@ -583,12 +613,14 @@ it('客户端断开时允许重连，异常时可以重新定位，恢复后才�
     try {
       app.mount(host)
       const buttons = host.querySelectorAll('button')
-      expect(buttons).toHaveLength(state === 'error' ? 2 : 1)
-      const button = buttons[buttons.length - 1]!
       if (state === 'available') {
-        expect(button.getAttribute('aria-pressed')).toBe('true')
+        expect(host.querySelector('button[aria-pressed]')?.getAttribute('aria-pressed')).toBe('true')
+        expect(host.querySelector('button[aria-expanded]')).not.toBeNull()
       } else {
-        expect(button.hasAttribute('aria-pressed')).toBe(false)
+        expect(buttons).toHaveLength(state === 'error' ? 2 : 1)
+        expect(host.querySelector('button[aria-pressed]')).toBeNull()
+        expect(host.querySelector('button[aria-expanded]')).toBeNull()
+        const button = buttons[buttons.length - 1]!
         button.click()
         expect(reconnect).toHaveBeenCalledWith('codex')
         reconnect.mockClear()
@@ -599,18 +631,19 @@ it('客户端断开时允许重连，异常时可以重新定位，恢复后才�
 
 it('DSH 未读到余额时保留钱包入口，重试后显示充值和赠金', async () => {
   const scope = effectScope()
-  const usage = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue({
+  const usage = vi.fn().mockResolvedValueOnce({ failed: true, refreshing: false, nextAt: Date.now() + 15000 })
+    .mockResolvedValue({ nextAt: Date.now() + 180000, updatedAt: Date.now(), usage: {
     type: 'balance', wallets: [
       { currency: 'CNY', balance: 5.25, bonus: false },
       { currency: 'CNY', balance: 0, bonus: true },
     ],
-  })
+  } })
   const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), usage }))!
   agents.connections.value = [{ ...createGuguConnection('available'), driverId: 'dsh', displayName: 'DSH' }]
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(() => h(ConnectionCards, {
-    connections: agents.connections.value, onRetryBalance: () => agents.refreshUsage('dsh'),
+    connections: agents.connections.value, onRetryUsage: id => agents.refreshUsage(id, true),
   })).use(i18n)
   try {
     app.mount(host)
@@ -622,6 +655,7 @@ it('DSH 未读到余额时保留钱包入口，重试后显示充值和赠金', 
     retry!.click()
     await vi.waitFor(() => expect(document.body.textContent).toContain('5.25'))
     expect(document.body.textContent).toContain('0.00')
+    expect(usage).toHaveBeenLastCalledWith('dsh', true)
   } finally {
     app.unmount()
     host.remove()
@@ -790,3 +824,35 @@ it.each(['recorded', 'running', 'waiting', 'stopping', 'unknown'] as const)(
     } finally { scope.stop() }
   },
 )
+
+it('额度按服务返回的时间刷新，隐藏期间暂停，恢复后只查询支持额度的连接', async () => {
+  vi.useFakeTimers()
+  const scope = effectScope()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const usage = vi.fn(async () => ({
+    nextAt: Date.now() + 15000, failed: true, expired: false, refreshing: false,
+  }))
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), usage }))!
+  try {
+    agents.connections.value = [
+      { ...createGuguConnection('available'), driverId: 'workbuddy' },
+      { ...createGuguConnection('available'), driverId: 'antigravity' },
+    ]
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(14999)
+    expect(usage).toHaveBeenCalledExactlyOnceWith('antigravity', false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(usage).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(300000)
+    expect(usage).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(usage).toHaveBeenCalledTimes(3)
+  } finally {
+    scope.stop()
+    hidden.mockRestore()
+    vi.useRealTimers()
+  }
+})

@@ -15,13 +15,14 @@ import { registerAgentRunStartupLocked } from '../run/start.js'
  */
 export function createPostgresWebAgentChatPreparation(
   pool: Pick<Pool, 'connect'>,
-  options: { dispatchSecret: string; dispatchTtlSeconds: number; observation?: AgentObservationPort; storageRoot?: string },
+  options: { automaticModeEnabled?: boolean; dispatchSecret: string; dispatchTtlSeconds: number; observation?: AgentObservationPort; storageRoot?: string },
 ) {
   if (!options.dispatchSecret) throw new TypeError('Agent dispatch 密钥未配置')
   if (!Number.isSafeInteger(options.dispatchTtlSeconds) || options.dispatchTtlSeconds < 1 || options.dispatchTtlSeconds > 604800)
     throw new RangeError('Agent dispatch 保存期限无效')
 
   return createPostgresAgentChatPreparation(pool, {
+    automaticModeEnabled: options.automaticModeEnabled === true,
     observation: options.observation,
     createSession: createPostgresWebChatSession,
     registerStartup: registerAgentRunStartupLocked,

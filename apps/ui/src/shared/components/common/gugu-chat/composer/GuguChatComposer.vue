@@ -106,11 +106,12 @@
         </SelectPopup>
         <SelectPopup v-if="automaticModeAvailable" :model-value="automaticModeEnabled ? 'auto' : 'confirm'"
           :options="approvalOptions" popup-class="chat-approval-menu" preferred-placement="top" :aria-label="t('chat.automaticMode')"
-          :title="t(automaticModeEnabled ? 'chatComposer.auto' : 'chatComposer.confirm')" :disabled="automaticModeSaving"
-          @update:model-value="value => { if ((value === 'auto') !== automaticModeEnabled) onToggleAutomaticMode() }">
+          :title="approvalTitle || t(automaticModeEnabled ? 'chatComposer.auto' : 'chatComposer.confirm')" :disabled="automaticModeSaving"
+          @update:model-value="value => { if (value === 'auto' || value === 'confirm') onToggleAutomaticMode(value) }">
           <template #trigger="{ label }">
             <Icon :name="automaticModeEnabled ? 'action.speed-fill' : 'admin.shield'" :size="15" />
             <span v-if="expanded" class="chat-composer-label chat-composer-approval-label">{{ label }}</span>
+            <span v-if="approvalTemporary" class="chat-composer-label">{{ t('chat.approvalShort') }}</span>
           </template>
           <template #options="{ select }">
             <button v-for="option in approvalOptions" :key="option.value" type="button" class="popup-menu-item chat-composer-option"
@@ -220,7 +221,9 @@ const props = defineProps<{
   automaticModeEnabled: boolean
   automaticModeAvailable: boolean
   automaticModeSaving: boolean
-  onToggleAutomaticMode: () => void
+  approvalTitle?: string
+  approvalTemporary?: boolean
+  onToggleAutomaticMode: (mode: 'auto' | 'confirm') => void
   vw: number
   onRemoveAtt: (a: ChatFile) => void
   onStartRecord: () => void

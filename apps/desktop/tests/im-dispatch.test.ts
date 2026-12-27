@@ -204,6 +204,9 @@ it.each([
     if (method === 'agent.sessions.events') return { status: 'waiting', cursor: 1, hasMore: false, events: [prompt] }
     operations.push(params?.action)
     if (params?.action === 'begin' && first) return true
+    // 模拟 QQ 已经发卡，回执写入时 Core 断线。只能补写回执一次，不能重新发送。
+    if (params?.action === 'settle' && platform === 'qq' && !group && paused && operations.length === 3)
+      throw new DesktopError('closed', '连接中断')
     if (params?.action === 'settle') expect(params).toMatchObject({ messageId: 'platform-card', promptId: 3, runId: 'run' })
     controller.abort()
     return false
@@ -218,7 +221,7 @@ it.each([
     ...(group ? { group: { id: 'group', ownerPlatformUserId: 'owner',
       authorizeMessage: async () => true, authorizeFile: async () => false }, sendGroupPrompt: sendPrompt }
       : { userId: 'user', sendPrompt }) })
-  expect(operations).toEqual(first ? ['begin', 'send', 'settle'] : ['begin'])
+  expect(operations).toEqual(first ? ['begin', 'send', 'settle', ...(platform === 'qq' && !group && paused ? ['settle'] : [])] : ['begin'])
   if (first) expect(sendPrompt).toHaveBeenCalledWith(expect.objectContaining({ options: prompt.options }),
     group ? expect.objectContaining({ scope: event.scope }) : 'user')
   expect(send).not.toHaveBeenCalled()

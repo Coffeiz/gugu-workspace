@@ -571,6 +571,9 @@ it('只有独立聊天面板可以把有效的对象引用交给主窗口', asyn
   expect(main.focus).toHaveBeenCalledOnce()
   await expect(open(panel.sender(), 'skill', 'U42')).resolves.toMatchObject({ ok: true })
   expect(main.webContents.send).toHaveBeenLastCalledWith(channels.openMainReference, 'skill', 'U42')
+  await expect(open(panel.sender(), 'agent-session', 42)).resolves.toMatchObject({ ok: false })
+  await expect(open(panel.sender(), 'agent-session', 2147483649)).resolves.toMatchObject({ ok: true })
+  expect(main.webContents.send).toHaveBeenLastCalledWith(channels.openMainReference, 'agent-session', 2147483649)
   for (const type of ['canvas', 'note', 'scheduled-task']) {
     await expect(open(panel.sender(), type, 42)).resolves.toMatchObject({ ok: true })
     expect(main.webContents.send).toHaveBeenLastCalledWith(channels.openMainReference, type, 42)

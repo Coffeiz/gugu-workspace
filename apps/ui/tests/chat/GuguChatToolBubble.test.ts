@@ -10,13 +10,13 @@ import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/Gug
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import { agentApi } from '@/services/api'
 
-vi.mock('@/services/api', () => ({ agentApi: { getToolEventDetails: vi.fn() } }))
+vi.mock('@/services/api', () => ({ agentApi: { tracking: vi.fn(), getToolEventDetails: vi.fn() } }))
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key, te: (key: string) => key === 'toolNames.list_projects' }) }))
 
 const mounted: Array<{ app: ReturnType<typeof createApp>; host: HTMLElement }> = []
-function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof readDesktopChatToolDetails) {
+function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof readDesktopChatToolDetails, openExternal?: (id: number) => void) {
   const msg = reactive<ChatMessage>({ id: 1, role: 'tool', text: '', time: '', toolName: 'shell',
     toolStatus: 'success', toolDetailsAvailable: true,
     _toolDetailsSource: { kind: 'timeline', messageId: 11, index: 0 }, ...overrides })
@@ -27,6 +27,7 @@ function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof 
   const app = createApp(defineComponent({ setup: () => () => h(GuguChatToolBubble, {
     msg, sessionId: 7, expanded: expanded.value, 'onUpdate:expanded': changes,
   }) }))
+  if (openExternal) app.provide('agentSessionLink', (id: number) => () => openExternal(id))
   if (readDetails) app.provide(chatToolDetailsKey, readDetails)
   app.mount(host)
   mounted.push({ app, host })
@@ -249,6 +250,17 @@ it('折叠的跨会话发送回执也能跳转到接收消息', () => {
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: 34 })
 })
 
+it('外部投递回执按会话编号打开智能体，不把投递编号交给内置聊天', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const { host } = mountBubble({ toolName: 'session_send',
+    sessionSendReceipt: { target_session_id: 2147483649, message_id: 8 },
+  }, undefined, open)
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(open).toHaveBeenCalledWith(2147483649)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
 it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   const host = document.createElement('div')
   const app = createApp(GuguChatAgentMessageSource, {
@@ -261,4 +273,26 @@ it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   expect(button.textContent).toContain('合成来源')
   button.click()
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 21, messageId: 43 })
+})
+
+it('切换派发后忽略迟到的状态，停止跟踪只提交当前收据一次', async () => {
+  const request = vi.mocked(agentApi.tracking)
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof agentApi.tracking>>>()
+  request.mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({tracking:true,event:'interaction'})
+    .mockResolvedValueOnce({tracking:false,event:'interaction'})
+  const receipt = {target_session_id:12,message_id:34,delivery_id:'first'}
+  const { host, msg } = mountBubble({toolName:'session_send',sessionSendReceipt:receipt})
+  msg.sessionSendReceipt = {...receipt,delivery_id:'second'}
+  await vi.waitFor(() => expect(host.textContent).toContain('chatUi.tracking.stop'))
+  first.resolve({tracking:false,event:'completed'})
+  await first.promise
+  await nextTick()
+  expect(host.textContent).toContain('chatUi.tracking.interaction')
+  const stop = Array.from(host.querySelectorAll('button')).find(b => b.textContent.includes('chatUi.tracking.stop'))!
+  stop.click()
+  stop.click()
+  await vi.waitFor(() => expect(host.textContent).not.toContain('chatUi.tracking.stop'))
+  expect(request).toHaveBeenLastCalledWith(7,{action:'stop',delivery_id:'second'})
+  expect(request).toHaveBeenCalledTimes(3)
 })

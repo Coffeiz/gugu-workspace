@@ -46,6 +46,15 @@ export function questionBatchText(questions: AskQuestion[], index: number) {
     '回复「取消问答」可结束本组问题。'].filter(Boolean).join('\n')
 }
 
+export function questionReviewText(questions: AskQuestion[], answers: AskQuestionAnswer[]) {
+  const lines = questions.map((q, i) => {
+    const answer = answers[i]
+    const label = q.options?.find(o => o.id === answer?.option_ids?.[0])?.label
+    return `${i+1}. ${q.title}：${JSON.stringify(label ?? answer?.text ?? '')}`
+  })
+  return ['请核对整组答案', ...lines, '回复「确认提交」一次提交全部答案，或回复「取消问答」。'].join('\n')
+}
+
 export function questionStepOptionId(questionIndex: number, optionIndex: number) {
   return `__question_${questionIndex}_${optionIndex}__`
 }

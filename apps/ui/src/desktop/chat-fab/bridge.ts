@@ -28,8 +28,8 @@ const desktop = window as Window & {
     onCloseChat: (listener: (animated: boolean) => void) => () => void
     setChatVisible: (visible: boolean) => void
     attach: () => Promise<boolean>
-    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => Promise<DesktopReply<null>>
-    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => void) => () => void
+    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => Promise<DesktopReply<null>>
+    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => void) => () => void
     onOpenChat: (listener: (id?: number) => void) => () => void
     notifyInbox?: (locale: string) => void
     notificationPermission?: (action?: 'status' | 'request') => Promise<NotificationPermission | 'unsupported'>

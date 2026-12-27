@@ -1,6 +1,6 @@
 import { local } from './utils/locale'
 import type { DesktopReply } from '@gugu/core/desktop'
-import type { ModelChoice, NativeDriver, Command, HarnessUsage, ExternalAgentConnection, ExternalSessionDetail, ExternalSessionSummary } from './types'
+import type { ModelChoice, NativeDriver, Command, UsageSnapshot, ExternalAgentConnection, ExternalSessionDetail, ExternalSessionSummary } from './types'
 
 type Bridge = {
   invoke(command: Command): Promise<DesktopReply<unknown>>
@@ -18,7 +18,7 @@ export function createExternalClient() {
   return {
     subscribe: bridge?.subscribe,
     models: (driverId: NativeDriver) => request<ModelChoice[]>({ action: 'models', driverId }),
-    usage: (driverId: NativeDriver) => request<HarnessUsage | undefined>({ action: 'usage', driverId }),
+    usage: (driverId: NativeDriver, force = false) => request<UsageSnapshot | undefined>({ action: 'usage', driverId, force }),
     list: () => (bridge ? request<ExternalSessionSummary[]>({ action: 'list' }) : Promise.resolve([])),
     syncCatalog: (driverId: NativeDriver, force = false) =>
       request<void>({ action: 'catalog', driverId, force }),

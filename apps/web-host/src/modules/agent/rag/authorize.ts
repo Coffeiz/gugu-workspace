@@ -96,7 +96,7 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledSaveAttachment === true ? FILE_SAVE_ATTACHMENT_TOOLS : []),
     ...(options.enabledRecentAttachments === true ? FILE_RECENT_ATTACHMENT_TOOLS : []),
     ...(options.enabledSendFile === true ? FILE_SEND_TOOLS : []),
-    ...(options.enabledSessions ? ['session_list', 'session_read', 'session_set'] : []),
+    ...(options.enabledSessions ? ['session_list', 'session_read', 'session_interact', 'session_set'] : []),
     ...(options.enabledSessionSend ? ['session_send'] : []),
     ...(options.enabledTime === true ? TIME_TOOLS : []),
     ...(options.enabledRemember === true ? ['remember'] : []),

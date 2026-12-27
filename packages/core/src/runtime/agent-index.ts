@@ -16,7 +16,7 @@ export type { AgentDynamicSnapshotInput, AgentMemorySnapshot, AgentStaticPromptI
 export { agentContextSnapshotPrefix, agentCurrentTimeReminderBody, createAgentContextBuilder, createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/agent/context/builder'
 export { classifyShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
 export type { ShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
-export { createHostShellGrants, evaluateSandboxShell, shellConfirmationMode, sandboxExecutionPlan, userFileScopeEnabled } from '@gugu/agent/security/shell-policy'
+export { sessionShellGrants, createHostShellGrants, evaluateSandboxShell, shellConfirmationMode, sandboxExecutionPlan, userFileScopeEnabled } from '@gugu/agent/security/shell-policy'
 export { actionApprovalMode, trashApprovalMode, type TrashAction } from '@gugu/agent/tools/confirmation'
 export { DELETE_ITEM_BATCH_MAX, DELETE_ITEM_KINDS, deleteItemInputSchema, deleteItemParameters, dedupeDeleteItemTargets, describeDeleteItemTargets, normalizeDeleteItemTargets, type DeleteItemInput, type DeleteItemKind, type DeleteItemTarget } from '@gugu/agent/tools/files/delete-item'
 export type { ShellPolicyFacts, ShellPolicyDecision } from '@gugu/agent/security/shell-policy'
@@ -106,7 +106,7 @@ export { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-in
 
 export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapshot } from '@gugu/agent/sessions/selection-reference'
 
-export { describeQuestionBatch, describeAskUserPrompt, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
+export { describeQuestionBatch, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
 export { questionBatchText, questionStepOptionId, readQuestionBatch, type AskQuestion, type AskQuestionAnswer } from '@gugu/agent/interactions/question-batch'
 
 export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from '../subagent/background-wait.js'

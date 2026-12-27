@@ -406,6 +406,7 @@ test('图片搜索区分上游拒绝、响应异常和网络故障，不透传�
       const result = await probe({ provider, capability: 'image_search', apiFormat: '',
         baseUrl: '', model: '', apiKey: 'synthetic-key' })
       assert.equal(result.ok, false)
+      assert.ok('message' in result)
       assert.match(result.message, expected)
       assert.doesNotMatch(JSON.stringify(result), /synthetic-/)
     }

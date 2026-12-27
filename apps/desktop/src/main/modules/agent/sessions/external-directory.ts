@@ -1,9 +1,14 @@
+import { mergeSessionDirectory } from '@gugu/core/host/tools'
 import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/core/host/tools'
+import { subscribeSession, type ownerImReplySource } from '@gugu/core/host/sessions'
+import type { SqlDataRuntime } from '@gugu/core/data'
 type Request = (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 const external = (id: number) => id > 2147483647
 type Row = Awaited<ReturnType<SessionDirectoryPort['list']>>[number]
 
-export async function bindSessionDirectory(base: SessionDirectoryPort, send: SessionSendGatePort, host: Request) {
+export async function bindSessionDirectory(base: SessionDirectoryPort, send: SessionSendGatePort, host: Request,
+  db?: SqlDataRuntime['db'],
+  imSource?: (identity: Parameters<SessionSendGatePort['commit']>[0], signal: AbortSignal) => ReturnType<typeof ownerImReplySource>) {
   const route = <T>(name: string, args: object, key = '', signal?: AbortSignal, source?: { session_id: number; title: string; runId?: string }) =>
     host('agent.external.sessions', { name, args, key, source }, signal) as Promise<T>
   const platforms = await route<string[]>('platforms', {})
@@ -17,16 +22,7 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
       const platform = input.platform ?? 'all'
       const own = platform === 'all' || platform === 'gugu' ? await base.list(identity, input, signal) : []
       if (platform === 'gugu' || platforms.length === 1) return own
-      const other = (await list()).filter(
-        (row) =>
-          (platform === 'all' || row.platform === platform) &&
-          (!input.status || input.status === 'all' || input.status === row.execution_phase) &&
-          (!input.source || row.source === input.source) &&
-          (!input.query || row.title.toLowerCase().includes(input.query.toLowerCase())),
-      )
-      return [...own, ...other]
-        .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-        .slice(0, input.limit)
+      return mergeSessionDirectory([...own, ...await list()], input)
     },
     async read(identity, input, signal) {
       if (!external(input.session_id)) return base.read(identity, input, signal)
@@ -41,13 +37,12 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
       return route('receipt', { session_id: target.session_id }, key(identity, call))
     },
     async configure(input, scope, call) {
-      const self = String(input.session_id) === scope.identity.sessionId
+      if (input.action !== 'get') throw new Error('设置变更必须通过会话权限门')
       const value = await route<Record<string, unknown>>(
         'session_set',
         input,
         key(scope.identity, call.id),
         scope.signal,
-        self ? { session_id: input.session_id, title: '', runId: scope.identity.runId } : undefined,
       )
       return {
         kind: 'completed',
@@ -61,7 +56,9 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
     async commit(identity, input, request, signal) {
       if (!external(input.session_id)) return send.commit(identity, input, request, signal)
       signal.throwIfAborted()
-      const source = await base.target?.(identity, Number(identity.sessionId), signal)
+      const source = imSource ? await imSource(identity, signal)
+        : await base.target?.(identity, Number(identity.sessionId), signal)
+      signal.throwIfAborted()
       if (!source) throw new Error('来源会话不可用')
       const value = await route<Record<string, unknown>>(
         'session_send',
@@ -69,6 +66,8 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
         key(identity, request.toolCallId),
         signal, source,
       )
+      if (db && !value.error && typeof value.run_id === 'string')
+        Object.assign(value, await subscribeSession(db,source.session_id,input.session_id,value.run_id,input.notify))
       return { kind: 'completed', mutated: !value.error, successful: !value.error, value }
     },
   }

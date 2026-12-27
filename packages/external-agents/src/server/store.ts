@@ -147,6 +147,33 @@ export class Registry {
     if (changed.changes !== 1) throw new Error('会话已变化')
     return this.get(b.id)
   }
+  applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
+    this.transaction(() => {
+      const current = this.get(b.id)
+      if (current.latest !== b.latest || current.intent || current.instance !== b.instance ||
+          current.identity !== b.identity || current.approval !== b.approval) throw new Error()
+      this.setApproval(b.id, mode, b.revision)
+      this.db.prepare('INSERT INTO external_config_receipts(session,request,receipt) VALUES(?,?,?)')
+        .run(b.id, request, value)
+    })
+  }
+  trackingState(id: string, delivery: string, source: number) {
+    this.get(id)
+    const row = this.db.prepare(`SELECT d.state,d.source,(SELECT i.id FROM external_interactions i
+      WHERE i.delivery=d.id AND i.generation=? AND i.consumed=0 AND i.expires>? LIMIT 1) AS prompt
+      FROM external_deliveries d WHERE d.session=? AND d.id=?`).get(this.generation,Date.now(),id,delivery)
+    if (!row || typeof row.source !== 'string') return 'unknown'
+    const origin = JSON.parse(row.source).origin
+    if (origin?.driverId !== 'gugu' || origin.sessionNumber !== source) return 'unknown'
+    if (row.state === 'waiting' && row.prompt) return 'interaction:' + createHash('sha256').update(String(row.prompt)).digest('hex')
+    return row.state === 'recovered' || row.state === 'acknowledged' ? 'unknown' : row.state
+  }
+  pendingRequest(delivery: string, request: string) {
+    return !!this.db.prepare(`SELECT 1 FROM external_interactions i JOIN external_deliveries d ON i.delivery=d.id
+      JOIN external_sessions s ON s.id=d.session WHERE i.id=? AND i.delivery=? AND i.generation=?
+      AND i.consumed=0 AND i.expires>? AND s.owner=? AND s.latest=d.id`)
+      .get(request, delivery, this.generation, Date.now(), this.owner)
+  }
   setApproval(id: string, mode: ApprovalMode, revision: number) {
     // 弹窗等待期间可能已切换工作区，旧确认不能授权新目录。
     const result = this.db.prepare(`UPDATE external_preferences SET approval=?, revision=revision+1

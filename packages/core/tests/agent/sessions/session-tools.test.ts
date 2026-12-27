@@ -29,7 +29,12 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     sqlite.prepare("INSERT INTO agent_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
     sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5)').run(owner.replaceAll('-', ''))
     sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN session_context TEXT; ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
-    sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN model_id TEXT")
+    sqlite.exec(`
+      ALTER TABLE agent_sessions ADD COLUMN model_id TEXT;
+      ALTER TABLE agent_sessions ADD COLUMN active_run_id TEXT;
+      CREATE TABLE agent_interaction_bindings (user_id TEXT, session_id INTEGER, run_id TEXT, prompt_id INTEGER);
+      CREATE TABLE interaction_prompts (id INTEGER, user_id TEXT, session_id INTEGER, status TEXT, kind TEXT, schema_json TEXT);
+    `)
     const {compileLogicalMigrations}=await import('../../../../database/src/migrations/plan.js')
     const {sessionModelPreferences}=await import('../../../../database/src/migrations/0090_session_model_preferences.js')
     for(const item of compileLogicalMigrations('sqlite',[sessionModelPreferences])[0]!.statements)sqlite.exec(item.sql)

@@ -58,6 +58,9 @@ describe('日历公共读取用例与正式临时SQLite schema', () => {
     expect((await list(owner, range)).map(row => row.title)).toEqual(['跨日活动', '订阅活动', '事件2'])
     const expected = [{ id: null, date: '2026-11-14', time: '01:00', read_only: true,
       source: { provider: 'ics', subscription_id: id, label: '公开排期' } }]
+    expect(await list(owner, { ...range, titleQuery: '订阅', limit: 1 })).toMatchObject(expected)
+    expect(await list(owner, { ...range, titleQuery: '跨日', limit: 1 })).toMatchObject([{ title: '跨日活动', id: null }])
+    expect(await list(owner, { ...range, titleQuery: '其他用户' })).toEqual([])
     expect(await list(owner, { ...range, subscription: id })).toMatchObject(expected)
     expect(await list(owner, { ...range, subscription: '公开排期' })).toMatchObject(expected)
     expect(await list(owner, { ...range, subscription: '不存在' })).toEqual([])

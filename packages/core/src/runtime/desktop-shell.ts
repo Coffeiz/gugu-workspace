@@ -1,6 +1,6 @@
 import { runWhileAuthorized } from '@gugu/sandbox/authorization'
 import { randomUUID } from 'node:crypto'
-import { createHostShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '@gugu/agent/security/shell-policy'
+import { createHostShellGrants, sessionShellGrants, evaluateSandboxShell, sandboxExecutionPlan } from '@gugu/agent/security/shell-policy'
 import { isIsolatedWorkspaceWrite } from '@gugu/agent/security/workspace-write'
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,7 +19,7 @@ import type { createSqliteToolConfirmation } from './interaction-sqlite-confirma
 import type { ToolResult } from '@gugu/agent/models'
 
 const hostGrants = createHostShellGrants(30 * 60 * 1000)
-const localShellGrants = createHostShellGrants(30 * 60 * 1000)
+const localShellGrants = sessionShellGrants.sqlite
 export type DesktopShellMode = { mode: 'local' | 'isolated'; revision: string }
 
 export type DesktopHostAccess = { automaticMode: boolean; shellEnabled: boolean; dangerousEnabled: boolean }

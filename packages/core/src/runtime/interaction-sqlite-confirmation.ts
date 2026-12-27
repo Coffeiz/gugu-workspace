@@ -22,7 +22,7 @@ import type { AgentPromptSpec } from '@gugu/agent/interactions/prompt-descriptio
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
+  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'session_set' | 'session_interact' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -138,7 +138,7 @@ export function createSqliteToolConfirmation(
         const executionScope = snapshot.targetsDigest.startsWith('host:')
           ? '执行范围：宿主机。确认后此会话可在未来 30 分钟复用宿主机授权。'
           : snapshot.targetsDigest.startsWith('sandbox:')
-            ? '执行范围：隔离环境。确认后此会话可在未来 30 分钟复用当前隔离范围授权，网络仍受隔离策略限制。'
+            ? '执行范围：隔离环境。本次确认仅适用于当前命令，网络仍受隔离策略限制。'
             : undefined
         summary = [action, executionScope, workdir ? `工作目录：${workdir}` : '工作目录：当前会话工作区', `命令：${command}`,
           description && `操作说明：${description}`].filter(Boolean).join('\n')
@@ -191,8 +191,8 @@ export function createSqliteToolConfirmation(
         const item = input as { target: 'trash' | 'archive' | 'read' | 'unread'; uid: number; account: string }
         const label = { trash: '移入垃圾箱', archive: '归档', read: '标为已读', unread: '标为未读' }[item.target]
         summary = `${label} · 邮箱 ${item.account} · 邮件 UID ${item.uid}`
-      } else if (action === 'unpin_message') {
-        if (!describeTarget) throw new CoreError('conflict', '置顶确认不可用')
+      } else if (action === 'unpin_message' || action === 'session_set' || action === 'session_interact') {
+        if (!describeTarget) throw new CoreError('conflict', '会话确认不可用')
         const description = await describeTarget(tx, identity, input, snapshot)
         summary = typeof description === 'string' ? description : description.body
       } else if (action === 'delete_skill') {
@@ -212,7 +212,7 @@ export function createSqliteToolConfirmation(
         summary = canvasConfirmationLabels[action]
       }
       return { kind: 'confirm', title: action === 'send_email' ? '请确认发送邮件' : '请确认操作', body: summary, context, options: [
-        { id: 'confirm', label: action === 'send_email' ? '确认发送' : '确认', actionType: 'confirm' },
+        { id: 'confirm', label: action === 'send_email' ? '确认发送' : action === 'session_set' ? '确认修改' : '确认', actionType: 'confirm' },
         { id: 'cancel', label: '取消', actionType: 'cancel' },
       ], expiresMinutes: 5 }
     },

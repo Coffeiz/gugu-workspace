@@ -29,6 +29,10 @@ it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、�
   const before=file.prepare('SELECT * FROM mind_maps').all()
   expect(await call('canvas_get',{canvas_id:1,limit:1})).toMatchObject({successful:true,value:{nodes:[{node_id:1,layout:{effective_size:{w:240,h:140}}}],pagination:{total:2,next_offset:1},truncated:true,
    relation_count:1,relation_audit_scope:'visible_nodes',relation_audit:[{status:'incomplete'}]}})
+  const external=await createSqlMindCanvasReader(db,'sqlite').getAgentCanvas(owner,{canvas_id:1,limit:1},scope.signal,'external')
+  expect(external).toMatchObject({nodes:[{node_id:1,title:'发布计划'}],pagination:{total:2,next_offset:1},
+    relations:[{source_node_id:1,target_node_id:2,type:'related'}]})
+  expect(JSON.stringify(external)).not.toMatch(/content_md|content_plain|preview|检索 条件|relation_audit|ref_snapshot/)
   const full=await call('canvas_get',{canvas_id:1,include_nodes:false})
   expect(full).toMatchObject({value:{relation_audit_scope:'relation_endpoints',relation_audit:[{status:'custom',recommended:{source_side:'right',target_side:'left'},source:{center:{x:120,y:70}}}]}})
   if(full.kind==='completed')expect(full.value).not.toHaveProperty('nodes')

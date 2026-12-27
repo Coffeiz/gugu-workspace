@@ -41,11 +41,14 @@ export function createSqlMindCanvasReader(db: Kysely<Database>, backend: Backend
       return rows.map(row => ({ ...row, item_updated_at: utc(row.item_updated_at).replace(' ', 'T').replace(/Z$/, '+00:00') }))
     },
     /** Agent 分页查询不使用 Web 列表的 200 条截断；计数只依据画布项。 */
-    async listAgentCanvases(raw: string, options: { projectId?: number | null; limit: number; offset: number; signal?: AbortSignal }) {
+    async listAgentCanvases(raw: string, options: { query?: string; projectId?: number | null; limit: number; offset: number; signal?: AbortSignal }) {
       options.signal?.throwIfAborted()
       const owner = ownerId(raw)
       let base = db.selectFrom('mind_maps').where('user_id', '=', owner).where('deleted_at', 'is', null)
       if (options.projectId != null) base = base.where('project_id', '=', options.projectId)
+      if (options.query) base = base.where(backend === 'sqlite'
+        ? sql<boolean>`instr(lower(title),lower(${options.query})) > 0`
+        : sql<boolean>`strpos(lower(title),lower(${options.query})) > 0`)
       const totalRow = await base.select(db.fn.countAll().as('total')).executeTakeFirstOrThrow()
       options.signal?.throwIfAborted()
       let page = base.selectAll().select(sql<string>`${backend === 'postgres' ? sql`to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')` : sql`updated_at`}`.as('agent_updated_at'))
@@ -133,6 +136,9 @@ export function agentCanvasNodeSummary(row:CanvasRow,content=false){
    size_source:row.w!=null||row.h!=null?'explicit':'default',recommended_gap:150,recommended_center_distance:750},
   collapsed:Boolean(row.collapsed),z:Number(row.z),...(content?{content_md:row.content_md,content_plain:row.content_plain}:{})}
 }
+function relationFields(row: CanvasRow) {
+ return {relation_id:Number(row.id),source_node_id:Number(row.src_node_id),target_node_id:Number(row.dst_node_id),type:row.rel_type,status:row.status}
+}
 function anchor(data:Record<string,unknown>,id:number){
  if(data.relationAnchors!==undefined&&(data.relationAnchors===null||typeof data.relationAnchors!=='object'||Array.isArray(data.relationAnchors)))throw new Error('画布关系端点数据无效')
  const raw=object(data.relationAnchors)[String(id)],saved=object(raw)
@@ -178,7 +184,8 @@ export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
      focus_link:'gugu://focus-canvas/'+args.canvas_id+'/'+item.id}:{error:'画布节点不存在'}
    })
   },
-  async getAgentCanvas(raw:string,args:AgentCanvasOptions,signal?:AbortSignal){
+  async getAgentCanvas(raw:string,args:AgentCanvasOptions,signal?:AbortSignal,audience: 'internal' | 'external' = 'internal'){
+   const external=audience==='external'
    return read(signal,async()=>{
     const user=owner(raw),found=await canvas(user,args.canvas_id);signal?.throwIfAborted()
     if(!found)return {error:'画布不存在'}
@@ -190,17 +197,27 @@ export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
      const base=rows(user,args.canvas_id,true).where('n.kind','in',['canvas_note','ref'])
      const count=await base.clearSelect().select(db.fn.countAll().as('total')).executeTakeFirstOrThrow();signal?.throwIfAborted()
      visible=await base.orderBy('i.z').orderBy('i.id').limit(limit).offset(offset).execute();signal?.throwIfAborted()
-     result.nodes=visible.map(row=>agentCanvasNodeSummary(row,args.include_content===true))
+     result.nodes=visible.map(row=>{
+       const node=agentCanvasNodeSummary(row,args.include_content===true)
+       if(!external)return node
+       const {node_id,item_id,kind,title,position,size,ref_type}=node
+       return {node_id,item_id,kind,title,position,size,ref_type}
+     })
      result.pagination={offset,limit,total:Number(count.total),next_offset:offset+visible.length<Number(count.total)?offset+limit:null}
      result.truncated=offset+visible.length<Number(count.total)
     }
     if(args.include_relations!==false){
-     const ids=db.selectFrom('mind_canvas_items').select('node_id').where('canvas_id','=',args.canvas_id).where('user_id','=',user)
+     const ids=external ? rows(user,args.canvas_id,true).clearSelect().select('n.id').where('n.kind','in',['canvas_note','ref'])
+      : db.selectFrom('mind_canvas_items').select('node_id').where('canvas_id','=',args.canvas_id).where('user_id','=',user)
      let query=db.selectFrom('mind_relations').selectAll().where('user_id','=',user).where('canvas_id','=',args.canvas_id)
       .where('src_node_id','in',ids).where('dst_node_id','in',ids).where('deleted_at','is',null)
      const detached=Array.isArray(data.detachedRelationIds)?data.detachedRelationIds.filter((id):id is number=>Number.isSafeInteger(id)):[]
      if(detached.length)query=query.where('id','not in',detached)
      const relations=await query.orderBy('id').execute();signal?.throwIfAborted()
+     if(external)return {
+       canvas:{canvas_id:Number(found.id),title:found.title},nodes:result.nodes,pagination:result.pagination,
+       relations:relations.map(relationFields),relation_count:relations.length,
+     }
      let geometry=visible
      if(args.include_nodes===false){
       const endpoints=[...new Set(relations.flatMap(row=>[Number(row.src_node_id),Number(row.dst_node_id)]))]
@@ -211,9 +228,10 @@ export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
      }
      const byId=new Map(geometry.map(row=>[Number(row.id),agentCanvasNodeSummary(row)]))
      Object.assign(result,{relation_scope:'canvas',relation_audit_scope:args.include_nodes===false?'relation_endpoints':'visible_nodes',relation_count:relations.length,
-      relations:relations.map(row=>({relation_id:Number(row.id),source_node_id:Number(row.src_node_id),target_node_id:Number(row.dst_node_id),type:row.rel_type,status:row.status,...anchor(data,Number(row.id))})),
+      relations:relations.map(row=>({...relationFields(row),...anchor(data,Number(row.id))})),
       relation_audit:relations.map(row=>audit(row,byId,data))})
     }
+
     return result
    })
   },

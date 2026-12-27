@@ -353,8 +353,7 @@ it('桌面斜杠命令读取本机配置和当前运行，停止时使用明确�
       : command.action === 'readMemory' ? { text: '合成长期记忆' } : { outcome: 'requested' },
   }))
   target.guguDesktop = { agentSessions }
-  const mode = { read: vi.fn(async () => false), write: vi.fn(async (enabled: boolean) => enabled) }
-  const command = createDesktopChatCommandAccess(mode)
+  const command = createDesktopChatCommandAccess()
   try {
     expect((await listDesktopChatCommands()).map(item => item.command)).toEqual(['/stop', '/status', '/compact', '/goal', '/new', '/memory', '/forget', '/workspace', '/model', '/auto', '/help', '/shell'])
     await expect(command('/help', null)!()).resolves.toMatchObject({ text: expect.stringContaining('/memory') })
@@ -365,8 +364,7 @@ it('桌面斜杠命令读取本机配置和当前运行，停止时使用明确�
     await expect(command('/new', 42)!()).resolves.toEqual({ newSession: true })
     expect(agentSessions).not.toHaveBeenCalled()
     expect(command('/unhandled', 42)).toBeUndefined()
-    await expect(command('／auto on', 42)!()).resolves.toMatchObject({ automaticModeEnabled: true })
-    expect(mode.write).toHaveBeenCalledWith(true)
+    expect(command('／auto on', 42)).toBeUndefined()
     await expect(command('/status', 42)!()).resolves.toMatchObject({ text: expect.any(String) })
     await expect(command('/cancel', 42)!()).resolves.toMatchObject({ text: expect.any(String) })
     await expect(command('/mem', null)!()).resolves.toEqual({ text: '合成长期记忆' })
@@ -389,7 +387,7 @@ it('取消 /forget 的确认时只查询匹配范围，没有提交删除', asyn
     ok: true, result: { count: 2, revision: 'synthetic' },
   }))
   target.guguDesktop = { agentSessions }
-  const command = createDesktopChatCommandAccess({ read: vi.fn(), write: vi.fn() })
+  const command = createDesktopChatCommandAccess()
   const dialog = useConfirmDialog()
   try {
     const pending = command('/forget 合成记忆', null)!()

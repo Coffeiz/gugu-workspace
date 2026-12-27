@@ -5,7 +5,7 @@
       <span v-else-if="isConfirmationGate" class="confirmation-gate-icon" aria-hidden="true">
         <Icon name="status.warning" :size="15" />
       </span>
-      <span>{{ msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
+      <span>{{ permission ? t('chatUi.permission.title') : msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
     </div>
     <GuguChatQuestionBatch v-if="msg.interaction?.questions?.length && !resolved && !expired"
       :key="msg.interaction.promptId" :questions="msg.interaction.questions" :disabled="submitting"
@@ -15,6 +15,13 @@
       @submit="submitEmail" @cancel="cancelEmail" />
     <MarkdownView v-else-if="(isChoice || msg.interaction?.kind === 'question') && msg.interaction?.body"
       class="interaction-body interaction-body-markdown" :text="msg.interaction.body" />
+    <div v-else-if="permission" class="interaction-body confirmation-gate-body">
+      <div>{{ permission.target }}</div>
+      <strong>{{ t('chatUi.permission.' + permission.before) }} → {{ t('chatUi.permission.' + permission.after) }}</strong>
+      <div>{{ t('chatUi.permission.' + permission.scope) }} {{ permission.run }}</div>
+      <div>{{ t('chatUi.permission.risk') }}</div>
+      <details><summary>{{ t('chatUi.permission.details') }}</summary>{{ msg.interaction?.body }}</details>
+    </div>
     <div v-else-if="!isChoice && commandBlock" class="interaction-body confirmation-gate-body">
       <div v-if="commandBlock.before">{{ commandBlock.before }}</div>
       <code class="confirmation-gate-command">{{ commandBlock.command }}</code>
@@ -41,6 +48,7 @@
           <span class="interaction-choice-label">{{ option.label }}</span>
           <Icon v-if="!resolved && !expired && (!isMultiple || option.id === CUSTOM_REPLY_OPTION_ID)" class="interaction-choice-arrow" name="action.chevron-next" :size="15" />
         </template>
+        <template v-else-if="permission && (option.id === 'confirm' || option.id === 'cancel')">{{ t('chatUi.permission.' + option.id + 'Action') }}</template>
         <template v-else>{{ option.label }}</template>
       </ActionButton>
     </div>
@@ -152,6 +160,15 @@ const expired = ref(initiallyExpired)
 const isConfirmationGate = computed(() =>
   !isChoice.value && !props.msg.interaction?.questions?.length && !props.msg.interaction?.emailCompose,
 )
+// 只排版本机确认服务生成的差异，原始风险说明保留供核对，提交仍使用原卡令牌。
+const permission = computed(() => {
+  const card = props.msg.interaction
+  if (!card?.sessionSetting || card.kind !== 'confirm') return null
+  const match = /^会话 (#[0-9]+ → [^\n]+)\n(会话)?权限 (confirm|auto) → (confirm|auto)(?:，从下一次运行持续生效|（(仅排队任务，启动时生效|仅当前任务|持续用于此会话，清除临时覆盖)\s*([^）]*)）)/u.exec(card.body ?? '')
+  if (!match) return null
+  const scope = match[2] ? 'next' : match[5]?.startsWith('仅排队') ? 'queued' : match[5] === '仅当前任务' ? 'run' : 'session'
+  return {target:match[1]?.replace(' · 工作区 ', ' · ').replace('咕咕 #','GUGU #'),before:match[3],after:match[4],scope,run:match[6]}
+})
 const commandBlock = computed(() => {
   const body = props.msg.interaction?.body
   if (!isConfirmationGate.value || !body) return null
@@ -179,6 +196,7 @@ const confirmationFeedback = computed(() => {
   if (resolved.value) {
     if (isPausedConfirmation.value && interaction.selectedOptionId === 'cancel')
       return t('chatUi.confirmationDeniedContinue')
+    if (permission.value) return t(interaction.selectedOptionId === 'confirm' ? 'chatUi.permission.confirmed' : 'chatUi.permission.handled')
     return interaction.responseText || t('chatUi.submitted')
   }
   return submitting.value ? t('chatUi.confirmationSubmitting') : ''

@@ -1,3 +1,4 @@
+import { sessionAutomatic } from '@gugu/core/host/sessions'
 import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
 import type { AgentObservationPort } from '@gugu/core/agent'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity, InteractionResolution } from '@gugu/core/agent'
@@ -247,7 +248,12 @@ export function createDesktopSubagentRuntime(options: {
     const sharedRoot = !resourceRefs.length && (launch.workspaceFingerprint || readShellMode) ? await readRoot(signal).catch(() => null) : null
     const enabledShell = !resourceRefs.length && (!directory || sharedRoot)
       ? await createDesktopShellTool(db, createSqliteToolConfirmation(db, authorizedChildShell, "shell"), digest,
-        async scope => await authorizedChildShell(db, scope.identity, scope.signal) ? await readDesktopShellPreferences() : null,
+        async scope => {
+          if (!await authorizedChildShell(db, scope.identity, scope.signal)) return null
+          const prefs = await readDesktopShellPreferences()
+          return { ...prefs, automaticMode: await sessionAutomatic(db, 'sqlite', parent.ownerId,
+            Number(parent.sessionId), prefs.automaticMode, parent.runId) }
+        },
         sharedRoot ? async () => {
           const current = await readRoot(AbortSignal.timeout(5_000))
           return current?.identity === sharedRoot.identity && current.path === sharedRoot.path ? current : null

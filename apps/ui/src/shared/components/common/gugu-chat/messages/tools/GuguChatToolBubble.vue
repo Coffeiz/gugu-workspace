@@ -4,10 +4,14 @@
     <GuguChatToolRow :tool="displayTool" :expanded="expanded" :subagent-names="subagentNames"
       :status-text="statusOverride" :status-error="detailsError" :busy="waitingForOutput || (detailsLoading && expandRequested)"
       :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
-    <button v-if="sendReceipt" type="button" class="session-send-receipt"
+    <button v-if="sendReceipt && openSendReceipt" type="button" class="session-send-receipt"
       @click.stop="openSendReceipt">
       {{ t('chatUi.sessionSendReceipt', { id: sendReceipt.session }) }} <RiArrowRightUpLine size="13px" aria-hidden="true" />
     </button>
+    <span v-if="tracking?.event" class="tracking-state">{{ t('chatUi.tracking.' + tracking.event) }}</span>
+    <button v-if="tracking?.tracking" type="button" class="session-send-receipt" :disabled="stopping"
+      @click.stop="stopTracking">{{ t('chatUi.tracking.stop') }}</button>
+    <span v-if="trackingError" role="status" class="tracking-state">{{ t('chatUi.tracking.error') }}</span>
     </div>
     <Transition
       :css="false"
@@ -46,16 +50,16 @@
 
 <script setup lang="ts">
 import { RiArrowRightUpLine } from '@remixicon/vue'
-import { useUiStore } from '@/stores/ui'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
+import { useTracking } from './tracking'
 import { shellTasks, active, readShellOutput } from './background'
 import GuguChatToolRow from './GuguChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
 import { agentApi } from '@/services/api'
-import { chatToolDetailsKey } from '../../messages/chatPresentationAccess'
+import { chatToolDetailsKey, useSessionLink } from '../chatPresentationAccess'
 
 const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
@@ -111,19 +115,22 @@ const displayTool = computed<ChatMessage>(() => {
   return { ...props.msg, toolDurationMs: background.elapsed(row),
     toolStatus: active(row) ? 'running' : row.status === 'succeeded' ? 'success' : row.status === 'cancelled' ? 'cancelled' : 'error' }
 })
-function openSendReceipt() {
+const sessionLink = useSessionLink()
+const openSendReceipt = computed(() => {
   const receipt = sendReceipt.value
-  if (receipt) useUiStore().requestChatNavigation(receipt.session, receipt.message)
-}
+  return receipt && sessionLink(receipt.session, receipt.message)
+})
 const sendReceipt = computed(() => {
   if ((props.msg.toolDisplayName ?? props.msg.toolName) !== 'session_send' || props.msg.toolStatus !== 'success') return
   const value = props.msg.sessionSendReceipt ?? props.msg.toolResult
   if (!value || typeof value !== 'object') return
   const { target_session_id: session, message_id: message } = value as Record<string, unknown>
   if (typeof session === 'number' && Number.isSafeInteger(session) && session > 0
-    && typeof message === 'number' && Number.isSafeInteger(message) && message > 0) return { session, message }
+    && typeof message === 'number' && Number.isSafeInteger(message) && message > 0) return { session, message, delivery: 'delivery_id' in value && typeof value.delivery_id === 'string' ? value.delivery_id : undefined }
 })
 
+const { tracking, stopping, stopTracking, trackingError } = useTracking(
+  () => props.sessionId, () => sendReceipt.value?.delivery)
 const emit = defineEmits<{ 'update:expanded': [expanded: boolean] }>()
 const detailsLoading = ref(false)
 const detailsError = ref(false)
@@ -306,7 +313,8 @@ function cleanupDetailTransition(element: Element) {
 </script>
 
 <style scoped>
-.tool-heading { display: flex; align-items: center; gap: var(--space-sm); }
+.tracking-state { color: var(--content-secondary); font-size: var(--font-size-xs); }
+.tool-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
 .session-send-receipt {
   display: inline-flex;
   align-items: center;

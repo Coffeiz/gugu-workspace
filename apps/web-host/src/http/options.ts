@@ -288,6 +288,8 @@ export interface WebUiOptions {
   renameAgentSession?: (ownerId: string, sessionId: number, title: string) => Promise<RenamedAgentSession | null>
   deleteAgentSession?: AgentSessionDeleteOperations
   agentSessionModel?: (ownerId: string, sessionId: number, modelId?: string, options?:{effort?:string;version?:number;importOnly?:boolean}) => Promise<{ modelId: string | null } | null>
+  agentApproval?: ReturnType<typeof import('@gugu/core/agent-sessions').createSessionApprovalCommand>
+  agentTracking?: ReturnType<typeof import('@gugu/core/agent-sessions').createTrackingCommand>
   agentPins?: import('@gugu/core/agent-sessions').SessionPins
   listAgentMessages?: (ownerId: string, sessionId: number, options: AgentMessagePageOptions) => Promise<unknown>
   locateAgentMessage?: (ownerId: string, messageId: number) => Promise<{ id: number; sessionId: number } | null>

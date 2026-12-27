@@ -1,3 +1,6 @@
+import { initializeSessionApproval } from '@gugu/core/agent-sessions'
+import { withBorrowedAgentPostgres } from '@gugu/core/data'
+import { CoreError } from '@gugu/core'
 import { modelChoiceOf } from '../../byok/model-catalog.js'
 import { agentChatReceiptKey, postgresAgentChatReceipts } from '@gugu/core/agent/chat-admission'
 import type { Pool, PoolClient } from 'pg'
@@ -8,6 +11,7 @@ import type { AgentDispatchInput, RunModelPin } from '../run/dispatch.js'
 import { enqueuePostgresAgentRagRebuild } from '../rag/jobs.js'
 
 export interface AgentChatPreparationPorts {
+  automaticModeEnabled?: boolean
   observation?: AgentObservationPort
   /** 根据会话默认值创建记录，由调用方管理事务边界。 */
   createSession(client: PoolClient, ownerId: string, title: string): Promise<number>
@@ -54,6 +58,7 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const result = await withPostgresTransaction(pool, async client => {
     if (!ownerId || !runId || runId.length > 128) throw new TypeError('用户或运行身份无效')
     const key = input.client_message_id ? agentChatReceiptKey(ownerId, input.session_id, input.client_message_id, {
+      ...(input.approval_mode ? { approval_mode: input.approval_mode } : {}),
       message: input.message, greeting: input.greeting?.trim() || null,
       attachments: input.attachments ?? [], references: input.references ?? [],
       ...(input.reasoning_effort && { effort: input.reasoning_effort }),
@@ -82,6 +87,11 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       isNew = true
       const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
       if (!owned.rowCount) throw new Error('会话创建身份无效')
+    }
+    if (input.approval_mode) {
+      if (!isNew || input.session_id != null) throw new CoreError('invalid_request', '只能在新会话中指定初始权限')
+      await withBorrowedAgentPostgres(client, tx => initializeSessionApproval(tx, 'postgres',
+        ownerId, sessionId, input.approval_mode, ports.automaticModeEnabled === true))
     }
     if (!await ports.registerStartup(client, { ownerId, sessionId: String(sessionId), runId }))
       throw new Error('运行启动登记冲突')

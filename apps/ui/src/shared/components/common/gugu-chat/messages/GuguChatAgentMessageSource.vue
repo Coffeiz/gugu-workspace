@@ -10,19 +10,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed } from 'vue'
 import { RiArrowRightUpLine } from '@remixicon/vue'
-import { useUiStore } from '@/stores/ui'
+import { useSessionLink } from './chatPresentationAccess'
 import type { ChatMessage } from '../chatTypes'
 
 const props = defineProps<{ source: NonNullable<ChatMessage['agentMessage']> }>()
-const ui = useUiStore()
-const sessionLink = inject<(id: number) => (() => void) | undefined>('agentSessionLink')
-const open = computed(() => {
-  const { from_session_id: id, from_message_id: message } = props.source
-  if (id > 2147483647 || (sessionLink && !message)) return sessionLink?.(id)
-  return () => ui.requestChatNavigation(id, message)
-})
+const sessionLink = useSessionLink()
+const open = computed(() => sessionLink(props.source.from_session_id, props.source.from_message_id ?? null))
 </script>
 
 <style scoped>

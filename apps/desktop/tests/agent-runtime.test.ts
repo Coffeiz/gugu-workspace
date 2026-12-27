@@ -132,6 +132,108 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     } finally { releaseProvider() }
   })
 
+  it.each(['权限','单选','多选','文本','整组','明确代答'])('经元工具跨会话提交%s核验主人决定并续接原任务', { timeout: 25_000 }, async mode => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const [source, target] = await runtime.db.transaction().execute(async tx => [
+      await createDesktopAgentSession(tx, ownerId, '合成发送方'),
+      await createDesktopAgentSession(tx, ownerId, '合成接收方'),
+    ])
+    let round = 0
+    let interaction = ''
+    const debug: unknown[] = []
+    const question = {title:'选择主题',body:'喜欢哪种颜色',options:[{id:'a',label:'蓝色'},{id:'b',label:'绿色'}]}
+    const ask = mode === '整组' ? {kind:'questions',title:'选择主题',questions:[{...question,id:'q1'},{title:'补充',id:'q2'}]}
+      : mode === '文本' ? {kind:'question',title:'主题',body:'请输入颜色'}
+      : {...question,kind:'choice',selection_mode:mode === '多选' ? 'multiple':'single'}
+    const answer = mode === '整组' ? {answer:JSON.stringify([{question_id:'q1',option_ids:['a']},{question_id:'q2',text:'蓝色'}])}
+      : mode === '多选' ? {option_ids:['a','b']} : mode === '文本' ? {answer:'蓝色'} : {option_id:'a'}
+    const provider = createServer(async (request, response) => {
+      await Array.fromAsync(request)
+      round++
+      const toolName = mode === '权限' ? 'session_set' : 'session_interact'
+      const tool = round === 1 && mode !== '权限' ? {name:'ask_user',arguments:JSON.stringify(ask)}
+        : round === 1 ? { name:'search_tools', arguments:JSON.stringify({names:[toolName]}) }
+        : round === 2 && mode !== '权限' ? {name:'search_tools',arguments:JSON.stringify({names:[toolName]})}
+        : round === (mode === '权限' ? 2 : 3) ? { name:'call_tool', arguments:JSON.stringify({
+          tool_name:toolName,arguments:mode === '权限' ? {session_id:target.id,action:'set',approval_mode:'auto',approval_scope:'session'}
+          : {session_id:target.id,action:'respond',interaction_id:interaction,...answer}
+        }) } : undefined
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const delta = tool ? { tool_calls: [{ index: 0, id: `session-send-${round}`, type: 'function', function: tool }] }
+        : { content: '结束' }
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: tool ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
+    const config = {
+      provider: 'local' as const, api_format: 'openai' as const, base_url: `http://127.0.0.1:${address.port}/v1`,
+      api_key: '', model: 'synthetic', context_tokens: 128_000, max_tokens: 512, web_search_enabled: false,
+    }
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      debug.push(method === 'agent.log.append' ? params.line : method)
+      if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
+      if (method === 'agent.external.sessions') return ['gugu']
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    try {
+      const read = async (id:number) => (await readDesktopAgentHistoryPage(runtime.db, ownerId, id, undefined,
+        () => loadSqliteAgentRunSecret(runtime.db, path))).messages.flatMap(message => message.interactions ?? [])
+      if (mode !== '权限') {
+        await runs.start(target.id,'提问',randomUUID(),config,undefined,true)
+        await expect.poll(async () => (await read(target.id)).length,{timeout:5000}).toBe(1)
+        const { withSessionDecisions, createSqlAgentSessionDirectoryReader } = await import('@gugu/core/host/sessions')
+        const port = withSessionDecisions(createSqlAgentSessionDirectoryReader(runtime.db,'sqlite'), {
+          db:runtime.db,backend:'sqlite',secret:await loadSqliteAgentRunSecret(runtime.db,path),enabled:true,automaticEnabled:true,
+          async baseline(){return false},async submit(){throw new Error('只读查询')}
+        })
+        const input = {session_id:target.id,action:'get' as const}
+        const result = await port.interact!(input,{identity:{ownerId,sessionId:String(source.id),runId:'synthetic'},
+          roundId:'lookup',resolution:null,signal:new AbortController().signal,async execute():Promise<never>{throw new Error()}},
+          {id:'query',name:'session_interact',input})
+        expect(result).toMatchObject({value:{status:'waiting',interaction_id:expect.any(String)}})
+        if (result.kind !== 'completed') throw new Error('查询失败')
+        expect(JSON.stringify(result.value)).not.toContain('token')
+        interaction = (result.value as {interaction_id:string}).interaction_id
+      }
+      const userMessage = mode === '明确代答' ? `代答 #${target.id} ${(await read(target.id))[0]!.id} 蓝色` : '发送一条合成消息'
+      await runs.start(source.id,userMessage,randomUUID(),config,undefined,true)
+      const prompts = () => read(source.id)
+      if (mode === '明确代答') {
+        await expect.poll(async () => (await read(target.id))[0]?.resolved,{timeout:5000}).toBe(true)
+        expect(await prompts()).toEqual([])
+        await expect.poll(async () => (await sql`SELECT result FROM agent_session_decisions`.execute(runtime.db)).rows[0]?.result).toContain('咕咕代答')
+        return
+      }
+      await expect.poll(async () => (await prompts()).length || debug.slice(-4), {timeout:5000}).toBe(1)
+      const [prompt] = await prompts()
+      const approvals = async () => (await sql`SELECT session_id,mode FROM agent_session_approvals`.execute(runtime.db)).rows
+      expect(await approvals()).toEqual([])
+      expect(prompt!.body).toContain(mode === '权限' ? 'confirm → auto' : '蓝色')
+      const token = prompt!.options.find(option => option.id === 'confirm')!.token
+      await runs.respond(source.id,prompt!.run_id!,prompt!.id,randomUUID(),{token},config)
+      if (mode !== '权限') {
+        await expect.poll(async () => (await read(target.id))[0]?.resolved,{timeout:5000}).toBe(true)
+        const [original] = await read(target.id)
+        await expect.poll(async () => (await sql`SELECT run_id,status FROM agent_run_checkpoints
+          WHERE session_id=${target.id}`.execute(runtime.db)).rows).toEqual([{run_id:original!.run_id,status:'completed'}])
+        expect(await approvals()).toEqual([])
+      } else await expect.poll(approvals).toEqual([{session_id:target.id,mode:'auto'}])
+    } finally {
+      await runs.close()
+      await new Promise<void>(resolve => provider.close(() => resolve()))
+      await runtime.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('桌面跨会话发送不设确认门，字符串 ID 直接投递，重复内容只投递一次', { timeout: 25_000 }, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
     const path = join(directory, 'core.db')
@@ -202,6 +304,15 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_session_send_receipts
         WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
         .toEqual(['replayed', 'started'])
+      const { collectSessionEvents, createTrackingCommand } = await import('@gugu/core/host/sessions')
+      const { rows: [subscription] } = await sql<{delivery_id:string}>`SELECT delivery_id FROM agent_session_tracking
+        WHERE session_id=${source.id} AND target=${target.id}`.execute(runtime.db)
+      expect(subscription).toBeDefined()
+      const status = createTrackingCommand(runtime.db, 'sqlite')
+      await Promise.all([1,2].map(() => collectSessionEvents(runtime.db,'sqlite')))
+      expect(await status(ownerId, source.id, {action:'status',delivery_id:subscription!.delivery_id}))
+        .toEqual({tracking:false,event:'completed'})
+      expect((await sql`SELECT id FROM site_notifications WHERE created_by='scheduled_task'`.execute(runtime.db)).rows).toHaveLength(0)
       const stored = await sql<{ content_json: string }>`SELECT content_json FROM agent_messages
         WHERE session_id=${target.id} AND origin='agent'`.execute(runtime.db)
       expect(stored.rows).toHaveLength(1)

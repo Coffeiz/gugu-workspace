@@ -1,3 +1,4 @@
+import { sessionRecipient } from '../../../src/modules/agent/run/session-recipient.js'
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
 
 import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
@@ -93,7 +94,7 @@ test('刷新时的活跃状态与 SSE 运行定位一致，并隔离 owner', { s
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
-      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
+      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,cancel_requested boolean DEFAULT false,request_expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz,sequence bigint DEFAULT 6,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,completed_at timestamptz)`)
@@ -494,10 +495,10 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE agent_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz, model_id text);
+    await pool.query(`CREATE TABLE agent_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz, model_id text, workspace_id integer, chat_type text);
       CREATE TABLE agent_session_model_preferences(session_id integer, model_id text, reasoning_effort text);
       CREATE TABLE agent_messages(id integer, session_id integer, message_seq integer, role text, content text, content_json jsonb, created_at timestamptz, sent_at timestamptz, canonical_batch_id text);
-      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
+      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,cancel_requested boolean DEFAULT false,request_expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       ${interactionTables}`)
     const ownerId = randomUUID()
@@ -514,8 +515,19 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
     assert.ok(result && !('error' in result))
     assert.deepEqual(result, JSON.parse(JSON.stringify(result)))
     assert.equal(result.execution_phase, 'waiting_confirmation')
+    assert.equal((await reader.list(identity,{status:'waiting_confirmation',limit:10},signal))[0]?.interaction?.kind,'confirmation')
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,'synthetic','selected',true,now()+interval '5 minutes')",[ownerId])
+    assert.deepEqual((await reader.list(identity,{status:'stopping',limit:10},signal)).map(r=>r.session_id),[1])
+    await pool.query("DELETE FROM agent_run_dispatch")
+    await pool.query("UPDATE agent_sessions SET active_run_id=NULL WHERE id=1")
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,'next','queued',false,now()+interval '5 minutes')",[ownerId])
+    assert.deepEqual((await reader.list(identity,{status:'queued',limit:10},signal)).map(r=>r.session_id),[1])
+    await pool.query("UPDATE agent_sessions SET active_run_id='synthetic' WHERE id=1")
     assert.equal(result?.has_more, false)
     assert.equal(result?.messages[0]?.message_id, 2)
+    await pool.query("UPDATE interaction_prompts SET kind='choice',schema_json=$1",[{context:{tool_name:'ask_user'}}])
+    assert.deepEqual((await reader.list(identity,{status:'waiting_input',limit:10},signal)).map(r=>r.session_id),[1])
+    assert.equal((await reader.list(identity,{status:'waiting_confirmation',limit:10},signal)).length,0)
     await pool.query("UPDATE interaction_prompts SET expires_at=now()-interval '1 minute'")
     assert.equal((await reader.list(identity, { status: 'running', limit: 10 }, signal))[0]?.session_id, 1)
   } finally {
@@ -537,6 +549,12 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));
       CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
+    await pool.query('ALTER TABLE agent_sessions ADD PRIMARY KEY(id)')
+    const { compileLogicalMigrations } = await import('../../../../../packages/database/src/migrations/plan.js')
+    const { sessionDecisions } = await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')
+    const { sessionNotifications } = await import('../../../../../packages/database/src/migrations/0098_session_notifications.js')
+    for (const migration of compileLogicalMigrations('postgres',[sessionDecisions,sessionNotifications]))
+      for (const step of migration.statements) await pool.query(step.sql)
     const ownerId = randomUUID(), sender = { ownerId, sessionId: '1', runId: 'synthetic', roundId: 'round' }
     await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
     let notifications = 0
@@ -548,11 +566,75 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
         assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, notifications)
       },
     })
-    const input = { session_id: 2, message: '合成正文' }
+    const input = { session_id: 2, message: '合成正文', notify:['interaction','completed'] }
     const signal = new AbortController().signal
     const request = (toolCallId: string) => ({ toolCallId })
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"replayed"/)
+    const { collectSessionEvents, createTrackingCommand } = await import('@gugu/core/agent-sessions')
+    const tracking = createTrackingCommand(db,'postgres')
+    const subscription = await pool.query('SELECT delivery_id FROM agent_session_tracking')
+    assert.equal(subscription.rowCount,1)
+    const delivery_id = subscription.rows[0].delivery_id
+    assert.equal((await tracking(ownerId,1,{action:'status',delivery_id})).tracking,true)
+    await assert.rejects(tracking(randomUUID(),1,{action:'stop',delivery_id}))
+    await pool.query(`CREATE TABLE agent_run_checkpoints(user_id uuid,session_id int,run_id text,status text);
+      CREATE TABLE agent_interaction_bindings(user_id uuid,session_id int,run_id text,prompt_id int);
+      CREATE TABLE interaction_prompts(user_id uuid,session_id int,id int,status text);
+      CREATE TABLE site_notifications(title text,content text,color text,target uuid,bubble boolean,persist boolean,created_by text,created_at timestamptz)`)
+    await pool.query("INSERT INTO agent_run_checkpoints VALUES ($1,2,$2,'waiting')",[ownerId,delivery_id])
+    await pool.query("INSERT INTO agent_interaction_bindings VALUES ($1,2,$2,7)",[ownerId,delivery_id])
+    await pool.query("INSERT INTO interaction_prompts VALUES ($1,2,7,'active')",[ownerId])
+    const { subscribeSession } = await import('@gugu/core/host/sessions')
+    const silent = await subscribeSession(db,1,2,'silent')
+    assert.equal(silent.tracking,true)
+    assert.deepEqual(silent.notify,[])
+    await pool.query("INSERT INTO agent_run_checkpoints VALUES ($1,2,'silent','failed')",[ownerId])
+    const recipients: string[] = []
+    const collect = () => collectSessionEvents(db,'postgres',{async notify(source,_text,owner,delivery){
+      recipients.push([source,owner,delivery].join('/'))
+    }})
+    await Promise.all([collect(),collect()])
+    await collect()
+    assert.deepEqual(recipients,[`1/${ownerId}/${delivery_id}`])
+    assert.deepEqual(await tracking(ownerId,1,{action:'status',delivery_id:'silent'}),{tracking:false,event:'failed'})
+    assert.equal((await pool.query('SELECT target FROM site_notifications')).rowCount,0)
+    assert.deepEqual(await tracking(ownerId,1,{action:'status',delivery_id}),{tracking:true,event:'interaction'})
+    // 从目标提交到 IM 投递回调，覆盖监听正在扫描时再次收到事件的路径。
+    const {startSessionTracking,wakeSessionTracking} = await import('@gugu/core/host/sessions')
+    const samples: number[] = []
+    let ack = Promise.withResolvers<void>()
+    const close = startSessionTracking(db,'postgres',{
+      async notify(source,_,owner,delivery) {
+        assert.deepEqual([source,owner,delivery],[1,ownerId,delivery_id])
+        ack.resolve()
+      },
+    },err => ack.reject(err))
+    try {
+      for (let i=0;i<100;i++) {
+        ack = Promise.withResolvers<void>()
+        await pool.query(`UPDATE interaction_prompts SET id=id+1;
+          UPDATE agent_interaction_bindings SET prompt_id=prompt_id+1`)
+        const before = performance.now()
+        wakeSessionTracking('postgres')
+        let timeout: NodeJS.Timeout | undefined
+        try {
+          await Promise.race([ack.promise,new Promise<never>((_,reject) => {
+            timeout = setTimeout(() => reject(new Error('等待通知超时')),5000)
+          })])
+        } finally { clearTimeout(timeout) }
+        samples.push(performance.now()-before)
+      }
+    } finally { await close() }
+    const p95 = samples.sort((a,b) => a-b)[94]!
+    console.info('隔离 PostgreSQL 跟踪 100 次，P95 毫秒',p95)
+    assert.ok(p95 < 2000)
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM site_notifications')).rows[0].n,0)
+    assert.equal((await tracking(ownerId,1,{action:'stop',delivery_id})).tracking,false)
+    assert.equal((await tracking(ownerId,1,{action:'stop',delivery_id})).tracking,false)
+    await pool.query("UPDATE agent_run_checkpoints SET status='completed'")
+    await collect()
+    assert.equal(recipients.length,1)
     const { rows } = await pool.query('SELECT content_json,origin,sent_at FROM agent_messages WHERE session_id=2')
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.origin, 'agent')
@@ -575,10 +657,48 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('third'), signal)), /"dispatch":"queued"/)
     assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, 2)
     assert.equal(notifications, 2)
+    // 同目标两个来源，先不启动通知投递器，再并发恢复，不能重放任务。
+    await pool.query("INSERT INTO agent_sessions VALUES (3,$1,'第二来源','web',0,now(),'running',0)",[ownerId])
+    const second = {...sender,sessionId:'3',runId:'second-source'}
+    await delivery.sessionSend.commit(second,input,request('another'),signal)
+    assert.equal(notifications,3)
+    await pool.query(`INSERT INTO agent_run_checkpoints SELECT $1,2,delivery_id,'completed'
+      FROM agent_session_tracking WHERE events<>'[]'`,[ownerId])
+    await collectSessionEvents(db,'postgres')
+    const queued = await pool.query('SELECT session_id,delivery_id FROM agent_session_notifications ORDER BY session_id')
+    assert.deepEqual(queued.rows.map(row=>row.session_id),[1,3])
+    assert.notEqual(queued.rows[0].delivery_id,queued.rows[1].delivery_id)
+    await Promise.all([collect(),collect()])
+    assert.deepEqual(recipients.slice(1).sort(),queued.rows.map(r=>[r.session_id,ownerId,r.delivery_id].join('/')))
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_session_notifications')).rows[0].n,0)
   } finally {
     await db.destroy()
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
     await admin.end()
   }
+})
+
+test('群内派发只通知原绑定主人，换号、解绑、成员、错单均不投递', { skip: !url }, async () => {
+  const pool = new Pool({ connectionString: url, max: 1 })
+  try {
+    await pool.query(`CREATE TEMP TABLE users AS SELECT 'owner'::text id,true is_active,'active'::text account_status;
+      CREATE TEMP TABLE user_bots AS SELECT 1 id,'qq'::text platform,'owner'::text user_id,true enabled,'sender'::text owner_platform_user_id;
+      CREATE TEMP TABLE agent_messages AS SELECT 2 id,3 session_id,'origin'::text run_id,'user'::text role,'group'::text chat_type,'sender'::text platform_user_id;
+      CREATE TEMP TABLE agent_session_send_receipts AS SELECT 3 session_id,'origin'::text run_id,'target'::text target_run_id,'sent'::text dispatch;
+      CREATE TEMP TABLE gugu_im_inbound_receipts AS SELECT 2 message_id,3 session_id,'origin'::text run_id,'owner'::text user_id,
+        'qq'::text platform,'1'::text bot_id,'group'::text chat_type,'dispatched'::text state`)
+    const read = () => sessionRecipient(pool,3,'owner','target',null)
+    assert.equal((await read()).platform_user_id,'sender')
+    assert.equal((await sessionRecipient(pool,3,'owner',null,'origin')).bot_id,'1')
+    assert.equal(await sessionRecipient(pool,3,'owner',null,'other'),undefined)
+    assert.equal(await sessionRecipient(pool,3,'other','target',null),undefined)
+    assert.equal(await sessionRecipient(pool,3,'owner','other',null),undefined)
+    for (const id of ['member',null]) {
+      await pool.query('UPDATE user_bots SET owner_platform_user_id=$1',[id])
+      assert.equal(await read(),undefined)
+    }
+    await pool.query("UPDATE user_bots SET owner_platform_user_id='sender',enabled=false")
+    assert.equal(await read(),undefined)
+  } finally { await pool.end() }
 })

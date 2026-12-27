@@ -106,3 +106,16 @@ test('同一 Gateway 流程兼容服务端事务与桌面 Run 回复端口', asy
     assert.equal(f.stats().resumes, 1)
   }
 })
+
+test('同时等待多张卡时拒绝裸选项，过期编号不会落入普通消息', async () => {
+  const f = fixture()
+  const dm = {...scope,chatType:'c2c' as const,chatId:null}
+  const expired = {...f.projected, scope:dm,kind:'confirm',options:[{id:'confirm',label:'确认',token:null}]}
+  const consume = createImTextChoiceConsumer({
+    service:f.service,
+    find:async () => [{...f.projected,scope:dm,promptId:8},expired],
+    async authorize(){ throw new Error('歧义或失效请求不能进入授权') },
+  })
+  for (const text of ['1','#7 确认','#9 确认']) assert.deepEqual(await consume(dm,text,signal),{status:'error'})
+  assert.deepEqual(f.stats(),{commits:0,resumes:0,redeems:0})
+})

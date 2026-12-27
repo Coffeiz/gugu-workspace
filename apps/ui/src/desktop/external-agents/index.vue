@@ -20,10 +20,14 @@ import type { ExternalAgentDriverId } from './types'
 const { t } = useI18n()
 const agents = useExternalAgents()
 
-provide('agentSessionLink', (number: number) => {
-  const session = agents.sessions.value.find(item => item.sessionNumber === number || item.id === `gugu:${number}`)
-  return session ? () => agents.selectSession(session.id) : undefined
-})
+provide('agentSessionLink', (number: number) => () => agents.openSessionNumber(number))
+const props = defineProps<{ targetSession?: number }>()
+const emit = defineEmits<{ navigated: [number] }>()
+watch(() => props.targetSession, id => {
+  if (id === undefined) return
+  agents.openSessionNumber(id)
+  emit('navigated', id)
+}, { immediate: true })
 
 const newSessionOpen = ref(false)
 
@@ -102,7 +106,7 @@ const selectedGuguId = computed<number | null>(() => {
           >
             <Icon v-if="item.id === 'all'" name="navigation.list" size="sm" class="mail-nav-icon" />
             <AgentDriverIcon v-else :driver-id="item.id" :size="14" class="mail-nav-icon" />
-            <span class="ea-nav-label">{{ item.label }}</span>
+            <span class="mail-nav-label">{{ item.label }}</span>
             <span
               v-if="item.id !== 'all' && connectionStateOf(item.id) && connectionStateOf(item.id) !== 'available'"
               class="ea-nav-state-tag"
@@ -117,7 +121,7 @@ const selectedGuguId = computed<number | null>(() => {
           :refreshing="agents.refreshing.value" :selected="agents.selectedDetail.value"
           :locating="agents.locating.value" @locate="agents.locate"
           :logging-in="agents.loggingIn.value" @login="agents.probe('workbuddy', true, true)" @reconnect="agents.probe"
-          @retry-balance="agents.refreshUsage('dsh')"
+          @retry-usage="id => agents.refreshUsage(id, true)"
           :changing-mcp="agents.changingMcp.value" @toggle-mcp="agents.toggleMcp" />
       </nav>
 
@@ -186,14 +190,6 @@ const selectedGuguId = computed<number | null>(() => {
   font-weight: 650;
   line-height: 1.4;
   white-space: nowrap;
-}
-
-.ea-nav-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.45;
 }
 
 .ea-nav-state-tag {

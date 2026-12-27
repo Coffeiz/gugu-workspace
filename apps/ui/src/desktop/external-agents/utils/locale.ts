@@ -117,6 +117,16 @@ const labels: Record<string, readonly [string, string]> = {
     '操作範囲を確認できないか、今回のみの許可が提供されていないため、拒否のみ可能です。',
   ],
   请求执行操作: ['Action requested', '操作の確認'],
+  '允许修改会话设置？': ['Allow session settings changes?', '会話設定の変更を許可しますか？'],
+  '修改会话设置，可能改变费用或数据接收方。': [
+    'Changing session settings may affect costs or who receives your data.',
+    '会話設定の変更により、費用やデータの送信先が変わる場合があります。',
+  ],
+  '允许外部智能体读取详情？': ['Allow the external agent to read details?', '外部エージェントに詳細の読み取りを許可しますか？'],
+  '内容将发送给当前智能体的模型服务商，仅允许本次读取。': [
+    'Content will be sent to this agent’s model provider. Permission applies only to this read.',
+    '内容はこのエージェントのモデル提供元に送信されます。今回の読み取りにのみ適用されます。',
+  ],
   向其他会话发送消息: ['Send a message to another session', '別の会話にメッセージを送信'],
   仅本次允许: ['Allow once', '今回のみ許可'],
   拒绝: ['Deny', '拒否'],

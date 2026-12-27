@@ -1,3 +1,4 @@
+import { UsageCache } from './usage-cache.js'
 import { nativeProviders } from '../shared/ui.js'
 import type { ExternalAgentConnection, HarnessUsage, NativeDriver } from '../shared/ui.js'
 import { NativeDriverClient, LoginRequired, Missing, NotActivated, Unsupported } from './drivers/native.js'
@@ -16,32 +17,28 @@ export class ConnectionManager {
 
   constructor(private id: NativeDriver, private update: (snapshot: Snapshot, notify: boolean) => void,
     private codex?: import('./codex-home.js').CodexHome,
-    private discovery?: import('./discovery/index.js').Discovery) {}
+    private discovery?: import('./discovery/index.js').Discovery,
+    private usageChanged: () => void = () => {}) {}
 
-  private cached?: { snapshot: Snapshot; until: number; value: Promise<HarnessUsage | undefined> }
+  private cache?: UsageCache
 
-  // 缓存绑定到连接实例。重连和切换账号后，迟到的旧请求不得覆盖新的额度。
-  async usage() {
-    const snapshot = this.current
-    if (!snapshot?.client || !snapshot.status.version) return
-    if (this.cached?.snapshot !== snapshot || this.cached.until <= Date.now()) {
-      this.cached = { snapshot, until: Date.now() + 120000,
-        value: snapshot.client.readUsage(snapshot.status.version).catch(() => undefined) }
-    }
-    const request = this.cached.value
-    const value = await request
-    if (this.current !== snapshot || this.cached?.snapshot !== snapshot) return
-    if (this.cached.value !== request) return this.cached.value
-    // 空响应不占用成功结果的缓存周期，允许立即重试。
-    if (!value) this.cached = undefined
-    return value
+  usage(force = false) {
+    return this.cache?.read(force)
+  }
+
+  get usageState() {
+    return this.cache?.snapshot()
   }
 
   publishUsage(instance: string, usage: HarnessUsage) {
-    const snapshot = this.current
-    if (snapshot?.instance !== instance) return false
-    this.cached = { snapshot, until: Date.now() + 120000, value: Promise.resolve(usage) }
+    if (!this.cache || this.current?.instance !== instance) return false
+    this.cache.publish(usage)
     return true
+  }
+
+  private clearUsage() {
+    this.cache?.close()
+    this.cache = undefined
   }
 
   get snapshot() {
@@ -53,7 +50,7 @@ export class ConnectionManager {
     clearTimeout(this.timer)
     this.opening?.close()
     this.current?.client?.close()
-    this.cached = undefined
+    this.clearUsage()
     this.current = undefined
   }
 
@@ -66,7 +63,7 @@ export class ConnectionManager {
     if (this.current && !force) return Promise.resolve(this.current)
     clearTimeout(this.timer)
     this.current?.client?.close()
-    this.cached = undefined
+    this.clearUsage()
     this.current = undefined
     if (!background) this.failures = 0
     this.authorizing = login
@@ -85,7 +82,7 @@ export class ConnectionManager {
 
   private failed(status: ExternalAgentConnection, notify: boolean) {
     const snapshot = { status }
-    this.cached = undefined
+    this.clearUsage()
     this.current = snapshot
     this.update(snapshot, notify)
     if (nativeProviders[this.id].activation === 'manual' && status.state !== 'not_installed') return snapshot
@@ -145,6 +142,19 @@ export class ConnectionManager {
       if (this.closed || this.current !== snapshot) return
       client.close()
       this.failed({ ...result, state: error instanceof LoginRequired ? 'needs_login' : 'error' }, true)
+    }
+    if (provider.usageInterval) {
+      this.cache = new UsageCache(provider.usageInterval, async () => {
+        try {
+          return await client.readUsage(info.version)
+        } catch (error) {
+          if (error instanceof LoginRequired) lost(error)
+          throw error
+        }
+      }, this.usageChanged)
+      client.onUsage = value => {
+        if (this.current === snapshot) this.publishUsage(info.instance, value)
+      }
     }
     client.onDisconnect = lost
     const check = async () => {

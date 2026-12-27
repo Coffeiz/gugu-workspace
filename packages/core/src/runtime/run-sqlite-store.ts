@@ -1,3 +1,4 @@
+import { wakeSessionTracking } from '../sessions/tracking.js'
 import { finishWorkspaceChange } from '../sessions/workspace-change.js'
 import { randomUUID } from 'node:crypto'
 import { registerBackgroundWait } from '../subagent/background-wait.js'
@@ -262,6 +263,7 @@ export function createSqliteAgentRunStore<C>(
         return cursor
       })
       remember(checkpoint, contextVersion, token)
+      if (checkpoint.status === 'waiting' || terminalRunStates.has(checkpoint.status)) wakeSessionTracking('sqlite')
       if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)
         options.onSubagentWaitCommitted?.(identity, checkpoint.subagentWaitDeadline)
       if (checkpoint.status === 'completed' && checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {

@@ -24,6 +24,37 @@ flowchart TB
 
 用户在界面修改项目时直接调用业务用例。让 Agent 整理项目时，运行时先选择上下文和模型，按[工具权限](PERMISSIONS.md)调用同一组业务能力。任务可委派给[子 Agent](../agent/13-SUBAGENT.md)。MCP 和技能的接入方式见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)。
 
+## 桌面工具如何共享业务结果
+
+```mermaid
+flowchart TD
+  External[外部智能体] --> Gate[MCP 会话授权和工具白名单]
+  Gate -->|只读索引| Read[Core 读取与字段裁剪]
+  Gate -->|详情、消息投递、设置变更| Consent[发起会话本轮权限门]
+  Consent -->|业务编号| Read
+  Consent -->|当前工作区相对路径| Image[桌面文件授权和图片校验]
+  Image -->|原生图片块| Client
+  Gate -->|工作区和会话查询| Desktop[桌面授权目录和原生会话适配]
+  Consent -->|消息投递和设置变更| Desktop
+  Read --> Domain[共享业务读取器]
+  Internal[内置 Agent] --> Domain
+  Internal -->|桌面会话设置| Decision[咕咕会话权限门]
+  Decision -->|预览与按版本提交| Desktop
+  Domain -->|按入口限定可见字段| Result[结构化工具结果]
+  Desktop -->|查询结果与操作回执| Result
+  Result --> Format[Agent 共享文本格式化]
+  Format --> Model[内置模型上下文]
+  Format --> Client[MCP 文本和错误标志]
+  CLI[命令行] --> Host[桌面 HTTP 业务路由]
+  Host --> JSON[版本化 JSON 和退出码]
+```
+
+[工具目录](../../packages/agent/src/tools/meta/external.ts)限定对外工具和参数。[桌面宿主](../../apps/desktop/src/main/modules/external-agents/local-tools.ts)从当前账号取得可信身份，原生调用在返回前再次核对授权。[Core 读取入口](../../packages/core/src/runtime/external-read.ts)复用项目、普通笔记、日历、画布、定时任务和普通会话读取器。笔记在查询阶段就排除正文匹配，返回字段在离开 Worker 前裁剪。
+
+[会话目录](../../packages/external-agents/src/server/directory.ts)合并有权查看的会话，并将写入交给目标服务。[结果格式化](../../packages/agent/src/providers/tool-result-format.ts)只接收允许展示的数据，不承担授权判断。[MCP 出口](../../packages/external-agents/src/server/mcp.ts)保留工具发现的结构化 Schema，业务结果按原名输出。CLI 继续通过本机服务访问业务能力，不解析模型文本。详见[字段表](../../packages/external-agents/README.md#对外工具的参数和结果)与[实施清单](../prds/PRD-CLI-1-多端命令行与外部Agent接入.md)。
+
+详情授权绑定发起会话的当前投递。MCP 详情、跨会话发送和配置变更共用发起会话本轮的权限门，覆盖内置和外部目标。索引、会话历史和配置查询在授权范围内直接读取。自动批准直接放行，请求确认逐次出卡。读取前后均检查授权，运行中切换模式仅影响下一轮。工作区图片额外复核根目录身份，复用 `openLocalFile` 和 `readViewMediaImage`。媒体字节只进入 MCP 图片块，文本摘要复用共享格式化器。详见[详情授权与字段](../../packages/external-agents/README.md#按会话权限读取详情)。
+
 ## 部署与存储
 
 ```mermaid

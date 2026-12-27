@@ -1,6 +1,6 @@
 import { modelNetwork } from '@gugu/model-gateway'
 import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
-import { createViewedImageCache, createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
+import { createViewedImageCache, createViewMediaTool, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/core/agent'
 import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createPostgresFileReadOperations } from '../../../files/browse.js'
@@ -243,6 +243,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
   const redis = createRedisAgentCancellationCommands(options.redisUrl), publisher = createRedisEventPublisher(options.redisUrl)
   const toolSnapshots = createImToolSnapshots<PreparedToolDefinition[]>()
   return async (lease, binding, actor, route, currentAuthorization) => {
+    const questionPolicy = actor.chatType === 'c2c' && actor.role === 'owner' ? privateImAskUserPolicy : imAskUserPolicy
     const identity = lease.identity, selection = binding.selection, actorInput = imActorInputForDispatch(lease, route), scope = scopeFor(actor)
     await createImRuntimeBindingStore(options.pool, options.secretKey).freeze(identity,
       { modelIdentity: selection.modelIdentity, accessVersion: lease.input.accessVersion, usage: binding.usageConfig })
@@ -395,7 +396,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
           options.configOverridePath ?? resolveConfigOverridePath(options.environment)), options.secretKey).open,
       }) }),
       linkButtons,
-      askUser: imAskUserPolicy,
+      askUser: questionPolicy,
       ...(actor.platform !== 'wechat' ? { sendFile: createImSendFileTool(createImFileTools({
         ...options, identity, actor, scope, messageIds, payload: route.payload,
         openImage: createPublicAgentEgress(createSafeEgressSettingsReader(options.environment,
@@ -554,7 +555,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
           return ownerTools.describe(client, target, request)
         }
         if (request.kind !== 'question' || request.toolCall.name !== 'ask_user' || !await authorizeTool(target, 'ask_user')) throw unavailable()
-        return describeAskUserPrompt(request.toolCall.input, imAskUserPolicy)
+        return describeAskUserPrompt(request.toolCall.input, questionPolicy)
       } },
     }
   }

@@ -54,6 +54,7 @@
       :owner-z="chatZ"
       :streaming="streaming" :can-stop-run="sessions.some(session => session.id === sessionId && session.isRunning)"
       :is-chat-dragging="isChatDragging" :drop-files-as-references="!!referenceDroppedFile"
+      :approval-title="approval.title.value" :approval-temporary="approval.temporary.value"
       :automatic-mode-enabled="automaticModeEnabled"
       :automatic-mode-available="automaticModeButtonVisible"
       :automatic-mode-saving="automaticModeSaving"
@@ -147,7 +148,8 @@ import { audioTrackKey, useAudioStore } from '@/stores/audio'
 import type { AudioTrack } from '@/stores/audio'
 import { useUiStore } from '@/stores/ui'
 import { usePreferencesStore } from '@/stores/preferences'
-import { agentApi, workspacesApi } from '@/services/api'
+import { useSessionApproval, type ApprovalAccess } from './sessions/useSessionApproval'
+import { agentApi } from '@/services/api'
 import GuguChatFab from './window/GuguChatFab.vue'
 import { animateSourceReturn, useRuntimeReferenceResolver } from './composer/chatRuntimeReference'
 import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
@@ -181,40 +183,6 @@ const router = useRouter()
 const audioStore    = useAudioStore()
 const uiStore       = useUiStore()
 const preferencesStore = usePreferencesStore()
-const automaticModeGlobalEnabled = ref(false)
-const automaticModeStatusLoaded = ref(false)
-const automaticModeSaving = ref(false)
-const localAutomaticMode = ref(false)
-const automaticModeEnabled = computed(() => props.automaticModeAccess ? localAutomaticMode.value : preferencesStore.automaticModeEnabled)
-const automaticModeButtonVisible = computed(() =>
-  (props.automaticModeAccess || preferencesStore.loaded) && automaticModeStatusLoaded.value && automaticModeGlobalEnabled.value,
-)
-
-async function refreshAutomaticMode() {
-  if (props.automaticModeAccess) {
-    const value = await props.automaticModeAccess.read()
-    if (!automaticModeSaving.value) localAutomaticMode.value = value
-    automaticModeGlobalEnabled.value = true
-    return
-  }
-  const refreshed = await preferencesStore.refreshAutomaticModeEnabled()
-  if (refreshed) preferencesStore.notifyAutomaticModeChanged()
-}
-
-async function toggleAutomaticMode() {
-  if (!automaticModeButtonVisible.value || automaticModeSaving.value || chatCommandRunning) return
-  automaticModeSaving.value = true
-  try {
-    if (props.automaticModeAccess)
-      localAutomaticMode.value = await props.automaticModeAccess.write(!localAutomaticMode.value)
-    else await preferencesStore.saveAutomaticModeEnabled(!preferencesStore.automaticModeEnabled)
-  } catch {
-    showAppError(t('chatUi.networkError'))
-  } finally {
-    automaticModeSaving.value = false
-  }
-}
-
 // 顶栏全局搜索点「对话」结果 / 笔记里点「@对话」引用卡片：打开聊天面板并切到该会话。
 // 不强制展开大窗——默认保持小窗，用户已经开着大窗才维持大窗；对话引用现在锚定的是
 // 具体一条消息（见 useMindRefActions.ts），靠 _flashChatMessage 在消息列表里定位闪烁，
@@ -289,7 +257,7 @@ const props = defineProps<{
   localSessionBadges?: boolean
   httpStream?: ChatHttpStreamAccess
   resolveChatCommand?: ResolveChatCommand
-  automaticModeAccess?: { read(): Promise<boolean>; write(value: boolean): Promise<boolean> }
+  approvalAccess?: ApprovalAccess
   readHistoryThroughMessage?: ReadHistoryThroughMessage
   readUiLabels?: () => Promise<{ thinking?: string | string[]; contextCompacting?: string | string[] }>
   imAccess?: ChatImAccess
@@ -552,15 +520,6 @@ onMounted(() => {
     expanded.value = false
   }
   if (!preferencesStore.loaded) void preferencesStore.fetch()
-  if (props.automaticModeAccess) {
-    void refreshAutomaticMode().catch(() => {}).finally(() => { automaticModeStatusLoaded.value = true })
-  } else void workspacesApi.status().then(status => {
-    automaticModeGlobalEnabled.value = status.automaticModeGlobalEnabled === true
-  }).catch(() => {
-    automaticModeGlobalEnabled.value = false
-  }).finally(() => {
-    automaticModeStatusLoaded.value = true
-  })
   window.addEventListener('beforeunload', saveProgress)
   // 小窗也需要会话权限摘要，避免只有展开聊天窗口后才知道当前 Session 的授权状态。
   void fetchSessions()
@@ -677,7 +636,7 @@ const activeSession = useChatSession({
   composerRef, messageListRef, pendingAtt,
   refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
-  onAutomaticModeCommand: () => refreshAutomaticMode().catch(() => {}),
+  draftApproval: () => approval.draftMode(),
   playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, id,
     () => void openReply(id), props.standalone),
   onSyncSmallH,
@@ -699,6 +658,13 @@ const {
   scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition,
   animateGreeting,
 } = activeSession
+
+const approval = useSessionApproval(props.approvalAccess ?? agentApi.approval, sessionId, open, streaming, getViewGeneration)
+const { enabled: automaticModeEnabled, available: automaticModeButtonVisible, saving: automaticModeSaving } = approval
+watch(() => preferencesStore.automaticModeEnabled, () => void approval.refresh())
+function toggleAutomaticMode(mode: 'auto' | 'confirm') {
+  void approval.save(mode).catch(() => showAppError(t('chat.approvalUnavailable')))
+}
 
 const workspaceAccess = computed(() => props.sessionAccess ? props.sessionAccess.workspace : webWorkspaceAccess)
 function updateSessionWorkspace(id: number, name: string | null) {
@@ -825,7 +791,7 @@ async function runChatCommand(): Promise<boolean> {
   const draft = inputText.value
   const ownerSession = sessionId.value
   const generation = getViewGeneration()
-  const execute = props.resolveChatCommand?.(draft.trim(), ownerSession)
+  const execute = approval.command(draft.trim(), ownerSession) ?? props.resolveChatCommand?.(draft.trim(), ownerSession)
     ?? (workspaceAccess.value === webWorkspaceAccess
       ? resolveWorkspaceChatCommand(draft.trim(), ownerSession, currentSessionWorkspaceName.value ?? t('filesUi.personalFiles'),
         workspaceAccess.value, isGroupSession.value || streaming.value)
@@ -835,10 +801,6 @@ async function runChatCommand(): Promise<boolean> {
   chatCommandRunning = true
   try {
     const result = await execute()
-    if ('automaticModeEnabled' in result && result.automaticModeEnabled !== undefined) {
-      localAutomaticMode.value = result.automaticModeEnabled
-      automaticModeGlobalEnabled.value = true
-    }
     if (getViewGeneration() === generation && sessionId.value === ownerSession) {
       const draftUnchanged = inputText.value === draft
       if (draftUnchanged) {
@@ -878,7 +840,7 @@ provide(chatRetryKey, {
 })
 
 async function onChatSend(steer = false) {
-  if (sessionSettling.value || queueDraftLoading.value) return
+  if (automaticModeSaving.value || sessionSettling.value || queueDraftLoading.value) return
   const promptId = pendingCustomPromptId.value
   if (!promptId) {
     const generation = getViewGeneration()

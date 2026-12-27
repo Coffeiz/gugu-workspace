@@ -1,3 +1,4 @@
+import { sessionRecipient } from '../modules/agent/run/session-recipient.js'
 import {sessionSettings} from '@gugu/core/host/sessions'
 import {sessionCatalog} from '../modules/byok/service.js'
 import { createAccountRoutes } from './accounts.js'
@@ -13,7 +14,7 @@ import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
 import { createWebHostMemoryCompaction } from '../modules/sync/memory-compaction.js'
 import { createWebHostMemoryReplica } from '../modules/sync/memory-replica.js'
-import { createSessionPins } from '@gugu/core/agent-sessions'
+import { createSessionApprovalCommand, createTrackingCommand, startSessionTracking, createSessionPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
@@ -817,8 +818,20 @@ export async function createWebUiApp(
     now: Date.now,
   })
   const runAgent = createSerialWorker()
+  async function notifySessionOwner(source:number,text:string,ownerId:string,delivery:string|null,sourceRun:string|null) {
+    const binding = await sessionRecipient(pool, source, ownerId, delivery, sourceRun)
+    if (!binding) return false
+    const platform = binding.platform as string
+    if (platform !== 'qq' && platform !== 'feishu' && platform !== 'telegram' && platform !== 'wechat') return false
+    const send = await scheduledDeliveryOptions[platform]({ownerId,channels:[platform],title:'会话任务',text,plainText:true,
+      fixedTargets:{[platform]:{channel_id:Number(binding.bot_id),chat_type:'c2c',puid:binding.platform_user_id}}})
+    if (send.recipient?.chat_type !== 'c2c' || send.recipient.channel_id !== Number(binding.bot_id)
+      || send.recipient.puid !== binding.platform_user_id) return false
+    return await send() === '已发送'
+  }
   const { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
+    notifySessionOwner,
     publishPersonalMemoryChanged,
     publishPersonalHistoryChanged: owner => {
       if (memorySyncReady) void memoryCompaction?.synchronize(owner).catch(() => {})
@@ -1272,6 +1285,8 @@ export async function createWebUiApp(
       }else if(options?.effort)return null
       return sessionSettings(core.db,'postgres',ownerId,sessionId,{modelId,...options})
     },
+    agentApproval: createSessionApprovalCommand(core.db,'postgres',config.workspaceRuntimeSettings.automaticModeEnabled),
+    agentTracking: createTrackingCommand(core.db,'postgres'),
     agentPins: createSessionPins(core.db, 'postgres'),
     listAgentMessages,
     locateAgentMessage: createPostgresAgentMessageLocator(pool),
@@ -1798,6 +1813,14 @@ export async function createWebUiApp(
     },
     track: createTrackOperations(pool),
   })
+  if (agentRunLifecycle) {
+    const stopTracking = startSessionTracking(core.db,'postgres',{
+      async notify(source,text,ownerId,delivery) {
+        await notifySessionOwner(source,text,ownerId,delivery,null)
+      },
+    }, () => app.log.warn('会话订阅检查失败'))
+    app.addHook('preClose', stopTracking)
+  }
   if (agentRunLifecycle)
     app.addHook('preClose', async () => { await background?.close(); await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
   if (!schedulerOnly) registerCalendarSchedulers(app, calendarSync, pool, runtimeLog)

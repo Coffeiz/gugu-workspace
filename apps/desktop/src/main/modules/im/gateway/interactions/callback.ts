@@ -13,6 +13,7 @@ export function createDesktopImCallback(host: IpcHost, model: Pick<ReturnType<ty
     }) || !await authorize()) return { accepted: false }
     const target = await host.request<{ sessionId: number; runId: string } | null>('im.inbox.prompt', {
       action: 'lookup', platform: connection.platform, connectionId, promptId: action.promptId, messageId: action.messageId,
+      ...(connection.platform === 'qq' && !groupId && !action.messageId ? {token:action.token} : {}),
       ...(groupId ? { initiator: action.operator } : {}),
     })
     if (!target) return { accepted: false }

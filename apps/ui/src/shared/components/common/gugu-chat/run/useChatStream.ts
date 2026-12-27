@@ -79,7 +79,7 @@ export interface ChatRunAccess {
   readState: (id: number) => Promise<{ runId?: string; status: string }>
   readHistory: (id: number, before?: number) => Promise<ChatSessionHistory>
   checkSendCredits?: (id: number | null, modelId?: string) => Promise<boolean>
-  createSession: (title: string, greeting?: string) => Promise<{ id: number }>
+  createSession: (title: string, greeting?: string, approvalMode?: 'auto' | 'confirm') => Promise<{ id: number }>
   resume: (id: number, runId: string, signal: AbortSignal) => ReadableStream<Uint8Array>
   send: (input: {
     id: number; text: string; clientMessageId: string; modelId?: string; reasoningEffort?: string
@@ -120,7 +120,7 @@ export function useChatStream(options: {
   readPendingQueue?: (id: string) => Promise<{ items: import('../chatTypes').QueuedMessagePayload[] }>
   onQueueDispatchError?: (error: unknown) => void
   trackMessageSent?: (turn: number) => void
-  onAutomaticModeCommand?: () => Promise<void>
+  draftApproval?: () => 'auto' | 'confirm' | undefined
   onOpenItem?: (item: { kind: 'file' | 'folder'; id: string }) => void
 }) {
   let clientMessageSequence = 0
@@ -998,6 +998,7 @@ export function useChatStream(options: {
       }
       return
     }
+    const draftApproval = targetSessionId == null ? options.draftApproval?.() : undefined
     let ownerSid = targetSessionId   // 队列项显式归属的 session；普通发送取当前会话
     runSessionIds.set(requestController, ownerSid)
     let resolvedSid = ownerSid         // 流里 session_id 事件后回填成真实 id
@@ -1018,7 +1019,7 @@ export function useChatStream(options: {
       if (runAccess) {
         if (ownerSid == null) {
           const title = text.slice(0, 48) || i18n.global.t('chatUi.newConversation')
-          const created = await runAccess.createSession(title, greetingForSession || undefined)
+          const created = await runAccess.createSession(title, greetingForSession || undefined, ...(draftApproval ? [draftApproval] as const : []))
           ownerSid = created.id
           saveEfforts?.(ownerSid)
           if (draftModelId) await options.composerRef.value?.saveDraftModel?.(created.id, draftModelId)
@@ -1035,7 +1036,7 @@ export function useChatStream(options: {
         const res = await (options.httpStream ?? chatHttpStream).send({
           text, clientMessageId, sessionId: ownerSid, reasoningEffort, queueId, itemKey: queuedItemKey,
           claimToken: queuedClaimToken, attachments: atts, references: refs,
-          greeting: greetingForSession,
+          greeting: greetingForSession, approvalMode: draftApproval,
           ...(draftModelId ? { credentialId: draftModelId === 'platform' ? null : draftModelId.startsWith('preset:') ? draftModelId : Number(draftModelId) } : {}),
         }, requestController.signal)
         if (isUnauthorizedResponse(res)) return
@@ -1166,9 +1167,6 @@ export function useChatStream(options: {
       // 工作区命令可能修改绑定；同步标题栏的会话工作区。
       if (ownsCurrentView() && /^\/workspace(?:\s|$)/i.test(text)) {
         await options.fetchSessions()
-      }
-      if (/^(?:\/|／)auto(?:\s|$)/i.test(text)) {
-        await options.onAutomaticModeCommand?.()
       }
       // 咕咕若调用了改数据的工具，刷新对应前端视图（项目/日历/文件），免手动刷新页面
       options.refreshAfterTools(usedTools)

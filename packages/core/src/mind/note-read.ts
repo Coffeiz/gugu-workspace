@@ -91,6 +91,16 @@ export function createAgentMindReader(db:Kysely<Database>,backend:Backend,
     const stamp=backend==='postgres'?sql<string>`to_char(captured_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00:00'`:sql<string>`captured_at`
     return tx.selectFrom('mind_nodes').selectAll().select(stamp.as('captured_at'))
   }
+  function matchingNotes(tx:Transaction<Database>,owner:string,queries:string[],args:AgentMindSearch,limit:number,scope:'title'|'content') {
+    const op=backend==='postgres'?sql`ILIKE`:sql`LIKE`
+    const terms=queries.map(term=>{
+      if(scope==='title') return backend==='sqlite' ? sql`instr(lower(title),lower(${term})) > 0` : sql`strpos(lower(title),lower(${term})) > 0`
+      return sql`(lower(title) ${op} lower(${'%'+term+'%'}) OR lower(content_plain) ${op} lower(${'%'+term+'%'}))`
+    })
+    const condition=terms.length ? sql<boolean>`(${sql.join(terms,args.mode==='AND'?sql` AND `:sql` OR `)})` : sql<boolean>`1=1`
+    return nodes(tx).where('user_id','=',owner).where('kind','in',args.kind?[args.kind]:['note','canvas_note']).where('deleted_at','is',null)
+      .where(condition).orderBy('mind_nodes.captured_at','desc').orderBy('mind_nodes.id','desc').limit(limit)
+  }
   async function aggregate(tx:Transaction<Database>,owner:string,rawOwner:string,matches:NodeRow[],signal?:AbortSignal){
     signal?.throwIfAborted()
     const ids=matches.map(row=>Number(row.id)),empty={related:[] as Record<string,unknown>[],references:new Map<number,Reference[]>()}
@@ -139,25 +149,27 @@ export function createAgentMindReader(db:Kysely<Database>,backend:Backend,
     try{return await db.transaction().execute(tx=>work(tx,owner))}finally{signal?.throwIfAborted()}
   }
   return {
+    async titles(raw:string,query:string,limit:number,signal?:AbortSignal){
+      return read(raw,signal,(tx,owner)=>matchingNotes(tx,owner,query?[query]:[],{kind:'note'},limit,'title')
+        .clearSelect().select(['id','title']).execute())
+    },
     async search(raw:string,args:AgentMindSearch,signal?:AbortSignal){
       const q=strip(args.query||args.q||''),queries=normalizeGlobalSearchQueries(q,args.queries??[])
       if(!queries.length)return {error:'需要提供搜索关键词 query 或 queries'}
       const limit=Math.max(1,Math.min(args.limit??5,10))
       return read(raw,signal,async(tx,owner)=>{
-        const op=backend==='postgres'?sql`ILIKE`:sql`LIKE`
-        const terms=queries.map(term=>sql`(lower(title) ${op} lower(${'%'+term+'%'}) OR lower(content_plain) ${op} lower(${'%'+term+'%'}))`)
-        const condition=sql<boolean>`(${sql.join(terms,args.mode==='AND'?sql` AND `:sql` OR `)})`
-        const matches=await nodes(tx).where('user_id','=',owner).where('kind','in',args.kind?[args.kind]:['note','canvas_note']).where('deleted_at','is',null)
-          .where(condition).orderBy('mind_nodes.captured_at','desc').limit(limit).execute()
+        const matches=await matchingNotes(tx,owner,queries,args,limit,'content').execute()
         const {related,references}=await aggregate(tx,owner,raw,matches,signal)
         return {query:q,count:matches.length,matches:matches.map(row=>args.include_content===true?agentMindNodeDetail(row):summary(row)),related,
           references:matches.flatMap(row=>(references.get(Number(row.id))??[]).map(reference=>({from_node_id:Number(row.id),...reference})))}
       })
     },
-    async get(raw:string,id:number,signal?:AbortSignal){
+    async get(raw:string,id:number,signal?:AbortSignal,audience: 'internal' | 'external' = 'internal'){
       return read(raw,signal,async(tx,owner)=>{
-        const node=await nodes(tx).where('user_id','=',owner).where('id','=',id).where('deleted_at','is',null).executeTakeFirst()
+        const query=nodes(tx).where('user_id','=',owner).where('id','=',id).where('deleted_at','is',null)
+        const node=await (audience==='external'?query.where('kind','=','note'):query).executeTakeFirst()
         if(!node)return {error:'找不到这条思维节点'}
+        if(audience==='external')return {node:agentMindNodeDetail(node),references:[],related:[]}
         const {related,references}=await aggregate(tx,owner,raw,[node],signal)
         return {node:agentMindNodeDetail(node),
           related:related.map(({from_node_id:_from,...relation})=>relation),references:references.get(Number(node.id))??[]}

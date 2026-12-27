@@ -55,7 +55,8 @@ export function useWebSessionBadges(options: {
     const result: Record<number, ChatSessionBadge> = {}
     if (!options.accountId.value || staleSessions.value === options.sessions.value) return result
     for (const session of options.sessions.value) {
-      if (session.executionPhase === 'waiting_confirmation') result[session.id] = 'waiting_confirmation'
+      if (session.executionPhase === 'waiting_confirmation' || session.executionPhase === 'stopping' || session.executionPhase === 'queued')
+        result[session.id] = session.executionPhase
       else if (session.executionPhase === 'running' || (session.executionPhase === undefined && session.isRunning)) result[session.id] = 'running'
       else if ((!session.source || session.source === 'web') && (session.lastAssistantId ?? 0) > (readVersions.value[session.id] ?? session.lastAssistantId ?? 0)) {
         result[session.id] = 'unread'

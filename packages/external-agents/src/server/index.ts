@@ -24,7 +24,7 @@ import { Registry, blocked, draftSession, type Binding, type WorkspaceChange } f
 import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
 import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
 export { Registry }
-export { ExternalDirectory, windowMessages, type LocalTools } from './directory.js'
+export { ExternalDirectory, type LocalTools } from './directory.js'
 type Directory = { path: string; identity: string }
 
 function shortTitle(text: string) {
@@ -33,14 +33,21 @@ function shortTitle(text: string) {
   return chars.length > 32 ? chars.slice(0, 31).join('') + '…' : line
 }
 
+// 仅由可信宿主在派发时绑定。回调不进入消息、历史、MCP 参数或持久化账本。
+export interface ImReply {
+  group: boolean
+  deliver(delivery: string, text: string): Promise<'sent' | 'unavailable' | 'unknown'>
+}
+
 type Live = {
+  reply?: { source: number; port: ImReply; state?: 'pending' | 'sent' | 'unknown' | 'unavailable' }
   approval: ApprovalMode
   initialRevision: number
   preferenceRevision: number
   syncTitle?: boolean
   firstTitle?: string
   workspace?: WorkspaceChange
-  sendGate?: { requestId: string; settle: (allowed: boolean) => void }
+  toolGate?: { localOnly: boolean; requestId: string; settle: (allowed?: boolean) => void }
   warm?: boolean
   client: NativeDriverClient
   delivery: string
@@ -78,6 +85,19 @@ export class ExternalService {
     if (client) this.clients.add(client)
     return client
   }
+  private readonly approvals = new Map<string, { delivery: string; mode: ApprovalMode; stats: NativeDriverClient['permissions'] }>()
+
+  permissionStats(b: Binding) {
+    const entry = this.approvals.get(b.id)
+    if (!entry || entry.delivery !== b.latest) return null
+    return { delivery_id: entry.delivery, approval_mode: entry.mode, ...entry.stats.snapshot() }
+  }
+
+  runMode(b: Binding) {
+    const live = this.active.get(b.id)
+    return live && live.delivery === b.latest ? live.approval : null
+  }
+
   private active = new Map<string, Live>()
   private clients = new Set<NativeDriverClient>()
   private cache = new Map<string, ExternalSessionDetail>()
@@ -117,8 +137,9 @@ export class ExternalService {
     this.pool.close()
     this.codex?.close()
     for (const client of this.clients) client.close()
-    for (const live of this.active.values()) live.sendGate?.settle(false)
+    for (const live of this.active.values()) live.toolGate?.settle()
     this.active.clear()
+    this.approvals.clear()
     this.clients.clear()
     this.checked.clear()
     this.cache.clear()
@@ -187,6 +208,7 @@ export class ExternalService {
   private removeBinding(b: Binding, missing: boolean) {
     this.store.removeDeletedSession(b.id, missing)
     this.catalog.setArchived(b.id, false)
+    this.approvals.delete(b.id)
     this.checked.delete(b.id)
     this.cache.delete(b.id)
   }
@@ -208,7 +230,11 @@ export class ExternalService {
   // 主窗口就绪后仅启动管理连接，执行进程等进入智能体页面再预热。
   async preconnect() {
     if (this.closed) return
-    await Promise.all(nativeDrivers.map(id => this.manager(id).get()))
+    await Promise.all(nativeDrivers.map(async id => {
+      const manager = this.manager(id)
+      const snapshot = await manager.get()
+      if (!this.closed && manager.snapshot === snapshot) manager.usage()
+    }))
   }
   resetApprovals() {
     this.store.resetApprovals()
@@ -229,7 +255,9 @@ export class ExternalService {
         this.invalidateAccount(id)
       }
       if (notify) this.changed('connection:' + id, 'connection', 1, this.store.generation)
-    }, this.codex, this.discovery)
+    }, this.codex, this.discovery, () => {
+      if (!this.closed) this.changed('usage:' + id, randomUUID(), 1, this.store.generation)
+    })
     this.managers.set(id, manager)
     return manager
   }
@@ -243,16 +271,22 @@ export class ExternalService {
           live.client.close()
         }
         this.cache.delete(key)
+        this.approvals.delete(key)
       }
     }
   }
   connected(b: Binding) {
     return !this.closed && this.identities.get(b.driver) === b.instance
   }
-  private async root(b: Binding) {
+  async root(b: Binding) {
     const dir = await this.directory(b.directory)
     if (this.closed || dir.path !== b.workspace || dir.identity !== b.identity) throw new Error()
     return dir.path
+  }
+  waitingForInput(b: Binding) {
+    const card = this.cache.get(b.id)?.pendingInteraction
+    return b.state === 'waiting' && card?.kind === 'question' && !card.expired &&
+      card.deliveryId === b.latest && !!b.latest && this.store.pendingRequest(b.latest,card.requestId)
   }
   private view(b: Binding): ExternalSessionDetail {
     const cached = this.cache.get(b.id)
@@ -512,7 +546,7 @@ export class ExternalService {
     return this.view(this.store.get(b.id))
   }
   async requestWorkspace(b: Binding, directory: string, self: boolean, request: string,
-    valid: () => void, confirm: (message: string) => Promise<boolean>) {
+    valid: () => void, confirm: (message: string, identity: string) => Promise<boolean>) {
     const live = this.active.get(b.id)
     const result = { session_id: b.number + 2147483647, platform: b.driver,
       previous: { workspace_id: b.directory }, current: { workspace_id: directory },
@@ -528,7 +562,7 @@ export class ExternalService {
     valid()
     if (!await confirm(`${b.driver} #${result.session_id}「${b.title}」切换工作区
 ${b.workspace} → ${target.path}
-下轮生效，恢复请求确认。`))
+下轮生效，恢复请求确认。`, target.identity))
       return { error: '需要用户确认' }
     const verified = await this.directory(directory)
     valid()
@@ -673,8 +707,36 @@ ${b.workspace} → ${target.path}
         (live && (live.workspace || live.delivery !== b.latest || live.preferenceRevision !== b.revision))) throw new Error()
     return live
   }
-  // 授权只取自发起会话的当前投递，目标会话继续使用自己的审批模式。
-  async approveSend(source: Binding, target: string, message: string): Promise<boolean> {
+  // 详情与配置变更的权限卡只能在发起会话中处理。
+  requiresLocalApproval(id: string) {
+    return this.active.get(id)?.toolGate?.localOnly === true
+  }
+  async replyToIm(b: Binding, target: number, text: string, valid: () => void) {
+    const live = this.active.get(b.id)
+    const reply = live?.reply
+    if (!live || !reply || reply.source !== target) return
+    if (live.delivery !== b.latest || live.stop || !text.trim() || text.length > 4000)
+      return { error: '回信请求无效' }
+    if (reply.state) return { error: '本轮回信已处理或正在发送，请勿重复提交', dispatch: reply.state }
+    reply.state = 'pending'
+    const label = reply.port.group ? '原 IM 群聊（群成员可见）' : '主人原 IM 私聊'
+    try {
+      if (!await this.approveTool(b, label, text, 'send')) {
+        reply.state = undefined
+        return { error: '未获授权，回信未发送' }
+      }
+      valid()
+      if (this.active.get(b.id) !== live || live.stop || !['recorded', 'running'].includes(this.store.get(b.id).state))
+        throw new Error()
+      reply.state = await reply.port.deliver(live.delivery, text)
+    } catch {
+      reply.state = 'unknown'
+    }
+    if (reply.state === 'sent') return { target_session_id: target, dispatch: 'replied' }
+    return { error: reply.state === 'unknown' ? '回信结果未知，请先核对，勿重复发送' : '原 IM 绑定或任务已失效，回信未发送' }
+  }
+
+  async approveTool(source: Binding, target: string, message: string, kind: 'send' | 'detail' | 'settings'): Promise<boolean> {
     const live = this.active.get(source.id)
     const view = this.cache.get(source.id)
     const current = this.store.get(source.id)
@@ -682,27 +744,34 @@ ${b.workspace} → ${target.path}
         current.latest !== source.latest || live.delivery !== source.latest ||
         !this.validRunRevision(source, current) || !source.mcpGeneration || current.mcpGeneration !== source.mcpGeneration ||
         !['recorded', 'running'].includes(current.state) || view.pendingInteraction) return false
-    if (live.approval === 'auto') return true
+    const counter = live.client.permissions.mcp
+    counter.requests++
+    if (live.approval === 'auto') {
+      counter.finish('auto_allowed')
+      return true
+    }
     const requestId = randomUUID()
     let resolve!: (value: boolean) => void
     const pending = new Promise<boolean>((done) => { resolve = done })
     const timer = setTimeout(() => {
-      if (live.sendGate?.requestId !== requestId) return
-      live.sendGate.settle(false)
+      if (live.toolGate?.requestId !== requestId) return
+      live.toolGate.settle()
       view.lastError = '请求已过期或取消，未授权本次操作。'
       this.commit(source, live, 'running')
     }, 120000)
     timer.unref()
-    live.sendGate = {
-      requestId,
+    live.toolGate = {
+      requestId, localOnly: kind !== 'send',
       settle(allowed) {
         clearTimeout(timer)
-        live.sendGate = undefined
-        resolve(allowed)
+        live.toolGate = undefined
+        counter.finish(allowed === undefined ? 'expired' : allowed ? 'allowed' : 'denied')
+        resolve(allowed === true)
       },
     }
     view.pendingInteraction = {
-      requestId, deliveryId: live.delivery, kind: 'permission', title: '向其他会话发送消息',
+      requestId, deliveryId: live.delivery, kind: 'permission',
+      title: { detail: '允许外部智能体读取详情？', settings: '允许修改会话设置？', send: '向其他会话发送消息' }[kind],
       description: target, target: message, createdAt: now(),
       options: [
         {id: 'deny', kind: 'deny', label: '拒绝'},
@@ -759,7 +828,15 @@ ${b.workspace} → ${target.path}
       this.configuring.delete(b.id)
     }
   }
-  async invoke(c: Command, revalidate?: () => void, origin?: MessageOrigin) {
+  applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
+    if (this.closed || this.deleting.has(b.id) || this.configuring.has(b.id) ||
+        !this.connected(b) || !nativeProviders[b.driver].automatic) throw new Error()
+    const live = this.preferenceRun(b)
+    this.store.applySessionApproval(b, mode, request, value)
+    if (live) live.preferenceRevision = b.revision + 1
+    this.changed(b.id, 'approval', b.revision + 1, this.store.generation)
+  }
+  async invoke(c: Command, revalidate?: () => void, origin?: MessageOrigin, reply?: ImReply) {
     if (this.closed || !c || typeof c !== 'object') throw new Error()
     if ('id' in c && this.deleting.has(c.id)) throw new Error()
     if ('id' in c && this.configuring.has(c.id) && c.action !== 'read') throw new Error()
@@ -785,13 +862,13 @@ ${b.workspace} → ${target.path}
         return choices
       }
       case 'usage':
-        return this.manager(driver(c.driverId)).usage()
+        return this.manager(driver(c.driverId)).usage(c.force === true)
       case 'probe': {
         const id = driver(c.driverId)
         const login = nativeProviders[id].activation === 'manual' && c.login === true
         const { status, instance } = await this.manager(id).get(login || c.force === true, false, login)
         if (!this.closed && instance && status.version) this.pool.warm(id, instance, status.version)
-        return { ...status, mcpEnabled: this.store.mcpEnabled(id) }
+        return { ...status, usageState: this.manager(id).usageState, mcpEnabled: this.store.mcpEnabled(id) }
       }
       case 'catalog':
         return this.syncCatalog(driver(c.driverId), c.force === true, revalidate)
@@ -853,7 +930,7 @@ ${b.workspace} → ${target.path}
         this.store.setMcp(id, c.enabled)
         if (!c.enabled) {
           for (const [key, live] of this.active) {
-            if (live.client.driver === id && live.sendGate) this.commit(this.store.get(key), live, 'running')
+            if (live.client.driver === id && live.toolGate) this.commit(this.store.get(key), live, 'running')
           }
         }
         return c.enabled
@@ -956,7 +1033,9 @@ ${b.workspace} → ${target.path}
         revalidate?.()
         const sentAt = now()
         const body = origin
-          ? agentMessagePolicy + '\n' + formatAgentMessageText({
+          ? agentMessagePolicy + (reply && origin.driverId === 'gugu'
+              ? ' 本轮可用 session_send 向来源会话回信一次。' + (reply.group ? '结果将公开发送到原群聊，只能包含适合群内公开的内容。' : '结果直接发送到主人的原私聊。')
+              : '') + '\n' + formatAgentMessageText({
               from_agent: origin.driverId, from_session_id: origin.sessionNumber,
               from_session_title: origin.sessionTitle, sent_at: sentAt, text,
             })
@@ -974,6 +1053,7 @@ ${b.workspace} → ${target.path}
         if (delivery) {
           const warm = current.approval === 'confirm' && !this.store.mcpEnabled(b.driver) ? this.take(b.driver) : undefined
           const live: Live = {
+            reply: reply && origin?.driverId === 'gugu' ? { source: origin.sessionNumber, port: reply } : undefined,
             approval: b.approval,
             initialRevision: b.revision,
             preferenceRevision: b.revision,
@@ -986,6 +1066,7 @@ ${b.workspace} → ${target.path}
             stop: false,
           }
           this.active.set(b.id, live)
+          this.approvals.set(b.id, { delivery, mode: live.approval, stats: live.client.permissions })
           const detail = this.view(this.store.get(b.id))
           detail.messages = [
             ...detail.messages,
@@ -1022,8 +1103,8 @@ ${b.workspace} → ${target.path}
           )
             throw new Error()
           this.store.consume(live.delivery, c.requestId)
-          if (live.sendGate?.requestId === c.requestId) {
-            live.sendGate.settle(c.payload.optionId === 'allow')
+          if (live.toolGate?.requestId === c.requestId) {
+            live.toolGate.settle(c.payload.optionId === 'allow')
             this.commit(b, live, 'running')
             return this.view(this.store.get(b.id))
           }
@@ -1046,7 +1127,7 @@ ${b.workspace} → ${target.path}
   }
   private commit(b: Binding, live: Live, state: ExternalDeliveryState, run?: string, request?: string) {
     if (this.closed || this.active.get(b.id) !== live) return
-    if (state !== 'waiting') live.sendGate?.settle(false)
+    if (state !== 'waiting') live.toolGate?.settle()
     const workspace = !blocked(state) && live.workspace &&
       this.store.get(b.id).mcpGeneration === live.workspace.before.mcpGeneration ? live.workspace : undefined
     const title = state === 'completed' && live.firstTitle !== undefined
@@ -1074,8 +1155,7 @@ ${b.workspace} → ${target.path}
       if (live.warm) await client.verify(b.instance)
       else if ((await client.probe(false, path)).instance !== b.instance) throw new Error()
       client.onUsage = usage => {
-        if (!this.closed && this.managers.get(b.driver)?.publishUsage(b.instance, usage))
-          this.changed('usage:' + b.driver, 'usage', 1, this.store.generation)
+        if (!this.closed) this.managers.get(b.driver)?.publishUsage(b.instance, usage)
       }
       if (draftSession(b)) {
         if (live.stop) return this.commit(b, live, 'cancelled')
@@ -1124,7 +1204,7 @@ ${b.workspace} → ${target.path}
       if (live.stop) return this.commit(b, live, 'cancelled')
       live.sent = true
       const turn = await client.send(ref(b), input, effort)
-      this.commit(b, live, live.stop ? 'stopping' : live.sendGate ? 'waiting' : 'running', turn.nativeRunId)
+      this.commit(b, live, live.stop ? 'stopping' : live.toolGate ? 'waiting' : 'running', turn.nativeRunId)
       if (live.stop) await client.cancel(ref(b)).catch(() => client.close())
       for await (const event of turn.events) {
         if (this.closed || this.active.get(b.id) !== live) return
@@ -1220,14 +1300,14 @@ ${b.workspace} → ${target.path}
       }
       case 'permission.requested':
       case 'question.requested':
-        if (live.stop || live.sendGate) {
+        if (live.stop || live.toolGate) {
           live.client.respond(event.interaction.requestId, {}, true)
           return
         }
         view.pendingInteraction = { ...event.interaction, deliveryId: live.delivery }
         return this.commit(b, live, 'waiting', undefined, event.interaction.requestId)
       case 'interaction.closed':
-        if (live.sendGate) return
+        if (live.toolGate) return
         if (event.expired) view.lastError = '请求已过期或取消，未授权本次操作。'
         state = live.stop ? 'stopping' : 'running'
         break

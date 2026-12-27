@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { label, local } from '../utils/locale'
+import { nativeProviders } from '@gugu/external-agents/contracts'
 import type { PropType } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import HarnessUsageIndicator from './HarnessUsageIndicator.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import { CONNECTION_STATE_LABELS } from '../utils/labels'
-import type { ExternalAgentConnection, ExternalSessionDetail, ExternalAgentDriverId } from '../types'
+import type { ExternalAgentConnection, ExternalSessionDetail, ExternalAgentDriverId, NativeDriver } from '../types'
 
 defineProps({
   connections: {
-    type: Array as PropType<readonly (ExternalAgentConnection & { usageLoading?: boolean })[]>,
+    type: Array as PropType<readonly ExternalAgentConnection[]>,
     required: true,
   },
   changingMcp: String as PropType<ExternalAgentDriverId | null>,
@@ -22,7 +23,7 @@ defineProps({
 
 const emit = defineEmits<{
   login: []
-  retryBalance: []
+  retryUsage: [driver: NativeDriver]
   locate: [driver: ExternalAgentDriverId]
   reconnect: [driver: ExternalAgentDriverId]
   toggleMcp: [conn: ExternalAgentConnection]
@@ -71,9 +72,9 @@ function mcpLabel(conn: ExternalAgentConnection) {
         >
           <Icon :name="conn.mcpEnabled ? 'resource.mcp-enabled' : 'resource.mcp'" size="sm" />
         </button>
-        <HarnessUsageIndicator v-if="conn.usage || conn.driverId === 'dsh'"
-          :loading="conn.usageLoading" @retry="emit('retryBalance')"
-          :usage="conn.usage" :name="conn.displayName"
+        <HarnessUsageIndicator v-if="conn.driverId !== 'gugu' && nativeProviders[conn.driverId].usageInterval"
+          :wallet="conn.driverId === 'dsh'" @retry="emit('retryUsage', conn.driverId)"
+          :state="conn.usageState" :name="conn.displayName"
           :model="selected?.driverId === conn.driverId ? selected.selectedModelId : undefined" />
       </div>
       <div v-else-if="conn.state === 'not_installed' || conn.state === 'incompatible' || conn.state === 'error'" class="ea-conn-actions">

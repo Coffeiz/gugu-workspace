@@ -312,7 +312,7 @@ export function createDesktopSessionRuns(options: {
     },
     runModel,
     async respond(sessionId: number, runId: string, promptId: number, eventId: string,
-      reply: { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string } | { secrets: Record<string, string> | null } | null, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings) {
+      reply: { token: string; selectedOptionIds?: string[]; customAnswer?: string } | { text: string; questionIndex?: number } | { secrets: Record<string, string> | null } | null, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings) {
       if (responding.has(sessionId)) throw new CoreError('busy', '正在提交交互回复')
       responding.add(sessionId)
       try {
@@ -345,7 +345,7 @@ export function createDesktopSessionRuns(options: {
           }, reply && 'secrets' in reply ? createDesktopMcpCrypto(databasePath).encrypt : undefined)
           if (!outcome.resolution) {
             await agent.close()
-            return { runId, awaitingText: true }
+            return { runId, awaitingText: true, nextQuestion:outcome.nextQuestion, replayed:outcome.replayed }
           }
           await active?.done
           const resolution = outcome.resolution

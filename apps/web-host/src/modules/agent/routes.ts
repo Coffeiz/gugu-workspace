@@ -22,7 +22,7 @@ import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'
 
 export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions, options: WebUiOptions) {
-  if (options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
+  if (options.agentApproval || options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
     || options.agentPendingQueueReads || options.agentPendingQueuePatch || options.agentPendingQueueReplace || options.agentPendingQueueClaims
     || options.renameAgentSession || options.deleteAgentSession || options.listAgentMessages || options.locateAgentMessage
     || options.readAgentToolEventDetails || options.agentMisc) {
@@ -48,6 +48,12 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
             },
           })
         }
+        const approval = options.agentApproval
+        if (approval) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/approval',
+          { preHandler: requireUser }, request => approval(userIdFromRequest(request), Number(request.params.sessionId), request.body))
+        const tracking = options.agentTracking
+        if (tracking) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/tracking',
+          { preHandler: requireUser }, request => tracking(userIdFromRequest(request), Number(request.params.sessionId), request.body))
         const pins = options.agentPins
         if (pins) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/pins',
           { preHandler: requireUser }, request => applySessionPinCommand(pins, userIdFromRequest(request),

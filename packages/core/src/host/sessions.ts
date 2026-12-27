@@ -1,3 +1,4 @@
+export { withSessionDecisions } from '../sessions/decisions.js'
 export { createSqliteInteractionActivator } from '../runtime/interaction-sqlite-activate.js'
 export { createSqliteToolConfirmation, describeSqliteDelegatedConfirmation } from '../runtime/interaction-sqlite-confirmation.js'
 export { consumeSqliteInteraction } from '../runtime/interaction-sqlite-consume.js'
@@ -11,3 +12,7 @@ export { cleanupSubagentSessions } from '../subagent/retention.js'
 export { createDelegatedAgentHarness, delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
 export {sessionSettings,type SessionSettings,type SessionSettingsInput} from '../sessions/model-settings.js'
 export { sessionWorkspaceChange, finishWorkspaceChange } from '../sessions/workspace-change.js'
+
+export { createSessionApprovalCommand, sessionAutomatic, initializeSessionApproval, type SessionApproval, type SessionApprovalCommand, type ApprovalMode } from '../sessions/approval.js'
+export * from '../sessions/tracking.js'
+export * from '../sessions/im-reply.js'

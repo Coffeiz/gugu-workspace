@@ -9,7 +9,7 @@ import {
   agentPromptPreferenceFields, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
   createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
   createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
-  createSqliteAgentSessionSource, createSubagentServiceTools, imAskUserPolicy, loadSqliteAgentRunSecret,
+  createSqliteAgentSessionSource, createSubagentServiceTools, privateImAskUserPolicy, imAskUserPolicy, loadSqliteAgentRunSecret,
   projectRecentAttachments, resolveMaxImagesPerRequest, sceneAllowsPrompt, sceneAllowsTool,
   selectHostAgentTools, stableJson, type AgentScene, type RecentAttachmentRow,
 } from '@gugu/core/agent'
@@ -46,7 +46,7 @@ import {
 } from '@gugu/core/host/run'
 import {
   createSqlAgentSessionDirectoryReader, createSqliteAgentExecutionPhaseReader,
-  createSqliteInteractionActivator, createSqliteInteractionProjection, createSqliteToolConfirmation,
+  ownerImReplySource, startSessionTracking, withSessionDecisions, sessionAutomatic, createSqliteInteractionActivator, createSqliteInteractionProjection, createSqliteToolConfirmation,
   describeSqliteMcpCredential, droppedFileReferenceId, manageDesktopSessionShellMode,
   readDesktopTurnReferences, workspaceFileReferenceId,
 } from '@gugu/core/host/sessions'
@@ -310,6 +310,21 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake,
     cancelChildren: subagentRuntime.cancelChildren, notify,
   })
+  const stopTracking = startSessionTracking(db,'sqlite',{
+    async external(target, delivery, source) {
+      return await hostRequest('agent.external.sessions',{ name:'tracking', key:'',
+        args:{session_id:target,delivery_id:delivery}, source:{session_id:source,title:''} },AbortSignal.timeout(5000)) as string
+    },
+    async notify(source,text) {
+      const {rows:[binding]} = await sql<{platform:string;connection_id:string}>`SELECT im.platform,im.connection_id
+        FROM desktop_im_sessions im JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+        WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND im.session_id=${source}
+          AND coalesce(s.chat_type,'c2c')='c2c'`.execute(db)
+      if (binding) await hostRequest('agent.schedules.im.deliver', {
+        target:{platform:binding.platform,chatType:'c2c'},connectionId:binding.connection_id,text,
+      },AbortSignal.timeout(10000))
+    },
+  }, () => console.warn('会话订阅检查失败'))
   const deliveryWorker = createDeliveryWorker(subagentWakeAbort.signal, sessionRuns.drainSessionDeliveries)
   const { wakeSessionDelivery } = deliveryWorker
   const reflection = createDesktopReflectionRecovery({
@@ -373,7 +388,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const desktopReply = desktopChat || Boolean(resumeIdentity && await isDesktopChatRun(resumeIdentity))
     const imSession = desktopReply ? null : imBinding
     const imChatType = imSession ? imSession.chat_type ?? 'c2c' : undefined
-    const askUserPolicy = imSession ? imAskUserPolicy : {}
+    const askUserPolicy = imChatType === 'c2c' && imSession?.platform !== 'wechat' ? privateImAskUserPolicy : imSession ? imAskUserPolicy : {}
     const groupChat = imChatType === 'group'
     // 群聊仍走 IM 的持久交互/确认回调；工具发现和每次派发会再按可信群身份限权。
     if (groupChat) interactive = true
@@ -740,6 +755,15 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       return rows.length === 1
     }
+    const summaries = new Map<string, string>()
+    const decisionGate = (action: 'session_set' | 'session_interact') =>
+      createSqliteToolConfirmation(db, authorizeWrite, action, async (_tx, _identity, _input, snapshot) => {
+        const summary = summaries.get(snapshot.targetsDigest + snapshot.versionsDigest)
+        if (!summary) throw new Error('会话确认摘要已失效')
+        return summary
+      })
+    const permissionConfirmation = decisionGate('session_set')
+    const responseConfirmation = decisionGate('session_interact')
     const mailConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'organize_mail')
     const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
       async (_tx, _identity, _input) => '取消置顶这条消息，原消息会保留。')
@@ -752,7 +776,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       canvas_delete: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete'),
       note_delete: createSqliteToolConfirmation(db, authorizeWrite, 'note_delete'),
     }
-    const automaticDeletion = async () => !scheduled && (await readDesktopShellPreferences()).automaticMode
+    let permissionRun = resumeIdentity?.runId
+    const scopedPreferences = async () => {
+      const prefs = await readDesktopShellPreferences()
+      if (scheduled || !sessionId) return prefs
+      return { ...prefs, automaticMode: await sessionAutomatic(db, 'sqlite', ownerId, sessionId, prefs.automaticMode,
+        permissionRun) }
+    }
+    const automaticDeletion = async () => !scheduled && (await scopedPreferences()).automaticMode
     const calendarConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_event')
     const clientDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_client')
     const projectDeleteConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_project')
@@ -793,7 +824,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
       authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
       authorizeTrash: (identity, signal) => authorizeOwnerTool(identity, 'delete_item', signal),
-      readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
+      readDesktopShellPreferences: scopedPreferences, resolveReferencedFile, moveShellTargetToTrash,
     })
     const { management: mcpManagement, mcpCrypto, mcpAddConfirmation, mcpUpdateConfirmation, mcpRemoveConfirmation } =
       createDesktopMcpManagement({
@@ -842,7 +873,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       open: openReference,
       authorize: async ({ identity, signal }) => await authorizeWrite(db, identity, signal)
         && await authorizeOwnerTool(identity, imFilePathPermission, signal),
-      automatic: async () => (await readDesktopShellPreferences()).automaticMode,
+      automatic: async () => (await scopedPreferences()).automaticMode,
       confirmation: interactive && imSession?.platform !== 'wechat' ? {
         gate: searchConfirmation.gate,
         claim: (ref, signal) => db.transaction().execute(tx => searchConfirmation.claim(tx, ref, signal)),
@@ -851,10 +882,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const { imageGeneration, imageConfirmation } = await bindDesktopImageGeneration({
       core, ownerId, sessionId, digest, hostRequest, dataDirectory: dirname(databasePath),
       authorizeWrite, authorizeOwner: (identity, signal) => authorizeOwnerTool(identity, 'generate_image', signal),
-      enabled: !scheduled && (interactive || Boolean(imSession && (await readDesktopShellPreferences()).automaticMode)),
+      enabled: !scheduled && (interactive || Boolean(imSession && (await scopedPreferences()).automaticMode)),
       sendImAttachment: imSession ? sendImAttachment : undefined,
       allowConfirmation: interactive,
-      readPreferences: readDesktopShellPreferences,
+      readPreferences: scopedPreferences,
       withTransport: egress.withTransport,
       openReference,
     })
@@ -875,10 +906,49 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
     const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery) : undefined
     const directory = delivery && !scheduled
-      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,hostRequest)
+      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,hostRequest,db,
+          imSession ? (identity, signal) => ownerImReplySource(db, identity,
+            () => authorizeOwnerTool(identity, 'session_send', signal),
+            () => scheduleImTarget(identity, signal)) : undefined)
       : {sessions:delivery ? {...sessions,receipt:delivery.receipt}:sessions,sessionSend:delivery?.sessionSend}
     const registry = createOwnerToolRegistry({
       ...directory,
+      sessions: delivery && !scheduled ? withSessionDecisions(directory.sessions, {
+        db, backend: 'sqlite', enabled: !groupChat && !!config, automaticEnabled: true,
+        authorizeGroupRead: groupChat ? async (identity,signal) =>
+          (await scheduleImTarget(identity,signal))?.chatType === 'group' : undefined,
+        privateHandoff: groupChat ? async (identity,text,signal) => {
+          const group = await scheduleImTarget(identity,signal)
+          if (!group || group.chatType !== 'group') return false
+          const target = await privateScheduleImTarget(group.platform,identity,signal)
+          if (!target || target.botId !== group.botId || target.recipient !== group.boundUserId ||
+              target.boundUserId !== group.boundUserId) return false
+          await hostRequest('agent.schedules.im.deliver',{
+            target:{platform:group.platform,chatType:'c2c'},connectionId:desktopScheduleImConnection(target),text,
+          },signal)
+          return true
+        } : undefined,
+        secret, summaries, confirm: permissionConfirmation, respond: responseConfirmation,
+        async desktopSettings(tx, identity, signal) {
+          if (!await authorizeWrite(tx, identity, signal)) return false
+          return sessionAutomatic(tx, 'sqlite', ownerId, Number(identity.sessionId),
+            (await readDesktopShellPreferences()).automaticMode, identity.runId)
+        },
+        baseline: async () => (await readDesktopShellPreferences()).automaticMode,
+        async submit(_owner, target, run, prompt, event, reply) {
+          if (!config) throw new Error('交互不可用')
+          const modelId = await sessionRuns.runModel(target, run)
+          const selected = await hostRequest('agent.sessions.deliveryModel', modelId ? { modelId } : {},
+            AbortSignal.timeout(10000)) as { config: ProviderConfig }
+          await sessionRuns.respond(target, run, prompt, event, reply, selected.config, embedding)
+        },
+        async external(name, args, key, identity, signal) {
+          if (!await authorize(identity) || (imSession && !await desktopPrivateImOwner(identity, signal)))
+            return { error: '身份已失效' }
+          return await hostRequest('agent.external.sessions', { name, args, key,
+            source: { session_id: Number(identity.sessionId), title: '', runId: identity.runId } }, signal) as Record<string, unknown>
+        },
+      }) : directory.sessions,
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { sessionPins: createSessionPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
@@ -1050,7 +1120,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         mcpConfirmation: {
           gate: mcpCallConfirmation.gate,
           readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(db, 'sqlite'),
-            async () => (await readDesktopShellPreferences()).automaticMode),
+            async () => (await scopedPreferences()).automaticMode),
           claim: (reference, signal) => db.transaction().execute(tx => mcpCallConfirmation.claim(tx, reference, signal)),
         },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
@@ -1186,6 +1256,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
+        if (name === 'session_set') return permissionConfirmation.describe(tx, identity, request)
+        if (name === 'session_interact') return responseConfirmation.describe(tx, identity, request)
         if (name === 'image_search') return searchConfirmation.describe(tx, identity, request)
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
         if (name === 'organize_mail') return mailConfirmation.describe(tx, identity, request)
@@ -1215,7 +1287,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       async readRequestReminders(identity, signal) {
         const reminders = groupChat ? await readMemberReminder(identity, signal) : []
         if (!shell || !readShellMode || !await authorizeOwnerTool(identity, 'shell', signal)
-          || !(await configuredAgentTools(['shell'], signal)).length || !(await readDesktopShellPreferences()).shellEnabled)
+          || !(await configuredAgentTools(['shell'], signal)).length || !(await scopedPreferences()).shellEnabled)
           return reminders
         const { mode } = await readShellMode()
         const root = effectiveShellWorkspaceId === 'personal' ? '个人文件根目录' : '已绑定的工作区根目录'
@@ -1416,6 +1488,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         continuationStore: continuation.store,
         resolve: async (identity, modelIdentity, signal, purpose) => {
           if (identity.ownerId !== ownerId || identity.sessionId !== String(sessionId)) throw new ProviderError('input_rejected')
+          if (purpose !== 'reflection') permissionRun ??= identity.runId
           if (imChatType === 'c2c') {
             if (purpose === 'reflection') {
               // 闲置反思发生在主 Run 结束后，使用已认领的反思任务和当前私聊绑定授权。
@@ -1583,7 +1656,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         subagentWakeAbort.abort()
         subagentRuntime.clearInteractionTimers()
         const results = await Promise.allSettled([
-          background?.close(), deliveryWorker.close(), stopRetention(), stopPreviewMaintenance(), reflection.close(), ragWorker.close(),
+          stopTracking(), background?.close(), deliveryWorker.close(), stopRetention(), stopPreviewMaintenance(), reflection.close(), ragWorker.close(),
           drainAgentRuns([...runTasks], () => Promise.allSettled([...running.values()].map(run => run.cancel()))),
           subagentWake.drain(),
         ])

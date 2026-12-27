@@ -3,10 +3,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { externalChannel, nativeDrivers, nativeProviders, type Command } from '@gugu/external-agents/contracts'
 import type { ExternalService, ExternalDirectory, LocalTools } from '@gugu/external-agents/server'
+import type { ImReplyTarget } from '@gugu/core/host/sessions'
 import { DesktopError } from '../../core-host.js'
 
 interface DesktopAgentPorts {
   tools: Omit<LocalTools, 'check'>
+  deliverReply(input: { source: number; external: number; delivery: string; target: ImReplyTarget; text: string }): Promise<'sent' | 'unavailable' | 'unknown'>
   pickClient(name: string): Promise<string | undefined>
   owner: string
   directory: string
@@ -85,11 +87,20 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
         typeof params.args !== 'object'
       )
         throw new Error()
-      const source = params.source as { session_id: number; title: string; runId?: string } | undefined
+      const source = params.source as { session_id: number; title: string; runId?: string; replyTarget?: ImReplyTarget } | undefined
       if (params.name === 'session_send' && (!source || !Number.isSafeInteger(source.session_id) ||
           source.session_id <= 0 || typeof source.title !== 'string')) throw new Error('来源会话无效')
-      return hub!.route(params.name, params.args as Record<string, unknown>, params.key, undefined, undefined,
-        source && { sessionNumber: source.session_id, sessionTitle: source.title, driverId: 'gugu' }, source?.runId)
+      const args = params.args as Record<string, unknown>
+      const target = source?.replyTarget
+      const reply = params.name === 'session_send' && source && target ? {
+        group: target.chatType === 'group',
+        deliver(delivery: string, text: string) {
+          check()
+          return ports.deliverReply({ source: source.session_id, external: Number(args.session_id), delivery, target, text })
+        },
+      } : undefined
+      return hub!.route(params.name, args, params.key, undefined, undefined,
+        source && { sessionNumber: source.session_id, sessionTitle: source.title, driverId: 'gugu' }, source?.runId, reply)
     },
     close() {
       disposed = true

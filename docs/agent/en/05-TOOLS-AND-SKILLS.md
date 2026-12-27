@@ -44,9 +44,13 @@ Use `view_media` for existing media. Transcription depends on host configuration
 
 ## Cross-session tools
 
-> [Session tools](../../../packages/agent/src/tools/sessions/README.md) keep their original names in Gugu. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex and Antigravity independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `session_list`, for discovery and calls.
+> [Session tools](../../../packages/agent/src/tools/sessions/README.md) keep their original names in Gugu. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex, Antigravity, DSH and WorkBuddy independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `session_list`, for discovery and calls.
+
+External results use the same `[tool_result]` text formatter as the built-in agent. Discovery also includes machine-readable schemas. The [field reference](../../../packages/external-agents/README.md#对外工具的参数和结果) lists the permitted fields. Note search matches titles only. CLI commands retain their JSON output.
+
+[Detail reads](../../../packages/external-agents/README.md#按会话权限读取详情) use the originating session’s approval mode for the current turn. Automatic mode allows reads without a Gugu prompt. Confirmation mode prompts for each read. Projects, regular notes, canvases and scheduled tasks are read by ID. Images must use a path relative to the current workspace and are returned as native MCP image blocks.
 >
-> The sending session controls approval. In confirmation mode, the user reviews the recipient and message before each send. Automatic approval sends directly. Both modes exclude IM access through MCP and require confirmation for model changes.
+> MCP sends and changes to the model, reasoning effort or workspace use the originating session’s approval mode for the current turn. Confirmation mode shows each message or change for review. Automatic mode applies it directly. Neither mode grants MCP access to IM or permission settings.
 
 For child execution and background waits, see [Subagents](13-SUBAGENT.md).
 

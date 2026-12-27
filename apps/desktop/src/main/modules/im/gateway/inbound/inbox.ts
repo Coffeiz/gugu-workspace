@@ -26,7 +26,8 @@ export interface DesktopImEnvelope {
 export type DesktopImFile = { name: string; ext: string; mime: string; voice: boolean; transcript?: string; quoted?: boolean; sourceIndex?: number; bytes: Uint8Array }
 
 export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safeStorage, 'isAsyncEncryptionAvailable' | 'encryptStringAsync'>,
-  dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>) {
+  dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>,
+  replyQuestion?: (platform:ImConnectionIdentity['platform'],connectionId:string,text:string)=>Promise<void>) {
   return async (connection: ImConnectionIdentity, connectionId: string, event: ImReceivedMessage, replyContext?: string,
     media?: { files: DesktopImFile[]; sourceMessageId?: string; recordOnly?: boolean; ownerPlatformUserId?: string;
       sourceAttentionKind?: string; formatText?(ids: readonly string[]): string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void>
@@ -79,6 +80,8 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
         if (model && event.scope.chatType === 'c2c' && !media?.recordOnly && !media?.files.length && event.text.trim() && !parseImControlCommand(event.text.trim())) {
           if (media && !await media.authorize()) return { status: 'ignored' }
           const answer = await consumeDesktopImText(host, model, event, connectionId, eventKey, media?.authorize ?? (async () => true))
+          if (answer?.status==='question_next' && answer.text && replyQuestion && (!media || await media.authorize()))
+            await replyQuestion(connection.platform,connectionId,answer.text)
           if (answer) return { status: answer.status === 'replay' ? 'duplicate' : 'recorded' }
         }
         if (!media?.recordOnly && !await encryption.isAsyncEncryptionAvailable())

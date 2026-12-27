@@ -25,6 +25,7 @@ const chatBody = z.object({
     || ((ref.type === 'file' || ref.type === 'canvas_note') && selectionSnapshotSchema.safeParse(ref.selection).success),
   '选区引用无效')).max(50).nullish(),
   greeting: z.string().nullish(),
+  approval_mode: z.enum(['confirm', 'auto']).optional(),
   interaction_prompt_id: z.number().int().safe().nullish(),
   interaction_token: z.string().nullish(),
   interaction_event_id: z.string().nullish(),

@@ -874,6 +874,10 @@ export const notificationsApi = {
 }
 
 export const agentApi = {
+  approval: (id: number, command: import('@gugu/core/agent-sessions').SessionApprovalCommand) =>
+    post<import('@gugu/core/agent-sessions').SessionApproval>(`/agent/sessions/${id}/approval`, command),
+  tracking: (id: number, command: import('@gugu/core/agent-sessions').TrackingCommand) =>
+    post<import('@gugu/core/agent-sessions').TrackingResult>(`/agent/sessions/${id}/tracking`, command),
   pins: (id: number, command: import('@gugu/core/agent-sessions').SessionPinCommand) =>
     post<{ items: import('@gugu/core/agent-sessions').SessionPin[] }>(`/agent/sessions/${id}/pins`, command),
   rebuildSandbox: () => post<{ ok: boolean; operation: string; root_ready: boolean; reclaimed_containers: number }>('/agent/sandbox/rebuild'),

@@ -8,6 +8,7 @@ export interface McpTool {
   inputSchema: Frame
 }
 export interface McpAccess {
+  project(name: string, value: unknown): { text: string; isError: boolean }
   tools: McpTool[]
   call(name: string, args: Frame, id: string): Promise<unknown>
 }
@@ -78,6 +79,19 @@ async function respond(access: McpAccess, f: Frame) {
   if (f.method === 'ping') return {}
   if (f.method === 'tools/list') return { tools: access.tools }
   if (f.method !== 'tools/call' || !access.tools.some((t) => t.name === p.name)) throw new Error()
-  const value = await access.call(str(p.name), object(p.arguments), String(f.id))
-  return { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !!object(value).error }
+  if (p.arguments != null && (typeof p.arguments !== 'object' || Array.isArray(p.arguments))) throw new Error()
+  const input = object(p.arguments)
+  const value = await access.call(str(p.name), input, String(f.id))
+  // 只有通过目录、原名、参数和授权校验后才使用业务原名。发现结果保留可解析的 Schema。
+  const discovery = p.name === 'gugu_search_tools'
+  if (!discovery && input.tool_name === 'view_media' && object(value).image) {
+    const image = object(object(value).image)
+    const mimeType = str(image.mimeType)
+    const data = str(image.data)
+    if (!mimeType.startsWith('image/') || !data) throw new Error()
+    const { text, isError } = access.project('view_media', { mime_type: mimeType })
+    return { content: [{ type: 'text', text }, { type: 'image', mimeType, data }], isError }
+  }
+  const { text, isError } = access.project(discovery ? 'search_tools' : str(input.tool_name), value)
+  return { content: [{ type: 'text', text }], isError, ...(discovery && { structuredContent: value }) }
 }

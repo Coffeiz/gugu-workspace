@@ -10,7 +10,9 @@ import { onMounted, onUnmounted, provide, ref } from 'vue'
 import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import { useUiStore } from '@/stores/ui'
+import { trackingRequest } from '@/components/common/gugu-chat/messages/tools/tracking'
 import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
 import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { fileBridge, referenceDroppedFile } from '../droppedReference'
@@ -56,6 +58,21 @@ const imAccess = createDesktopChatImAccess()
 const greetingAccess = createDesktopGreetingAccess()
 const router = useRouter()
 const uiStore = useUiStore()
+async function openAgentSession(id: number, fromPanel = false) {
+  try {
+    if (props.standalone && chatFabHost) {
+      const reply = await chatFabHost.openMainReference('agent-session', id)
+      if (reply.ok === false) throw new DesktopBridgeError(reply.error.code, reply.error.message)
+      return
+    }
+    await router.push({ name: 'agents', query: { session: String(id) } })
+    if (!fromPanel && router.currentRoute.value.name === 'agents') chat.value?.closeChat()
+  } catch (error) {
+    showAppError(errorMessage(error))
+  }
+}
+if (!props.embedded) provide('agentSessionLink', (id: number) => id > 2147483647 ? () => openAgentSession(id) : undefined)
+
 const readAgentUiLabels = createAgentUiLabels({
   defaultStateLabels: { ...DEFAULT_AGENT_STATE_LABELS, ...BUILTIN_AGENT_TOOL_STATE_LABELS },
   stateLabelOverrides: () => ({}),
@@ -123,18 +140,14 @@ if (hasDesktopAgentModelBridge()) {
 provide(chatCommandCatalogKey, listDesktopChatCommands)
 
 provide(chatToolDetailsKey, readDesktopChatToolDetails)
+provide(trackingRequest, (id, command) => requestDesktopAgentSessions({action:'tracking', id, command}))
 provide(backgroundRequest, (id, query) => requestDesktopAgentSessions({action:'backgroundTask',id,query}))
 provide(chatSubagentSnapshotKey, {
   read: (id, runId, childId) => requestDesktopAgentSessions({ action: 'subagentSnapshot', id, runId, childId }),
   subscribe: subscribeDesktopAgentRunChanges,
 })
 
-const automaticModeAccess = {
-  async read() { return (await desktopData.appearance()).automaticModeEnabled === true },
-  async write(value: boolean) { return (await desktopData.updateAppearance({ automaticModeEnabled: value })).automaticModeEnabled === true },
-}
-
-const resolveChatCommand = createDesktopChatCommandAccess(automaticModeAccess)
+const resolveChatCommand = createDesktopChatCommandAccess()
 
 const respondToInteraction: ChatInteractionAccess = async answer => {
   const { sessionId, runId, promptId } = answer
@@ -322,6 +335,10 @@ onMounted(() => {
     return
   }
   const offMainReference = chatFabHost.onOpenMainReference((type, id) => {
+    if (type === 'agent-session') {
+      void openAgentSession(Number(id), true)
+      return
+    }
     if (type === 'mail-draft') {
       const draft = readMailDraftLocation(id)
       if (draft) { chat.value?.closeChat(); void openMailDraft(router, draft) }
@@ -377,7 +394,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
     :read-ui-labels="readUiLabels"
     :session-access="sessionAccess" :pin-access="desktopPinAccess"
     local-session-badges
-    :automatic-mode-access="automaticModeAccess"
+    :approval-access="(id, command) => requestDesktopAgentSessions({ action: 'approval', id, command })"
     :resolve-chat-command="resolveChatCommand"
     :read-history-through-message="getDesktopChatHistoryThroughMessage"
     :respond-to-interaction="respondToInteraction"

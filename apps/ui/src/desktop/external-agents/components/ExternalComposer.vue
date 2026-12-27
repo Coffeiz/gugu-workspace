@@ -284,6 +284,9 @@ onBeforeUnmount(() => {
     :on-start-record="startRecord"
     :on-stop-record="stopRecord"
     :on-cancel-record="cancelRecord"
+    :approval-title="detail.approval === 'auto'
+      ? local('自动批准按客户端策略执行，咕咕 MCP 自动批准可授权操作。切换从下一轮生效。', 'Auto approval follows client policy. Gugu MCP approves eligible actions automatically. Changes apply next turn.', '自動承認はクライアントの設定に従い、咕咕 MCP は許可可能な操作を自動承認します。変更は次のターンから有効です。')
+      : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
     :automatic-mode-available="!!provider?.automatic"
     :automatic-mode-enabled="detail.approval === 'auto'"
     :automatic-mode-saving="!canConfigure"

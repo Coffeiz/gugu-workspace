@@ -44,7 +44,6 @@ export interface ChatCommandOption {
 export type ResolveChatCommand = (text: string, sessionId: number | null) => (() => Promise<{
   text: string
   refreshSessions?: boolean
-  automaticModeEnabled?: boolean
 } | { newSession: true }>) | undefined
 
 let commandCache: ChatCommandOption[] | null = null

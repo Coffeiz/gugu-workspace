@@ -37,6 +37,7 @@ export function prepareAgentInteractionPrompt(spec: AgentPromptSpec, request: Pe
   const context = { ...spec.context, tool_call_id: request.toolCall.id, tool_name: request.toolCall.name }
   const schema = {
     options: options.map(option => ({ id: option.id, label: option.label, action_type: option.actionType })),
+    ...(spec.serialQuestions ? { serial_questions: true } : {}),
     ...(spec.questions ? { questions: spec.questions } : {}),
     ...(spec.selectionMode === 'multiple' ? { selection_mode: spec.selectionMode } : {}),
     secret_fields: secretFields, allow_text_input: allowText, source: 'agent', custom_input_active: false, context,
