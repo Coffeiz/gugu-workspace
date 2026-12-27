@@ -639,10 +639,10 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         </header>
         <div class="mail-pane-scroll scroll-surface">
           <button type="button" class="mail-nav-row" :aria-pressed="isAggregate && !unreadOnly" :disabled="busy || !accounts.length" @click="chooseAccount('')">
-            <RiInboxLine class="mail-nav-icon" size="16px" aria-hidden="true" />{{ $t('pageUi.allInbox') }}
+            <RiInboxLine class="mail-nav-icon" size="16px" aria-hidden="true" /><span class="mail-nav-label">{{ $t('pageUi.allInbox') }}</span>
           </button>
           <button type="button" class="mail-nav-row" :aria-pressed="unreadOnly" :disabled="busy || !accounts.length" @click="chooseAccount('', true)">
-            <RiMailUnreadLine class="mail-nav-icon" size="16px" aria-hidden="true" />{{ $t('pageUi.unreadMail') }}
+            <RiMailUnreadLine class="mail-nav-icon" size="16px" aria-hidden="true" /><span class="mail-nav-label">{{ $t('pageUi.unreadMail') }}</span>
             <span v-if="unreadTotal" class="mail-nav-count">{{ unreadTotal }}</span>
           </button>
           <section class="mail-nav-group" :aria-label="$t('pageUi.emailAccounts')">

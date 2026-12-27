@@ -156,7 +156,7 @@ watch(selected, client => {
           <button v-for="item in filters" :key="item.id" type="button" class="mail-nav-row"
             :aria-pressed="filter === item.id" @click="filter = item.id; reading = false; cancelEdit()">
             <component :is="item.icon" class="mail-nav-icon" size="15px" aria-hidden="true" />
-            <span>{{ $t(item.label) }}</span><span class="mail-nav-count">{{ counts[item.id] }}</span>
+            <span class="mail-nav-label">{{ $t(item.label) }}</span><span class="mail-nav-count">{{ counts[item.id] }}</span>
           </button>
         </div>
       </nav>

@@ -16,6 +16,15 @@
 .mail-nav-row { transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard); }
 .mail-nav-row svg { flex: none; }
 .mail-nav-icon { color: var(--content-secondary); }
+.mail-nav-label {
+  min-width: 0;
+  /* 给 g、y 等字母的下伸部分留出裁切余量，保持导航行的布局高度。 */
+  padding-block: var(--space-xs);
+  margin-block: calc(-1 * var(--space-xs));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mail-nav-row:disabled { cursor: default; }
 .mail-nav-row:hover:not(:disabled):not([aria-pressed=true]) { background: var(--sidebar-item-hover); }
 .mail-nav-row[aria-pressed=true] { background: var(--sidebar-item-active); color: var(--sidebar-item-active-fg); border-color: var(--sidebar-item-active-border); box-shadow: none; }
