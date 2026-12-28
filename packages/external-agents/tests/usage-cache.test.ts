@@ -1,3 +1,4 @@
+import { RecheckRequired } from '../src/server/codex-home.js'
 import { ConnectionManager } from '../src/server/connection-manager.js'
 import { LoginRequired, NativeDriverClient } from '../src/server/drivers/native.js'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -79,6 +80,57 @@ it('管理连接接收主动额度，身份过期后旧连接无法重新填充�
     await vi.waitFor(() => expect(manager.snapshot?.status.state).toBe('needs_login'))
     client?.onUsage?.(balance(9))
     expect(manager.usageState).toBeUndefined()
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 短暂中断合并重试，不弹授权、不发布中间错误', async driver => {
+  vi.useFakeTimers()
+  const update = vi.fn()
+  const manager = new ConnectionManager(driver, update)
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe')
+    .mockResolvedValueOnce({ instance: 'old', version: '1' })
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValue({ instance: 'new', version: '1' })
+  try {
+    const first = await manager.get()
+    update.mockClear()
+    first.client!.onDisconnect!()
+    const pending = manager.get()
+    expect(manager.get()).toBe(pending)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(manager.snapshot).toBeUndefined()
+    expect(update).not.toHaveBeenCalled()
+    expect(first.client!.usable).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await pending).instance).toBe('new')
+    expect(probe.mock.calls.map(([login]) => login)).toEqual([false, false, false])
+    expect(update).toHaveBeenCalledOnce()
+    expect(manager.publishUsage('old', balance(5))).toBe(false)
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('Codex 配置变动触发即时复核，复核确认退出才提示登录', async () => {
+  vi.useFakeTimers()
+  const manager = new ConnectionManager('codex', vi.fn())
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockResolvedValue({ instance: 'same', version: '1' })
+  vi.spyOn(NativeDriverClient.prototype, 'readUsage').mockRejectedValue(new RecheckRequired())
+  try {
+    await manager.get()
+    manager.usage()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect((await manager.get()).status.state).toBe('available')
+    await vi.advanceTimersByTimeAsync(30000)
+    probe.mockRejectedValueOnce(new LoginRequired())
+    manager.usage()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(manager.snapshot?.status.state).toBe('needs_login')
   } finally {
     manager.close()
     vi.restoreAllMocks()

@@ -283,3 +283,108 @@ it('外部会话顶部显示会话名，单击改名只提交当前会话，切�
     vi.unstubAllGlobals()
   }
 })
+
+it('点击外部会话历史回复的代码块按钮会复制完整源码', async () => {
+  const source = 'const text = "<中文>"\n  console.log(text)'
+  const message: ExternalMessage = {
+    id: 'code', role: 'assistant', text: '~~~ts\n' + source + '\n~~~', createdAt: '', streaming: false,
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(ExternalReply, { message, hasFollowingMessage: false }).use(i18n)
+  const writeText = vi.fn(async (_text: string) => {})
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    app.mount(host)
+    host.querySelector<HTMLButtonElement>('.md-copy-btn')!.click()
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(source)
+  } finally {
+    app.unmount()
+    host.remove()
+    if (original) Object.defineProperty(navigator, 'clipboard', original)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+it('外部会话点击文件图标和相对路径时分别传递行范围与单行，普通网页链接不变', () => {
+  const open = vi.fn()
+  const host = document.createElement('div')
+  const message: ExternalMessage = {
+    id: 'links', role: 'assistant', createdAt: '',
+    text: '[markdown.css#L6-L9](file:///sample/a%20b/markdown.css#L6-L9) [查看定义](src/style.css:8:2) [文档](https://example.org/a.ts#L3)',
+  }
+  const app = createApp(ExternalReply, { message, hasFollowingMessage: false, onOpenFile: open }).use(i18n)
+  try {
+    app.mount(host)
+    const anchors = host.querySelectorAll('a')
+    expect(anchors[0]!.textContent).toBe('markdown.css L6-L9')
+    expect(anchors[1]!.textContent).toBe('查看定义 L8')
+    expect(anchors[2]!.href).toBe('https://example.org/a.ts#L3')
+    expect(anchors[2]!.textContent).toBe('文档')
+    expect(anchors[0]!.querySelector('svg')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(false)
+    anchors[1]!.click()
+    expect(open.mock.calls).toEqual([
+      [{ path: '/sample/a b/markdown.css', absolute: true, sourceLines: { start: 6, end: 9 } }],
+      [{ path: 'src/style.css', absolute: false, sourceLines: { start: 8, end: 8 } }],
+    ])
+  } finally { app.unmount() }
+})
+
+it('会话中的绝对路径先解析授权引用，相对路径跟随会话工作区，系统打开只收到文件', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const { encodeFileReferenceId } = await import('@gugu/core/file-reference')
+  const { fileOpenAccessKey } = await import('@/services/fileOpenAccess')
+  const { pathFileAccessKey } = await import('@/services/pathFileAccess')
+  const { pathFilesApi } = await import('@/services/api')
+  const { openPlatformPreviewKey } = await import('@/stores/preview')
+  const file = { directoryId: 'desktop:11111111-1111-4111-8111-111111111111' as const, relativePath: 'src/base.css' }
+  const id = encodeFileReferenceId(file)
+  const resolveLibraryLink = vi.fn(async () => ({ id, kind: 'file' as const }))
+  const reference = vi.fn(async () => ({ id, type: 'file' as const, label: 'base.css' }))
+  const openInSystem = vi.fn(async () => {})
+  const preview = vi.fn(() => true)
+  let preference: 'preview' | 'system' = 'preview'
+  const host = document.createElement('div')
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'links', directoryId: file.directoryId, driverId: 'codex', title: '文件', workspace: 'sample', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 1, hasPendingInteraction: false, lastPreview: '',
+      messages: [{ id: 'answer', role: 'assistant', createdAt: '', text: '[定义](/sample/src/base.css#L3) [源码](src/base.css#L7-L9)' }],
+    }, draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n)
+    .provide(pathFileAccessKey, { ...pathFilesApi, resolveLibraryLink, reference })
+    .provide(fileOpenAccessKey, { getOpenPreference: () => preference, canOpenInSystem: () => true, openInSystem })
+    .provide(openPlatformPreviewKey, preview)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    const anchors = host.querySelectorAll('a')
+    anchors[0]!.click()
+    await vi.waitFor(() => expect(preview).toHaveBeenCalledWith(expect.objectContaining({
+      workspaceFile: file, sourceLines: { start: 3, end: 3 },
+    }), null))
+    expect(resolveLibraryLink).toHaveBeenCalledExactlyOnceWith('file:///sample/src/base.css')
+    preference = 'system'
+    anchors[1]!.click()
+    await vi.waitFor(() => expect(openInSystem).toHaveBeenCalledExactlyOnceWith(file))
+    expect(reference).toHaveBeenCalledExactlyOnceWith(file)
+    expect(preview).toHaveBeenCalledTimes(1)
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('本地文件识别拒绝远程地址、越界路径和无效行号，保留编码文件名', async () => {
+  const { localFileLink } = await import('@desktop/external-agents/utils/localFileLinks')
+  for (const href of ['https://example.org/a.ts#L2', '//example.org/a.ts', 'file://host/x.ts', 'javascript:a.js',
+    '../a.ts', '%2e%2e/a.ts', 'src%2fa.ts', 'file:///sample/a.ts#L0', 'x.css#L9-L2', 'x.css#L99999999999999999999'])
+    expect(localFileLink(href)).toBeUndefined()
+  expect(localFileLink('/sample/测试%23a.ts#L2')).toEqual({
+    absolute: true, path: '/sample/测试#a.ts', sourceLines: { start: 2, end: 2 },
+  })
+  expect(localFileLink('file:///C:/sample/test.ts:7')).toMatchObject({ path: 'C:/sample/test.ts', absolute: true })
+})

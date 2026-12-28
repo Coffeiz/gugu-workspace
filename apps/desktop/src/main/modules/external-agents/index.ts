@@ -54,6 +54,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
               if (!disposed && ports.available()) ports.publish({ id, delivery, seq, generation })
             },
             ports.resolveDrop,
+            check,
           )
           hub = new ExternalDirectory(store, active, { ...ports.tools, check })
           active.accessFor = (id) => hub?.access(id)

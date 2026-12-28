@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nativeProviders } from '@gugu/external-agents/contracts'
-import { computed, ref, nextTick, onBeforeUnmount, watch } from 'vue'
+import { computed, inject, ref, nextTick, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
 import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
@@ -9,6 +9,8 @@ import { useChatAttachments } from '@/components/common/gugu-chat/composer/useCh
 import { buildThinkingOptions } from '@/utils/llmThinkingOptions'
 import { showAppError } from '@/composables/core/useAppToast'
 import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/voice-input'
+import { externalDraftKey } from '../composables/useExternalDrafts'
+import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 import { openDrop, referenceDroppedFile } from '../../shell/droppedReference'
 import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
@@ -21,7 +23,7 @@ const props = defineProps<{
   canConfigure: boolean
   canSend: boolean
   busy: boolean
-  send: (files: MediaContent[], text: string, references: string[]) => Promise<boolean>
+  send: (files: MediaContent[], text: string, references: string[], steer?: boolean) => Promise<boolean>
 }>()
 const emit = defineEmits<{
   draft: [text: string]
@@ -99,7 +101,11 @@ const sending = ref(false)
 const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(readVoiceAvailability)
 void loadVoiceAvailability()
 const composer = ref<InstanceType<typeof GuguChatComposer>>()
-const references = ref<ChatReference[]>([])
+const drafts = inject(externalDraftKey, null)
+const sessionId = props.detail.id
+const saved = drafts?.read(sessionId)
+const references = ref<ChatReference[]>(saved?.references ?? [])
+const restoring = ref(false)
 const {
   pendingAtt,
   attUploading,
@@ -136,45 +142,21 @@ const {
     }
   },
   async uploadAttachment(file) {
-    const ext = file.name.split('.').pop()?.toLowerCase()
-    const raw = file.type.split(';')[0].toLowerCase()
-    // 系统选择器可能使用 audio/x-m4a、audio/x-wav，或没有给出 MIME。
-    const audioTypes: Record<string, string> = {
-      m4a: 'audio/mp4',
-      wav: 'audio/wav',
-      mp3: 'audio/mpeg',
-      ogg: 'audio/ogg',
-      webm: 'audio/webm',
-    }
-    const mimeType =
-      !raw || raw === 'application/octet-stream' || raw.startsWith('audio/') || raw === 'video/mp4'
-        ? (audioTypes[ext ?? ''] ?? raw)
-        : raw
-    const id = crypto.randomUUID()
-    const size = pendingAtt.value.reduce((n, f) => n + (f.size || 0), 0) + file.size
-    const invalid = () =>
-      new Error(
-        local(
-          '请检查文件格式和大小，最多 8 个，共 4 MiB，文本合计最多 64000 字符。',
-          'Check format and size. Up to 8 files, 4 MiB and 64000 text characters.',
-          '形式とサイズを確認してください。最大8件、合計4 MiB、テキスト64000文字まで。',
-        ),
-      )
-    if (!file.size || size > 4 * 1024 * 1024 || parts.size >= 8) throw invalid()
-    const bytes = new Uint8Array(await file.arrayBuffer())
     if (disposed) throw new Error()
-    if (accept.value.split(',').includes(mimeType)) {
-      let binary = ''
-      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-      parts.set(id, { type: mimeType.startsWith('image') ? 'image' : 'audio', mimeType, data: btoa(binary) })
-    } else if (ext && ['txt', 'md', 'csv', 'json'].includes(ext) && bytes.length <= 256000 && !bytes.includes(0)) {
-      const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-      if (content.length > 64000) throw invalid()
-      parts.set(id, content)
-    } else throw invalid()
-    return { attach_id: id, ext, name: file.name, size: file.size }
+    const part = await readPart(file)
+    const meta = await uploadDesktopAgentAttachment(file)
+    const size = pendingAtt.value.reduce((n, f) => n + (f.size || 0), 0) + meta.size
+    if (disposed || size > 4 * 1024 * 1024 || pendingAtt.value.length >= 8) {
+      await deleteDesktopDraftAttachment(meta.attach_id)
+      throw new Error(local('最多 8 个附件，共 4 MiB。', 'Up to 8 files, 4 MiB total.', '最大8件、合計4 MiBまでです。'))
+    }
+    parts.set(meta.attach_id, part)
+    return { attach_id: meta.attach_id, ext: meta.ext, name: file.name, size: meta.size }
   },
-  deleteDraftAttachment: async (id) => parts.delete(id),
+  async deleteDraftAttachment(id) {
+    parts.delete(id)
+    await deleteDesktopDraftAttachment(id)
+  },
   onError: showAppError,
   async onRecording(file) {
     const original = props.draft
@@ -197,6 +179,89 @@ const {
     if (!voiceDraftOnly && unchanged && props.draft === merged) await submit()
   },
 })
+
+async function readPart(file: File): Promise<MediaContent | string> {
+  const ext = file.name.split('.').pop()?.toLowerCase()
+  const raw = file.type.split(';')[0].toLowerCase()
+  // 系统选择器可能使用 audio/x-m4a、audio/x-wav，或没有给出 MIME。
+  const audioTypes: Record<string, string> = {
+    m4a: 'audio/mp4',
+    wav: 'audio/wav',
+    mp3: 'audio/mpeg',
+    ogg: 'audio/ogg',
+    webm: 'audio/webm',
+  }
+  const mimeType =
+    !raw || raw === 'application/octet-stream' || raw.startsWith('audio/') || raw === 'video/mp4'
+      ? (audioTypes[ext ?? ''] ?? raw)
+      : raw
+  const invalid = () =>
+    new Error(
+      local(
+        '请检查文件格式和大小，最多 8 个，共 4 MiB，文本合计最多 64000 字符。',
+        'Check format and size. Up to 8 files, 4 MiB and 64000 text characters.',
+        '形式とサイズを確認してください。最大8件、合計4 MiB、テキスト64000文字まで。',
+      ),
+    )
+  if (!file.size || file.size > 4 * 1024 * 1024) throw invalid()
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (disposed) throw new Error()
+  if (mimeType && accept.value.split(',').includes(mimeType)) {
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+    return { type: mimeType.startsWith('image') ? 'image' : 'audio', mimeType, data: btoa(binary) }
+  } else if (ext && ['txt', 'md', 'csv', 'json'].includes(ext) && bytes.length <= 256000 && !bytes.includes(0)) {
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    if (content.length > 64000) throw invalid()
+    return content
+  } else throw invalid()
+}
+
+pendingAtt.value = saved?.attachments.map(file => ({ ...file })) ?? []
+watch(pendingAtt, files => {
+  if (!files.length && !drafts?.read(sessionId)?.attachments.length) return
+  drafts?.patch(sessionId, { attachments: files.map(({ _thumbUrl, ...file }) => file) })
+}, { flush: 'sync' })
+watch(references, value => {
+  if (!value.length && !drafts?.read(sessionId)?.references.length) return
+  drafts?.patch(sessionId, { references: value })
+}, { flush: 'sync' })
+
+function releasePreviews() {
+  for (const file of pendingAtt.value) if (file._thumbUrl) URL.revokeObjectURL(file._thumbUrl)
+  parts.clear()
+}
+// 发送途中切走又返回时，由原会话的回执清理重新挂载的输入框。
+watch(() => drafts?.read(sessionId), value => {
+  if (value || (!pendingAtt.value.length && !references.value.length)) return
+  releasePreviews()
+  pendingAtt.value = []
+  references.value = []
+})
+
+function unavailable() {
+  showAppError(local('草稿附件不可用，请移除后重新添加。', 'Draft attachment unavailable. Remove and add it again.', '下書きの添付ファイルを削除して追加し直してください。'))
+}
+
+async function restoreAttachments() {
+  restoring.value = true
+  try {
+    await Promise.all(pendingAtt.value.map(async file => {
+      const id = file.attach_id!
+      try {
+        const { blob } = await downloadDesktopAgentAttachment(id)
+        const part = await readPart(new File([blob], file.name!, { type: blob.type }))
+        if (disposed || !pendingAtt.value.includes(file)) return
+        parts.set(id, part)
+        if (typeof part !== 'string' && part.type === 'image') file._thumbUrl = URL.createObjectURL(blob)
+      } catch {
+        if (!disposed && pendingAtt.value.includes(file)) unavailable()
+      }
+    }))
+  } finally { restoring.value = false }
+}
+if (pendingAtt.value.length) void restoreAttachments()
+
 // 录音或转写期间遇到运行中的任务，即使转写完成时已空闲，也不自动发送。
 let voiceDraftOnly = false
 function startRecord() {
@@ -211,12 +276,12 @@ function insertMessageQuote(text: string, author: ExternalSessionDetail['driverI
   composer.value?.insertMessageQuote(text, author === 'self', author === 'self' ? undefined : author)
 }
 defineExpose({ insertMessageQuote, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
-const hasFiles = computed(() => !!pendingAtt.value.length || attUploading.value || recording.value || voicePending.value)
-watch(hasFiles, (value) => emit('files', value))
+const hasFiles = computed(() => !!pendingAtt.value.length || !!references.value.length || attUploading.value || recording.value || voicePending.value)
+watch(hasFiles, (value) => emit('files', value), { immediate: true })
 const disabled = computed(
-  () => !props.canSend || props.busy || sending.value || attUploading.value || voicePending.value || recording.value || (!props.draft.trim() && !pendingAtt.value.length),
+  () => !props.canSend || sending.value || restoring.value || attUploading.value || voicePending.value || recording.value || (!props.draft.trim() && !pendingAtt.value.length),
 )
-async function submit() {
+async function submit(steer = false) {
   if (disabled.value || disposed) return
   const attachments = [...pendingAtt.value]
   const files: MediaContent[] = []
@@ -225,6 +290,7 @@ async function submit() {
     const part = parts.get(f.attach_id!)
     if (typeof part === 'string') text += '\n\n[' + f.name + ']\n' + part
     else if (part) files.push(part)
+    else return unavailable()
   }
   if (text.length > 64000)
     return showAppError(
@@ -241,10 +307,13 @@ async function submit() {
         files,
         text,
         references.value.map((r) => String(r.id)),
+        ...(steer && props.detail.steerDelivery ? [true] : []),
       )
     ) {
-      attachments.forEach(removeAtt)
-      references.value = []
+      if (!drafts) {
+        attachments.forEach(removeAtt)
+        references.value = []
+      }
     }
   } finally {
     sending.value = false
@@ -252,8 +321,7 @@ async function submit() {
 }
 onBeforeUnmount(() => {
   disposed = true
-  pendingAtt.value.forEach(removeAtt)
-  parts.clear()
+  releasePreviews()
 })
 </script>
 
@@ -269,7 +337,7 @@ onBeforeUnmount(() => {
     :model-value="draft"
     @update:model-value="emit('draft', $event)"
     :pending-att="pendingAtt"
-    :att-uploading="attUploading"
+    :att-uploading="attUploading || restoring"
     :voice-pending="voicePending"
     :file-accept="accept"
     :on-file-picked="onFilePicked"

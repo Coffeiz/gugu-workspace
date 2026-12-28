@@ -4,9 +4,17 @@ import { join } from 'node:path'
 import type { NativeDriver } from '../../shared/ui.js'
 
 const hash = (parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-type RecordState = { preferred?: string; last?: string; aliases: Record<string, string> }
+type RecordState = {
+  enabled?: boolean
+  showUsage?: boolean
+  signedOut?: boolean
+  instance?: string
+  preferred?: string
+  last?: string
+  aliases: Record<string, string>
+}
 
-// 只保存本机定位信息和身份摘要，不存登录数据。每个咕咕账号、每种驱动独立。
+// 只保存本机偏好、定位信息和身份摘要，不存登录数据。每个咕咕账号、每种驱动独立。
 export class DiscoveryCache {
   private records = new Map<NativeDriver, RecordState>()
   constructor(private root?: string, private bound: (id: NativeDriver, instance: string) => boolean = () => false) {}
@@ -20,7 +28,8 @@ export class DiscoveryCache {
         const data = JSON.parse(readFileSync(join(this.root, id + '.json'), 'utf8'))
         if (!data?.aliases || typeof data.aliases !== 'object' || Array.isArray(data.aliases) ||
             Object.entries(data.aliases).some(([key, value]) => !/^[a-f0-9]{64}$/.test(key) || typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) ||
-            [data.last, data.preferred].some(p => p !== undefined && typeof p !== 'string')) throw new Error('客户端定位记录无效')
+            [data.enabled, data.showUsage, data.signedOut].some(v => v !== undefined && typeof v !== 'boolean') ||
+            [data.last, data.preferred, data.instance].some(p => p !== undefined && typeof p !== 'string')) throw new Error('客户端定位记录无效')
         state = data
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e

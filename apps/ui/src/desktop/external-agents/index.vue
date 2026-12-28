@@ -13,16 +13,20 @@ import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
+import { sidebarPhaseKey } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { externalDraftKey } from './composables/useExternalDrafts'
 import { useExternalAgents } from './composables/useExternalAgents'
 import { CONNECTION_STATE_LABELS } from './utils/labels'
-import type { ExternalAgentDriverId } from './types'
+import type { ExternalAgentDriverId, NativeDriver } from './types'
 
 const { t } = useI18n()
 const agents = useExternalAgents()
 
+provide(externalDraftKey, agents.drafts)
+provide(sidebarPhaseKey, agents.syncGuguPhase)
 provide('agentSessionLink', (number: number) => () => agents.openSessionNumber(number))
 const props = defineProps<{ targetSession?: number }>()
-const emit = defineEmits<{ navigated: [number] }>()
+const emit = defineEmits<{ navigated: [number]; settings: [NativeDriver] }>()
 watch(() => props.targetSession, id => {
   if (id === undefined) return
   agents.openSessionNumber(id)
@@ -117,12 +121,11 @@ const selectedGuguId = computed<number | null>(() => {
             <span v-else class="mail-nav-count">{{ counts[item.id] }}</span>
           </button>
         </div>
-        <ConnectionCards :connections="agents.connections.value.filter(c => c.driverId !== 'gugu')"
+        <ConnectionCards :connections="agents.connections.value.filter(c => c.driverId !== 'gugu' && c.enabled !== false)"
           :refreshing="agents.refreshing.value" :selected="agents.selectedDetail.value"
-          :locating="agents.locating.value" @locate="agents.locate"
-          :logging-in="agents.loggingIn.value" @login="agents.probe('workbuddy', true, true)" @reconnect="agents.probe"
-          @retry-usage="id => agents.refreshUsage(id, true)"
-          :changing-mcp="agents.changingMcp.value" @toggle-mcp="agents.toggleMcp" />
+          @settings="emit('settings', $event)"
+          :logging-in="agents.loggingIn.value" @login="agents.probe($event, true, true)" @reconnect="agents.probe"
+          @retry-usage="id => agents.refreshUsage(id, true)" />
       </nav>
 
       <SessionListPane
@@ -153,6 +156,7 @@ const selectedGuguId = computed<number | null>(() => {
         @rename="agents.renameSession"
         @select-model="agents.selectModel"
         :send="agents.sendCurrentMessage"
+        :change-queue="agents.changeQueue"
         :saving-preference="agents.savingPreference.value"
         :switching-workspace="agents.switchingWorkspace.value"
         :creating="agents.opening.value"

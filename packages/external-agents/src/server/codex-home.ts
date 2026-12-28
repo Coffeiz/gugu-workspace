@@ -8,6 +8,8 @@ import { MissingHistory, object, Rpc, str, type Frame } from './rpc.js'
 import type { Binding } from './store.js'
 
 export class LoginRequired extends Error {}
+// 配置或凭据版本变化要求重新取证，不能据此判定已经退出登录。
+export class RecheckRequired extends Error {}
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const optional = (e: unknown) => {
   if (object(e).code !== 'ENOENT') throw e
@@ -107,7 +109,7 @@ export class CodexHome {
   }
 
   async verify(stamp: string) {
-    if (this.closed || stamp !== await this.stamp(await this.origin())) throw new LoginRequired()
+    if (this.closed || stamp !== await this.stamp(await this.origin())) throw new RecheckRequired()
   }
 
   private origin() {
@@ -199,7 +201,7 @@ export class CodexHome {
       const scope = JSON.stringify([source, chatgptAccountId])
       const instance = this.discovery.instance('codex', bin, email, scope)
       const stamp = await this.stamp(source)
-      if (!refresh && initial !== stamp) throw new LoginRequired()
+      if (!refresh && initial !== stamp) throw new RecheckRequired()
       const home = join(this.root, instance)
       await mkdir(this.root, { recursive: true, mode: 0o700 })
       if (await realpath(this.root) !== this.root || home === source) throw new Error()

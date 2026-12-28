@@ -1,4 +1,4 @@
-import { nativeProviders, type NativeDriver } from '../shared/ui.js'
+import type { NativeDriver } from '../shared/ui.js'
 import { acpProviders } from './drivers/acp/providers.js'
 import { NativeDriverClient } from './drivers/native.js'
 
@@ -39,8 +39,8 @@ export class SessionPool {
   }
 
   warm(id: NativeDriver, instance: string, version: string) {
-    // 需要主动登录或指定进程目录的驱动，不能在探测时启动通用执行进程。
-    if (nativeProviders[id].activation === 'manual' || needsWorkspace(id)) return
+    // 仅在管理连接确认身份后预热。指定进程目录的驱动需等待工作区。
+    if (needsWorkspace(id)) return
     this.prepare(id, instance, version)
   }
 

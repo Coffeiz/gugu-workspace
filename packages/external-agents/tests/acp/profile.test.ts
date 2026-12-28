@@ -1,0 +1,116 @@
+import * as plugins from '../../src/server/drivers/acp/dsh/plugin.js'
+import { verifyStorage } from '../../src/server/drivers/acp/dsh/storage.js'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, it, vi } from 'vitest'
+import { migrateExternalAgents } from '../../../database/src/sqlite/external-agents.js'
+import { Registry } from '../../src/server/store.js'
+import { AcpProfiles } from '../../src/server/drivers/acp/profile.js'
+import { migrateBindings } from '../../src/server/drivers/acp/migration.js'
+import { authorizeAgy } from '../../src/server/drivers/acp/antigravity/index.js'
+
+it('未激活不启动登录，授权后重查身份，已有身份不重复打开浏览器', async () => {
+  const command = vi.fn().mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ stdout: '', stderr: '' }).mockResolvedValue({ stdout: 'Signed in as sample', stderr: '' })
+  await expect(authorizeAgy(command, false)).rejects.toThrow()
+  expect(command).toHaveBeenCalledTimes(1)
+  await authorizeAgy(command, true)
+  await authorizeAgy(command, true)
+  expect(command.mock.calls.map(([args]) => args.join(' '))).toEqual([
+    'login --status', 'login --status', 'login', 'login --status', 'login --status',
+  ])
+})
+
+it('DSH 保留插件配置，最后覆盖会话路径，失败也回收临时配置', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-profile-'))
+  const profiles = new AcpProfiles(root)
+  // 源码测试不依赖 dist，真实客户端使用构建后的独立插件。
+  const plugin = vi.spyOn(plugins, 'copyPlugin').mockResolvedValue(join(root, 'storage.mjs'))
+  let file = ''
+  try {
+    const args = ['--profile', 'acp', '--patch', 'plugin.yml']
+    await expect(profiles.withStorage(args, async actual => {
+      file = actual.at(-1)!
+      expect(actual).toEqual([...args, '--patch', file])
+      expect(JSON.parse(await readFile(file, 'utf8'))).toContainEqual({ id: 'session-persistence-jsonl', config: { root: profiles.sessions } })
+      throw new Error('启动失败')
+    })).rejects.toThrow('启动失败')
+    await expect(profiles.withStorage(args, async () => true)).rejects.toThrow()
+    await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally { plugin.mockRestore(); await rm(root, { recursive: true, force: true }) }
+})
+
+it.each(['antigravity', 'dsh'] as const)('%s 仅迁移当前账号同实例的已登记历史，保留原件、草稿和失败绑定', async driver => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-migration-'))
+  const db = new DatabaseSync(':memory:')
+  try {
+    migrateExternalAgents(db, 'apply')
+    const store = new Registry(db, 'owner')
+    const profiles = new AcpProfiles(join(root, 'managed'))
+    const native = randomUUID()
+    const row = { driver, instance: 'old', native, directory: 'personal', workspace: root, identity: 'i', title: '示例' }
+    const bound = store.create(row)
+    const missing = store.create({ ...row, native: randomUUID() })
+    const draft = store.create({ ...row, native: 'draft:pending' }, 'pending')
+    const other = new Registry(db, 'other')
+    const foreign = other.create({ ...row, native: randomUUID() })
+    const agy = driver === 'antigravity'
+    const dir = agy ? ['.gemini', 'antigravity-cli', 'conversations'] : ['.dsh', 'sessions', 'project', native]
+    const path = join(root, ...dir)
+    await mkdir(path, { recursive: true })
+    const name = agy ? native + '.db' : 'session.v4.jsonl.zstd'
+    const dest = agy ? join(profiles.agy, ...dir, name) : join(profiles.sessions, 'project', native, name)
+    if (agy) {
+      const original = new DatabaseSync(join(path, name))
+      original.exec('CREATE TABLE sample (id INTEGER); INSERT INTO sample VALUES (1)')
+      original.close()
+    } else await writeFile(join(path, name), 'sample')
+    await writeFile(join(path, 'session.lock'), '')
+    const migrate = (instance: string) => migrateBindings(store, driver, instance, 'new', profiles, root)
+    await migrate('wrong')
+    expect(store.get(bound.id).instance).toBe('old')
+    await migrate('old')
+    expect(store.get(bound.id)).toMatchObject({ instance: 'new', native, title: '示例' })
+    expect(store.get(draft.id).instance).toBe('new')
+    expect(store.get(missing.id).instance).toBe('old')
+    expect(other.get(foreign.id).instance).toBe('old')
+    if (agy) {
+      const copy = new DatabaseSync(dest, { readOnly: true })
+      expect(copy.prepare('SELECT id FROM sample').get()).toMatchObject({ id: 1 })
+      copy.close()
+    } else expect(await readFile(dest, 'utf8')).toBe('sample')
+    await rm(dest)
+    await migrate('old')
+    await expect(readFile(dest)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await readFile(join(path, name))).length).toBeGreaterThan(0)
+  } finally {
+    db.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('只接受实际挂载到专用目录的 JSONL 服务', () => {
+  const root = join(tmpdir(), 'example')
+  expect(() => verifyStorage({ persistenceId: JSON.stringify(['jsonl', root]) }, root)).not.toThrow()
+  for (const store of [{}, { persistenceId: JSON.stringify(['sqlite', root]) },
+    { persistenceId: JSON.stringify(['jsonl', tmpdir()]) }])
+    expect(() => verifyStorage(store, root)).toThrow()
+})
+
+it('Antigravity 的登录、会话和激活标记按桌面账号分开', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-accounts-'))
+  try {
+    const first = new AcpProfiles(join(root, 'first'))
+    const other = new AcpProfiles(join(root, 'other'))
+    const env = await first.environment()
+    expect(env).toMatchObject({ HOME: first.agy, USERPROFILE: first.agy, GEMINI_HOME: join(first.agy, '.gemini'),
+      AGY_ACP_FORCE_FILE_STORAGE: '1', AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })
+    await first.login.remember(true)
+    expect(await other.login.ready()).toBe(false)
+    expect(await new AcpProfiles(join(root, 'first')).login.ready()).toBe(true)
+    expect((await other.environment()).HOME).not.toBe(env.HOME)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

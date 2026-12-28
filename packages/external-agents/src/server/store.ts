@@ -1,3 +1,6 @@
+import { SessionQueue, type QueuedSend } from './queue.js'
+import type { QueueChange } from '../shared/ui.js'
+import type { MediaContent } from '../shared/ir.js'
 import { dirname, join } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -33,13 +36,14 @@ export interface Binding {
   latest: string | null
   state: ExternalDeliveryState
   run: string | null
+  deliveryGeneration?: string | null
 }
 // 未投递的本地草稿不持有原生会话或写锁，标记不能作为原生 ID 发给客户端。
 export const draftSession = (b: Binding) => b.native === 'draft:' + b.id
 export const blocked = (state: ExternalDeliveryState) => isExternalRunActive(state) || state === 'unknown'
 const active = "('recorded','running','waiting','stopping')"
 const select =
-  "SELECT s.*,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.run FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
+  "SELECT s.*,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.run,d.generation AS deliveryGeneration FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
 
 // 空标题表示尚未命名。展示名只在读取时生成，用户手动输入相同文字也能保留。
 function displayBinding(row: Binding) {
@@ -50,11 +54,13 @@ function displayBinding(row: Binding) {
 }
 
 export class Registry {
+  private readonly queue: SessionQueue
   readonly generation = randomUUID()
   constructor(
     private db: DatabaseSync,
     private owner: string,
   ) {
+    this.queue = new SessionQueue(db)
     this.db
       .prepare(
         'INSERT OR IGNORE INTO external_preferences(session) SELECT id FROM external_sessions WHERE owner=? AND NOT EXISTS(SELECT 1 FROM external_preferences p WHERE p.session=external_sessions.id)',
@@ -62,7 +68,7 @@ export class Registry {
       .run(owner)
     this.revoke()
   }
-  clientRoot(kind: 'codex' | 'discovery') {
+  clientRoot(kind: 'codex' | 'discovery' | 'acp') {
     const db = this.db.location()
     return db ? join(dirname(realpathSync(db)), kind, createHash('sha256').update(this.owner).digest('hex')) : undefined
   }
@@ -80,6 +86,7 @@ export class Registry {
   private revoke() {
     this.transaction(() => {
       const scope = 'session IN (SELECT id FROM external_sessions WHERE owner=?)'
+      this.db.prepare(`UPDATE external_queue SET paused=1 WHERE ${scope}`).run(this.owner)
       // 原生 ID 绑定之前不会发送提示词。中断的草稿可以继续编辑，不需要核对不存在的原生轮次。
       this.db.prepare(`UPDATE external_deliveries SET state='failed' WHERE state='recorded'
         AND session IN (SELECT id FROM external_sessions WHERE owner=? AND native=('draft:' || id))`).run(this.owner)
@@ -92,6 +99,10 @@ export class Registry {
         )
         .run(this.owner)
     })
+  }
+  moveInstance(b: Binding, instance: string) {
+    this.db.prepare('UPDATE external_sessions SET instance=? WHERE owner=? AND id=? AND driver=? AND native=? AND instance=?')
+      .run(instance, this.owner, b.id, b.driver, b.native, b.instance)
   }
   hasInstance(driver: NativeDriver, instance: string) {
     return !!this.db.prepare('SELECT 1 FROM external_sessions WHERE owner=? AND driver=? AND instance=? LIMIT 1')
@@ -268,7 +279,46 @@ export class Registry {
     return this.db.prepare(`SELECT d.source FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
       WHERE s.owner=? AND s.id=? AND d.source IS NOT NULL`).all(this.owner, id)
   }
-  record(id: string, client: string, digest: string, source?: string) {
+  pending(id: string) { return this.queue.summary(this.get(id)) }
+  next(id: string, steer?: Extract<QueueChange, { kind: 'steer' }>) { return this.queue.peek(this.get(id), steer) }
+  pause(id: string) { this.queue.pause(this.get(id)) }
+  enqueue(id: string, client: string, text: string, files: MediaContent[], references: string[]) {
+    this.transaction(() => {
+      const b = this.get(id)
+      if (b.state === 'unknown' || b.intent) throw new Error()
+      this.queue.add(b, client, { text, references, attachments: files.length + references.length }, files,
+        ['failed','cancelled','recovered','stopping'].includes(b.state))
+    })
+  }
+  changeQueue(id: string, change: Exclude<QueueChange, {kind:'steer'}>) {
+    this.transaction(() => this.queue.change(this.get(id), change))
+  }
+  claimSteer(id: string, delivery: string, item: QueuedSend, digest: string) {
+    this.transaction(() => {
+      const b = this.get(id)
+      if (b.driver !== 'codex' || b.state !== 'running' || b.latest !== delivery) throw new Error()
+      this.queue.claim(b, item, true)
+      // 发出 RPC 前留下去重回执。失联时不能把可能已追加的消息再次作为下一轮发送。
+      this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,state)
+        VALUES (?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation)
+    })
+  }
+  settleSteer(id: string, item: QueuedSend, result: 'accepted' | 'rejected' | 'unknown') {
+    this.transaction(() => {
+      const b = this.get(id)
+      if (result === 'accepted') {
+        this.db.prepare("UPDATE external_deliveries SET state='completed' WHERE session=? AND client=? AND generation=?")
+          .run(id, item.clientId, this.generation)
+      } else if (result === 'rejected') {
+        this.db.prepare('DELETE FROM external_deliveries WHERE session=? AND client=? AND generation=?')
+          .run(id, item.clientId, this.generation)
+        const { text, references, attachments } = item
+        this.queue.add(b, item.clientId, { text, references, attachments }, item.files, true)
+        this.queue.pause(b)
+      } else this.queue.pause(b)
+    })
+  }
+  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend) {
     return this.transaction(() => {
       const b = this.get(id)
       const old = this.db
@@ -279,6 +329,7 @@ export class Registry {
         return null
       }
       if (blocked(b.state) || b.intent) throw new Error()
+      this.queue.claim(b, queued)
       const delivery = randomUUID()
       this.db
         .prepare(
@@ -299,6 +350,9 @@ export class Registry {
         )
         .run(state, seq, run ?? null, id, this.generation, seq)
       if (!updated.changes) throw new Error()
+      if (['failed','cancelled','unknown','stopping'].includes(state) || workspace)
+        this.db.prepare('UPDATE external_queue SET paused=1 WHERE session IN (SELECT id FROM external_sessions WHERE owner=? AND latest=?)')
+          .run(this.owner, id)
       if (state === 'completed' && title) {
         this.db.prepare(`UPDATE external_sessions SET title=? WHERE owner=? AND latest=? AND title=''
           AND NOT EXISTS (SELECT 1 FROM external_deliveries d
@@ -333,11 +387,11 @@ export class Registry {
         .run(state, b.latest, this.owner)
   }
   // 核对后仅解除该条投递的阻塞，不把未知结果写成执行成功。
-  acknowledge(id: string, delivery: string, state: 'acknowledged' | 'recovered' = 'acknowledged') {
+  recover(id: string, delivery: string) {
     const result = this.db.prepare(`UPDATE external_deliveries SET state=?
       WHERE id=? AND session=? AND state='unknown' AND EXISTS (
-        SELECT 1 FROM external_sessions WHERE owner=? AND id=? AND latest=? AND driver IN ('antigravity','dsh','workbuddy')
-      )`).run(state, delivery, id, this.owner, id, delivery)
+        SELECT 1 FROM external_sessions WHERE owner=? AND id=? AND latest=?
+      )`).run('recovered', delivery, id, this.owner, id, delivery)
     if (result.changes !== 1) throw new Error('待核对的投递已变化')
   }
   switchWorkspace(change: WorkspaceChange) {

@@ -26,10 +26,6 @@ const labels: Record<string, readonly [string, string]> = {
     'Check your account and workspace, then reload history.',
     'アカウントとワークスペースを確認して履歴を再読み込みしてください。',
   ],
-  '连接已中断，无法确认执行结果。请点击「核对结果」，确认任务结束后再发送。': [
-    'Connection lost. Use Check result before sending another message.',
-    '接続が切れました。「結果を確認」でタスクの終了を確認してから送信してください。',
-  ],
   '请求未能执行，请检查原生账号、目录授权及客户端版本。': [
     'Check your sign-in, folder access and CLI version.',
     'ログイン、フォルダ権限、CLI のバージョンを確認してください。',
@@ -56,7 +52,7 @@ const labels: Record<string, readonly [string, string]> = {
   失败: ['Failed', '失敗'],
   已停止: ['Stopped', '停止済み'],
   状态未知: ['Unknown', '状態不明'],
-  待核对: ['Check status', '要確認'],
+  恢复中: ['Restoring', '復元中'],
   待确认: ['Pending', '確認待ち'],
   新建会话: ['New session', '新規セッション'],
   选择一个会话: ['Select a session', 'セッションを選択'],
@@ -80,18 +76,12 @@ const labels: Record<string, readonly [string, string]> = {
   本机连接状态: ['Local connections', 'ローカル接続'],
   外部智能体会话详情: ['Session details', 'セッションの詳細'],
   返回列表: ['Back', '一覧に戻る'],
-  '核对中…': ['Checking…', '確認中…'],
-  核对结果: ['Check status', '結果を確認'],
   '正在读取会话…': ['Loading session…', '読み込み中…'],
   '会话已就绪，默认不传递咕咕历史、记忆或凭据。': [
     'Ready. Gugu history, memory and credentials are not shared.',
     '準備完了。Gugu の履歴、記憶、認証情報は共有されません。',
   ],
   发送消息给外部智能体: ['Message the agent', 'エージェントに送信'],
-  '当前状态未知，请先点击右上角「核对结果」': [
-    'Check the task status before sending again',
-    '送信前に結果を確認してください',
-  ],
   '正在执行中，可点击停止…': ['Running. Select Stop to interrupt…', '実行中です。停止できます…'],
   '输入消息，按 ⌘ / Ctrl + Enter 发送': ['Message · ⌘ / Ctrl + Enter to send', '⌘ / Ctrl + Enter で送信'],
   原生默认模型: ['Default model', '既定のモデル'],
@@ -136,7 +126,6 @@ const labels: Record<string, readonly [string, string]> = {
   暂无消息: ['No messages', 'メッセージなし'],
   已删除咕咕会话: ['Session deleted', 'セッションを削除しました'],
   已删除会话: ['Session deleted', 'セッションを削除しました'],
-  已完成原生会话状态核对: ['Session status checked', '状態を確認しました'],
   '当前会话正在回复，请先停止后再删除': ['Stop the task before deleting', '停止してから削除してください'],
   '当前会话有在途任务，请先停止或核对后再删除': [
     'Stop or verify the task before deleting',
@@ -149,9 +138,9 @@ const labels: Record<string, readonly [string, string]> = {
   ],
   '安装 WorkBuddy 桌面版，首次使用需微信登录': ['Install WorkBuddy Desktop and sign in with WeChat', 'WorkBuddy デスクトップ版をインストールし、WeChat でログインしてください'],
   '安装 DeepSeek Harness 并配置 ACP 模型': ['Install DeepSeek Harness and configure an ACP model', 'DeepSeek Harness をインストールして ACP モデルを設定してください'],
-  '安装 Antigravity CLI 后运行 agy login': [
-    'Install Antigravity CLI and run agy login',
-    'Antigravity CLI をインストールして agy login を実行',
+  '安装 Antigravity CLI，首次使用需 Google 登录': [
+    'Install Antigravity CLI and sign in with Google',
+    'Antigravity CLI をインストールして Google でログインしてください',
   ],
 }
 

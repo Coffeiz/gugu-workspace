@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { decorateLocalLinks, localFileLink, type LocalFileLink } from '../utils/localFileLinks'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
 import { useAssistantMarkdown } from '@/components/common/gugu-chat/run/useStreamText'
@@ -15,10 +17,21 @@ const { displayed, presenting, assistantHtml } = useAssistantMarkdown(
   }),
   () => renderChatMd(props.message.text),
 )
+const html = computed(() => decorateLocalLinks(assistantHtml.value))
+const emit = defineEmits<{ openFile: [link: LocalFileLink] }>()
+function openLink(event: MouseEvent) {
+  const anchor = event.target instanceof Element && event.target.closest('a[href]')
+  if (!anchor) return
+  const link = localFileLink(anchor.getAttribute('href')!)
+  if (!link) return
+  event.preventDefault()
+  event.stopPropagation()
+  emit('openFile', link)
+}
 </script>
 
 <template>
-  <div class="msg-bubble md-body">
-    <MarkdownView :text="displayed" :html="assistantHtml" :stream-motion="presenting" chat render-math />
+  <div class="msg-bubble md-body" @click="openLink">
+    <MarkdownView :text="displayed" :html="html" :stream-motion="presenting" chat render-math />
   </div>
 </template>

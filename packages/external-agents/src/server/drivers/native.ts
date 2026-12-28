@@ -1,4 +1,5 @@
-import { CodexHome, initializeCodex, LoginRequired } from '../codex-home.js'
+import { authorizeAgy } from './acp/antigravity/index.js'
+import { CodexHome, initializeCodex, LoginRequired, RecheckRequired } from '../codex-home.js'
 import { codexCatalog, validNativeId, type Presence } from '../catalog.js'
 import { openMcp, type McpBridge, type McpAccess } from '../mcp.js'
 import { toolUpdate, mergeTool } from './tools.js'
@@ -50,7 +51,7 @@ export function acpReceipt(pid: number, session: string, text: string) {
   return `acp:${pid}:${nonce}:${fingerprint(JSON.stringify([nonce, session, text]))}`
 }
 
-export function canResumeAcp(run: string, session: string, items: readonly AgentMessage[]) {
+export function canResumeAcp(run: string, session: string, items: readonly AgentMessage[], restarted = false) {
   const match = /^acp:([1-9]\d{0,9}):([a-f0-9-]{36}):([a-f0-9]{64})$/u.exec(run)
   if (!match || Number(match[1]) > 2147483647) return false
   try {
@@ -59,6 +60,8 @@ export function canResumeAcp(run: string, session: string, items: readonly Agent
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return false
   }
+  // 重启后原客户端已退出即可继续会话，历史不完整也不推断执行成功。
+  if (restarted) return true
   const users = items.filter(m => m.role === 'user')
   const matching = users.filter(m => m.content.length === 1 && m.content[0]?.type === 'text' &&
     fingerprint(JSON.stringify([match[2], session, m.content[0].text])) === match[3])
@@ -82,6 +85,12 @@ function status(value: unknown): Resolution {
     default:
       return 'unknown'
   }
+}
+
+function idleCodexThread(thread: Frame) {
+  const type = object(thread.status).type
+  return type === 'idle' || (type !== 'active' && Array.isArray(thread.turns) &&
+    thread.turns.every(turn => status(object(turn).status) !== 'unknown'))
 }
 
 class Stream {
@@ -130,6 +139,16 @@ export class NativeDriverClient implements AgentDriver {
   private instance = ''
   private binary = ''
   private authStamp = ''
+  accountLabel?: string
+  async signOut(instance: string) {
+    if (this.driver !== 'antigravity') throw new Error()
+    await this.verify(instance)
+    await this.command(['logout'], 30000)
+    const signedOut = await this.command(['login', '--status']).then(() => false,
+      (error: NodeJS.ErrnoException) => Number(error.code) === 1)
+    if (!signedOut) throw new Error('未确认退出登录')
+    await this.activation?.remember(false)
+  }
   private accountScope = ''
   private accountId = ''
   private seenRequests = new Set<string | number>()
@@ -143,6 +162,9 @@ export class NativeDriverClient implements AgentDriver {
   get deferCreation() { return this.provider?.deferCreation === true }
   get canDelete() { return !!this.protocol?.canDelete || nativeProviders[this.driver].nativeDelete }
   private toolScopes = new Map<string, string>()
+  private get activation() {
+    return this.driver === 'antigravity' ? this.discovery.profiles.login : this.provider?.activation
+  }
   private get provider() { return this.driver === 'codex' ? undefined : acpProviders[this.driver] }
   get readHistory() { return !!this.provider?.history || (this.protocol?.replay ?? this.provider?.requireReplay ?? true) }
   private live?: Stream
@@ -203,12 +225,12 @@ export class NativeDriverClient implements AgentDriver {
     if (this.driver !== 'codex') {
       if (!this.provider?.usage) return
       const usage = await this.provider.usage(version, this.command.bind(this))
-      await this.verify(this.instance).catch(() => { throw new LoginRequired() })
+      await this.verify(this.instance)
       return usage
     }
     await this.codex?.verify(this.authStamp)
     const result = await this.rpc.call('account/rateLimits/read', {}, 12000)
-    if (result.accountId && result.accountId !== this.accountId) throw new LoginRequired()
+    if (result.accountId && result.accountId !== this.accountId) throw new RecheckRequired()
     await this.codex?.verify(this.authStamp)
     return codexUsage(result)
   }
@@ -225,24 +247,33 @@ export class NativeDriverClient implements AgentDriver {
     if (this.driver !== 'codex') {
       const provider = acpProviders[this.driver]
       try {
-        identity = await provider.identity(args => this.command(args), this.rpc, login)
+        identity = await provider.identity(this.command.bind(this), this.rpc, login)
       } catch (error) {
-        if (error instanceof LoginRequired) await provider.activation?.remember(false)
+        if (error instanceof LoginRequired) await this.activation?.remember(false)
         throw error
       }
-      if (login && identity && !this.closed) await provider.activation?.remember(true)
+      if (login && identity && !this.closed) await this.activation?.remember(true)
     } else {
       const account = object((await this.rpc.call('account/read', { refreshToken: false })).account)
       identity = str(account.email) || str(account.accountId)
     }
     if (!identity) throw new LoginRequired()
+    const email = /^([^@\s])[^@\s]*@([^@\s]+)$/.exec(identity)
+    this.accountLabel = email ? email[1] + '***@' + email[2] : undefined
     const profile = this.provider?.profile?.() ?? this.accountScope
-    return this.discovery.cache.instance(this.driver, this.binary, identity, profile)
+    const legacy = this.discovery.cache.instance(this.driver, this.binary, identity, profile)
+    if (this.driver !== 'antigravity' && this.driver !== 'dsh') return legacy
+    const profiles = this.discovery.profiles
+    const instance = fingerprint(JSON.stringify(['acp-v2', this.driver, legacy,
+      this.driver === 'antigravity' ? profiles.agy : profiles.sessions]))
+    if (!this.instance && !this.closed) await profiles.migrate(this.driver, legacy, instance)
+    return instance
   }
   async verify(instance: string) {
-    if (this.provider?.activation && !(await this.provider.activation.ready())) throw new NotActivated()
+    if (this.activation && !(await this.activation.ready())) throw new NotActivated()
     if (!this.acp && this.codex) await this.codex.verify(this.authStamp)
-    if (this.closed || this.instance !== instance || (await this.account()) !== instance) throw new Error()
+    if (this.closed || this.instance !== instance) throw new Error()
+    if (await this.account() !== instance) throw new RecheckRequired()
   }
   private async launchEnv() {
     if (this.provider?.bundledEnv) return this.provider.bundledEnv()
@@ -250,13 +281,16 @@ export class NativeDriverClient implements AgentDriver {
   }
   private async command(args: string[], timeout = 10000, maxBuffer = 65536) {
     const bundled = await this.launchEnv()
-    return promisify(execFile)(bundled ? process.execPath : this.binary, bundled ? [this.binary, ...args] : args, {
-      env: { ...cliEnv(), ...bundled },
+    const profile = this.driver === 'antigravity' ? await this.discovery.profiles.environment() : undefined
+    const run = (argv: string[]) => promisify(execFile)(bundled ? process.execPath : this.binary, bundled ? [this.binary, ...argv] : argv, {
+      env: { ...cliEnv(), ...bundled, ...profile,
+        ...(this.driver === 'dsh' && { GUGU_DSH_SESSIONS: this.discovery.profiles.sessions }) },
       cwd: homedir(),
       timeout,
       maxBuffer,
       windowsHide: true,
     })
+    return this.driver === 'dsh' && args[0] === '--profile' ? this.discovery.profiles.withStorage(args, run) : run(args)
   }
   private async version() {
     const version = (await this.command(['--version'])).stdout.match(/\d+\.\d+\.\d+(?:-[\w.-]+)?/)?.[0]
@@ -267,9 +301,17 @@ export class NativeDriverClient implements AgentDriver {
     const bin = (this.binary = await this.discovery.resolve(this.driver))
     const provider = this.provider
     // 不允许通过历史读取、预热或后台刷新绕过首次主动授权，包括执行 --version。
-    if (nativeProviders[this.driver].activation === 'manual' && !login && !(await provider?.activation?.ready()))
+    if (nativeProviders[this.driver].activation === 'manual' && !login && !(await this.activation?.ready()))
       throw new NotActivated()
     const version = await this.version()
+    if (this.closed) throw new Error()
+    if (this.driver === 'antigravity') {
+      try { await authorizeAgy(this.command.bind(this), login) }
+      catch (error) {
+        if (error instanceof LoginRequired) await this.activation?.remember(false)
+        throw error
+      }
+    }
     if (this.closed) throw new Error()
     const launch = this.acp ? undefined : await this.codex?.prepare(bin)
     if (this.closed || (!this.acp && !launch)) throw new Error()
@@ -287,27 +329,38 @@ export class NativeDriverClient implements AgentDriver {
     }
     if (this.closed) throw new Error()
     this.processWorkspace = this.provider?.workspaceProcess ? workspace : undefined
-    this.rpc = new Rpc(
-      bin,
-      this.acp,
-      (f) => this.receive(f),
-      () => {
-        const unexpected = !this.closed
-        this.closed = true
-        this.finish('unknown')
-        if (unexpected) this.onDisconnect?.()
-      },
-      this.processWorkspace ?? homedir(),
-      this.driver === 'codex' ? undefined : acpProviders[this.driver].args(this.mode === 'auto'),
-      this.bridge,
-      launch?.home,
-      env,
-      this.gateway?.banner,
-    )
-    if (this.driver !== 'codex') {
-      this.protocol = new AcpClient(this.rpc, this.models)
-      await this.protocol.initialize(acpProviders[this.driver].requireReplay)
+    const profileEnv = this.driver === 'antigravity' ? await this.discovery.profiles.environment() : undefined
+    const start = async (args?: string[]) => {
+      if (this.closed) throw new Error()
+      this.rpc = new Rpc(
+        bin,
+        this.acp,
+        (f) => this.receive(f),
+        () => {
+          const unexpected = !this.closed
+          this.closed = true
+          this.finish('unknown')
+          if (unexpected) this.onDisconnect?.()
+        },
+        this.processWorkspace ?? homedir(),
+        args,
+        this.bridge,
+        launch?.home,
+        env,
+        this.gateway?.banner,
+        profileEnv,
+      )
+      if (provider) {
+        this.protocol = new AcpClient(this.rpc, this.models)
+        await this.protocol.initialize(provider.requireReplay)
+      }
+    }
+    if (provider) {
+      const args = provider.args(this.mode === 'auto')
+      if (this.driver === 'dsh') await this.discovery.profiles.withStorage(args, start)
+      else await start(args)
     } else {
+      await start()
       if (!launch) throw new Error()
       await initializeCodex(this.rpc)
       this.accountScope = launch.scope
@@ -404,7 +457,7 @@ export class NativeDriverClient implements AgentDriver {
     await this.verify(ref.driverInstanceId)
     const items: AgentMessage[] = []
     this.replayCodex(thread, items)
-    return { items, models }
+    return { items, models, idle: idleCodexThread(thread) }
   }
   private replayCodex(thread: Frame, items = this.replay) {
     const tools = new Map<string, AgentMessage>()
@@ -572,12 +625,13 @@ export class NativeDriverClient implements AgentDriver {
     await this.resume(ref, workspace)
     return this.readMessages(ref)
   }
+  private resumedIdle = false
   async readMessages(ref: ExternalSessionRef) {
     this.check(ref)
     if (ref.nativeSessionId !== this.native) throw new Error()
     if (this.provider?.history && !this.protocol?.replay && this.historyWorkspace)
       return { items: await this.provider.history(ref.nativeSessionId, this.historyWorkspace, this.command.bind(this)) }
-    return { items: this.replay }
+    return { items: this.replay, idle: this.resumedIdle }
   }
   async reconcile(ref: ExternalSessionRef, run: string) {
     this.check(ref)
@@ -586,7 +640,24 @@ export class NativeDriverClient implements AgentDriver {
       (await this.rpc.call('thread/read', { threadId: ref.nativeSessionId, includeTurns: true })).thread,
     )
     if (thread.id !== ref.nativeSessionId) return 'unknown' as const
+    if (this.native === ref.nativeSessionId) this.resumedIdle = idleCodexThread(thread)
     return status(rows(thread.turns).find((t) => t.id === run)?.status)
+  }
+  private codexInput(blocks: readonly AgentContent[]) {
+    return blocks.map(c => {
+      if (c.type === 'text') return { ...c, text_elements: [] }
+      if (c.type === 'image') return { type: 'image', url: 'data:' + c.mimeType + ';base64,' + c.data }
+      throw new Rejected()
+    })
+  }
+  async steer(ref: ExternalSessionRef, expectedTurnId: string, input: readonly AgentContent[]) {
+    this.check(ref)
+    if (this.acp || this.closed || !this.live || this.live.finished || this.run !== expectedTurnId ||
+        !expectedTurnId || ref.nativeSessionId !== this.native) throw new Rejected()
+    const result = await this.rpc.call('turn/steer', {
+      threadId: this.native, expectedTurnId, input: this.codexInput(input),
+    })
+    if (result.turnId !== expectedTurnId) throw new Error()
   }
   async send(ref: ExternalSessionRef, input: readonly AgentContent[], effort?: string) {
     if (effort !== undefined && !this.models.selected?.efforts?.includes(effort)) throw new Error()
@@ -608,18 +679,14 @@ export class NativeDriverClient implements AgentDriver {
     const stream = (this.live = new Stream())
     this.watchdog = setTimeout(() => this.close(), 3600000)
     if (this.acp) {
-      this.run = this.rpc.pid && !files.length && text ? acpReceipt(this.rpc.pid, this.native, text) : randomUUID()
+      this.run = this.rpc.pid ? acpReceipt(this.rpc.pid, this.native, text) : randomUUID()
       this.prompt(blocks)
     } else {
       const result = await this.rpc.call('turn/start', {
         threadId: this.native,
         model: this.models.current || undefined,
         effort,
-        input: blocks.map((c) => {
-          if (c.type === 'text') return { ...c, text_elements: [] }
-          if (c.type === 'image') return { type: 'image', url: 'data:' + c.mimeType + ';base64,' + c.data }
-          throw new Error()
-        }),
+        input: this.codexInput(blocks),
       })
       this.run = str(object(result.turn).id)
       if (!this.run) throw new Error()

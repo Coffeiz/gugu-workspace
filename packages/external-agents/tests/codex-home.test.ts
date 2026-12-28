@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CodexHome, importRollout } from '../src/server/codex-home.js'
+import { CodexHome, importRollout, RecheckRequired } from '../src/server/codex-home.js'
 import { fingerprint } from '../src/server/drivers/native.js'
 import type { Binding } from '../src/server/store.js'
 
@@ -72,7 +72,7 @@ it('只迁移本账号绑定，重建分页索引失败可重试，删除后不�
   await expect(readFile(join(launch.home, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' })
   await rm(join(launch.home, file))
   await writeFile(join(source, 'config.toml'), 'model="updated"')
-  await expect(home.verify(launch.stamp)).rejects.toThrow()
+  await expect(home.verify(launch.stamp)).rejects.toThrow(RecheckRequired)
   home.close()
   const next = homes()
   const updated = await next.prepare('cli')
@@ -81,7 +81,7 @@ it('只迁移本账号绑定，重建分页索引失败可重试，删除后不�
   await expect(readFile(join(updated.home, file))).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await readFile(join(source, file), 'utf8')).toBe('测试历史')
   await rm(join(source, 'auth.json'))
-  await expect(next.verify(updated.stamp)).rejects.toThrow()
+  await expect(next.verify(updated.stamp)).rejects.toThrow(RecheckRequired)
   next.close()
 })
 

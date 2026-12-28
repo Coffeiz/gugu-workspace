@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SessionStateIndicator from '@/components/common/gugu-chat/sessions/SessionStateIndicator.vue'
 import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
 import { label } from '../utils/locale'
 import { onMounted, ref, type PropType } from 'vue'
@@ -89,8 +90,9 @@ function onScroll(event: Event) {
           <div class="session-meta-row">
             <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
             <span class="exp-session-time">{{ formatRelativeTime(session.updatedAt) }}</span>
+            <SessionStateIndicator v-if="session.driverId === 'gugu' && session.state === 'waiting'" state="waiting_confirmation" />
             <span
-              v-if="SESSION_LIST_STATE_LABELS[session.state]"
+              v-else-if="SESSION_LIST_STATE_LABELS[session.state]"
               class="exp-session-state"
               :class="`is-${session.state}`"
             >
@@ -189,6 +191,7 @@ function onScroll(event: Event) {
 
 .session-meta-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;

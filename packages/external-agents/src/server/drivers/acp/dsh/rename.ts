@@ -1,3 +1,4 @@
+import { verifyStorage } from './storage.js'
 // 只通过 DSH 标题服务写入事件，不直接修改历史文件，也不向模型投递消息。
 import { realpath } from 'node:fs/promises'
 
@@ -40,6 +41,7 @@ export async function renameSession(ctx: Context, { sessionId, workspace, encode
 }
 export async function apply(ctx: Context, target: Target) {
   try {
+    verifyStorage(ctx.sessionPersistence, process.env.GUGU_DSH_SESSIONS)
     const title = await renameSession(ctx, target)
     process.stdout.write('gugu-rename ' + JSON.stringify(title) + '\n', () => process.exit(0))
   } catch {

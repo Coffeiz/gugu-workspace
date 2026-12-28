@@ -1,3 +1,4 @@
+import { verifyStorage } from './storage.js'
 // 独立加载到 DSH 的只读插件。只输出对话与工具卡，不传递系统提示、推理或请求元数据。
 import { realpath } from 'node:fs/promises'
 import type { AgentMessage } from '../../../../shared/ir.js'
@@ -77,6 +78,7 @@ function projectHistory(events: Snapshot['events']) {
 
 export async function apply(ctx: { sessionPersistence: Persistence }, target: Target) {
   try {
+    verifyStorage(ctx.sessionPersistence, process.env.GUGU_DSH_SESSIONS)
     const items = await readHistory(ctx.sessionPersistence, target)
     process.stdout.write('gugu-history ' + JSON.stringify(items) + '\n', () => process.exit(0))
   } catch {

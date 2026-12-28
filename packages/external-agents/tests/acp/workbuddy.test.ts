@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { Discovery, Missing } from '../../src/server/discovery/index.js'
 import { ConnectionManager } from '../../src/server/connection-manager.js'
 import { acpProviders } from '../../src/server/drivers/acp/providers.js'
-import { activation } from '../../src/server/drivers/acp/workbuddy/index.js'
+import { activation } from '../../src/server/drivers/acp/activation.js'
 
 // 用真实子进程记录启动与请求方法，隔离本机账号，覆盖刷新、重启、过期和重复点击。
 it('WorkBuddy 先检测安装，显式登录后才能自动连接，过期不弹窗', async () => {

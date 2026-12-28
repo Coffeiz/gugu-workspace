@@ -16,6 +16,13 @@ import type {
   ExternalToolCard,
 } from './types'
 
+import { sidebarPhase, type SidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+
+export function guguListState(phase: SidebarPhase): ExternalDeliveryState {
+  if (phase === 'waiting_confirmation') return 'waiting'
+  return phase === 'running' || phase === 'stopping' ? phase : 'completed'
+}
+
 const GUGU_ID_PREFIX = 'gugu:'
 
 // 缓存 list 接口返回的真实标题与工作区，避免 history 返回的 session 字段缺失时显示占位文本。
@@ -31,7 +38,7 @@ function parseGuguSessionId(sessionId: string): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-function formatGuguSessionId(id: number): string {
+export function formatGuguSessionId(id: number): string {
   return `${GUGU_ID_PREFIX}${id}`
 }
 
@@ -66,7 +73,7 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
     const workspace = session.workspaceName?.trim() || ''
     sessionMetaCache.set(session.id, { title, workspace })
     const updatedAt = session.updatedAt || new Date().toISOString()
-    const state: ExternalDeliveryState = session.isRunning ? 'running' : 'completed'
+    const state = guguListState(sidebarPhase(session))
     return {
       id: formatGuguSessionId(session.id),
       driverId: 'gugu',
@@ -76,8 +83,8 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
       state,
       updatedAt,
       messageCount: 0,
-      hasPendingInteraction: false,
-      lastPreview: session.isRunning ? '正在回复…' : '',
+      hasPendingInteraction: state === 'waiting',
+      lastPreview: state === 'running' ? '正在回复…' : '',
     }
   })
 }
@@ -132,6 +139,8 @@ export async function getRealGuguSession(sessionId: string): Promise<ExternalSes
 
   const lastMsg = messages[messages.length - 1]
   const sessionObj = page.session as { title?: string; workspaceName?: string | null; isRunning?: boolean } | undefined
+  const waiting = [...page.interactions ?? [], ...page.messages.flatMap(message => message.interactions ?? [])]
+    .some(item => item.resolved === false && !item.expired)
   const isRunning = Boolean(page.active || sessionObj?.isRunning)
   const title = sessionObj?.title?.trim() || cached?.title || `咕咕会话 #${numericId}`
   const workspace = sessionObj?.workspaceName?.trim() || cached?.workspace || ''
@@ -142,10 +151,10 @@ export async function getRealGuguSession(sessionId: string): Promise<ExternalSes
     nativeSessionId: `#${numericId}`,
     title,
     workspace,
-    state: isRunning ? 'running' : 'completed',
+    state: waiting ? 'waiting' : isRunning ? 'running' : 'completed',
     updatedAt: lastMsg?.createdAt || new Date().toISOString(),
     messageCount: messages.length,
-    hasPendingInteraction: false,
+    hasPendingInteraction: waiting,
     lastPreview: lastMsg ? lastMsg.text.replace(/\s+/g, ' ').slice(0, 80) : '',
     messages,
     pendingInteraction: null,

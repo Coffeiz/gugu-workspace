@@ -25,7 +25,7 @@ export const SESSION_LIST_STATE_LABELS: Partial<Record<ExternalDeliveryState, st
   get stopping() { return label('停止中') },
   get failed() { return label('失败') },
   get cancelled() { return label('已停止') },
-  get unknown() { return label('待核对') },
+  get unknown() { return label('恢复中') },
 }
 
 export function formatRelativeTime(iso: string): string {

@@ -17,6 +17,9 @@ export function createExternalClient() {
   }
   return {
     subscribe: bridge?.subscribe,
+    configure: (driverId: NativeDriver, option: 'enabled' | 'showUsage', enabled: boolean) =>
+      request<void>({ action: 'configure', driverId, option, enabled, confirmed: option === 'enabled' && !enabled }),
+    signOut: () => request<void>({ action: 'signOut', driverId: 'antigravity', confirmed: true }),
     models: (driverId: NativeDriver) => request<ModelChoice[]>({ action: 'models', driverId }),
     usage: (driverId: NativeDriver, force = false) => request<UsageSnapshot | undefined>({ action: 'usage', driverId, force }),
     list: () => (bridge ? request<ExternalSessionSummary[]>({ action: 'list' }) : Promise.resolve([])),
@@ -51,7 +54,7 @@ export function createExternalClient() {
         '会話管理を更新するため、Gugu を再起動してください。',
       ))
     },
-    detail: (command: Exclude<Command, { action: 'models' | 'usage' | 'probe' | 'mcp' | 'list' | 'catalog' | 'delete' | 'removeLocal' }>) =>
+    detail: (command: Exclude<Command, { action: 'configure' | 'signOut' | 'models' | 'usage' | 'probe' | 'mcp' | 'list' | 'catalog' | 'delete' | 'removeLocal' }>) =>
       request<ExternalSessionDetail>(command),
   }
 }

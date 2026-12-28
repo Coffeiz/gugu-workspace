@@ -4,7 +4,7 @@ import { object } from '../../../rpc.js'
 import { agyUsage } from './usage.js'
 import { conversations } from './conversations.js'
 import { LoginRequired } from '../../../codex-home.js'
-import type { AcpProvider } from '../providers.js'
+import type { AcpProvider, Command } from '../providers.js'
 
 export const antigravity: AcpProvider = {
   requireReplay: true,
@@ -26,8 +26,22 @@ export const antigravity: AcpProvider = {
     return agyUsage(object(JSON.parse((await command(['usage', '--json'], 20000)).stdout)))
   },
   args: automatic => automatic ? ['acp', '--sandbox', '--dangerously-skip-permissions'] : ['acp', '--sandbox'],
-  async identity(command) {
-    const login = await command(['login', '--status']).catch(() => { throw new LoginRequired() })
-    return (login.stdout + login.stderr).match(/signed in as\s+(\S+)/i)?.[1] ?? ''
-  },
+  identity: readAccount,
+}
+
+async function readAccount(command: Command) {
+  const login = await command(['login', '--status']).catch(() => { throw new LoginRequired() })
+  const account = (login.stdout + login.stderr).match(/signed in as\s+(\S+)/i)?.[1]
+  if (!account) throw new LoginRequired()
+  return account
+}
+
+// 未登录时 ACP 可能无法完成握手。只有用户主动点击时才启动原生浏览器授权。
+export async function authorizeAgy(command: Command, login: boolean) {
+  try { await readAccount(command) }
+  catch (error) {
+    if (!login) throw error
+    await command(['login'], 180000).catch(() => { throw new LoginRequired() })
+    await readAccount(command)
+  }
 }

@@ -1,3 +1,4 @@
+import { verifyStorage } from './storage.js'
 // 仅删除已绑定的单个根会话，不级联删除其他会话。由 DSH 持久层负责锁和实际删除。
 import { realpath } from 'node:fs/promises'
 export const inject = ['sessionPersistence']
@@ -24,6 +25,7 @@ export async function removeSession(storage: Persistence, target: { sessionId: s
 }
 export async function apply(ctx: { sessionPersistence: Persistence }, target: { sessionId: string; workspace: string }) {
   try {
+    verifyStorage(ctx.sessionPersistence, process.env.GUGU_DSH_SESSIONS)
     await removeSession(ctx.sessionPersistence, target)
     process.stdout.write('gugu-conversations true\n', () => process.exit(0))
   } catch {

@@ -7,13 +7,14 @@ export const nativeProviders = {
   },
   antigravity: {
     usageInterval: 300_000,
-    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'automatic', install: '安装 Antigravity CLI 后运行 agy login',
+    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'manual', install: '安装 Antigravity CLI，首次使用需 Google 登录',
     effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
   },
   workbuddy: {
     usageInterval: 0,
     name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版，首次使用需微信登录',
-    effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: false,
+    // 原生会话按目录存储，草稿仍可在首次投递前更换目录。
+    effort: 'variant', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
   },
   dsh: {
     usageInterval: 180_000,
@@ -61,6 +62,9 @@ export interface UsageSnapshot {
 }
 
 export interface ExternalAgentConnection {
+  enabled?: boolean
+  showUsage?: boolean
+  customLocation?: boolean
   usageState?: UsageSnapshot
   driverId: ExternalAgentDriverId
   displayName: string
@@ -171,7 +175,25 @@ export interface ModelChoice {
   id: string
   label: string
 }
+export interface QueuedInput {
+  clientId: string
+  key: number
+  version: number
+  text: string
+  attachments: number
+}
+export type QueueChange =
+  | { kind: 'resume' }
+  | { kind: 'hold' | 'release'; key: number; version: number }
+  | { kind: 'remove'; key: number; version: number }
+  | { kind: 'edit'; key: number; version: number; text: string }
+  | { kind: 'move'; key: number; target: number; expectedOrder: number[] }
+  | { kind: 'steer'; key: number; version: number; delivery: string }
+
 export interface ExternalSessionDetail extends ExternalSessionSummary {
+  queue?: QueuedInput[]
+  queuePaused?: boolean
+  steerDelivery?: string
   titleSync?: 'local' | 'pending' | 'synced' | 'failed'
   revision?: number
   directoryId?: string
@@ -181,7 +203,6 @@ export interface ExternalSessionDetail extends ExternalSessionSummary {
   selectedModelId?: string
   messages: readonly ExternalMessage[]
   pendingInteraction: ExternalInteraction | null
-  reviewDelivery?: string
   lastError?: string
 }
 
@@ -197,6 +218,8 @@ import { externalAgentsManifest } from '../manifest.js'
 export const externalChannel = 'gugu:external-agents:v' + externalAgentsManifest.apiVersion
 export type Answer = { optionId?: string; answer?: string }
 export type Command =
+  | { action: 'configure'; driverId: NativeDriver; option: 'enabled' | 'showUsage'; enabled: boolean; confirmed?: boolean }
+  | { action: 'signOut'; driverId: 'antigravity'; confirmed: true }
   | { action: 'models'; driverId: NativeDriver }
   | { action: 'usage'; driverId: NativeDriver; force?: boolean }
   | { action: 'locate'; driverId: NativeDriver }
@@ -205,7 +228,6 @@ export type Command =
   | { action: 'list' }
   | { action: 'catalog'; driverId: NativeDriver; force?: boolean }
   | { action: 'read' | 'cancel' | 'reconcile'; id: string }
-  | { action: 'acknowledge'; id: string; delivery: string; confirmed: true }
   | { action: 'removeLocal'; id: string; confirmed: true; sessionNumber: number; updatedAt: string }
   | { action: 'delete'; id: string; confirmed: true; missingOnly?: true }
   | { action: 'mcp'; driverId: NativeDriver; enabled: boolean }
@@ -215,6 +237,7 @@ export type Command =
   | { action: 'approval'; id: string; mode: ApprovalMode; revision: number }
   | {
       action: 'send'
+      enqueue?: true
       directoryId?: string
       id: string
       clientId: string
@@ -222,6 +245,7 @@ export type Command =
       files?: MediaContent[]
       references?: string[]
     }
+  | { action: 'queue'; id: string; change: QueueChange }
   | { action: 'respond'; id: string; requestId: string; payload: Answer }
 
 export { dispatchReceipt, preferenceReceipt } from './session-results.js'

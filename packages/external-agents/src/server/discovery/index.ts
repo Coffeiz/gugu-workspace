@@ -1,3 +1,4 @@
+import { AcpProfiles } from '../drivers/acp/profile.js'
 import type { NativeDriver } from '../../shared/ui.js'
 import { candidates, checkEntry, selectedEntries } from './executable.js'
 import { DiscoveryCache } from './cache.js'
@@ -5,7 +6,7 @@ import { DiscoveryCache } from './cache.js'
 export class Missing extends Error {}
 
 export class Discovery {
-  constructor(readonly cache = new DiscoveryCache()) {}
+  constructor(readonly cache = new DiscoveryCache(), readonly profiles = new AcpProfiles()) {}
   private pending = new Map<NativeDriver, Promise<string>>()
 
   private resolved = new Map<NativeDriver, { entry: string; file: string }>()

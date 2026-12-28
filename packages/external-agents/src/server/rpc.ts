@@ -74,6 +74,7 @@ export class Rpc {
     managedHome?: string,
     bundledEnv?: Record<string, string>,
     onBanner?: (line: string) => void,
+    profileEnv?: Record<string, string>,
   ) {
     if (acp && !launchArgs) throw new Error()
     const args = launchArgs ?? ['app-server']
@@ -90,7 +91,7 @@ export class Rpc {
     const child = (this.child = spawn(bundledEnv ? process.execPath : bin, bundledEnv ? [bin, ...args] : args, {
       cwd,
       env: {
-        ...cliEnv(), ...bundledEnv,
+        ...cliEnv(), ...bundledEnv, ...profileEnv,
         ...(managedHome ? { CODEX_HOME: managedHome, CODEX_SQLITE_HOME: managedHome } : {}),
         ...(!acp && mcp ? { GUGU_PORT: mcp.env.GUGU_PORT, GUGU_KEY: mcp.env.GUGU_KEY } : {}),
       },

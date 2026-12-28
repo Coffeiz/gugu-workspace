@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decodeFileReferenceId } from '@gugu/core/file-reference'
 import { isExternalRunActive, nativeProviders } from '@gugu/external-agents/contracts'
 import { label, local } from '../utils/locale'
 import { computed, ref, watch, type PropType } from 'vue'
@@ -11,11 +12,18 @@ import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguCh
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
 import ExternalAttachments from './ExternalAttachments.vue'
 import ExternalReply from './ExternalReply.vue'
+import ExternalQueue from './ExternalQueue.vue'
+import type { QueueChange } from '../types'
 import ExternalComposer from './ExternalComposer.vue'
 import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
 import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
-import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { i18n } from '@/i18n'
+import { useChatFileTargets } from '@/components/common/gugu-chat/messages/useChatFileTargets'
+import { useWorkspaceFileOpener } from '@/composables/mind/useMindRefActions'
+import { usePathFileAccess } from '@/services/pathFileAccess'
+import type { LocalFileLink } from '../utils/localFileLinks'
+import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import type { MediaContent } from '../types'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
@@ -30,6 +38,27 @@ import { externalChatRows } from '../utils/externalChatRows'
 import InteractionPromptCard from './InteractionPromptCard.vue'
 import { driverLabel } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail } from '../types'
+
+const { resolveAttachmentTarget } = useChatFileTargets()
+const openWorkspaceFile = useWorkspaceFileOpener()
+const files = usePathFileAccess()
+async function openFile({ path, absolute, sourceLines }: LocalFileLink) {
+  try {
+    let id: string | number | undefined
+    if (absolute) {
+      const target = await resolveAttachmentTarget(path)
+      if (target?.kind === 'file') id = target.id
+    } else {
+      const root = decodeFileReferenceId(props.detail?.directoryId)
+      if (!root || root.relativePath || typeof root.directoryId !== 'string')
+        return showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+      const target = await files.reference({ directoryId: root.directoryId, relativePath: path })
+      if (target.type === 'file') id = target.id
+    }
+    if (!id || !await openWorkspaceFile(id, { revealUnsupportedFile: true, sourceLines }))
+      showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+  } catch (error) { showAppError(errorMessage(error)) }
+}
 
 const props = defineProps({
   detail: {
@@ -48,8 +77,9 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  changeQueue: Function as PropType<(id: string, change: QueueChange) => Promise<boolean>>,
   send: {
-    type: Function as PropType<(files: MediaContent[], text: string, references: string[]) => Promise<boolean>>,
+    type: Function as PropType<(files: MediaContent[], text: string, references: string[], steer?: boolean) => Promise<boolean>>,
     required: true,
   },
   savingPreference: Boolean,
@@ -85,7 +115,7 @@ function renameHandler(id: string) {
 const { loadDirectories, options, loadingDirs } = useExternalWorkspaces()
 const hasFiles = ref(false)
 const locked = computed(
-  () => !props.canSend || props.creating || props.savingPreference || hasFiles.value || !!props.draftText,
+  () => !props.canSend || !!props.detail?.queue?.length || !!(props.detail && isExternalRunActive(props.detail.state)) || props.creating || props.savingPreference || hasFiles.value || !!props.draftText,
 )
 function switchWorkspace(workspace: string) {
   const d = props.detail
@@ -232,15 +262,15 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
             @add-error="showAppError(errorMessage($event))"
           />
         </div>
-        <div v-if="isUnknown || detail.lastError" class="ea-head-actions">
+        <div v-if="!isUnknown && detail.lastError" class="ea-head-actions">
           <ActionButton fit variant="primary" :disabled="reconciling" @click="emit('reconcile')">
             <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" size="sm" />
-            <span>{{ creating ? local('重试', 'Retry', '再試行') : reconciling ? label('核对中…') : label('核对结果') }}</span>
+            <span>{{ local('重试', 'Retry', '再試行') }}</span>
           </ActionButton>
         </div>
       </header>
 
-      <div v-if="detail.lastError" class="ea-unknown-banner" role="alert">
+      <div v-if="!isUnknown && detail.lastError" class="ea-unknown-banner" role="alert">
         <Icon name="status.warning" size="sm" />
         <span>{{ label(detail.lastError) }}</span>
       </div>
@@ -253,10 +283,14 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
         </ActionButton>
       </div>
 
+      <div class="ea-message-viewport" data-markdown-table-overlay-host>
       <div ref="messagesEl" class="ea-messages scroll-surface">
         <div ref="messageContent" class="ea-message-content">
           <p v-if="loading && !detail.messages.length" class="ea-hint-center">{{ label('正在读取会话…') }}</p>
           <p v-else-if="creating && !detail.lastError" class="ea-hint-center">{{ detail.title }}</p>
+          <p v-else-if="isUnknown && !detail.messages.length" class="ea-hint-center">
+            {{ label(detail.lastError || '恢复中') }}
+          </p>
           <p v-else-if="!detail.messages.length && !detail.lastError" class="ea-hint-center">
             {{ label('会话已就绪，默认不传递咕咕历史、记忆或凭据。') }}
           </p>
@@ -298,6 +332,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
               />
 
               <ExternalReply
+                @open-file="openFile"
                 v-else-if="msg.role === 'assistant' && msg.text"
                 :message="msg"
                 :has-following-message="index < rows.length - 1"
@@ -327,8 +362,11 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
           />
         </div>
       </div>
+      </div>
 
       <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
+      <ExternalQueue v-if="detail.queue?.length && changeQueue" :key="'queue-' + detail.id"
+        :detail="detail" :change="changeQueue" />
       <ExternalComposer
         ref="composer"
         :key="detail.id"
@@ -418,6 +456,14 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
   background: color-mix(in srgb, var(--status-warning) 10%, transparent);
   color: var(--status-warning);
   font-size: var(--font-size-xs);
+}
+
+.ea-message-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 
 .ea-messages {

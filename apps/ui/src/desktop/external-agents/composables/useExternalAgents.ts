@@ -1,10 +1,14 @@
 import { isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
+import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
-import { computed, onScopeDispose, ref } from 'vue'
+import { useSessionListRefresh, type SidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { subscribeDesktopAgentRunChanges } from '../../shell/agent-session-transport'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError, showAppSuccess } from '@/composables/core/useAppToast'
 import { createExternalClient } from '../client'
 import {
+  formatGuguSessionId, guguListState,
   renameRealGuguSession,
   createGuguConnection,
   createRealGuguSession,
@@ -15,6 +19,7 @@ import {
   listRealGuguSessions,
 } from '../guguService'
 import type {
+  QueueChange,
   CreateExternalSessionInput,
   MediaContent,
   NativeDriver,
@@ -24,7 +29,7 @@ import type {
   ExternalSessionSummary,
 } from '../types'
 
-export function useExternalAgents(service = createExternalClient()) {
+export function useExternalAgents(service = createExternalClient(), settingsOnly = false) {
   const initialLoading = ref(true)
   const refreshing = ref(false)
   const connections = ref<ExternalAgentConnection[]>([])
@@ -34,7 +39,8 @@ export function useExternalAgents(service = createExternalClient()) {
   const detailLoading = ref(false)
   const driverFilter = ref<'all' | ExternalAgentDriverId>('all')
   const searchQuery = ref('')
-  const draftText = ref('')
+  const drafts = useExternalDrafts(selectedSessionId)
+  const { draftText, clearDraft, lastDraftSession } = drafts
   const sending = ref(false)
   const reconciling = ref(false)
   const listScrollTop = ref(0)
@@ -75,7 +81,7 @@ export function useExternalAgents(service = createExternalClient()) {
     return true
   })
 
-  const canSendInSelected = computed(() => canConfigureSelected.value && !!selectedDetail.value && !isExternalRunActive(selectedDetail.value.state))
+  const canSendInSelected = computed(() => canConfigureSelected.value && !!selectedDetail.value && selectedDetail.value.state !== 'stopping')
 
   function upsertSummary(detail: ExternalSessionDetail) {
     const lastMsg = detail.messages[detail.messages.length - 1]
@@ -156,20 +162,23 @@ export function useExternalAgents(service = createExternalClient()) {
     if (!document.hidden) usageTimers.set(id, setTimeout(() => void refreshUsage(id), delay))
   }
 
+  const recoveryEpoch = ref(0)
   function foreground() {
+    recoveryEpoch.value++
     if (document.hidden) {
       nativeDrivers.forEach(clearUsageTimer)
       return
     }
+    if (!settingsOnly) scheduleGuguRefresh()
     for (const id of nativeDrivers) {
-      if (!refreshing.value) syncCatalog(id)
+      if (!settingsOnly && !refreshing.value) syncCatalog(id)
       void refreshUsage(id)
     }
   }
   window.addEventListener('focus', foreground)
   document.addEventListener('visibilitychange', foreground)
 
-  const loggingIn = ref(false)
+  const loggingIn = ref<ExternalAgentDriverId | null>(null)
   const probing = new Set<ExternalAgentDriverId>()
   // 主进程维护唯一的执行状态。增量通知合并读取，离开页面不会中断任务。
   const unsubscribe = service.subscribe?.((id) => {
@@ -177,9 +186,10 @@ export function useExternalAgents(service = createExternalClient()) {
     if (usage) return void refreshUsage(usage)
     const driver = nativeDrivers.find(key => id === 'connection:' + key)
     if (driver) {
-      if (!probing.has(driver)) void probe(driver, false)
+      if (!settingsOnly && !probing.has(driver)) void probe(driver, false)
       return
     }
+    if (settingsOnly) return
     dirty.add(id)
     if (timer) return
     timer = setTimeout(async () => {
@@ -201,7 +211,33 @@ export function useExternalAgents(service = createExternalClient()) {
       }
     }, 60)
   })
+  // 内置会话的 Run 变化不会走外部驱动事件。合并通知，只刷新内置列表，不重新探测 CLI。
+  let guguRevision = 0
+  const scheduleGuguRefresh = useSessionListRefresh(async () => {
+    const revision = ++guguRevision
+    try {
+      const rows = await listRealGuguSessions()
+      if (disposed || revision !== guguRevision) return
+      sessions.value = [...rows, ...sessions.value.filter(item => item.driverId !== 'gugu')]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    } catch (error) {
+      if (!disposed && revision === guguRevision) showAppError(errorMessage(error))
+    }
+  })
+  const unsubscribeGugu = settingsOnly ? undefined : subscribeDesktopAgentRunChanges(scheduleGuguRefresh)
+  function syncGuguPhase(id: number, phase: SidebarPhase) {
+    if (disposed || settingsOnly) return
+    // 内嵌聊天已按 runId 排除迟到的事件，先同步标题动画，再读取持久状态。
+    guguRevision++
+    const row = sessions.value.find(item => item.id === formatGuguSessionId(id))
+    if (row) {
+      row.state = guguListState(phase)
+      row.hasPendingInteraction = row.state === 'waiting'
+    }
+    scheduleGuguRefresh()
+  }
   onScopeDispose(() => {
+    unsubscribeGugu?.()
     disposed = true
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
@@ -226,10 +262,10 @@ export function useExternalAgents(service = createExternalClient()) {
     if (disposed || probing.has(driverId)) return
     probing.add(driverId)
     try {
-      if (login) loggingIn.value = true
+      if (login) loggingIn.value = driverId
       const updated = await (login ? service.probe(driverId, true, true) : service.probe(driverId, force))
       if (disposed) return
-      if (updated.state === 'available')
+      if (!settingsOnly && updated.state === 'available')
         syncCatalog(driverId, refresh || force || connections.value.some(c => c.driverId === driverId && c.state !== 'available'))
       connections.value = [...connections.value.filter((c) => c.driverId !== driverId), updated]
       clearUsageTimer(driverId)
@@ -242,7 +278,7 @@ export function useExternalAgents(service = createExternalClient()) {
     }
     finally {
       probing.delete(driverId)
-      if (login) loggingIn.value = false
+      if (login) loggingIn.value = null
     }
   }
 
@@ -272,13 +308,15 @@ export function useExternalAgents(service = createExternalClient()) {
         const available = connections.value.some(c => c.driverId === id && c.state === 'available')
         return probe(id, force && !available, false, force)
       }))
+      const revision = ++guguRevision
       const [gugu, native] = await Promise.allSettled([listRealGuguSessions(), service.list()])
+      if (disposed) return
       connections.value = [
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
         ...connections.value.filter((c) => c.driverId !== 'gugu'),
       ]
       sessions.value = [
-        ...(gugu.status === 'fulfilled' ? gugu.value : []),
+        ...(revision === guguRevision && gugu.status === 'fulfilled' ? gugu.value : sessions.value.filter(item => item.driverId === 'gugu')),
         ...(native.status === 'fulfilled' ? native.value : []),
       ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       if (native.status === 'rejected') showAppError(errorMessage(native.reason))
@@ -287,8 +325,10 @@ export function useExternalAgents(service = createExternalClient()) {
       if (pendingSessionNumber !== undefined) {
         openSessionNumber(pendingSessionNumber)
         pendingSessionNumber = undefined
-      } else if (!selectedSessionId.value && sessions.value[0])
-        void selectSession(sessions.value[0].id, { openOnNarrow: false })
+      } else if (!selectedSessionId.value && sessions.value[0]) {
+        const restored = sessions.value.find(item => item.id === lastDraftSession())
+        void selectSession(restored?.id ?? sessions.value[0].id, { openOnNarrow: false })
+      }
       await connectionsReady
     } finally {
       refreshing.value = false
@@ -304,7 +344,6 @@ export function useExternalAgents(service = createExternalClient()) {
       return
     }
     selectedDetail.value = null
-    draftText.value = ''
     selectedSessionId.value = sessionId
     if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
     if (pending.value?.id === sessionId) {
@@ -349,7 +388,6 @@ export function useExternalAgents(service = createExternalClient()) {
     try {
       if (native) {
         if (!retry) {
-          draftText.value = ''
           searchQuery.value = ''
           if (driverFilter.value !== 'all') driverFilter.value = input.driverId
         }
@@ -383,7 +421,6 @@ export function useExternalAgents(service = createExternalClient()) {
         selectedSessionId.value = created.id
         showDetailOnNarrow.value = true
         detailLoading.value = false
-        draftText.value = ''
       }
       update(created)
       return created
@@ -407,7 +444,7 @@ export function useExternalAgents(service = createExternalClient()) {
     const detail = selectedDetail.value
     if (!detail || detail.driverId === 'gugu' || (!detail.draftSession && !nativeProviders[detail.driverId].switchWorkspace) || detail.id !== selectedSessionId.value ||
         detail.directoryId === workspace || detail.revision === undefined ||
-        !canSendInSelected.value || savingPreference.value || draftText.value) return
+        !canSendInSelected.value || isExternalRunActive(detail.state) || detail.queue?.length || savingPreference.value || draftText.value) return
     switchingIds.value.add(detail.id)
     try {
       update(await service.detail({ action: 'workspace', id: detail.id, workspace, revision: detail.revision }))
@@ -552,14 +589,25 @@ export function useExternalAgents(service = createExternalClient()) {
     }
   }
 
-  async function sendCurrentMessage(files: MediaContent[], text: string, references: string[]) {
+  async function changeQueue(id: string, change: QueueChange) {
+    if (disposed || selectedSessionId.value !== id) return false
+    try {
+      update(await service.detail({ action: 'queue', id, change }))
+      return true
+    } catch (error) {
+      showAppError(errorMessage(error))
+      return false
+    }
+  }
+
+  async function sendCurrentMessage(files: MediaContent[], text: string, references: string[], steer = false) {
     const detail = selectedDetail.value
-    const original = draftText.value
     if (!detail || (!text && !files.length) || !canSendInSelected.value || savingPreference.value) return false
+    const original = drafts.read(detail.id)
     const clientId = crypto.randomUUID()
     sending.value = true
-    draftText.value = ''
-    selectedDetail.value = {
+    const enqueue = isExternalRunActive(detail.state) || !!detail.queue?.length
+    if (!enqueue) selectedDetail.value = {
       ...detail,
       state: 'recorded',
       messages: [
@@ -574,14 +622,17 @@ export function useExternalAgents(service = createExternalClient()) {
       ],
     }
     try {
-      update(
-        await service.detail({ action: 'send', id: detail.id, directoryId: detail.directoryId, text, files, references, clientId }),
-      )
+      const result = await service.detail({ action: 'send', id: detail.id, directoryId: detail.directoryId,
+        text, files, references, clientId, ...(enqueue && { enqueue: true as const }) })
+      if (original) clearDraft(detail.id, original)
+      update(result)
+      const queued = result.queue?.find(row => row.clientId === clientId)
+      if (steer && queued && detail.steerDelivery && detail.steerDelivery === result.steerDelivery && !result.queuePaused)
+        await changeQueue(detail.id, { kind: 'steer', key: queued.key, version: queued.version, delivery: detail.steerDelivery })
       return true
     } catch (error) {
-      if (selectedDetail.value?.messages.at(-1)?.id === clientId) {
+      if (!enqueue && selectedDetail.value?.messages.at(-1)?.id === clientId) {
         selectedDetail.value = detail
-        if (!draftText.value) draftText.value = original
       }
       showAppError(errorMessage(error))
       return false
@@ -617,6 +668,29 @@ export function useExternalAgents(service = createExternalClient()) {
     }
   }
 
+  // 只补查当前打开的会话，给退出中的客户端留出释放写锁的时间。
+  watch([recoveryEpoch, () => {
+    const detail = selectedDetail.value
+    return detail?.state === 'unknown' && detail.driverId !== 'gugu' && detail.id === selectedSessionId.value
+      ? detail.id : null
+  }], ([, id], _, cleanup) => {
+    if (!id || document.hidden) return
+    let cancelled = false
+    let timeout: ReturnType<typeof setTimeout>
+    const retry = async (delay: number) => {
+      if (cancelled || disposed || selectedSessionId.value !== id || selectedDetail.value?.state !== 'unknown') return
+      try {
+        const result = await service.detail({ action: 'reconcile', id })
+        if (!cancelled && selectedSessionId.value === id && selectedDetail.value?.state === 'unknown') update(result)
+      } catch {
+        // 宿主重连期间按退避间隔重试，绝不重发上一轮输入。
+      }
+      if (!cancelled && delay < 32000) timeout = setTimeout(() => void retry(delay * 2), delay * 2)
+    }
+    timeout = setTimeout(() => void retry(2000), 2000)
+    cleanup(() => { cancelled = true; clearTimeout(timeout) })
+  })
+
   async function reconcileCurrentSession() {
     const detail = selectedDetail.value
     if (!detail || reconciling.value) return
@@ -629,22 +703,7 @@ export function useExternalAgents(service = createExternalClient()) {
       const updated = await service.detail({ action: 'reconcile', id: detail.id })
       update(updated)
       if (disposed || selectedSessionId.value !== detail.id) return
-      if (updated.reviewDelivery) {
-        const name = detail.driverId === 'gugu' ? label('咕咕') : nativeProviders[detail.driverId].name
-        const confirmed = await confirmDialog({
-          title: local('已确认上次任务结束？', 'Has the previous task stopped?', '前のタスクは終了しましたか？'),
-          message: local(
-            `无法自动确认上次任务的结果。请先在 ${name} 确认任务已结束。继续后可发送新消息，不会重发上次请求，也不会停止仍在运行的任务。`,
-            `Check in ${name} that the previous task has stopped. Continuing enables new messages without resending or stopping the previous task.`,
-            `${name} で前のタスクが終了したことを確認してください。続行すると新しいメッセージを送信できます。前の依頼を再送したり停止したりしません。`,
-          ),
-          confirmText: local('已结束，继续会话', 'Continue session', '終了を確認して続行'),
-          cancelText: label('取消'),
-        })
-        if (!confirmed || disposed || selectedSessionId.value !== detail.id) return
-        update(await service.detail({ action: 'acknowledge', id: detail.id, delivery: updated.reviewDelivery, confirmed: true }))
-      } else if (!updated.lastError && updated.state !== 'unknown') showAppSuccess(label('已完成原生会话状态核对'))
-      else if (updated.lastError) showAppError(updated.lastError)
+      if (updated.lastError && updated.state !== 'unknown') showAppError(updated.lastError)
     } catch (error) {
       showAppError(errorMessage(error))
     } finally {
@@ -695,10 +754,10 @@ export function useExternalAgents(service = createExternalClient()) {
             `仅在 ${nativeName} 确认「${title}」已不存在时清理咕咕里的记录。不会删除原生会话或中断任务。继续吗？`,
             `Remove “${title}” from Gugu only if ${nativeName} confirms it is missing? This will not delete a native session or interrupt a task.`,
             `${nativeName} で「${title}」が存在しない場合のみ Gugu の記録を削除します。元の会話や実行中のタスクには影響しません。続けますか？`,
-          ) : driverId === 'codex' ? local(
-            `删除咕咕中的 Codex 会话「${title}」及其历史？此操作无法撤销。Codex 客户端里的原始记录不受影响。`,
-            `Delete the Codex conversation “${title}” and its history in Gugu? This cannot be undone. Any original in the Codex app will be kept.`,
-            `Gugu の Codex 会話「${title}」と履歴を削除しますか？元に戻せません。Codex アプリの元の記録は残ります。`,
+          ) : driverId !== 'workbuddy' ? local(
+            `删除咕咕中的 ${nativeName} 会话「${title}」及其历史？此操作无法撤销。${nativeName} 客户端里的原始记录不受影响。`,
+            `Delete the ${nativeName} conversation “${title}” and its history in Gugu? This cannot be undone. Any original in the ${nativeName} app will be kept.`,
+            `Gugu の ${nativeName} 会話「${title}」と履歴を削除しますか？元に戻せません。${nativeName} アプリの元の記録は残ります。`,
           ) : local(
             `删除「${title}」及其在 ${nativeName} 中的历史？如果原生会话已删除，只清理咕咕里的记录。此操作无法撤销。`,
             `Delete “${title}” and its history in ${nativeName}? If already deleted there, only the Gugu entry will be removed. This cannot be undone.`,
@@ -744,6 +803,7 @@ export function useExternalAgents(service = createExternalClient()) {
           localOnly = true
         }
       }
+      clearDraft(targetId)
       sessions.value = sessions.value.filter((item) => item.id !== targetId)
       if (selectedSessionId.value === targetId) {
         selectedSessionId.value = sessions.value[0]?.id ?? null
@@ -766,12 +826,14 @@ export function useExternalAgents(service = createExternalClient()) {
     connections,
     sessions,
     filteredSessions,
+    syncGuguPhase,
     selectedSessionId,
     selectedDetail,
     selectedConnection,
     detailLoading,
     driverFilter,
     searchQuery,
+    drafts,
     draftText,
     sending,
     reconciling,
@@ -800,6 +862,7 @@ export function useExternalAgents(service = createExternalClient()) {
     toggleApproval,
     savingPreference,
     sendCurrentMessage,
+    changeQueue,
     respondInteraction,
     cancelCurrentTurn,
     reconcileCurrentSession,

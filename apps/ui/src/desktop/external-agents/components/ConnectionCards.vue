@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { loginLabel, manual } from '../utils/login'
 import { label, local } from '../utils/locale'
 import { nativeProviders } from '@gugu/external-agents/contracts'
 import type { PropType } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import Icon from '@/components/common/icons/Icon.vue'
 import HarnessUsageIndicator from './HarnessUsageIndicator.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import { CONNECTION_STATE_LABELS } from '../utils/labels'
@@ -14,86 +14,48 @@ defineProps({
     type: Array as PropType<readonly ExternalAgentConnection[]>,
     required: true,
   },
-  changingMcp: String as PropType<ExternalAgentDriverId | null>,
   refreshing: Boolean,
-  loggingIn: Boolean,
-  locating: Boolean,
+  loggingIn: String as PropType<ExternalAgentDriverId | null>,
   selected: Object as PropType<ExternalSessionDetail | null>,
 })
 
 const emit = defineEmits<{
-  login: []
+  login: [driver: ExternalAgentDriverId]
   retryUsage: [driver: NativeDriver]
-  locate: [driver: ExternalAgentDriverId]
+  settings: [driver: NativeDriver]
   reconnect: [driver: ExternalAgentDriverId]
-  toggleMcp: [conn: ExternalAgentConnection]
 }>()
 
-function locateLabel(conn: ExternalAgentConnection) {
-  return conn.displayName + ' · ' + local('选择应用或命令行程序', 'Choose app or CLI', 'アプリまたは CLI を選択')
-}
-
-function loginLabel(conn: ExternalAgentConnection) {
-  const { state } = conn
-  if (conn.driverId !== 'workbuddy') return local('连接', 'Connect', '接続')
-  if (state === 'error') return local('重试', 'Retry', '再試行')
-  if (state === 'needs_login') return local('重新登录', 'Sign in again', '再ログイン')
-  return local('微信登录', 'WeChat login', 'WeChat ログイン')
-}
-
-function mcpLabel(conn: ExternalAgentConnection) {
-  const text = conn.mcpEnabled
-    ? local('停用咕咕 MCP', 'Disable Gugu MCP', 'Gugu MCP を無効にする')
-    : local('启用咕咕 MCP', 'Enable Gugu MCP', 'Gugu MCP を有効にする')
-  return conn.displayName + ' · ' + text
-}
 </script>
 
 <template>
   <section v-if="connections.length" class="ea-conn-section" :aria-label="label('本机连接状态')">
     <div v-for="conn in connections" :key="conn.driverId" class="ea-conn-row">
-      <span class="ea-conn-icon-wrap" :class="`is-${conn.state}`">
-        <AgentDriverIcon :driver-id="conn.driverId" :size="13" />
-      </span>
-      <strong class="ea-conn-name" :title="conn.displayName">{{ conn.displayName }}</strong>
+      <button type="button" class="ea-conn-name" :title="local('智能体设置', 'Agent settings', 'エージェント設定')"
+        @click="conn.driverId !== 'gugu' && emit('settings', conn.driverId)">
+        <span class="ea-conn-icon-wrap" :class="`is-${conn.state}`">
+          <AgentDriverIcon :driver-id="conn.driverId" :size="13" />
+        </span>
+        <span class="ea-conn-label">{{ conn.displayName }}</span>
+      </button>
       <div v-if="conn.state === 'available'" class="ea-conn-actions">
         <small class="ea-conn-meta">
           <span class="ea-conn-dot" aria-hidden="true" />
           {{ CONNECTION_STATE_LABELS[conn.state] }}
         </small>
-        <button
-          type="button"
-          class="ea-conn-action"
-          :aria-pressed="!!conn.mcpEnabled"
-          :disabled="!!changingMcp || refreshing"
-          :title="mcpLabel(conn)"
-          :aria-label="mcpLabel(conn)"
-          @click="emit('toggleMcp', conn)"
-        >
-          <Icon :name="conn.mcpEnabled ? 'resource.mcp-enabled' : 'resource.mcp'" size="sm" />
-        </button>
-        <HarnessUsageIndicator v-if="conn.driverId !== 'gugu' && nativeProviders[conn.driverId].usageInterval"
+        <HarnessUsageIndicator v-if="conn.showUsage !== false && conn.driverId !== 'gugu' && nativeProviders[conn.driverId].usageInterval"
           :wallet="conn.driverId === 'dsh'" @retry="emit('retryUsage', conn.driverId)"
           :state="conn.usageState" :name="conn.displayName"
           :model="selected?.driverId === conn.driverId ? selected.selectedModelId : undefined" />
       </div>
       <div v-else-if="conn.state === 'not_installed' || conn.state === 'incompatible' || conn.state === 'error'" class="ea-conn-actions">
         <small class="ea-conn-meta" :title="label(conn.installHint)">{{ CONNECTION_STATE_LABELS[conn.state] }}</small>
-        <button type="button" class="ea-conn-action" :disabled="refreshing || locating"
-          :aria-label="locateLabel(conn)" :title="locateLabel(conn)" @click="emit('locate', conn.driverId)">
-          <Icon name="file.folder-open" size="sm" />
-        </button>
-        <button type="button" class="ea-conn-action" :disabled="refreshing || locating"
-          :aria-label="local('重新检测', 'Detect again', '再検出')" :title="local('重新检测', 'Detect again', '再検出')"
-          @click="emit('reconnect', conn.driverId)">
-          <Icon name="action.refresh" size="sm" />
-        </button>
       </div>
       <ActionButton v-else fit variant="secondary" class="ea-connect"
         :title="[CONNECTION_STATE_LABELS[conn.state], label(conn.installHint)].filter(Boolean).join(' · ')"
-        :disabled="refreshing || (conn.driverId === 'workbuddy' && loggingIn)"
-        @click="conn.driverId === 'workbuddy' ? emit('login') : emit('reconnect', conn.driverId)">
-        {{ conn.driverId === 'workbuddy' && loggingIn ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}
+        :disabled="refreshing || (manual(conn.driverId) && !!loggingIn)"
+        @click="manual(conn.driverId) ? emit('login', conn.driverId) : emit('reconnect', conn.driverId)">
+        {{ loggingIn === conn.driverId ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}
       </ActionButton>
     </div>
   </section>
@@ -136,8 +98,29 @@ function mcpLabel(conn: ExternalAgentConnection) {
   border-radius: var(--radius-pill);
 }
 
+.ea-conn-name:is(:hover, :focus-visible) {
+  background-color: var(--sidebar-item-hover);
+  color: var(--sidebar-item-active-fg);
+}
 .ea-conn-name {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  margin: calc(-1 * var(--space-xs));
+  border-radius: var(--radius-xs);
+  color: var(--content-primary);
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard),
+    color var(--motion-hover-control) var(--motion-ease-standard);
   flex: 1 1 0;
+  min-width: 0;
+}
+
+.ea-conn-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -146,7 +129,6 @@ function mcpLabel(conn: ExternalAgentConnection) {
   font-weight: 600;
   line-height: 1.5;
   padding-block: 1px;
-  color: var(--content-primary);
 }
 
 .ea-conn-meta {
@@ -172,37 +154,4 @@ function mcpLabel(conn: ExternalAgentConnection) {
   gap: var(--option-gap);
 }
 
-.ea-conn-action {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--content-secondary);
-  cursor: pointer;
-  transition: background-color var(--hover-motion-control), color var(--hover-motion-control);
-}
-
-.ea-conn-action:hover:not(:disabled) {
-  background: var(--sidebar-item-hover);
-  color: var(--content-primary);
-}
-
-.ea-conn-action[aria-pressed="true"] {
-  color: var(--status-success);
-}
-
-.ea-conn-action[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-}
-
-.ea-conn-action:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 </style>

@@ -27,7 +27,7 @@ function mockCodexHistory(proto: NativeDriverClient) {
   vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function (this: NativeDriverClient, ref) {
     this.models.options = [{ id: 'example', label: '示例', efforts: ['high'] }]
     this.models.current = 'example'
-    return { ...await this.readMessages(ref), models: this.models }
+    return { ...await this.readMessages(ref), models: this.models, idle: true }
   })
 }
 
@@ -951,33 +951,25 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
   },
 )
 
-it('Antigravity 断线后仅允许核对过的当前投递解除阻塞，保留回执且不重发', async () => {
-  const { store, binding } = fixture()
-  const { id } = store.create({ ...binding, driver: 'antigravity', native: 'recovery' })
+it.each(['codex', 'antigravity', 'dsh', 'workbuddy'] as const)('%s 重启后自动恢复未完成会话，历史读取失败时不放行，不重投旧消息', async driver => {
+  const { db, store, binding, id: original } = fixture()
+  const id = driver === 'codex' ? original : store.create({ ...binding, driver, native: 'recovery' }).id
   const delivery = store.record(id, 'first', 'digest')!
-  store.advance(delivery, 'unknown', 1, 'local-run')
-  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+  const run = driver === 'antigravity' ? acpReceipt(2147483646, 'recovery', '测试') : undefined
+  store.advance(delivery, 'running', 1, run)
+  const restarted = new Registry(db, 'owner')
+  const service = new ExternalService(restarted, async () => ({ path: 'test', identity: 'i' }), () => {})
   const proto = NativeDriverClient.prototype
   vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
   vi.spyOn(proto, 'resume').mockResolvedValue(undefined)
+  mockCodexHistory(proto)
   vi.spyOn(proto, 'readMessages').mockRejectedValueOnce(new Error()).mockResolvedValue({ items: [] })
   const send = vi.spyOn(proto, 'send')
-  const confirm = { action: 'acknowledge', id, delivery, confirmed: true } as const
   try {
-    await expect(service.invoke(confirm)).rejects.toThrow()
-    await service.invoke({ action: 'reconcile', id })
-    await expect(service.invoke(confirm)).rejects.toThrow()
-    await expect(service.invoke({ action: 'reconcile', id })).resolves.toMatchObject({
-      state: 'unknown', reviewDelivery: delivery,
-    })
-    await expect(service.invoke({ ...confirm, delivery: 'old' })).rejects.toThrow()
-    expect(store.get(id).state).toBe('unknown')
-    await expect(service.invoke(confirm)).resolves.toMatchObject({ state: 'acknowledged', lastError: undefined })
-    expect(store.record(id, 'first', 'digest')).toBeNull()
-    const next = store.record(id, 'next', 'new')!
-    store.advance(next, 'unknown', 1)
-    await expect(service.invoke(confirm)).rejects.toThrow()
-    expect(store.get(id).state).toBe('unknown')
+    await expect(service.invoke({ action: 'read', id })).resolves.toMatchObject({ state: 'unknown' })
+    await expect(service.invoke({ action: 'reconcile', id })).resolves.toMatchObject({ state: 'recovered', lastError: undefined })
+    expect(restarted.record(id, 'first', 'digest')).toBeNull()
+    expect(restarted.record(id, 'next', 'new')).toBeTruthy()
     expect(send).not.toHaveBeenCalled()
   } finally {
     service.close()
@@ -1022,6 +1014,7 @@ it('原进程存活、会话不符、重复输入或缺少最终回复时不能�
   const answer = { id: '2', role: 'assistant', content: [{ type: 'text', text: '结果' }] } as const
   const run = acpReceipt(2147483646, 's', '查阅')
   expect(canResumeAcp(acpReceipt(process.pid, 's', '查阅'), 's', [user, answer])).toBe(false)
+  expect(canResumeAcp(acpReceipt(process.pid, 's', '查阅'), 's', [], true)).toBe(false)
   expect(canResumeAcp(run, 'other', [user, answer])).toBe(false)
   expect(canResumeAcp(run, 's', [user, answer, user, answer])).toBe(false)
   expect(canResumeAcp(run, 's', [user])).toBe(false)
@@ -1141,8 +1134,10 @@ it('后台核对合并并发查询，归档只隐藏，精确确认缺失才移�
     expect(store.has(hidden.id)).toBe(true)
     const visible = service.visibleBindings().map(b => b.id)
     expect(visible).not.toContain(hidden.id)
-    expect(visible).toEqual(expect.arrayContaining([live.id, other.id, uncertain.id]))
-    expect(changed).toHaveBeenCalledTimes(2)
+    expect(visible).toEqual(expect.arrayContaining([live.id, uncertain.id]))
+    expect(visible).not.toContain(other.id)
+    expect(store.has(other.id)).toBe(true)
+    expect(changed).toHaveBeenCalledWith('bindings', expect.any(String), 1, store.generation)
     verify.mockRejectedValueOnce(new Error())
     await expect(sync(true)).rejects.toThrow()
     expect(service.visibleBindings().map(b => b.id)).not.toContain(hidden.id)
@@ -1240,10 +1235,11 @@ it('并发探测合并，管理连接意外退出自动重连，手动重连和�
     expect(manager!.usable).toBe(true)
     expect(standby!.usable).toBe(false)
     manager!.onDisconnect!()
-    expect(await get()).toMatchObject({ state: 'error' })
-    await vi.advanceTimersByTimeAsync(1001)
+    expect(manager!.usable).toBe(false)
+    expect(service.connected(binding)).toBe(false)
     expect(await get()).toMatchObject({ state: 'available' })
-    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:codex', 'connection:codex'])
+    expect(service.connected(binding)).toBe(true)
+    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:codex'])
     const recovered = probe.mock.contexts[2] as NativeDriverClient
     expect(recovered.usable).toBe(true)
     await get(true)
@@ -1534,6 +1530,20 @@ it.each([
     service.close()
     vi.restoreAllMocks()
   }
+})
+
+it('Codex 缺少轮次回执时等待原生线程空闲，不能放行活跃线程', async () => {
+  const client = new NativeDriverClient('codex')
+  vi.spyOn(client, 'verify').mockResolvedValue()
+  const thread = { id: 'native', cwd: 'test', status: { type: 'active' }, turns: [] }
+  const call = async (method: string) => method === 'thread/read' ? { thread } : { data: [] }
+  Object.assign(client, { instance: 'test', rpc: { call, close() {} } })
+  const ref = { runnerId: 'local', driverInstanceId: 'test', nativeSessionId: 'native' }
+  try {
+    expect((await client.readCodexHistory(ref, 'test')).idle).toBe(false)
+    thread.status.type = 'idle'
+    expect((await client.readCodexHistory(ref, 'test')).idle).toBe(true)
+  } finally { client.close() }
 })
 
 it('Codex 历史保留图片和正文，文件仅展示名称，不请求远程地址或任意本机路径', async () => {
@@ -1902,7 +1912,7 @@ it('Antigravity 合并并发枚举，短期复用目录仍验证账号，过期�
   }
 })
 
-it('WorkBuddy 曾经完成投递后空回放可重试，拒绝空目录切换并保留已有消息', async () => {
+it('WorkBuddy 已绑定会话拒绝切换目录，原目录空回放仍可重试并保留已有消息', async () => {
   const { store, binding } = fixture()
   const { id } = store.create({ ...binding, driver: 'workbuddy' })
   store.advance(store.record(id, 'first', 'digest')!, 'completed', 1)
@@ -1924,7 +1934,11 @@ it('WorkBuddy 曾经完成投递后空回放可重试，拒绝空目录切换并
       lastError: undefined, messages: [{ text: '完成' }],
     })
     await expect(service.invoke({ action: 'workspace', id, workspace: 'other', revision: store.get(id).revision })).rejects.toThrow()
-    expect(probe).toHaveBeenCalledWith(false, 'other')
+    const confirm = vi.fn().mockResolvedValue(true)
+    await expect(service.requestWorkspace(store.get(id), 'other', false, 'change', () => {}, confirm))
+      .resolves.toMatchObject({ error: expect.stringContaining('请新建会话') })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalledWith(false, 'other')
     expect(store.get(id).directory).toBe('personal')
     await expect(service.invoke({ action: 'reconcile', id })).resolves.toMatchObject({
       lastError: expect.any(String), messages: [{ text: '完成' }],
@@ -2387,5 +2401,77 @@ it.each(imReplyCases)('$driver 原 IM 回信（群聊=$group）遵循 $mode 且�
     service.close()
     vi.restoreAllMocks()
     vi.useRealTimers()
+  }
+})
+
+it('停用需要确认，阻止探测、读取和新连接，重新启用保留原会话但不恢复授权', async () => {
+  const { store, id } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockResolvedValue({ instance: 'test', version: '1' })
+  const disable = { action: 'configure', option: 'enabled', enabled: false, driverId: 'codex' } as const
+  try {
+    store.setMcp('codex', true)
+    await expect(service.invoke(disable)).rejects.toThrow()
+    expect(store.mcpEnabled('codex')).toBe(true)
+    await service.invoke({ ...disable, confirmed: true })
+    await expect(service.invoke({ action: 'probe', driverId: 'codex', force: true })).resolves.toMatchObject({ enabled: false })
+    await expect(service.invoke({ action: 'models', driverId: 'codex' })).rejects.toThrow()
+    await expect(service.invoke({ action: 'read', id })).rejects.toThrow()
+    expect(probe).not.toHaveBeenCalled()
+    expect(service.visibleBindings()).toEqual([])
+    await service.invoke({ ...disable, enabled: true })
+    expect(service.visibleBindings().map(b => b.id)).toContain(id)
+    expect(store.mcpEnabled('codex')).toBe(false)
+  } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('独立账号退出后隐藏原绑定，新账号无法读取，原账号重新登录可见', async () => {
+  const { store, binding } = fixture()
+  const old = store.create({ ...binding, driver: 'antigravity', native: crypto.randomUUID() })
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const proto = NativeDriverClient.prototype
+  const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  const signOut = vi.spyOn(proto, 'signOut').mockResolvedValue()
+  const login = () => service.invoke({ action: 'probe', driverId: 'antigravity', login: true })
+  try {
+    await login()
+    store.setMcp('antigravity', true)
+    await service.invoke({ action: 'signOut', driverId: 'antigravity', confirmed: true })
+    expect(signOut).toHaveBeenCalledWith(binding.instance)
+    expect(store.mcpEnabled('antigravity')).toBe(false)
+    expect(service.visibleBindings().map(b => b.id)).not.toContain(old.id)
+    probe.mockResolvedValueOnce({ instance: 'another', version: '1' })
+    await login()
+    await expect(service.invoke({ action: 'read', id: old.id })).rejects.toThrow()
+    await login()
+    expect(service.visibleBindings().map(b => b.id)).toContain(old.id)
+  } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('桌面重启保留停用和侧栏偏好，不影响同库其他账号与其他客户端', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-settings-'))
+  const open = (owner: string) => {
+    const db = new DatabaseSync(join(root, 'test.db'))
+    migrateExternalAgents(db, 'apply')
+    return new ExternalService(new Registry(db, owner), async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  }
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockRejectedValue(new Error())
+  let service = open('one')
+  try {
+    await service.invoke({ action: 'configure', driverId: 'dsh', option: 'showUsage', enabled: false })
+    await service.invoke({ action: 'configure', driverId: 'dsh', option: 'enabled', enabled: false, confirmed: true })
+    service.close()
+    service = open('one')
+    const read = { action: 'probe', driverId: 'dsh' } as const
+    await expect(service.invoke(read)).resolves.toMatchObject({ enabled: false, showUsage: false })
+    expect(probe).not.toHaveBeenCalled()
+    await expect(service.invoke({ ...read, driverId: 'codex' })).resolves.toMatchObject({ enabled: true, showUsage: true })
+    service.close()
+    service = open('two')
+    await expect(service.invoke(read)).resolves.toMatchObject({ enabled: true, showUsage: true })
+  } finally {
+    service.close()
+    vi.restoreAllMocks()
+    rmSync(root, { recursive: true, force: true })
   }
 })

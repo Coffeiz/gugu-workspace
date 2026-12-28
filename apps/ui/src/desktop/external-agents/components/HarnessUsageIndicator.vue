@@ -6,7 +6,7 @@ import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
 import type { UsageSnapshot } from '../types'
 import { local } from '../utils/locale'
 
-const props = defineProps<{ state?: UsageSnapshot; wallet: boolean; name: string; model?: string }>()
+const props = defineProps<{ inline?: boolean; state?: UsageSnapshot; wallet: boolean; name: string; model?: string }>()
 const emit = defineEmits<{ retry: [] }>()
 const anchor = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
@@ -70,7 +70,7 @@ onScopeDispose(() => clearTimeout(timer))
 </script>
 
 <template>
-  <button ref="anchor" type="button" class="usage-trigger" :aria-expanded="open"
+  <button v-if="!inline" ref="anchor" type="button" class="usage-trigger" :aria-expanded="open"
     :aria-label="name + ' · ' + (active ? local('剩余', 'Remaining ', '残り') + percent(remaining) : kind)" :class="{ warning: state?.expired }"
     @mouseenter="enter" @mouseleave="leave" @focus="enter" @blur="leave" @click.stop="toggle">
     <svg v-if="active" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -80,8 +80,8 @@ onScopeDispose(() => clearTimeout(timer))
     </svg>
     <Icon v-else :name="wallet ? 'resource.wallet' : loading ? 'status.loading' : 'status.warning'" :size="14" />
   </button>
-  <PopupMenu :show="open" :anchor="anchor" placement="top">
-    <div ref="panel" class="usage-detail" @mouseenter="enter" @mouseleave="leave">
+  <component :is="inline ? 'div' : PopupMenu" v-bind="inline ? {} : { show: open, anchor, placement: 'top' }">
+    <div ref="panel" class="usage-detail" :class="{ inline }" @mouseenter="!inline && enter()" @mouseleave="!inline && leave()">
       <section v-if="!usage" role="status">
         <strong>{{ name }}</strong>
         <div class="usage-line">
@@ -126,7 +126,7 @@ onScopeDispose(() => clearTimeout(timer))
         </ActionButton>
       </section>
     </div>
-  </PopupMenu>
+  </component>
 </template>
 
 <style scoped>
@@ -147,6 +147,12 @@ onScopeDispose(() => clearTimeout(timer))
 .danger { color: var(--status-danger); }
 .usage-detail { width: min(224px, 75vw); padding: var(--space-sm); font-size: var(--font-size-xs); color: var(--content-primary); font-variant-numeric: tabular-nums; }
 section + section { border-top: 1px solid var(--content-divider); margin-top: var(--space-md); padding-top: var(--space-md); }
+.usage-detail.inline { width: auto; padding: var(--settings-divider-gap) 0 0; }
+.inline section + section {
+  border-color: var(--panel-divider);
+  margin-top: var(--settings-divider-gap);
+  padding-top: var(--settings-divider-gap);
+}
 .usage-window, section > .usage-line { margin-top: var(--space-sm); }
 .usage-line { display: flex; justify-content: space-between; gap: var(--space-sm); }
 .track { height: 4px; margin: 5px 0; background: var(--content-divider); border-radius: var(--radius-pill); }

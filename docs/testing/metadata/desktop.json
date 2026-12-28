@@ -159,6 +159,14 @@
     "keyBehavior": "本地搜索索引与加密存储边界",
     "ci": "desktop-node"
   },
+  "apps/desktop/tests/run-latency.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/modules/agent/paid-search-host.ts",
+    "keyBehavior": "搜索发现并发合并、账号隔离、失败保留快照、执行实时授权与隔离首块基准",
+    "ci": "desktop-node"
+  },
   "apps/desktop/tests/session-decisions.test.ts": {
     "domain": "desktop",
     "layer": "L2",
