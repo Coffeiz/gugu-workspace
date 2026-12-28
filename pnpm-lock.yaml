@@ -1095,6 +1095,8 @@ importers:
         specifier: 13.2.0
         version: 13.2.0
 
+  packages/demo: {}
+
   packages/desktop-contracts:
     devDependencies:
       '@gugu/auth':
