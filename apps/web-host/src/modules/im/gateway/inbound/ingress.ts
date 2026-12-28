@@ -110,7 +110,11 @@ export function createPostgresImIngress(options: {
     const identity = { ownerId: binding.ownerId, sessionId: String(anchor.sessionId), runId: randomUUID() }
     // 先解析模型，配置缺失时不登记启动、不修改目标。
     const accessVersion = await options.model.accessVersion(identity, actor, snapshot.bot, memoryEnabled)
-    const goal = actor.role === 'owner' && imGoalCreation(binding, payload)
+    const argument = actor.role === 'owner' && actor.verifiedOwner && imGoalCreation(binding, payload)
+    const persistent = argument && /^--persistent-confirm\s/u.test(argument)
+    if (persistent && (process.env.GUGU_PERSISTENT_REASONING !== '1' || trustedAttention || batch && batch.messageIds.length !== 1))
+      throw new Error('当前入口不允许持续目标')
+    const goal = argument && argument.replace(/^--(?:persistent-confirm)?\s+/u, '')
     if (goal) {
       await client.query(`UPDATE agent_sessions SET session_context=COALESCE(session_context,'{}'::jsonb)
         || jsonb_build_object('goal_text',$3::text,'goal_mode',true,'goal_status','active')
@@ -119,7 +123,7 @@ export function createPostgresImIngress(options: {
     const attention = trustedAttention === undefined ? undefined : parseImAttentionRecord(trustedAttention)
     if (!await registerAgentRunStartupLocked(client, identity)) throw new Error('IM 运行启动登记冲突')
     await enqueueAgentRunLocked(client, options.secretKey, identity, { v: 3, source: 'im', origin: null,
-      userMessageId: anchor.messageId, locale: null, accessVersion,
+      userMessageId: anchor.messageId, locale: null, accessVersion, ...(persistent && { persistentUntil: Date.now() + 86_400_000 }),
       im: { platform: binding.platform, botId: binding.botId, chatType: input.chatType, chatId: input.chatId,
         platformUserId: input.platformUserId, ...(batch ? { batch } : {}), ...(attention ? { attention } : {}) } }, 604800)
     signal.throwIfAborted()

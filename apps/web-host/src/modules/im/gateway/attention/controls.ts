@@ -6,7 +6,7 @@ import { AgentFilesystemAuthorizationError, readActiveSessionFilesystemGrant, ty
 import { createPostgresWorkspaceDeletionTransaction } from '../../../workspaces/store.js'
 import { createPostgresWorkspaceBindingOperations } from '../../../workspaces/bindings.js'
 import { isAgentCommandHelpArgument } from '@gugu/agent/commands/help'
-import { canonicalAgentCommandName, createImModelCommand, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/agent/commands/menu'
+import { createPersistentGoalConfirmation, canonicalAgentCommandName, createImModelCommand, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/agent/commands/menu'
 import { imSessionScopeSql } from '../agent/conversations.js'
 import { createHash, createHmac } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
@@ -77,6 +77,7 @@ export function createPostgresImControls(options: {
   const binding=createPostgresRedisBindingConsumer({pool:options.pool,redis:options.redis,secretKey:options.secretKey,
     invalidate:options.invalidateBinding,publishChanged:options.publishBindingChanged,report(){report('binding_post_commit_pending')}})
   const runModelCommand = createImModelCommand()
+  const confirmGoal = createPersistentGoalConfirmation()
   const commandNames = ['stop', 'status', 'goal', ...(options.resetContext ? ['new'] : []), ...(options.compact ? ['compact'] : []), ...(options.readMemory ? ['memory'] : []), ...(options.forgetMemory ? ['forget'] : []), 'workspace', ...(options.modelCatalog ? ['model'] : []), ...(options.automaticModeEnabled === undefined ? [] : ['auto']), 'help']
   const shortcut=createImShortcutControls({state:createPostgresImShortcut({...options,diagnose:report,wake:options.wakeDispatch}),diagnose:report,compact:options.compact,helpCommands:commandNames})
   const workspaces = createPostgresWorkspaceBindingOperations(options.pool)
@@ -125,7 +126,11 @@ export function createPostgresImControls(options: {
         const bot = await scopedAccess(client).readBot(scope)
         if (!bot || resolveImAccess(scope, bot).role !== 'owner') return { reply: '只有绑定 Bot 的用户可以管理目标任务。' }
         if (!action) return { reply: '用法：/goal <目标>、/goal status、/goal pause、/goal resume、/goal cancel。' }
-        if (action === 'create') return null
+        if (action === 'create') {
+          const reply = confirmGoal(JSON.stringify([scope.ownerId, scope.platform, scope.botId, scope.chatType, scope.chatId, scope.platformUserId]),
+            command.argument, process.env.GUGU_PERSISTENT_REASONING === '1')
+          return reply ? { reply } : null
+        }
         const bound = await options.resetContext?.readOwnerSession(client, scope)
         const fields = 'id,session_context,active_run_id'
         type Session = { id: number; session_context: unknown; active_run_id: string | null }

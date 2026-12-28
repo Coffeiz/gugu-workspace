@@ -121,6 +121,10 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     await ports.bindQueue(client, ownerId, sessionId, isNew, input)
     observe('Message persistence and attachment claim', messageStartedAt,
       { message_count: count, attachment_count: attachments.attachIds.length, reference_count: input.references?.length ?? 0 }, 'message-persistence')
+    const persistent = /^\/goal\s+--persistent(?:\s|$)/iu.test(input.message.trim())
+    if (persistent && (!/^\/goal\s+--persistent\s+\S/iu.test(input.message.trim()) || process.env.GUGU_PERSISTENT_REASONING !== '1'))
+      throw new CoreError('invalid_request', '持续推理未启用或目标为空')
+    const consent = persistent ? { persistentUntil: Date.now() + 86_400_000 } : {}
     const admitted = { sessionId, userMessageId: messageId, isNew, runId }
     if (key) await receipts.write(key, admitted)
     if (scheduling.mode === 'dispatch') {
@@ -143,10 +147,10 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
         : scheduling.accessVersion)
       const model = pin && { modelIdentity: pin.modelIdentity, accessScopeHash: pin.accessScopeHash }
       if (!/^[a-f0-9]{64}$/.test(accessVersion)) throw new TypeError('运行访问范围版本无效')
-      await ports.enqueueDispatch(client, identity, { userMessageId: messageId, locale: input.locale ?? null, origin: scheduling.origin, accessVersion, v: 2, source: 'web', ...(model && { model }) }, scheduling.ttlSeconds)
+      await ports.enqueueDispatch(client, identity, { userMessageId: messageId, locale: input.locale ?? null, origin: scheduling.origin, accessVersion, v: 2, source: 'web', ...consent, ...(model && { model }) }, scheduling.ttlSeconds)
       observe('Run dispatch enqueue', dispatchStartedAt, { queued: true }, 'dispatch-enqueue')
     }
-    return admitted
+    return persistent ? { ...admitted, goalMode: true, ...consent } : admitted
     })
     for (const event of observations) {
       try { ports.observation?.record(event) } catch { /* 观测失败不能影响响应。 */ }

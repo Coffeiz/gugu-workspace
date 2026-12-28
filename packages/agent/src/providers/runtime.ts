@@ -225,7 +225,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       }
       const reference = `provider:${this.options.nextId()}`
       if (!/^[A-Za-z0-9:._-]{1,256}$/.test(reference)) throw new ProviderError('protocol')
-      const ttlMs = this.options.continuationTtlMs ?? 15 * 60_000
+      const ttlMs = this.options.continuationTtlMs ?? (record(input.value).state_kind === 'responses_persistent_v1'
+        ? 86_400_000 : 15 * 60_000)
       const { round, areaDigest, value } = input
       failureReason = 'persistence_failed'
       await this.options.continuationStore?.save(input, reference, { round, areaDigest, value }, ttlMs)
@@ -299,8 +300,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     if (context.continuationRef) await this.options.ensureContinuation?.(context, signal)
     throwIfCancelled(signal)
     const prepared = await restorePreparedContext(context.prepared, identity, { digest: this.options.digest, nextId: this.options.nextId, prepareRequest: (target, currentSignal) => this.prepareRequest({ ...identity, ...target }, currentSignal, context) }, this.options.references, signal)
-    const area = prepared.area, continuation = clone((await this.#readContinuation(context))?.value)
-    const privateRun = context.prepared.area.entries.some(isRunQuestionAnswer)
+    const area = prepared.area
+    const stored = request.persistentUntil !== undefined && request.round === 1
+      ? undefined : clone((await this.#readContinuation(context))?.value)
+    const continuation = request.persistentStandard && record(stored).state_kind === 'responses_persistent_v1' ? undefined : stored
+    const privateRun = request.persistentUntil !== undefined || context.prepared.area.entries.some(isRunQuestionAnswer)
     if (privateRun) this.#requests.delete(this.#key(identity))
     const stableMessages = [...area.requestPrefix, ...area.messages]
     const allMessages = [...stableMessages, ...area.dynamicTail]
@@ -324,7 +328,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       ?? (cacheScope && storedAnchor.scope_digest === cacheScope ? storedAnchor : undefined)
     let actualCacheAnchor: unknown
     const scope = { ...identity, round: request.round, modelIdentity: context.modelIdentity, accessScopeHash: context.accessScopeHash }
-    const input: ProviderInvocation = { config, policy, history, system: systemPrompt, tools, signal, scope, purpose: 'chat', continuation, cacheAnchor: anchor, stableHistoryCount: stableHistory.length }
+    const persistent = request.persistentUntil === undefined ? undefined
+      : { consentId: identity.runId, approvedUntil: request.persistentUntil, renewalId: request.persistentRenewal }
+    if (persistent && driver.protocol !== 'responses') throw new ProviderError('input_rejected')
+    const input: ProviderInvocation = { persistent, config, policy, history,
+      system: persistent ? systemPrompt + '\n仅在完整目标全部完成后，在答复末尾单独输出 <!-- GUGU_GOAL_DONE -->，不要解释标记。' : systemPrompt, tools, signal, scope, purpose: 'chat', continuation, cacheAnchor: anchor, stableHistoryCount: stableHistory.length }
     const transport = this.#transport(identity, config, policy)
     const probe: { current: RequestProbe | null } = { current: null }
     let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null as number | null }
@@ -446,7 +454,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     let thinkingAnnounced = false
     let hasVisibleText = false
     try {
-      for await (const event of streamWithRetry(() => driver.stream(input, dependencies), signal, { clock: this.options.clock })) {
+      for await (const event of streamWithRetry(() => driver.stream(input, dependencies), signal, { clock: this.options.clock, ...(persistent && { maxRetries: 0 }) })) {
         if (event.type === 'token') {
           const text = filter.feed(event.text)
           hasVisibleText ||= Boolean(text.trim())
@@ -494,6 +502,14 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
         stage: classified.options.stage ?? (responseStatus === undefined ? 'prepare' : 'stream'),
       })
       probe.current?.fail(error)
+      // 已提交的业务结果仍留在上下文。只有上游明确拒绝旧时限时，才允许用户续期后重新提交。
+      if (persistent && record(continuation).state_kind === 'responses_persistent_v1'
+        && error.options.status === 400 && error.options.upstreamCode === 'reasoning_deadline_exceeded'
+        && !error.options.outputStarted && !hasVisibleText && !signal.aborted) {
+        yield { type: 'complete', text: '', calls: [], finishReason: 'incomplete', incompleteReason: 'reasoning_deadline_exceeded',
+          continuation: { ...record(continuation), expired: true } }
+        return
+      }
       if (error.options.protocolIncompatible) {
         try { await this.options.invalidateContinuation?.(context,signal) }
         catch(raw) {

@@ -269,7 +269,7 @@ export function createDesktopSessionRuns(options: {
     resumeCheckpoint, startBackgroundWake, drainSessionDeliveries, requeueUnstartedSessionDeliveries,
     async start(sessionId: number, text: string, clientId: string, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings, interactive = false, modelId?: string,
       attachments: string[] = [], references: DesktopAgentChatReference[] = [], queueClaim?: { key: number; token: string }, locale?: string,
-      groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string, agentSource?: DesktopAgentSource) {
+      groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string, agentSource?: DesktopAgentSource, confirmedPersistentGoal = false) {
       if (responding.has(sessionId)) throw new CoreError('busy', '会话已有运行中的任务')
       const active = await admission.active(ownerId, sessionId)
       if (active?.identity && running.has(sessionId)) throw new CoreError('busy', '会话已有运行中的任务')
@@ -278,7 +278,7 @@ export function createDesktopSessionRuns(options: {
         !groupSender && isDesktopChatMessage(clientId))
       try {
         const stream = await agent.service.start(ownerId, { session_id: sessionId, message: text,
-          client_message_id: clientId, attachments, references, queueClaim, groupSender, resumePassiveMessage, quotedText, agentSource }, undefined)
+          client_message_id: clientId, attachments, references, queueClaim, groupSender, resumePassiveMessage, quotedText, agentSource, confirmedPersistentGoal }, undefined)
         const iterator = stream[Symbol.asyncIterator]()
         const first = await iterator.next()
         if (first.done || typeof first.value.run_id !== 'string') throw new Error('运行确认缺失')

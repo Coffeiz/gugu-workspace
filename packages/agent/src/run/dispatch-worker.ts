@@ -4,7 +4,7 @@ import { drainAgentRuns } from './shutdown.js'
 
 export interface AgentDispatchRuntimeLease {
   identity: RunIdentity
-  input: { userMessageId: number }
+  input: { userMessageId: number; persistentUntil?: number }
   replyChoice?: 'pending' | 'reply'
   mode: 'start' | 'resume'
   /** Host 仅可在持久收据完成 owner/单次消费校验后附加；Core Harness 再校验 interaction 绑定。 */
@@ -97,7 +97,7 @@ export function createAgentDispatchWorker<C, L extends AgentDispatchRuntimeLease
       try {
         const run = lease.mode === 'resume'
           ? runtime.harness.resume(lease.identity, lease.resolution)
-          : runtime.harness.start(lease.identity, { anchorMessageId: String(lease.input.userMessageId), ...(lease.replyChoice ? { replyChoice: lease.replyChoice } : {}) })
+          : runtime.harness.start(lease.identity, { anchorMessageId: String(lease.input.userMessageId), ...(lease.input.persistentUntil !== undefined && { goalMode: true, persistentUntil: lease.input.persistentUntil }), ...(lease.replyChoice ? { replyChoice: lease.replyChoice } : {}) })
         if (runtime.consume) await runtime.consume(run)
         else for await (const _event of run) { /* Core 在 yield 前提交状态和事件。 */ }
       } catch (error) { failed = { error } }

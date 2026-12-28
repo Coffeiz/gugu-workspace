@@ -10,6 +10,7 @@ export interface Entry {
   output?: number
   input?: string[]
   reasoning?: boolean | string[]
+  persistent?: boolean
   tools?: boolean
   structured?: boolean
 }

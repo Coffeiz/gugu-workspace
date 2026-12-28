@@ -14,6 +14,7 @@ export interface ProviderConfig {
   readonly base_url?: string
   /** 托管网关以厂商原生协议透传推理参数，网络请求仍使用网关地址。 */
   readonly managed_reasoning?: boolean
+  readonly persistent_reasoning_enabled?: boolean
   readonly api_key?: string
   readonly thinking?: string | null
   readonly reasoning_effort?: string
@@ -86,6 +87,11 @@ export interface ProviderScope extends RunIdentity {
 
 /** 仅在受限内存中存在的协议请求；不得进入 checkpoint、公开日志或事件。 */
 export interface ProviderInvocation {
+  readonly persistent?: {
+    consentId: string
+    approvedUntil: number
+    renewalId?: string
+  }
   readonly config: ProviderConfig
   readonly policy: ProviderPolicy
   readonly history: readonly JsonObject[]

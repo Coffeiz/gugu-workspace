@@ -707,7 +707,7 @@ try {
                 job.params.queueClaim as { key: number; token: string } | undefined, job.params.locale as string | undefined,
                 job.params.groupSender as import('./run-sqlite-admission.js').DesktopGroupSender | undefined,
                 job.params.resumePassiveMessage === true, job.params.quotedText as string | undefined,
-                job.params.agentSource as import('./run-sqlite-admission.js').DesktopAgentSource | undefined)
+                job.params.agentSource as import('./run-sqlite-admission.js').DesktopAgentSource | undefined, job.params.confirmedPersistentGoal === true)
               break
             case 'agent.sessions.runModel':
               result = await agentRuns!.runModel(safeInteger(job.params.id), job.params.runId as string)

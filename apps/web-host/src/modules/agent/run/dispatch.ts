@@ -43,13 +43,13 @@ export const hasReadyAgentInbox = (owner: string, session: string, run: string) 
 /** 只保存重建必要的非凭据元数据；正文、附件及引用以用户消息为真源。 */
 interface AgentDispatchBase { userMessageId: number; locale: 'zh-CN' | 'ja-JP' | 'en-US' | null; origin: string | null; accessVersion: string }
 export interface ImAgentDispatchInput extends AgentDispatchBase {
-  v: 3; source: 'im'; origin: null
+  v: 3; source: 'im'; origin: null; persistentUntil?: number
   /** 仅含可信路由身份；context token和媒体凭据留在独立加密入站收据中。 */
   im: { platform: ImPlatform; botId: string; chatType: ImChatType; chatId: string | null; platformUserId: string;
     batch?: { batchKey: string; segmentKey: string; messageIds: number[] }; attention?: ImAttentionRecord }
 }
 export interface RunModelPin { modelIdentity: string; accessScopeHash: string }
-export type AgentDispatchInput = (AgentDispatchBase & { v?: 2; source?: 'web'; model?: RunModelPin }) | ImAgentDispatchInput
+export type AgentDispatchInput = (AgentDispatchBase & { v?: 2; source?: 'web'; persistentUntil?: number; model?: RunModelPin }) | ImAgentDispatchInput
 export type AgentDispatchSource = 'web' | 'im'
 export interface AgentDispatchLease {
   identity: RunIdentity
@@ -71,7 +71,9 @@ function aad(identity: RunIdentity): Buffer { return Buffer.from(JSON.stringify(
 function key(secret: string): Buffer { if (!secret) throw new TypeError('调度密钥不能为空'); return Buffer.from(hkdfSync('sha256', Buffer.from(secret), Buffer.alloc(0), Buffer.from('gugu-agent-dispatch-v1'), 32)) }
 function validateInput(input: AgentDispatchInput): void {
   const im = input.v === 3 && input.source === 'im'
-  if (!Number.isSafeInteger(input.userMessageId) || input.userMessageId < 1 || ![null, 'zh-CN', 'ja-JP', 'en-US'].includes(input.locale) || (input.origin !== null && (typeof input.origin !== 'string' || input.origin.length > 128)) || !/^[a-f0-9]{64}$/.test(input.accessVersion) || !((input.v === undefined && input.source === undefined) || (input.v === 2 && input.source === 'web') || im) || Object.keys(input).some(k => !['userMessageId', 'locale', 'origin', 'accessVersion', 'v', 'source', ...(im ? ['im'] : input.v === 2 ? ['model'] : [])].includes(k))) throw new TypeError('调度输入无效')
+  if (!Number.isSafeInteger(input.userMessageId) || input.userMessageId < 1 || ![null, 'zh-CN', 'ja-JP', 'en-US'].includes(input.locale) || (input.origin !== null && (typeof input.origin !== 'string' || input.origin.length > 128)) || !/^[a-f0-9]{64}$/.test(input.accessVersion) || !((input.v === undefined && input.source === undefined) || (input.v === 2 && input.source === 'web') || im) || Object.keys(input).some(k => !['userMessageId', 'locale', 'origin', 'accessVersion', 'v', 'source', ...(im ? ['im', 'persistentUntil'] : input.v === 2 ? ['model', 'persistentUntil'] : [])].includes(k))) throw new TypeError('调度输入无效')
+  if (input.persistentUntil !== undefined && !Number.isSafeInteger(input.persistentUntil))
+    throw new TypeError('持续推理授权无效')
   if (input.source === 'web' && input.model !== undefined) {
     const model = input.model
     if (!model || typeof model !== 'object' || Object.keys(model).length !== 2

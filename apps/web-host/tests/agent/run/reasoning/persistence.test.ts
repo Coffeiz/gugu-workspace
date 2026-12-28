@@ -272,11 +272,11 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    await db.query('UPDATE users SET is_active=true WHERE id=$1',[owner])
    assert.deepEqual((await db.query('SELECT version,encrypted_payload FROM provider_reasoning_states')).rows[0],before)
   })
-  await t.test('Anthropic/OpenAI/Ollama活动私有值精确重启；仅Anthropic发布同形跨Run状态',async()=>{
-   for(const format of ['anthropic','openai','ollama'] as const){
+  await t.test('Anthropic/OpenAI/Ollama/Responses 持续模式活动私有值精确重启；仅Anthropic发布同形跨Run状态',async()=>{
+   for(const format of ['anthropic','openai','ollama','responses'] as const){
     await db.query('DELETE FROM provider_reasoning_states WHERE user_id=$1 AND session_id=1',[owner])
     const id={...identity,runId:`synthetic-${format}`},ctx=await context(id),first=provider()
-    const trusted={...binding(id),identity:{...binding(id).identity,provider:format,apiFormat:format}}
+    const trusted=format==='responses'?binding(id):{...binding(id),identity:{...binding(id).identity,provider:format,apiFormat:format}}
     let persistence=createProviderReasoningPersistence({pool:db,secretKey:'synthetic-reasoning-secret',provider:first,binding:trusted,authorize})
     assert.equal(await persistence.initialize(ctx,signal(),ctx.prepared.area.digest),null)
     const signature='synthetic-private-signature',thinking={type:'thinking',thinking:'合成私有推理',signature,_block_position:1}
@@ -284,7 +284,9 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
      history_response_blocks_by_tool_id:{'synthetic-tool':[{type:'text',text:'合成片段'},thinking,{type:'tool_use',id:'synthetic-tool',name:'synthetic',input:{ratio:0.25}}],
       'synthetic-sibling':[{type:'text',text:'合成片段'},thinking,{type:'tool_use',id:'synthetic-sibling',name:'synthetic',input:{}}]},
      tail_response_blocks:[{type:'text',text:'合成最终答复'}]}
-    const value=format==='anthropic'?{state_kind:'anthropic_thinking_blocks',model_identity:ctx.modelIdentity,owner_id:owner,session_id:'1',access_scope_hash:'scope',provider:format,payload}
+    const value=format==='responses'?{state_kind:'responses_persistent_v1',consentId:id.runId,scope:'scope',until:Date.now()+3600000,
+     items:[{type:'reasoning',encrypted_content:signature}],pending:[]}
+     :format==='anthropic'?{state_kind:'anthropic_thinking_blocks',model_identity:ctx.modelIdentity,owner_id:owner,session_id:'1',access_scope_hash:'scope',provider:format,payload}
      :format==='openai'?{kind:'openai',reasoningByCall:{'synthetic-tool':signature}}
       :{protocol:'ollama',thinkingByToolCallId:{'synthetic-tool':signature},assistant:{role:'assistant',content:'合成答复',thinking:signature,tool_calls:[]}}
     const ref=await first.stageContinuation({identity:id,modelIdentity:ctx.modelIdentity,accessScopeHash:ctx.accessScopeHash,round:1,areaDigest:ctx.prepared.area.digest,value})

@@ -578,6 +578,7 @@ export interface AgentRunner<C> {
     readonly scheduled?: boolean
     readonly anchorMessageId?: string
     readonly goalMode?: boolean
+    readonly persistentUntil?: number
     readonly replyChoice?: 'pending' | 'reply'
   }): AsyncGenerator<RunEvent, RunCheckpoint<C>>
   resume(identity: RunIdentity, resolution?: InteractionResolution): AsyncGenerator<RunEvent, RunCheckpoint<C>>
@@ -771,6 +772,10 @@ export interface RunCheckpoint<C> {
   readonly overflowRecoveryPending: boolean
   readonly maxRounds: number | null
   readonly goalMode: boolean
+  readonly persistentPrompt?: boolean
+  readonly persistentUntil?: number
+  readonly persistentRenewal?: string
+  readonly persistentStandard?: boolean
   readonly replyChoice: ReplyChoice
   readonly roundRequiresTools: boolean
   readonly completedToolCount: number
@@ -785,6 +790,9 @@ export interface Lease {
 }
 
 export interface ProviderRequest<C> {
+  readonly persistentUntil?: number
+  readonly persistentRenewal?: string
+  readonly persistentStandard?: boolean
   readonly identity: RunIdentity
   readonly round: number
   readonly context: C

@@ -51,7 +51,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
   const replay = (identity: RunIdentity, options?: { readonly signal?: AbortSignal }) => replayRunEvents(ports, read, identity, options)
   const observation = createRunnerObservation(ports)
   const { observedAt, observePhase, logRun, recordToolSchemaFailure, observeEvent } = observation
-  async function* drive(identity: RunIdentity, fresh: boolean, resolution?: InteractionResolution, scheduled = false, anchorMessageId: string | null = null, goalMode = false, initialReplyChoice: ReplyChoice = 'disabled'): AsyncGenerator<RunEvent, RunCheckpoint<C>> {
+  async function* drive(identity: RunIdentity, fresh: boolean, resolution?: InteractionResolution, scheduled = false, anchorMessageId: string | null = null, goalMode = false, initialReplyChoice: ReplyChoice = 'disabled', persistentUntil?: number): AsyncGenerator<RunEvent, RunCheckpoint<C>> {
     assertRunIdentity(identity)
     if (anchorMessageId !== null && !/^\d+$/.test(anchorMessageId))
       throw new AgentRunError('invalid_state', '消息顺序锚点无效')
@@ -193,6 +193,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         round: next.round,
         type,
         payload: Object.freeze({ ...payload, ...(changed ? { display: changed } : {}), ...(artifactDisplay ? { artifactDisplay } : {}),
+          ...(next.persistentUntil && (type === 'tool_call' || type === 'interaction_required')
+            ? { persistentUntil: next.persistentUntil } : {}),
           ...(sealedTools.length ? { sealedTools } : {}) }),
       }) : null
       try {
@@ -233,7 +235,22 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         await publish(event, controller.signal)
       return event
     }
-    const canSteer = () => Boolean(state && ports.context.appendSteeredInput && ports.store.readSteeredInput
+    const deadlineReached = () => state?.persistentUntil !== undefined && Date.now() >= state.persistentUntil
+    // 此交互由运行器创建，不能根据模型输出的工具名称或参数推断续期授权。
+    async function pausePersistent(context: C) {
+      await checkCancellation()
+      const id = 'goal-deadline-' + state!.round
+      const toolCall = { id, name: 'ask_user', input: {
+        kind: 'choice', title: '持续推理已暂停', body: '已到达推理时限。续期最多 24 小时，可能产生模型费用。',
+        options: [{ id: 'renew', label: '续期并继续' }, { id: 'standard', label: '改用常规模式' }, { id: 'cancel', label: '取消目标' }],
+      } }
+      const pending = await ports.interactions.activate(identity, { id, kind: 'question', toolCall }, controller.signal)
+      return (await commit({ context, phase: 'idle', pending, persistentPrompt: true, status: 'waiting',
+        persistentUntil: Math.min(Date.now(), state!.persistentUntil!), calls: [], callIndex: 0,
+        toolsDispatched: false, serialCallIds: [], parallelCallIds: [], isolatedCallIds: [], toolResults: [] },
+        'interaction_required', { interactionId: pending.id, kind: pending.kind, toolCallId: id, name: toolCall.name, expired: true }))!
+    }
+    const canSteer = () => Boolean(state && !state.persistentUntil && ports.context.appendSteeredInput && ports.store.readSteeredInput
       && (state.maxRounds === null || state.round < state.maxRounds))
     const steerPending = async () => canSteer() && Boolean((await ports.store.readSteeredInput!(identity)).length)
     const executeTool = bindToolExecution(ports, identity, controller.signal, {
@@ -243,7 +260,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         await ports.leases.assert(identity, lease)
       },
       steerPending,
-      skipBeforeDispatch: async call => await steerPending() ? stoppedResult(call, 'deferred') : null,
+      skipBeforeDispatch: async call => deadlineReached() || await steerPending() ? stoppedResult(call, 'deferred') : null,
     })
     async function rejectPendingOverflow() {
       if (!state?.overflowRecoveryPending)
@@ -603,7 +620,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           identity, version: 0, sequence: 1, status: 'preparing', phase: 'prepare', round: 0,
           context: null, text: '', roundTexts: [], displayTimeline: [], anchorMessageId, usage: emptyRunUsage, totalUsage: emptyRunUsage, usageAppliedRound: -1, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' }, mutated: false, unpersistedToolResult: null, files: [], providerRounds: [], calls: [], callIndex: 0,
           inflightCall: null, inflightCalls: [], parallelLimit: null, pending: null, queuedInteractions: [], replayCall: null, replayResultReady: false, toolResults: [], toolsDispatched: false, parallelCallIds: [], serialCallIds: [], isolatedCallIds: [], resolution: null, resolutionClosure: null, emptyRetries: 0, replyState: initialReplyState, overflowRetries: 0, overflowRecoveryPending: false,
-          maxRounds: ports.maxRounds ?? (scheduled ? 100 : null), goalMode, replyChoice: initialReplyChoice, roundRequiresTools: false, completedToolCount: 0, remoteStatusUnknown: false, errorCode: null, earlyExitReason: null,
+          maxRounds: ports.maxRounds ?? (scheduled ? 100 : null), goalMode, ...(goalMode && !scheduled && persistentUntil !== undefined ? { persistentUntil } : {}), replyChoice: initialReplyChoice, roundRequiresTools: false, completedToolCount: 0, remoteStatusUnknown: false, errorCode: null, earlyExitReason: null,
         }
         const event: RunEvent = { id: `${identity.runId}:1`, identity, sequence: 1, round: 0, type: 'run_started', payload: {} }
         try {
@@ -633,7 +650,25 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           yield* completeResolutionClosure()
           return state
         }
-        if (state.status === 'waiting' && state.agentInboxWaiting) {
+        if (state.status === 'waiting' && state.persistentPrompt) {
+          await checkCancellation()
+          if (!resolution) return state
+          if (!state.pending || state.pending.id !== resolution.interactionId || !resolution.receiptId)
+            throw new AgentRunError('conflict', '时限确认已失效')
+          const answer = resolution.value
+          const choice = resolution.status === 'answered' && answer && typeof answer === 'object' && 'option_id' in answer
+            ? answer.option_id : 'cancel'
+          const renew = choice === 'renew'
+          yield (await commit({ status: 'running', pending: null, persistentPrompt: false,
+            persistentUntil: renew ? Date.now() + 86_400_000 : undefined,
+            persistentRenewal: renew ? resolution.receiptId : undefined, persistentStandard: choice === 'standard' },
+            'interaction_resolved', { interactionId: resolution.interactionId, status: resolution.status }, null, resolution.receiptId))!
+          if (!renew && choice !== 'standard') {
+            yield await finish('cancelled', null, '')
+            return state
+          }
+          yield (await commit({}, 'run_resumed'))!
+        } else if (state.status === 'waiting' && state.agentInboxWaiting) {
           await checkCancellation()
           if (resolution || !ports.store.readAgentInbox)
             throw new AgentRunError('conflict', '收件箱等待状态不匹配')
@@ -657,7 +692,13 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       let queuedInbox: Awaited<ReturnType<NonNullable<typeof ports.store.readAgentInbox>>> | undefined
       let queuedFinals: Awaited<ReturnType<NonNullable<typeof ports.store.readSubagentFinals>>> | undefined
       while (!terminalRunStates.has(state.status) && state.status !== 'waiting') {
-        if (state.phase === 'decision'
+        if (deadlineReached() && state.phase !== 'decision' && !(state.phase === 'tools' && state.toolsDispatched)) {
+          await checkCancellation()
+          if (state.context && state.phase === 'idle' && state.round > 0) yield await pausePersistent(state.context)
+          else yield await finish('failed', 'provider_incomplete', '持续推理已到期，已停止派发新的工具和请求。')
+          return state
+        }
+        if (state.phase === 'decision' && !state.persistentUntil
           && ports.context.appendSteeredInput && ports.store.readSteeredInput
           && (state.maxRounds === null || state.round < state.maxRounds)) {
           const input = await ports.store.readSteeredInput(identity)
@@ -983,13 +1024,14 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             }, { anchorMessageId: state.anchorMessageId, now: ports.clock.now() })
           }
           yield (await commit({ context: nextContext, displayTimeline, phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
+            ...(state.persistentUntil && { persistentUntil: state.round === 0 || state.persistentRenewal ? null : state.persistentUntil }),
             ...(finals.length ? { subagentDisplays: displayTimeline.slice(state.displayTimeline.length) } : {}),
             ...(steered.length ? { steered: steered.map(({ key, text }) => ({ key, text })) } : {}),
           }, null, null, finals.map(result => result.deliveryRunId ? `run:${result.deliveryRunId}` : result.childId), messages.map(item => item.id), steered.map(item => item.key)))!
           providerRecovery = false
         }
         const providerLifetime = providerStreamLifetime(controller.signal)
-        const request = { identity, round: state.round, context: state.context, signal: providerLifetime.signal, replyChoice: state.replyChoice }
+        const request = { identity, round: state.round, persistentUntil: state.persistentUntil, persistentRenewal: state.persistentRenewal, persistentStandard: state.persistentStandard, context: state.context, signal: providerLifetime.signal, replyChoice: state.replyChoice }
         const sanitizer = ports.createStreamSanitizer({ identity, round: state.round })
         let sanitizerTouched = false
         let sanitizerFlushed = false
@@ -1191,6 +1233,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
                 await commit({ totalUsage: mergeUsage(state.totalUsage, state.usage), usageAppliedRound: state.round })
               if (state.overflowRecoveryPending)
                 yield (await commit({ overflowRecoveryPending: false }, 'compaction', { phase: 'completed', reason: 'provider_overflow', applied: true }))!
+              if (state.persistentUntil && incompleteReason === 'reasoning_deadline_exceeded') {
+                const context = await ports.context.afterRound(state.context, { text: '', calls: [], continuation: item.continuation }, state.round)
+                yield await pausePersistent(context)
+                return state
+              }
               if (incomplete) {
                 yield await finish('failed', 'provider_incomplete', item.calls.length ? '模型响应不完整，未执行其中的工具调用。请缩短请求或调高输出 Token 预算后重试。' : '模型输出未完整结束；当前内容可能被截断，请继续追问或调高输出 Token 预算。')
                 return state
@@ -1284,8 +1331,12 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               const buffered = state.goalMode || state.replyState.guardPending || gate.choice === 'silent' || gate.choice === 'pending'
               if (state.replyChoice === 'pending' && gate.choice === 'reply' && text && !state.goalMode && !state.replyState.guardPending)
                 yield (await commit({}, 'token', { text }))!
+              const until = item.continuation && typeof item.continuation === 'object' && 'until' in item.continuation
+                ? item.continuation.until : undefined
               const ended = await commit({
-                context, text, calls, callIndex: 0, phase: calls.length ? 'tools' : 'decision',
+                ...(state.persistentUntil && typeof until === 'number' && Number.isSafeInteger(until)
+                  ? { persistentUntil: Math.min(state.persistentUntil, until) } : {}),
+                persistentRenewal: undefined, context, text, calls, callIndex: 0, phase: calls.length ? 'tools' : 'decision',
                 ...streamPatch(),
                 replyChoice: gate.choice,
                 roundRequiresTools: item.requiresTools ?? calls.length > 0,
@@ -1428,7 +1479,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
     }
   }
   return {
-    start: (identity, options) => drive(identity, true, undefined, options?.scheduled ?? false, options?.anchorMessageId ?? null, options?.goalMode ?? false, options?.replyChoice ?? 'disabled'),
+    start: (identity, options) => drive(identity, true, undefined, options?.scheduled ?? false, options?.anchorMessageId ?? null, options?.goalMode ?? false, options?.replyChoice ?? 'disabled', options?.persistentUntil),
     resume: (identity, resolution) => drive(identity, false, resolution),
     cancel: (identity: RunIdentity) => requestRunCancellation(ports, active, read, identity),
     replay,

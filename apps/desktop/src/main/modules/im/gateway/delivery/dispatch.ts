@@ -9,7 +9,7 @@ import type { safeStorage } from 'electron'
 import { deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
 import { questionBatchText, readQuestionBatch, redactToolError, type RunEvent } from '@gugu/core/agent'
 import { immediateImCommandReply, isExplicitImCancel, normalizeImWorkspaceArgument, runImSessionApproval, runImForgetCommand } from '@gugu/core/im/shortcut'
-import { agentCommandMenu, createImModelCommand, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/agent/commands/menu'
+import { agentCommandMenu, createPersistentGoalConfirmation, createImModelCommand, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/agent/commands/menu'
 import { formatImCompactionNotice } from '@gugu/core/im/run-delivery'
 import { isAttentionSourceKind } from '@gugu/core/im/attention/directive'
 import type { DesktopAgentEventPage, DesktopAppearancePreferences } from '@gugu/core/desktop'
@@ -85,6 +85,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
   report?: (code: string, error: unknown, method?: string) => void, registerMedia?: (route: DesktopImMediaRoute) => () => void,
   workspaceCommands?: DesktopWorkspaceCommands) {
   const runModelCommand = createImModelCommand()
+  const confirmGoal = createPersistentGoalConfirmation()
   return async (options: {
     connection: ImConnectionIdentity; connectionId: string; signal: AbortSignal
     createStream?(target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences }): Promise<DesktopImStream | undefined>
@@ -231,6 +232,8 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               }
               const goal = command?.name === 'goal' ? parseAgentGoalArgument(command.argument) : null
               const owner = !options.group || event.scope.platformUserId === options.group.ownerPlatformUserId
+              if (owner && goal === 'create' && command && !commandReply)
+                commandReply = confirmGoal(JSON.stringify([connectionId, item.sessionId, event.scope.platformUserId]), command.argument, process.env.GUGU_PERSISTENT_REASONING === '1')
               const startGoal = goal === 'create' && owner && !commandReply
               if (command && !startGoal) {
                 if (!await inbox.settleInbound({ eventKey: item.eventKey })) return
@@ -374,6 +377,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               if (options.group && !await options.group.authorizeMessage(event)) continue
               try {
                 await callRpc('agent.sessions.startRun', {
+                  ...(startGoal && /^--persistent-confirm\s/u.test(command!.argument) && { confirmedPersistentGoal: true }),
                   id: item.sessionId, text: startGoal ? semantic : event.text, ...(event.quotedText ? { quotedText: event.quotedText } : {}), clientId: item.clientId, model: selection.config, modelId: selection.id, interactive: !options.group && Boolean(options.sendPrompt),
                   ...(options.group ? { groupSender: { id: event.scope.platformUserId, name: event.platformUserName,
                     botId: event.platformBotUserId, otherBotNames: event.otherBotNames,

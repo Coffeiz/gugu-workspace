@@ -1,3 +1,4 @@
+import { createPersistentGoalConfirmation } from '@gugu/agent/commands/menu'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanonicalRunContext, CanonicalMessage } from '@gugu/agent/models'
 import type { CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
@@ -13,11 +14,11 @@ import { customPolicy, digest, events, invocation, sse, tool, transport } from '
 import { collect, fixture, identity } from '../run/fixtures.js'
 
 /** 只替换存储及HTTP边界；上下文准备、工具轮、Provider和收尾均走生产组合。 */
-function responsesHarness(scripts: readonly string[], continuation: boolean) {
+function responsesHarness(scripts: readonly (string | { code: string })[], continuation: boolean, overrides: Partial<ProviderConfig> = {}) {
   let id = 0, next = 0
   const sent: ProviderHttpRequest[] = []
   const prefix: CanonicalMessage[] = [{ role: 'system', content: '[system-reminder]\n会话快照' }]
-  const config: ProviderConfig = { provider: 'openai', model: 'gpt-test', api_format: 'responses', reasoning_persistence: continuation ? 'continuation' : 'off' }
+  const config: ProviderConfig = { provider: 'openai', model: 'gpt-test', api_format: 'responses', reasoning_persistence: continuation ? 'continuation' : 'off', ...overrides }
   const complete = vi.fn<CanonicalContextPorts['finalization']['complete']>(async () => undefined)
   const context: CanonicalContextPorts = {
     digest, nextId: () => `responses-entry-${++id}`,
@@ -35,6 +36,7 @@ function responsesHarness(scripts: readonly string[], continuation: boolean) {
       sent.push(structuredClone(wire))
       const script = scripts[next++]
       if (script === undefined) throw new Error('合成Responses脚本耗尽')
+      if (typeof script !== 'string') return transport({ error: script }, { status: 400 }).deps.transport.request(request, signal)
       return transport(script, { raw: true }).deps.transport.request(request, signal)
     } },
     resolve: async () => ({ modelIdentity: 'model-a', accessScopeHash: digest(identity), config, systemPrompt: '基础人格' }),
@@ -473,5 +475,129 @@ describe('Responses真实请求与流终态', () => {
     const taskEvents = await events(responsesDriver.stream({ ...task, scope: { ...task.scope, sessionId: 'scheduled-task:1' } }, scheduled.deps))
     expect((scheduled.requests[0]!.body as JsonObject).include).toBeUndefined()
     expect(taskEvents.find(event => event.type === 'complete')).not.toHaveProperty('continuation')
+  })
+})
+
+describe('持续推理私有回放', () => {
+  const config = { provider: 'openai', model: 'gpt-6.3-astra', api_format: 'responses', persistent_reasoning_enabled: true } as const
+  const persistent = { consentId: 'first', approvedUntil: Date.now() + 86400000 }
+  const input = invocation({ config, persistent })
+  const deadline = { type: 'reasoning_deadline', reason: 'activated', deadline: new Date(Date.now() + 60000).toISOString() }
+  const output = [deadline, { type: 'clock_call', call_id: 'clock1' }, { type: 'clock_call_output', call_id: 'clock1' },
+    { type: 'function_call', call_id: 'lookup1', name: 'lookup', arguments: '{}' }]
+  const stream = (items: unknown[]) => transport(sse({ type: 'response.completed', response: { status: 'completed', output: items } }), { raw: true })
+  it('目标运行经真实 Harness 保留时间项，业务回执只送一次，私有链不进入投影', async () => {
+    const terminal = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '完成。<!-- GUGU_GOAL_DONE -->' }] }
+    const value = responsesHarness([output, [terminal]].map(items =>
+      sse({ type: 'response.completed', response: { status: 'completed', output: items } })), false, config)
+    try {
+      const result = await collect(value.harness.start(identity, { goalMode: true, persistentUntil: persistent.approvedUntil }))
+      expect(value.sent).toHaveLength(2)
+      expect(result.state.status).toBe('completed')
+      const replay = (value.sent[1]!.body as JsonObject).input as JsonObject[]
+      expect(replay.slice(-5, -1)).toEqual(output)
+      expect(replay.at(-1)).toMatchObject({ type: 'function_call_output', call_id: 'lookup1' })
+      expect(value.complete.mock.calls[0]![0].projection).toBeNull()
+    } finally { await value.provider.close() }
+  })
+  it.each(['reasoning_deadline_exceeded', 'invalid_request'])('续接 HTTP 400 按结构化错误码区分到期和普通失败：%s', async code => {
+    const updated = { ...deadline, reason: 'updated', deadline: new Date(Date.now() + 3600000).toISOString() }
+    const end = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '完成。<!-- GUGU_GOAL_DONE -->' }] }
+    const value = responsesHarness([
+      sse({ type: 'response.completed', response: { status: 'completed', output } }), { code },
+      sse({ type: 'response.completed', response: { status: 'completed', output: [updated, end] } }),
+    ], false, config)
+    try {
+      const result = await collect(value.harness.start(identity, { goalMode: true, persistentUntil: persistent.approvedUntil }))
+      expect(value.sent).toHaveLength(2)
+      if (code === 'invalid_request') {
+        expect(result.state.status).toBe('failed')
+        return
+      }
+      expect(result.state.status).toBe('waiting')
+      const resumed = await collect(value.harness.resume(identity, {
+        interactionId: result.state.pending!.id, receiptId: 'renew-once', status: 'answered', value: { option_id: 'renew' },
+      }))
+      expect(resumed.state.status).toBe('completed')
+      const prior = (value.sent[1]!.body as JsonObject).input as JsonObject[]
+      expect(prior.at(-1)).toMatchObject({ type: 'function_call_output', call_id: 'lookup1' })
+      expect((value.sent[2]!.body as JsonObject).input).toEqual([...prior, expect.objectContaining({ type: 'configuration_update' })])
+    } finally { await value.provider.close() }
+  })
+  it.each(['renew', 'standard', 'cancel'])('到期暂停后只按可信用户选择继续：%s', async option => {
+    const end = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '完成。<!-- GUGU_GOAL_DONE -->' }] }
+    const updated = { ...deadline, reason: 'updated', deadline: new Date(Date.now() + 3600000).toISOString() }
+    const value = responsesHarness([
+      sse({ type: 'response.incomplete', response: { status: 'incomplete', incomplete_details: { reason: 'reasoning_deadline_exceeded' }, output: [deadline] } }),
+      sse({ type: 'response.completed', response: { status: 'completed', output: option === 'renew' ? [updated, end] : [end] } }),
+    ], false, config)
+    try {
+      const waiting = await collect(value.harness.start(identity, { goalMode: true, persistentUntil: persistent.approvedUntil }))
+      expect(waiting.state.status).toBe('waiting')
+      expect(value.sent).toHaveLength(1)
+      const result = await collect(value.harness.resume(identity, {
+        interactionId: waiting.state.pending!.id, receiptId: 'receipt', status: 'answered', value: { option_id: option },
+      }))
+      expect(result.state.status).toBe(option === 'cancel' ? 'cancelled' : 'completed')
+      expect(value.sent).toHaveLength(option === 'cancel' ? 1 : 2)
+      if (option === 'renew') expect((value.sent[1]!.body as JsonObject).input).toMatchObject([
+        { role: 'user' }, deadline, { type: 'configuration_update' },
+      ])
+      if (option === 'standard') expect(value.sent[1]!.body).not.toHaveProperty('reasoning.experimental')
+    } finally { await value.provider.close() }
+  })
+
+  it('IM 仅允许同一范围、同一目标在五分钟内确认一次，转义参数保持原文', () => {
+    const confirm = createPersistentGoalConfirmation()
+    expect(confirm('a', '-- --persistent 测试', true)).toBeNull()
+    expect(confirm('a', '--persistent 测试', true, 0)).toContain('--persistent-confirm')
+    expect(confirm('b', '--persistent-confirm 测试', true, 1)).toBeTruthy()
+    expect(confirm('a', '--persistent-confirm 测试', true, 2)).toBeNull()
+    expect(confirm('a', '--persistent-confirm 测试', true, 3)).toBeTruthy()
+    confirm('a', '--persistent 测试', true, 4)
+    expect(confirm('a', '--persistent-confirm 修改', true, 5)).toBeTruthy()
+    confirm('a', '--persistent 测试', true, 6)
+    expect(confirm('a', '--persistent-confirm 测试', true, 300006)).toBeTruthy()
+    expect(confirm('a', '--persistent 测试', false)).not.toContain('--persistent-confirm')
+  })
+
+  it('非流式与流式保存相同私有历史，不将普通 incomplete 误报为到期', async () => {
+    const response = { status: 'completed', output }
+    const completed = await responsesDriver.complete(input, transport(response).deps)
+    const result = (await events(responsesDriver.stream(input, stream(output).deps))).at(-1)!
+    expect(result).toMatchObject({ continuation: completed.continuation })
+    const other = await responsesDriver.complete(input, transport({ status: 'incomplete', output: [],
+      incomplete_details: { reason: 'max_output_tokens' } }).deps)
+    expect(other.incompleteReason).toBe('max_output_tokens')
+  })
+
+  it('时钟由服务端处理，下一轮严格按原序回放并绑定业务回执和授权', async () => {
+    const first = stream(output)
+    const result = (await events(responsesDriver.stream(input, first.deps))).at(-1)!
+    expect(first.requests[0]!.body).toMatchObject({ store: false, tools: [{ type: 'clock' }],
+      reasoning: { experimental: { persistent: { deadline: '24h' } } } })
+    if (result.type !== 'complete') throw Error('缺少终帧')
+    expect(result.calls).toHaveLength(1)
+    const receipt = { type: 'function_call_output', call_id: 'lookup1', output: 'ok' }
+    const next = { ...input, scope: { ...input.scope, round: 2 }, continuation: result.continuation, history: [receipt] }
+    const build = (args: typeof input) => responsesDriver.buildRequest(args, first.deps, true).body
+    expect(build(next)).toMatchObject({ input: [...input.history, ...output, receipt] })
+    expect(build({ ...next, continuation: { ...Object(result.continuation), expired: true }, persistent: { ...persistent, renewalId: 'renew' } })).toMatchObject({
+      input: [...input.history, ...output, receipt, { type: 'configuration_update' }],
+    })
+    expect(() => build({ ...next, history: [] })).toThrow()
+    expect(() => build({ ...next, scope: { ...next.scope, runId: 'other' } })).toThrow()
+    expect(() => build({ ...next, persistent: undefined })).toThrow()
+    expect(() => build({ ...input, config: { ...config, persistent_reasoning_enabled: false } })).toThrow()
+  })
+  it('时限和时钟对缺失时拒绝回放，截止后不交付工具', async () => {
+    for (const items of [[], output.slice(0, 2)]) {
+      await expect(events(responsesDriver.stream(input, stream(items).deps))).rejects.toThrow()
+    }
+    const response = { status: 'incomplete', incomplete_details: { reason: 'reasoning_deadline_exceeded' }, output }
+    const expired = transport(sse({ type: 'response.incomplete', response }), { raw: true })
+    expect((await events(responsesDriver.stream(input, expired.deps))).at(-1)).toMatchObject({
+      calls: [], incompleteReason: 'reasoning_deadline_exceeded', continuation: { expired: true },
+    })
   })
 })

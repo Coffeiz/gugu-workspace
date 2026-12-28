@@ -81,6 +81,7 @@ function own(value: unknown, key: string): unknown {
 
 // 自定义上游可以把任意正文放进 error.code。只接受数字码和已知协议枚举。
 const upstreamLabels = new Set([
+  'reasoning_deadline_exceeded',
   'invalid_request_error', 'authentication_error', 'permission_error', 'not_found_error', 'request_too_large',
   'rate_limit_error', 'api_error', 'overloaded_error', 'billing_error', 'server_error', 'invalid_api_key',
   'insufficient_quota', 'insufficient_credits', 'context_length_exceeded', 'model_not_found', 'content_filter', 'invalid_request',

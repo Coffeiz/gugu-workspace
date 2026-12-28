@@ -143,8 +143,9 @@ export function createSqliteAgentSessionSource(
       const context = readAgentSessionContext(row.session_context, 'sqlite')
       const goal = projectAgentSessionGoal(context)
       const command = parseAgentCommand(row.content)
-      const text = goal.goalActive && command?.name === 'goal' && command.argument === context.goal_text
-        ? `请立即开始执行目标任务：${command.argument}` : row.content
+      const objective = command?.argument.replace(/^--(?:persistent(?:-confirm)?)?(?:\s+|$)/u, '').trim()
+      const text = goal.goalActive && command?.name === 'goal' && objective === context.goal_text
+        ? `请立即开始执行目标任务：${objective}` : row.content
       const prepared = await resolveCurrentTurnTextAttachments(text, files, attachment =>
         options.readAttachmentText ? options.readAttachmentText(identity, attachment) : Promise.resolve(''))
       const { references, inherited } = await readDesktopTurnReferences(db, identity)

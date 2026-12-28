@@ -47,5 +47,11 @@ export async function projectAgentRunEvent(event: RunEvent, ports: AgentRunEvent
       remote_status_unknown: payload.remoteStatusUnknown === true,
       ...(payload.backgroundWait === true ? { background_wait: true } : {}) })
   }
+  if (payload.persistentUntil === null || typeof payload.persistentUntil === 'number') {
+    for (const item of events) {
+      item.persistent_until = payload.persistentUntil
+      item.server_now = Date.now()
+    }
+  }
   return events
 }

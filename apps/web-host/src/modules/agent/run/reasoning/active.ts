@@ -49,7 +49,11 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
    ||packet.reasoningConfigDigest!==effective(context).identity.reasoningConfigDigest
    ||!Number.isSafeInteger(packet.round)||Number(packet.round)<0||!Number.isSafeInteger(packet.baseVersion)||Number(packet.baseVersion)<0
    ||typeof packet.areaDigest!=='string'||!packet.areaDigest)throw invalid()
-  validatePrivateContinuation(packet.value,effective(context))
+  if(object(packet.value) && packet.value.state_kind==='responses_persistent_v1'){
+   const state=packet.value
+   if(binding.identity.apiFormat!=='responses'||state.consentId!==identity.runId||!Array.isArray(state.items)
+    ||!Array.isArray(state.pending)||!Number.isSafeInteger(state.until)||typeof state.scope!=='string')throw invalid()
+  }else validatePrivateContinuation(packet.value,effective(context))
   return packet as unknown as Packet
  }
  function open(row:Row,context:CanonicalRunContext):Packet{
@@ -155,7 +159,7 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
     // 问答回执仅限当前运行，不能把包含回答的模型状态发布给后续运行。
     if(!crossRun || context.prepared.area.entries.some(isRunQuestionAnswer))return
     const staged=await options.provider.withStagedContinuation(context,async value=>value)
-    if(staged.round===0)return
+    if(staged.round===0 || (object(staged.value) && staged.value.state_kind==='responses_persistent_v1'))return
     await (binding.identity.apiFormat==='anthropic'?commitStagedAnthropicReasoning:commitStagedResponsesReasoning)(client,options.provider,context,{...effective(context),expectedVersion:baseVersion},options.secretKey,1)
    }catch{throw invalid()}
   },

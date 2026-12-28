@@ -1,3 +1,4 @@
+import { supportsPersistent } from './openai/persistent.js'
 import { lookup, providerModels } from './providerlist/catalog.js'
 import { anthropicDriver, anthropicPolicy } from './anthropic/driver.js'
 import { openaiDriver, openaiPolicy } from './openai/driver.js'
@@ -94,8 +95,10 @@ export function providerCapabilityPreview(config: ProviderConfig) {
 export function chatReasoningOptions(config: ProviderConfig) {
   const caps = capabilitySnapshot(config)
   const efforts = caps.reasoning_efforts.filter(value => value !== 'none')
-  return efforts.length && (!caps.reasoning_modes.length || caps.reasoning_modes.includes('adaptive'))
-    ? { reasoningEfforts: efforts } : {}
+  return {
+    ...(efforts.length && (!caps.reasoning_modes.length || caps.reasoning_modes.includes('adaptive')) ? { reasoningEfforts: efforts } : {}),
+    ...(supportsPersistent(config, adapterFor(config)) ? { persistentReasoning: true } : {}),
+  }
 }
 
 export function withChatReasoning(config: ProviderConfig, effort: unknown): ProviderConfig {

@@ -47,6 +47,7 @@ export interface SqliteAgentChatInput {
   agentSource?: DesktopAgentSource
   /** Gateway 已确认的桌面群延迟唤醒可复用同一条被动历史消息。 */
   resumePassiveMessage?: boolean
+  confirmedPersistentGoal?: boolean
 }
 
 interface SessionRow { chat_type: string | null; platform_user_id: string | null; session_context: string | null; active_run_id: string | null; execution_state: string; last_message_seq: number }
@@ -246,16 +247,28 @@ export function createSqliteAgentAdmission(
         await registerSqliteAgentRun(tx, identity, userMessageId, sequence, at)
         const context = readAgentSessionContext(current.session_context, 'sqlite')
         const command = source ? null : parseAgentCommand(message)
+        let persistentUntil: number | undefined
         if (command?.recognized && command.name === 'goal' && !isAgentCommandHelpArgument(command.argument)
           && parseAgentGoalArgument(command.argument) === 'create'
           && (current.chat_type !== 'group' || sender?.id === current.platform_user_id)) {
-          Object.assign(context, { goal_text: command.argument, goal_mode: true, goal_status: 'active' })
+          const persistent = /^--persistent(?:-confirm)?(?:\s|$)/u.test(command.argument)
+          const objective = command.argument.replace(/^--(?:persistent(?:-confirm)?)?(?:\s+|$)/u, '').trim()
+          if (!objective) throw new CoreError('invalid_request', '请填写目标')
+          if (persistent) {
+            const im = (await sql`SELECT 1 FROM desktop_im_sessions WHERE owner_id=${owner} AND session_id=${session}`.execute(tx)).rows.length > 0
+            const confirmed = input.confirmedPersistentGoal === true && /^--persistent-confirm\s/u.test(command.argument)
+            if (process.env.GUGU_PERSISTENT_REASONING !== '1' || input.resumePassiveMessage
+              || (im ? !confirmed : !!sender || current.chat_type === 'group' || /^--persistent-confirm\s/u.test(command.argument)))
+              throw new CoreError('invalid_request', '当前入口未启用持续推理或缺少确认')
+            persistentUntil = Date.now() + 86_400_000
+          }
+          Object.assign(context, { goal_text: objective, goal_mode: true, goal_status: 'active' })
           await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)}
             WHERE id=${session} AND user_id=${owner}`.execute(tx)
         }
         if (key) await writeAgentChatReceipt(tx, key, { sessionId: session, userMessageId, runId: identity.runId })
         await options.bindRun?.(tx, identity, input, userMessageId)
-        return { identity, userMessageId, goalMode: projectAgentSessionGoal(context).goalActive }
+        return { identity, userMessageId, ...(persistentUntil && { persistentUntil }), goalMode: projectAgentSessionGoal(context).goalActive }
       })
       if (!prepared.replay) {
         try { options.onCommitted?.(prepared.identity) } catch { /* 通知失败不影响已提交的消息。 */ }

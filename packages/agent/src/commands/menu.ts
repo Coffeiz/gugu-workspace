@@ -121,3 +121,25 @@ export function createImModelCommand() {
     return `已切换到「${item.model}」。`
   }
 }
+
+/** 仅用于主人身份已核验的 IM 控制入口。每个会话只保留最近一次申请，重启后重新申请。 */
+export function createPersistentGoalConfirmation() {
+  const requests = new Map<string, { objective: string; until: number }>()
+  return (scope: string, argument: string, enabled: boolean, now = Date.now()): string | null => {
+    const match = /^--persistent(-confirm)?(?:\s+([\s\S]*))?$/u.exec(argument)
+    if (!match) return null
+    const previous = requests.get(scope)
+    requests.delete(scope)
+    if (!enabled) return '当前未启用持续推理。'
+    const objective = match[2]?.trim()
+    if (!objective) return '请用 /goal --persistent <目标> 指定目标。'
+    if (match[1]) {
+      if (previous && previous.until > now && previous.objective === objective) return null
+      return '目标不一致或确认已失效，请重新申请持续推理。'
+    }
+    for (const [key, value] of requests) if (value.until <= now) requests.delete(key)
+    if (requests.size >= 256) return '待确认目标过多，请稍后重试。'
+    requests.set(scope, { objective, until: now + 300_000 })
+    return '持续推理最长 24 小时，可能产生模型费用，不会自动续期。请在 5 分钟内确认同一目标：\n/goal --persistent-confirm ' + objective
+  }
+}

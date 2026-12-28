@@ -7,7 +7,7 @@ import { installCatalog, type Entry } from './catalog.js'
 import { seed } from './seed.js'
 
 const day = 86_400_000
-const header = z.object({ schema_version: z.literal('1.0.0'), data_version: z.string().regex(/^\d{8}\.\d+$/) })
+const header = z.object({ schema_version: z.literal('1.0.0'), data_version: z.string().regex(/^\d{8}\.[0-9a-f]+$/) })
 const manifest = header.extend({ files: z.array(z.object({ path: z.string(), bytes: z.number().int(), sha256: z.string() })) })
 const id = z.string().trim().min(1).max(256)
 const limits = z.object({ context: z.number().positive().optional(), output: z.number().positive().optional() }).optional()
@@ -17,6 +17,7 @@ const model = z.object({
   modalities: z.object({ input: z.array(id).optional() }).optional(),
   capabilities: z.object({
     reasoning: z.union([z.boolean(), z.array(z.enum(['none','minimal','low','medium','high','xhigh','max']))]).optional(),
+    persistent: z.array(z.string()).optional(), persistent_reasoning: z.boolean().optional(),
     tool_calling: z.boolean().optional(), structured_output: z.boolean().optional(),
   }).optional(),
 })
@@ -41,6 +42,10 @@ export function project(data: Cache): Entry[] {
   const canonical = new Map(models.filter(m => m.type === 'chat').map(m => [m.id, m]))
   const groups = new Set(seed.map(e => e.provider + '/' + e.service))
   const entries = new Map(seed.map(e => [e.provider + '/' + e.service + '/' + e.id, e]))
+  // 新版公开供应项省略引用。仅使用随包快照中同一供应项的精确关联。
+  for (const [key, entry] of entries) {
+    if (entry.persistent) entries.set(key, { ...entry, persistent: false })
+  }
   let matched = 0
   for (const item of items) {
     const group = item.provider_id + '/' + item.service_id
@@ -58,6 +63,7 @@ export function project(data: Cache): Entry[] {
       context: item.limits?.context ?? m?.limits?.context ?? base?.context,
       output: item.limits?.output ?? m?.limits?.output ?? base?.output,
       input: m?.modalities?.input ?? base?.input, reasoning: c?.reasoning ?? base?.reasoning,
+      persistent: c?.persistent_reasoning ?? c?.persistent?.includes('24h') ?? false,
       tools: c?.tool_calling ?? base?.tools, structured: c?.structured_output ?? base?.structured,
     })
   }
@@ -98,7 +104,7 @@ export function startProviderList(directory: string) {
   let current = loadCache(file)
   async function refresh() {
     const next = manifest.parse(JSON.parse(await download('manifest')))
-    if (current && next.data_version < current.manifest.data_version) return
+    if (current && next.data_version.slice(0, 8) < current.manifest.data_version.slice(0, 8)) return
     const [models, offerings] = current && next.data_version === current.manifest.data_version
       ? [current.models, current.offerings] : await Promise.all([download('models'), download('offerings')])
     const saved = { manifest: next, checked: Date.now(), models, offerings }
