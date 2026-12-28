@@ -25,7 +25,7 @@ export class ByokEncryptionUnavailable extends Error {
  constructor(cause: unknown) { super('BYOK 加密服务暂不可用，请联系管理员检查凭据主密钥。', { cause }) }
 }
 
-export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'image_search'|'speech_to_text'|'embedding'|'image_generation';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
+export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'image_search'|'speech_to_text'|'embedding'|'image_generation';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
 
 export interface EncryptedCredential {ciphertext:string;nonce:string;encryptedDataKey:string;keyVersion:number}
 
@@ -53,9 +53,9 @@ export function createCredentialCreator(options:CreateCredentialOptions){
     'SELECT 1 FROM user_provider_bindings WHERE user_id=$1 AND capability=$2', [owner, input.capability],
    )).rows.length)
    if (bind) await query('UPDATE user_provider_credentials SET enabled=false WHERE user_id=$1 AND capability=$2 AND enabled IS TRUE',[owner,input.capability])
-   const fields=['user_id','provider','api_format','capability','encrypted_value','nonce','encrypted_data_key','key_version','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','web_search_enabled','image','video','audio','image_detail','dimensions','enabled','created_at','updated_at']
-   const values=[owner,input.provider,input.api_format??'',input.capability,encrypted.ciphertext,encrypted.nonce,encrypted.encryptedDataKey,encrypted.keyVersion,input.base_url??'',input.model??'',input.max_tokens??null,input.context_tokens??null,input.thinking??null,input.reasoning_effort??null,input.reasoning_persistence??'off',web,input.image??false,input.video??false,input.audio??false,input.image_detail??'auto',input.dimensions??null,bind,new Date(),new Date()]
-   const row=(await query(`INSERT INTO user_provider_credentials(${fields.join(',')}) VALUES(${values.map((_,i)=>`$${i+1}`).join(',')}) RETURNING id,provider,api_format,capability,base_url,model,max_tokens,context_tokens,thinking,reasoning_effort,reasoning_persistence,web_search_enabled,image,video,audio,image_detail,dimensions,enabled,last_verified_at,created_at,updated_at`,values)).rows[0]!
+   const fields=['user_id','provider','api_format','capability','encrypted_value','nonce','encrypted_data_key','key_version','base_url','model','max_tokens','context_tokens','thinking','reasoning_persistence','web_search_enabled','image','video','audio','image_detail','dimensions','enabled','created_at','updated_at']
+   const values=[owner,input.provider,input.api_format??'',input.capability,encrypted.ciphertext,encrypted.nonce,encrypted.encryptedDataKey,encrypted.keyVersion,input.base_url??'',input.model??'',input.max_tokens??null,input.context_tokens??null,input.thinking??null,input.reasoning_persistence??'off',web,input.image??false,input.video??false,input.audio??false,input.image_detail??'auto',input.dimensions??null,bind,new Date(),new Date()]
+   const row=(await query(`INSERT INTO user_provider_credentials(${fields.join(',')}) VALUES(${values.map((_,i)=>`$${i+1}`).join(',')}) RETURNING id,provider,api_format,capability,base_url,model,max_tokens,context_tokens,thinking,reasoning_persistence,web_search_enabled,image,video,audio,image_detail,dimensions,enabled,last_verified_at,created_at,updated_at`,values)).rows[0]!
    if (bind) await query(
     `INSERT INTO user_provider_bindings (user_id, capability, credential_id) VALUES ($1,$2,$3)
      ON CONFLICT (user_id, capability) DO UPDATE SET credential_id = EXCLUDED.credential_id`,
@@ -116,7 +116,7 @@ export function createPostgresByokListReader(pool: Pick<Pool, 'query'>) {
   return async (ownerId: string): Promise<readonly ByokListRow[]> => {
     const owner = dataContext(ownerId).ownerId
     const result = await pool.query<ByokListRow>(`SELECT id,provider,api_format,capability,base_url,model,max_tokens,dimensions,context_tokens,
-      thinking,reasoning_effort,reasoning_persistence,web_search_enabled,image,video,audio,image_detail,
+      thinking,reasoning_persistence,web_search_enabled,image,video,audio,image_detail,
       EXISTS (SELECT 1 FROM user_provider_bindings AS binding
         WHERE binding.user_id = item.user_id AND binding.capability = item.capability
           AND binding.credential_id = item.id) AS enabled,
@@ -130,7 +130,7 @@ export function createPostgresByokListReader(pool: Pick<Pool, 'query'>) {
 
 export interface CredentialPatchInput {
  provider?:string|null;value?:string|null;api_format?:string|null;base_url?:string|null;model?:string|null
- dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null
+ dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null
  reasoning_persistence?:string|null;web_search_enabled?:boolean|null;image?:boolean|null;video?:boolean|null;audio?:boolean|null
  image_detail?:string|null;enabled?:boolean|null
 }
@@ -143,7 +143,7 @@ export interface CredentialPatchOptions {
  decrypt:(row:Pick<Row,'encrypted_value'|'nonce'|'encrypted_data_key'|'key_version'>)=>Promise<string>
 }
 
-const viewFields=['id','provider','api_format','capability','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','web_search_enabled','image','video','audio','image_detail','dimensions','enabled','last_verified_at','created_at','updated_at']
+const viewFields=['id','provider','api_format','capability','base_url','model','max_tokens','context_tokens','thinking','reasoning_persistence','web_search_enabled','image','video','audio','image_detail','dimensions','enabled','last_verified_at','created_at','updated_at']
 
 /** 在单个事务中更新 BYOK 配置；复用密钥前必须证明实际目的地一致。 */
 export function createCredentialPatch<DB>(db:Kysely<DB>,options:CredentialPatchOptions){
@@ -168,7 +168,7 @@ export function createCredentialPatch<DB>(db:Kysely<DB>,options:CredentialPatchO
    }
    if(input.web_search_enabled===true&&(row.capability!=='llm'||!supportsByokWebSearch(provider,format,url)))throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
    if(row.capability!=='llm'&&input.web_search_enabled!=null)throw Object.assign(new Error('联网搜索开关只适用于 LLM 凭据'),{statusCode:422})
-   const columns:Record<string,string>={provider:'provider',api_format:'api_format',base_url:'base_url',model:'model',dimensions:'dimensions',max_tokens:'max_tokens',context_tokens:'context_tokens',thinking:'thinking',reasoning_effort:'reasoning_effort',reasoning_persistence:'reasoning_persistence',web_search_enabled:'web_search_enabled',image:'image',video:'video',audio:'audio',image_detail:'image_detail',enabled:'enabled'}
+   const columns:Record<string,string>={provider:'provider',api_format:'api_format',base_url:'base_url',model:'model',dimensions:'dimensions',max_tokens:'max_tokens',context_tokens:'context_tokens',thinking:'thinking',reasoning_persistence:'reasoning_persistence',web_search_enabled:'web_search_enabled',image:'image',video:'video',audio:'audio',image_detail:'image_detail',enabled:'enabled'}
    const values:[string,unknown][]=[]
    for(const [field,column] of Object.entries(columns))if(input[field as keyof CredentialPatchInput]!=null)values.push([column,input[field as keyof CredentialPatchInput]])
    if (input.web_search_enabled == null && row.web_search_enabled === true && !supportsByokWebSearch(provider, format, url))
@@ -240,7 +240,7 @@ export async function readPostgresLlmCredentialSnapshot(
   if (id === null) return { credential: null, credentialId: null, credentialVersion: 'service' }
   const result = await client.query<CredentialRow>(`SELECT id,extract(epoch from updated_at)::text AS revision,
       provider,api_format,base_url,model,encrypted_value,nonce,encrypted_data_key,key_version,
-      max_tokens,context_tokens,thinking,reasoning_effort,reasoning_persistence,image,video,audio,image_detail,web_search_enabled
+      max_tokens,context_tokens,thinking,reasoning_persistence,image,video,audio,image_detail,web_search_enabled
     FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id=$2`, [ownerId, id])
   const credential = result.rows[0]
   if (!credential) throw new MissingLlmCredential()
@@ -255,14 +255,14 @@ export interface ByokCredential {
   provider: string; api_format: string; base_url: string; model: string
   encrypted_value: string; nonce: string; encrypted_data_key: string; key_version: number
   max_tokens: number | null; context_tokens: number | null; thinking: string | null
-  reasoning_effort: string | null; reasoning_persistence: string
+  reasoning_persistence: string
   image: boolean; video: boolean; audio: boolean; image_detail: string
   web_search_enabled: boolean
 }
 
 /** 按用户查询启用的 LLM 凭据；不接受调用方提供的凭据 ID。 */
 export async function readActiveLlmCredential(pool: Pick<Pool, 'query'>, ownerId: string): Promise<ByokCredential | null> {
-  const result = await pool.query('SELECT provider, api_format, base_url, model, encrypted_value, nonce, encrypted_data_key, key_version, max_tokens, context_tokens, thinking, reasoning_effort, reasoning_persistence, image, video, audio, image_detail, web_search_enabled FROM user_provider_credentials WHERE user_id = $1 AND capability = $2 AND id = (SELECT credential_id FROM user_provider_bindings WHERE user_id = $1 AND capability = $2)', [ownerId, 'llm'])
+  const result = await pool.query('SELECT provider, api_format, base_url, model, encrypted_value, nonce, encrypted_data_key, key_version, max_tokens, context_tokens, thinking, reasoning_persistence, image, video, audio, image_detail, web_search_enabled FROM user_provider_credentials WHERE user_id = $1 AND capability = $2 AND id = (SELECT credential_id FROM user_provider_bindings WHERE user_id = $1 AND capability = $2)', [ownerId, 'llm'])
   return (result.rows[0] as ByokCredential | undefined) ?? null
 }
 

@@ -13,7 +13,7 @@ function fixture(): ByokCredential {
   return { provider: 'deepseek', api_format: '', base_url: '', model: 'user-model', key_version: 1,
     encrypted_value: seal(dataKey, nonce, Buffer.from('synthetic-key'), 'gugu-byok-envelope-v1').toString('base64'), nonce: nonce.toString('base64'),
     encrypted_data_key: Buffer.concat([wrapNonce, seal(key, wrapNonce, dataKey, "b'gugu-byok-envelope-v1':1")]).toString('base64'),
-    max_tokens: null, context_tokens: null, thinking: null, reasoning_effort: null, reasoning_persistence: 'off', image: false, audio: false, video: false, image_detail: 'auto', web_search_enabled: false }
+    max_tokens: null, context_tokens: null, thinking: null, reasoning_persistence: 'off', image: false, audio: false, video: false, image_detail: 'auto', web_search_enabled: false }
 }
 test('信封解密兼容既有格式，错误密钥不得静默回退', () => {
   const row = fixture()

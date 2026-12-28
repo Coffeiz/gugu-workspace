@@ -365,7 +365,7 @@ test('AgentRuntime 经 Core Runner 将 session_search 结果送入 Provider 续�
     assert.equal(requests.length, 2)
     assert.equal(events.at(-1)?.payload.status, 'completed')
     assert.equal(delivered.length, 1)
-    for (const field of ['[tool_result]session_search · success', '[note]用 session_read(session_id) 看某条对话的完整内容',
+    for (const field of ['[tool_result]session_search · success', '[note]用 agent_read(target) 看某条对话的完整内容',
       '[session_id]41', '[title]合成发布复盘', '[summary]周五上线', '[source]web', '[updated_at]2026-01-02 03:04',
       '[role]你', '[snippet]\n```\n合成发布复盘\n周五上线\n请查找上次部署复盘。\n```'])
       assert.ok(delivered[0]!.includes(field), field)

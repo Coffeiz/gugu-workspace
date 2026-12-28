@@ -10,7 +10,7 @@ import { agentRunTransactionQuery, registerAgentRunStartupLocked } from '../run/
 
 const DEDUPE_MS = 600_000
 
-type Receipt = { message_id: number; target_run_id: string }
+type Receipt = { dispatch: string; message_id: number; target_run_id: string }
 type Sender = RunIdentity & { roundId: string }
 
 export function createPostgresSessionDelivery(options: {
@@ -24,7 +24,10 @@ export function createPostgresSessionDelivery(options: {
 }): { sessionSend: SessionSendGatePort; receipt: NonNullable<SessionDirectoryPort['receipt']> } {
   const { pool } = options
   const readReceipt = async (client: { query<T extends Record<string, unknown>>(text: string, values: unknown[]): Promise<{ rows: T[] }> }, sender: Sender, targetId: number, callId: string) =>
-    (await client.query<Receipt>(`SELECT r.message_id,r.target_run_id FROM agent_session_send_receipts r
+    (await client.query<Receipt>(`SELECT r.message_id,r.target_run_id,
+      (SELECT original.dispatch FROM agent_session_send_receipts original
+        WHERE original.session_id=r.session_id AND original.target_session_id=r.target_session_id
+        AND original.target_run_id=r.target_run_id AND original.dispatch IN ('queued','started') LIMIT 1) AS dispatch FROM agent_session_send_receipts r
       JOIN agent_sessions s ON s.id=r.session_id
       WHERE s.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.round_id=$4
         AND r.tool_call_id=$5 AND r.target_session_id=$6`,
@@ -41,7 +44,7 @@ export function createPostgresSessionDelivery(options: {
   return {
     async receipt(sender, target, callId) {
       const row = await observe(sender, () => 'receipt_read', () => readReceipt(pool, sender, target.session_id, callId))
-      return row ? { message_id: Number(row.message_id), run_id: row.target_run_id } : null
+      return row ? { message_id: Number(row.message_id), run_id: row.target_run_id, original_dispatch: row.dispatch } : null
     },
     sessionSend: {
       async commit(sender, input, request, signal) {
@@ -58,19 +61,35 @@ export function createPostgresSessionDelivery(options: {
             phase = 'transaction_commit'
             return result
           }
-          const subscription = (run: string) => subscribeSession(tx, Number(sender.sessionId), input.session_id, run, input.notify)
+          const subscription = async (run: string) => ({ run_id: run,
+            ...await subscribeSession(tx, Number(sender.sessionId), input.session_id, run, input.notify) })
           const client = agentRunTransactionQuery(tx)
           const callId = request.toolCallId
-          const replay = () => readReceipt(client, sender, input.session_id, callId)
-          const previous = await replay()
-          if (previous) return readyToCommit({ ...await subscription(previous.target_run_id), message_id: Number(previous.message_id), dispatch: 'replayed' as const })
+          const key = JSON.stringify(['agent-send', sender.ownerId, sender.sessionId, sender.runId, sender.roundId, callId])
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [key])
           const target = (await client.query<{ last_message_seq: string; title: string | null }>(`SELECT last_message_seq,title FROM agent_sessions
             WHERE id=$1 AND user_id=$2 AND (source IS NULL OR source='web') FOR UPDATE`, [input.session_id, sender.ownerId])).rows[0]
           if (!target) throw new Error('目标会话不可用或已变化')
-          const duplicate = (await client.query<Receipt>(`SELECT r.message_id,r.target_run_id
+          const saved = (await client.query<{ same_payload: boolean | null }>(`SELECT
+              r.target_session_id=$6 AND m.content=$7 AS same_payload
+            FROM agent_session_send_receipts r
+            JOIN agent_sessions s ON s.id=r.session_id
+            LEFT JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.target_session_id
+            WHERE s.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.round_id=$4 AND r.tool_call_id=$5`,
+          [sender.ownerId, Number(sender.sessionId), sender.runId, sender.roundId, callId, input.session_id, input.message])).rows[0]
+          if (saved) {
+            if (!saved.same_payload) return readyToCommit({ code: 'conflict', error: '同一调用已绑定其他投递参数' })
+            const previous = await readReceipt(client, sender, input.session_id, callId)
+            if (!previous) throw new Error('原投递收据不可用')
+            return readyToCommit({
+              ...await subscription(previous.target_run_id), message_id: Number(previous.message_id),
+              original_dispatch: previous.dispatch, dispatch: 'replayed' as const,
+            })
+          }
+          const duplicate = (await client.query<Receipt>(`SELECT r.message_id,r.target_run_id,r.dispatch
             FROM agent_session_send_receipts r
             JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.target_session_id
-            WHERE r.session_id=$1 AND r.target_session_id=$2 AND m.origin='agent' AND m.content=$3
+            WHERE r.session_id=$1 AND r.target_session_id=$2 AND r.dispatch IN ('started','queued') AND m.origin='agent' AND m.content=$3
               AND m.created_at > clock_timestamp() - ($4::bigint * interval '1 millisecond')
             ORDER BY m.created_at DESC LIMIT 1`, [Number(sender.sessionId), input.session_id, input.message, DEDUPE_MS])).rows[0]
           const saveReceipt = (messageId: number, runId: string, dispatch: string) => client.query(`INSERT INTO agent_session_send_receipts
@@ -79,7 +98,14 @@ export function createPostgresSessionDelivery(options: {
           [Number(sender.sessionId), sender.runId, sender.roundId, callId, input.session_id, messageId, runId, dispatch])
           if (duplicate) {
             await saveReceipt(Number(duplicate.message_id), duplicate.target_run_id, 'replayed')
-            return readyToCommit({ ...await subscription(duplicate.target_run_id), message_id: Number(duplicate.message_id), dispatch: 'replayed' as const })
+            return readyToCommit({ ...await subscription(duplicate.target_run_id), message_id: Number(duplicate.message_id), original_dispatch: duplicate.dispatch, dispatch: 'replayed' as const })
+          }
+          if (input.if_busy !== 'queue') {
+            const busy = await client.query(`SELECT 1 FROM agent_sessions s WHERE s.id=$1 AND s.user_id=$2
+              AND (s.execution_state IN ('running','baseline_updating') OR EXISTS (
+                SELECT 1 FROM agent_run_dispatch d WHERE d.session_id=s.id AND d.user_id=s.user_id
+                AND d.state IN ('selected','queued')))`, [input.session_id, sender.ownerId])
+            if (busy.rows.length) return readyToCommit(null)
           }
           const source = (await client.query<{ title: string | null; source: string | null; message_id: number | null }>(`SELECT s.title,s.source,
             (SELECT m.id FROM agent_messages m WHERE m.session_id=s.id AND m.run_id=$3 AND m.role='user'
@@ -110,6 +136,10 @@ export function createPostgresSessionDelivery(options: {
           await saveReceipt(messageId, identity.runId, dispatch)
           return readyToCommit({ ...await subscription(identity.runId), message_id: messageId, dispatch })
         }))
+        if (!result) return { kind: 'completed', successful: false, mutated: false,
+          value: { code: 'busy', error: '目标会话忙碌，消息未投递' } }
+        if ('error' in result)
+          return { kind: 'completed', successful: false, mutated: false, value: result }
         if (result.dispatch !== 'replayed') await observe(sender, () => 'notify', () => options.notify(identity))
         return { kind: 'completed', successful: true, mutated: result.dispatch !== 'replayed',
           value: { target_session_id: input.session_id, ...result } }

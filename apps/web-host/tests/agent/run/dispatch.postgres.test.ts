@@ -654,13 +654,17 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('second'), signal)), /"dispatch":"replayed"/)
     assert.equal(notifications, 1)
     await pool.query("UPDATE agent_messages SET created_at=now()-interval '11 minutes'")
-    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('third'), signal)), /"dispatch":"queued"/)
+    const busy = await delivery.sessionSend.commit(sender, input, request('no-queue'), signal)
+    assert.partialDeepStrictEqual(busy, { kind: 'completed', successful: false, mutated: false, value: { code: 'busy' } })
+    assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, 1)
+    const queuedInput = { ...input, if_busy: 'queue' as const }
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, queuedInput, request('third'), signal)), /"dispatch":"queued"/)
     assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, 2)
     assert.equal(notifications, 2)
     // 同目标两个来源，先不启动通知投递器，再并发恢复，不能重放任务。
     await pool.query("INSERT INTO agent_sessions VALUES (3,$1,'第二来源','web',0,now(),'running',0)",[ownerId])
     const second = {...sender,sessionId:'3',runId:'second-source'}
-    await delivery.sessionSend.commit(second,input,request('another'),signal)
+    await delivery.sessionSend.commit(second,queuedInput,request('another'),signal)
     assert.equal(notifications,3)
     await pool.query(`INSERT INTO agent_run_checkpoints SELECT $1,2,delivery_id,'completed'
       FROM agent_session_tracking WHERE events<>'[]'`,[ownerId])

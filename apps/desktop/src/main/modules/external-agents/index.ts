@@ -65,6 +65,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
           )
           hub = new ExternalDirectory(store, active, { ...ports.tools, check })
           active.accessFor = (id) => hub?.access(id)
+          hub.startWakes()
         } catch (error) {
           db.close()
           throw error
@@ -113,6 +114,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
     },
     close() {
       disposed = true
+      hub?.close()
       active?.close()
       active = undefined
     },

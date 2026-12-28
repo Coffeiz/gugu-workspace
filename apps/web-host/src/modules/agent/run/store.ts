@@ -1,3 +1,4 @@
+import {activityRecord} from '@gugu/core/agent'
 import { createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
 import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
@@ -95,6 +96,16 @@ async function insertEvents(
       [identity.ownerId, sessionNumber(identity.sessionId), identity.runId, event.id,
         event.sequence, encrypted.nonce, encrypted.payload],
     )
+    if (event.type === 'round_start') {
+      await client.query(`INSERT INTO agent_run_rounds(session_id,run_id,round) VALUES($1,$2,$3)
+        ON CONFLICT(session_id,run_id) DO UPDATE SET round=excluded.round WHERE agent_run_rounds.round<excluded.round`,
+      [sessionNumber(identity.sessionId), identity.runId, event.round])
+    }
+    const record=activityRecord(event)
+    if(record)await client.query(`INSERT INTO agent_activity(session_id,run_id,tool_id,name,state,started,updated,seq)
+      VALUES($1,$2,$3,$4,$5,$6,$6,$7) ON CONFLICT(session_id,run_id,tool_id)
+      DO UPDATE SET state=excluded.state,updated=excluded.updated,seq=excluded.seq WHERE agent_activity.seq<excluded.seq`,
+      [sessionNumber(identity.sessionId),identity.runId,record.id,record.name,record.state,Date.now(),event.sequence])
     cursor = compact.cursor
   }
   return cursor

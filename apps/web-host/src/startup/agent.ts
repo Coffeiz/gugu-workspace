@@ -676,6 +676,17 @@ export async function createAgentServices(options: AgentDependencies) {
             (await pool.query(`SELECT data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
               FROM user_preferences WHERE user_id=$1`, [owner])).rows[0]?.automatic === true,
           confirm: confirmation('session_set'), respond: confirmation('session_interact'),
+          firstSend:delivery?.sessionSend,
+          initialSettings: { models: () => sessionCatalog(core.db,pool,env,lease.identity.ownerId) },
+          async cancelRun(identity, revision, signal, status){
+            signal.throwIfAborted()
+            const selected=await dispatch.requestCancel(identity.ownerId,identity.sessionId,identity.runId,{ revision, status })
+            if(!selected)return false
+            await childCancellation.request(selected)
+            await childCancellation.notify(selected)
+            await notifySubagent()
+            return true
+          },
           async submit(owner,_target,_run,prompt,event,reply) {
             if (!agentInteractionRespond?.resumeText) throw new Error('交互不可用')
             if ('text' in reply) await agentInteractionRespond.resumeText(owner,prompt,reply.text,event)

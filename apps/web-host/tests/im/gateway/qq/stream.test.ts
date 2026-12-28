@@ -34,6 +34,22 @@ function memory(){
  const receipts:ImDeliverySession={async cursor(){return 0},async advance(){},async begin(_id,key){if(operations.has(key))return 'pending';operations.set(key,'pending');return 'new'},async settle(_id,key,value){operations.set(key,value)},projection:{async read(){return{version,state:structuredClone(state)}},async checkpoint(expected,value){assert.equal(expected,version);state=structuredClone(value);return++version},async accepted(key,expected,value){if(fail)throw Error('合成提交中断');assert.equal(expected,version);operations.set(key,'accepted');state=structuredClone(value);return++version}}}
  return{receipts,interrupt(){fail=true},state:()=>structuredClone(state)}
 }
+test('QQ 流式任务结束后单独发送合并回执，重放终态不重复发送', async () => {
+  const p = platform(), m = memory()
+  try {
+    const tool = { ...target, processNotice: { kind: 'tool' as const, receivedAtMs: Date.now() - 3_600_000 } }
+    for (let i = 0; i < 19; i++) await p.sender.text(tool, '✅ 查看智能体')
+    const stream = createPersistentQqProjection({
+      identity, target, policyVersion: 'v1', receipts: m.receipts, sender: p.sender, authorize: p.authorize,
+    })
+    const final = { identity, deliveryId: 'final', event: event(1, 'final', { status: 'completed', text: '任务完成' }) }
+    await stream.project(final)
+    await stream.project(final)
+    assert.equal(p.requests.length, 19)
+    assert.equal(p.requests[17]?.content_raw, '任务完成\n')
+    assert.deepEqual(p.requests[18]?.markdown, { content: '✅ 查看智能体 ×2' })
+  } finally { await p.client.close() }
+})
 test('手动flush的snapshot保留真实stream/index/msg_seq，恢复不新建首帧，跨目标或无效状态拒绝',async()=>{
  const p=platform()
  try{

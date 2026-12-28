@@ -1,3 +1,4 @@
+import { collaborationEventName, collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { PreparedToolDefinition, RunIdentity } from '@gugu/core/agent'
 import type { ToolPort } from '@gugu/core/agent'
@@ -131,11 +132,11 @@ export function createDesktopToolRuntime(options: {
     tools: delegationTools(), authorize,
   }) : undefined
   const delegationNames = new Set(delegation?.catalog().map(tool => tool.name))
-  async function configuredTools(identity: RunIdentity, lookup?: McpToolLookup): Promise<PreparedToolDefinition[]> {
+  async function authorizedTools(identity: RunIdentity, lookup?: McpToolLookup): Promise<PreparedToolDefinition[]> {
     if (groupTools) {
       const [group, delegated] = await Promise.all([
         groupTools.capabilities(identity, lookup),
-        lookup || !delegation ? [] : delegation.capabilities(identity),
+        !delegation ? [] : delegation.capabilities(identity),
       ])
       const allowedDelegation = await Promise.all(delegated.filter(tool => delegationNames.has(tool.name)
         && canonicalAgentToolName(tool.name) !== 'call_tool').map(async tool =>
@@ -151,9 +152,19 @@ export function createDesktopToolRuntime(options: {
     const actor = imSession ? await desktopPrivateImOwner(identity) : null
     if (imSession && !actor) return []
     const definitions = [...await mcpTools.capabilities(identity, lookup),
-      ...(lookup || !delegation ? [] : await delegation.capabilities(identity))]
+      ...(!delegation ? [] : await delegation.capabilities(identity))]
     const allowed = new Set(await configuredAgentTools(definitions.map(tool => tool.name).filter(name => !actor || imCanUseTool(actor, name))))
     return definitions.filter(tool => allowed.has(tool.name))
+  }
+  async function configuredTools(identity: RunIdentity, lookup?: McpToolLookup) {
+    const definitions = await authorizedTools(identity, lookup)
+    const names = collaborationDirectory(definitions).tools.map(t => t.name).filter(n => n.startsWith('agent_'))
+    if (!names.length) return definitions
+    const allowed = new Set(await configuredAgentTools(names))
+    const denied = names.filter(n => !allowed.has(n))
+    if (!denied.length) return definitions
+    return definitions.map(tool => /^(session|agent)_/.test(tool.name) ?
+      { ...tool, schema: { ...tool.schema, disabledCollaboration: denied } } : tool)
   }
   async function mayForward(name: string, identity: RunIdentity, signal?: AbortSignal) {
     const allowed = new Set((await configuredTools(identity, name.startsWith('mcp_') ? { names: [name] } : undefined)).map(tool => tool.name))
@@ -185,6 +196,9 @@ export function createDesktopToolRuntime(options: {
       return { call: { ...target.call, adapter: 'call_tool' } }
     },
     async dispatch(call, scope) {
+      const action = collaborationEventName(call.name, call.input)
+      if (action.startsWith('agent_') && !(await configuredAgentTools([action], scope.signal)).length)
+        return rejectAdapterCall('工具不存在或未开放')
       if (imSession && !groupTools) {
         const actor = await desktopPrivateImOwner(scope.identity, scope.signal)
         if (!actor || !imCanUseTool(actor, call.name)) {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { SessionDirectoryPort } from '@gugu/core/host/tools'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
-import { sessionSettings, sessionWorkspaceChange } from '@gugu/core/host/sessions'
+import { sessionSettings, sessionWorkspaceChange, workspaceChangeRejection } from '@gugu/core/host/sessions'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { sessionCatalog } from '../../byok/service.js'
 import type { createWebAgentToolConfirmation } from './confirm.js'
@@ -28,7 +28,11 @@ export function configureSession(
       const completed = (value: Awaited<ReturnType<typeof sessionWorkspaceChange>>['result']) => ({
         kind: 'completed' as const, successful: true, mutated: value.changed && !value.replayed, value,
       })
-      const plan = await sessionWorkspaceChange(db, 'postgres', identity.ownerId, id, options)
+      const rejected = (value: ReturnType<typeof workspaceChangeRejection>) => ({
+        kind: 'completed' as const, successful: false, mutated: false, value,
+      })
+      const plan = await sessionWorkspaceChange(db, 'postgres', identity.ownerId, id, options).catch(workspaceChangeRejection)
+      if ('error' in plan) return rejected(plan)
       if (plan.result.replayed || !plan.result.changed) return completed(plan.result)
       if (!confirmation || !plan.version) return fail('需要确认')
       const hash = digest([id, options.workspace])
@@ -47,7 +51,7 @@ export function configureSession(
         signal.throwIfAborted()
         return completed((await sessionWorkspaceChange(tx, 'postgres', identity.ownerId, id,
           { ...options, confirmed: plan.version })).result)
-      })
+      }).catch(error => rejected(workspaceChangeRejection(error)))
     }
     const settings = await sessionSettings(
       db,
@@ -88,13 +92,13 @@ export function configureSession(
           version: settings.version,
           workspace_id: workspace?.workspaceId ?? 'personal',
           workspace_name: workspace?.workspaceName ?? '个人文件',
-          model: { id: modelId ?? null, reasoning_effort: before },
+          model: { id: modelId ?? null, reasoning_effort: before, reasoning_efforts: current?.reasoningEfforts ?? [] },
           capabilities: {
             change_workspace: !!confirmation,
             change_model: !!confirmation,
             change_reasoning: !!confirmation && !!current?.reasoningEfforts?.length,
           },
-          ...(input.include_models ? {
+          ...(input.list_models ? {
             available_models: list.items.map((item) => ({
               id: item.id,
               name: item.model,

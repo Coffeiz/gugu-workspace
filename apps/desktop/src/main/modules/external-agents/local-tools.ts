@@ -2,19 +2,19 @@ import { openLocalFile } from '@gugu/fs/node'
 import { dispatchReceipt, nativeProviders, preferenceReceipt } from '@gugu/external-agents/contracts'
 import { agentWorkspaceDirectories } from '../agent/workspace-queries.js'
 import { withChatReasoning } from '@gugu/model-gateway/providers'
-import type { SessionSettings, sessionWorkspaceChange } from '@gugu/core/host/sessions'
+import type { SessionSettings, sessionWorkspaceChange, workspaceChangeRejection } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
 import {
-  searchExternalTools, externalBusinessCatalog, parseExternalTool,
+  externalInputError, searchExternalTools, externalGuideResources, readExternalGuideResource, waitForAgents, waitState, historyPage, externalBusinessCatalog,resolveCollaboration,projectAgentResult,publicPendingInteraction, parseExternalTool,
   isBusinessOperation, executeBusinessTool, type ExternalBusinessHost,
   resolveCallTool,
   parseExternalOperation,
   isExternalIndex, isExternalDetail, detailPrompt, readViewMediaImage,
-  mergeSessionDirectory,
+  mergeSessionDirectory,listPage,
   projectToolResult,
 } from '@gugu/core/host/tools'
 import type { LocalTools } from '@gugu/external-agents/server'
-import type { CoreHost } from '../../core-host.js'
+import { DesktopError, type CoreHost } from '../../core-host.js'
 import type { createDesktopAgentModelService } from '../agent/model.js'
 
 type Row = Record<string, unknown>
@@ -25,16 +25,20 @@ export function localTools(
   actions?: Pick<ExternalBusinessHost, 'projectLifecycle' | 'runTask'>,
 ): Omit<LocalTools, 'check'> {
   return {
-    merge: mergeSessionDirectory,
+    merge: mergeSessionDirectory,listPage,
     project: projectToolResult,
     search: searchExternalTools,
+    resources: externalGuideResources(),
+    readResource: async (uri) => readExternalGuideResource(uri),
     resolve(input) {
       const r = resolveCallTool({ name: 'call_tool', id: 'mcp', input })
       if ('error' in r) throw new Error()
       return { name: r.call.name, args: r.call.input as Row }
     },
-    catalog: externalBusinessCatalog,
-    parse: parseExternalTool,
+    wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,args.background===true),
+    waitState, historyPage, pendingInteraction: publicPendingInteraction,
+    catalog: externalBusinessCatalog, collaboration:resolveCollaboration, result:projectAgentResult,
+    parse: parseExternalTool, invalidInput: externalInputError,
     async call(name, args, key, valid, permissions, origin, selfRun, confirmChange) {
       valid()
       if (isBusinessOperation(name)) {
@@ -77,41 +81,115 @@ export function localTools(
         return rows.filter(row => row.available !== false && row.name.toLowerCase().includes(query))
           .slice(0, Number(args.limit ?? 50)).map(row => ({ workspace_id: row.id, name: row.name }))
       }
+      if(name==='session_target'){
+        const entry=await host.request('external.read',{name,args:Number(args.session_id)})
+        valid()
+        return entry
+      }
       if (isExternalIndex(name) || name === 'session_list' || name === 'session_read') {
         const value = await host.request('external.read', { name, args })
         valid()
         return value
       }
+      if(name==='session_control'){
+        if(!permissions?.write||!origin||origin.driverId==='gugu')throw new Error()
+        if(args.action==='create'&&args.driver==='gugu'){
+          const creation = {
+            title: args.title ?? '新会话', approvalMode: 'confirm',
+            initial: Object.fromEntries(['workspace_id', 'model_id', 'reasoning_effort']
+              .filter(field => args[field] !== undefined).map(field => [field, args[field]])),
+          }
+          const plan = await host.request<{version?:string;workspace?:string;model?:string;effort?:string;error?:string}>(
+            'agent.sessions.create', { ...creation, action: 'plan' })
+          valid()
+          if (plan.error || !plan.version) return plan
+          const summary = '创建咕咕会话「'+creation.title+'」 · '+plan.workspace+' · '+(plan.model ?? '默认模型')+
+            (plan.effort ? ' / '+plan.effort : '')+' · 确认模式'+(args.task?'，立即运行并产生费用':'，不启动任务')
+          if (!await permissions.write(summary,true)) return { code: 'denied', error: '未确认创建' }
+          valid()
+          const hex=createHash('sha256').update(key).digest('hex')
+          const uid=[hex.slice(0,8),hex.slice(8,12),'4'+hex.slice(13,16),'8'+hex.slice(17,20),hex.slice(20,32)].join('-')
+          const created=await host.request<{id?:number;error?:string;code?:string}>(
+            'agent.sessions.create', { ...creation, action:'apply', expected:plan.version }, uid)
+          const target = created.id
+          if (typeof target !== 'number' || !Number.isSafeInteger(target) || target < 1)
+            return { code: created.code ?? 'outcome_unknown', error: created.error ?? '请核对会话创建结果' }
+          const result={created:true,session_id:target,agent:{target:'session:'+target,driver:'gugu',type: 'session'}}
+          if(!args.task)return result
+          try{
+            valid()
+            const receipt=await this.call('session_send',{session_id:target,message:args.task},key,valid,permissions,origin)
+            if (typeof receipt === 'object' && receipt !== null && 'error' in receipt)
+              return { ...result, dispatch_error: { code: 'outcome_unknown', message: '已建会话，请核对首发结果' } }
+            return { ...result, first_dispatch: receipt }
+          }catch{return {...result,dispatch_error:{code:'outcome_unknown',message:'请核对首发结果'}}}
+        }
+        const id=Number(args.session_id)
+        if(args.action!=='cancel'||id===origin.sessionNumber)throw new Error()
+        const { snapshot } = await host.request<{snapshot?:{revision:string,run_id:string,status:string}}>('external.read',
+          {name:'session_read',args:{session_id:id,view:'status',run_id:args.run_id}})
+        valid()
+        const stale = { code: 'stale_target', error: '运行已变化，请重新读取状态' }
+        if (!snapshot || snapshot.run_id !== args.run_id || snapshot.status === 'stopping' || (args.revision !== undefined && snapshot.revision !== args.revision)) return stale
+        const summary = snapshot.status === 'queued'
+          ? '撤回咕咕会话 #' + id + ' 中指定的排队投递'
+          : '停止咕咕会话 #' + id + ' 中指定的运行，已产生的操作无法回滚'
+        if (!await permissions.write(summary, true)) return { code: 'denied', error: '未确认停止' }
+        valid()
+        const result = await host.request<{outcome:string}>('agent.sessions.cancelRun',
+          {id,runId:args.run_id,revision:snapshot.revision})
+        if (result.outcome === 'removed') return {state:'removed',status:'cancelled',run_id:null,delivery_id:args.run_id}
+        if (result.outcome === 'requested') return {state:'requested',status:'stopping',run_id:args.run_id}
+        if (result.outcome === 'already_completed') return {state:'already_terminal',run_id:args.run_id}
+        return stale
+      }
       if (name !== 'session_send' && name !== 'session_set') throw new Error()
       const id = Number(args.session_id)
       const requestId = createHash('sha256').update(key).digest('hex')
-      const entry = await host.request<{ session_id: number; title: string; execution_phase: string } | null>(
-        'external.read', { name: 'session_target', args: id })
+      type Target = { session_id: number; title: string; execution_phase: string; workspace_id?: string | number | null }
+      const readTarget = () => host.request<Target | null>('external.read', { name: 'session_target', args: id })
+      const entry = await readTarget()
       valid()
       if (!entry || entry.session_id !== id) return {
         code: 'target_unavailable',
         error: '会话不存在或不可访问。IM 仅支持主人派发任务的当轮向原会话回信，不能查看或修改 IM 会话。请用 session_list 核对目标。',
       }
       const approve = confirmChange ?? permissions?.settings
+      const settingsRevision = (target: Target, version: number) => createHash('sha256')
+        .update(JSON.stringify([target.session_id, target.workspace_id ?? 'personal', version])).digest('hex')
+      const stale = { code: 'stale_target', error: '设置已变化，请重新读取' }
+      const validateRevision = async () => {
+        if (!permissions || typeof args.revision !== 'string') return true
+        const current = await readTarget()
+        const config = await host.request<SessionSettings>('agent.sessions.model', { id, full: true })
+        valid()
+        return !!current && settingsRevision(current, config.version) === args.revision
+      }
+      const selfRunId = origin?.driverId === 'gugu' && origin.sessionNumber === id ? selfRun : undefined
+      const canSwitchWorkspace = !!selfRunId || entry.execution_phase === 'idle'
       if (name === 'session_set' && args.workspace_id !== undefined) {
-        type Plan = Awaited<ReturnType<typeof sessionWorkspaceChange>>
+        type Plan = Awaited<ReturnType<typeof sessionWorkspaceChange>> | ReturnType<typeof workspaceChangeRejection>
+        if (!await validateRevision()) return stale
         const params = { id, directoryId: args.workspace_id, requestId,
-          ...(origin?.driverId === 'gugu' && origin.sessionNumber === id && selfRun ? { selfRun } : {}) }
+          ...(selfRunId ? { selfRun: selfRunId } : {}) }
         const plan = await host.request<Plan>('agent.sessions.workspace', { ...params, action: 'plan' })
+        if ('error' in plan) return plan
         valid()
         const { result, version } = plan
         if (!result.changed || result.replayed) return result
         if (!version || !approve || !await approve(`咕咕会话 #${id}「${plan.title ?? ""}」切换工作区 ${result.previous.workspace_name} → ${result.current.workspace_name}，下轮生效。`, version))
           return { error: '需要用户确认' }
         valid()
-        return (await host.request<Plan>('agent.sessions.setWorkspace', { ...params, action: 'apply', confirmed: version })).result
+        if (!await validateRevision()) return stale
+        const applied = await host.request<Plan>('agent.sessions.setWorkspace', { ...params, action: 'apply', confirmed: version })
+        return 'error' in applied ? applied : applied.result
       }
       const settings = await host.request<SessionSettings>('agent.sessions.model', {
         id,
         full: true,
         ...(name === 'session_set' && args.action === 'set' ? { requestId } : {}),
       })
-      function receipt(result: SessionSettings) {
+      const receipt = (result: SessionSettings) => {
         return {
           ...preferenceReceipt(id, 'gugu', {
             model_id: result.modelId,
@@ -119,12 +197,16 @@ export function localTools(
           }, result.changed === true),
           replayed: result.replayed === true,
           version: result.version,
+          revision: settingsRevision(entry, result.version),
         }
       }
       valid()
       if (settings.replayed) return receipt(settings)
+      if (permissions && args.revision !== undefined && settingsRevision(entry, settings.version) !== args.revision)
+        return stale
       const pinned = settings.modelId
       if (name === 'session_send') {
+        if (args.if_busy === 'queue') return { code: 'unsupported', error: '此入口不支持跨会话排队' }
         if (!origin || origin.driverId === 'gugu' || !permissions || origin.sessionNumber === id)
           return { error: '未获授权，消息未发送' }
         valid()
@@ -142,7 +224,11 @@ export function localTools(
           attachments: [],
           references: [],
           interactive: true,
+        }).catch((error: unknown) => {
+          if (error instanceof DesktopError && error.code === 'busy') return null
+          throw error
         })
+        if (!result) return { code: 'busy', error: '目标会话忙碌，消息未投递' }
         return dispatchReceipt(id, { message_id: result.user_message_id, run_id: result.run_id }, result.replayed ? 'replayed' : 'started')
       }
       const catalog = await models.listForChat()
@@ -154,9 +240,10 @@ export function localTools(
         return {
           ...entry,
           version: settings.version,
-          model: { id: model_id ?? null, reasoning_effort: before },
-          capabilities: { change_workspace: !!selfRun || entry.execution_phase === 'idle', change_model: true, change_reasoning: !!current?.reasoningEfforts?.length },
-          ...(args.include_models ? {
+          revision: settingsRevision(entry, settings.version),
+          model: { id: model_id ?? null, reasoning_effort: before, reasoning_efforts: current?.reasoningEfforts ?? [] },
+          capabilities: { change_workspace: canSwitchWorkspace, change_model: true, change_reasoning: !!current?.reasoningEfforts?.length },
+          ...(args.list_models ? {
             available_models: catalog.items.map((item) => ({
               id: item.id,
               name: item.model,
@@ -187,6 +274,7 @@ export function localTools(
       )
         return { error: '需要确认' }
       valid()
+      if (!await validateRevision()) return stale
       const result = await host.request<SessionSettings>('agent.sessions.model', {
         id,
         full: true,

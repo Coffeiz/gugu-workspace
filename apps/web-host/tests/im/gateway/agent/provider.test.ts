@@ -78,7 +78,7 @@ function credential(): ByokCredential {
   const envelope = encryptByokEnvelope('synthetic-byok-token', 'synthetic-master', 1)
   return { provider: 'openai', api_format: 'openai', base_url: 'https://byok.example.test', model: 'synthetic-byok-model',
     encrypted_value: envelope.ciphertext, nonce: envelope.nonce, encrypted_data_key: envelope.encryptedDataKey, key_version: 1,
-    max_tokens: null, context_tokens: 4096, thinking: null, reasoning_effort: null, reasoning_persistence: 'off',
+    max_tokens: null, context_tokens: 4096, thinking: null, reasoning_persistence: 'off',
     image: false, video: false, audio: false, image_detail: 'auto', web_search_enabled: false }
 }
 /** 仅 PG repeatable-read 协议的可控替身；无真实 PG、Provider 或平台请求。 */

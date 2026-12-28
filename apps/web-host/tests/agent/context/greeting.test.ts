@@ -107,7 +107,7 @@ test('问候 standalone Provider 将 BYOK 凭据绑定到对应服务地址', as
     const sealed = encryptByokEnvelope('synthetic-user-key', masterKey, 1)
     const credential: ByokCredential = { provider: 'deepseek', api_format: '', base_url: '', model: 'user-model',
       encrypted_value: sealed.ciphertext, nonce: sealed.nonce, encrypted_data_key: sealed.encryptedDataKey, key_version: sealed.keyVersion,
-      max_tokens: null, context_tokens: null, thinking: null, reasoning_effort: null, reasoning_persistence: 'off',
+      max_tokens: null, context_tokens: null, thinking: null, reasoning_persistence: 'off',
       image: false, video: false, audio: false, image_detail: 'auto', web_search_enabled: false }
     const queries: unknown[][] = []
     const pool = { async query(sql: string, values: unknown[]) {

@@ -406,7 +406,8 @@ export async function createWebUiApp(
   const readBubblewrapReadiness = createIsolatedShellReadiness(bubblewrapRootfs)
   const readTerminalSettings = createTerminalRuntimeSettingsReader(runtimeConfigPath, env, readBubblewrapReadiness, 'none')
   const readMcpSettings = createMcpSettingsReader(resolveConfigOverridePath(env), env)
-  const skillToolRegistry = createAgentToolRegistry({ core, authorize: async () => false })
+  const registeredSkillTools = createAgentToolRegistry({ core, authorize: async () => false })
+  const skillToolRegistry = { catalog: () => registeredSkillTools.catalog('public') }
   const capabilitySkills = createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal)
   const builtinSkillTools = createSkillToolCatalog(skillToolRegistry)
   const mcpSkillTools = createMcpSkillToolDirectory(core.db, {

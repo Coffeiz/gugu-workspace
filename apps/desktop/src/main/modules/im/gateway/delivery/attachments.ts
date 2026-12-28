@@ -32,6 +32,18 @@ export function createDesktopImAttachmentSender(directory: string,
       routes.set(id, route)
       return () => { if (routes.get(id) === route) routes.delete(id) }
     },
+    resolveGroupTarget(platform: unknown, connectionId: unknown) {
+      if (typeof platform !== 'string' || typeof connectionId !== 'string') return null
+      const route = routes.get(key(platform, connectionId))
+      if (!route?.group) return null
+      return {
+        platform: route.connection.platform,
+        botId: route.connection.botId,
+        boundUserId: route.group.ownerPlatformUserId,
+        chatType: 'group' as const,
+        recipient: route.group.id,
+      }
+    },
     async sendLinks(params: Record<string, unknown>, signal: AbortSignal) {
       const { platform, connectionId, eventKey, sealedEvent, message, buttons } = params
       if (typeof platform !== 'string' || typeof connectionId !== 'string' || typeof eventKey !== 'string'

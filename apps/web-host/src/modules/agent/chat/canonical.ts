@@ -21,7 +21,7 @@ function number(value: string | null): number | null {
 /** 单条查询提供同一快照的 owner 授权、baseline 与正文；附件媒体不在此端口读取。 */
 export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 'connect'>): HistoryReaderPort {
   return {
-    async read(identity, signal) {
+    async read(identity, signal, snapshotBaseline) {
       signal?.throwIfAborted()
       if (!identity.ownerId || !/^[1-9]\d*$/.test(identity.sessionId) || !Number.isSafeInteger(Number(identity.sessionId)))
         throw new TypeError('Agent 会话身份无效')
@@ -32,9 +32,22 @@ export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 
                 m.im_event_received_ms::text, m.created_at::text, m.sent_at::text, m.quoted_text,
                 m.files, m.platform_user_id, m.platform_user_name, s.source, m.chat_type,
                 (SELECT b.owner_platform_user_id FROM user_bots b WHERE b.user_id=s.user_id AND b.platform=s.source AND b.id::text=s.bot_id) AS owner_platform_user_id
-           FROM agent_sessions s LEFT JOIN agent_messages m ON m.session_id = s.id
+           FROM agent_sessions s
+           LEFT JOIN agent_messages summary ON summary.id=(
+             SELECT id FROM agent_messages
+             WHERE session_id=s.id AND role='summary' AND $3::bigint IS NOT NULL
+             ORDER BY coalesce(history_anchor_seq,message_seq) DESC,
+               (history_anchor_seq IS NULL) DESC,message_seq DESC LIMIT 1
+           )
+           LEFT JOIN agent_messages m ON m.session_id = s.id
+           AND ($3::bigint IS NULL OR m.id=summary.id OR (
+             m.role<>'summary' AND left(coalesce(m.run_id,''),11)<>'im-pending:'
+             AND (greatest(s.baseline_message_seq,$3::bigint,coalesce(summary.covers_until_seq,0))=0
+               OR coalesce(m.history_anchor_seq,m.message_seq)>
+                 greatest(s.baseline_message_seq,$3::bigint,coalesce(summary.covers_until_seq,0)))
+           ))
            AND NOT (m.role='system' AND coalesce(m.content_json->>'kind','')='subagent_background_wake')
-          WHERE s.user_id = $1 AND s.id = $2`, [identity.ownerId, identity.sessionId])
+          WHERE s.user_id = $1 AND s.id = $2`, [identity.ownerId, identity.sessionId, snapshotBaseline ?? null])
       signal?.throwIfAborted()
       if (!result.rows.length) throw new Error('Agent 会话不存在')
       const rows: PersistedHistoryRow[] = result.rows.filter(row => row.id != null).map(row => ({

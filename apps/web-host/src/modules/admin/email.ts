@@ -173,7 +173,6 @@ export function createAdminEmailTranslator(environment: NodeJS.ProcessEnv, confi
       base_url: setting('base_url', 'AI__BASE_URL', 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
       api_format: setting('api_format', 'AI__API_FORMAT', ''),
       thinking: setting('thinking', 'AI__THINKING', ''),
-      reasoning_effort: setting('reasoning_effort', 'AI__REASONING_EFFORT', ''),
       ollama_api_mode: setting('ollama_api_mode', 'AI__OLLAMA_API_MODE', 'native'),
       ollama_mode: setting('ollama_mode', 'AI__OLLAMA_MODE', 'local'),
       timeout_ms: 300_000,

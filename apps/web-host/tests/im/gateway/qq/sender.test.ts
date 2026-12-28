@@ -419,21 +419,60 @@ test('QQ 工具回执只在明确被动拒绝后改发一次，超时和权限�
   }
 })
 
-test('QQ 并行工具按会话滑动限频，同一入站的超量次数合并，正文与中间消息不受限', async t => {
+test('QQ 被动工具不占主动窗口，主动文字、媒体、按钮和流首帧共用关系额度', async t => {
+  const f = fixture(), now = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const active = { ...target, messageId: undefined }
+  const tool = notice(now - 3_600_000)
+  await Promise.all(Array.from({ length: 16 }, () => f.sender.text(notice(now), '被动回执')))
+  assert.equal(f.calls.length, 16)
+  await f.sender.media(active, { image: true, fileInfo: 'synthetic' })
+  await f.sender.interaction(target, { prompt_id: 7, options: [{ label: '确认', token: 'synthetic' }] })
+  const stream = f.sender.privateStream(active)
+  stream.push('第一行\n')
+  await stream.flush()
+  await stream.finish('第一行\n第二行')
+  await f.sender.text(active, '主动正文')
+  const results = await Promise.all(Array.from({ length: 20 }, () => f.sender.text(tool, '工具回执')))
+  assert.equal(results.filter(item => item.outcome === 'accepted').length, 13)
+  assert.equal((await f.sender.text(notice(now), '被动回执')).outcome, 'accepted')
+  assert.deepEqual(f.calls.at(-1)?.body.markdown, { content: '工具回执 ×7\n被动回执' })
+})
+
+test('QQ 主动额度不足时按原消息合并同类工具，任务结束后仍能看到摘要', async t => {
   const f = fixture(), now = 1_800_000_000_000
   t.mock.timers.enable({ apis: ['Date'], now })
   const tool = notice(now - 3_600_000)
-  await Promise.all(Array.from({ length: 18 }, () => f.sender.text(tool, '合成进度')))
-  assert.equal(f.calls.length, 15)
-  assert.equal((await f.sender.text(target, '最终正文')).outcome, 'accepted')
-  assert.equal((await f.sender.text(notice(now, 'intermediate'), '中间正文')).outcome, 'accepted')
+  await Promise.all(Array.from({ length: 19 }, () => f.sender.text(tool, '✅ 列出智能体')))
+  assert.equal(f.calls.length, 17)
+  await f.sender.text(tool, '⚠️ 查看智能体')
   assert.equal((await f.sender.text({ ...tool, id: 'another' }, '其他会话')).outcome, 'accepted')
+  await f.sender.text({ ...target, messageId: 'another' }, '其他任务')
+  assert.equal(f.calls.length, 19)
+  await f.sender.text(notice(now - 3_600_000, 'intermediate'), '中间正文')
+  assert.equal((await f.sender.text(target, '最终正文')).outcome, 'accepted')
+  assert.deepEqual(f.calls.slice(-3).map(call => call.body.markdown), [
+    { content: '中间正文' }, { content: '最终正文' }, { content: '✅ 列出智能体 ×2\n⚠️ 查看智能体' },
+  ])
+  await f.sender.flushToolSummary(target)
+  assert.equal(f.calls.length, 22)
+})
+
+test('QQ 被动降级也受主动窗口约束，额度恢复后仅合并本任务的回执', async t => {
+  const f = fixture(), now = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const tool = notice(now)
+  f.setHandler(async () => {
+    if (f.calls.length === 1) throw new QqApiError('message', 400, 40034128)
+    return { id: 'synthetic' }
+  })
+  for (let i = 0; i < 18; i++) await f.sender.text(tool, '进度')
+  assert.equal(f.calls.length, 18)
   t.mock.timers.tick(59_999)
-  assert.equal((await f.sender.text(tool, '合成进度')).outcome, 'rejected')
+  assert.equal((await f.sender.text(tool, '进度')).outcome, 'rejected')
   t.mock.timers.tick(1)
-  await f.sender.text({ ...tool, messageId: 'other-message' }, '新任务')
   await f.sender.text(tool, '继续')
-  assert.deepEqual(f.calls.slice(-2).map(call => call.body.markdown), [{ content: '新任务' }, { content: '继续 (+4)' }])
+  assert.deepEqual(f.calls.at(-1)?.body.markdown, { content: '进度 ×2\n继续' })
 })
 
 test('QQ 明确耗尽后只对同一入站消息跳过被动重试，不影响新消息和其他会话', async () => {

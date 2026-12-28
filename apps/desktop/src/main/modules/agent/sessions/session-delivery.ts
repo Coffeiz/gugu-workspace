@@ -1,4 +1,4 @@
-import { subscribeSession, desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
+import { createSqliteAgentExecutionPhaseReader, subscribeSession, desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { CoreError, dataContext } from '@gugu/core/contracts'
@@ -15,7 +15,7 @@ export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
       FROM agent_session_send_receipts r JOIN agent_sessions s ON s.id=r.session_id
       WHERE s.user_id=${owner} AND r.session_id=${sender.sessionId} AND r.run_id=${sender.runId}
         AND r.round_id=${sender.roundId} AND r.tool_call_id=${callId} AND r.target_session_id=${target.session_id}`.execute(db)
-    return row ? { message_id: row.message_id, run_id: row.target_run_id } : null
+    return row ? { message_id: row.message_id, run_id: row.target_run_id, original_dispatch: 'queued' } : null
   }
   const sessionSend: SessionSendGatePort = {
     async commit(sender, input, request, signal) {
@@ -36,12 +36,31 @@ export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
             AND a.session_id=s.id AND a.run_id=${sender.runId}) AS message_id
           FROM agent_sessions s WHERE s.id=${sender.sessionId} AND s.user_id=${owner}`.execute(tx)
         if (!source) throw new CoreError('conflict', '来源会话不可用')
+        const { rows: [prior] } = await sql<{ message_id: number; target_run_id: string; target_session_id: number; same_content: number }>`
+          SELECT r.message_id,r.target_run_id,r.target_session_id,m.content=${input.message} AS same_content
+          FROM agent_session_send_receipts r
+          LEFT JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.target_session_id
+          WHERE r.session_id=${sender.sessionId} AND r.run_id=${sender.runId}
+            AND r.round_id=${sender.roundId} AND r.tool_call_id=${toolCallId}`.execute(tx)
+        if (prior) {
+          if (prior.target_session_id !== targetId || !prior.same_content)
+            return { error: '同一调用已绑定其他投递参数', code: 'conflict' }
+          return {
+            target_session_id: targetId, message_id: prior.message_id, dispatch: 'replayed' as const,
+            run_id: prior.target_run_id, original_dispatch: 'queued',
+            ...await subscribeSession(tx, Number(sender.sessionId), targetId, prior.target_run_id, input.notify),
+          }
+        }
         const { rows: [duplicate] } = await sql<{ message_id: number; run_id: string }>`
           SELECT m.id AS message_id,r.target_run_id AS run_id FROM agent_session_send_receipts r
           JOIN agent_messages m ON m.id=r.message_id AND m.session_id=r.target_session_id
           WHERE r.session_id=${sender.sessionId} AND r.target_session_id=${targetId} AND m.origin='agent'
-            AND m.content=${input.message} AND julianday(m.created_at)>julianday('now','-10 minutes')
+            AND r.dispatch IN ('queued','started') AND m.content=${input.message} AND julianday(m.created_at)>julianday('now','-10 minutes')
           ORDER BY m.id DESC LIMIT 1`.execute(tx)
+        if (!duplicate && input.if_busy !== 'queue') {
+          const phases = await createSqliteAgentExecutionPhaseReader(tx)([targetId], sender.ownerId)
+          if (phases.get(targetId) !== 'idle') return null
+        }
         let messageId = duplicate?.message_id
         const runId = duplicate?.run_id ?? randomUUID()
         if (!duplicate) {
@@ -62,9 +81,14 @@ export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
         await sql`INSERT INTO agent_session_send_receipts
           (session_id,run_id,round_id,tool_call_id,target_session_id,message_id,target_run_id,dispatch)
           VALUES(${sender.sessionId},${sender.runId},${sender.roundId},${toolCallId},${targetId},${messageId},${runId},${dispatch})`.execute(tx)
-        return { target_session_id: targetId, message_id: messageId, dispatch,
+        return { target_session_id: targetId, message_id: messageId, dispatch, run_id: runId,
+          ...(duplicate && { original_dispatch: 'queued' }),
           ...await subscribeSession(tx, Number(sender.sessionId), targetId, runId, input.notify) }
       })
+      if (!result) return { kind: 'completed', successful: false, mutated: false,
+        value: { code: 'busy', error: '目标会话忙碌，消息未投递' } }
+      if ('error' in result)
+        return { kind: 'completed', successful: false, mutated: false, value: result }
       if (result.dispatch === 'queued') wake()
       return { kind: 'completed', successful: true, mutated: result.dispatch === 'queued', value: result }
     },

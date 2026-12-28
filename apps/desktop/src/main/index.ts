@@ -887,6 +887,7 @@ else {
           return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
         },
         'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+        'agent.im.resolveGroupTarget': params => imAttachments.resolveGroupTarget(params.platform, params.connectionId),
         'agent.im.sendAttachment': async (params, signal) => {
           const isQq = params.platform === 'qq'
           if (isQq) report('gateway.qq_file_delivery_started')

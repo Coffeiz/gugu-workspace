@@ -66,8 +66,15 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
         key(identity, request.toolCallId),
         signal, source,
       )
-      if (db && !value.error && typeof value.run_id === 'string')
-        Object.assign(value, await subscribeSession(db,source.session_id,input.session_id,value.run_id,input.notify))
+      if (db && !value.error && typeof value.run_id === 'string') {
+        try {
+          Object.assign(value, await subscribeSession(db, source.session_id, input.session_id, value.run_id, input.notify))
+        } catch {
+          return { kind: 'completed', mutated: true, successful: true, value: {
+            ...value, tracking: false, tracking_error: '消息已投递，跟踪登记未确认，请用 agent_read 核对进度，勿重复发送。',
+          } }
+        }
+      }
       return { kind: 'completed', mutated: !value.error, successful: !value.error, value }
     },
   }

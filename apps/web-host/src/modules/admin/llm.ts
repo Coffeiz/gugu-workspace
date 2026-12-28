@@ -36,7 +36,7 @@ export interface AdminLlmPresetOptions {
 }
 
 const aiKeys = [
-  'provider', 'api_key', 'base_url', 'model', 'max_tokens', 'context_tokens', 'thinking', 'reasoning_effort',
+  'provider', 'api_key', 'base_url', 'model', 'max_tokens', 'context_tokens', 'thinking',
   'reasoning_persistence', 'image', 'image_detail', 'video', 'audio', 'web_search_enabled', 'api_format',
   'ollama_mode', 'ollama_api_mode', 'ollama_keep_alive', 'deployment_mode', 'local_runtime',
   'capability_overrides', 'capability_checked_at', 'capability_fingerprint',
@@ -44,7 +44,7 @@ const aiKeys = [
 const createFields = new Set(['name', ...aiKeys])
 const updateFields = new Set(['name', ...aiKeys.filter(key => !['capability_checked_at', 'capability_fingerprint'].includes(key))])
 const defaults: Record<string, unknown> = {
-  max_tokens: DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: DEFAULT_LLM_CONTEXT_TOKENS, thinking: '', reasoning_effort: '', reasoning_persistence: 'off',
+  max_tokens: DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: DEFAULT_LLM_CONTEXT_TOKENS, thinking: '', reasoning_persistence: 'off',
   image: false, image_detail: 'auto', video: false, audio: false, web_search_enabled: false, api_format: '',
   ollama_mode: 'local', ollama_api_mode: 'native', ollama_keep_alive: '5m', deployment_mode: 'cloud',
   local_runtime: 'other', capability_overrides: {}, capability_checked_at: '', capability_fingerprint: '',

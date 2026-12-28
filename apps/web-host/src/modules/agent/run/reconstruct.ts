@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWaitAnchorKind, builtinSubagentCatalog } from '@gugu/core/agent'
 import { canonicalAgentToolName } from '@gugu/core/agent'
 import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
@@ -193,7 +194,8 @@ export function createWebAgentRagResources(options: {
         async loadTools(signal) {
           const runConfiguration = await configuration(identity, signal ?? new AbortController().signal)
           const configured = new Set(runConfiguration.toolNames.map(canonicalAgentToolName))
-          return (await rag.toolRegistry.capabilities(identity)).filter(definition => configured.has(definition.name)).map(definition => definition.schema)
+          const selected = (await rag.toolRegistry.capabilities(identity)).filter(definition => configured.has(definition.name))
+          return collaborationDirectory(selected).tools.map(definition => definition.schema)
         },
         digest: context.digest, nextId: context.nextId,
         // 将异常交回 Core compactContext，由它按本次上下文预算调用脱敏诊断并执行旧版确定性回退。

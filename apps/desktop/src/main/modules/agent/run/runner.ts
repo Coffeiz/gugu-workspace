@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import { searchUploadSummary } from '@gugu/agent/tools/files/search-image'
 import { imFilePathPermission } from '@gugu/agent/scenes/im/index'
@@ -6,7 +7,7 @@ import {bindSessionDirectory} from '../sessions/external-directory.js'
 import { BackgroundShell, manageBackground, taskViewQuery } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import {
-  agentPromptPreferenceFields, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
+  agentPromptPreferenceFields, backgroundWaitAnchorKind, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
   createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
   createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
   createSqliteAgentSessionSource, createSubagentServiceTools, privateImAskUserPolicy, imAskUserPolicy, loadSqliteAgentRunSecret,
@@ -45,7 +46,7 @@ import {
   createSqliteAgentAdmission, drainAgentRuns, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun,
 } from '@gugu/core/host/run'
 import {
-  createSqlAgentSessionDirectoryReader, createSqliteAgentExecutionPhaseReader,
+  cancelVerifiedDesktopSession, sessionWorkspaceDirectories, createSqlAgentSessionDirectoryReader, createSqliteAgentExecutionPhaseReader,
   ownerImReplySource, startSessionTracking, withSessionDecisions, sessionAutomatic, createSqliteInteractionActivator, createSqliteInteractionProjection, createSqliteToolConfirmation,
   describeSqliteMcpCredential, droppedFileReferenceId, manageDesktopSessionShellMode,
   readDesktopTurnReferences, workspaceFileReferenceId,
@@ -358,8 +359,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       relativePath: 'relativePath' in result && typeof result.relativePath === 'string' ? result.relativePath : undefined }
   }
 
-  async function readDesktopShellPreferences() {
-    const local = readPreferenceDocument(await createKyselyPreferenceDocumentStore(db, 'sqlite').read(ownerId))
+  async function readDesktopShellPreferences(client: Kysely<Database> = db) {
+    const local = readPreferenceDocument(await createKyselyPreferenceDocumentStore(client, 'sqlite').read(ownerId))
     return {
       automaticMode: local.automatic_mode_enabled === true,
       shellEnabled: (local.shell_enabled ?? true) === true,
@@ -933,10 +934,23 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return true
         } : undefined,
         secret, summaries, confirm: permissionConfirmation, respond: responseConfirmation,
+        firstSend:directory.sessionSend,
+        initialSettings: {
+          models: async () => await hostRequest('agent.schedules.modelCatalog', {}) as Awaited<ReturnType<import('@gugu/core/host/sessions').InitialSessionPorts['models']>>,
+          directories: async () => sessionWorkspaceDirectories(await hostRequest('agent.files.workspaceList', {})),
+        },
+        async cancelRun(identity, revision, signal) {
+          const id = Number(identity.sessionId)
+          if (identity.ownerId !== ownerId) return false
+          const result = await cancelVerifiedDesktopSession(db, ownerId, id, identity.runId, revision, signal)
+          if (result !== 'requested') return false
+          await sessionRuns.notifyCancel(id, identity.runId)
+          return true
+        },
         async desktopSettings(tx, identity, signal) {
           if (!await authorizeWrite(tx, identity, signal)) return false
           return sessionAutomatic(tx, 'sqlite', ownerId, Number(identity.sessionId),
-            (await readDesktopShellPreferences()).automaticMode, identity.runId)
+            (await readDesktopShellPreferences(tx)).automaticMode, identity.runId)
         },
         baseline: async () => (await readDesktopShellPreferences()).automaticMode,
         async submit(_owner, target, run, prompt, event, reply) {
@@ -1113,7 +1127,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ]),
       searchAvailableSources: true,
     })
-    if (config === null || sessionId === null) return { kind: 'catalog' as const, catalog: registry.catalog(), definitions: registry.definitions }
+    if (config === null || sessionId === null) return { kind: 'catalog' as const, catalog: registry.catalog('public'), definitions: registry.definitions }
+    const ownerBackgroundWait = desktopChat || Boolean(imSession)
     const { tools, mcpRuntime, groupTools, groupSkillRegistry, delegation, configuredTools } =
       createDesktopToolRuntime({
         db, ownerId, sessionId, interactive, imSession: Boolean(imSession), groupChat, registry,
@@ -1129,7 +1144,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
         deepResearch, imageSearch, memberImageSearch: groupChat ? paidSearchTools(undefined, imageMode !== true).imageSearch : undefined, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
-        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
+        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', ownerBackgroundWait),
       })
     const adapter = adapterFor(config)
     const imageOverride = config.capability_overrides?.image ?? config.image
@@ -1245,7 +1260,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         instruction: readAgentPrompt('compress_conv.md', promptDirectory), digest, nextId: randomUUID,
         async loadTools(signal) {
           signal?.throwIfAborted()
-          return (await configuredTools(identity)).map(tool => tool.schema)
+          return collaborationDirectory(await configuredTools(identity)).tools.map(tool => tool.schema)
         },
         diagnostic: error => { throw error },
       })
@@ -1329,7 +1344,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       } } : {}),
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
-      db, secret, history: { backgroundWaitEnabled: desktopChat && !imSession, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
+      db, secret, history: { backgroundWaitEnabled: ownerBackgroundWait, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
         async bindRun(tx, identity, input) {
           if (input.queueClaim) await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(
@@ -1439,20 +1454,31 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
             void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           }
           if (desktopReply && input.text.trim()) {
-            const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
-              SELECT im.platform,im.connection_id FROM desktop_im_sessions im
+            const { rows: [binding] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
+              SELECT im.platform,im.connection_id,s.chat_type FROM desktop_im_sessions im
               JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
-              JOIN agent_session_send_receipts r ON r.target_session_id=s.id
               WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
-                AND coalesce(s.chat_type,'c2c')='c2c' AND r.target_run_id=${input.identity.runId}
-                AND r.dispatch='started'`.execute(db)
+                AND (
+                  EXISTS (SELECT 1 FROM agent_session_send_receipts r
+                    WHERE r.target_session_id=s.id AND r.target_run_id=${input.identity.runId}
+                      AND r.dispatch='started')
+                  OR EXISTS (SELECT 1 FROM agent_messages m
+                    WHERE m.session_id=s.id AND m.run_id=${input.identity.runId}
+                      AND m.role='system' AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind})
+                )`.execute(db)
             if (binding) {
               try {
-                await hostRequest('agent.schedules.im.deliver', {
-                  target: { platform: binding.platform, chatType: 'c2c' },
-                  connectionId: binding.connection_id, text: input.text,
-                }, AbortSignal.timeout(30_000))
-                agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' })
+                const isGroup = binding.chat_type === 'group'
+                const target = isGroup
+                  ? await hostRequest('agent.im.resolveGroupTarget', { platform: binding.platform, connectionId: binding.connection_id })
+                  : { platform: binding.platform, chatType: 'c2c' }
+                if (target) {
+                  await hostRequest('agent.schedules.im.deliver', isGroup
+                    ? { target, text: input.text }
+                    : { target, connectionId: binding.connection_id, text: input.text },
+                  AbortSignal.timeout(30_000))
+                  agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' })
+                }
               } catch (error) {
                 agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.session.im.failed' })
                 agentLog.diagnose('finalization_hook_failed', { identity: input.identity, phase: 'finalization', error })

@@ -1,4 +1,4 @@
-import { backgroundWaitAnchorKind } from '@gugu/core/agent'
+import { activityRevision, backgroundWaitAnchorKind } from '@gugu/core/agent'
 import { stableJson } from '@gugu/core/agent'
 import type { ImPlatform, ImChatType } from '@gugu/core/im/access'
 import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/core/im/attention/directive'
@@ -447,11 +447,19 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
       })
     },
     /** 精确记录当前 selected 的取消，不触碰后续 queued。 */
-    async requestCancel(ownerId: string, sessionId: string, runId?: string): Promise<RunIdentity | null> {
+    async requestCancel(ownerId: string, sessionId: string, runId?: string, expected?: { revision: string; status: string }): Promise<RunIdentity | null> {
       const scope = { ownerId, sessionId, runId: 'scope' }
       return withPostgresTransaction(pool, async client => {
         if (!await lockAgentRunSession(client, scope)) return null
-        const result = await client.query<{ run_id: string }>("UPDATE agent_run_dispatch SET cancel_requested=true WHERE user_id=$1 AND session_id=$2 AND state='selected' AND ($3::text IS NULL OR run_id=$3) RETURNING run_id", [ownerId, sessionId, runId ?? null])
+        if (expected && runId) {
+          const { rows: [checkpoint] } = await client.query<{ version: string; status: string }>(
+            `SELECT c.version,c.status FROM agent_run_checkpoints c
+              JOIN agent_sessions s ON s.user_id=c.user_id AND s.id=c.session_id AND s.active_run_id=c.run_id
+              WHERE c.user_id=$1 AND c.session_id=$2 AND c.run_id=$3 FOR UPDATE OF c`, [ownerId, sessionId, runId])
+          if (!checkpoint || ['completed','failed','cancelled','unknown'].includes(checkpoint.status) ||
+            activityRevision(ownerId, Number(sessionId), runId, checkpoint.version, expected.status) !== expected.revision) return null
+        } else if (expected) return null
+        const result = await client.query<{ run_id: string }>("UPDATE agent_run_dispatch SET cancel_requested=true WHERE user_id=$1 AND session_id=$2 AND state='selected' AND ($3::text IS NULL OR run_id=$3) AND ($4::boolean=false OR NOT cancel_requested) RETURNING run_id", [ownerId, sessionId, runId ?? null, !!expected])
         return result.rows[0] ? { ownerId, sessionId, runId: result.rows[0].run_id } : null
       })
     },

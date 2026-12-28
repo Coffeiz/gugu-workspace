@@ -13,6 +13,7 @@ import type { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences
 import { formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '@gugu/core/skills'
 import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/core/agent'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
+import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { projectToolCatalog } from '@gugu/agent/capabilities/brief'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
@@ -217,7 +218,8 @@ export function createDesktopRunContextLoader(options: {
         JSON.stringify({ id, name, description }))].join('\n') : ''
       contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences, [builtinIndex, userIndex].filter(Boolean).join('\n\n'))
       const reminders = await readRequestReminders(identity, signal)
-      return { ...loaded, capabilities: { toolNames: tools.map(tool => tool.name), tools },
+      const {tools:visible,grants}=collaborationDirectory(tools)
+      return { ...loaded, capabilities: { toolNames: visible.map(tool => tool.name), tools:visible, collaborationGrants:grants },
         input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
     }
     const turn = await sessionSource.currentTurn(identity, signal)
