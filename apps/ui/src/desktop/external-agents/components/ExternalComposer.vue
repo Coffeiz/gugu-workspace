@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { nativeProviders } from '@gugu/external-agents/contracts'
-import { computed, inject, ref, nextTick, onBeforeUnmount, watch } from 'vue'
+import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
 import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
+import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
 import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
 import { useVoiceAvailability } from '@/components/common/gugu-chat/composer/useVoiceAvailability'
 import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
@@ -15,7 +18,8 @@ import { useDesktopReference, referenceDroppedFile } from '../../shell/droppedRe
 import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
-import { local } from '../utils/locale'
+import { local, label } from '../utils/locale'
+import type { ChatFile } from '@/components/common/gugu-chat/chatTypes'
 import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
 
 const props = defineProps<{
@@ -293,10 +297,35 @@ watch(() => props.busy, busy => {
   if (busy) voiceDraftOnly = true
 }, { flush: 'sync' })
 
+function hasComposerDraft() {
+  return Boolean(props.draft.trim() || pendingAtt.value.length || references.value.length || recording.value || voicePending.value)
+}
+async function restoreQueuedDraft(taken: { text: string; files: MediaContent[]; references: string[] }) {
+  emit('draft', taken.text)
+  const restored: ChatFile[] = []
+  for (let i = 0; i < taken.files.length; i++) {
+    const media = taken.files[i]!
+    const ext = media.mimeType.split('/')[1]?.replace('jpeg', 'jpg').replace(/[^a-z0-9]+/giu, '') || (media.type === 'image' ? 'png' : 'mp3')
+    const name = `${media.type}-${i + 1}.${ext}`
+    const binary = atob(media.data)
+    const bytes = new Uint8Array(binary.length)
+    for (let j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j)
+    const file = new File([bytes], name, { type: media.mimeType })
+    const meta = await uploadDesktopAgentAttachment(file)
+    parts.set(meta.attach_id, media)
+    const _thumbUrl = media.type === 'image' ? `data:${media.mimeType};base64,${media.data}` : undefined
+    restored.push({ ...meta, kind: media.type, _thumbUrl })
+  }
+  if (restored.length) {
+    pendingAtt.value = [...pendingAtt.value, ...restored]
+    if (drafts) drafts.patch(props.detail.id, { attachments: [...pendingAtt.value] })
+  }
+  void nextTick(() => composer.value?.focus?.())
+}
 function insertMessageQuote(text: string, author: ExternalSessionDetail['driverId'] | 'self') {
   composer.value?.insertMessageQuote(text, author === 'self', author === 'self' ? undefined : author)
 }
-defineExpose({ insertMessageQuote, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
+defineExpose({ insertMessageQuote, restoreQueuedDraft, hasComposerDraft, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
 const hasFiles = computed(() => !!pendingAtt.value.length || !!references.value.length || attUploading.value || recording.value || voicePending.value)
 watch(hasFiles, (value) => emit('files', value), { immediate: true })
 const disabled = computed(
@@ -309,7 +338,7 @@ const commands = computed(() => {
     { command: '/attach', label: t('chat.addAttachment'), description: local('选择本机文件', 'Choose local files', 'ローカルファイルを選択'), insert: '' },
   ]
   for (const name of ['model', 'stop']) {
-    if (name === 'model' ? !choices.value.length || !props.canConfigure || pendingAtt.value.length : !props.busy) continue
+    if (name === 'model' ? !choices.value.length || !props.canConfigure || attUploading.value : !props.busy) continue
     items.push({ command: '/' + name, label: t('chat.commands.' + name + '.label'),
       description: t('chat.commands.' + name + '.description'), insert: '' })
   }
@@ -380,15 +409,32 @@ async function submit(steer = false) {
     sending.value = false
   }
 }
+const previewUrl = ref('')
+function previewAttachment(file: ChatFile) {
+  const part = file.attach_id ? parts.get(file.attach_id) : undefined
+  if (part && typeof part !== 'string' && part.type === 'image') {
+    previewUrl.value = `data:${part.mimeType};base64,${part.data}`
+    return
+  }
+  if (file._thumbUrl) previewUrl.value = file._thumbUrl
+}
+function onSelectionDraft(event: Event) {
+  const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
+  if (!reference || disposed) return
+  if (references.value.length >= 50) return
+  references.value = [...references.value, { ...reference, selection }]
+  void nextTick(() => composer.value?.focus?.())
+}
+onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onBeforeUnmount(() => {
   disposed = true
+  window.removeEventListener(selectionDraftEvent, onSelectionDraft)
   releasePreviews()
 })
 </script>
 
 <template>
   <GuguChatComposer
-    :queue-draft-loading="sending"
     text-only
     :suggest-objects="suggestReferences"
     :command-options="commands"
@@ -407,6 +453,7 @@ onBeforeUnmount(() => {
     :on-file-picked="onFilePicked"
     :on-paste="onPaste"
     :on-remove-att="removeAtt"
+    :on-open-file="previewAttachment"
     :on-reference-click="openReference"
     :recording="recording"
     :record-secs="recordSecs"
@@ -421,7 +468,7 @@ onBeforeUnmount(() => {
       : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
     :automatic-mode-available="!!provider?.automatic"
     :automatic-mode-enabled="detail.approval === 'auto'"
-    :automatic-mode-saving="!canConfigure"
+    :automatic-mode-saving="Boolean(savingPreference)"
     :on-toggle-automatic-mode="() => emit('toggle')"
     :streaming="busy"
     :send-disabled="disabled"
@@ -429,11 +476,19 @@ onBeforeUnmount(() => {
     :on-stop-streaming="() => emit('cancel')"
   >
     <template #models>
-      <ChatModelPicker ref="picker" v-if="choices.length" :groups="modelGroups" :disabled="(!canConfigure && !savingPreference) || !!pendingAtt.length || attUploading"
+      <ChatModelPicker ref="picker" v-if="choices.length" :groups="modelGroups" :disabled="(!canConfigure && !savingPreference) || attUploading"
         :model-value="selected ? family(selected) : ''" @update:model-value="changeModel"
         :effort-key="selected ? family(selected) : ''" :efforts="levels" :effort-index="index"
         :persistent="supportsPersistent ? persistent : undefined" @toggle-persistent="togglePersistent"
         @update:effort-index="changeLevel" @reselect-effort="persistent && changeLevel($event)" />
     </template>
   </GuguChatComposer>
+  <PreviewLightbox
+    :show="Boolean(previewUrl)"
+    :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
+    :close-label="label('关闭')"
+    @close="previewUrl = ''"
+  >
+    <ImageViewer v-if="previewUrl" :blob-url="previewUrl" />
+  </PreviewLightbox>
 </template>

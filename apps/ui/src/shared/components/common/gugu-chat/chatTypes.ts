@@ -54,7 +54,7 @@ export interface ChatMessage {
   html?: string | null
   files?: ChatFile[]
   agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
-  sessionSendReceipt?: { target_session_id: number; message_id: number; delivery_id?: string }
+  sessionSendReceipt?: ReturnType<typeof import('@gugu/agent/sessions/message-projection').projectSessionActionReceipt>
   generatedImageToolCallId?: string
   references?: ChatReference[]
   /** send_link_buttons 的 Web 渲染（PRD-LLM-24）：URL 均经服务端安全校验。 */

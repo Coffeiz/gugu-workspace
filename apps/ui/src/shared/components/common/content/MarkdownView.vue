@@ -88,9 +88,11 @@ const rendered = computed(() =>
     ? (props.chat ? sanitizeChatHtml(props.html) : sanitizeHtml(props.html))
     : renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text))
 
-// 用上一份已消毒的 HTML 比较，保留图表、输入框和展开区域的实时 DOM 状态。
+// 用上一份已消毒的 HTML 快照做增量 patch：
+// 1. preserveSmartBlocks：保留图表、输入框和展开区域的实时 DOM 状态；
+// 2. streamMotion（流式回复）：保持已生成的段落、代码块、表格节点不被重建，支持边生成边选中与操作。
 let previousMarkup: HTMLTemplateElement | undefined
-function patchSmartChildren(live: Node, previous: Node, next: Node) {
+function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
   const oldChildren = [...previous.childNodes]
   const newChildren = [...next.childNodes]
   const liveChildren = [...live.childNodes]
@@ -99,11 +101,29 @@ function patchSmartChildren(live: Node, previous: Node, next: Node) {
     const current = liveChildren[index]
     if (!current) { live.appendChild(child.cloneNode(true)); return }
     if (old?.isEqualNode(child)) return
-    if (old instanceof HTMLElement && child instanceof HTMLElement && current instanceof HTMLElement
-      && child.matches('.chat-smart-layout-view, .chat-smart-layout, .chat-smart-section')
-      && old.cloneNode().isEqualNode(child.cloneNode())) {
-      patchSmartChildren(current, old, child)
-    } else live.replaceChild(child.cloneNode(true), current)
+    if (old instanceof Text && child instanceof Text && current instanceof Text) {
+      current.nodeValue = child.nodeValue
+      return
+    }
+    if (old instanceof HTMLElement && child instanceof HTMLElement && current instanceof HTMLElement) {
+      // wrapMarkdownTables() 会原地把 <table> 包在 .md-table-scroll 内；
+      // 递归 patch 内部 <table> 即可保留外层滚动容器、hover 态与横向滚动位置。
+      if (current.classList.contains('md-table-scroll') && child.tagName === 'TABLE' && old.tagName === 'TABLE') {
+        const innerTable = current.querySelector(':scope > table')
+        if (innerTable) {
+          patchMarkdownChildren(innerTable, old, child)
+          return
+        }
+      }
+      if (current.tagName === child.tagName
+        && !current.classList.contains('md-table-scroll')
+        && !current.classList.contains('md-mermaid')
+        && old.cloneNode().isEqualNode(child.cloneNode())) {
+        patchMarkdownChildren(current, old, child)
+        return
+      }
+    }
+    live.replaceChild(child.cloneNode(true), current)
   })
   liveChildren.slice(newChildren.length).forEach(child => live.removeChild(child))
 }
@@ -121,14 +141,14 @@ const vMarkdownHtml = {
   },
 }
 function updateMarkup(element: HTMLElement, value: string) {
-  if (!props.preserveSmartBlocks) {
+  if (!props.preserveSmartBlocks && !props.streamMotion) {
     element.innerHTML = value
     previousMarkup = undefined
     return
   }
   const next = document.createElement('template')
   next.innerHTML = value
-  if (previousMarkup) patchSmartChildren(element, previousMarkup.content, next.content)
+  if (previousMarkup) patchMarkdownChildren(element, previousMarkup.content, next.content)
   else element.replaceChildren(next.content.cloneNode(true))
   previousMarkup = next
 }

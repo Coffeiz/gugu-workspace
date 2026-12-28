@@ -66,6 +66,11 @@
       </button>
     </FileBrowserContextMenu>
     <div v-if="showSwitchLoading" class="chat-switch-loading" role="status">{{ t('viewerUi.loading') }}</div>
+    <ChatEmptyHero v-if="showEmptyHero" class="chat-empty-overlay" :title="emptyHeroTitle">
+      <template #icon>
+        <span class="chat-empty-gugu-mark" />
+      </template>
+    </ChatEmptyHero>
     <GuguChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom" />
   </div>
 </template>
@@ -95,6 +100,7 @@ import { agentApi } from '@/services/api'
 import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
+import ChatEmptyHero from './ChatEmptyHero.vue'
 import GuguChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './GuguChatScrollToBottom.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
@@ -141,7 +147,26 @@ defineEmits<{
   referenceClick: [reference: ChatReference]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+// 有 greeting 消息（_greeting: true）或任意历史消息时均不视为空会话，避免遮挡或替换问候语。
+const showEmptyHero = computed(() =>
+  !switchBuffered.value
+  && !props.sessionSettling
+  && !props.streaming
+  && !props.historyState?.loading
+  && !props.messages.length
+  && !props.messages.some(m => m._greeting),
+)
+const emptyHeroIndex = ref(Math.floor(Math.random() * 4))
+watch(() => props.sessionId, () => { emptyHeroIndex.value = Math.floor(Math.random() * 4) })
+const emptyHeroTitle = computed(() => {
+  const list = locale.value.startsWith('en')
+    ? ['Gugu is awake — what’s the plan?', 'Any spark we should chase today?', 'Drop a task, or just think out loud', 'Ready when you are ✨']
+    : locale.value.startsWith('ja')
+    ? ['咕咕、起動しました。何をしますか？', '今日はどんなアイデアを形にしますか？', 'タスクでも雑談でも、どうぞ', 'いつでも始められます ✨']
+    : ['咕咕已上线，有什么点子？', '今天想一起折腾点什么？', '灵感来了吗？随时开聊～', '发个任务，或者随便聊聊']
+  return list[emptyHeroIndex.value % list.length]
+})
 const { canResolveLibraryLink, resolveLibraryTarget, resolveAttachmentTarget, decodeFile } = useChatFileTargets()
 const openContainingFolder = useOpenContainingFolder()
 const fileMenu = ref<{ x: number; y: number; button: HTMLElement; file?: NonNullable<ReturnType<typeof decodeFile>>; libraryHref?: string; attachmentPath?: string }>()
@@ -551,11 +576,14 @@ defineExpose({
 .chat-messages { overflow-anchor: none; }
 .chat-messages.is-switch-buffered { visibility: hidden; }
 .chat-switch-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--content-secondary); font-size: var(--font-size-sm); }
-.chat-context-compacted {
-  padding: var(--space-xs) var(--space-sm);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  text-align: center;
+.chat-empty-overlay { position: absolute; inset: 0; pointer-events: none; }
+.chat-empty-gugu-mark {
+  display: block;
+  width: 44px;
+  height: 44px;
+  background-color: currentColor;
+  mask: url('/brand/bird-solid.svg') center / contain no-repeat;
+  -webkit-mask: url('/brand/bird-solid.svg') center / contain no-repeat;
 }
 .chat-history-status { position: sticky; top: 0; height: 0; z-index: 1; text-align: center; }
 .chat-history-status button { position: relative; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface-base); color: var(--text-secondary); font: inherit; cursor: pointer; }

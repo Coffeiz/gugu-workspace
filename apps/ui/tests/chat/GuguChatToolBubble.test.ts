@@ -258,7 +258,7 @@ it('虚拟滚动卸载后不再请求展开，也不写入旧组件的详情状�
 
 it('折叠的跨会话发送回执也能跳转到接收消息', () => {
   setActivePinia(createPinia())
-  const { host } = mountBubble({ toolName: 'session_send', sessionSendReceipt: { target_session_id: 12, message_id: 34 } })
+  const { host } = mountBubble({ toolName: 'agent_send', sessionSendReceipt: { target_session_id: 12, message_id: 34 } })
   host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: 34 })
 })
@@ -266,11 +266,33 @@ it('折叠的跨会话发送回执也能跳转到接收消息', () => {
 it('外部投递回执按会话编号打开智能体，不把投递编号交给内置聊天', () => {
   setActivePinia(createPinia())
   const open = vi.fn()
-  const { host } = mountBubble({ toolName: 'session_send',
+  const { host } = mountBubble({ toolName: 'agent_send',
     sessionSendReceipt: { target_session_id: 2147483649, message_id: 8 },
   }, undefined, open)
   host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
   expect(open).toHaveBeenCalledWith(2147483649)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
+it('新建收据即使首发待核对也可接管，并忽略其他会话的消息引用', () => {
+  setActivePinia(createPinia())
+  const { host } = mountBubble({ toolName: 'agent_create', toolResult: {
+    created: true, session_id: 12, dispatch_error: { code: 'outcome_unknown' },
+    first_dispatch: { target_session_id: 21, message_id: 34 },
+  } })
+  expect(host.textContent).toContain('chatUi.sessionFirstDispatchUnknown')
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: null })
+})
+
+it('外部空建收据打开实际外部会话', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const { host } = mountBubble({ toolName: 'agent_create', toolResult: {
+    created: true, session_id: 2147483649,
+  } }, undefined, open)
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(2147483649)
   expect(useUiStore().pendingChatNavigation).toBeNull()
 })
 
@@ -295,7 +317,7 @@ it('切换派发后忽略迟到的状态，停止跟踪只提交当前收据一�
     .mockResolvedValueOnce({tracking:true,event:'interaction'})
     .mockResolvedValueOnce({tracking:false,event:'interaction'})
   const receipt = {target_session_id:12,message_id:34,delivery_id:'first'}
-  const { host, msg } = mountBubble({toolName:'session_send',sessionSendReceipt:receipt})
+  const { host, msg } = mountBubble({toolName:'agent_send',sessionSendReceipt:receipt})
   msg.sessionSendReceipt = {...receipt,delivery_id:'second'}
   await vi.waitFor(() => expect(host.textContent).toContain('chatUi.tracking.stop'))
   first.resolve({tracking:false,event:'completed'})

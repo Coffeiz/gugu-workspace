@@ -18,7 +18,17 @@
     </GuguChatActivityLine>
     <div class="activity-timeline">
       <template v-for="{ tool, image } in timeline" :key="tool.id">
-        <Transition name="activity-expand">
+        <Transition
+          :css="false"
+          @before-enter="prepareRevealEnter"
+          @enter="animateRevealEnter"
+          @after-enter="cleanupRevealTransition"
+          @enter-cancelled="cancelRevealTransition"
+          @before-leave="prepareRevealLeave"
+          @leave="animateRevealLeave"
+          @after-leave="cleanupRevealTransition"
+          @leave-cancelled="cancelRevealTransition"
+        >
           <div v-if="expanded" class="activity-reveal">
             <div class="activity-details">
               <GuguChatToolBubble
@@ -38,7 +48,17 @@
         {{ t('chatUi.viewedImages', { count: images.length }) }}
         <FlipChevron :open="imagesOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
       </button>
-      <Transition name="activity-expand">
+      <Transition
+        :css="false"
+        @before-enter="prepareRevealEnter"
+        @enter="animateRevealEnter"
+        @after-enter="cleanupRevealTransition"
+        @enter-cancelled="cancelRevealTransition"
+        @before-leave="prepareRevealLeave"
+        @leave="animateRevealLeave"
+        @after-leave="cleanupRevealTransition"
+        @leave-cancelled="cancelRevealTransition"
+      >
         <div v-if="imagesOpen" class="activity-reveal">
           <div class="activity-details">
             <div class="viewed-strip">
@@ -226,9 +246,90 @@ watch([activityKey, label, () => primaryTool.value?._replayedTool], ([key, nextL
   }
 }, { immediate: true })
 
+const revealTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis), opacity var(--motion-hover-card) var(--motion-ease-standard)'
+const revealTransitionCleanups = new Map<HTMLElement, () => void>()
+
+function prepareRevealEnter(element: Element) {
+  const node = element as HTMLElement
+  node.style.height = '0px'
+  node.style.opacity = '0'
+  node.style.overflow = 'hidden'
+}
+
+function prepareRevealLeave(element: Element) {
+  const node = element as HTMLElement
+  node.style.height = `${node.getBoundingClientRect().height}px`
+  node.style.opacity = '1'
+  node.style.overflow = 'hidden'
+}
+
+function animateReveal(element: Element, targetHeight: string, targetOpacity: string, done: () => void) {
+  if (reducedMotion && reducedMotion.matches) {
+    done()
+    return
+  }
+  const node = element as HTMLElement
+  revealTransitionCleanups.get(node)?.()
+  let finished = false
+  let timer: number | undefined
+  let frame: number | undefined
+  const dispose = () => {
+    if (finished) return
+    finished = true
+    node.removeEventListener('transitionend', onEnd)
+    if (timer !== undefined) window.clearTimeout(timer)
+    if (frame !== undefined) window.cancelAnimationFrame(frame)
+    revealTransitionCleanups.delete(node)
+  }
+  const finish = () => {
+    if (finished) return
+    dispose()
+    done()
+  }
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === node && event.propertyName === 'height') finish()
+  }
+  node.addEventListener('transitionend', onEnd)
+  // 强制回流锁定起始高度，确保收起到精确的 0px 后再卸载，避免底部跳动。
+  void node.offsetHeight
+  node.style.transition = revealTransition
+  frame = window.requestAnimationFrame(() => {
+    frame = undefined
+    if (finished) return
+    node.style.height = targetHeight
+    node.style.opacity = targetOpacity
+  })
+  timer = window.setTimeout(finish, 380)
+  revealTransitionCleanups.set(node, dispose)
+}
+
+function animateRevealEnter(element: Element, done: () => void) {
+  const node = element as HTMLElement
+  animateReveal(node, `${node.scrollHeight}px`, '1', done)
+}
+
+function animateRevealLeave(element: Element, done: () => void) {
+  animateReveal(element, '0px', '0', done)
+}
+
+function cancelRevealTransition(element: Element) {
+  const node = element as HTMLElement
+  revealTransitionCleanups.get(node)?.()
+  cleanupRevealTransition(node)
+}
+
+function cleanupRevealTransition(element: Element) {
+  const node = element as HTMLElement
+  node.style.height = ''
+  node.style.opacity = ''
+  node.style.overflow = ''
+  node.style.transition = ''
+}
+
 onScopeDispose(() => {
   clearTimeout(animation)
   clearTimeout(processingDelay)
+  for (const cancel of revealTransitionCleanups.values()) cancel()
 })
 </script>
 
@@ -256,24 +357,11 @@ onScopeDispose(() => {
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 :deep(.tool-event-head:hover) { background-color: var(--surface-soft-hover); }
-/* 裁剪整个过渡容器，折叠到 0 时内部间距也不会扩大可滚动区域。 */
-.activity-reveal {
-  display: grid;
-  grid-template-rows: 1fr;
-  min-block-size: 0;
-  overflow: clip;
-  contain: inline-size;
-}
+/* 统一由 JS height 动画收起到精确 0px，内部间距改用 padding 随裁剪层一起归零。 */
+.activity-reveal { min-block-size: 0; overflow: hidden; }
 .activity-details { min-height: 0; overflow: hidden; }
-/* 行间距随裁剪层一起收起。 */
-.activity-timeline .activity-details > :first-child { margin-block-start: 5px; }
-.activity-expand-enter-active, .activity-expand-leave-active {
-  transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
-    opacity var(--motion-hover-card) var(--motion-ease-standard);
-}
-.activity-expand-enter-from, .activity-expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.activity-timeline .activity-details { padding-block-start: 5px; }
 @media (prefers-reduced-motion: reduce) {
-  :deep(.tool-event-head), :deep(.flip-chevron),
-  .activity-expand-enter-active, .activity-expand-leave-active { transition: none; }
+  :deep(.tool-event-head), :deep(.flip-chevron) { transition: none; }
 }
 </style>

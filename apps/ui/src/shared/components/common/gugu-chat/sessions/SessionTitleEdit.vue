@@ -38,8 +38,7 @@
     </span>
     <span v-else ref="sidebarTitle" class="exp-session-title" :class="{ 'is-running-title': running, 'is-overflowing': titleOverflows }" :title="title" :aria-label="running ? title : undefined" @dblclick.stop="startEdit()">
       <span ref="sidebarTitleText" class="exp-session-title-text">
-        <template v-if="running"><span v-for="(character, index) in titleCharacters" :key="index" class="session-title-character" :style="{ animationDelay: `${index * waveStep}ms` }" aria-hidden="true">{{ character }}</span></template>
-        <template v-else>{{ title }}</template>
+        <RunningWaveText :text="title" :running="running" />
       </span>
     </span>
     <button
@@ -55,9 +54,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, nextTick, watchEffect } from 'vue'
+import { ref, nextTick, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
+import RunningWaveText from './RunningWaveText.vue'
 
 const sidebarTitle = ref<HTMLElement | null>(null)
 const sidebarTitleText = ref<HTMLElement | null>(null)
@@ -89,9 +89,6 @@ const props = defineProps<{
   running?: boolean
 }>()
 const { t } = useI18n()
-const titleCharacters = computed(() => Array.from(props.title))
-// 波峰持续周期的 40%，留出剩余 60% 让整行依次起跳。
-const waveStep = computed(() => Math.min(60, 720 / Math.max(1, titleCharacters.value.length - 1)))
 
 const editing = ref(false)
 const draft = ref('')
@@ -170,14 +167,6 @@ function resetHeaderText() {
   mask-image: linear-gradient(to right, #000 calc(100% - 1em), transparent);
 }
 .is-running-title { padding-block:2px; margin-block:-2px; }
-.session-title-character { display:inline-block; white-space:pre; animation:session-title-wave 1.2s ease-in-out infinite; }
-@keyframes session-title-wave {
-  0%, 40%, 100% { transform:translateY(0); }
-  20% { transform:translateY(-1.5px); }
-}
-@media(prefers-reduced-motion:reduce) {
-  .session-title-character { animation:none; }
-}
 /* 顶部标题栏模式：与项目编辑卡标题同款（默认像纯文本，悬停/聚焦浮出编辑框）。
    不强制 flex 增长，由父容器（GuguChatWindow）的 popup-status margin-left:auto 把右侧
    元素推到右边，标题按内容收缩；max-width: 100% 防止标题被外层压缩到选框溢出。 */

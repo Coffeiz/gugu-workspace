@@ -141,6 +141,44 @@ html[data-theme][data-family] .gugu-fab {
     transform var(--hover-motion-control);
 }
 
+/* ── 选中态字重过渡（全局统一） ──
+   产品字体是可变字重（100–900），font-weight 可平滑插值；
+   transition 不继承，必须声明在真正改变字重的元素上（如会话标题、阶段节点标签）。
+   这里收口所有选中态会切换字重的导航、页签、菜单与芯片，保留原有 hover 过渡属性。 */
+html[data-theme][data-family] :is(
+  .nav-item,
+  .nav-item .nav-label,
+  .nav-item .nav-label-text,
+  .mail-nav-row,
+  .mail-nav-label,
+  .pm-nav-item,
+  .popup-menu-item,
+  .exp-session-title,
+  .tv-html-tab,
+  .sheet-tab,
+  .language-switcher button,
+  .language-preview-nav-item,
+  .choice-chip,
+  .interface-type-option,
+  .canvas-item,
+  .picker-month,
+  .range-btn,
+  .source-chip,
+  .stage-node .node-label,
+  .interaction-choice-label,
+  .dp-day,
+  .dp-year-btn,
+  .month-cell .cell-num
+) {
+  transition:
+    background-color var(--hover-motion-control),
+    border-color var(--hover-motion-control),
+    color var(--hover-motion-control),
+    box-shadow var(--hover-motion-control),
+    opacity var(--hover-motion-control),
+    font-weight var(--hover-motion-control);
+}
+
 /* ── GuguChat session rows ── */
 html[data-theme][data-family] .exp-session-item {
   transition:
@@ -148,7 +186,8 @@ html[data-theme][data-family] .exp-session-item {
     border-color var(--hover-motion-control),
     color var(--hover-motion-control),
     box-shadow var(--hover-motion-control),
-    opacity var(--hover-motion-control);
+    opacity var(--hover-motion-control),
+    font-weight var(--hover-motion-control);
 }
 html[data-theme][data-family] .exp-session-item:hover {
   color: var(--content-primary);

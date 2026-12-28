@@ -33,9 +33,19 @@ export async function turnReferences(refs: readonly ChatReference[]) {
   let notes: Awaited<ReturnType<typeof desktopData.notes>> | undefined
   let events: Awaited<ReturnType<typeof desktopData.calendar>> | undefined
   for (const ref of refs) {
+    const selection = ref.selection
+      ? {
+          location: ref.selection.location,
+          content: ref.selection.content,
+          ...(ref.selection.unsaved !== undefined ? { unsaved: ref.selection.unsaved } : {}),
+          ...(ref.selection.rendered !== undefined ? { rendered: ref.selection.rendered } : {}),
+          ...(ref.selection.version !== undefined ? { version: ref.selection.version } : {}),
+        }
+      : undefined
     if (ref.type === 'file' || ref.type === 'folder') {
       const id = String(ref.id)
       files.push(id.startsWith('drop-') ? id : 'library:' + id)
+      if (selection) context.push({ type: ref.type, targetId: id, label: ref.label, selection })
       continue
     }
     const id = Number(ref.id)
@@ -43,13 +53,13 @@ export async function turnReferences(refs: readonly ChatReference[]) {
       const project = await desktopData.projectDetails(id)
       if (project.deletedAt) throw new Error()
       const { name, status, startDate, deadline, progress, currentStage, stages } = project
-      context.push({ type: ref.type, targetId: id, label: ref.label, name, status, startDate, deadline, progress, currentStage, stages })
+      context.push({ type: ref.type, targetId: id, label: ref.label, name, status, startDate, deadline, progress, currentStage, stages, ...(selection ? { selection } : {}) })
     } else if (ref.type === 'event') {
       events ??= await desktopData.calendar()
       const event = events.find(item => item.id === id)
       if (!event) throw new Error()
       const { title, date, time, endTime, description } = event
-      context.push({ type: ref.type, targetId: id, label: ref.label, title, date, time, endTime, description })
+      context.push({ type: ref.type, targetId: id, label: ref.label, title, date, time, endTime, description, ...(selection ? { selection } : {}) })
     } else {
       let note
       if (ref.type === 'canvas_note') {
@@ -62,7 +72,7 @@ export async function turnReferences(refs: readonly ChatReference[]) {
         note = notes.find(item => item.id === id)
       }
       if (!note) throw new Error()
-      context.push({ type: ref.type, targetId: id, label: ref.label, title: note.title, content: note.contentMd })
+      context.push({ type: ref.type, targetId: id, label: ref.label, title: note.title, content: note.contentMd, ...(selection ? { selection } : {}) })
     }
   }
   return { files, suffix: turnContextSuffix(context) }

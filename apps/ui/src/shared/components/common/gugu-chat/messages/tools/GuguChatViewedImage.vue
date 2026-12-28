@@ -2,8 +2,10 @@
   <button v-if="canPreview && !expired" type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
     :aria-label="label" :title="failed ? t('viewerUi.imageLoadFailed') : label" @click="open">
     <Icon v-if="failed" name="file.image" :size="18" />
+    <img v-else-if="file._thumbUrl" :src="file._thumbUrl" loading="lazy" alt="" @error="failed = true" />
     <img v-else-if="file.reference" :src="thumbnail" loading="lazy" alt="" @error="failed = true" />
-    <img v-else v-lazy-thumb="file.file_path || file.attach_id" alt="" @error="failed = true" />
+    <img v-else-if="useLazyThumb" v-lazy-thumb="file.file_path || file.attach_id" alt="" @error="failed = true" />
+    <Icon v-else name="file.image" :size="18" />
   </button>
   <div v-else class="viewed-image-info" :aria-label="label">
     <span class="viewed-image-icon"><Icon name="file.image" :size="18" /></span>
@@ -30,13 +32,17 @@ const emit = defineEmits<{ openFile: [file: ChatFile]; referenceClick: [referenc
 const { t } = useI18n()
 const files = usePathFileAccess()
 const failed = ref(false)
-const canPreview = computed(() => Boolean(props.file.reference || props.file.file_path || props.file.attach_id))
+const useLazyThumb = computed(() => Boolean(props.file.attach_id || props.file.file_path?.startsWith('/personal/')))
+const canPreview = computed(() => Boolean(props.file._thumbUrl || props.file.reference || props.file.file_path || props.file.attach_id))
 const format = computed(() => (props.file.ext ?? '').toUpperCase())
 const dimensions = computed(() => props.file.img_width && props.file.img_height
   ? `${props.file.img_width} × ${props.file.img_height}` : '')
 const expired = ref(false)
 const readAttachment = inject(chatAttachmentImageKey, undefined)
-watch(() => props.file.attach_id, () => { expired.value = false; failed.value = false })
+watch(
+  [() => props.file.attach_id, () => props.file.reference, () => props.file._thumbUrl, () => props.file.file_path],
+  () => { expired.value = false; failed.value = false },
+)
 // 有期限的预览不使用无限期驻留的缩略图缓存。只向宿主请求附件，不重新访问原始 URL。
 async function readPreview(id: string) {
   if (readAttachment) return readAttachment(id)
@@ -60,7 +66,8 @@ const thumbnail = computed(() => {
   return file ? files.thumbnailUrl(file) : files.systemReferenceUrl?.(id, true)
 })
 function open() {
-  if (props.file.reference) emit('referenceClick', { type: 'file', id: props.file.reference, label: label.value })
+  if (props.file._thumbUrl) emit('openFile', { ...props.file, kind: 'image', name: label.value })
+  else if (props.file.reference) emit('referenceClick', { type: 'file', id: props.file.reference, label: label.value })
   else emit('openFile', { ...props.file, kind: 'image', name: label.value })
 }
 </script>

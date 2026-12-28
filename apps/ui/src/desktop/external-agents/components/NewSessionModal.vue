@@ -82,7 +82,7 @@ watch([() => props.show, driverId], async ([open, driver], _, onCleanup) => {
   }
 }, { immediate: true })
 
-const canSubmit = computed(() => !busy.value && !loadingModels.value &&
+const canSubmit = computed(() => !busy.value &&
   readyDrivers.value.some(item => item.driverId === driverId.value)
   && (!isExternal.value || (!loadingDirs.value && options.value.some(item => item.value === selectedDir.value))),
 )
@@ -93,6 +93,17 @@ function close() {
 
 async function submit() {
   if (!canSubmit.value) return
+  if (!created.value && !pickAfterCreate.value) {
+    // 非「创建后选模型」路径已由 useExternalAgents 的乐观占位与错误重试接管，立即关弹窗避免干等。
+    const createPromise = props.create({ driverId: driverId.value, workspace: selectedDir.value }, model.value || undefined)
+    emit('close')
+    try {
+      await createPromise
+    } catch (error) {
+      showAppError(errorMessage(error))
+    }
+    return
+  }
   busy.value = true
   try {
     if (created.value) {

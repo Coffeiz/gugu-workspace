@@ -56,9 +56,9 @@
   --content-outline: color-mix(in srgb, var(--theme-content-primary) 10%, transparent);
   /* 文档内容需要在亮色玻璃表面保持可读的表格分隔线；通用玻璃边框可能是白色。 */
   --border-document-table: color-mix(in srgb, var(--theme-content-primary) 18%, transparent);
-  /* 表格表头与偶数行斑马纹：基于 --surface-raised 混出不透明色，保证聊天、外部智能体、笔记与浮动表头颜色完全一致。 */
-  --table-header-bg: color-mix(in srgb, var(--theme-action-primary) 8%, var(--surface-raised));
-  --table-row-stripe: color-mix(in srgb, var(--theme-action-primary) 3%, var(--surface-raised));
+  /* 表格表头与偶数行斑马纹：保留用户配色主色，透明叠加自适应聊天、外部智能体、笔记与画布卡片底色。 */
+  --table-header-bg: color-mix(in srgb, var(--theme-action-primary) 8%, transparent);
+  --table-row-stripe: color-mix(in srgb, var(--theme-action-primary) 3%, transparent);
   /* Canvas 图表（chart.js）的网格线与刻度：玻璃主题的通用边框 token 在亮色下接近纯白
      （设计给毛玻璃表面），落在实心表面的画布上会不可见，因此从内容色派生、随主题明暗反转。 */
   --chart-grid-line: color-mix(in srgb, var(--theme-content-secondary) 16%, transparent);

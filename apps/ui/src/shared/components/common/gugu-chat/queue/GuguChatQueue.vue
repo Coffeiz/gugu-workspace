@@ -22,7 +22,7 @@
         </button>
         <button v-if="!editing && streaming && !item.steeringRunId && !item.steering && !item.claimed && item.sessionId != null
           && (item.text.trim() || item.references?.length || item.attachments?.length)
-          && (!item.attachments?.length || item.attachments.every(attachment => attachment.attach_id))"
+          && (!item.attachments?.length || (props.steerReady ? props.steerReady(item) : item.attachments.every(attachment => attachment.attach_id)))"
           type="button" class="chat-pending-steer" @click="emit('steerQueued', item.queueId, item.key)">
           {{ t('chatUi.steerQueued') }}
         </button>
@@ -70,6 +70,7 @@ const props = defineProps<{
   streaming: boolean
   onChangeQueued?: (queueId: string, change: import('@gugu/core/agent-sessions').PendingQueueChange) => Promise<boolean>
   onOpenFile: (file: ChatFile) => void
+  steerReady?: (item: QueuedMessage) => boolean
 }>()
 const emit = defineEmits<{
   editQueued: [item: QueuedMessage]
@@ -87,7 +88,11 @@ const queueDropIndex = ref(-1)
 const attachmentMenu = ref<{ queueId: string; key: number; anchor: HTMLElement } | null>(null)
 const attachmentList = ref<HTMLElement | null>(null)
 const displayQueue = computed(() => {
-  const rows = props.pendingQueue.map((item, index) => ({ item, index, files: item.attachments.filter(file => !file.unavailable && (file.attach_id || file.file_path)) }))
+  const rows = props.pendingQueue.map((item, index) => ({
+    item,
+    index,
+    files: item.attachments.filter(file => !file.unavailable && (file.attach_id || file.file_path || file.name)),
+  }))
   const drag = queueDrag.value
   if (!drag || queueDropIndex.value < 0) return rows
   const from = rows.findIndex(({ item }) => item.queueId === drag.queueId && item.key === drag.key)

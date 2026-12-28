@@ -16,6 +16,8 @@ import Brand from '@/components/common/layout/Brand.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useProjectStore } from '@/stores/projects'
 import { useI18n } from 'vue-i18n'
+import RunningWaveText from '@/components/common/gugu-chat/sessions/RunningWaveText.vue'
+import { useAnyAgentRunning } from '../composables/useAnyAgentRunning'
 
 const { t } = useI18n()
 const update = useDesktopUpdate()
@@ -37,6 +39,7 @@ function handleUpdate() {
 }
 const { unreadTotal } = useMailInboxStatus()
 const projectStore = useProjectStore()
+const agentsRunning = useAnyAgentRunning()
 
 defineProps<{ activeSection: string; unreadNotifications: number; compact: boolean; width: number; minWidth: number; maxWidth: number }>()
 const emit = defineEmits<{
@@ -184,7 +187,7 @@ onUnmounted(() => {
         <button type="button" class="nav-item" :class="{ active: activeSection === 'notes' }" :aria-label="t('navigation.notes')" @click="emit('navigate', 'notes')"><Icon name="canvas.note" size="sm" /><span class="nav-label">{{ t('navigation.notes') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'canvases' }" :aria-label="t('navigation.canvases')" @click="emit('navigate', 'canvases')"><Icon name="canvas.graph" size="sm" /><span class="nav-label">{{ t('navigation.canvases') }}</span></button>
         <button type="button" class="nav-item" :class="{ active: activeSection === 'schedules' }" :aria-label="t('navigation.schedules')" @click="emit('navigate', 'schedules')"><Icon name="admin.alarm" size="sm" /><span class="nav-label">{{ t('navigation.schedules') }}</span></button>
-        <button type="button" class="nav-item" :class="{ active: activeSection === 'agents' }" :aria-label="t('navigation.agents')" @click="emit('navigate', 'agents')"><Icon name="admin.robot2" size="sm" /><span class="nav-label">{{ t('navigation.agents') }}</span></button>
+        <button type="button" class="nav-item" :class="{ active: activeSection === 'agents' }" :aria-label="t('navigation.agents')" @click="emit('navigate', 'agents')"><Icon name="admin.robot2" size="sm" /><span class="nav-label"><RunningWaveText :text="t('navigation.agents')" :running="agentsRunning" /></span></button>
       </div>
       <div class="nav-group">
         <span class="nav-group-label">{{ t('navigation.resources') }}</span>
@@ -276,11 +279,13 @@ onUnmounted(() => {
 .nav-group { position: relative; display: grid; gap: 3px; padding: 0 0 9px; }
 .nav-group:not(:last-child)::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
 .nav-group-label { padding: 7px var(--space-sm) 3px; color: var(--sidebar-label-fg); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
-.nav-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 var(--space-sm); border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.nav-item { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 var(--space-sm); border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nav-item::before { content: ""; position: absolute; inset: -1px; z-index: -1; border: 1px solid var(--sidebar-item-active-border); border-radius: inherit; background: var(--sidebar-item-active); box-shadow: var(--sidebar-item-selected-shadow); opacity: 0; pointer-events: none; transition: opacity var(--hover-motion-control); }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--sidebar-item-hover); }
-.nav-item.active { color: var(--sidebar-item-active-fg); background: var(--sidebar-item-active); border-color: var(--sidebar-item-active-border); box-shadow: var(--sidebar-item-selected-shadow); font-weight: 650; }
+.nav-item.active { color: var(--sidebar-item-active-fg); font-weight: 650; }
+.nav-item.active::before { opacity: 1; }
 .nav-item.soon-item {
   padding-inline-end: 2px;
   color: var(--content-disabled);

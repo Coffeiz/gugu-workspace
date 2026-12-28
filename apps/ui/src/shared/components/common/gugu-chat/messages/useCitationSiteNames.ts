@@ -6,17 +6,25 @@ import type { ChatSource } from '../sessions/chatSources'
 
 const fetchName = pLimit(3)
 const caches = new WeakMap<SiteReader, Map<string, { expires: number; result: Promise<string | null> }>>()
+const unavailableUntil = new WeakMap<SiteReader, number>()
 type SiteReader = (url: string) => Promise<{ name: string | null }>
 const readWebSite: SiteReader = url => post('/chat/citation-site', { url })
 
 function lookup(read: SiteReader, url: URL) {
+  if ((unavailableUntil.get(read) ?? 0) > Date.now()) return Promise.resolve(null)
   const cache = caches.get(read) ?? new Map<string, { expires: number; result: Promise<string | null> }>()
   caches.set(read, cache)
   const cached = cache.get(url.origin)
   if (cached && cached.expires > Date.now()) return cached.result
-  const result = fetchName(() => read(url.origin + url.pathname))
+  const result = fetchName(() => {
+    if ((unavailableUntil.get(read) ?? 0) > Date.now()) return Promise.resolve({ name: null })
+    return read(url.origin + url.pathname)
+  })
     .then(({ name }) => typeof name === 'string' && name.trim() ? name.trim().slice(0, 64) : null)
-    .catch(() => null)
+    .catch(() => {
+      unavailableUntil.set(read, Date.now() + 60_000)
+      return null
+    })
   const entry = { expires: Date.now() + 60_000, result }
   cache.delete(url.origin)
   cache.set(url.origin, entry)

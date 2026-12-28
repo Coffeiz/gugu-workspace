@@ -62,10 +62,10 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
   const subagentNames = new Map<string, string>()
   const subagentStartedAt = new Map<string, number>()
   for (const msg of messages) {
-    if (msg.role !== 'tool' || msg.toolName !== 'agent_message') continue
+    if (msg.role !== 'tool' || msg.toolName !== 'agent_create') continue
     const receipt = subagentResult(msg.toolResult)
-    if (receipt?.action !== 'spawn') continue
-    const run = subagentResult(receipt.run)
+    if (!receipt || (receipt.action !== 'spawn' && receipt.created !== true)) continue
+    const run = subagentResult(receipt.run ?? receipt.agent)
     if (typeof run?.childId !== 'string' || typeof run.agentId !== 'string' || !run.agentId.trim()) continue
     subagentNames.set(run.childId, subagentDisplayName(run.agentId))
     const startedAt = Date.parse(typeof run.updatedAt === 'string' ? run.updatedAt : msg.toolStartedAt ?? msg._createdAt ?? '')

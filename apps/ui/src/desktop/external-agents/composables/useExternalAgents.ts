@@ -2,10 +2,15 @@ import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from
 import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
 import { useSessionListRefresh, type SidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { useWebSessionBadges } from '@/components/common/gugu-chat/sessions/useWebSessionBadges'
+import type { ChatSession, ChatSessionBadge } from '@/components/common/gugu-chat/chatTypes'
 import { subscribeDesktopAgentRunChanges } from '../../shell/agent-session-transport'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError, showAppSuccess } from '@/composables/core/useAppToast'
+import { playGuguSfx } from '@/services/sfx'
+import { createChatReplySound } from '@/utils/chatReplySound'
+import { driverLabel } from '../utils/labels'
 import { createExternalClient } from '../client'
 import {
   formatGuguSessionId, guguListState,
@@ -25,6 +30,7 @@ import type {
   NativeDriver,
   ExternalAgentConnection,
   ExternalAgentDriverId,
+  ExternalDeliveryState,
   ExternalSessionDetail,
   ExternalSessionSummary,
 } from '../types'
@@ -55,12 +61,43 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     return connections.value.find((item) => item.driverId === detail.driverId) ?? null
   })
 
+  const settledDraftTimes = ref<Record<string, string>>({})
+  function syncSettledDraftTimes() {
+    const next: Record<string, string> = {}
+    for (const [id, time] of Object.entries(drafts.draftTimes.value)) {
+      if (time) next[id] = time
+    }
+    settledDraftTimes.value = next
+  }
+  // 仅在切换会话时同步新增/更新的草稿排位；正在输入时不跳动。
+  // 草稿被清空或发送后，仅移除对应记录使其回归原位。
+  watch(selectedSessionId, syncSettledDraftTimes, { immediate: true })
+  watch(drafts.draftIds, (next, prev) => {
+    if (!prev) return
+    let changed = false
+    const copy = { ...settledDraftTimes.value }
+    for (const id of prev) {
+      if (!next.has(id) && id in copy) {
+        delete copy[id]
+        changed = true
+      }
+    }
+    if (changed) settledDraftTimes.value = copy
+  })
+  function sessionSortKey(item: ExternalSessionSummary) {
+    const draftTime = settledDraftTimes.value[item.id] ?? ''
+    return draftTime && draftTime > item.updatedAt ? draftTime : item.updatedAt
+  }
+  function sortSessions(rows: ExternalSessionSummary[]) {
+    return rows.sort((a, b) => sessionSortKey(b).localeCompare(sessionSortKey(a)))
+  }
+
   const filteredSessions = computed(() => {
     const query = searchQuery.value.trim().toLowerCase()
     const rows = pending.value && creating.value
       ? [pending.value, ...sessions.value.filter(s => s.id !== pending.value?.id)]
-      : sessions.value
-    return rows.filter((item) => {
+      : [...sessions.value]
+    return sortSessions(rows).filter((item) => {
       if (driverFilter.value !== 'all' && item.driverId !== driverFilter.value) return false
       if (!query) return true
       return (
@@ -69,6 +106,53 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         item.lastPreview.toLowerCase().includes(query)
       )
     })
+  })
+
+  const selectedGuguId = computed<number | null>(() => {
+    const id = selectedSessionId.value
+    if (!id || !isGuguSessionId(id)) return null
+    const value = Number(id.slice('gugu:'.length))
+    return Number.isSafeInteger(value) && value > 0 ? value : null
+  })
+  // 内置咕咕会话复用 GuguChat 的未读判定与已读基线（桌面端不持久化，按会话最新助手版本比较）。
+  const guguChatSessions = computed<ChatSession[]>(() => sessions.value
+    .filter((item): item is ExternalSessionSummary & { sessionNumber: number } =>
+      item.driverId === 'gugu' && typeof item.sessionNumber === 'number')
+    .map(item => ({
+      id: item.sessionNumber,
+      title: item.title,
+      source: item.guguSource,
+      updatedAt: item.updatedAt,
+      lastAssistantId: item.lastAssistantId,
+      executionPhase: item.state === 'waiting' ? 'waiting_confirmation'
+        : item.state === 'running' || item.state === 'stopping' ? item.state : 'idle',
+    })))
+  const guguBadges = useWebSessionBadges({
+    sessions: guguChatSessions,
+    sessionId: selectedGuguId,
+    visible: computed(() => true),
+    accountId: computed(() => settingsOnly ? null : 'desktop-local'),
+    persist: false,
+  })
+  const externalUnread = ref(new Set<string>())
+  const sessionBadges = computed<Record<string, ChatSessionBadge>>(() => {
+    const result: Record<string, ChatSessionBadge> = {}
+    for (const session of guguChatSessions.value) {
+      if (guguBadges.value[session.id] === 'unread') result[formatGuguSessionId(session.id)] = 'unread'
+    }
+    for (const id of externalUnread.value) {
+      result[id] = 'unread'
+    }
+    return result
+  })
+  function clearExternalUnread(id: string | null) {
+    if (!id || !externalUnread.value.has(id)) return
+    const next = new Set(externalUnread.value)
+    next.delete(id)
+    externalUnread.value = next
+  }
+  watch(selectedSessionId, (id) => {
+    if (document.visibilityState !== 'hidden') clearExternalUnread(id)
   })
 
   const switchingIds = ref(new Set<string>())
@@ -169,6 +253,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       nativeDrivers.forEach(clearUsageTimer)
       return
     }
+    clearExternalUnread(selectedSessionId.value)
     if (!settingsOnly) scheduleGuguRefresh()
     for (const id of nativeDrivers) {
       if (!settingsOnly && !refreshing.value) syncCatalog(id)
@@ -180,6 +265,46 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
 
   const loggingIn = ref<ExternalAgentDriverId | null>(null)
   const probing = new Set<ExternalAgentDriverId>()
+  // 复用共享层的声音与系统通知（不向系统通知传正文），所有外部智能体驱动统一走此处。
+  const notifyExternalReply = createChatReplySound(() => playGuguSfx('message'))
+  const previousStates = new Map<string, ExternalDeliveryState>()
+  function syncExternalStates(rows: ExternalSessionSummary[], notify: boolean) {
+    const nextIds = new Set<string>()
+    for (const row of rows) {
+      if (row.driverId === 'gugu') continue
+      nextIds.add(row.id)
+      const prev = previousStates.get(row.id)
+      previousStates.set(row.id, row.state)
+      if (!notify || prev === undefined) continue
+      const finished = isExternalRunActive(prev) && row.state === 'completed'
+      const needsInput = prev !== 'waiting' && row.state === 'waiting'
+      if (!finished && !needsInput) continue
+      const agent = driverLabel(row.driverId)
+      const locale = document.documentElement.lang || 'zh-CN'
+      const title = needsInput
+        ? (locale.startsWith('en') ? `${agent} is waiting for your confirmation` : locale.startsWith('ja') ? `${agent} が確認を待っています` : `${agent} 等待你确认`)
+        : (locale.startsWith('en') ? `${agent} has a new reply` : locale.startsWith('ja') ? `${agent} から新しい返信があります` : `${agent} 有新回复`)
+      const visible = selectedSessionId.value === row.id
+      if (finished && (!visible || document.hidden || !document.hasFocus())) {
+        const next = new Set(externalUnread.value)
+        next.add(row.id)
+        externalUnread.value = next
+      }
+      notifyExternalReply(`${row.id}:${row.state}:${row.updatedAt}`, visible, null, visible, {
+        id: row.id,
+        locale,
+        title,
+        open: () => { void selectSession(row.id) },
+      })
+    }
+    for (const id of previousStates.keys()) {
+      if (!nextIds.has(id)) previousStates.delete(id)
+    }
+    if (externalUnread.value.size) {
+      const next = new Set([...externalUnread.value].filter(id => nextIds.has(id)))
+      if (next.size !== externalUnread.value.size) externalUnread.value = next
+    }
+  }
   // 主进程维护唯一的执行状态。增量通知合并读取，离开页面不会中断任务。
   const unsubscribe = service.subscribe?.((id) => {
     const usage = nativeDrivers.find(key => id === 'usage:' + key)
@@ -200,6 +325,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       try {
         const rows = await service.list()
         if (disposed) return
+        syncExternalStates(rows, true)
         sessions.value = [...sessions.value.filter((s) => s.driverId === 'gugu'), ...rows].sort((a, b) =>
           b.updatedAt.localeCompare(a.updatedAt),
         )
@@ -243,6 +369,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     document.removeEventListener('visibilitychange', foreground)
     nativeDrivers.forEach(clearUsageTimer)
     clearTimeout(timer)
+    notifyExternalReply.clear()
+    previousStates.clear()
+    externalUnread.value = new Set()
     unsubscribe?.()
   })
 
@@ -315,6 +444,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
         ...connections.value.filter((c) => c.driverId !== 'gugu'),
       ]
+      if (native.status === 'fulfilled') syncExternalStates(native.value, false)
       sessions.value = [
         ...(revision === guguRevision && gugu.status === 'fulfilled' ? gugu.value : sessions.value.filter(item => item.driverId === 'gugu')),
         ...(native.status === 'fulfilled' ? native.value : []),
@@ -444,7 +574,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     const detail = selectedDetail.value
     if (!detail || detail.driverId === 'gugu' || (!detail.draftSession && !nativeProviders[detail.driverId].switchWorkspace) || detail.id !== selectedSessionId.value ||
         detail.directoryId === workspace || detail.revision === undefined ||
-        !canSendInSelected.value || isExternalRunActive(detail.state) || detail.queue?.length || savingPreference.value || draftText.value) return
+        !canSendInSelected.value || isExternalRunActive(detail.state) || detail.queue?.length || savingPreference.value) return
     switchingIds.value.add(detail.id)
     try {
       update(await service.detail({ action: 'workspace', id: detail.id, workspace, revision: detail.revision }))
@@ -847,10 +977,12 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     searchQuery,
     drafts,
     draftText,
+    draftIds: drafts.draftIds,
     sending,
     reconciling,
     listScrollTop,
     showDetailOnNarrow,
+    sessionBadges,
     canSendInSelected,
     canConfigureSelected,
     loggingIn,

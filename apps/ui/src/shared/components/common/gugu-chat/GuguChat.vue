@@ -86,7 +86,7 @@
       :on-file-picked="onFilePicked" :on-paste="onPaste"
       :on-send="onChatSend" :on-stop-streaming="stopStreaming"
       :on-copy="copyMsg" :on-toggle-voice="toggleVoice"
-      :on-open-file="openFileFromChat" :on-download="downloadFile" :on-action-click="onChatActionClick"
+      :on-open-file="openComposerFile" :on-download="downloadFile" :on-action-click="onChatActionClick"
       :on-interaction-select="onInteractionSelect"
       :on-interaction-text-submit="onInteractionTextSubmit"
       :on-secret-submit="onSecretSubmit"
@@ -133,6 +133,14 @@
       </template>
     </GuguChatWindow>
   </Transition>
+  <PreviewLightbox
+    :show="Boolean(draftImagePreview)"
+    :aria-label="t('chat.viewImage')"
+    :close-label="t('common.actions.close')"
+    @close="draftImagePreview = ''"
+  >
+    <ImageViewer v-if="draftImagePreview" :blob-url="draftImagePreview" />
+  </PreviewLightbox>
 </template>
 
 <script setup lang="ts">
@@ -157,6 +165,8 @@ import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
 import GuguChatSidebar from './sessions/GuguChatSidebar.vue'
 import GuguChatBindDialog from './im/GuguChatBindDialog.vue'
 import GuguChatWindow from './window/GuguChatWindow.vue'
+import PreviewLightbox from '../viewers/PreviewLightbox.vue'
+import ImageViewer from '../viewers/ImageViewer.vue'
 import { webWorkspaceAccess, resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
 import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
 import { runtime } from '@/interaction/runtime'
@@ -722,6 +732,15 @@ const queueDraftPreview = computed(() => {
   const item = takingQueueDraft.value
   return item && item.sessionId === sessionId.value ? item : undefined
 })
+const draftImagePreview = ref('')
+function openComposerFile(file: ChatFile) {
+  if (file._thumbUrl && /^(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.ext ?? '')) {
+    draftImagePreview.value = file._thumbUrl
+    return
+  }
+  openFileFromChat(file)
+}
+
 const queueDraftLoading = computed(() => Boolean(queueDraftPreview.value))
 const visiblePendingQueue = computed(() => pendingQueue.value.filter(item =>
   item.sessionId === sessionId.value

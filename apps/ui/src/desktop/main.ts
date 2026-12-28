@@ -83,12 +83,14 @@ export async function mountDesktop() {
     api: desktopMcpApi, httpOnly: true, configureWithChat: false, refreshMissingStatuses: false,
   })
   installEnterDirective(app)
+  const router = createDesktopRouter()
   if (chatFabHost && !nativeChatPanel) window.addEventListener(selectionDraftEvent, event => {
+    // 在智能体页且已有打开的会话时，交由当前页面会话（外部智能体或内嵌咕咕）直接接收选区引用。
+    if (router.currentRoute.value.name === 'agents' && document.querySelector('.ea-embedded-host, .ea-detail .chat-input-box')) return
     event.stopImmediatePropagation()
     const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
     chatFabHost.dropReferences([reference], selection)
   }, true)
-  const router = createDesktopRouter()
   app.use(pinia).use(i18n).use(ArcoVue).use(router).mount(nativeProject ? '#project-app' : nativePreview ? '#preview-app' : '#app')
   if (nativeChatPanel) installMailLinks(to => chatFabHost.openMainReference('mail', to))
   else if (!nativePreview && !nativeProject) installMailLinks(to => openMailComposer(router, to))

@@ -78,6 +78,7 @@ import SessionStateIndicator from './SessionStateIndicator.vue'
 import SessionTitleEdit from './SessionTitleEdit.vue'
 import type { ChatSession, ImPlatformKey } from '../chatTypes'
 import { effectiveTimezone } from '@/utils/userTimezone'
+import { createSessionTimeFormatters, formatSessionTime as formatSharedSessionTime } from './sessionTime'
 
 const { t, locale } = useI18n()
 
@@ -120,27 +121,10 @@ defineProps<{
 }>()
 
 // 侧栏展开时会一次性渲染多条会话，格式化器按语言和时区复用。
-const sessionTimeFormatters = computed(() => {
-  const timeZone = effectiveTimezone()
-  const language = locale.value
-  return {
-    dayKey: new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }),
-    time: new Intl.DateTimeFormat(language, { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }),
-    monthDay: new Intl.DateTimeFormat(language, { month: 'numeric', day: 'numeric' }),
-    fullDate: new Intl.DateTimeFormat(language, { year: 'numeric', month: 'numeric', day: 'numeric' }),
-  }
-})
+const sessionTimeFormatters = computed(() => createSessionTimeFormatters(locale.value, effectiveTimezone()))
 
 function formatSessionTime(raw?: string) {
-  if (!raw) return ''
-  const date = new Date(raw)
-  if (Number.isNaN(date.getTime())) return ''
-  const now = new Date()
-  const { dayKey, time, monthDay, fullDate } = sessionTimeFormatters.value
-  if (dayKey.format(date) === dayKey.format(now)) return time.format(date)
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  if (date.getFullYear() === yesterday.getFullYear() && date.getMonth() === yesterday.getMonth() && date.getDate() === yesterday.getDate()) return t('chatUi.yesterday')
-  return (date.getFullYear() === now.getFullYear() ? monthDay : fullDate).format(date)
+  return formatSharedSessionTime(raw, sessionTimeFormatters.value, t('chatUi.yesterday'))
 }
 
 const imConnectRef = ref<InstanceType<typeof GuguChatImConnect> | null>(null)
@@ -229,16 +213,30 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
+  isolation: isolate;
+}
+:deep(.exp-session-item::before) {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--sidebar-item-active-border);
+  border-radius: inherit;
+  background: var(--gugu-chat-session-active);
+  box-shadow: var(--sidebar-item-active-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--hover-motion-control);
 }
 :deep(.exp-session-item.active) {
   /* interaction-refinements owns hover paint. Remap its hover inputs locally so an active row keeps
      the selected surface in both light and dark instead of creating a second active:hover selector. */
-  --gugu-chat-session-hover: var(--gugu-chat-session-active);
-  --sidebar-item-hover: var(--gugu-chat-session-active);
+  --gugu-chat-session-hover: transparent;
+  --sidebar-item-hover: transparent;
   color: var(--gugu-chat-session-active-fg);
-  background: var(--gugu-chat-session-active);
-  border-color: var(--sidebar-item-active-border);
-  box-shadow: var(--sidebar-item-active-shadow);
+}
+:deep(.exp-session-item.active::before) {
+  opacity: 1;
 }
 :deep(.exp-session-copy) { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); }
 :deep(.exp-session-time) { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1; }

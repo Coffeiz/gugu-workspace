@@ -2,14 +2,23 @@
 import SessionStateIndicator from '@/components/common/gugu-chat/sessions/SessionStateIndicator.vue'
 import SessionSourceBadge from '@/components/common/gugu-chat/sessions/SessionSourceBadge.vue'
 import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
+import type { ChatSessionBadge } from '@/components/common/gugu-chat/chatTypes'
 import { label } from '../utils/locale'
-import { onMounted, ref, type PropType } from 'vue'
+import { computed, onMounted, ref, type PropType } from 'vue'
+import { useI18n } from 'vue-i18n'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SearchInput from '@/components/common/controls/SearchInput.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
-import { formatRelativeTime, SESSION_LIST_STATE_LABELS } from '../utils/labels'
+import { createSessionTimeFormatters, formatSessionTime as formatSharedSessionTime } from '@/components/common/gugu-chat/sessions/sessionTime'
+import { SESSION_LIST_STATE_LABELS } from '../utils/labels'
 import type { ExternalSessionSummary } from '../types'
+
+const { t, locale } = useI18n()
+const sessionTimeFormatters = computed(() => createSessionTimeFormatters(locale.value))
+function formatSessionTime(raw?: string) {
+  return formatSharedSessionTime(raw, sessionTimeFormatters.value, t('chatUi.yesterday'))
+}
 
 const props = defineProps({
   sessions: {
@@ -19,6 +28,14 @@ const props = defineProps({
   selectedSessionId: {
     type: String as PropType<string | null>,
     default: null,
+  },
+  sessionBadges: {
+    type: Object as PropType<Record<string, ChatSessionBadge>>,
+    default: () => ({}),
+  },
+  draftIds: {
+    type: Object as PropType<ReadonlySet<string>>,
+    default: undefined,
   },
   searchQuery: {
     type: String,
@@ -79,6 +96,7 @@ function onScroll(event: Event) {
           active: session.id === selectedSessionId,
           'is-running': session.state === 'running' || session.state === 'recorded' || session.state === 'stopping',
           'is-waiting': session.state === 'waiting' || session.state === 'unknown',
+          'is-unread': props.sessionBadges[session.id] === 'unread',
         }"
         :aria-pressed="session.id === selectedSessionId"
         @click="emit('select', session.id)"
@@ -91,8 +109,9 @@ function onScroll(event: Event) {
           <div class="session-meta-row">
             <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
             <SessionSourceBadge v-if="session.driverId === 'gugu'" :source="session.guguSource" :group="session.guguGroup" />
-            <span class="exp-session-time">{{ formatRelativeTime(session.updatedAt) }}</span>
-            <SessionStateIndicator v-if="session.driverId === 'gugu' && session.state === 'waiting'" state="waiting_confirmation" />
+            <span class="exp-session-time">{{ formatSessionTime(session.updatedAt) }}</span>
+            <SessionStateIndicator v-if="props.sessionBadges[session.id] === 'unread'" state="unread" />
+            <SessionStateIndicator v-if="session.state === 'waiting'" state="waiting_confirmation" />
             <span
               v-else-if="SESSION_LIST_STATE_LABELS[session.state]"
               class="exp-session-state"
@@ -153,11 +172,27 @@ function onScroll(event: Event) {
   padding: var(--space-sm);
   border: 1px solid transparent;
   border-radius: var(--radius-xs);
+  background-color: transparent;
+  box-shadow: none;
   color: var(--content-secondary);
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  isolation: isolate;
+}
+
+.exp-session-item::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--sidebar-item-active-border);
+  border-radius: inherit;
+  background: var(--gugu-chat-session-active, var(--sidebar-item-active));
+  box-shadow: var(--sidebar-item-active-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--hover-motion-control);
 }
 
 .exp-session-item:hover:not(.active) {
@@ -166,12 +201,13 @@ function onScroll(event: Event) {
 }
 
 .exp-session-item.active {
-  --gugu-chat-session-hover: var(--gugu-chat-session-active, var(--sidebar-item-active));
-  --sidebar-item-hover: var(--gugu-chat-session-active, var(--sidebar-item-active));
+  --gugu-chat-session-hover: transparent;
+  --sidebar-item-hover: transparent;
   color: var(--gugu-chat-session-active-fg, var(--sidebar-item-active-fg));
-  background: var(--gugu-chat-session-active, var(--sidebar-item-active));
-  border-color: var(--sidebar-item-active-border);
-  box-shadow: var(--sidebar-item-active-shadow);
+}
+
+.exp-session-item.active::before {
+  opacity: 1;
 }
 
 .exp-session-item:focus-visible {
@@ -189,6 +225,11 @@ function onScroll(event: Event) {
 
 .exp-session-item.active :deep(.exp-session-title) {
   font-weight: var(--font-weight-semibold);
+}
+
+.is-unread :deep(.exp-session-title) {
+  font-weight: var(--font-weight-semibold);
+  color: var(--content-primary);
 }
 
 .session-meta-row {
@@ -248,7 +289,6 @@ function onScroll(event: Event) {
   background: var(--selection-bg);
 }
 
-.exp-session-state.is-waiting,
 .exp-session-state.is-unknown {
   color: var(--status-warning);
   background: color-mix(in srgb, var(--status-warning) 18%, transparent);

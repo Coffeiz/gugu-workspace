@@ -49,6 +49,9 @@ export interface ChatSessionAccess extends ChatSessionHistoryAccess {
   readRunState: (id: number) => Promise<{ active: boolean; runId?: string }>
 }
 
+// 模块级保留运行期草稿缩略图 objectURL，避免智能体页在咕咕与外部会话间切换卸载重挂载后丢失缩略图。
+const draftThumbnails = new Map<string, string>()
+
 export function useChatSession(options: {
   greetingAccess?: ChatGreetingAccess
   deleteDraftAttachment?: (id: string) => Promise<unknown>
@@ -108,7 +111,6 @@ export function useChatSession(options: {
   function _loadDrafts(): Record<string, string | ChatDraft> {
     try { return JSON.parse(localStorage.getItem(CHAT_DRAFTS_KEY) || '{}') || {} } catch { return {} }
   }
-  const draftThumbnails = new Map<string, string>()
   function _saveDraft(sid: number | null, text: string, references: ChatReference[], attachments: ChatFile[]) {
     if (!sid) return   // 新对话（无 id）不落盘
     try {

@@ -2,7 +2,7 @@
 import { loginLabel, manual } from '../utils/login'
 import { label, local } from '../utils/locale'
 import { nativeProviders } from '@gugu/external-agents/contracts'
-import type { PropType } from 'vue'
+import { computed, type PropType } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import HarnessUsageIndicator from './HarnessUsageIndicator.vue'
@@ -10,7 +10,7 @@ import AgentDriverIcon from './AgentDriverIcon.vue'
 import { CONNECTION_STATE_LABELS } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalSessionDetail, ExternalAgentDriverId, NativeDriver } from '../types'
 
-defineProps({
+const props = defineProps({
   connections: {
     type: Array as PropType<readonly ExternalAgentConnection[]>,
     required: true,
@@ -20,6 +20,13 @@ defineProps({
   loggingIn: String as PropType<ExternalAgentDriverId | null>,
   selected: Object as PropType<ExternalSessionDetail | null>,
 })
+
+// 仅展示外部智能体，按名称字母序固定排列，避免随探测完成时间跳动。
+const sortedConnections = computed(() =>
+  props.connections
+    .filter(conn => conn.driverId !== 'gugu')
+    .sort((a, b) => a.displayName.localeCompare(b.displayName, 'en', { sensitivity: 'base' })),
+)
 
 const emit = defineEmits<{
   login: [driver: ExternalAgentDriverId]
@@ -38,8 +45,8 @@ function mcpLabel(conn: ExternalAgentConnection) {
 </script>
 
 <template>
-  <section v-if="connections.length" class="ea-conn-section" :aria-label="label('本机连接状态')">
-    <div v-for="conn in connections" :key="conn.driverId" class="ea-conn-row">
+  <section v-if="sortedConnections.length" class="ea-conn-section" :aria-label="label('本机连接状态')">
+    <div v-for="conn in sortedConnections" :key="conn.driverId" class="ea-conn-row">
       <button type="button" class="ea-conn-name" :title="local('智能体设置', 'Agent settings', 'エージェント設定')"
         @click="conn.driverId !== 'gugu' && emit('settings', conn.driverId)">
         <span class="ea-conn-icon-wrap" :class="`is-${conn.state}`">
@@ -80,7 +87,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-top: 1px solid var(--content-divider);
 }
@@ -90,7 +97,14 @@ function mcpLabel(conn: ExternalAgentConnection) {
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
-  padding: 2px 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
+}
+
+.ea-conn-row:hover,
+.ea-conn-row:has(.ea-conn-name:focus-visible) {
+  background-color: var(--sidebar-item-hover);
 }
 
 .ea-conn-icon-wrap {
@@ -112,8 +126,12 @@ function mcpLabel(conn: ExternalAgentConnection) {
   border-radius: var(--radius-pill);
 }
 
-.ea-conn-name:is(:hover, :focus-visible) {
-  background-color: var(--sidebar-item-hover);
+.ea-conn-name:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.ea-conn-row:hover .ea-conn-name,
+.ea-conn-name:focus-visible {
   color: var(--sidebar-item-active-fg);
 }
 .ea-conn-name {
@@ -124,12 +142,10 @@ function mcpLabel(conn: ExternalAgentConnection) {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-xs);
-  margin: calc(-1 * var(--space-xs));
+  padding: 0;
   border-radius: var(--radius-xs);
   color: var(--content-primary);
-  transition: background-color var(--motion-hover-control) var(--motion-ease-standard),
-    color var(--motion-hover-control) var(--motion-ease-standard);
+  transition: color var(--motion-hover-control) var(--motion-ease-standard);
   flex: 1 1 0;
   min-width: 0;
 }

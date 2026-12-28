@@ -4,7 +4,7 @@ import { isGuguSessionId } from '../guguService'
 import type { ChatFile, ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 
-type Draft = { text: string; attachments: ChatFile[]; references: ChatReference[] }
+type Draft = { text: string; attachments: ChatFile[]; references: ChatReference[]; updatedAt?: string }
 export const externalDraftKey: InjectionKey<ReturnType<typeof useExternalDrafts>> = Symbol('externalDraft')
 
 const storageKey = 'gugu-external-agent-drafts'
@@ -54,10 +54,22 @@ export function useExternalDrafts(selected: Ref<string | null>) {
     if (isGuguSessionId(id)) return
     const next = { text: '', attachments: [], references: [], ...read(id), ...changes }
     drafts.delete(id)
-    if (next.text || next.attachments.length || next.references.length) drafts.set(id, next)
+    if (next.text || next.attachments.length || next.references.length) {
+      next.updatedAt = changes.updatedAt ?? new Date().toISOString()
+      drafts.set(id, next)
+    }
     if (drafts.size > maxDrafts) discard(drafts.keys().next().value!)
     persist()
   }
+
+  const draftIds = computed(() => new Set(drafts.keys()))
+  const draftTimes = computed(() => {
+    const times: Record<string, string> = {}
+    for (const [id, draft] of drafts) {
+      if (draft.updatedAt) times[id] = draft.updatedAt
+    }
+    return times
+  })
 
   const draftText = computed({
     get: () => read(selected.value ?? '')?.text ?? '',
@@ -72,5 +84,5 @@ export function useExternalDrafts(selected: Ref<string | null>) {
     if (sent !== undefined && read(id) !== sent) return
     if (discard(id)) persist()
   }
-  return { draftText, read, patch, clearDraft, lastDraftSession: () => last }
+  return { draftText, draftIds, draftTimes, read, patch, clearDraft, lastDraftSession: () => last }
 }

@@ -2,7 +2,7 @@
   <div v-if="efforts.length > 1 || persistent !== undefined" class="chat-effort" :style="{ '--steps': efforts.length }" @mousedown.stop @click.stop>
     <div class="effort-heading">
       <span>{{ t('profileByokUi.thinkingIntensity') }}</span>
-      <strong :class="{ persistent }">{{ persistent && pending === null ? t('profileByokUi.persistent') : efforts[preview]?.label }}</strong>
+      <strong :class="{ persistent }" :title="efforts[preview]?.label">{{ persistent && pending === null ? t('profileByokUi.persistent') : efforts[preview] ? shortLabel(efforts[preview]) : '' }}</strong>
     </div>
     <div class="effort-row">
       <div v-if="efforts.length > 1" class="effort-levels" :class="{ muted: persistent && pending === null }">
@@ -20,9 +20,9 @@
             @keydown.stop />
         </div>
         <div class="effort-labels">
-          <button v-for="(option, i) in efforts" :key="option.value" type="button"
+          <button v-for="(option, i) in efforts" :key="option.value" type="button" :title="option.label"
             :aria-pressed="(!persistent || pending !== null) && i === preview" @click="selectLevel(i)">
-            {{ option.value === 'default' ? t('chatComposer.effortDefault') : option.label }}
+            {{ shortLabel(option) }}
           </button>
         </div>
       </div>
@@ -49,7 +49,21 @@ function selectLevel(index: number) {
   if (props.persistent && index === effortIndex.value) emit('reselect', index)
   else effortIndex.value = index
 }
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const enShortEffort: Record<string, string> = {
+  minimal: 'Min',
+  low: 'Low',
+  medium: 'Med',
+  high: 'High',
+  xhigh: 'XHigh',
+  max: 'Max',
+  ultra: 'Ultra',
+}
+function shortLabel(option: ThinkingOption) {
+  if (option.value === 'default') return t('chatComposer.effortDefault')
+  if (locale.value.startsWith('en') && option.value in enShortEffort) return enShortEffort[option.value]
+  return option.label
+}
 const track = ref<HTMLElement>()
 const pending = ref<number | null>(null)
 const preview = computed(() => pending.value === null ? effortIndex.value : nearestTick(pending.value, props.efforts.length))
@@ -95,17 +109,17 @@ watch(
 .chat-effort {
   --thumb: 1.9em;
   --mode-gap: var(--space-xs);
-  --scale-inset: calc(50% / max(1, var(--steps)) - var(--thumb) / 2);
+  --scale-inset: max(0px, calc(50% / max(1, var(--steps)) - var(--thumb) / 2));
   min-width: min(76vw, max(17em, calc(var(--steps) * 3.6em)));
-  margin-top: var(--space-xs); padding: var(--space-md) var(--space-sm) var(--space-xs);
+  margin-top: var(--space-xs); padding: var(--space-md) var(--space-xs) var(--space-xs);
   border-top: 1px solid var(--panel-divider); font-size: var(--font-size-xs); color: var(--content-secondary);
 }
-.effort-heading { display: flex; justify-content: space-between; gap: var(--space-md); padding-inline: var(--space-xs); }
-.effort-heading:has(+ .effort-row .effort-levels) { padding-inline: var(--scale-inset); }
+.effort-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding-inline: var(--space-xs); white-space: nowrap; }
+.effort-heading:has(+ .effort-row .effort-levels) { padding-inline: var(--space-xs); }
 /* 有持续按钮时，扣除按钮和间隔对首档中心位置的影响。 */
-.effort-heading:has(+ .effort-row .effort-persistent) { padding-inline-end: 0; }
+.effort-heading:has(+ .effort-row .effort-persistent) { padding-inline-end: var(--space-xs); }
 .effort-heading:has(+ .effort-row .effort-levels + .effort-persistent) {
-  padding-inline-start: calc(var(--scale-inset) - (var(--thumb) + var(--mode-gap)) / (2 * var(--steps)));
+  padding-inline-start: var(--space-xs);
 }
 .effort-heading strong { color: var(--content-primary); font-weight: 600; }
 .effort-row { display: flex; align-items: flex-start; gap: var(--mode-gap); }
@@ -115,7 +129,7 @@ watch(
 .effort-heading strong.persistent { color: var(--chat-persistent-fg); }
 .effort-persistent {
   flex: none; display: grid; place-items: center; box-sizing: border-box;
-  margin: var(--space-sm) 0 0 auto; padding: 0; width: var(--thumb); height: var(--thumb);
+  margin: var(--space-sm) var(--space-xs) 0 auto; padding: 0; width: var(--thumb); height: var(--thumb);
   font: inherit; border: 1px solid var(--panel-divider); border-radius: 50%;
   background: var(--action-soft); color: var(--content-primary); cursor: pointer;
 }
@@ -126,7 +140,7 @@ watch(
 .effort-scale {
   --track-height: calc(var(--thumb) * 0.95);
   touch-action: none; cursor: grab; user-select: none;
-  position: relative; margin: var(--space-sm) var(--scale-inset) var(--space-xs); height: var(--thumb);
+  position: relative; margin: var(--space-sm) var(--space-xs) var(--space-xs); height: var(--thumb);
 }
 .effort-scale::before, .effort-track::before {
   content: ''; position: absolute; top: 50%; height: var(--track-height);
@@ -167,7 +181,7 @@ watch(
   .effort-scale.pressed b { transform: scale(1.22); }
 }
 .effort-scale:has(input:focus-visible) { outline: 2px solid var(--action-primary-bg); outline-offset: 2px; }
-.effort-labels { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); }
+.effort-labels { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); column-gap: 4px; }
 .effort-labels button {
   padding: var(--space-xs) 0; border: 0; background: transparent; color: inherit; font: inherit;
   border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere;

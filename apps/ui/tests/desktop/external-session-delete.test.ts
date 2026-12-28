@@ -323,7 +323,7 @@ it('连接变更只读主进程快照，手动重连才强制探测，离开页�
   expect(probe).toHaveBeenCalledTimes(2)
 })
 
-it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 按会话能力切换目录，等待期间不能发送或重复切换', async driverId => {
+it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 按会话能力切换目录，保留纯文字草稿且切换期间禁止发送', async driverId => {
   const scope = effectScope()
   const pending = Promise.withResolvers<import('@desktop/external-agents/types').ExternalSessionDetail>()
   const detail = vi.fn().mockReturnValue(pending.promise)
@@ -339,6 +339,7 @@ it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 按会话能力切�
     agents.selectedSessionId.value = session.id
     agents.selectedDetail.value = session
     agents.sessions.value = [session]
+    agents.draftText.value = '未发送的草稿'
     const task = agents.switchWorkspace('next')
     if (driverId === 'workbuddy') {
       await task
@@ -356,6 +357,7 @@ it.each(['codex', 'antigravity', 'workbuddy'] as const)('%s 按会话能力切�
     expect(agents.selectedSessionId.value).toBe(session.id)
     expect(agents.sessions.value).toMatchObject([{ id: session.id, workspace: 'next' }])
     expect(agents.selectedDetail.value).toMatchObject({ directoryId: 'next', messages: session.messages })
+    expect(agents.draftText.value).toBe('未发送的草稿')
   } finally {
     scope.stop()
   }

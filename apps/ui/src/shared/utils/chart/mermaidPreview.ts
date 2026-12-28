@@ -1,5 +1,6 @@
 import { createVNode, render } from 'vue'
 import ViewerToolbar from '@/components/common/viewers/ViewerToolbar.vue'
+import '@/components/common/viewers/previewLightbox.css'
 import type { MermaidInteractionLabels } from './mermaidInteraction'
 
 /** 创建独立原生对话框，返回可用于卸载清理的关闭函数。 */
@@ -165,7 +166,7 @@ export function openMermaidPreview(
   dialog.addEventListener('click', event => {
     // 该对话框叠在文件预览器之上，空白处关闭不能继续触发底层预览器的点击处理。
     event.stopPropagation()
-    if (event.target === dialog) close()
+    if (event.target === dialog || event.target === body) close()
   })
   dialog.addEventListener('cancel', event => {
     event.preventDefault()

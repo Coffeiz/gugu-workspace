@@ -631,7 +631,7 @@ it('子 Agent 操作留在普通工具组，输出用群成员消息展示一次
   const childId = 'a1b2c3d4'
   const result = { childId, status: 'completed', finalMessage: '子任务原文' }
   const { rows, subagentNames } = projectChatRows([
-    message(1, 'tool', { runId: 'earlier-parent', toolName: 'agent_message', toolResult: {
+    message(1, 'tool', { runId: 'earlier-parent', toolName: 'agent_create', toolResult: {
       action: 'spawn', run: { childId, agentId: 'builtin:searcher' },
     } }),
     message(2, 'tool', { runId: 'parent', toolName: 'agent_wait', toolResult: result }),
@@ -639,7 +639,7 @@ it('子 Agent 操作留在普通工具组，输出用群成员消息展示一次
     message(4, 'ai', { runId: 'parent', text: '主 Agent 回复' }),
   ])
   expect(rows.map(row => row.tools?.map(tool => tool.toolName) ?? row.msg.text))
-    .toEqual([['agent_message'], ['agent_wait'], '子任务原文', '主 Agent 回复'])
+    .toEqual([['agent_create'], ['agent_wait'], '子任务原文', '主 Agent 回复'])
   for (const tool of [rows[0]!.tools![0]!, rows[1]!.tools![0]!])
     expect(toolActivityLabel(tool, i18n.global.t, i18n.global.te, subagentNames)).toBe(i18n.global.t(`toolNames.${tool.toolName}_target`, { target: 'Searcher' }))
   expect(rows[2]?.msg).toMatchObject({ role: 'member', subagentOutput: true, speakerLabel: 'Searcher' })
@@ -647,11 +647,11 @@ it('子 Agent 操作留在普通工具组，输出用群成员消息展示一次
 
 it('查看活动列表使用唯一的 Agent 名称，混合列表保留通用标题', () => {
   const label = (...agentIds: string[]) => toolActivityLabel(message(1, 'tool', {
-    toolName: 'agent_inspect', toolResult: { view: 'list', runs: agentIds.map(agentId => ({ agentId })) },
+    toolName: 'agent_list', toolResult: { view: 'list', runs: agentIds.map(agentId => ({ agentId })) },
   }), i18n.global.t, i18n.global.te)
   expect(label('builtin:searcher', 'builtin:searcher'))
-    .toBe(i18n.global.t('toolNames.agent_inspect_target', { target: 'Searcher' }))
-  expect(label('builtin:searcher', 'builtin:reporter')).toBe(i18n.global.t('toolNames.agent_inspect'))
+    .toBe(i18n.global.t('toolNames.agent_list_target', { target: 'Searcher' }))
+  expect(label('builtin:searcher', 'builtin:reporter')).toBe(i18n.global.t('toolNames.agent_list'))
 })
 
 it('子 Agent 的历史回执和实时快照复用主 Agent 的工具名称、状态点和耗时', async () => {
@@ -662,7 +662,7 @@ it('子 Agent 的历史回执和实时快照复用主 Agent 的工具名称、�
     { name: 'shell', status: 'success', elapsedMs: 180, shellDescription: '检查合成目录' },
     { name: 'send_file', status: 'error', elapsedMs: 220, toolLabelOverride: '发送合成文件' },
   ]
-  const history = message(1, 'tool', { runId: 'parent', toolName: 'agent_inspect',
+  const history = message(1, 'tool', { runId: 'parent', toolName: 'agent_read',
     toolResult: { run, round: { number: 1, toolCalls: [{ name: 'send_file', status: 'error' }] } } })
   const host = document.createElement('div')
   const app = createApp({ render: () => h('div', [

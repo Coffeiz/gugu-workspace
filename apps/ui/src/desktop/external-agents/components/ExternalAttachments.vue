@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import BaseModal from '@/components/common/overlays/BaseModal.vue'
-import CloseButton from '@/components/common/overlays/CloseButton.vue'
+import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
 import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { label, local } from '../utils/locale'
@@ -20,15 +19,24 @@ const fileLabels = computed(() => {
   }
   return labels
 })
-const preview = ref('')
+const images = computed(() => (props.message.media ?? []).filter(f => f.type === 'image'))
+const previewIndex = ref(-1)
 const src = (file: MediaContent) => 'data:' + file.mimeType + ';base64,' + file.data
+const previewUrl = computed(() => {
+  const file = images.value[previewIndex.value]
+  return file ? src(file) : ''
+})
+function openImage(file: MediaContent) {
+  const index = images.value.indexOf(file)
+  if (index >= 0) previewIndex.value = index
+}
 </script>
 
 <template>
   <div v-if="message.media?.length" class="msg-files"
        :class="{ 'has-image-gallery': message.media.length > 1 && message.media.every(f => f.type === 'image') }">
     <template v-for="(file, index) in message.media" :key="index">
-      <button v-if="file.type === 'image'" class="msg-image-attachment" type="button" @click="preview = src(file)">
+      <button v-if="file.type === 'image'" class="msg-image-attachment" type="button" @click="openImage(file)">
         <img :src="src(file)" :alt="local('查看图片', 'View image', '画像を表示')" loading="lazy" decoding="async" />
       </button>
       <audio v-else controls preload="none" :src="src(file)" />
@@ -43,17 +51,24 @@ const src = (file: MediaContent) => 'data:' + file.mimeType + ';base64,' + file.
       <pre>{{ file.content }}</pre>
     </details>
   </div>
-  <BaseModal v-if="preview" :show="true" teleport-to="body" width="88vw" height="84vh"
-             background="var(--surface-card-solid)" @close="preview = ''">
-    <div class="ea-preview card-close-anchor" role="dialog" aria-modal="true" :aria-label="local('图片预览', 'Image preview', '画像プレビュー')">
-      <ImageViewer :blob-url="preview" />
-      <CloseButton card-corner :title="label('关闭')" @click="preview = ''" />
-    </div>
-  </BaseModal>
+  <PreviewLightbox
+    :show="Boolean(previewUrl)"
+    :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
+    :show-nav="images.length > 1"
+    :has-prev="previewIndex > 0"
+    :has-next="previewIndex >= 0 && previewIndex < images.length - 1"
+    :prev-label="local('上一张', 'Previous', '前へ')"
+    :next-label="local('下一张', 'Next', '次へ')"
+    :close-label="label('关闭')"
+    @prev="previewIndex = Math.max(0, previewIndex - 1)"
+    @next="previewIndex = Math.min(images.length - 1, previewIndex + 1)"
+    @close="previewIndex = -1"
+  >
+    <ImageViewer v-if="previewUrl" :blob-url="previewUrl" />
+  </PreviewLightbox>
 </template>
 
 <style scoped>
-.ea-preview { position: relative; height: 100%; min-height: 0; }
 audio { max-width: 100%; }
 .ea-file {
   max-width: 100%;

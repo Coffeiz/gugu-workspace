@@ -99,8 +99,8 @@ html[data-theme='dark'][data-family='mono'] {
 
 html[data-theme='dark'][data-family] .pm-nav-item.active {
   color: var(--sidebar-item-active-fg);
-  background: var(--sidebar-item-active);
-  border-color: var(--sidebar-item-active-border);
+}
+html[data-theme='dark'][data-family] .pm-nav-item.active::before {
   box-shadow: inset 0 1px 0 var(--highlight-soft);
 }
 html[data-theme='dark'][data-family] .pm-nav-item:hover:not(.active) {

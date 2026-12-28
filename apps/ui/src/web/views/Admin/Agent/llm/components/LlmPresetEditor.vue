@@ -59,16 +59,6 @@
     </div>
   </div>
 
-  <div class="modal-field">
-    <label>{{ t('profileByokUi.thinkingIntensity') }}</label>
-    <AdminSelect :model-value="thinkingSelection(draft)" :options="thinkingOptions"
-      :placeholder="t('profileByokUi.thinkingPlaceholder')"
-      class="thinking-select" @update:model-value="pickThinking(draft, String($event))" />
-    <div class="thinking-hint">
-      {{ t('profileByokUi.genericThinkingHint') }}
-    </div>
-  </div>
-
   <div v-if="draft.provider === 'deepseek'" class="modal-field">
     <div class="setting-choice-row">
       <div class="setting-choice-row__copy">
@@ -139,7 +129,6 @@ import MultimodalCapabilities from '@/components/common/controls/MultimodalCapab
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import ModelPicker from '@/components/common/models/ModelPicker.vue'
-import { buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
 import { providerWebSearchAvailable } from '@/utils/providerWebSearch'
 
 interface Provider { key: string; label: string; base_url: string; model: string }
@@ -233,28 +222,6 @@ function pickInterface(draft: LlmPresetDraft, value: string) {
   draft.api_format = value
   $emit('pick-api-format', value)
 }
-const thinkingOptions = computed(() => {
-  const draft = props.draft
-  return buildThinkingOptionsForIdentity(
-    capabilitySnapshot.value,
-    capabilitySnapshotIdentity.value,
-    draft ? capabilityIdentityFor(draft) : '',
-    t,
-  )
-})
-function thinkingSelection(draft: LlmPresetDraft) {
-  if (!draft.thinking) return 'default'
-  if (capabilitySnapshot.value?.generic_thinking_toggle_supported === true) return String(draft.thinking)
-  return draft.thinking === 'adaptive' && draft.reasoning_effort
-    ? String(draft.reasoning_effort)
-    : String(draft.thinking)
-}
-function pickThinking(draft: LlmPresetDraft, value: string) {
-  if (value === 'default') { draft.thinking = ''; draft.reasoning_effort = ''; return }
-  if (value === 'disabled') { draft.thinking = 'disabled'; draft.reasoning_effort = ''; return }
-  draft.thinking = 'adaptive'
-  draft.reasoning_effort = value === 'adaptive' ? '' : value
-}
 watch(
   () => {
     return capabilityKeyFor(props.draft)
@@ -297,9 +264,11 @@ watch(
         const defaultUrl = defaultBaseUrlFromSnapshot(snapshot, retainedFormat)
         if (defaultUrl) latest.base_url = defaultUrl
       }
-      if (!thinkingOptions.value.some(option => option.value === thinkingSelection(latest))) pickThinking(latest, 'default')
     } catch {
-      if (requestId === capabilityRequestId && props.draft) pickThinking(props.draft, 'default')
+      if (requestId === capabilityRequestId && props.draft) {
+        props.draft.thinking = ''
+        props.draft.reasoning_effort = ''
+      }
     }
   },
   { immediate: true },

@@ -519,7 +519,7 @@ function submit() {
 .schedule-model-select,
 .schedule-model-select :deep(.select-popup-trigger) { width: 100%; }
 .field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
-.field-heading > span { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.field-heading > span { flex: none; font-size: 12px; font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
   .field-heading small { color: var(--content-tertiary); font-size: 11px; text-align: right; }
 .workspace-select { display: block; width: 100%; margin-bottom: var(--space-sm); }
 .workspace-select :deep(.asel-trigger) { width: 100%; box-sizing: border-box; }

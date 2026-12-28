@@ -103,15 +103,30 @@ function clamp() {
 
 const pct = computed(() => Math.round(scale.value * 100))
 
-function applyZoom(newScale: number) {
+function applyZoom(newScale: number, anchorX = 0, anchorY = 0) {
   hasUserZoom.value = true
   disableTransition.value = false
-  scale.value = Math.min(MAX_ZOOM, Math.max(0.05, newScale))
+  const prev = scale.value
+  const next = Math.min(MAX_ZOOM, Math.max(0.05, newScale))
+  const ratio = next / prev
+  tx.value = anchorX - (anchorX - tx.value) * ratio
+  ty.value = anchorY - (anchorY - ty.value) * ratio
+  scale.value = next
   clamp()
 }
 
 function onWheel(e: WheelEvent) {
   const delta = e.deltaY > 0 ? -0.1 : 0.1
+  const wrap = wrapRef.value
+  if (wrap) {
+    const rect = wrap.getBoundingClientRect()
+    applyZoom(
+      scale.value + delta * scale.value,
+      e.clientX - rect.left - rect.width / 2,
+      e.clientY - rect.top - rect.height / 2,
+    )
+    return
+  }
   applyZoom(scale.value + delta * scale.value)
 }
 

@@ -143,3 +143,10 @@
 }
 
 :deep(.msg.user .msg-files) { align-items: flex-end; }
+
+.chat-context-compacted {
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}

@@ -1,44 +1,55 @@
-import { StateEffect } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { StateEffect, StateField } from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import type { PreviewSourceLines } from '@gugu/desktop-contracts/file-preview'
 
 type Lines = PreviewSourceLines | undefined
 const locate = StateEffect.define<Lines>()
-const mark = Decoration.line({ class: 'cm-source-target' })
+const singleMark = Decoration.line({ class: 'cm-source-target cm-source-target-start cm-source-target-end' })
+const startMark = Decoration.line({ class: 'cm-source-target cm-source-target-start' })
+const midMark = Decoration.line({ class: 'cm-source-target' })
+const endMark = Decoration.line({ class: 'cm-source-target cm-source-target-end' })
+const MAX_DECORATED_LINES = 500
 
-// 只装饰可见行，大范围链接无需为整个文档分配标记。编辑后行号已可能过时。
-export const sourceLineExtension = ViewPlugin.fromClass(class {
-  lines: Lines
-  decorations = Decoration.none
-  update(update: ViewUpdate) {
-    let changed = update.viewportChanged || update.docChanged
-    for (const tr of update.transactions) {
-      if (tr.docChanged) this.lines = undefined
-      for (const effect of tr.effects) {
-        if (effect.is(locate)) {
-          this.lines = effect.value
-          changed = true
-        }
-      }
-    }
-    if (!changed) return
-    const { doc } = update.state
-    const marks = []
-    let last = 0
-    if (this.lines) for (const { from, to } of update.view.visibleRanges) {
-      const start = Math.max(last + 1, this.lines.start, doc.lineAt(from).number)
-      last = Math.min(this.lines.end, doc.lineAt(to).number)
-      for (let n = start; n <= last; n++) marks.push(mark.range(doc.line(n).from))
-    }
-    this.decorations = Decoration.set(marks)
+function buildDecorations(doc: { lines: number; line(n: number): { from: number } }, lines: Lines): DecorationSet {
+  if (!lines || lines.start > doc.lines) return Decoration.none
+  const start = Math.max(1, lines.start)
+  const end = Math.min(doc.lines, lines.end, start + MAX_DECORATED_LINES - 1)
+  if (start > end) return Decoration.none
+  const marks = []
+  for (let n = start; n <= end; n++) {
+    const deco = start === end ? singleMark : n === start ? startMark : n === end ? endMark : midMark
+    marks.push(deco.range(doc.line(n).from))
   }
-}, { decorations: plugin => plugin.decorations })
+  return Decoration.set(marks)
+}
+
+// 使用 StateField 直接维护目标行范围装饰，避免首次 scrollIntoView 尚未更新 visibleRanges 时漏掉高亮。
+export const sourceLineExtension = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    if (tr.docChanged) return Decoration.none
+    for (const effect of tr.effects) {
+      if (effect.is(locate)) return buildDecorations(tr.state.doc, effect.value)
+    }
+    return decorations
+  },
+  provide: field => EditorView.decorations.from(field),
+})
+
+const fadeTimers = new WeakMap<EditorView, ReturnType<typeof setTimeout>>()
+const HIGHLIGHT_DURATION_MS = 1900
 
 export function revealSourceLines(view: EditorView, lines: Lines) {
+  const prev = fadeTimers.get(view)
+  if (prev) clearTimeout(prev)
   const doc = view.state.doc
   if (!lines || lines.start > doc.lines) {
     view.dispatch({ effects: locate.of(undefined) })
     return
   }
   view.dispatch({ effects: [locate.of(lines), EditorView.scrollIntoView(doc.line(lines.start).from, { y: 'center' })] })
+  fadeTimers.set(view, setTimeout(() => {
+    fadeTimers.delete(view)
+    if (view.dom.isConnected) view.dispatch({ effects: locate.of(undefined) })
+  }, HIGHLIGHT_DURATION_MS))
 }

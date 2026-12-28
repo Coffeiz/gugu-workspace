@@ -132,6 +132,8 @@ const selectedGuguId = computed<number | null>(() => {
       <SessionListPane
         :sessions="agents.filteredSessions.value"
         :selected-session-id="agents.selectedSessionId.value"
+        :session-badges="agents.sessionBadges.value"
+        :draft-ids="agents.draftIds.value"
         v-model:search-query="agents.searchQuery.value"
         v-model:scroll-top="agents.listScrollTop.value"
         @select="id => agents.selectSession(id)"

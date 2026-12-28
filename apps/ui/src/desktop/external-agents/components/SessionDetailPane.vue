@@ -13,6 +13,7 @@ import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguCh
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
 import ExternalAttachments from './ExternalAttachments.vue'
 import ExternalReply from './ExternalReply.vue'
+import ChatEmptyHero from '@/components/common/gugu-chat/messages/ChatEmptyHero.vue'
 import ExternalQueue from './ExternalQueue.vue'
 import type { QueueChange } from '../types'
 import DocumentFindBar from '@/components/common/viewers/DocumentFindBar.vue'
@@ -34,12 +35,15 @@ import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vu
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { createExternalClient } from '../client'
 import { useDesktopReference } from '../../shell/droppedReference'
-import { findClickedChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { findClickedChatReference, type ChatFile, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { decodeMindFileReference } from '@/composables/mind/fileReference'
+import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
+import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
 import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
 import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
 import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
-import { externalChatRows } from '../utils/externalChatRows'
+import { externalChatRows, externalViewedImagePaths } from '../utils/externalChatRows'
 import InteractionPromptCard from './InteractionPromptCard.vue'
 import { driverLabel } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail } from '../types'
@@ -118,9 +122,8 @@ function renameHandler(id: string) {
 }
 
 const { loadDirectories, options, loadingDirs } = useExternalWorkspaces()
-const hasFiles = ref(false)
 const locked = computed(
-  () => !props.canSend || !!props.detail?.queue?.length || !!(props.detail && isExternalRunActive(props.detail.state)) || props.creating || props.savingPreference || hasFiles.value || !!props.draftText,
+  () => !props.canSend || !!props.detail?.queue?.length || !!(props.detail && isExternalRunActive(props.detail.state)) || props.creating || props.savingPreference,
 )
 function switchWorkspace(workspace: string) {
   const d = props.detail
@@ -146,6 +149,7 @@ function openReference(event: MouseEvent, msg: ExternalMessage) {
 const activity = computed(() => {
   const d = props.detail
   if (!d) return ''
+  if (d.compacting) return i18n.global.t('chatUi.contextCompacting')
   if (d.state === 'recorded') return local('等待响应', 'Waiting for a response', '応答待ち')
   if (d.state === 'stopping') return label('停止中')
   if (d.state === 'waiting')
@@ -170,7 +174,6 @@ watch(
   () => {
     expandedGroups.value.clear()
     expandedTools.value.clear()
-    hasFiles.value = false
     void loadDirectories()
   },
   { immediate: true },
@@ -212,7 +215,93 @@ const fixedWorkspace = computed(() => {
   return id && id !== 'gugu' && !props.detail?.draftSession && !nativeProviders[id].switchWorkspace
 })
 
-const rows = computed(() => externalChatRows(props.detail?.messages ?? []))
+const viewedImageRefs = ref(new Map<string, string | null>())
+const viewedImageThumbs = ref(new Map<string, string | null>())
+const viewedImagePending = new Set<string>()
+const viewedImagePaths = computed(() => externalViewedImagePaths(props.detail?.messages ?? []))
+const currentViewedImageRefs = computed(() => {
+  const map = new Map<string, string>()
+  const dir = props.detail?.directoryId ?? ''
+  for (const path of viewedImagePaths.value) {
+    const key = `${dir}\n${path}`
+    const id = viewedImageRefs.value.get(key)
+    if (id) map.set(path, id)
+  }
+  return map
+})
+const currentViewedImageThumbs = computed(() => {
+  const map = new Map<string, string>()
+  const session = props.detail?.id ?? ''
+  for (const path of viewedImagePaths.value) {
+    const key = `${session}\n${path}`
+    const url = viewedImageThumbs.value.get(key)
+    if (url) map.set(path, url)
+  }
+  return map
+})
+
+watch([() => props.detail?.id, () => props.detail?.directoryId, viewedImagePaths], async ([session, dir, paths]) => {
+  const scope = dir ?? ''
+  const sessionScope = session ?? ''
+  for (const path of paths) {
+    const refKey = `${scope}\n${path}`
+    const thumbKey = `${sessionScope}\n${path}`
+    if ((viewedImageRefs.value.has(refKey) && (!sessionScope || viewedImageRefs.value.get(refKey) || viewedImageThumbs.value.has(thumbKey))) || viewedImagePending.has(thumbKey)) continue
+    viewedImagePending.add(thumbKey)
+    try {
+      let id: string | number | undefined
+      if (!viewedImageRefs.value.has(refKey)) {
+        try {
+          const isAbsolute = /^(?:\/|[a-zA-Z]:[\\/])/u.test(path)
+          if (isAbsolute) {
+            const target = await resolveAttachmentTarget(path)
+            if (target?.kind === 'file') id = target.id
+          } else {
+            const root = decodeFileReferenceId(dir)
+            if (root && !root.relativePath && typeof root.directoryId === 'string') {
+              const target = await files.reference({ directoryId: root.directoryId, relativePath: path })
+              if (target.type === 'file') id = target.id
+            }
+          }
+        } catch {
+          id = undefined
+        }
+        const nextRefs = new Map(viewedImageRefs.value)
+        nextRefs.set(refKey, typeof id === 'string' ? id : null)
+        viewedImageRefs.value = nextRefs
+      } else {
+        id = viewedImageRefs.value.get(refKey) ?? undefined
+      }
+      if (!id && sessionScope && !viewedImageThumbs.value.has(thumbKey)) {
+        const media = await createExternalClient().viewedImage(sessionScope, path).catch(() => null)
+        const nextThumbs = new Map(viewedImageThumbs.value)
+        nextThumbs.set(thumbKey, media ? `data:${media.mimeType};base64,${media.data}` : null)
+        viewedImageThumbs.value = nextThumbs
+      }
+    } finally {
+      viewedImagePending.delete(thumbKey)
+    }
+  }
+}, { immediate: true })
+
+const previewedImageUrl = ref('')
+function openViewedImage(reference: ChatReference) {
+  if (reference.type !== 'file' || typeof reference.id !== 'string') return
+  const decoded = decodeMindFileReference(reference.id)
+  const url = decoded ? files.contentUrl(decoded) : files.systemReferenceUrl?.(reference.id, false)
+  if (url) previewedImageUrl.value = url
+}
+function openViewedImageFile(file: ChatFile) {
+  if (file._thumbUrl) previewedImageUrl.value = file._thumbUrl
+}
+
+const rows = computed(() => externalChatRows(props.detail?.messages ?? [], currentViewedImageRefs.value, currentViewedImageThumbs.value))
+// 与 GuguChat 一致：运行中且末行为工具抽屉时，把思考/准备状态并入工具抽屉标题，不再另起一行。
+const openToolIndex = computed(() => {
+  if (!isBusy.value) return -1
+  const last = rows.value.length - 1
+  return last >= 0 && rows.value[last].tools ? last : -1
+})
 
 const messageContent = ref<HTMLElement | null>(null)
 const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
@@ -275,18 +364,7 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
             @add-error="showAppError(errorMessage($event))"
           />
         </div>
-        <div v-if="!isUnknown && detail.lastError" class="ea-head-actions">
-          <ActionButton fit variant="primary" :disabled="reconciling" @click="emit('reconcile')">
-            <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" size="sm" />
-            <span>{{ local('重试', 'Retry', '再試行') }}</span>
-          </ActionButton>
-        </div>
       </header>
-
-      <div v-if="!isUnknown && detail.lastError" class="ea-unknown-banner" role="alert">
-        <Icon name="status.warning" size="sm" />
-        <span>{{ label(detail.lastError) }}</span>
-      </div>
 
       <div v-if="detail.titleSync === 'failed'" class="ea-unknown-banner" role="alert">
         <Icon name="status.warning" size="sm" />
@@ -305,16 +383,35 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
       <div ref="messagesEl" class="ea-messages scroll-surface">
         <div ref="messageContent" class="ea-message-content">
           <p v-if="loading && !detail.messages.length" class="ea-hint-center">{{ label('正在读取会话…') }}</p>
-          <p v-else-if="creating && !detail.lastError" class="ea-hint-center">{{ detail.title }}</p>
+          <ChatEmptyHero
+            v-else-if="creating && !detail.lastError"
+            :title="detail.title"
+            :subtitle="local('正在准备会话…', 'Preparing session…', '会話を準備しています…')"
+          >
+            <template #icon><AgentDriverIcon :driver-id="detail.driverId" :size="44" /></template>
+          </ChatEmptyHero>
           <p v-else-if="isUnknown && !detail.messages.length" class="ea-hint-center">
             {{ label(detail.lastError || '恢复中') }}
           </p>
-          <p v-else-if="!detail.messages.length && !detail.lastError" class="ea-hint-center">
-            {{ label('会话已就绪，默认不传递咕咕历史、记忆或凭据。') }}
-          </p>
+          <ChatEmptyHero
+            v-else-if="!detail.messages.length && !detail.lastError"
+            :title="local(
+              `和 ${driverLabel(detail.driverId)} 开工吧`,
+              `Build with ${driverLabel(detail.driverId)}`,
+              `${driverLabel(detail.driverId)} と始めましょう`,
+            )"
+            :subtitle="local(
+              '默认不传递咕咕历史、记忆或凭据。',
+              'Gugu history, memory, and credentials are not shared by default.',
+              '既定では咕咕の履歴・記憶・認証情報は共有されません。',
+            )"
+          >
+            <template #icon><AgentDriverIcon :driver-id="detail.driverId" :size="44" /></template>
+          </ChatEmptyHero>
 
           <template v-for="({ msg, tools, body, quotes, files, timestamp }, index) in rows" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
             <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
+            <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
             <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
               <div v-if="msg.handoffFrom" class="ea-origin">
                 <AgentDriverIcon :driver-id="msg.handoffFrom.driverId" />
@@ -344,9 +441,12 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
                 :session-id="null"
                 :expanded="expandedGroups.has(msg.id)"
                 :expanded-tools="expandedTools"
-                :awaiting-reply="false"
+                :awaiting-reply="index === openToolIndex"
+                :reply-status="index === openToolIndex && activity ? activity : undefined"
                 @toggle="toggleToolGroup(msg.id)"
                 @detail="toggleToolDetail"
+                @open-file="openViewedImageFile"
+                @reference-click="openViewedImage"
               />
 
               <ExternalReply
@@ -368,8 +468,17 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
             </div>
           </template>
 
-          <div v-if="activity" class="chat-generation-status">
+          <div v-if="activity && (detail.compacting || openToolIndex < 0)" class="chat-generation-status">
             <GuguChatActivityLine :label="activity" indicator="dots" />
+          </div>
+          <div v-if="!isUnknown && detail.lastError" class="ea-run-outcome msg-run-outcome" role="status">
+            <Icon name="status.warning" :size="15" tone="danger" />
+            <span class="msg-run-outcome-label">{{ $t('chatUi.runFailed') }}</span>
+            <button type="button" class="msg-run-retry" :disabled="reconciling" @click="emit('reconcile')">
+              <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" :size="13" />
+              {{ local('重试', 'Retry', '再試行') }}
+            </button>
+            <span class="msg-run-detail">{{ label(detail.lastError) }}</span>
           </div>
           <InteractionPromptCard
             v-if="detail.pendingInteraction && !detail.pendingInteraction.expired"
@@ -385,7 +494,9 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
 
       <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
       <ExternalQueue v-if="detail.queue?.length && changeQueue" :key="'queue-' + detail.id"
-        :detail="detail" :change="changeQueue" />
+        :detail="detail" :change="changeQueue"
+        :has-draft="() => Boolean(composer?.hasComposerDraft())"
+        @edit-to-composer="taken => void composer?.restoreQueuedDraft(taken)" />
       <ExternalComposer
         ref="composer"
         :key="detail.id"
@@ -397,12 +508,19 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
         :can-send="canSend && !creating && !savingPreference"
         :send="send"
         @draft="emit('update:draftText', $event)"
-        @files="hasFiles = $event"
         @model="(id, effort) => emit('selectModel', id, effort)"
         @toggle="emit('toggleApproval')"
         @cancel="emit('cancel')"
       />
     </template>
+    <PreviewLightbox
+      :show="Boolean(previewedImageUrl)"
+      :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
+      :close-label="label('关闭')"
+      @close="previewedImageUrl = ''"
+    >
+      <ImageViewer v-if="previewedImageUrl" :blob-url="previewedImageUrl" />
+    </PreviewLightbox>
   </section>
 </template>
 
@@ -419,6 +537,38 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   justify-content: center;
   padding: var(--space-xl);
 }
+.ea-run-outcome {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  max-width: min(100%, 34rem);
+  margin-top: var(--space-xs);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.ea-run-outcome .msg-run-outcome-label {
+  color: var(--color-danger, #b85b59);
+  font-weight: 600;
+}
+.ea-run-outcome .msg-run-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--danger-button-border);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--content-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.ea-run-outcome .msg-run-retry:hover:not(:disabled) {
+  background: var(--status-danger-bg);
+  color: var(--color-danger);
+}
+.ea-run-outcome .msg-run-retry:disabled { opacity: 0.5; cursor: default; }
 
 .ea-detail { position: relative; }
 .ea-detail-head {

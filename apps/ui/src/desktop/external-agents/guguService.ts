@@ -76,10 +76,12 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
     const state = guguListState(sidebarPhase(session))
     return {
       id: formatGuguSessionId(session.id),
+      sessionNumber: session.id,
       driverId: 'gugu',
       nativeSessionId: `#${session.id}`,
       guguSource: session.source,
       guguGroup: session.chatType === 'group',
+      lastAssistantId: session.lastAssistantId,
       title,
       workspace,
       state,

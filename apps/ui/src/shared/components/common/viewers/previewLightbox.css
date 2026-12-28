@@ -1,0 +1,99 @@
+/* 共享轻量预览弹层（Lightbox）契约：居中圆角浮层卡片 + 半透明遮罩，供 PreviewLightbox.vue 与 Mermaid 原生 dialog 复用。 */
+.plb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 3vw, 32px);
+  box-sizing: border-box;
+  background: var(--surface-scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.plb-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(88vw, 1160px);
+  height: min(84vh, 860px);
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card-solid);
+  box-shadow: var(--elevation-window);
+  box-sizing: border-box;
+}
+
+.plb-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  pointer-events: auto;
+}
+
+.plb-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-card-solid);
+  color: var(--content-primary);
+  box-shadow: var(--elevation-card);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background var(--motion-fast), border-color var(--motion-fast), opacity var(--motion-fast);
+}
+.plb-nav:hover:not(:disabled) {
+  background: var(--surface-soft-hover);
+  border-color: var(--border-strong);
+}
+.plb-nav:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.plb-nav:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.plb-nav--prev { left: 12px; }
+.plb-nav--next { right: 12px; }
+
+.plb-fade-enter-active,
+.plb-fade-leave-active {
+  transition: opacity 0.16s ease;
+}
+.plb-fade-enter-from,
+.plb-fade-leave-to {
+  opacity: 0;
+}
+
+@media (max-width: 600px) {
+  .plb-backdrop { padding: 8px; }
+  .plb-stage { width: 96vw; height: 90vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plb-fade-enter-active,
+  .plb-fade-leave-active,
+  .plb-nav {
+    transition: none;
+  }
+}

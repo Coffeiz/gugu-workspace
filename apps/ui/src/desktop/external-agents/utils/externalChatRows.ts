@@ -4,9 +4,55 @@ import { getLocale } from '@/i18n'
 import { splitChatMessageQuotes } from '@/components/common/gugu-chat/messages/cards/chatDocText'
 import { displayTime } from '@/components/common/gugu-chat/messages/messageDisplay'
 import { projectChatRows } from '@/components/common/gugu-chat/messages/tools/toolActivity'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatFile, ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import type { ExternalMessage, ExternalToolCard } from '../types'
 import { local } from './locale'
+
+const IMAGE_PATH_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/iu
+
+/** 识别外部 agent 的看图工具并提取单行文件路径。 */
+export function externalImagePath(tool: ExternalToolCard): string | undefined {
+  const isImageAction = tool.action === 'image' || tool.title === 'imageView'
+  const isReadAction = tool.action === 'read' || (tool.toolName ?? tool.title) === 'read_file' || tool.toolName === 'read'
+  if (!isImageAction && !isReadAction) return
+  const raw = tool.input?.trim().replace(/^(['"])(.*)\1$/u, '$2').trim()
+  if (!raw || /[\r\n]/u.test(raw)) return
+  if (isImageAction || IMAGE_PATH_EXT.test(raw)) return raw
+}
+
+export function externalViewedImagePaths(messages: readonly ExternalMessage[]): string[] {
+  const paths = new Set<string>()
+  for (const msg of messages) {
+    for (const tool of msg.tools ?? []) {
+      if (tool.status !== 'completed') continue
+      const path = externalImagePath(tool)
+      if (path) paths.add(path)
+    }
+  }
+  return [...paths]
+}
+
+function externalViewedImage(
+  tool: ExternalToolCard,
+  path: string,
+  imageRefs?: ReadonlyMap<string, string>,
+  imageThumbs?: ReadonlyMap<string, string>,
+): (ChatFile & { reference?: string }) | undefined {
+  if (tool.status !== 'completed') return
+  const name = path.split(/[\\/]/u).pop() || path
+  const extMatch = /\.([a-z0-9]+)$/iu.exec(name)
+  const ext = extMatch ? extMatch[1]!.toLowerCase().replace(/^jpeg$/u, 'jpg') : undefined
+  const reference = imageRefs?.get(path)
+  const _thumbUrl = imageThumbs?.get(path)
+  return {
+    kind: 'image',
+    file_path: path,
+    name,
+    ext,
+    reference,
+    _thumbUrl,
+  }
+}
 
 function externalToolLabel(tool: ExternalToolCard, isCommand: boolean) {
   const locale = toolLabelLocale(getLocale())
@@ -21,7 +67,7 @@ function externalToolLabel(tool: ExternalToolCard, isCommand: boolean) {
     const description = shellOperationDescription({ description: tool.description })
     if (description) return description
     // 旧会话只存了原始命令，剥离常见的登录 Shell 包装后复用咕咕的命令识别。
-    const command = tool.input?.replace(/^(?:\/\S+\/)?(?:zsh|bash|sh) -l?c (['"])(.*)\1$/u, '$2')
+    const command = tool.input?.replace(/^(?:\/\S+\/)?(?:zsh|bash|sh) -l?c (['"])(.*)\1$/su, '$2')
     const parsed = describeShellActivity({ command })
     const activity = tool.commandAction && tool.commandAction !== 'command' && parsed?.action !== tool.commandAction
       ? { action: tool.commandAction } : parsed
@@ -46,8 +92,14 @@ function externalToolLabel(tool: ExternalToolCard, isCommand: boolean) {
   return tool.nativeTitle || tool.toolName || tool.title || undefined
 }
 
-function toolMessage(tool: ExternalToolCard, id: number): ChatMessage {
+function toolMessage(
+  tool: ExternalToolCard,
+  id: number,
+  imageRefs?: ReadonlyMap<string, string>,
+  imageThumbs?: ReadonlyMap<string, string>,
+): ChatMessage {
   const isCommand = !tool.serverName && (tool.action === 'execute' || !!tool.commandAction || ['commandExecution', 'run_command', 'shell'].includes(tool.title))
+  const imagePath = !tool.serverName && !isCommand ? externalImagePath(tool) : undefined
   const label = externalToolLabel(tool, isCommand)
   return {
     id,
@@ -55,7 +107,13 @@ function toolMessage(tool: ExternalToolCard, id: number): ChatMessage {
     text: tool.summary ?? '',
     html: '',
     time: '',
-    toolName: isCommand ? 'shell' : tool.action === 'generate_image' ? 'generate_image' : tool.toolName ?? tool.title,
+    toolName: isCommand
+      ? 'shell'
+      : tool.action === 'generate_image'
+        ? 'generate_image'
+        : imagePath
+          ? 'view_media'
+          : tool.toolName ?? tool.title,
     toolNativeDetails: [...new Set([tool.toolName && (tool.serverName ? tool.serverName + ' · ' : '') + tool.toolName, tool.businessToolName, tool.nativeTitle,
       shellOperationDescription({ description: tool.description })].filter(Boolean))].join(' · ') || undefined,
     toolLabelOverride: isCommand ? undefined : label,
@@ -63,7 +121,10 @@ function toolMessage(tool: ExternalToolCard, id: number): ChatMessage {
     toolInput: tool.input,
     toolDurationMs: tool.durationMs,
     toolStartedAt: tool.status === 'running' ? tool.startedAt : undefined,
+    _createdAt: tool.startedAt,
+    _updatedAt: tool.updatedAt,
     toolStatus: tool.status === 'completed' ? 'success' : tool.status === 'failed' ? 'error' : tool.status,
+    viewedImage: imagePath ? externalViewedImage(tool, imagePath, imageRefs, imageThumbs) : undefined,
     toolResult:
       tool.summary ??
       (tool.status === 'running' ? undefined : local('未返回输出', 'No output returned', '出力なし')),
@@ -80,17 +141,21 @@ function splitFiles(text: string) {
 }
 
 // 保留原始消息供来源跳转与流式渲染，工具分组和生图边界由 GuguChat 统一处理。
-export function externalChatRows(messages: readonly ExternalMessage[]) {
+export function externalChatRows(
+  messages: readonly ExternalMessage[],
+  imageRefs?: ReadonlyMap<string, string>,
+  imageThumbs?: ReadonlyMap<string, string>,
+) {
   const source: ExternalMessage[] = []
   const chat: ChatMessage[] = []
   for (const msg of messages) {
     for (const tool of msg.tools ?? []) {
       source.push(msg)
-      chat.push(toolMessage(tool, chat.length + 1))
+      chat.push(toolMessage(tool, chat.length + 1, imageRefs, imageThumbs))
     }
     if (msg.text || !msg.tools?.length) {
       source.push(msg)
-      chat.push({ id: chat.length + 1, role: msg.role === 'user' ? 'user' : 'ai', text: msg.text, time: displayTime(msg.createdAt) })
+      chat.push({ id: chat.length + 1, role: msg.role === 'user' ? 'user' : msg.role === 'context_compacted' ? 'context_compacted' : 'ai', text: msg.text, time: displayTime(msg.createdAt) })
     }
   }
   return projectChatRows(chat).rows.map(({ messageIndex, tools }) => {

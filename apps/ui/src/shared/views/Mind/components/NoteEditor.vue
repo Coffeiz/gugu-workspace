@@ -33,6 +33,14 @@
           <RiSubtractLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.deleteColumn') }}
         </button>
+        <button type="button" class="ne-tool" :class="{ on: editor.isActive('tableHeader') }"
+                :title="t('mindEditorUi.toggleHeaderRow')"
+                :aria-label="t('mindEditorUi.toggleHeaderRow')"
+                :aria-pressed="editor.isActive('tableHeader')"
+                :disabled="!editor.can().toggleHeaderRow()"
+                @mousedown.prevent @click="editor.chain().focus().toggleHeaderRow().run()">
+          {{ t('mindEditorUi.toggleHeaderRow') }}
+        </button>
         <button type="button" class="ne-tool" :aria-label="t('mindEditorUi.deleteTable')" :disabled="!editor.can().deleteTable()" @mousedown.prevent @click="deleteCurrentTable">{{ t('mindEditorUi.deleteTable') }}</button>
       </div>
     </PopupMenu>

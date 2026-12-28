@@ -6,8 +6,9 @@
       :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
     <button v-if="sendReceipt && openSendReceipt" type="button" class="session-send-receipt"
       @click.stop="openSendReceipt">
-      {{ t('chatUi.sessionSendReceipt', { id: sendReceipt.session }) }} <RiArrowRightUpLine size="13px" aria-hidden="true" />
+      {{ t(sendReceipt.created ? 'chatUi.sessionCreatedReceipt' : 'chatUi.sessionSendReceipt', { id: sendReceipt.session }) }} <RiArrowRightUpLine size="13px" aria-hidden="true" />
     </button>
+    <span v-if="sendReceipt?.firstDispatchUnknown" class="tracking-state">{{ t('chatUi.sessionFirstDispatchUnknown') }}</span>
     <span v-if="tracking?.event" class="tracking-state">{{ t('chatUi.tracking.' + tracking.event) }}</span>
     <button v-if="tracking?.tracking" type="button" class="session-send-receipt" :disabled="stopping"
       @click.stop="stopTracking">{{ t('chatUi.tracking.stop') }}</button>
@@ -52,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+import { projectSessionActionReceipt } from '@gugu/agent/sessions/message-projection'
 import { RiArrowRightUpLine } from '@remixicon/vue'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -124,12 +126,12 @@ const openSendReceipt = computed(() => {
   return receipt && sessionLink(receipt.session, receipt.message)
 })
 const sendReceipt = computed(() => {
-  if ((props.msg.toolDisplayName ?? props.msg.toolName) !== 'session_send' || props.msg.toolStatus !== 'success') return
-  const value = props.msg.sessionSendReceipt ?? props.msg.toolResult
-  if (!value || typeof value !== 'object') return
-  const { target_session_id: session, message_id: message } = value as Record<string, unknown>
-  if (typeof session === 'number' && Number.isSafeInteger(session) && session > 0
-    && typeof message === 'number' && Number.isSafeInteger(message) && message > 0) return { session, message, delivery: 'delivery_id' in value && typeof value.delivery_id === 'string' ? value.delivery_id : undefined }
+  if (props.msg.toolStatus !== 'success') return
+  const value = props.msg.sessionSendReceipt ??
+    projectSessionActionReceipt(props.msg.toolDisplayName ?? props.msg.toolName, props.msg.toolResult)
+  if (!value || value.target_session_id === props.sessionId) return
+  return { session: value.target_session_id, message: value.message_id, delivery: value.delivery_id,
+    created: value.created, firstDispatchUnknown: value.first_dispatch_unknown }
 })
 
 const { tracking, stopping, stopTracking, trackingError } = useTracking(

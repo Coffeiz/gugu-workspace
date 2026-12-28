@@ -44,7 +44,8 @@ html[data-theme][data-family] :is(.popup-menu, .popup-menu-dark) .popup-menu-ite
   color: var(--popup-item-fg);
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
-    background-color var(--motion-hover-control) var(--motion-ease-standard);
+    background-color var(--motion-hover-control) var(--motion-ease-standard),
+    font-weight var(--motion-hover-control) var(--motion-ease-standard);
 }
 html[data-theme][data-family] :is(.popup-menu, .popup-menu-dark) .popup-menu-item:hover:not(:disabled) {
   color: var(--popup-item-fg);
@@ -76,7 +77,8 @@ html[data-theme][data-family] :is(.dp-period, .dp-nav, .dp-day, .dp-year-btn, .d
   transition:
     color var(--motion-hover-control) var(--motion-ease-standard),
     background-color var(--motion-hover-control) var(--motion-ease-standard),
-    box-shadow var(--motion-hover-control) var(--motion-ease-standard);
+    box-shadow var(--motion-hover-control) var(--motion-ease-standard),
+    font-weight var(--motion-hover-control) var(--motion-ease-standard);
 }
 html[data-theme][data-family] .dp-period-caret {
   transition: transform var(--motion-hover-control) var(--motion-ease-standard);

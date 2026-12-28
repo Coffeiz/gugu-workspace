@@ -5,8 +5,8 @@
       <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
         <button type="button" class="chat-att-open" :title="attachmentName(a)"
           :disabled="!onOpenFile" @click="onOpenFile?.(a)">
-          <span v-if="a._thumbUrl" class="chat-att-thumb">
-            <img :src="a._thumbUrl" alt="" draggable="false" />
+          <span v-if="a._thumbUrl && !failedThumbs.has(a._thumbUrl)" class="chat-att-thumb">
+            <img :src="a._thumbUrl" alt="" draggable="false" @error="failedThumbs = new Set(failedThumbs).add(a._thumbUrl!)" />
           </span>
           <Icon v-else name="file.document" :size="16" />
           <span class="chat-att-name">{{ attachmentName(a) }}</span>
@@ -145,7 +145,7 @@
           @click="onStopStreaming()">
           <Icon name="action.stop-fill" :size="expanded ? 14 : 13" />
         </button>
-        <button v-if="!(streaming || canStopRun) || hasDraft" type="button" class="send-btn" :class="{ 'exp-send-btn': expanded }"
+        <button v-if="!(streaming || canStopRun) || (hasDraft && !sendDisabled)" type="button" class="send-btn" :class="{ 'exp-send-btn': expanded }"
           :disabled="sendDisabled" @click="sendOrChooseModel()">
           <Icon name="action.next" :size="expanded ? 14 : 13" />
         </button>
@@ -244,6 +244,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: string]; 'update:references': [value: ChatReference[]] }>()
+const failedThumbs = ref(new Set<string>())
 const hasDraft = computed(() => Boolean(props.modelValue.trim() || props.pendingAtt.length || (props.standaloneReferences && props.references.length)))
 const commandMenuVisible = ref(false)
 const commandIndex = ref(0)

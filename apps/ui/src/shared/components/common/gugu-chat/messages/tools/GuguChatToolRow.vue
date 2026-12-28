@@ -41,6 +41,8 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 
 <style scoped>
 .tool-event-head {
+  /* 让绝对定位的隐藏状态文本随工具行一起裁剪，避免收起时撑大会话滚动范围。 */
+  position: relative;
   display: flex; align-items: center; gap: 7px;
   box-sizing: border-box; inline-size: fit-content; max-inline-size: 100%;
   min-block-size: var(--gugu-chat-tool-capsule-min-height); border: 0; padding: 4px 10px;

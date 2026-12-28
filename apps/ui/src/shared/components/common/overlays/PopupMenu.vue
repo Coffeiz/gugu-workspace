@@ -62,7 +62,7 @@ function position() {
     const y = props.centered ? (window.innerHeight - height) / 2 : props.position!.y - (abovePoint ? height + 8 : 0)
     const left = Math.max(6, Math.min(x, window.innerWidth - width - 6))
     const top = Math.max(6, Math.min(y, window.innerHeight - height - 6))
-    popupStyle.value = { ...popupStyle.value, minWidth: undefined, ...props.style, left: `${left}px`, top: `${top}px`, zIndex: popupZ.value || nextZ() }
+    popupStyle.value = { ...popupStyle.value, minWidth: undefined, ...props.style, left: `${left}px`, top: `${top}px`, visibility: undefined, zIndex: popupZ.value || nextZ() }
     return
   }
   if (!rect) return
@@ -89,6 +89,7 @@ function position() {
     ...popupStyle.value, ...props.style, left: `${left}px`, top: `${top}px`,
     width: anchorWidth === undefined ? props.style.width : `${anchorWidth}px`,
     minWidth: anchorWidth === undefined && props.placement === 'bottom' ? `${rect.width}px` : undefined,
+    visibility: undefined,
     zIndex: popupZ.value || nextZ(),
   }
 }
@@ -117,8 +118,15 @@ watch(() => props.show, value => {
   unregister?.(); unregister = value ? registerPopover(setPopupZ) : null
   if (value) {
     popupZ.value = nextZ()
-    popupStyle.value = { ...popupStyle.value, ...props.style, zIndex: popupZ.value }
-    refresh()
+    const needsAutoPosition = Boolean(props.anchor || props.position || props.centered)
+    // 首次定位完成前先隐藏绘制；手动传入坐标时直接展示，避免无 anchor 永久保持 hidden。
+    popupStyle.value = {
+      ...popupStyle.value,
+      ...props.style,
+      visibility: needsAutoPosition ? 'hidden' : props.style.visibility,
+      zIndex: popupZ.value,
+    }
+    if (needsAutoPosition) refresh()
     void nextTick(observePopupSize)
   } else {
     popupZ.value = TOP_Z + 1

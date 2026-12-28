@@ -20,7 +20,7 @@ const label = computed(() => t(props.state === 'waiting_confirmation' ? 'chatUi.
 /* 侧栏会话条目是列向 flex，默认会被拉伸成整行；标签按内容收缩，避免右侧留出大片空白。 */
 .session-state-indicator { flex-shrink: 0; display: block; width: fit-content; max-width: 100%; align-self: flex-start; color: var(--selection-fg); }
 .running { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.unread { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.unread { width: 7px; height: 7px; align-self: center; border-radius: 50%; background: currentColor; }
 .queued, .stopping, .waiting_confirmation {
   padding-inline: var(--space-xs);
   border-radius: var(--radius-pill);

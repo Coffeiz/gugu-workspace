@@ -63,11 +63,11 @@ function currentLocale() {
   return (typeof document !== 'undefined' && document.documentElement.lang) || (typeof navigator !== 'undefined' && navigator.language) || 'zh-CN'
 }
 
-type Reply = { id: number; locale: string; open: () => void }
+type Reply = { id: number | string; locale: string; open: () => void; title?: string }
 
 export function createBackgroundNotices(channel: 'inbox' | 'reply') {
-  const active = new Map<number, Notification>()
-  function show(id: number, title: string, open: () => void) {
+  const active = new Map<number | string, Notification>()
+  function show(id: number | string, title: string, open: () => void) {
     if ((!document.hidden && document.hasFocus()) || !replyEnabled('system')) return
     const host = nativeHost()
     if (channel === 'inbox' && host?.notifyInbox) {
@@ -112,10 +112,10 @@ export function createChatReplySound(play: () => void) {
     if (focused && visible && (standalone || panel?.contains(document.activeElement))) return
     if (replyEnabled('sound')) play()
     if (focused || !reply || !replyEnabled('system')) return
-    const { id, locale, open } = reply
+    const { id, locale, open, title } = reply
     const host = nativeHost()
-    if (host?.notifyReply) host.notifyReply(id, locale)
-    else browser(id, replyText(locale), open)
+    if (host?.notifyReply && typeof id === 'number') host.notifyReply(id, locale)
+    else browser(id, title ?? replyText(locale), open)
   }
   notify.clear = () => {
     browser.clear()

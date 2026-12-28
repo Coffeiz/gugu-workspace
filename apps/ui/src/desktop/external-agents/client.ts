@@ -19,6 +19,12 @@ export function createExternalClient() {
     subscribe: bridge?.subscribe,
     historyReference: (id: string, message: string, reference: string) =>
       request<string | null>({ action: 'historyReference', id, message, reference }),
+    viewedImage: (id: string, path: string) =>
+      request<{ mimeType: string; data: string } | null>({ action: 'viewedImage', id, path }),
+    queueMedia: (id: string, key: number, version: number, index: number) =>
+      request<{ type: 'image' | 'audio'; mimeType: string; data: string } | null>({ action: 'queueMedia', id, key, version, index }),
+    queueTake: (id: string, key: number, version: number) =>
+      request<{ text: string; files: import('./types').MediaContent[]; references: string[] } | null>({ action: 'queueTake', id, key, version }),
     configure: (driverId: NativeDriver, option: 'enabled' | 'showUsage', enabled: boolean) =>
       request<void>({ action: 'configure', driverId, option, enabled, confirmed: option === 'enabled' && !enabled }),
     signOut: () => request<void>({ action: 'signOut', driverId: 'antigravity', confirmed: true }),
@@ -60,7 +66,7 @@ export function createExternalClient() {
         '会話管理を更新するため、Gugu を再起動してください。',
       ))
     },
-    detail: (command: Exclude<Command, { action: 'configure' | 'signOut' | 'models' | 'usage' | 'probe' | 'mcp' | 'list' | 'catalog' | 'delete' | 'removeLocal' }>) =>
+    detail: (command: Exclude<Command, { action: 'configure' | 'signOut' | 'models' | 'usage' | 'probe' | 'mcp' | 'list' | 'catalog' | 'delete' | 'removeLocal' | 'historyReference' | 'viewedImage' | 'queueMedia' | 'queueTake' }>) =>
       request<ExternalSessionDetail>(command),
   }
 }

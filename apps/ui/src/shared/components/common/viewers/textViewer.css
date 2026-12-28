@@ -1,0 +1,501 @@
+.tv-wrap {
+  isolation: isolate;
+  position: absolute;
+  inset: 0;
+  background: var(--surface-card-solid, #fff);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tv-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 0 16px;
+  will-change: scroll-position;
+  user-select: text;            /* 覆盖预览弹窗容器的 user-select:none，让正文可选/复制 */
+  -webkit-user-select: text;
+}
+
+.tv-html-toolbar {
+  gap: var(--space-xs);
+  min-height: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--content-divider);
+  background: var(--surface-raised);
+}
+.tv-html-tabs { display: flex; align-items: center; gap: var(--space-xs); }
+.tv-html-actions { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; }
+.tv-html-history {
+  display: grid; place-items: center; padding: 6px;
+  border: 0; border-radius: var(--radius-xs);
+  background: transparent; color: var(--content-secondary); cursor: pointer;
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
+}
+.tv-html-history:hover:enabled { background: var(--surface-soft-hover); color: var(--content-primary); }
+.tv-html-history:disabled { opacity: 0.4; cursor: default; }
+.tv-html-tab {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 11px;
+  background: transparent;
+  color: var(--content-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tv-html-tab:hover { background: var(--surface-soft-hover); color: var(--content-primary); }
+.tv-html-tab.active { background: var(--action-soft); color: var(--action-primary); font-weight: 600; }
+.tv-html-actions :deep(.tv-html-refresh.icon-btn) {
+  width: auto;
+  height: auto;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+}
+.tv-html-actions :deep(.tv-html-refresh.icon-btn:hover) {
+  background: var(--surface-soft-hover);
+  color: var(--content-primary);
+}
+.tv-html-preview { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fff; }
+.tv-html-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.tv-html-preview.is-loading .tv-html-frame { opacity: 0; }
+.tv-html-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: var(--content-secondary); font-size: 13px; }
+.tv-html-canvas-fit { position: relative; flex: 0 0 auto; overflow: hidden; }
+.tv-html-frame-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; }
+
+/* ── md 编辑模式底部操作条 ── */
+.tv-edit-bar {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs);
+  padding: 10px 16px; border-top: 1px solid var(--content-divider); background: var(--surface-raised);
+}
+.tv-edit-error { flex: 1; font-size: 12px; color: var(--status-danger); }
+.tv-edit-btn {
+  padding: 6px 16px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border-default); background: var(--surface-card-solid); color: var(--content-secondary);
+  cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
+}
+.tv-edit-btn:hover:not(:disabled) { background: var(--surface-soft-hover); color: var(--content-primary); }
+.tv-edit-btn:disabled { opacity: 0.5; cursor: default; }
+.tv-edit-save {
+  border-color: transparent; color: var(--content-on-accent);
+  background: var(--action-primary-bg);
+}
+.tv-edit-save:hover:not(:disabled) { opacity: 1; background: var(--action-primary-bg-hover); }
+
+/* ── 代码文件编辑：CodeMirror（字体/字号走 theme 里的 --tv-font-size，容器负责撑满高度） ── */
+.tv-edit-cm-wrap { flex: 1; overflow: hidden; }
+/* 编辑器与 Markdown 预览共用 .tv-wrap 的底色，避免半透明主题重复叠色。
+   保持 .cm-scroller 和 .cm-content 透明，让位于正文下方的选区仍可见。 */
+.tv-edit-cm-wrap :deep(.cm-editor) { height: 100%; background: transparent; color: var(--content-primary); }
+.tv-edit-cm-wrap :deep(.cm-content) { color: var(--content-primary); }
+/* 行号槽沿用文档底色，使用分隔线和弱化文字区分。 */
+.tv-edit-cm-wrap :deep(.cm-gutters) {
+  background: transparent;
+  border-right: 1px solid var(--content-divider);
+  color: var(--content-tertiary);
+  /* 行号数字不继承 cm-content 的字体，必须单独指定，否则落在浏览器默认等宽上 */
+  font-family: var(--font-family-mono);
+}
+.tv-editor-loading {
+  height: 100%; display: flex; align-items: center; justify-content: center;
+  color: var(--content-secondary); font-size: 12px;
+}
+.tv-edit-cm-wrap :deep(.cm-gutterElement) { color: var(--content-tertiary); }
+/* 折叠槽（basicSetup 内置，无法替换扩展，只能样式化）：
+   原生是 ⌄/› 两个文本字符，字形不对齐也没法动画。这里把字符隐掉（font-size:0），
+   用 CSS mask 渲染与 FlipChevron 完全相同的 SVG 路径，颜色走令牌（mask 只取 alpha，
+   填充色由 background-color 提供）；收起态靠同一个向下箭头绕中心 rotate(-90deg)——
+   和 FlipChevron 的旋转机制一致。展开/收起态用默认 title（"Fold line"/"Unfold line"）区分。 */
+.tv-edit-cm-wrap :deep(.cm-foldGutter span) {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  font-size: 0;
+  vertical-align: middle;
+  background-color: var(--content-tertiary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover-control) var(--motion-ease-standard),
+    transform var(--motion-hover-control) var(--motion-ease-standard);
+}
+.tv-edit-cm-wrap :deep(.cm-foldGutter span:hover) { background-color: var(--action-primary); }
+.tv-edit-cm-wrap :deep(.cm-foldGutter span[title='Unfold line']) { transform: rotate(-90deg); }
+/* 折叠占位符：默认写死白底 #eee + 灰边，暗色下是突兀的白块。改令牌软底 + 虚线边。 */
+.tv-edit-cm-wrap :deep(.cm-foldPlaceholder) {
+  background: var(--surface-soft);
+  border: 1px dashed var(--content-outline);
+  color: var(--content-tertiary);
+  border-radius: 6px;
+  margin: 0 6px;
+  padding: 0 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+/* CodeMirror 的活动行会单独给左侧行号加 cm-activeLineGutter，覆盖默认亮色主题。 */
+.tv-edit-cm-wrap :deep(.cm-activeLine) {
+  background: color-mix(in srgb, var(--action-primary) 5%, transparent);
+}
+/* 复用全局搜索跳转高亮节奏：1.8s ease forwards（0%-60% 保持，60%-100% 平滑淡出）。
+   仅使用 background-color 与 box-shadow，不触碰 padding/margin/border，确保高亮前后 0px 排版位移。 */
+@keyframes tv-target-single-fade {
+  0%, 60% {
+    background-color: color-mix(in srgb, var(--theme-action-primary) 9%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-action-primary) 45%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+@keyframes tv-target-start-fade {
+  0%, 60% {
+    background-color: color-mix(in srgb, var(--theme-action-primary) 9%, transparent);
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent),
+      inset -1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 1px 0 0 transparent, inset -1px 0 0 transparent, inset 0 1px 0 transparent;
+  }
+}
+@keyframes tv-target-mid-fade {
+  0%, 60% {
+    background-color: color-mix(in srgb, var(--theme-action-primary) 9%, transparent);
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent),
+      inset -1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 1px 0 0 transparent, inset -1px 0 0 transparent;
+  }
+}
+@keyframes tv-target-end-fade {
+  0%, 60% {
+    background-color: color-mix(in srgb, var(--theme-action-primary) 9%, transparent);
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent),
+      inset -1px 0 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--theme-action-primary) 45%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 1px 0 0 transparent, inset -1px 0 0 transparent, inset 0 -1px 0 transparent;
+  }
+}
+.tv-edit-cm-wrap :deep(.cm-line.cm-source-target) {
+  animation: tv-target-mid-fade 1.8s ease forwards;
+}
+.tv-edit-cm-wrap :deep(.cm-line.cm-source-target-start) {
+  border-top-left-radius: var(--radius-xs);
+  border-top-right-radius: var(--radius-xs);
+  animation: tv-target-start-fade 1.8s ease forwards;
+}
+.tv-edit-cm-wrap :deep(.cm-line.cm-source-target-end) {
+  border-bottom-left-radius: var(--radius-xs);
+  border-bottom-right-radius: var(--radius-xs);
+  animation: tv-target-end-fade 1.8s ease forwards;
+}
+.tv-edit-cm-wrap :deep(.cm-line.cm-source-target-start.cm-source-target-end) {
+  animation: tv-target-single-fade 1.8s ease forwards;
+}
+.tv-md :deep(.tv-source-target) {
+  scroll-margin-block: 48px;
+  animation: tv-target-mid-fade 1.8s ease forwards;
+}
+.tv-md :deep(.tv-source-target-start) {
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+  animation: tv-target-start-fade 1.8s ease forwards;
+}
+.tv-md :deep(.tv-source-target-end) {
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+  animation: tv-target-end-fade 1.8s ease forwards;
+}
+.tv-md :deep(.tv-source-target-start.tv-source-target-end) {
+  animation: tv-target-single-fade 1.8s ease forwards;
+}
+.tv-edit-cm-wrap :deep(.cm-activeLineGutter) {
+  background: var(--selection-bg);
+  color: var(--content-primary);
+}
+/* 主副选区共用底色；暗色模式降低铺色强度，保留与当前行的区分。 */
+:global(:root[data-theme='dark'] .tv-edit-cm-wrap) {
+  --tv-editor-selection-bg: color-mix(in srgb, var(--selection-text-bg) 52%, transparent);
+  --tv-editor-match-opacity: 13%;
+  --tv-editor-main-match-opacity: 23%;
+}
+.tv-edit-cm-wrap :deep(.cm-selectionBackground),
+.tv-edit-cm-wrap :deep(.cm-focused .cm-selectionBackground) {
+  background: var(--tv-editor-selection-bg, var(--selection-text-bg)) !important;
+}
+/* 光标：CM 的明暗判定是 darkTheme 开关（我们没开，它默认亮色主题），
+   亮色默认是黑边框光标，暗色模式下直接隐形，必须显式覆盖成正文色。 */
+.tv-edit-cm-wrap :deep(.cm-cursor),
+.tv-edit-cm-wrap :deep(.cm-dropCursor) {
+  border-left-color: var(--content-primary);
+}
+.tv-edit-cm-wrap :deep(.cm-content) { caret-color: var(--input-caret-color); }
+.tv-edit-cm-wrap :deep(.cm-content ::selection) {
+  /* CM 的 drawSelection 已经自绘选区底色；原生 ::selection 若再画一遍会双层叠加，
+     深浅不一致且文字抗锯齿随底色变化（观感上忽粗忽细）。这里置为透明，只留 CM 自绘层。 */
+  background: transparent;
+}
+.tv-md ::selection {
+  background: var(--selection-text-bg);
+  color: var(--content-primary);
+}
+/* 选中一个词后其它相同词的匹配高亮（basicSetup 的 highlightSelectionMatches）：
+   默认写死半透明绿 #99ff7780，与主题无关、暗色下跟选区色混在一起难以分辨。
+   主匹配略浓、其余匹配略淡，都从主色派生以区分于普通选区。 */
+.tv-edit-cm-wrap :deep(.cm-selectionMatch) {
+  background: color-mix(in srgb, var(--action-primary) var(--tv-editor-match-opacity, 22%), transparent);
+}
+.tv-edit-cm-wrap :deep(.cm-selectionMatch-main) {
+  background: color-mix(in srgb, var(--action-primary) var(--tv-editor-main-match-opacity, 45%), transparent);
+}
+/* CodeMirror 的 classHighlighter 使用稳定的 tok-* 类名，颜色贴近 VS Code Light。 */
+.tv-edit-cm-wrap :deep(.tok-heading),
+.tv-edit-cm-wrap :deep(.tok-heading1),
+.tv-edit-cm-wrap :deep(.tok-heading2),
+.tv-edit-cm-wrap :deep(.tok-heading3),
+.tv-edit-cm-wrap :deep(.tok-heading4),
+.tv-edit-cm-wrap :deep(.tok-heading5),
+.tv-edit-cm-wrap :deep(.tok-heading6) { color: #6f62c4; font-weight: 700; }
+.tv-edit-cm-wrap :deep(.tok-strong) { color: #8b5fc7; font-weight: 700; }
+.tv-edit-cm-wrap :deep(.tok-emphasis) { color: #a56bb3; font-style: italic; }
+/* 代码 token 与 GuguChat / MarkdownView 共用同一套配色。 */
+.tv-edit-cm-wrap :deep(.tok-keyword),
+.tv-edit-cm-wrap :deep(.tok-atom) { color: #7b5cf0; font-weight: 600; }
+.tv-edit-cm-wrap :deep(.tok-string),
+.tv-edit-cm-wrap :deep(.tok-string2) { color: #2d7a4f; }
+.tv-edit-cm-wrap :deep(.tok-comment),
+.tv-edit-cm-wrap :deep(.tok-quote),
+.tv-edit-cm-wrap :deep(.tok-meta) { color: #9a9a9a; font-style: italic; }
+.tv-edit-cm-wrap :deep(.tok-number),
+.tv-edit-cm-wrap :deep(.tok-labelName),
+.tv-edit-cm-wrap :deep(.tok-propertyName) { color: #b07858; }
+.tv-edit-cm-wrap :deep(.tok-function),
+.tv-edit-cm-wrap :deep(.tok-name),
+.tv-edit-cm-wrap :deep(.tok-typeName),
+.tv-edit-cm-wrap :deep(.tok-className) { color: #4a7fb5; font-weight: 600; }
+.tv-edit-cm-wrap :deep(.tok-variableName),
+.tv-edit-cm-wrap :deep(.tok-link),
+.tv-edit-cm-wrap :deep(.tok-url) { color: #5a9e88; }
+
+/* ── Markdown 渲染 ── */
+.tv-md {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 32px 48px;
+  max-width: 956px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  color: var(--content-primary, #24292f);
+  /* 字号是用户可调偏好，经契约变量传入；标题/加粗/行内代码/表格/语法高亮
+     由 components/markdown.css 契约层统一提供，这里只留长文阅读档的版心与间距。 */
+  --md-body-size: var(--tv-font-size);
+  font-family: var(--font-family-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+}
+
+/* 字号与字重由契约层的 --md-h1-size 等变量提供（.tv-md 已在契约里登记为长文档）。
+   h1/h2 底边线是 GitHub 式长文惯例，属于本档特有装饰，不进契约。 */
+.tv-md :deep(h1),
+.tv-md :deep(h2),
+.tv-md :deep(h3),
+.tv-md :deep(h4) { margin: 1.5em 0 0.5em; }
+.tv-md :deep(h1) { border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.3em; }
+.tv-md :deep(h2) { border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.25em; }
+
+.tv-md :deep(p)  { margin: 0.8em 0; }
+.tv-md :deep(.md-blank-lines) { white-space: pre; }
+.tv-md :deep(p:has(+ .md-blank-lines)) { margin-bottom: 0; }
+.tv-md :deep(.md-blank-lines + p) { margin-top: 0; }
+/* 代码块容器 */
+.tv-md :deep(.md-pre) {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--surface-panel, #f0f1f6);
+  border-radius: 10px;
+  margin: 1em 0;
+  overflow: hidden;
+}
+.tv-md :deep(.md-pre code) {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 20px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: none;
+  color: var(--content-primary, #383a42);
+  font-family: var(--font-family-mono);
+  font-size: 1em;
+  line-height: 1.65;
+}
+
+.tv-md :deep(.md-mermaid) {
+  width: 100%; box-sizing: border-box; margin: 1em 0; padding: 12px;
+  overflow-x: auto; border: 1px solid var(--border-default, rgba(42,35,49,.12));
+  border-radius: 10px; background: var(--surface-card-solid, #fff); user-select: none;
+}
+.tv-md :deep(.md-mermaid svg) { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.tv-md :deep(.md-mermaid) { position: relative; cursor: default; touch-action: none; }
+.tv-md :deep(.md-mermaid-dragging) { cursor: grabbing; }
+.tv-md :deep(.md-mermaid-error) {
+  white-space: pre-wrap; color: var(--text-secondary, #67647a);
+  font-family: var(--font-family-mono, monospace);
+}
+
+/* 语言标签 */
+.tv-md :deep(.md-code-lang) {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--content-tertiary);
+  font-family: var(--font-family-mono);
+  pointer-events: none;
+  user-select: none;
+}
+/* 有语言标签时代码区域下移 */
+.tv-md :deep(.md-pre:has(.md-code-lang) code) {
+  padding-top: 30px;
+}
+
+/* 复制按钮 */
+.tv-md :deep(.md-copy-btn) {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--content-tertiary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  transition: background var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
+  opacity: 0;
+}
+.tv-md :deep(.md-pre:hover .md-copy-btn) { opacity: 1; }
+.tv-md :deep(.md-copy-btn:hover) {
+  background: var(--surface-soft-hover);
+  color: var(--content-primary);
+}
+.tv-md :deep(.md-copy-btn svg) { width: 14px; height: 14px; }
+.tv-md :deep(.md-check-icon) { display: none; }
+.tv-md :deep(.md-copy-icon) { display: flex; }
+.tv-md :deep(.md-copy-btn.md-copied) { color: var(--status-success); }
+.tv-md :deep(.md-copy-btn.md-copied .md-copy-icon) { display: none; }
+.tv-md :deep(.md-copy-btn.md-copied .md-check-icon) { display: flex; }
+
+/* task list */
+/* marked 18 不输出 task-list-item/contains-task-list class，故用 :has 识别任务项；复选框独立定位，正文维持正常文本流。 */
+.tv-md :deep(li:has(> input[type="checkbox"])) {
+  list-style: none;
+  position: relative;
+  padding-left: calc(var(--control-checkbox-size) + var(--space-sm));
+}
+.tv-md :deep(li:has(> input[type="checkbox"]) > input[type="checkbox"]) {
+  position: absolute;
+  left: 0;
+  top: 0.35em;
+  margin: 0;
+}
+/* 外观（边框/选中态/勾）已收进全局 input[type="checkbox"] 样式（src/assets/styles/global.css），
+   这里只留 markdown 场景特有的布局/交互覆盖：跟文字对齐、非任务勾选框禁用手型。 */
+.tv-md :deep(input[type="checkbox"]) {
+  cursor: default;
+}
+.tv-md :deep(li:has(> input[type="checkbox"]) > code) { white-space: nowrap; }
+/* 可交互勾选框（md + 真实文件）：手型 + hover 提示可点 */
+.tv-md :deep(input[type="checkbox"][data-task]) { cursor: pointer; }
+
+.tv-md :deep(blockquote) {
+  margin: 1em 0;
+  padding: 0 1em;
+  border-left: 3px solid var(--action-outline);
+  color: var(--content-secondary);
+}
+
+.tv-md :deep(ul),
+.tv-md :deep(ol) { padding-left: 1.8em; margin: 0.5em 0; }
+.tv-md :deep(li) { margin: 0.25em 0; }
+
+.tv-md :deep(table) {
+  border-collapse: collapse;
+  table-layout: auto;
+  width: 100%;
+  margin: 0;
+  font-size: 1.077em;
+}
+.tv-md :deep(.md-table-scroll) {
+  overscroll-behavior-inline: contain;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1em 0;
+  -webkit-overflow-scrolling: touch;
+}
+.tv-md :deep(table.md-frontmatter) { margin: 0 0 1.25em; }
+.tv-md :deep(th),
+.tv-md :deep(td) {
+  min-width: 6em;
+  max-width: 28em;
+  overflow-wrap: anywhere;
+  padding: 8px 14px;
+  border: 1px solid var(--border-document-table);
+  text-align: left;
+}
+.tv-md :deep(table.md-frontmatter th) { white-space: nowrap; }
+.tv-md :deep(table.md-frontmatter td) { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.tv-md :deep(hr) {
+  /* Markdown 内容分割线统一使用内容分割 token，避免复用玻璃外框色。 */
+  border: none;
+  border-top: 1px solid var(--content-divider);
+  margin: 1.5em 0;
+}
+
+.tv-md :deep(img) { max-width: 100%; border-radius: 6px; }
+
+/* ── 状态 ── */
+.tv-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--content-secondary);
+  font-size: 13px;
+}
+.tv-error { color: var(--status-danger); }
+.tv-spinner {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--action-soft);
+  border-top-color: var(--action-primary);
+  border-top-color: color-mix(in srgb, var(--action-primary) 70%, transparent);
+  animation: tv-spin 0.7s linear infinite;
+}
+@keyframes tv-spin { to { transform: rotate(360deg); } }
