@@ -27,6 +27,10 @@ export function createExternalClient() {
     list: () => (bridge ? request<ExternalSessionSummary[]>({ action: 'list' }) : Promise.resolve([])),
     syncCatalog: (driverId: NativeDriver, force = false) =>
       request<void>({ action: 'catalog', driverId, force }),
+    installations: (driverId: NativeDriver) =>
+      request<{ options: { key: string; path: string; kind: 'desktop' | 'cli' }[]; selected: string; current?: string }>({ action: 'installations', driverId }),
+    selectInstallation: (driverId: NativeDriver, key: string) =>
+      request<boolean>({ action: 'selectInstallation', driverId, key }),
     locate: (driverId: NativeDriver) => request<boolean>({ action: 'locate', driverId }),
     probe: (driverId: NativeDriver, force = false, login = false) =>
       request<ExternalAgentConnection>({ action: 'probe', driverId, force, login }),

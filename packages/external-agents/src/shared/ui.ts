@@ -239,7 +239,8 @@ export type Command =
   | { action: 'signOut'; driverId: 'antigravity'; confirmed: true }
   | { action: 'models'; driverId: NativeDriver }
   | { action: 'usage'; driverId: NativeDriver; force?: boolean }
-  | { action: 'locate'; driverId: NativeDriver }
+  | { action: 'locate' | 'installations'; driverId: NativeDriver }
+  | { action: 'selectInstallation'; driverId: NativeDriver; key: string }
   | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean }
   | { action: 'create'; id: string; input: CreateExternalSessionInput }
   | { action: 'list' }

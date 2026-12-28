@@ -3,6 +3,7 @@ import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { nativeProviders } from '@gugu/external-agents/contracts'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import SegmentedControl from '@/components/common/controls/SegmentedControl.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
@@ -23,10 +24,32 @@ const id = ref<NativeDriver>(props.initialDriver ?? 'codex')
 const service = createExternalClient()
 const agents = useExternalAgents(service, true)
 const conn = computed(() => agents.connections.value.find(c => c.driverId === id.value))
-const showLocation = computed(() => {
-  const client = conn.value
-  return client && (client.customLocation || ['not_installed', 'incompatible', 'error'].includes(client.state))
-})
+const installations = ref<Awaited<ReturnType<typeof service.installations>>>()
+const installationOptions = computed(() => [
+  { value: '', label: local('自动选择', 'Automatic', '自動選択') },
+  ...installations.value?.options.map(option => ({
+    value: option.key,
+    label: (option.kind === 'desktop' ? local('桌面版', 'Desktop', 'デスクトップ版') : 'CLI') + ' · ' + option.path,
+  })) ?? [],
+])
+let installationLoad = 0
+async function refreshInstallations(driver: NativeDriver) {
+  const sequence = ++installationLoad
+  try {
+    const result = await service.installations(driver)
+    if (!disposed && driver === id.value && sequence === installationLoad) installations.value = result
+  } catch (e) {
+    if (!disposed && driver === id.value && sequence === installationLoad) showAppError(errorMessage(e))
+  }
+}
+function chooseInstallation(key: string) {
+  const driver = id.value
+  void run(async () => {
+    await service.selectInstallation(driver, key)
+    await agents.probe(driver, true)
+    if (driver === id.value) await refreshInstallations(driver)
+  })
+}
 const provider = computed(() => nativeProviders[id.value])
 const failureLabel = computed(() => {
   switch (conn.value?.failureStage) {
@@ -57,9 +80,13 @@ const detecting = reactive(new Set<NativeDriver>())
 let disposed = false
 onScopeDispose(() => { disposed = true })
 watch(id, async driver => {
+  installations.value = undefined
   if (detecting.has(driver)) return
   detecting.add(driver)
-  try { await agents.probe(driver, false) }
+  try {
+    await agents.probe(driver, false)
+    if (driver === id.value && !disposed) await refreshInstallations(driver)
+  }
   finally { detecting.delete(driver) }
 }, { immediate: true })
 
@@ -122,11 +149,19 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
           <ActionButton v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
             @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}</ActionButton>
         </div>
-        <div v-if="showLocation" class="setting">
+        <div class="setting">
           <div>{{ local('客户端位置', 'Client location', 'クライアントの場所') }}
             <p>{{ conn.customLocation ? local('手动选择', 'Custom', '手動選択') : local('自动检测', 'Automatic', '自動検出') }} · {{ conn.cliCommand }}</p>
+            <p v-if="installations?.current" class="installation-path">{{ installations.current }}</p>
           </div>
-          <ActionButton fit variant="secondary" :disabled="busy" @click="agents.locate(id)">{{ local('选择程序', 'Choose app', 'アプリを選択') }}</ActionButton>
+          <SelectPopup :options="installationOptions" :model-value="installations?.selected ?? ''"
+            :aria-label="local('客户端来源', 'Client source', 'クライアントの取得元')"
+            :disabled="busy || !installations" @update:model-value="chooseInstallation" />
+          <ActionButton fit variant="secondary" :disabled="busy" @click="async () => {
+            const driver = id
+            await agents.locate(driver)
+            if (driver === id) await refreshInstallations(driver)
+          }">{{ local('选择程序', 'Choose app', 'アプリを選択') }}</ActionButton>
         </div>
         <div class="setting">
           <div>{{ local('咕咕 MCP', 'Gugu MCP', 'Gugu MCP') }}</div>
@@ -144,6 +179,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 </template>
 
 <style scoped>
+.installation-path { overflow-wrap: anywhere; }
 .agent-settings { padding: var(--settings-divider-gap) var(--space-xl); font-size: var(--font-size-sm); color: var(--content-primary); }
 .driver-picker { --pill-radius: var(--radius-sm); display: flex; flex-wrap: wrap; padding: var(--space-xs); gap: var(--option-gap); background: var(--surface-soft); border-radius: var(--radius-md); margin-bottom: 0; }
 .driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }

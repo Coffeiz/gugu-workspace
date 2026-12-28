@@ -117,3 +117,20 @@ it.each(['codex','dsh','antigravity','workbuddy'] as const)('%s 旧会话按原�
   expect(fresh.instance(id, 'old', 'user', 'profile')).not.toBe(legacy)
   expect(fresh.instance(id, 'old', 'user', 'profile')).toBe(fresh.instance(id, 'new', 'user', 'profile'))
 })
+
+it('检测列表允许切换已验证的入口，恢复自动时清除手选和历史优先级', async () => {
+  const root = temp()
+  const file = join(root, process.platform === 'win32' ? 'agy.exe' : 'agy')
+  writeFileSync(file, '', { mode: 0o700 })
+  const cache = new DiscoveryCache(root)
+  const discovery = new Discovery(cache)
+  cache.save('antigravity', { last: file })
+  const options = await discovery.installations('antigravity')
+  const choice = options.options.find(option => option.path === file)!
+  expect(choice.kind).toBe('cli')
+  await expect(discovery.selectDetected('antigravity', file, () => {})).rejects.toBeInstanceOf(Missing)
+  await discovery.selectDetected('antigravity', choice.key, () => {})
+  expect((await discovery.installations('antigravity')).selected).toBe(choice.key)
+  await discovery.selectDetected('antigravity', '', () => {})
+  expect(cache.read('antigravity')).toMatchObject({ preferred: undefined, last: undefined })
+})

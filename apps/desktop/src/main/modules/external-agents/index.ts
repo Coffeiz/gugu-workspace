@@ -118,9 +118,20 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
     handlers: {
       [externalChannel]: async (command: unknown) => {
         await ensure()
-        if (command && typeof command === 'object' && 'action' in command && command.action === 'locate') {
+        if (command && typeof command === 'object' && 'action' in command && ['locate', 'installations', 'selectInstallation'].includes(String(command.action))) {
           const id = nativeDrivers.find(key => 'driverId' in command && key === command.driverId)
           if (!id) throw new DesktopError('invalid_request', '不支持的客户端')
+          if (command.action === 'installations') {
+            const result = await active!.installations(id)
+            check()
+            return result
+          }
+          if (command.action === 'selectInstallation') {
+            if (!('key' in command) || typeof command.key !== 'string' || !/^(?:[a-f0-9]{64})?$/.test(command.key))
+              throw new DesktopError('invalid_request', '客户端选项无效')
+            await active!.selectInstallation(id, command.key, check, true)
+            return true
+          }
           const file = await ports.pickClient(nativeProviders[id].name)
           check()
           if (!file) return false

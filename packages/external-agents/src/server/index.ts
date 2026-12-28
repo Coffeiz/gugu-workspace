@@ -287,15 +287,20 @@ export class ExternalService {
     this.checked.delete(b.id)
     this.cache.delete(b.id)
   }
-  // 路径只能由桌面宿主的原生文件选择器提供。
-  async selectInstallation(value: string, path: string, validate: () => void) {
+  installations(value: string) {
+    return this.discovery.installations(driver(value))
+  }
+
+  // 手动路径来自宿主选择器，自动候选在共享定位服务中重新校验。
+  async selectInstallation(value: string, path: string, validate: () => void, detected = false) {
     const id = driver(value)
     const check = () => {
       validate()
       if (this.closed || !this.enabled(id) || [...this.clients].some(client => client.driver === id)) throw new Error()
     }
     check()
-    await this.discovery.select(id, path, check)
+    if (detected) await this.discovery.selectDetected(id, path, check)
+    else await this.discovery.select(id, path, check)
     this.pool.discard(id)
     this.managers.get(id)?.close()
     this.managers.delete(id)
