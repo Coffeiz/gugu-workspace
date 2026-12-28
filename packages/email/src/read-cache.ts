@@ -2,7 +2,8 @@ import type { MailRead } from './contracts.js'
 
 export interface MailCacheEntry { accountId: string; key: string; expiresAt: number; renderVersion?: number; message: MailRead }
 // 收件 HTML 变更时只让旧正文重新从邮件源生成，列表仍可读取旧摘要。
-const renderVersion = 1
+// 旧纯文本可能来自大 HTML 回退，旧富文本可能已丢失图片来源和尺寸。
+const renderVersion = 2
 const lifetime = 7 * 24 * 60 * 60 * 1000
 
 export function mailSnippet(message: MailRead): string {
@@ -37,7 +38,7 @@ export function createMailReadCache(store: {
   return {
     async get(owner: string, key: string) {
       const entry = (await entries(owner)).find(item => item.key === key)
-      return entry && (!entry.message.html || entry.renderVersion === renderVersion) ? entry.message : undefined
+      return entry?.renderVersion === renderVersion ? entry.message : undefined
     },
     async snippets(owner: string) {
       return new Map((await entries(owner)).map(({ key, message }) => [

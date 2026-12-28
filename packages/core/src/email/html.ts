@@ -4,6 +4,7 @@ import { parse, parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 const tags = new Set('a b blockquote br code div em h1 h2 h3 img hr i li ol p pre span strong table tbody td th thead tr u ul'.split(' '))
 const readingTags = new Set('main header footer section article address dl dt dd small center tfoot colgroup col sup sub'.split(' '))
 const blocked = new Set('head title script style iframe object embed svg math template noscript'.split(' '))
+const readingBackgroundTags = new Set(['a', 'div', 'span', 'table', 'td', 'th'])
 const empty = new Set(['br', 'hr', 'img', 'col'])
 const attributes: Readonly<Record<string, readonly string[]>> = {
   div: ['bgcolor'],
@@ -80,6 +81,11 @@ function safeAttribute(tag: string, name: string, value: string, reading = false
   if (['colspan', 'rowspan'].includes(name) && !/^[1-9]\d?$/u.test(value)) return null
   if (name === 'role' && value.toLowerCase() !== 'presentation') return null
   if (['align', 'valign'].includes(name) && !/^(?:left|center|right|top|middle|bottom)$/iu.test(value)) return null
+  // 邮件模板常把像素单位写进 img 的 HTML 属性。规范化为浏览器识别的像素数。
+  if (reading && tag === 'img' && (name === 'width' || name === 'height')) {
+    const dimension = /^(\d{1,4})(?:px)?$/iu.exec(value.trim())
+    if (dimension) return dimension[1]!
+  }
   if (['width', 'height', 'cellpadding', 'cellspacing'].includes(name) && !/^\d{1,4}%?$/u.test(value.trim())) return null
   return value
 }
@@ -99,7 +105,7 @@ function mailBackground(element: DefaultTreeAdapterTypes.Element): string | unde
   return raw ? remoteImageUrl(raw) : undefined
 }
 
-function isMailTrackingPixel(node: DefaultTreeAdapterTypes.Element): boolean {
+function isTinyMailElement(node: DefaultTreeAdapterTypes.Element): boolean {
   const inline = node.attrs.find(attr => attr.name === 'style')?.value ?? ''
   const dimension = (name: 'width' | 'height') => {
     const css = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([01])(?:px)?\\s*(?:!important\\s*)?(?:;|$)`, 'i').exec(inline)
@@ -146,7 +152,7 @@ export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): 
     if (preserveRemoteImages && node.tagName === 'style') collectSheet(node)
     if (blocked.has(node.tagName)) continue
     const tag = node.tagName
-    if (preserveRemoteImages && tag === 'img' && isMailTrackingPixel(node)) continue
+    if (preserveRemoteImages && tag === 'img' && isTinyMailElement(node)) continue
     if (tags.has(tag) || (preserveRemoteImages && readingTags.has(tag))) {
       const attrs = node.attrs.flatMap(attr => {
         if (attr.namespace || attr.prefix) return []
@@ -157,7 +163,8 @@ export function sanitizeEmailHtml(input: string, preserveRemoteImages = false): 
         const value = safeAttribute(tag, attr.name, attr.value, preserveRemoteImages)
         return value === null ? [] : [` ${attr.name}="${escape(value)}"`]
       })
-      const background = preserveRemoteImages && ['div', 'table', 'td', 'th'].includes(tag) ? mailBackground(node) : undefined
+      const background = preserveRemoteImages && readingBackgroundTags.has(tag) && !isTinyMailElement(node)
+        ? mailBackground(node) : undefined
       if (background) attrs.push(` data-mail-background="${escape(background)}"`)
       output.push(`<${tag}${attrs.join('')}>`)
       if (!empty.has(tag)) stack.push(`</${tag}>`)

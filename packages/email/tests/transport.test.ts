@@ -138,6 +138,28 @@ it('读取 MIME 邮件时返回纯文本和经过策略清理的富文本', asyn
   expect(mocks.sanitize).toHaveBeenCalledWith(expect.stringContaining('tracking.png'), true)
 })
 
+it('保留超过旧限制的营销邮件 HTML，并默认不加载远程图片', async () => {
+  const rows = Array.from({ length: 1600 }, () => '<tr><td><a href="https://example.test/products">查看产品</a></td>'
+    + '<td><img src="https://example.test/preview.png"></td></tr>').join('\r\n')
+  const html = '<table>' + rows + '</table>'
+  const source = Buffer.from([
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="catalog"',
+    '', '--catalog', 'Content-Type: text/plain; charset=utf-8', '', '纯文本产品目录',
+    '--catalog', 'Content-Type: text/html; charset=utf-8', '', html,
+    '--catalog--', '',
+  ].join('\r\n'))
+  expect(html.length).toBeGreaterThan(160_000)
+  mocks.imap.fetchOne.mockResolvedValueOnce({ uid: 4, size: source.length, source })
+  const sanitized = '<table><tr><td><img data-mail-image="https://example.test/preview.png"></td></tr></table>'
+  mocks.sanitize.mockReturnValueOnce(sanitized)
+  await expect(makeTransport().execute(account, {
+    action: 'read', accountId: account.id, mailbox: 'INBOX', uid: 4, validity: '7',
+  })).resolves.toMatchObject({ html: sanitized, text: expect.stringContaining('纯文本产品目录') })
+  expect(mocks.sanitize).toHaveBeenCalledWith(expect.stringContaining('</table>'), true)
+  expect(mocks.pinned).toHaveBeenCalledTimes(1)
+})
+
 it('只在服务器搜索未读邮件，并通过 UID 继续加载更早的结果', async () => {
   mocks.imap.mailbox.exists = 100
   const transport = makeTransport()

@@ -230,6 +230,21 @@ it('收件排版剔除远程样式、字体、追踪资源与脚本，损坏样�
   expect(html).not.toMatch(/import|font-face|remote|track|fixed|expression|onclick|script|broken/)
 })
 
+it('推荐邮件的头像背景等待授权，徽章和页脚头像保留模板像素尺寸', () => {
+  const source = '<a href="https://example.test/profile" style="display:inline-block;width:80px;height:80px;'
+    + 'background-image:url(https://example.test/avatar.png);background-size:cover;border-radius:50%"></a>'
+    + '<img width="12px" height="12px" src="cid:badge"><img width="42PX" height="42px" src="cid:footer">'
+    + '<span style="width:1px;height:1px;background:url(https://example.test/pixel.png)"></span>'
+    + '<span style="background:url(https://user:pass@example.test/private.png)"></span>'
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('data-mail-background="https://example.test/avatar.png"')
+  expect(html).toContain('width:80px;height:80px;background-size:cover;border-radius:50%')
+  expect(html).toContain('<img width="12" height="12" src="cid:badge">')
+  expect(html).toContain('<img width="42" height="42" src="cid:footer">')
+  expect(html).not.toMatch(/pixel\.png|private\.png|url\(|src="https:/u)
+  expect(sanitizeEmailHtml(source)).not.toMatch(/data-mail-background|avatar\.png/u)
+})
+
 it('阅读邮件忽略 1 像素图片并保留叠加布局定位', () => {
   const html = sanitizeEmailHtml('<img width="1" height="1" src="https://example.test/pixel"><img style="width:1px;height:1px" src="https://example.test/pixel2"><div style="position:relative"><img style="position:absolute;right:4px;top:3px;width:16px" src="https://example.test/icon"></div>', true)
   expect(html).not.toContain('pixel')

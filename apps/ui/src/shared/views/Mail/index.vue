@@ -64,8 +64,9 @@ const readingHtml = computed(() => {
     link.setAttribute('rel', 'noopener noreferrer')
     link.removeAttribute('download')
   }
+  // 邮件表格可能先按零宽单元格计算百分比。图片兜底按阅读窗限宽，保留原有头像尺寸。
   // 正文保持无脚本隔离。只有用户点击的 HTTP(S) 链接在新标签打开。
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:14px/1.6 system-ui;overflow-wrap:anywhere}:where(table,img){max-width:100%}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:14px/1.6 system-ui;overflow-wrap:anywhere}:where(table){max-width:100%}:where(img){max-width:100vw}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
 })
 const accountById = computed(() => new Map(accounts.value.map(item => [item.id, item])))
 const accountLabels = computed(() => new Map(accounts.value.map(item => [item.id, item.displayName || item.email])))
@@ -917,7 +918,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-attachment-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .mail-load-images { margin-inline-start: auto; }
 .mail-image-status { color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: var(--space-sm); }
+.mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: inherit; }
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
 .mail-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); padding-inline-end: var(--space-sm); }

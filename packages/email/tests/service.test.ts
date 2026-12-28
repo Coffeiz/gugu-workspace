@@ -186,3 +186,16 @@ it('重建邮件服务后仍显示手动加载过的图片，打开正文不会�
   expect(transport.execute).toHaveBeenCalledTimes(1)
   expect(loadImages).toHaveBeenCalledTimes(1)
 })
+
+it('旧纯文本回退重新读取，当前版本的富文本与已加载图片可以复用', async () => {
+  const message = { uid: 1, subject: '合成目录', from: 'news@example.com', replyTo: '', to: [],
+    date: null, seen: true, text: '目录', attachments: [] }
+  const hydrated = { ...message, html: '<img src="data:image/png;base64,YWJj">', unavailableImages: 0 }
+  const entry = { accountId: 'account', renderVersion: 1, expiresAt: Date.now() + 60_000 }
+  const cache = createMailReadCache({
+    async read() { return [{ ...entry, key: 'text', message }, { ...entry, renderVersion: 2, key: 'html', message: hydrated }] },
+    async write() {},
+  })
+  await expect(cache.get('甲', 'text')).resolves.toBeUndefined()
+  await expect(cache.get('甲', 'html')).resolves.toEqual(hydrated)
+})

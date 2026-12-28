@@ -356,7 +356,7 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
           if (command.action === 'read' || command.action === 'attachment') {
             const item = await client.fetchOne(command.uid, { ...messageFields, size: true, source: { start: 0, maxLength: maxSource } }, { uid: true })
             if (!item || !item.source) throw new MailError(404, '邮件不存在')
-            if ((item.size ?? 0) > maxSource) throw new MailError(409, '邮件过大，请使用原邮箱查看')
+            if ((item.size ?? 0) > maxSource || item.source.byteLength > maxSource) throw new MailError(409, '邮件过大，请使用原邮箱查看')
             const parsed = await PostalMime.parse(item.source)
             if (command.action === 'attachment') {
               const attachment = parsed.attachments[command.index]
@@ -368,7 +368,9 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
                 : Buffer.from(content instanceof ArrayBuffer ? new Uint8Array(content) : content)
               return { name: safeName || '邮件附件', data: bytes.toString('base64') } satisfies MailAttachment
             }
-            let html = parsed.html && parsed.html.length <= 160_000 ? policy.sanitizeHtml(parsed.html, true) : ''
+            // 营销邮件的样式表可能很大。原信已限额，按清洗后的正文大小决定是否展示。
+            let html = parsed.html ? policy.sanitizeHtml(parsed.html, true) : ''
+            if (Buffer.byteLength(html) > maxSource) html = ''
             let inlineBudget = 512 * 1024
             const inline = new Map(parsed.attachments.filter(part => part.contentId).map(part =>
               [part.contentId!.replace(/^<|>$/g, ''), part]))
