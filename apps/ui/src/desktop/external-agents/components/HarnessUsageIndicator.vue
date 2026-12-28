@@ -25,9 +25,27 @@ const remaining = computed(() => Math.min(100, ...(active.value?.windows.map(w =
 const percent = (n: number) => n > 0 && n < 1 ? '<1%' : Math.floor(n) + '%'
 const period = (n: number) => n === 10080 ? local('每周', 'Weekly', '週間')
   : n % 60 === 0 ? local(n / 60 + ' 小时', n / 60 + 'h', n / 60 + ' 時間') : n + ' min'
-const reset = (time: number) => new Date(time).toLocaleString(local('zh-CN', 'en-US', 'ja-JP'), {
+const formatUpdatedAt = (time: number) => new Date(time).toLocaleString(local('zh-CN', 'en-US', 'ja-JP'), {
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
+const now = ref(Date.now())
+const showResetCountdown = computed(() => (props.inline || open.value)
+  && groups.value.some(group => group.windows.some(window => Number.isFinite(window.resetsAt))))
+watch(showResetCountdown, (visible, _, cleanup) => {
+  if (!visible) return
+  const tick = () => { now.value = Date.now() }
+  tick()
+  const countdown = setInterval(tick, 60_000)
+  cleanup(() => clearInterval(countdown))
+}, { immediate: true })
+
+function resetRemaining(time: number) {
+  const remaining = Math.max(0, time - now.value)
+  if (remaining < 3_600_000) return `${Math.ceil(remaining / 60_000)}m`
+  const hours = Math.floor(remaining / 3_600_000)
+  const days = Math.floor(hours / 24)
+  return days ? `${days}d ${String(hours % 24).padStart(2, '0')}h` : `${hours}h`
+}
 const money = (amount: number, currency: string) => new Intl.NumberFormat(local('zh-CN', 'en-US', 'ja-JP'),
   { style: 'currency', currency, maximumFractionDigits: 6 }).format(amount)
 
@@ -103,7 +121,7 @@ onScopeDispose(() => clearTimeout(timer))
               <span>{{ local('剩余', 'Remaining', '残り') }} {{ percent(item.remaining) }}</span>
             </div>
             <div class="track"><div :style="{ width: item.remaining + '%' }" /></div>
-            <small v-if="item.resetsAt">{{ local('重置时间', 'Resets', 'リセット') }} · {{ reset(item.resetsAt) }}</small>
+            <small v-if="item.resetsAt">{{ local('距重置', 'Resets in', 'リセットまで') }} · {{ resetRemaining(item.resetsAt) }}</small>
           </div>
         </section>
       </template>
@@ -118,7 +136,7 @@ onScopeDispose(() => clearTimeout(timer))
         <small>
           <span v-if="state.expired" class="warning">{{ local('数据已过期', 'Outdated', '期限切れ') }} · </span>
           <span v-else-if="state.failed" class="warning">{{ local('刷新失败', 'Refresh failed', '更新失敗') }} · </span>
-          {{ local('更新于', 'Updated', '更新') }} {{ reset(state.updatedAt) }}
+          {{ local('更新于', 'Updated', '更新') }} {{ formatUpdatedAt(state.updatedAt) }}
         </small>
         <small v-if="loading">{{ local('更新中…', 'Updating…', '更新中…') }}</small>
         <ActionButton v-else-if="state.failed || state.expired" fit variant="secondary" @click="emit('retry')">
