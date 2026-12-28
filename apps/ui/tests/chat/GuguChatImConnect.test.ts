@@ -62,15 +62,16 @@ describe('GuguChat Telegram channel', () => {
 
     expect(host.textContent).toContain('chatUi.telegram')
     expect(host.textContent).not.toContain('chatUi.telegramSetupHint')
-    expect(host.querySelector('.im-connect-btn')?.textContent).toContain('chatUi.connectTelegramBot')
+    const connectButton = () => Array.from(host!.querySelectorAll('button')).find(button => button.textContent === 'chatUi.connectTelegramBot')
+    expect(connectButton()).toBeDefined()
     expect(host.querySelector('.im-qr-box')).toBeNull()
-    ;(host.querySelector('.im-connect-btn') as HTMLButtonElement).click()
+    connectButton()!.click()
     expect(openSettings).toHaveBeenCalledOnce()
 
     telegramBots.value = [{ platform: 'telegram', enabled: true }]
     await nextTick()
     expect(host.textContent).toContain('Telegram chat')
-    expect(host.querySelector('.im-connect-btn')).toBeNull()
+    expect(connectButton()).toBeUndefined()
     ;(host.querySelector('.exp-session-item') as HTMLDivElement).click()
     expect(loadSession).toHaveBeenCalledWith(42)
   })

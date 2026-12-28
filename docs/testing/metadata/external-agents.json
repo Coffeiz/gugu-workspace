@@ -62,5 +62,13 @@
     "productionEntry": "packages/external-agents/src/server/index.ts",
     "keyBehavior": "按顺序投递外部会话消息并保留任务状态",
     "ci": "manual"
+  },
+  "packages/external-agents/tests/bridge-permission.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents/src/server/drivers/interaction.ts",
+    "productionEntry": "packages/external-agents/src/server/drivers/interaction.ts",
+    "keyBehavior": "仅识别可信桥接工具并校验目录一致性",
+    "ci": "manual"
   }
 }

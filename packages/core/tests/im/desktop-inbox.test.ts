@@ -663,7 +663,7 @@ it('群聊目标只允许 Bot 所有者创建和管理，控制命令沿用同�
       await expect(manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'status', { ...scope, groupSenderId: '小南' })).rejects.toThrow('当前会话不存在')
       const run = await createSqliteAgentAdmission(runtime.db).prepare(ownerId, { session_id: sessionId, message: '/goal 整理测试材料',
         client_message_id: event.clientId, groupSender: { id: '小北', name: '小北' } })
-      expect(run.goalMode).toBe(true)
+      expect(run).toMatchObject({ goalMode: true })
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'status', scope)).text).toContain('整理测试材料')
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'pause', scope)).text).toContain('已暂停')
       expect((await manageDesktopSessionGoal(runtime.db, ownerId, sessionId, 'resume', scope)).text).toContain('已恢复')

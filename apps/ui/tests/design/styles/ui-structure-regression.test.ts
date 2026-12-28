@@ -680,16 +680,14 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('项目已完成列的归档入口使用明亮控制色，删除入口保留危险色', () => {
-    expect(doneColumn).toContain('class="project-collection-entry-mini archived-entry-mini"')
-    const archived = cssBlock(doneColumn, '.done-col .archived-entry-mini {')
-    expect(archived).toContain('color:var(--control-fg)')
-    expect(archived).toContain('border-color:var(--input-border)')
-    expect(archived).toContain('background:var(--control-bg)')
-
-    const archivedHover = cssBlock(doneColumn, '.done-col .archived-entry-mini:hover {')
-    expect(archivedHover).toContain('color:var(--control-fg-strong)')
-    expect(archivedHover).toContain('border-color:var(--input-border-hover)')
-    expect(archivedHover).toContain('background:var(--control-bg-hover)')
+    const compact = load('../../components/common/controls/neutral-compact-button.css')
+    expect(doneColumn).toMatch(/<button[^>]*neutral-compact-button[^>]*open-archived/)
+    const archived = cssBlock(compact, '.neutral-compact-button {')
+    const archivedHover = cssBlock(compact, '.neutral-compact-button:hover:not(:disabled) {')
+    for (const token of ['--control-fg', '--input-border', '--control-bg']) {
+      expect(archived).toContain(`var(${token})`)
+      expect(archivedHover).toContain(`var(${token === '--control-fg' ? '--control-fg-strong' : token + '-hover'})`)
+    }
 
     const deleted = cssBlock(doneColumn, '.done-col .deleted-entry-mini {')
     expect(deleted).toContain('color:var(--status-danger)')

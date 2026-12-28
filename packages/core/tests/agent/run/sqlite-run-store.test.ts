@@ -1190,7 +1190,7 @@ it('外部智能体转入咕咕的正文与来源独立保存，不能触发用�
         agentSource: { id: 2147483649, title: '资料清单', driver: 'Codex' } }
       const admission = createSqliteAgentAdmission(runtime.db)
       const result = await admission.prepare(ownerId, input)
-      expect(result.goalMode).toBeFalsy()
+      expect(result).toMatchObject({ goalMode: false })
       expect(await readDesktopAgentMessages(runtime.db, ownerId, session.id)).toMatchObject([
         { text: input.message, agentMessage: { from_session_id: input.agentSource.id, from_session_title: '资料清单', from_agent: 'Codex' } },
       ])
