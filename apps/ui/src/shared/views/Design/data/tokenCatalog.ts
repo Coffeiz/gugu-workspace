@@ -36,6 +36,9 @@ export const textLevels = [
 export const textRoles = textLevels.flatMap(level => level.roles)
 
 export const tokenCatalog: DesignToken[] = [
+  { name: '行内链接文字', variable: '--content-link', category: 'semantic', type: 'color', description: '聊天正文中的文件和网页链接图标及文字。' },
+  { name: '设置分割线间距', variable: '--settings-divider-gap', category: 'component', type: 'size', description: '个人设置中横向分割线到上、下内容的单侧距离。' },
+  { name: '侧栏导航最小高度', variable: '--sidebar-tab-height', category: 'component', type: 'size', description: '个人设置、邮箱、联系人与智能体共用，双行内容自动增高。' },
   { name: '复选框尺寸', variable: '--control-checkbox-size', category: 'component', type: 'size', description: '原生、公共组件和自定义复选框共享的边长。' },
   { name: '复选框圆角', variable: '--control-checkbox-radius', category: 'component', type: 'size', description: '全局复选框统一圆角。' },
   { name: '复选框边框宽度', variable: '--control-checkbox-border-width', category: 'component', type: 'size', description: '全局复选框统一边框粗细。' },

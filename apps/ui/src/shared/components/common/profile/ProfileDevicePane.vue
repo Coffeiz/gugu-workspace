@@ -143,7 +143,7 @@ onUnmounted(() => {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
-  padding-block: var(--space-sm);
+  padding-block: var(--settings-divider-gap);
 }
 .device-row + .device-row { border-block-start: 1px solid var(--panel-divider); }
 .device-icon {

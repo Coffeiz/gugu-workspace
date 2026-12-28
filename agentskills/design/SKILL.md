@@ -48,6 +48,10 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 ## 组件规范
 
+个人设置各页的横向分割线与上下内容之间统一使用 `--settings-divider-gap`（默认引用 `--space-md`，12px）。按内容盒边缘到线的距离计算，两侧各留一份。优先使用共享 `.pm-section` 和 `.pm-sep`。父级已有行距时，子项不要再叠加同侧外边距。内嵌详情由实际容器提供间距，不能依赖跨组件相邻选择器。侧栏分组、浮层、表格和工具栏沿用各自令牌。调整后用 `/design` 的「设置分割线」和真实设置页对照检查。
+
+个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-sm`（30px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。
+
 - 按钮：圆角 8-9px，主色填充或 ghost 描边
 - **卡片悬浮操作按钮**：跨域契约统一定义在 `apps/ui/src/shared/assets/styles/components/card-actions.css`
   （`.file-card-btn` / `.file-list-btn`，file- 前缀仅为历史兼容）。实底 `--control-bg` +

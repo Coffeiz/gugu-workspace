@@ -81,6 +81,8 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --progress-track-bg: color-mix(in srgb,var(--action-primary) 14%,transparent);
   --progress-fill-bg: var(--action-primary);
   --option-gap: 1px;
+  --settings-divider-gap: var(--space-md);
+  --sidebar-tab-height: var(--control-height-md);
   --segmented-track-bg: var(--action-soft);
   --segmented-pill-bg: var(--control-bg);
   --segmented-pill-shadow: var(--elevation-card);

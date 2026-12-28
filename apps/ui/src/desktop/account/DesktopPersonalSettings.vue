@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { NativeDriver } from '../external-agents/types'
 import DesktopLogs from './DesktopLogs.vue'
 import DesktopUpdatePane from './DesktopUpdatePane.vue'
 import DesktopAuxiliaryModels from './DesktopAuxiliaryModels.vue'
@@ -10,7 +11,7 @@ import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { showAppError } from '@/composables/core/useAppToast'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 import { hasDesktopAgentModelBridge, hasDesktopAuxiliaryModelBridge, requestDesktopAgentModel } from './agent-model-transport'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { callDesktopBridge, desktopRemoteAccount, hasDesktopTelegramGateway, hasRemoteAccountBridge, requestDesktopTelegram, type DesktopTelegramSnapshot } from '@desktop/bridge/bridge'
 import DesktopTelegramGateway from '../im/connect/platforms/telegram/DesktopTelegramGateway.vue'
@@ -21,7 +22,8 @@ import DesktopWorkspaceSettings from './DesktopWorkspaceSettings.vue'
 import RemoteAccountPane from './index.vue'
 import { desktopImSettingsAdapter } from '../im/connect/adapter'
 
-const props = defineProps<{ show: boolean; initialNav: 'info' | 'prefs'; refreshImportedData?: () => void }>()
+const AgentSettings = defineAsyncComponent(() => import('../external-agents/components/AgentSettings.vue'))
+const props = defineProps<{ show: boolean; initialNav: 'info' | 'prefs' | 'agents'; initialDriver?: NativeDriver; refreshImportedData?: () => void }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
@@ -164,6 +166,7 @@ onMounted(async () => {
     <template #im-notice>
       <p v-if="missingModel" class="pm-field-hint" role="status">{{ t('profileImUi.desktopMissingModel') }}</p>
     </template>
+    <template #desktop-agents><AgentSettings :initial-driver="initialDriver" /></template>
     <template #desktop-model>
       <DesktopAgentModel />
       <div v-if="hasDesktopAgentModelBridge() && hasDesktopAuxiliaryModelBridge()" class="pm-sep" aria-hidden="true"></div>

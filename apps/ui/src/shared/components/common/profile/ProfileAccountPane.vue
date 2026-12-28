@@ -14,7 +14,7 @@
     </div>
   </form>
 
-  <div v-if="showEmailChange" class="pm-sep email-change-divider" />
+  <div v-if="showEmailChange" class="pm-sep" />
   <div v-if="showEmailChange" class="pm-section email-change-section">
     <div class="pm-section-label">{{ t('emailChangeUi.title') }}</div>
     <div class="pm-field"><label>{{ t('emailChangeUi.newEmail') }}</label><input v-model="newEmail" type="email" class="form-input" :placeholder="t('emailChangeUi.newEmailPlaceholder')" autocomplete="email" :disabled="emailSaving" /></div>
@@ -158,8 +158,6 @@ async function cancelEmailChange() {
 </script>
 
 <style scoped>
-.email-change-section { margin-top: 0; padding-top: var(--space-md); }
-.email-change-divider { margin-top: var(--space-xs); }
 .email-change-actions { display: flex; gap: var(--space-sm); justify-content: flex-end; }
 .email-change-hint { margin: var(--space-sm) 0 0; color: var(--content-tertiary); font-size: 12px; }
 </style>

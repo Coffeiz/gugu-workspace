@@ -4,7 +4,7 @@
       <div class="pm-nav panel-left">
         <div class="pm-nav-scroll">
           <div v-if="desktop" class="pm-user-block">
-            <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="lg" /></div>
+            <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="md" /></div>
             <div class="pm-user-info"><div class="pm-name">{{ desktopDisplayName || t('navigation.localUser') }}</div></div>
           </div>
           <div v-else class="pm-user-block">
@@ -23,10 +23,9 @@
             </div>
           </div>
 
-          <div class="pm-nav-divider"></div>
           <template v-for="item in navItems" :key="item.key">
             <div v-if="item.divider" class="pm-nav-divider"></div>
-            <button v-else class="pm-nav-item" :class="{ active: activeNav === item.key }" @click="item.key && (activeNav = item.key)">
+            <button v-else class="pm-nav-item" :aria-pressed="activeNav === item.key" :class="{ active: activeNav === item.key }" @click="item.key && (activeNav = item.key)">
               <Icon :name="item.icon || ''" size="sm" tone="inherit" />
               {{ navLabel(item) }}
             </button>
@@ -45,6 +44,7 @@
         </div>
         <div class="pm-content-body" ref="pmBodyRef">
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
+          <slot v-else-if="desktop && activeNav === 'agents'" name="desktop-agents" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
           <template v-else-if="desktop && activeNav === 'privacy'">
             <slot name="desktop-privacy" />
@@ -185,6 +185,7 @@ const profileNavItems: ProfileNavItem[] = [
   { key: 'im', label: 'sharedUi.connectGugu', icon: 'communication.chat' },
   { key: 'byok', label: 'sharedUi.modelConfigNav', icon: 'user.security' },
   { key: 'tools', label: 'sharedUi.capabilityConfig', icon: 'admin.wrench' },
+  { key: 'agents', label: 'navigation.agents', icon: 'admin.robot2', desktopOnly: true },
   { key: 'workspaces', label: 'filesUi.workEnvironment', icon: 'admin.folder' },
   { key: 'logs', label: 'desktopSettings.logs', icon: 'admin.wrench', desktopOnly: true },
 ]
@@ -426,9 +427,9 @@ async function doDeleteAccount() {
 .pm-qr-hint { font-size: 12px; color: var(--content-secondary); text-align: center; }
 .pm-qr-hint a { color: var(--action-primary); font-weight: 600; }
 
-.pm-bot-item { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-xs); background: var(--subpanel-bg); border: 1px solid var(--subpanel-border); }
+.pm-bot-item { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--settings-divider-gap); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-xs); background: var(--subpanel-bg); border: 1px solid var(--subpanel-border); }
 .pm-bot-item-top { display: flex; align-items: center; gap: var(--space-sm); }
-.pm-bot-group-row { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--panel-divider); }
+.pm-bot-group-row { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--settings-divider-gap); padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); }
 .pm-bot-item > .pm-bot-group-row { margin-top: 0; }
 .pm-bot-group-row .pm-field-desc { flex: 1; min-width: 0; }
 .pm-bot-tools-row { align-items: center; }

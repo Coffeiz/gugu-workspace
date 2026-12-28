@@ -211,6 +211,15 @@
             <div class="radius-row"><div v-for="item in radiusScale" :key="item.token" class="radius-item"><span :style="{ borderRadius: `var(${item.token})` }" /><code>{{ item.token }}</code><small>{{ item.value }}</small></div></div>
           </div>
         </div>
+        <SidebarTabsMock />
+        <section class="subsection">
+          <div class="subheading"><h3>设置分割线</h3><code>--settings-divider-gap</code></div>
+          <div class="foundation-panel divider-example">
+            <div><strong>账号</strong><small>通过原生客户端管理登录</small></div>
+            <div>在侧栏显示额度</div>
+            <div><strong>每周额度</strong><small>剩余 79%</small></div>
+          </div>
+        </section>
         <div class="subsection font-family-section">
           <div class="subheading"><h3>Font families · 4</h3><p>字体族与字号、字重、行高分离；组件只消费角色 token。</p></div>
           <div class="font-family-grid">
@@ -411,6 +420,7 @@
 </template>
 
 <script setup lang="ts">
+import SidebarTabsMock from './SidebarTabsMock.vue'
 import { NOTE_COLOR_OPTIONS } from '@/utils/projectColors'
 import { h, ref } from 'vue'
 import { feedbackTiming } from '@/config/feedbackTiming'
@@ -641,6 +651,9 @@ const notes = NOTE_COLOR_OPTIONS.map(option => ({
 .contracts-detail .subhead{display:flex;align-items:end;justify-content:space-between;gap:var(--space-md);margin:var(--space-xl) 0 var(--space-md)}.contracts-detail .subhead h3{font-size:var(--font-size-md)}.contracts-detail .subhead p{margin-top:var(--space-xs);color:var(--content-tertiary);font-size:var(--font-size-xs)}.contracts-detail .secondary-demo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--design-grid-gap);padding:var(--space-lg)}.contracts-detail .secondary-demo-cell{display:flex;flex-direction:column;align-items:center;gap:var(--space-md)}.contracts-detail .secondary-sample{height:34px;padding:0 var(--space-md);border:1px solid var(--action-secondary-border);border-radius:var(--radius-xs);color:var(--action-secondary-fg);background:var(--action-secondary-bg);font:var(--font-weight-medium) var(--font-size-sm) var(--font-sans)}.contracts-detail .secondary-sample.hovered{color:var(--action-secondary-fg-hover);background:var(--action-secondary-bg-hover);border-color:var(--action-secondary-border-hover)}.contracts-detail .secondary-demo-cell .meta{align-items:center;text-align:center}.contracts-detail .chip-demo{min-height:90px;display:flex;align-items:center;gap:var(--space-sm);padding:var(--space-lg)}.contracts-detail .choice-chip{padding:6px 14px;border:1px solid var(--choice-chip-border);border-radius:var(--choice-chip-radius);color:var(--choice-chip-fg);background:var(--choice-chip-bg);font:500 var(--font-size-sm) var(--font-sans)}.contracts-detail .choice-chip:hover{color:var(--choice-chip-fg-hover);background:var(--choice-chip-bg-hover);border-color:var(--choice-chip-border-hover)}.contracts-detail .choice-chip.active{color:var(--choice-chip-fg-active);background:var(--choice-chip-bg-active);border-color:var(--choice-chip-border-active);font-weight:600}
 .contracts-detail .note-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--design-grid-gap)}.contracts-detail .note-swatch{height:118px;padding:var(--space-md);display:flex;flex-direction:column;gap:var(--space-sm);border-bottom:1px solid var(--content-divider)}.contracts-detail .note-swatch strong{font-size:var(--font-size-md)}.contracts-detail .note-swatch span{color:var(--content-secondary);font-size:var(--font-size-sm)}
 @media(max-width:1000px){.contracts-detail .preview-grid{grid-template-columns:1fr}.contracts-detail .note-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.contracts-detail .note-grid{grid-template-columns:1fr}}
+.divider-example > div { display: grid; gap: var(--space-xs); padding-block: var(--settings-divider-gap); font-size: var(--font-size-sm); }
+.divider-example > div + div { border-top: 1px solid var(--panel-divider); }
+.divider-example small { color: var(--content-secondary); }
 .font-family-section{margin-top:var(--space-xl)}.font-family-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-sm)}.font-family-card{min-width:0;overflow:visible;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--surface-soft)}.font-family-sample{min-height:84px;display:flex;align-items:center;padding:var(--space-xl) var(--space-lg);border-bottom:1px solid var(--content-divider);font-size:var(--font-size-md);line-height:var(--line-height-body);color:var(--content-primary)}.font-family-meta{display:flex;flex-direction:column;gap:var(--space-xs);padding:var(--space-md)}.font-family-meta strong{font-size:var(--font-size-sm);line-height:var(--line-height-ui)}.font-family-meta code{overflow:hidden;color:var(--selection-fg);font:var(--font-size-xs)/var(--line-height-ui) var(--font-mono);text-overflow:ellipsis;white-space:nowrap}.font-family-meta span{color:var(--content-tertiary);font-size:var(--font-size-xs);line-height:var(--line-height-body)}
 @media(max-width:1100px){.font-family-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.font-family-grid{grid-template-columns:1fr}}
 .contracts-detail .choice-chip { padding: var(--choice-chip-padding); }

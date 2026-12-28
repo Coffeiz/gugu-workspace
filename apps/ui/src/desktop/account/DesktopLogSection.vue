@@ -133,7 +133,7 @@ function toggle() {
 </template>
 
 <style scoped>
-.desktop-log-section.pm-section { padding-block: 12px; gap: 8px; }
+.desktop-log-section.pm-section { gap: var(--space-sm); }
 .desktop-log-summary.pm-field-row {
   display: flex;
   align-items: center;
@@ -154,7 +154,7 @@ function toggle() {
   border-radius: var(--radius-md);
 }
 .desktop-log-row {
-  padding: 8px 12px;
+  padding: var(--settings-divider-gap) var(--space-md);
   border-bottom: 1px solid var(--panel-divider);
   font-size: 12px;
   line-height: 1.5;

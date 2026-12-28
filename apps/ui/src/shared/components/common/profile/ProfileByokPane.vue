@@ -807,9 +807,8 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 <style scoped>
 .profile-byok-pane--settings .byok-group + .byok-group {
   border-block-start: 1px solid var(--panel-divider);
-  padding-block-start: var(--space-md);
+  padding-block-start: var(--settings-divider-gap);
 }
-.profile-byok-pane--settings .pm-section { padding-block: var(--space-md); }
 .profile-byok-pane--compact .pm-section { padding: 0; }
 .profile-byok-pane--compact .byok-group { gap: var(--space-sm); }
 .profile-byok-pane--compact .byok-card { background: var(--surface-soft); }

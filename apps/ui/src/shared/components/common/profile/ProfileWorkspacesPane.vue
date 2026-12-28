@@ -228,7 +228,7 @@ watch(() => liveStore.resourceEvent, (event) => {
 .pm-workspace-action:disabled { cursor: wait; opacity: .5; }
 .pm-workspaces-empty { padding: var(--space-xl) 0; color: var(--content-secondary); font-size: 13px; text-align: center; }
 .pm-tool-rows { display: flex; flex-direction: column; gap: var(--space-md); }
-.pm-shell-reset-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--panel-divider); }
+.pm-shell-reset-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); }
 .pm-shell-actions { display: flex; align-items: center; gap: var(--space-sm); flex: 0 0 auto; }
 .pm-shell-reset { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 0 0 auto; min-height: 32px; padding: 0 var(--space-md); border: 1px solid var(--control-border); border-radius: var(--radius-xs); background: var(--control-bg); color: var(--content-secondary); font: inherit; font-size: 12px; cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard); }
 .pm-shell-reset:hover:not(:disabled) { border-color: var(--control-border-hover); background: var(--control-bg-hover); color: var(--content-primary); }
