@@ -4,6 +4,9 @@ import hljs from 'highlight.js'
 import { i18n } from '@/i18n'
 import { MIND_REF_TYPE_ICON_PATH } from '@/composables/mind/useMindEditor'
 import type { ChatReference } from '../chatTypes'
+import { chatFileDestination, renderChatInlineLink } from './chatInlineLinks'
+import { libraryLinkPattern } from './useChatFileTargets'
+import { decodeMindFileReference, folderLinkReference } from '@/composables/mind/fileReference'
 import { renderObjectCardParagraph, renderObjectLinkIcon } from './cards/chatObjectCards'
 import { renderSmartView } from './smart/chatSmartViews'
 import { renderSmartStream } from './smart/chatSmartStream'
@@ -23,7 +26,8 @@ function renderLocalPathLine(tokens: Tokens.Paragraph['tokens']): string | undef
   const filename = parts.at(-1)!
   if (!/\.[\p{L}\d]{1,16}$/u.test(filename)) return
   const url = `file:///${windows ? normalized.slice(0, 2) + '/' : ''}${parts.map(part => encodeURIComponent(part)).join('/')}`
-  return `<a href="gugu://resolve-library-link/${encodeURIComponent(url)}" title="${escapeHtml(path)}">${escapeHtml(filename)}</a>`
+  const href = 'gugu://resolve-library-link/' + encodeURIComponent(url)
+  return renderChatInlineLink(`<a href="${href}">${escapeHtml(filename)}</a>`, href, path)
 }
 
 marked.use({
@@ -32,10 +36,26 @@ marked.use({
     const r = new marked.Renderer()
     const renderLink = r.link
     r.link = function (token: Tokens.Link) {
-      if (/^file:\/\/\/(?!\/)/i.test(token.href) && token.href.length <= 16384) {
-        return renderLink.call(this, { ...token, href: 'gugu://resolve-library-link/' + encodeURIComponent(token.href) })
+      const { href } = token
+      if (/^file:\/\/\/(?!\/)/i.test(href) && href.length <= 16384) {
+        const wrapped = 'gugu://resolve-library-link/' + encodeURIComponent(href)
+        return renderChatInlineLink(renderLink.call(this, { ...token, href: wrapped }), wrapped, chatFileDestination(href))
       }
       const html = renderLink.call(this, token)
+      const file = /^gugu:\/\/open-object\/file\/(.+)$/.exec(href)
+      const folder = folderLinkReference(href)
+      if (file) return renderChatInlineLink(html, href, decodeMindFileReference(file[1]!)?.relativePath ?? '')
+      if (folder) {
+        const path = decodeMindFileReference(folder)?.relativePath
+        return renderChatInlineLink(html, href, path ? path + '/' : href)
+      }
+      const library = libraryLinkPattern.exec(href)
+      if (library) {
+        let target = href
+        try { target = chatFileDestination(decodeURIComponent(library[1]!)) } catch { /* 保留原始目标 */ }
+        return renderChatInlineLink(html, href, target)
+      }
+      if (/^https?:\/\//i.test(href)) return renderChatInlineLink(html, href)
       const icon = renderObjectLinkIcon(token.href)
       return icon ? html.replace(/^<a[^>]*>/, tag => tag + icon) : html
     }

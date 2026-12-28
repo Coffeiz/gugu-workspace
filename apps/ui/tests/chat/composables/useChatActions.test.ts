@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
 import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
 
 const fetchProjects = vi.fn()
@@ -134,55 +136,27 @@ describe('useChatActions 工具完成后的资源刷新', () => {
     expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'gugu:mcp-changed' }))
   })
 
-  it('代码块回退复制失败时不显示成功并提示用户', async () => {
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) })
-    const button = document.createElement('button')
-    button.className = 'md-copy-btn'
-    button.textContent = '复制'
-    const code = document.createElement('code')
-    code.textContent = '示例代码'
-    const block = document.createElement('div')
-    block.className = 'md-code-block'
-    block.append(button, code)
-    document.body.append(block)
-
-    const { onChatActionClick } = useChatActions({
-      router: { push: vi.fn() } as never,
-      onBindPlatform: vi.fn(),
-      onOpenObject: vi.fn(),
-      onOpenSkill: vi.fn(),
-    })
-    const preventDefault = vi.fn()
-    await onChatActionClick({ target: button, preventDefault } as unknown as MouseEvent)
-
-    expect(preventDefault).toHaveBeenCalledOnce()
-    expect(button.textContent).toBe('复制')
-    expect(showAppError).toHaveBeenCalledOnce()
-    expect(document.querySelector('textarea')).toBeNull()
-  })
-
-  it('代码块回退复制成功后才显示成功状态', async () => {
+  it.each([false, true])('共享 Markdown 仅在回退复制成功时显示成功（%s）', async success => {
     vi.useFakeTimers()
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => true) })
-    const button = document.createElement('button')
-    button.className = 'md-copy-btn'
-    button.textContent = '复制'
-    const code = document.createElement('code')
-    code.textContent = '示例代码'
-    const block = document.createElement('div')
-    block.className = 'md-code-block'
-    block.append(button, code)
-    document.body.append(block)
-
-    const { onChatActionClick } = useChatActions({
-      router: { push: vi.fn() } as never,
-      onBindPlatform: vi.fn(),
-      onOpenObject: vi.fn(),
-      onOpenSkill: vi.fn(),
-    })
-    await onChatActionClick({ target: button, preventDefault: vi.fn() } as unknown as MouseEvent)
-
-    expect(button.textContent).toContain('✓')
-    expect(showAppError).not.toHaveBeenCalled()
+    showAppError.mockClear()
+    const execCommand = vi.fn(() => success)
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(MarkdownView, { html: renderChatMd('~~~ts\n  const value = 1\n~~~'), chat: true }).use(i18n)
+    app.mount(host)
+    try {
+      const button = host.querySelector<HTMLButtonElement>('.md-copy-btn')!
+      button.click()
+      await nextTick()
+      expect(execCommand).toHaveBeenCalledExactlyOnceWith('copy')
+      expect(showAppError).toHaveBeenCalledTimes(success ? 0 : 1)
+      expect(button.textContent).toBe(success ? `${i18n.global.t('chatUi.copied')} ✓` : i18n.global.t('chatUi.copy'))
+      expect(document.querySelector('textarea')).toBeNull()
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(button.textContent).toBe(i18n.global.t('chatUi.copy'))
+    } finally {
+      app.unmount()
+    }
   })
 })

@@ -712,7 +712,7 @@ defineExpose({
    没法在模板里挂 class，数值直接写这里（hover/active 与全局 .press-fx 保持一致） */
 /* .msg-bubble.md-body 本体现在渲染于 GuguChatMessageRow.vue（子组件），这里必须整条选择器都用 :deep() 才能穿透组件边界匹配到，光把内层 a 包 :deep()
    不够——外层 class 名同样带着父组件的 scope 校验。 */
-:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)) {
+:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)) {
   display: inline-flex; align-items: center; gap: 5px;
   margin: 3px 4px 3px 0; padding: 5px 12px;
   font-size: 12.5px; font-weight: 600; text-decoration: none;
@@ -728,7 +728,7 @@ defineExpose({
   user-select: none;
 }
 :deep(.chat-object-link-icon) { inline-size: 1em; block-size: 1em; flex: none; fill: currentColor; }
-:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong) {
+:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong) {
   color: inherit;
 }
 /* 咕咕回复的 `---` 分隔线：实色次级文字色，全主题可辨，与预览窗 .tv-md hr 同口径 */
@@ -1007,16 +1007,16 @@ defineExpose({
 :deep(.chat-project-status.is-pending) { color: var(--status-warning); background: var(--status-warning-bg); }
 :deep(.chat-project-status.is-active) { color: var(--status-info); background: var(--status-info-bg); }
 :deep(.chat-project-status.is-done) { color: var(--status-success); background: var(--status-success-bg); }
-:deep(.msg-bubble.md-body a[href^="gugu://open-object/"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)),
-:deep(.msg-bubble.md-body a[href^="gugu://focus-canvas/"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)),
-:deep(.msg-bubble.md-body a[href^="gugu://open-skill/"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)) {
+:deep(.msg-bubble.md-body a[href^="gugu://open-object/"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)),
+:deep(.msg-bubble.md-body a[href^="gugu://focus-canvas/"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)),
+:deep(.msg-bubble.md-body a[href^="gugu://open-skill/"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download)) {
   margin-block: 0; padding: 0 0.55em; font-size: 0.9em; line-height: 1.5; vertical-align: baseline;
 }
-:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):hover) {
+:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):hover) {
   background: var(--gugu-chat-send-bg); border-color: var(--action-primary-hover);
   box-shadow: none; opacity: 1;
 }
-:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):active) { transform: translateY(1px); opacity: 0.93; }
+:deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):active) { transform: translateY(1px); opacity: 0.93; }
 
 /* .cb-* 扫码绑定弹窗样式已随 GuguChatBindDialog.vue 迁移 */
 /* .im-qr-cancel 已随 GuguChatImConnect.vue 迁移 */

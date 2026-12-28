@@ -36,8 +36,28 @@ it('把独占一行的本机文件路径转成可打开的聊天链接', () => {
   ].join('\n')))
   const links = Array.from(host.querySelectorAll('a'))
   expect(links.map(link => link.textContent)).toEqual(['舞台.blend', '场景.png'])
+  expect(links.map(link => link.title)).toEqual([String.raw`D:\workspace\镜头\舞台.blend`, '/Users/demo/Render Output/场景.png'])
   expect(decodeURIComponent(links[0]!.getAttribute('href')!.split('/').at(-1)!))
     .toBe('file:///D:/workspace/%E9%95%9C%E5%A4%B4/%E8%88%9E%E5%8F%B0.blend')
+})
+
+it('文件和网页链接使用共用图标样式，保留点击目标及图片链接', () => {
+  const host = document.createElement('div')
+  const file = 'file:///Users/demo/test.ts#L8'
+  host.innerHTML = sanitizeChatHtml(renderChatMd([
+    `[示例文件](${file})、[项目源码](https://github.com/example/demo) 和 [参考文档](https://example.com/guide "使用手册")。`,
+    '[![预览](https://example.com/preview.png)](https://example.com/preview)',
+  ].join('\n\n')))
+  const [local, github, website] = [...host.querySelectorAll<HTMLAnchorElement>('a.chat-inline-link')]
+  expect(local?.title).toBe('/Users/demo/test.ts#L8')
+  expect(github?.title).toBe('https://github.com/example/demo')
+  expect(website?.title).toBe('https://example.com/guide\n使用手册')
+  expect(local?.getAttribute('href')).toBe('gugu://resolve-library-link/' + encodeURIComponent(file))
+  expect(github?.getAttribute('href')).toBe('https://github.com/example/demo')
+  expect(website?.getAttribute('href')).toBe('https://example.com/guide')
+  expect(github?.querySelector('svg')?.innerHTML).not.toBe(website?.querySelector('svg')?.innerHTML)
+  expect(host.querySelectorAll('.chat-inline-link-icon[aria-hidden="true"] svg')).toHaveLength(3)
+  expect(host.querySelector('a:has(img)')?.classList.contains('chat-inline-link')).toBe(false)
 })
 
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
@@ -191,7 +211,7 @@ it('代码和链接中的同名字面量保留普通文字', () => {
   ))
   expect(message.querySelector('code')?.textContent).toBe('@A & B.txt')
   expect(message.querySelector('a')?.textContent).toBe('@A & B.txt')
-  expect(message.querySelector('a')?.title).toBe('查看 @A & B.txt')
+  expect(message.querySelector('a')?.title).toBe('https://example.test\n查看 @A & B.txt')
   expect(message.querySelectorAll('.chat-reference')).toHaveLength(1)
 })
 
@@ -372,13 +392,14 @@ it('历史文件夹卡片只还原一层文件名字符引用，标题与无障�
   expect(host.querySelector('b')).toBeNull()
 })
 
-it('文件夹链接按内联胶囊和独立文件夹卡片渲染', () => {
+it('文件夹链接按行内链接和独立文件夹卡片渲染', () => {
   const href = 'gugu://open-object/folder/personal/reference'
   const host = document.createElement('div')
   host.innerHTML = renderChatMd('打开 [参考目录](' + href + ') 查看。\n\n[参考目录](' + href + ')')
   const links = host.querySelectorAll('a')
   expect(links).toHaveLength(2)
-  expect(links[0]?.querySelector('.chat-object-link-icon')).not.toBeNull()
+  expect(links[0]?.querySelector('.chat-inline-link-icon svg')).not.toBeNull()
+  expect((links[0] as HTMLAnchorElement).title).toBe('reference/')
   expect(links[1]?.matches('.chat-object-card[data-object-type="folder"]')).toBe(true)
   expect([...links].every(link => link.getAttribute('href') === href)).toBe(true)
 })

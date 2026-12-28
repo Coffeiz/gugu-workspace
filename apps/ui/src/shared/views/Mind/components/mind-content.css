@@ -12,9 +12,13 @@
    margin-top 撑开间距——不管前后是 p/ul[任何类型]，撑开的量永远是同一个值，没有
    "两个 margin 碰在一起选谁"这种歧义。 */
 
+/* 字号 / 行高 / 标题 / 加粗 / 行内代码 / 表格 / 语法高亮由
+   components/markdown.css 契约层提供，密度档也在那里登记（.md-preview 与
+   .ne-body .ProseMirror 同为「密集卡片」档）。本文件只留契约未覆盖的间距、
+   待办/列表/引用/代码块结构。 */
 .md-preview,
 .ne-body .ProseMirror {
-  font-size: 13px; line-height: 1.6; color: var(--text-primary);
+  color: var(--text-primary);
 }
 
 .md-preview > *,
@@ -26,16 +30,8 @@
   margin-top: 0.2em;
 }
 
-.md-preview h1,
-.ne-body .ProseMirror h1 {
-  font-size: var(--font-size-lg); font-weight: 700;
-}
-
-
-.md-preview h2,
-.ne-body .ProseMirror h2 { font-size: var(--font-size-md); font-weight: 700; }
-.md-preview h3,
-.ne-body .ProseMirror h3 { font-size: var(--font-size-sm); font-weight: 600; }
+/* 标题字号与字重（600）由契约层统一提供：h1 16px / h2 14px / h3 13px。
+   h3 与正文同字号，靠 600 字重区分层级——标题不得小于正文（旧的 12px 已修）。 */
 
 /* 待办列表：TipTap 用 [data-type="taskList"]，只读预览用 .np-tasks class，选择器不同
    但数值要一致。TipTap 的 TaskItem 内容会多包一层 <p>，要清零，不然行距比预览宽
@@ -85,8 +81,7 @@
    （TipTap marks 默认渲染 strong/em/s/code/a，mdToPreviewHtml 手写的标签名跟它一致），
    一份选择器两边都生效，不用再分开写 .md-preview/.ne-body 两套。
    行内 code 排除 pre 里的那个——代码块自己有单独一套样式（不要行内代码的"小药丸"底色）。 */
-.md-preview strong, .ne-body .ProseMirror strong { font-weight: 700; }
-.md-preview em, .ne-body .ProseMirror em { font-style: italic; }
+/* strong(600) / em 由契约层提供；删除线契约未覆盖，留本地。 */
 .md-preview s, .ne-body .ProseMirror s { text-decoration: line-through; opacity: 0.75; }
 .md-preview a, .ne-body .ProseMirror a {
   color: var(--color-primary); text-decoration: underline; text-underline-offset: 2px;
@@ -158,53 +153,6 @@
 .ne-body .ProseMirror .ne-codeblock pre code {
   padding: 0; background: none; font-size: inherit;
 }
-/* token 配色按「谁更该赢」分了两级优先级，不只是随便列——editor 端 @tiptap/extension-
-   code-block-lowlight 是拿 ProseMirror decoration 画高亮的，decoration 画不出真实嵌套
-   的 <span>，遇到「string 嵌在 params 里、params 嵌在 function 里」这种情况，会把三层
-   class 拍扁成一个 "hljs-function hljs-params hljs-string" 全挂在同一段文字上（源码见
-   parseNodes()）。这套 CSS 已经按"内容类 token 在前、wrapper 类在后"排序——同一文件
-   里规则按位置「后来居上」决定优先级，顺序本身就是优先级机制，不需要再用 .X.X 双 class
-   写法（那只会把选择器从「匹配单 class」变成「要求 class 字符串里出现两次同一个名」，
-   实际 DOM 里没人这样写，等于零匹配）。结构性 wrapper 类（function/name/type/params/
-   title/section/selector-id/selector-class）留单层、写在内容类之后、自然垫底。
-   注意：之前 (2026-07-11) 注释里说"重复 class 提高优先级"是 CSS 误解，specificity 0,2,0
-   是高没错但匹配条件是「元素 class 字符串里同时含两次这个名」——prose decoration 输出
-   是单 class <span class="hljs-keyword">，全都不匹配，等于整个编辑态语法高亮是死的。
-   2026-07-15 修：把所有 .hljs-X.hljs-X 改回 .hljs-X。 */
-.md-preview .np-code .hljs-keyword, .ne-body .ProseMirror pre .hljs-keyword,
-.md-preview .np-code .hljs-literal, .ne-body .ProseMirror pre .hljs-literal,
-.md-preview .np-code .hljs-selector-tag, .ne-body .ProseMirror pre .hljs-selector-tag,
-.md-preview .np-code .hljs-tag, .ne-body .ProseMirror pre .hljs-tag { color: #7b5cf0; }
-.md-preview .np-code .hljs-string, .ne-body .ProseMirror pre .hljs-string,
-.md-preview .np-code .hljs-regexp, .ne-body .ProseMirror pre .hljs-regexp,
-.md-preview .np-code .hljs-symbol, .ne-body .ProseMirror pre .hljs-symbol,
-.md-preview .np-code .hljs-bullet, .ne-body .ProseMirror pre .hljs-bullet,
-.md-preview .np-code .hljs-addition, .ne-body .ProseMirror pre .hljs-addition { color: #2d7a4f; }
-.md-preview .np-code .hljs-comment, .ne-body .ProseMirror pre .hljs-comment,
-.md-preview .np-code .hljs-quote, .ne-body .ProseMirror pre .hljs-quote,
-.md-preview .np-code .hljs-meta, .ne-body .ProseMirror pre .hljs-meta { color: #9a9a9a; font-style: italic; }
-.md-preview .np-code .hljs-number, .ne-body .ProseMirror pre .hljs-number,
-.md-preview .np-code .hljs-attr, .ne-body .ProseMirror pre .hljs-attr,
-.md-preview .np-code .hljs-attribute, .ne-body .ProseMirror pre .hljs-attribute,
-.md-preview .np-code .hljs-deletion, .ne-body .ProseMirror pre .hljs-deletion { color: #b07858; }
-.md-preview .np-code .hljs-built_in, .ne-body .ProseMirror pre .hljs-built_in,
-.md-preview .np-code .hljs-builtin-name, .ne-body .ProseMirror pre .hljs-builtin-name,
-.md-preview .np-code .hljs-link, .ne-body .ProseMirror pre .hljs-link { color: #5a9e88; }
-.md-preview .np-code .hljs-variable, .ne-body .ProseMirror pre .hljs-variable,
-.md-preview .np-code .hljs-template-variable, .ne-body .ProseMirror pre .hljs-template-variable { color: #1e2028; }
-/* 下面这两组是结构性 wrapper（外层容器），优先级故意留低——单层 class 选择器，
-   不跟上面几组的"重复 class 提权"手法比 */
-.md-preview .np-code .hljs-function, .ne-body .ProseMirror pre .hljs-function,
-.md-preview .np-code .hljs-name, .ne-body .ProseMirror pre .hljs-name,
-.md-preview .np-code .hljs-type, .ne-body .ProseMirror pre .hljs-type,
-.md-preview .np-code .hljs-params, .ne-body .ProseMirror pre .hljs-params { color: #4a7fb5; }
-.md-preview .np-code .hljs-title, .ne-body .ProseMirror pre .hljs-title,
-.md-preview .np-code .hljs-section, .ne-body .ProseMirror pre .hljs-section,
-.md-preview .np-code .hljs-selector-id, .ne-body .ProseMirror pre .hljs-selector-id,
-.md-preview .np-code .hljs-selector-class, .ne-body .ProseMirror pre .hljs-selector-class { color: #4a7fb5; font-weight: 600; }
-.md-preview .np-code .hljs-emphasis, .ne-body .ProseMirror pre .hljs-emphasis { font-style: italic; }
-.md-preview .np-code .hljs-strong, .ne-body .ProseMirror pre .hljs-strong { font-weight: 700; }
-
 /* 分割线：2026-07-11 起支持。轻玻璃语言下的柔和分隔，不用默认的一条硬灰线 */
 .md-preview .np-hr,
 .ne-body .ProseMirror hr {

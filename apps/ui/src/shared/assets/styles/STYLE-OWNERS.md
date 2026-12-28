@@ -29,7 +29,7 @@ global.css
 
 - `variables.css` 是全局唯一样式入口；组件覆盖和 bridge 不得被页面直接重复引入。
 - `components/index.css` 负责最终组件 paint 的编排，日历工具栏、GuguChat 和文件工具栏的主题覆盖先保持原文件 owner。
-- `components/cell-overlay.css` 负责单元格选中与悬停，`components/markdown.css` 负责表头和条纹底色。日历通过组件变量调整颜色和尺寸，业务页不要用背景简写或高优先级覆盖交互状态。
+- `components/cell-overlay.css` 负责单元格选中与悬停，`components/markdown.css` 负责表头和条纹底色（以及全站 Markdown 排版契约，见下节）。日历通过组件变量调整颜色和尺寸，业务页不要用背景简写或高优先级覆盖交互状态。
 - `components/calendar.css` 负责日历页与 Dashboard 共用的近期节点胶囊和条目 hover；日历 Teleport 内容主题归 `EventFormPanel.vue` 等业务组件。
 - `components/files.css` 负责文件卡、文件夹卡和行内重命名控件的共享结构样式，以及 `.file-card-hover-actions` 和剪切半透明状态；列表/网格消费同一 `.cut` paint，不得在页面 scoped CSS 里重复定义。
 - `components/card-actions.css` 负责卡片悬浮/行内操作按钮的跨域契约（`.file-card-btn` /
@@ -70,3 +70,51 @@ global.css
 - 不得在业务页面新增 `textarea::-webkit-resizer`、`::-webkit-scrollbar` 或另一套缩放柄背景。
 - `resize: vertical` 由 `.control-resizable` 公共类负责；组件只组合语义 class，不重复声明视觉样式。
 - 新增可缩放 textarea 后，同时在 `/design` 的 token catalog 中登记相关 token，并检查暗色主题下没有白色或黑色实心方块。
+
+## Markdown 排版契约
+
+`components/markdown.css` 是全站 Markdown 排版的**唯一真源**。任何渲染 Markdown 的容器都从它取字号、字重、行内元素和语法高亮，**不得在容器里重新定义这些属性**。改一处，全站同时生效。
+
+### 登记容器
+
+| 容器 class | 界面 | 密度档 |
+|---|---|---|
+| `.md-view` | 聊天、外部智能体会话、ClawHub 技能预览 | 默认（气泡） |
+| `.tv-md` | 文件预览器 | 长文阅读 |
+| `.md-preview` | 思维笔记只读预览、画布便签 | 密集卡片 |
+| `.ne-body .ProseMirror` | 思维笔记编辑态 TipTap | 密集卡片 |
+
+新增容器必须在此表和 `markdown.css` 头部清单同时登记，否则视为漏改。
+
+**不在契约内**：`LegalBody.vue` 的 `.legal-body` 是手写模板（按空行切块直接渲染 `h1`/`h2`/`p`），不是 Markdown 渲染。
+
+### 契约常量（容器不得覆盖）
+
+标题与加粗字重 **600**、行内代码底色（`--content-primary` 3% 混入 `--surface-panel`）与文字色、链接常驻下划线、表格边框与 `0.9em` 字号、语法高亮 `--syntax-*` 令牌。
+
+### 密度变量（容器唯一可调项）
+
+容器**只能**通过覆盖这些变量调节尺寸，不得写 `font-size` / `font-weight` / `line-height` 字面量：
+
+```css
+--md-body-size    /* 正文基准字号 */
+--md-line-height  /* 正文行高 */
+--md-h1-size  --md-h2-size  --md-h3-size  --md-h4-size  /* h4–h6 共用 */
+```
+
+默认值即聊天气泡档（`1.2 / 1.1 / 1.05 / 1em`，行高 `1.6`）。`.tv-md` 与 `.md-preview` / `.ne-body .ProseMirror` 在 `markdown.css` 里登记各自的档位值。
+
+**标题不得小于正文**：h3 在任何档位都必须 `>= --md-body-size`，层级靠 600 字重区分。
+
+### 语法高亮
+
+统一使用 `--syntax-*` 令牌（值见 `tokens/semantic.css`，亮色映射到 `--action-*` / `--status-*`，暗色有独立 hex）。**禁止硬编码 hex**——预览器曾这样做过，暗色下注释发灰、变量色 `#1e2028` 直接隐形。
+
+规则顺序即优先级：内容类 token 写在前，结构性 wrapper 类（`hljs-function` / `name` / `type` / `params` / `title` / `section` / `selector-id` / `selector-class`）写在后。GuguChat 和文件预览器是 `hljs.highlight()` 出的真实嵌套 `<span>`，浏览器天然只认最内层；思维笔记编辑态是 ProseMirror decoration 拍扁的 class 列表，需要靠这个顺序让内容类赢过 wrapper 类。
+
+### 已知陷阱
+
+- **scoped 会赢过契约**。契约用 `:is(...)`（特异度 0,1,1），容器 scoped `:deep()` 编译后是 `.md-view[data-v-x] h1`（0,2,1）。所以契约覆盖的属性**必须从容器里删掉**，留着就等于契约失效。
+- **`.md-view` 不等于「走 MarkdownView 组件」**。ClawHub 技能预览是 `v-html` + `.md-view`，不经过 `MarkdownView.vue`，但契约的全局规则对它生效。
+- `<style src="./mind-content.css">` 无 `scoped`，是全局样式且加载在 `markdown.css` 之后，重复定义会静默覆盖契约。
+- 行内代码底色历史上出现过三套值（5% / 9% 品牌色 / 3%），现在只有 3% 一套。改它只需改 `markdown.css` 一行。

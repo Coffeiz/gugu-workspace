@@ -1,33 +1,190 @@
-/* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
-:where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown, .privacy-body.md-content) th {
-  background-color: var(--surface-soft);
-  font-weight: 600;
-}
-:where(.md-view, .tv-md, .md-preview, .clawhub-markdown, .privacy-body.md-content) tbody tr:nth-child(even) td,
-.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
-  background-color: var(--surface-soft-hover);
+/* ══════════════════════════════════════════════════════════════════════════
+   Markdown 排版契约 —— 全站唯一真源
+
+   所有渲染 Markdown 的容器都从这里取字号、字重、行内元素和语法高亮。
+   容器只能通过下面的「密度变量」调节尺寸，不得自行定义这些属性。
+   规范见 styles/STYLE-OWNERS.md「Markdown 排版契约」一节。
+
+   容器清单（新增容器必须登记在这里）：
+     .md-view                  聊天 / 外部智能体会话 / ClawHub 技能预览
+     .tv-md                    文件预览器（长文阅读档）
+     .md-preview               思维笔记只读预览 + 画布便签（密集卡片档）
+     .ne-body .ProseMirror     思维笔记编辑态 TipTap（密集卡片档）
+
+   不在契约内（不是 Markdown 渲染，各有手写模板）：
+     .legal-body               隐私政策 / 服务条款（LegalBody.vue 按空行切块直接渲染 h1/h2/p）
+
+   ── 密度变量：容器按阅读场景赋值，契约只提供默认值 ──
+     --md-body-size     正文基准字号
+     --md-line-height   正文行高
+     --md-h1-size       h1 字号          --md-h3-size   h3 字号
+     --md-h2-size       h2 字号          --md-h4-size   h4–h6 字号
+
+   ── 契约常量：容器不得覆盖 ──
+     标题与加粗字重 600、行内代码底色/文字色、链接下划线、
+     表格边框与字号、语法高亮令牌（--syntax-*）。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 默认密度档 = 聊天气泡。各容器只覆盖自己不同的变量。
+   必须用 :where() 而非 :is()：:is() 特异度取参数最高值（含 .ne-body .ProseMirror 即 0,2,0），
+   会压过下面 .tv-md / .md-preview 的 0,1,0，导致密度覆盖全部失效——
+   表现为预览器仍是 1.2em、笔记继承不到 13px（落到浏览器默认 16px）。
+   :where() 特异度为 0，任何容器覆盖都能正常赢。 */
+:where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) {
+  --md-body-size: inherit;
+  --md-line-height: 1.6;
+  --md-h1-size: 1.2em;
+  --md-h2-size: 1.1em;
+  --md-h3-size: 1.05em;
+  --md-h4-size: 1em;
 }
 
-/* Markdown 行内代码由各渲染容器共享。 */
-:is(.md-view, .tv-md, .privacy-body.md-content, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
+/* 字号/行高/换行单独声明，用 :is() 保证不被容器的 scoped :deep() 意外吃掉。
+   注意不能跟变量声明放同一个 :where() 块——那样容器覆盖变量时，
+   字体属性会因特异度 0 被容器的 scoped 规则整条替换掉。 */
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) {
+  font-size: var(--md-body-size);
+  line-height: var(--md-line-height);
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+/* 密度档：长文阅读（文件预览器）。h1/h2 带底边线是 GitHub 式长文惯例。 */
+.tv-md {
+  --md-line-height: 1.75;
+  --md-h1-size: 1.8em;
+  --md-h2-size: 1.4em;
+  --md-h3-size: 1.15em;
+  --md-h4-size: 1em;
+}
+
+/* 密度档：密集卡片（思维笔记 / 画布便签）。一天一列几十张卡，字号绝对值不跟随父级。
+   h3 保持与正文同字号，靠 600 字重区分层级——标题不得小于正文。 */
+.md-preview,
+.ne-body .ProseMirror {
+  --md-body-size: 13px;
+  --md-line-height: 1.6;
+  --md-h1-size: 16px;
+  --md-h2-size: 14px;
+  --md-h3-size: 13px;
+  --md-h4-size: 13px;
+}
+
+/* ── 标题与加粗：字重全站统一 600 ── */
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h1 { font-size: var(--md-h1-size); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h2 { font-size: var(--md-h2-size); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h3 { font-size: var(--md-h3-size); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h4, h5, h6) { font-size: var(--md-h4-size); }
+
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) strong { font-weight: 600; color: var(--text-primary); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) em { font-style: italic; }
+
+/* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
+:where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown) th {
+  background-color: var(--table-header-bg);
+  font-weight: 600;
+}
+:where(.md-view, .tv-md, .md-preview, .clawhub-markdown) tbody tr:nth-child(even) td,
+.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
+  background-color: var(--table-row-stripe);
+}
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+}
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(th, td) {
+  border: 1px solid var(--border-document-table);
+  text-align: left;
+}
+
+/* Markdown 行内代码由各渲染容器共享。使用透明叠加 5.5%，在普通行、斑马纹和引用块上都能稳定区分。 */
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));
-  font-size: 0.88em;
+  font-size: 0.9em;
   color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
-  background: color-mix(in srgb, var(--content-primary) 6%, var(--surface-panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-primary) 12%, transparent);
+  background: color-mix(in srgb, var(--content-primary) 5.5%, transparent);
   border-radius: 5px; padding: 1px 6px;
 }
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
-:is(.md-view, .tv-md) a[href]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) {
   color: var(--action-primary);
   text-decoration: underline;
   text-underline-offset: .18em;
   text-decoration-thickness: 1px;
 }
-:is(.md-view, .tv-md) a[href]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):is(:hover, :focus-visible) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):is(:hover, :focus-visible) {
   text-decoration-thickness: 2px;
 }
+
+/* 聊天行内链接共用图标和语义色，键盘焦点沿用焦点描边。 */
+.md-view a[href].chat-inline-link {
+  color: var(--content-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.md-view a[href].chat-inline-link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.md-view a[href].chat-inline-link:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.md-view .chat-inline-link :is(strong, code) { color: inherit; }
+.chat-inline-link-icon {
+  display: inline-flex;
+  margin-inline-end: .3em;
+  vertical-align: -.14em;
+}
+.chat-inline-link-icon > svg { inline-size: 1em; block-size: 1em; }
+
+/* ── 语法高亮：全站统一 --syntax-* 令牌 ──
+   令牌值见 tokens/semantic.css（亮色映射到 --action-* 和 --status-*，暗色有独立色值）。
+   容器不得写死 hex——预览器曾经这样做过，暗色下注释发灰、变量色隐形。
+
+   规则顺序即优先级：内容类 token 在前，结构性 wrapper 类在后。
+   GuguChat / 文件预览器是 hljs.highlight() 出的真实嵌套 <span>，浏览器只认最内层；
+   思维笔记编辑态是 ProseMirror decoration 拍扁的 class 列表，需要靠这个顺序让内容类
+   赢过 wrapper 类，所以笔记页的 token 顺序在 adoption/mind-content.css 里单独保留。 */
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-keyword,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-literal,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-tag,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-tag { color: var(--syntax-keyword); font-weight: 600; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-string,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-regexp,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-symbol,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-bullet,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-addition { color: var(--syntax-string); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-comment,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-quote,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-meta { color: var(--syntax-comment); font-style: italic; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-number,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-attr,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-attribute,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-deletion { color: var(--syntax-property); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-built_in,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-builtin-name,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-link { color: var(--syntax-string); opacity: 0.9; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-variable,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-template-variable { color: var(--content-primary); }
+/* 结构性 wrapper 类：写在内容类之后，拍扁 class 列表时由内容类赢过它们。 */
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-function,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-name,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-type,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-params,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-title,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-section,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-id,
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-class { color: var(--syntax-type); font-weight: 600; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-emphasis { font-style: italic; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-strong { font-weight: 700; }
 
 ::highlight(document-find-match),
 ::highlight(chat-find-match) {

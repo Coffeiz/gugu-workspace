@@ -120,19 +120,6 @@ export function useChatActions(options: {
       }, 1200)
       return
     }
-    const btn = target.closest?.('.md-copy-btn') as HTMLElement | null
-    if (btn) {
-      e.preventDefault()
-      const text = (btn.closest('.md-code-block')?.querySelector('code') as HTMLElement | null)?.innerText ?? ''
-      const copied = await copyTextToClipboard(text)
-      if (!copied) {
-        showAppError(i18n.global.t('chatUi.copyFailed'))
-        return
-      }
-      btn.textContent = `${i18n.global.t('chatUi.copied')} ✓`
-      setTimeout(() => { btn.textContent = i18n.global.t('chatUi.copy') }, 1200)
-      return
-    }
     const a = target.closest?.('a[href^="gugu://" i]') as HTMLAnchorElement | null
     if (!a) return
     e.preventDefault()

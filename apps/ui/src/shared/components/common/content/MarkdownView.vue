@@ -1,12 +1,14 @@
 <template>
   <div ref="tableHost" class="md-table-host">
-    <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" />
+    <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" @click="copyCodeBlock" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { showAppError } from '@/composables/core/useAppToast'
+import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
@@ -32,6 +34,20 @@ const root = ref<HTMLElement | null>(null)
 const tableHost = ref<HTMLElement | null>(null)
 const mermaidReady = ref(false)
 const { t, locale } = useI18n()
+async function copyCodeBlock(event: MouseEvent): Promise<void> {
+  if (!(event.target instanceof Element)) return
+  const button = event.target.closest<HTMLButtonElement>('button.md-copy-btn')
+  const code = button?.closest('.md-code-block')?.querySelector('pre > code')
+  if (!button || !code || !root.value?.contains(code)) return
+  event.preventDefault()
+  if (!await copyTextToClipboard(code.textContent ?? '')) {
+    showAppError(t('chatUi.copyFailed'))
+    return
+  }
+  button.textContent = `${t('chatUi.copied')} ✓`
+  setTimeout(() => { button.textContent = t('chatUi.copy') }, 1200)
+}
+
 function createMathLabels(): MarkdownMathLabels {
   return {
     copy: t('chatUi.copy'), copied: t('chatUi.copied'), downloadPng: t('mermaidUi.formulaDownload'),
@@ -146,29 +162,22 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .md-table-host { position: relative; min-width: 0; }
-.md-view { font-size: inherit; line-height: 1.6; word-break: break-word; overflow-wrap: break-word; }
+/* 字号 / 行高 / 换行 / 标题 / 加粗 / 表格 / 语法高亮由 components/markdown.css 契约层提供。
+   本文件只留契约未覆盖的间距、列表、引用、代码块与图表几何。 */
 .md-view :deep(> :first-child) { margin-top: 0; }
 .md-view :deep(> :last-child)  { margin-bottom: 0; }
 
-.md-view :deep(p) { margin: 0 0 7px; line-height: 1.6; }
+.md-view :deep(p) { margin: 0 0 7px; }
 
 .md-view :deep(h1), .md-view :deep(h2), .md-view :deep(h3),
-.md-view :deep(h4), .md-view :deep(h5), .md-view :deep(h6) {
-  margin: 9px 0 5px; font-weight: 700; line-height: 1.3; color: var(--text-primary);
-}
-.md-view :deep(h1) { font-size: 1.18em; }
-.md-view :deep(h2) { font-size: 1.1em; }
-.md-view :deep(h3) { font-size: 1.04em; }
-.md-view :deep(h4), .md-view :deep(h5), .md-view :deep(h6) { font-size: 1em; }
+.md-view :deep(h4), .md-view :deep(h5), .md-view :deep(h6) { margin: 9px 0 5px; }
 
-.md-view :deep(strong) { font-weight: 700; color: var(--text-primary); }
-.md-view :deep(em) { font-style: italic; }
 .md-view :deep(del) { text-decoration: line-through; opacity: 0.6; }
 
 .md-view :deep(ul), .md-view :deep(ol) { margin: 4px 0 7px; padding-left: 18px; }
 .md-view :deep(ul) { list-style: disc; }
 .md-view :deep(ol) { list-style: decimal; }
-.md-view :deep(li) { margin: 3px 0; line-height: 1.6; display: list-item; }
+.md-view :deep(li) { margin: 3px 0; display: list-item; }
 .md-view :deep(li > p) { margin: 0; }
 .md-view :deep(li > ul), .md-view :deep(li > ol) { margin: 2px 0; }
 
@@ -187,15 +196,15 @@ onBeforeUnmount(() => {
 }
 .md-view :deep(hr) { border: none; border-top: 1px solid var(--content-divider); margin: 9px 0; }
 
-.md-view :deep(table) { border-collapse: collapse; margin: 7px 0; width: 100%; font-size: 0.9em; }
-.md-view :deep(th), .md-view :deep(td) { border: 1px solid var(--border-document-table); padding: 4px 7px; text-align: left; }
+.md-view :deep(table) { margin: 7px 0; }
+.md-view :deep(th), .md-view :deep(td) { padding: 4px 7px; }
 
 .md-view :deep(img) { max-width: 100%; max-height: 240px; border-radius: 8px; object-fit: contain; display: block; margin: 4px 0; }
 
 /* 代码块：GuguChat 的 hljs 渲染产物（.md-code-block + 头部语言标签 + 复制按钮 + token 配色）。
    轻量 renderMarkdown 产出的是裸 <pre><code>，由下面的 pre 兜底样式接管。 */
 .md-view :deep(pre) { margin: 7px 0; padding: 9px 12px; overflow-x: auto; background: rgba(20,22,40,0.05); border-radius: 8px; }
-.md-view :deep(pre code) { font-family: var(--font-mono, var(--font-family-mono)); background: none; color: var(--text-primary); padding: 0; border-radius: 0; font-size: 0.95em; line-height: 1.6; }
+.md-view :deep(pre code) { font-family: var(--font-mono, var(--font-family-mono)); background: none; color: var(--text-primary); padding: 0; border-radius: 0; font-size: 0.9em; }
 .md-view :deep(.md-mermaid) {
   width: 100%; margin: 9px 0; padding: 10px; box-sizing: border-box;
   overflow-x: auto; border: 1px solid var(--border-default);
@@ -215,30 +224,6 @@ html[data-theme='dark'] .md-view:deep(.md-code-block) { border-color: rgba(255,2
 .md-view :deep(.md-code-lang) { margin-right: auto; font-size: 10px; font-weight: 600; color: var(--color-primary); opacity: 0.85; text-transform: lowercase; letter-spacing: 0.04em; }
 .md-view :deep(.md-copy-btn) { font-size: 10px; font-weight: 600; color: var(--color-primary); background: none; border: none; cursor: pointer; padding: 0; opacity: 0.7; transition: opacity 0.15s; }
 .md-view :deep(.md-copy-btn:hover) { opacity: 1; }
-/* token 配色：跟思维面板笔记（mind-content.css）同一套主题变量映射，双主题通用——
-   之前这里是一套硬编码浅色 hex 的孤本，暗色下注释发灰、变量色 #1e2028 直接隐形。
-   不需要 mind-content.css 里那套"重复 class 提高优先级"的技巧——那是应付
-   @tiptap/extension-code-block-lowlight 用 ProseMirror decoration 画高亮、把嵌套
-   token 拍扁成一个 class 列表的问题；GuguChat 是 hljs.highlight() 直接出的真实
-   嵌套 <span>，浏览器天然只认最内层，不会有那个问题。 */
-.md-view :deep(.hljs-keyword), .md-view :deep(.hljs-literal),
-.md-view :deep(.hljs-selector-tag), .md-view :deep(.hljs-tag) { color: var(--syntax-keyword); font-weight: 600; }
-.md-view :deep(.hljs-string), .md-view :deep(.hljs-regexp),
-.md-view :deep(.hljs-symbol), .md-view :deep(.hljs-bullet),
-.md-view :deep(.hljs-addition) { color: var(--syntax-string); }
-.md-view :deep(.hljs-comment), .md-view :deep(.hljs-quote),
-.md-view :deep(.hljs-meta) { color: var(--syntax-comment); font-style: italic; }
-.md-view :deep(.hljs-number), .md-view :deep(.hljs-attr),
-.md-view :deep(.hljs-attribute), .md-view :deep(.hljs-deletion) { color: var(--syntax-property); }
-.md-view :deep(.hljs-function), .md-view :deep(.hljs-name),
-.md-view :deep(.hljs-type), .md-view :deep(.hljs-params) { color: var(--syntax-type); font-weight: 600; }
-.md-view :deep(.hljs-title), .md-view :deep(.hljs-section),
-.md-view :deep(.hljs-selector-id), .md-view :deep(.hljs-selector-class) { color: var(--syntax-type); font-weight: 600; }
-.md-view :deep(.hljs-built_in), .md-view :deep(.hljs-builtin-name),
-.md-view :deep(.hljs-link) { color: var(--syntax-string); opacity: 0.9; }
-.md-view :deep(.hljs-variable), .md-view :deep(.hljs-template-variable) { color: var(--content-primary); }
-.md-view :deep(.hljs-emphasis) { font-style: italic; }
-.md-view :deep(.hljs-strong) { font-weight: 700; }
 /* Diff/patch 保持整行淡底色，长行横向滚动时底色也覆盖完整代码宽度。 */
 .md-view :deep(pre:has(> code:is(.language-diff, .language-patch))) {
   background: var(--diff-code-bg);

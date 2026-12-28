@@ -8,6 +8,7 @@
   --theme-content-tertiary: var(--theme-content-secondary);
   --theme-content-disabled: var(--theme-content-secondary);
 
+  --content-link: light-dark(#1659ad, #8abaff);
   --content-heading: var(--theme-content-primary);
   --content-primary: var(--theme-content-primary);
   --content-body: rgb(var(--theme-content-rgb) / var(--text-opacity-80));
