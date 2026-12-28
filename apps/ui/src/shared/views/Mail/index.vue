@@ -647,17 +647,19 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
           </button>
           <section class="mail-nav-group" :aria-label="$t('pageUi.emailAccounts')">
             <h3>{{ $t('pageUi.emailAccounts') }}</h3>
-            <div v-for="entry in accounts" :key="entry.id" class="mail-account-row">
+            <div v-for="entry in accounts" :key="entry.id" class="mail-account-row app-hover-actions">
               <button type="button" class="mail-nav-row" :title="entry.email"
                 :aria-pressed="entry.id === accountId" :disabled="busy" @click="chooseAccount(entry.id)">
                 <MailProviderIcon :src="mailProviderForAccount(entry).icon" />
-                <span class="mail-account-label"><strong>{{ entry.displayName || entry.email }}</strong>
-                  <small v-if="entry.displayName">{{ entry.email }}</small>
-                  <small v-if="entry.receiveOnly">{{ $t('pageUi.receiveOnly') }}</small>
+                <span class="mail-account-copy app-hover-action-content">
+                  <span class="mail-account-label"><strong>{{ entry.displayName || entry.email }}</strong>
+                    <small v-if="entry.displayName">{{ entry.email }}</small>
+                    <small v-if="entry.receiveOnly">{{ $t('pageUi.receiveOnly') }}</small>
+                  </span>
+                  <span v-if="unreadCounts[entry.id]" class="mail-nav-count">{{ unreadCounts[entry.id] }}</span>
                 </span>
-                <span v-if="unreadCounts[entry.id]" class="mail-nav-count">{{ unreadCounts[entry.id] }}</span>
               </button>
-              <div class="mail-account-actions">
+              <div class="mail-account-actions app-hover-action">
                 <button type="button" :title="$t('pageUi.reconnectAccount', { email: entry.email })" :aria-label="$t('pageUi.reconnectAccount', { email: entry.email })"
                   :disabled="busy" @click="accountForm = entry"><PhArrowClockwise :size="15" aria-hidden="true" /></button>
                 <button type="button" :title="$t('pageUi.disconnectAccount', { email: entry.email })" :aria-label="$t('pageUi.disconnectAccount', { email: entry.email })"
@@ -837,11 +839,21 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-account-label, .mail-row { line-height: var(--line-height-ui); }
 .mail-account-label strong, .mail-account-label small, .mail-nav-row > span, .mail-row strong, .mail-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-account-label small, .mail-row span, time { color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-account-row { position: relative; min-width: 0; }
-.mail-account-row .mail-nav-row { padding-inline-end: 54px; }
+.mail-account-row {
+  --mail-account-action-size: 22px;
+  --mail-account-actions-width: calc(2 * var(--mail-account-action-size) + var(--space-xs));
+  --hover-action-clear-ratio: 0.75;
+  --hover-action-active-fade: calc(var(--mail-account-actions-width) / var(--hover-action-clear-ratio));
+  --hover-action-rest-fade: 1em;
+  position: relative;
+  min-width: 0;
+}
+.mail-account-copy { flex: 1; display: flex; align-items: center; gap: var(--space-xs); }
+.mail-account-label { flex: 1; }
+.mail-account-label :is(strong, small) { text-overflow: clip; }
 .mail-account-actions {
   position: absolute; inset-inline-end: var(--space-sm); top: 50%; transform: translateY(-50%);
-  display: flex; gap: var(--space-xs); transition: opacity var(--motion-hover-control);
+  display: flex; gap: var(--space-xs);
 }
 .mail-account-actions button, .mail-attachment-download {
   display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
@@ -856,9 +868,10 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-account-actions button:last-child:hover:not(:disabled) { background: var(--status-danger-bg); color: var(--status-danger); }
 .mail-account-actions button:focus-visible, .mail-attachment-download:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .mail-account-actions button:disabled, .mail-attachment-download:disabled { color: var(--content-disabled); cursor: default; }
-@media (hover: hover) and (pointer: fine) {
-  .mail-account-row:not(:hover):not(:focus-within) .mail-nav-row { padding-inline-end: var(--space-sm); }
-  .mail-account-row:not(:hover):not(:focus-within) .mail-account-actions { opacity: 0; pointer-events: none; }
+.mail-account-actions button { inline-size: var(--mail-account-action-size); block-size: var(--mail-account-action-size); }
+@media (hover: none) {
+  .mail-account-row .mail-nav-row { padding-inline-end: calc(var(--mail-account-actions-width) + var(--space-sm)); }
+  .mail-account-row .mail-account-copy { --hover-action-active-fade: 1em; --hover-action-clear-ratio: 0.5; }
 }
 .mail-row { display: grid; width: 100%; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); }
 .mail-row:not(.unread) strong { font-weight: 500; }

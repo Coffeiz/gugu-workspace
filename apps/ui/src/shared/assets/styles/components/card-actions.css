@@ -86,26 +86,26 @@
 }
 
 /* 操作按钮保持占位或使用固定定位，只过渡可见度。 */
-.app-hover-actions > button.app-hover-action {
+.app-hover-actions > .app-hover-action {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-hover-control) ease, background-color var(--motion-hover-control) ease;
 }
 
-.app-hover-actions:is(:hover, :focus-within) > button.app-hover-action {
+.app-hover-actions:is(:hover, :focus-within) > .app-hover-action {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .app-hover-actions > button.app-hover-action {
+  .app-hover-actions > .app-hover-action {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-hover-actions > button.app-hover-action { transition: none; }
+  .app-hover-actions > .app-hover-action { transition: none; }
 }
 
 @property --hover-action-fade-width {
@@ -115,21 +115,21 @@
 }
 
 /* 通过遮罩淡化按钮下的正文，保持文字宽度和换行位置。 */
-.app-hover-actions > .app-hover-action-content {
-  --hover-action-fade-width: 0px;
+.app-hover-actions .app-hover-action-content {
+  --hover-action-fade-width: var(--hover-action-rest-fade, 0px);
   --hover-action-fade-direction: to right;
   mask-image: linear-gradient(var(--hover-action-fade-direction),
     #000 calc(100% - var(--hover-action-fade-width)),
-    transparent calc(100% - var(--hover-action-fade-width) / 2));
+    transparent calc(100% - var(--hover-action-fade-width) * var(--hover-action-clear-ratio, 0.5)));
   transition: --hover-action-fade-width var(--motion-hover-control) ease;
 }
 .app-hover-action-content:dir(rtl) { --hover-action-fade-direction: to left; }
-.app-hover-actions:is(:hover, :focus-within) > .app-hover-action-content {
-  --hover-action-fade-width: 56px;
+.app-hover-actions:is(:hover, :focus-within) .app-hover-action-content {
+  --hover-action-fade-width: var(--hover-action-active-fade, 56px);
 }
 @media (hover: none) {
-  .app-hover-actions > .app-hover-action-content { --hover-action-fade-width: 56px; }
+  .app-hover-actions .app-hover-action-content { --hover-action-fade-width: var(--hover-action-active-fade, 56px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-hover-actions > .app-hover-action-content { transition: none; }
+  .app-hover-actions .app-hover-action-content { transition: none; }
 }
