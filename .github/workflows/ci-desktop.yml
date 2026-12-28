@@ -6,6 +6,9 @@ on:
         description: 快检 none，完整验收 directory，安装包验收 installers
         required: true
         type: string
+      skip_macos:
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -16,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.skip_macos && '["windows-latest"]' || '["windows-latest","macos-latest"]') }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:

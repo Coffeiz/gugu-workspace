@@ -23,6 +23,11 @@ on:
         description: 比较基线，例如 origin/v2.0
         default: origin/main
         type: string
+      skip_macos:
+        description: 开发分支手动验证时跳过 macOS
+        type: boolean
+        default: false
+
 permissions:
   contents: read
   actions: read
@@ -68,6 +73,7 @@ jobs:
     uses: ./.github/workflows/ci-desktop.yml
     with:
       artifact: ${{ needs.plan.outputs.desktop_artifact }}
+      skip_macos: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && inputs.mode != 'package' && inputs.skip_macos == true }}
 
   ui:
     needs: plan
@@ -95,7 +101,7 @@ jobs:
     uses: ./.github/workflows/ci-docker.yml
 
   summary:
-    name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
+    name: ${{ (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main' && inputs.mode != 'package' && inputs.skip_macos == true) && '开发验收（跳过 macOS）' || (inputs.mode == 'quick' && '快速检查' || '完整验收') }}
     needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
     if: always()
     runs-on: ubuntu-latest
