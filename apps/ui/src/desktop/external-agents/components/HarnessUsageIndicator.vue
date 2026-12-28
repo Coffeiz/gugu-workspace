@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
+import { getLocale } from '@/i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
@@ -39,12 +40,22 @@ watch(showResetCountdown, (visible, _, cleanup) => {
   cleanup(() => clearInterval(countdown))
 }, { immediate: true })
 
+const durationUnits = computed(() => {
+  const locale = getLocale()
+  return {
+    day: new Intl.NumberFormat(locale, { style: 'unit', unit: 'day', unitDisplay: 'long' }),
+    hour: new Intl.NumberFormat(locale, { style: 'unit', unit: 'hour', unitDisplay: 'long' }),
+    minute: new Intl.NumberFormat(locale, { style: 'unit', unit: 'minute', unitDisplay: 'long' }),
+  }
+})
+
 function resetRemaining(time: number) {
   const remaining = Math.max(0, time - now.value)
-  if (remaining < 3_600_000) return `${Math.ceil(remaining / 60_000)}m`
+  const { day, hour, minute } = durationUnits.value
+  if (remaining < 3_600_000) return minute.format(Math.ceil(remaining / 60_000))
   const hours = Math.floor(remaining / 3_600_000)
   const days = Math.floor(hours / 24)
-  return days ? `${days}d ${String(hours % 24).padStart(2, '0')}h` : `${hours}h`
+  return days ? `${day.format(days)} ${hour.format(hours % 24)}` : hour.format(hours)
 }
 const money = (amount: number, currency: string) => new Intl.NumberFormat(local('zh-CN', 'en-US', 'ja-JP'),
   { style: 'currency', currency, maximumFractionDigits: 6 }).format(amount)
