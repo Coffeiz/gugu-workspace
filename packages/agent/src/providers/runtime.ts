@@ -47,6 +47,8 @@ export interface ProviderRuntimeOptions extends ContextServices {
   readonly transport?: ProviderTransport
   readonly createTransport?: (config: ProviderConfig) => ProviderTransport & { close(): Promise<void> }
   readonly transportFactory?: ProviderTransportFactory
+  /** 可选宿主连接池。宿主负责关闭，运行时只借用传输，协议上下文仍由 Run 私有。 */
+  readonly sharedTransportPool?: ProviderClientPool<ProviderTransport & { close(): Promise<void> }>
   readonly networkIdentity?: string
   readonly diagnose?: (code: string, error: unknown) => void
   readonly clock?: RetryClock
@@ -90,6 +92,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
   readonly #continuations = new Map<string, PrivateContinuation>()
   readonly #prefixes = new Map<string, Promise<Awaited<ReturnType<CanonicalContextPorts['prepareRequest']>>>>()
   readonly #pool: ProviderClientPool<ProviderTransport & { close(): Promise<void> }>
+  readonly #sharedScope = Symbol()
   readonly #coordinator: PrefixCoordinator
   #continuationBytes = 0
   readonly #diagnose = (code: string, error: unknown): void => { observe(() => this.options.diagnose?.(code, error)) }
@@ -152,7 +155,10 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     if (this.options.transport) return this.options.transport
     const snapshot = this.options.transportFactory?.snapshot(config)
     const key = providerConfigKey(policy.protocol(config), { baseUrl: policy.baseUrl(config), apiKey: config.api_key ?? '', headers: policy.headers(config), timeout: config.timeout_ms, networkIdentity: snapshot?.networkIdentity ?? this.options.networkIdentity }, this.options.digest)
-    return this.#pool.get(scope, key, () => snapshot ? snapshot.create() : this.options.createTransport!(config))
+    const create = () => snapshot ? snapshot.create() : this.options.createTransport!(config)
+    if (this.options.sharedTransportPool)
+      return this.options.sharedTransportPool.get(this.#sharedScope, this.options.digest([identity.ownerId, key]), create)
+    return this.#pool.get(scope, key, create)
   }
   async #shortCall(identity: RunIdentity, config: ProviderConfig, policy: ProviderInvocation['policy'], operation: (dependencies: ProviderDriverDependencies) => Promise<ProviderCompletion>, dynamicRows = 0): Promise<ProviderCompletion> {
     const scope = `short:${this.options.nextId()}`
@@ -423,6 +429,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             attemptStarted = performance.now()
             const response = await transport.request({
               ...outgoing,
+              // 仅跨 Run 的身份隔离传输池可复用代理隧道，逐请求仍由网关校验目标和代理。
+              reuseProxyTunnel: Boolean(this.options.sharedTransportPool && !this.options.transport),
               allowLocal: outgoing.allowLocal === true && ['local', 'ollama'].includes((config.provider ?? '').trim().toLowerCase()),
               onTiming: value => Object.assign(timing, value),
             }, outgoingSignal)
@@ -654,6 +662,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
   async close(): Promise<void> {
     await Promise.allSettled([...this.#titleTasks])
     this.#requests.clear(); this.#continuations.clear(); this.#continuationBytes = 0; this.#prefixes.clear()
+    this.options.sharedTransportPool?.finish(this.#sharedScope)
     await this.#pool.close()
   }
 }

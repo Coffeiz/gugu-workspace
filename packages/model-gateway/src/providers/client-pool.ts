@@ -2,12 +2,13 @@ import { observe } from './values.js'
 
 export interface ManagedProviderClient { close(): Promise<void> }
 export interface PoolTimers { set(callback: () => void, milliseconds: number): unknown; clear(handle: unknown): void }
-interface Entry<T> { client: T; scopes: Set<string>; timer?: unknown }
+type ClientScope = string | symbol
+interface Entry<T> { client: T; scopes: Set<ClientScope>; timer?: unknown }
 
 /** 生命周期由Run显式绑定，不依赖Host全局状态或跨用户隐式共享。 */
 export class ProviderClientPool<T extends ManagedProviderClient> {
   readonly #entries = new Map<string, Entry<T>>()
-  readonly #scopes = new Map<string, Set<string>>()
+  readonly #scopes = new Map<ClientScope, Set<string>>()
   readonly #closing = new Set<Promise<void>>()
   constructor(readonly options: { idleCloseMs?: number; timers?: PoolTimers; diagnose?: (error: unknown) => void } = {}) {
     this.#timers = options.timers ?? {
@@ -16,7 +17,7 @@ export class ProviderClientPool<T extends ManagedProviderClient> {
     }
   }
   readonly #timers: PoolTimers
-  get(scope: string | null, configKey: string, create: () => T): T {
+  get(scope: ClientScope | null, configKey: string, create: () => T): T {
     // 无run作用域的短调用由调用方用finally关闭，不能偷偷放进永久池。
     if (!scope) return create()
     let entry = this.#entries.get(configKey)
@@ -28,7 +29,7 @@ export class ProviderClientPool<T extends ManagedProviderClient> {
     keys.add(configKey)
     return entry.client
   }
-  finish(scope: string): void {
+  finish(scope: ClientScope): void {
     const keys = this.#scopes.get(scope)
     this.#scopes.delete(scope)
     for (const key of keys ?? []) {

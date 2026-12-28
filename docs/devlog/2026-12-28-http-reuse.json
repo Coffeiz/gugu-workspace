@@ -1,0 +1,3388 @@
+{
+  "environment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "parallelism": 8,
+    "node": "v26.13.1"
+  },
+  "cold": {
+    "scenario": 0,
+    "injectedDelay": 0,
+    "checks": 2,
+    "checkPendingAtEnd": 0,
+    "checkWall": 0.805,
+    "ack": 190.105,
+    "notify": 188.352,
+    "queue": 1.536,
+    "boundary": 23.925,
+    "withinPrefix": 53129,
+    "acrossPrefix": 0,
+    "newSend": 241.777,
+    "newHeaders": 14.073,
+    "newChunk": 14.108,
+    "newGenerate": 20.259,
+    "newTotal": 255.885,
+    "newTool": 36.013,
+    "newReuse": 0,
+    "newBytes": 61614,
+    "steerSend": 25.688,
+    "steerHeaders": 13.604,
+    "steerChunk": 13.624,
+    "steerGenerate": 20.804,
+    "steerTotal": 39.312,
+    "steerTool": 35.512,
+    "steerReuse": 1,
+    "steerBytes": 62087,
+    "toolReuse": 2,
+    "afterAck": 51.672,
+    "contextMs": 18,
+    "delta": 216.09
+  },
+  "warm": [
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.093,
+      "ack": 20.652,
+      "notify": 20.527,
+      "queue": 0.833,
+      "boundary": 25.209,
+      "withinPrefix": 53067,
+      "acrossPrefix": 28412,
+      "newSend": 74.78,
+      "newHeaders": 13.722,
+      "newChunk": 13.743,
+      "newGenerate": 21.426,
+      "newTotal": 88.522,
+      "newTool": 34.157,
+      "newReuse": 1,
+      "newBytes": 62668,
+      "steerSend": 26.281,
+      "steerHeaders": 13.673,
+      "steerChunk": 13.689,
+      "steerGenerate": 21.211,
+      "steerTotal": 39.969,
+      "steerTool": 35.945,
+      "steerReuse": 1,
+      "steerBytes": 63141,
+      "toolReuse": 2,
+      "afterAck": 54.127,
+      "contextMs": 24,
+      "delta": 48.499
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 12.31,
+      "notify": 12.238,
+      "queue": 0.745,
+      "boundary": 29.787,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 37.482,
+      "newHeaders": 13.571,
+      "newChunk": 13.59,
+      "newGenerate": 21.783,
+      "newTotal": 51.072,
+      "newTool": 40.231,
+      "newReuse": 1,
+      "newBytes": 63722,
+      "steerSend": 30.679,
+      "steerHeaders": 13.86,
+      "steerChunk": 13.883,
+      "steerGenerate": 22.88,
+      "steerTotal": 44.561,
+      "steerTool": 37.115,
+      "steerReuse": 1,
+      "steerBytes": 64195,
+      "toolReuse": 2,
+      "afterAck": 25.172,
+      "contextMs": 13,
+      "delta": 6.803
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 23.887,
+      "notify": 23.798,
+      "queue": 0.682,
+      "boundary": 34.67,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 59.388,
+      "newHeaders": 13.646,
+      "newChunk": 13.671,
+      "newGenerate": 21.669,
+      "newTotal": 73.059,
+      "newTool": 42.172,
+      "newReuse": 1,
+      "newBytes": 64776,
+      "steerSend": 35.497,
+      "steerHeaders": 12.83,
+      "steerChunk": 12.851,
+      "steerGenerate": 20.659,
+      "steerTotal": 48.349,
+      "steerTool": 39.325,
+      "steerReuse": 1,
+      "steerBytes": 65249,
+      "toolReuse": 2,
+      "afterAck": 35.501,
+      "contextMs": 20,
+      "delta": 23.891
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 13.162,
+      "notify": 13.097,
+      "queue": 1.044,
+      "boundary": 44.511,
+      "withinPrefix": 57697,
+      "acrossPrefix": 53067,
+      "newSend": 45.167,
+      "newHeaders": 12.732,
+      "newChunk": 12.748,
+      "newGenerate": 20.427,
+      "newTotal": 57.915,
+      "newTool": 36.182,
+      "newReuse": 1,
+      "newBytes": 66182,
+      "steerSend": 45.765,
+      "steerHeaders": 13.58,
+      "steerChunk": 13.633,
+      "steerGenerate": 19.151,
+      "steerTotal": 59.398,
+      "steerTool": 50.017,
+      "steerReuse": 1,
+      "steerBytes": 66655,
+      "toolReuse": 2,
+      "afterAck": 32.005,
+      "contextMs": 19,
+      "delta": -0.598
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 56.493,
+      "notify": 56.401,
+      "queue": 0.897,
+      "boundary": 56.356,
+      "withinPrefix": 59128,
+      "acrossPrefix": 57631,
+      "newSend": 93.247,
+      "newHeaders": 15.521,
+      "newChunk": 15.587,
+      "newGenerate": 21.538,
+      "newTotal": 108.834,
+      "newTool": 49.028,
+      "newReuse": 1,
+      "newBytes": 67613,
+      "steerSend": 57.485,
+      "steerHeaders": 13.997,
+      "steerChunk": 14.016,
+      "steerGenerate": 20.801,
+      "steerTotal": 71.5,
+      "steerTool": 46.087,
+      "steerReuse": 1,
+      "steerBytes": 68086,
+      "toolReuse": 2,
+      "afterAck": 36.754,
+      "contextMs": 19,
+      "delta": 35.762
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.703,
+      "notify": 10.651,
+      "queue": 0.638,
+      "boundary": 46.203,
+      "withinPrefix": 53067,
+      "acrossPrefix": 59062,
+      "newSend": 39.161,
+      "newHeaders": 13.568,
+      "newChunk": 13.583,
+      "newGenerate": 21.526,
+      "newTotal": 52.744,
+      "newTool": 40.655,
+      "newReuse": 1,
+      "newBytes": 68692,
+      "steerSend": 46.97,
+      "steerHeaders": 14.206,
+      "steerChunk": 14.22,
+      "steerGenerate": 21.178,
+      "steerTotal": 61.191,
+      "steerTool": 57.886,
+      "steerReuse": 1,
+      "steerBytes": 69165,
+      "toolReuse": 2,
+      "afterAck": 28.458,
+      "contextMs": 15,
+      "delta": -7.809
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.118,
+      "ack": 14.069,
+      "notify": 13.995,
+      "queue": 1.012,
+      "boundary": 55.141,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 58.207,
+      "newHeaders": 13.464,
+      "newChunk": 13.485,
+      "newGenerate": 21.607,
+      "newTotal": 71.692,
+      "newTool": 51.758,
+      "newReuse": 1,
+      "newBytes": 69746,
+      "steerSend": 56.37,
+      "steerHeaders": 13.963,
+      "steerChunk": 13.982,
+      "steerGenerate": 21.395,
+      "steerTotal": 70.353,
+      "steerTool": 44.804,
+      "steerReuse": 1,
+      "steerBytes": 70219,
+      "toolReuse": 2,
+      "afterAck": 44.138,
+      "contextMs": 24,
+      "delta": 1.836
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 15.775,
+      "notify": 15.689,
+      "queue": 0.761,
+      "boundary": 64.687,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 57.294,
+      "newHeaders": 14.065,
+      "newChunk": 14.091,
+      "newGenerate": 21.912,
+      "newTotal": 71.385,
+      "newTool": 58.745,
+      "newReuse": 1,
+      "newBytes": 70800,
+      "steerSend": 65.591,
+      "steerHeaders": 13.898,
+      "steerChunk": 13.978,
+      "steerGenerate": 20.86,
+      "steerTotal": 79.569,
+      "steerTool": 66.373,
+      "steerReuse": 1,
+      "steerBytes": 71273,
+      "toolReuse": 2,
+      "afterAck": 41.519,
+      "contextMs": 21,
+      "delta": -8.297
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 19.454,
+      "notify": 19.251,
+      "queue": 0.948,
+      "boundary": 70.67,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 79.436,
+      "newHeaders": 16.347,
+      "newChunk": 16.474,
+      "newGenerate": 21.146,
+      "newTotal": 95.91,
+      "newTool": 82.543,
+      "newReuse": 1,
+      "newBytes": 71854,
+      "steerSend": 71.779,
+      "steerHeaders": 13.822,
+      "steerChunk": 13.841,
+      "steerGenerate": 21.408,
+      "steerTotal": 85.62,
+      "steerTool": 72.003,
+      "steerReuse": 1,
+      "steerBytes": 72327,
+      "toolReuse": 2,
+      "afterAck": 59.982,
+      "contextMs": 34,
+      "delta": 7.657
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.805,
+      "notify": 10.746,
+      "queue": 0.708,
+      "boundary": 81.43,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 54.506,
+      "newHeaders": 15.287,
+      "newChunk": 15.314,
+      "newGenerate": 20.867,
+      "newTotal": 69.82,
+      "newTool": 64.977,
+      "newReuse": 1,
+      "newBytes": 72908,
+      "steerSend": 82.322,
+      "steerHeaders": 13.722,
+      "steerChunk": 13.743,
+      "steerGenerate": 20.567,
+      "steerTotal": 96.064,
+      "steerTool": 67.162,
+      "steerReuse": 1,
+      "steerBytes": 73381,
+      "toolReuse": 2,
+      "afterAck": 43.701,
+      "contextMs": 21,
+      "delta": -27.815
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 52.692,
+      "notify": 52.627,
+      "queue": 0.924,
+      "boundary": 64.992,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 94.106,
+      "newHeaders": 12.858,
+      "newChunk": 12.875,
+      "newGenerate": 21.325,
+      "newTotal": 106.981,
+      "newTool": 57.686,
+      "newReuse": 1,
+      "newBytes": 73962,
+      "steerSend": 66.123,
+      "steerHeaders": 14.299,
+      "steerChunk": 14.318,
+      "steerGenerate": 20.285,
+      "steerTotal": 80.441,
+      "steerTool": 64.003,
+      "steerReuse": 1,
+      "steerBytes": 74435,
+      "toolReuse": 2,
+      "afterAck": 41.413,
+      "contextMs": 20,
+      "delta": 27.983
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 13.446,
+      "notify": 13.37,
+      "queue": 1.241,
+      "boundary": 77.536,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 62.147,
+      "newHeaders": 14.281,
+      "newChunk": 14.332,
+      "newGenerate": 20.742,
+      "newTotal": 76.479,
+      "newTool": 53.934,
+      "newReuse": 1,
+      "newBytes": 75016,
+      "steerSend": 79.016,
+      "steerHeaders": 14.444,
+      "steerChunk": 14.483,
+      "steerGenerate": 20.591,
+      "steerTotal": 93.499,
+      "steerTool": 55.846,
+      "steerReuse": 1,
+      "steerBytes": 75489,
+      "toolReuse": 2,
+      "afterAck": 48.701,
+      "contextMs": 24,
+      "delta": -16.869
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.044,
+      "ack": 13.266,
+      "notify": 13.184,
+      "queue": 0.716,
+      "boundary": 79.241,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 65.661,
+      "newHeaders": 13.118,
+      "newChunk": 13.14,
+      "newGenerate": 20.972,
+      "newTotal": 78.801,
+      "newTool": 71.47,
+      "newReuse": 1,
+      "newBytes": 76070,
+      "steerSend": 80.126,
+      "steerHeaders": 13.345,
+      "steerChunk": 13.4,
+      "steerGenerate": 19.878,
+      "steerTotal": 93.526,
+      "steerTool": 69.115,
+      "steerReuse": 1,
+      "steerBytes": 76543,
+      "toolReuse": 2,
+      "afterAck": 52.395,
+      "contextMs": 26,
+      "delta": -14.465
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 112.059,
+      "notify": 111.981,
+      "queue": 0.494,
+      "boundary": 67.41,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 195.465,
+      "newHeaders": 13.791,
+      "newChunk": 13.805,
+      "newGenerate": 21.236,
+      "newTotal": 209.269,
+      "newTool": 57.8,
+      "newReuse": 1,
+      "newBytes": 77124,
+      "steerSend": 68.007,
+      "steerHeaders": 18.115,
+      "steerChunk": 18.129,
+      "steerGenerate": 20.195,
+      "steerTotal": 86.136,
+      "steerTool": 68.688,
+      "steerReuse": 1,
+      "steerBytes": 77597,
+      "toolReuse": 2,
+      "afterAck": 83.406,
+      "contextMs": 49,
+      "delta": 127.457
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 11.709,
+      "notify": 11.649,
+      "queue": 1.551,
+      "boundary": 85.391,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 63.636,
+      "newHeaders": 13.812,
+      "newChunk": 13.835,
+      "newGenerate": 19.577,
+      "newTotal": 77.471,
+      "newTool": 94.477,
+      "newReuse": 1,
+      "newBytes": 78178,
+      "steerSend": 87.168,
+      "steerHeaders": 13.718,
+      "steerChunk": 13.735,
+      "steerGenerate": 21.238,
+      "steerTotal": 100.903,
+      "steerTool": 69.21,
+      "steerReuse": 1,
+      "steerBytes": 78651,
+      "toolReuse": 2,
+      "afterAck": 51.926,
+      "contextMs": 24,
+      "delta": -23.533
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 9.803,
+      "notify": 9.76,
+      "queue": 0.91,
+      "boundary": 73.514,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 53.879,
+      "newHeaders": 13.613,
+      "newChunk": 13.629,
+      "newGenerate": 22.163,
+      "newTotal": 67.508,
+      "newTool": 69.252,
+      "newReuse": 1,
+      "newBytes": 79232,
+      "steerSend": 74.565,
+      "steerHeaders": 13.855,
+      "steerChunk": 13.871,
+      "steerGenerate": 21.353,
+      "steerTotal": 88.436,
+      "steerTool": 82.451,
+      "steerReuse": 1,
+      "steerBytes": 79705,
+      "toolReuse": 2,
+      "afterAck": 44.076,
+      "contextMs": 20,
+      "delta": -20.686
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 57.812,
+      "notify": 57.725,
+      "queue": 0.973,
+      "boundary": 71.022,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 116.827,
+      "newHeaders": 14.696,
+      "newChunk": 14.719,
+      "newGenerate": 21.022,
+      "newTotal": 131.545,
+      "newTool": 88.828,
+      "newReuse": 1,
+      "newBytes": 80286,
+      "steerSend": 72.139,
+      "steerHeaders": 13.737,
+      "steerChunk": 13.755,
+      "steerGenerate": 19.971,
+      "steerTotal": 85.894,
+      "steerTool": 69.825,
+      "steerReuse": 1,
+      "steerBytes": 80759,
+      "toolReuse": 2,
+      "afterAck": 59.015,
+      "contextMs": 26,
+      "delta": 44.687
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 15.19,
+      "notify": 15.062,
+      "queue": 0.704,
+      "boundary": 67.609,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 84.4,
+      "newHeaders": 13.384,
+      "newChunk": 13.411,
+      "newGenerate": 21.095,
+      "newTotal": 97.811,
+      "newTool": 105.997,
+      "newReuse": 1,
+      "newBytes": 81340,
+      "steerSend": 68.435,
+      "steerHeaders": 12.8,
+      "steerChunk": 12.813,
+      "steerGenerate": 20.754,
+      "steerTotal": 81.249,
+      "steerTool": 92.345,
+      "steerReuse": 1,
+      "steerBytes": 81813,
+      "toolReuse": 2,
+      "afterAck": 69.21,
+      "contextMs": 34,
+      "delta": 15.965
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.056,
+      "ack": 12.489,
+      "notify": 12.428,
+      "queue": 0.756,
+      "boundary": 70.645,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 74.834,
+      "newHeaders": 13.81,
+      "newChunk": 13.833,
+      "newGenerate": 20.591,
+      "newTotal": 88.666,
+      "newTool": 91.973,
+      "newReuse": 1,
+      "newBytes": 82394,
+      "steerSend": 71.565,
+      "steerHeaders": 14.21,
+      "steerChunk": 14.219,
+      "steerGenerate": 21.003,
+      "steerTotal": 85.783,
+      "steerTool": 77.151,
+      "steerReuse": 1,
+      "steerBytes": 82867,
+      "toolReuse": 2,
+      "afterAck": 62.344,
+      "contextMs": 29,
+      "delta": 3.269
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 13.108,
+      "notify": 13.053,
+      "queue": 0.637,
+      "boundary": 97.035,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 98.401,
+      "newHeaders": 13.236,
+      "newChunk": 13.259,
+      "newGenerate": 19.902,
+      "newTotal": 111.661,
+      "newTool": 82.534,
+      "newReuse": 1,
+      "newBytes": 83448,
+      "steerSend": 97.806,
+      "steerHeaders": 13.041,
+      "steerChunk": 13.06,
+      "steerGenerate": 19.971,
+      "steerTotal": 110.866,
+      "steerTool": 105.216,
+      "steerReuse": 1,
+      "steerBytes": 83921,
+      "toolReuse": 2,
+      "afterAck": 85.294,
+      "contextMs": 42,
+      "delta": 0.595
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 21.49,
+      "notify": 21.357,
+      "queue": 0.799,
+      "boundary": 88.468,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 94.589,
+      "newHeaders": 13.587,
+      "newChunk": 13.615,
+      "newGenerate": 21.19,
+      "newTotal": 108.204,
+      "newTool": 92.712,
+      "newReuse": 1,
+      "newBytes": 84502,
+      "steerSend": 89.446,
+      "steerHeaders": 14.235,
+      "steerChunk": 14.34,
+      "steerGenerate": 20.755,
+      "steerTotal": 103.786,
+      "steerTool": 118.238,
+      "steerReuse": 1,
+      "steerBytes": 84975,
+      "toolReuse": 2,
+      "afterAck": 73.099,
+      "contextMs": 36,
+      "delta": 5.143
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 13.236,
+      "notify": 13.178,
+      "queue": 0.622,
+      "boundary": 88.397,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 78.887,
+      "newHeaders": 12.853,
+      "newChunk": 12.874,
+      "newGenerate": 20.94,
+      "newTotal": 91.761,
+      "newTool": 96.765,
+      "newReuse": 1,
+      "newBytes": 85556,
+      "steerSend": 89.139,
+      "steerHeaders": 15.793,
+      "steerChunk": 15.816,
+      "steerGenerate": 39.629,
+      "steerTotal": 104.955,
+      "steerTool": 164.768,
+      "steerReuse": 1,
+      "steerBytes": 86029,
+      "toolReuse": 2,
+      "afterAck": 65.651,
+      "contextMs": 30,
+      "delta": -10.252
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 53.257,
+      "notify": 53.199,
+      "queue": 1.227,
+      "boundary": 88.819,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 137.092,
+      "newHeaders": 13.863,
+      "newChunk": 13.896,
+      "newGenerate": 21.208,
+      "newTotal": 150.988,
+      "newTool": 98.632,
+      "newReuse": 1,
+      "newBytes": 86610,
+      "steerSend": 90.22,
+      "steerHeaders": 14.288,
+      "steerChunk": 14.3,
+      "steerGenerate": 21.086,
+      "steerTotal": 104.521,
+      "steerTool": 98.355,
+      "steerReuse": 1,
+      "steerBytes": 87083,
+      "toolReuse": 2,
+      "afterAck": 83.835,
+      "contextMs": 35,
+      "delta": 46.872
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.09,
+      "notify": 10.046,
+      "queue": 0.582,
+      "boundary": 86.265,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 64.463,
+      "newHeaders": 12.581,
+      "newChunk": 12.592,
+      "newGenerate": 21.143,
+      "newTotal": 77.054,
+      "newTool": 83.836,
+      "newReuse": 1,
+      "newBytes": 87664,
+      "steerSend": 86.964,
+      "steerHeaders": 13.602,
+      "steerChunk": 13.611,
+      "steerGenerate": 21.022,
+      "steerTotal": 100.575,
+      "steerTool": 83.087,
+      "steerReuse": 1,
+      "steerBytes": 88137,
+      "toolReuse": 2,
+      "afterAck": 54.373,
+      "contextMs": 26,
+      "delta": -22.501
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.038,
+      "ack": 9.337,
+      "notify": 9.295,
+      "queue": 0.649,
+      "boundary": 112.619,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 65.967,
+      "newHeaders": 13.552,
+      "newChunk": 13.563,
+      "newGenerate": 20.946,
+      "newTotal": 79.53,
+      "newTool": 85.6,
+      "newReuse": 1,
+      "newBytes": 88718,
+      "steerSend": 113.429,
+      "steerHeaders": 14.24,
+      "steerChunk": 14.257,
+      "steerGenerate": 21.43,
+      "steerTotal": 127.686,
+      "steerTool": 101.537,
+      "steerReuse": 1,
+      "steerBytes": 89191,
+      "toolReuse": 2,
+      "afterAck": 56.63,
+      "contextMs": 26,
+      "delta": -47.462
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 9.839,
+      "notify": 9.792,
+      "queue": 0.738,
+      "boundary": 95.591,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 72.237,
+      "newHeaders": 13.194,
+      "newChunk": 13.213,
+      "newGenerate": 20.893,
+      "newTotal": 85.45,
+      "newTool": 111.945,
+      "newReuse": 1,
+      "newBytes": 89772,
+      "steerSend": 96.608,
+      "steerHeaders": 13.722,
+      "steerChunk": 13.739,
+      "steerGenerate": 21.041,
+      "steerTotal": 110.347,
+      "steerTool": 97.035,
+      "steerReuse": 1,
+      "steerBytes": 90245,
+      "toolReuse": 2,
+      "afterAck": 62.398,
+      "contextMs": 27,
+      "delta": -24.371
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.297,
+      "notify": 10.24,
+      "queue": 0.755,
+      "boundary": 104.96,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 106.084,
+      "newHeaders": 16.151,
+      "newChunk": 16.167,
+      "newGenerate": 20.895,
+      "newTotal": 122.251,
+      "newTool": 99.123,
+      "newReuse": 1,
+      "newBytes": 90826,
+      "steerSend": 105.926,
+      "steerHeaders": 14.72,
+      "steerChunk": 14.73,
+      "steerGenerate": 20.892,
+      "steerTotal": 120.656,
+      "steerTool": 97.489,
+      "steerReuse": 1,
+      "steerBytes": 91299,
+      "toolReuse": 2,
+      "afterAck": 95.787,
+      "contextMs": 31,
+      "delta": 0.158
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.628,
+      "notify": 10.572,
+      "queue": 0.905,
+      "boundary": 89.525,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 82.836,
+      "newHeaders": 14.073,
+      "newChunk": 14.094,
+      "newGenerate": 21.401,
+      "newTotal": 96.93,
+      "newTool": 93.031,
+      "newReuse": 1,
+      "newBytes": 91880,
+      "steerSend": 90.675,
+      "steerHeaders": 13.362,
+      "steerChunk": 13.372,
+      "steerGenerate": 20.561,
+      "steerTotal": 104.047,
+      "steerTool": 103.787,
+      "steerReuse": 1,
+      "steerBytes": 92353,
+      "toolReuse": 2,
+      "afterAck": 72.208,
+      "contextMs": 34,
+      "delta": -7.839
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 53.188,
+      "notify": 53.127,
+      "queue": 0.59,
+      "boundary": 101.917,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 124.484,
+      "newHeaders": 13.113,
+      "newChunk": 13.156,
+      "newGenerate": 21.208,
+      "newTotal": 137.64,
+      "newTool": 106.787,
+      "newReuse": 1,
+      "newBytes": 92934,
+      "steerSend": 102.645,
+      "steerHeaders": 13.658,
+      "steerChunk": 13.672,
+      "steerGenerate": 21.57,
+      "steerTotal": 116.317,
+      "steerTool": 111.911,
+      "steerReuse": 1,
+      "steerBytes": 93407,
+      "toolReuse": 2,
+      "afterAck": 71.296,
+      "contextMs": 32,
+      "delta": 21.839
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 9.673,
+      "notify": 9.626,
+      "queue": 0.491,
+      "boundary": 106.16,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 78.069,
+      "newHeaders": 13.132,
+      "newChunk": 13.148,
+      "newGenerate": 20.855,
+      "newTotal": 91.218,
+      "newTool": 97.08,
+      "newReuse": 1,
+      "newBytes": 93988,
+      "steerSend": 106.763,
+      "steerHeaders": 13.139,
+      "steerChunk": 13.151,
+      "steerGenerate": 20.771,
+      "steerTotal": 119.914,
+      "steerTool": 105.763,
+      "steerReuse": 1,
+      "steerBytes": 94461,
+      "toolReuse": 2,
+      "afterAck": 68.396,
+      "contextMs": 31,
+      "delta": -28.694
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.035,
+      "ack": 9.499,
+      "notify": 9.441,
+      "queue": 0.685,
+      "boundary": 99.162,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 81.432,
+      "newHeaders": 11.961,
+      "newChunk": 11.975,
+      "newGenerate": 20.433,
+      "newTotal": 93.407,
+      "newTool": 118.09,
+      "newReuse": 1,
+      "newBytes": 95042,
+      "steerSend": 99.971,
+      "steerHeaders": 13.135,
+      "steerChunk": 13.152,
+      "steerGenerate": 21.153,
+      "steerTotal": 113.123,
+      "steerTool": 104.506,
+      "steerReuse": 1,
+      "steerBytes": 95515,
+      "toolReuse": 2,
+      "afterAck": 71.933,
+      "contextMs": 30,
+      "delta": -18.539
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 12.492,
+      "notify": 12.42,
+      "queue": 0.765,
+      "boundary": 107.159,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 91.017,
+      "newHeaders": 12.69,
+      "newChunk": 12.704,
+      "newGenerate": 20.377,
+      "newTotal": 103.72,
+      "newTool": 109.478,
+      "newReuse": 1,
+      "newBytes": 96096,
+      "steerSend": 108.107,
+      "steerHeaders": 13.692,
+      "steerChunk": 13.703,
+      "steerGenerate": 19.767,
+      "steerTotal": 121.809,
+      "steerTool": 119.842,
+      "steerReuse": 1,
+      "steerBytes": 96569,
+      "toolReuse": 2,
+      "afterAck": 78.524,
+      "contextMs": 32,
+      "delta": -17.09
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 12.756,
+      "notify": 12.697,
+      "queue": 0.587,
+      "boundary": 98.18,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 86.007,
+      "newHeaders": 13.176,
+      "newChunk": 13.195,
+      "newGenerate": 20.894,
+      "newTotal": 99.203,
+      "newTool": 112.996,
+      "newReuse": 1,
+      "newBytes": 97150,
+      "steerSend": 98.912,
+      "steerHeaders": 13.595,
+      "steerChunk": 13.603,
+      "steerGenerate": 20.834,
+      "steerTotal": 112.515,
+      "steerTool": 136.748,
+      "steerReuse": 1,
+      "steerBytes": 97623,
+      "toolReuse": 2,
+      "afterAck": 73.252,
+      "contextMs": 35,
+      "delta": -12.905
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.811,
+      "notify": 10.748,
+      "queue": 0.757,
+      "boundary": 122.546,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 87.737,
+      "newHeaders": 13.112,
+      "newChunk": 13.124,
+      "newGenerate": 20.755,
+      "newTotal": 100.861,
+      "newTool": 120.74,
+      "newReuse": 1,
+      "newBytes": 98204,
+      "steerSend": 123.46,
+      "steerHeaders": 13.679,
+      "steerChunk": 13.691,
+      "steerGenerate": 21.025,
+      "steerTotal": 137.151,
+      "steerTool": 114.274,
+      "steerReuse": 1,
+      "steerBytes": 98677,
+      "toolReuse": 2,
+      "afterAck": 76.926,
+      "contextMs": 37,
+      "delta": -35.722
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 52.499,
+      "notify": 52.44,
+      "queue": 0.722,
+      "boundary": 112.77,
+      "withinPrefix": 53067,
+      "acrossPrefix": 53067,
+      "newSend": 127.576,
+      "newHeaders": 13.088,
+      "newChunk": 13.102,
+      "newGenerate": 20.657,
+      "newTotal": 140.679,
+      "newTool": 119.549,
+      "newReuse": 1,
+      "newBytes": 99258,
+      "steerSend": 113.628,
+      "steerHeaders": 13.426,
+      "steerChunk": 13.435,
+      "steerGenerate": 21.121,
+      "steerTotal": 127.063,
+      "steerTool": 108.986,
+      "steerReuse": 1,
+      "steerBytes": 99731,
+      "toolReuse": 2,
+      "afterAck": 75.077,
+      "contextMs": 35,
+      "delta": 13.948
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.508,
+      "notify": 10.446,
+      "queue": 0.847,
+      "boundary": 132.692,
+      "withinPrefix": 91827,
+      "acrossPrefix": 53067,
+      "newSend": 115.354,
+      "newHeaders": 13.477,
+      "newChunk": 13.495,
+      "newGenerate": 21.307,
+      "newTotal": 128.849,
+      "newTool": 135.578,
+      "newReuse": 1,
+      "newBytes": 100312,
+      "steerSend": 133.708,
+      "steerHeaders": 12.592,
+      "steerChunk": 12.609,
+      "steerGenerate": 19.863,
+      "steerTotal": 146.317,
+      "steerTool": 140.059,
+      "steerReuse": 1,
+      "steerBytes": 100785,
+      "toolReuse": 2,
+      "afterAck": 104.846,
+      "contextMs": 37,
+      "delta": -18.353
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.043,
+      "ack": 11.834,
+      "notify": 11.769,
+      "queue": 0.742,
+      "boundary": 162.042,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 93.249,
+      "newHeaders": 13.872,
+      "newChunk": 13.891,
+      "newGenerate": 21.151,
+      "newTotal": 107.14,
+      "newTool": 136.296,
+      "newReuse": 1,
+      "newBytes": 101366,
+      "steerSend": 162.939,
+      "steerHeaders": 13.845,
+      "steerChunk": 13.866,
+      "steerGenerate": 20.795,
+      "steerTotal": 176.804,
+      "steerTool": 150.039,
+      "steerReuse": 1,
+      "steerBytes": 101839,
+      "toolReuse": 2,
+      "afterAck": 81.415,
+      "contextMs": 37,
+      "delta": -69.69
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.41,
+      "notify": 10.354,
+      "queue": 0.7,
+      "boundary": 127.953,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 105.347,
+      "newHeaders": 21.569,
+      "newChunk": 21.587,
+      "newGenerate": 21.289,
+      "newTotal": 126.934,
+      "newTool": 130.406,
+      "newReuse": 1,
+      "newBytes": 102420,
+      "steerSend": 128.806,
+      "steerHeaders": 14.199,
+      "steerChunk": 14.219,
+      "steerGenerate": 20.478,
+      "steerTotal": 143.025,
+      "steerTool": 143.759,
+      "steerReuse": 1,
+      "steerBytes": 102893,
+      "toolReuse": 2,
+      "afterAck": 94.937,
+      "contextMs": 38,
+      "delta": -23.459
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.538,
+      "notify": 10.488,
+      "queue": 1.368,
+      "boundary": 134.981,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 97.23,
+      "newHeaders": 13.787,
+      "newChunk": 13.802,
+      "newGenerate": 20.845,
+      "newTotal": 111.032,
+      "newTool": 144.273,
+      "newReuse": 1,
+      "newBytes": 103474,
+      "steerSend": 136.643,
+      "steerHeaders": 14.037,
+      "steerChunk": 14.054,
+      "steerGenerate": 20.325,
+      "steerTotal": 150.697,
+      "steerTool": 152.613,
+      "steerReuse": 1,
+      "steerBytes": 103947,
+      "toolReuse": 2,
+      "afterAck": 86.692,
+      "contextMs": 39,
+      "delta": -39.413
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 17.359,
+      "notify": 17.257,
+      "queue": 1.423,
+      "boundary": 138.461,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 116.639,
+      "newHeaders": 14.093,
+      "newChunk": 14.118,
+      "newGenerate": 21.089,
+      "newTotal": 130.756,
+      "newTool": 141.686,
+      "newReuse": 1,
+      "newBytes": 104528,
+      "steerSend": 140.087,
+      "steerHeaders": 14.045,
+      "steerChunk": 14.161,
+      "steerGenerate": 21.345,
+      "steerTotal": 154.249,
+      "steerTool": 150.258,
+      "steerReuse": 1,
+      "steerBytes": 105001,
+      "toolReuse": 2,
+      "afterAck": 99.28,
+      "contextMs": 39,
+      "delta": -23.448
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 59.421,
+      "notify": 59.338,
+      "queue": 1.315,
+      "boundary": 142.462,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 158.886,
+      "newHeaders": 13.996,
+      "newChunk": 14.016,
+      "newGenerate": 20.245,
+      "newTotal": 172.901,
+      "newTool": 146.803,
+      "newReuse": 1,
+      "newBytes": 105582,
+      "steerSend": 143.99,
+      "steerHeaders": 14.132,
+      "steerChunk": 14.145,
+      "steerGenerate": 21.276,
+      "steerTotal": 158.135,
+      "steerTool": 129.892,
+      "steerReuse": 1,
+      "steerBytes": 106055,
+      "toolReuse": 2,
+      "afterAck": 99.465,
+      "contextMs": 44,
+      "delta": 14.896
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 15.767,
+      "notify": 15.689,
+      "queue": 0.725,
+      "boundary": 144.047,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 144.472,
+      "newHeaders": 14.728,
+      "newChunk": 14.764,
+      "newGenerate": 21.122,
+      "newTotal": 159.236,
+      "newTool": 149.367,
+      "newReuse": 1,
+      "newBytes": 106636,
+      "steerSend": 145.039,
+      "steerHeaders": 13.911,
+      "steerChunk": 13.933,
+      "steerGenerate": 20.123,
+      "steerTotal": 158.971,
+      "steerTool": 157.909,
+      "steerReuse": 1,
+      "steerBytes": 107109,
+      "toolReuse": 2,
+      "afterAck": 128.704,
+      "contextMs": 46,
+      "delta": -0.567
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.058,
+      "ack": 10.376,
+      "notify": 10.326,
+      "queue": 0.734,
+      "boundary": 137.463,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 113.297,
+      "newHeaders": 13.775,
+      "newChunk": 13.792,
+      "newGenerate": 20.339,
+      "newTotal": 127.089,
+      "newTool": 135.735,
+      "newReuse": 1,
+      "newBytes": 107690,
+      "steerSend": 138.404,
+      "steerHeaders": 14.582,
+      "steerChunk": 14.595,
+      "steerGenerate": 20.19,
+      "steerTotal": 153,
+      "steerTool": 151.381,
+      "steerReuse": 1,
+      "steerBytes": 108163,
+      "toolReuse": 2,
+      "afterAck": 102.921,
+      "contextMs": 41,
+      "delta": -25.108
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.458,
+      "notify": 10.409,
+      "queue": 0.907,
+      "boundary": 173.057,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 115.884,
+      "newHeaders": 14.398,
+      "newChunk": 14.414,
+      "newGenerate": 20.441,
+      "newTotal": 130.298,
+      "newTool": 163.442,
+      "newReuse": 1,
+      "newBytes": 108744,
+      "steerSend": 174.131,
+      "steerHeaders": 13.881,
+      "steerChunk": 13.896,
+      "steerGenerate": 21.095,
+      "steerTotal": 188.027,
+      "steerTool": 153.808,
+      "steerReuse": 1,
+      "steerBytes": 109217,
+      "toolReuse": 2,
+      "afterAck": 105.426,
+      "contextMs": 39,
+      "delta": -58.246
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.769,
+      "notify": 10.72,
+      "queue": 0.647,
+      "boundary": 143.334,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 105.666,
+      "newHeaders": 14.015,
+      "newChunk": 14.035,
+      "newGenerate": 19.876,
+      "newTotal": 119.701,
+      "newTool": 181.807,
+      "newReuse": 1,
+      "newBytes": 109798,
+      "steerSend": 144.263,
+      "steerHeaders": 13.848,
+      "steerChunk": 13.866,
+      "steerGenerate": 21.323,
+      "steerTotal": 158.128,
+      "steerTool": 194.94,
+      "steerReuse": 1,
+      "steerBytes": 110271,
+      "toolReuse": 2,
+      "afterAck": 94.897,
+      "contextMs": 41,
+      "delta": -38.597
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 12.431,
+      "notify": 12.318,
+      "queue": 0.907,
+      "boundary": 158.378,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 144.577,
+      "newHeaders": 14.058,
+      "newChunk": 14.083,
+      "newGenerate": 21.118,
+      "newTotal": 158.66,
+      "newTool": 184.247,
+      "newReuse": 1,
+      "newBytes": 110852,
+      "steerSend": 159.457,
+      "steerHeaders": 12.924,
+      "steerChunk": 12.938,
+      "steerGenerate": 21.27,
+      "steerTotal": 172.395,
+      "steerTool": 163.908,
+      "steerReuse": 1,
+      "steerBytes": 111325,
+      "toolReuse": 2,
+      "afterAck": 132.146,
+      "contextMs": 57,
+      "delta": -14.88
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 53.848,
+      "notify": 53.767,
+      "queue": 0.691,
+      "boundary": 199.159,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 157.812,
+      "newHeaders": 12.823,
+      "newChunk": 12.84,
+      "newGenerate": 21.25,
+      "newTotal": 170.651,
+      "newTool": 157.239,
+      "newReuse": 1,
+      "newBytes": 111906,
+      "steerSend": 200.012,
+      "steerHeaders": 14.28,
+      "steerChunk": 14.299,
+      "steerGenerate": 20.129,
+      "steerTotal": 214.311,
+      "steerTool": 152.43,
+      "steerReuse": 1,
+      "steerBytes": 112379,
+      "toolReuse": 2,
+      "afterAck": 103.964,
+      "contextMs": 48,
+      "delta": -42.201
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.95,
+      "notify": 10.896,
+      "queue": 0.735,
+      "boundary": 157.614,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 117.791,
+      "newHeaders": 13.501,
+      "newChunk": 13.522,
+      "newGenerate": 20.429,
+      "newTotal": 131.313,
+      "newTool": 233.735,
+      "newReuse": 1,
+      "newBytes": 112960,
+      "steerSend": 158.514,
+      "steerHeaders": 13.26,
+      "steerChunk": 13.288,
+      "steerGenerate": 21.153,
+      "steerTotal": 171.802,
+      "steerTool": 163.792,
+      "steerReuse": 1,
+      "steerBytes": 113433,
+      "toolReuse": 2,
+      "afterAck": 106.841,
+      "contextMs": 48,
+      "delta": -40.722
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.037,
+      "ack": 11.485,
+      "notify": 11.432,
+      "queue": 0.807,
+      "boundary": 150.003,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 112.259,
+      "newHeaders": 13.624,
+      "newChunk": 13.642,
+      "newGenerate": 21.206,
+      "newTotal": 125.901,
+      "newTool": 165.562,
+      "newReuse": 1,
+      "newBytes": 114014,
+      "steerSend": 151.01,
+      "steerHeaders": 13.787,
+      "steerChunk": 13.799,
+      "steerGenerate": 21.178,
+      "steerTotal": 164.808,
+      "steerTool": 195.498,
+      "steerReuse": 1,
+      "steerBytes": 114487,
+      "toolReuse": 2,
+      "afterAck": 100.774,
+      "contextMs": 46,
+      "delta": -38.751
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.737,
+      "notify": 10.672,
+      "queue": 24.262,
+      "boundary": 153.212,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 129.145,
+      "newHeaders": 13.896,
+      "newChunk": 13.916,
+      "newGenerate": 20.176,
+      "newTotal": 143.061,
+      "newTool": 155.669,
+      "newReuse": 1,
+      "newBytes": 115068,
+      "steerSend": 177.637,
+      "steerHeaders": 13.806,
+      "steerChunk": 13.821,
+      "steerGenerate": 20.859,
+      "steerTotal": 191.458,
+      "steerTool": 161.97,
+      "steerReuse": 1,
+      "steerBytes": 115541,
+      "toolReuse": 2,
+      "afterAck": 118.408,
+      "contextMs": 44,
+      "delta": -48.492
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 32.308,
+      "notify": 32.229,
+      "queue": 0.941,
+      "boundary": 244.759,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 214.766,
+      "newHeaders": 40.997,
+      "newChunk": 41.033,
+      "newGenerate": 21.013,
+      "newTotal": 255.799,
+      "newTool": 211.682,
+      "newReuse": 1,
+      "newBytes": 116122,
+      "steerSend": 245.881,
+      "steerHeaders": 14.305,
+      "steerChunk": 14.324,
+      "steerGenerate": 20.213,
+      "steerTotal": 260.205,
+      "steerTool": 228.198,
+      "steerReuse": 1,
+      "steerBytes": 116595,
+      "toolReuse": 2,
+      "afterAck": 182.459,
+      "contextMs": 69,
+      "delta": -31.115
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 10.929,
+      "notify": 10.86,
+      "queue": 1.067,
+      "boundary": 170.88,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 138.568,
+      "newHeaders": 13.69,
+      "newChunk": 13.71,
+      "newGenerate": 20.875,
+      "newTotal": 152.278,
+      "newTool": 172.324,
+      "newReuse": 1,
+      "newBytes": 117176,
+      "steerSend": 172.113,
+      "steerHeaders": 14.482,
+      "steerChunk": 14.501,
+      "steerGenerate": 21.018,
+      "steerTotal": 186.614,
+      "steerTool": 183.931,
+      "steerReuse": 1,
+      "steerBytes": 117649,
+      "toolReuse": 2,
+      "afterAck": 127.639,
+      "contextMs": 48,
+      "delta": -33.545
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 66.13,
+      "notify": 66.04,
+      "queue": 0.652,
+      "boundary": 166.109,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 338.088,
+      "newHeaders": 14.814,
+      "newChunk": 14.898,
+      "newGenerate": 25.457,
+      "newTotal": 352.986,
+      "newTool": 193.197,
+      "newReuse": 1,
+      "newBytes": 118230,
+      "steerSend": 166.897,
+      "steerHeaders": 13.497,
+      "steerChunk": 13.511,
+      "steerGenerate": 20.677,
+      "steerTotal": 180.408,
+      "steerTool": 189.966,
+      "steerReuse": 1,
+      "steerBytes": 118703,
+      "toolReuse": 2,
+      "afterAck": 271.957,
+      "contextMs": 106,
+      "delta": 171.191
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 11.355,
+      "notify": 11.296,
+      "queue": 0.663,
+      "boundary": 190.975,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 159.694,
+      "newHeaders": 15.573,
+      "newChunk": 15.63,
+      "newGenerate": 20.563,
+      "newTotal": 175.324,
+      "newTool": 186.819,
+      "newReuse": 1,
+      "newBytes": 119284,
+      "steerSend": 191.8,
+      "steerHeaders": 13.848,
+      "steerChunk": 13.872,
+      "steerGenerate": 19.761,
+      "steerTotal": 205.672,
+      "steerTool": 167.826,
+      "steerReuse": 1,
+      "steerBytes": 119757,
+      "toolReuse": 2,
+      "afterAck": 148.339,
+      "contextMs": 56,
+      "delta": -32.106
+    },
+    {
+      "scenario": 0,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0.038,
+      "ack": 14.224,
+      "notify": 14.075,
+      "queue": 0.958,
+      "boundary": 181.112,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 140.728,
+      "newHeaders": 14.545,
+      "newChunk": 14.563,
+      "newGenerate": 22.169,
+      "newTotal": 155.291,
+      "newTool": 215.671,
+      "newReuse": 1,
+      "newBytes": 120338,
+      "steerSend": 182.194,
+      "steerHeaders": 13.998,
+      "steerChunk": 14.014,
+      "steerGenerate": 21.125,
+      "steerTotal": 196.208,
+      "steerTool": 187.184,
+      "steerReuse": 1,
+      "steerBytes": 120811,
+      "toolReuse": 2,
+      "afterAck": 126.504,
+      "contextMs": 59,
+      "delta": -41.466
+    },
+    {
+      "scenario": 2000,
+      "injectedDelay": 2000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 11.74,
+      "notify": 11.681,
+      "queue": 0.569,
+      "boundary": 184.896,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 124.931,
+      "newHeaders": 13.786,
+      "newChunk": 13.798,
+      "newGenerate": 21.03,
+      "newTotal": 138.729,
+      "newTool": 163.839,
+      "newReuse": 1,
+      "newBytes": 121392,
+      "steerSend": 185.614,
+      "steerHeaders": 13.837,
+      "steerChunk": 13.856,
+      "steerGenerate": 20.831,
+      "steerTotal": 199.47,
+      "steerTool": 185.57,
+      "steerReuse": 1,
+      "steerBytes": 121865,
+      "toolReuse": 2,
+      "afterAck": 113.191,
+      "contextMs": 52,
+      "delta": -60.683
+    },
+    {
+      "scenario": 5000,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 10.459,
+      "notify": 10.398,
+      "queue": 0.62,
+      "boundary": 220.388,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 164.468,
+      "newHeaders": 14.072,
+      "newChunk": 14.096,
+      "newGenerate": 21.08,
+      "newTotal": 178.564,
+      "newTool": 239.505,
+      "newReuse": 1,
+      "newBytes": 122446,
+      "steerSend": 221.204,
+      "steerHeaders": 13.908,
+      "steerChunk": 13.924,
+      "steerGenerate": 21.075,
+      "steerTotal": 235.128,
+      "steerTool": 199.379,
+      "steerReuse": 1,
+      "steerBytes": 122919,
+      "toolReuse": 2,
+      "afterAck": 154.009,
+      "contextMs": 58,
+      "delta": -56.736
+    },
+    {
+      "scenario": -1,
+      "injectedDelay": 0,
+      "checks": 2,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 12.317,
+      "notify": 12.253,
+      "queue": 0.764,
+      "boundary": 207.596,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 130.153,
+      "newHeaders": 13.338,
+      "newChunk": 13.361,
+      "newGenerate": 21.716,
+      "newTotal": 143.513,
+      "newTool": 196.417,
+      "newReuse": 1,
+      "newBytes": 123500,
+      "steerSend": 208.513,
+      "steerHeaders": 13.78,
+      "steerChunk": 13.793,
+      "steerGenerate": 21.049,
+      "steerTotal": 222.306,
+      "steerTool": 175.116,
+      "steerReuse": 1,
+      "steerBytes": 123973,
+      "toolReuse": 2,
+      "afterAck": 117.836,
+      "contextMs": 52,
+      "delta": -78.36
+    },
+    {
+      "scenario": -2,
+      "injectedDelay": 5000,
+      "checks": 2,
+      "checkPendingAtEnd": 1,
+      "checkWall": 0,
+      "ack": 52.128,
+      "notify": 52.071,
+      "queue": 0.691,
+      "boundary": 188.452,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 189.911,
+      "newHeaders": 13.914,
+      "newChunk": 13.932,
+      "newGenerate": 21.057,
+      "newTotal": 203.843,
+      "newTool": 188.995,
+      "newReuse": 1,
+      "newBytes": 124554,
+      "steerSend": 189.305,
+      "steerHeaders": 13.601,
+      "steerChunk": 13.611,
+      "steerGenerate": 21.133,
+      "steerTotal": 202.916,
+      "steerTool": 177.829,
+      "steerReuse": 1,
+      "steerBytes": 125027,
+      "toolReuse": 2,
+      "afterAck": 137.784,
+      "contextMs": 59,
+      "delta": 0.606
+    },
+    {
+      "scenario": -3,
+      "injectedDelay": 0,
+      "checks": 0,
+      "checkPendingAtEnd": 0,
+      "checkWall": 0,
+      "ack": 9.376,
+      "notify": 9.332,
+      "queue": 0.708,
+      "boundary": 174.997,
+      "withinPrefix": 90784,
+      "acrossPrefix": 90784,
+      "newSend": 118.931,
+      "newHeaders": 13.75,
+      "newChunk": 13.762,
+      "newGenerate": 20.526,
+      "newTotal": 132.694,
+      "newTool": 171.689,
+      "newReuse": 1,
+      "newBytes": 125608,
+      "steerSend": 175.837,
+      "steerHeaders": 13.737,
+      "steerChunk": 13.748,
+      "steerGenerate": 22.034,
+      "steerTotal": 189.584,
+      "steerTool": 236.548,
+      "steerReuse": 1,
+      "steerBytes": 126081,
+      "toolReuse": 2,
+      "afterAck": 109.556,
+      "contextMs": 50,
+      "delta": -56.905
+    }
+  ],
+  "summary": {
+    "fast": {
+      "scenario": {
+        "median": 0,
+        "p90": 0
+      },
+      "injectedDelay": {
+        "median": 0,
+        "p90": 0
+      },
+      "checks": {
+        "median": 2,
+        "p90": 2
+      },
+      "checkPendingAtEnd": {
+        "median": 0,
+        "p90": 0
+      },
+      "checkWall": {
+        "median": 0.043,
+        "p90": 0.093
+      },
+      "ack": {
+        "median": 12.162,
+        "p90": 14.224
+      },
+      "notify": {
+        "median": 12.099,
+        "p90": 14.075
+      },
+      "queue": {
+        "median": 0.749,
+        "p90": 0.958
+      },
+      "boundary": {
+        "median": 105.89,
+        "p90": 162.042
+      },
+      "withinPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 78.133,
+        "p90": 113.297
+      },
+      "newHeaders": {
+        "median": 13.673,
+        "p90": 13.872
+      },
+      "newChunk": {
+        "median": 13.692,
+        "p90": 13.891
+      },
+      "newGenerate": {
+        "median": 21.062,
+        "p90": 21.607
+      },
+      "newTotal": {
+        "median": 91.037,
+        "p90": 127.089
+      },
+      "newTool": {
+        "median": 105.032,
+        "p90": 165.562
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 91880,
+        "p90": 114014
+      },
+      "steerSend": {
+        "median": 106.7,
+        "p90": 162.939
+      },
+      "steerHeaders": {
+        "median": 13.904,
+        "p90": 14.24
+      },
+      "steerChunk": {
+        "median": 13.924,
+        "p90": 14.257
+      },
+      "steerGenerate": {
+        "median": 21.139,
+        "p90": 21.395
+      },
+      "steerTotal": {
+        "median": 120.405,
+        "p90": 176.804
+      },
+      "steerTool": {
+        "median": 103.021,
+        "p90": 187.184
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 92353,
+        "p90": 114487
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 67.139,
+        "p90": 102.921
+      },
+      "contextMs": {
+        "median": 29.5,
+        "p90": 46
+      },
+      "delta": {
+        "median": -21.823,
+        "p90": 3.269
+      }
+    },
+    "slow": {
+      "scenario": {
+        "median": 2000,
+        "p90": 2000
+      },
+      "injectedDelay": {
+        "median": 2000,
+        "p90": 2000
+      },
+      "checks": {
+        "median": 2,
+        "p90": 2
+      },
+      "checkPendingAtEnd": {
+        "median": 1,
+        "p90": 1
+      },
+      "checkWall": {
+        "median": 0,
+        "p90": 0
+      },
+      "ack": {
+        "median": 12.025,
+        "p90": 15.775
+      },
+      "notify": {
+        "median": 11.959,
+        "p90": 15.689
+      },
+      "queue": {
+        "median": 0.741,
+        "p90": 0.907
+      },
+      "boundary": {
+        "median": 102.097,
+        "p90": 173.057
+      },
+      "withinPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 101.874,
+        "p90": 129.145
+      },
+      "newHeaders": {
+        "median": 13.788,
+        "p90": 14.398
+      },
+      "newChunk": {
+        "median": 13.801,
+        "p90": 14.414
+      },
+      "newGenerate": {
+        "median": 20.962,
+        "p90": 21.783
+      },
+      "newTotal": {
+        "median": 119.297,
+        "p90": 143.061
+      },
+      "newTool": {
+        "median": 110.711,
+        "p90": 163.442
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 92934,
+        "p90": 115068
+      },
+      "steerSend": {
+        "median": 102.957,
+        "p90": 177.637
+      },
+      "steerHeaders": {
+        "median": 13.849,
+        "p90": 14.199
+      },
+      "steerChunk": {
+        "median": 13.87,
+        "p90": 14.219
+      },
+      "steerGenerate": {
+        "median": 20.845,
+        "p90": 21.095
+      },
+      "steerTotal": {
+        "median": 116.338,
+        "p90": 191.458
+      },
+      "steerTool": {
+        "median": 112.529,
+        "p90": 161.97
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 93407,
+        "p90": 115541
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 84.35,
+        "p90": 113.191
+      },
+      "contextMs": {
+        "median": 38.5,
+        "p90": 49
+      },
+      "delta": {
+        "median": -20.275,
+        "p90": 6.803
+      }
+    },
+    "fiveSeconds": {
+      "scenario": {
+        "median": 5000,
+        "p90": 5000
+      },
+      "injectedDelay": {
+        "median": 5000,
+        "p90": 5000
+      },
+      "checks": {
+        "median": 2,
+        "p90": 2
+      },
+      "checkPendingAtEnd": {
+        "median": 1,
+        "p90": 1
+      },
+      "checkWall": {
+        "median": 0,
+        "p90": 0
+      },
+      "ack": {
+        "median": 12.232,
+        "p90": 23.887
+      },
+      "notify": {
+        "median": 12.173,
+        "p90": 23.798
+      },
+      "queue": {
+        "median": 0.777,
+        "p90": 1.368
+      },
+      "boundary": {
+        "median": 101.57,
+        "p90": 220.388
+      },
+      "withinPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 95.909,
+        "p90": 164.468
+      },
+      "newHeaders": {
+        "median": 13.914,
+        "p90": 16.347
+      },
+      "newChunk": {
+        "median": 13.935,
+        "p90": 16.474
+      },
+      "newGenerate": {
+        "median": 20.954,
+        "p90": 21.19
+      },
+      "newTotal": {
+        "median": 109.618,
+        "p90": 178.564
+      },
+      "newTool": {
+        "median": 106.059,
+        "p90": 211.682
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 93988,
+        "p90": 116122
+      },
+      "steerSend": {
+        "median": 102.419,
+        "p90": 221.204
+      },
+      "steerHeaders": {
+        "median": 13.878,
+        "p90": 14.305
+      },
+      "steerChunk": {
+        "median": 13.895,
+        "p90": 14.34
+      },
+      "steerGenerate": {
+        "median": 20.863,
+        "p90": 21.323
+      },
+      "steerTotal": {
+        "median": 116.586,
+        "p90": 235.128
+      },
+      "steerTool": {
+        "median": 127.493,
+        "p90": 199.379
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 94461,
+        "p90": 116595
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 79.972,
+        "p90": 154.009
+      },
+      "contextMs": {
+        "median": 35.5,
+        "p90": 58
+      },
+      "delta": {
+        "median": -18.219,
+        "p90": 7.657
+      }
+    },
+    "coldSlow": {
+      "scenario": {
+        "median": -2,
+        "p90": -2
+      },
+      "injectedDelay": {
+        "median": 5000,
+        "p90": 5000
+      },
+      "checks": {
+        "median": 2,
+        "p90": 2
+      },
+      "checkPendingAtEnd": {
+        "median": 1,
+        "p90": 1
+      },
+      "checkWall": {
+        "median": 0,
+        "p90": 0
+      },
+      "ack": {
+        "median": 53.552,
+        "p90": 59.421
+      },
+      "notify": {
+        "median": 53.483,
+        "p90": 59.338
+      },
+      "queue": {
+        "median": 0.81,
+        "p90": 1.227
+      },
+      "boundary": {
+        "median": 107.343,
+        "p90": 188.452
+      },
+      "withinPrefix": {
+        "median": 56097.5,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 55349,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 132.334,
+        "p90": 189.911
+      },
+      "newHeaders": {
+        "median": 13.889,
+        "p90": 14.814
+      },
+      "newChunk": {
+        "median": 13.914,
+        "p90": 14.898
+      },
+      "newGenerate": {
+        "median": 21.208,
+        "p90": 21.538
+      },
+      "newTotal": {
+        "median": 145.833,
+        "p90": 203.843
+      },
+      "newTool": {
+        "median": 113.168,
+        "p90": 188.995
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 96096,
+        "p90": 118230
+      },
+      "steerSend": {
+        "median": 108.136,
+        "p90": 189.305
+      },
+      "steerHeaders": {
+        "median": 13.867,
+        "p90": 14.288
+      },
+      "steerChunk": {
+        "median": 13.885,
+        "p90": 14.3
+      },
+      "steerGenerate": {
+        "median": 20.943,
+        "p90": 21.276
+      },
+      "steerTotal": {
+        "median": 121.69,
+        "p90": 202.916
+      },
+      "steerTool": {
+        "median": 110.449,
+        "p90": 177.829
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 96569,
+        "p90": 118703
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 79.456,
+        "p90": 137.784
+      },
+      "contextMs": {
+        "median": 35,
+        "p90": 59
+      },
+      "delta": {
+        "median": 24.911,
+        "p90": 46.872
+      }
+    },
+    "hot": {
+      "scenario": {
+        "median": -3,
+        "p90": -3
+      },
+      "injectedDelay": {
+        "median": 0,
+        "p90": 0
+      },
+      "checks": {
+        "median": 0,
+        "p90": 0
+      },
+      "checkPendingAtEnd": {
+        "median": 0,
+        "p90": 0
+      },
+      "checkWall": {
+        "median": 0,
+        "p90": 0
+      },
+      "ack": {
+        "median": 10.827,
+        "p90": 15.19
+      },
+      "notify": {
+        "median": 10.773,
+        "p90": 15.062
+      },
+      "queue": {
+        "median": 0.706,
+        "p90": 0.847
+      },
+      "boundary": {
+        "median": 119.426,
+        "p90": 174.997
+      },
+      "withinPrefix": {
+        "median": 71925.5,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 56064.5,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 99.877,
+        "p90": 144.472
+      },
+      "newHeaders": {
+        "median": 13.535,
+        "p90": 14.728
+      },
+      "newChunk": {
+        "median": 13.552,
+        "p90": 14.764
+      },
+      "newGenerate": {
+        "median": 20.975,
+        "p90": 21.307
+      },
+      "newTotal": {
+        "median": 113.33,
+        "p90": 159.236
+      },
+      "newTool": {
+        "median": 120.787,
+        "p90": 186.819
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 97150,
+        "p90": 119284
+      },
+      "steerSend": {
+        "median": 120.235,
+        "p90": 175.837
+      },
+      "steerHeaders": {
+        "median": 13.67,
+        "p90": 14.206
+      },
+      "steerChunk": {
+        "median": 13.679,
+        "p90": 14.22
+      },
+      "steerGenerate": {
+        "median": 20.763,
+        "p90": 21.178
+      },
+      "steerTotal": {
+        "median": 133.115,
+        "p90": 189.584
+      },
+      "steerTool": {
+        "median": 122.911,
+        "p90": 167.826
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 97623,
+        "p90": 119757
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 87.028,
+        "p90": 128.704
+      },
+      "contextMs": {
+        "median": 35.5,
+        "p90": 50
+      },
+      "delta": {
+        "median": -20.427,
+        "p90": -0.567
+      }
+    },
+    "networkFailure": {
+      "scenario": {
+        "median": -1,
+        "p90": -1
+      },
+      "injectedDelay": {
+        "median": 0,
+        "p90": 0
+      },
+      "checks": {
+        "median": 2,
+        "p90": 2
+      },
+      "checkPendingAtEnd": {
+        "median": 0,
+        "p90": 0
+      },
+      "checkWall": {
+        "median": 0,
+        "p90": 0
+      },
+      "ack": {
+        "median": 11.623,
+        "p90": 13.236
+      },
+      "notify": {
+        "median": 11.556,
+        "p90": 13.178
+      },
+      "queue": {
+        "median": 0.906,
+        "p90": 1.067
+      },
+      "boundary": {
+        "median": 106.036,
+        "p90": 170.88
+      },
+      "withinPrefix": {
+        "median": 55382,
+        "p90": 90784
+      },
+      "acrossPrefix": {
+        "median": 53067,
+        "p90": 90784
+      },
+      "newSend": {
+        "median": 85.286,
+        "p90": 138.568
+      },
+      "newHeaders": {
+        "median": 13.651,
+        "p90": 14.093
+      },
+      "newChunk": {
+        "median": 13.669,
+        "p90": 14.118
+      },
+      "newGenerate": {
+        "median": 21.014,
+        "p90": 21.716
+      },
+      "newTotal": {
+        "median": 98.896,
+        "p90": 152.278
+      },
+      "newTool": {
+        "median": 108.752,
+        "p90": 184.247
+      },
+      "newReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "newBytes": {
+        "median": 95042,
+        "p90": 117176
+      },
+      "steerSend": {
+        "median": 107.067,
+        "p90": 172.113
+      },
+      "steerHeaders": {
+        "median": 13.751,
+        "p90": 14.482
+      },
+      "steerChunk": {
+        "median": 13.768,
+        "p90": 14.501
+      },
+      "steerGenerate": {
+        "median": 21.037,
+        "p90": 21.353
+      },
+      "steerTotal": {
+        "median": 121.053,
+        "p90": 186.614
+      },
+      "steerTool": {
+        "median": 132.266,
+        "p90": 175.116
+      },
+      "steerReuse": {
+        "median": 1,
+        "p90": 1
+      },
+      "steerBytes": {
+        "median": 95515,
+        "p90": 117649
+      },
+      "toolReuse": {
+        "median": 2,
+        "p90": 2
+      },
+      "afterAck": {
+        "median": 74.567,
+        "p90": 127.639
+      },
+      "contextMs": {
+        "median": 35.5,
+        "p90": 52
+      },
+      "delta": {
+        "median": -22.067,
+        "p90": -7.839
+      }
+    }
+  },
+  "deadline": [
+    {
+      "durationMs": 5001.52
+    },
+    {
+      "durationMs": 5001.589
+    },
+    {
+      "durationMs": 5001.655
+    },
+    {
+      "durationMs": 5001.694
+    },
+    {
+      "durationMs": 5001.733
+    },
+    {
+      "durationMs": 5001.77
+    },
+    {
+      "durationMs": 5001.82
+    },
+    {
+      "durationMs": 5001.857
+    },
+    {
+      "durationMs": 5001.895
+    },
+    {
+      "durationMs": 5001.949
+    }
+  ],
+  "deadlineSummary": {
+    "durationMs": {
+      "median": 5001.751,
+      "p90": 5001.895
+    }
+  },
+  "parallel": [
+    {
+      "batch": 0,
+      "index": 0,
+      "ack": 21.64,
+      "newSend": 109.082,
+      "afterAck": 87.442,
+      "newChunk": 13.563,
+      "newTotal": 122.645,
+      "newGenerate": 20.427,
+      "newReuse": 0
+    },
+    {
+      "batch": 0,
+      "index": 1,
+      "ack": 34.926,
+      "newSend": 109.117,
+      "afterAck": 74.191,
+      "newChunk": 13.567,
+      "newTotal": 122.684,
+      "newGenerate": 21.548,
+      "newReuse": 0
+    },
+    {
+      "batch": 1,
+      "index": 1,
+      "ack": 35.973,
+      "newSend": 124.649,
+      "afterAck": 88.676,
+      "newChunk": 14.486,
+      "newTotal": 139.135,
+      "newGenerate": 22.363,
+      "newReuse": 1
+    },
+    {
+      "batch": 1,
+      "index": 0,
+      "ack": 21.45,
+      "newSend": 120.477,
+      "afterAck": 99.027,
+      "newChunk": 18.525,
+      "newTotal": 139.002,
+      "newGenerate": 21.843,
+      "newReuse": 1
+    },
+    {
+      "batch": 2,
+      "index": 1,
+      "ack": 41.34,
+      "newSend": 85.643,
+      "afterAck": 44.303,
+      "newChunk": 16.728,
+      "newTotal": 102.371,
+      "newGenerate": 21.42,
+      "newReuse": 1
+    },
+    {
+      "batch": 2,
+      "index": 0,
+      "ack": 13.027,
+      "newSend": 88.981,
+      "afterAck": 75.953,
+      "newChunk": 13.546,
+      "newTotal": 102.527,
+      "newGenerate": 21.854,
+      "newReuse": 1
+    },
+    {
+      "batch": 3,
+      "index": 1,
+      "ack": 29.634,
+      "newSend": 73.663,
+      "afterAck": 44.029,
+      "newChunk": 19.648,
+      "newTotal": 93.311,
+      "newGenerate": 20.554,
+      "newReuse": 1
+    },
+    {
+      "batch": 3,
+      "index": 0,
+      "ack": 12.365,
+      "newSend": 79.293,
+      "afterAck": 66.928,
+      "newChunk": 14.144,
+      "newTotal": 93.437,
+      "newGenerate": 21.128,
+      "newReuse": 1
+    },
+    {
+      "batch": 4,
+      "index": 1,
+      "ack": 58.548,
+      "newSend": 102.476,
+      "afterAck": 43.928,
+      "newChunk": 16.187,
+      "newTotal": 118.663,
+      "newGenerate": 21.301,
+      "newReuse": 1
+    },
+    {
+      "batch": 4,
+      "index": 0,
+      "ack": 12.985,
+      "newSend": 104.792,
+      "afterAck": 91.807,
+      "newChunk": 13.972,
+      "newTotal": 118.765,
+      "newGenerate": 21.764,
+      "newReuse": 1
+    },
+    {
+      "batch": 5,
+      "index": 0,
+      "ack": 11.211,
+      "newSend": 90.372,
+      "afterAck": 79.16,
+      "newChunk": 18.62,
+      "newTotal": 108.992,
+      "newGenerate": 20.716,
+      "newReuse": 1
+    },
+    {
+      "batch": 5,
+      "index": 1,
+      "ack": 24.709,
+      "newSend": 93.174,
+      "afterAck": 68.466,
+      "newChunk": 16.012,
+      "newTotal": 109.186,
+      "newGenerate": 21.223,
+      "newReuse": 1
+    },
+    {
+      "batch": 6,
+      "index": 0,
+      "ack": 11.374,
+      "newSend": 64.533,
+      "afterAck": 53.158,
+      "newChunk": 17.368,
+      "newTotal": 81.901,
+      "newGenerate": 19.993,
+      "newReuse": 1
+    },
+    {
+      "batch": 6,
+      "index": 1,
+      "ack": 24.4,
+      "newSend": 66.951,
+      "afterAck": 42.551,
+      "newChunk": 15.034,
+      "newTotal": 81.986,
+      "newGenerate": 20.511,
+      "newReuse": 1
+    },
+    {
+      "batch": 7,
+      "index": 0,
+      "ack": 11.086,
+      "newSend": 81.92,
+      "afterAck": 70.834,
+      "newChunk": 16.957,
+      "newTotal": 98.877,
+      "newGenerate": 20.483,
+      "newReuse": 1
+    },
+    {
+      "batch": 7,
+      "index": 1,
+      "ack": 23.096,
+      "newSend": 84.182,
+      "afterAck": 61.086,
+      "newChunk": 14.774,
+      "newTotal": 98.956,
+      "newGenerate": 20.92,
+      "newReuse": 1
+    },
+    {
+      "batch": 8,
+      "index": 0,
+      "ack": 10.591,
+      "newSend": 56.817,
+      "afterAck": 46.226,
+      "newChunk": 17.959,
+      "newTotal": 74.776,
+      "newGenerate": 20.313,
+      "newReuse": 1
+    },
+    {
+      "batch": 8,
+      "index": 1,
+      "ack": 19.743,
+      "newSend": 59.459,
+      "afterAck": 39.716,
+      "newChunk": 15.369,
+      "newTotal": 74.828,
+      "newGenerate": 20.732,
+      "newReuse": 1
+    },
+    {
+      "batch": 9,
+      "index": 0,
+      "ack": 10.368,
+      "newSend": 67.946,
+      "afterAck": 57.578,
+      "newChunk": 16.648,
+      "newTotal": 84.594,
+      "newGenerate": 21.426,
+      "newReuse": 1
+    },
+    {
+      "batch": 9,
+      "index": 1,
+      "ack": 20.835,
+      "newSend": 70.183,
+      "afterAck": 49.348,
+      "newChunk": 14.473,
+      "newTotal": 84.655,
+      "newGenerate": 21.783,
+      "newReuse": 1
+    }
+  ],
+  "parallelSummary": {
+    "batch": {
+      "median": 4.5,
+      "p90": 8
+    },
+    "index": {
+      "median": 0.5,
+      "p90": 1
+    },
+    "ack": {
+      "median": 21.142,
+      "p90": 35.973
+    },
+    "newSend": {
+      "median": 84.913,
+      "p90": 109.117
+    },
+    "afterAck": {
+      "median": 64.007,
+      "p90": 88.676
+    },
+    "newChunk": {
+      "median": 15.69,
+      "p90": 18.525
+    },
+    "newTotal": {
+      "median": 100.663,
+      "p90": 122.684
+    },
+    "newGenerate": {
+      "median": 21.176,
+      "p90": 21.843
+    },
+    "newReuse": {
+      "median": 1,
+      "p90": 1
+    }
+  },
+  "requestShapes": [
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 0,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 2000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": 5000,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -1,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -2,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    },
+    {
+      "scenario": -3,
+      "tools": "f4925d968696d7a3b15dc6793410896506fccaf61ffe3c05560fb8cf85d061d9",
+      "system": "d3d910e6b7574a7a42e63d92d8aa6cff3350400bd64269ba77a69e5a98ac8576"
+    }
+  ],
+  "distinctToolSchemas": 1,
+  "distinctSystemMessages": 1
+}

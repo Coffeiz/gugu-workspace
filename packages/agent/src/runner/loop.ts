@@ -698,9 +698,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             return state
           }
           const capabilities = (context as { capabilities?: { toolNames?: readonly string[] } | null } | null)?.capabilities
+          const commitStartedAt = observedAt()
           await commit({ context, status: 'running', phase: 'idle',
             ...(ports.store.readSubagentFinals && capabilities?.toolNames?.some(name => name === 'agent_inbox' || name === 'agent_wait') ? { acceptsSubagentFinals: true } : {}),
           })
+          observePhase(identity, 'Agent initial context committed', commitStartedAt, state.round, 'success')
           continue
         }
         if (state.context === null)

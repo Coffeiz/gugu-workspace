@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/model-gateway/providers/transport/node'
 import { embedRagQuery } from '@gugu/agent/rag/query-embedding'
 import { ProviderRuntime } from '@gugu/agent/providers/runtime'
+import { ProviderClientPool } from '@gugu/model-gateway/providers/client-pool'
 import { isPublicAddress, resolvePinnedTarget } from '@gugu/model-gateway/providers/transport/network'
 import { requestEvents, requestJson } from '@gugu/model-gateway/providers/http'
 import type { ProviderConnectionTiming, ProviderDriverDependencies, ProviderTransport } from '@gugu/model-gateway/providers/contracts'
@@ -556,4 +557,76 @@ it('仅 HTTPS 网页读取允许签名令牌，保持原始编码和公网地址
   for (const blocked of [url.replace('https:', 'http:'), url + '&api_key=test', url + '&authorization=test', url.replace('flight.example', '127.0.0.1')])
     await expect(resolvePinnedTarget(blocked, options)).rejects.toMatchObject({ code: 'input_rejected' })
   await expect(resolvePinnedTarget(url, { ...options, resolve: async () => [{ address: '10.0.0.1', family: 4 }] })).rejects.toMatchObject({ code: 'input_rejected' })
+})
+
+it('同一传输上的 OpenAI SSE 正常结束后复用 TCP，未读完的响应仍关闭连接', async () => {
+  const sockets: unknown[] = []
+  const test = await server((request, response) => {
+    sockets.push(request.socket)
+    response.setHeader('content-type', 'text/event-stream')
+    if (request.url === '/unfinished') {
+      response.write('data: {"pending":true}\n\n')
+      return
+    }
+    response.end('data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  const transport = createNodeProviderTransport({
+    trustEnvironment: false, allowLocal: true, resolve: async () => [{ address: '127.0.0.1', family: 4 }],
+  })
+  const signal = new AbortController().signal
+  const selection = providerSelection({ provider: 'local', model: 'synthetic', base_url: test.base })
+  const stream = () => selection.driver.stream(invocation(selection), deps(transport))
+  try {
+    for (let i = 0; i < 2; i++) {
+      const received = await Array.fromAsync(stream())
+      expect(received).toContainEqual({ type: 'token', text: '合成回复' })
+    }
+    expect(sockets[1] === sockets[0]).toBe(true)
+    const incomplete = requestEvents(deps(transport), { url: test.base + '/unfinished', headers: {},
+      method: 'GET', allowLocal: true }, signal)
+    expect((await incomplete.next()).done).toBe(false)
+    await incomplete.return(undefined)
+    await Array.fromAsync(stream())
+    expect(sockets[2] === sockets[1]).toBe(true)
+    expect(sockets[3] === sockets[2]).toBe(false)
+  } finally { await transport.close(); await close(test.value) }
+})
+
+it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离', async () => {
+  const sockets: unknown[] = []
+  const test = await server((request, response) => {
+    sockets.push(request.socket)
+    response.end('{"choices":[{"message":{"content":"合成回复"},"finish_reason":"stop"}]}')
+  })
+  const pool = new ProviderClientPool<ProviderTransport & { close(): Promise<void> }>()
+  let environment = { NO_PROXY: 'first.example' }
+  let serial = 0
+  const node = createNodeProviderTransportFactory({
+    environment: () => environment, allowLocal: true, resolve: async () => [{ address: '127.0.0.1', family: 4 }],
+  })
+  async function run(ownerId: string, apiKey: string) {
+    const runtime = new ProviderRuntime({
+      digest, nextId: () => `合成编号-${++serial}`,
+      prepareRequest: async () => ({ prefix: [], dynamicTail: [] }),
+      references: { hydrate: async entry => entry.message, dehydrate: async entry => entry.message },
+      resolve: async () => ({ modelIdentity: 'model', accessScopeHash: 'scope', systemPrompt: '',
+        config: { provider: 'local', model: 'synthetic', base_url: test.base, api_key: apiKey } }),
+      transportFactory: node,
+      sharedTransportPool: pool,
+    })
+    try {
+      expect(await runtime.completeText({ ownerId, sessionId: 'session', runId: `run-${++serial}` },
+        'model', '合成输入')).toBe('合成回复')
+    } finally { await runtime.close() }
+  }
+  try {
+    await run('合成账号甲', 'synthetic-key-a')
+    await run('合成账号甲', 'synthetic-key-a')
+    await run('合成账号乙', 'synthetic-key-a')
+    await run('合成账号甲', 'synthetic-key-b')
+    environment = { NO_PROXY: 'second.example' }
+    await run('合成账号甲', 'synthetic-key-a')
+    expect(sockets[1] === sockets[0]).toBe(true)
+    expect(new Set([sockets[0], ...sockets.slice(2)]).size).toBe(4)
+  } finally { await pool.close(); await close(test.value) }
 })

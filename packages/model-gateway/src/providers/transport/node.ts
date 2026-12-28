@@ -1,3 +1,4 @@
+import { finished } from 'node:stream/promises'
 import { throwIfCancelled } from '../errors.js'
 import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
@@ -292,11 +293,27 @@ export class NodeProviderTransport implements ProviderTransport {
         resolve({
           status: response.statusCode ?? 0, headers: resultHeaders,
           body: (async function* () {
-            try { yield* (decoder ?? response) as AsyncIterable<Uint8Array> }
+            try { yield* (decoder ?? response).iterator({ destroyOnReturn: false }) as AsyncIterable<Uint8Array> }
             catch (error) { throw failure ?? error }
             finally { release() }
           })(),
-          cancel: () => { decoder?.destroy(); response.destroy(); request.destroy(); proxyAgent?.destroy(); tunnel?.destroy(); release() },
+          cancel: async () => {
+            // SSE 结束标记可能先于迭代器读取到 EOF。HTTP 已收齐时只丢弃剩余缓冲，
+            // 让 Node 将连接归还空闲池。未收齐、取消和一次性隧道继续销毁。
+            if (response.complete && !signal.aborted && !failure && !tunnel) {
+              if (decoder) { response.unpipe(decoder); decoder.destroy() }
+              const drained = finished(response, { cleanup: true }).catch(() => {})
+              response.resume()
+              await drained
+            } else {
+              decoder?.destroy()
+              response.destroy()
+              request.destroy()
+              proxyAgent?.destroy()
+              tunnel?.destroy()
+            }
+            release()
+          },
         })
       })
       void (async () => {
