@@ -124,7 +124,7 @@ test.describe('笔记表格', () => {
       const colors = await cells.evaluateAll((nodes, mode) => {
         document.documentElement.dataset.theme = mode
         const sample = document.createElement('span')
-        sample.style.cssText = 'border: 1px solid var(--border-document-table); background: var(--surface-soft); color: var(--surface-soft-hover)'
+        sample.style.cssText = 'border: 1px solid var(--border-document-table); background: var(--table-header-bg); color: var(--table-row-stripe)'
         nodes[0].append(sample)
         const reference = getComputedStyle(sample)
         const result = {

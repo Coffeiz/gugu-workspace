@@ -209,8 +209,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
 
   it('聊天附件和语音 hover 不连续插值阴影，避免快速移动时触发密集 paint', () => {
     const chatWindow = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
-    const chatActionBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download))')
-    const chatActionStrongBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong)')
+    const chatActionBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download))')
+    const chatActionStrongBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong)')
     const chatFileBlock = cssBlock(chatWindow, ':deep(.chat-attachment-card > button.chat-object-card)')
     const chatVoiceBlock = cssBlock(chatWindow, ':deep(.msg-voice)')
     expect(chatActionBlock).not.toContain('box-shadow var(--motion-hover-control)')
