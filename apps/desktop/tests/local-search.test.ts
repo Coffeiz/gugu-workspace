@@ -3,7 +3,7 @@ import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { createEncryptedDesktopStore, createLocalDesktopEncryption } from '../src/main/modules/auth/store.js'
+import { createEncryptedDesktopStore, createLocalDesktopEncryption, createRemoteSessionStore } from '../src/main/modules/auth/store.js'
 import { createLocalSearch } from '../src/main/modules/agent/local-search/index.js'
 import { createDesktopPaidSearchHost } from '../src/main/modules/agent/paid-search-host.js'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
@@ -20,6 +20,9 @@ it('未登录的桌面通过本机加密配置搜图，重启后核对和重放�
         body: (async function* () { yield Buffer.from(JSON.stringify({ type: 'text_to_image', results: [] })) })() }
     },
   }))
+  const sessions = createRemoteSessionStore(directory, createLocalDesktopEncryption(directory))
+  const host = createDesktopPaidSearchHost(sessions,
+    async () => { throw new Error('不应访问远端账号') }, async () => { throw new Error('不应读取附件') }, open())
   try {
     const local = open()
     expect(await local.available('image_search')).toBe(false)
@@ -29,8 +32,6 @@ it('未登录的桌面通过本机加密配置搜图，重启后核对和重放�
     expect((await readFile(join(directory, 'image-search.enc'))).includes(key)).toBe(false)
     expect(JSON.stringify(await local.configure({ action: 'list' }))).not.toContain(key)
     await expect(local.configure({ action: 'update', id: 1, input: { provider: 'qianfan' } })).rejects.toThrow()
-    const host = createDesktopPaidSearchHost({ read: async () => null } as unknown as Parameters<typeof createDesktopPaidSearchHost>[0],
-      async () => { throw new Error('不应访问远端账号') }, async () => { throw new Error('不应读取附件') }, open())
     const signal = new AbortController().signal
     expect(await host('agent.search.image_search.available', {}, signal)).toBe('multimodal')
     await expect(host('agent.search.image_search', {
@@ -46,7 +47,7 @@ it('未登录的桌面通过本机加密配置搜图，重启后核对和重放�
     expect(requests).toHaveLength(1)
     await local.configure({ action: 'delete', id: 1 })
     expect(await open().available('image_search')).toBe(false)
-  } finally { await rm(directory, { recursive: true, force: true }) }
+  } finally { host.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
 it('路径搜图重启后凭原摘要核对，不重新读取文件或发送图片', async () => {
@@ -95,7 +96,6 @@ const research = (provider: string, value = 'synthetic-research') => ({
 })
 const response = (data: unknown) => ({ status: 200, headers: {}, async cancel() {},
   body: (async function* () { yield Buffer.from(JSON.stringify(data)) })() })
-type Sessions = Parameters<typeof createDesktopPaidSearchHost>[0]
 const noAttachment = async (): Promise<never> => { throw new Error('研究无需读取附件') }
 
 it.each(['you', 'tavily', 'baidu'])('本机 %s 通过桌面 IPC 保存、测试并执行研究，核对和重放不重复请求', async provider => {
@@ -110,9 +110,7 @@ it.each(['you', 'tavily', 'baidu'])('本机 %s 通过桌面 IPC 保存、测试�
       return response({ output: { content: '摘要', sources }, results: sources, references: sources })
     },
   }))
-  let connected = false
-  const sessions = { read: async () => connected ? { provider: 'self-hosted', origin: 'https://server.example.com',
-    accountId: randomUUID(), token: 'synthetic-session-token' } : null } as unknown as Sessions
+  const sessions = createRemoteSessionStore(dir, createLocalDesktopEncryption(dir))
   const remote = vi.fn(async () => Response.json({ available: false }))
   const local = create()
   const byok = createRemoteAccountHandlers(sessions, undefined, undefined, undefined, undefined, undefined,
@@ -143,11 +141,13 @@ it.each(['you', 'tavily', 'baidu'])('本机 %s 通过桌面 IPC 保存、测试�
     expect(await reopened.research(input, signal)).toMatchObject({ successful: true, mutated: false })
     expect(requests).toHaveLength(3)
     expect(remote).not.toHaveBeenCalled()
-    connected = true
+    await sessions.write({ provider: 'self-hosted', origin: 'https://server.example.com',
+      accountId: randomUUID(), token: 'synthetic-session-token' })
+    await host.prefetch()
     await expect(byok('local-search', { action: 'delete', id: 2 })).rejects.toThrow()
     expect(await host(method + '.available', {}, signal)).toBe(false)
-    expect(remote).toHaveBeenCalledOnce()
-  } finally { await rm(dir, { recursive: true, force: true }) }
+    expect(remote).toHaveBeenCalledTimes(2)
+  } finally { host.close(); await rm(dir, { recursive: true, force: true }) }
 })
 
 it('本机两种搜索独立管理，换服务不借用旧密钥，删除研究保留图片配置', async () => {
