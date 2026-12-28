@@ -5,7 +5,7 @@ import { useUiStore } from '@/stores/ui'
 
 // 外部编号对应桌面绑定，投递消息编号不能用来查询内置聊天历史。
 export function useSessionLink() {
-  const link = inject<(id: number) => (() => void) | undefined>('agentSessionLink', undefined)
+  const link = inject<((id: number) => (() => void) | undefined) | undefined>('agentSessionLink', undefined)
   return (id: number, message: number | null) => {
     if (id > 2147483647) return link?.(id)
     if (!message) {
