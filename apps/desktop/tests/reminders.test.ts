@@ -139,6 +139,31 @@ it('定时任务表单请求桌面渠道，并把所选微信和 QQ 交给任务
   expect(request).toHaveBeenCalledWith('schedules.create', { fields })
 })
 
+it('单个 IM 渠道读取失败时仍能创建桌面提醒并执行到期清理', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-channels-'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  let host: CoreHost | undefined
+  try {
+    host = await CoreHost.launch(process.execPath, entry, join(directory, 'core.db'))
+    host.setHostRequestHandler(async ({ method, params }) => {
+      if (method !== 'agent.schedules.im.privateTarget') throw new Error('未预期的宿主请求')
+      if (params.platform === 'wechat') throw new DesktopError('storage_error', '合成渠道读取失败')
+      return params.platform === 'qq'
+        ? { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' }
+        : null
+    })
+    await expect(host.request('schedules.channels')).resolves.toEqual({ channels: ['qq'] })
+    await expect(host.request('schedules.create', { fields: {
+      name: '合成桌面提醒', payload: '合成内容', execution_mode: 'reminder',
+      schedule_kind: 'cron', cron: '0 9 * * *', channels: ['web'],
+    } })).resolves.toMatchObject({ name: '合成桌面提醒', channels: ['web'] })
+    await expect(host.request('schedules.cleanupEnded')).resolves.toBe(0)
+  } finally {
+    await host?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 it('桌面任务通过宿主模型目录验证并保存所选模型', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-model-'))
   const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))

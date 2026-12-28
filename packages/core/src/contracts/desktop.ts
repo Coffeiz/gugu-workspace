@@ -101,6 +101,7 @@ export const DESKTOP_METHODS = [
   'schedules.update',
   'schedules.delete',
   'schedules.claim',
+  'schedules.cleanupEnded',
   'schedules.channels',
   'schedules.targets',
   'schedules.groupCatalog',

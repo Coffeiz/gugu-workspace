@@ -848,9 +848,11 @@ try {
             result = { groups: [...choices.values()], private_available: desktopScheduleImPlatforms.some(value => value === platform)
               && Boolean(await hostRequest('agent.schedules.im.privateTarget', { platform }, signal)) }
           } else if (job.method === 'schedules.channels') {
-            const available = await Promise.all(desktopScheduleImPlatforms.map(async platform =>
+            // 新建表单只需枚举可用渠道。单个绑定读取失败时，其余渠道和桌面提醒仍可用。
+            const availability = await Promise.allSettled(desktopScheduleImPlatforms.map(async platform =>
               await hostRequest('agent.schedules.im.privateTarget', { platform }, signal) ? platform : null))
-            result = { channels: available.filter(Boolean) }
+            signal.throwIfAborted()
+            result = { channels: availability.flatMap(item => item.status === 'fulfilled' && item.value ? [item.value] : []) }
           } else if (job.method === 'schedules.list') result = await desktopScheduledTasks(runtime.db, ownerId).list(job.params.before as number | undefined, eventId)
           else if (job.method === 'schedules.cleanupEnded') {
             pruneScheduledRuns()
