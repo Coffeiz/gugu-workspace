@@ -222,7 +222,7 @@ it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，�
     disconnect() { callbacks.clear() }
   })
   try {
-    scope.run(() => useMessageBottom(viewport, content, () => session.value))
+    const bottom = scope.run(() => useMessageBottom(viewport, content, () => session.value))!
     viewport.value = el
     content.value = document.createElement('div')
     await nextTick()
@@ -238,9 +238,19 @@ it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，�
     height += 100
     callbacks.get(content.value)!()
     expect(top).toBe(730)
+    expect(bottom.showScrollToBottom.value).toBe(false)
+    el.scrollTop = 100
+    el.dispatchEvent(new Event('scroll'))
+    expect(bottom.showScrollToBottom.value).toBe(true)
+    bottom.scrollToBottom()
+    expect(top).toBe(870)
+    expect(bottom.showScrollToBottom.value).toBe(false)
+    height += 100
+    callbacks.get(content.value)!()
+    expect(top).toBe(970)
     session.value = 'two'
     await nextTick()
-    expect(top).toBe(870)
+    expect(top).toBe(970)
   } finally {
     scope.stop()
     vi.unstubAllGlobals()

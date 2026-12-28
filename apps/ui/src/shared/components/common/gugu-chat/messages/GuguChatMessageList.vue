@@ -66,18 +66,7 @@
       </button>
     </FileBrowserContextMenu>
     <div v-if="showSwitchLoading" class="chat-switch-loading" role="status">{{ t('viewerUi.loading') }}</div>
-    <Transition name="chat-scroll-to-bottom-fade">
-      <button
-        v-if="showScrollToBottom && !switchBuffered"
-        class="chat-scroll-to-bottom"
-        type="button"
-        :aria-label="t('chatUi.scrollToLatest')"
-        :title="t('chatUi.scrollToLatest')"
-        @click="scrollToBottom('smooth')"
-      >
-        <Icon name="action.skip-down" :size="20" />
-      </button>
-    </Transition>
+    <GuguChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom('smooth')" />
   </div>
 </template>
 
@@ -106,6 +95,7 @@ import { agentApi } from '@/services/api'
 import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
+import GuguChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './GuguChatScrollToBottom.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
 import DocumentFindBar from '../../viewers/DocumentFindBar.vue'
@@ -201,7 +191,6 @@ const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
 const showSwitchLoading = useDelayedSkeleton(() => switchBuffered.value)
 const showScrollToBottom = ref(false)
-const SCROLL_TO_BOTTOM_THRESHOLD = 240
 const expandedToolMessageIds = ref(new Set<string>())
 const expandedActivityIds = ref(new Set<number>())
 function toggleActivity(id: number) {
@@ -570,23 +559,4 @@ defineExpose({
 }
 .chat-history-status { position: sticky; top: 0; height: 0; z-index: 1; text-align: center; }
 .chat-history-status button { position: relative; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface-base); color: var(--text-secondary); font: inherit; cursor: pointer; }
-.chat-scroll-to-bottom {
-  --scroll-button-glass: color-mix(in srgb, var(--popup-surface-bg) 82%, transparent);
-  position: absolute; left: 50%; bottom: 16px; z-index: 2;
-  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
-  border: 1px solid var(--popup-surface-border); border-radius: 50%;
-  background: var(--scroll-button-glass); color: var(--action-primary);
-  backdrop-filter: var(--popup-surface-blur);
-  -webkit-backdrop-filter: var(--popup-surface-blur);
-  box-shadow: var(--popup-surface-shadow); cursor: pointer;
-  transform: translateX(-50%);
-  transition: background-color var(--motion-hover-control) var(--motion-ease-standard), transform var(--motion-hover-control) var(--motion-ease-standard);
-}
-.chat-scroll-to-bottom:hover { background: color-mix(in srgb, var(--scroll-button-glass), var(--action-primary) 5%); }
-.chat-scroll-to-bottom:active { transform: translate(-50%, 1px); }
-.chat-scroll-to-bottom:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
-.chat-scroll-to-bottom-fade-enter-active,
-.chat-scroll-to-bottom-fade-leave-active { transition: opacity var(--motion-hover-control) var(--motion-ease-standard); }
-.chat-scroll-to-bottom-fade-enter-from,
-.chat-scroll-to-bottom-fade-leave-to { opacity: 0; }
 </style>
