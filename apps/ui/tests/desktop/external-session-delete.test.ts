@@ -637,7 +637,7 @@ it('点击连接名打开对应设置，关闭额度展示后隐藏环', () => {
 
 it('独立登录设置取消停用、退出和切换时不更改账号或唤起授权', async () => {
   const dialog = useConfirmDialog()
-  const invoke = vi.fn(async () => ({ ok: true, result: { ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity' } }))
+  const invoke = vi.fn(async ({ action }: { action: string }) => ({ ok: true, result: action === 'installations' ? { options: [], selected: '' } : { ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity' } }))
   vi.stubGlobal('guguExternalAgents', { invoke, subscribe: () => () => {} })
   const host = document.createElement('div')
   const app = createApp(() => h(AgentSettings, { initialDriver: 'antigravity' })).use(i18n)
@@ -655,7 +655,7 @@ it('独立登录设置取消停用、退出和切换时不更改账号或唤起�
       await vi.waitFor(() => expect(button!.disabled).toBe(false))
     }
     expect(invoke.mock.calls.flat()).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'probe', login: false })]))
-    expect(invoke.mock.calls.flat().every((c: { action: string }) => ['probe', 'usage'].includes(c.action))).toBe(true)
+    expect(invoke.mock.calls.flat().every((c: { action: string }) => ['probe', 'usage', 'installations'].includes(c.action))).toBe(true)
   } finally {
     dialog.cancelAll()
     app.unmount()
@@ -914,16 +914,12 @@ it('额度按服务返回的时间刷新，隐藏期间暂停，恢复后只查�
 })
 
 it.each([
-  ['available', false, false],
-  ['installed', false, false],
-  ['needs_login', false, false],
-  ['not_installed', false, true],
-  ['incompatible', false, true],
-  ['error', false, true],
-  ['available', true, true],
-] as const)('客户端状态 %s、自选位置 %s 时定位入口显示为 %s', async (state, customLocation, visible) => {
+  ['available', false], ['installed', false], ['needs_login', false],
+  ['not_installed', false], ['incompatible', false], ['error', false], ['available', true],
+] as const)('客户端状态 %s、自选位置 %s 时可查看来源并手动选择程序', async (state, customLocation) => {
   const result = { ...createGuguConnection(), driverId: 'codex', displayName: 'Codex', state, customLocation }
-  const invoke = vi.fn(async ({ action }: { action: string }) => ({ ok: true, result: action === 'probe' ? result : undefined }))
+  const invoke = vi.fn(async ({ action }: { action: string }) => ({ ok: true, result: action === 'probe' ? result
+    : action === 'installations' ? { options: [], selected: '', current: 'example-cli' } : undefined }))
   vi.stubGlobal('guguExternalAgents', { invoke, subscribe: () => () => {} })
   const host = document.createElement('div')
   const app = createApp(() => h(AgentSettings)).use(i18n)
@@ -932,12 +928,10 @@ it.each([
     await vi.waitFor(() => expect(host.querySelector('[aria-label="MCP"]')).not.toBeNull())
     const choose = [...host.querySelectorAll('button')].find(button =>
       button.textContent?.trim() === local('选择程序', 'Choose app', 'アプリを選択'))
-    expect(!!choose).toBe(visible)
+    expect(host.textContent).toContain('example-cli')
     expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'locate' }))
-    if (choose) {
-      choose.click()
-      expect(invoke).toHaveBeenCalledWith({ action: 'locate', driverId: 'codex' })
-    }
+    choose!.click()
+    expect(invoke).toHaveBeenCalledWith({ action: 'locate', driverId: 'codex' })
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
