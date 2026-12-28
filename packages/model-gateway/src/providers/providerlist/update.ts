@@ -63,7 +63,7 @@ export function project(data: Cache): Entry[] {
       context: item.limits?.context ?? m?.limits?.context ?? base?.context,
       output: item.limits?.output ?? m?.limits?.output ?? base?.output,
       input: m?.modalities?.input ?? base?.input, reasoning: c?.reasoning ?? base?.reasoning,
-      persistent: c?.persistent_reasoning ?? c?.persistent?.includes('24h') ?? false,
+      persistent: c?.persistent_reasoning ?? c?.persistent?.includes('24h') ?? (m ? false : base?.persistent),
       tools: c?.tool_calling ?? base?.tools, structured: c?.structured_output ?? base?.structured,
     })
   }
