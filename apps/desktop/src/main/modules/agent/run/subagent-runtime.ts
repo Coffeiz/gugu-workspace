@@ -1,3 +1,4 @@
+import { desktopScheduleImConnection, desktopSchedulePrivateBinding } from '@gugu/core/host/tasks'
 import { sessionAutomatic } from '@gugu/core/host/sessions'
 import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
 import type { AgentObservationPort } from '@gugu/core/agent'
@@ -216,6 +217,24 @@ export function createDesktopSubagentRuntime(options: {
       ...createSubagentServiceTools(desktopSubagents(secret), "child")]
     const matches = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
       && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
+    const readParentIm = async (tx: Kysely<Database>) => {
+      const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
+        SELECT platform,connection_id FROM desktop_im_sessions
+        WHERE owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')}
+          AND session_id=${Number(parent.sessionId)}`.execute(tx)
+      return binding
+    }
+    const parentIm = await readParentIm(db)
+    const parentShellAuthorized = async (tx: Kysely<Database>, signal: AbortSignal) => {
+      const current = await readParentIm(tx)
+      if (!parentIm) return !current
+      if (!current || current.platform !== parentIm.platform || current.connection_id !== parentIm.connection_id) return false
+      const target = desktopSchedulePrivateBinding.safeParse(
+        await hostRequest('agent.schedules.im.privateTarget', { platform: current.platform }, signal),
+      )
+      return target.success && target.data.platform === current.platform && target.data.recipient === target.data.boundUserId
+        && desktopScheduleImConnection(target.data) === current.connection_id
+    }
     const authorizedChildShell = async (tx: Kysely<Database>, candidate: RunIdentity, signal: AbortSignal) => {
       signal.throwIfAborted()
       if (!matches(candidate) || !await workspaceCurrent(tx) || !(await configuredAgentTools(['shell'], signal)).length) return false
@@ -233,19 +252,17 @@ export function createDesktopSubagentRuntime(options: {
           AND NOT EXISTS (SELECT 1 FROM agent_run_controls c WHERE c.user_id=l.user_id AND c.cancel_requested=1
             AND ((c.session_id=p.session_id AND c.run_id=p.run_id) OR (c.session_id=l.session_id AND c.run_id=l.run_id)))`.execute(tx)
       signal.throwIfAborted()
-      return result.rows.length === 1
+      return result.rows.length === 1 && await parentShellAuthorized(tx, signal)
     }
     const { directoryId: directory, available } = await parentWorkspace(parent)
-    const { rows: [remoteParent] } = await sql`SELECT 1 FROM desktop_im_sessions
-      WHERE owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')} AND session_id=${Number(parent.sessionId)}`.execute(db)
-    const readShellMode = remoteParent ? undefined : () => manageDesktopSessionShellMode(db, parent.ownerId, Number(parent.sessionId))
+    const readShellMode = () => manageDesktopSessionShellMode(db, parent.ownerId, Number(parent.sessionId))
     const readRoot = async (requestSignal: AbortSignal) => {
-      if ((directory && !available) || (!directory && !readShellMode) || !await workspaceCurrent()) return null
+      if ((directory && !available) || !await workspaceCurrent()) return null
       const root = await hostRequest('agent.files.workspaceRoot', { directoryId: directory ?? 'personal' }, requestSignal)
       return root && typeof root === 'object' && 'path' in root && typeof root.path === 'string' && isAbsolute(root.path)
         && 'identity' in root && typeof root.identity === 'string' ? { path: root.path, identity: root.identity } : null
     }
-    const sharedRoot = !resourceRefs.length && (launch.workspaceFingerprint || readShellMode) ? await readRoot(signal).catch(() => null) : null
+    const sharedRoot = !resourceRefs.length ? await readRoot(signal).catch(() => null) : null
     const enabledShell = !resourceRefs.length && (!directory || sharedRoot)
       ? await createDesktopShellTool(db, createSqliteToolConfirmation(db, authorizedChildShell, "shell"), digest,
         async scope => {

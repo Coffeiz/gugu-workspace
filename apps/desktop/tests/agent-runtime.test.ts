@@ -1,3 +1,4 @@
+import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { dataContext } from '@gugu/core/contracts'
 import { createDesktopChatAttachmentStore } from '@gugu/core/host/tools'
 import { desktopFiles } from '../src/main/modules/files/ipc.js'
@@ -33,7 +34,7 @@ import { createSqlAgentPendingQueue } from '@gugu/core/agent-sessions'
 import { createSqliteAgentAdmission } from '@gugu/core/host/run'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '@gugu/core/agent'
 import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
-import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '@gugu/core/host/sessions'
+import { createDesktopAgentSession, createSessionApprovalCommand, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '@gugu/core/host/sessions'
 import { createFirstTurnTitleWriter } from '@gugu/core/agent'
 import { createDesktopAgentEventReader } from '@gugu/core/host/storage'
 import { stableJson } from '@gugu/core/agent'
@@ -1870,7 +1871,7 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
   const backgroundConfirmation = mode === '父运行结束后后台确认'
@@ -1878,9 +1879,11 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   const backgroundShell = mode === '父运行结束后后台 Shell' || backgroundConfirmation
   const detached = timed || mode === '后台等待释放会话' || backgroundShell
   const directReply = mode === '主会话直接回复' || mode === '主人 IM 直接回复'
-  const privateIm = mode === '主人 IM 私聊交付' || mode === '主人 IM 直接回复'
-  const confirmation = mode === '父会话确认' || backgroundConfirmation
-  const hostShell = confirmation || backgroundShell
+  const imShell = mode === '主人 IM 继承本机自动批准' || mode === '主人 IM 继承本机请求确认' || mode === '主人 IM 继承隔离模式'
+  const isolatedIm = mode === '主人 IM 继承隔离模式'
+  const privateIm = mode === '主人 IM 私聊交付' || mode === '主人 IM 直接回复' || imShell
+  const confirmation = mode === '父会话确认' || backgroundConfirmation || mode === '主人 IM 继承本机请求确认'
+  const hostShell = confirmation || backgroundShell || imShell
   const fileMode = mode === '授权文件'
   const fileId = 'personal/合成证据.txt'
   const fileKey = desktopFileReferenceKey(fileId)
@@ -2061,6 +2064,7 @@ process.stdin.resume()
         await sql`INSERT INTO desktop_im_sessions (owner_id,platform,connection_id,session_id)
           VALUES (${owner},'qq',${createHash('sha256').update(JSON.stringify(['synthetic-bot', 'synthetic-owner'])).digest('hex')},${session.id})`.execute(tx)
       }
+      if (isolatedIm) await manageDesktopSessionShellMode(tx, ownerId, session.id, 'isolated')
       return session
     })
     if (backgroundShell && !confirmation) await createKyselyPreferenceDocumentStore(runtime.db, 'sqlite').write(ownerId, { automatic_mode_enabled: true })
@@ -2191,6 +2195,12 @@ process.stdin.resume()
       expect(parentRequests).toBe(2)
       return
     }
+    if (imShell) {
+      const approval = createSessionApprovalCommand(runtime.db, 'sqlite')
+      const { version } = await approval(ownerId, session.id, { action: 'read' })
+      const mode = confirmation ? 'confirm' : 'auto'
+      expect(await approval(ownerId, session.id, { action: 'set', version, mode })).toMatchObject({ effective_mode: mode })
+    }
     finishSearcher()
     if (confirmation) await approveChildShell()
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
@@ -2198,6 +2208,18 @@ process.stdin.resume()
       const page = await read(session.id, runId, 0, false, true)
       expect(page.events).toContainEqual({ type: 'im_final_text', text: '合成主回复已汇总子任务' })
       expect(JSON.stringify(page.events)).not.toContain('合成子任务已经完成')
+    }
+    if (imShell) {
+      const { rows } = await sql<{ run_id: string; session_id: number; event_id: string; sequence: number; nonce: Buffer; payload: Buffer }>`
+        SELECT e.run_id,e.session_id,e.event_id,e.sequence,e.nonce,e.payload FROM agent_run_events e
+        JOIN agent_subagent_deliveries d ON d.child_run_id=e.run_id
+        WHERE d.parent_run_id=${runId}`.execute(runtime.db)
+      const codec = createAgentRunCodec(await loadSqliteAgentRunSecret(runtime.db, path))
+      const childEvents = rows.map(row => codec.decryptEvent({ ownerId, sessionId: String(row.session_id), runId: row.run_id },
+        row.event_id, row.sequence, row.nonce, row.payload))
+      expect(childEvents).toContainEqual(expect.objectContaining({ type: 'tool_done', payload: expect.objectContaining({
+        name: 'shell', status: 'success', result: expect.objectContaining({ scope: isolatedIm ? 'sandbox' : 'system' }),
+      }) }))
     }
     expect(childRequests).toBe(fileMode ? 4 : hostShell ? 2 : 1)
     expect(parentRequests).toBe(mode === '收件箱等待' ? 4 : 3)

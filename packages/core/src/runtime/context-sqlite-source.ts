@@ -176,7 +176,7 @@ export async function applySqliteAgentSnapshot(tx: Transaction<Database>, identi
   const { owner, session } = scope(identity.ownerId, identity.sessionId)
   const state = effect.state
   const expires = state.snapshotExpiresAt === null ? null : databaseTime(new Date(state.snapshotExpiresAt).toISOString(), 'sqlite')
-  const snapshot = await preserveSqliteSessionGoal(tx, owner, session, state.context)
+  const snapshot = await preserveSqliteSessionControls(tx, owner, session, state.context)
   const { rows } = await sql`UPDATE agent_sessions SET session_context=${snapshot === null ? null : JSON.stringify(snapshot)},
     context_epoch=${state.contextEpoch},snapshot_hash=${state.snapshotHash},session_info_hash=${state.sessionInfoHash},snapshot_expires_at=${expires}
     WHERE user_id=${owner} AND id=${session} AND active_run_id=${identity.runId} AND context_epoch=${effect.expectedEpoch}
@@ -185,15 +185,15 @@ export async function applySqliteAgentSnapshot(tx: Transaction<Database>, identi
   if (!rows.length) throw new Error('会话快照已变化，拒绝提交')
 }
 
-/** 压缩和普通快照提交都保留事务内最新的目标控制状态。 */
-export async function preserveSqliteSessionGoal(tx: Transaction<Database>, owner: string, session: number,
+/** 压缩和普通快照提交都保留事务内最新的目标和 Shell 模式。 */
+export async function preserveSqliteSessionControls(tx: Transaction<Database>, owner: string, session: number,
   snapshot: Record<string, Json> | null): Promise<Record<string, Json> | null> {
   if (snapshot === null) return null
   const { rows: [current] } = await sql<{ session_context: string | null }>`
     SELECT session_context FROM agent_sessions WHERE user_id=${owner} AND id=${session}`.execute(tx)
   const control = current?.session_context ? JSON.parse(current.session_context) as Record<string, Json> | null : null
   const next = { ...snapshot }
-  for (const key of ['goal_text', 'goal_status', 'goal_mode']) {
+  for (const key of ['goal_text', 'goal_status', 'goal_mode', 'desktop_shell_mode', 'desktop_shell_revision']) {
     if (control && Object.hasOwn(control, key)) next[key] = control[key]!
     else delete next[key]
   }

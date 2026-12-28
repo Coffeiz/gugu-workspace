@@ -2,7 +2,7 @@ import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { databaseTime, nowUtc } from '../data/codec.js'
 import type { Database } from '../data/schema.js'
-import { preserveSqliteSessionGoal } from './context-sqlite-source.js'
+import { preserveSqliteSessionControls } from './context-sqlite-source.js'
 import { sanitizeMediaPayload } from '@gugu/agent/context/messages/media'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/agent/models'
 import { hasDurableHistoryCompaction, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, type HistoryCompactionRow } from '@gugu/agent/run/history-compaction'
@@ -99,7 +99,7 @@ export async function writeSqliteAgentHistory(
     await sql`INSERT INTO agent_messages(session_id,message_seq,role,content,covers_until_seq,created_at)
       VALUES(${session},${++sequence},'summary',${compacted.summary},${compacted.baseline},${at})`.execute(tx)
     const state = compacted.snapshot
-    const snapshot = await preserveSqliteSessionGoal(tx, owner, session, state.context)
+    const snapshot = await preserveSqliteSessionControls(tx, owner, session, state.context)
     const expires = state.snapshotExpiresAt === null ? null : databaseTime(new Date(state.snapshotExpiresAt).toISOString(), 'sqlite')
     await sql`UPDATE agent_sessions SET baseline_message_seq=${compacted.baseline},baseline_message_hash=${compacted.hash},
       session_context=${JSON.stringify(snapshot)},context_epoch=${state.contextEpoch},snapshot_hash=${state.snapshotHash},

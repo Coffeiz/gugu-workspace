@@ -75,6 +75,8 @@ it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
 it('显式委派的 Shell 只处理单个文件引用', async () => {
   const refs: string[] = []
   const shell = createSearcherReferenceShell(async ref => {
+    if (ref !== '41') return { kind: 'completed', successful: false, executed: false, mutated: false,
+      value: { error: '文件引用不存在或无权访问' } }
     refs.push(ref)
     return { kind: 'completed', successful: true, mutated: false, value: { stdout: '合成证据' } }
   })
@@ -88,6 +90,8 @@ it('显式委派的 Shell 只处理单个文件引用', async () => {
   }
   const result = await registry.tools.dispatch({ id: 'allowed', name: 'shell', input: { command: 'cat -- 41' } }, scope)
   expect(result).toMatchObject({ kind: 'completed', successful: true, value: { stdout: '合成证据' } })
+  expect(await registry.tools.dispatch({ id: 'ungranted', name: 'shell', input: { command: 'cat -- 42' } }, scope))
+    .toMatchObject({ kind: 'completed', successful: false, executed: false })
   expect(refs).toEqual(['41'])
 })
 

@@ -9,7 +9,7 @@ import { createAgentCompactionPort } from '@gugu/agent/context/compaction-runtim
 import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { updateBaselineSnapshot } from '@gugu/agent/context/prepare'
-import { createSqliteAgentSessionSource, preserveSqliteSessionGoal } from './context-sqlite-source.js'
+import { createSqliteAgentSessionSource, preserveSqliteSessionControls } from './context-sqlite-source.js'
 import { projectManualHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix, type HistoryCompactionRow } from '@gugu/agent/run/history-compaction'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 import { ProviderRuntime } from '@gugu/agent/providers/runtime'
@@ -115,7 +115,7 @@ export async function compactDesktopSession(db: Kysely<Database>, ownerId: strin
       const { summary, baseline, hash } = projectManualHistoryCompaction(candidate, before, await rows(tx), baselineSeq)
       const next = snapshot.context?.system_prompt ? updateBaselineSnapshot(snapshot, [{ role: 'summary', content: summary }],
         { digest, nextId: randomUUID, now: Date.now }, { baselineMessageSeq: baseline }) : null
-      const context = next ? await preserveSqliteSessionGoal(tx, owner, id, next.context) : snapshot.context
+      const context = next ? await preserveSqliteSessionControls(tx, owner, id, next.context) : snapshot.context
       const at = databaseTime(nowUtc(), 'sqlite')
       await sql`DELETE FROM agent_messages WHERE session_id=${id} AND role='summary'`.execute(tx)
       await sql`INSERT INTO agent_messages(session_id,message_seq,role,content,covers_until_seq,created_at)

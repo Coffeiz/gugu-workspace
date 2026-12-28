@@ -33,12 +33,14 @@ const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const shellRootfs = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
 
-for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell'] as const) {
+for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell', '自动模式继承父 system Shell', '普通模式确认父 system Shell'] as const) {
   const workspaceMode = mode === '授权工作区路径引用'
-  const confirmShell = mode === '普通模式经父会话确认 Shell'
-  const shellMode = mode === '自动模式使用父工作区 Shell' || confirmShell
+  const systemShell = mode === '自动模式继承父 system Shell' || mode === '普通模式确认父 system Shell'
+  const confirmShell = mode === '普通模式经父会话确认 Shell' || mode === '普通模式确认父 system Shell'
+  const shellMode = mode === '自动模式使用父工作区 Shell' || confirmShell || systemShell
   const skip = !(pgUrl && redisUrl)
     ? '需要隔离 PostgreSQL 和 Redis'
+    : systemShell && (process.platform !== 'linux' || process.getuid?.() === 0) ? '需要 Linux 非 root 服务账号'
     : shellMode && (!shellRootfs || process.platform !== 'linux') ? '需要 Linux 和隔离根目录'
       : workspaceMode && process.platform !== 'linux' && '工作区锚定文件读取需要 Linux'
   test(`Web 生产入口派单 Searcher，${mode}`, {
@@ -121,7 +123,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
               finish_reason: 'tool_calls' }
             } else if (shellMode && childRequests === 1) {
               choice = { delta: { tool_calls: [{ index: 0, id: 'synthetic-shell', type: 'function',
-                function: { name: 'shell', arguments: JSON.stringify({ command: "printf '合成共享结果' > synthetic-searcher.txt; cat synthetic-searcher.txt" }) } }] },
+                function: { name: 'shell', arguments: JSON.stringify({ command: "printf '合成共享结果' > synthetic-searcher.txt; cat synthetic-searcher.txt",
+                  ...(systemShell ? { scope: 'system', cwd: root } : {}) }) } }] },
               finish_reason: 'tool_calls' }
             } else {
               if (shellMode && !body.includes('合成共享结果')) throw new Error('子 Shell 没有返回工作区结果')
@@ -209,7 +212,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
       assert.ok(listen && typeof listen !== 'string')
       await new Promise<void>(resolve => probe.close(() => resolve()))
       const env = {
-        ...(shellMode ? { GUGU_BUBBLEWRAP_ROOTFS: shellRootfs, AGENT__AUTOMATIC_MODE_ENABLED: 'true' } : {}),
+        ...(shellMode ? { GUGU_BUBBLEWRAP_ROOTFS: shellRootfs, AGENT__AUTOMATIC_MODE_ENABLED: 'true', AGENT__SHELL_SYSTEM_ENABLED: String(systemShell) } : {}),
         GUGU_WEBUI_DATABASE_URL: url.toString(), GUGU_WEBUI_SECRET_KEY: secret, GUGU_WEBUI_REDIS_URL: redisUrl,
         CREDENTIALS_MASTER_KEY: 'synthetic-agent-confirmation-master-key',
         GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(listen.port), GUGU_CONFIG_OVERRIDE_FILE: config,
@@ -270,9 +273,22 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           'INSERT INTO agent_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
         parentSessionId = session.rows[0]!.id
         shellResultPath = join(root, 'storage', await readPostgresProjectPathKey(pool, owner, projectId), 'synthetic-searcher.txt')
+        if (systemShell) shellResultPath = join(root, 'synthetic-searcher.txt')
         await pool.query(`INSERT INTO user_preferences(user_id,data_json) VALUES($1,$2)
           ON CONFLICT (user_id) DO UPDATE SET data_json=EXCLUDED.data_json`,
-        [owner, JSON.stringify({ automatic_mode_enabled: !confirmShell })])
+        [owner, JSON.stringify({ automatic_mode_enabled: confirmShell, shell_system_enabled: systemShell })])
+        const approval = async (input: { action: 'read' } | { action: 'set'; mode: 'auto' | 'confirm'; version: string }) => {
+          const response = await fetch(`${base}/api/v1/agent/sessions/${parentSessionId}/approval`, {
+            method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+            body: JSON.stringify(input), signal: AbortSignal.timeout(5000),
+          })
+          assert.equal(response.status, 200, await response.clone().text())
+          return await response.json() as { version: string; effective_mode: string }
+        }
+        // 账号默认值取相反模式，确保子运行使用父会话的实际选择。
+        const { version } = await approval({ action: 'read' })
+        const mode = confirmShell ? 'confirm' : 'auto'
+        assert.equal((await approval({ action: 'set', version, mode })).effective_mode, mode)
       }
       if (workspaceMode) {
         const { rows: [directory] } = await pool.query<{ id: number; directory_name: string }>(

@@ -102,7 +102,7 @@ import { createWebAgentSearchPorts } from '../modules/agent/tools/search.js'
 import { createWebAgentCanvasWritePorts } from '../modules/agent/tools/canvas.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation, createWebDelegatedConfirmationAuthorization } from '../modules/agent/tools/confirm.js'
 import type { AgentRunBinding } from '@gugu/core/agent'
-import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
+import { createAgentShellSnapshotReader, readAgentSessionShell } from '../modules/agent/sandbox/snapshot.js'
 import { createPostgresTrustedIntentStore } from '../modules/agent/interactions/intents.js'
 import { createTrustedPromptDescriptions } from '../modules/agent/interactions/prompts.js'
 import { createAgentInteractionDescription } from '@gugu/core/agent'
@@ -565,12 +565,8 @@ export async function createAgentServices(options: AgentDependencies) {
         signal.throwIfAborted()
         return true
       }
-      const readShell = async (identity: import('@gugu/core/agent').RunIdentity, report?: typeof diagnose) => {
-        const readScope = lease.input.source === 'web' ? readAgentShellSnapshot.interactiveWeb : readAgentShellSnapshot
-        const snapshot = await readScope(identity.ownerId, identity.sessionId, report)
-        if (snapshot && !snapshot.facts.userEnabled) report?.('user_disabled')
-        return snapshot?.facts.userEnabled ? { ...snapshot, automaticModeEnabled: await sessionAutomaticMode(identity) } : null
-      }
+      const readShell = (identity: RunIdentity, report?: typeof diagnose) =>
+        readAgentSessionShell(readAgentShellSnapshot, identity, lease.input.source === 'web', sessionAutomaticMode, report)
       const read = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal) => {
         if (!await authorizeFiles(identity, signal, diagnose)) return null
         const snapshot = await readShell(identity)
@@ -1158,7 +1154,8 @@ export async function createAgentServices(options: AgentDependencies) {
           readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const shellAuthorization = createWebDelegatedConfirmationAuthorization(core.db, parent, identity, accessScopeHash)
-        const confirmation = trustedIntents && bubblewrapRootfs && launch.workspaceFingerprint
+        const parentAllowsShell = parentInput.source !== 'im' || imOwnerCanConfirm(parentInput.im, !!imBinding, 'shell')
+        const confirmation = parentAllowsShell && trustedIntents && bubblewrapRootfs && launch.workspaceFingerprint
           && !launch.input.resourceRefs?.length ? createWebAgentToolConfirmation({
             pool, intents: trustedIntents, delegated: { identity, accessVersion: accessScopeHash }, action: 'shell',
             ...shellAuthorization,
@@ -1173,10 +1170,9 @@ export async function createAgentServices(options: AgentDependencies) {
         const shell = confirmation && bubblewrapRootfs ? createWebAgentShell({
           rootfs: bubblewrapRootfs, confirmation, log: runtimeLog,
           async read(candidate, signal) {
-            if (!await shellAuthorization.authorize(candidate, signal)) return null
-            const snapshot = await readAgentShellSnapshot(parent.ownerId, parent.sessionId)
-            return snapshot && digest(JSON.parse(snapshot.workspaceTarget)) === launch.workspaceFingerprint
-              ? { ...snapshot, systemEnabled: false, isolatedWorkspace: undefined } : null
+            if (!await shellAuthorization.authorize(candidate, signal) || (imBinding && !await imBinding.authorize())) return null
+            const snapshot = await readAgentSessionShell(readAgentShellSnapshot, parent, parentInput.source === 'web', sessionAutomaticMode)
+            return snapshot && digest(JSON.parse(snapshot.workspaceTarget)) === launch.workspaceFingerprint ? snapshot : null
           },
           mounts: shellMounts,
           claim: (reference, signal) => core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)),

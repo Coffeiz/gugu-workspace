@@ -32,6 +32,10 @@ A child belongs to one owner and parent session. Its eight-character lowercase h
 
 Web, Desktop and authorized IM owner direct chats support delegation. Group chats and non-owner IM direct chats cannot dispatch children. File access requires verifiable references. Web Host IM attachments are unavailable as Searcher file references. Host approval rules still apply where shell access is available.
 
+Desktop children in ordinary chats and verified owner IM direct chats inherit the parent session's local or isolated shell mode, workspace and effective approval mode. The host rechecks the IM owner binding, workspace and child lease before execution. Web Host parents and children use the same session shell authorization reader. A child may request system execution only if both the administrator and user enable it. Confirmation appears in the parent session and applies to the originating child Run.
+
+With explicit file references, both hosts provide a read-only shell that accepts `cat -- reference-key`. The host rechecks the reference against the current delegation on every read.
+
 ## Dispatch and recovery
 
 Core persists the delivery, child binding and encrypted launch material before acknowledging the request. The parent Run and tool call ID identify retries. Web Host uses Redis notifications and persistent scans. Desktop scans SQLite admissions. Recovery uses the original execution ID, lease and checkpoint.
