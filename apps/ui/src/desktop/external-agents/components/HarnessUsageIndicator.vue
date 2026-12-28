@@ -53,9 +53,12 @@ function resetRemaining(time: number) {
   const remaining = Math.max(0, time - now.value)
   const { day, hour, minute } = durationUnits.value
   if (remaining < 3_600_000) return minute.format(Math.ceil(remaining / 60_000))
-  const hours = Math.floor(remaining / 3_600_000)
+  const minutes = Math.floor(remaining / 60_000)
+  const hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
-  return days ? `${day.format(days)} ${hour.format(hours % 24)}` : hour.format(hours)
+  return days
+    ? `${day.format(days)} ${hour.format(hours % 24)}`
+    : `${hour.format(hours)} ${minute.format(minutes % 60)}`
 }
 const money = (amount: number, currency: string) => new Intl.NumberFormat(local('zh-CN', 'en-US', 'ja-JP'),
   { style: 'currency', currency, maximumFractionDigits: 6 }).format(amount)
