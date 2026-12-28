@@ -244,6 +244,7 @@ export type Command =
   | { action: 'create'; id: string; input: CreateExternalSessionInput }
   | { action: 'list' }
   | { action: 'catalog'; driverId: NativeDriver; force?: boolean }
+  | { action: 'historyReference'; id: string; message: string; reference: string }
   | { action: 'read' | 'cancel' | 'reconcile'; id: string }
   | { action: 'removeLocal'; id: string; confirmed: true; sessionNumber: number; updatedAt: string }
   | { action: 'delete'; id: string; confirmed: true; missingOnly?: true }

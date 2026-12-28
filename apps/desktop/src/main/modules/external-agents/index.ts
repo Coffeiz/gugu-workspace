@@ -14,6 +14,8 @@ interface DesktopAgentPorts {
   pickClient(name: string): Promise<string | undefined>
   owner: string
   directory: string
+  calendar(): Promise<import('@gugu/core/desktop').DesktopCalendarEvent[]>
+  resolveHistoryFile(path: string): Promise<{ id: string; kind: string } | null>
   resolveDrop(id: string): Promise<{ path: string; type?: string } | null>
   available(): boolean
   resolve(id: string): Promise<{ path: string; identity: string }>
@@ -58,6 +60,8 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
             ports.resolveDrop,
             check,
             failure => ports.report('external.probe_failed', { externalProbe: failure }),
+            ports.resolveHistoryFile,
+            ports.calendar,
           )
           hub = new ExternalDirectory(store, active, { ...ports.tools, check })
           active.accessFor = (id) => hub?.access(id)

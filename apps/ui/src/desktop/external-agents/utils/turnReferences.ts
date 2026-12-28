@@ -43,13 +43,13 @@ export async function turnReferences(refs: readonly ChatReference[]) {
       const project = await desktopData.projectDetails(id)
       if (project.deletedAt) throw new Error()
       const { name, status, startDate, deadline, progress, currentStage, stages } = project
-      context.push({ type: ref.type, label: ref.label, name, status, startDate, deadline, progress, currentStage, stages })
+      context.push({ type: ref.type, targetId: id, label: ref.label, name, status, startDate, deadline, progress, currentStage, stages })
     } else if (ref.type === 'event') {
       events ??= await desktopData.calendar()
       const event = events.find(item => item.id === id)
       if (!event) throw new Error()
       const { title, date, time, endTime, description } = event
-      context.push({ type: ref.type, label: ref.label, title, date, time, endTime, description })
+      context.push({ type: ref.type, targetId: id, label: ref.label, title, date, time, endTime, description })
     } else {
       let note
       if (ref.type === 'canvas_note') {
@@ -62,7 +62,7 @@ export async function turnReferences(refs: readonly ChatReference[]) {
         note = notes.find(item => item.id === id)
       }
       if (!note) throw new Error()
-      context.push({ type: ref.type, label: ref.label, title: note.title, content: note.contentMd })
+      context.push({ type: ref.type, targetId: id, label: ref.label, title: note.title, content: note.contentMd })
     }
   }
   return { files, suffix: turnContextSuffix(context) }

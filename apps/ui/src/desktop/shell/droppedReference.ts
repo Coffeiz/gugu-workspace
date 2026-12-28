@@ -1,6 +1,8 @@
 import type { DesktopBridge } from '@gugu/core/desktop'
-import { DesktopBridgeError, desktopData } from '@desktop/bridge/bridge'
-import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { DesktopBridgeError } from '@desktop/bridge/bridge'
+import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
+import { useMindRefActions } from '@/composables/mind/useMindRefActions'
+import { i18n } from '@/i18n'
 import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
 
 export function fileBridge() {
@@ -15,7 +17,19 @@ export async function referenceDroppedFile(file: File) {
   return result.result
 }
 
-export function openDrop(reference: ChatReference) {
-  if (typeof reference.id === 'string' && reference.id.startsWith('drop-'))
-    void desktopData.openDroppedFileReference(reference.id).catch(error => showAppError(errorMessage(error)))
+export function useDesktopReference() {
+  const { openMindRef } = useMindRefActions()
+  return async (reference: ChatReference, resolveHistory?: () => Promise<string | null>) => {
+    try {
+      const { type, id } = reference
+      const file = type === 'folder' || type === 'file'
+      const target = ((file && String(id).startsWith('history-')) || (type === 'event' && String(id).startsWith('snapshot-'))) ? await resolveHistory?.() : id
+      if (!target || (!file && !Number.isSafeInteger(Number(target))))
+        return showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+      // 拖入目录和文件使用相同的桌面凭据，文件库目录则走应用内定位。
+      const kind = file && String(target).startsWith('drop-') ? 'file' : type
+      if (!await openMindRef(kind, target, { revealUnsupportedFile: true }) && file)
+        showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+    } catch (error) { showAppError(errorMessage(error)) }
+  }
 }

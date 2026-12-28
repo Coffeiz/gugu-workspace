@@ -17,6 +17,8 @@ export function createExternalClient() {
   }
   return {
     subscribe: bridge?.subscribe,
+    historyReference: (id: string, message: string, reference: string) =>
+      request<string | null>({ action: 'historyReference', id, message, reference }),
     configure: (driverId: NativeDriver, option: 'enabled' | 'showUsage', enabled: boolean) =>
       request<void>({ action: 'configure', driverId, option, enabled, confirmed: option === 'enabled' && !enabled }),
     signOut: () => request<void>({ action: 'signOut', driverId: 'antigravity', confirmed: true }),

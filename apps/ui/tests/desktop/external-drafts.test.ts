@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+import { createPinia } from 'pinia'
+import { projectAccessKey } from '@/api/projects'
+import { desktopProjectAccess } from '@desktop/projects/access'
+import { mindAccessKey } from '@/services/mindAccess'
+import { desktopMindAccess } from '@desktop/mind/access'
 import { effectScope } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createExternalClient } from '@desktop/external-agents/client'
@@ -115,7 +120,7 @@ it('仅附件也能恢复，重新挂载后发送本机暂存正文和文件夹�
     const app = createApp(() => h(ExternalComposer, {
       detail: rows[0]!, draft: agents.draftText.value, canConfigure: true, canSend: true, busy: false,
       send: agents.sendCurrentMessage,
-    })).use(i18n).provide(externalDraftKey, agents.drafts)
+    })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess).provide(externalDraftKey, agents.drafts)
     app.mount(host)
     return { host, agents, detail, close() { app.unmount(); scope.stop() } }
   }

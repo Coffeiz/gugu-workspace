@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import { projectAccessKey } from '@/api/projects'
+import { desktopProjectAccess } from '@desktop/projects/access'
+import { mindAccessKey } from '@/services/mindAccess'
+import { desktopMindAccess } from '@desktop/mind/access'
 import { createApp, h, nextTick, reactive, effectScope, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
@@ -63,7 +67,7 @@ it('DSH 正文与终态同时到达时分批展示，切换会话后历史直接
       messages: [{ id: 'prompt', role: 'user', text: '检查', createdAt: '' }, ...(finished.value ? [answer] : [])],
     },
     draftText: '', send: async () => false,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   installEnterDirective(app)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -142,7 +146,7 @@ it('智能体转入与用户输入即使同文也分别显示，点击来源可�
       ],
     },
     draftText: '', send: async () => false,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   installEnterDirective(app)
   app.provide('agentSessionLink', (id: number) => () => select(id))
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -255,7 +259,7 @@ it('外部会话顶部显示会话名，单击改名只提交当前会话，切�
       pendingInteraction: null, updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [],
     },
     draftText: '', send: async () => false, onRename: rename,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   installEnterDirective(app)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   const title = () => host.querySelector<HTMLElement>('header [contenteditable]')!
@@ -345,18 +349,23 @@ it('会话中的绝对路径先解析授权引用，相对路径跟随会话工�
   const reference = vi.fn(async () => ({ id, type: 'file' as const, label: 'base.css' }))
   const openInSystem = vi.fn(async () => {})
   const preview = vi.fn(() => true)
+  const project = vi.fn(async () => true)
+  const { openProjectReferenceKey } = await import('@/composables/mind/useMindRefActions')
   let preference: 'preview' | 'system' = 'preview'
   const host = document.createElement('div')
   const app = createApp(() => h(Pane, {
     detail: {
       id: 'links', directoryId: file.directoryId, driverId: 'codex', title: '文件', workspace: 'sample', state: 'idle',
       pendingInteraction: null, updatedAt: '', messageCount: 1, hasPendingInteraction: false, lastPreview: '',
-      messages: [{ id: 'answer', role: 'assistant', createdAt: '', text: '[定义](/sample/src/base.css#L3) [源码](src/base.css#L7-L9)' }],
+      messages: [{ id: 'prompt', role: 'user', createdAt: '', text: '@样例 @base.css', references: [
+        { type: 'project', id: '37', label: '样例' }, { type: 'file', id, label: 'base.css' },
+      ] }, { id: 'answer', role: 'assistant', createdAt: '', text: '[定义](/sample/src/base.css#L3) [源码](src/base.css#L7-L9)' }],
     }, draftText: '', send: async () => false,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
     .provide(pathFileAccessKey, { ...pathFilesApi, resolveLibraryLink, reference })
     .provide(fileOpenAccessKey, { getOpenPreference: () => preference, canOpenInSystem: () => true, openInSystem })
     .provide(openPlatformPreviewKey, preview)
+    .provide(openProjectReferenceKey, project)
   installEnterDirective(app)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   try {
@@ -371,11 +380,67 @@ it('会话中的绝对路径先解析授权引用，相对路径跟随会话工�
     anchors[1]!.click()
     await vi.waitFor(() => expect(openInSystem).toHaveBeenCalledExactlyOnceWith(file))
     expect(reference).toHaveBeenCalledExactlyOnceWith(file)
+    const chips = host.querySelectorAll<HTMLElement>('.msg.user .chat-reference')
+    chips[0]!.click()
+    chips[1]!.click()
+    await vi.waitFor(() => expect(project).toHaveBeenCalledExactlyOnceWith(37))
+    expect(openInSystem).toHaveBeenCalledTimes(2)
     expect(preview).toHaveBeenCalledTimes(1)
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
   }
+})
+
+it('外部消息中的活动、笔记、画布便签、目录和拖入文件通过桌面入口定位', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const { chatCalendarEventsKey } = await import('@/components/common/gugu-chat/messages/chatPresentationAccess')
+  const { fileOpenAccessKey } = await import('@/services/fileOpenAccess')
+  const { pathFileAccessKey } = await import('@/services/pathFileAccess')
+  const { pathFilesApi } = await import('@/services/api')
+  const { desktopData } = await import('@desktop/bridge/bridge')
+  const { useUiStore } = await import('@/stores/ui')
+  const { routerKey } = await import('vue-router')
+  const { eventsApi } = await import('@/api/calendar')
+  const web = vi.spyOn(eventsApi, 'get').mockRejectedValue(new Error())
+  const push = vi.fn()
+  const openDroppedReference = vi.fn(async () => null)
+  vi.spyOn(desktopData, 'notes').mockResolvedValue([])
+  vi.spyOn(desktopData, 'canvasNoteLocation').mockResolvedValue({ canvasId: 4 })
+  const host = document.createElement('div')
+  const pinia = createPinia()
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'session', driverId: 'workbuddy', title: '样例', workspace: 'personal', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 1, hasPendingInteraction: false, lastPreview: '',
+      messages: [{ id: 'user', role: 'user', createdAt: '', text: '@活动 @笔记 @便签 @目录 @拖入', references: [
+        { type: 'event', id: '20', label: '活动' }, { type: 'note', id: '2', label: '笔记' },
+        { type: 'canvas_note', id: '3', label: '便签' }, { type: 'folder', id: 'personal/test', label: '目录' },
+        { type: 'file', id: 'drop-sample', label: '拖入' },
+      ] }],
+    }, draftText: '', send: async () => false,
+  })).use(pinia).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+    .provide(routerKey, { push } as unknown as import('vue-router').Router)
+    .provide(chatCalendarEventsKey, async () => [])
+    .provide(pathFileAccessKey, { ...pathFilesApi, reference: vi.fn(async () => ({ id: 'personal/test', type: 'folder' as const, label: '目录' })) })
+    .provide(fileOpenAccessKey, { getOpenPreference: () => 'preview', canOpenInSystem: () => false, openInSystem: async () => {}, openDroppedReference })
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    const state = useUiStore(pinia)
+    for (const chip of host.querySelectorAll<HTMLElement>('.msg.user .chat-reference')) chip.click()
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/canvases'))
+    expect(state.pendingCalendarEvent).toEqual({ id: 20 })
+    expect(push).toHaveBeenCalledWith('/calendar')
+    expect(web).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith({ path: '/notes', query: { object_id: '2' } })
+    expect(state.pendingCanvasTarget).toEqual({ canvasId: 4, nodeId: 3 })
+    expect(push).toHaveBeenCalledWith('/files')
+    expect(state.pendingFileTarget?.pathFile.relativePath).toBe('test')
+    expect(openDroppedReference).toHaveBeenCalledWith('drop-sample')
+  } finally { app.unmount(); vi.unstubAllGlobals(); vi.restoreAllMocks() }
 })
 
 it('本地文件识别拒绝远程地址、越界路径和无效行号，保留编码文件名', async () => {
@@ -430,7 +495,7 @@ it('持续计时使用本轮起点，切回会话不中断，终态立即移除'
       messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [],
     },
     draftText: '', send: async () => false,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   installEnterDirective(app)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   const timer = () => host.querySelector('[role="timer"]')?.textContent
@@ -475,7 +540,7 @@ it('外部会话查找可见正文，支持快捷键、循环切换和换会话�
       ],
     },
     draftText: '', send: async () => false,
-  })).use(createPinia()).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   installEnterDirective(app)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   try {

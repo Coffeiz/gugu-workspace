@@ -573,7 +573,11 @@ it('只注册部分驱动时，智能体整页和新建会话入口仍可用', {
   let app: ReturnType<typeof createApp> | undefined
   try {
     const { default: Page } = await import('@desktop/external-agents/index.vue')
-    app = createApp(Page).use(i18n)
+    const { createPinia } = await import('pinia')
+    const { installChatRuntime } = await import('@desktop/chatRuntime')
+    const pinia = createPinia()
+    app = createApp(Page).use(pinia).use(i18n)
+    installChatRuntime(app, pinia)
     app.mount(host)
     const { label } = await import('@desktop/external-agents/utils/locale')
     await vi.waitFor(() => expect([...host.querySelectorAll('button')].map(b => b.getAttribute('aria-label')))

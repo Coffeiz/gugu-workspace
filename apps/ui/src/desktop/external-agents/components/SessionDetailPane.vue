@@ -31,7 +31,8 @@ import type { MediaContent } from '../types'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
-import { openDrop } from '../../shell/droppedReference'
+import { createExternalClient } from '../client'
+import { useDesktopReference } from '../../shell/droppedReference'
 import { findClickedChatReference } from '@/components/common/gugu-chat/chatTypes'
 import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
 import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
@@ -132,9 +133,14 @@ function quoteMessage(msg: ExternalMessage) {
   const author = msg.handoffFrom?.driverId ?? (msg.role === 'user' ? 'self' : props.detail.driverId)
   composer.value?.insertMessageQuote(msg.text, author)
 }
+const navigateReference = useDesktopReference()
 function openReference(event: MouseEvent, msg: ExternalMessage) {
   const reference = findClickedChatReference(event.target, msg.references)
-  if (reference) openDrop(reference)
+  const session = props.detail?.id
+  if (reference && session) void navigateReference(reference, async () => {
+    const id = await createExternalClient().historyReference(session, msg.id, String(reference.id))
+    return session === props.detail?.id ? id : null
+  })
 }
 const activity = computed(() => {
   const d = props.detail

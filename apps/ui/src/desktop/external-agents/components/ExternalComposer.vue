@@ -11,7 +11,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/voice-input'
 import { externalDraftKey } from '../composables/useExternalDrafts'
 import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
-import { openDrop, referenceDroppedFile } from '../../shell/droppedReference'
+import { useDesktopReference, referenceDroppedFile } from '../../shell/droppedReference'
 import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
@@ -121,6 +121,7 @@ const sending = ref(false)
 const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(readVoiceAvailability)
 void loadVoiceAvailability()
 const composer = ref<InstanceType<typeof GuguChatComposer>>()
+const openReference = useDesktopReference()
 const drafts = inject(externalDraftKey, null)
 const sessionId = props.detail.id
 const saved = drafts?.read(sessionId)
@@ -406,7 +407,7 @@ onBeforeUnmount(() => {
     :on-file-picked="onFilePicked"
     :on-paste="onPaste"
     :on-remove-att="removeAtt"
-    :on-reference-click="openDrop"
+    :on-reference-click="openReference"
     :recording="recording"
     :record-secs="recordSecs"
     :record-levels="recordLevels"

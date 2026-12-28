@@ -1,4 +1,4 @@
-import { displayTurn } from '../shared/turn-context.js'
+import { displayTurn, splitTurnContext } from '../shared/turn-context.js'
 import { basename, isAbsolute } from 'node:path'
 import type { AgentContent, MediaContent } from '../shared/ir.js'
 import type { ModelChoice } from '../shared/ui.js'
@@ -42,13 +42,27 @@ export function withPaths(text: string, paths: DroppedPath[]) {
   return text + referenceMarker + JSON.stringify(paths.map(({ type, path }) => ({ type, path })))
 }
 
-// 历史来自外部进程，只恢复标签，不能凭历史里的路径补发文件访问凭据。
-export function historyText(raw: string) {
-  const message = historyPaths(raw)
-  return displayTurn(message.text, message.references)
+export type HistoryEvent = { title: string; date: string; time?: string | null; endTime?: string | null; description?: string | null }
+export type HistoryLocations = WeakMap<object, string | HistoryEvent>
+
+// 原始路径与旧日程快照仅在宿主内存中跟随消息存活，不从历史补发访问凭据。
+export function historyText(raw: string, locations?: HistoryLocations, targets?: readonly string[]) {
+  const message = historyPaths(raw, locations)
+  const result = displayTurn(message.text, message.references, targets ?? [])
+  if (locations && !targets && result.references.some(ref => ref.type === 'event')) {
+    const { items } = splitTurnContext(message.text)
+    for (const ref of result.references) {
+      if (ref.type !== 'event') continue
+      const event = items[Number(ref.id.slice('snapshot-'.length))]
+      if (!event || typeof event.title !== 'string' || typeof event.date !== 'string') continue
+      const { title, date, time, endTime, description } = event
+      locations.set(ref, { title, date, time, endTime, description })
+    }
+  }
+  return result
 }
 
-function historyPaths(text: string) {
+function historyPaths(text: string, locations?: HistoryLocations) {
   const at = text.lastIndexOf(referenceMarker)
   if (at < 0) return { text }
   try {
@@ -57,7 +71,9 @@ function historyPaths(text: string) {
     const references = paths.map(({ type, path }: DroppedPath, i) => {
       if ((type !== 'folder' && type !== 'file') || typeof path !== 'string' || !isAbsolute(path))
         throw new Error()
-      return { type, id: 'history-' + i, label: referenceLabel(path) }
+      const reference = { type, id: 'history-' + i, label: referenceLabel(path) }
+      locations?.set(reference, path)
+      return reference
     })
     return { text: text.slice(0, at), references }
   } catch {

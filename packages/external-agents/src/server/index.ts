@@ -11,8 +11,8 @@ import { SessionCatalog, validNativeId } from './catalog.js'
 import { PartialSelection } from './drivers/models.js'
 import { mergeTool, settleTool } from './drivers/tools.js'
 import { randomUUID } from 'node:crypto'
-import { displayTurn } from '../shared/turn-context.js'
-import { displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
+import { displayTurn, splitTurnContext, turnContextSuffix } from '../shared/turn-context.js'
+import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
 import type { ExternalSessionRef } from '../shared/contracts.js'
 import type {
@@ -30,6 +30,15 @@ import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc
 export { Registry }
 export { ExternalDirectory, type LocalTools } from './directory.js'
 type Directory = { path: string; identity: string }
+
+// 对象标识只进本机会话回执，模型只接收用户选择的快照。
+function outgoingTurn(raw: string, paths: Parameters<typeof withPaths>[1]) {
+  const { text, items } = splitTurnContext(raw)
+  const targets = items.map(item => Number.isSafeInteger(item.targetId) && Number(item.targetId) > 0 ? String(item.targetId) : '')
+  const prompt = targets.some(Boolean) ? text + turnContextSuffix(items.map(({ targetId, ...item }) => item)) : raw
+  const body = paths.length ? withPaths(prompt, paths) : prompt
+  return { body, source: targets.some(Boolean) ? JSON.stringify({ digest: fingerprint(body), targets }) : undefined }
+}
 
 function shortTitle(text: string) {
   const line = text.trim().split(/[\r\n]/, 1)[0]!.replace(/\s+/g, ' ')
@@ -104,6 +113,7 @@ export class ExternalService {
 
   private active = new Map<string, Live>()
   private clients = new Set<NativeDriverClient>()
+  private historyLocations: HistoryLocations = new WeakMap()
   private cache = new Map<string, ExternalSessionDetail>()
   private identities = new Map<string, string>()
   private closed = false
@@ -117,6 +127,8 @@ export class ExternalService {
     private resolveDrop?: (id: string) => Promise<{ path: string; type?: string } | null>,
     private validateHost?: () => void,
     private reportProbeFailure?: (failure: import('../shared/ui.js').ExternalProbeFailure) => void,
+    private resolveHistoryFile?: (path: string) => Promise<{ id: string; kind: string } | null>,
+    private calendar?: () => Promise<(HistoryEvent & { id: number })[]>,
   ) {
     const cache = new DiscoveryCache(store.clientRoot('discovery'),
       (id, instance) => store.hasInstance(id, instance))
@@ -465,15 +477,21 @@ export class ExternalService {
   }
   private historyMessages(b: Binding, items: readonly AgentMessage[]) {
     // 原生历史只有 user 角色。仅凭当前账号、目标会话的投递凭证恢复来源，旧版 UUID 不猜测归属。
+    const targets = new Map<string, string[]>()
     const origins = new Map<string, MessageOrigin>()
     for (const { source } of this.store.deliverySources(b.id)) {
       if (typeof source !== 'string' || !source.startsWith('{')) continue
       const record = JSON.parse(source)
-      origins.set(record.digest, record.origin)
+      if (record.origin) origins.set(record.digest, record.origin)
+      if (Array.isArray(record.targets)) {
+        const prior = targets.get(record.digest)
+        // 两个不同对象可能有完全相同的正文和标题，冲突时不猜测。
+        targets.set(record.digest, prior && JSON.stringify(prior) !== JSON.stringify(record.targets) ? [] : record.targets)
+      }
     }
     return items.map<ExternalMessage>((m) => {
       const { text, ...attachments } = displayContent(m.content)
-      const digest = m.role === 'user' && origins.size ? fingerprint(text) : ''
+      const digest = m.role === 'user' && (origins.size || targets.size) ? fingerprint(text) : ''
       const handoffFrom = origins.get(digest)
       if (handoffFrom) origins.delete(digest)
       return {
@@ -483,7 +501,7 @@ export class ExternalService {
         role: m.role === 'user' ? 'user' : 'assistant',
         createdAt: m.createdAt ?? '',
         tools: m.tools?.map((t) => settleTool(t)),
-        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : text) : { text }),
+        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : text, this.historyLocations, targets.get(digest)) : { text }),
       }
     })
   }
@@ -994,6 +1012,23 @@ ${b.workspace} → ${target.path}
         return this.create(c, revalidate)
       case 'workspace':
         return this.switchWorkspace(c, revalidate)
+      case 'historyReference': {
+        const message = this.cache.get(c.id)?.messages.find(item => item.id === c.message && item.role === 'user')
+        const reference = message?.references?.find(item => item.id === c.reference)
+        const location = reference && this.historyLocations.get(reference)
+        if (!location) return null
+        if (typeof location !== 'string') {
+          // 旧版没有保存活动编号，只有完整快照唯一匹配才允许跳转。
+          const matches = (await this.calendar?.() ?? []).filter(item =>
+            item.title === location.title && item.date === location.date && item.time === location.time &&
+            item.endTime === location.endTime && item.description === location.description)
+          revalidate?.()
+          return matches.length === 1 ? String(matches[0]!.id) : null
+        }
+        const target = await this.resolveHistoryFile?.(location)
+        revalidate?.()
+        return target?.kind === reference.type ? target.id : null
+      }
       case 'read':
       case 'reconcile':
         return this.read(this.store.get(c.id), c.action === 'reconcile')
@@ -1202,11 +1237,12 @@ ${b.workspace} → ${target.path}
       await this.root(b)
       const current = this.view(b)
       const model = current.models?.find(m => m.id === current.selectedModelId)
-      const input = promptInput(paths.length ? withPaths(item.text, paths) : item.text, item.files, model)
+      const outgoing = outgoingTurn(item.text, paths)
+      const input = promptInput(outgoing.body, item.files, model)
       const display = displayContent(promptInput(item.text, item.files, model))
       validate?.()
       if (this.closed || this.active.get(id) !== live || live.stop || !this.connected(b)) throw new Error()
-      this.store.claimSteer(id, live.delivery, item, fingerprint(JSON.stringify(input)))
+      this.store.claimSteer(id, live.delivery, item, fingerprint(JSON.stringify(input)), outgoing.source)
       try {
         await live.client.steer(ref(b), b.run, input)
       } catch (error) {
@@ -1217,7 +1253,7 @@ ${b.workspace} → ${target.path}
       this.store.settleSteer(id, item, 'accepted')
       const view = this.cache.get(id)
       if (view) view.messages = [...view.messages, { id: item.clientId, role: 'user', ...display,
-        ...displayTurn(display.text, paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) }))),
+        ...displayTurn(display.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) }))),
         createdAt: now() }]
     } finally {
       this.steering.delete(id)
@@ -1231,7 +1267,7 @@ ${b.workspace} → ${target.path}
     // 来源只能由宿主的会话工具传入，拒绝界面冒充其他会话。
     if ('source' in c) throw new Error()
     const paths = await this.paths(c.references)
-    const text = paths.length ? withPaths(c.text, paths) : c.text
+    const { body: text, source } = outgoingTurn(c.text, paths)
     const b = this.store.get(c.id)
     await this.read(b)
     if (this.deleting.has(b.id) || this.configuring.has(b.id) || !this.connected(b) ||
@@ -1261,7 +1297,7 @@ ${b.workspace} → ${target.path}
           from_session_title: origin.sessionTitle, sent_at: sentAt, text,
         })
       : text
-    const input = origin || paths.length ? promptInput(body, c.files, model) : displayInput
+    const input = origin || source || paths.length ? promptInput(body, c.files, model) : displayInput
     const delivery = this.store.record(
       b.id,
       c.clientId,
@@ -1269,7 +1305,7 @@ ${b.workspace} → ${target.path}
         // 保留摘要第二位的空值，确保已登记的普通消息和工具投递仍能去重。
         JSON.stringify([origin ? [text, c.files, origin.sessionNumber] : input, null, current.selectedModelId, current.effort, current.approval]),
       ),
-      origin ? JSON.stringify({ origin, digest: fingerprint(body) }) : undefined,
+      origin ? JSON.stringify({ origin, digest: fingerprint(body) }) : source,
       queued,
     )
     if (delivery) {
@@ -1297,7 +1333,7 @@ ${b.workspace} → ${target.path}
           id: randomUUID(),
           role: 'user',
           ...displayContent(displayInput),
-          ...displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) }))),
+          ...displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) }))),
           createdAt: sentAt,
           handoffFrom: origin,
         },

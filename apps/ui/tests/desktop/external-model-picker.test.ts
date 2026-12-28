@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+import { createPinia } from 'pinia'
+import { projectAccessKey } from '@/api/projects'
+import { desktopProjectAccess } from '@desktop/projects/access'
+import { mindAccessKey } from '@/services/mindAccess'
+import { desktopMindAccess } from '@desktop/mind/access'
 import { createApp, h, nextTick, reactive } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
@@ -23,7 +28,7 @@ it.each([false, true])('DSH 按来源切换同名模型，运行状态 %s', asyn
   }
   const app = createApp(() => h(ExternalComposer, {
     detail, canConfigure: true, canSend: !busy, busy, draft: '', send: async () => true, onModel: change,
-  })).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   try {
     app.mount(host)
     const trigger = host.querySelector('button')!
@@ -57,7 +62,7 @@ it('Codex 使用独立持续模式按钮，退出时恢复普通档位', async (
   const app = createApp(() => h(ExternalComposer, {
     detail, canConfigure: true, canSend: true, busy: false, draft: '', send: async () => true,
     onModel: (id, effort) => { detail.selectedModelId = id; detail.effort = effort },
-  })).use(i18n)
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   try {
     app.mount(host)
     host.querySelector('button')!.click()

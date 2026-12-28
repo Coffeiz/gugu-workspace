@@ -1138,6 +1138,8 @@ else {
           runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
         }),
         deliverReply: input => host.request('external.imReply', input),
+        calendar: () => host.request('calendar.list'),
+        resolveHistoryFile: files.referenceLibraryPath,
         resolveDrop: id => id.startsWith('library:')
           ? files.resolveWorkspaceReference(id.slice('library:'.length))
           : droppedReferences.resolve(id, true),

@@ -2111,6 +2111,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     agentTrashLibraryItem,
     resolveAgentFolderPath,
     openAgentFolder,
+    referenceLibraryPath,
     resolveWorkspaceReference,
     resolvePresentation,
     globalFileSearch,

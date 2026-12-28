@@ -293,14 +293,14 @@ export class Registry {
   changeQueue(id: string, change: Exclude<QueueChange, {kind:'steer'}>) {
     this.transaction(() => this.queue.change(this.get(id), change))
   }
-  claimSteer(id: string, delivery: string, item: QueuedSend, digest: string) {
+  claimSteer(id: string, delivery: string, item: QueuedSend, digest: string, source?: string) {
     this.transaction(() => {
       const b = this.get(id)
       if (b.driver !== 'codex' || b.state !== 'running' || b.latest !== delivery) throw new Error()
       this.queue.claim(b, item, true)
       // 发出 RPC 前留下去重回执。失联时不能把可能已追加的消息再次作为下一轮发送。
-      this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,state)
-        VALUES (?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation)
+      this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,source,state)
+        VALUES (?,?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation, source ?? null)
     })
   }
   settleSteer(id: string, item: QueuedSend, result: 'accepted' | 'rejected' | 'unknown') {
