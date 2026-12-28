@@ -239,7 +239,10 @@ async function loadDetails() {
 }
 
 const detailTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis)'
-const detailTransitionCleanups = new WeakMap<HTMLElement, () => void>()
+const detailTransitionCleanups = new Map<HTMLElement, () => void>()
+onBeforeUnmount(() => {
+  for (const cancel of detailTransitionCleanups.values()) cancel()
+})
 
 function prepareDetailEnter(element: Element) {
   const node = element as HTMLElement

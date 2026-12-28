@@ -142,6 +142,19 @@ it('详情返回前保持折叠，完整输入和结果就绪后只展开一次'
   expect(bubble.host.querySelector('.tool-detail-shell')?.textContent).toContain('pwd')
 })
 
+it('展开动画中卸载会释放详情计时器', async () => {
+  vi.useFakeTimers()
+  const bubble = mountBubble({ toolInput: {}, toolResult: '缓存结果', _toolDetailsLoaded: true })
+  bubble.click()
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(50)
+  expect(vi.getTimerCount()).toBeGreaterThan(0)
+  bubble.app.unmount()
+  mounted.pop()
+  bubble.host.remove()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('已有详情直接展开，不重复请求', async () => {
   const bubble = mountBubble({ toolInput: {}, toolResult: '缓存结果', _toolDetailsLoaded: true })
   bubble.click()
