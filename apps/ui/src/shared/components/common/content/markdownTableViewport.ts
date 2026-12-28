@@ -17,6 +17,27 @@ function scrollViewport(content: HTMLElement): HTMLElement {
   return document.documentElement
 }
 
+function parseAlpha(color: string): number {
+  if (!color || color === 'transparent') return 0
+  const match = color.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)|\/\s*([\d.]+)\s*\)/)
+  return match ? Number(match[1] ?? match[2]) : 1
+}
+
+/** 沿表格祖先收集真实底色，让浮动表头里的半透明 --table-header-bg 与固定表头叠出完全一致的颜色。 */
+function applyTableBackdrop(header: HTMLElement, table: HTMLElement): void {
+  const tints: string[] = []
+  let base = ''
+  for (let node: HTMLElement | null = table.parentElement; node; node = node.parentElement) {
+    const color = getComputedStyle(node).backgroundColor
+    const alpha = parseAlpha(color)
+    if (alpha <= 0) continue
+    if (alpha >= 0.99) { base = color; break }
+    tints.push(`linear-gradient(${color}, ${color})`)
+  }
+  header.style.backgroundColor = base
+  header.style.backgroundImage = tints.join(', ')
+}
+
 function cloneHeader(table: HTMLTableElement, scaleX: number): HTMLTableElement {
   const clone = table.cloneNode(false) as HTMLTableElement
   for (const part of table.querySelectorAll(':scope > colgroup, :scope > thead')) clone.append(part.cloneNode(true))
@@ -37,9 +58,10 @@ function cloneHeader(table: HTMLTableElement, scaleX: number): HTMLTableElement 
   return clone
 }
 
-export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElement, viewport = scrollViewport(content), label = '横向滚动表格') {
+export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElement, explicitViewport?: HTMLElement, label = '横向滚动表格') {
+  let viewport = explicitViewport ?? scrollViewport(content)
   // 将控件挂在滚动区外，避免虚拟行先滚动、下一帧才补偿控件位置。
-  const overlayHost = viewport.parentElement?.matches('[data-markdown-table-overlay-host]') ? viewport.parentElement : host
+  let overlayHost = viewport.parentElement?.matches('[data-markdown-table-overlay-host]') ? viewport.parentElement : host
   const header = document.createElement('div')
   header.className = 'md-floating-table-head'
   header.hidden = true
@@ -87,7 +109,10 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     header.hidden = !pinned
     if (pinned) {
       const wrapper = pinned.parentElement!
-      if (shownHeader !== pinned) header.replaceChildren(cloneHeader(pinned, scaleX))
+      if (shownHeader !== pinned) {
+        header.replaceChildren(cloneHeader(pinned, scaleX))
+        applyTableBackdrop(header, pinned)
+      }
       const height = pinned.tHead!.getBoundingClientRect().height / scaleY
       const visible = Math.min(height, (wrapper.getBoundingClientRect().bottom - top) / scaleY)
       header.style.top = `${localY(top)}px`
@@ -96,7 +121,11 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
       header.style.height = `${visible}px`
       const clone = header.firstElementChild as HTMLElement
       clone.style.transform = `translate(${-wrapper.scrollLeft}px, ${visible - height}px)`
-    } else if (shownHeader) header.replaceChildren()
+    } else if (shownHeader) {
+      header.replaceChildren()
+      header.style.backgroundColor = ''
+      header.style.backgroundImage = ''
+    }
     shownHeader = pinned
 
     scrollbar.hidden = !wide
@@ -113,7 +142,22 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   function schedule() {
     if (!frame) frame = requestAnimationFrame(update)
   }
+  function syncViewport() {
+    if (explicitViewport) return
+    const nextViewport = scrollViewport(content)
+    const nextOverlayHost = nextViewport.parentElement?.matches('[data-markdown-table-overlay-host]') ? nextViewport.parentElement : host
+    if (nextViewport !== viewport) {
+      if (viewport !== content) resize?.unobserve(viewport)
+      viewport = nextViewport
+      if (viewport !== content) resize?.observe(viewport)
+    }
+    if (nextOverlayHost !== overlayHost) {
+      overlayHost = nextOverlayHost
+      overlayHost.append(header, scrollbar)
+    }
+  }
   function refresh() {
+    syncViewport()
     tables = Array.from(content.querySelectorAll<HTMLTableElement>('table'))
       .filter(table => !table.closest('.md-floating-table-head') && table.parentElement?.matches('.md-table-scroll'))
     for (const table of observedTables) {
@@ -137,8 +181,12 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   }
 
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refresh) : null
+  const themeObserver = typeof MutationObserver !== 'undefined'
+    ? new MutationObserver(() => { shownHeader = undefined; schedule() })
+    : null
   resize?.observe(content)
   if (content !== viewport) resize?.observe(viewport)
+  themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-family'] })
   document.addEventListener('scroll', schedule, { capture: true, passive: true })
   window.addEventListener('resize', refresh)
   document.addEventListener('transitionend', schedule, true)
@@ -146,6 +194,7 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   refresh()
   return { refresh, dispose() {
     resize?.disconnect()
+    themeObserver?.disconnect()
     window.removeEventListener('resize', refresh)
     document.removeEventListener('transitionend', schedule, true)
     document.removeEventListener('scroll', schedule, true)
