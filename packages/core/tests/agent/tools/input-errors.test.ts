@@ -30,7 +30,7 @@ describe('输入错误的安全投影', () => {
   it('类型和枚举提示仅取可信schema，boolean对string有固定纠错动作', () => {
     const result = payload(invalidInputResult(tool, { id: 'secret-id', mode: 'secret-enum', text: false }))
     expect(result.issues.map((item: any) => [item.path, item.rule])).toEqual([['id', 'type'], ['mode', 'enum'], ['text', 'type']])
-    expect(result.schema_hints).toContain('mode 必须是允许的枚举值：one、two。不要传视觉描述或 CSS 值。')
+    expect(result.schema_hints).toContain('mode 必须是允许的枚举值：one、two。')
     expect(result.next_action).toContain('不要再次传入裸 true/false')
     expect(JSON.stringify(result)).not.toMatch(/secret-id|secret-enum/)
   })

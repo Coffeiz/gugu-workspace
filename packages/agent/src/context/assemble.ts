@@ -4,6 +4,7 @@ import type { Block,CanonicalRunContext,CanonicalMessage,CompactionResult,Curren
 import { AgentRunError,isEarlyExit } from '../models.js'
 import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,restorePreparedContext,savePreparedContext } from './history/attachment-refs.js'
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
+import { collaborationCall } from '../tools/agents/directory.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
 import { hasOnlyLegacyTimeContext,isInternalUserMessage,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
 import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayedImageKey,replayHistoricalImages } from './history/image-replay.js'
@@ -428,12 +429,14 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     const prepared = await restore(state)
     const pending = state.pendingRound
     const original = pending?.calls.find(item => item.id === call.id)
-    const resolved = original ? resolveCallTool(original) : null
+    const translated = original && collaborationCall(original,state.capabilities?.collaborationGrants)
+    const resolved = translated ? resolveCallTool(translated) : null
+    const wire = original && resolveCallTool(original)
     if (!pending || round !== undefined && pending.round !== round
       || !original || (original.name !== call.name && !(resolved && 'call' in resolved && resolved.call.name === call.name)))
       throw new Error('工具回执与本轮调用声明不匹配')
     const results = pending.dispatched.filter((item) => item.callId !== call.id)
-    results.push({ callId: call.id, toolName: call.name, content: nativeBlocks ? value : JSON.stringify(value), ...(isError ? { isError: true } : {}) })
+    results.push({ callId: call.id, toolName: wire && 'call' in wire ? wire.call.name : call.name, content: nativeBlocks ? value : JSON.stringify(value), ...(isError ? { isError: true } : {}) })
     results.sort((left, right) => pending.calls.findIndex((item) => item.id === left.callId)
       - pending.calls.findIndex((item) => item.id === right.callId))
     const messages = canonicalToolRound({ text: pending.text, calls: pending.calls, dispatched: results })

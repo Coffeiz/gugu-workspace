@@ -2,7 +2,7 @@
 
 独立内置 Agent 运行时包。与业务数据层（`@gugu/core`）、业务契约层（`@gugu/business-contracts`）、模型传输层（`@gugu/model-gateway`）及外部智能体适配包（`@gugu/external-agents`）职责分离，供 Desktop 与 Web Host 共用同一套运行入口与协议。
 
-> 进度与路线图见 [PRD-AGENT-11](../../docs/prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
+> 进度与路线图见 [PRD-AGENT-11](../../docs/prds/completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
 
 ## 子入口与职责
 

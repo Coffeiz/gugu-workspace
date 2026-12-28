@@ -1,3 +1,4 @@
+import { collaborationInputError, collaborationCall, projectAgentResult, collaborationEventName } from '../tools/agents/directory.js'
 import { repeatedInputHint } from '../tools/input-errors.js'
 import { z as _waitZ } from 'zod'
 const waitInput = _waitZ.strictObject({
@@ -127,8 +128,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       }
       else if (type === 'tool_call' || type === 'tool_done' || type === 'interaction_required') {
         const toolCallId = String(payload.toolCallId ?? '')
-        const toolName = typeof payload.name === 'string' ? payload.name : undefined
         const priorCall = state.calls.find(call => call.id === toolCallId)
+        const toolName = typeof payload.name === 'string' ? collaborationEventName(payload.name, priorCall?.input) : undefined
         const toolInput = type === 'tool_call' && priorCall && !priorCall.parseError
           ? projectPersistentToolInput(priorCall.input, priorCall.name) : undefined
         const matches = (item: DisplayItem) => item.kind === 'tool' && item.runId === identity.runId
@@ -192,7 +193,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         sequence: next.sequence,
         round: next.round,
         type,
-        payload: Object.freeze({ ...payload, ...(changed ? { display: changed } : {}), ...(artifactDisplay ? { artifactDisplay } : {}),
+        payload: Object.freeze({ ...payload, ...(changed?.kind === 'tool' && changed.toolName && payload.name ? { name: changed.toolName } : {}), ...(changed ? { display: changed } : {}), ...(artifactDisplay ? { artifactDisplay } : {}),
           ...(next.persistentUntil && (type === 'tool_call' || type === 'interaction_required')
             ? { persistentUntil: next.persistentUntil } : {}),
           ...(sealedTools.length ? { sealedTools } : {}) }),
@@ -303,7 +304,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const value = repeatedInputHint(result.value, state.displayTimeline, identity.runId)
         if (value !== result.value) result = { ...result, value }
       }
-      const context = await ports.context.afterTool(state.context, call, result, state.round)
+      const unified=(state.context as {capabilities?:{collaborationGrants?:readonly string[]}}|null)?.capabilities?.collaborationGrants
+      const visibleResult=unified?.includes(call.name)&&result.successful
+        ? {...result,value:{ok:true,data:projectAgentResult(collaborationEventName(call.name, call.input), result.value)}}:result
+      const context = await ports.context.afterTool(state.context, call, visibleResult, state.round)
       const storedResult = state.toolResults.find((item) => item.callId === call.id)?.result
       let artifact
       try {
@@ -360,7 +364,14 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
         && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
         && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
-      const backgroundWait = shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
+      const peer=call.name==='agent_wait'&&result.successful&&result.value&&typeof result.value==='object'
+        && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
+        ? result.value:null
+      const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
+      const backgroundWait = peer ? {
+        toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
+        targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
+      } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
         toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
         deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
       } : null
@@ -741,7 +752,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const capabilities = (context as { capabilities?: { toolNames?: readonly string[] } | null } | null)?.capabilities
           const commitStartedAt = observedAt()
           await commit({ context, status: 'running', phase: 'idle',
-            ...(ports.store.readSubagentFinals && capabilities?.toolNames?.some(name => name === 'agent_inbox' || name === 'agent_wait') ? { acceptsSubagentFinals: true } : {}),
+            ...(ports.store.readSubagentFinals && capabilities?.toolNames?.includes('agent_wait') ? { acceptsSubagentFinals: true } : {}),
           })
           observePhase(identity, 'Agent initial context committed', commitStartedAt, state.round, 'success')
           continue
@@ -1274,6 +1285,13 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
                   } })
                   return call
                 }
+                const grants = (request.context as { capabilities?: { collaborationGrants?: readonly string[] } } | null)?.capabilities?.collaborationGrants
+                const translated = collaborationCall(call,grants)
+                if (!translated) {
+                  adapterResults.push({callId:call.id,result:collaborationInputError(call, grants) ?? rejectAdapterCall('该操作未开放，请从当前工具目录选择可用操作。')})
+                  return call
+                }
+                call = snapshotToolCall(translated)
                 if (call.name !== 'call_tool' || !ports.tools.resolveCall) return call
                 const target = await ports.tools.resolveCall(call, identity, controller.signal)
                 if ('call' in target) return snapshotToolCall(target.call)

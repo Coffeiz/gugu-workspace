@@ -44,14 +44,14 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         ON CONFLICT(owner_id,sender_session_id,sender_run_id,call_id) DO NOTHING`.execute(tx)
     },
     async enqueueBackgroundWait(tx: Kysely<Database>, wake: BackgroundWaitWake) {
-      const { identity, toolCallId, childId, status, timedOut } = wake
+      const { identity, toolCallId } = wake
       assertRunIdentity(identity)
       const messageId = randomUUID()
       const { nonce, payload } = codec.encryptContinuation(cipherIdentity(identity, {
         message_id: messageId, sender_session_id: identity.sessionId, sender_run_id: identity.runId,
       }), reference, {
         target: { parent: true },
-        message: `【子任务等待回执】${JSON.stringify({ childId, status, timedOut })}`,
+        message:'peer' in wake ? '【智能体等待回执】'+JSON.stringify(wake.peer) : `【子任务等待回执】${JSON.stringify({ childId:wake.childId, status:wake.status, timedOut:wake.timedOut })}`,
       })
       await sql`INSERT INTO agent_inbox_messages
         (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)

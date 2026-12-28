@@ -13,6 +13,10 @@ const renameStage = { revision: sessionRevision, renamedTables: sessionTables }
 // 0081 删除了基线 workspaces 的第七列 enabled，两份历史指纹都保留其空位。
 const workspaceSlot = { revision: '0081_workspace_lifecycle', table: 'workspaces', position: 7 }
 const settingsStage = { revision: '0090_session_model_preferences', addedFields: ['agent_sessions.model_config_version'] }
+const credentialStage = {
+  revision: '0102_drop_credential_reasoning_effort',
+  removedFields: ['user_provider_credentials.reasoning_effort'],
+}
 const baseline = definePostgresMigration({
   removedColumnSlot: workspaceSlot,
   revision: '0000_baseline',
@@ -25,6 +29,7 @@ const baseline = definePostgresMigration({
   downstreamStages: [
     renameStage,
     settingsStage,
+    credentialStage,
     { revision: '0084_relay_usage', addedFields: ['agent_usage.relay_call_id', 'agent_usage.relay_report'] },
     { revision: workspaceSlot.revision, removedFields: ['workspaces.enabled'] },
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
@@ -56,6 +61,7 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
       downstreamStages: [{ revision: '0086_background_slots', addedFields: ['agent_background_tasks.slot'] }],
     } : {}),
     ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables), downstreamStages:[settingsStage] } : {}),
+    ...(item.id === credentialStage.revision ? { absentFields: credentialStage.removedFields } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }

@@ -200,6 +200,17 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     return launch?.input.allowBackgroundReport ? childSession : null
   }
 
+  async function lookupChildExecution(parent: RunIdentity, runId: string): Promise<RunIdentity | null> {
+    if (!sessionBackend) return null
+    const { rows: [row] } = await sql<{ id: number }>`
+      SELECT child.id
+      FROM agent_subagent_deliveries
+      JOIN agent_subagent_executions USING(child_run_id)
+      JOIN agent_sessions child ON child.id=child_session_id
+      WHERE ${scope(parent)} AND child_run_id=${runId}
+        AND child.user_id=${sessionOwner(parent)} AND child.source='subagent'`.execute(db)
+    return row ? { ownerId: parent.ownerId, sessionId: String(row.id), runId } : null
+  }
   return {
     findWaitingInteraction,
     interactionPrompt,
@@ -221,7 +232,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         ? { parentRunId: target.parent.runId, status }
         : null
     },
-    async listChildSessions(caller: RunIdentity) {
+    async listChildSessions(caller: RunIdentity, limit = 32, after?: { updatedAt: string; childId: string }) {
       assertRunIdentity(caller)
       const { rows } = await sql<SubagentDeliveryRow & { parent_run_id: string }>`
         SELECT c.child_id,d.child_run_id,d.status,d.updated_at,d.parent_run_id
@@ -229,8 +240,20 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         JOIN agent_subagent_deliveries d ON d.child_run_id=c.current_run_id
           AND d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id
         WHERE c.owner_id=${caller.ownerId} AND c.parent_session_id=${caller.sessionId}
-        ORDER BY d.updated_at DESC,c.child_id LIMIT 32`.execute(db)
+          ${after ? sql`AND (d.updated_at < ${after.updatedAt} OR (d.updated_at = ${after.updatedAt} AND c.child_id > ${after.childId}))` : sql``}
+        ORDER BY d.updated_at DESC,c.child_id LIMIT ${limit}`.execute(db)
       return rows.map(row => ({ parentRunId: row.parent_run_id, childId: row.child_id, runId: row.child_run_id, status: row.status, updatedAt: row.updated_at }))
+    },
+    async listChildRuns(origin: RunIdentity, childId: string, runId: string) {
+      assertRunIdentity(origin)
+      const execution = await lookupChildExecution(origin, runId)
+      const { rows } = await sql<{parent_run_id:string; child_run_id:string; updated_at:string}>`
+        SELECT d.parent_run_id,d.child_run_id,d.updated_at FROM agent_subagent_deliveries d
+        WHERE d.owner_id=${origin.ownerId} AND d.parent_session_id=${origin.sessionId} AND d.child_id=${childId}
+        ${execution ? sql`AND EXISTS (SELECT 1 FROM agent_subagent_executions e
+          WHERE e.child_run_id=d.child_run_id AND e.child_session_id=${Number(execution.sessionId)})` : sql`AND d.parent_run_id=${origin.runId} AND d.child_run_id=${runId}`}
+        ORDER BY d.updated_at,d.child_run_id`.execute(db)
+      return rows.map(row => ({ parent: { ...origin, runId: row.parent_run_id }, runId: row.child_run_id, updatedAt: row.updated_at }))
     },
     async list(parent: RunIdentity) {
       const { rows } = await sql<SubagentDeliveryRow>`SELECT child_id,child_run_id,status,updated_at
@@ -260,17 +283,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         WHERE ${scope(parent)} AND child_id=${childId} AND status IN ('queued','running')`.execute(db)
       return rows.length > 0
     },
-    async childIdentity(parent: RunIdentity, runId: string): Promise<RunIdentity | null> {
-      if (!sessionBackend) return null
-      const { rows: [row] } = await sql<{ id: number }>`
-        SELECT child.id
-        FROM agent_subagent_deliveries
-        JOIN agent_subagent_executions USING(child_run_id)
-        JOIN agent_sessions child ON child.id=child_session_id
-        WHERE ${scope(parent)} AND child_run_id=${runId}
-          AND child.user_id=${sessionOwner(parent)} AND child.source='subagent'`.execute(db)
-      return row ? { ownerId: parent.ownerId, sessionId: String(row.id), runId } : null
-    },
+    childIdentity: lookupChildExecution,
     async pending(parent: RunIdentity) {
       assertRunIdentity(parent)
       const { rows } = await sql<SubagentDeliveryRow & { parent_run_id: string }>`

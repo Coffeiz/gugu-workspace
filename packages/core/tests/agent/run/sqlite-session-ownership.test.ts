@@ -53,6 +53,11 @@ it('父运行等待子代理时归还会话执行位，用户可以继续发言�
 
       // 新一轮占着会话时，当前运行是新一轮；它结束后回退到等待中的父运行。
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: followUp.identity.runId } })
+      await expect(admission.prepare(ownerId, { session_id: session.id, message: '合成外部回调',
+        agentSource: { id: 2147483649, title: '合成来源', driver: '合成驱动' },
+      })).rejects.toMatchObject({ code: 'busy' })
+      const messages = await sql`SELECT id FROM agent_messages WHERE session_id=${session.id}`.execute(db)
+      expect(messages.rows).toHaveLength(2)
       await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
         WHERE id=${session.id}`.execute(db)
       expect(await admission.active(ownerId, session.id)).toMatchObject({ identity: { runId: identity.runId } })

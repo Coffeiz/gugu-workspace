@@ -5,11 +5,17 @@ import { asciiDecimalDigits, decimalDigitPattern } from '@gugu/agent/shared/unic
 import type { PreparedToolDefinition } from '../models.js'
 
 type Schema = Readonly<Record<string, unknown>>
-interface NormalizationState { strict: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean }
+interface NormalizationState { scalarStringsOnly?: boolean; strict: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean }
 function adapted(state: NormalizationState, path: string, label: string): void {
   state.adaptations?.push(`${path || 'args'}:${label}`)
 }
 const decimalInteger = new RegExp(`^[+-]?${decimalDigitPattern}+$`, 'u')
+function parseToolInteger(text: string): number | undefined {
+  if (!decimalInteger.test(text)) return undefined
+  const integer = Number(asciiDecimalDigits(text))
+  return Number.isSafeInteger(integer) ? integer : undefined
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
@@ -76,6 +82,7 @@ function normalizeValue(schema: unknown, input: unknown, field: string, state: N
   const branch = unionBranch(schema, input)
   if (branch) return normalizeValue(branch, input, field, state, path)
   const types = schemaTypes(schema)
+  // 协作路由只接受明确声明的整数、布尔字段转换。目标引用、正文和权限参数结构必须原样校验。
   if (object(input) && types.has('object') && object(schema.properties)) {
     const result = { ...input }
     for (const [key, child] of Object.entries(schema.properties)) {
@@ -107,6 +114,8 @@ function normalizeValue(schema: unknown, input: unknown, field: string, state: N
   }
   if (Array.isArray(input) && types.has('array'))
     return input.map((value, index) => normalizeValue(schema.items, value, field, state, `${path}[${index}]`))
+  if (state.scalarStringsOnly && (typeof input !== 'string' || types.size !== 1 ||
+      !(types.has('integer') || types.has('boolean')))) return input
   if (object(input) && types.size === 1 && types.has('array') && !state.strict.includes(field)) return unwrapArray(schema, input, state, field, path)
   if (typeof input === 'number' && Number.isFinite(input) && types.has('string')
     && !['integer', 'number', 'boolean'].some(type => types.has(type))) {
@@ -140,12 +149,10 @@ function normalizeValue(schema: unknown, input: unknown, field: string, state: N
   }
   if (types.has('integer')) {
     const numeric = field.endsWith('_id') && text.startsWith('#') ? text.slice(1) : text
-    if (decimalInteger.test(numeric)) {
-      const integer = Number(asciiDecimalDigits(numeric))
-      if (Number.isSafeInteger(integer)) {
-        adapted(state, path, 'string_to_integer')
-        return integer
-      }
+    const integer = parseToolInteger(numeric)
+    if (integer !== undefined) {
+      adapted(state, path, 'string_to_integer')
+      return integer
     }
   }
   return input
@@ -199,7 +206,7 @@ export function unwrapToolInputEnvelope(input: Record<string, unknown>, matchesA
 
 /** 仅做已迁移的无歧义标量与容器兼容；随后仍必须经过工具 validator，不授予任何能力。 */
 export function normalizeToolInput(definition: PreparedToolDefinition, input: unknown, context: {
-  defaultYear?: number; strictArrayFields?: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean
+  scalarStringsOnly?: boolean; defaultYear?: number; strictArrayFields?: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean
 } = {}): unknown {
   if (!object(input)) return input
   const wire = definition.schema
@@ -209,8 +216,9 @@ export function normalizeToolInput(definition: PreparedToolDefinition, input: un
     create_project: 'project_name', update_project: 'project_name',
   }
   const state: NormalizationState = {
-    strict: context.strictArrayFields ?? [], adaptations: context.adaptations, coerceNumberStrings: context.coerceNumberStrings,
+    scalarStringsOnly: context.scalarStringsOnly, strict: context.strictArrayFields ?? [], adaptations: context.adaptations, coerceNumberStrings: context.coerceNumberStrings,
   }
+  if (state.scalarStringsOnly) return normalizeValue(functionSchema, input, '', state, '')
   const properties = object(functionSchema.properties) ? functionSchema.properties : {}
   const contactTool = ['create_contact', 'update_contact', 'delete_contact'].includes(definition.name)
   const unwrapped = unwrapToolInputEnvelope(input, args =>

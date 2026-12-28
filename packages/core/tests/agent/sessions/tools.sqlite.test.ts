@@ -35,7 +35,7 @@ test('正式 SQLite schema 读取归属消息、脱敏及数据库侧字符阈�
 })
 
 test('工作区切换校验归属，空闲目标原地切换，自身仅在对应运行结束后切换', async () => {
-  const { sessionWorkspaceChange, finishWorkspaceChange } = await import('../../../src/sessions/workspace-change.js')
+  const { sessionWorkspaceChange, finishWorkspaceChange, workspaceChangeRejection } = await import('../../../src/sessions/workspace-change.js')
   const dir = mkdtempSync(join(tmpdir(), 'gugu-session-')), path = join(dir, 'data.sqlite')
   try {
     await initializeSqlite(path)
@@ -52,6 +52,19 @@ test('工作区切换校验归属，空闲目标原地切换，自身仅在对�
       const plan = await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, input)
       assert.equal(await read(), null)
       await assert.rejects(sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...input, directories: [], confirmed: plan.version }))
+      // 计划后投递进入队列，随后启动。两个阶段均不能把已派发的任务切到另一个目录。
+      await sql`INSERT INTO agent_session_send_receipts
+        (session_id,run_id,round_id,tool_call_id,target_session_id,message_id,target_run_id,dispatch)
+        VALUES (1,'source','round','send',1,1,'target','queued')`.execute(db)
+      const apply = () => sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...input, confirmed: plan.version })
+      const rejected = await apply().catch(workspaceChangeRejection)
+      assert.ok('error' in rejected && rejected.code === 'busy' && !rejected.changed)
+      assert.throws(() => workspaceChangeRejection(new Error('通信中断')), /通信中断/)
+      await sql`UPDATE agent_session_send_receipts SET dispatch='started' WHERE target_session_id=1`.execute(db)
+      await sql`UPDATE agent_sessions SET active_run_id='target' WHERE id=1`.execute(db)
+      await assert.rejects(apply(), { code: 'busy' })
+      assert.equal(await read(), null)
+      await sql`UPDATE agent_sessions SET active_run_id=NULL WHERE id=1`.execute(db)
       await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, { ...input, confirmed: plan.version })
       assert.equal(await read(), directory.id)
       assert.equal((await sessionWorkspaceChange(db, 'sqlite', ownerId, 1, input)).result.replayed, true)

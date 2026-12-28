@@ -1,3 +1,4 @@
+import {waitForAgents} from '../tools/agents/wait.js'
 import type { ExecutionResult } from '@gugu/sandbox/contracts'
 import { AgentRunError, type InteractionResolution, type RunCheckpoint, type RunIdentity, type ToolCall, type ToolResult } from '../models.js'
 import type { AgentRunnerPorts } from '../ports.js'
@@ -73,9 +74,15 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
     if (interrupt) poll = setTimeout(checkSteering, 500)
     let dispatched
     try {
-      dispatched = ports.tools.dispatch(call, {
+      const grants=(context as {capabilities?:{collaborationGrants?:string[]}}|null)?.capabilities?.collaborationGrants
+      const toolScope:Parameters<typeof ports.tools.dispatch>[1] = {
         identity,
         loadedSkills,
+        ...(call.name==='session_list'&&grants?.includes('agent_inspect')?{async listDelegated(){
+          const result=await ports.tools.dispatch({name:'agent_inspect',input:{},id:call.id},toolScope)
+          if(result.kind!=='completed'||!result.successful)return []
+          return (result.value as {runs:{childId:string,agentId:string,status:string,updatedAt:string}[]}).runs
+        }}:{}),
         roundId: `${identity.runId}:${round}`,
         signal: toolSignal,
         resolution: resolving,
@@ -98,7 +105,19 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
           void executing.catch(() => undefined)
           return executing
         },
-      })
+      }
+      if(grants?.includes('session_read')&&call.name==='agent_wait'&&call.input&&typeof call.input==='object'&&'targets' in call.input){
+        dispatched=waitForAgents(call.input,identity.ownerId,'session:'+identity.sessionId,toolSignal,async (watch, waitSignal)=>{
+          await options.assertCurrentRun()
+          const child=watch.target.startsWith('child:')
+          const probe=child?{name:'agent_inspect',input:{childId:watch.target.slice(6),statusOnly:true}}:
+            {name:'session_read',input:{session_id:Number(watch.target.slice(8)),view:'status',...(watch.run_id?{run_id:watch.run_id}:{delivery_id:watch.delivery_id})}}
+          const result=await ports.tools.dispatch({...probe,id:call.id},{...toolScope,signal:waitSignal})
+          if(result.kind!=='completed'||!result.successful)return null
+          const item=result.value as {run?:{status:string},snapshot?:{status:string,run_id:string,delivery_id:string,stale:boolean}}
+          return item.snapshot ?? (child ? item.run ?? null : null)
+        },grants.includes('agent_inspect')&&grants.includes('agent_wait'),!!ports.store.readBackgroundWaitTarget&&grants.includes('agent_wait')).then<ToolResult>(value=>({kind:'completed',successful:!('error' in value),mutated:false,value}))
+      }else dispatched=ports.tools.dispatch(call,toolScope)
     }
     catch (error) {
       dispatched = Promise.reject(error)

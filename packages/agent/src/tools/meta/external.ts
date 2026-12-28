@@ -1,5 +1,6 @@
+import { externalAgentTools } from '../agents/directory.js'
 import { z } from 'zod'
-import { parseSessionOperation, sessionToolCatalog } from '../sessions/directory.js'
+import { parseSessionOperation } from '../sessions/directory.js'
 
 // 外部访问是显式授权的投影。新增内置工具、动态 MCP 或别名均不自动对外开放。
 const sessionNames = new Set(['session_list', 'session_read', 'session_send', 'session_set'])
@@ -64,15 +65,10 @@ export function parseExternalOperation(name: string, input: unknown) {
   return parseSessionOperation(name, input)
 }
 
-export function externalToolCatalog(platforms: string[]) {
-  const sessions = sessionToolCatalog(platforms).flatMap((item) => {
-    const f = item as { name: string; description: string; parameters: Record<string, unknown> }
-    if (!sessionNames.has(f.name)) return []
-    const inputSchema = f.parameters
-    const description = f.name === 'session_send'
-      ? '向本账号的另一个咕咕普通会话或已绑定的外部智能体会话发送消息。跨会话消息直接投递。主人从 IM 派发的本轮任务可向原 session_id 回信一次，原私聊直接发送，原群聊遵循本轮审批模式。仅发送适合该会话公开的结果，不能访问其他 IM 会话。'
-      : f.description
-    return [{ name: f.name, description, inputSchema }]
+export function externalToolCatalog(_platforms: string[], externalWake = false) {
+  const sessions = externalAgentTools(externalWake).map(t=>{
+    const fn=t.schema.function as {name:string,description:string,parameters:Record<string,unknown>}
+    return {name:fn.name,description:fn.description,inputSchema:fn.parameters}
   })
   return [
     ...sessions,

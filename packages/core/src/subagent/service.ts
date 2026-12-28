@@ -1,3 +1,6 @@
+import { historyMessage, historyPage } from '@gugu/agent/sessions/history-page'
+import { createHash } from 'node:crypto'
+import { publicActivityToolName } from '../sessions/activity.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { RunStore } from '@gugu/agent/ports'
 import type { createAgentInbox } from './inbox.js'
@@ -9,8 +12,10 @@ import { projectToolDisplayFields } from '@gugu/agent/sessions/tool-labels'
 import { searcherModuleIds } from '@gugu/agent/subagent/searcher/context'
 
 export class SubagentServiceError extends Error {
-  constructor(readonly code: 'RUN_NOT_FOUND' | 'AGENT_NOT_FOUND' | 'AGENT_UNAVAILABLE' | 'RUN_TERMINAL' | 'ROUND_NOT_FOUND') {
+  constructor(readonly code: 'RUN_NOT_FOUND' | 'AGENT_NOT_FOUND' | 'AGENT_UNAVAILABLE' | 'RUN_TERMINAL' | 'ROUND_NOT_FOUND' | 'INVALID_RESOURCE_REFS' | 'INVALID_CURSOR') {
     super({ RUN_NOT_FOUND: '子运行不存在', AGENT_NOT_FOUND: '子 Agent ID 无效，请使用目录中的 ID', AGENT_UNAVAILABLE: '子 Agent 当前不可用',
+      INVALID_RESOURCE_REFS: 'resource_refs 仅接受当前任务已授权的文件或目录引用，不能传会话 ID。无需文件时请省略此字段',
+      INVALID_CURSOR: '子会话游标无效，请从第一页重新列出',
       RUN_TERMINAL: '子运行已结束', ROUND_NOT_FOUND: '轮次不存在' }[code])
   }
 }
@@ -24,7 +29,7 @@ function startInputKey(agentId: string, input: DelegatedAgentInput): string {
 /** 父子通信只读写持久记录，执行归普通 Agent 调度。 */
 export function createSubagentService(ports: {
   deliveries: Pick<ReturnType<typeof createSubagentDeliveryStore>, 'admit' | 'read' | 'childIdentity' | 'readLaunch' | 'pending'
-    | 'resolveChildSession' | 'resolveWaitTarget' | 'list' | 'listChildSessions' | 'continueChildSession' | 'activeExecutions'>
+    | 'resolveChildSession' | 'resolveWaitTarget' | 'list' | 'listChildSessions' | 'listChildRuns' | 'continueChildSession' | 'activeExecutions'>
   inbox: Pick<ReturnType<typeof createAgentInbox>, 'send' | 'pending'>
   childCheckpoints: Pick<RunStore<unknown>, 'read'>
   requestCancellation(identity: RunIdentity): Promise<void>
@@ -53,6 +58,13 @@ export function createSubagentService(ports: {
     return outcome?.status ?? (checkpoint?.status === 'running' || checkpoint?.status === 'waiting' ? checkpoint.status : saved)
   }
 
+  async function inspectionTarget(parent: RunIdentity, childId: string) {
+    const local = await ports.deliveries.read(parent, childId)
+    const target = local ? { parent, delivery: local } : await ports.deliveries.resolveChildSession(parent, childId)
+    if (!target) throw new SubagentServiceError('RUN_NOT_FOUND')
+    return target
+  }
+
   const service = {
     async catalog(identity: RunIdentity) {
       try { await binding(identity) }
@@ -64,13 +76,13 @@ export function createSubagentService(ports: {
       if (agentId !== searcherDefinition.id && agentId !== 'searcher')
         throw new SubagentServiceError('AGENT_NOT_FOUND')
       if (!await ports.authorizeResources(parent, input.resourceRefs ?? []))
-        throw new SubagentServiceError('AGENT_UNAVAILABLE')
+        throw new SubagentServiceError('INVALID_RESOURCE_REFS')
       signal.throwIfAborted()
       const admitted = await ports.deliveries.admit(parent, callId, startInputKey(searcherDefinition.id, input),
         { input, modelIdentity: bound.modelIdentity, workspaceFingerprint: bound.workspaceFingerprint })
       if (admitted.status === 'queued' || admitted.status === 'running') await notifySchedule()
       return { action: 'spawn' as const, run: {
-        childId: admitted.childId, agentId: searcherDefinition.id, status: admitted.status, updatedAt: admitted.updatedAt,
+        childId: admitted.childId, runId: admitted.runId, agentId: searcherDefinition.id, status: admitted.status, updatedAt: admitted.updatedAt,
       } }
     },
     async send(parent: RunIdentity, callId: string, childId: string, message: string, signal: AbortSignal) {
@@ -114,32 +126,78 @@ export function createSubagentService(ports: {
       if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
       return { childId, agentId: searcherDefinition.id, status: saved.status }
     },
-    async cancel(parent: RunIdentity, childId: string) {
+    async cancel(parent: RunIdentity, childId: string, revision?:string, runId?:string) {
       await binding(parent)
-      const childSession = await ports.deliveries.resolveChildSession(parent, childId)
-      if (!childSession) throw new SubagentServiceError('RUN_NOT_FOUND')
-      const { delivery, parent: origin } = childSession
+      const target = revision === undefined && runId === undefined
+        ? await ports.deliveries.resolveChildSession(parent, childId)
+        : await inspectionTarget(parent, childId)
+      if (!target) throw new SubagentServiceError('RUN_NOT_FOUND')
+      const { delivery, parent: origin } = target
+      if (runId !== undefined && delivery.runId !== runId) throw new SubagentServiceError('RUN_NOT_FOUND')
+      if (revision!==undefined && revision!==String(delivery.updatedAt)) throw new SubagentServiceError('RUN_NOT_FOUND')
       if (delivery.outcome) return { childId, agentId: searcherDefinition.id, status: delivery.outcome.status }
       const execution = await ports.deliveries.childIdentity(origin, delivery.runId)
       if (!execution) throw new SubagentServiceError('AGENT_UNAVAILABLE')
       await ports.requestCancellation(execution)
       return { childId, agentId: searcherDefinition.id, status: 'cancelling' as const }
     },
-    async inspect(parent: RunIdentity, childId?: string, roundNumber?: number, lastRounds = 1, presentation = false) {
+    async history(parent: RunIdentity, childId: string, limit: number, cursor?: string) {
       await binding(parent)
-      if (childId === undefined) {
-        const runs = await ports.deliveries.listChildSessions(parent) ?? await ports.deliveries.list(parent)
-        const entries = await Promise.all(runs.map(async ({ parentRunId, runId, ...run }) => {
-          const checkpoint = run.status === 'queued' || run.status === 'running'
-            ? await childCheckpoint({ ...parent, runId: parentRunId }, runId) : null
-          return { ...run, status: inspectStatus(run.status, checkpoint), agentId: searcherDefinition.id }
-        }))
-        return { view: 'list' as const, runs: entries }
+      const { parent: origin, delivery } = await inspectionTarget(parent, childId)
+      const runs = await ports.deliveries.listChildRuns(origin, childId, delivery.runId)
+      const events: { time: number; key: string; item: Record<string, unknown> }[] = []
+      for (const run of runs) {
+        const checkpoint = await childCheckpoint(run.parent, run.runId)
+        const launch = await ports.deliveries.readLaunch(run.parent, run.runId, true)
+        const display = checkpoint?.displayTimeline ?? []
+        const start = Date.parse(display[0]?.createdAt ?? run.updatedAt) || 0
+        if (launch?.input.task) events.push({ time:start, key:'0:' + run.runId,
+          item:historyMessage('user',launch.input.task) })
+        for (const item of display) {
+          const time = Date.parse(item.toolStartedAt ?? item.createdAt) || start
+          const key = '1:' + run.runId + ':' + String(item.sequence).padStart(16,'0') + ':' + createHash('sha256').update(item.eventId).digest('hex')
+          if (item.kind === 'assistant' && item.text?.trim()) {
+            events.push({ time, key, item:historyMessage('assistant',item.text,{ created_at:item.createdAt }) })
+          } else if (item.kind === 'tool' && ['success','error','cancelled'].includes(item.toolStatus ?? '')) {
+            events.push({ time, key, item:{ type:'tool', name:publicActivityToolName(item.toolName ?? ''),
+              status:item.toolStatus, created_at:item.toolStartedAt ?? item.createdAt, elapsed_ms:item.toolDurationMs } })
+          }
+        }
+        const saved = run.runId === delivery.runId ? delivery : await ports.deliveries.read(run.parent, childId)
+        const outcome = saved?.outcome
+        const final = outcome && 'finalMessage' in outcome ? outcome.finalMessage?.trim() : undefined
+        if (final && !display.some(item => item.kind === 'assistant' && item.text?.trim() === final))
+          events.push({ time:Date.parse(run.updatedAt) || start, key:'2:' + run.runId, item:historyMessage('assistant',final) })
       }
-      const childSession = await ports.deliveries.resolveChildSession(parent, childId)
-      const origin = childSession?.parent ?? parent
-      const saved = childSession?.delivery ?? await ports.deliveries.read(parent, childId)
-      if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
+      const checkpoint = await childCheckpoint(origin, delivery.runId)
+      return { childId, run_id:delivery.runId, title:searcherDefinition.id, status:inspectStatus(delivery.status, checkpoint, delivery.outcome ?? undefined),
+        revision:String(delivery.updatedAt), ...historyPage('child:' + parent.sessionId + ':' + childId, events, limit, cursor) }
+    },
+    async list(parent: RunIdentity, limit = 32, cursor?: string, includeCreators = false) {
+      await binding(parent)
+      const scope = createHash('sha256').update(JSON.stringify([parent.ownerId, parent.sessionId])).digest('hex').slice(0, 24)
+      let after: { updatedAt: string; childId: string } | undefined
+      if (cursor) {
+        const [owner, childId, updatedAt, ...extra] = cursor.split('|')
+        if (owner !== scope || !/^[0-9a-f]{8}$/.test(childId ?? '') || !updatedAt ||
+            !Number.isFinite(Date.parse(updatedAt)) || extra.length) throw new SubagentServiceError('INVALID_CURSOR')
+        after = { childId: childId!, updatedAt }
+      }
+      const runs = await ports.deliveries.listChildSessions(parent, limit + 1, after)
+      const last = runs[limit - 1]
+      const entries = await Promise.all(runs.slice(0, limit).map(async ({ parentRunId, runId, ...run }) => {
+        const checkpoint = run.status === 'queued' || run.status === 'running'
+          ? await childCheckpoint({ ...parent, runId: parentRunId }, runId) : null
+        return { ...run, runId, status: inspectStatus(run.status, checkpoint), agentId: searcherDefinition.id }
+      }))
+      return { view: 'list' as const, runs: entries,
+        ...(includeCreators ? { creators: await service.catalog(parent) } : {}),
+        next_cursor: last && runs.length > limit ? [scope, last.childId, last.updatedAt].join('|') : null }
+    },
+    async inspect(parent: RunIdentity, childId?: string, roundNumber?: number, lastRounds = 1, presentation = false) {
+      if (childId === undefined) return service.list(parent)
+      await binding(parent)
+      const { parent: origin, delivery: saved } = await inspectionTarget(parent, childId)
       const checkpoint = await childCheckpoint(origin, saved.runId)
       const outcome = saved.outcome ?? (checkpoint ? delegatedTerminalOutcome(checkpoint) : null)
       const status = inspectStatus(saved.status, checkpoint, outcome)
@@ -156,7 +214,7 @@ export function createSubagentService(ports: {
           messages: items.filter(item => item.kind === 'assistant' && item.text && (!finalMessage || item.text.trim() !== finalMessage)).slice(-2)
             .map(item => item.text!.slice(0, 600)),
           toolCalls: items.filter(item => item.kind === 'tool' && item.toolName).slice(-8)
-            .map(item => ({ ...(presentation ? projectToolDisplayFields(item) : { name: item.toolName! }),
+            .map(item => ({ ...(presentation ? projectToolDisplayFields(item) : { name: publicActivityToolName(item.toolName!) }),
               status: item.toolStatus ?? 'unknown',
               ...(item.toolDurationMs !== undefined ? { elapsedMs: item.toolDurationMs } : {}) })),
         }
@@ -188,6 +246,44 @@ export function createSubagentService(ports: {
   }
   return {
     ...service,
+    async inspectStatus(parent: RunIdentity, childId: string) {
+      await binding(parent)
+      const { parent: origin, delivery } = await inspectionTarget(parent, childId)
+      const checkpoint = await childCheckpoint(origin, delivery.runId)
+      const runStatus = inspectStatus(delivery.status, checkpoint, delivery.outcome ?? undefined)
+      const pending = runStatus === 'waiting' ? checkpoint?.pending : null
+      const kind = pending?.kind === 'question' ? 'question' : 'confirmation'
+      const status = pending ? kind === 'question' ? 'waiting_input' : 'waiting_confirmation' : runStatus === 'waiting' ? 'running' : runStatus
+      const terminal = ['completed', 'failed', 'cancelled', 'unknown'].includes(status)
+      const round = checkpoint?.round ?? null
+      const items = checkpoint?.displayTimeline ?? []
+      const tools = items.filter(item => item.kind === 'tool' && item.roundId === `${delivery.runId}:${round}`)
+        .map(item => {
+          const name = publicActivityToolName(item.toolName ?? '')
+          const observed = item.toolStatus ?? 'unknown'
+          const live = ['running', 'waiting', 'queued'].includes(observed)
+          const id = createHash('sha256').update(JSON.stringify([round, item.toolCallId ?? item.eventId])).digest('hex').slice(0, 24)
+          return {
+            id, name, label: name, status: terminal && live ? 'unknown' : observed,
+            started_at: item.toolStartedAt ?? null,
+            elapsed_ms: item.toolDurationMs ?? null,
+          }
+        })
+      const active = tools.filter(tool => ['running', 'waiting', 'queued'].includes(tool.status))
+        .sort((a, b) => (a.started_at ?? '').localeCompare(b.started_at ?? '') || a.id.localeCompare(b.id))
+      const recent = tools.filter(tool => !active.includes(tool)).slice(-5).reverse()
+      return {
+        run: { childId, agentId: searcherDefinition.id, status, updatedAt: delivery.updatedAt },
+        snapshot: {
+          status, round, revision: String(delivery.updatedAt), stale: status === 'unknown',
+          phase: terminal ? 'idle' : pending ? 'waiting' : active.length ? 'tool'
+            : checkpoint?.phase === 'provider' ? 'generating' : checkpoint?.phase === 'prepare' ? 'preparing' : 'unknown',
+          pending_interaction: pending ? { kind, requires_owner: true } : null,
+          coverage: checkpoint ? 'partial' : 'unavailable', active_count: active.length, truncated: active.length > 16,
+          active_tools: active.slice(0, 16), recent_tools: recent,
+        },
+      }
+    },
     async snapshot(parent: RunIdentity, childId: string) {
       try {
         const result = await service.inspect(parent, childId, undefined, 1, true)

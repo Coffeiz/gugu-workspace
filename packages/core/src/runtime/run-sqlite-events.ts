@@ -1,3 +1,4 @@
+import {activityRecord} from '../sessions/activity.js'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import type { RunEvent, RunIdentity } from '@gugu/agent/models'
@@ -45,6 +46,19 @@ export function createSqliteAgentEvents(db: Kysely<Database>, codec: ReturnType<
         const { nonce, payload } = codec.encryptEvent(identity, event)
         await sql`INSERT INTO agent_run_events(user_id,session_id,run_id,event_id,sequence,nonce,payload,created_at_ms)
           VALUES(${owner},${session},${run},${event.id},${event.sequence},${nonce},${payload},${now()})`.execute(tx)
+        if (event.type === 'round_start') {
+          await sql`INSERT INTO agent_run_rounds(session_id,run_id,round) VALUES(${session},${run},${event.round})
+            ON CONFLICT(session_id,run_id) DO UPDATE SET round=excluded.round
+            WHERE agent_run_rounds.round<excluded.round`.execute(tx)
+        }
+        const record=activityRecord(event)
+        if(record){
+          const at=now()
+          await sql`INSERT INTO agent_activity(session_id,run_id,tool_id,name,state,started,updated,seq)
+            VALUES(${session},${run},${record.id},${record.name},${record.state},${at},${at},${event.sequence})
+            ON CONFLICT(session_id,run_id,tool_id) DO UPDATE SET state=excluded.state,updated=excluded.updated,seq=excluded.seq
+            WHERE agent_activity.seq<excluded.seq`.execute(tx)
+        }
         prior = cursor
       }
       return prior

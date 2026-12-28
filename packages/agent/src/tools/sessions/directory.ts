@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto'
+import { collaborationText } from '../agents/input.js'
+import {controlRequest,type ControlRequest} from '../agents/directory.js'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { PreparedToolDefinition, RunIdentity, ToolResult } from '../../models.js'
 import type { ToolDefinition } from '../contracts.js'
@@ -41,6 +43,11 @@ export interface SessionMessageEntry {
 }
 
 export interface SessionReadInput {
+  view?: 'status'|'summary'|'history'|'timeline'
+  cursor?: string
+  include_tools?: boolean
+  run_id?:string
+  delivery_id?:string
   session_id: number
   query?: string
   role?: 'all' | 'user' | 'assistant'
@@ -63,6 +70,11 @@ interface SessionPermissionStats {
 }
 
 export interface SessionReadResult {
+  pending_interaction?: unknown
+  snapshot?:Record<string,unknown>
+  items?:unknown[]
+  next_cursor?:string|null
+  tools?:unknown[]
   permission_stats?: SessionPermissionStats | null
   platform?: string
   session_id: number
@@ -83,6 +95,7 @@ export interface SessionSendTarget {
 export interface SessionDirectoryPort {
   /** 限当前主人，仅定位可读会话，不授予消息投递或配置写入权限。 */
   lookup?(ownerId: string, id: number, signal: AbortSignal): Promise<SessionDirectoryEntry | null>
+  control?(input:ControlRequest,scope:Parameters<ToolDefinition['execute']>[1],call:Parameters<ToolDefinition['execute']>[2]):Promise<ToolResult>
   platforms?: readonly string[]
   interact?(
     input: SessionInteractionInput,
@@ -105,7 +118,7 @@ export interface SessionDirectoryPort {
     },
     signal: AbortSignal,
   ): Promise<SessionDirectoryEntry[]>
-  read(identity: RunIdentity, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | { error: string; permission_stats?: SessionPermissionStats | null } | null>
+  read(identity: RunIdentity, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | { error: string; code?: string; permission_stats?: SessionPermissionStats | null } | null>
   /** 发送前核验目标归属与可投递性；不存在返回 null。 */
   rejectionReason?(identity: RunIdentity, sessionId: number): Promise<string | null>
   target?(identity: RunIdentity, sessionId: number, signal: AbortSignal): Promise<SessionSendTarget | null>
@@ -127,24 +140,56 @@ export interface SessionSendGatePort {
   /** 在可信事务内投递，不设确认门。重复调用返回原回执。 */
   commit(
     identity: RunIdentity & { roundId: string },
-    input: { session_id: number; message: string; notify?: string[] },
+    input: { session_id: number; message: string; if_busy?: 'queue' | 'reject'; notify?: string[] },
     request: { toolCallId: string },
     signal: AbortSignal,
   ): Promise<ToolResult>
 }
 
+// 游标只保留已授权结果前缀的指纹。每次翻页重新查询，避免缓存正文或沿用被撤销的权限。
+const pages=new Map<string,{key:string,offset:number,digest:string,expires:number}>()
+export async function listPage<T extends {session_id?:number,childId?:string,updated_at:string}>(input:Record<string,unknown>,source:string,
+  drivers:readonly string[],read:(limit:number)=>Promise<T[]>){
+  const {cursor,limit=20,...filter}=input
+  const key=createHash('sha256').update(JSON.stringify([source,filter,drivers])).digest('hex')
+  const start=cursor?pages.get(String(cursor)):undefined
+  const expired={error:'目录已变化，请重新列出',code:'expired'}
+  if(cursor&&(!start||start.key!==key||start.expires<Date.now()))return expired
+  const offset=start?.offset??0
+  const end=offset+Number(limit)
+  const rows=await read(end+1)
+  const digest=(n:number)=>createHash('sha256').update(JSON.stringify(rows.slice(0,n).map(r=>[r.session_id??r.childId,r.updated_at]))).digest('hex')
+  if(start&&digest(offset)!==start.digest)return expired
+  const next_cursor=rows.length>end?randomUUID():null
+  if(next_cursor){
+    if(pages.size>=512)pages.delete(pages.keys().next().value!)
+    pages.set(next_cursor,{key,offset:end,digest:digest(end),expires:Date.now()+300000})
+  }
+  return {sessions:rows.slice(offset,end),next_cursor,...(input.include_creators?{creators:drivers.map(driver=>({
+    driver,type: 'session',available:true,workspace_required:driver!=='gugu',accepts_task:true,create:'confirm'
+  }))}:{})}
+}
 const sessionListSchema = z.strictObject({
+  unified:z.literal(true).optional(),
+  persistent_only:z.literal(true).optional(),
+  include_creators:z.boolean().optional(),
+  cursor:z.string().max(256).optional(),
   platform: z.string().default('all'),
-  query: z.string().trim().min(1).max(200).optional(),
+  query: collaborationText(200).optional(),
   limit: z.number().int().min(1).max(50).default(20),
   status: z.enum(['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown']).default('all'),
-  source: z.string().trim().min(1).max(32).optional(),
+  source: collaborationText(32).optional(),
 })
 
 const sessionReadSchema = z
   .strictObject({
+    view:z.enum(['status','summary','history','timeline']).optional(),
+    cursor:collaborationText(1024).optional(),
+    include_tools:z.boolean().optional(),
+    run_id:collaborationText(256).optional(),
+    delivery_id:collaborationText(256).optional(),
     session_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-    query: z.string().trim().min(1).max(500).optional(),
+    query: collaborationText(500).optional(),
     role: z.enum(['all', 'user', 'assistant']).default('all'),
     limit: z.number().int().min(1).max(50).default(20),
     before_seq: z.number().int().min(1).optional(),
@@ -161,9 +206,10 @@ const sessionReadSchema = z
   })
 
 const sessionSendSchema = z.strictObject({
+  if_busy: z.enum(['reject', 'queue']).optional(),
   session_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   notify: z.array(z.enum(['interaction','completed','failed','cancelled','unknown'])).max(5).refine(v => new Set(v).size === v.length).optional(),
-  message: z.string().trim().min(1).max(4000),
+  message: collaborationText(4000),
 })
 
 const failure = (error: string): ToolResult => ({
@@ -192,6 +238,7 @@ function sessionListDefinition(platforms: readonly string[]): PreparedToolDefini
           additionalProperties: false,
           properties: {
             limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+            unified:{type:'boolean'}, persistent_only:{type:'boolean'}, include_creators:{type:'boolean'}, cursor:{type:'string'},
             platform: { type: 'string', enum: ['all', ...platforms], default: 'all' },
             query: { type: 'string', description: '按会话标题筛选' },
             status: { type: 'string', enum: ['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown'], default: 'all' },
@@ -215,6 +262,21 @@ export function createSessionListTool(port: SessionDirectoryPort): ToolDefinitio
       scope.signal.throwIfAborted()
       if (parsed.platform !== 'all' && !(port.platforms ?? ['gugu']).includes(parsed.platform))
         return failure('平台未接入')
+      if(parsed.unified){
+        const {identity,signal}=scope
+        const page=await listPage(parsed,JSON.stringify([identity.ownerId,identity.sessionId]),
+          port.control?port.platforms??['gugu']:[],async limit=>{
+            const rows=await port.list(identity,{...parsed,limit},signal)
+            if(parsed.persistent_only||!scope.listDelegated||!['all','gugu'].includes(parsed.platform)
+               ||parsed.source&&parsed.source!=='subagent')return rows
+            const children=(await scope.listDelegated()).filter(c=>(!parsed.query||c.agentId.toLowerCase().includes(parsed.query.toLowerCase()))
+              &&(parsed.status==='all'||parsed.status===c.status))
+              .map(c=>({...c,title:c.agentId,source:'subagent',updated_at:c.updatedAt}))
+            return [...rows,...children].sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))
+          })
+        signal.throwIfAborted()
+        return {kind:'completed',successful:!('error' in page),mutated:false,value:page}
+      }
       const sessions = await port.list(scope.identity, parsed, scope.signal)
       scope.signal.throwIfAborted()
       return { kind: 'completed', successful: true, mutated: false, value: { sessions } }
@@ -235,6 +297,8 @@ const sessionReadDefinition: PreparedToolDefinition = {
         additionalProperties: false,
         properties: {
           session_id: { type: 'integer', minimum: 1 },
+          view:{type:'string',enum:['status','summary','history']},include_tools:{type:'boolean'},
+          run_id:{type:'string'},delivery_id:{type:'string'},
           query: { type: 'string', maxLength: 500 },
           role: { type: 'string', enum: ['all', 'user', 'assistant'], default: 'all' },
           limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
@@ -266,9 +330,9 @@ export function createSessionReadTool(port: SessionDirectoryPort): ToolDefinitio
       const result = await port.read(scope.identity, parsed.data, scope.signal)
       scope.signal.throwIfAborted()
       if (result && 'error' in result) {
-        const { error, permission_stats } = result
-        return permission_stats
-          ? { kind: 'completed', successful: false, mutated: false, value: { error, permission_stats } }
+        const { error, code, permission_stats } = result
+        return permission_stats || code
+          ? { kind: 'completed', successful: false, mutated: false, value: { error, ...(code && { code }), ...(permission_stats && { permission_stats }) } }
           : failure(error)
       }
       return result
@@ -291,6 +355,7 @@ const sessionSendDefinition: PreparedToolDefinition = {
         additionalProperties: false,
         properties: {
           session_id: { type: 'integer', minimum: 1 },
+          if_busy: { type: 'string', enum: ['reject', 'queue'] },
           notify: { type: 'array', description: '默认省略，只在会话回执更新进度。仅当用户明确要求额外 IM 提醒时填写对应事件。空数组关闭跟踪。', uniqueItems: true, items: { type: 'string', enum: ['interaction','completed','failed','cancelled','unknown'] } },
           message: { type: 'string', minLength: 1, maxLength: 4000 },
         },
@@ -353,31 +418,26 @@ export function createSessionSendTool(port: SessionDirectoryPort, delivery: Sess
       if (!target)
         return failure((await port.rejectionReason?.(scope.identity, session_id)) ?? '目标会话不存在或不属于你')
       const sender = { ...scope.identity, roundId: scope.roundId }
-      const previous = await port.receipt?.(sender, target, call.id)
-      scope.signal.throwIfAborted()
-      if (previous)
-        return {
-          kind: 'completed',
-          successful: true,
-          mutated: true,
-          value: { ...previous, delivery_id: previous.run_id, target_session_id: target.session_id, dispatch: 'replayed' },
-        }
       return delivery.commit(sender, parsed.data, { toolCallId: call.id }, scope.signal)
     },
   }
 }
 
-const reference = z.string().trim().min(1).max(256)
+const reference = collaborationText(256)
 const interactionSchema = z.strictObject({
+  revision:reference.optional(),
   action: z.enum(['get', 'respond']),
   session_id: z.number().int().positive().safe(),
   delivery_id: reference.optional(),
+  run_id: reference.optional(),
   interaction_id: reference.optional(),
+  decision: z.enum(['allow_once', 'deny']).optional(),
   option_id: reference.optional(),
   option_ids: z.array(reference).min(1).max(100).refine(ids => new Set(ids).size === ids.length).optional(),
-  answer: z.string().max(8000).refine(s => !!s.trim()).optional(),
+  answer: collaborationText(8000).optional(),
 }).refine(v => {
-  const count = [v.option_id, v.option_ids, v.answer].filter(x => x !== undefined).length
+  if (v.run_id && (v.delivery_id || v.action !== 'get')) return false
+  const count = [v.decision, v.option_id, v.option_ids, v.answer].filter(x => x !== undefined).length
   return v.action === 'get' ? count === 0 : !!v.interaction_id && count === 1
 })
 export type SessionInteractionInput = z.infer<typeof interactionSchema>
@@ -390,7 +450,7 @@ export function createSessionInteractTool(port: SessionDirectoryPort): ToolDefin
       parameters: { type: 'object', additionalProperties: false, required: ['action', 'session_id'],
         properties: {
           action: { type: 'string', enum: ['get', 'respond'] }, session_id: { type: 'integer', minimum: 1 },
-          delivery_id: { type: 'string' }, interaction_id: { type: 'string' }, option_id: { type: 'string' },
+          revision:{type:'string'},delivery_id: { type: 'string' }, interaction_id: { type: 'string' }, option_id: { type: 'string' },
           option_ids: { type: 'array', items: { type: 'string' }, uniqueItems: true },
           answer: { type: 'string', maxLength: 8000 },
         } },
@@ -409,24 +469,25 @@ export function createSessionInteractTool(port: SessionDirectoryPort): ToolDefin
 
 const configSchema = z
   .strictObject({
+    revision:reference.optional(),
     action: z.enum(['get', 'set']),
     session_id: z.number().int().positive().optional(),
-    include_models: z.boolean().optional(),
+    list_models: z.boolean().optional(),
     approval_mode: z.enum(['confirm', 'auto']).optional(),
     approval_scope: z.enum(['run', 'session']).optional(),
     delivery_id: reference.optional(),
     workspace_id: z.union([z.number().int().positive().safe(), z.string().trim().regex(/^(?:personal|desktop:[a-f0-9-]{36}|[1-9]\d*)$/u)]).optional(),
-    model_id: z.string().trim().min(1).max(256).optional(),
-    reasoning_effort: z.string().trim().min(1).max(40).optional(),
+    model_id: collaborationText(256).optional(),
+    reasoning_effort: collaborationText(40).optional(),
   })
   .refine((v) =>
     v.approval_mode || v.approval_scope || v.delivery_id
-      ? v.action === 'set' && !!v.approval_mode && v.include_models === undefined &&
+      ? v.action === 'set' && !!v.approval_mode && v.list_models === undefined &&
         !v.model_id && !v.reasoning_effort && v.workspace_id === undefined &&
         !(v.delivery_id && v.approval_scope === 'session')
       : v.action === 'get'
       ? !v.model_id && !v.reasoning_effort && v.workspace_id === undefined
-      : v.include_models === undefined && (v.workspace_id === undefined
+      : v.list_models === undefined && (v.workspace_id === undefined
         ? !!(v.model_id || v.reasoning_effort) : !v.model_id && !v.reasoning_effort),
   )
 export type SessionConfiguration = z.infer<typeof configSchema>
@@ -443,9 +504,10 @@ const sessionSetDefinition: PreparedToolDefinition = {
         additionalProperties: false,
         required: ['action'],
         properties: {
-          action: { type: 'string', enum: ['get', 'set'] },
+          action: { type: 'string', enum: ['get', 'set','create','cancel'] },
+          revision:{type:'string'},run_id:{type:'string'},driver:{type:'string'},title:{type:'string'},task:{type:'string'},
           session_id: { type: 'integer', minimum: 1 },
-          include_models: { type: 'boolean' },
+          list_models: { type: 'boolean' },
           approval_mode: { type: 'string', enum: ['confirm', 'auto'] },
           approval_scope: { type: 'string', enum: ['run', 'session'] },
           delivery_id: { type: 'string' },
@@ -460,14 +522,16 @@ const sessionSetDefinition: PreparedToolDefinition = {
 }
 export function createSessionSetTool(port: SessionDirectoryPort): ToolDefinition {
   return {
-    definition: sessionSetDefinition,
+    definition: port.control?{...sessionSetDefinition,schema:{...sessionSetDefinition.schema,collaborationControl:true}}:sessionSetDefinition,
     effect: 'write',
-    effectForInput: (input) => (configSchema.parse(input).action === 'get' ? 'read' : 'write'),
+    effectForInput: (input) => (configSchema.safeParse(input).data?.action === 'get' ? 'read' : 'write'),
     destructive: true,
     requiresInteraction: true,
     confirmationReplay: true,
-    validate: (input) => configSchema.safeParse(input),
+    validate: (input) => (port.control?z.union([controlRequest,configSchema]):configSchema).safeParse(input),
     async execute(input, scope, call) {
+      const control=controlRequest.safeParse(input)
+      if(control.success&&port.control)return port.control(control.data,scope,call)
       const parsed = configSchema.safeParse(input)
       if (!parsed.success || !port.configure) return failure('配置参数无效')
       const id = parsed.data.session_id ?? sessionIdOf(scope.identity)
@@ -475,20 +539,6 @@ export function createSessionSetTool(port: SessionDirectoryPort): ToolDefinition
       return port.configure({ ...parsed.data, session_id: id }, scope, call)
     },
   }
-}
-export function sessionToolCatalog(platforms: readonly string[]) {
-  return [
-    sessionListDefinition(platforms),
-    sessionReadDefinition,
-    sessionSendDefinition,
-    sessionSetDefinition,
-  ].map((d) => {
-    const fn = structuredClone(d.schema.function) as { name: string; description: string; parameters: { properties: Record<string, import('../../models.js').Json> } }
-    const props = fn.parameters.properties as Record<string, unknown>
-    for (const field of ['approval_mode', 'approval_scope', 'delivery_id', 'notify']) delete props[field]
-    if (fn.name === 'session_set') fn.description = '查询或设置工作区、模型或思考档位。'
-    return fn
-  })
 }
 export function parseSessionOperation(name: string, args: unknown) {
   const schema = {
@@ -498,6 +548,12 @@ export function parseSessionOperation(name: string, args: unknown) {
     session_set: configSchema,
   }[name]
   if (!schema || (args && typeof args === 'object' &&
-    ['approval_mode', 'approval_scope', 'delivery_id', 'notify'].some(field => field in args))) throw new Error()
+    ['approval_mode', 'approval_scope', ...(name==='session_read'?[]:['delivery_id']), 'notify'].some(field => field in args))) throw new Error()
+  if (name === 'session_read' && args && typeof args === 'object' && 'around_message_id' in args
+    && typeof args.around_message_id === 'string' && /^native:[0-9a-f]{24}$/.test(args.around_message_id)) {
+    const data = sessionReadSchema.parse({ ...args, around_message_id: 1 })
+    if (data.session_id <= 2147483647) throw new Error('原生消息定位仅用于外部会话')
+    return { ...data, around_message_id: args.around_message_id }
+  }
   return schema.parse(args)
 }

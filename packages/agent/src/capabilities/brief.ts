@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '../tools/agents/directory.js'
 import type { CapabilityCatalog, Json, PreparedToolDefinition, RunCapabilities } from '../models.js'
 import { normalizePreferenceResponse, readPreferenceDocument } from '@gugu/agent/shared/preferences-general'
 import { createCapabilityCatalog } from './catalog.js'
@@ -85,18 +86,19 @@ export function createAgentToolBrief(preferences: unknown, tools: readonly Prepa
 /** 简介模式保留固定入口，原始 Schema 仍可由运行时查询。 */
 export function projectAgentToolBrief(catalog: CapabilityCatalog | null, names: readonly string[], shellReminder?: string): Pick<RunCapabilities, 'providerToolNames' | 'toolReminder'> {
   if (!catalog?.fixedAdapter) return catalog?.mcpReminder ? { toolReminder: catalog.mcpReminder } : {}
-  const providerToolNames = ['call_tool', 'search_tools', 'use_skill', 'ask_user', 'stop_recurring', 'choose_no_reply', 'shell', 'agent_message', 'agent_wait', 'agent_cancel', 'agent_inspect']
+  const providerToolNames = ['call_tool', 'search_tools', 'use_skill', 'ask_user', 'stop_recurring', 'choose_no_reply', 'shell', 'agent_create', 'agent_send', 'agent_wait']
     .filter(name => names.includes(name))
   const toolReminder = [catalog.toolCatalog, shellReminder, catalog.mcpReminder].filter(Boolean).join('\n\n')
   return { providerToolNames, ...(toolReminder ? { toolReminder } : {}) }
 }
 
 /** 从当前运行已授权的定义生成目录和发给模型的工具声明。 */
-export function projectToolCatalog(preferences: unknown, tools: PreparedToolDefinition[], mcpReminder: string) {
+export function projectToolCatalog(preferences: unknown, authorized: PreparedToolDefinition[], mcpReminder: string) {
+  const {tools,grants}=collaborationDirectory(authorized)
   const toolNames = tools.map(tool => tool.name)
   const catalog = createAgentToolBrief(preferences, tools)
   const brief = projectAgentToolBrief({ ...catalog, mcpReminder }, toolNames)
   const { providerToolNames } = brief
   const visible = providerToolNames ? tools.filter(tool => providerToolNames.includes(tool.name)) : tools
-  return { capabilities: { toolNames, tools, ...brief }, visible }
+  return { capabilities: { toolNames, tools, ...brief, ...(grants.length?{collaborationGrants:grants}:{}) }, visible }
 }

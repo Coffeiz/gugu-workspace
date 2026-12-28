@@ -194,6 +194,7 @@ export function useExternalAgents() {
     selectedSessionId,
     searchQuery,
     selectedDetail,
+    displayedDetail: selectedDetail,
     selectedConnection: computed(() =>
       connections.value.find((a) => a.driverId === selectedDetail.value?.driverId),
     ),
@@ -217,6 +218,7 @@ export function useExternalAgents() {
     listModels: async () => [],
     sendCurrentMessage: async () => false,
     listScrollTop: ref(0),
+    sessionBadges: ref({}),
     draftText: ref(''),
     canSendInSelected: ref(true),
     canConfigureSelected: ref(true),

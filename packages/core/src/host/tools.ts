@@ -1,3 +1,5 @@
+export { historyPage } from '@gugu/agent/sessions/history-page'
+export {waitForAgents, waitState} from '@gugu/agent/tools/agents/wait'
 export { type CurrentTurnAttachment, createCurrentTurnImageReferences, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments } from '@gugu/agent/attachments/current-turn'
 export { createDesktopChatAttachmentStore, readDesktopChatAttachmentDrafts } from '../attachments/desktop-store.js'
 export { classifyHostFilePath, hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '@gugu/agent/security/host-file-policy'
@@ -7,7 +9,7 @@ export { createMcpManagementCreateOperations, createMcpManagementEditOperations,
 export { createCallToolAdapter, rejectAdapterCall, resolveCallTool } from '@gugu/agent/tools/meta/call-adapter'
 export { PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, describeProjectDeleteTargets, projectDeleteInputSchema, projectDeleteParameters } from '@gugu/agent/tools/projects/delete-project'
 export { resolveProject } from '@gugu/agent/tools/projects/selector'
-export { type SessionDirectoryPort, type SessionSendGatePort, describeSessionSendTarget } from '@gugu/agent/tools/sessions/directory'
+export { listPage, type SessionDirectoryPort, type SessionSendGatePort, describeSessionSendTarget } from '@gugu/agent/tools/sessions/directory'
 export { createDesktopAgentShellTool } from '@gugu/agent/tools/shell/index'
 export { type ToolClock, createTimeTool } from '@gugu/agent/tools/time/index'
 export { desktopReadPorts } from '@gugu/agent/tools/web/desktop-read'
@@ -25,4 +27,4 @@ export { createViewedImageCache } from '../attachments/viewed-image.js'
 
 export { projectToolResult } from '@gugu/agent/providers/tool-result-format'
 
-export { type ExternalBusinessHost, externalBusinessCatalog, parseExternalTool, searchExternalTools, isBusinessOperation, executeBusinessTool } from './external-business.js'
+export { externalInputError, resolveCollaboration,projectAgentResult,publicPendingInteraction,type ExternalBusinessHost, externalBusinessCatalog, parseExternalTool, searchExternalTools, isBusinessOperation, executeBusinessTool, EXTERNAL_GUIDE_MODULES, MODULE_GUIDES, getModuleGuide, externalGuideResources, readExternalGuideResource } from './external-business.js'

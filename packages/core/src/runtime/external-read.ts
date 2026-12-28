@@ -98,15 +98,17 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
         const target = await reader.lookup(ownerId, args, signal)
         return target && publicSession(target)
       }
-      const input = parseExternalOperation(name, args)
+      const scan=name==='session_list'&&args&&typeof args==='object'&&'scan' in args?args.scan:undefined
+      const input = parseExternalOperation(name, scan===undefined?args:Object.fromEntries(Object.entries(args as object).filter(([key])=>key!=='scan')))
       if (name === 'session_list') {
-        const rows = await reader.list({ ownerId }, input as Parameters<SessionDirectoryPort['list']>[1], signal)
+        const rows = await reader.list({ ownerId }, {...input,...(typeof scan==='number'&&Number.isSafeInteger(scan)&&scan>0&&scan<=100000?{limit:scan}:{})} as Parameters<SessionDirectoryPort['list']>[1], signal)
         return rows.map(publicSession)
       }
       const result = await reader.read({ ownerId }, input as SessionReadInput, signal)
       if (!result) return { error: '会话不存在或不可访问' }
-      const { session_id, title, execution_phase, messages, has_more } = result
-      return { session_id, title, platform: 'gugu', source: 'web', execution_phase, messages, has_more }
+      if ('error' in result) return result
+      const { session_id, title, execution_phase, messages, has_more, snapshot, tools, items, next_cursor } = result
+      return { session_id, title, platform: 'gugu', source: 'web', execution_phase, messages, has_more, ...(items && { items, next_cursor }), ...(snapshot&&{snapshot}),...(tools&&{tools}) }
     }
     default: throw new CoreError('invalid_request', '不支持的只读工具')
   }

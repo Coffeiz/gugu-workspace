@@ -388,6 +388,7 @@ export interface PreparedToolDefinition {
 }
 
 export interface RunCapabilities {
+  readonly collaborationGrants?: readonly string[]
   readonly toolNames: readonly string[]
   readonly tools: readonly PreparedToolDefinition[]
   readonly providerToolNames?: readonly string[]
@@ -709,12 +710,21 @@ export interface RunEvent {
   readonly payload: Readonly<Record<string, unknown>>
 }
 
+export interface PeerWait {
+  readonly toolCallId:string
+  readonly waitId:string
+  readonly deadlineMs:number
+  readonly mode:'any'|'all'
+  readonly onInteraction:'return'|'continue'
+  readonly targets:readonly {target:string,run_id?:string,delivery_id?:string}[]
+}
+
 export interface RunCheckpoint<C> {
   /** 只有成功创建子 Run 的父 Run 才读取交付队列。 */
   readonly acceptsSubagentFinals?: boolean
   readonly subagentWaitChildId?: string | null
   readonly subagentWaitDeadline?: number | null
-  readonly backgroundWaits?: readonly ({ readonly shell: true; readonly toolCallId: string } | {
+  readonly backgroundWaits?: readonly (PeerWait | { readonly shell: true; readonly toolCallId: string } | {
     readonly toolCallId: string
     readonly childParentRunId: string
     readonly childId: string

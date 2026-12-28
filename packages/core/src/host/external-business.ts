@@ -1,3 +1,9 @@
+import { invalidInputResult } from '@gugu/agent/tools/input-errors'
+import type { Json } from '@gugu/agent/models'
+import {externalAgentInputError,resolveExternalAgentAction,projectAgentResult,publicPendingInteraction} from '@gugu/agent/tools/agents/directory'
+export {projectAgentResult,publicPendingInteraction}
+import { getModuleGuide, MODULE_GUIDES, EXTERNAL_GUIDE_MODULES, externalGuideResources, readExternalGuideResource } from './external-guides.js'
+export { getModuleGuide, MODULE_GUIDES, EXTERNAL_GUIDE_MODULES, externalGuideResources, readExternalGuideResource }
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { externalToolCatalog, parseExternalOperation } from '@gugu/agent/tools/meta/external'
@@ -17,7 +23,7 @@ export interface ExternalBusinessHost {
 }
 type Execution = ExternalBusinessHost & { valid(): void }
 type Policy = 'index' | 'detail' | 'write' | 'destructive'
-const modules = ['project', 'calendar', 'note', 'canvas', 'schedule', 'session', 'workspace'] as const
+const modules = ['project', 'calendar', 'note', 'canvas', 'schedule', 'session', 'agent', 'workspace'] as const
 type Module = typeof modules[number]
 function tool<S extends z.ZodType>(module: Module, description: string, schema: S,
   execute: (args: z.output<S>, api: Execution) => Promise<unknown>, policy: Policy = 'write') {
@@ -193,20 +199,27 @@ const readModules: Record<string, Module> = {
   get_project: 'project', list_projects: 'project', list_events: 'calendar', note_get: 'note', note_search: 'note',
   canvas_get: 'canvas', canvas_list: 'canvas', get_scheduled_task: 'schedule', list_scheduled_tasks: 'schedule',
   view_media: 'workspace', list_workspaces: 'workspace',
-  session_list: 'session', session_read: 'session', session_set: 'session', session_send: 'session',
+  agent_list:'agent',agent_read:'agent',agent_send:'agent',agent_respond:'agent',agent_create:'agent',agent_set:'agent',agent_cancel:'agent',agent_wait:'agent',
 }
 export function isBusinessOperation(name: string): name is keyof typeof registry {
   return Object.hasOwn(registry, name)
 }
-export function externalBusinessCatalog(platforms: string[]) {
-  return [...externalToolCatalog(platforms), ...Object.entries(registry).map(([name, entry]) => {
+export function externalBusinessCatalog(platforms: string[], externalWake = false) {
+  return [...externalToolCatalog(platforms, externalWake), ...Object.entries(registry).map(([name, entry]) => {
     const { $schema, ...inputSchema } = z.toJSONSchema(entry.schema, { io: 'input' })
     return { name, description: entry.description + (entry.destructive ? '，需本人确认' : ''), inputSchema }
   })]
 }
 export function searchExternalTools(tools: Parameters<typeof searchGrantedTools>[0], input: Row) {
   if (!Object.hasOwn(input, 'module')) return searchGrantedTools(tools, input)
-  const { module } = z.strictObject({ module: z.enum(modules) }).parse(input)
+  const { module, view } = z.strictObject({
+    module: z.enum(modules),
+    view: z.enum(['summary', 'guide']).optional(),
+  }).parse(input)
+  if (view === 'guide') {
+    const guide = getModuleGuide(module === 'session' ? 'agent' : module)
+    return { module, view: 'guide', guide: guide ?? '' }
+  }
   return { results: tools.filter(({ name }) => (isBusinessOperation(name) ? registry[name].module : readModules[name]) === module)
     .map(({ name, description }) => ({ name, description })) }
 }
@@ -249,4 +262,17 @@ export async function executeBusinessTool(name: keyof typeof registry, input: Ro
   })
   valid()
   return result
+}
+
+export function resolveCollaboration(name:string,input:Row, externalWake = false){
+  return resolveExternalAgentAction(name,input,externalWake)
+}
+
+export function externalInputError(tool: { name: string; inputSchema: Row }, input: Row, wake: boolean, error?: unknown) {
+  if (tool.name.startsWith('agent_')) {
+    const details = externalAgentInputError(tool.name, input, wake)
+    if (details) return details
+  }
+  const definition = { name: tool.name, schema: { function: { name: tool.name, parameters: tool.inputSchema as Json } } }
+  return invalidInputResult(definition, input, error).value
 }

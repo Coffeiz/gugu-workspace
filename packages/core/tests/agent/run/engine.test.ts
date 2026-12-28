@@ -88,6 +88,8 @@ describe('Harness Run生命周期与持久化边界', () => {
     ] }], [{ type: 'complete', text: '已完成', calls: [] }]])
     const observations: import('@gugu/agent/observation').AgentObservation[] = []
     f.ports.observation = { record: event => observations.push(event) }
+    const logs: import('@gugu/agent/logging').AgentRunLogEvent[] = []
+    f.ports.log = { write: event => logs.push(event) }
     f.ports.tools.plan = vi.fn(async () => ({ mode: 'parallel' as const, maxConcurrency: 2 }))
     f.ports.tools.dispatch = vi.fn(async call => call.name === 'read_alpha'
       ? Promise.reject(new Error('合成异常正文'))
@@ -98,6 +100,9 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(typeof batch?.durationMs).toBe('number')
     expect(observations.find(event => event.attributes?.errorCode)).toMatchObject({ status: 'error', attributes: { errorCode: 'upstream_failed' } })
     expect(JSON.stringify(observations)).not.toContain('合成异常正文')
+    const log = logs.find(event => event.event === 'agent.tools.parallel_batch')
+    expect(log?.attributes).toMatchObject({ calls: 2, failed: 1 })
+    expect(JSON.stringify(logs)).not.toMatch(/合成敏感值|合成异常正文|privateValue/)
   })
   it('不完整 Provider 轮将实际输出写入 LoopScope，并只写安全结构日志', async () => {
     const f = fixture([[{ type: 'complete', text: '合成截断输出', calls: [], finishReason: 'incomplete', incompleteReason: 'max_output_tokens' }]])
@@ -1091,8 +1096,9 @@ describe('Harness Run生命周期与持久化边界', () => {
 it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
  const {createSessionReadTool}=await import('@gugu/agent/tools/sessions/directory')
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
- const call={id:'read-history',name:'session_read',input:{session_id:7}}
+ const call={id:'read-history',name:'agent_read',input:{target:'session:7'}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
+ f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['session_read']}})
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))
  f.ports.tools=createToolRegistry({tools:[createSessionReadTool({read,async list(){return []}})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']

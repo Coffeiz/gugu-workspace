@@ -19,10 +19,12 @@ export function desktopImGroupToolAllowed(platform: ImActor['platform'], verifie
   }, name)
 }
 
-const delegationTools = new Set(['agent_message', 'agent_wait', 'agent_inbox', 'agent_cancel', 'agent_inspect', 'subagent_result'])
+const delegationTools = new Set(['agent_message', 'agent_wait', 'agent_cancel', 'agent_inspect', 'subagent_result'])
 
+// 对外事件只允许投影协作状态，工具参数和结果不进入 IM 流。
+const collaborationEvents = new Set(['agent_list', 'agent_create', 'agent_send', 'agent_read', 'agent_set', 'agent_wait', 'agent_cancel', 'subagent_result'])
 export function isImInternalDelegationTool(name: unknown): boolean {
-  return typeof name === 'string' && delegationTools.has(name)
+  return typeof name === 'string' && collaborationEvents.has(name)
 }
 
 /** 复用现有发现/派发规则；平台不支持的工具在两个入口均不可见和不可执行。 */
@@ -30,8 +32,9 @@ export function imCanUseTool(actor: Pick<ImActor, 'platform' | 'chatType' | 'rol
   name = canonicalAgentToolName(name)
   if (!publicPlatforms.has(actor.platform) || !imAllowsTool(name)) return false
   if (name === 'choose_no_reply') return actor.chatType === 'group' && groupAutoReply === true
-  if (actor.chatType === 'group' && (isImInternalDelegationTool(name) || name === 'bind_web_session')) return false
+  if (actor.chatType === 'group' && (name === 'bind_web_session' || name === 'session_search')) return false
   if (isVerifiedImOwner(actor)) return imOwnerAllowsTool(actor.platform, name)
+  if (actor.chatType === 'group' && delegationTools.has(name)) return false
   return imMemberAllowsTool(actor, name)
 }
 
@@ -61,7 +64,7 @@ export function imSkillToolsAvailable(skill: { readonly key?: string }, availabl
 export function imUnavailableTool(name: string) {
   if (!imAllowsTool(name))
     return { error: '当前 IM 场景不支持此工具', error_code: 'tool_unsupported_in_scene' }
-  if (groupTools.has(canonicalAgentToolName(name)) || isImInternalDelegationTool(name) || filterConfiguredAgentTools([name]).length)
+  if (groupTools.has(canonicalAgentToolName(name)) || delegationTools.has(name) || filterConfiguredAgentTools([name]).length)
     return { error: '没有权限使用此工具或工具当前未开放', error_code: 'tool_not_allowed' }
   return { error: '工具不存在', error_code: 'tool_not_found' }
 }

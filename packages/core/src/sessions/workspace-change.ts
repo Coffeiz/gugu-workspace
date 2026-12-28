@@ -25,6 +25,18 @@ type Result = {
 }
 const personal = { workspace_id: 'personal', workspace_name: '个人文件' }
 
+export async function resolveSessionWorkspace(db: Kysely<Database>, backend: Backend, owner: string,
+  value: unknown, directories?: Input['directories']): Promise<Workspace | null> {
+  if (value == null || value === 'personal') return personal
+  if (backend === 'sqlite') {
+    const directory = directories?.find(d => d.id === value)
+    return directory ? { workspace_id: directory.id, workspace_name: directory.name } : null
+  }
+  if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) return null
+  const target = await createWorkspaceShellTargetReader(db, backend)(owner, Number(value))
+  return target && { workspace_id: target.workspaceId, workspace_name: target.workspaceName }
+}
+
 export function desktopBinding(id: string, name: string) {
   return { workspace_id: id, workspace_name: name, kind: 'directory', space: 'workspace',
     project_id: null, directory_id: id, directory_name: name }
@@ -33,7 +45,7 @@ export function desktopBinding(id: string, name: string) {
 async function apply(db: Kysely<Database>, backend: Backend, owner: string, id: number, target: Workspace) {
   if (backend === 'postgres') {
     const workspace = target.workspace_id === 'personal' ? null : Number(target.workspace_id)
-    await sql`UPDATE agent_sessions SET workspace_id=${workspace} WHERE user_id=${owner} AND id=${id}`.execute(db)
+    await sql`UPDATE agent_sessions SET workspace_id=${workspace}, context_epoch=context_epoch+1 WHERE user_id=${owner} AND id=${id}`.execute(db)
   } else {
     const base = sql`CASE WHEN json_type(session_context)='object' THEN session_context ELSE '{}' END`
     const context = target.workspace_id === 'personal'
@@ -42,6 +54,17 @@ async function apply(db: Kysely<Database>, backend: Backend, owner: string, id: 
     await sql`UPDATE agent_sessions SET session_context=${context}, context_epoch=context_epoch+1
       WHERE user_id=${owner} AND id=${id}`.execute(db)
   }
+}
+
+// 在事务回滚后、进入宿主通用错误映射前区分业务拒绝。通信中断等未知结果仍由调用方核对。
+export function workspaceChangeRejection(error: unknown) {
+  if (error instanceof CoreError) {
+    const { code } = error
+    if (code === 'busy') return { code, changed: false, error: '目标会话忙碌，未切换工作区。请等待空闲后重新查询设置' }
+    if (code === 'conflict') return { code: 'stale_target', changed: false, error: '会话或目录已变化，未切换工作区。请重新查询设置' }
+    if (code === 'not_found') return { code, changed: false, error: '会话或工作区不可用，请重新查询' }
+  }
+  throw error
 }
 
 // 计划与提交使用同一份归属和版本检查。调用方在写事务中传入用户确认过的计划。
@@ -55,17 +78,20 @@ export async function sessionWorkspaceChange(db: Kysely<Database>, backend: Back
     : sql`(s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
       ${pg ? sql`` : sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions d
         WHERE d.owner_id=s.user_id AND d.session_id=s.id)`}`
-  const { rows: [row] } = await sql<{ active_run_id: string | null; binding: unknown; title: string | null; waiting: boolean }>`
-    SELECT active_run_id,title,${pg ? sql`workspace_id` : sql`session_context`} AS binding,
+  const { rows: [row] } = await sql<{ active_run_id: string | null; binding: unknown; title: string | null; waiting: boolean; context_epoch: number }>`
+    SELECT active_run_id,title,context_epoch,${pg ? sql`workspace_id` : sql`session_context`} AS binding,
       EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
-        AND c.status='waiting') AS waiting
+        AND c.status='waiting') ${pg ? sql`` : sql`OR EXISTS (
+          SELECT 1 FROM agent_session_send_receipts r WHERE r.target_session_id=s.id AND r.dispatch='queued'
+        )`} AS waiting
     FROM agent_sessions s WHERE user_id=${owner} AND id=${id} AND ${target}
     ${pg && input.confirmed ? sql`FOR UPDATE` : sql``}`.execute(db)
   if (!row) throw new CoreError('not_found', '会话不存在')
   const { rows: [old] } = await sql<{result: string}>`SELECT result FROM agent_session_workspace_changes
     WHERE session_id=${id} AND request_id=${input.request}`.execute(db)
   if (old) return { result: { ...JSON.parse(old.result) as Result, replayed: true } }
-  if ((!input.selfRun && row.waiting) || (row.active_run_id ?? undefined) !== input.selfRun) throw new CoreError('conflict', '会话忙碌或运行已结束')
+  if (!input.selfRun && (row.waiting || row.active_run_id != null)) throw new CoreError('busy', '目标会话忙碌，未切换工作区')
+  if (input.selfRun && row.active_run_id !== input.selfRun) throw new CoreError('conflict', '当前运行已结束')
   if (input.selfRun) {
     const pending = await sql`SELECT 1 FROM agent_session_workspace_changes
       WHERE session_id=${id} AND pending_run=${input.selfRun}`.execute(db)
@@ -73,22 +99,12 @@ export async function sessionWorkspaceChange(db: Kysely<Database>, backend: Back
   }
   const binding = pg ? undefined : readAgentSessionContext(row.binding, 'sqlite').workspace_binding
   const original = pg ? row.binding : binding && typeof binding === 'object' && 'directory_id' in binding ? binding.directory_id : null
-  async function resolve(value: unknown): Promise<Workspace | null> {
-    if (value == null || value === 'personal') return personal
-    if (!pg) {
-      const directory = input.directories?.find(d => d.id === value)
-      return directory ? { workspace_id: directory.id, workspace_name: directory.name } : null
-    }
-    if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) return null
-    const target = await createWorkspaceShellTargetReader(db, backend)(user, Number(value))
-    return target && { workspace_id: target.workspaceId, workspace_name: target.workspaceName }
-  }
-  const previous = await resolve(original) ?? { workspace_id: String(original), workspace_name: '已失效' }
-  const current = await resolve(input.workspace)
+  const previous = await resolveSessionWorkspace(db, backend, user, original, input.directories) ?? { workspace_id: String(original), workspace_name: '已失效' }
+  const current = await resolveSessionWorkspace(db, backend, user, input.workspace, input.directories)
   if (!current) throw new CoreError('not_found', '工作区不存在或不可用')
   const result: Result = { session_id: id, platform: 'gugu', previous, current,
     changed: previous.workspace_id !== current.workspace_id, effective_from: 'next_run', active_run_affected: false }
-  const version = JSON.stringify([row.title, previous, current, input.selfRun])
+  const version = JSON.stringify([row.title, row.context_epoch, previous, current, input.selfRun])
   if (!input.confirmed || !result.changed) return { result, version, title: row.title }
   if (input.confirmed !== version) throw new CoreError('conflict', '会话或目录已变化，请重新确认')
   if (input.selfRun) {

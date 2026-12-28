@@ -197,8 +197,8 @@ test('平台流投影独占正文且与交互/附件共用串行收据，recover
 
 test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只外发状态摘要', async () => {
   const f = deliveryFixture([event(1, 'round_end', { text: '我重新派一个任务。' }),
-    event(2, 'tool_call', { name: 'agent_message', toolCallId: 'delegate-call', input: '内部任务' }),
-    event(3, 'tool_done', { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', result: '内部结果',
+    event(2, 'tool_call', { name: 'agent_create', toolCallId: 'delegate-call', input: '内部任务' }),
+    event(3, 'tool_done', { name: 'agent_create', toolCallId: 'delegate-call', status: 'success', result: '内部结果',
       display: { kind: 'tool', eventId: 'delegate-display', toolDurationMs: 6000,
         toolInput: { agentId: 'builtin:searcher', task: '内部任务' }, toolLabelOverride: '内部标签', toolResult: '内部结果' } })])
   const projected: RunEvent[] = []
@@ -212,13 +212,13 @@ test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只�
   } } })
   await delivery.start(identity)
   await delivery.recover(identity)
-  assert.deepEqual(notices, ['✅ 联系 Searcher：完成'])
+  assert.deepEqual(notices, ['✅ 创建 Searcher：完成'])
   assert.deepEqual(projected.map(({ type, payload }) => ({ type, payload })), [
     { type: 'round_end', payload: { text: '我重新派一个任务。' } },
     { type: 'tool_call', payload: {} },
-    { type: 'tool_done', payload: { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', toolDurationMs: 6000,
+    { type: 'tool_done', payload: { name: 'agent_create', toolCallId: 'delegate-call', status: 'success', toolDurationMs: 6000,
       display: { kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call',
-        toolName: 'agent_message', toolStatus: 'success', toolDurationMs: 6000, subagentTarget: 'Searcher' } } },
+        toolName: 'agent_create', toolStatus: 'success', toolDurationMs: 6000, subagentTarget: 'Searcher' } } },
   ])
 })
 
@@ -510,6 +510,17 @@ test('恢复投递时用日语发送整理提示，已用旧版中文登记的�
     'コンテキストを整理できませんでした。処理を続けます。',
   ])
   assert.equal(f.cursor, 4)
+})
+
+test('智能体答复的直接调用和工具转调用均显示本地化名称', () => {
+  for (const event of [
+    { name: 'agent_respond', status: 'success' },
+    { name: 'call_tool', status: 'success', display: { toolInput: { tool_name: 'agent_respond' } } },
+  ]) {
+    assert.equal(formatImToolReceipt(event, undefined, 'zh-CN'), '✅ 答复智能体：完成')
+    assert.equal(formatImToolReceipt(event, undefined, 'ja-JP'), '✅ エージェントに回答：完了')
+    assert.equal(formatImToolReceipt(event, undefined, 'en-US'), '✅ Respond to agent: completed')
+  }
 })
 
 test('工具回执按语言显示真实工具名称，Shell 回执缺少说明时显示统一默认名', () => {

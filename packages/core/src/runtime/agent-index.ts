@@ -1,3 +1,4 @@
+export {activityRecord,activityRevision} from '../sessions/activity.js'
 export { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs'
 export type { ConsumedInitialMedia } from '@gugu/agent/models'
 export { sameToolResultControl,snapshotInteraction,snapshotToolResult } from '@gugu/agent/context/history/canonical-history'

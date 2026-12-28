@@ -33,6 +33,41 @@ function communicationPorts(db: Parameters<typeof createAgentInbox>[0], secret: 
   }
 }
 
+it('子会话分页跨过原先的 32 条上限，同时间的记录不重不漏，拒绝跨父会话游标和未授权资源', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-pages-'))
+  try {
+    const path = join(dir, 'test.sqlite')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const db = runtime.db
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成父会话'))
+      const parent = { ownerId, sessionId: String(session.id), runId: 'parent' }
+      const secret = '合成测试密钥'
+      const deliveries = createSubagentDeliveryStore(db, secret, () => '2026-01-01T00:00:00.000Z', 'sqlite')
+      const service = createSubagentService({ ...communicationPorts(db, secret), deliveries,
+        authorizeResources: async (_, refs) => !refs.length })
+      const signal = new AbortController().signal
+      await expect(service.spawn(parent, 'bad', 'searcher', { task: '核对', resourceRefs: ['session:1'] }, signal))
+        .rejects.toMatchObject({ code: 'INVALID_RESOURCE_REFS' })
+      const ids = []
+      for (let n = 0; n < 34; n++) {
+        const { run } = await service.spawn(parent, String(n), 'searcher', { task: '核对' }, signal)
+        await deliveries.complete(parent, run.runId, { status: 'completed', finalMessage: '完成' })
+        ids.push(run.childId)
+      }
+      const page = await service.list(parent, 6, undefined, true)
+      expect(page.runs).toHaveLength(6)
+      expect(page.creators?.[0]?.id).toBe('builtin:searcher')
+      const cursor = page.next_cursor!
+      await expect(service.list({ ...parent, sessionId: '999' }, 6, cursor)).rejects.toMatchObject({ code: 'INVALID_CURSOR' })
+      const rest = await service.list(parent, 50, cursor)
+      expect(rest.next_cursor).toBeNull()
+      expect([...page.runs, ...rest.runs].map(r => r.childId)).toEqual(ids.sort())
+    } finally { await runtime.close() }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
 it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投递消息', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-subagent-conversation-'))
   const path = join(directory, 'agent.sqlite')
@@ -474,5 +509,66 @@ it('双向收件箱重启后按 Run 恢复，消费失败回滚且发送重放�
         expect(await inbox.pending(parent)).toHaveLength(1)
       } finally { await leases.release(child, lease) }
     } finally { await reopened.runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出和交互引用', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-child-status-'))
+  try {
+    const path = join(directory, 'test.sqlite')
+    const secret = '合成快照密钥'
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成父会话'))
+      const first = { ownerId, sessionId: String(session.id), runId: 'first-parent-run' }
+      const second = { ...first, runId: 'second-parent-run' }
+      const deliveries = createSubagentDeliveryStore(db, secret, undefined, 'sqlite')
+      const a = await deliveries.admit(first, 'first', 'first', { input: { task: '合成任务甲' }, modelIdentity: '合成模型' })
+      const b = await deliveries.admit(second, 'second', 'second', { input: { task: '合成任务乙' }, modelIdentity: '合成模型' })
+      await sql`UPDATE agent_subagent_deliveries SET child_id=${b.childId}
+        WHERE owner_id=${ownerId} AND parent_session_id=${first.sessionId} AND parent_run_id=${first.runId} AND child_id=${a.childId}`.execute(db)
+      const checkpoint = await initialCheckpoint(first)
+      const service = createSubagentService({
+        ...communicationPorts(db, secret),
+        deliveries,
+        async parentBinding(source) {
+          return source.runId === 'revoked' ? null : { agentId: 'builtin:main', modelIdentity: '合成模型' }
+        },
+        childCheckpoints: {
+          async read(execution) {
+            const round = execution.runId === a.runId ? 3 : 7
+            return {
+              ...checkpoint,
+              identity: execution,
+              round,
+              status: 'waiting',
+              phase: 'tools',
+              pending: { kind: 'question', id: '合成私密交互', toolCall: { id: 'secret', name: 'ask_user', input: {} } },
+              displayTimeline: [0, 1].map(index => ({
+                kind: 'tool', eventId: 'event-' + index, runId: execution.runId, roundId: execution.runId + ':' + round,
+                toolCallId: '合成私密工具-' + index, toolName: index ? 'shell' : 'mcp_private_tool',
+                toolStatus: 'running', toolInput: '合成私密参数', toolResult: '合成私密输出',
+              })),
+            } as RunCheckpoint<unknown>
+          },
+        },
+      })
+      await expect(service.history(first, b.childId, 20))
+        .resolves.toMatchObject({ items:[{ type:'message', role:'user', content:'合成任务甲' }], next_cursor:null })
+      await expect(service.history(second, b.childId, 20))
+        .resolves.toMatchObject({ items:[{ type:'message', role:'user', content:'合成任务乙' }], next_cursor:null })
+      const one = await service.inspectStatus(first, b.childId)
+      expect(one).toMatchObject({ snapshot: {
+        round: 3, status: 'waiting_input', phase: 'waiting', active_count: 2,
+        pending_interaction: { kind: 'question', requires_owner: true },
+      } })
+      expect(JSON.stringify(one)).not.toMatch(/合成私密|mcp_private_tool/)
+      await expect(service.inspectStatus(second, b.childId)).resolves.toMatchObject({ snapshot: { round: 7 } })
+      await expect(service.inspectStatus({ ...first, ownerId: '22222222-2222-4222-8222-222222222222' }, b.childId))
+        .rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+      await expect(service.inspectStatus({ ...first, runId: 'revoked' }, b.childId)).rejects.toMatchObject({ code: 'AGENT_UNAVAILABLE' })
+    } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

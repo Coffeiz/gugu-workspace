@@ -6,15 +6,15 @@ import { imagePreviewSource } from './image-preview.js'
 /** Agent 工具气泡的稳定名称映射。工具事件只保存 toolName，显示文案随界面语言变化。 */
 export const toolNames = {
   'zh-CN': {
-    agent_message: '联系子 Agent',
-    agent_message_target: '联系 {target}',
+    agent_list: '列出智能体', agent_create: '创建智能体', agent_read: '查看智能体', agent_send: '发送消息', agent_set: '智能体设置',
+    agent_respond: '答复智能体',
+    agent_create_target: '创建 {target}',
+    agent_send_target: '联系 {target}',
     agent_wait_target: '等待 {target}',
-    agent_inspect_target: '查看 {target} 活动',
+    agent_read_target: '查看 {target} 活动', agent_list_target: '查看 {target} 活动',
     agent_cancel_target: '取消 {target}',
     agent_wait: '等待任务回执',
-    agent_inbox: '检查子 Agent 信箱',
-    agent_inspect: '查看子 Agent 活动',
-    agent_cancel: '取消子 Agent',
+    agent_cancel: '停止智能体任务',
     shell_directory: '查看目录', shell_directory_target: '查看目录 {target}', shell_read: '读取文件', shell_read_target: '读取 {target}',
     shell_search: '搜索内容', shell_search_target: '在 {target} 中搜索内容', shell_find: '查找文件', shell_find_target: '在 {target} 中查找文件',
     shell_check: '检查与统计', shell_check_target: '检查 {target}', shell_checks: '执行多项检查', shell_git: '查看 Git 状态', shell_git_diff: '查看 Git 差异', shell_git_history: '查看 Git 历史',
@@ -36,22 +36,22 @@ export const toolNames = {
     use_skill: '调用技能', call_tool: '调用工具', search_tools: '搜索工具', create_skill: '创建技能', ask_user: '询问用户',
     list_workspaces: '查询工作区', get_workspace: '查看工作区', create_workspace: '新建工作区', update_workspace: '更新工作区', set_project_workspace: '设置项目工作区关联',
     save_knowledge: '保存知识', read_knowledge: '读取知识', remember: '记住', delete_knowledge: '删除知识', search_memory: '搜索记忆',
-    list_pins: '读取置顶消息', unpin_message: '取消置顶', session_search: '搜历史对话', session_list: '列出会话', session_read: '读取会话消息', session_interact: '处理会话交互', session_set: '会话设置', session_send: '发送咕咕消息', bind_web_session: '绑定网页会话', group_context_search: '搜当前群上下文', react: '表情回应',
+    list_pins: '读取置顶消息', unpin_message: '取消置顶', bind_web_session: '绑定网页会话', group_context_search: '搜当前群上下文', react: '表情回应',
     canvas_list: '列出思维画布', canvas_get: '读取思维画布', canvas_search: '搜索画布内容', canvas_focus_node: '定位画布卡片', canvas_search_placeable: '搜索可放置画布节点', canvas_create: '创建思维画布', canvas_delete: '删除思维画布', canvas_create_note: '创建画布便签', canvas_add_node: '放置画布节点', canvas_update_node: '调整画布节点', canvas_remove_node: '移除画布节点', canvas_update_note: '更新画布便签', canvas_connect: '连接画布节点', canvas_update_anchor: '调整画布连接点', canvas_disconnect: '断开画布连接', canvas_batch: '批量编排画布',
     note_search: '搜索笔记', note_get: '读取笔记', note_create: '记录笔记', note_update: '更新笔记', note_delete: '删除笔记', note_restore: '恢复笔记', note_undo: '撤销笔记记录',
     list_clients: '查询联系人', list_contacts: '查询联系人', create_client: '新建联系人', create_contact: '新建联系人', update_client: '更新联系人', update_contact: '更新联系人', delete_client: '删除联系人', delete_contact: '删除联系人', get_upcoming: '近期待办', get_dashboard_stats: '总览统计',
     list_scheduled_tasks: '查看定时任务', create_scheduled_task: '新建定时任务', update_scheduled_task: '更新定时任务', delete_scheduled_task: '删除定时任务', list_trash: '查看回收站', restore_item: '还原回收项', permanent_delete: '永久删除', background_task: '管理后台任务', shell: '执行终端操作', web_download: '下载到文件库', http_get: '抓取网页', list_recent_attachments: '查最近暂存的附件',
   },
   'ja-JP': {
-    agent_message: 'サブエージェントに連絡',
-    agent_message_target: '{target} に連絡',
+    agent_list: 'エージェント一覧', agent_create: 'エージェント作成', agent_read: '状態を確認', agent_send: 'メッセージ送信', agent_set: 'エージェント設定',
+    agent_respond: 'エージェントに回答',
+    agent_create_target: '{target} を作成',
+    agent_send_target: '{target} に連絡',
     agent_wait_target: '{target} を待機',
-    agent_inspect_target: '{target} の活動を確認',
+    agent_read_target: '{target} の活動を確認', agent_list_target: '{target} の活動を確認',
     agent_cancel_target: '{target} をキャンセル',
     agent_wait: 'タスクの結果を待機',
-    agent_inbox: 'サブエージェントの受信箱を確認',
-    agent_inspect: 'サブエージェントの活動を確認',
-    agent_cancel: 'サブエージェントをキャンセル',
+    agent_cancel: 'エージェントのタスクを停止',
     shell_directory: 'ディレクトリを表示', shell_directory_target: 'ディレクトリ {target} を表示', shell_read: 'ファイルを読む', shell_read_target: '{target} を読む',
     shell_search: '内容を検索', shell_search_target: '{target} 内を検索', shell_find: 'ファイルを探す', shell_find_target: '{target} 内でファイルを探す',
     shell_check: '確認・集計', shell_check_target: '{target} を確認', shell_checks: '複数の項目を確認', shell_git: 'Git の状態を確認', shell_git_diff: 'Git の差分を確認', shell_git_history: 'Git の履歴を確認',
@@ -73,22 +73,22 @@ export const toolNames = {
     use_skill: 'スキルを呼び出す', call_tool: 'ツールを呼び出す', search_tools: 'ツールを検索', create_skill: 'Gugu スキルを作成', ask_user: 'ユーザーに質問',
     list_workspaces: 'ワークスペースを検索', get_workspace: 'ワークスペースを表示', create_workspace: 'ワークスペースを作成', update_workspace: 'ワークスペースを更新', set_project_workspace: 'プロジェクトのワークスペース関連付けを設定',
     save_knowledge: '知識を保存', read_knowledge: '知識を読む', remember: '記憶する', delete_knowledge: '知識を削除', search_memory: '記憶を検索',
-    list_pins: '固定メッセージを読む', unpin_message: '固定を解除', session_search: '過去の会話を検索', session_list: '会話一覧を表示', session_read: '会話メッセージを読む', session_interact: '会話のリクエストに応答', session_set: '会話設定', session_send: 'Gugu メッセージを送信', bind_web_session: 'Web 会話を関連付け', group_context_search: '現在のグループ文脈を検索', react: 'リアクション',
+    list_pins: '固定メッセージを読む', unpin_message: '固定を解除', bind_web_session: 'Web 会話を関連付け', group_context_search: '現在のグループ文脈を検索', react: 'リアクション',
     canvas_list: '思考キャンバス一覧', canvas_get: '思考キャンバスを読む', canvas_search: 'キャンバス内容を検索', canvas_focus_node: 'キャンバスカードを表示', canvas_search_placeable: '配置可能なノードを検索', canvas_create: '思考キャンバスを作成', canvas_delete: '思考キャンバスを削除', canvas_create_note: 'キャンバスノートを作成', canvas_add_node: 'キャンバスにノードを配置', canvas_update_node: 'キャンバスノードを調整', canvas_remove_node: 'キャンバスノードを削除', canvas_update_note: 'キャンバスノートを編集', canvas_connect: 'キャンバスノードを接続', canvas_update_anchor: 'キャンバス接続点を調整', canvas_disconnect: 'キャンバス接続を解除', canvas_batch: 'キャンバスを一括編成',
     note_search: 'ノートを検索', note_get: 'ノートを読む', note_create: 'ノートを記録', note_update: 'ノートを更新', note_delete: 'ノートを削除', note_restore: 'ノートを復元', note_undo: 'ノートの記録を取り消す',
     list_clients: '連絡先を検索', list_contacts: '連絡先を検索', create_client: '連絡先を作成', create_contact: '連絡先を作成', update_client: '連絡先を更新', update_contact: '連絡先を更新', delete_client: '連絡先を削除', delete_contact: '連絡先を削除', get_upcoming: '近日の予定', get_dashboard_stats: '概要統計',
     list_scheduled_tasks: '定期タスクを表示', create_scheduled_task: '定期タスクを作成', update_scheduled_task: '定期タスクを更新', delete_scheduled_task: '定期タスクを削除', list_trash: 'ごみ箱を表示', restore_item: 'ごみ箱から復元', permanent_delete: '完全に削除', background_task: 'バックグラウンドタスクを管理', shell: 'ターミナル操作を実行', web_download: 'ファイル庫にダウンロード', http_get: 'ウェブから取得 / ページを読む', list_recent_attachments: '最近の一時添付を検索',
   },
   'en-US': {
-    agent_message: 'Contact subagent',
-    agent_message_target: 'Contact {target}',
+    agent_list: 'List agents', agent_create: 'Create agent', agent_read: 'Read agent', agent_send: 'Send message', agent_set: 'Agent settings',
+    agent_respond: 'Respond to agent',
+    agent_create_target: 'Create {target}',
+    agent_send_target: 'Contact {target}',
     agent_wait_target: 'Wait for {target}',
-    agent_inspect_target: 'Inspect {target} activity',
+    agent_read_target: 'Inspect {target} activity', agent_list_target: 'Inspect {target} activity',
     agent_cancel_target: 'Cancel {target}',
     agent_wait: 'Wait for task result',
-    agent_inbox: 'Check subagent inbox',
-    agent_inspect: 'Inspect subagent activity',
-    agent_cancel: 'Cancel subagent',
+    agent_cancel: 'Stop agent task',
     shell_directory: 'Browse directory', shell_directory_target: 'Browse {target}', shell_read: 'Read files', shell_read_target: 'Read {target}',
     shell_search: 'Search contents', shell_search_target: 'Search in {target}', shell_find: 'Find files', shell_find_target: 'Find files in {target}',
     shell_check: 'Inspect or count', shell_check_target: 'Inspect {target}', shell_checks: 'Run multiple checks', shell_git: 'Check Git status', shell_git_diff: 'View Git diff', shell_git_history: 'View Git history',
@@ -110,7 +110,7 @@ export const toolNames = {
     use_skill: 'Use skill', call_tool: 'Call tool', search_tools: 'Search tools', create_skill: 'Create Gugu skill', ask_user: 'Ask user',
     list_workspaces: 'Search workspaces', get_workspace: 'View workspace', create_workspace: 'Create workspace', update_workspace: 'Update workspace', set_project_workspace: 'Set project workspace association',
     save_knowledge: 'Save knowledge', read_knowledge: 'Read knowledge', remember: 'Remember', delete_knowledge: 'Delete knowledge', search_memory: 'Search memory',
-    list_pins: 'Read pinned messages', unpin_message: 'Unpin message', session_search: 'Search conversations', session_list: 'List sessions', session_read: 'Read session messages', session_interact: 'Handle session request', session_set: 'Session settings', session_send: 'Send agent message', bind_web_session: 'Bind web session', group_context_search: 'Search group context', react: 'React',
+    list_pins: 'Read pinned messages', unpin_message: 'Unpin message', bind_web_session: 'Bind web session', group_context_search: 'Search group context', react: 'React',
     canvas_list: 'List canvases', canvas_get: 'Read canvas', canvas_search: 'Search canvas', canvas_focus_node: 'Locate canvas card', canvas_search_placeable: 'Search placeable nodes', canvas_create: 'Create canvas', canvas_delete: 'Delete canvas', canvas_create_note: 'Create canvas note', canvas_add_node: 'Place canvas node', canvas_update_node: 'Adjust canvas node', canvas_remove_node: 'Remove canvas node', canvas_update_note: 'Edit canvas note', canvas_connect: 'Connect canvas nodes', canvas_update_anchor: 'Adjust canvas anchor', canvas_disconnect: 'Disconnect canvas', canvas_batch: 'Arrange canvas in batch',
     note_search: 'Search notes', note_get: 'Read note', note_create: 'Record note', note_update: 'Update note', note_delete: 'Delete note', note_restore: 'Restore note', note_undo: 'Undo note creation',
     list_clients: 'Search contacts', list_contacts: 'Search contacts', create_client: 'Create contact', create_contact: 'Create contact', update_client: 'Update contact', update_contact: 'Update contact', delete_client: 'Delete contact', delete_contact: 'Delete contact', get_upcoming: 'Upcoming tasks', get_dashboard_stats: 'Dashboard stats',
@@ -126,9 +126,6 @@ export function toolLabelLocale(locale?: string | null): ToolLabelLocale {
 
 /** 固定工具适配器只在展示时解包，保持调用和收据的实际工具名称。 */
 function displayName(name: string) {
-  // 仅供历史事件投影，不注册旧工具，也不改写回执。
-  if (name === 'read_conversation') return 'session_read'
-  if (name === 'search_conversations') return 'session_search'
   return name === 'send_file' ? 'send_item' : canonicalAgentToolName(name)
 }
 
@@ -183,7 +180,7 @@ export function readImageGenerationOutcome(value: unknown) {
 }
 
 export function isSubagentTool(name?: string) {
-  return name === 'agent_message' || name === 'agent_wait' || name === 'agent_inspect' || name === 'agent_cancel'
+  return name === 'agent_create' || name === 'agent_send' || name === 'agent_wait' || name === 'agent_read' || name === 'agent_list' || name === 'agent_cancel'
 }
 
 export function subagentDisplayName(agentId: string) {

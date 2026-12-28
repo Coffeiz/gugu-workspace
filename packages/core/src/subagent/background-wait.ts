@@ -1,9 +1,10 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
-import type { RunIdentity } from '@gugu/agent/models'
+import {registerPeerWait,flushPeerWaits} from './peer-wait.js'
+import type { RunIdentity,PeerWait } from '@gugu/agent/models'
 import { assertRunIdentity } from '@gugu/agent/run/codec'
 
-export type BackgroundWait = { readonly shell: true; readonly toolCallId: string } | {
+export type BackgroundWait = PeerWait | { readonly shell: true; readonly toolCallId: string } | {
   readonly toolCallId: string
   readonly childParentRunId: string
   readonly childId: string
@@ -13,6 +14,7 @@ export type BackgroundWait = { readonly shell: true; readonly toolCallId: string
 /** 与父 Run 终态在同一事务登记，重放时保留原期限。 */
 export async function registerBackgroundWait(tx: Kysely<Database>, parent: RunIdentity, wait: BackgroundWait) {
   assertRunIdentity(parent)
+  if ('waitId' in wait)return registerPeerWait(tx,parent,wait)
   if ('shell' in wait) {
     // 终态和登记可能交错。包含刚完成的任务，是否唤醒以未消费的原始回执为准。
     await sql`INSERT INTO agent_shell_background_waits(task_id)
@@ -77,7 +79,7 @@ export async function claimBackgroundWait(tx: Kysely<Database>, parent: RunIdent
   return { child_id: result.child_id, status: result.status, resolution }
 }
 
-export interface BackgroundWaitWake {
+export type BackgroundWaitWake = {identity:RunIdentity, toolCallId:string,peer:Record<string,unknown>} | {
   readonly identity: RunIdentity
   readonly toolCallId: string
   readonly childId: string
@@ -109,7 +111,7 @@ export async function flushBackgroundWaits(
   nowMs: number,
   enqueue: (tx: Kysely<Database>, wake: BackgroundWaitWake) => Promise<void>,
 ): Promise<number> {
-  let count = 0
+  let count = await flushPeerWaits(db,ownerId,nowMs,enqueue)
   for (const entry of await readReadyBackgroundWaits(db, ownerId, nowMs))
     if (await dispatchBackgroundWait(db, entry, nowMs, enqueue)) count++
   return count
@@ -118,7 +120,8 @@ export async function flushBackgroundWaits(
 /** 进程重启后从持久期限重建计时器。 */
 export async function readNextBackgroundWaitDeadline(db: Kysely<Database>, ownerId: string | null) {
   const { rows: [row] } = await sql<{ deadline: number | string | null }>`
-    SELECT MIN(deadline_ms) AS deadline FROM agent_subagent_background_waits
+    SELECT MIN(deadline_ms) AS deadline FROM (SELECT deadline_ms,resolution,owner_id FROM agent_subagent_background_waits
+    UNION ALL SELECT check_ms,resolution,owner_id FROM agent_peer_waits) AS deadlines
     WHERE resolution IS NULL ${ownerId === null ? sql`` : sql`AND owner_id=${ownerId}`}
   `.execute(db)
   return row?.deadline == null ? null : Number(row.deadline)
@@ -142,6 +145,19 @@ export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId
           WHERE d.owner_id=w.owner_id AND d.parent_session_id=w.parent_session_id
             AND d.parent_run_id=w.child_parent_run_id AND d.child_id=w.child_id
             AND d.payload IS NOT NULL AND d.consumed_checkpoint_version IS NULL))
+    UNION
+    SELECT w.owner_id,CAST(w.source_id AS text),w.source_run FROM agent_peer_waits w
+    JOIN agent_sessions peer_source ON peer_source.id=w.source_id
+      AND replace(CAST(peer_source.user_id AS text),'-','')=replace(w.owner_id,'-','')
+      AND (peer_source.source IS NULL OR peer_source.source='web') AND peer_source.chat_type IS NULL
+    JOIN agent_inbox_messages m ON m.owner_id=w.owner_id AND m.recipient_session_id=CAST(w.source_id AS text)
+      AND m.recipient_run_id=w.source_run AND m.sender_session_id=m.recipient_session_id AND m.sender_run_id=w.source_run
+      AND m.call_id=('background-wait:' || w.call_id) AND m.consumed_checkpoint_version IS NULL
+    WHERE w.resolution IS NOT NULL
+      ${engine === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
+        WHERE im.owner_id=peer_source.user_id AND im.session_id=peer_source.id)` : sql``}
+      ${ownerId===null?sql``:sql`AND w.owner_id=${ownerId}`}
+      ${sessionId===undefined?sql``:sql`AND CAST(w.source_id AS text)=${sessionId}`}
     UNION
     SELECT t.user_id AS owner_id,t.session_id,t.run_id FROM agent_shell_background_waits sw
     JOIN agent_background_tasks t ON t.id=sw.task_id

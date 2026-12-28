@@ -1,3 +1,4 @@
+import { collaborationDirectory, collaborationEventName } from './agents/directory.js'
 import { canonicalAgentToolName } from './configuration.js'
 import type { PreparedToolDefinition, RunIdentity, ToolResult } from '../models.js'
 import type { ToolPort } from '../ports.js'
@@ -43,7 +44,7 @@ export function createToolRegistry(options: ToolRegistryOptions): {
   registrations(exclude?: ReadonlySet<string>): Pick<ToolRegistryOptions,
     'tools' | 'preauthorizedDestructiveTools' | 'confirmationGatedDestructiveTools'>
   definitionVersion(): string
-  catalog(): { name: string; description: string; category: string; enabled: boolean; source: 'builtin' }[]
+  catalog(audience?: 'public'): { name: string; description: string; category: string; enabled: boolean; source: 'builtin' }[]
   register(tool: ToolDefinition): void
   registerGroup(group: ToolGroupDefinition): void
   configure(configuration: ToolRegistryConfiguration): void
@@ -79,9 +80,10 @@ export function createToolRegistry(options: ToolRegistryOptions): {
     if (!record(next) || Object.keys(next).some(key => key !== 'tools' && key !== 'groups')
       || (next.tools !== undefined && !record(next.tools)) || (next.groups !== undefined && !record(next.groups))) throw new Error('工具启用配置无效')
     const tools: Record<string, boolean> = Object.create(null)
+    const publicNames = new Set(collaborationDirectory([...entries.values()].map(t => t.definition)).tools.map(t => t.name))
     for (const [name, value] of Object.entries(next.tools ?? {})) {
       const canonical = canonicalAgentToolName(name)
-      if (!entries.has(canonical) || typeof value !== 'boolean') throw new Error('工具启用配置无效')
+      if (!publicNames.has(canonical) || typeof value !== 'boolean') throw new Error('工具启用配置无效')
       tools[canonical] = tools[canonical] !== false && value
     }
     for (const [id, enabled] of Object.entries(next.groups ?? {}))
@@ -142,7 +144,7 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       if (!tool || blocked(tool) || !enabled(canonicalAgentToolName(call.name))) return unavailable(call.name, '工具不存在或未开放')
       if (!await authorized(scope.identity, tool.definition.name)) return unavailable(call.name, '没有权限使用此工具')
       scope.signal.throwIfAborted()
-      if (!enabled(canonicalAgentToolName(call.name))) return unavailable(call.name, '工具不存在或未开放')
+      if (!enabled(canonicalAgentToolName(call.name)) || configuration.tools?.[collaborationEventName(call.name, call.input)] === false) return unavailable(call.name, '工具不存在或未开放')
       if (invalidSnapshot || call.parseError) return invalidInputResult(tool.definition, null)
       let parsed: ReturnType<ToolDefinition['validate']>
       let normalized: unknown
@@ -212,8 +214,8 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       preauthorizedDestructiveTools: available.filter(tool => preauthorizedEntries.has(tool)),
       confirmationGatedDestructiveTools: available.filter(tool => confirmedEntries.has(tool)),
     }
-  }, catalog() {
-    return [...entries].map(([name, tool]) => {
+  }, catalog(audience) {
+    const rows = [...entries].map(([name, tool]) => {
       const schema = tool.definition.schema
       const fn = record(schema.function) ? schema.function : null
       const description = typeof fn?.description === 'string' ? fn.description
@@ -221,6 +223,17 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       const groupId = membership.get(name)
       return { name, description, category: groupId ? groupNames.get(groupId) ?? '' : '',
         enabled: enabled(name), source: 'builtin' as const }
+    })
+    if (audience !== 'public') return rows
+    const byName = new Map(rows.map(row => [row.name, row]))
+    const definitions = [...entries.values()].map(t => t.definition)
+    const projected = collaborationDirectory(definitions).tools
+    const active = new Set(collaborationDirectory(definitions.filter(t => enabled(t.name) && !blocked(entries.get(t.name)!))).tools.map(t => t.name))
+    return projected.map(({ name, schema }) => {
+      const fn = record(schema.function) ? schema.function : null
+      const original = byName.get(name)
+      if (original && original.name !== 'agent_wait' && original.name !== 'agent_cancel') return original
+      return { name, category: '智能体协作', description: String(fn?.description ?? ''), enabled: active.has(name) && enabled(name), source: 'builtin' as const }
     })
   }, definitionVersion() {
     return stableJson([...entries].map(([name, tool]) => [enabled(name), blocked(tool), tool.definition]))
@@ -230,6 +243,9 @@ export function createToolRegistry(options: ToolRegistryOptions): {
     for (const [name, tool] of entries) {
       if (!blocked(tool) && enabled(name) && await authorized(identity, name) && enabled(name)) definitions.push(structuredClone(tool.definition))
     }
-    return definitions.filter(definition => enabled(definition.name))
+    const disabled = Object.entries(configuration.tools ?? {}).filter(([, on]) => !on).map(([name]) => name)
+    return definitions.filter(definition => enabled(definition.name)).map(definition =>
+      disabled.length && /^(session|agent)_/.test(definition.name)
+        ? { ...definition, schema: { ...definition.schema, disabledCollaboration: disabled } } : definition)
   } }
 }

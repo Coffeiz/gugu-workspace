@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '../tools/agents/directory.js'
 import { createCanonicalRunner } from '../runner.js'
 import type { RunCheckpoint, PrepareContextInput } from '../models.js'
 import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from './contracts.js'
@@ -36,7 +37,10 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
         if ('kind' in loaded) throw new Error('子 Agent 模型上下文不可用')
         if (loaded.modelIdentity !== launch.modelIdentity) throw new Error('子 Agent 模型绑定不匹配')
         const allowed = new Set<string>([...preset.toolNames, 'shell', 'agent_message'])
-        const tools = (loaded.capabilities?.tools ?? []).filter(tool => allowed.has(tool.name))
+        const inherited=loaded.capabilities?.collaborationGrants?.includes('parent')
+        const selected=(loaded.capabilities?.tools ?? []).filter(tool => allowed.has(tool.name))
+        if(inherited)selected.push({name:'agent_message',schema:{delegationAudience:'child'}})
+        const {tools,grants}=collaborationDirectory(selected)
         const input = await preset.prepareContext(launch, signal)
         if (launch.previousRunId) {
           const previous = await options.runtime.store.read({ ...identity, runId: launch.previousRunId })
@@ -63,7 +67,7 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
         return {
           modelIdentity: loaded.modelIdentity, contextWindow: loaded.contextWindow, accessScopeHash: loaded.accessScopeHash,
           input,
-          capabilities: { toolNames: tools.map(tool => tool.name), tools },
+          capabilities: { toolNames: tools.map(tool => tool.name), tools, collaborationGrants:grants },
         }
       },
     },

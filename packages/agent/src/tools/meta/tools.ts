@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '../agents/directory.js'
 import { askQuestionBatchSchema } from '../../interactions/question-batch.js'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
@@ -76,7 +77,7 @@ export function createUseSkillTool(ports: AgentSkillRuntimePorts): ToolDefinitio
       if (!latest) throw new SkillRegistryError('unavailable')
       scope.signal.throwIfAborted()
       const related = new Set(latest.related_tools ?? [])
-      const schemas = definitions.filter(tool => related.has(tool.name))
+      const schemas = collaborationDirectory(definitions).tools.filter(tool => related.has(tool.name))
       const availableRelatedTools = schemas.map(tool => tool.name)
       const canonicalEvents = schemas.length > 0 ? [
         { type: 'skill-schema', skill_name: latest.key ?? id, tool_names: availableRelatedTools },
@@ -128,7 +129,7 @@ export function createSearchToolsTool(capabilities: (identity: RunIdentity) => P
       const request = inputSchema.parse(input)
       const directory = scope.discoverRelatedTools ? await scope.discoverRelatedTools('names' in request ? { names: request.names } : { server: request.mcp_server }) : await capabilities(scope.identity)
       scope.signal.throwIfAborted()
-      return searchDirectory(directory,request)
+      return searchDirectory(collaborationDirectory(directory).tools,request)
     },
   }
 }

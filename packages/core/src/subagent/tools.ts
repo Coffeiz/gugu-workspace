@@ -7,9 +7,10 @@ const childId = z.string().regex(/^[0-9a-f]{8}$/u)
 const childInput = z.strictObject({ childId })
 export const waitInput = childInput.extend({ timeout: z.number().int().min(1).max(600).optional().describe('最多等待的秒数') })
 const inboxWaitInput = waitInput.partial({ childId: true }).refine(input => input.childId !== undefined || input.timeout === undefined)
-const inspectInput = z.union([z.strictObject({}), z.strictObject({ childId, round: z.number().int().min(1) }),
+const inspectInput = z.union([z.strictObject({include_creators:z.boolean().optional(),limit:z.number().int().min(1).max(50).optional(),cursor:z.string().min(1).max(256).optional()}),
+  z.strictObject({childId,history:z.literal(true),limit:z.number().int().min(1).max(50).default(20),cursor:z.string().max(1024).optional()}), z.strictObject({childId,statusOnly:z.literal(true)}), z.strictObject({ childId, round: z.number().int().min(1) }),
   z.strictObject({ childId, lastRounds: z.number().int().min(1).max(5).optional() })])
-const text = (limit: number) => z.string().trim().min(1).max(limit)
+const text = (limit: number) => z.string().trim().min(1).refine(value => Array.from(value).length <= limit)
 const sendToParentInput = z.strictObject({ action: z.literal('send'), target: z.literal('parent'), message: text(12_000) })
 const messageInput = z.union([
   z.strictObject({ action: z.literal('spawn'), agentId: text(128), task: text(32_000),
@@ -23,7 +24,7 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
     invoke: (input: T, scope: ToolScope, callId: string) => Promise<unknown>): ToolDefinition {
     const { $schema: _version, ...inputSchema } = z.toJSONSchema(schema, { io: 'input' })
     return {
-      definition: { name, schema: { type: 'function', function: {
+      definition: { name, schema: { ...(name==='agent_message'?{delegationAudience:audience}:{}), type: 'function', function: {
         name, description, parameters: JSON.parse(JSON.stringify({ type: 'object', ...inputSchema })) as Json,
       } } },
       effect,
@@ -55,9 +56,10 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
       ? '有运行中的后台 Shell 时，空参数登记等待并释放前台，回执到达后自动续跑。等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，当前 Run 会结束，完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
       : '等待指定子 Agent 完成并返回状态。传入 childId，当前 Run 暂停并在完成或超时时恢复；超时后子任务继续。正文通过子任务结果回投。'), inboxWaitInput, 'read',
       async (input, scope) => input.childId ? service.wait(scope.identity, input.childId, scope.signal) : { status: 'check_inbox' }),
-    tool('agent_cancel', '请求取消指定子运行。', childInput, 'write',
-      (input, scope) => service.cancel(scope.identity, input.childId)),
+    tool('agent_cancel', '请求取消指定子运行。', childInput.extend({revision:z.string().min(1).max(256).optional(),runId:z.string().min(1).max(256).optional()}), 'write',
+      (input, scope) => service.cancel(scope.identity, input.childId,input.revision,input.runId)),
     tool('agent_inspect', '列出子运行，或查看指定子运行的当前活动。可用 round 精查单轮，或用 lastRounds 查看最近 1 至 5 轮。', inspectInput, 'read',
-      (input, scope) => 'childId' in input ? service.inspect(scope.identity, input.childId, 'round' in input ? input.round : undefined, 'lastRounds' in input ? input.lastRounds : undefined) : service.inspect(scope.identity)),
+      (input, scope) => 'history' in input ? service.history(scope.identity,input.childId,input.limit,input.cursor)
+        : 'statusOnly' in input ? service.inspectStatus(scope.identity,input.childId) : 'childId' in input ? service.inspect(scope.identity, input.childId, 'round' in input ? input.round : undefined, 'lastRounds' in input ? input.lastRounds : undefined) : service.list(scope.identity, input.limit, input.cursor, input.include_creators)),
   ]
 }

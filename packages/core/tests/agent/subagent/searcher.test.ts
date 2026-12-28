@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { projectAgentRunEvent } from '@gugu/agent/run/event-projection'
@@ -170,18 +171,18 @@ it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前�
   const options = runtime(registry.tools, {
     async *stream({ round, context }) {
       texts.push(JSON.stringify(context.prepared.area.entries))
-      if (round === 1) yield* events('', [{ id: 'start', name: 'agent_message',
-        input: { action: 'spawn', agentId: 'builtin:searcher', task: '合成研究' } }])
+      if (round === 1) yield* events('', [{ id: 'start', name: 'agent_create',
+        input: { type: 'subagent', agent_id: 'builtin:searcher', task: '合成研究' } }])
       else if (round === 2) {
         ready = true
         yield* events('等待子任务的初步回答。')
       } else yield* events('已经汇总子任务结果。')
     },
   }, async candidate => {
-    const tools = await registry.capabilities(candidate)
+    const { tools, grants } = collaborationDirectory(await registry.capabilities(candidate))
     return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
       input: { ...candidate, fixedPrefix: [], history: [], currentUser: { message: { role: 'user', content: '合成问题' } } },
-      capabilities: { tools, toolNames: tools.map(item => item.name) } }
+      capabilities: { tools, collaborationGrants: grants, toolNames: tools.map(item => item.name) } }
   })
   const baseStore = options.runtime.store
   const harness = createCanonicalRunner({
@@ -246,9 +247,9 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   })), authorize: async () => true })
   const options = runtime(registry.tools, {
     async *stream({ round, context }) {
-      if (round === 1) yield* events('', [{ id: 'start', name: 'agent_message',
-        input: { action: 'spawn', agentId: 'builtin:searcher', task: '合成研究', ...(background ? { allowBackgroundReport: true } : {}) } }])
-      else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { childId, ...(timed || detached ? { timeout: 10 } : {}) } }])
+      if (round === 1) yield* events('', [{ id: 'start', name: 'agent_create',
+        input: { type: 'subagent', agent_id: 'builtin:searcher', task: '合成研究', ...(background ? { allow_background_report: true } : {}) } }])
+      else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { targets: [{ target: 'child:' + childId }], ...(timed || detached ? { timeout: 10 } : {}) } }])
       else if (background || timed) {
         if (timed) expect(JSON.stringify(context.prepared.area.entries)).toContain('timedOut')
         yield* events('继续处理其他事务')
@@ -259,10 +260,10 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
       }
     },
   }, async candidate => {
-    const tools = await registry.capabilities(candidate)
+    const { tools, grants } = collaborationDirectory(await registry.capabilities(candidate))
     return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
       input: { ...candidate, fixedPrefix: [], history: [] },
-      capabilities: { tools, toolNames: tools.map(item => item.name) } }
+      capabilities: { tools, collaborationGrants: grants, toolNames: tools.map(item => item.name) } }
   })
   const store = options.runtime.store
   const binding = { ...options, runtime: { ...options.runtime,
@@ -348,10 +349,10 @@ it('空参数等待后台 Shell，回执仅在原运行消费一次，无任务�
       }
     },
   }, async candidate => {
-    const tools = await registry.capabilities(candidate)
+    const { tools, grants } = collaborationDirectory(await registry.capabilities(candidate))
     return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
       input: { ...candidate, fixedPrefix: [], history: [] },
-      capabilities: { tools, toolNames: tools.map(item => item.name) } }
+      capabilities: { tools, collaborationGrants: grants, toolNames: tools.map(item => item.name) } }
   })
   const store = options.runtime.store
   const binding = { ...options, runtime: { ...options.runtime, store: {
@@ -377,4 +378,17 @@ it('空参数等待后台 Shell，回执仅在原运行消费一次，无任务�
   expect(consumed).toEqual(['reply'])
   checkingEmpty = true
   expect((await collect(createCanonicalRunner(binding).start({ ...identity, runId: 'empty' }))).state.status).toBe('completed')
+})
+
+it('技能目录和运行授权都按统一动作裁剪，禁用派生仍允许给已有子任务发送', async () => {
+  const registry = createToolRegistry({ tools: createSubagentServiceTools(toolContracts), authorize: async () => true })
+  expect(() => registry.configure({ tools: { agent_message: true } })).toThrow()
+  registry.configure({ tools: { agent_create: false } })
+  const catalog = registry.catalog('public')
+  expect(catalog.find(item => item.name === 'agent_create')?.enabled).toBe(false)
+  expect(catalog.find(item => item.name === 'agent_send')?.enabled).toBe(true)
+  expect(catalog.map(item => item.name)).not.toContain('agent_message')
+  const names = collaborationDirectory(await registry.capabilities(identity)).tools.map(t => t.name)
+  expect(names).toContain('agent_send')
+  expect(names).not.toContain('agent_create')
 })

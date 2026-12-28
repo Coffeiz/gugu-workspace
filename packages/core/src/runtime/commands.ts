@@ -80,7 +80,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.goal': ['id', 'action', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.compact': ['id', 'model', 'modelId', 'text', 'clientId', 'queueClaim', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.recoverStartup': [],
-  'agent.sessions.create': ['title', 'greeting', 'approvalMode'],
+  'agent.sessions.create': ['title', 'greeting', 'approvalMode', 'initial', 'action', 'expected'],
   'agent.sessions.rename': ['id', 'title'],
   'agent.sessions.resetImContext': ['id', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.delete': ['id'],
@@ -102,7 +102,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.greeting.prompt': ['locale'],
   'agent.memory.clear': [],
   'agent.memory.forget': ['query', 'revision'],
-  'agent.sessions.cancelRun': ['id', 'runId'],
+  'agent.sessions.cancelRun': ['id', 'runId', 'revision'],
   'agent.sessions.startRun': ['id', 'text', 'clientId', 'model', 'embedding', 'interactive', 'modelId', 'attachments', 'references', 'queueClaim', 'locale', 'groupSender', 'resumePassiveMessage', 'quotedText', 'agentSource'],
   'agent.attachments.stage': ['attachment'],
   'agent.attachments.deleteDraft': ['attach_id'],
@@ -297,6 +297,14 @@ export function validateCommandParams(method: string, params: Fields): void {
     throw new CoreError('invalid_request', '桌面请求参数无效')
   const allowed = Object.hasOwn(commandFields, method) ? commandFields[method] : undefined
   if (allowed) onlyFields(params, allowed)
+  if (method === 'agent.sessions.create' && (params.initial !== undefined || params.action !== undefined || params.expected !== undefined)) {
+    object(params.initial)
+    onlyFields(params.initial, ['workspace_id', 'model_id', 'reasoning_effort'])
+    if ((params.action !== 'plan' && params.action !== 'apply') || params.greeting !== undefined ||
+        params.approvalMode !== 'confirm' || (params.action === 'apply'
+          ? typeof params.expected !== 'string' || !/^[0-9a-f]{64}$/u.test(params.expected) : params.expected !== undefined))
+      throw new CoreError('invalid_request', '初始会话设置参数无效')
+  }
   if (method === 'agent.memory.forget' && (typeof params.query !== 'string' || !params.query.trim()
     || params.query.length > 4000 || (params.revision !== undefined
       && (typeof params.revision !== 'string' || !/^[0-9a-f]{64}$/u.test(params.revision)))))
@@ -498,6 +506,9 @@ export function validateCommandParams(method: string, params: Fields): void {
       || (url.protocol !== 'https:' && !(local && url.protocol === 'http:')))
       throw new CoreError('invalid_request', 'Embedding 地址无效')
   }
+  if (method === 'agent.sessions.cancelRun' && params.revision !== undefined
+    && (typeof params.revision !== 'string' || !/^[0-9a-f]{64}$/u.test(params.revision)))
+    throw new CoreError('invalid_request', '运行状态版本无效')
   if (method === 'agent.sessions.events' || method === 'agent.sessions.cancelRun' || method === 'agent.sessions.respond' || method === 'agent.sessions.runModel') {
     safeInteger(params.id)
     if (params.after !== undefined) safeInteger(params.after, 0)

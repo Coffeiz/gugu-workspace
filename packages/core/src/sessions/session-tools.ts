@@ -1,3 +1,5 @@
+import { historyCursor, historyMessage, invalidHistoryCursor, readHistoryCursor } from '@gugu/agent/sessions/history-page'
+import {publicActivityToolName,readActivity} from './activity.js'
 import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
@@ -117,6 +119,60 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
     }
   }
 
+  async function timeline(owner: string, session: SessionRow, input: SessionReadInput, signal: AbortSignal) {
+    const scope = 'session:' + session.id
+    let before = readHistoryCursor(scope, input.cursor)
+    if (input.cursor && !before) return invalidHistoryCursor
+    type TimelineRow = MessageRow & { at_ms: number | string; item_key: string; tool_name: string | null;
+      tool_state: string | null; tool_started: number | string | null; tool_updated: number | string | null }
+    const entries = []
+    const milliseconds = backend === 'postgres'
+      ? sql`CAST(floor(extract(epoch FROM m.created_at)*1000) AS bigint)`
+      : sql`CAST(round(unixepoch(m.created_at,'subsec')*1000) AS integer)`
+    const messageKey = backend === 'postgres' ? sql`lpad(CAST(m.id AS text),16,'0')` : sql`printf('%016d',m.id)`
+    while (entries.length <= input.limit) {
+      signal.throwIfAborted()
+      const { rows } = await sql<TimelineRow>`WITH history AS (
+        SELECT ${milliseconds} AS at_ms,
+          (CASE WHEN m.role='user' THEN '0:' ELSE '2:' END) || ${messageKey} AS item_key,
+          m.id, NULL AS tool_name,NULL AS tool_state,CAST(NULL AS bigint) AS tool_started,CAST(NULL AS bigint) AS tool_updated
+        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+        WHERE m.session_id=${session.id} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL
+        UNION ALL
+        SELECT t.started,'1:' || t.run_id || ':' || CAST(t.seq AS text),NULL,t.name,t.state,t.started,t.updated
+        FROM agent_activity t JOIN agent_sessions s ON s.id=t.session_id AND s.user_id=${owner}
+        WHERE t.session_id=${session.id} AND t.state IN ('success','error','cancelled')
+      ), page AS (
+        SELECT * FROM history
+        ${before ? sql`WHERE at_ms<${before.time} OR (at_ms=${before.time} AND item_key<${before.key})` : sql``}
+        ORDER BY at_ms DESC,item_key DESC LIMIT ${input.limit + 1}
+      )
+      SELECT page.*,m.message_seq,m.role,m.content,CAST(m.content_json AS text) AS content_json,
+        ${stamp('m.created_at')} AS created_at,${stamp('m.sent_at')} AS sent_at
+      FROM page LEFT JOIN agent_messages m ON m.id=page.id
+      ORDER BY page.at_ms DESC,page.item_key DESC`.execute(db)
+      for (const row of rows) {
+        if (!row.tool_name && !usable(row, 'all')) continue
+        const position = { time: Number(row.at_ms), key: row.item_key }
+        const item = row.tool_name ? {
+          type: 'tool', name: publicActivityToolName(row.tool_name), status: row.tool_state,
+          created_at: new Date(Number(row.tool_started)).toISOString(),
+          elapsed_ms: Math.max(0, Number(row.tool_updated) - Number(row.tool_started)),
+        } : historyMessage(row.role, projectSessionMessageContent(row).text, {
+          ...toEntry(row), message_id: String(row.id),
+        })
+        entries.push({ position, item })
+        if (entries.length > input.limit) break
+      }
+      const last = rows.at(-1)
+      if (rows.length <= input.limit || !last) break
+      before = { time: Number(last.at_ms), key: last.item_key }
+    }
+    const page = entries.slice(0, input.limit).reverse()
+    return { items: page.map(row => row.item),
+      next_cursor: entries.length > input.limit ? historyCursor(scope, page[0]!.position) : null }
+  }
+
   async function fetchWindow(sessionId: number, options: { before?: number; after?: number; limit: number; role?: 'all' | 'user' | 'assistant' }): Promise<MessageRow[]> {
     const role = options.role && options.role !== 'all' ? sql`AND m.role=${options.role}` : sql``
     const direction = options.after !== undefined ? sql`ASC` : sql`DESC`
@@ -218,12 +274,32 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
       }
       return entries
     },
-    async read(identity: Pick<RunIdentity,'ownerId'>, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | null> {
+    async read(identity: Pick<RunIdentity,'ownerId'> & Partial<RunIdentity>, input: SessionReadInput, signal: AbortSignal): Promise<SessionReadResult | { error:string; code:string } | null> {
       signal.throwIfAborted()
       const owner = ownerKey(identity.ownerId, backend)
       const session = await sessionOf(owner, input.session_id)
       if (!session) return null
       const phase = (await directoryPhases([session.id], identity.ownerId))?.get(session.id)
+      const snapshot=input.view&&input.view!=='history'||input.include_tools
+        ? await readActivity(db,backend,owner,input.session_id,phase??'idle',input.run_id??input.delivery_id,input.view!=='timeline'):undefined
+      if (input.view === 'timeline') {
+        const page = await timeline(owner, session, input, signal)
+        if ('error' in page) return page
+        return { ...sessionEntry({ ...session, summary: null }, phase), ...page, snapshot, messages: [], has_more: !!page.next_cursor }
+      }
+      let can_wake=false
+      if(snapshot && !external && session.source==='web' && identity.sessionId && identity.runId &&
+         (input.run_id||input.delivery_id) && snapshot.run_id && !snapshot.stale){
+        const {rows}=await sql`SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${Number(identity.sessionId)}
+          AND (s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
+          ${backend === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
+            WHERE im.owner_id=s.user_id AND (im.session_id=s.id OR im.session_id=${session.id}))` : sql``}
+          AND NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.session_id=s.id AND m.run_id=${identity.runId}
+            AND m.role='system' AND CAST(m.content_json AS text) LIKE '%subagent_background_wake%')`.execute(db)
+        can_wake=rows.length===1
+      }
+      const extra=snapshot?{snapshot:{...snapshot,can_wake},...(input.include_tools?{tools:[...snapshot.active_tools,...snapshot.recent_tools]}:{})}:{}
+      if(input.view==='status'||input.run_id||input.delivery_id)return {...sessionEntry({...session,summary:null},phase),...extra,messages:[],has_more:false}
       const limit = input.limit
       const role = input.role ?? 'all'
       let rows: MessageRow[] = []
@@ -232,7 +308,7 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
         const anchor = (await sql<{ seq: number | string }>`SELECT m.message_seq AS seq FROM agent_messages m
           WHERE m.session_id=${input.session_id} AND m.id=${input.around_message_id} AND m.role IN ('user','assistant')
             AND m.canonical_batch_id IS NULL`.execute(db)).rows[0]
-        if (!anchor) return { ...sessionEntry(session, phase), messages: [], has_more: false }
+        if (!anchor) return { ...sessionEntry(session, phase), ...extra, ...(input.include_tools && { tools: [] }), messages: [], has_more: false }
         const seq = Number(anchor.seq)
         const candidate = (await fetchWindow(input.session_id, { after: seq - 1, limit: 1 }))[0]
         const middle = candidate && Number(candidate.message_seq) === seq && usable(candidate, role) ? [candidate] : []
@@ -258,7 +334,28 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
         if (hasMore) rows.shift()
       }
       signal.throwIfAborted()
-      return { ...sessionEntry(session, phase), messages: rows.map(toEntry), has_more: hasMore }
+      const tools = !input.include_tools || !rows.length ? [] : (await sql<{
+        tool_id: string; run_id: string; name: string; state: string; started: number; updated: number; anchor_seq: number;
+      }>`WITH anchors AS (
+        SELECT m.run_id,min(m.message_seq) AS anchor_seq FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+        WHERE m.session_id=${session.id} AND m.id IN (${sql.join(rows.map(row => row.id))}) AND m.run_id IS NOT NULL
+        GROUP BY m.run_id
+      )
+      SELECT t.tool_id,t.run_id,t.name,t.state,t.started,t.updated,a.anchor_seq
+      FROM anchors a JOIN agent_activity t ON t.session_id=${session.id} AND t.run_id=a.run_id
+      ORDER BY a.anchor_seq,t.started,t.tool_id LIMIT 64`.execute(db)).rows.map(tool => {
+        const name = publicActivityToolName(tool.name)
+        return {
+          id: tool.tool_id, run_id: tool.run_id, name, label: name, status: tool.state,
+          started_at: new Date(Number(tool.started)).toISOString(),
+          elapsed_ms: Math.max(0, Number(tool.updated) - Number(tool.started)),
+          anchor_seq: Number(tool.anchor_seq),
+        }
+      })
+      signal.throwIfAborted()
+      return { ...sessionEntry(session, phase), ...extra, ...(input.include_tools && { tools }),
+        messages: rows.map(toEntry), has_more: hasMore }
     },
     async rejectionReason(identity: RunIdentity, sessionId: number) {
       const session = await sessionOf(ownerKey(identity.ownerId, backend), sessionId)

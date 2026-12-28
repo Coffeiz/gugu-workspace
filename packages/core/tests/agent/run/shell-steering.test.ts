@@ -10,14 +10,16 @@ it.each([
   ['shell', false, 'cancelled'],
   ['sandbox', false, 'cancelled'],
   ['shell', true, 'success'],
-  ['agent_message', false, 'success'],
+  ['agent_send', false, 'success'],
 ] as const)('引导只打断前台命令并保留当前运行（%s，后台 %s）', async (name, background, status) => {
   const command = process.platform === 'win32' ? 'Start-Sleep -Seconds 10' : 'sleep 10'
-  const call = { ...toolCall, name: name === 'sandbox' ? 'shell' : name, input: { command, background } }
+  const call = { ...toolCall, name: name === 'sandbox' ? 'shell' : name, input: name === 'agent_send' ? { target: 'session:7', message: '合成派发' } : { command, background } }
   const f = fixture([
     [{ type: 'complete', text: '', calls: [call] }],
     [{ type: 'complete', text: '继续完成', calls: [] }],
   ])
+  if (name === 'agent_send') f.ports.context.prepare = async id =>
+    Object.assign([f.idKey(id), 'prepared'], { capabilities: { collaborationGrants: ['session_send'] } })
   let queued = false
   let cleaned = false
   f.ports.store.readSteeredInput = async () => queued ? [{ key: 9, text: '修改方向', attachments: [], references: [] }] : []

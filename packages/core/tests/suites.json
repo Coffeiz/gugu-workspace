@@ -1642,5 +1642,10 @@
     "markers": [],
     "layer": "L1",
     "purpose": "contract"
+  },
+  "tests/agent/external-guides.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
   }
 }

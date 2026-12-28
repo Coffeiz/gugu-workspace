@@ -1,7 +1,7 @@
 import { externalCanvasBatch, canvasOperationReceipt } from '../mind/external-batch.js'
 import { applyCanvasEditBatch } from '../mind/canvas-edits.js'
-import { createSessionApprovalCommand } from '../sessions/approval.js'
-import { sessionWorkspaceChange } from '../sessions/workspace-change.js'
+import { createSessionApprovalCommand, initializeSessionApproval } from '../sessions/approval.js'
+import { sessionWorkspaceChange, workspaceChangeRejection } from '../sessions/workspace-change.js'
 import { sessionWorkspaceDirectories } from '../sessions/desktop.js'
 import {sessionSettings} from '../sessions/model-settings.js'
 import { expiredBefore, localClaimWindowMs } from '@gugu/scheduler'
@@ -588,7 +588,7 @@ try {
                 result = await runtime.db.transaction().execute(tx => sessionWorkspaceChange(tx, 'sqlite', ownerId,
                   safeInteger(job.params.id), { directories, workspace: String(job.params.directoryId),
                     request: String(job.params.requestId), selfRun: job.params.selfRun as string | undefined,
-                    confirmed: job.params.action === 'apply' ? String(job.params.confirmed) : undefined }))
+                    confirmed: job.params.action === 'apply' ? String(job.params.confirmed) : undefined })).catch(workspaceChangeRejection)
                 break
               }
               if (job.method === 'agent.sessions.workspace') {
@@ -722,6 +722,13 @@ try {
               break
             case 'agent.sessions.cancelRun': {
               const id = safeInteger(job.params.id), runId = job.params.runId as string
+              if (typeof job.params.revision === 'string') {
+                const { cancelVerifiedDesktopSession } = await import('../sessions/cancellation.js')
+                const outcome = await cancelVerifiedDesktopSession(runtime.db, ownerId, id, runId, job.params.revision, signal)
+                if (outcome === 'requested') await agentRuns!.notifyCancel(id, runId)
+                result = { ok: outcome !== 'stale_target', outcome }
+                break
+              }
               const compaction = compactions.get(runId)
               if (compaction?.sessionId === id && !compaction.result) {
                 compaction.controller.abort()
@@ -748,9 +755,39 @@ try {
               break
             }
             case 'agent.sessions.create': {
+              const { title, greeting, approvalMode, action, expected } = job.params
+              const { applyInitialSessionSettings, initialCreationStamp, planInitialSessionSettings } = await import('../sessions/creation-settings.js')
+              let initial: Exclude<Awaited<ReturnType<typeof planInitialSessionSettings>>, { readonly error: string }> | undefined
+              if (action) {
+                const { createRequest } = await import('@gugu/agent/tools/agents/directory')
+                const fields = createRequest.pick({ workspace_id: true, model_id: true, reasoning_effort: true })
+                  .safeParse(job.params.initial)
+                if (!fields.success) throw new CoreError('invalid_request', '初始会话设置无效')
+                const plan = await planInitialSessionSettings(runtime.db, 'sqlite', ownerId, fields.data, {
+                  models: async () => await hostRequest('agent.schedules.modelCatalog', {}, signal) as Awaited<ReturnType<import('../sessions/creation-settings.js').InitialSessionPorts['models']>>,
+                  directories: async () => sessionWorkspaceDirectories(await hostRequest('agent.files.workspaceList', {}, signal)),
+                })
+                if ('error' in plan) {
+                  result = plan
+                  break
+                }
+                const version = initialCreationStamp(title, plan)
+                if (action === 'plan') {
+                  result = { version, workspace: plan.workspace.workspace_name, model: plan.model?.label, effort: plan.model?.effort }
+                  break
+                }
+                if (version !== expected) throw new CoreError('conflict', '初始设置已变化，请重新确认')
+                initial = plan
+              }
               if (!job.operationId) throw new CoreError('invalid_request', '创建会话必须提供稳定操作标识')
-              const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
-                tx => createDesktopAgentSession(tx, ownerId, job.params.title, job.params.greeting, job.params.approvalMode), { signal })
+              const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params, async tx => {
+                const created = await createDesktopAgentSession(tx, ownerId, title, greeting, initial ? undefined : approvalMode)
+                if (initial) {
+                  await applyInitialSessionSettings(tx, 'sqlite', ownerId, created.id, job.operationId!, initial)
+                  await initializeSessionApproval(tx, 'sqlite', ownerId, created.id, approvalMode, true)
+                }
+                return created
+              }, { signal })
               result = outcome.result
               break
             }

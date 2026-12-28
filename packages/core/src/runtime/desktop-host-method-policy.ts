@@ -37,6 +37,7 @@ const desktopHostMethods = {
   'agent.im.readGroupMemoryContext': 'worker',
   'agent.im.sendAttachment': 'worker',
   'agent.im.sendLinks': 'worker',
+  'agent.im.resolveGroupTarget': 'worker',
   'agent.im.snapshot': 'worker',
   'agent.log.append': 'worker',
   'agent.media.generateCloudImage': 'worker',

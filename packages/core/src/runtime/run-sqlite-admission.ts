@@ -220,7 +220,7 @@ export function createSqliteAgentAdmission(
         }
         if (current.execution_state === 'baseline_updating'
           || current.active_run_id && !await isFinished(tx, owner, session, current.active_run_id))
-          throw new CoreError('conflict', '会话已有运行中的任务')
+          throw new CoreError(source ? 'busy' : 'conflict', '会话已有运行中的任务')
         const identity = { ownerId, sessionId: String(session), runId: randomUUID() }
         const at = databaseTime(nowUtc(), 'sqlite')
         const sequence = passiveMessageId === undefined ? current.last_message_seq + 1 : current.last_message_seq

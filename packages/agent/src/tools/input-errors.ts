@@ -1,4 +1,4 @@
-import type { DisplayItem, PreparedToolDefinition, ToolResult } from '../models.js'
+import type { DisplayItem, PreparedToolDefinition } from '../models.js'
 
 type Schema = Record<string, unknown>
 interface Issue { path: string; rule: string; message: string }
@@ -31,7 +31,10 @@ function branches(schema: Schema, value: unknown): Schema {
   const alternatives = Array.isArray(schema.anyOf) ? schema.anyOf : Array.isArray(schema.oneOf) ? schema.oneOf : null
   if (!alternatives) return schema
   const valid = alternatives.filter(object)
-  const matching = valid.find(branch => types(branch).some(type => hasType(value, type)))
+  const candidates = valid.filter(branch => types(branch).some(type => hasType(value, type)))
+  const matching = object(value) && candidates.length > 1
+    ? candidates.find(branch => object(branch.properties) && Object.keys(branch.properties).some(key => Object.hasOwn(value, key))) ?? candidates[0]
+    : candidates[0]
   return matching ? { ...schema, ...matching, anyOf: undefined, oneOf: undefined } : { ...schema, type: [...new Set(valid.flatMap(types))], anyOf: undefined, oneOf: undefined }
 }
 /** 仅投影已失败输入的公开规则，不作为第二套 dispatch validator。 */
@@ -40,6 +43,7 @@ function publicIssues(schema: Schema, value: unknown, path = '', depth = 0): Iss
   const selected = branches(schema, value), expected = types(selected)
   if (expected.length && !expected.some(type => hasType(value, type))) return [issue(path, 'type', selected)]
   const out: Issue[] = []
+  if (Object.hasOwn(selected, 'const') && selected.const !== value) out.push(issue(path, 'enum', selected))
   if (Array.isArray(selected.enum) && !selected.enum.some(item => Object.is(item, value))) out.push(issue(path, 'enum', selected))
   if (typeof value === 'string') {
     const size = [...value].length
@@ -92,6 +96,14 @@ function projectedIssues(schema: Schema, input: unknown, error?: unknown): Issue
     const location = safeLocation(schema, input, entry.path)
     const code = entry.code
     const constraint = code === 'custom' && object(entry.params) ? entry.params.constraint : undefined
+    if (constraint === 'execution_reference') {
+      out.push({ path: location.path || '$', rule: 'oneOf', message: 'run_id 和 delivery_id 必须且只能提供一个。' })
+      continue
+    }
+    if (constraint === 'unique_targets') {
+      out.push({ path: location.path, rule: 'uniqueItems', message: '每个 target 只能出现一次。' })
+      continue
+    }
     if (constraint === 'all_day_time_required' && location.path === 'time') {
       out.push({ path: 'time', rule: 'required', message: 'all_day=false 时必须提供开始时间 time。' })
       continue
@@ -120,7 +132,8 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
     const field = properties[item.path]
     if (!object(field)) continue
     const expected = field.type
-    if (item.rule === 'enum' && Array.isArray(field.enum)) result.push(`${item.path} 必须是允许的枚举值：${field.enum.join('、')}。不要传视觉描述或 CSS 值。`)
+    if (item.rule === 'enum' && Array.isArray(field.enum)) result.push(`${item.path} 必须是允许的枚举值：${field.enum.join('、')}。`)
+    else if (item.rule === 'enum' && typeof field.const === 'string') result.push(`${item.path} 必须为 ${field.const}。`)
     else if (expected === 'array') {
       const example = object(field.items) && Array.isArray(field.items.enum) && field.items.enum.length
         ? `例如 ${JSON.stringify([field.items.enum[0]])}。` : ''
@@ -136,7 +149,7 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
 }
 
 /** 工具输入错误的安全投影，不回显原始值。 */
-export function invalidInputResult(tool: PreparedToolDefinition, input: unknown, error?: unknown): ToolResult {
+export function invalidInputResult(tool: PreparedToolDefinition, input: unknown, error?: unknown) {
   const schema = parameters(tool), issues = projectedIssues(schema, input, error)
   const missing = issues.filter(item => item.rule === 'required').map(item => item.path)
   const payload: Record<string, unknown> = {
@@ -178,7 +191,7 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
   }
   if (issues.some(item => { const field = properties[item.path]; return item.rule === 'type' && object(field) && field.type === 'string' && object(input) && typeof input[item.path] === 'boolean' })) payload.next_action = '请按 schema_hints 把布尔值改成对应的字符串后重试，不要再次传入裸 true/false。'
   if (repair.length) payload.schema_hints = repair
-  return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false }
+  return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false } as const
 }
 
 // 仅比较同一运行中该工具上一次完成的校验结果，不比较或复制用户正文。

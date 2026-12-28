@@ -32,14 +32,17 @@ export function historyOrderKey(row: PersistedHistoryRow): readonly [
   return [timestamp, received ?? 0, effectiveSeq(row), row.historyAnchorSeq != null ? 0 : 1, row.messageSeq]
 }
 
-export function compare(a: PersistedHistoryRow, b: PersistedHistoryRow): number {
-  const left = historyOrderKey(a), right = historyOrderKey(b)
+function compareHistoryKeys(left: ReturnType<typeof historyOrderKey>, right: ReturnType<typeof historyOrderKey>): number {
   for (let index = 0;index < left.length;index++)
     if (left[index]! < right[index]!)
       return -1
     else if (left[index]! > right[index]!)
       return 1
   return 0
+}
+
+export function compare(a: PersistedHistoryRow, b: PersistedHistoryRow): number {
+  return compareHistoryKeys(historyOrderKey(a), historyOrderKey(b))
 }
 
 export function validateHistoryRows(identity: HistoryIdentity, rows: readonly PersistedHistoryRow[]): void {
@@ -68,7 +71,10 @@ export function selectSessionHistory(identity: HistoryIdentity, rows: readonly P
   const summary = summaries[0]
   const effectiveBaselineSeq = Math.max(baselineSeq, summary?.coversUntilSeq ?? 0)
   const history = rows.filter(row => row.role !== 'summary' && !row.runId?.startsWith('im-pending:')
-    && (effectiveBaselineSeq <= 0 || effectiveSeq(row) > effectiveBaselineSeq)).sort(compare)
+    && (effectiveBaselineSeq <= 0 || effectiveSeq(row) > effectiveBaselineSeq))
+    .map(row => ({ row, key: historyOrderKey(row) }))
+    .sort((a, b) => compareHistoryKeys(a.key, b.key))
+    .map(({ row }) => row)
   return { rows: copy(summary ? [summary, ...history] : history), effectiveBaselineSeq }
 }
 

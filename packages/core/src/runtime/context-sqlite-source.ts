@@ -51,7 +51,7 @@ export function createSqliteAgentSessionSource(
         options.readReferencedFile, false, options.readProjectPath, options.skillDataRoot)
     },
     historyReader: {
-      async read(identity, signal) {
+      async read(identity, signal, snapshotBaseline) {
         signal?.throwIfAborted()
         const { owner, session } = scope(identity.ownerId, identity.sessionId)
         const { rows } = await sql<HistoryRow>`
@@ -59,7 +59,20 @@ export function createSqliteAgentSessionSource(
             m.id,m.message_seq,m.history_anchor_seq,m.role,m.content,m.content_json,m.covers_until_seq,
             m.run_id,m.round_id,m.canonical_batch_id,coalesce(anchor.created_at,m.created_at) AS created_at,
             m.sent_at,m.quoted_text,m.files,m.im_platform_sent_ms,m.im_event_received_ms,s.chat_type,m.platform_user_id,m.platform_user_name,s.platform_user_id AS owner_platform_user_id
-          FROM agent_sessions s LEFT JOIN agent_messages m ON m.session_id=s.id
+          FROM agent_sessions s
+          LEFT JOIN agent_messages summary ON summary.id=(
+            SELECT id FROM agent_messages
+            WHERE session_id=s.id AND role='summary' AND ${snapshotBaseline !== undefined ? 1 : 0}
+            ORDER BY coalesce(history_anchor_seq,message_seq) DESC,
+              (history_anchor_seq IS NULL) DESC,message_seq DESC LIMIT 1
+          )
+          LEFT JOIN agent_messages m ON m.session_id=s.id
+            AND (${snapshotBaseline === undefined ? 1 : 0} OR m.id=summary.id OR (
+              m.role<>'summary' AND substr(coalesce(m.run_id,''),1,11)<>'im-pending:'
+              AND (max(s.baseline_message_seq,${snapshotBaseline ?? 0},coalesce(summary.covers_until_seq,0))=0
+                OR coalesce(m.history_anchor_seq,m.message_seq)>
+                  max(s.baseline_message_seq,${snapshotBaseline ?? 0},coalesce(summary.covers_until_seq,0)))
+            ))
             AND NOT (m.role='system' AND coalesce(json_extract(m.content_json,'$.kind'),'')=${backgroundWaitAnchorKind})
           LEFT JOIN agent_messages anchor ON anchor.session_id=s.id AND anchor.message_seq=m.history_anchor_seq
             AND anchor.role='user' AND anchor.run_id=m.run_id

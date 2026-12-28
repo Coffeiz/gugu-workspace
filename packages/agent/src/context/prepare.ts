@@ -1,3 +1,4 @@
+import { collaborationDirectory } from '../tools/agents/directory.js'
 import { agentSceneFingerprint } from '../scenes/policy.js'
 import { projectAgentToolBrief } from '../capabilities/brief.js'
 
@@ -232,7 +233,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
   try {
     history = await loadSessionHistory(scope, {
       read: async (_, requestSignal) => {
-        const read = await ports.historyReader.read(copy(scope), requestSignal)
+        const read = await ports.historyReader.read(copy(scope), requestSignal, baseline)
         return { ...read, baselineSeq: Math.max(read.baselineSeq, baseline) }
       },
       ...(ports.historyReader.hydrateReferences ? { hydrateReferences: (_, rows, requestSignal) => ports.historyReader.hydrateReferences!(copy(scope), rows, requestSignal) } : {}),
@@ -645,7 +646,8 @@ export async function prepareRunCapabilities(input: {
     else shellState = state
   }
   const selectedTools = input.tools?.filter(tool => names.includes(tool.name)).map(copy)
-  const catalog = await ports.catalog(Object.freeze([...names]), identity, selectedTools, signal, {
+  const exposed = selectedTools && collaborationDirectory(selectedTools).tools
+  const catalog = await ports.catalog(Object.freeze(exposed?.map(t=>t.name) ?? [...names]), identity, exposed, signal, {
     query: input.query ?? '', ...(input.userSkillSnapshot !== undefined ? { userSkillSnapshot: copy([...input.userSkillSnapshot]) } : {}),
   })
   signal?.throwIfAborted()
@@ -787,17 +789,19 @@ export function createCanonicalRunLoader(load: CanonicalContextPorts['load'], po
     const userSkills = prepared.catalog ? copy([...prepared.catalog.userSkills]) : undefined
     if (snapshotContext && frozenSkills === undefined && userSkills !== undefined)
       snapshotContext.user_skill_snapshot = copy(userSkills)
-    const brief = projectAgentToolBrief(prepared.catalog, prepared.toolNames, prepared.shellReminder)
+    const {tools: visible,grants}=collaborationDirectory(selected)
+    const publicNames=visible.map(t=>t.name)
+    const brief = projectAgentToolBrief(prepared.catalog, publicNames, prepared.shellReminder)
     const { providerToolNames, toolReminder } = brief
     const completed = {
-      ...loaded, capabilities: { toolNames: [...prepared.toolNames], tools: selected, subject: copy(config.identity),
+      ...loaded, capabilities: { toolNames: publicNames, tools: visible, ...(grants.length?{collaborationGrants:grants}:{}), subject: copy(config.identity),
         ...brief,
         ...(userSkills !== undefined ? { userSkillSnapshot: userSkills } : {}) },
       input: {
         ...loaded.input, preparedRag: copy(discovered.rag), systemPrompt: prepared.system,
         snapshotText: prepared.snapshot, fixedPrefix,
         ...(toolReminder ? { toolReminder } : {}),
-        latestToolSchemas: (providerToolNames ? selected.filter(tool => providerToolNames.includes(tool.name)) : selected).map(tool => ({
+        latestToolSchemas: (providerToolNames ? visible.filter(tool => providerToolNames.includes(tool.name)) : visible).map(tool => ({
           type: 'tool-schema', tool_name: tool.name,
           schema_digest: rag.digest(tool.schema), schema: copy(tool.schema)
         })),

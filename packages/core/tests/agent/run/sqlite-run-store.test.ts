@@ -1107,6 +1107,10 @@ it.each([
       expect(next.baselineSeq).toBe(1)
       const restored = selectSessionHistory(identity, next.rows, next.baselineSeq).rows
       expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1 })
+      const bounded = await source.historyReader.read(identity, undefined, next.baselineSeq)
+      expect(bounded.rows).not.toContainEqual(expect.objectContaining({ content: '旧历史' }))
+      expect(bounded.baselineIdentity).toEqual(next.baselineIdentity)
+      expect(selectSessionHistory(identity, bounded.rows, bounded.baselineSeq).rows).toEqual(restored)
       expect(restored[0]!.content).toContain(exactCoverage ? inlineSummary : '旧历史')
       const original = await sql`SELECT content FROM agent_messages WHERE session_id=${session.id} AND message_seq=1`.execute(db)
       expect(original.rows).toEqual([{ content: '旧历史' }])

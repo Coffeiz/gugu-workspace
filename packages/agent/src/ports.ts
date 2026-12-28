@@ -36,7 +36,8 @@ export interface HistoryImageReplayPort {
 }
 
 export interface HistoryReaderPort {
-  read(input: HistoryIdentity, signal?: AbortSignal): Promise<{
+  /** 传入快照水位时，读取端可只返回最新摘要及有效水位之后的消息。 */
+  read(input: HistoryIdentity, signal?: AbortSignal, snapshotBaseline?: number): Promise<{
     baselineSeq: number
     baselineIdentity?: import('./models.js').HistoryBaselineIdentity
     rows: PersistedHistoryRow[]
@@ -432,6 +433,7 @@ export interface ToolPort {
     readonly assertCurrentRun?: () => Promise<void>
     readonly resolution: InteractionResolution | null
     readonly loadedSkills?: Readonly<Record<string, { digest: string; source: 'builtin' | 'user'; ownerFingerprint?: string }>>
+    readonly listDelegated?: () => Promise<readonly {childId:string,agentId:string,status:string,updatedAt:string}[]>
     readonly discoverRelatedTools?: (lookup?: { server?: string; names?: readonly string[] }) => Promise<readonly PreparedToolDefinition[]>
   }): Promise<ToolResult>
   /** 跨进程恢复只查已提交操作收据；未知结果必须明确返回 unknown。 */

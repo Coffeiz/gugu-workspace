@@ -3,6 +3,28 @@ import { projectToolDisplayFields, readImageGenerationOutcome, toolDisplayIdenti
 import { describeShellActivity } from '../shell-activity.js'
 import { replacePlatformMentionIds, sanitizeMediaPayload } from '../context/messages/index.js'
 
+export function projectSessionActionReceipt(name: string | undefined, value: unknown) {
+  if ((name !== 'agent_send' && name !== 'agent_create') || !value || typeof value !== 'object') return undefined
+  const data = value as Record<string, unknown>
+  const created = name === 'agent_create'
+  if (created && data.created !== true) return undefined
+  const target = created ? data.session_id : data.target_session_id
+  if (typeof target !== 'number' || !Number.isSafeInteger(target) || target < 1) return undefined
+  const first = data.first_dispatch
+  const send = !created ? data : first && typeof first === 'object' && 'target_session_id' in first &&
+    first.target_session_id === target ? first as Record<string, unknown> : undefined
+  const message = send?.message_id
+  const anchor = typeof message === 'string' && /^[1-9]\d{0,15}$/.test(message) ? Number(message) : message
+  const messageId = typeof anchor === 'number' && Number.isSafeInteger(anchor) && anchor > 0 ? anchor : null
+  if (!created && messageId === null) return undefined
+  return {
+    target_session_id: target,
+    message_id: messageId,
+    ...(created && { created: true as const, first_dispatch_unknown: !!data.dispatch_error }),
+    ...(typeof send?.delivery_id === 'string' && { delivery_id: send.delivery_id }),
+  }
+}
+
 export interface AgentMessageProjectionRow {
   id: number
   role: string
@@ -72,12 +94,7 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
     ? describeShellActivity(item.toolInput, item.toolResult) : undefined
   const tool = item.kind === 'tool' && typeof item.toolName === 'string'
     ? projectToolDisplayFields({ toolName: item.toolName, toolInput: item.toolInput, shellDescription: item.shellDescription }) : undefined
-  const sendResult = tool?.name === 'session_send' && item.toolResult && typeof item.toolResult === 'object'
-    ? item.toolResult as Record<string, unknown> : null
-  const sessionSendReceipt = sendResult && typeof sendResult.target_session_id === 'number'
-    && Number.isSafeInteger(sendResult.target_session_id) && sendResult.target_session_id > 0
-    && typeof sendResult.message_id === 'number' && Number.isSafeInteger(sendResult.message_id) && sendResult.message_id > 0
-    ? { target_session_id: sendResult.target_session_id, message_id: sendResult.message_id, ...(typeof sendResult.delivery_id === 'string' && {delivery_id:sendResult.delivery_id}) } : undefined
+  const sessionSendReceipt = projectSessionActionReceipt(tool?.name, item.toolResult)
   const emailReceipt = tool?.name === 'send_email' ? projectEmailComposeReceipt(item.toolResult) : undefined
   const imageGenerationOutcome = tool?.name === 'generate_image' ? readImageGenerationOutcome(item.toolResult) : undefined
   const image = tool?.name === 'view_media' && item.toolStatus === 'success'
