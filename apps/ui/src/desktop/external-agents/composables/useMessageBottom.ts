@@ -8,7 +8,7 @@ export function useMessageBottom(
   sessionId: () => string | undefined,
 ) {
   const showScrollToBottom = ref(false)
-  let jump: (() => void) | undefined
+  let jump: ((behavior: 'auto' | 'smooth') => void) | undefined
   watch([viewport, content, sessionId], ([el, body], _, cleanup) => {
     showScrollToBottom.value = false
     if (!el || !body) return
@@ -33,7 +33,13 @@ export function useMessageBottom(
       if (el.scrollHeight - el.clientHeight - el.scrollTop <= 1) bottom = el.scrollTop
       else if (bottom !== null && el.scrollTop < bottom - 1) bottom = null
     }
-    jump = () => {
+    jump = (behavior) => {
+      if (behavior === 'smooth' && el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
+        // 动画期间由浏览器滚动，避免 ResizeObserver 把中间帧强行推到底。
+        bottom = null
+        el.scrollTo({ top: el.scrollHeight, behavior })
+        return
+      }
       el.scrollTop = el.scrollHeight
       bottom = el.scrollTop
       updateButton()
@@ -49,5 +55,5 @@ export function useMessageBottom(
       el.removeEventListener('scroll', onScroll)
     })
   }, { flush: 'post' })
-  return { showScrollToBottom, scrollToBottom: () => jump?.() }
+  return { showScrollToBottom, scrollToBottom: (behavior: 'auto' | 'smooth' = 'auto') => jump?.(behavior) }
 }

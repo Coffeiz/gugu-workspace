@@ -6,7 +6,7 @@
     type="button"
     :aria-label="t('chatUi.scrollToLatest')"
     :title="t('chatUi.scrollToLatest')"
-    @click="$emit('jump')"
+    @click="jump"
   >
     <Icon name="action.skip-down" :size="20" />
   </button>
@@ -22,7 +22,10 @@ import Icon from '@/components/common/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ visible: boolean }>()
-defineEmits<{ jump: [] }>()
+const emit = defineEmits<{ jump: [behavior: 'auto' | 'smooth'] }>()
+function jump() {
+  emit('jump', window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+}
 const { t } = useI18n()
 </script>
 

@@ -66,7 +66,7 @@
       </button>
     </FileBrowserContextMenu>
     <div v-if="showSwitchLoading" class="chat-switch-loading" role="status">{{ t('viewerUi.loading') }}</div>
-    <GuguChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom('smooth')" />
+    <GuguChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom" />
   </div>
 </template>
 
