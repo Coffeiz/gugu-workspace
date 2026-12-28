@@ -2135,6 +2135,33 @@ it('DSH 自动模式按同一工具编号补全范围，仅选单次许可，未
   }
 })
 
+it('WorkBuddy 回放时同一消息的文件和正文合并，不合并不同或缺失 ID 的用户消息', async () => {
+  const client = new NativeDriverClient('workbuddy')
+  const sessionId = 'sample'
+  const chunk = (messageId: string, content: Record<string, string>) =>
+    client['receive']({ method: 'session/update', params: { sessionId, update: {
+      sessionUpdate: 'user_message_chunk', messageId, content,
+    } } })
+  const file = { type: 'resource_link', name: 'sample.md' }
+  const text = withPaths('查看', [{ type: 'file', path: join(process.cwd(), file.name) }])
+  Object.assign(client, { instance: 'test', processWorkspace: 'test', protocol: { replay: true, async open() {
+    chunk('a', file)
+    chunk('a', { type: 'text', text })
+    chunk('b', file)
+    chunk('', file)
+    chunk('', file)
+    return sessionId
+  } } })
+  try {
+    const { items } = await client.restoreHistory({ runnerId: 'local', driverInstanceId: 'test', nativeSessionId: sessionId }, 'test')
+    expect(items.map(item => item.content.length)).toEqual([2, 1, 1, 1])
+    const { displayContent } = await import('../src/server/input.js')
+    const message = displayContent(items[0]!.content)
+    expect(message.fileLabels).toEqual(['sample.md'])
+    expect(historyText(message.text)).toMatchObject({ text: '查看', references: [{ label: 'sample.md' }] })
+  } finally { client.close() }
+})
+
 it('AGY 回放交错的工具更新时，原位合并卡片并保留中间的正文', async () => {
   const client = new NativeDriverClient('antigravity')
   const sessionId = 'sample'

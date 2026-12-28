@@ -860,7 +860,17 @@ export class NativeDriverClient implements AgentDriver {
       this.replayTool(method, p)
       if (update.sessionUpdate === 'user_message_chunk' || update.sessionUpdate === 'agent_message_chunk') {
         const role = update.sessionUpdate === 'user_message_chunk' ? 'user' : 'assistant'
-        this.replay.push({ id: randomUUID(), role, content: [nativeContent(content)], createdAt: historyMessageTime(update) })
+        // WorkBuddy 将同一条用户消息的文件与正文分块回放。只拼接相邻、同 ID 的用户块。
+        const nativeId = str(update.messageId)
+        const previous = this.replay.at(-1)
+        const block = nativeContent(content)
+        const createdAt = historyMessageTime(update)
+        if (role === 'user' && nativeId && previous?.role === role && previous.nativeId === nativeId) {
+          previous.content = [...previous.content, block]
+          if (!previous.createdAt) previous.createdAt = createdAt
+        } else {
+          this.replay.push({ id: randomUUID(), nativeId, role, content: [block], createdAt })
+        }
       }
       return
     }
