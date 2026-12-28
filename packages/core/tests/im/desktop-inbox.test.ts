@@ -701,3 +701,37 @@ it('删除工作区登记只解除匹配的会话绑定并使快照失效', asyn
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+it('系统续跑重启后仍可从首屏恢复提问，不暴露系统消息或向旧页重复投递', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-system-question-'))
+  const path = join(directory, 'test.db')
+  await initializeSqlite(path)
+  let opened = await openSqliteRuntime(path)
+  try {
+    const { ownerId, runtime: { db } } = opened
+    const owner = ownerId.replaceAll('-', '')
+    const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成续跑'))
+    const { identity: { runId } } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+      session_id: session.id, message: '内部唤醒', client_message_id: 'synthetic-system-wakeup',
+    })
+    await sql`UPDATE agent_messages SET role='system' WHERE session_id=${session.id}`.execute(db)
+    await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+      VALUES (${owner},${session.id},${runId},1,0,'waiting','tools',X'00',X'00')`.execute(db)
+    await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
+      VALUES (1,${owner},${session.id},'question','','','{}','active',datetime('now','+1 day'),datetime('now'))`.execute(db)
+    await sql`INSERT INTO agent_interaction_bindings VALUES
+      (${owner},${session.id},${runId},'interaction','tool',1)`.execute(db)
+    await opened.runtime.close()
+    opened = await openSqliteRuntime(path)
+    const read = (before?: number) => readDesktopAgentHistoryPage(opened.runtime.db, ownerId, session.id, before,
+      async () => 'a'.repeat(32))
+    expect(await read()).toMatchObject({ messages: [], interactions: [{ id: 1, kind: 'question', resolved: false, run_id: runId }] })
+    expect((await read(42)).interactions).toBeUndefined()
+    expect((await readDesktopAgentHistoryPage(opened.runtime.db, ownerId, session.id)).interactions).toBeUndefined()
+    await sql`UPDATE interaction_prompts SET status='resolved' WHERE id=1`.execute(opened.runtime.db)
+    expect((await read()).interactions).toBeUndefined()
+  } finally {
+    await opened.runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

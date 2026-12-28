@@ -1,4 +1,6 @@
-import { ref } from 'vue'
+import { listRealGuguSessions, getRealGuguSession } from '@desktop/external-agents/guguService'
+import { effectScope, ref } from 'vue'
+import { useExternalAgents } from '@desktop/external-agents/composables/useExternalAgents'
 import { getLocale, setLocale } from '@/i18n'
 import { desktopSkillsApi } from '../../src/desktop/resources/transport'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
@@ -507,6 +509,94 @@ it('桌面流丢失终态时提示连接中断，保留持久发送回执', asyn
       { type: 'error', message: '聊天事件连接已中断，可重新打开会话查看', delivery_interrupted: true },
     ])
   } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('系统续跑提问没有可见用户消息，聊天首屏和智能体列表仍保留等待状态', async () => {
+  const item = { id: 8, run_id: 'synthetic', kind: 'question', resolved: false }
+  const page = { messages: [], active: false, interactions: [item], pagination: { hasMore: false, oldestId: null } }
+  const session = { id: 7, title: '测试会话', isRunning: false, executionPhase: 'waiting_confirmation' }
+  vi.stubGlobal('guguDesktop', {
+    agentSessions: async ({ action }: DesktopAgentSessionCommand) => ({ ok: true, result: action === 'list' ? [session] : page }),
+  })
+  try {
+    expect(desktopHistoryToWebShape(page).interactions).toEqual([item])
+    expect(await listRealGuguSessions()).toMatchObject([{ state: 'waiting', hasPendingInteraction: true }])
+    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'waiting', hasPendingInteraction: true })
+    session.executionPhase = 'idle'
+    item.resolved = true
+    expect(await listRealGuguSessions()).toMatchObject([{ state: 'completed', hasPendingInteraction: false }])
+    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'completed', hasPendingInteraction: false })
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('智能体页在内置会话发起和结束提问时自动同步列表', async () => {
+  const scope = effectScope()
+  let notify: ((id: number, interactionChanged: true) => void) | undefined
+  let phase = 'waiting_confirmation'
+  const unsubscribe = vi.fn()
+  vi.stubGlobal('guguDesktop', {
+    onAgentRunChanged(listener: typeof notify) { notify = listener; return unsubscribe },
+    agentSessions: async () => ({ ok: true, result: [{ id: 7, title: '测试会话', executionPhase: phase }] }),
+  })
+  try {
+    const agents = scope.run(() => useExternalAgents())!
+    notify!(7, true)
+    await vi.waitFor(() => expect(agents.sessions.value[0]?.state).toBe('waiting'))
+    phase = 'idle'
+    notify!(7, true)
+    await vi.waitFor(() => expect(agents.sessions.value[0]?.state).toBe('completed'))
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+  expect(unsubscribe).toHaveBeenCalled()
+})
+
+it('智能体列表在连续输出期间显示运行，收到回复后按终态停止，旧快照不覆盖内嵌会话', async () => {
+  const scope = effectScope()
+  vi.useFakeTimers()
+  let notify!: (id: number, interaction?: true, reply?: string) => void
+  let phase = 'running'
+  let release: (() => void) | undefined
+  const list = vi.fn(async () => {
+    const snapshot = { id: 7, title: '测试会话', executionPhase: phase, isRunning: true }
+    if (phase === 'running' && list.mock.calls.length === 2)
+      await new Promise<void>(resolve => { release = resolve })
+    return { ok: true, result: [snapshot] }
+  })
+  vi.stubGlobal('guguDesktop', {
+    onAgentRunChanged(listener: typeof notify) { notify = listener; return () => {} },
+    agentSessions: list,
+  })
+  try {
+    const agents = scope.run(() => useExternalAgents())!
+    const state = () => agents.sessions.value[0]?.state
+    for (let n = 0; n < 8; n++) {
+      notify(7)
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    expect(state()).toBe('running')
+    expect(list).toHaveBeenCalledTimes(2)
+    phase = 'idle'
+    agents.syncGuguPhase(7, 'idle')
+    expect(state()).toBe('completed')
+    release!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state()).toBe('completed')
+    await vi.advanceTimersByTimeAsync(250)
+    agents.syncGuguPhase(7, 'running')
+    expect(state()).toBe('running')
+    phase = 'running'
+    await vi.advanceTimersByTimeAsync(250)
+    phase = 'idle'
+    notify(7, undefined, 'finished-run')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(state()).toBe('completed')
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   }
 })

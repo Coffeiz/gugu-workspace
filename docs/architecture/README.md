@@ -55,6 +55,14 @@ flowchart TD
 
 详情授权绑定发起会话的当前投递。MCP 详情、跨会话发送和配置变更共用发起会话本轮的权限门，覆盖内置和外部目标。索引、会话历史和配置查询在授权范围内直接读取。自动批准直接放行，请求确认逐次出卡。读取前后均检查授权，运行中切换模式仅影响下一轮。工作区图片额外复核根目录身份，复用 `openLocalFile` 和 `readViewMediaImage`。媒体字节只进入 MCP 图片块，文本摘要复用共享格式化器。详见[详情授权与字段](../../packages/external-agents/README.md#按会话权限读取详情)。
 
+## 外部智能体设置与运行目录
+
+桌面通过个人设置插槽按需加载[智能体设置](../../apps/ui/src/desktop/external-agents/components/AgentSettings.vue)。设置和主页面使用同一套客户端命令及额度展示，Web 只复用侧栏尺寸。设置页不加载会话列表，也不触发目录核对。
+
+[管理服务](../../packages/external-agents/src/server/index.ts)按咕咕账号和驱动管理连接。[发现缓存](../../packages/external-agents/src/server/discovery/cache.ts)原子保存本机启用状态、额度展示偏好、程序定位和最近一次原生实例摘要。凭据由客户端管理，MCP 授权和会话审批仍由注册表管理。停用或退出时回收连接与预热进程，撤销授权并通知窗口更新。列表与直接读取共同校验实例，换号不删除旧会话，原身份恢复后可再次访问。
+
+[ACP 运行目录](../../packages/external-agents/src/server/drivers/acp/profile.ts)由桌面账号确定，管理连接、预热进程、执行进程和短时命令共用。Antigravity 与 WorkBuddy 共用主动激活流程，各自由官方客户端管理登录。Antigravity 使用独立 Home，DSH 只切换会话存储并校验实际后端。旧实例匹配后，[迁移器](../../packages/external-agents/src/server/drivers/acp/migration.ts)只复制已登记历史，副本就绪再更新绑定。旧原件保留，目录同步和删除只操作当前实例。详见[运行与迁移边界](../../packages/external-agents/README.md#antigravity-与-dsh-的独立会话)。
+
 ## 部署与存储
 
 ```mermaid

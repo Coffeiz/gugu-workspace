@@ -1,5 +1,5 @@
 import type { ChatHttpStreamAccess } from '../run/chatHttpStream'
-import { ref, computed, nextTick, onUnmounted, watch, type Ref } from 'vue'
+import { inject, ref, computed, nextTick, onUnmounted, watch, type Ref } from 'vue'
 import { CLIENT_ID, agentApi } from '@/services/api'
 import { i18n } from '@/i18n'
 import { useLiveStore } from '@/stores/live'
@@ -10,7 +10,7 @@ import { renderMd } from '../messages/markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
 import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
 import {
-  acceptsSidebarRunStatus, setSidebarPhase, hasPendingMessageMarkdown, waitForSessionSettlement,
+  acceptsSidebarRunStatus, setSidebarPhase, sidebarPhaseKey, useSessionListRefresh, hasPendingMessageMarkdown, waitForSessionSettlement,
   type SessionScrollAnchor, type SidebarRunStatus,
 } from './sessionLifecycle'
 import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
@@ -211,6 +211,7 @@ export function useChatSession(options: {
     return ++viewGeneration.value
   }
 
+  const syncParentPhase = inject(sidebarPhaseKey, undefined)
   const sidebarRuns = new Map<number, SidebarRunStatus>()
   watch(accountBoundaryEpoch, () => sidebarRuns.clear(), { flush: 'sync' })
   let sessionsFetchVersion = 0
@@ -225,6 +226,7 @@ export function useChatSession(options: {
     if (previous?.runId === runId && previous.running === running && session?.executionPhase === phase && session.isRunning === running) return
     sidebarRuns.set(id, next)
     if (session) setSidebarPhase(session, phase)
+    syncParentPhase?.(id, phase)
     // 丢弃在本次状态事件之前启动的列表请求。
     sessionsFetchVersion++
     sessionsLoading.value = false
@@ -750,39 +752,32 @@ export function useChatSession(options: {
 
   // 平台事件只提示数据变化，由持久会话状态决定是否续接。
   const platformChanges = new Set<number>()
-  let platformRefresh: ReturnType<typeof setTimeout> | undefined
   let disposed = false
-  function schedulePlatformRefresh() {
-    if (disposed || platformRefresh !== undefined) return
-    platformRefresh = setTimeout(async () => {
-      const id = sessionId.value
-      const generation = getViewGeneration()
-      const isCurrent = () => !disposed && id === sessionId.value && generation === getViewGeneration()
-      const refreshCurrent = id != null && platformChanges.has(id)
-      platformChanges.clear()
-      try {
-        if (refreshCurrent && streaming.value && !sessionSettling.value) {
-          await reconcileStaleStreaming(generation)
-        }
-        await fetchSessions()
-        if (!refreshCurrent || !platformAccess || !isCurrent()) return
-        if (sessionSettling.value || streaming.value) {
-          deferredPlatformRefresh = { id, generation }
-          return
-        }
-        const state = await platformAccess.readRunState(id)
-        if (!isCurrent()) return
-        if (sessionSettling.value || streaming.value) deferredPlatformRefresh = { id, generation }
-        else if (state.active) void resumeStream(id, state.runId)
-        else await Promise.all([refreshSessionMessages(id), refreshSessionPendingQueue()])
-      } catch {
-        // 会话切换或下一条状态事件重新读取。
-      } finally {
-        platformRefresh = undefined
-        if (platformChanges.size) schedulePlatformRefresh()
+  const schedulePlatformRefresh = useSessionListRefresh(async () => {
+    const id = sessionId.value
+    const generation = getViewGeneration()
+    const isCurrent = () => !disposed && id === sessionId.value && generation === getViewGeneration()
+    const refreshCurrent = id != null && platformChanges.has(id)
+    platformChanges.clear()
+    try {
+      if (refreshCurrent && streaming.value && !sessionSettling.value) {
+        await reconcileStaleStreaming(generation)
       }
-    }, 160)
-  }
+      await fetchSessions()
+      if (!refreshCurrent || !platformAccess || !isCurrent()) return
+      if (sessionSettling.value || streaming.value) {
+        deferredPlatformRefresh = { id, generation }
+        return
+      }
+      const state = await platformAccess.readRunState(id)
+      if (!isCurrent()) return
+      if (sessionSettling.value || streaming.value) deferredPlatformRefresh = { id, generation }
+      else if (state.active) void resumeStream(id, state.runId)
+      else await Promise.all([refreshSessionMessages(id), refreshSessionPendingQueue()])
+    } catch {
+      // 会话切换或下一条状态事件重新读取。
+    }
+  })
   const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged, replyRunId) => {
     if (id != null && replyRunId) {
       options.playIncomingMessageSfx(id, replyRunId)
@@ -812,7 +807,6 @@ export function useChatSession(options: {
     disposed = true
     document.removeEventListener('visibilitychange', reconcileVisibleSessions)
     unsubscribePlatform?.()
-    if (platformRefresh !== undefined) clearTimeout(platformRefresh)
   })
 
   // 跨端事件只作为失效通知；正文从数据库按 after_id 拉取，避免漏回放和重复追加。

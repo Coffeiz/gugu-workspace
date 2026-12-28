@@ -466,6 +466,8 @@ else {
       const localSearch = activeAccount === null ? createLocalSearch(dataDirectory, localEncryption, egress.createTransport, bytes => !nativeImage.createFromBuffer(bytes).isEmpty()) : undefined
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES), localSearch)
+      scope.add(paidSearch.close)
+      paidSearch.warm()
       const cloudImage = createDesktopCloudImage(remoteSessionStore, remoteFetch)
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)

@@ -86,7 +86,7 @@ export function desktopHistoryToWebShape(page: DesktopAgentHistoryPage, active =
       return Date.parse(left.createdAt) - Date.parse(right.createdAt)
         || (left.runId === right.runId ? left.sequence - right.sequence : 0)
     }),
-    interactions: page.messages.flatMap(message => message.interactions ?? []),
+    interactions: [...page.messages.flatMap(message => message.interactions ?? []), ...page.interactions ?? []],
     session: page.session,
     pagination: page.pagination,
     executionState: page.executionState,

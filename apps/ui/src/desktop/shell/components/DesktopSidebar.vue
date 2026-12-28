@@ -275,8 +275,8 @@ onUnmounted(() => {
 .desktop-sidebar nav::-webkit-scrollbar { display: none; }
 .nav-group { position: relative; display: grid; gap: 3px; padding: 0 0 9px; }
 .nav-group:not(:last-child)::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
-.nav-group-label { padding: 7px 12px 3px; color: var(--sidebar-label-fg); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
-.nav-item { display: flex; align-items: center; gap: var(--space-md); width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.nav-group-label { padding: 7px var(--space-sm) 3px; color: var(--sidebar-label-fg); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
+.nav-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 var(--space-sm); border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--sidebar-item-hover); }
@@ -289,9 +289,6 @@ onUnmounted(() => {
 }
 .soon-short { display: none; }
 @container sidebar-nav (max-width: 155px) {
-  .nav-item { gap: var(--space-xs); padding-inline: var(--space-xs); }
-  .nav-item .nav-label { margin-inline-start: var(--space-xs); }
-  .nav-group-label { padding-inline: var(--space-xs); }
   .soon-full { display: none; }
   .soon-short { display: inline; }
 }

@@ -30,7 +30,7 @@ import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import {
   cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId,
-  isDesktopHttpModelGateway,
+  isDesktopByokModelId, isDesktopHttpModelGateway,
 } from '@gugu/core/desktop/model-transport'
 import { readSqliteOwnerStylePreferences } from '@gugu/core/host/context'
 import {
@@ -70,6 +70,8 @@ import {
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
+import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
+import { ProviderClientPool } from '@gugu/model-gateway/providers/client-pool'
 import {
   adapterFor, ProviderError, providerErrorMessage, ProviderStreamSanitizer, readSearchResponse, stripThinking,
   supportsCrossRunProviderReasoning,
@@ -162,6 +164,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   memoryFiles: DesktopMemoryFiles | undefined, observation: AgentObservationPort | undefined,
   promptDirectory: string) {
   const { db } = core
+  // 仅在同一桌面账号工作区中复用静态凭据的传输；账号切换关闭整个旧工作区。
+  const workspaceTransportPool = new ProviderClientPool<ProviderTransport & { close(): Promise<void> }>({ idleCloseMs: 30_000 })
   const preferenceFiles = createLocalPreferenceTextFiles(dirname(databasePath))
   const moveShellTargetToTrash = (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) =>
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
@@ -1502,6 +1506,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return { modelIdentity: selection.modelIdentity, accessScopeHash: runAccessScope(identity), config, systemPrompt: contextState.systemPrompt }
         },
         transportFactory,
+        ...(!isCloudModelId(modelId) && !isDesktopByokModelId(modelId)
+          ? { sharedTransportPool: workspaceTransportPool } : {}),
       },
     })
     provider = agent.provider
@@ -1660,6 +1666,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           drainAgentRuns([...runTasks], () => Promise.allSettled([...running.values()].map(run => run.cancel()))),
           subagentWake.drain(),
         ])
+        await workspaceTransportPool.close()
         if (results.some(result => result.status === 'rejected')) throw new Error('桌面 Agent 关闭失败')
       })()
     },

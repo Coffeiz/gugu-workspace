@@ -368,11 +368,11 @@ async function install(skill: ClawHubSkill) {
 .clawhub-detail-meta dd { margin: 0; color: var(--content-primary); font-weight: 600; }
 .clawhub-detail-actions { display: flex; flex-direction: column; gap: var(--space-sm); }
 .clawhub-preview-error { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
-.clawhub-markdown { color: var(--content-primary); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-.clawhub-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 1.35em 0 .45em; line-height: 1.3; font-weight: 650; }
-.clawhub-markdown :deep(h1) { font-size: 1.6em; }
-.clawhub-markdown :deep(h2) { font-size: 1.33em; }
-.clawhub-markdown :deep(:is(h3, h4, h5, h6)) { font-size: 1.1em; }
+/* 容器同时挂 .md-view：字号 / 行高 / 标题 / 加粗 / 行内代码 / 表格边框 / 语法高亮
+   全部由 components/markdown.css 契约层提供，这里只留间距与代码块几何。
+   注意 :deep() 是必需的——内容走 v-html，不带本组件的 data-v 属性。 */
+.clawhub-markdown { color: var(--content-primary); overflow-wrap: anywhere; }
+.clawhub-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 1.35em 0 .45em; }
 .clawhub-markdown > :deep(:first-child) { margin-top: 0; }
 .clawhub-markdown :deep(:is(p, ul, ol, pre, blockquote, table)) { margin: .75em 0; }
 .clawhub-markdown > :deep(:last-child) { margin-bottom: 0; }
@@ -388,9 +388,8 @@ async function install(skill: ClawHubSkill) {
   padding: .85em 1em; border: 1px solid var(--border-strong); border-radius: var(--radius-xs);
   background: var(--panel-bg); font-family: var(--font-mono, var(--font-family-mono)); white-space: pre;
 }
-.clawhub-markdown :deep(table) { display: block; border-collapse: collapse; }
-.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; border: 1px solid var(--border-document-table); }
-.clawhub-markdown :deep(a) { text-decoration: underline; }
+.clawhub-markdown :deep(table) { display: block; }
+.clawhub-markdown :deep(:is(th, td)) { padding: .35em .6em; }
 @container (max-width: 620px) {
   .clawhub-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .clawhub-detail-side { border-inline-start: 0; border-top: 1px solid var(--content-divider); gap: var(--space-sm); padding-block: var(--space-sm); }

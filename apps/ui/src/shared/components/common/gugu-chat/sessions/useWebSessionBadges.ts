@@ -1,3 +1,4 @@
+import { sidebarPhase } from './sessionLifecycle'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { ChatSession, ChatSessionBadge } from '../chatTypes'
 
@@ -55,9 +56,8 @@ export function useWebSessionBadges(options: {
     const result: Record<number, ChatSessionBadge> = {}
     if (!options.accountId.value || staleSessions.value === options.sessions.value) return result
     for (const session of options.sessions.value) {
-      if (session.executionPhase === 'waiting_confirmation' || session.executionPhase === 'stopping' || session.executionPhase === 'queued')
-        result[session.id] = session.executionPhase
-      else if (session.executionPhase === 'running' || (session.executionPhase === undefined && session.isRunning)) result[session.id] = 'running'
+      const phase = sidebarPhase(session)
+      if (phase !== 'idle') result[session.id] = phase
       else if ((!session.source || session.source === 'web') && (session.lastAssistantId ?? 0) > (readVersions.value[session.id] ?? session.lastAssistantId ?? 0)) {
         result[session.id] = 'unread'
       }

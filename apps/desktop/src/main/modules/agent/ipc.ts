@@ -211,8 +211,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
               return await observeRun(id, operation, operationId, streaming || undefined, deliverySignal, false, releaseSend)
             }
-            const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
-            const embedding = await resolveEmbedding?.()
+            const [selection, embedding] = await Promise.all([
+              (async () => model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined))(),
+              resolveEmbedding?.(),
+            ])
             if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
             const started = await host.request<{ run_id: string; session_id?: number; user_message_id?: number; client_message_id?: string }>('agent.sessions.startRun', {
               id, text: text.trim(), clientId: clientMessageId ?? operationId, model: withChatReasoning(selection.config, 'reasoningEffort' in command ? command.reasoningEffort : undefined), modelId: selection.id,
@@ -303,8 +305,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           const eventId = 'operationId' in command && typeof command.operationId === 'string' ? command.operationId : undefined
           if (!recovering && (!reply || !eventId)) throw new DesktopError('invalid_request', '交互回复无效')
           const modelId = await host.request<string | null>('agent.sessions.runModel', { id, runId })
-          const config = await model.resolveRunModel(modelId ?? undefined)
-          const embedding = await resolveEmbedding?.()
+          const [config, embedding] = await Promise.all([
+            model.resolveRunModel(modelId ?? undefined),
+            resolveEmbedding?.(),
+          ])
           return host.request('agent.sessions.respond', { id, runId, promptId,
             ...(recovering ? {} : { ...reply, eventId }), model: config, ...(embedding ? { embedding } : {}) })
         }

@@ -88,7 +88,7 @@ for (const entry of ['main', 'preload']) {
   })
 }
 // DSH 需要独立的 ESM 插件。主进程打包后，插件加载器以 index.cjs 所在目录为基准。
-for (const plugin of ['history.js', 'wallet.js', 'catalog.js', 'conversations.js', 'rename.js']) {
+for (const plugin of ['storage.js', 'history.js', 'wallet.js', 'catalog.js', 'conversations.js', 'rename.js']) {
   await copyFile(
     resolve(root, '../../packages/external-agents/dist/server/drivers/acp/dsh', plugin),
     resolve(root, 'dist/main', plugin),

@@ -337,10 +337,21 @@ export async function readDesktopAgentHistoryPage(
   const bindings = runIds.length ? (await sql<{ prompt_id: number; run_id: string }>`
     SELECT prompt_id,run_id FROM agent_interaction_bindings
     WHERE user_id=${user} AND session_id=${id} AND run_id IN (${sql.join(runIds)})`.execute(db)).rows : []
-  if (loadInteractionSecret && runIds.length) {
+  // 系统续跑、后台任务唤醒或跨页时，当前 Run 可以没有可见的用户消息。
+  // 仅首屏按当前账号和会话恢复活动交互，不把内部消息暴露给前端。
+  if (loadInteractionSecret && before === undefined) {
+    const pending = await sql<{ prompt_id: number; run_id: string }>`
+      SELECT b.prompt_id,b.run_id FROM agent_sessions s
+      JOIN agent_interaction_bindings b ON b.user_id=s.user_id AND b.session_id=s.id
+      JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+      WHERE s.user_id=${user} AND s.id=${id} AND b.run_id=${currentRun}
+        AND p.status='active' AND julianday(p.expires_at)>julianday('now')`.execute(db)
+    bindings.push(...pending.rows.filter(row => !runIds.includes(row.run_id)))
+  }
+  if (loadInteractionSecret) {
     const pageRuns = new Set(runIds)
     bindings.push(...(await readDelegatedPromptBindings(db, 'sqlite', dataContext(owner).ownerId, id))
-      .filter(route => pageRuns.has(route.run_id)))
+      .filter(route => pageRuns.has(route.run_id) || (before === undefined && route.authorized)))
   }
   const secret = bindings.length && before === undefined ? await loadInteractionSecret?.() : undefined
   const prompts = await createSqlAgentInteractionHistory(db, 'sqlite', undefined, secret, Boolean(loadInteractionSecret))(owner, id, {
@@ -357,7 +368,10 @@ export async function readDesktopAgentHistoryPage(
     else promptsByRun.set(runId, [projected])
   }
   const messages: { message: DesktopAgentMessage; sequence: number | null }[] = []
-  let remainingBytes = MAX_AGENT_RESPONSE - 512
+  const detached = before === undefined ? [...promptsByRun].flatMap(([runId, items]) =>
+    runIds.includes(runId) ? [] : items.filter(item => !item.resolved)) : []
+  let remainingBytes = MAX_AGENT_RESPONSE - 512 - Buffer.byteLength(JSON.stringify(detached))
+  if (remainingBytes < 0) throw new CoreError('storage_error', '待处理交互超出桌面响应限制')
   for (const row of page) {
     if (row.id === null) continue
     const timeline = row.timeline === null ? [] : projectAgentTimelineEvents([{
@@ -404,6 +418,7 @@ export async function readDesktopAgentHistoryPage(
           ? (readAgentSessionContext(result.rows[0]!.session_context, 'sqlite').workspace_binding as Record<string, unknown>).workspace_name as string : null,
         ...(result.rows[0]!.chat_type ? { chatType: result.rows[0]!.chat_type } : {}),
         ...(result.rows[0]!.owner_platform_user_id ? { ownerPlatformUserId: result.rows[0]!.owner_platform_user_id } : {}) } } : {}),
+    ...(detached.length ? { interactions: detached } : {}),
     messages: history.messages.map(entry => entry.message),
     pagination: { oldestId: history.oldestId, hasMore: history.oldestId !== null && result.rows.length > messages.length },
   }

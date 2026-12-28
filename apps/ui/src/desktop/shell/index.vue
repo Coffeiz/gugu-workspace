@@ -35,6 +35,7 @@ import { usePreferencesStore } from '@/stores/preferences'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import ProjectsPage from '../projects/index.vue'
 import ContactsPage from '@/views/Contacts/index.vue'
+import type { NativeDriver } from '../external-agents/types'
 import DesktopPersonalSettings from '../account/DesktopPersonalSettings.vue'
 import WorkspaceRouteSkeleton from '@/components/common/feedback/skeleton/WorkspaceRouteSkeleton.vue'
 import { useRouteSkeleton } from '@/composables/core/useRouteSkeleton'
@@ -101,8 +102,10 @@ provideRuntime(runtime)
 
 const personalSettingsOpen = ref(false)
 const personalSettingsMounted = ref(false)
-const personalSettingsTab = ref<'info' | 'prefs'>('info')
-function openPersonalSettings(tab: 'info' | 'prefs' = 'info') {
+const settingsDriver = ref<NativeDriver>()
+const personalSettingsTab = ref<'info' | 'prefs' | 'agents'>('info')
+function openPersonalSettings(tab: 'info' | 'prefs' | 'agents' = 'info', driver?: NativeDriver) {
+  settingsDriver.value = driver
   personalSettingsTab.value = tab
   personalSettingsMounted.value = true
   personalSettingsOpen.value = true
@@ -463,12 +466,12 @@ onMounted(() => perform(async () => {
       <DesktopResources v-if="activeSection === 'terminals'" />
     </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
-    <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @navigated="consumeAgentSessionTarget" />
+    <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @settings="openPersonalSettings('agents', $event)" @navigated="consumeAgentSessionTarget" />
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>
     </main>
     <DesktopPersonalSettings v-if="personalSettingsMounted" :show="personalSettingsOpen"
-      :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
+      :initial-driver="settingsDriver" :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
     <NewProjectModal :show="uiStore.openNewProject" :init-status="uiStore.newProjectInitStatus" @close="uiStore.openNewProject = false; uiStore.newProjectInitStatus = null" @create-error="recordPendingOperation" />
     <ProjectModal v-if="!projectWindowBridge" :project="projectStore.modalProject" @close="projectStore.closeModal()" />
     <FilePreviewModal :show="!!previewStore.singleFile" :file="previewStore.singleFile" @close="previewStore.close" />

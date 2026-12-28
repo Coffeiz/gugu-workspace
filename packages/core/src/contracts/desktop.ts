@@ -451,6 +451,8 @@ export type DesktopAgentAttachmentCommand =
   | { action: 'deleteDraft'; attachId: string }
   | { action: 'download'; attachId: string }
 export interface DesktopAgentHistoryPage {
+  /** 当前运行没有可见的用户消息锚点时，首屏单独返回尚待回答的交互。 */
+  interactions?: DesktopAgentMessage['interactions']
   session?: Pick<DesktopAgentSession, 'goalActive' | 'goalStatus' | 'chatType' | 'workspaceName'> & { ownerPlatformUserId?: string }
   executionState?: string
   active?: boolean

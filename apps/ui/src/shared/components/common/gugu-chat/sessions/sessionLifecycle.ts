@@ -1,5 +1,5 @@
 import type { ChatSession } from '../chatTypes'
-import { watch, type Ref } from 'vue'
+import { onScopeDispose, watch, type InjectionKey, type Ref } from 'vue'
 import type { SessionLoadOutcome } from './useChatSessions'
 
 /** 等待目标会话正在进行的首次加载/布局结算结束；会话切走时也解除等待。 */
@@ -23,6 +23,39 @@ export function waitForSessionSettlement(
       resolve()
     }
   })
+}
+
+export type SidebarPhase = NonNullable<ChatSession['executionPhase']>
+export const sidebarPhaseKey: InjectionKey<(id: number, phase: SidebarPhase) => void> = Symbol('sidebarPhase')
+
+export function sidebarPhase(session: Pick<ChatSession, 'executionPhase' | 'isRunning'>): SidebarPhase {
+  return session.executionPhase ?? (session.isRunning ? 'running' : 'idle')
+}
+
+// 首次通知确定刷新时间，流式增量不重置计时。读取期间的变化合并为一次补读。
+export function useSessionListRefresh(refresh: () => Promise<void>) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let dirty = false
+  let disposed = false
+  function schedule() {
+    if (disposed) return
+    dirty = true
+    if (timer !== undefined) return
+    timer = setTimeout(async () => {
+      dirty = false
+      try {
+        await refresh()
+      } finally {
+        timer = undefined
+        if (dirty) schedule()
+      }
+    }, 160)
+  }
+  onScopeDispose(() => {
+    disposed = true
+    clearTimeout(timer)
+  })
+  return schedule
 }
 
 // 侧栏读取执行阶段，发送队列读取布尔值。两者必须在同一次更新中对齐。
