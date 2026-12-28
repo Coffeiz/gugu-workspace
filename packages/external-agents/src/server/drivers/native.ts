@@ -23,7 +23,7 @@ import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
 import { SessionModels } from './models.js'
 import { PermissionStats, type Decision } from '../permissions.js'
-import { interaction, pendingQuestion } from './interaction.js'
+import { bridgePermission, interaction, pendingQuestion } from './interaction.js'
 
 // Codex 消息时间为毫秒，轮次时间为秒。ACP 回放可能完全没有消息时间。
 export function historyMessageTime(item: Frame, turn?: Frame): string | undefined {
@@ -871,8 +871,9 @@ export class NativeDriverClient implements AgentDriver {
       }
       if (this.pending) return this.reject(frame)
       // DSH 的 ACP 只支持逐次决策，自动模式仍只选当前请求声明的单次许可。
-      if (this.provider?.permission === 'once' && this.mode === 'auto' && method === 'session/request_permission' &&
-          request.prompt.options?.some(o => o.kind === 'allow_once')) {
+      const delegated = this.bridge && bridgePermission(this.driver, method, p)
+      const automatic = this.provider?.permission === 'once' && this.mode === 'auto' && method === 'session/request_permission'
+      if ((delegated || automatic) && request.prompt.options?.some(o => o.kind === 'allow_once')) {
         this.rpc.write({ id: frame.id, result: request.reply({ optionId: 'allow' }) })
         this.permissions.native.finish('auto_allowed')
         return

@@ -70,7 +70,7 @@ export function externalToolCatalog(platforms: string[]) {
     if (!sessionNames.has(f.name)) return []
     const inputSchema = f.parameters
     const description = f.name === 'session_send'
-      ? '向本账号的另一个咕咕普通会话或已绑定的外部智能体会话发送消息。主人从 IM 派发的本轮任务可向原 session_id 回信一次，直接送达原私聊或群聊。仅发送适合该会话公开的结果，不能访问其他 IM 会话。'
+      ? '向本账号的另一个咕咕普通会话或已绑定的外部智能体会话发送消息。跨会话消息直接投递。主人从 IM 派发的本轮任务可向原 session_id 回信一次，原私聊直接发送，原群聊遵循本轮审批模式。仅发送适合该会话公开的结果，不能访问其他 IM 会话。'
       : f.description
     return [{ name: f.name, description, inputSchema }]
   })

@@ -123,6 +123,7 @@ const selectedGuguId = computed<number | null>(() => {
         </div>
         <ConnectionCards :connections="agents.connections.value.filter(c => c.driverId !== 'gugu' && c.enabled !== false)"
           :refreshing="agents.refreshing.value" :selected="agents.selectedDetail.value"
+          :changing-mcp="agents.changingMcp.value" @toggle-mcp="agents.toggleMcp"
           @settings="emit('settings', $event)"
           :logging-in="agents.loggingIn.value" @login="agents.probe($event, true, true)" @reconnect="agents.probe"
           @retry-usage="id => agents.refreshUsage(id, true)" />

@@ -43,7 +43,12 @@ export function interaction(method: string, p: Frame, previousTarget?: string) {
   const raw = object(tool.rawInput)
   const scope = [raw.command, raw.CommandLine, raw.url, raw.file_path, raw.path, raw.AbsolutePath, raw.TargetFile]
     .map(value => str(value).trim()).filter(Boolean).join(' · ')
-  const target = acp ? display(scope || str(tool.title).trim() || previousTarget || '') : mcp
+  const workbuddy = /^mcp__([a-zA-Z0-9-]{1,64})__([a-zA-Z0-9_-]{1,100})$/.exec(str(raw.toolName))
+  const operation = str(object(raw.params).tool_name)
+  const label = workbuddy ? [workbuddy[1] === 'gugu' ? '咕咕 MCP' : 'MCP · ' + workbuddy[1],
+    workbuddy[2] === 'gugu_search_tools' ? '查询工具' : workbuddy[2] === 'gugu_call_tool' && /^[a-z_]{1,80}$/.test(operation)
+      ? '调用 ' + operation : workbuddy[2]].join(' · ') : ''
+  const target = acp ? display(scope || label || str(tool.title).trim() || previousTarget || '') : mcp
     ? '咕咕 MCP'
     : str(p.command) || str(p.grantRoot) || str(object(p.toolCall).title) || str(p.cwd)
   const mayAllow = acp
@@ -106,4 +111,29 @@ export function pendingQuestion(update: Frame) {
       },
     ],
   })
+}
+
+// 原生授权只放行本轮桥的两个入口。标题、命令文本和业务参数均不能证明工具身份。
+export function bridgePermission(driver: string, method: string, p: Frame) {
+  const meta = (name: unknown) => name === 'gugu_search_tools' || name === 'gugu_call_tool'
+  if (driver === 'codex') {
+    const info = object(p._meta)
+    const fields = object(p.requestedSchema).properties
+    return method === 'mcpServer/elicitation/request' && p.serverName === 'gugu' && p.mode === 'form' &&
+      info.codex_approval_kind === 'mcp_tool_call' && meta(info.tool_name) &&
+      fields === object(fields) && Object.keys(object(fields)).length === 0
+  }
+  if (method !== 'session/request_permission') return false
+  const tool = object(p.toolCall)
+  const raw = object(tool.rawInput)
+  if (driver === 'workbuddy')
+    return !tool.kind && Object.keys(raw).every(k => k === 'toolName' || k === 'params') &&
+      (raw.toolName === 'mcp__gugu__gugu_search_tools' || raw.toolName === 'mcp__gugu__gugu_call_tool')
+  if (driver === 'antigravity') {
+    const args = object(tool.args)
+    return tool.kind === 'execute' && raw.ServerName === 'gugu' && meta(raw.ToolName) &&
+      args.ServerName === raw.ServerName && args.ToolName === raw.ToolName &&
+      [args, raw].every(data => Object.keys(data).every(k => ['ServerName', 'ToolName', 'Arguments'].includes(k)))
+  }
+  return false
 }

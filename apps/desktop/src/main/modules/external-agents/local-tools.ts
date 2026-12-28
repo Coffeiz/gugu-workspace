@@ -5,9 +5,9 @@ import { withChatReasoning } from '@gugu/model-gateway/providers'
 import type { SessionSettings, sessionWorkspaceChange } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
 import {
-  searchGrantedTools,
+  searchExternalTools, externalBusinessCatalog, parseExternalTool,
+  isBusinessOperation, executeBusinessTool, type ExternalBusinessHost,
   resolveCallTool,
-  externalToolCatalog,
   parseExternalOperation,
   isExternalIndex, isExternalDetail, detailPrompt, readViewMediaImage,
   mergeSessionDirectory,
@@ -22,20 +22,29 @@ export function localTools(
   host: Pick<CoreHost, 'request'>,
   models: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModelSelection' | 'listForChat'>,
   workspaces: () => Promise<readonly { id: string; name: string; available?: boolean }[]>,
+  actions?: Pick<ExternalBusinessHost, 'projectLifecycle' | 'runTask'>,
 ): Omit<LocalTools, 'check'> {
   return {
     merge: mergeSessionDirectory,
     project: projectToolResult,
-    search: searchGrantedTools,
+    search: searchExternalTools,
     resolve(input) {
       const r = resolveCallTool({ name: 'call_tool', id: 'mcp', input })
       if ('error' in r) throw new Error()
       return { name: r.call.name, args: r.call.input as Row }
     },
-    catalog: externalToolCatalog,
-    parse: parseExternalOperation,
+    catalog: externalBusinessCatalog,
+    parse: parseExternalTool,
     async call(name, args, key, valid, permissions, origin, selfRun, confirmChange) {
       valid()
+      if (isBusinessOperation(name)) {
+        const unavailable = async (): Promise<never> => { throw new Error('缺少桌面业务适配器') }
+        return executeBusinessTool(name, args, {
+          request: host.request.bind(host),
+          projectLifecycle: actions?.projectLifecycle ?? unavailable,
+          runTask: actions?.runTask ?? unavailable,
+        }, valid, permissions)
+      }
       if (isExternalDetail(name)) {
         const input = parseExternalOperation(name, args)
         if (!permissions || !await permissions.detail(detailPrompt(name, input))) return { error: '未获本次详情读取授权' }
@@ -116,12 +125,12 @@ export function localTools(
       if (settings.replayed) return receipt(settings)
       const pinned = settings.modelId
       if (name === 'session_send') {
-        if (!origin || origin.driverId === 'gugu' || !permissions || !(await permissions.send('咕咕 · ' + entry.title, String(args.message))))
+        if (!origin || origin.driverId === 'gugu' || !permissions || origin.sessionNumber === id)
           return { error: '未获授权，消息未发送' }
         valid()
         const selection = await models.resolveRunModelSelection(pinned ?? undefined)
         if (!selection) throw new Error()
-        valid()
+        permissions.validateSend()
         const clientId = createHash('sha256').update(key).digest('hex').slice(0, 32)
         const result = await host.request<{ user_message_id: number; run_id: string; replayed?: boolean }>('agent.sessions.startRun', {
           id,

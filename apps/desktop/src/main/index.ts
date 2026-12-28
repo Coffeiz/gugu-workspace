@@ -58,7 +58,7 @@ import { resourceHandlers } from './modules/mcp/ipc.js'
 import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './modules/mcp/clawhub-install.js'
 import { listUserSkillBundles } from '@gugu/core/skills'
 import { bindDesktopScheduledIm } from './modules/scheduled-tasks/im.js'
-import { scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
+import { runExternalTask, scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './modules/scheduled-tasks/reminders.js'
 import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
 import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
@@ -1128,7 +1128,15 @@ else {
           })
           return result.canceled ? undefined : result.filePaths[0]
         },
-        tools: localTools(host, agentModel, () => files.agentWorkspaceList()),
+        tools: localTools(host, agentModel, () => files.agentWorkspaceList(), {
+          projectLifecycle: (id, action, valid, version) => files.changeProjectDirectory(id, action, () => {
+            valid()
+            return action === 'delete'
+              ? host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT, expected_version: version })
+              : host.request('projects.board.restore', { id })
+          }, readLifecycleProject),
+          runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
+        }),
         deliverReply: input => host.request('external.imReply', input),
         resolveDrop: id => droppedReferences.resolve(id, true),
         owner: workspace.uid,

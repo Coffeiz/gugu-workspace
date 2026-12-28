@@ -7,8 +7,9 @@ import type { McpAccess, McpTool } from './mcp.js'
 import { str, type Frame } from './rpc.js'
 
 type McpPermissions = {
-  send(target: string, message: string): Promise<boolean>
+  validateSend(): void
   settings(message: string): Promise<boolean>
+  write?(summary: string, force: boolean): Promise<boolean>
   detail(target: string): Promise<boolean>
   root(): Promise<string>
 }
@@ -229,9 +230,8 @@ ${summary}
     }
     if (name === 'session_send') {
       if (blocked(d.state)) return { error: '目标忙碌或需要核对，未重复投递' }
-      if (permissions && !(await permissions.send(b.driver + ' · ' + b.title, str(args.message))))
-        return { error: '未获授权，消息未发送' }
       valid()
+      permissions?.validateSend()
       const target = this.store.get(b.id)
       if (target.revision !== b.revision || target.latest !== b.latest || !this.service.connected(target))
         return { error: '目标会话已变化，消息未发送' }
@@ -367,10 +367,14 @@ ${summary}
         if (op !== input.tool_name) throw new Error()
         const args = this.local.parse(op, params)
         const key = JSON.stringify([id, this.store.get(id).latest, call])
+        const validateSend = () => {
+          valid()
+          if (!this.service.canSendFromTool(b)) throw new Error()
+        }
         if (op === 'session_send' && Number(args.session_id) === b.number + offset) throw new Error()
         if (op === 'session_set' && args.session_id === undefined) args.session_id = b.number + offset
         if (op === 'session_send' && Number(args.session_id) <= offset) {
-          const result = await this.service.replyToIm(b, Number(args.session_id), str(args.message), valid)
+          const result = await this.service.replyToIm(b, Number(args.session_id), str(args.message), validateSend)
           if (result) return result
         }
         if (op === 'session_list') {
@@ -385,8 +389,9 @@ ${summary}
           })), args) }
         }
         const value = await this.route(op, args, key, valid, {
-          send: (target, message) => this.service.approveTool(b, target, message, 'send'),
+          validateSend,
           settings: message => this.service.approveTool(b, '修改会话设置，可能改变费用或数据接收方。', message, 'settings'),
+          write: (summary, force) => this.service.approveTool(b, '仅允许本次业务操作，请核对目标与内容。', summary, 'write', force),
           detail: target => this.service.approveTool(b, '内容将发送给当前智能体的模型服务商，仅允许本次读取。', target, 'detail'),
           root: () => this.service.root(b),
         }, { sessionNumber: b.number + offset, sessionTitle: b.title, driverId: b.driver })
@@ -408,8 +413,9 @@ export function bridgeTools() {
     {
       name: 'gugu_search_tools',
       description:
-        '发现当前会话获授权的咕咕工具。用 query 搜索，或传 names 获取指定工具的参数定义。用 gugu_call_tool 调用返回的原名。',
+        '发现当前会话获授权的咕咕工具。用 module 查看模块工具摘要，query 搜索，或传 names 获取指定工具的参数定义。用 gugu_call_tool 调用返回的原名。',
       inputSchema: schema({
+        module: { type: 'string', enum: ['project', 'calendar', 'note', 'canvas', 'schedule', 'session', 'workspace'] },
         query: { type: 'string' },
         names: { type: 'array', items: { type: 'string' } },
         limit: { type: 'integer', minimum: 1, maximum: 20 },

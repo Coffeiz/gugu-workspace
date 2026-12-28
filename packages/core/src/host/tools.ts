@@ -24,3 +24,5 @@ export { startViewedImageMaintenance, removeChatImageFile } from '../attachments
 export { createViewedImageCache } from '../attachments/viewed-image.js'
 
 export { projectToolResult } from '@gugu/agent/providers/tool-result-format'
+
+export { type ExternalBusinessHost, externalBusinessCatalog, parseExternalTool, searchExternalTools, isBusinessOperation, executeBusinessTool } from './external-business.js'

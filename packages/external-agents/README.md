@@ -266,13 +266,13 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 `session_read` 和 `session_set get` 的 `permission_stats` 按最近一次投递返回投递 ID、本轮模式、请求数、人工允许数、自动允许数、拒绝数和过期数（含取消与中断），并按原生客户端（`native`）和咕咕工具（`mcp`）拆分。等待中的请求只计入请求数。统计仅存内存，不保存操作内容，重启后无记录返回 `null`。零请求只表示咕咕未收到审批，无法据此判断命令是否执行。
 
-外部 MCP 的会话目录、历史和设置仍排除 IM。已验证主人从 IM 派发任务时，四个客户端共用当轮回信权限。使用 `session_send` 指定原始 `session_id` 即可回信一次。私聊和群聊均遵循外部智能体本轮的审批模式。`auto` 自动发送，`confirm` 通过常规发送审批后投递。群聊回信对群成员可见。
+外部 MCP 的会话目录、历史和设置仍排除 IM。已验证主人从 IM 派发任务时，四个客户端共用当轮回信权限。使用 `session_send` 指定原始 `session_id` 即可回信一次。经宿主绑定的主人原私聊直接发送。原群聊遵循外部智能体本轮的审批模式。`auto` 自动发送，`confirm` 通过常规发送审批后投递。群聊回信对群成员可见。
 
 宿主核对原收件事件、账号、会话、投递编号和当前机器人绑定。批准后直接发送文本到原 IM，不启动新运行。发送成功时省略同一任务的完成摘要。传输结果未知时不自动重发。授权随本轮结束或连接失效而撤销，不随历史消息恢复。
 
 ## 消息操作与时间
 
-三种外部会话共用 GuguChat 的消息底栏。用户和智能体的文字消息都能复制，生成结束后可引用。工具记录不显示这组操作，外部会话暂不提供置顶。
+四种外部会话共用 GuguChat 的消息底栏。用户和智能体的文字消息都能复制，生成结束后可引用。工具记录不显示这组操作，外部会话暂不提供置顶。
 
 引用会在输入框中插入带来源的摘录，最多保留 1500 个字符，超出部分用省略号标记。在紧随引用的空段落开头按一次退格即可删除整块。发送时摘录作为 Markdown 文本进入当前会话，不传递原生回复 ID，也不重新附加文件或授予文件访问权限。
 
@@ -303,9 +303,9 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 此开关控制外部客户端访问当前咕咕账号的工具。若只需要[让咕咕联系外部会话](#让咕咕联系外部会话)，无需启用。启用前请确认你信任该客户端，读取的会话内容可能发送给模型服务商。
 
 1. 在「个人设置 → 智能体」中选择客户端，打开「咕咕 MCP」。确认后，该客户端在当前咕咕账号下的所有新旧会话从下一轮起都能使用下表中的工具。各客户端分别设置，默认关闭。无需先选择会话。
-2. 桌面应用每轮临时提供 stdio 服务，仅公布 `gugu_search_tools` 和 `gugu_call_tool`。不修改 CLI 全局配置，单独从终端启动的客户端不会因此得到权限。
-3. MCP 发送消息、修改模型、推理档位和工作区均遵循发起会话本轮的审批模式。「请求确认」在发起会话展示消息或变更前后值，「自动批准」直接执行。查询、无变化的设置和回执重放不触发审批。MCP 无权改变权限模式。
-4. 关闭「咕咕 MCP」并确认，立即阻止已有连接后续调用，取消待审批的跨会话发送。暂时离线时仍可从设置中撤销已有授权。
+2. 桌面应用每轮临时提供 stdio 服务，仅公布 `gugu_search_tools` 和 `gugu_call_tool`。不修改 CLI 全局配置，单独从终端启动的客户端不会因此得到权限。 在本轮桥接开启时，共享驱动根据原生协议的服务名和工具标识识别这两个入口，仅代答单次原生许可。业务审批仍由咕咕按本轮模式执行，自动批准下删除等危险操作仍需确认。第三方工具、身份不明确的请求和需要填写的表单沿用原生流程。WorkBuddy 的 MCP 请求显示服务与操作名称。Codex 恢复会话和读取历史时允许指向同一真实目录的路径别名。
+3. MCP 通过 `session_send` 向同账号可投递会话派任务、追问和回传结果时直接发送。修改模型、推理档位和工作区仍遵循发起会话本轮的审批模式。「请求确认」在发起会话展示变更前后值，「自动批准」直接执行。查询、无变化的设置和回执重放不触发审批。MCP 无权改变权限模式。
+4. 关闭「咕咕 MCP」并确认，立即阻止已有连接后续调用，取消尚未处理的 MCP 权限请求。暂时离线时仍可从设置中撤销已有授权。
 
 例如，只为 Codex 启用时，已有的 Codex 会话从下一轮起可查询已绑定的 Antigravity 会话。Antigravity 自身仍无权调用咕咕工具。撤销 Codex 授权不会撤回已送达的消息。
 
@@ -323,6 +323,27 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 | 会话列表、历史、发送 | `session_list`、`session_read`、`session_send` |
 | 查询或申请修改模型、推理档位及会话工作区 | `session_set` |
 | 项目、笔记、日历、画布、定时任务、工作区（只读） | `list_projects`、`note_search`、`list_events`、`canvas_list`、`list_scheduled_tasks`、`list_workspaces` |
+
+### 五类业务读写
+
+Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用 `gugu_search_tools` 传 `{"module":"note"}` 获取名称和摘要，再传 `{"names":["note_append"]}` 获取所需参数。也可以直接按关键词搜索。模块还包括 `session` 和 `workspace`。三种查询方式任选一种。
+
+| 模块 | 新增工具 | 操作说明 |
+| --- | --- | --- |
+| `project` | `create_project`、`update_project`、`archive_project`、`list_inactive_projects`、`delete_project`、`restore_project` | 用 archived 切换归档，用 collection 查询 archived 或 deleted。删除进入回收站，不提供永久清除 |
+| `project` 阶段 | `add_stage`、`rename_stage`、`remove_stage`、`set_stages`、`update_stage` | 按项目编号定位，update_stage 支持切换阶段和增改、勾选、移动、删除待办 |
+| `calendar` | `get_event`、`create_event`、`update_event`、`delete_event` | 仅操作本地活动。更新和删除携带 get_event 返回的 version |
+| `note` | `note_create`、`note_update`、`note_append`、`note_delete` | 普通笔记使用 node_id。替换正文须带 version，追加原样保留 Markdown |
+| `canvas` | `canvas_create`、`canvas_update`、`canvas_delete`、`canvas_get_note`、`canvas_update_note`、`canvas_disconnect`、`canvas_batch` | 批量或单项创建便签、放置项目或活动、调整布局、连线、移除节点、删除便签。每批 1–20 项，同次重试沿用 request_id，任一操作失败整批回滚 |
+| `schedule` | `create_scheduled_task`、`update_scheduled_task`、`delete_scheduled_task`、`run_scheduled_task` | enabled 控制启停。限无额外工具、文件授权或邮件附件的独立桌面任务。立即执行可产生系统通知或模型调用，不回传执行正文 |
+
+索引查询不弹窗。详情与普通写入遵循发起会话本轮权限，`auto` 直接执行，`confirm` 逐次询问。删除、移除、断开连线、整体替换阶段及含删除的批次即使在自动模式也须本人确认。拒绝、超时或提交前撤权不会执行。权限不能由工具参数改写。操作结果未知时先重读核对，不要盲目重发。
+
+例如，向 `gugu_call_tool` 提交一次追加操作。若版本已经变化，重新读取并核对后再提交。
+
+```json
+{"tool_name":"note_append","arguments":{"node_id":32,"version":2,"content":"\n- 补充验收记录"}}
+```
 
 ### 对外工具的参数和结果
 
@@ -358,7 +379,7 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 ### 按会话权限读取详情
 
-先用索引找到编号，再调用详情工具。开启 MCP 后可发现 15 个业务工具，仍只注入两个元工具。五个详情工具沿用发起会话本轮的权限模式。「请求确认」会显示对象编号或相对路径，需本人逐次允许。「自动批准」直接读取，内容会交给该客户端的模型服务商。运行中切换模式从下一轮生效，无需单独授予长期权限。原生客户端也可能先要求允许调用 MCP。
+先用索引找到编号，再调用详情工具。开启 MCP 后仍只注入两个元工具。详情工具沿用发起会话本轮的权限模式。「请求确认」会显示对象编号或相对路径，需本人逐次允许。「自动批准」直接读取，内容会交给该客户端的模型服务商。运行中切换模式从下一轮生效，无需单独授予长期权限。原生客户端也可能先要求允许调用 MCP。
 
 | 工具 | 参数 | 获准后的结果 |
 | --- | --- | --- |

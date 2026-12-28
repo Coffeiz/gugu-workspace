@@ -175,6 +175,14 @@ export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
  }
  async function read<T>(signal:AbortSignal|undefined,work:()=>Promise<T>){signal?.throwIfAborted();try{return await work()}finally{signal?.throwIfAborted()}}
  return {
+  async getCanvasNote(raw: string, canvasId: number, nodeId: number) {
+    const user = owner(raw)
+    const note = await rows(user, canvasId, true).innerJoin('mind_maps as m', 'm.id', 'i.canvas_id')
+      .where('m.user_id', '=', user).where('m.deleted_at', 'is', null)
+      .where('n.kind', '=', 'canvas_note').where('n.id', '=', nodeId)
+      .clearSelect().select(['n.title', 'n.version', 'n.content_md']).executeTakeFirst()
+    return note ? { node_id: nodeId, title: note.title, version: Number(note.version), content: note.content_md } : null
+  },
   async getAgentCanvasFocus(raw:string,args:{canvas_id:number;item_id:number},signal?:AbortSignal){
    return read(signal,async()=>{
     const user=owner(raw);if(!await canvas(user,args.canvas_id))return {error:'画布不存在'};signal?.throwIfAborted()

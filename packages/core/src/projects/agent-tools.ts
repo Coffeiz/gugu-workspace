@@ -331,7 +331,7 @@ function projectMutationHandlers(port:ProjectMutationPort,name:string,intent:(in
 
 const stageText=z.string().min(1)
 const stageEntry=z.object({key:stageText.optional(),label:stageText,todos:z.array(stageText).optional()}).strict()
-const stageSchemas={
+export const stageSchemas={
   add_stage:z.object({...selectorFields,label:stageText,position:z.number().int().safe().min(0).optional()}).strict(),
   remove_stage:z.object({...selectorFields,stage:stageText}).strict(),
   rename_stage:z.object({...selectorFields,stage:stageText,new_label:stageText}).strict(),

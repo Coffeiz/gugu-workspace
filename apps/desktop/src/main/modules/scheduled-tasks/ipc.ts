@@ -6,8 +6,8 @@ import type { IpcHost, IpcHandlers } from '../../adapters/ipc/types.js'
 export type Reminder = Pick<DesktopScheduledTask, 'id' | 'name' | 'payload'>
 type Deliver = (task: Reminder) => Promise<string>
 
-export async function runScheduledInstruction(host: IpcHost, id: number, fireAt?: number, signal?: AbortSignal) {
-  await host.request('schedules.instruction.start', { id, ...(fireAt === undefined ? {} : { fireAt }) })
+export async function runScheduledInstruction(host: IpcHost, id: number, fireAt?: number, signal?: AbortSignal, external = false) {
+  await host.request('schedules.instruction.start', { id, ...(external ? { external } : {}), ...(fireAt === undefined ? {} : { fireAt }) })
   let consecutiveBusy = 0
   for (;;) {
     await delay(500, undefined, { signal })
@@ -22,6 +22,17 @@ export async function runScheduledInstruction(host: IpcHost, id: number, fireAt?
     if (result.status === 'failed') throw new DesktopError('schedule_failed', result.text)
     return result.text
   }
+}
+
+// 外部调用只走独立桌面任务。Core 在真正启动指令时再次检查任务授权。
+export async function runExternalTask(host: IpcHost, id: number, valid: () => void, deliver: Deliver) {
+  valid()
+  const task = await host.request<DesktopScheduledTask>('schedules.get', { id, external: true })
+  valid()
+  const payload = task.execution_mode === 'instruction'
+    ? await runScheduledInstruction(host, id, undefined, undefined, true) : task.payload
+  valid()
+  await deliver({ id, name: task.name, payload })
 }
 
 export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInstructions = true, onRead?: () => void): IpcHandlers {

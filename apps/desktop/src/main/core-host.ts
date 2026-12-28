@@ -490,7 +490,7 @@ export class CoreHost {
       return Promise.reject(new DesktopError('invalid_request', '当前 Core 未提供撤销能力'))
     if (!(DESKTOP_METHODS as readonly string[]).includes(method) && !undoMethod && !calendarMethod && !notesMethod && !canvasesMethod)
       return Promise.reject(new DesktopError('invalid_request', '此桌面能力不可用'))
-    const acceptsOperationId = undoWrite || ['projects.board.create', 'agent.sessions.create', 'agent.sessions.append', 'agent.sessions.rename', 'agent.sessions.delete', 'agent.sessions.queue'].includes(method)
+    const acceptsOperationId = undoWrite || ['mind.canvases.batch', 'projects.board.create', 'agent.sessions.create', 'agent.sessions.append', 'agent.sessions.rename', 'agent.sessions.delete', 'agent.sessions.queue'].includes(method)
     if ((undoWrite || callerOperationId !== undefined) &&
         (!acceptsOperationId || !operationSchema.safeParse(callerOperationId).success))
       return Promise.reject(new DesktopError('invalid_request', '操作标识无效'))

@@ -807,10 +807,10 @@ ${b.workspace} → ${target.path}
     if (live.delivery !== b.latest || live.stop || !text.trim() || text.length > 4000)
       return { error: '回信请求无效' }
     if (reply.state) return { error: '本轮回信已处理或正在发送，请勿重复提交', dispatch: reply.state }
+    valid()
     reply.state = 'pending'
-    const label = reply.port.group ? '原 IM 群聊（群成员可见）' : '主人原 IM 私聊'
     try {
-      if (!await this.approveTool(b, label, text, 'send')) {
+      if (reply.port.group && !await this.approveTool(b, '原 IM 群聊（群成员可见）', text, 'send')) {
         reply.state = undefined
         return { error: '未获授权，回信未发送' }
       }
@@ -825,17 +825,28 @@ ${b.workspace} → ${target.path}
     return { error: reply.state === 'unknown' ? '回信结果未知，请先核对，勿重复发送' : '原 IM 绑定或任务已失效，回信未发送' }
   }
 
-  async approveTool(source: Binding, target: string, message: string, kind: 'send' | 'detail' | 'settings'): Promise<boolean> {
+  private toolRun(source: Binding) {
     const live = this.active.get(source.id)
     const view = this.cache.get(source.id)
     const current = this.store.get(source.id)
     if (!live || !view || !live.sent || live.stop || !this.connected(current) ||
         current.latest !== source.latest || live.delivery !== source.latest ||
         !this.validRunRevision(source, current) || !source.mcpGeneration || current.mcpGeneration !== source.mcpGeneration ||
-        !['recorded', 'running'].includes(current.state) || view.pendingInteraction) return false
+        !['recorded', 'running'].includes(current.state) || view.pendingInteraction) return
+    return { live, view }
+  }
+
+  canSendFromTool(source: Binding): boolean {
+    return this.toolRun(source) !== undefined
+  }
+
+  async approveTool(source: Binding, target: string, message: string, kind: 'send' | 'detail' | 'settings' | 'write', force = false): Promise<boolean> {
+    const run = this.toolRun(source)
+    if (!run) return false
+    const { live, view } = run
     const counter = live.client.permissions.mcp
     counter.requests++
-    if (live.approval === 'auto') {
+    if (!force && live.approval === 'auto') {
       counter.finish('auto_allowed')
       return true
     }
@@ -860,7 +871,7 @@ ${b.workspace} → ${target.path}
     }
     view.pendingInteraction = {
       requestId, deliveryId: live.delivery, kind: 'permission',
-      title: { detail: '允许外部智能体读取详情？', settings: '允许修改会话设置？', send: '向其他会话发送消息' }[kind],
+      title: { write: '允许外部智能体修改咕咕数据？', detail: '允许外部智能体读取详情？', settings: '允许修改会话设置？', send: '向其他会话发送消息' }[kind],
       description: target, target: message, createdAt: now(),
       options: [
         {id: 'deny', kind: 'deny', label: '拒绝'},

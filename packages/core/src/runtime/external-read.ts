@@ -5,6 +5,7 @@ import { CoreError, dataContext } from '../contracts/index.js'
 import type { SqlDataRuntime } from '../data/runtime.js'
 import { agentProjectDetail, listAgentProjects } from '../projects/agent-tools.js'
 import { createAgentMindReader } from '../mind/note-read.js'
+import { externalCanvasNote } from '../mind/external-batch.js'
 import { createSqlMindCanvasReader } from '../mind/canvas-read.js'
 import { createAgentCalendarReader } from '../calendar/application/event-read.js'
 import { createKyselyCalendarAgentReadPort } from '../calendar/read-store.js'
@@ -28,7 +29,7 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
       const input = parseExternalDetail(name, args)
       const project = await core.transaction(dataContext(ownerId), data => resolveProject(data, input), { signal })
       if ('error' in project || project.archived) return { error: '项目不存在或不可访问' }
-      return agentProjectDetail(project)
+      return { ...agentProjectDetail(project), version: project.version }
     }
     case 'note_get': {
       const { node_id } = parseExternalDetail(name, args)
@@ -36,6 +37,11 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
       if (!result.node || result.node.kind !== 'note') return { error: '笔记不存在或不可访问' }
       const { title, version, content_md } = result.node
       return { node: { node_id, title, version, content_md } }
+    }
+    case 'canvas_get_note': {
+      const { canvas_id, node_id } = externalCanvasNote.parse(args)
+      return await createSqlMindCanvasReader(db, backend).getCanvasNote(ownerId, canvas_id, node_id)
+        ?? { error: '画布便签不存在或不可访问' }
     }
     case 'canvas_get': {
       const input = parseExternalDetail(name, args)

@@ -797,7 +797,7 @@ it('创建和每轮结束均释放原生写锁，重复进入页面只复用未�
 })
 
 it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
-  '跨智能体发送使用发起会话的权限门，处理 %s',
+  '群聊回信审批处理 %s，授权会话间派发直接投递',
   async (mode) => {
     const { ExternalDirectory } = await import('../src/server/directory.js')
     const { store, id, binding } = fixture()
@@ -847,7 +847,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
         await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision })).rejects.toThrow()
         expect(store.get(id)).toMatchObject({ approval: next, effort: 'high', state: 'running' })
       }
-      // 两个方向都切换了下一轮偏好，详情和发送仍应共用本轮权限。
+      // 两个方向都切换了下一轮偏好，详情和群聊回信仍应使用本轮权限。
       if (mode === 'auto') {
         const current = store.get(id)
         await expect(service.approveTool(current, '读取详情', '笔记 #7', 'detail')).resolves.toBe(true)
@@ -864,10 +864,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
         await expect(pending).resolves.toBe(false)
         expect(service.requiresLocalApproval(id)).toBe(false)
       }
-      const send = access.call('gugu_call_tool', {
-        tool_name: 'session_send',
-        arguments: { session_id: target.number + 2147483647, message: '请核对' },
-      }, 'one').catch(() => null)
+      const approval = service.approveTool(store.get(id), '原 IM 群聊（群成员可见）', '请核对', 'send')
       await vi.advanceTimersByTimeAsync(1)
       if (mode !== 'auto') {
         const view = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
@@ -897,7 +894,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
         }
         await expect(service.invoke(answer)).rejects.toThrow()
       }
-      await send
+      expect(await approval).toBe(mode === 'allow' || mode === 'auto')
       const stats = service.permissionStats(store.get(id))
       expect(stats).toMatchObject({
         delivery_id: store.get(id).latest, permission_requests: mode === 'auto' ? 3 : mode === 'allow' ? 2 : 1,
@@ -919,8 +916,15 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
         await expect(directory.route('session_set', { session_id, action: 'get' }, '', () => {}))
           .resolves.toMatchObject({ error: expect.any(String), permission_stats: stats })
       }
-      expect(!!store.get(target.id).latest).toBe(mode === 'allow' || mode === 'auto')
+      expect(store.get(target.id).latest).toBeNull()
       if (mode === 'auto' || mode === 'allow') {
+        const sendInput = { tool_name: 'session_send',
+          arguments: { session_id: target.number + 2147483647, message: '请核对' } }
+        const sent = await access.call('gugu_call_tool', sendInput, 'one')
+        expect(sent).toMatchObject({ dispatch: 'started', target_session_id: target.number + 2147483647 })
+        expect(await access.call('gugu_call_tool', sendInput, 'one')).toMatchObject({ dispatch: 'replayed' })
+        expect(service.permissionStats(store.get(id))).toEqual(stats)
+        await vi.advanceTimersByTimeAsync(1)
         const detail = await service.invoke({ action: 'read', id: target.id })
         expect(detail).toMatchObject({ messages: [{ text: '请核对', handoffFrom: {
           sessionNumber: store.get(id).number + 2147483647, sessionTitle: binding.title, driverId: binding.driver,
@@ -2335,7 +2339,7 @@ it('运行中修改模型、推理和权限只影响下一轮，不重发也不�
 const imReplyCases = (['codex', 'antigravity', 'workbuddy', 'dsh'] as const).flatMap(driver =>
   [true, false].flatMap(group => (['auto', 'confirm'] as const).map(mode => ({ driver, group, mode }))),
 )
-it.each(imReplyCases)('$driver 原 IM 回信（群聊=$group）遵循 $mode 且仅允许当轮一次', async ({driver, group, mode}) => {
+it.each(imReplyCases)('$driver 原 IM 回信（群聊=$group，权限=$mode）仅允许当轮一次，私聊直接发送', async ({driver, group, mode}) => {
   const { ExternalDirectory } = await import('../src/server/directory.js')
   const {store, binding} = fixture()
   const {id, number} = store.create({...binding, driver, native: 'reply-session'})
@@ -2381,13 +2385,13 @@ it.each(imReplyCases)('$driver 原 IM 回信（群聊=$group）遵循 $mode 且�
     await vi.advanceTimersByTimeAsync(1)
     const view = await service.invoke({action:'read',id}) as import('../src/shared/ui.js').ExternalSessionDetail
     expect(service.requiresLocalApproval(id)).toBe(false)
-    if (mode === 'confirm') {
+    if (group && mode === 'confirm') {
       expect(view.pendingInteraction?.target).toBe('合成结果')
       expect(deliver).not.toHaveBeenCalled()
       await service.invoke({action:'respond',id,requestId:view.pendingInteraction!.requestId,payload:{optionId:'allow'}})
     } else {
       expect(view.pendingInteraction).toBeFalsy()
-      expect(service.permissionStats(store.get(id))?.permission_auto_allowed).toBe(1)
+      expect(service.permissionStats(store.get(id))?.permission_auto_allowed).toBe(group ? 1 : 0)
     }
     await expect(pending).resolves.toMatchObject({dispatch:'replied',target_session_id:17})
     await expect(reply(17)).resolves.toHaveProperty('error')
@@ -2473,5 +2477,67 @@ it('桌面重启保留停用和侧栏偏好，不影响同库其他账号与其�
     service.close()
     vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普通写入沿用当轮审批，危险写入始终由本人确认', async driver => {
+  const { ExternalDirectory } = await import('../src/server/directory.js')
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const directory = new ExternalDirectory(store, service, {
+    merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [],
+    catalog: () => ['note_create', 'note_delete'].map(name => ({ name, description: '', inputSchema: {} })),
+    parse: (_, input) => input, resolve: input => ({ name: String(input.tool_name), args: {} }),
+    call: async (name, _, __, valid, permissions) => {
+      const allowed = await permissions!.write!(name, name === 'note_delete')
+      valid()
+      return allowed
+    },
+  })
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'verify').mockResolvedValue()
+  vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+  })
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  vi.spyOn(proto, 'restoreHistory').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+    return { items: [] }
+  })
+  mockCodexHistory(proto)
+  const done = Promise.withResolvers<void>()
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () { await done.promise; yield { type: 'run.completed' as const } })(),
+  }))
+  try {
+    for (const mode of ['confirm', 'auto']) {
+      const { id } = store.create({ ...binding, driver, native: mode })
+      await service.invoke({ action: 'read', id })
+      if (mode === 'confirm') await service.invoke({ action: 'mcp', driverId: driver, enabled: true })
+      else await service.invoke({ action: 'approval', id, mode, revision: store.get(id).revision })
+      await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+      await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
+      const access = directory.access(id)!
+      expect(access.tools.map(tool => tool.name)).toEqual(['gugu_search_tools', 'gugu_call_tool'])
+      for (const tool_name of ['note_create', 'note_delete']) {
+        const call = access.call('gugu_call_tool', { tool_name, arguments: {} }, tool_name)
+        if (mode === 'confirm' || tool_name === 'note_delete') {
+          const detail = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+          expect(service.requiresLocalApproval(id)).toBe(true)
+          expect(detail.pendingInteraction?.target).toBe(tool_name)
+          await service.invoke({ action: 'respond', id, requestId: detail.pendingInteraction!.requestId,
+            payload: { optionId: tool_name === 'note_delete' ? 'deny' : 'allow' } })
+        }
+        expect(await call).toBe(tool_name === 'note_create')
+      }
+    }
+  } finally {
+    done.resolve()
+    service.close()
+    vi.restoreAllMocks()
   }
 })

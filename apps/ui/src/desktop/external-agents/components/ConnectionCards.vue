@@ -4,6 +4,7 @@ import { label, local } from '../utils/locale'
 import { nativeProviders } from '@gugu/external-agents/contracts'
 import type { PropType } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import Icon from '@/components/common/icons/Icon.vue'
 import HarnessUsageIndicator from './HarnessUsageIndicator.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import { CONNECTION_STATE_LABELS } from '../utils/labels'
@@ -15,6 +16,7 @@ defineProps({
     required: true,
   },
   refreshing: Boolean,
+  changingMcp: String as PropType<ExternalAgentDriverId | null>,
   loggingIn: String as PropType<ExternalAgentDriverId | null>,
   selected: Object as PropType<ExternalSessionDetail | null>,
 })
@@ -24,8 +26,15 @@ const emit = defineEmits<{
   retryUsage: [driver: NativeDriver]
   settings: [driver: NativeDriver]
   reconnect: [driver: ExternalAgentDriverId]
+  toggleMcp: [connection: ExternalAgentConnection]
 }>()
 
+function mcpLabel(conn: ExternalAgentConnection) {
+  const action = conn.mcpEnabled
+    ? local('停用咕咕 MCP', 'Disable Gugu MCP', 'Gugu MCP を無効にする')
+    : local('启用咕咕 MCP', 'Enable Gugu MCP', 'Gugu MCP を有効にする')
+  return conn.displayName + ' · ' + action
+}
 </script>
 
 <template>
@@ -43,6 +52,11 @@ const emit = defineEmits<{
           <span class="ea-conn-dot" aria-hidden="true" />
           {{ CONNECTION_STATE_LABELS[conn.state] }}
         </small>
+        <button v-if="conn.driverId !== 'gugu'" type="button" class="ea-conn-mcp"
+          :aria-pressed="!!conn.mcpEnabled" :aria-label="mcpLabel(conn)" :title="mcpLabel(conn)"
+          :disabled="!!changingMcp || refreshing" @click="emit('toggleMcp', conn)">
+          <Icon :name="conn.mcpEnabled ? 'resource.mcp-enabled' : 'resource.mcp'" :size="14" aria-hidden="true" />
+        </button>
         <HarnessUsageIndicator v-if="conn.showUsage !== false && conn.driverId !== 'gugu' && nativeProviders[conn.driverId].usageInterval"
           :wallet="conn.driverId === 'dsh'" @retry="emit('retryUsage', conn.driverId)"
           :state="conn.usageState" :name="conn.displayName"
@@ -154,4 +168,22 @@ const emit = defineEmits<{
   gap: var(--option-gap);
 }
 
+.ea-conn-mcp {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background-color: transparent;
+  color: var(--content-secondary);
+  cursor: pointer;
+  transition: background-color var(--hover-motion-control), color var(--hover-motion-control);
+}
+.ea-conn-mcp:hover:not(:disabled) { background-color: var(--sidebar-item-hover); color: var(--content-primary); }
+.ea-conn-mcp[aria-pressed="true"] { color: var(--status-success); }
+.ea-conn-mcp[aria-pressed="true"]:hover:not(:disabled) { background-color: var(--status-success-bg); }
+.ea-conn-mcp:disabled { cursor: default; opacity: 0.5; }
 </style>

@@ -182,10 +182,26 @@ it('客户端无需选择会话即可授权，取消不变更，离线仍能撤�
     { ...createGuguConnection('error'), driverId: 'antigravity', displayName: 'Antigravity' },
   ]
   const dialog = useConfirmDialog()
+  const host = document.createElement('div')
+  const app = createApp(() => h(ConnectionCards, {
+    connections: agents.connections.value,
+    changingMcp: agents.changingMcp.value,
+    onToggleMcp: agents.toggleMcp,
+  })).use(i18n)
   try {
+    app.mount(host)
     for (const [accept, enabled] of [[false, false], [true, true], [false, true], [true, false]] as const) {
       const conn = agents.connections.value[0]!
-      void agents.toggleMcp(conn)
+      if (conn.state === 'available') {
+        const button = host.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+        expect(button.getAttribute('aria-pressed')).toBe(String(!!conn.mcpEnabled))
+        button.click()
+        await nextTick()
+        expect(button.disabled).toBe(true)
+      } else {
+        // 离线撤销仍可从独立设置页发起。
+        void agents.toggleMcp(conn)
+      }
       await vi.waitFor(() => expect(dialog.active.value?.title).toContain('Codex'))
       dialog.settle(accept)
       await vi.waitFor(() => expect(agents.changingMcp.value).toBeNull())
@@ -197,6 +213,7 @@ it('客户端无需选择会话即可授权，取消不变更，离线仍能撤�
     expect(setMcp.mock.calls).toEqual([['codex', true], ['codex', false]])
   } finally {
     dialog.cancelAll()
+    app.unmount()
     scope.stop()
   }
 })

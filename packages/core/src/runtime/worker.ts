@@ -1,3 +1,5 @@
+import { externalCanvasBatch, canvasOperationReceipt } from '../mind/external-batch.js'
+import { applyCanvasEditBatch } from '../mind/canvas-edits.js'
 import { createSessionApprovalCommand } from '../sessions/approval.js'
 import { sessionWorkspaceChange } from '../sessions/workspace-change.js'
 import { sessionWorkspaceDirectories } from '../sessions/desktop.js'
@@ -885,7 +887,7 @@ try {
             if (scheduledRuns.has(id)) throw new CoreError('busy', '此定时任务正在执行')
             if (scheduledRuns.size >= 16) throw new CoreError('busy', '定时任务正在执行，请稍后再试')
             const tasks = desktopScheduledTasks(runtime.db, ownerId)
-            const task = await tasks.get(id)
+            const task = await tasks.get(id, null, job.params.external === true)
             const assertLease = () => tasks.assertInstructionCurrent(id, task, fireAt)
             await assertLease()
             const run: NonNullable<ReturnType<typeof scheduledRuns.get>> = { result: null, expiresAt: Infinity }
@@ -976,7 +978,7 @@ try {
               await hostRequest('agent.schedules.im.deliver', { target, text: task.payload }, AbortSignal.timeout(15_000))
             }
             result = '已发送 IM 提醒'
-          } else if (job.method === 'schedules.get') result = await desktopScheduledTasks(runtime.db, ownerId).get(desktopScheduledTaskId(job.params.id))
+          } else if (job.method === 'schedules.get') result = await desktopScheduledTasks(runtime.db, ownerId).get(desktopScheduledTaskId(job.params.id), null, job.params.external === true)
           else {
             if (!job.operationId) throw new CoreError('invalid_request', '定时任务写入必须提供稳定操作标识')
             const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params, async (tx, owner) => {
@@ -986,7 +988,7 @@ try {
                 if (rawDelivery !== undefined) object(rawDelivery)
                 const delivery = rawDelivery as Fields | undefined
                 const id = job.method === 'schedules.update' ? desktopScheduledTaskId(job.params.id) : null
-                const current = id === null ? null : await tasks.get(id, eventId)
+                const current = id === null ? null : await tasks.get(id, eventId, job.params.external === true)
                 const mode = eventId === null ? fields.execution_mode ?? current?.execution_mode : 'reminder'
                 if (mode === 'instruction' && (fields.model_id !== undefined && fields.model_id !== current?.model_id
                   || fields.model_id === undefined && !current?.model_id)) {
@@ -1025,7 +1027,11 @@ try {
                   throw new CoreError('invalid_request', '桌面定时任务只能投递到一个群')
                 return id === null ? tasks.create(fields, eventId, targets) : tasks.update(id, fields, eventId, targets)
               }
-              if (job.method === 'schedules.delete') return tasks.remove(desktopScheduledTaskId(job.params.id), eventId)
+              if (job.method === 'schedules.delete') {
+                const id = desktopScheduledTaskId(job.params.id)
+                if (job.params.external === true) await tasks.get(id, eventId, true)
+                return tasks.remove(id, eventId)
+              }
               throw new CoreError('invalid_request', '定时任务操作无效')
             }, { signal })
             result = outcome.result
@@ -1283,6 +1289,23 @@ try {
             return job.method === 'calendar.update'
               ? updateCalendarEvent(stores.update, { ownerId, eventId: Number(job.params.id), body: job.params.body, undoContextId: DESKTOP_CALENDAR_UNDO_CONTEXT })
               : deleteCalendarEvent(stores.delete, { ownerId, eventId: Number(job.params.id), version: Number(job.params.version), undoContextId: DESKTOP_CALENDAR_UNDO_CONTEXT }).then(() => null)
+          }, { signal })
+          result = outcome.result
+        } else if (job.method === 'mind.notes.get') {
+          validateCommandParams(job.method, job.params)
+          result = await createSqlMindNoteReader(runtime.db, runtime.backend).get(ownerId, safeInteger(job.params.id))
+        } else if (job.method === 'mind.canvases.batch') {
+          validateCommandParams(job.method, job.params)
+          if (!job.operationId) throw new CoreError('invalid_request', '画布写入必须提供稳定操作标识')
+          const intent = externalCanvasBatch.parse(job.params)
+          const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params, async tx => {
+            const reader = createSqlMindCanvasReader(tx, runtime.backend)
+            for (const op of intent.operations) {
+              if (op.kind === 'delete_note' && !await reader.getCanvasNote(ownerId, intent.canvas_id, op.node_id))
+                throw new CoreError('not_found', '画布便签不存在或不可访问')
+            }
+            const { value } = await applyCanvasEditBatch(tx, runtime.backend, ownerId, intent, 'desktop-mind', signal)
+            return { ...value, operations: value.operations.map(canvasOperationReceipt) }
           }, { signal })
           result = outcome.result
         } else if (job.method === 'mind.notes.list') {
