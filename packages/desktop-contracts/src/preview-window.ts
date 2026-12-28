@@ -1,6 +1,7 @@
 import type { DesktopFileDirectory, DesktopReply } from '@gugu/core/desktop'
 
 export interface DesktopPreviewMetadata {
+  sourceLines?: { start: number; end: number }
   galleryIndex?: number
   gallerySize?: number
   displayName: string
@@ -28,7 +29,7 @@ export const previewWindowChannels = {
   stateChanged: 'gugu:preview-window:state-changed',
 } as const
 
-export interface DesktopPreviewWindowState { fullscreen: boolean; pinned: boolean }
+export interface DesktopPreviewWindowState extends Pick<DesktopPreviewMetadata, 'sourceLines'> { fullscreen: boolean; pinned: boolean }
 export type DesktopPreviewWindowControl = 'read' | 'fullscreen' | 'pin'
 
 export interface PreviewWindowBridge {

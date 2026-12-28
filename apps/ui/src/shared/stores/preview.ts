@@ -3,13 +3,14 @@ export { isAudioExt, isCsvExt, isFloatingPreviewable, isImageExt, isOfficeExt, i
 import { defineStore } from 'pinia'
 import { inject, ref, type InjectionKey } from 'vue'
 import { nextZ } from '@/composables/core/windowz'
+import type { DesktopPreviewMetadata } from '@gugu/desktop-contracts'
 import type { FileMeta } from '@/stores/filesCache'
 import { useAudioStore } from '@/stores/audio'
 import type { LiveEventPayload } from '@/types/live-events'
 import type { PathFileRef } from '@/services/api'
 
 // 预览窗口也承载聊天附件等非库文件，故用 Partial<FileMeta>（只需 filePath/ext，其余按需）
-export type PreviewFile = Partial<FileMeta> & { galleryIndex?: number; virtualKey?: string; workspaceFile?: PathFileRef; chatLibraryPath?: string; readContent?: () => Promise<Blob>; contentUrl?: string }
+export type PreviewFile = Partial<FileMeta> & Pick<DesktopPreviewMetadata, 'sourceLines'> & { galleryIndex?: number; virtualKey?: string; workspaceFile?: PathFileRef; chatLibraryPath?: string; readContent?: () => Promise<Blob>; contentUrl?: string }
 
 export const openPlatformPreviewKey: InjectionKey<(file: PreviewFile, siblings: PreviewFile[] | null) => boolean> = Symbol()
 

@@ -64,10 +64,23 @@ export function registerPreviewWindows(options: {
       || (file.sizeBytes !== undefined && (typeof file.sizeBytes !== 'number' || !Number.isFinite(file.sizeBytes)))
       || (target.identity !== undefined && typeof target.identity !== 'string'))
       throw new DesktopError('invalid_request', '预览文件无效')
+    const lines = file.sourceLines
+    if (lines !== undefined && (!lines || !Number.isSafeInteger(lines.start) || !Number.isSafeInteger(lines.end)
+      || lines.start < 1 || lines.end < lines.start)) throw new DesktopError('invalid_request', '预览行号无效')
     const key = workspaceKey(target)
     const existing = [...windows].find(([windowKey, entry]) =>
       !entry.gallery && (entry.file && 'workspaceFile' in entry.file ? workspaceKey(entry.file.workspaceFile) === key : windowKey === key))
-    if (existing && focusExisting(existing[0])) return null
+    if (existing && focusExisting(existing[0])) {
+      if (lines) {
+        const entry = existing[1]
+        const current = entry.file ?? await entry.ready
+        if (!entry.window.isDestroyed() && current === entry.file) {
+          current.sourceLines = { start: lines.start, end: lines.end }
+          entry.window.webContents.send(channels.stateChanged, { ...readState(entry.window), sourceLines: current.sourceLines })
+        }
+      }
+      return null
+    }
     return openWindow(windows.has(key) ? randomUUID() : key, file, async () => {
       await options.reference(command)
       return file

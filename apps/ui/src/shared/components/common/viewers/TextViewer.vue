@@ -137,8 +137,8 @@ import {
 } from '@/utils/chart/math'
 import { createMarkdownTableViewport, wrapMarkdownTablesForScroll } from '../content/markdownTableViewport'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
-import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
-import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
+import { useFilesCacheStore } from '@/stores/filesCache'
+import { usePreviewStore, isPreviewable, isTextMime, isImageExt, type PreviewFile } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { isRelativeFileLink } from '@/utils/fileLinks'
 import { createHtmlPreviewDocument, groupRelativeImages, previewImageBatches, previewImageData, inspectPreviewImages } from '@/utils/htmlPreview'
@@ -170,7 +170,7 @@ const props = defineProps({
   // 文件标识：滚动位置按它存进 localStorage，刷新（重载/组件重建）后据此还原
   fileKey:  { type: String, default: null },
   // 文件库预览时用于解析 Markdown 相对链接；聊天附件等非文件库内容不传此值。
-  fileContext: { type: Object as PropType<(Partial<FileMeta> & { workspaceFile?: Parameters<typeof pathFilesApi.contentUrl>[0] }) | null>, default: null },
+  fileContext: { type: Object as PropType<PreviewFile | null>, default: null },
   // 虚拟文档（例如用户人格文件）不属于文件库，但复用同一套 Markdown 预览/编辑器。
   sourceText: { type: String, default: null },
   saveSource: { type: Function as PropType<(content: string) => Promise<void> | void>, default: null },
@@ -461,6 +461,7 @@ const saveError = ref('')
 // CodeMirror 通过对象身份定位文档节点，选区查询不能让 Vue 深度代理视图树。
 const cmView = shallowRef<EditorView | null>(null)
 const cmExtensions = ref<any[]>([])     // 基础扩展 + 按需加载的语言扩展（CM6 扩展类型复杂，标 any）
+let sourceLocator: typeof import('./sourceLines') | undefined
 let editorFind: typeof import('./documentFindEditor') | undefined
 const findAvailable = computed(() => !loading.value && !error.value && !isHtmlFile.value && (isMarkdownFile.value || isCodeExt.value))
 const { bar: findBar, open: findOpen, query: findQuery, current: findCurrent, total: findTotal,
@@ -490,7 +491,10 @@ async function ensureCm() {
 
 async function loadCmExtensions(ext: string, source = '') {
   const cm = await ensureCm()
-  const [{ acceptCompletion }, find] = await Promise.all([import('@codemirror/autocomplete'), import('./documentFindEditor')])
+  const [{ acceptCompletion }, find, locator] = await Promise.all([
+    import('@codemirror/autocomplete'), import('./documentFindEditor'), import('./sourceLines'),
+  ])
+  sourceLocator = locator
   editorFind = find
   const theme = cm.EditorView.theme({
     '&': { height: '100%', fontSize: 'var(--tv-font-size)' },
@@ -504,7 +508,7 @@ async function loadCmExtensions(ext: string, source = '') {
   })
   const loader = CM_LANG_LOADERS[(ext || '').toUpperCase()]
   const langExt = loader ? await loader(source) : null
-  cmExtensions.value = [theme, cm.EditorView.lineWrapping, cm.highlighting, find.documentFindExtension, ...(langExt ? [langExt] : []),
+  cmExtensions.value = [theme, cm.EditorView.lineWrapping, cm.highlighting, find.documentFindExtension, locator.sourceLineExtension, ...(langExt ? [langExt] : []),
     // 补全菜单打开时 Tab 接受当前项；没有补全时由 CodeMirror 默认缩进处理。
     cm.keymap.of([{ key: 'Tab', run: acceptCompletion }]),
   ]
@@ -539,11 +543,20 @@ function readFileSelection() {
   }
 }
 
+watch(() => props.fileContext?.sourceLines, lines => {
+  if (loading.value) return
+  if (lines && isHtmlFile.value && htmlMode.value !== 'source') htmlMode.value = 'source'
+  else if (lines && isMarkdownFile.value && !editing.value) void startEdit()
+  else if (cmView.value) sourceLocator?.revealSourceLines(cmView.value, lines)
+})
+
 function onCmReady({ view }: { view: EditorView }) {
   cmView.value = view
   const revision = loadRevision
   requestAnimationFrame(() => {
-    if (revision === loadRevision && cmView.value === view) restoreTextScroll(view.scrollDOM)
+    if (revision !== loadRevision || cmView.value !== view) return
+    if (props.fileContext?.sourceLines) sourceLocator?.revealSourceLines(view, props.fileContext.sourceLines)
+    else restoreTextScroll(view.scrollDOM)
   })
 }
 
@@ -1087,7 +1100,7 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
       }
     }
     editing.value   = false   // 切换文件/重新加载时退出编辑态，别把上一份文件的编辑框留着
-    if (!sameFile) htmlMode.value = 'preview'
+    if (!sameFile) htmlMode.value = props.fileContext?.sourceLines ? 'source' : 'preview'
     taskCheckboxStates = null
     cmLoadSeq++
     mdEditorReady.value = false
@@ -1109,6 +1122,7 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
   }
   if (!current()) return
   hasLoadedText = !error.value
+  if (hasLoadedText && props.fileContext?.sourceLines && isMarkdownFile.value && !editing.value) await startEdit()
   await nextTick()
   if (current()) restoreTextScroll(tvScroll.value)
 }, { immediate: true })
@@ -1375,6 +1389,9 @@ onBeforeUnmount(() => {
 .tv-edit-cm-wrap :deep(.cm-activeLine) {
   background: color-mix(in srgb, var(--action-primary) 5%, transparent);
 }
+.tv-edit-cm-wrap :deep(.cm-line.cm-source-target) {
+  background: var(--selection-bg);
+}
 .tv-edit-cm-wrap :deep(.cm-activeLineGutter) {
   background: var(--selection-bg);
   color: var(--content-primary);
@@ -1453,23 +1470,20 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   overflow-wrap: anywhere;
   color: var(--content-primary, #24292f);
-  font-size: var(--tv-font-size);
-  line-height: 1.75;
+  /* 字号是用户可调偏好，经契约变量传入；标题/加粗/行内代码/表格/语法高亮
+     由 components/markdown.css 契约层统一提供，这里只留长文阅读档的版心与间距。 */
+  --md-body-size: var(--tv-font-size);
   font-family: var(--font-family-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }
 
+/* 字号与字重由契约层的 --md-h1-size 等变量提供（.tv-md 已在契约里登记为长文档）。
+   h1/h2 底边线是 GitHub 式长文惯例，属于本档特有装饰，不进契约。 */
 .tv-md :deep(h1),
 .tv-md :deep(h2),
 .tv-md :deep(h3),
-.tv-md :deep(h4) {
-  font-weight: 600;
-  margin: 1.5em 0 0.5em;
-  line-height: 1.3;
-  color: var(--content-primary, #1a1c24);
-}
-.tv-md :deep(h1) { font-size: 1.8em; border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.3em; }
-.tv-md :deep(h2) { font-size: 1.4em; border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.25em; }
-.tv-md :deep(h3) { font-size: 1.15em; }
+.tv-md :deep(h4) { margin: 1.5em 0 0.5em; }
+.tv-md :deep(h1) { border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.3em; }
+.tv-md :deep(h2) { border-bottom: 1px solid color-mix(in srgb, var(--content-primary) 20%, transparent); padding-bottom: 0.25em; }
 
 .tv-md :deep(p)  { margin: 0.8em 0; }
 .tv-md :deep(.md-blank-lines) { white-space: pre; }
@@ -1562,31 +1576,6 @@ onBeforeUnmount(() => {
 .tv-md :deep(.md-copy-btn.md-copied) { color: var(--status-success); }
 .tv-md :deep(.md-copy-btn.md-copied .md-copy-icon) { display: none; }
 .tv-md :deep(.md-copy-btn.md-copied .md-check-icon) { display: flex; }
-
-/* highlight.js 配色（代码块内） */
-.tv-md :deep(.hljs-comment),
-.tv-md :deep(.hljs-quote)          { color: #a0a1a7; font-style: italic; }
-.tv-md :deep(.hljs-keyword),
-.tv-md :deep(.hljs-selector-tag),
-.tv-md :deep(.hljs-built_in),
-.tv-md :deep(.hljs-name),
-.tv-md :deep(.hljs-tag)            { color: #a626a4; }
-.tv-md :deep(.hljs-string),
-.tv-md :deep(.hljs-title),
-.tv-md :deep(.hljs-attribute),
-.tv-md :deep(.hljs-literal),
-.tv-md :deep(.hljs-type),
-.tv-md :deep(.hljs-addition)       { color: #50a14f; }
-.tv-md :deep(.hljs-number),
-.tv-md :deep(.hljs-regexp),
-.tv-md :deep(.hljs-variable),
-.tv-md :deep(.hljs-symbol),
-.tv-md :deep(.hljs-deletion)       { color: #e45649; }
-.tv-md :deep(.hljs-link),
-.tv-md :deep(.hljs-title.class_),
-.tv-md :deep(.hljs-class .hljs-title) { color: #c18401; }
-.tv-md :deep(.hljs-emphasis)       { font-style: italic; }
-.tv-md :deep(.hljs-strong)         { font-weight: bold; }
 
 /* task list */
 /* marked 18 不输出 task-list-item/contains-task-list class，故用 :has 识别任务项；复选框独立定位，正文维持正常文本流。 */

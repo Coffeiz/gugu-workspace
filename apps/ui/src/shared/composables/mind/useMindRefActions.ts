@@ -6,7 +6,7 @@ import { useMindAccess } from '@/services/mindAccess'
  */
 import { useProjectStore } from '@/stores/projects'
 import { useEventModalStore } from '@/stores/eventModal'
-import { usePreviewStore, isPreviewable } from '@/stores/preview'
+import { usePreviewStore, isPreviewable, type PreviewFile } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { hasInjectionContext, inject, type InjectionKey } from 'vue'
 import { useRouter } from 'vue-router'
@@ -27,13 +27,43 @@ export const openProjectReferenceKey: InjectionKey<(id: number) => Promise<boole
 
 export type MindRefState = 'available' | 'missing' | 'unknown'
 
+type FileOpenOptions = { revealUnsupportedFile?: boolean; preferPreview?: boolean; sourceLines?: PreviewFile['sourceLines'] }
+
+export function useWorkspaceFileOpener() {
+  const pathFilesApi = usePathFileAccess()
+  const router = useRouter()
+  const previewStore = usePreviewStore()
+  const fileOpenAccess = useFileOpenAccess()
+  const uiStore = useUiStore()
+  return async (refId: string | number, options: FileOpenOptions = {}) => {
+    const file = decodeMindFileReference(refId)
+    if (!file) return false
+    if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {
+      showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
+      return true
+    }
+    const filename = file.relativePath.split('/').at(-1)!
+    const dot = filename.lastIndexOf('.')
+    const ext = dot > 0 ? filename.slice(dot + 1) : ''
+    const useSystem = !options.preferPreview && fileOpenAccess && shouldOpenFileInSystem(fileOpenAccess.getOpenPreference(), ext, undefined, { audioPlayerAvailable: true })
+    if (useSystem && fileOpenAccess.canOpenInSystem(file)) await fileOpenAccess.openInSystem(file)
+    else if ((!useSystem || options.revealUnsupportedFile) && isPreviewable(ext)) previewStore.open({ displayName: dot > 0 ? filename.slice(0, dot) : filename, ext, workspaceFile: file, sourceLines: options.sourceLines })
+    else if (options.revealUnsupportedFile) {
+      uiStore.pendingFileTarget = { kind: 'file', pathFile: { ...file, directoryName: '' } }
+      await router.push('/files')
+    }
+    else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
+    return true
+  }
+}
+
 export function useMindRefActions() {
   const pathFilesApi = usePathFileAccess()
   const mindApi = useMindAccess()
   const projectStore = useProjectStore()
   const eventModalStore = useEventModalStore()
   const router = useRouter()
-  const previewStore = usePreviewStore()
+  const openWorkspaceFile = useWorkspaceFileOpener()
   const fileOpenAccess = useFileOpenAccess()
   const uiStore = useUiStore()
   const injectionAvailable = hasInjectionContext()
@@ -111,7 +141,7 @@ export function useMindRefActions() {
     }
   }
 
-  async function openMindRef(refType: string, refId: number | string, options: { revealUnsupportedFile?: boolean; preferPreview?: boolean } = {}) {
+  async function openMindRef(refType: string, refId: number | string, options: FileOpenOptions = {}) {
     if (refType === 'project' && openProjectReference) {
       const id = Number(refId)
       if (!Number.isSafeInteger(id) || id < 1) return false
@@ -132,24 +162,7 @@ export function useMindRefActions() {
       catch (error) { showAppError(errorMessage(error)); return false }
     }
     if (refType === 'file' && isWorkspaceFileReference(refId)) {
-      const file = decodeMindFileReference(refId)
-      if (!file) return false
-      if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {
-        showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
-        return true
-      }
-      const filename = file.relativePath.split('/').at(-1)!
-      const dot = filename.lastIndexOf('.')
-      const ext = dot > 0 ? filename.slice(dot + 1) : ''
-      const useSystem = !options.preferPreview && fileOpenAccess && shouldOpenFileInSystem(fileOpenAccess.getOpenPreference(), ext, undefined, { audioPlayerAvailable: true })
-      if (useSystem && fileOpenAccess.canOpenInSystem(file)) await fileOpenAccess.openInSystem(file)
-      else if ((!useSystem || options.revealUnsupportedFile) && isPreviewable(ext)) previewStore.open({ displayName: dot > 0 ? filename.slice(0, dot) : filename, ext, workspaceFile: file })
-      else if (options.revealUnsupportedFile) {
-        uiStore.pendingFileTarget = { kind: 'file', pathFile: { ...file, directoryName: '' } }
-        await router.push('/files')
-      }
-      else await pathFilesApi.download(file).catch(error => showAppNotice(error instanceof Error ? error.message : i18n.global.t('mindUi.referenceMissing')))
-      return true
+      return openWorkspaceFile(refId, options)
     }
     if (refType === 'note') {
       const id = Number(refId)

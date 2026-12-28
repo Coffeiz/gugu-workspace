@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useWindowTitle } from '@desktop/useWindowTitle'
-import { onMounted, onUnmounted, shallowRef, ref, watch } from 'vue'
+import { onMounted, onUnmounted, shallowReactive, shallowRef, ref, watch } from 'vue'
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
@@ -21,7 +21,13 @@ const failed = ref(false)
 watch(preview, () => { void finishDesktopSecondaryBoot() }, { flush: 'post', once: true })
 const hideReveal = ref(false)
 const windowState = shallowRef<DesktopPreviewWindowState>({ fullscreen: false, pinned: false })
-const unsubscribe = previewWindowBridge?.onStateChanged(state => { windowState.value = state })
+let pendingLines: PreviewFile['sourceLines']
+const unsubscribe = previewWindowBridge?.onStateChanged(state => {
+  windowState.value = state
+  if (!state.sourceLines) return
+  if (preview.value) preview.value.file.sourceLines = state.sourceLines
+  else pendingLines = state.sourceLines
+})
 onUnmounted(() => unsubscribe?.())
 
 onMounted(async () => {
@@ -34,7 +40,7 @@ onMounted(async () => {
     if (!reply?.ok) { failed.value = true; return }
     hideReveal.value = 'canReveal' in reply.result && reply.result.canReveal === false
     preview.value = {
-      id: 1, file: reply.result, reloadToken: 1, siblings: [],
+      id: 1, file: shallowReactive({ ...reply.result, sourceLines: pendingLines ?? reply.result.sourceLines }), reloadToken: 1, siblings: [],
       textFallback: isTextFallbackCandidate(reply.result.ext, reply.result.mimeType),
       x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, zIndex: 1, _idx: 0,
     }

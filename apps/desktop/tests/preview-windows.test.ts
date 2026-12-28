@@ -404,3 +404,19 @@ it('独立 README 窗口通过桌面文件服务解析并读取多层目录中�
     expect(await response.text()).toBe(svg)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+it('重复定位同一文件时复用窗口并传递最新行号，拒绝无效范围', async () => {
+  const preview = registerPreviewWindows({ mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html',
+    preload: '/synthetic/preload.cjs', trustsProject: async () => false, reference: async () => null, reveal: async () => {} })
+  const file = { workspaceFile: { directoryId: 'personal' as const, relativePath: 'src/style.css' }, displayName: 'style', ext: 'css' }
+  await preview.open({ ...file, sourceLines: { start: 1, end: 2 } })
+  const sender = state.windows[0]!.sender as { send: ReturnType<typeof vi.fn> }
+  const read = state.handlers.get(previewWindowChannels.read)!
+  await expect(read({ sender })).resolves.toMatchObject({ ok: true, result: { sourceLines: { start: 1, end: 2 } } })
+  const sourceLines = { start: 6, end: 9 }
+  await preview.open({ ...file, sourceLines })
+  expect(state.windows).toHaveLength(1)
+  expect(sender.send).toHaveBeenCalledWith(previewWindowChannels.stateChanged, expect.objectContaining({ sourceLines }))
+  await expect(preview.open({ ...file, sourceLines: { start: 9, end: 3 } })).rejects.toMatchObject({ code: 'invalid_request' })
+  await expect(read({ sender })).resolves.toMatchObject({ ok: true, result: { sourceLines } })
+})
