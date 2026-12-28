@@ -981,7 +981,18 @@ it('笔记只去除有正文替代的预览，检索总量、空结果和异常�
   expect(note).not.toContain('冗余')
   expect(note).toBe('[tool_result]note_get · success\n[node]\n  [version]9\n  [content]L1:# 标题')
   expect(format('note_get', { node: { ...detail, content_md: '' } })).toContain('[content]""')
-  expect(format('note_search', { matches: [detail, { preview: '仅摘要' }] })).toContain('[preview]仅摘要')
+  const search = format('note_search', { matches: [
+    { ...detail, node_id: 17, content_md: '# 标题\n\n  原文' },
+    { node_id: 18, preview: '仅摘要' },
+    { ...detail, node_id: 19, content_md: '' },
+  ] })
+  expect(search).toContain('[node_id]17')
+  expect(search).toContain('[version]9')
+  expect(search).toContain('L1:# 标题\nL2:\nL3:  原文')
+  expect(search).toContain('[preview]仅摘要')
+  expect(search).toContain('[content]""')
+  expect(search).not.toMatch(/冗余|\[(?:content_md|content_plain|numbered_content)\]/u)
+  expect(search.match(/\[content\]/gu)).toHaveLength(2)
   for (const name of ['note_create', 'note_update', 'note_restore'])
     expect(format(name, { note: detail })).not.toContain('冗余')
   expect(format('global_search', { query: '示例', queries: ['示例'], total: 12 })).not.toContain('[query]')

@@ -15,6 +15,14 @@ function noteDetail(value: Json): Json {
   return detail
 }
 
+function numberedNoteDetail(value: Json): Json {
+  const row = object(value)
+  if (!row || typeof row.content_md !== 'string') return value
+  // 旧历史可能同时保存了旧版行号视图，始终以原文生成唯一的展示正文。
+  const { content_md, numbered_content, content_plain, preview, ...metadata } = row
+  return { ...metadata, content: numberedContent(physicalLines(content_md)) }
+}
+
 // 旧会话的任务回执可能包含内部计时快照。只处理回执字段，保留命令输出和日志原文。
 function shellReceipt(fields: Fields): Fields {
   const { run_id, tool_call_id, max_runtime_seconds, idle_timeout_seconds, ...task } = fields
@@ -65,16 +73,9 @@ function visibleFields(name: string, fields: Fields, failed: boolean, outcome: s
     if (stages.length === result.stage_details.length && result.stage_details.every((item, i) => object(item)?.label === stages[i]))
       delete result.stages
   }
-  if (name === 'note_get') {
-    const node = object(result.node)
-    if (node && typeof node.content_md === 'string') {
-      // 旧历史可能同时保存了旧版行号视图，始终以原文生成唯一的展示正文。
-      const { content_md, numbered_content, content_plain, preview, ...metadata } = node
-      result.node = { ...metadata, content: numberedContent(physicalLines(content_md)) }
-    }
-  }
+  if (name === 'note_get' && result.node) result.node = numberedNoteDetail(result.node)
   if (['note_create', 'note_update', 'note_restore'].includes(name) && result.note) result.note = noteDetail(result.note)
-  if (name === 'note_search' && Array.isArray(result.matches)) result.matches = result.matches.map(noteDetail)
+  if (name === 'note_search' && Array.isArray(result.matches)) result.matches = result.matches.map(numberedNoteDetail)
   if ((name === 'get_upcoming' || name === 'list_recent_attachments') && Array.isArray(result.items) && result.count === result.items.length)
     delete result.count
   if (name === 'global_search' && typeof result.query === 'string' && Array.isArray(result.queries) && result.queries.includes(result.query))
