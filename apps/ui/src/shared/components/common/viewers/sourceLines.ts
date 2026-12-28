@@ -1,8 +1,8 @@
 import { StateEffect } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import type { DesktopPreviewMetadata } from '@gugu/desktop-contracts'
+import type { PreviewSourceLines } from '@gugu/desktop-contracts/file-preview'
 
-type Lines = DesktopPreviewMetadata['sourceLines']
+type Lines = PreviewSourceLines | undefined
 const locate = StateEffect.define<Lines>()
 const mark = Decoration.line({ class: 'cm-source-target' })
 

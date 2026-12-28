@@ -1,7 +1,8 @@
 import type { DesktopFileDirectory, DesktopReply } from '@gugu/core/desktop'
+import type { PreviewSourceLines } from './file-preview.ts'
 
 export interface DesktopPreviewMetadata {
-  sourceLines?: { start: number; end: number }
+  sourceLines?: PreviewSourceLines
   galleryIndex?: number
   gallerySize?: number
   displayName: string

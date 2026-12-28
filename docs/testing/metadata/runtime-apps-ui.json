@@ -614,5 +614,21 @@
     "productionEntry": "apps/ui/src/web/main.ts",
     "keyBehavior": "live-event-v1；接受待发队列变更事件供聊天窗口即时同步；接受 Skill 目录变更事件，使跨端创建能触发页面刷新",
     "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-drafts.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "切换外部会话时保留各自的草稿",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-queue.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/ExternalQueue.vue",
+    "keyBehavior": "展示外部会话队列并将用户操作提交给会话服务",
+    "ci": "frontend"
   }
 }

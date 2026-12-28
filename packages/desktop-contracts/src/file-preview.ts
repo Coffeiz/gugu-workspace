@@ -1,3 +1,5 @@
+export type PreviewSourceLines = { start: number; end: number }
+
 const IMAGE_EXTS  = new Set(['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP', 'SVG', 'BMP'])
 const TEXT_EXTS   = new Set([
   'TXT', 'EXAMPLE', 'MD', 'JSON', 'CSV', 'JS', 'MJS', 'CJS', 'JSX', 'TS', 'MTS', 'CTS', 'TSX', 'VUE', 'CSS', 'HTML', 'HTM', 'PY', 'YAML', 'YML', 'XML', 'SH',

@@ -46,5 +46,21 @@
     "productionEntry": "packages/external-agents/src/server/usage-cache.ts",
     "keyBehavior": "复用用量结果和刷新缓存",
     "ci": "manual"
+  },
+  "packages/external-agents/tests/acp/profile.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/profile.ts",
+    "keyBehavior": "隔离原生会话存储并保留已有会话绑定",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/queue.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/index.ts",
+    "keyBehavior": "按顺序投递外部会话消息并保留任务状态",
+    "ci": "manual"
   }
 }
