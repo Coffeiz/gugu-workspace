@@ -2,7 +2,7 @@ import { stableJson } from '@gugu/core/agent'
 import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import {
-  createHostRagSources, createKnowledgeRagSource, createMemoryRagSource, createSqlMemoryScopeStateReader,
+  startSqliteOwnerCorpus, createHostRagSources, createKnowledgeRagSource, createMemoryRagSource, createSqlMemoryScopeStateReader,
 } from '@gugu/core/agent/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import {
@@ -14,6 +14,7 @@ import { startDesktopRagWorker } from './rag-worker.js'
 export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFiles: DesktopMemoryFiles | undefined,
   knowledgeStore: ReturnType<typeof createLocalAgentKnowledgeReadStore>) {
   const { db } = core
+  const corpus = startSqliteOwnerCorpus(db, ownerId)
   let embeddingGeneration = 0
   let memoryEmbedding: {
     settings: RagQueryEmbeddingSettings
@@ -68,7 +69,7 @@ export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFil
     get lastMemoryRevision() { return ragWorker.lastMemoryRevision },
     async close() {
       invalidateEmbedding()
-      try { await ragWorker.close() } finally { await memoryWarmup }
+      try { await Promise.all([ragWorker.close(), corpus.close()]) } finally { await memoryWarmup }
     },
   }
 }

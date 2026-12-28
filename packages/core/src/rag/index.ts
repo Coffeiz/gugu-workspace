@@ -1,3 +1,4 @@
+export { startSqliteOwnerCorpus } from './sqlite-owner.js'
 export { createHostRagSources } from './host-sources.js'
 export { getAgentRagJieba } from '@gugu/agent/rag/node-jieba'
 export { createSqlRagSessionSearch, createSqlRagSessionSource } from './session-source.js'

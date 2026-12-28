@@ -248,7 +248,18 @@ export function createRagLexicalIndex(ownerId:string) {
    return rerankRagLexicalResults(lexical, options.queryVector, options.vectors)
   },
   revision(){return state.revision},
-  statistics(owner:string){authorize(owner);return structuredClone(corpusStatistics(state))},
+  statistics(owner: string, query?: string) {
+   authorize(owner)
+   const statistics = corpusStatistics(state)
+   if (query === undefined) return structuredClone(statistics)
+   // IDF 重排只查询原始查询词。保留全库文档数量和平均长度，避免复制整个词典。
+   const documentFrequency = new Map<string, number>()
+   for (const term of new Set(tokens(query))) {
+    const value = state.docFreq.get(term)
+    if (value !== undefined) documentFrequency.set(term, value)
+   }
+   return { ...statistics, documentFrequency }
+  },
  }
 }
 

@@ -1,26 +1,98 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import type { RemoteSession } from '@gugu/auth/contracts'
 import { bindRemoteSession } from '@gugu/auth/client'
-import { createRemoteAgentDeepResearchClient, createRemoteAgentSearchAvailabilityClient, createRemoteAgentImageSearchClient, RemoteAgentSearchError } from '@gugu/agent/search-client'
+import { createRemoteAgentDeepResearchClient, createRemoteAgentSearchAvailabilityProbe, type RemoteSearchCapability, type SearchAvailability, createRemoteAgentImageSearchClient, RemoteAgentSearchError } from '@gugu/agent/search-client'
 import { desktopDeepResearchInput, desktopImageSearchHostInput } from '@gugu/agent/search-contracts'
 import type { createRemoteSessionStore } from '../auth/store.js'
 import { DesktopError } from '../../core-host.js'
 
 export function createDesktopPaidSearchHost(
-  sessions: ReturnType<typeof createRemoteSessionStore>,
+  sessions: Pick<ReturnType<typeof createRemoteSessionStore>, 'read' | 'onChange'>,
   request: typeof fetch,
   readImage: (id: string) => Promise<{ data: Uint8Array }>,
   local?: ReturnType<typeof import('./local-search/index.js').createLocalSearch>,
+  now = Date.now,
 ) {
-  const remoteSearchAvailable = createRemoteAgentSearchAvailabilityClient(bindRemoteSession(request))
+  const probe = createRemoteAgentSearchAvailabilityProbe(bindRemoteSession(request))
+  const capabilities = ['deep-research', 'image-search'] as const
+  type Entry = {
+    snapshot?: { value: SearchAvailability; at: number }
+    retryAt: number
+    pending?: Promise<void>
+  }
+  const entries = new Map<RemoteSearchCapability, Entry>()
+  let accountKey: string | undefined
+  let scope = new AbortController()
+  let closed = false
+
+  function invalidate() {
+    scope.abort()
+    scope = new AbortController()
+    accountKey = undefined
+    entries.clear()
+  }
+
+  function refresh(session: RemoteSession, capability: RemoteSearchCapability): Entry {
+    const key = JSON.stringify([session.provider, session.origin, session.accountId])
+    if (key !== accountKey) {
+      if (accountKey !== undefined) invalidate()
+      accountKey = key
+    }
+    let entry = entries.get(capability)
+    if (!entry) {
+      entry = { retryAt: 0 }
+      entries.set(capability, entry)
+    }
+    const current = entry
+    if (!current.pending && now() >= current.retryAt) {
+      const { signal } = scope
+      current.pending = probe(session, capability, signal).then(result => {
+        if (signal.aborted) return
+        const timestamp = now()
+        current.retryAt = timestamp + (result.status === 'known' ? 60_000 : 10_000)
+        if (result.status === 'known') current.snapshot = { value: result.value, at: timestamp }
+      }).catch(() => {
+        // 账号切换会主动取消旧请求。其他拒绝按瞬态故障重试。
+        if (!signal.aborted) current.retryAt = now() + 10_000
+      }).finally(() => { current.pending = undefined })
+    }
+    return entry
+  }
+
+  async function prefetch() {
+    const { signal } = scope
+    const session = await sessions.read()
+    if (closed || signal.aborted || !session) return
+    await Promise.all(capabilities.map(capability => refresh(session, capability).pending))
+  }
+
+  function warm() { void prefetch().catch(() => {}) }
+  const unsubscribe = sessions.onChange(() => {
+    invalidate()
+    if (!closed) warm()
+  })
   const remoteDeepResearch = createRemoteAgentDeepResearchClient(bindRemoteSession(request))
   const remoteImageSearch = createRemoteAgentImageSearchClient(bindRemoteSession(request))
-  return async (method: string, params: Record<string, unknown>, signal: AbortSignal) => {
+  const handle = async (method: string, params: Record<string, unknown>, signal: AbortSignal) => {
     if ((method === 'agent.search.deep_research.available' || method === 'agent.search.image_search.available')
       && Object.keys(params).length === 0) {
+      const { signal: accountSignal } = scope
       const session = await sessions.read()
+      signal.throwIfAborted()
+      if (closed || accountSignal.aborted) return false
+      const capability = method === 'agent.search.image_search.available' ? 'image-search' : 'deep-research'
       if (!session && local)
-        return local.available(method === 'agent.search.image_search.available' ? 'image_search' : 'deep_research').catch(() => false)
-      return session ? remoteSearchAvailable(session,
-        method === 'agent.search.deep_research.available' ? 'deep-research' : 'image-search', signal) : false
+        return local.available(capability === 'image-search' ? 'image_search' : 'deep_research').catch(() => false)
+      if (!session) return false
+      const entry = refresh(session, capability)
+      const discoverySignal = scope.signal
+      const snapshot = () => entry.snapshot && now() - entry.snapshot.at < 300_000 ? entry.snapshot.value : undefined
+      const cached = snapshot()
+      if (cached !== undefined) return cached
+      // 首次发现只给快速响应一个短窗口，慢请求继续刷新供后续 Run 使用。
+      if (entry.pending) await Promise.race([entry.pending, delay(40, undefined, { signal })])
+      signal.throwIfAborted()
+      return discoverySignal.aborted ? false : snapshot() ?? false
     }
     if (method === 'agent.search.deep_research') {
       const parsed = desktopDeepResearchInput.safeParse(params)
@@ -60,4 +132,13 @@ export function createDesktopPaidSearchHost(
     }
     throw new DesktopError('invalid_request', '专项搜索操作无效')
   }
+  return Object.assign(handle, {
+    warm,
+    prefetch,
+    close() {
+      closed = true
+      unsubscribe()
+      invalidate()
+    },
+  })
 }

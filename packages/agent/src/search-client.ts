@@ -38,10 +38,16 @@ async function readResult(response: Response, signal: AbortSignal): Promise<unkn
   }
 }
 
-export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRemoteRequest<Session>) {
-  return async (session: Session, capability: 'deep-research' | 'image-search', signal?: AbortSignal) => {
+export type RemoteSearchCapability = 'deep-research' | 'image-search'
+export type SearchAvailability = boolean | 'multimodal'
+export type SearchAvailabilityResult =
+  | { status: 'known'; value: SearchAvailability }
+  | { status: 'timeout' | 'network_error' | 'server_error' | 'invalid_response' }
+
+export function createRemoteAgentSearchAvailabilityProbe<Session>(bind: BindRemoteRequest<Session>) {
+  return async (session: Session, capability: RemoteSearchCapability, signal?: AbortSignal): Promise<SearchAvailabilityResult> => {
     const request = bind(session)
-    if (!request) return false
+    if (!request) return { status: 'invalid_response' }
     const deadline = AbortSignal.timeout(5_000)
     const connection = signal ? AbortSignal.any([signal, deadline]) : deadline
     try {
@@ -52,15 +58,29 @@ export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRem
       })
       if (!response.ok) {
         void response.body?.cancel().catch(() => {})
-        return false
+        return [401, 403, 404].includes(response.status)
+          ? { status: 'known', value: false } : { status: 'server_error' }
       }
       const result = await readResult(response, connection)
-      if (!result || typeof result !== 'object' || !('available' in result) || result.available !== true) return false
-      return capability === 'image-search' && 'text' in result && result.text === true ? 'multimodal' : true
-    } catch {
+      if (!result || typeof result !== 'object' || !('available' in result) || typeof result.available !== 'boolean')
+        return { status: 'invalid_response' }
+      return { status: 'known',
+        value: result.available && capability === 'image-search' && 'text' in result && result.text === true
+          ? 'multimodal' : result.available }
+    } catch (error) {
       signal?.throwIfAborted()
-      return false
+      if (deadline.aborted) return { status: 'timeout' }
+      return { status: error instanceof RemoteAgentSearchError && error.code === 'invalid_response'
+        ? 'invalid_response' : 'network_error' }
     }
+  }
+}
+
+export function createRemoteAgentSearchAvailabilityClient<Session>(bind: BindRemoteRequest<Session>) {
+  const probe = createRemoteAgentSearchAvailabilityProbe(bind)
+  return async (session: Session, capability: RemoteSearchCapability, signal?: AbortSignal) => {
+    const result = await probe(session, capability, signal)
+    return result.status === 'known' ? result.value : false
   }
 }
 

@@ -1,3 +1,4 @@
+import { sqliteOwnerCorpus } from './sqlite-owner.js'
 import { createHash } from 'node:crypto'
 import type { SqlDataRuntime } from '../data/runtime.js'
 import type { CanonicalMessage, HistoryIdentity, PersistedHistoryRow, RagContext, RunIdentity } from '@gugu/agent/models'
@@ -66,7 +67,9 @@ export function createAgentRagContextBuilder(options: {
       if (!await options.authorize(bound, ownerScope, signal)) return empty('no_eligible_scope')
       signal?.throwIfAborted()
 
-      const corpus = prepareAutomaticRagCorpus({
+      const worker = options.core.backend === 'sqlite' ? sqliteOwnerCorpus(options.core.db, bound.ownerId) : undefined
+      if (worker && !worker.ready) return empty('index_warming')
+      const corpus = worker ? { ready: true, ownerLexical: worker.search } as const : prepareAutomaticRagCorpus({
         db: options.core.db, index, ownerId: bound.ownerId, scopes: [ownerScope],
       })
       if (!corpus.ready) return corpus.context
@@ -76,7 +79,8 @@ export function createAgentRagContextBuilder(options: {
       const vectorSetupFinished = performance.now()
       signal?.throwIfAborted()
       const search = createScopedRagSearch({
-        index, lexicalCorpus: corpus.lexicalCorpus, staleWhileRevalidate: true,
+        ...('ownerLexical' in corpus ? { ownerLexical: corpus.ownerLexical }
+          : { index, lexicalCorpus: corpus.lexicalCorpus, staleWhileRevalidate: true }),
         authorize: async (owner, scope, authSignal) => owner.toLowerCase() === bound.ownerId.toLowerCase()
           && scope.scope_type === 'owner' && (scope.scope_id ?? '') === ''
           && await options.authorize(bound, scope, authSignal),

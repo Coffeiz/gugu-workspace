@@ -19,8 +19,10 @@ export interface ScopedRagVectors {
   readDocuments?(owner: string, documents: readonly RagDocument[], signal?: AbortSignal): Promise<Record<string, number[]>>
 }
 
+export type ScopedSearchOptions = {sourceTypes:readonly string[];limit:number;beforeMessageId?:number;selectionMode?:'confidence'|'top_k';excludeContentHashes?:readonly string[]}
+
 /** 身份、scope、授权快照、向量文件和 embedding 均由可信 Host 提供。 */
-export function createScopedRagSearch(ports:{
+type SearchPorts = {
  index:PersistentIndexReader
  authorize(owner:string,scope:RagSearchScope,signal?:AbortSignal):Promise<boolean>
  /** 可选可信事实复核：在排序/向量/结果投影前裁剪过期索引与邻文；不能自行授予scope。 */
@@ -29,15 +31,13 @@ export function createScopedRagSearch(ports:{
  vectors?:ScopedRagVectors
  /** 自动召回热路径允许复用上一代已授权快照并后台刷新，显式工具检索保持严格实时。 */
  staleWhileRevalidate?: boolean
-}) {
- return async(owner:string,scope:RagSearchScope|readonly RagSearchScope[],query:string,options:{sourceTypes:readonly string[];limit:number;beforeMessageId?:number;selectionMode?:'confidence'|'top_k';excludeContentHashes?:readonly string[]},signal?:AbortSignal)=>{
-  signal?.throwIfAborted()
-  if(!options.sourceTypes.length||!Number.isSafeInteger(options.limit)||options.limit<1||options.limit>50)throw new Error('RAG 查询参数无效')
-  if(options.beforeMessageId!==undefined&&(!Number.isSafeInteger(options.beforeMessageId)||options.beforeMessageId<1))throw new Error('RAG 消息水位无效')
-  const scopes:RagSearchScope[]=Array.isArray(scope)?structuredClone(scope):[structuredClone(scope as RagSearchScope)]
-  if(!scopes.length||scopes.length>3)throw new Error('RAG 检索范围数量无效')
+}
+
+/** 词法检索可在工作线程中执行。只传回候选正文和原语料统计，向量、凭据及最终授权留在宿主。 */
+export async function retrieveScopedLexical(ports: SearchPorts, owner: string, scopes: RagSearchScope[],
+ query: string, options: ScopedSearchOptions, signal?: AbortSignal) {
   const stageMs:Record<string,number>={}
-  let stageStarted=performance.now(),fallbackReason:string|null=null
+  let stageStarted=performance.now()
   const snapshotTimings: Record<string, number> = {}
   const addSnapshotTiming = (stage: string, duration: number) => {
    snapshotTimings[stage] = (snapshotTimings[stage] ?? 0) + duration
@@ -79,16 +79,46 @@ export function createScopedRagSearch(ports:{
   const lexical=index.search(owner,query,50,options.sourceTypes,trustedScope)
   // 向量读取可能与另一个 Run 交错，锁定本轮排名使用的词频统计。
   stageMs.lexical_search_ms=Math.round(performance.now()-searchStarted)
-  const statistics=index.statistics(owner)
+  const statistics=index.statistics(owner, query)
   stageMs.lexical_retrieval_ms=Math.round(performance.now()-stageStarted)
 
   const byId=new Map(documents.map(document=>[document.id,document]))
+  const candidates = lexical.results.map(hit => byId.get(hit.id)!)
+  return { revision: snapshot.revision, stageMs, lexical, statistics, candidates, documentCount: documents.length }
+}
+
+export type OwnerLexicalSearch = (owner: string, query: string, options: ScopedSearchOptions,
+ signal?: AbortSignal) => ReturnType<typeof retrieveScopedLexical>
+
+export function createScopedRagSearch(ports: SearchPorts | {
+ ownerLexical: OwnerLexicalSearch
+ authorize: SearchPorts['authorize']
+ vectors?: ScopedRagVectors
+}) {
+ return async(owner:string,scope:RagSearchScope|readonly RagSearchScope[],query:string,options:ScopedSearchOptions,signal?:AbortSignal)=>{
+  signal?.throwIfAborted()
+  if(!options.sourceTypes.length||!Number.isSafeInteger(options.limit)||options.limit<1||options.limit>50)throw new Error('RAG 查询参数无效')
+  if(options.beforeMessageId!==undefined&&(!Number.isSafeInteger(options.beforeMessageId)||options.beforeMessageId<1))throw new Error('RAG 消息水位无效')
+  const scopes:RagSearchScope[]=Array.isArray(scope)?structuredClone(scope):[structuredClone(scope as RagSearchScope)]
+  if(!scopes.length||scopes.length>3)throw new Error('RAG 检索范围数量无效')
+  const retrieved = await (async () => {
+   if (!('ownerLexical' in ports)) return retrieveScopedLexical(ports, owner, scopes, query, options, signal)
+   const scope = scopes[0]!
+   if (scopes.length !== 1 || scope.scope_type !== 'owner' || scope.scope_id || scope.group_id || scope.bot_id
+     || scope.platform || !await ports.authorize(owner, scope, signal)) throw new Error('RAG 检索未授权')
+   signal?.throwIfAborted()
+   return ports.ownerLexical(owner, query, options, signal)
+  })()
+  signal?.throwIfAborted()
+  const { stageMs, lexical, statistics, documentCount } = retrieved
+  const byId = new Map(retrieved.candidates.map(doc => [doc.id, doc]))
+  let stageStarted=performance.now(),fallbackReason:string|null=null
   const fused=await (async ()=>{
    const lexicalOnly={...lexical,fusion:'bm25' as const,vectorDocCount:0}
    const vectors=ports.vectors
    if(!vectors?.version)return lexicalOnly
    if(!lexical.results.length){
-    fallbackReason=documents.length?'no_lexical_hits':'no_documents_for_embedding'
+    fallbackReason=documentCount?'no_lexical_hits':'no_documents_for_embedding'
     return lexicalOnly
    }
    const hits=lexical.results.map(hit=>byId.get(hit.id)!)
@@ -137,7 +167,7 @@ export function createScopedRagSearch(ports:{
   for(const current of scopes)if(!await ports.authorize(owner,current,signal))throw new Error('RAG 检索授权已撤销')
   stageMs.authorization_recheck_ms=Math.max(0,Math.round(performance.now()-stageStarted))
   signal?.throwIfAborted()
-  return {results:ranked.results.map(item=>({...item,document:byId.get(item.id)!})),fusion:fused.fusion,vectorDocCount:fused.vectorDocCount,revision:snapshot.revision,
+  return {results:ranked.results.map(item=>({...item,document:byId.get(item.id)!})),fusion:fused.fusion,vectorDocCount:fused.vectorDocCount,revision:retrieved.revision,
    diagnostics:{...ranked.diagnostics,stage_ms:stageMs,fallback_reason:fallbackReason}}
  }
 }
