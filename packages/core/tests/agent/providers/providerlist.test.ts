@@ -55,4 +55,27 @@ describe('ProviderList 供应项与模型能力', () => {
     expect(entries[1]?.reasoning).toBeUndefined()
     expect(() => project({ ...data, offerings: offerings + ' ' })).toThrow()
   })
+
+  it('兼容十六进制 data_version 后缀、persistent 数组形态以及省略 model_ref 的公开供应项', () => {
+    const header = { schema_version: '1.0.0' as const, data_version: '20261228.549a15' }
+    const models = JSON.stringify({
+      ...header,
+      models: [{
+        type: 'chat',
+        id: 'deepseek/deepseek-v4-1-flash-1214',
+        limits: { context: 128000 },
+        capabilities: { reasoning: ['low', 'medium'], persistent: ['24h'], tool_calling: true },
+      }],
+    })
+    const offerings = JSON.stringify({
+      ...header,
+      items: [{ type: 'chat', status: 'active', provider_id: 'minimax', service_id: 'cn', id: 'DeepSeek-Flash' }],
+    })
+    const files = Object.entries({ models, offerings }).map(([name, raw]) => ({
+      path: '/v1/' + name + '.json', bytes: Buffer.byteLength(raw), sha256: 'sha256:' + createHash('sha256').update(raw).digest('hex'),
+    }))
+    const entries = project({ models, offerings, checked: 0, manifest: { ...header, files } })
+    const flash = entries.find(entry => entry.provider === 'minimax' && entry.service === 'cn' && entry.id === 'DeepSeek-Flash')
+    expect(flash).toMatchObject({ ref: 'deepseek/deepseek-v4-1-flash-1214', context: 128000, persistent: true, tools: true })
+  })
 })
