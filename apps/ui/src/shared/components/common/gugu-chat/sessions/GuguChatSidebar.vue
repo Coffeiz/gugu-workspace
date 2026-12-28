@@ -273,14 +273,4 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
 }
 :deep(.exp-session-del:hover) { background: var(--status-danger-bg); color: var(--status-danger); }
 :deep(.exp-session-empty) { font-size: var(--font-size-xs); color: var(--content-tertiary); padding: var(--space-sm); }
-:deep(.exp-session-tag) {
-  flex-shrink: 0;
-  padding: 2px var(--space-xs);
-  border-radius: var(--radius-compact);
-  color: var(--selection-fg);
-  background: var(--selection-bg);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1;
-}
 </style>

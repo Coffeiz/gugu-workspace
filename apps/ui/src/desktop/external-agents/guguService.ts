@@ -78,6 +78,8 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
       id: formatGuguSessionId(session.id),
       driverId: 'gugu',
       nativeSessionId: `#${session.id}`,
+      guguSource: session.source,
+      guguGroup: session.chatType === 'group',
       title,
       workspace,
       state,

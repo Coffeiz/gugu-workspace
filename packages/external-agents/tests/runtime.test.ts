@@ -2285,11 +2285,11 @@ it('Codex 仅在原生线程与工作区匹配后写入名称', async () => {
   }
 })
 
-it('运行中修改模型、推理和权限只影响下一轮，不重发也不中断当前轮', async () => {
+it.each([undefined, 'persistent'])('运行中修改模型、推理和权限只影响下一轮，保留本轮模式 %s', async effort => {
   const { store, id, binding } = fixture()
   const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
   const proto = NativeDriverClient.prototype
-  const options = [{ id: 'first', label: '甲' }, { id: 'next', label: '乙', efforts: ['high'] }]
+  const options = [{ id: 'first', label: '甲', efforts: ['persistent'] }, { id: 'next', label: '乙', efforts: ['high'] }]
   vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
   vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function (this: NativeDriverClient) {
     this.models.options = options
@@ -2311,18 +2311,19 @@ it('运行中修改模型、推理和权限只影响下一轮，不重发也不�
   const start = () => service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '测试' })
   try {
     await service.invoke({ action: 'read', id })
+    if (effort) await service.invoke({ action: 'model', id, model: 'first', effort })
     await start()
     await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
     await expect(service.invoke({ action: 'model', id, model: 'next', effort: 'invalid' })).rejects.toThrow()
     await service.invoke({ action: 'model', id, model: 'next', effort: 'high' })
     await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
     expect(await service.invoke({ action: 'read', id })).toMatchObject({
-      selectedModelId: 'next', effort: 'high', approval: 'auto', state: 'running',
+      persistentRun: effort === 'persistent', ...(effort === 'persistent' && { persistentStartedAt: expect.any(Number) }), selectedModelId: 'next', effort: 'high', approval: 'auto', state: 'running',
     })
     await expect(start()).rejects.toThrow()
     expect(send).toHaveBeenCalledOnce()
     expect(select).not.toHaveBeenCalled()
-    expect(send.mock.calls[0]![2]).toBeUndefined()
+    expect(send.mock.calls[0]![2]).toBe(effort)
     done.resolve()
     await vi.waitFor(() => expect(store.get(id).state).toBe('completed'))
     await start()

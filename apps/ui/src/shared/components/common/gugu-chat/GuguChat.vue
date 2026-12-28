@@ -65,6 +65,7 @@
       @workspace-change="updateSessionWorkspace"
       :current-session-goal-active="currentSessionGoalActive"
       :current-session-goal-status="currentSessionGoalStatus"
+      :persistent-until="sessions.find(item => item.id === sessionId)?.persistentUntil"
       :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="pinAccountKey"
       v-model:pin-scroll-top="pinScrollTop" :on-reveal-pin="(id, eventId) => activeSession._revealMessage(id, eventId)"
       :interaction-answer-mode="interactionAnswerMode"

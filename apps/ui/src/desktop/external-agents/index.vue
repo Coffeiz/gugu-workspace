@@ -146,7 +146,7 @@ const selectedGuguId = computed<number | null>(() => {
 
       <SessionDetailPane
         v-else
-        :detail="agents.selectedDetail.value"
+        :detail="agents.displayedDetail.value"
         :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"
         v-model:draft-text="agents.draftText.value"

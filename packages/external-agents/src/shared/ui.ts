@@ -206,6 +206,9 @@ export type QueueChange =
 export interface ExternalSessionDetail extends ExternalSessionSummary {
   queue?: QueuedInput[]
   queuePaused?: boolean
+  persistentRun?: boolean
+  /** 本轮在宿主开始执行的 Unix 毫秒时间，非厂商截止时间。 */
+  persistentStartedAt?: number
   steerDelivery?: string
   titleSync?: 'local' | 'pending' | 'synced' | 'failed'
   revision?: number

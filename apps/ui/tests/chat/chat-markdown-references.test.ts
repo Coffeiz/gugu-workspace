@@ -980,3 +980,28 @@ it('单图附件按原始比例预留高度，旧附件重新挂载时复用已�
     expect(again.style.aspectRatio).toBe('400 / 800')
   } finally { again.app.unmount() }
 })
+
+it('仅目标草稿可独立开启持续模式，无常规档位也能选择，退出目标后清除', async () => {
+  const draft = reactive({ sessionId: 10, modelValue: '/goal 验证合成数据' })
+  const { app, host, composer } = mountComposer({
+    selectionKey: 'test:account',
+    list: async () => ({ defaultId: '7', items: [{ id: '7', model: '模型 7', persistentReasoning: true }] }),
+    read: async () => null, select: async () => {},
+  }, [], draft)
+  try {
+    const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.global.t('chatComposer.model') + '"]')
+    await vi.waitFor(() => expect(trigger()?.textContent?.trim()).toBe('模型 7'))
+    trigger()!.click()
+    await nextTick()
+    const toggle = document.querySelector<HTMLButtonElement>('.effort-persistent')!
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    toggle.click()
+    await nextTick()
+    expect(composer.value?.persistentGoal()).toBe(true)
+    expect(host.textContent).toContain(i18n.global.t('profileByokUi.persistent'))
+    draft.modelValue = '普通问题'
+    await nextTick()
+    expect(composer.value?.persistentGoal()).toBe(false)
+    expect(document.querySelector('.effort-persistent')).toBeNull()
+  } finally { app.unmount(); host.remove() }
+})

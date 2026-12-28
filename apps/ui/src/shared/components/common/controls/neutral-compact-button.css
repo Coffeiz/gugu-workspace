@@ -1,0 +1,32 @@
+.neutral-compact-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-xs);
+  background: var(--control-bg);
+  color: var(--control-fg);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition:
+    background var(--motion-hover-control) var(--motion-ease-standard),
+    color var(--motion-hover-control) var(--motion-ease-standard),
+    border-color var(--motion-hover-control) var(--motion-ease-standard),
+    box-shadow var(--motion-hover-control) var(--motion-ease-standard);
+}
+.neutral-compact-button:hover:not(:disabled) {
+  color: var(--control-fg-strong);
+  border-color: var(--input-border-hover);
+  background: var(--control-bg-hover);
+  box-shadow: var(--button-shadow-hover);
+}
+.neutral-compact-button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neutral-compact-button { transition: none; }
+}

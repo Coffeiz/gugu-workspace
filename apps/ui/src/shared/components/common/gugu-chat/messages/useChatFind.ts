@@ -4,8 +4,8 @@ import { findDocumentMatches, findRenderedDocumentMatches, renderedDocumentText 
 import type { ChatMessage } from '../chatTypes'
 import { renderChatMd } from './markdown'
 
-export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => number | null,
-  rows: () => readonly { msg: ChatMessage }[], jump: (index: number) => void) {
+export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => string | number | null | undefined,
+  rows?: () => readonly { msg: ChatMessage }[], jump?: (index: number) => void) {
   const findBar = ref<InstanceType<typeof DocumentFindBar>>()
   const findOpen = ref(false)
   const findQuery = ref('')
@@ -18,9 +18,21 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
 
   // 虚拟列表只挂载部分消息。用惰性模板提取正文，避免触发图片请求或把链接地址算进命中。
   const cache = new WeakMap<ChatMessage, { source: string; text: string }>()
+  // 外部会话没有虚拟列表，直接使用已渲染正文，避免把引用地址、工具参数和页脚算入命中。
+  const renderedRows = ref(0)
+  const selector = rows ? '.msg-virtual-row[data-index]' : '[data-chat-message][data-index]'
   const matches = computed(() => {
     const query = findQuery.value
     if (!findOpen.value || !query) return []
+    if (!rows) {
+      void renderedRows.value
+      return Array.from(viewport.value?.querySelectorAll<HTMLElement>(selector) ?? []).flatMap(element => {
+        const bubble = element.querySelector<HTMLElement>('.msg-bubble')
+        if (!bubble) return []
+        return findDocumentMatches(renderedDocumentText(bubble).text, query).map((_, occurrence) =>
+          ({ row: Number(element.dataset.index), occurrence, id: element.dataset.chatMessage }))
+      })
+    }
     const template = document.createElement('template')
     return rows().flatMap(({ msg }, row) => {
       if (!['ai', 'user', 'member'].includes(msg.role) || !msg.text) return []
@@ -48,7 +60,7 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
     if (!root || !hit) return
     const registry = globalThis.CSS?.highlights
     if (registry && typeof Highlight !== 'undefined') marks = new Highlight()
-    for (const row of root.querySelectorAll<HTMLElement>('.msg-virtual-row[data-index]')) {
+    for (const row of root.querySelectorAll<HTMLElement>(selector)) {
       const body = row.querySelector<HTMLElement>('.msg-bubble')
       if (!body) continue
       const ranges = findRenderedDocumentMatches(body, findQuery.value)
@@ -74,7 +86,7 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
   function reveal() {
     const hit = matches.value[findCurrent.value - 1]
     pending = !!hit
-    if (hit && !viewport.value?.querySelector(`.msg-virtual-row[data-index="${hit.row}"]`)) jump(hit.row)
+    if (hit && jump && !viewport.value?.querySelector(`.msg-virtual-row[data-index="${hit.row}"]`)) jump(hit.row)
     void nextTick(paint)
   }
   function stepFind(direction: 1 | -1) {
@@ -92,6 +104,7 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
   }, { flush: 'post' })
   function close() {
     observer?.disconnect()
+    pending = false
     findOpen.value = false
     findQuery.value = ''
     clear()
@@ -102,7 +115,7 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
     previousFocus = null
   }
   function shortcut(event: KeyboardEvent) {
-    const root = viewport.value?.closest<HTMLElement>('.chat-window') ?? viewport.value?.parentElement
+    const root = viewport.value?.closest<HTMLElement>('.chat-window, [data-chat-find-scope]') ?? viewport.value?.parentElement
     if (!root || event.isComposing || event.defaultPrevented) return
     const inside = event.target instanceof Node && root.contains(event.target)
     if (!inside && !(event.target === document.body && root.matches(':hover, .chat-window--standalone'))) return
@@ -115,15 +128,22 @@ export function useChatFind(viewport: Ref<HTMLElement | null>, session: () => nu
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return
     event.preventDefault()
     event.stopImmediatePropagation()
+    if (!viewport.value) return
     if (!findOpen.value) {
       previousFocus = document.activeElement as HTMLElement | null
       findOpen.value = true
-      observer = new MutationObserver(paint)
-      observer.observe(viewport.value!, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-index'] })
+      observer = new MutationObserver(() => {
+        if (rows) paint()
+        else renderedRows.value++
+      })
+      observer.observe(viewport.value, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-index'] })
     }
     void nextTick(() => findBar.value?.focusInput())
   }
-  watch(session, close)
+  watch(session, () => {
+    previousFocus = null
+    close()
+  })
   onMounted(() => window.addEventListener('keydown', shortcut, true))
   onBeforeUnmount(() => {
     window.removeEventListener('keydown', shortcut, true)

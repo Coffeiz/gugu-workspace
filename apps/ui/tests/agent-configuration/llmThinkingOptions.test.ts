@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
+import { buildThinkingOptions, buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
 
 describe('模型思考选项快照', () => {
   const translate = (key: string) => key
@@ -52,4 +52,15 @@ describe('模型思考选项快照', () => {
     expect(options.map(option => option.value)).toEqual(['default', 'adaptive', 'disabled'])
     expect(options[1].label).toBe('profileByokUi.enableThinking')
   })
+})
+
+it('保留极致档位，持续模式不进入普通档位', () => {
+  const translate = (key: string) => key
+  expect(buildThinkingOptions({ reasoning_efforts: ['max', 'ultra', 'persistent'] }, translate).slice(1))
+    .toEqual([
+      { value: 'max', label: 'profileByokUi.maximum' },
+      { value: 'ultra', label: 'profileByokUi.ultra' },
+    ])
+  expect(buildThinkingOptions({ reasoning_efforts: ['ultra'] }, translate).map(option => option.value))
+    .toEqual(['default', 'ultra'])
 })

@@ -557,6 +557,7 @@ defineExpose({
 
 <style scoped>
 /* 高度修正仅由虚拟列表负责，避免浏览器自动锚定再次补偿同一变化。 */
+.chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
 .chat-messages { overflow-anchor: none; }
 .chat-messages.is-switch-buffered { visibility: hidden; }

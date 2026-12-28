@@ -17,6 +17,7 @@ const effortLabelKeys: Record<string, string> = {
   high: 'profileByokUi.high',
   xhigh: 'profileByokUi.xhigh',
   max: 'profileByokUi.maximum',
+  ultra: 'profileByokUi.ultra',
 }
 
 /** 根据 Provider 能力快照生成 Admin 和 BYOK 共用的思考选项。 */

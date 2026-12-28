@@ -44,6 +44,7 @@ export interface ImReply {
 }
 
 type Live = {
+  persistentStartedAt?: number
   reply?: { source: number; port: ImReply; state?: 'pending' | 'sent' | 'unknown' | 'unavailable' }
   approval: ApprovalMode
   initialRevision: number
@@ -365,10 +366,12 @@ export class ExternalService {
   }
   private view(b: Binding, summaryOnly = false): ExternalSessionDetail {
     const cached = this.cache.get(b.id)
+    const persistentStartedAt = summaryOnly ? undefined : this.active.get(b.id)?.persistentStartedAt
     return {
       id: b.id,
       title: b.title,
       ...(!summaryOnly && this.store.pending(b.id)),
+      persistentRun: persistentStartedAt !== undefined, persistentStartedAt,
       steerDelivery: !summaryOnly && b.driver === 'codex' && b.state === 'running' && b.run &&
         this.active.get(b.id)?.delivery === b.latest ? b.latest ?? undefined : undefined,
       titleSync: cached?.titleSync,
@@ -1272,6 +1275,7 @@ ${b.workspace} → ${target.path}
     if (delivery) {
       const warm = current.approval === 'confirm' && !this.store.mcpEnabled(b.driver) ? this.take(b.driver) : undefined
       const live: Live = {
+        persistentStartedAt: b.driver === 'codex' && current.effort === 'persistent' ? Date.now() : undefined,
         reply: reply && origin?.driverId === 'gugu' ? { source: origin.sessionNumber, port: reply } : undefined,
         approval: b.approval,
         initialRevision: b.revision,

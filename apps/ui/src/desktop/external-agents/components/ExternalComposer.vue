@@ -22,6 +22,7 @@ const props = defineProps<{
   detail: ExternalSessionDetail
   draft: string
   canConfigure: boolean
+  savingPreference?: boolean
   canSend: boolean
   busy: boolean
   send: (files: MediaContent[], text: string, references: string[], steer?: boolean) => Promise<boolean>
@@ -56,9 +57,27 @@ const levels = computed(() => {
     (o) => o.value !== 'default' || variants.value.some((m) => !m.variant),
   )
 })
-const index = computed(() =>
-  levels.value.findIndex((o) => o.value === (selected.value?.variant || props.detail.effort || 'default')),
+const supportsPersistent = computed(() =>
+  props.detail.driverId === 'codex' && selected.value?.efforts?.includes('persistent') === true,
 )
+const persistent = computed(() => supportsPersistent.value && props.detail.effort === 'persistent')
+const previousLevels = new Map<string, string>()
+const preferenceKey = computed(() => JSON.stringify([props.detail.id, selected.value?.id]))
+const index = computed(() => {
+  const effort = persistent.value ? previousLevels.get(preferenceKey.value) : props.detail.effort
+  const position = levels.value.findIndex(o => o.value === (selected.value?.variant || effort || 'default'))
+  return persistent.value && position < 0 ? 0 : position
+})
+function togglePersistent() {
+  const model = selected.value
+  if (!model || !supportsPersistent.value || !props.canConfigure) return
+  if (persistent.value) {
+    changeLevel(index.value)
+    return
+  }
+  previousLevels.set(preferenceKey.value, levels.value[index.value]?.value ?? 'default')
+  emit('model', model.id, 'persistent')
+}
 function changeLevel(i: number) {
   const level = levels.value[i]?.value
   const m = selected.value
@@ -409,10 +428,11 @@ onBeforeUnmount(() => {
     :on-stop-streaming="() => emit('cancel')"
   >
     <template #models>
-      <ChatModelPicker ref="picker" v-if="choices.length" :groups="modelGroups" :disabled="!canConfigure || !!pendingAtt.length || attUploading"
+      <ChatModelPicker ref="picker" v-if="choices.length" :groups="modelGroups" :disabled="(!canConfigure && !savingPreference) || !!pendingAtt.length || attUploading"
         :model-value="selected ? family(selected) : ''" @update:model-value="changeModel"
         :effort-key="selected ? family(selected) : ''" :efforts="levels" :effort-index="index"
-        @update:effort-index="changeLevel" />
+        :persistent="supportsPersistent ? persistent : undefined" @toggle-persistent="togglePersistent"
+        @update:effort-index="changeLevel" @reselect-effort="persistent && changeLevel($event)" />
     </template>
   </GuguChatComposer>
 </template>

@@ -391,6 +391,12 @@ export function useChatStream(options: {
           if ((evt.type === 'display_event' && evt.replayed !== true)
             || evt.type === 'done' || evt.type === 'error' || evt.type === 'run_waiting'
             || evt.type === 'interaction_required') flushReplay()
+          if (evt.persistent_until === null || Number.isSafeInteger(evt.persistent_until) || evt.type === 'round_start') {
+            const session = sessions.value.find(item => item.id === sid)
+            if (session) session.persistentUntil = evt.persistent_until === null ? null
+              : Number.isSafeInteger(evt.persistent_until) && Number.isSafeInteger(evt.server_now)
+                ? Date.now() + evt.persistent_until - evt.server_now : undefined
+          }
           const eventUserMessageId = Number(evt.user_message_id)
           if (Number.isInteger(eventUserMessageId) && eventUserMessageId > 0) {
             outcomeMessageDbId = eventUserMessageId
@@ -579,6 +585,8 @@ export function useChatStream(options: {
               options.setStatus({ kind: 'text', label: evt.message })
             }
           } else if (evt.type === 'done') {
+            const session = sessions.value.find(item => item.id === sid)
+            if (session && !evt.waiting_for_interaction && !evt.background_wait) session.persistentUntil = undefined
             if (sid != null && receivedAssistantContent && !sawStreamError && !interactionPaused &&
               !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply)
               options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
@@ -869,7 +877,8 @@ export function useChatStream(options: {
       if (!isQueuedDispatch && (!saved || viewGeneration !== options.getViewGeneration())) return
     }
     const draftModelId = targetSessionId == null ? options.composerRef.value?.draftModelId?.() : undefined
-    const reasoningEffort = options.composerRef.value?.effortFor?.(targetSessionId, queuedModelId)
+    const persistentGoal = !isQueuedDispatch && forcedText === undefined && options.composerRef.value?.persistentGoal?.()
+    const reasoningEffort = persistentGoal ? undefined : options.composerRef.value?.effortFor?.(targetSessionId, queuedModelId)
     const saveEfforts = targetSessionId == null ? options.composerRef.value?.captureDraft?.() : undefined
     const modelId = queuedModelId
     const queueId = queuedQueueId || queueIdForSession(targetSessionId)
@@ -886,7 +895,8 @@ export function useChatStream(options: {
     const retry = typeof forcedText === 'object' && 'retry' in forcedText ? forcedText.retry : undefined
     const fromInput = typeof forcedText !== 'string'
     let optimisticUserMessage: ChatMessage | null = null
-    const text = (typeof forcedText === 'string' ? forcedText : retry?.text ?? options.inputText.value).trim()
+    const draft = (typeof forcedText === 'string' ? forcedText : retry?.text ?? options.inputText.value).trim()
+    const text = persistentGoal ? draft.replace(/^\/goal\s+(?!--persistent(?:\s|$))/iu, '/goal --persistent ') : draft
     const atts = retry ? (retry.files ?? []) : fromInput ? options.pendingAtt.value.slice() : (forcedAttachments ?? [])
     const refs = retry ? (retry.references ?? []) : fromInput ? options.inputReferences.value.slice() : (forcedReferences ?? [])
     if (!text && !atts.length && !(options.runAccess && refs.length)) return

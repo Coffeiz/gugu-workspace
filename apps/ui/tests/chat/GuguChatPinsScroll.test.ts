@@ -65,6 +65,7 @@ it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置'
   try {
     const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
     await vi.waitFor(() => expect(button('chatUi.pins')).not.toBeNull())
+    expect(button('viewerUi.findInChat')).toBeNull()
     const toggle = button('chatUi.pins')!
     toggle.click()
     await nextTick()

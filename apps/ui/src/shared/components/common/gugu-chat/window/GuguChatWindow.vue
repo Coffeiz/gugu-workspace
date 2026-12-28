@@ -32,7 +32,7 @@
             :title="currentSessionTitle"
             :on-rename="(t) => onRenameSession(sessionId!, t)"
           />
-          <span v-if="currentSessionGoalStatus" class="chat-goal-indicator" :class="`is-${currentSessionGoalStatus}`" :title="currentSessionGoalStatus === 'paused' ? t('chat.goalPaused') : t('chat.goalRunning')">
+          <span v-if="currentSessionGoalStatus && persistentUntil === undefined" class="chat-goal-indicator" :class="`is-${currentSessionGoalStatus}`" :title="currentSessionGoalStatus === 'paused' ? t('chat.goalPaused') : t('chat.goalRunning')">
             <i :class="currentSessionGoalStatus === 'paused' ? 'ri-pause-circle-line' : 'ri-focus-3-line'" aria-hidden="true" />
             {{ currentSessionGoalStatus === 'paused' ? t('chat.goalPausedShort') : t('chat.goalRunningShort') }}
           </span>
@@ -62,6 +62,8 @@
       </div>
 
       <div class="chat-pin-float">
+      <PersistentRunIndicator v-if="sessionId && !previewOnly && persistentUntil !== undefined"
+        :until="persistentUntil" :paused="currentSessionGoalStatus === 'paused'" />
       <BackgroundTasks v-if="sessionId && !previewOnly" :pins-open="pinsOpen" @open="hidePinsPanel" :key="sessionId" :session-id="sessionId"
         :confirm-stop="description => chatConfirm.confirm({title:t('bg.stop'),message:t('bg.confirm',{description}),confirmText:t('bg.stop'),tone:'danger'})" />
       <div v-if="pinAccess && sessionId && pins.length && !previewOnly"
@@ -166,6 +168,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 import { createConfirmDialogScope } from '@/composables/core/useConfirmDialog'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 const chatConfirm = createConfirmDialogScope()
+import PersistentRunIndicator from '../common/PersistentRunIndicator.vue'
 import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import { ref, computed, onUnmounted, watch } from 'vue'
@@ -216,6 +219,7 @@ const props = defineProps<{
   currentSessionTitle: string
   currentSessionWorkspaceName: string | null
   workspaceAccess?: import('../chatTypes').ChatWorkspaceAccess
+  persistentUntil?: number | null
   currentSessionGoalActive: boolean
   currentSessionGoalStatus: 'active' | 'paused' | null
   sessionId: number | null
@@ -282,7 +286,6 @@ const props = defineProps<{
   onDrop: (e: DragEvent) => void
 }>()
 const { t } = useI18n()
-
 const emit = defineEmits<{
   'workspace-change': [id: number, name: string | null]
   'update:inputText': [value: string]
@@ -452,16 +455,7 @@ defineExpose({
 <style scoped src="../messages/chat-bubbles.css"></style>
 <style scoped src="./chatFloat.css"></style>
 <style scoped>
-.chat-pin-float {
-  position: absolute;
-  inset-block-start: calc(var(--gugu-chat-header-height) + var(--space-md));
-  inset-inline: var(--space-md);
-  z-index: calc(var(--scrollbar-overlay-z-index) + 1);
-  pointer-events: none;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-xs);
-}
+.chat-main > .chat-pin-float { inset-block-start: calc(var(--gugu-chat-header-height) + var(--space-md)); }
 .chat-pin-panel-header, .chat-pin-heading, .chat-pin-actions {
   display: flex;
   align-items: center;
@@ -635,6 +629,7 @@ defineExpose({
 }
 .chat-workspace-name.is-compact { flex: 0 1 auto; }
 .chat-goal-indicator {
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   gap: 4px;

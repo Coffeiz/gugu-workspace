@@ -6,16 +6,18 @@ import SelectPopup from '../../controls/SelectPopup.vue'
 import ChatEffortSlider from './ChatEffortSlider.vue'
 
 export type ModelOption = { value: string; label: string; name?: string; ordinal?: string; free?: boolean }
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   groups: { key: string; title: string; options: ModelOption[] }[]
   field?: boolean
   selectedLabel?: string
   disabled: boolean
   efforts: ThinkingOption[]
   effortKey: string
-}>()
+  persistent?: boolean
+}>(), { persistent: undefined })
 const modelChoice = defineModel<string>({ required: true })
 const effortIndex = defineModel<number>('effortIndex', { required: true })
+const emit = defineEmits<{ togglePersistent: []; reselectEffort: [index: number] }>()
 const { t } = useI18n()
 const modelOptions = computed(() => props.groups.flatMap(group => group.options))
 const modelPopup = ref<InstanceType<typeof SelectPopup> | null>(null)
@@ -54,12 +56,13 @@ defineExpose({
   <SelectPopup ref="modelPopup" class="chat-model-picker" v-model="modelChoice"
     :options="modelOptions" :disabled="disabled" :preferred-placement="field ? undefined : 'top'"
     :selected-label="selectedLabel" :auto-flip="field" :horizontal-align="field ? 'start' : 'center'"
-    :placeholder="t('chatComposer.model')" :aria-label="t('chatComposer.model')"
+    :placeholder="t('chatComposer.model')" :aria-label="persistent ? t('chatComposer.model') + ' · ' + t('profileByokUi.persistentMode') : t('chatComposer.model')"
     @click="modelCursor = null" @keydown="onModelKeydown">
     <template v-if="!field" #trigger="{ label }">
       <slot name="trigger" :label="label">
         <span class="chat-composer-label" :title="label">{{ label }}</span>
       </slot>
+      <span v-if="persistent" class="persistent-label" :title="t('profileByokUi.persistentMode')">{{ t('profileByokUi.persistent') }}</span>
     </template>
     <template #options="{ select }">
       <template v-for="(group, index) in groups" :key="group.key">
@@ -70,14 +73,24 @@ defineExpose({
           <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
         </button>
       </template>
-      <ChatEffortSlider v-if="efforts.length > 1 && effortIndex >= 0" :key="effortKey"
-        v-model="effortIndex" :efforts="efforts" />
+      <ChatEffortSlider v-if="(efforts.length > 1 && effortIndex >= 0) || persistent !== undefined" :key="effortKey"
+        v-model="effortIndex" :efforts="efforts" :persistent="persistent"
+        @toggle-persistent="emit('togglePersistent')" @reselect="emit('reselectEffort', $event)" />
     </template>
   </SelectPopup>
 </template>
 
 <style scoped src="../../controls/model-menu.css"></style>
 <style scoped>
+
+.persistent-label {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--chat-persistent-fg);
+  font-weight: 600;
+}
 
 .chat-model-free-tag {
   margin-inline-start: auto;

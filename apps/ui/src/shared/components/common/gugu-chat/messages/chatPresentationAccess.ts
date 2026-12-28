@@ -25,11 +25,11 @@ export interface ChatModelCatalog {
   read(sessionId: number): Promise<string | null>
   snapshot?(sessionId: number | null | undefined): {
     defaultId: string | null
-    items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[] }>
+    items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[]; persistentReasoning?: boolean }>
   } | undefined
   list: (waitForRefresh?: boolean) => Promise<{
     defaultId?: string | null
-    items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[] }>
+    items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[]; persistentReasoning?: boolean }>
     refreshing?: true
   }>
 }

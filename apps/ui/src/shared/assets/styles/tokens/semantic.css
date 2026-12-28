@@ -32,6 +32,8 @@
   /* Content */
   --content-inverse: var(--theme-content-inverse);
   --content-on-accent: #fff;
+  --chat-persistent-fg: color-mix(in srgb, var(--iris-500) 49%, var(--content-heading));
+  --chat-persistent-fill: var(--iris-700);
 
   /* 语法高亮 */
   --syntax-keyword: var(--action-primary-hover);

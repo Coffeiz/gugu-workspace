@@ -9,7 +9,7 @@
     <div class="col-header">
       <div class="col-title"><span class="col-dot" :style="{ background: PROJECT_STATUS_COLORS.done }"></span>{{ t('projects.done') }}</div>
       <div class="col-header-right">
-        <button v-if="showCollectionActions" class="project-collection-entry-mini archived-entry-mini" @click="$emit('open-archived')" :title="t('projects.archivedView')">{{ t('projects.archivedShort') }}</button>
+        <button v-if="showCollectionActions" class="neutral-compact-button" @click="$emit('open-archived')" :title="t('projects.archivedView')">{{ t('projects.archivedShort') }}</button>
         <button v-if="showCollectionActions" class="project-collection-entry-mini deleted-entry-mini" @click="$emit('open-deleted')" :title="t('projectsDeleted.deletedView')">{{ t('projectsDeleted.deletedShort') }}</button>
         <span class="col-count">{{ projects.length }}</span>
       </div>
@@ -66,16 +66,6 @@ onUnmounted(() => {
 .done-col .col-count { font-size:11px; font-weight:700; color:var(--action-primary); background:var(--action-soft); border-radius:20px; padding:var(--space-xs) var(--space-sm); min-width:22px; text-align:center; }
 .done-col .project-collection-entry-mini { display:flex; align-items:center; padding:var(--space-xs) var(--space-sm); border-radius:7px; border:1px solid var(--border-subtle); background:var(--surface-soft); color:var(--text-secondary); font-size:11px; font-weight:600; cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
 .done-col .project-collection-entry-mini:hover { background:var(--surface-soft-hover); color:var(--text-primary); }
-.done-col .archived-entry-mini {
-  color:var(--control-fg);
-  border-color:var(--input-border);
-  background:var(--control-bg);
-}
-.done-col .archived-entry-mini:hover {
-  color:var(--control-fg-strong);
-  border-color:var(--input-border-hover);
-  background:var(--control-bg-hover);
-}
 .done-col .deleted-entry-mini {
   color:var(--status-danger);
   border-color:color-mix(in srgb,var(--status-danger) 30%,var(--border-subtle));
@@ -115,3 +105,4 @@ onUnmounted(() => {
 .done-col .done-card-list-enter-active,.done-col .done-card-list-leave-active { transition:opacity .22s ease; }
 .done-col .done-card-list-enter-from,.done-col .done-card-list-leave-to { opacity:0; }
 </style>
+<style scoped src="../../../components/common/controls/neutral-compact-button.css"></style>

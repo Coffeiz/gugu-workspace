@@ -10,7 +10,7 @@
         <template v-if="botsOf(p.key).length">
           <div v-for="s in imSessionsOf(p.key)" :key="s.id"
             class="exp-session-item" :class="{ active: s.id === sessionId }" @click="onLoadSession(s.id)">
-            <span v-if="s.chatType === 'group'" class="exp-session-tag" :title="t('chatUi.groupChat')">{{ t('chatUi.group') }}</span>
+            <SessionSourceBadge :group="s.chatType === 'group'" />
             <div class="exp-session-copy">
               <SessionTitleEdit :title="s.title" :running="sessionBadges?.[s.id] === 'running'" :on-rename="(t) => onRenameSession(s.id, t)" />
               <SessionStateIndicator v-if="sessionBadges?.[s.id]" :state="sessionBadges[s.id]!" />
@@ -19,7 +19,7 @@
             <button class="exp-session-del" @click.stop="onDeleteSession(s.id)" :title="t('common.actions.delete')"><Icon name="action.delete" :size="12" /></button>
           </div>
           <div v-if="p.key === 'telegram' && botsOf(p.key)[0]?.ownerBound === false" class="exp-session-empty">
-            <button type="button" class="im-connect-btn" @click="onOpenTelegramTokenDialog(true)">{{ t('profileImUi.telegramGetCode') }}</button>
+            <button type="button" class="neutral-compact-button im-connect-action" @click="onOpenTelegramTokenDialog(true)">{{ t('profileImUi.telegramGetCode') }}</button>
           </div>
           <div v-else-if="!imSessionsOf(p.key).length" class="exp-session-empty">{{ t('chatUi.noSessions') }}</div>
         </template>
@@ -27,13 +27,13 @@
           <div v-if="connect && connect.platform === p.key" class="im-qr-box">
             <canvas :ref="onSetConnectCanvas" class="im-qr-canvas"></canvas>
             <div class="im-qr-hint">{{ connectHint }}</div>
-            <button class="im-qr-cancel" @click="onCancelImConnect">{{ t('common.actions.cancel') }}</button>
+            <button type="button" class="neutral-compact-button im-connect-action is-cancel" @click="onCancelImConnect">{{ t('common.actions.cancel') }}</button>
           </div>
           <template v-else-if="p.key === 'telegram'">
-            <button class="im-connect-btn" @click="onOpenTelegramTokenDialog()">{{ t('chatUi.connectTelegramBot') }}</button>
+            <button type="button" class="neutral-compact-button im-connect-action" @click="onOpenTelegramTokenDialog()">{{ t('chatUi.connectTelegramBot') }}</button>
           </template>
           <template v-else>
-            <button class="im-connect-btn" :disabled="connecting === p.key" @click="onStartImConnect(p.key)">
+            <button type="button" class="neutral-compact-button im-connect-action" :disabled="connecting === p.key" @click="onStartImConnect(p.key)">
               {{ connecting === p.key ? t('chatUi.generatingQr') : t('chatUi.scanConnect') }}
             </button>
             <div v-if="connectErr && connecting !== p.key" class="im-qr-err">{{ connectErr }}</div>
@@ -60,6 +60,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import TelegramTokenDialog from './TelegramTokenDialog.vue'
 import type { ChatSessionBadge } from '../chatTypes'
 import SessionStateIndicator from '../sessions/SessionStateIndicator.vue'
+import SessionSourceBadge from '../sessions/SessionSourceBadge.vue'
 import SessionTitleEdit from '../sessions/SessionTitleEdit.vue'
 import type { ChatSession, ImPlatformKey } from '../chatTypes'
 const { t } = useI18n()
@@ -154,33 +155,15 @@ defineExpose({ imGroupEl: computed(() => rootRef.value) })
 .im-plat-badge.on { color:var(--status-success); background:var(--status-success-bg); }
 /* IM session 是普通 session 的分组来源，不做树形缩进；平台、IM session 与相邻项统一 2px 节奏。 */
 .im-plat-body { display:flex; flex-direction:column; gap:2px; padding:0; }
-.im-connect-btn {
-  width:100%;
-  height:var(--control-sm);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  border:1px solid var(--content-divider);
-  border-radius:var(--radius-xs);
-  color:var(--content-primary);
-  background:color-mix(in srgb, var(--content-primary) 7%, transparent);
-  font:var(--font-weight-semibold) var(--font-size-sm) var(--font-sans);
-  cursor:pointer;
-  transition:background .15s ease,border-color .15s ease,transform .15s ease;
+.im-connect-action {
+  width: 100%;
+  height: var(--control-sm);
+  box-sizing: border-box;
 }
-.im-connect-btn:hover:not(:disabled) {
-  background:color-mix(in srgb, var(--content-primary) 15%, transparent);
-  border-color:var(--content-secondary);
-}
-.im-connect-btn:focus-visible { outline:2px solid var(--action-primary); outline-offset:-2px; }
-.im-connect-btn:active:not(:disabled) { transform:translateY(1px); }
-.im-connect-btn:disabled { opacity:.6; cursor:default; }
+.im-connect-action.is-cancel { width: auto; }
 .im-qr-box { display:flex; flex-direction:column; align-items:center; gap:var(--space-sm); padding:var(--space-md) var(--space-sm); }
 .im-qr-canvas { width:160px; height:160px; border-radius:var(--radius-xs); background:#fff; padding:var(--space-xs); box-sizing:border-box; box-shadow:var(--elevation-card); }
 .im-qr-hint { font-size:var(--font-size-xs); color:var(--content-secondary); text-align:center; line-height:var(--line-height-body); }
 .im-qr-err { font-size:var(--font-size-xs); color:var(--status-danger); padding:var(--space-xs) 0; }
-.im-qr-cancel { display:inline-flex; align-items:center; justify-content:center; min-height:var(--control-height-sm); font-size:var(--font-size-xs); font-family:inherit; color:var(--content-primary); background:var(--control-bg); border:1px solid var(--content-divider); cursor:pointer; padding:var(--space-xs) var(--space-md); border-radius:var(--radius-compact); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard); }
-.im-qr-cancel:hover { background:var(--surface-soft-hover); color:var(--content-primary); border-color:var(--input-border-hover); }
-.im-qr-cancel:focus-visible { outline:2px solid var(--action-primary); outline-offset:2px; }
-@media (prefers-reduced-motion: reduce) { .im-qr-cancel { transition:none; } }
 </style>
+<style scoped src="../../controls/neutral-compact-button.css"></style>

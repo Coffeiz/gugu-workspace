@@ -14,6 +14,9 @@ import ExternalAttachments from './ExternalAttachments.vue'
 import ExternalReply from './ExternalReply.vue'
 import ExternalQueue from './ExternalQueue.vue'
 import type { QueueChange } from '../types'
+import DocumentFindBar from '@/components/common/viewers/DocumentFindBar.vue'
+import { useChatFind } from '@/components/common/gugu-chat/messages/useChatFind'
+import PersistentRunIndicator from '@/components/common/gugu-chat/common/PersistentRunIndicator.vue'
 import ExternalComposer from './ExternalComposer.vue'
 import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
@@ -151,6 +154,8 @@ const activity = computed(() => {
   return local('思考中', 'Thinking', '思考中')
 })
 const messagesEl = ref<HTMLElement | null>(null)
+const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } =
+  useChatFind(messagesEl, () => props.detail?.id)
 const expandedGroups = ref<Set<string>>(new Set())
 const expandedTools = ref<Set<string>>(new Set())
 watch(
@@ -213,6 +218,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
     @dragover.capture="composer?.onChatDragOver($event)"
     @dragleave.capture="composer?.onChatDragLeave($event)"
     @drop.capture.prevent.stop="composer?.onChatDrop($event)"
+    data-chat-find-scope
     data-overlay-scrollbar-owner
     :aria-label="label('外部智能体会话详情')"
   >
@@ -284,6 +290,11 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
       </div>
 
       <div class="ea-message-viewport" data-markdown-table-overlay-host>
+      <div v-if="isBusy && detail.persistentRun" class="chat-pin-float">
+        <PersistentRunIndicator :started-at="detail.persistentStartedAt" />
+      </div>
+      <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
+        :placeholder="$t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
       <div ref="messagesEl" class="ea-messages scroll-surface">
         <div ref="messageContent" class="ea-message-content">
           <p v-if="loading && !detail.messages.length" class="ea-hint-center">{{ label('正在读取会话…') }}</p>
@@ -297,7 +308,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
 
           <template v-for="({ msg, tools, body, quotes, files, timestamp }, index) in rows" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
             <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
-            <div v-else class="msg" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+            <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
               <div v-if="msg.handoffFrom" class="ea-origin">
                 <AgentDriverIcon :driver-id="msg.handoffFrom.driverId" />
                 <span>{{ driverLabel(msg.handoffFrom.driverId) }}</span>
@@ -373,6 +384,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
         :detail="detail"
         :draft="draftText"
         :busy="isBusy"
+        :saving-preference="savingPreference && canConfigure && !creating"
         :can-configure="canConfigure && !creating && !savingPreference"
         :can-send="canSend && !creating && !savingPreference"
         :send="send"
@@ -389,7 +401,9 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
 <style scoped src="@/components/common/gugu-chat/messages/chat-bubbles.css"></style>
 <style scoped src="@/views/Mail/mail-layout.css"></style>
 <style scoped src="@/components/common/gugu-chat/sessions/workspace-picker.css"></style>
+<style scoped src="@/components/common/gugu-chat/window/chatFloat.css"></style>
 <style scoped>
+.ea-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .ea-empty-wrap {
   display: flex;
   flex: 1;
@@ -511,4 +525,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
   font-size: var(--font-size-xs);
 }
 
+</style>
+
+<style scoped>
 </style>

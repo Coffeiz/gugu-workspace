@@ -549,15 +549,25 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
+  const pendingModel = ref<{ id: string; model: string; effort?: string }>()
+  const displayedDetail = computed(() => {
+    const detail = selectedDetail.value
+    const pending = pendingModel.value
+    if (!pending || detail?.id !== pending.id) return detail
+    return { ...detail, selectedModelId: pending.model, effort: pending.effort }
+  })
+
   async function selectModel(model: string, effort?: string) {
     const id = selectedSessionId.value
     if (!id || !canConfigureSelected.value || savingPreference.value) return
     savingPreference.value = true
     try {
+      pendingModel.value = { id, model, effort }
       applySavedPreference(await service.detail({ action: 'model', id, model, effort }))
     } catch (error) {
       showAppError(errorMessage(error))
     } finally {
+      pendingModel.value = undefined
       savingPreference.value = false
     }
   }
@@ -830,6 +840,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     syncGuguPhase,
     selectedSessionId,
     selectedDetail,
+    displayedDetail,
     selectedConnection,
     detailLoading,
     driverFilter,

@@ -558,3 +558,9 @@ function darkenHex(hex, amount = 0.60) {
 - **统一类型图标**：所有类型图标一律通过 `ReferenceTypeIcon.vue` 与 `referenceIconPaths.ts`（Phosphor bold path 口径）渲染；新增可搜索/可引用类型时必须先补齐 `MIND_REF_TYPE_ICON_PATH`，不得依赖 fallback 图标混用不同线条风格。
 - **渐进加载状态**：加载中 / 部分未完成提示统一复用 `SearchStatus.vue`，固定放在结果列表底部；滚动结果区与搜索输入框之间保留 `var(--space-xs)` 间距，避免滚动时内容紧贴输入框底边。
 - **锚定弹窗定位稳定性**：向 `PopupMenu` 传动态样式对象时，组件不得在重渲染阶段误删已计算的定位属性（`top` / `left` / `width` 等）。
+
+### 会话顶部浮动控件
+
+咕咕与外部智能体复用 `gugu-chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
+
+胶囊仅展示 ∞ 和等宽时间。用鸢尾色渐变区分图标与数字，胶囊采用均匀的浅鸢尾色混合浮层底色，不使用背景渐变。柔光沿 ∞ 路径循环，数字不动，暂停、到期、减少动态效果时静止。悬停与读屏说明倒计时或已运行时间。会话查找仅通过 Cmd/Ctrl+F 唤起共享文档查找面板，不显示常驻放大镜按钮，面板置于浮动控件上方。

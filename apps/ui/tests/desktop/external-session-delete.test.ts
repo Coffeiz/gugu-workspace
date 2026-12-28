@@ -818,6 +818,28 @@ it('未安装时允许选择入口，取消不探测，选定后只刷新目标�
   }
 })
 
+it('推理切换在保存期间保留新档位，失败后恢复服务器值', async () => {
+    const scope = effectScope()
+    const session = {
+      id: 'session', driverId: 'codex' as const, title: '示例', workspace: 'personal', directoryId: 'personal',
+      revision: 2, state: 'running' as const, selectedModelId: 'model', effort: 'low', updatedAt: '', messageCount: 0, hasPendingInteraction: false,
+      lastPreview: '', approval: 'auto' as const, pendingInteraction: null, messages: [],
+    }
+    const pending = Promise.withResolvers<never>()
+    const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail: () => pending.promise }))!
+    try {
+      agents.connections.value = [{ ...createGuguConnection('available'), driverId: 'codex' }]
+      agents.selectedSessionId.value = session.id
+      agents.selectedDetail.value = session
+      const saving = agents.selectModel('model', 'high')
+      expect(agents.displayedDetail.value?.effort).toBe('high')
+      expect(agents.selectedDetail.value?.effort).toBe('low')
+      pending.reject(new Error('保存失败'))
+      await saving
+      expect(agents.displayedDetail.value?.effort).toBe('low')
+    } finally { scope.stop() }
+})
+
 it.each(['recorded', 'running', 'waiting', 'stopping', 'unknown'] as const)(
   '外部会话 %s 忙碌时只能排队，停止中或结果未知时禁止发送，均禁止切换工作区',
   async state => {

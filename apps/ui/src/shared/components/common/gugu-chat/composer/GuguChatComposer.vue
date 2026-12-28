@@ -127,7 +127,9 @@
         <slot name="models" />
         <ChatModelPicker v-if="catalogModels.length" ref="modelPopup" v-model="modelChoice"
           :groups="modelGroups" :disabled="!modelsLoaded || selectingModel" :efforts="efforts"
-          :effort-key="modelKey + ':' + modelChoice" v-model:effort-index="effortIndex">
+          :effort-key="modelKey + ':' + modelChoice" v-model:effort-index="visibleEffort"
+          :persistent="canPersist ? persistentDraft : undefined" @toggle-persistent="persistentDraft = !persistentDraft"
+          @reselect-effort="persistentDraft = false">
           <template #trigger="{ label }">
             <span class="chat-composer-label" :title="selectedModelLabel(label)">{{ expanded ? selectedModelLabel(label) : compactModelLabel || label }}</span>
           </template>
@@ -773,6 +775,7 @@ const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(
 const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
 const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key), modelCatalog?.modelSource).map((option, index) => ({
   ...option, free: catalogItems.value[index]?.free, reasoningEfforts: catalogItems.value[index]?.reasoningEfforts,
+  persistentReasoning: catalogItems.value[index]?.persistentReasoning,
 })))
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const modelGroups = computed(() => {
@@ -892,6 +895,18 @@ const { options: efforts, index: effortIndex, effortFor, captureDraft,hydrate } 
   () => modelAccount.value, () => props.sessionId,
   () => catalogModels.value.find(item => item.value === modelChoice.value), key => t(key),modelCatalog?.settings?saveEffort:undefined,
 )
+const persistentDraft = ref(false)
+const canPersist = computed(() => /^\/goal(?:\s|$)/iu.test(props.modelValue.trim())
+  && !/^\/goal\s+(?:--|status|pause|resume|cancel|stop|状态|暂停|继续|恢复|取消)(?:\s|$)/iu.test(props.modelValue.trim())
+  && catalogModels.value.some(item => item.value === modelChoice.value && item.persistentReasoning))
+watch([modelKey, modelChoice, canPersist], () => { persistentDraft.value = false }, { flush: 'sync' })
+const visibleEffort = computed({
+  get: () => effortIndex.value,
+  set: (index: number) => {
+    persistentDraft.value = false
+    effortIndex.value = index
+  },
+})
 const draftModelId = ref<string>()
 let modelLoadRevision = 0
 async function refreshModels() {
@@ -954,6 +969,7 @@ onUnmounted(() => {
 })
 
 defineExpose({
+  persistentGoal: () => canPersist.value && persistentDraft.value,
   effortFor, captureDraft,
   pendingModelSelection: () => pendingModelSelection,
   draftModelId: () => draftModelId.value,

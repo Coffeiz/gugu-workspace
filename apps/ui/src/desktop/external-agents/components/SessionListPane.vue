@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SessionStateIndicator from '@/components/common/gugu-chat/sessions/SessionStateIndicator.vue'
+import SessionSourceBadge from '@/components/common/gugu-chat/sessions/SessionSourceBadge.vue'
 import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
 import { label } from '../utils/locale'
 import { onMounted, ref, type PropType } from 'vue'
@@ -89,6 +90,7 @@ function onScroll(event: Event) {
             :on-rename="title => emit('rename', session.id, title)" />
           <div class="session-meta-row">
             <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
+            <SessionSourceBadge v-if="session.driverId === 'gugu'" :source="session.guguSource" :group="session.guguGroup" />
             <span class="exp-session-time">{{ formatRelativeTime(session.updatedAt) }}</span>
             <SessionStateIndicator v-if="session.driverId === 'gugu' && session.state === 'waiting'" state="waiting_confirmation" />
             <span

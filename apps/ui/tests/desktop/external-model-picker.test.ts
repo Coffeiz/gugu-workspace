@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, reactive } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import ExternalComposer from '@desktop/external-agents/components/ExternalComposer.vue'
@@ -36,6 +36,75 @@ it.each([false, true])('DSH 按来源切换同名模型，运行状态 %s', asyn
     expect(document.querySelector<HTMLInputElement>('input[type=range]')?.value).toBe('1')
     buttons[1]!.click()
     expect(change).toHaveBeenCalledWith('account')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('Codex 使用独立持续模式按钮，退出时恢复普通档位', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const detail = reactive<ExternalSessionDetail>({
+    id: 'sample', driverId: 'codex', title: '测试', workspace: 'personal', state: 'idle',
+    updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [], pendingInteraction: null,
+    selectedModelId: 'astra', effort: 'high',
+    models: [
+      { id: 'astra', label: 'Astra', efforts: ['low', 'high', 'persistent'] },
+      { id: 'standard', label: 'Standard', efforts: ['low', 'high'] },
+    ],
+  })
+  const app = createApp(() => h(ExternalComposer, {
+    detail, canConfigure: true, canSend: true, busy: false, draft: '', send: async () => true,
+    onModel: (id, effort) => { detail.selectedModelId = id; detail.effort = effort },
+  })).use(i18n)
+  try {
+    app.mount(host)
+    host.querySelector('button')!.click()
+    await nextTick()
+    const toggle = document.querySelector<HTMLButtonElement>('.effort-persistent')!
+    const slider = document.querySelector<HTMLInputElement>('input[type=range]')!
+    expect(slider.max).toBe('2')
+    toggle.click()
+    await nextTick()
+    expect(detail.effort).toBe('persistent')
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('.chat-composer-label')?.textContent).toBe('Astra')
+    const badge = host.querySelector('[title="' + i18n.global.t('profileByokUi.persistentMode') + '"]')
+    expect(badge?.textContent).toBe(i18n.global.t('profileByokUi.persistent'))
+    expect(document.querySelector('.effort-heading strong')?.textContent).toBe(i18n.global.t('profileByokUi.persistent'))
+    expect(slider.value).toBe('2')
+    expect(document.querySelector('.effort-labels [aria-pressed=true]')).toBeNull()
+    toggle.click()
+    await nextTick()
+    expect(detail.effort).toBe('high')
+    expect(host.querySelector('button')!.textContent).not.toContain(i18n.global.t('profileByokUi.persistent'))
+    expect(document.querySelector('.effort-labels [aria-pressed=true]')).not.toBeNull()
+    toggle.click()
+    await nextTick()
+    document.querySelectorAll<HTMLButtonElement>('.effort-labels button')[2]!.click()
+    await nextTick()
+    expect(detail.effort).toBe('high')
+    const scale = slider.parentElement!
+    const track = scale.querySelector<HTMLElement>('.effort-track')!
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 20))
+    scale.setPointerCapture = vi.fn()
+    const pointer = (target: Element, type: string, clientX: number) =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX }))
+    pointer(scale, 'pointerdown', 150)
+    pointer(scale, 'pointermove', 450)
+    pointer(scale, 'pointerup', 450)
+    await nextTick()
+    expect(detail.effort).toBe('high')
+    toggle.click()
+    await nextTick()
+    pointer(scale, 'pointerdown', 300)
+    pointer(scale, 'pointerup', 150)
+    await nextTick()
+    expect(detail.effort).toBe('low')
+    detail.selectedModelId = 'standard'
+    await nextTick()
+    expect(document.querySelector('.effort-persistent')).toBeNull()
   } finally {
     app.unmount()
     host.remove()
