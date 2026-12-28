@@ -14,6 +14,7 @@ import { agentApi } from '@/services/api'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
+import { chatCalendarEventsKey, type ChatCalendarEvent } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { eventsApi } from '@/api/calendar'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { i18n } from '@/i18n'
@@ -57,6 +58,22 @@ export function useWorkspaceFileOpener() {
   }
 }
 
+// 同一批笔记和画布引用共用正在读取的本机日历，不缓存已完成结果。
+const pendingCalendars = new WeakMap<() => Promise<ChatCalendarEvent[]>, Promise<ChatCalendarEvent[]>>()
+export function useEventReference() {
+  const local = hasInjectionContext() ? inject(chatCalendarEventsKey, null) : null
+  async function read(id: number): Promise<(ChatCalendarEvent & { description?: string | null }) | null> {
+    if (!local) return eventsApi.get(id)
+    let pending = pendingCalendars.get(local)
+    if (!pending) {
+      pending = local().finally(() => pendingCalendars.delete(local))
+      pendingCalendars.set(local, pending)
+    }
+    return (await pending).find(item => item.id === id) ?? null
+  }
+  return { read, local: !!local }
+}
+
 export function useMindRefActions() {
   const pathFilesApi = usePathFileAccess()
   const mindApi = useMindAccess()
@@ -67,6 +84,7 @@ export function useMindRefActions() {
   const fileOpenAccess = useFileOpenAccess()
   const uiStore = useUiStore()
   const injectionAvailable = hasInjectionContext()
+  const calendar = useEventReference()
   const locate = (injectionAvailable ? inject(locateSessionMessageKey, null) : null) ?? agentApi.getMessageLocation
   const openProjectReference = injectionAvailable ? inject(openProjectReferenceKey, null) : null
 
@@ -92,8 +110,7 @@ export function useMindRefActions() {
     if (refType === 'folder') return decodeMindFileReference(refId) ? 'unknown' : 'missing'
     if (refType === 'event') {
       try {
-        await eventsApi.get(numericId)
-        return 'available'
+        return await calendar.read(numericId) ? 'available' : 'missing'
       } catch (error) {
         return isNotFound(error) ? 'missing' : 'unknown'
       }
@@ -142,6 +159,13 @@ export function useMindRefActions() {
   }
 
   async function openMindRef(refType: string, refId: number | string, options: FileOpenOptions = {}) {
+    if (refType === 'event' && calendar.local) {
+      const id = Number(refId)
+      if (!Number.isSafeInteger(id) || id < 1) return false
+      uiStore.pendingCalendarEvent = { id }
+      await router.push('/calendar')
+      return true
+    }
     if (refType === 'project' && openProjectReference) {
       const id = Number(refId)
       if (!Number.isSafeInteger(id) || id < 1) return false

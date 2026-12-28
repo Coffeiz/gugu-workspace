@@ -51,7 +51,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhCalendarBlank, PhClock, PhEnvelopeSimple, PhFile, PhMapPin, PhNote, PhPhone, PhStack, PhTrash, PhUser } from '@phosphor-icons/vue'
-import { eventsApi } from '@/api/calendar'
+import { useEventReference } from '@/composables/mind/useMindRefActions'
 import type { MindCanvasItem } from '@/services/api'
 import { useMindRuntimeObject } from '@/composables/mind/useMindRuntimeObject'
 import { mindCanvasObjectId } from '@/interaction/runtime/canvas'
@@ -109,7 +109,8 @@ const stickerStyle = computed(() => {
 })
 
 // 首屏快照优先，缺快照时才回退活动详情请求；删除后继续用 refSnapshot 展示日期。
-const event = ref<Awaited<ReturnType<typeof eventsApi.get>> | null>(null)
+const calendar = useEventReference()
+const event = ref<Awaited<ReturnType<typeof calendar.read>>>(null)
 const missingEvent = ref(false)
 const isTombstone = computed(() => !!props.item.node.deletedAt || missingEvent.value)
 const eventRefData = computed(() => {
@@ -130,7 +131,8 @@ async function loadEvent() {
     return
   }
   try {
-    event.value = await eventsApi.get(refId)
+    event.value = await calendar.read(refId)
+    missingEvent.value = !event.value
   } catch (error) {
     event.value = null
     missingEvent.value = (error as { status?: number }).status === 404

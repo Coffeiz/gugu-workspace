@@ -1,7 +1,7 @@
 import { mindPreviewText } from '@/utils/mindReferences'
 import type { MindCanvas, MindCanvasItem, MindNote, MindRefSuggestItem, MindRelation } from '@/services/api'
 import type { MindAccess } from '@/services/mindAccess'
-import { desktopData, requestDesktopFile } from '../bridge/bridge'
+import { DesktopBridgeError, desktopData, requestDesktopFile } from '../bridge/bridge'
 import { desktopSkillsApi } from '../resources/transport'
 
 export const desktopMindAccess: MindAccess = {
@@ -10,7 +10,7 @@ export const desktopMindAccess: MindAccess = {
   },
   async getNote(id) {
     const note = (await desktopData.notes()).find(item => item.id === id)
-    if (!note) throw new Error('便签不存在')
+    if (!note) throw new DesktopBridgeError('not_found', '便签不存在')
     return note as MindNote
   },
   createNote: data => desktopData.createNote(data.contentMd, data.color ?? undefined) as Promise<MindNote>,
@@ -44,7 +44,7 @@ export const desktopMindAccess: MindAccess = {
   },
   async canvasNoteLocation(id) {
     const location = await desktopData.canvasNoteLocation(id)
-    if (!location) throw new Error('画布便签位置不存在')
+    if (!location) throw new DesktopBridgeError('not_found', '画布便签位置不存在')
     return location
   },
   listCanvases: () => desktopData.canvases() as Promise<MindCanvas[]>,

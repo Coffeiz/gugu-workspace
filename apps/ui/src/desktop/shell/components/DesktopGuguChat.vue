@@ -11,7 +11,6 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
-import { useUiStore } from '@/stores/ui'
 import { trackingRequest } from '@/components/common/gugu-chat/messages/tools/tracking'
 import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
 import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
@@ -57,7 +56,6 @@ if (props.standalone) {
 const imAccess = createDesktopChatImAccess()
 const greetingAccess = createDesktopGreetingAccess()
 const router = useRouter()
-const uiStore = useUiStore()
 async function openAgentSession(id: number, fromPanel = false) {
   try {
     if (props.standalone && chatFabHost) {
@@ -282,13 +280,6 @@ async function openPlatformReference(reference: Pick<ChatReference, 'type' | 'id
   if (props.standalone && chatFabHost && mainWindowReferenceTypes.has(reference.type)) {
     const result = await chatFabHost.openMainReference(reference.type, reference.id)
     if (result.ok === false) throw new DesktopBridgeError(result.error.code, result.error.message)
-    return true
-  }
-  if (reference.type === 'event') {
-    const id = Number(reference.id)
-    if (!Number.isSafeInteger(id) || id < 1) return false
-    uiStore.pendingCalendarEvent = { id }
-    await router.push('/calendar')
     return true
   }
   return false
