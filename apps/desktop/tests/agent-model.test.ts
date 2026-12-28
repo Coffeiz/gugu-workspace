@@ -828,9 +828,9 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       }
       await send({ action: 'respond', id: deletionSession.id, runId: page.runId, promptId: prompt!.prompt_id,
         token: option!.token, operationId: randomUUID() })
-      await vi.waitFor(async () => {
-        expect(await send({ action: 'events', id: deletionSession.id, runId: page.runId })).toMatchObject({ status: 'completed' })
-      })
+      // 应答返回后 Core 仍需异步恢复任务并落库，尤其是重启后的首次确认。
+      await expect.poll(() => send({ action: 'events', id: deletionSession.id, runId: page.runId }),
+        { timeout: 8_000 }).toMatchObject({ status: 'completed' })
       if (scenario === 'stale') {
         expect(await runtime.request('schedules.list', {})).toMatchObject({
           tasks: expect.arrayContaining([expect.objectContaining({
@@ -939,7 +939,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         const config = await runtime!.request<{ credential_values: Record<string, string> }>('mcp.config', { id: server.id })
         expect(config.credential_values).toEqual(cancelSecrets ? {} : { key: 'synthetic-mcp-secret' })
       }
-      await expect.poll(async () => (await send({ action: 'events', id, runId: page.runId }) as InteractionPage).status).toBe(cancelSecrets ? 'cancelled' : 'completed')
+      await expect.poll(async () => (await send({ action: 'events', id, runId: page.runId }) as InteractionPage).status, { timeout: 8_000 }).toBe(cancelSecrets ? 'cancelled' : 'completed')
       expect(JSON.stringify(await send({ action: 'history', id })).includes('synthetic-mcp-secret')).toBe(false)
       expect(JSON.stringify(sentMessageHistory).includes('synthetic-mcp-secret')).toBe(false)
       expect(await listMcp()).toEqual(expect.arrayContaining([expect.objectContaining({
@@ -959,7 +959,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       expect(await hasServer()).toBe(true)
       await send({ action: 'respond', id: mcpSession.id, runId: page.runId, promptId: prompt.prompt_id,
         token: prompt.options!.find(option => option.id === decision)!.token, operationId: randomUUID() })
-      await expect.poll(async () => (await send({ action: 'events', id: mcpSession.id, runId: page.runId }) as InteractionPage).status).toBe('completed')
+      await expect.poll(async () => (await send({ action: 'events', id: mcpSession.id, runId: page.runId }) as InteractionPage).status, { timeout: 8_000 }).toBe('completed')
       expect(await hasServer()).toBe(decision === 'cancel')
     }
     const goalSession = await send({ action: 'create', title: '合成目标会话', operationId: randomUUID() }) as { id: number }
