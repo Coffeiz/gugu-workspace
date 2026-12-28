@@ -89,7 +89,7 @@ it('DSH 正文与终态同时到达时分批展示，切换会话后历史直接
   }
 })
 
-it('外部工具沿用咕咕标题，优先显示操作描述，旧命令保留详情并推断动作', () => {
+it('外部命令优先显示原生描述，缺失时推断共享动作标签', () => {
   const names = toolNames[toolLabelLocale(getLocale())]
   const input = "/bin/zsh -lc 'git diff'"
   const base = { status: 'completed' as const, updatedAt: '', input }
@@ -100,6 +100,7 @@ it('外部工具沿用咕咕标题，优先显示操作描述，旧命令保留�
   ] }])
   expect(rows[0]?.tools?.map(tool => toolActivityLabel(tool, key => key, () => false)))
     .toEqual([names.shell_git_diff, '核对改动范围', names.shell_read])
+  expect(rows[0]?.tools?.[1]?.toolNativeDetails).toContain('核对改动范围')
   expect(rows[0]?.tools?.[0]?.toolInput).toBe(input)
 })
 
@@ -577,5 +578,28 @@ it('外部会话查找可见正文，支持快捷键、循环切换和换会话�
     app.unmount()
     host.remove()
     vi.unstubAllGlobals()
+  }
+})
+
+it('工具卡随界面语言变化，第三方名称和原生详情保持原文', () => {
+  const previous = i18n.global.locale.value
+  const message: ExternalMessage = { id: 'a', role: 'tool', text: '', createdAt: '', tools: [
+    { toolId: '1', title: '', status: 'completed', updatedAt: '', toolName: 'read_file' },
+    { toolId: '2', title: '', status: 'completed', updatedAt: '', serverName: 'github', toolName: 'search_issues' },
+    { toolId: '3', title: '', status: 'completed', updatedAt: '', serverName: 'gugu', toolName: 'gugu_call_tool',
+      businessToolName: 'note_update', nativeTitle: '原生标题' },
+  ] }
+  try {
+    for (const locale of ['zh-CN', 'en-US', 'ja-JP'] as const) {
+      i18n.global.locale.value = locale
+      const tools = externalChatRows([message])[0]?.tools
+      const names = toolNames[toolLabelLocale(locale)]
+      expect(tools?.map(tool => toolActivityLabel(tool, key => key, () => false))).toEqual([
+        names.shell_read, 'github · search_issues', (locale === 'zh-CN' ? '咕咕 MCP' : 'Gugu MCP') + ' · ' + names.note_update,
+      ])
+      expect(tools?.[2]?.toolNativeDetails).toContain('原生标题')
+    }
+  } finally {
+    i18n.global.locale.value = previous
   }
 })

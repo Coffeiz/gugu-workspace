@@ -109,7 +109,15 @@ export function isExternalRunActive(state: ExternalDeliveryState) {
   return state === 'recorded' || state === 'running' || state === 'waiting' || state === 'stopping'
 }
 
-export interface ExternalToolCard {
+export interface ExternalToolIdentity {
+  toolName?: string
+  serverName?: string
+  nativeTitle?: string
+  businessToolName?: string
+  action?: 'read' | 'edit' | 'delete' | 'search' | 'execute' | 'fetch' | 'image' | 'generate_image'
+}
+
+export interface ExternalToolCard extends ExternalToolIdentity {
   description?: string
   commandAction?: 'read' | 'directory' | 'search' | 'command'
   toolId: string

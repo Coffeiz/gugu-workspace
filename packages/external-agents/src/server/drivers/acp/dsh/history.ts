@@ -50,7 +50,7 @@ function projectHistory(events: Snapshot['events']) {
     const id = 'dsh-' + seq
     if (type === 'tool/call') {
       if (!data.callId || !data.name) continue
-      const card: ExternalToolCard = { toolId: data.callId, title: data.name, input: data.arguments,
+      const card: ExternalToolCard = { toolId: data.callId, title: data.name, toolName: data.name, input: data.arguments,
         status: 'unknown', startedAt: createdAt, updatedAt: createdAt }
       calls.set(data.callId, card)
       items.push({ id, role: 'tool', content: [], tools: [card], createdAt })

@@ -26,6 +26,9 @@
     >
       <div v-if="expanded && !waitingForOutput && (!detailsLoading || showDetailsLoading)" class="tool-detail-shell">
         <div class="tool-event-detail">
+          <div v-if="msg.toolNativeDetails" class="tool-event-section">
+            <pre>{{ msg.toolNativeDetails }}</pre>
+          </div>
           <div v-if="showDetailsLoading && msg.toolInput === undefined && msg.toolResult === undefined" class="tool-event-section tool-details-loading" role="status">
             {{ t('chatUi.loadingToolDetails') }}
           </div>

@@ -256,7 +256,14 @@ onScopeDispose(() => {
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 :deep(.tool-event-head:hover) { background-color: var(--surface-soft-hover); }
-.activity-reveal { display: grid; grid-template-rows: 1fr; contain: inline-size; }
+/* 裁剪整个过渡容器，折叠到 0 时内部间距也不会扩大可滚动区域。 */
+.activity-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-block-size: 0;
+  overflow: clip;
+  contain: inline-size;
+}
 .activity-details { min-height: 0; overflow: hidden; }
 /* 行间距随裁剪层一起收起。 */
 .activity-timeline .activity-details > :first-child { margin-block-start: 5px; }

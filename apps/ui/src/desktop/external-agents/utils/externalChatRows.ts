@@ -9,11 +9,17 @@ import type { ExternalMessage, ExternalToolCard } from '../types'
 import { local } from './locale'
 
 function externalToolLabel(tool: ExternalToolCard, isCommand: boolean) {
-  const description = shellOperationDescription({ description: tool.description })
-  if (description) return description
   const locale = toolLabelLocale(getLocale())
   const names = toolNames[locale]
+  if (tool.serverName && tool.toolName) {
+    if (tool.serverName !== 'gugu') return tool.serverName + ' · ' + tool.toolName
+    const key = tool.toolName === 'gugu_search_tools' ? 'search_tools' : tool.businessToolName
+    const name = key && Object.hasOwn(names, key) ? names[key] : tool.toolName
+    return local('咕咕 MCP', 'Gugu MCP', 'Gugu MCP') + ' · ' + name
+  }
   if (isCommand) {
+    const description = shellOperationDescription({ description: tool.description })
+    if (description) return description
     // 旧会话只存了原始命令，剥离常见的登录 Shell 包装后复用咕咕的命令识别。
     const command = tool.input?.replace(/^(?:\/\S+\/)?(?:zsh|bash|sh) -l?c (['"])(.*)\1$/u, '$2')
     const parsed = describeShellActivity({ command })
@@ -21,16 +27,27 @@ function externalToolLabel(tool: ExternalToolCard, isCommand: boolean) {
       ? { action: tool.commandAction } : parsed
     return shellActivityLabel(activity, locale, true) ?? names.shell
   }
+  switch (tool.action) {
+    case 'read': return names.shell_read
+    case 'edit': return names.edit_file
+    case 'delete': return local('删除', 'Delete', '削除')
+    case 'search': return names.shell_search
+    case 'fetch': return names.web_search
+    case 'image': return names.view_media
+    case 'generate_image': return names.generate_image
+  }
+  if ((tool.toolName ?? tool.title) === 'read_file') return names.shell_read
   switch (tool.title) {
     case 'fileChange': return names.edit_file
     case 'webSearch': return names.web_search
     case 'imageView': return names.view_media
     case 'imageGeneration': return names.generate_image
   }
+  return tool.nativeTitle || tool.toolName || tool.title || undefined
 }
 
 function toolMessage(tool: ExternalToolCard, id: number): ChatMessage {
-  const isCommand = !!tool.commandAction || ['commandExecution', 'run_command', 'shell'].includes(tool.title)
+  const isCommand = !tool.serverName && (tool.action === 'execute' || !!tool.commandAction || ['commandExecution', 'run_command', 'shell'].includes(tool.title))
   const label = externalToolLabel(tool, isCommand)
   return {
     id,
@@ -38,7 +55,9 @@ function toolMessage(tool: ExternalToolCard, id: number): ChatMessage {
     text: tool.summary ?? '',
     html: '',
     time: '',
-    toolName: isCommand ? 'shell' : tool.title,
+    toolName: isCommand ? 'shell' : tool.action === 'generate_image' ? 'generate_image' : tool.toolName ?? tool.title,
+    toolNativeDetails: [...new Set([tool.toolName && (tool.serverName ? tool.serverName + ' · ' : '') + tool.toolName, tool.businessToolName, tool.nativeTitle,
+      shellOperationDescription({ description: tool.description })].filter(Boolean))].join(' · ') || undefined,
     toolLabelOverride: isCommand ? undefined : label,
     shellDescription: isCommand ? label : undefined,
     toolInput: tool.input,

@@ -213,7 +213,7 @@ export function resolveToolDisplayLabel(options: {
     toolName: options.name?.trim(), toolInput: options.input, shellDescription: options.shellDescription,
     toolLabelOverride: options.override,
   })
-  if (name === 'read_file') return fallback
+  if (name === 'read_file') return toolLabelOverride?.trim() || fallback
   if (name === 'shell') return shellDescription ?? translate(name) ?? fallback
   return toolLabelOverride?.trim() || translate(name) || options.label?.trim() || name || fallback
 }

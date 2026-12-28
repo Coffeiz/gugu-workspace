@@ -87,6 +87,7 @@ export interface ChatMessage {
   subagentElapsedMs?: number
   toolCallId?: string
   toolName?: string
+  toolNativeDetails?: string
   toolDisplayName?: string
   toolLabel?: string
   shellDescription?: string

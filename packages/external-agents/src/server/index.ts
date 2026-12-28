@@ -112,6 +112,12 @@ export class ExternalService {
   }
 
   private active = new Map<string, Live>()
+  private pendingSends = 0
+
+  hasActiveWork(): boolean {
+    return this.pendingSends > 0 || this.active.size > 0 || this.starting.size > 0 ||
+      this.draining.size > 0 || this.steering.size > 0
+  }
   private clients = new Set<NativeDriverClient>()
   private historyLocations: HistoryLocations = new WeakMap()
   private cache = new Map<string, ExternalSessionDetail>()
@@ -1152,7 +1158,9 @@ ${b.workspace} → ${target.path}
         return this.view(this.store.get(c.id))
       }
       case 'send':
-        return this.send(c, revalidate, origin, reply)
+        this.pendingSends++
+        try { return await this.send(c, revalidate, origin, reply) }
+        finally { this.pendingSends-- }
       case 'respond':
       case 'cancel': {
         const b = this.store.get(c.id)

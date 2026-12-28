@@ -2,7 +2,7 @@ import { authorizeAgy } from './acp/antigravity/index.js'
 import { CodexHome, initializeCodex, LoginRequired, RecheckRequired } from '../codex-home.js'
 import { codexCatalog, validNativeId, type Presence } from '../catalog.js'
 import { openMcp, type McpBridge, type McpAccess } from '../mcp.js'
-import { toolUpdate, mergeTool } from './tools.js'
+import { toolUpdate, mergeTool, toolIdentity, dshHistoryTool } from './tools.js'
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { Discovery } from '../discovery/index.js'
@@ -175,6 +175,7 @@ export class NativeDriverClient implements AgentDriver {
   private gateway?: ReturnType<NonNullable<AcpProvider['conversationGateway']>>
   get deferCreation() { return this.provider?.deferCreation === true }
   get canDelete() { return !!this.protocol?.canDelete || nativeProviders[this.driver].nativeDelete }
+  private observedTools = new Set<string>()
   private toolScopes = new Map<string, string>()
   private get activation() {
     return this.driver === 'antigravity' ? this.discovery.profiles.login : this.provider?.activation
@@ -491,8 +492,8 @@ export class NativeDriverClient implements AgentDriver {
     return { items, models, idle: idleCodexThread(thread) }
   }
   private replayCodex(thread: Frame, items = this.replay) {
-    const tools = new Map<string, AgentMessage>()
-    for (const turn of rows(thread.turns))
+    for (const turn of rows(thread.turns)) {
+      const tools = new Map<string, AgentMessage>()
       for (const item of rows(turn.items)) {
         if (item.type === 'userMessage') {
           const content = rows(item.content).map(nativeContent)
@@ -503,6 +504,7 @@ export class NativeDriverClient implements AgentDriver {
             content: [{ type: 'text', text: str(item.text) }] })
         this.replayTool('item/completed', { item }, items, tools)
       }
+    }
   }
   async create(workspace: string, _initialInput?: readonly AgentContent[], title?: string) {
     await this.open(workspace)
@@ -638,7 +640,7 @@ export class NativeDriverClient implements AgentDriver {
     return this.native && this.commandSession === this.native ? this.commands : undefined
   }
   private replayTool(method: string, p: Frame, items = this.replay, tools = this.replayTools) {
-    const event = toolUpdate(method, p)
+    const event = toolUpdate(method, p, this.driver)
     if (!event) return
     // 工具更新可能与正文交错，按 ID 更新首次出现的卡片，避免每次回扫整段历史。
     const old = tools.get(event.toolId)
@@ -658,17 +660,22 @@ export class NativeDriverClient implements AgentDriver {
         this.resume(ref, workspace),
         this.provider.history(ref.nativeSessionId, workspace, this.command.bind(this)),
       ])
-      return { items }
+      return { items: this.projectNativeHistory(items) }
     }
     await this.resume(ref, workspace)
     return this.readMessages(ref)
+  }
+  private projectNativeHistory(items: AgentMessage[]) {
+    return this.driver === 'dsh'
+      ? items.map(item => item.tools ? { ...item, tools: item.tools.map(dshHistoryTool) } : item)
+      : items
   }
   private resumedIdle = false
   async readMessages(ref: ExternalSessionRef) {
     this.check(ref)
     if (ref.nativeSessionId !== this.native) throw new Error()
     if (this.provider?.history && !this.protocol?.replay && this.historyWorkspace)
-      return { items: await this.provider.history(ref.nativeSessionId, this.historyWorkspace, this.command.bind(this)) }
+      return { items: this.projectNativeHistory(await this.provider.history(ref.nativeSessionId, this.historyWorkspace, this.command.bind(this))) }
     return { items: this.replay, idle: this.resumedIdle }
   }
   async reconcile(ref: ExternalSessionRef, run: string) {
@@ -713,6 +720,7 @@ export class NativeDriverClient implements AgentDriver {
     this.message = ''
     this.early = []
     this.toolScopes.clear()
+    this.observedTools.clear()
     this.suggestedTitle = ''
     const stream = (this.live = new Stream())
     this.watchdog = setTimeout(() => this.close(), 3600000)
@@ -895,7 +903,13 @@ export class NativeDriverClient implements AgentDriver {
       if (this.seenRequests.has(frame.id)) return
       if (this.seenRequests.size >= 1024) throw new Error()
       this.seenRequests.add(frame.id)
-      const request = interaction(method, p, this.toolScopes.get(str(object(p.toolCall).toolCallId)))
+      const toolCall = object(p.toolCall)
+      const toolId = str(toolCall.toolCallId)
+      if (this.acp && method === 'session/request_permission' && this.observedTools.has(toolId)) {
+        const identity = toolIdentity(toolCall, true, this.driver)
+        if (identity.toolName) stream.push({ type: 'tool.updated', toolId, title: '', identity, status: 'running' })
+      }
+      const request = interaction(method, p, this.toolScopes.get(toolId))
       if (!request) return this.reject(frame)
       if (request.prompt.kind === 'permission') {
         this.permissions.native.requests++
@@ -944,10 +958,11 @@ export class NativeDriverClient implements AgentDriver {
         this.message = ''
       }
     }
-    const event = toolUpdate(method, p)
+    const event = toolUpdate(method, p, this.driver)
     if (event) {
       if (this.acp) {
         this.message = ''
+        if (this.observedTools.size < 1024) this.observedTools.add(event.toolId)
         const scope = event.input || event.title
         if (event.status !== 'running') this.toolScopes.delete(event.toolId)
         else if (scope) this.toolScopes.set(event.toolId, scope)

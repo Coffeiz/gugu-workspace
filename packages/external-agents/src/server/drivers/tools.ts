@@ -1,5 +1,5 @@
 import type { AgentRunEvent } from '../../shared/ir.js'
-import type { ExternalToolCard } from '../../shared/ui.js'
+import type { ExternalToolCard, ExternalToolIdentity, NativeDriver } from '../../shared/ui.js'
 import { object, rows, str, type Frame } from '../rpc.js'
 
 type Update = Extract<AgentRunEvent, { type: 'tool.updated' }>
@@ -30,7 +30,48 @@ function commandAction(item: Frame, acp: boolean, command: string): ExternalTool
   }
 }
 
-export function toolUpdate(method: string, p: Frame): Update | undefined {
+function identifier(value: unknown) {
+  const name = str(value)
+  return /^[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}$/.test(name) ? name : undefined
+}
+
+const actions: Readonly<Record<string, ExternalToolIdentity['action']>> = {
+  read: 'read', edit: 'edit', delete: 'delete', search: 'search', execute: 'execute', fetch: 'fetch',
+  fileChange: 'edit', commandExecution: 'execute', webSearch: 'search',
+  imageView: 'image', imageGeneration: 'generate_image',
+}
+
+export function toolIdentity(item: Frame, acp: boolean, driver?: NativeDriver): ExternalToolIdentity {
+  const raw = object(item.rawInput)
+  const args = object(item.args)
+  // DSH 用 title 传稳定名称，kind 为 other 时按已知工具名分类。
+  const dshName = driver === 'dsh' ? identifier(item.title) : undefined
+  const qualified = /^mcp__([a-zA-Z0-9_-]+?)__([a-zA-Z0-9_.:-]+)$/.exec(str(raw.toolName || item.name || item.tool || dshName))
+  const server = acp ? raw.ServerName ?? args.ServerName ?? qualified?.[1] : item.server
+  const name = acp ? raw.ToolName ?? args.ToolName ?? qualified?.[2] ?? raw.toolName ?? item.name ?? item.tool ?? dshName : qualified?.[2] ?? item.tool ?? item.name
+  const serverName = identifier(server)
+  const toolName = identifier(name)
+  const businessArgs = acp ? object(raw.Arguments ?? args.Arguments ?? raw.params) : object(item.arguments)
+  const businessToolName = serverName === 'gugu' && toolName === 'gugu_call_tool'
+    ? identifier(businessArgs.tool_name ?? businessArgs.name) : undefined
+  const kind = str(acp ? item.kind : item.type)
+  const dshRead = driver === 'dsh' && !serverName && toolName === 'read'
+  return {
+    toolName, serverName, businessToolName,
+    nativeTitle: toolDescription(item.title),
+    action: dshRead ? 'read' : Object.hasOwn(actions, kind) ? actions[kind] : undefined,
+  }
+}
+
+export function dshHistoryTool(card: ExternalToolCard): ExternalToolCard {
+  let rawInput: unknown
+  if (card.input && card.input.length <= 8192) {
+    try { rawInput = JSON.parse(card.input) } catch { /* 原生参数可能不是 JSON。 */ }
+  }
+  return { ...card, ...toolIdentity({ title: card.toolName ?? card.title, rawInput: { params: rawInput } }, true, 'dsh') }
+}
+
+export function toolUpdate(method: string, p: Frame, driver?: NativeDriver): Update | undefined {
   const acp = method === 'session/update'
   const t = object(acp ? p.update : p.item)
   if (
@@ -92,6 +133,7 @@ export function toolUpdate(method: string, p: Frame): Update | undefined {
   return {
     type: 'tool.updated',
     toolId,
+    identity: toolIdentity(t, acp, driver),
     commandAction: commandAction(t, acp, command),
     description: toolDescription(t.description, raw.toolSummary, raw.Description, raw.description,
       acp && t.title !== command && !/^[a-zA-Z0-9_.:-]+$/.test(str(t.title)) ? t.title : undefined),
@@ -107,9 +149,14 @@ export function mergeTool(e: Update, old?: ExternalToolCard): ExternalToolCard {
   if (old && old.status !== 'running' && e.status === 'running') return old
   return {
     toolId: e.toolId,
+    toolName: e.identity?.toolName ?? old?.toolName,
+    serverName: e.identity?.serverName ?? old?.serverName,
+    nativeTitle: old?.nativeTitle ?? e.identity?.nativeTitle,
+    businessToolName: e.identity?.businessToolName ?? old?.businessToolName,
+    action: old?.action ?? e.identity?.action,
     description: e.description || old?.description,
     commandAction: e.commandAction === 'command' && old?.commandAction ? old.commandAction : e.commandAction ?? old?.commandAction,
-    title: e.title || old?.title || '工具',
+    title: old?.title || e.title || '',
     input: e.input || old?.input,
     summary: e.summary || old?.summary,
     status: e.status,

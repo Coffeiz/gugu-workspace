@@ -21,6 +21,7 @@ export type AgentRunEvent =
   | { type: 'message.completed'; message: AgentMessage }
   | {
       type: 'tool.updated'
+      identity?: import('./ui.js').ExternalToolIdentity
       description?: string
       commandAction?: import('./ui.js').ExternalToolCard['commandAction']
       toolId: string

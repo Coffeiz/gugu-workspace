@@ -1553,6 +1553,7 @@ it.each([
       const pending = change(call, session)
       if (!automatic) {
         await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+        expect(service.hasActiveWork()).toBe(true)
         const view = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
         expect(view.pendingInteraction).toMatchObject({ kind: 'permission', target: expect.stringContaining('切换工作区') })
         expect(service.requiresLocalApproval(id)).toBe(true)
@@ -1571,6 +1572,7 @@ it.each([
     expect(store.get(id).directory).toBe('personal')
     done.resolve()
     await vi.waitFor(() => expect(store.get(id)).toMatchObject({ directory: 'second', native: 'source', state: 'completed' }))
+    await vi.waitFor(() => expect(service.hasActiveWork()).toBe(false))
     expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'confirm', workspace: 'target' })
     expect(store.list()).toHaveLength(count)
   } finally {
@@ -2644,4 +2646,22 @@ it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普�
     service.close()
     vi.restoreAllMocks()
   }
+})
+
+it.each([
+  { method: 'item/started', params: { item: { id: 'x', type: 'mcpToolCall', server: 'gugu', tool: 'gugu_call_tool', arguments: { tool_name: 'note_update' } } } },
+  { method: 'session/update', params: { update: { toolCallId: 'x', sessionUpdate: 'tool_call', kind: 'execute', rawInput: {
+    ServerName: 'gugu', ToolName: 'gugu_call_tool', Arguments: { name: 'note_update' },
+  } } } },
+  { method: 'session/update', params: { update: { toolCallId: 'x', sessionUpdate: 'tool_call', rawInput: {
+    toolName: 'mcp__gugu__gugu_call_tool', params: { tool_name: 'note_update' },
+  } } } },
+])('保留结构化 MCP 名称，完成帧不会覆盖工具身份', ({ method, params }) => {
+  const start = mergeTool(toolUpdate(method, params)!)
+  const result = mergeTool(toolUpdate('session/update', {
+    update: { toolCallId: 'x', sessionUpdate: 'tool_call_update', status: 'completed', title: '工具调用' },
+  })!, start)
+  expect(result).toMatchObject({
+    toolId: 'x', status: 'completed', serverName: 'gugu', toolName: 'gugu_call_tool', businessToolName: 'note_update',
+  })
 })
