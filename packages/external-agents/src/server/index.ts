@@ -11,6 +11,7 @@ import { SessionCatalog, validNativeId } from './catalog.js'
 import { PartialSelection } from './drivers/models.js'
 import { mergeTool, settleTool } from './drivers/tools.js'
 import { randomUUID } from 'node:crypto'
+import { displayTurn } from '../shared/turn-context.js'
 import { displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
 import type { ExternalSessionRef } from '../shared/contracts.js'
@@ -385,6 +386,7 @@ export class ExternalService {
       hasPendingInteraction: b.state === 'waiting',
       lastPreview: cached?.messages.at(-1)?.text.slice(0, 80) ?? '',
       selectedModelId: b.model ?? cached?.selectedModelId,
+      commands: summaryOnly ? undefined : cached?.commands,
       models: cached?.models,
       messages: cached?.messages ?? [],
       pendingInteraction: cached?.pendingInteraction ?? null,
@@ -583,6 +585,7 @@ export class ExternalService {
         ...this.view(current),
         messages,
         effort: current.effort ?? (!current.model || current.model === history.models.current ? history.models.effort : undefined),
+        commands: client.availableCommands ?? this.cache.get(b.id)?.commands,
         models: history.models.options,
         selectedModelId: current.model ?? history.models.current,
         lastError: undefined,
@@ -772,6 +775,7 @@ ${b.workspace} → ${target.path}
       const detail = {
         ...this.view(b),
         models,
+        commands: client.availableCommands,
         effort: client.models.effort,
         selectedModelId: client.models.current,
       }
@@ -1153,7 +1157,7 @@ ${b.workspace} → ${target.path}
     if (!Array.isArray(ids) || ids.length > 50) throw new Error()
     return Promise.all(
       [...new Set(ids)].map(async (id) => {
-        if (typeof id !== 'string' || !id.startsWith('drop-')) throw new Error()
+        if (typeof id !== 'string' || (!id.startsWith('drop-') && !id.startsWith('library:'))) throw new Error()
         const file = await this.resolveDrop?.(id)
         if (!file) throw new Error()
         const type: 'file' | 'folder' = file.type === 'folder' ? 'folder' : 'file'
@@ -1210,7 +1214,8 @@ ${b.workspace} → ${target.path}
       this.store.settleSteer(id, item, 'accepted')
       const view = this.cache.get(id)
       if (view) view.messages = [...view.messages, { id: item.clientId, role: 'user', ...display,
-        references: paths.map(({type,id,path}) => ({type,id,label:referenceLabel(path)})), createdAt: now() }]
+        ...displayTurn(display.text, paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) }))),
+        createdAt: now() }]
     } finally {
       this.steering.delete(id)
       this.queueChanged(id)
@@ -1287,8 +1292,8 @@ ${b.workspace} → ${target.path}
         {
           id: randomUUID(),
           role: 'user',
-          references: paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) })),
           ...displayContent(displayInput),
+          ...displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id, label: referenceLabel(path) }))),
           createdAt: sentAt,
           handoffFrom: origin,
         },
@@ -1331,6 +1336,12 @@ ${b.workspace} → ${target.path}
       const path = await this.root(b)
       if (live.warm) await client.verify(b.instance)
       else if ((await client.probe(false, path)).instance !== b.instance) throw new Error()
+      client.onCommands = () => {
+        const view = this.cache.get(b.id)
+        if (!view || this.active.get(b.id) !== live) return
+        view.commands = client.availableCommands
+        this.changed(b.id, live.delivery, ++live.seq, this.store.generation)
+      }
       client.onUsage = usage => {
         if (!this.closed) this.managers.get(b.driver)?.publishUsage(b.instance, usage)
       }
@@ -1371,6 +1382,7 @@ ${b.workspace} → ${target.path}
         }
       }
       const detail = this.cache.get(b.id)
+      if (detail && client.availableCommands) detail.commands = client.availableCommands
       if (detail?.draftSession) {
         detail.models = client.models.options
         detail.selectedModelId = client.models.current

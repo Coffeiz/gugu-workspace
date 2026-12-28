@@ -1,3 +1,4 @@
+import { editTurnText, splitTurnContext } from '../shared/turn-context.js'
 import type { DatabaseSync } from 'node:sqlite'
 import type { MediaContent, QueueChange, QueuedInput } from '../shared/ui.js'
 import type { Binding } from './store.js'
@@ -22,7 +23,7 @@ export class SessionQueue {
     const rows = this.rows(b)
     const queue: QueuedInput[] = rows.map(row => {
       const { text, attachments } = JSON.parse(row.body) as Body
-      return { clientId: row.client, key: row.id, version: row.version, text, attachments }
+      return { clientId: row.client, key: row.id, version: row.version, text: splitTurnContext(text).text, attachments }
     })
     return { queue, queuePaused: !!rows[0]?.paused }
   }
@@ -72,7 +73,8 @@ export class SessionQueue {
       if (change.kind === 'edit') {
         const body = JSON.parse(row.body) as Body
         if (typeof change.text !== 'string' || change.text.length > 64000 || (!change.text.trim() && body.attachments === body.references.length)) throw new Error()
-        body.text = change.text
+        body.text = editTurnText(body.text, change.text)
+        if (body.text.length > 64000) throw new Error()
         this.release(b, row.id)
         this.db.prepare('UPDATE external_queue SET body=?,version=version+1 WHERE id=?').run(JSON.stringify(body), row.id)
         return

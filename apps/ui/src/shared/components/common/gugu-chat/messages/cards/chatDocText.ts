@@ -10,7 +10,11 @@ import { chatUi } from '@/i18n/sections/agent/chat'
 import { wrapMd } from '@/composables/mind/useMindEditor'
 
 function inlineToChatMd(nodes: MindDocNode[] = []): string {
-  return nodes.map(n => {
+  return nodes.map((n, index) => {
+    if (n.type === 'chatCommand') {
+      const next = nodes[index + 1]
+      return String(n.attrs?.command ?? '') + (next && !/^\s/u.test(next.text ?? '') ? ' ' : '')
+    }
     if (n.type === 'mindRef') return `@${n.attrs?.label ?? ''}`
     if (n.type === 'hardBreak') return '\n'
     return wrapMd(n.text ?? '', n.marks)

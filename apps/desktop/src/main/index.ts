@@ -1138,7 +1138,9 @@ else {
           runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
         }),
         deliverReply: input => host.request('external.imReply', input),
-        resolveDrop: id => droppedReferences.resolve(id, true),
+        resolveDrop: id => id.startsWith('library:')
+          ? files.resolveWorkspaceReference(id.slice('library:'.length))
+          : droppedReferences.resolve(id, true),
         owner: workspace.uid,
         directory: dataDirectory,
         available: () => !switching && !closing,

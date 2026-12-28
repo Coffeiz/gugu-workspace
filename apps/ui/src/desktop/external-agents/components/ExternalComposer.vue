@@ -13,6 +13,7 @@ import { externalDraftKey } from '../composables/useExternalDrafts'
 import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 import { openDrop, referenceDroppedFile } from '../../shell/droppedReference'
 import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
 import { local } from '../utils/locale'
 import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
@@ -281,6 +282,42 @@ watch(hasFiles, (value) => emit('files', value), { immediate: true })
 const disabled = computed(
   () => !props.canSend || sending.value || restoring.value || attUploading.value || voicePending.value || recording.value || (!props.draft.trim() && !pendingAtt.value.length),
 )
+const picker = ref<InstanceType<typeof ChatModelPicker>>()
+const commands = computed(() => {
+  const items = [
+    { command: '/reference', label: local('添加引用', 'Add reference', '参照を追加'), description: '@', insert: '@' },
+    { command: '/attach', label: t('chat.addAttachment'), description: local('选择本机文件', 'Choose local files', 'ローカルファイルを選択'), insert: '' },
+  ]
+  for (const name of ['model', 'stop']) {
+    if (name === 'model' ? !choices.value.length || !props.canConfigure || pendingAtt.value.length : !props.busy) continue
+    items.push({ command: '/' + name, label: t('chat.commands.' + name + '.label'),
+      description: t('chat.commands.' + name + '.description'), insert: '' })
+  }
+  for (const entry of props.detail.commands ?? []) {
+    const command = '/' + entry.name
+    if (['/model', '/stop', '/attach', '/reference'].includes(command)) continue
+    items.push({ command, label: entry.description || entry.name, description: entry.hint || '', insert: command + ' ' })
+  }
+  return items
+})
+
+function runCommand(command: string) {
+  if (command !== '/model' && command !== '/stop') return false
+  if (!commands.value.some(item => item.command === command)) {
+    showAppError(local('当前无法使用此命令', 'Command currently unavailable', '現在このコマンドは使用できません'))
+    return true
+  }
+  if (command === '/model' && picker.value) {
+    picker.value.show()
+    return true
+  }
+  if (command === '/stop' && props.busy) {
+    emit('cancel')
+    return true
+  }
+  return false
+}
+
 async function submit(steer = false) {
   if (disabled.value || disposed) return
   const attachments = [...pendingAtt.value]
@@ -292,21 +329,25 @@ async function submit(steer = false) {
     else if (part) files.push(part)
     else return unavailable()
   }
-  if (text.length > 64000)
-    return showAppError(
-      local(
-        '消息和文本附件合计最多 64000 字符',
-        'Message and text files exceed 64000 characters',
-        '合計64000文字までです',
-      ),
-    )
   sending.value = true
   try {
+    const context = await turnReferences([...references.value]).catch(() => null)
+    if (disposed) return
+    if (!context) return showAppError(local('无法读取引用，请检查后重新添加。', 'Check and re-add unavailable references.', '参照を確認して追加し直してください。'))
+    text += context.suffix
+    if (text.length > 64000)
+      return showAppError(
+        local(
+          '消息、引用和文本附件合计最多 64000 字符',
+          'Message, references and text files exceed 64000 characters',
+          '合計64000文字までです',
+        ),
+      )
     if (
       await props.send(
         files,
         text,
-        references.value.map((r) => String(r.id)),
+        context.files,
         ...(steer && props.detail.steerDelivery ? [true] : []),
       )
     ) {
@@ -329,6 +370,9 @@ onBeforeUnmount(() => {
   <GuguChatComposer
     :queue-draft-loading="sending"
     text-only
+    :suggest-objects="suggestReferences"
+    :command-options="commands"
+    :run-command="runCommand"
     expanded
     :owner-z="0"
     :vw="0"
@@ -365,7 +409,7 @@ onBeforeUnmount(() => {
     :on-stop-streaming="() => emit('cancel')"
   >
     <template #models>
-      <ChatModelPicker v-if="choices.length" :groups="modelGroups" :disabled="!canConfigure || !!pendingAtt.length || attUploading"
+      <ChatModelPicker ref="picker" v-if="choices.length" :groups="modelGroups" :disabled="!canConfigure || !!pendingAtt.length || attUploading"
         :model-value="selected ? family(selected) : ''" @update:model-value="changeModel"
         :effort-key="selected ? family(selected) : ''" :efforts="levels" :effort-index="index"
         @update:effort-index="changeLevel" />

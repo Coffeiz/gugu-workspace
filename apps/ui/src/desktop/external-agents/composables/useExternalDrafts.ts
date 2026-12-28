@@ -1,3 +1,4 @@
+import { validReference } from '../utils/turnReferences'
 import { computed, shallowReactive, watch, type InjectionKey, type Ref } from 'vue'
 import { isGuguSessionId } from '../guguService'
 import type { ChatFile, ChatReference } from '@/components/common/gugu-chat/chatTypes'
@@ -22,7 +23,7 @@ export function useExternalDrafts(selected: Ref<string | null>) {
         if (typeof value?.text !== 'string' || !Array.isArray(value.attachments) || !Array.isArray(value.references)
           || value.attachments.length > 8 || value.references.length > 50
           || !value.attachments.every((f: ChatFile) => typeof f?.attach_id === 'string' && typeof f.name === 'string')
-          || !value.references.every((r: ChatReference) => typeof r?.label === 'string' && typeof r.id === 'string' && r.id.startsWith('drop-') && (r.type === 'file' || r.type === 'folder'))) continue
+          || !value.references.every(validReference)) continue
         drafts.set(row[0], value)
       }
       if (drafts.has(saved.last)) last = saved.last

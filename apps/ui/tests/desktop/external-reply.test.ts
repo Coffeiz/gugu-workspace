@@ -388,3 +388,129 @@ it('本地文件识别拒绝远程地址、越界路径和无效行号，保留�
   })
   expect(localFileLink('file:///C:/sample/test.ts:7')).toMatchObject({ path: 'C:/sample/test.ts', absolute: true })
 })
+
+it('原生历史中的文件引用只显示一次，独立附件和额外的同名标签仍保留', async () => {
+  const { default: ExternalAttachments } = await import('@desktop/external-agents/components/ExternalAttachments.vue')
+  const { renderChatMd } = await import('@/components/common/gugu-chat/messages/markdown')
+  const message = reactive<ExternalMessage>({
+    id: 'sample', role: 'user', createdAt: '', text: '我@的是什么',
+    references: [{ id: 'history-0', type: 'file', label: 'README.md' }],
+    fileLabels: ['README.md'],
+  })
+  const host = document.createElement('div')
+  const app = createApp(() => [
+    h(ExternalAttachments, { message, files: [] }),
+    h('div', { innerHTML: renderChatMd(message.text, message.references) }),
+  ]).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.textContent?.match(/README\.md/g)).toHaveLength(1)
+    expect(host.querySelector('.chat-reference')?.textContent).toBe('README.md')
+    expect(host.querySelector('.msg-files')).toBeNull()
+    message.fileLabels = ['README.md', '附件.pdf', 'README.md']
+    await nextTick()
+    expect(host.querySelector('.msg-files')?.textContent).toContain('附件.pdf')
+    expect(host.querySelector('.msg-files')?.textContent?.match(/README\.md/g)).toHaveLength(1)
+  } finally { app.unmount() }
+})
+
+it('持续计时使用本轮起点，切回会话不中断，终态立即移除', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const active = ref(true)
+  const finished = ref(false)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const start = Date.now() - 3599000
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: active.value ? 'first' : 'second', driverId: 'codex', title: '测试', workspace: 'personal',
+      persistentRun: active.value, persistentStartedAt: active.value ? start : undefined,
+      state: finished.value ? 'completed' : 'running', pendingInteraction: null, updatedAt: '',
+      messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const timer = () => host.querySelector('[role="timer"]')?.textContent
+  try {
+    app.mount(host)
+    expect(timer()).toContain('00:59:59')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(timer()).toContain('01:00:00')
+    active.value = false
+    await nextTick()
+    expect(timer()).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(5000)
+    active.value = true
+    await nextTick()
+    expect(timer()).toContain('01:00:05')
+    finished.value = true
+    await nextTick()
+    expect(timer()).toBeUndefined()
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('外部会话查找可见正文，支持快捷键、循环切换和换会话清理', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const active = ref(true)
+  const finished = ref(false)
+  const start = Date.now() - 3599000
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: active.value ? 'first' : 'second', driverId: 'codex', title: '测试', workspace: 'personal',
+      persistentRun: active.value, persistentStartedAt: active.value ? start : undefined,
+      state: finished.value ? 'completed' : 'running', pendingInteraction: null, updatedAt: '',
+      messageCount: 2, hasPendingInteraction: false, lastPreview: '', messages: [
+        { id: 'prompt', role: 'user', text: '查找样例', createdAt: '' },
+        { id: 'answer', role: 'assistant', text: '[样例](https://example.com/样例)', createdAt: '' },
+      ],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    expect(host.querySelector(`button[aria-label="${i18n.global.t('viewerUi.findInChat')}"]`)).toBeNull()
+    expect(host.querySelector('[role="search"]')).toBeNull()
+    const message = host.querySelector<HTMLElement>('.msg-bubble')!
+    await key(message, 'f')
+    expect(host.querySelector('[role="search"]')).toBeNull()
+    await key(message, 'f', { ctrlKey: true })
+    const input = host.querySelector<HTMLInputElement>('[role="search"] input')!
+    input.value = '样例'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const count = () => host.querySelector('[role="search"] [role="status"]')?.textContent
+    const expected = (current: number) => i18n.global.t('viewerUi.findCount', { current, total: 2 })
+    expect(count()).toBe(expected(1))
+    async function key(target: HTMLElement, key: string, options: KeyboardEventInit = {}) {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }))
+      await nextTick()
+    }
+    await key(input, 'Enter', { shiftKey: true })
+    expect(count()).toBe(expected(2))
+    await key(input, 'Enter')
+    expect(count()).toBe(expected(1))
+    await key(input, 'Escape')
+    expect(host.querySelector('[role="search"]')).toBeNull()
+    await key(message, 'f', { metaKey: true })
+    expect(host.querySelector('[role="search"]')).toBeTruthy()
+    active.value = false
+    await nextTick()
+    expect(host.querySelector('[role="search"]')).toBeNull()
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

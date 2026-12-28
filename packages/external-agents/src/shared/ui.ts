@@ -1,4 +1,6 @@
 import type { ApprovalMode, MediaContent } from './ir.js'
+import type { DisplayReference } from './turn-context.js'
+export { displayTurn, splitTurnContext, turnContextSuffix } from './turn-context.js'
 export const nativeProviders = {
   codex: {
     usageInterval: 120_000,
@@ -144,7 +146,7 @@ export interface ExternalMessage {
   media?: readonly MediaContent[]
   fileLabels?: readonly string[]
   unsent?: boolean
-  references?: { type: 'file' | 'folder'; id: string; label: string }[]
+  references?: DisplayReference[]
   id: string
   role: 'user' | 'assistant' | 'system'
   text: string
@@ -210,6 +212,7 @@ export interface ExternalSessionDetail extends ExternalSessionSummary {
   directoryId?: string
   approval?: ApprovalMode
   effort?: string
+  commands?: readonly { name: string; description: string; hint?: string }[]
   models?: readonly ModelChoice[]
   selectedModelId?: string
   messages: readonly ExternalMessage[]

@@ -1,3 +1,4 @@
+import { displayTurn } from '../shared/turn-context.js'
 import { basename, isAbsolute } from 'node:path'
 import type { AgentContent, MediaContent } from '../shared/ir.js'
 import type { ModelChoice } from '../shared/ui.js'
@@ -42,7 +43,12 @@ export function withPaths(text: string, paths: DroppedPath[]) {
 }
 
 // 历史来自外部进程，只恢复标签，不能凭历史里的路径补发文件访问凭据。
-export function historyText(text: string) {
+export function historyText(raw: string) {
+  const message = historyPaths(raw)
+  return displayTurn(message.text, message.references)
+}
+
+function historyPaths(text: string) {
   const at = text.lastIndexOf(referenceMarker)
   if (at < 0) return { text }
   try {

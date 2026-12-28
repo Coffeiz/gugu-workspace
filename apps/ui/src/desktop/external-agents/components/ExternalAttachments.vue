@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
@@ -7,7 +7,19 @@ import Icon from '@/components/common/icons/Icon.vue'
 import { label, local } from '../utils/locale'
 import type { ExternalMessage, MediaContent } from '../types'
 
-defineProps<{ message: ExternalMessage; files: { name: string; content: string }[] }>()
+const props = defineProps<{ message: ExternalMessage; files: { name: string; content: string }[] }>()
+// 原生历史可能同时返回资源名称和行内引用。每个文件引用只抵消一个同名标签。
+const fileLabels = computed(() => {
+  const { role, fileLabels = [], references = [] } = props.message
+  if (role !== 'user' || !references.length) return fileLabels
+  const labels = [...fileLabels]
+  for (const reference of references) {
+    if (reference.type !== 'file' && reference.type !== 'folder') continue
+    const index = labels.indexOf(reference.label)
+    if (index >= 0) labels.splice(index, 1)
+  }
+  return labels
+})
 const preview = ref('')
 const src = (file: MediaContent) => 'data:' + file.mimeType + ';base64,' + file.data
 </script>
@@ -22,8 +34,8 @@ const src = (file: MediaContent) => 'data:' + file.mimeType + ';base64,' + file.
       <audio v-else controls preload="none" :src="src(file)" />
     </template>
   </div>
-  <div v-if="files.length || message.fileLabels?.length" class="msg-files">
-    <span v-for="(name, index) in message.fileLabels" :key="index" class="ea-file">
+  <div v-if="files.length || fileLabels.length" class="msg-files">
+    <span v-for="(name, index) in fileLabels" :key="index" class="ea-file">
       <Icon name="file.document" :size="15" /> {{ name }}
     </span>
     <details v-for="(file, index) in files" :key="file.name + index" class="ea-file">

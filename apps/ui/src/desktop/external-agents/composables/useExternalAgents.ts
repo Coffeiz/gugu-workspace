@@ -1,4 +1,4 @@
-import { isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
+import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
 import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
 import { useSessionListRefresh, type SidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
@@ -615,7 +615,8 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         {
           id: clientId,
           role: 'user',
-          text,
+          ...displayTurn(text, original?.references.flatMap(({ type, id, label }) =>
+            type === 'file' || type === 'folder' ? [{ type, id: String(id), label }] : [])),
           media: files,
           createdAt: new Date().toISOString(),
         },

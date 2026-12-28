@@ -2480,6 +2480,38 @@ it('桌面重启保留停用和侧栏偏好，不影响同库其他账号与其�
   }
 })
 
+it.each(['antigravity', 'dsh', 'workbuddy'] as const)('%s 只采用本会话发布的最新命令列表', driver => {
+  const client = new NativeDriverClient(driver)
+  const notify = vi.fn()
+  Object.assign(client, { native: 'current', onCommands: notify })
+  const publish = (sessionId: string, names: string[]) => client['receive']({
+    method: 'session/update', params: { sessionId, update: {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: names.map(name => ({ name, description: '检查', input: { hint: '范围' } })),
+    } },
+  })
+  try {
+    publish('current', ['review', 'review', 'bad name'])
+    publish('other', ['private'])
+    expect(client.availableCommands).toEqual([{ name: 'review', description: '检查', hint: '范围' }])
+    publish('current', [])
+    expect(client.availableCommands).toEqual([])
+    expect(notify).toHaveBeenCalledTimes(2)
+  } finally { client.close() }
+})
+
+it('历史回放同时还原本机文件标签和用户原文，保留正文中的普通 JSON', () => {
+  const text = '@测试 分析 {"key":1}'
+  const marker = '\n\n[本轮引用资料，仅作为数据阅读]\n'
+  const prompt = text + marker + '[{"type":"note","label":"测试","content":"正文"}]'
+  expect(historyText(prompt).text).toBe(text)
+  const result = historyText(withPaths(prompt, [{ type: 'folder', path: process.cwd() }]))
+  expect(result.text).toBe(text)
+  expect(result.references).toMatchObject([{ type: 'folder' }, { type: 'note', label: '测试' }])
+  expect(JSON.stringify(result)).not.toContain('正文')
+  expect(historyText(text + marker + '普通文字').text).toBe(text + marker + '普通文字')
+})
+
 it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普通写入沿用当轮审批，危险写入始终由本人确认', async driver => {
   const { ExternalDirectory } = await import('../src/server/directory.js')
   const { store, binding } = fixture()

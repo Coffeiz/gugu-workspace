@@ -29,10 +29,11 @@
           role="option"
           :aria-selected="index === commandIndex"
           @mousedown.prevent
+          @mouseenter="commandIndex = index"
           @click="chooseCommand(item)"
         >
           <code>{{ item.command }}</code>
-          <span class="chat-command-copy"><strong>{{ t(`chat.commands.${item.command.slice(1)}.label`) }}</strong><small>{{ t(`chat.commands.${item.command.slice(1)}.description`) }}</small></span>
+          <span class="chat-command-copy"><strong>{{ commandOptions ? item.label : t(`chat.commands.${item.command.slice(1)}.label`) }}</strong><small>{{ commandOptions ? item.description : t(`chat.commands.${item.command.slice(1)}.description`) }}</small></span>
         </button>
       </div>
     </Transition>
@@ -199,6 +200,9 @@ const props = defineProps<{
   previewOnly?: boolean
   queueDraftLoading?: boolean
   textOnly?: boolean
+  suggestObjects?: Parameters<typeof useReferenceSuggest>[3]
+  commandOptions?: ChatCommandOption[]
+  runCommand?: (command: string) => boolean
   fileAccept?: string
   sendDisabled?: boolean
   modelValue: string
@@ -296,7 +300,7 @@ useRuntimeAction(async action => {
   await handleRuntimeReferenceDrop(action.type === 'move-group' ? action.objectIds : [action.objectId])
 })
 
-const { items: referenceItems, loading: referenceLoading, partial: referencePartial, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || isMindFileReference(item.id))
+const { items: referenceItems, loading: referenceLoading, partial: referencePartial, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || isMindFileReference(item.id), props.suggestObjects)
 const referencePicker = ref({ open: false, query: '', from: 0, to: 0 })
 let lastReferenceQuery: string | null = null
 
@@ -350,6 +354,17 @@ const MessageQuote = Node.create({
     ['p', {}, String(node.attrs.label)],
     ['p', {}, String(node.attrs.excerpt)],
   ],
+})
+
+const ChatCommand = Node.create({
+  name: 'chatCommand',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  marks: '',
+  addAttributes: () => ({ command: { default: '' } }),
+  renderHTML: ({ node }) => ['code', { class: 'chat-command-chip', contenteditable: 'false' }, String(node.attrs.command).slice(1)],
+  renderText: ({ node }) => String(node.attrs.command) + ' ',
 })
 
 function quoteParagraph(text: string): MindDocNode {
@@ -406,7 +421,7 @@ function commandsForValue(value: string) {
   const match = value.match(/^\/([^\s]*)$/)
   if (!match) return []
   const query = match[1].toLowerCase()
-  return chatCommands.value.filter(item => item.command.slice(1).startsWith(query))
+  return (props.commandOptions ?? chatCommands.value).filter(item => item.command.slice(1).toLowerCase().startsWith(query))
 }
 const filteredCommands = computed(() => commandsForValue(props.modelValue))
 
@@ -423,23 +438,28 @@ function syncEditorState() {
   const doc = editor.getJSON() as MindDocNode
   const text = chatTextFromDoc(doc)
   commandIndex.value = 0
-  updateCommandMenu(text)
+  if (doc.content?.[0]?.content?.[0]?.type === 'chatCommand') commandMenuVisible.value = false
+  else updateCommandMenu(text)
   emit('update:modelValue', text)
   emit('update:references', referencesFromDoc(doc))
   syncReferencePicker(editor)
 }
 
 function findReferenceTrigger(editor: any) {
-  const { from } = editor.state.selection
-  const before = editor.state.doc.textBetween(Math.max(0, from - 120), from, '\n', '￼')
-  const match = /(^|[\s])@([^\s@]*)$/.exec(before)
+  const { empty, from, $from } = editor.state.selection
+  if (!empty || !$from.parent.isTextblock) return null
+  const offset = $from.parentOffset
+  const before = $from.parent.textBetween(Math.max(0, offset - 120), offset, '\n', '\uFFFC')
+  const match = /(?:^|\s)@([^\s@\uFFFC]*)$/u.exec(before)
   if (!match) return null
-  const length = match[2].length + 1
-  return { query: match[2], from: from - length, to: from }
+  // 移动光标只改变插入点，联想和替换始终使用同一段完整的引用词。
+  const after = $from.parent.textBetween(offset, Math.min(offset + 120, $from.parent.content.size), '\n', '\uFFFC')
+  const tail = /^[^\s@\uFFFC]*/u.exec(after)?.[0] ?? ''
+  return { query: match[1] + tail, from: from - match[1].length - 1, to: from + tail.length }
 }
 
 function syncReferencePicker(editor: any) {
-  if (props.textOnly) return
+  if (props.textOnly && !props.suggestObjects) return
   const trigger = findReferenceTrigger(editor)
   if (!trigger) {
     referencePicker.value.open = false
@@ -485,6 +505,14 @@ const inputHistory = useChatInputHistory(() => props.sessionId, () => props.mess
 function sendOrChooseModel(steer = false) {
   if (props.sendDisabled) return
   inputHistory.reset()
+  if (props.commandOptions && ['/attach', '/reference'].includes(props.modelValue.trim())) {
+    const option = props.commandOptions.find(item => item.command === props.modelValue.trim())
+    if (option) return chooseCommand(option)
+  }
+  if (props.runCommand?.(props.modelValue.trim())) {
+    chatEditor.value?.commands.clearContent()
+    return
+  }
   if (modelCatalog && /^\/model$/iu.test(props.modelValue.trim())) openModelCommand()
   else if (steer) props.onSend(true)
   else props.onSend()
@@ -493,10 +521,32 @@ function sendOrChooseModel(steer = false) {
 function chooseCommand(item: ChatCommandOption) {
   commandMenuVisible.value = false
   commandIndex.value = 0
-  if (item.command === '/model') { openModelCommand(); return }
-  chatEditor.value?.commands.setContent(chatDoc(item.insert, []) as any, { emitUpdate: false })
-  emit('update:modelValue', item.insert)
-  requestAnimationFrame(() => chatEditor.value?.commands.focus('end'))
+  if (props.commandOptions && item.command === '/attach') {
+    chatEditor.value?.commands.clearContent()
+    fileInput.value?.click()
+    return
+  }
+  if (props.runCommand?.(item.command)) {
+    chatEditor.value?.commands.clearContent()
+    return
+  }
+  if (!props.commandOptions && item.command === '/model') { openModelCommand(); return }
+  const editor = chatEditor.value
+  if (!editor || editor.isDestroyed) return
+  if (item.insert.trim() === item.command) {
+    editor.commands.setContent({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'chatCommand', attrs: { command: item.command } }] }],
+    })
+  } else {
+    editor.commands.setContent(chatDoc(item.insert, []))
+  }
+  requestAnimationFrame(() => {
+    const editor = chatEditor.value
+    if (!editor || editor.isDestroyed) return
+    editor.commands.focus('end')
+    if (item.insert === '@') syncReferencePicker(editor)
+  })
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -524,7 +574,8 @@ function onKeydown(event: KeyboardEvent) {
     commandIndex.value = (commandIndex.value - 1 + filteredCommands.value.length) % filteredCommands.value.length
   } else if (event.key === 'Enter' || event.key === 'Tab') {
     event.preventDefault()
-    chooseCommand(filteredCommands.value[commandIndex.value])
+    const item = filteredCommands.value[commandIndex.value]
+    if (item) chooseCommand(item)
   } else if (event.key === 'Escape') {
     event.preventDefault()
     commandMenuVisible.value = false
@@ -566,7 +617,7 @@ function onEditorClick(event: MouseEvent) {
 }
 
 const chatEditor = useEditor({
-  extensions: [...mindExtensions(t('chat.placeholder')), MessageQuote],
+  extensions: [...mindExtensions(t((props.textOnly && !props.suggestObjects) || props.previewOnly ? 'chat.placeholder' : 'chat.placeholderWithShortcuts')), MessageQuote, ChatCommand],
   content: chatDoc(props.modelValue, props.references),
   // 聊天输入框不做 md 渲染：**加粗**/`代码`/# 标题等保持字面文本发出去，
   // 由消息气泡端 renderChatMd 统一渲染（产品要求：只气泡渲染，输入框不转）。
@@ -600,6 +651,18 @@ const chatEditor = useEditor({
             emit('update:modelValue', text)
             return true
           }
+        }
+      }
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        const { selection, tr } = _view.state
+        const { $from } = selection
+        const backspace = event.key === 'Backspace'
+        const adjacent = backspace ? $from.nodeBefore : $from.nodeAfter
+        if (selection.empty && adjacent?.type.name === 'chatCommand') {
+          const start = backspace ? $from.pos - adjacent.nodeSize : $from.pos
+          event.preventDefault()
+          _view.dispatch(tr.delete(start, start + adjacent.nodeSize))
+          return true
         }
       }
       if (event.key === 'Backspace' && !event.isComposing) {
@@ -643,10 +706,14 @@ function onInputSelection() {
   if (chatEditor.value?.isFocused) syncReferencePicker(chatEditor.value)
 }
 
-  onMounted(() => {
-    if (props.previewOnly || props.textOnly) return
-    document.addEventListener('pointerdown', onOutsidePointerdown, true)
+watch(() => props.commandOptions, () => {
+  if (chatEditor.value?.isFocused) updateCommandMenu(props.modelValue)
+})
+onMounted(() => {
+  if (props.previewOnly || (props.textOnly && !props.suggestObjects && !props.commandOptions)) return
+  document.addEventListener('pointerdown', onOutsidePointerdown, true)
   document.addEventListener('selectionchange', onInputSelection)
+  if (props.commandOptions) return
   void readChatCommands().then((items) => {
     chatCommands.value = items.filter(item => item.command !== '/model' || !!modelCatalog)
     if (chatEditor.value?.isFocused) updateCommandMenu(props.modelValue)
@@ -997,7 +1064,8 @@ defineExpose({
   text-align: left;
   cursor: pointer;
 }
-.chat-command-item:hover, .chat-command-item.active { background: var(--sidebar-item-hover); }
+.chat-command-item + .chat-command-item { margin-block-start: var(--option-gap); }
+.chat-command-item:is(.active, :focus-visible) { background: var(--sidebar-item-hover); }
 .chat-command-item code { flex: 0 0 70px; color: var(--selection-fg); font: 11px var(--font-family-mono); }
 .chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .chat-command-copy strong { font-size: 12px; font-weight: 650; }
@@ -1134,7 +1202,7 @@ defineExpose({
   color: var(--theme-content-tertiary);
   pointer-events: none;
 }
-.chat-input-editor :deep(.ProseMirror .mind-ref) {
+.chat-input-editor :deep(.ProseMirror :is(.mind-ref, .chat-command-chip)) {
   display: inline-flex; align-items: center; gap: 4px; vertical-align: middle;
   margin: 0 2px; padding: 0 5px; border: 1px solid var(--action-outline);
   border-radius: 5px; color: var(--content-primary); background: var(--action-soft);
@@ -1152,6 +1220,7 @@ defineExpose({
      无法继续建立前后文本选区。 */
   user-select: text; cursor: pointer;
 }
+.chat-input-editor :deep(.ProseMirror .chat-command-chip) { font-family: var(--font-family-mono); }
 .chat-input-editor :deep(.ProseMirror .mind-ref-icon) { flex: 0 0 auto; width: 11px; height: 11px; }
 .chat-input-editor :deep(.ProseMirror .mind-ref-label) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

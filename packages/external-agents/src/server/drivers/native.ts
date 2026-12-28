@@ -630,6 +630,13 @@ export class NativeDriverClient implements AgentDriver {
   private processWorkspace?: string
   private historyWorkspace?: string
   private loading = ''
+  private commandSession = ''
+  private commands: { name: string; description: string; hint?: string }[] = []
+  onCommands?: () => void
+
+  get availableCommands() {
+    return this.native && this.commandSession === this.native ? this.commands : undefined
+  }
   private replayTool(method: string, p: Frame, items = this.replay, tools = this.replayTools) {
     const event = toolUpdate(method, p)
     if (!event) return
@@ -833,6 +840,21 @@ export class NativeDriverClient implements AgentDriver {
     const item = object(p.item)
     const session = this.acp ? p.sessionId : p.threadId
     const run = p.turnId ?? object(p.turn).id
+    if (this.acp && method === 'session/update' && !('id' in frame) && update.sessionUpdate === 'available_commands_update') {
+      if (typeof session !== 'string' || !session || (this.native && this.native !== session) ||
+          (this.loading && this.loading !== session) || !Array.isArray(update.availableCommands)) return
+      this.commandSession = session
+      const seen = new Set<string>()
+      this.commands = update.availableCommands.slice(0, 100).flatMap((raw: unknown) => {
+        const entry = object(raw)
+        const name = str(entry.name)
+        if (!/^[\p{L}\p{N}_.:-]{1,80}$/u.test(name) || seen.has(name)) return []
+        seen.add(name)
+        return [{ name, description: str(entry.description).slice(0, 300), hint: str(object(entry.input).hint).slice(0, 120) }]
+      })
+      if (this.native) this.onCommands?.()
+      return
+    }
     if (this.loading && session === this.loading && method === 'session/update' && !('id' in frame)) {
       const content = object(update.content)
       this.replayTool(method, p)
