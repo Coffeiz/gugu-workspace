@@ -154,6 +154,22 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(host.close).toHaveBeenCalledOnce()
   })
 
+  it('Core 空闲后仍等待外部智能体结束再重载', async () => {
+    const host = {
+      request: vi.fn(async () => true),
+      close: vi.fn(async () => undefined),
+    }
+    const lifecycle = new DesktopLifecycle(async () => host as never)
+    await lifecycle.start()
+    let externalBusy = true
+    const reload = lifecycle.whenIdle(() => lifecycle.pause(), undefined, () => externalBusy)
+    await vi.waitFor(() => expect(host.request).toHaveBeenCalledWith('core.devReloadIdle'))
+    expect(host.close).not.toHaveBeenCalled()
+    externalBusy = false
+    await reload
+    expect(host.close).toHaveBeenCalledOnce()
+  })
+
   it('关闭发生在启动期间仍回收晚到的 Host，不能重新进入运行态', async () => {
     let ready!: (value: { close(): Promise<void>; request(): Promise<unknown> }) => void
     const host = {

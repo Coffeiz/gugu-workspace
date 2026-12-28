@@ -1353,7 +1353,7 @@ else {
             if (closing || suspended) throw new DesktopError('closed', '桌面应用正在暂停或退出')
             ready()
             app.quit()
-          }, signal),
+          }, signal, external.hasActiveWork),
           listener => host.onAgentRunChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
           devNode ? signal => host.whenIdle(async () => {
             if (closing) throw new DesktopError('closed', '桌面应用正在退出')
@@ -1367,7 +1367,7 @@ else {
               report('host.start_failed', { error })
               throw error
             }
-          }, signal) : undefined, { ...files, content: fileContent }, (method, params, signal) => {
+          }, signal, external.hasActiveWork) : undefined, { ...files, content: fileContent }, (method, params, signal) => {
             if (method === 'agent.schedules.im.groupCatalog')
               return host.request('schedules.groupCatalog', { platform: params.platform })
             return scheduledIm(method, params, signal)

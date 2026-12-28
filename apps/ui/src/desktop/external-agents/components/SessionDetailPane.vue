@@ -3,6 +3,7 @@ import { decodeFileReferenceId } from '@gugu/core/file-reference'
 import { isExternalRunActive, nativeProviders } from '@gugu/external-agents/contracts'
 import { label, local } from '../utils/locale'
 import { computed, ref, watch, type PropType } from 'vue'
+import GuguChatScrollToBottom from '@/components/common/gugu-chat/messages/GuguChatScrollToBottom.vue'
 import { useMessageBottom } from '../composables/useMessageBottom'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -214,7 +215,7 @@ const fixedWorkspace = computed(() => {
 const rows = computed(() => externalChatRows(props.detail?.messages ?? []))
 
 const messageContent = ref<HTMLElement | null>(null)
-useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
+const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
 </script>
 
 <template>
@@ -379,6 +380,7 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
           />
         </div>
       </div>
+      <GuguChatScrollToBottom :visible="showScrollToBottom" @jump="scrollToBottom" />
       </div>
 
       <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
@@ -491,6 +493,8 @@ useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* 与咕咕聊天一致，贴底由消息列表接管，避免浏览器另行调整滚动位置。 */
+  overflow-anchor: none;
   padding: var(--space-md) var(--page-content-inset);
 }
 

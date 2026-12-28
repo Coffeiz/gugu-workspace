@@ -81,7 +81,7 @@ export class DesktopLifecycle {
     this.requestVersion++
     return this.current.request<T>(method, params, operationId)
   }
-  async whenIdle(action: () => Promise<void> | void, signal?: AbortSignal): Promise<void> {
+  async whenIdle(action: () => Promise<void> | void, signal?: AbortSignal, hostBusy?: () => boolean): Promise<void> {
     for (;;) {
       signal?.throwIfAborted()
       const host = this.current
@@ -96,7 +96,7 @@ export class DesktopLifecycle {
       if (this.terminal || this.current !== host || this.phase !== 'running')
         throw new DesktopError('closed', '本地运行时已切换，无法重载')
       // 检查期间已有新请求入队时，等它完成再重新确认。
-      if (idle === true && version === this.requestVersion) {
+      if (idle === true && version === this.requestVersion && !hostBusy?.()) {
         await action()
         return
       }

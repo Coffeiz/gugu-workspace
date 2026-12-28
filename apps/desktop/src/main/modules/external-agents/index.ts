@@ -73,6 +73,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
     }
   }
   return {
+    hasActiveWork: () => active?.hasActiveWork() ?? false,
     async resetApprovalsForAccountSwitch() {
       if (!active && !existsSync(ledger)) return
       // 切换期间已停止接收页面请求，旧账号账本仍需在关闭前撤销授权。
