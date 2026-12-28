@@ -17,7 +17,7 @@ import { promptInput, nativeContent } from '../input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent } from '../../shared/ir.js'
 import { codexUsage } from './usage.js'
 import type { Answer, ExternalProbeStage, HarnessUsage, NativeDriver } from '../../shared/ui.js'
-import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, str, type Frame } from '../rpc.js'
+import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, sanitizeErrorText, str, type Frame } from '../rpc.js'
 import { acpProviders, type AcpProvider } from './acp/providers.js'
 import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
@@ -321,6 +321,29 @@ export class NativeDriverClient implements AgentDriver {
 
   get probeTransportFailure() { return this.rpc?.failure }
 
+  /** 动态更新或清空当前回合的 MCP 访问权限，便于已绑定会话跨回合保活时不保留旧授权。 */
+  setAccess(access?: McpAccess) {
+    this.access = access
+  }
+  private createAccessProxy(): McpAccess {
+    const initial = this.access
+    return {
+      tools: initial?.tools ?? [],
+      resources: initial?.resources,
+      instructions: initial?.instructions,
+      project: (name, value) => this.access
+        ? this.access.project(name, value)
+        : { text: '未授权', isError: true },
+      readResource: async (uri) => {
+        if (!this.access?.readResource) return undefined
+        return this.access.readResource(uri)
+      },
+      call: async (name, args, id, signal) => {
+        if (!this.access) throw new Error('工具调用失败或未授权')
+        return this.access.call(name, args, id, signal)
+      },
+    }
+  }
   async probe(login = false, workspace?: string, managing = false) {
     this.stage = 'discovery'
     const bin = (this.binary = await this.discovery.resolve(this.driver))
@@ -345,7 +368,7 @@ export class NativeDriverClient implements AgentDriver {
     this.stage = 'startup'
     if (this.closed || (!this.acp && !launch)) throw new Error()
     if (this.access) {
-      this.bridge = await openMcp(this.access)
+      this.bridge = await openMcp(this.createAccessProxy())
       if (this.closed) {
         this.bridge.close()
         throw new Error()
@@ -502,6 +525,8 @@ export class NativeDriverClient implements AgentDriver {
         if (item.type === 'agentMessage' && str(item.text))
           items.push({ id: randomUUID(), role: 'assistant', createdAt: historyMessageTime(item, turn),
             content: [{ type: 'text', text: str(item.text) }] })
+        if (item.type === 'contextCompaction')
+          items.push({ id: str(item.id) || randomUUID(), role: 'context_compacted', content: [], createdAt: historyMessageTime(item, turn) })
         this.replayTool('item/completed', { item }, items, tools)
       }
     }
@@ -753,7 +778,7 @@ export class NativeDriverClient implements AgentDriver {
         if (['max_tokens', 'max_turn_requests', 'refusal'].includes(reason)) this.finish('failed', reason)
         else this.finish(status(reason))
       },
-      (err) => this.finish(err instanceof Rejected ? 'failed' : 'unknown'),
+      (err) => this.finish(err instanceof Rejected ? 'failed' : 'unknown', 'failed', err instanceof Rejected && err.message ? err.message : undefined),
     )
   }
   async cancel(ref: ExternalSessionRef) {
@@ -809,11 +834,11 @@ export class NativeDriverClient implements AgentDriver {
     clearTimeout(this.pending?.timer)
     this.pending = undefined
   }
-  private finish(result: Resolution, code = 'failed') {
+  private finish(result: Resolution, code = 'failed', message?: string) {
     clearTimeout(this.watchdog)
     this.clear()
     this.nextQuestion = undefined
-    this.live?.push(result === 'failed' ? { type: 'run.failed', code } : { type: `run.${result}` })
+    this.live?.push(result === 'failed' ? { type: 'run.failed', code, ...(message ? { message } : {}) } : { type: `run.${result}` })
   }
   close() {
     this.closed = true
@@ -938,7 +963,26 @@ export class NativeDriverClient implements AgentDriver {
         const event = toolUpdate('item/completed', { item })
         if (event) stream.push(event)
       }
-      return this.finish(status(object(p.turn).status))
+      const turn = object(p.turn)
+      const turnError = sanitizeErrorText(object(turn.error).message || turn.errorMessage)
+      return this.finish(status(turn.status), 'failed', turnError)
+    }
+    if (this.acp && method === 'session/update' && !('id' in frame) && update.sessionUpdate === 'compaction_update') {
+      const statusText = str(update.status)
+      const messageId = str(update.compactionId) || str(update.id) || randomUUID()
+      if (statusText === 'in_progress' || statusText === 'started')
+        stream.push({ type: 'context.compaction', status: 'started', messageId })
+      else if (statusText === 'completed' || !statusText)
+        stream.push({ type: 'context.compaction', status: 'completed', messageId })
+      return
+    }
+    if (!this.acp && (method === 'item/started' || method === 'item/completed') && item.type === 'contextCompaction') {
+      stream.push({
+        type: 'context.compaction',
+        status: method === 'item/started' ? 'started' : 'completed',
+        messageId: str(item.id) || randomUUID(),
+      })
+      return
     }
     if (method === 'item/agentMessage/delta' && run === this.run)
       stream.push({ type: 'message.delta', messageId: str(p.itemId), text: str(p.delta) })

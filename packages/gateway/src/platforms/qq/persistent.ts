@@ -25,7 +25,7 @@ export interface QqProjectionOptions {
   legacyMessageId?: string
   policyVersion: string
   receipts: Pick<ImRunDeliveryPorts<unknown>['receipts'], 'begin' | 'settle'> & { projection?: ImPlatformProjectionStore }
-  sender: Pick<ReturnType<typeof createQqSender>, 'privateStream' | 'text' | 'prepareText'>
+  sender: Pick<ReturnType<typeof createQqSender>, 'privateStream' | 'text' | 'prepareText' | 'flushToolSummary'>
   authorize(): Promise<boolean>
   acceptedEvidence?: {
     scope: ImConversationScope
@@ -293,6 +293,7 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
     commitEvent()
     version=await store!.checkpoint(version,snapshot())
    }
+   if(event.type==='final')await options.sender.flushToolSummary(target,options.authorize)
    const frame=pendingFrame()
    if(!timed&&!stopped&&state.stage==='open'&&frame)scheduleFlush(input,Math.max(0,frame.flushInterval-(now()-state.lastFlushAt)))
    return acknowledged()

@@ -165,7 +165,7 @@ src/server/drivers/acp/
 
 在「智能体」页面确认 DeepSeek Harness 显示可用，点击新建，选择客户端和工作区。咕咕使用 `dsh --profile acp`。连接状态表示本地协议已就绪，模型凭据和额度由 Harness 管理，握手不发送模型请求。ACP 未返回云端账号，实例按默认配置目录的真实路径与文件系统身份绑定。咕咕账号之间的登记与 MCP 授权相互隔离。
 
-- **继续对话**　`session/resume` 恢复原生上下文，当前 ACP 不回放消息时，咕咕并行通过临时插件调用 `sessionPersistence.open(id, "read")`，按 ID 打开单个会话，无需遍历目录。核对会话和工作区且原生恢复成功后，向页面及 `session_read` 提供用户文本、助手文本及工具卡。跳过系统注入和推理内容。迁移只复制日志文件，正常读取走 DSH 服务，账本不另存正文。
+- **继续对话**　`session/resume` 恢复原生上下文，当前 ACP 不回放消息时，咕咕并行通过临时插件调用 `sessionPersistence.open(id, "read")`，按 ID 打开单个会话，无需遍历目录。核对会话和工作区且原生恢复成功后，向页面及 `agent_read` 提供用户文本、助手文本及工具卡。跳过系统注入和推理内容。迁移只复制日志文件，正常读取走 DSH 服务，账本不另存正文。
 - **工作区与删除**　首次发送前可切换目录。已有原生会话恢复时 DSH 强制校验原目录，点击顶栏可查看说明。删除时通过 DSH 的 `sessionPersistence.reserveDeletion` 取得写锁，核对工作区和完整 ID 后删除单个根会话。有关联子会话、占用或无法核实范围时保留记录，可另行确认只移除咕咕绑定。结果未知时先核实咕咕管理的任务，再确认任务已结束。
 - **模型与工具**　按 ACP 的 `configOptions` 展示模型来源及当前模型支持的档位。图片、音频随握手能力显示。自动模式按请求应答单次授权。按需单独开启咕咕 MCP。
 - **扩展驱动**　[客户端](src/server/drivers/acp/client.ts)处理协议版本、恢复方式、MCP 注入、发送和取消。[驱动注册表](src/server/drivers/acp/providers.ts)声明共享契约，各客户端的参数、身份与可选能力放在独立目录。Antigravity 仍要求 `loadSession`，不因新增 `resume` 支持降低原来的回放要求。
@@ -184,13 +184,13 @@ src/server/drivers/acp/
 
 ## 切换工作区
 
-咕咕和启用 MCP 的外部客户端可通过 `session_set` 请求切换本账号的会话工作区。先用 `list_workspaces` 查询可用 ID，再按[工具契约](../agent/src/tools/sessions/README.md)单独设置 `workspace_id`。省略 `session_id` 表示调用方自身，指定编号可操作其他空闲会话。MCP 切换沿用发起会话的本轮权限。切换成功后，外部目标会话恢复请求确认。
+咕咕和启用 MCP 的外部客户端可通过 `agent_set` 请求切换本账号的会话工作区。先用 `list_workspaces` 查询可用 ID，再按[工具契约](../agent/src/tools/sessions/README.md)单独设置 `workspace_id`。必须传 `target`。跨会话切换前核对目标空闲且 `capabilities.change_workspace=true`。桌面咕咕目标排队或运行时返回 `busy`，请等空闲后重新查询。MCP 切换沿用发起会话的本轮权限。切换成功后，外部目标会话恢复请求确认。
 
 咕咕发起的工作区、模型和推理档位变更统一由内置会话权限门处理。桌面主进程生成变更摘要与版本，自动批准或在会话内确认后复核版本并提交。目标发生变化时拒绝旧计划。修改权限模式本身始终需要主人确认。
 
 自身切换在本轮结束时提交。外部会话在途请求只保留在当前进程，若进程异常退出或原生任务结果未知，先核对绑定。下次投递按新目录恢复原生会话，目录身份不符时停止，不能自动改建新会话。
 
-手动切换前先处理草稿、附件和在途任务。等待审批、投递结果未知或配置尚未核对时无法切换。可切换到个人文件或已授权的工作区。原目录里的文件不会移动，历史消息里提到的路径也不会改写。
+手动切换会保留未发送的纯文字草稿。切换前需处理草稿中的附件、引用和在途任务。等待审批、投递结果未知或配置尚未核对时无法切换。可切换到个人文件或已授权的工作区。原目录里的文件不会移动，历史消息里提到的路径也不会改写。
 
 桌面宿主解析目录 ID。Codex 使用 `thread/resume`，Antigravity 使用 `session/load`。WorkBuddy 与 DeepSeek Harness 的草稿可换目录，已绑定会话保持在首次投递的工作区。恢复后再次校验账号、目录身份和会话版本，再提交本地绑定并通知其他窗口。失败时保留原绑定，不创建会话、不发送消息。切换成功后，后续执行使用新目录和请求确认模式，客户端的咕咕 MCP 开关保持不变。
 
@@ -285,11 +285,9 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 自动批准需要明确确认。运行中切回请求确认也从下一轮生效。如需立即结束当前授权下的执行，请停止任务。重启桌面服务后保留选择。切换工作区、退出或切换桌面账号、检测到对应外部客户端退出或更换账号时恢复请求确认。原生提问需手动回答。未知请求不自动批准。
 
-请求确认不保证每条命令弹窗。原生客户端可直接执行或自行拒绝操作。外部会话的 `session_set get` 返回本轮生效模式、下一轮会话偏好、原生审批策略（`approval_policy`）、执行方（`approval_enforcement`）和当前入口能否远程交互（`supports_remote_interaction`）。仅限本地审批的请求仍需在桌面端处理。
+请求确认不保证每条命令弹窗。原生客户端可直接执行或自行拒绝操作。本轮生效的权限和审批记录在会话详情查看。可远程处理的问答与确认可由主人经咕咕私聊处理，仅限本地的请求仍须在桌面端或原生客户端处理。
 
-`session_read` 和 `session_set get` 的 `permission_stats` 按最近一次投递返回投递 ID、本轮模式、请求数、人工允许数、自动允许数、拒绝数和过期数（含取消与中断），并按原生客户端（`native`）和咕咕工具（`mcp`）拆分。等待中的请求只计入请求数。统计仅存内存，不保存操作内容，重启后无记录返回 `null`。零请求只表示咕咕未收到审批，无法据此判断命令是否执行。
-
-外部 MCP 的会话目录、历史和设置仍排除 IM。已验证主人从 IM 派发任务时，四个客户端共用当轮回信权限。使用 `session_send` 指定原始 `session_id` 即可回信一次。经宿主绑定的主人原私聊直接发送。原群聊遵循外部智能体本轮的审批模式。`auto` 自动发送，`confirm` 通过常规发送审批后投递。群聊回信对群成员可见。
+外部 MCP 的会话目录、历史和设置仍排除 IM。已验证主人从 IM 派发任务时，四个客户端共用当轮回信权限。使用 `agent_send` 指定 `target="session:来源编号"` 即可回信一次。经宿主绑定的主人原私聊直接发送。原群聊遵循外部智能体本轮的审批模式。`auto` 自动发送，`confirm` 通过常规发送审批后投递。群聊回信对群成员可见。
 
 宿主核对原收件事件、账号、会话、投递编号和当前机器人绑定。批准后直接发送文本到原 IM，不启动新运行。发送成功时省略同一任务的完成摘要。传输结果未知时不自动重发。授权随本轮结束或连接失效而撤销，不随历史消息恢复。
 
@@ -327,24 +325,35 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 1. 在「个人设置 → 智能体」中选择客户端，打开「咕咕 MCP」。确认后，该客户端在当前咕咕账号下的所有新旧会话从下一轮起都能使用下表中的工具。各客户端分别设置，默认关闭。无需先选择会话。
 2. 桌面应用每轮临时提供 stdio 服务，仅公布 `gugu_search_tools` 和 `gugu_call_tool`。不修改 CLI 全局配置，单独从终端启动的客户端不会因此得到权限。 在本轮桥接开启时，共享驱动根据原生协议的服务名和工具标识识别这两个入口，仅代答单次原生许可。业务审批仍由咕咕按本轮模式执行，自动批准下删除等危险操作仍需确认。第三方工具、身份不明确的请求和需要填写的表单沿用原生流程。WorkBuddy 的 MCP 请求显示服务与操作名称。Codex 恢复会话和读取历史时允许指向同一真实目录的路径别名。
-3. MCP 通过 `session_send` 向同账号可投递会话派任务、追问和回传结果时直接发送。修改模型、推理档位和工作区仍遵循发起会话本轮的审批模式。「请求确认」在发起会话展示变更前后值，「自动批准」直接执行。查询、无变化的设置和回执重放不触发审批。MCP 无权改变权限模式。
+3. MCP 通过 `agent_send` 向同账号可投递会话派任务、追问和回传结果时直接发送。修改模型、推理档位和工作区仍遵循发起会话本轮的审批模式。「请求确认」在发起会话展示变更前后值，「自动批准」直接执行。查询、无变化的设置和回执重放不触发审批。MCP 无权改变权限模式。
 4. 关闭「咕咕 MCP」并确认，立即阻止已有连接后续调用，取消尚未处理的 MCP 权限请求。暂时离线时仍可从设置中撤销已有授权。
 
 例如，只为 Codex 启用时，已有的 Codex 会话从下一轮起可查询已绑定的 Antigravity 会话。Antigravity 自身仍无权调用咕咕工具。撤销 Codex 授权不会撤回已送达的消息。
 
 ### 发现与调用
 
-先向 `gugu_search_tools` 传入 `{"query":"会话"}` 搜索，或传入 `{"names":["session_list"]}` 获取参数定义。再向 `gugu_call_tool` 传入业务原名和参数。
+MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用方式以及 `agent_wait`、跨会话资料边界、`outcome_unknown` 与破坏性确认等协作规则（不同客户端是否注入上下文以各端实现为准）。
+
+`gugu_search_tools` 的 `description`（严格控制在 1,024 字符内）直接提供 L0 能力目录：列出 `agent` 全部 8 个协作工具（`agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond`）以及 `project`、`calendar`、`note`、`canvas`、`schedule`、`workspace` 六个工作空间模块。
+
+支持四种渐进式查询方式，再向 `gugu_call_tool` 传入业务原名和参数：
+
+- 传 `{"module":"note"}`（或 `view: "summary"`）查看模块工具摘要。
+- 传 `{"module":"note","view":"guide"}` 读取该模块的共享操作指南（来源为 `packages/core/src/host/external-guides.ts`，`module: "session"` 兼容映射到 `agent` 指南）。
+- 传 `{"query":"会话"}` 按关键词搜索。
+- 传 `{"names":["agent_list","agent_read","agent_send"]}` 批量获取完整参数定义（已知工具名时可直接跳过模块目录）。
 
 ```json
-{"tool_name":"session_list","arguments":{"platform":"gugu","query":"资料整理"}}
+{"tool_name":"agent_list","arguments":{"driver":"gugu","query":"资料整理"}}
 ```
 
 | 授权范围 | 可发现的业务工具 |
 | --- | --- |
 | 按会话权限读取单个对象 | `get_project`、`note_get`、`canvas_get`、`get_scheduled_task`、`view_media` |
-| 会话列表、历史、发送 | `session_list`、`session_read`、`session_send` |
-| 查询或申请修改模型、推理档位及会话工作区 | `session_set` |
+| 经确认新建、停止及在线等待 | `agent_create`、`agent_cancel`、`agent_wait` |
+| 会话列表、历史、发送 | `agent_list`、`agent_read`、`agent_send` |
+| 经主人确认答复外部会话待处理交互 | `agent_respond` |
+| 查询或申请修改模型、推理档位及会话工作区 | `agent_set` |
 | 项目、笔记、日历、画布、定时任务、工作区（只读） | `list_projects`、`note_search`、`list_events`、`canvas_list`、`list_scheduled_tasks`、`list_workspaces` |
 
 ### 五类业务读写
@@ -380,10 +389,11 @@ Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用
 | `canvas_list` | `canvases[]` 中的 `canvas_id`、`title` | 同名按编号区分，不返回节点和连线 |
 | `list_scheduled_tasks` | `id`、`name`、`when`、`schedule_status` | 只列独立任务，隐藏执行指令 |
 | `list_workspaces` | `workspace_id`、`name` | 可用文件工作区，切换时直接传该编号，不返回路径 |
-| `session_list` | `sessions[]` 中的 `session_id`、`platform`、`source`、`title`、`workspace_id`、`execution_phase`、`updated_at` | 合并普通会话与已绑定的外部会话，外部条目还可含 `status`、`model_id`、`reasoning_effort` |
-| `session_read` | `messages[]` 中的 `message_id`、`seq`、`role`、`content`、`created_at` 和窗口的 `has_more` | 只读用户与助手文本。可信转发可含 `received_from_session_id`、`received_from_session_title`、`received_from_agent` |
-| `session_send` | `target_session_id`、`dispatch`、`message_id`，有运行编号时含 `run_id` | started 表示已启动，replayed 表示复用收据，replied 表示已发送原 IM 回信（只返回目标和状态）。结果未知时先核对 |
-| `session_set` | 查询返回 `model`、`capabilities`，按需返回 `available_models`。模型修改返回 `current`、`changed`、`effective_from`、`active_run_affected` | 版本、重放和工作区变更信息依目标能力返回。审批由发起方及目标服务执行 |
+| `agent_list` | `items[]` 中的 `target`、`platform`、`source`、`title`、`workspace_id`、`execution_phase`、`updated_at` | 合并普通会话与已绑定的外部会话，外部条目还可含 `status`、`model_id`、`reasoning_effort` |
+| `agent_read` | `status`、`items`、`next_cursor` | 按时间线读取消息和已结束工具摘要，可用 `limit`、`cursor` 分页。活跃任务可带执行编号 |
+| `agent_send` | `target_session_id`、`dispatch`、`message_id`，有运行编号时含 `run_id` | started 表示已启动，replayed 表示复用收据，replied 表示已发送原 IM 回信（只返回目标和状态）。结果未知时先核对 |
+| `agent_respond` | 当前请求的 `target`、`request_id`、`status` | 从 `agent_read` 取 `pending_interaction.request_id`。提交一种 `response`（`decision: allow_once/deny`、`text` 或 `option_ids`），经主人确认后送回目标。咕咕目标请从咕咕会话处理 |
+| `agent_set` | 只传 `target` 查询模型、档位、工作区和变更能力。可用 `list_models: true` 列出模型 | 更新时传 `model_id`、`reasoning_effort` 或单独传 `workspace_id`。宿主负责审批和并发校验 |
 
 会话列表和历史默认 20 条，最多 50 条。历史每条最多 1,200 个 Unicode 码点。咕咕沿用数据库消息编号和序号，原生客户端按可见消息顺序编号。请在同一会话中使用游标，原生历史变化后重新定位。
 
@@ -438,13 +448,13 @@ L3:周五核对首页。
 
 例如，在已启用咕咕 MCP 的 Codex 会话中输入「把上面的修复方案发给 Antigravity 的『方案复核』会话，请它检查遗漏的边界条件」。
 
-1. 发起方用 `session_list` 定位目标，再用 `session_send` 发送指定文本。审批遵循发起会话的设置。
+1. 发起方用 `agent_list` 定位目标，再用 `agent_send` 发送指定文本。审批遵循发起会话的设置。
 2. 目标会话用自己的模型和工作区处理消息。消息上方显示来源，点击可回到原会话。不会自动复制完整历史、附件或工作区。
-3. 投递回执仅说明发送状态。需要查看复核结果时，打开目标会话或请发起方用 `session_read` 读取回复。
+3. 投递回执仅说明发送状态。需要查看复核结果时，打开目标会话或请发起方用 `agent_read` 读取回复。
 
 ## 让咕咕联系外部会话
 
-在咕咕中使用不带前缀的 [Session 工具](../agent/src/tools/sessions/README.md)。通过 `session_list` 按平台和标题取得本地会话 ID，用 `session_send` 投递，再用 `session_read` 查看目标回复。需要换模型时，调用 `session_set` 的 get 查询目标驱动支持的组合，set 修改下一轮选择。当前轮次保持原配置。
+在咕咕中使用不带前缀的 [智能体协作工具](../agent/src/tools/sessions/README.md)。通过 `agent_list` 按驱动和标题取得 target，用 `agent_send` 投递，再用 `agent_read` 查看目标回复。需要换模型时，用 `agent_set` 传 `target` 和 `list_models:true` 查询，再单独提交 `target` 和 `model_id`。DSH 创建和切换均接受唯一短名。同名时请原样使用目录中的完整 ID 字符串。当前轮次保持原配置。
 
 [模型适配器](src/server/drivers/models.ts) 负责原生选项与统一字段的转换。Codex 需区分下一轮偏好与实际运行值，Antigravity 需逐项核对模型和思考级别。原生状态未知时先核对，禁止根据缓存宣告成功。
 
@@ -475,7 +485,7 @@ L3:周五核对首页。
 
 会话目录区分排队、运行、等待输入、等待确认、停止中及失联。回执只关联对应派发。驱动能力和当前连接共同决定能否应答，失联后结果不明时先回读，不自动重放。任务进度默认只随来源会话展示，不进定时任务通知。额外 IM 摘要须显式订阅。外部会话的 `effective_scope` 为 `session`，权限偏好下一轮生效，无法核实的 Shell 缓存状态返回 `null`。
 
-咕咕只能向声明支持的驱动提议会话级权限偏好，必须经主人确认，下一轮生效。原生待批操作仍需单独处理。外部 MCP 无权修改权限模式。模拟驱动验收与本机握手的范围见[跨会话交互与权限确认](../../docs/prds/PRD-AGENT-12-跨会话交互与权限确认.md)。
+咕咕只能向声明支持的驱动提议会话级权限偏好，必须经主人确认，下一轮生效。原生待批操作仍需单独处理。外部 MCP 无权修改权限模式。模拟驱动验收与本机握手的范围见[跨会话交互与权限确认](../../docs/prds/completed/%5B已完成%5DPRD-AGENT-12-跨会话交互与权限确认.md)。
 
 ### 持续推理与普通档位
 

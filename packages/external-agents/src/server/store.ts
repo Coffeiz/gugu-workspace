@@ -1,6 +1,39 @@
 import { SessionQueue, type QueuedSend } from './queue.js'
-import type { QueueChange } from '../shared/ui.js'
+import type { QueueChange, QueuedAttachmentMeta } from '../shared/ui.js'
 import type { MediaContent } from '../shared/ir.js'
+
+const MEDIA_EXT_BY_MIME: Readonly<Record<string, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/bmp': 'bmp',
+  'image/avif': 'avif',
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/webm': 'webm',
+}
+
+function buildQueuedAttachmentItems(files: readonly MediaContent[], references: readonly string[]): QueuedAttachmentMeta[] {
+  const items: QueuedAttachmentMeta[] = files.map((file, index) => {
+    const ext = MEDIA_EXT_BY_MIME[file.mimeType.toLowerCase()] ?? file.mimeType.split('/')[1]?.replace(/[^a-z0-9]+/giu, '')
+    const base = file.type === 'image' ? `image-${index + 1}` : `audio-${index + 1}`
+    return {
+      name: ext ? `${base}.${ext}` : base,
+      kind: file.type,
+      mimeType: file.mimeType,
+      mediaIndex: index,
+    }
+  })
+  for (let i = 0; i < references.length; i++) {
+    const reference = references[i]!
+    const label = reference.split(/[\\/]/u).pop()?.trim() || `file-${i + 1}`
+    items.push({ name: label.slice(0, 120), kind: 'file', reference })
+  }
+  return items
+}
 import { dirname, join } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -51,6 +84,21 @@ function displayBinding(row: Binding) {
   row.unnamed = true
   row.title = nativeProviders[row.driver].name + ' · ' + (row.workspace.split(/[\\/]/).pop() || '新会话')
   return row
+}
+
+export type WaitRef = { target: string; run_id?: string; delivery_id?: string }
+export type ExternalWait = {
+  id: string
+  session: string
+  delivery: string
+  deadline: number
+  binding: string
+  targets: WaitRef[]
+  mode: 'any' | 'all'
+  onInteraction: 'continue' | 'return'
+}
+export function waitBinding(b: Binding) {
+  return JSON.stringify([b.instance,b.native,b.directory,b.identity,b.approval,b.revision,b.mcpGeneration])
 }
 
 export class Registry {
@@ -128,6 +176,7 @@ export class Registry {
   create(
     b: Pick<Binding, 'driver' | 'instance' | 'native' | 'directory' | 'workspace' | 'identity' | 'title'>,
     id: string = randomUUID(),
+    initial?: { model?: string; effort?: string; creationIntent: string },
   ) {
     return this.transaction(() => {
       this.db
@@ -147,6 +196,13 @@ export class Registry {
           new Date().toISOString(),
         )
       this.db.prepare('INSERT INTO external_preferences(session) VALUES (?)').run(id)
+      if (initial?.model) {
+        this.db.prepare('UPDATE external_sessions SET model=? WHERE id=? AND owner=?').run(initial.model, id, this.owner)
+        if (initial.effort) this.db.prepare('INSERT INTO external_efforts(session,model,effort) VALUES(?,?,?)')
+          .run(id, initial.model, initial.effort)
+      }
+      if (initial) this.db.prepare('INSERT INTO external_config_receipts(session,request,receipt) VALUES(?,?,?)')
+        .run(id, 'create', initial.creationIntent)
       return this.get(id)
     })
   }
@@ -271,22 +327,91 @@ export class Registry {
   }
   receipt(id: string, client: string) {
     this.get(id)
-    return this.db
-      .prepare('SELECT rowid message_id,id run_id FROM external_deliveries WHERE session=? AND client=?')
-      .get(id, client) as { message_id: number; run_id: string } | undefined
+    const row = this.db.prepare(`SELECT rowid message_id,id delivery_id,state,
+      CASE WHEN json_valid(source) THEN json_extract(source,'$.intent') END intent,
+      CASE WHEN json_valid(source) THEN json_extract(source,'$.joined_run') END joined_run
+      FROM external_deliveries WHERE session=? AND client=?`).get(id, client) as
+      { message_id: number; delivery_id: string; state: ExternalDeliveryState; intent: string | null; joined_run: string | null } | undefined
+    return row && { ...row, run_id: row.joined_run ?? row.delivery_id }
+  }
+  joinedDelivery(id: string, delivery: string) {
+    this.get(id)
+    const row = this.db.prepare(`SELECT state, CASE WHEN json_valid(source) THEN json_extract(source,'$.joined_run') END run_id
+      FROM external_deliveries WHERE session=? AND id=?`).get(id, delivery)
+    return row?.run_id && typeof row.run_id === 'string' ? { state: row.state as ExternalDeliveryState, run_id: row.run_id } : null
   }
   deliverySources(id: string) {
     return this.db.prepare(`SELECT d.source FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
       WHERE s.owner=? AND s.id=? AND d.source IS NOT NULL`).all(this.owner, id)
   }
+  canRegisterWait(b: Binding) {
+    if (!b.latest || !b.mcpGeneration) return false
+    return !!this.db.prepare(`SELECT 1 FROM external_deliveries d WHERE session=? AND id=?
+      AND NOT EXISTS (SELECT 1 FROM external_waits w WHERE w.delivery=d.id)
+      AND (source IS NULL OR NOT json_valid(source) OR json_extract(source,'$.background_wait') IS NULL)`)
+      .get(b.id, b.latest)
+  }
+  registerWait(entry: ExternalWait) {
+    return this.transaction(() => {
+      const source = this.get(entry.session)
+      if (this.db.prepare('SELECT 1 FROM external_waits WHERE session=? AND delivery=?').get(entry.session,entry.delivery))
+        return 'budget_exhausted'
+      if (source.latest !== entry.delivery || !this.canRegisterWait(source) || waitBinding(source) !== entry.binding)
+        return 'unavailable'
+      const waits = this.pendingWaits().filter(wait => wait.deadline > Date.now())
+      if (waits.length >= 64) return 'budget_exhausted'
+      const origins = new Map(this.list().map(binding => [binding.id, 'session:' + (binding.number + 2147483647)]))
+      const actor = origins.get(source.id)
+      const pending = entry.targets.map(target => target.target)
+      const seen = new Set<string>()
+      while (pending.length) {
+        const target = pending.pop()!
+        if (target === actor) return 'cycle'
+        if (seen.has(target)) continue
+        seen.add(target)
+        for (const waiter of waits) if (origins.get(waiter.session) === target)
+          pending.push(...waiter.targets.map(ref => ref.target))
+      }
+      const saved = this.db.prepare(`INSERT INTO external_waits(session,delivery,id,payload,deadline)
+        VALUES(?,?,?,?,?) ON CONFLICT(delivery) DO NOTHING`)
+        .run(entry.session, entry.delivery, entry.id, JSON.stringify(entry), entry.deadline)
+      return saved.changes ? 'registered' : 'budget_exhausted'
+    })
+  }
+  pendingWaits() {
+    return this.db.prepare(`SELECT w.payload FROM external_waits w JOIN external_sessions s ON s.id=w.session
+      WHERE s.owner=? AND w.consumed=0 ORDER BY w.deadline`).all(this.owner)
+      .map(row => JSON.parse(String(row.payload)) as ExternalWait)
+  }
+  consumeWait(entry: ExternalWait) {
+    return this.db.prepare(`UPDATE external_waits SET consumed=1 WHERE session=? AND id=? AND consumed=0
+      AND EXISTS(SELECT 1 FROM external_sessions s WHERE s.id=external_waits.session AND s.owner=?)`)
+      .run(entry.session, entry.id, this.owner).changes === 1
+  }
+  waitDeliveryState(entry: ExternalWait) {
+    this.get(entry.session)
+    return this.db.prepare('SELECT state FROM external_deliveries WHERE session=? AND id=?')
+      .get(entry.session, entry.delivery)?.state as ExternalDeliveryState | undefined
+  }
+  hasQueued(id: string) {
+    this.get(id)
+    return !!this.db.prepare('SELECT 1 FROM external_queue WHERE session=? LIMIT 1').get(id)
+  }
   pending(id: string) { return this.queue.summary(this.get(id)) }
+  queueMedia(id: string, key: number, version: number, index: number) {
+    return this.queue.readMedia(this.get(id), key, version, index)
+  }
+  takeQueue(id: string, key: number, version: number) {
+    return this.transaction(() => this.queue.take(this.get(id), key, version))
+  }
   next(id: string, steer?: Extract<QueueChange, { kind: 'steer' }>) { return this.queue.peek(this.get(id), steer) }
   pause(id: string) { this.queue.pause(this.get(id)) }
   enqueue(id: string, client: string, text: string, files: MediaContent[], references: string[]) {
     this.transaction(() => {
       const b = this.get(id)
       if (b.state === 'unknown' || b.intent) throw new Error()
-      this.queue.add(b, client, { text, references, attachments: files.length + references.length }, files,
+      const attachmentItems = buildQueuedAttachmentItems(files, references)
+      this.queue.add(b, client, { text, references, attachments: files.length + references.length, attachmentItems }, files,
         ['failed','cancelled','recovered','stopping'].includes(b.state))
     })
   }
@@ -300,7 +425,8 @@ export class Registry {
       this.queue.claim(b, item, true)
       // 发出 RPC 前留下去重回执。失联时不能把可能已追加的消息再次作为下一轮发送。
       this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,source,state)
-        VALUES (?,?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation, source ?? null)
+        VALUES (?,?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation,
+        JSON.stringify({ ...(source ? JSON.parse(source) : {}), joined_run: delivery }))
     })
   }
   settleSteer(id: string, item: QueuedSend, result: 'accepted' | 'rejected' | 'unknown') {
@@ -313,12 +439,13 @@ export class Registry {
         this.db.prepare('DELETE FROM external_deliveries WHERE session=? AND client=? AND generation=?')
           .run(id, item.clientId, this.generation)
         const { text, references, attachments } = item
-        this.queue.add(b, item.clientId, { text, references, attachments }, item.files, true)
+        const attachmentItems = item.attachmentItems ?? buildQueuedAttachmentItems(item.files, references)
+        this.queue.add(b, item.clientId, { text, references, attachments, attachmentItems }, item.files, true)
         this.queue.pause(b)
       } else this.queue.pause(b)
     })
   }
-  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend) {
+  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend, wait?: ExternalWait) {
     return this.transaction(() => {
       const b = this.get(id)
       const old = this.db
@@ -329,6 +456,7 @@ export class Registry {
         return null
       }
       if (blocked(b.state) || b.intent) throw new Error()
+      if (wait && (wait.session !== id || waitBinding(b) !== wait.binding || !this.consumeWait(wait))) return null
       this.queue.claim(b, queued)
       const delivery = randomUUID()
       this.db
@@ -350,7 +478,7 @@ export class Registry {
         )
         .run(state, seq, run ?? null, id, this.generation, seq)
       if (!updated.changes) throw new Error()
-      if (['failed','cancelled','unknown','stopping'].includes(state) || workspace)
+      if (['failed','unknown'].includes(state) || workspace)
         this.db.prepare('UPDATE external_queue SET paused=1 WHERE session IN (SELECT id FROM external_sessions WHERE owner=? AND latest=?)')
           .run(this.owner, id)
       if (state === 'completed' && title) {

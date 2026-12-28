@@ -11,11 +11,23 @@ export function missingRollout(target: string | undefined, error: unknown) {
   const e = object(error)
   return !!target && e.code === -32600 && e.message === 'no rollout found for thread id ' + target
 }
-export class Rejected extends Error {}
+export function sanitizeErrorText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const text = value
+    .replace(/(bearer\s+|(?:password|api[_-]?key|token|secret)["']?\s*[:=]\s*["']?)[^\s"']+/gi, '$1***')
+    .replace(/\b(?:sk-|ghp_)[\w-]{10,}/g, '***')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text ? text.slice(0, 240) : undefined
+}
+export class Rejected extends Error {
+  constructor(message?: string) { super(message) }
+}
 export class WriterBusy extends Rejected {}
 export class UnloadedThread extends Rejected {}
 export class MissingHistory extends Rejected {}
 const limit = 8 * 1024 * 1024
+const receiveLimit = 64 * 1024 * 1024
 
 export class Frames {
   constructor(private startupBanner = false, private onBanner?: (line: string) => void) {}
@@ -28,7 +40,7 @@ export class Frames {
       const line = this.buffer.slice(0, end)
       this.buffer = this.buffer.slice(end + 1)
       if (!line.trim()) continue
-      if (Buffer.byteLength(line) > limit) throw new Error()
+      if (Buffer.byteLength(line) > receiveLimit) throw new Error()
       // WorkBuddy 首帧前会输出本机服务信息，仅交由当前驱动识别，禁止记录。
       if (this.startupBanner && !line.trimStart().startsWith('{')) {
         this.onBanner?.(line)
@@ -39,7 +51,7 @@ export class Frames {
       if (!frame.method && !('result' in frame || 'error' in frame)) throw new Error()
       receive(frame)
     }
-    if (this.buffer.length > limit) throw new Error()
+    if (this.buffer.length > receiveLimit) throw new Error()
   }
 }
 
@@ -132,7 +144,7 @@ export class Rpc {
               return p.reject(new UnloadedThread())
             const missing = this.acp && p.deleting ? object(f.error).code === -32002 : missingRollout(p.threadTarget, f.error)
             // 仅删除可幂等成功，恢复失败必须告知调用方。
-            if (f.error && !(missing && p.deleting)) p.reject(missing ? new MissingHistory() : new Rejected())
+            if (f.error && !(missing && p.deleting)) p.reject(missing ? new MissingHistory() : new Rejected(sanitizeErrorText(object(f.error).message)))
             else p.resolve(object(f.result))
           })
         } catch {

@@ -1,16 +1,17 @@
 import type { QueuedSend } from './queue.js'
 import { AcpProfiles } from './drivers/acp/profile.js'
-import { nativeDrivers, nativeProviders } from '../shared/ui.js'
+import { isExternalRunActive, nativeDrivers, nativeProviders } from '../shared/ui.js'
 import { Discovery } from './discovery/index.js'
 import { DiscoveryCache } from './discovery/cache.js'
 import { ConnectionManager, connectionStatus } from './connection-manager.js'
 import { CodexHome } from './codex-home.js'
-import { SessionPool } from './session-pool.js'
+import { SessionPool, type WarmSessionScope } from './session-pool.js'
 import { agentMessagePolicy, formatAgentMessageText, unwrapDeliveredText } from '@gugu/model-gateway/projection'
 import { SessionCatalog, validNativeId } from './catalog.js'
-import { PartialSelection } from './drivers/models.js'
+import { PartialSelection, resolveInitialNativeModel } from './drivers/models.js'
 import { mergeTool, settleTool } from './drivers/tools.js'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
 import { displayTurn, splitTurnContext, turnContextSuffix } from '../shared/turn-context.js'
 import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
@@ -24,12 +25,14 @@ import type {
   NativeDriver,
   ExternalDeliveryState,
 } from '../shared/ui.js'
-import { Registry, blocked, draftSession, type Binding, type WorkspaceChange } from './store.js'
+import { Registry, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
 import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
 import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
 export { Registry }
 export { ExternalDirectory, type LocalTools } from './directory.js'
 type Directory = { path: string; identity: string }
+
+export const expiredInteraction = '请求已过期或取消，未授权本次操作。'
 
 // 对象标识只进本机会话回执，模型只接收用户选择的快照。
 function outgoingTurn(raw: string, paths: Parameters<typeof withPaths>[1]) {
@@ -56,13 +59,15 @@ type Live = {
   persistentStartedAt?: number
   reply?: { source: number; port: ImReply; state?: 'pending' | 'sent' | 'unknown' | 'unavailable' }
   approval: ApprovalMode
+  poolScope: WarmSessionScope
   initialRevision: number
   preferenceRevision: number
   syncTitle?: boolean
   firstTitle?: string
   workspace?: WorkspaceChange
-  toolGate?: { localOnly: boolean; requestId: string; settle: (allowed?: boolean) => void }
+  toolGate?: { scope: 'local' | 'owner' | 'peer'; requestId: string; settle: (allowed?: boolean) => void }
   warm?: boolean
+  reused?: boolean
   client: NativeDriverClient
   delivery: string
   seq: number
@@ -287,6 +292,7 @@ export class ExternalService {
     })
   }
   private removeBinding(b: Binding, missing: boolean) {
+    this.pool.discardSession(b.id)
     this.store.removeDeletedSession(b.id, missing)
     this.catalog.setArchived(b.id, false)
     this.approvals.delete(b.id)
@@ -381,6 +387,10 @@ export class ExternalService {
     const dir = await this.directory(b.directory)
     if (this.closed || dir.path !== b.workspace || dir.identity !== b.identity) throw new Error()
     return dir.path
+  }
+  // 仅读取当前投递的缓存卡片，禁止触发原生历史加载或返回标题、参数、输出。
+  activity(b: Binding) {
+    return projectToolActivity(this.cache.get(b.id)?.messages, b.latest)
   }
   waitingForInput(b: Binding) {
     const card = this.cache.get(b.id)?.pendingInteraction
@@ -490,10 +500,12 @@ export class ExternalService {
     // 原生历史只有 user 角色。仅凭当前账号、目标会话的投递凭证恢复来源，旧版 UUID 不猜测归属。
     const targets = new Map<string, string[]>()
     const origins = new Map<string, MessageOrigin>()
+    const wakes = new Set<string>()
     for (const { source } of this.store.deliverySources(b.id)) {
       if (typeof source !== 'string' || !source.startsWith('{')) continue
       const record = JSON.parse(source)
       if (record.origin) origins.set(record.digest, record.origin)
+      if (record.background_wait && typeof record.digest === 'string') wakes.add(record.digest)
       if (Array.isArray(record.targets)) {
         const prior = targets.get(record.digest)
         // 两个不同对象可能有完全相同的正文和标题，冲突时不猜测。
@@ -501,10 +513,20 @@ export class ExternalService {
       }
     }
     return items.map<ExternalMessage>((m) => {
+      if (m.role === 'context_compacted') {
+        return {
+          id: m.id,
+          role: 'context_compacted' as const,
+          text: '',
+          createdAt: m.createdAt ?? '',
+        }
+      }
       const { text, ...attachments } = displayContent(m.content)
-      const digest = m.role === 'user' && (origins.size || targets.size) ? fingerprint(text) : ''
+      const digest = m.role === 'user' && (origins.size || targets.size || wakes.size) ? fingerprint(text) : ''
       const handoffFrom = origins.get(digest)
       if (handoffFrom) origins.delete(digest)
+      const wake = wakes.delete(digest)
+      const wakePrefix = agentMessagePolicy + '\n[agent_wait_result]\n'
       return {
         id: m.id,
         ...attachments,
@@ -512,7 +534,7 @@ export class ExternalService {
         role: m.role === 'user' ? 'user' : 'assistant',
         createdAt: m.createdAt ?? '',
         tools: m.tools?.map((t) => settleTool(t)),
-        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : text, this.historyLocations, targets.get(digest)) : { text }),
+        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text, this.historyLocations, targets.get(digest)) : { text }),
       }
     })
   }
@@ -711,6 +733,7 @@ ${b.workspace} → ${target.path}
         !this.connected(b)) throw new Error()
     if (b.directory === c.workspace) return this.view(b)
     if (!draftSession(b) && !nativeProviders[b.driver].switchWorkspace) throw new Error()
+    this.pool.discardSession(b.id)
 
     // 用独立的请求确认连接恢复同一原生会话，不发送消息，也不沿用旧目录的批准。
     const client = this.client(b.driver)
@@ -759,11 +782,16 @@ ${b.workspace} → ${target.path}
     const choices = await client.listModels()
     return choices.map(choice => ({ ...choice, image: client.models.image, audio: client.models.audio }))
   }
-  private async create(c: Extract<Command, { action: 'create' }>, validate?: () => void) {
+  async createPeer(c: Extract<Command, { action: 'create' }>, intent: string, validate: () => void,
+    selection?: { modelId?: string; effort?: string; expected: NonNullable<ReturnType<typeof resolveInitialNativeModel>> }) {
+    return this.create(c, validate, { intent, selection })
+  }
+  private async create(c: Extract<Command, { action: 'create' }>, validate?: () => void,
+    peer?: { intent: string; selection?: { modelId?: string; effort?: string; expected: NonNullable<ReturnType<typeof resolveInitialNativeModel>> } }) {
     const { driverId, workspace, title } = c.input
     if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200)) throw new Error()
     const id = driver(driverId)
-    if (!this.enabled(id)) throw new Error()
+    if (this.closed || !this.enabled(id) || this.deleting.has(c.id) || this.configuring.has(c.id)) throw new Error()
     if (!str(workspace).trim() || !/^[a-f0-9-]{36}$/.test(str(c.id)) ||
         this.starting.has(c.id) || this.store.has(c.id)) throw new Error()
     this.starting.add(c.id)
@@ -780,9 +808,15 @@ ${b.workspace} → ${target.path}
       validate?.()
       if (this.closed || this.identities.get(id) !== instance) throw new Error()
       const defer = client.deferCreation
+      const initial = peer?.selection
+      const choices = initial || defer ? await this.draftModels(client) : undefined
+      const model = initial && resolveInitialNativeModel(id, choices!, initial.modelId, initial.effort)
+      if (initial && JSON.stringify(model) !== JSON.stringify(initial.expected)) throw new Error('原生模型目录已变化')
+      validate?.()
+      if (this.closed || this.identities.get(id) !== instance) throw new Error()
       const created = defer ? undefined : await client.create(dir.path, undefined, title?.trim())
       const native = created ? created.session.ref.nativeSessionId : 'draft:' + c.id
-      const models = defer ? await this.draftModels(client) : client.models.options
+      const models = defer ? choices! : client.models.options.length ? client.models.options : choices ?? []
       const verified = await this.directory(workspace)
       validate?.()
       if (
@@ -803,13 +837,14 @@ ${b.workspace} → ${target.path}
           title: created?.title ?? title?.trim() ?? '',
         },
         c.id,
+        peer ? { creationIntent: peer.intent, ...(model && { model: model.model, effort: model.effort }) } : undefined,
       )
       const detail = {
         ...this.view(b),
         models,
         commands: client.availableCommands,
-        effort: client.models.effort,
-        selectedModelId: client.models.current,
+        effort: model ? model.effort : client.models.effort,
+        selectedModelId: b.model ?? client.models.current,
       }
       this.cache.set(b.id, detail)
       return detail
@@ -832,9 +867,10 @@ ${b.workspace} → ${target.path}
         (live && (live.workspace || live.delivery !== b.latest || live.preferenceRevision !== b.revision))) throw new Error()
     return live
   }
-  // 详情与配置变更的权限卡只能在发起会话中处理。
-  requiresLocalApproval(id: string) {
-    return this.active.get(id)?.toolGate?.localOnly === true
+  // 会话历史与等待续跑仅允许内置咕咕走主人确认，不能经外部 MCP 互相批复。
+  requiresLocalApproval(id: string, ownerRoute = false) {
+    const scope = this.active.get(id)?.toolGate?.scope
+    return scope === 'local' || (scope === 'owner' && !ownerRoute)
   }
   async replyToIm(b: Binding, target: number, text: string, valid: () => void) {
     const live = this.active.get(b.id)
@@ -857,7 +893,7 @@ ${b.workspace} → ${target.path}
     } catch {
       reply.state = 'unknown'
     }
-    if (reply.state === 'sent') return { target_session_id: target, dispatch: 'replied' }
+    if (reply.state === 'sent') return { target_session_id: target, dispatch: 'replied', delivery_id: 'im-reply:' + live.delivery }
     return { error: reply.state === 'unknown' ? '回信结果未知，请先核对，勿重复发送' : '原 IM 绑定或任务已失效，回信未发送' }
   }
 
@@ -876,7 +912,7 @@ ${b.workspace} → ${target.path}
     return this.toolRun(source) !== undefined
   }
 
-  async approveTool(source: Binding, target: string, message: string, kind: 'send' | 'detail' | 'settings' | 'write', force = false): Promise<boolean> {
+  async approveTool(source: Binding, target: string, message: string, kind: 'send' | 'detail' | 'settings' | 'write' | 'history' | 'wake', force = false): Promise<boolean> {
     const run = this.toolRun(source)
     if (!run) return false
     const { live, view } = run
@@ -892,12 +928,12 @@ ${b.workspace} → ${target.path}
     const timer = setTimeout(() => {
       if (live.toolGate?.requestId !== requestId) return
       live.toolGate.settle()
-      view.lastError = '请求已过期或取消，未授权本次操作。'
+      view.lastError = expiredInteraction
       this.commit(source, live, 'running')
     }, 120000)
     timer.unref()
     live.toolGate = {
-      requestId, localOnly: kind !== 'send',
+      requestId, scope: kind === 'send' ? 'peer' : kind === 'history' || kind === 'wake' ? 'owner' : 'local',
       settle(allowed) {
         clearTimeout(timer)
         live.toolGate = undefined
@@ -907,7 +943,7 @@ ${b.workspace} → ${target.path}
     }
     view.pendingInteraction = {
       requestId, deliveryId: live.delivery, kind: 'permission',
-      title: { write: '允许外部智能体修改咕咕数据？', detail: '允许外部智能体读取详情？', settings: '允许修改会话设置？', send: '向其他会话发送消息' }[kind],
+      title: { history: '允许外部智能体读取会话历史？', wake: '允许等待结束后续跑？', write: '允许外部智能体修改咕咕数据？', detail: '允许外部智能体读取详情？', settings: '允许修改会话设置？', send: '向其他会话发送消息' }[kind],
       description: target, target: message, createdAt: now(),
       options: [
         {id: 'deny', kind: 'deny', label: '拒绝'},
@@ -1040,6 +1076,55 @@ ${b.workspace} → ${target.path}
         revalidate?.()
         return target?.kind === reference.type ? target.id : null
       }
+      case 'viewedImage': {
+        const b = this.store.get(c.id)
+        const imageMime: Readonly<Record<string, string>> = {
+          png: 'image/png',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          gif: 'image/gif',
+          webp: 'image/webp',
+          bmp: 'image/bmp',
+          avif: 'image/avif',
+        }
+        const requested = typeof c.path === 'string' ? c.path.trim() : ''
+        if (!requested || /[\r\n]/u.test(requested)) return null
+        const matched = this.cache.get(b.id)?.messages.some(message =>
+          message.tools?.some(tool => {
+            if (tool.status !== 'completed') return false
+            const isImageAction = tool.action === 'image' || tool.title === 'imageView'
+            const isReadAction = tool.action === 'read' || (tool.toolName ?? tool.title) === 'read_file' || tool.toolName === 'read'
+            if (!isImageAction && !isReadAction) return false
+            const raw = tool.input?.trim().replace(/^(['"])(.*)\1$/u, '$2').trim()
+            return raw === requested
+          }))
+        if (!matched) return null
+        const ext = /\.([a-z0-9]+)$/iu.exec(requested)?.[1]?.toLowerCase()
+        const mimeType = ext ? imageMime[ext] : undefined
+        if (!mimeType) return null
+        try {
+          const info = await stat(requested)
+          revalidate?.()
+          if (!info.isFile() || info.size <= 0 || info.size > 25 * 1024 * 1024) return null
+          const data = await readFile(requested)
+          revalidate?.()
+          return { mimeType, data: data.toString('base64') }
+        } catch {
+          return null
+        }
+      }
+      case 'queueMedia': {
+        const media = this.store.queueMedia(c.id, c.key, c.version, c.index)
+        return media ?? null
+      }
+      case 'queueTake': {
+        if (origin) throw new Error()
+        revalidate?.()
+        const taken = this.store.takeQueue(c.id, c.key, c.version)
+        if (!taken) return null
+        this.queueChanged(c.id)
+        return taken
+      }
       case 'read':
       case 'reconcile':
         return this.read(this.store.get(c.id), c.action === 'reconcile')
@@ -1071,6 +1156,7 @@ ${b.workspace} → ${target.path}
         if (typeof c.enabled !== 'boolean' || (c.enabled && !this.identities.has(id))) throw new Error()
         revalidate?.()
         this.store.setMcp(id, c.enabled)
+        this.pool.discard(id)
         if (!c.enabled) {
           for (const [key, live] of this.active) {
             if (live.client.driver === id && live.toolGate) this.commit(this.store.get(key), live, 'running')
@@ -1188,6 +1274,8 @@ ${b.workspace} → ${target.path}
             throw new Error()
           }
         } else {
+          revalidate?.()
+          if (!isExternalRunActive(b.state)) throw new Error()
           live.stop = true
           this.commit(b, live, 'stopping')
           if (live.sent && b.run) await live.client.cancel(ref(b)).catch(() => live.client.close())
@@ -1274,8 +1362,12 @@ ${b.workspace} → ${target.path}
       void this.drain(id)
     }
   }
+  async resumeWait(wait: ExternalWait, result: Record<string, unknown>, validate: () => void) {
+    const text = '智能体等待回执\n' + JSON.stringify(result)
+    return this.send({ action: 'send', id: wait.session, clientId: wait.id, text }, validate, undefined, undefined, undefined, wait)
+  }
   private async send(c: Extract<Command, {action: 'send'}>, revalidate?: () => void, origin?: MessageOrigin,
-    reply?: ImReply, queued?: QueuedSend) {
+    reply?: ImReply, queued?: QueuedSend, backgroundWait?: ExternalWait) {
     if (!/^[a-f0-9-]{36}$/.test(str(c.clientId))) throw new Error()
     // 来源只能由宿主的会话工具传入，拒绝界面冒充其他会话。
     if ('source' in c) throw new Error()
@@ -1304,13 +1396,13 @@ ${b.workspace} → ${target.path}
     const sentAt = now()
     const body = origin
       ? agentMessagePolicy + (reply && origin.driverId === 'gugu'
-          ? ' 本轮可用 session_send 向来源会话回信一次。' + (reply.group ? '结果将公开发送到原群聊，只能包含适合群内公开的内容。' : '结果直接发送到主人的原私聊。')
+          ? ' 本轮可用 agent_send（target 为 session:来源编号）向来源会话回信一次。' + (reply.group ? '结果将公开发送到原群聊，只能包含适合群内公开的内容。' : '结果直接发送到主人的原私聊。')
           : '') + '\n' + formatAgentMessageText({
           from_agent: origin.driverId, from_session_id: origin.sessionNumber,
           from_session_title: origin.sessionTitle, sent_at: sentAt, text,
         })
-      : text
-    const input = origin || source || paths.length ? promptInput(body, c.files, model) : displayInput
+      : backgroundWait ? agentMessagePolicy + '\n[agent_wait_result]\n' + text : text
+    const input = origin || source || paths.length || backgroundWait ? promptInput(body, c.files, model) : displayInput
     const delivery = this.store.record(
       b.id,
       c.clientId,
@@ -1318,20 +1410,40 @@ ${b.workspace} → ${target.path}
         // 保留摘要第二位的空值，确保已登记的普通消息和工具投递仍能去重。
         JSON.stringify([origin ? [text, c.files, origin.sessionNumber] : input, null, current.selectedModelId, current.effort, current.approval]),
       ),
-      origin ? JSON.stringify({ origin, digest: fingerprint(body) }) : source,
+      origin ? JSON.stringify({ origin, digest: fingerprint(body),
+        intent: fingerprint(JSON.stringify([origin.driverId, origin.sessionNumber, c.text])) })
+        : backgroundWait ? JSON.stringify({ background_wait: backgroundWait.id, digest: fingerprint(body) }) : source,
       queued,
+      backgroundWait,
     )
     if (delivery) {
-      const warm = current.approval === 'confirm' && !this.store.mcpEnabled(b.driver) ? this.take(b.driver) : undefined
+      const mcpEnabled = this.store.mcpEnabled(b.driver)
+      const sessionScope = {
+        driver: b.driver,
+        instance: b.instance,
+        workspace: b.directory,
+        identity: b.identity,
+        approval: current.approval ?? 'confirm',
+        mcpEnabled,
+        mcpGeneration: b.mcpGeneration ?? '',
+      }
+      const reused = !draftSession(b) ? this.pool.takeSession(b.id, sessionScope) : undefined
+      if (reused) {
+        reused.setAccess(this.accessFor?.(b.id))
+        this.clients.add(reused)
+      }
+      const warm = !reused && current.approval === 'confirm' && !mcpEnabled ? this.take(b.driver) : undefined
       const live: Live = {
         persistentStartedAt: b.driver === 'codex' && current.effort === 'persistent' ? Date.now() : undefined,
         reply: reply && origin?.driverId === 'gugu' ? { source: origin.sessionNumber, port: reply } : undefined,
         approval: b.approval,
+        poolScope: sessionScope,
         initialRevision: b.revision,
         preferenceRevision: b.revision,
         firstTitle: b.unnamed && !origin ? shortTitle(c.text) : undefined,
         warm: !!warm,
-        client: warm ?? this.client(b.driver, current.approval, b.id),
+        reused: !!reused,
+        client: reused ?? warm ?? this.client(b.driver, current.approval, b.id),
         delivery,
         seq: 0,
         sent: false,
@@ -1373,6 +1485,7 @@ ${b.workspace} → ${target.path}
       if (workspace) view.approval = 'confirm'
       view.state = state
       if (state !== 'waiting') view.pendingInteraction = null
+      else if (request && view.lastError === expiredInteraction) view.lastError = undefined
       if (!blocked(state) || state === 'unknown')
         for (const m of view.messages) {
           m.streaming = false
@@ -1387,7 +1500,8 @@ ${b.workspace} → ${target.path}
     const model = b.model
     try {
       const path = await this.root(b)
-      if (live.warm) await client.verify(b.instance)
+      if (live.reused) await client.verify(b.instance)
+      else if (live.warm) await client.verify(b.instance)
       else if ((await client.probe(false, path)).instance !== b.instance) throw new Error()
       client.onCommands = () => {
         const view = this.cache.get(b.id)
@@ -1404,7 +1518,7 @@ ${b.workspace} → ${target.path}
         if (this.closed || this.active.get(b.id) !== live) return
         b = this.store.bindNative(b, session.ref.nativeSessionId)
         if (!b.unnamed) live.syncTitle = true
-      } else {
+      } else if (!live.reused) {
         // 只重试明确被拒绝的恢复请求。开始投递后绝不重发。
         const delays = [300, 1000, 1500]
         for (;;) {
@@ -1423,7 +1537,8 @@ ${b.workspace} → ${target.path}
         }
       }
       if (!this.connected(b)) throw new Error()
-      if (b.driver === 'workbuddy' && this.store.hasCompletedDelivery(b.id))
+      // 只有重新加载的会话需要证明历史归属。保活连接已绑定同一原生会话，ACP 不会重放历史。
+      if (b.driver === 'workbuddy' && !live.reused && this.store.hasCompletedDelivery(b.id))
         this.checkHistory(b, (await client.readMessages(ref(b))).items)
       if (model && model !== client.models.current) await client.selectModel(model)
       if (nativeProviders[b.driver].effort === 'config') {
@@ -1470,7 +1585,27 @@ ${b.workspace} → ${target.path}
       this.commit(b, live, live.sent && !(e instanceof Rejected) ? 'unknown' : 'failed')
     } finally {
       if (this.active.get(b.id) === live) this.active.delete(b.id)
-      this.release(client)
+      // 回合结束立即撤销本轮 MCP 代理权限；仅在正常完成且绑定仍有效时按 30 分钟空闲 TTL 保活进程。
+      client.setAccess(undefined)
+      const latest = !this.closed && this.store.has(b.id) ? this.store.get(b.id) : undefined
+      const state = this.cache.get(b.id)?.state
+      if (
+        latest &&
+        !live.stop &&
+        !live.workspace &&
+        client.usable &&
+        state === 'completed' &&
+        !draftSession(latest) &&
+        this.connected(latest) &&
+        latest.approval === live.poolScope.approval &&
+        (latest.mcpGeneration ?? '') === live.poolScope.mcpGeneration &&
+        this.store.mcpEnabled(latest.driver) === live.poolScope.mcpEnabled
+      ) {
+        this.clients.delete(client)
+        this.pool.parkSession(b.id, client, live.poolScope)
+      } else {
+        this.release(client)
+      }
       // 草稿和运行中保留手动标题，写锁释放后仅同步元数据，绝不重发消息。
       if (live.syncTitle && !this.closed && this.store.has(b.id)) {
         const current = this.store.get(b.id)
@@ -1486,7 +1621,7 @@ ${b.workspace} → ${target.path}
           }
         }
       }
-      if (!this.closed && !live.stop && this.store.has(b.id) && this.store.get(b.id).state === 'completed')
+      if (!this.closed && this.store.has(b.id) && ['completed', 'cancelled'].includes(this.store.get(b.id).state))
         void this.drain(b.id)
       // 等待断开的客户端释放写锁。仅为本次断线补查一次，不重新投递。
       if (!this.closed && this.cache.get(b.id)?.state === 'unknown') {
@@ -1552,27 +1687,88 @@ ${b.workspace} → ${target.path}
         return this.commit(b, live, 'waiting', undefined, event.interaction.requestId)
       case 'interaction.closed':
         if (live.toolGate) return
-        if (event.expired) view.lastError = '请求已过期或取消，未授权本次操作。'
+        if (event.expired) view.lastError = expiredInteraction
         state = live.stop ? 'stopping' : 'running'
         break
+      case 'context.compaction':
+        if (event.status === 'started') {
+          view.compacting = true
+        } else {
+          view.compacting = false
+          if (!view.messages.some(m => m.id === event.messageId)) {
+            view.messages = [...view.messages, {
+              id: event.messageId,
+              role: 'context_compacted',
+              text: '',
+              createdAt: new Date().toISOString(),
+            }]
+          }
+        }
+        return this.commit(b, live, live.stop ? 'stopping' : 'running')
       case 'run.completed':
+        view.compacting = false
         state = 'completed'
         break
       case 'run.cancelled':
+        view.compacting = false
         state = 'cancelled'
         break
       case 'run.unknown':
+        view.compacting = false
         state = 'unknown'
         break
       case 'run.failed':
+        view.compacting = false
         state = 'failed'
         view.lastError =
-          event.code === 'refusal'
+          event.message
+          || (event.code === 'refusal'
             ? '原生客户端拒绝了请求。'
             : event.code.startsWith('max_')
               ? '已达到原生执行限制。'
-              : '原生执行失败，请检查客户端。'
+              : '原生执行失败，请检查客户端。')
     }
     this.commit(b, live, state)
+  }
+}
+
+export function publicNativeToolName(card: import('../shared/ui.js').ExternalToolCard) {
+  const key = card.businessToolName ?? card.toolName ?? card.action ?? 'tool'
+  return /^(read|write|edit|search|shell|execute|command|file|web|agent_(list|read|create|wait|send|cancel|set))$/.test(key) ? key : 'tool'
+}
+
+// 以投递和工具调用为单位合并重复卡片。原生 ID 可能包含用户数据，对外只给稳定指纹。
+export function projectToolActivity(messages: readonly ExternalMessage[] | undefined, delivery: string | null) {
+  const tools = []
+  const seen = new Set<string>()
+  let truncated = false
+  scan: for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const message = messages![i]!
+    if (message.role === 'user') break
+    if (!delivery || !message.id.startsWith('tool:' + delivery + ':')) continue
+    for (const card of message.tools ?? []) {
+      if (seen.has(card.toolId)) continue
+      if (tools.length === 64) {
+        truncated = true
+        break scan
+      }
+      seen.add(card.toolId)
+      const name = publicNativeToolName(card)
+      const started_at = card.startedAt ?? message.createdAt
+      const elapsed = Date.now() - Date.parse(started_at)
+      tools.push({
+        id: createHash('sha256').update(JSON.stringify([delivery, card.toolId])).digest('hex').slice(0, 24),
+        name, label: name,
+        status: card.status === 'completed' ? 'success' : card.status === 'failed' ? 'error' : card.status,
+        started_at,
+        elapsed_ms: card.durationMs ?? (card.status === 'running' && Number.isFinite(elapsed) ? Math.max(0, elapsed) : null),
+      })
+    }
+  }
+  const active = tools.filter(t => t.status === 'running')
+  return {
+    coverage: messages ? 'partial' : 'unavailable', active_count: active.length,
+    truncated: truncated || active.length > 16,
+    active_tools: active.slice(0, 16), recent_tools: tools.filter(t => t.status !== 'running').slice(0, 5),
   }
 }

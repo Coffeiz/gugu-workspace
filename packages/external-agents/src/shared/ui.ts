@@ -156,7 +156,7 @@ export interface ExternalMessage {
   unsent?: boolean
   references?: DisplayReference[]
   id: string
-  role: 'user' | 'assistant' | 'system'
+  role: 'user' | 'assistant' | 'system' | 'context_compacted'
   text: string
   createdAt: string
   streaming?: boolean
@@ -196,12 +196,21 @@ export interface ModelChoice {
   id: string
   label: string
 }
+export interface QueuedAttachmentMeta {
+  name: string
+  kind: 'image' | 'audio' | 'file'
+  mimeType?: string
+  mediaIndex?: number
+  reference?: string
+}
+
 export interface QueuedInput {
   clientId: string
   key: number
   version: number
   text: string
   attachments: number
+  attachmentItems?: QueuedAttachmentMeta[]
 }
 export type QueueChange =
   | { kind: 'resume' }
@@ -214,6 +223,7 @@ export type QueueChange =
 export interface ExternalSessionDetail extends ExternalSessionSummary {
   queue?: QueuedInput[]
   queuePaused?: boolean
+  compacting?: boolean
   persistentRun?: boolean
   /** 本轮在宿主开始执行的 Unix 毫秒时间，非厂商截止时间。 */
   persistentStartedAt?: number
@@ -254,6 +264,9 @@ export type Command =
   | { action: 'list' }
   | { action: 'catalog'; driverId: NativeDriver; force?: boolean }
   | { action: 'historyReference'; id: string; message: string; reference: string }
+  | { action: 'viewedImage'; id: string; path: string }
+  | { action: 'queueMedia'; id: string; key: number; version: number; index: number }
+  | { action: 'queueTake'; id: string; key: number; version: number }
   | { action: 'read' | 'cancel' | 'reconcile'; id: string }
   | { action: 'removeLocal'; id: string; confirmed: true; sessionNumber: number; updatedAt: string }
   | { action: 'delete'; id: string; confirmed: true; missingOnly?: true }

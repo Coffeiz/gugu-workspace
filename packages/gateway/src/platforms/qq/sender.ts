@@ -153,6 +153,14 @@ export function createQqSender(options: {
 }) {
   if (!options.botId) throw new Error('QQ Bot身份无效')
   const noticePolicy = createQqNoticePolicy()
+  async function tracked<T>(target: QqTarget, send: () => Promise<T>): Promise<T> {
+    const release = noticePolicy.reserve(target)
+    try { return await send() }
+    catch (error) {
+      if (outcome(error) === 'rejected') release?.()
+      throw error
+    }
+  }
   async function sequence(target: QqTarget, stream = false): Promise<number> {
     const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
       : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1
@@ -180,15 +188,16 @@ export function createQqSender(options: {
     catch (error) {
       if (!target.messageId || !passiveRejected(error)) throw error
       if (error instanceof QqApiError && error.errorCode === 40034128) noticePolicy.markExhausted(target)
-      return work({ ...target, messageId: undefined, processNotice: undefined })
+      const active = { ...target, messageId: undefined, processNotice: undefined }
+      return work(active)
     }
   }
   async function postKeyboard(target: QqTarget, text: string, keyboard: Record<string, unknown>, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqReceipt> {
     if (!validTarget(target)) return reject()
     try {
-      const result = await options.client.call('POST', path(target), { body: { msg_type: 2,
+      const result = await tracked(target, async () => options.client.call('POST', path(target), { body: { msg_type: 2,
         markdown: { content: prepareQqText(options.sanitizeText(text)) }, keyboard, msg_seq: await sequence(target),
-        ...(target.messageId ? { msg_id: target.messageId } : {}) }, signal,authorize })
+        ...(target.messageId ? { msg_id: target.messageId } : {}) }, signal,authorize }))
       const id = messageId(result)
       return id ? { outcome: 'accepted', platformMessageIds: [id] } : { outcome: 'unknown', platformMessageIds: [] }
     } catch (error) { return { outcome: outcome(error), platformMessageIds: [] } }
@@ -199,24 +208,44 @@ export function createQqSender(options: {
       if (!validTarget(target)) return reject()
       const ids: string[] = []
       try {
-        let prepared = sender.prepareText(text)
+        const original = target
+        const prepared = sender.prepareText(text)
         if (target.processNotice) {
           const notice = noticePolicy.prepare(target, prepared)
           if (!notice) return reject()
-          target = notice.target
-          prepared = notice.text
+          target = notice
         }
         const markdown = (target.messageFormat ?? (target.chatType === 'group' ? 'compat' : 'markdown')) === 'markdown'
+        const send = (value: string, useMarkdown: boolean, fallback?: string | null) =>
+          withPassiveFallback(target, actual => {
+            const content = noticePolicy.toolText(original, actual, value)
+            if (!content) throw new QqProcessNoticeSuppressed()
+            return tracked(actual, () => postText(actual, content, useMarkdown, signal, authorize, fallback))
+          })
         if (target.chatType === 'group') {
           const split = splitQqGroupMentions(prepared, target.mentionUserId, target.knownMemberIds, target.mentionUserName)
           // 同一条 Markdown 携带提及和正文；明确拒绝 Markdown 时只降级发送正文。
           if (split.mention) {
             const combined = split.body ? `${split.mention}\n\n${split.body}` : split.mention
-            ids.push(await withPassiveFallback(target, actual => postText(actual, combined, true, signal,authorize, split.body || null)))
-          } else if (split.body) ids.push(await withPassiveFallback(target, actual => postText(actual, split.body, markdown, signal,authorize)))
-        } else if (prepared.trim()) ids.push(await withPassiveFallback(target, actual => postText(actual, prepared, markdown, signal,authorize)))
+            ids.push(await send(combined, true, split.body || null))
+          } else if (split.body) ids.push(await send(split.body, markdown))
+        } else if (prepared.trim()) ids.push(await send(prepared, markdown))
+        if (ids.length && original.messageId && !original.processNotice)
+          await sender.flushToolSummary(original, authorize, signal)
         return ids.length ? { outcome: 'accepted', platformMessageIds: ids } : reject()
       } catch (error) { return { outcome: ids.length ? 'unknown' : outcome(error), platformMessageIds: ids } }
+    },
+    async flushToolSummary(target: QqTarget, authorize?: () => Promise<boolean>, signal?: AbortSignal) {
+      const summary = noticePolicy.summary(target)
+      if (!summary || signal?.aborted) return
+      // 主回复已送达，摘要失败不能改变正文回执，也不能重试结果未知的发送。
+      const active = { ...target, messageId: undefined, processNotice: undefined }
+      try {
+        await tracked(active, async () => {
+          if (authorize && !await authorize()) throw new QqProcessNoticeSuppressed()
+          return postText(active, summary, target.messageFormat !== 'compat', signal, authorize)
+        })
+      } catch { /* 摘要仅尝试一次 */ }
     },
     async keyboard(target: QqTarget, text: string, prompt: QqInteractionPrompt, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqReceipt> {
       try {
@@ -283,7 +312,7 @@ export function createQqSender(options: {
         }
         // 被动回复次数或时效用尽（40034128）时改发主动消息，与文字回复同一降级口径，
         // 避免群文件在一次会话里用满被动额度后永久失败。
-        const id = await withPassiveFallback(target, send)
+        const id = await withPassiveFallback(target, actual => tracked(actual, () => send(actual)))
         return { outcome: 'accepted', platformMessageIds: [id] }
       } catch (error) {
         onFailure?.(error instanceof QqApiError ? error.statusCode : undefined,
@@ -320,8 +349,12 @@ export function createQqSender(options: {
             ...(target.messageId ? { msg_id: target.messageId, event_id: target.messageId } : {}), ...(streamId ? { stream_msg_id: streamId } : {}) }
           let response: Record<string, unknown>
           for (let retries = 0; ; retries++) {
-            try { if(lifecycle.authorize&&!await lifecycle.authorize())return receipt('rejected',false);response = await options.client.call('POST', `/v2/users/${target.id}/stream_messages`, { body, signal,authorize:lifecycle.authorize }); break }
-            catch (error) {
+            try {
+              if (lifecycle.authorize && !await lifecycle.authorize()) return receipt('rejected', false)
+              const post = () => options.client.call('POST', `/v2/users/${target.id}/stream_messages`, { body, signal,authorize:lifecycle.authorize })
+              response = streamId ? await post() : await tracked(target, post)
+              break
+            } catch (error) {
               const rateLimited = error instanceof QqApiError && (error.errorCode === 50002 || error.statusCode === 429)
               const serverRetry = error instanceof QqApiError && error.errorCode === 50001
               const knownStreamTransient = streamId !== null && error instanceof QqApiError &&

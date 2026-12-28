@@ -9,7 +9,7 @@ export type AgentContent =
 
 export interface AgentMessage {
   id: string
-  role: 'user' | 'assistant' | 'system' | 'tool'
+  role: 'user' | 'assistant' | 'system' | 'tool' | 'context_compacted'
   content: readonly AgentContent[]
   tools?: import('./ui.js').ExternalToolCard[]
   nativeId?: string
@@ -36,7 +36,8 @@ export type AgentRunEvent =
       interaction: Omit<import('./ui.js').ExternalInteraction, 'deliveryId'>
     }
   | { type: 'interaction.closed'; requestId: string; expired?: boolean }
+  | { type: 'context.compaction'; status: 'started' | 'completed'; messageId: string }
   | { type: 'run.cancelled' }
   | { type: 'run.completed' }
-  | { type: 'run.failed'; code: string }
+  | { type: 'run.failed'; code: string; message?: string }
   | { type: 'run.unknown' }

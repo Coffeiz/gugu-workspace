@@ -1,9 +1,9 @@
 import { editTurnText, splitTurnContext } from '../shared/turn-context.js'
 import type { DatabaseSync } from 'node:sqlite'
-import type { MediaContent, QueueChange, QueuedInput } from '../shared/ui.js'
+import type { MediaContent, QueueChange, QueuedAttachmentMeta, QueuedInput } from '../shared/ui.js'
 import type { Binding } from './store.js'
 
-type Body = { text: string; references: string[]; attachments: number }
+type Body = { text: string; references: string[]; attachments: number; attachmentItems?: QueuedAttachmentMeta[] }
 export type QueuedSend = Body & {
   key: number; version: number; clientId: string; files: MediaContent[]
 }
@@ -22,10 +22,39 @@ export class SessionQueue {
   summary(b: Binding) {
     const rows = this.rows(b)
     const queue: QueuedInput[] = rows.map(row => {
-      const { text, attachments } = JSON.parse(row.body) as Body
-      return { clientId: row.client, key: row.id, version: row.version, text: splitTurnContext(text).text, attachments }
+      const { text, attachments, attachmentItems } = JSON.parse(row.body) as Body
+      return {
+        clientId: row.client,
+        key: row.id,
+        version: row.version,
+        text: splitTurnContext(text).text,
+        attachments,
+        ...(attachmentItems?.length ? { attachmentItems } : {}),
+      }
     })
     return { queue, queuePaused: !!rows[0]?.paused }
+  }
+  readMedia(b: Binding, key: number, version: number, index: number): MediaContent | undefined {
+    const row = this.db.prepare('SELECT version,media FROM external_queue WHERE session=? AND id=?')
+      .get(b.id, key) as { version: number; media: string } | undefined
+    if (!row || row.version !== version) return
+    const files = JSON.parse(String(row.media)) as MediaContent[]
+    return Number.isInteger(index) && index >= 0 && index < files.length ? files[index] : undefined
+  }
+  take(b: Binding, key: number, version: number): { text: string; files: MediaContent[]; references: string[] } | undefined {
+    const rows = this.rows(b)
+    const from = rows.findIndex(r => r.id === key)
+    const row = rows[from]
+    if (!row || row.version !== version) return
+    const body = JSON.parse(row.body) as Body
+    const mediaRow = this.db.prepare('SELECT media FROM external_queue WHERE id=?').get(row.id)
+    const files = JSON.parse(String(mediaRow?.media ?? '[]')) as MediaContent[]
+    this.release(b, row.id)
+    this.db.prepare('DELETE FROM external_queue WHERE id=?').run(row.id)
+    rows.splice(from, 1)
+    const move = this.db.prepare('UPDATE external_queue SET position=? WHERE id=?')
+    rows.forEach((r, i) => move.run(i, r.id))
+    return { text: splitTurnContext(body.text).text, files, references: body.references ?? [] }
   }
   add(b: Binding, client: string, body: Body, media: MediaContent[], pause: boolean) {
     const rows = this.rows(b)

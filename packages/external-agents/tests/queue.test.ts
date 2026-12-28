@@ -57,16 +57,14 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 运行中排队�
   } finally { service.close() }
 })
 
-it('停止后保留队列，恢复时只提交一次', async () => {
-  const {store, service, id, gate, send, submit, change} = fixture('codex')
+it('停止后若有队列消息则自动续发且只提交一次', async () => {
+  const {store, service, id, gate, send, submit} = fixture('codex')
   try {
     await submit('开始')
     await submit('下一个', true)
     gate.resolve('run.cancelled')
-    await vi.waitFor(() => expect(store.pending(id).queuePaused).toBe(true))
-    expect(send).toHaveBeenCalledTimes(1)
-    await Promise.all([change({kind:'resume'}),change({kind:'resume'})])
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    expect(store.pending(id).queuePaused).toBe(false)
   } finally { service.close() }
 })
 
@@ -128,7 +126,7 @@ it('原生 Codex 仅向当前线程及轮次发出 turn/steer，保留图片内�
   }
 })
 
-it('编辑中的队首不会自动发送，取消编辑不会解除停止造成的暂停', async () => {
+it('编辑中的队首不会自动发送，取消编辑后恢复续发', async () => {
   const {store, service, id, gate, send, submit, change} = fixture('codex')
   try {
     await submit('开始')
@@ -138,9 +136,9 @@ it('编辑中的队首不会自动发送，取消编辑不会解除停止造成�
     expect(store.next(id)).toBeUndefined()
     gate.resolve('run.cancelled')
     await vi.waitFor(() => expect(store.get(id).state).toBe('cancelled'))
-    await change({kind:'release',key,version})
-    expect(store.pending(id).queuePaused).toBe(true)
     expect(send).toHaveBeenCalledTimes(1)
+    await change({kind:'release',key,version})
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
   } finally { service.close() }
 })
 

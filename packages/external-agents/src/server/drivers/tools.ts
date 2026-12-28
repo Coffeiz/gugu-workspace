@@ -105,6 +105,7 @@ export function toolUpdate(method: string, p: Frame, driver?: NativeDriver): Upd
     str(t.path) ||
     str(object(t.arguments).query) ||
     str(object(t.arguments).path) ||
+    str(raw.Path) ||
     str(raw.AbsolutePath) ||
     str(raw.TargetFile) ||
     str(raw.DirectoryPath) ||

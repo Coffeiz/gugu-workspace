@@ -1,8 +1,31 @@
-import type { NativeDriver } from '../shared/ui.js'
+import type { ApprovalMode, NativeDriver } from '../shared/ui.js'
 import { acpProviders } from './drivers/acp/providers.js'
 import { NativeDriverClient } from './drivers/native.js'
 
+/** 预热空进程与已绑定会话保活共用的空闲回收时长（30 分钟）。 */
+export const SESSION_IDLE_TTL_MS = 30 * 60 * 1000
+
 type HistoryTarget = { driver: NativeDriver; instance: string; workspace: string; identity: string }
+
+export interface WarmSessionScope {
+  driver: NativeDriver
+  instance: string
+  workspace: string
+  identity: string
+  approval: ApprovalMode
+  mcpEnabled: boolean
+  mcpGeneration: string
+}
+
+function sameScope(a: WarmSessionScope, b: WarmSessionScope) {
+  return a.driver === b.driver
+    && a.instance === b.instance
+    && a.workspace === b.workspace
+    && a.identity === b.identity
+    && a.approval === b.approval
+    && a.mcpEnabled === b.mcpEnabled
+    && a.mcpGeneration === b.mcpGeneration
+}
 
 function needsWorkspace(id: NativeDriver) {
   return id !== 'codex' && acpProviders[id].workspaceProcess === true
@@ -13,10 +36,11 @@ function historyScope(target: HistoryTarget) {
     return JSON.stringify([target.workspace, target.identity])
 }
 
-// 每个驱动仅预热一个尚未绑定会话、没有 MCP 授权的执行进程。取走后永不放回。
+// 统一管理两类空闲执行进程：未绑定的预热进程（每驱动 1 个）与已绑定会话的保活进程（按会话 TTL 回收）。
 export class SessionPool {
   constructor(private codex?: import('./codex-home.js').CodexHome,
-    private discovery?: import('./discovery/index.js').Discovery) {}
+    private discovery?: import('./discovery/index.js').Discovery,
+    private idleTtlMs = SESSION_IDLE_TTL_MS) {}
   private idle = new Map<NativeDriver, {
     client: NativeDriverClient
     instance: string
@@ -25,17 +49,64 @@ export class SessionPool {
     opening: Promise<void>
     timer: NodeJS.Timeout
   }>()
+  private bound = new Map<string, {
+    client: NativeDriverClient
+    scope: WarmSessionScope
+    timer: NodeJS.Timeout
+  }>()
 
   discard(id: NativeDriver) {
     const entry = this.idle.get(id)
+    if (entry) {
+      this.idle.delete(id)
+      clearTimeout(entry.timer)
+      entry.client.close()
+    }
+    for (const [sessionId, session] of this.bound) {
+      if (session.scope.driver === id) this.discardSession(sessionId)
+    }
+  }
+
+  discardSession(sessionId: string) {
+    const entry = this.bound.get(sessionId)
     if (!entry) return
-    this.idle.delete(id)
+    this.bound.delete(sessionId)
     clearTimeout(entry.timer)
+    entry.client.onDisconnect = undefined
     entry.client.close()
+  }
+
+  parkSession(sessionId: string, client: NativeDriverClient, scope: WarmSessionScope) {
+    this.discardSession(sessionId)
+    if (!client.usable) {
+      client.close()
+      return
+    }
+    const discard = () => {
+      if (this.bound.get(sessionId)?.client === client) this.discardSession(sessionId)
+    }
+    const timer = setTimeout(discard, this.idleTtlMs)
+    timer.unref()
+    client.onDisconnect = discard
+    this.bound.set(sessionId, { client, scope, timer })
+  }
+
+  takeSession(sessionId: string, scope: WarmSessionScope) {
+    const entry = this.bound.get(sessionId)
+    if (!entry) return
+    if (!sameScope(entry.scope, scope) || !entry.client.usable) {
+      this.discardSession(sessionId)
+      return
+    }
+    this.bound.delete(sessionId)
+    clearTimeout(entry.timer)
+    entry.client.onDisconnect = undefined
+    return entry.client
   }
 
   close() {
     for (const id of this.idle.keys()) this.discard(id)
+    for (const sessionId of this.bound.keys()) this.discardSession(sessionId)
   }
 
   warm(id: NativeDriver, instance: string, version: string) {
@@ -58,7 +129,7 @@ export class SessionPool {
     const discard = () => {
       if (this.idle.get(id)?.client === client) this.discard(id)
     }
-    const timer = setTimeout(discard, 600000)
+    const timer = setTimeout(discard, this.idleTtlMs)
     timer.unref()
     const entry = { client, instance, scope, ready: false, opening: Promise.resolve(), timer }
     this.idle.set(id, entry)

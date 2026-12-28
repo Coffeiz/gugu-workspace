@@ -1,5 +1,34 @@
 import { object, rows, str, type Frame, type Rpc } from '../rpc.js'
-import type { ModelChoice } from '../../shared/ui.js'
+import { nativeProviders, type ModelChoice, type NativeDriver } from '../../shared/ui.js'
+
+// DSH 原生 ID 是序列化的账号和模型组合。仅在短名唯一时解析，提交仍使用完整 ID。
+export function resolveNativeModel(driver: NativeDriver, choices: readonly ModelChoice[], id: string) {
+  const exact = choices.find(model => model.id === id)
+  if (exact || driver !== 'dsh' || !id) return exact
+  const matches = choices.filter(model => {
+    if (!model.id.startsWith('[')) return false
+    try {
+      const parts: unknown = JSON.parse(model.id)
+      return Array.isArray(parts) && parts.length === 2 && typeof parts[0] === 'string' && parts[1] === id
+    } catch { return false }
+  })
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function resolveInitialNativeModel(driver: NativeDriver, choices: readonly ModelChoice[],
+  modelId?: string, effort?: string) {
+  let next = modelId ? resolveNativeModel(driver, choices, modelId) : choices.length === 1 ? choices[0] : undefined
+  const explicit = effort === 'default' ? undefined : effort
+  if (effort === 'default' && nativeProviders[driver].effort === 'config') return null
+  let saved = explicit
+  if (next?.family && explicit) {
+    const family = next.family
+    next = choices.find(model => model.family === family && model.variant === explicit)
+    saved = undefined
+  }
+  if (!next || (saved && !next.efforts?.includes(saved))) return null
+  return { model: next.id, label: next.label, effort: saved, displayEffort: next.variant ?? saved }
+}
 
 type CatalogTransport = Pick<Rpc, 'call'>
 
