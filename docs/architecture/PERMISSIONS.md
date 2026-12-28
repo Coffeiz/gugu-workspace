@@ -17,7 +17,7 @@
 
 ## 咕咕会话的权限模式
 
-桌面与 Web 的输入栏、`/auto`、`session_set.get` 和执行器共享 [会话权限解析](../../packages/core/src/sessions/approval.ts)。模型提出修改仍由 [会话决定服务](../../packages/core/src/sessions/decisions.ts) 单独核验主人确认收据。外部智能体使用各自的授权和生效时机。
+桌面与 Web 的输入栏、`/auto` 和执行器共享 [会话权限解析](../../packages/core/src/sessions/approval.ts)。模型提出修改仍由 [会话决定服务](../../packages/core/src/sessions/decisions.ts) 单独核验主人确认收据。外部智能体使用各自的授权和生效时机。
 
 | 优先级 | 来源 | 生效条件 |
 | --- | --- | --- |
@@ -66,4 +66,6 @@ flowchart LR
 
 ## 会话投递与委派
 
-普通会话间的 [`session_send`](../agent/05-TOOLS-AND-SKILLS.md#跨会话工具)直接投递到通过归属和类型检查的目标。它不接受模型提交的授权字段，也不授予目标读取来源会话全部历史的权限。目标运行按自身的身份、工作区和能力执行。[子 Agent](../agent/13-SUBAGENT.md)则由父会话委派，通过子任务接口管理。
+普通会话间的 [`agent_send`](../agent/05-TOOLS-AND-SKILLS.md#跨会话工具)直接投递到通过归属和类型检查的目标。它不接受模型提交的授权字段，也不授予目标读取来源会话全部历史的权限。目标运行按自身的身份、工作区和能力执行。[子 Agent](../agent/13-SUBAGENT.md)则由父会话委派，通过子任务接口管理。
+
+`agent_respond` 使用目标会话、当前运行和待处理请求绑定来复核答复。已验证的 IM 主人可从私聊核对确认卡，群聊转主人私聊。协作消息和自动模式都不能充当答复确认。凭据与原生本地专属操作继续在原入口处理。

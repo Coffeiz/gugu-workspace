@@ -5,7 +5,7 @@
 > 最近更新：2026-12-28\
 > 适用版本：Gugu 2.0\
 > 关联模块：`packages/cli`、`packages/agent`、`packages/core`、`packages/external-agents`、`apps/desktop`\
-> 关联文档：[AGENT-11](PRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [CLI 使用说明](../../packages/cli/README.md) · [客户端接入手册](../../packages/external-agents/README.md)
+> 关联文档：[AGENT-11](completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [CLI 使用说明](../../packages/cli/README.md) · [客户端接入手册](../../packages/external-agents/README.md)
 
 ## 0. 实际状态
 
@@ -28,7 +28,7 @@
 | 定时任务 | `schedule list/get/create/update/delete` | `list_scheduled_tasks`、`get_scheduled_task` | MCP 按名称匹配独立任务，包含计划和状态，隐藏指令 |
 | 图片 | 无 | `view_media` | 仅当前会话授权工作区内的相对路径图片 |
 | 工作区 | 无 | `list_workspaces` | 只列可用工作区，以 `workspace_id` 为唯一编号，不公开本机路径 |
-| 会话 | 无 | `session_list`、`session_read`、`session_send`、`session_set` | 桌面聚合内置和外部会话。历史仅取用户与助手文本，每条最多 1,200 个 Unicode 码点，投递与模型配置共用回执字段。MCP 投递和配置变更遵循发起会话本轮权限，详见 AGENT-11 §3.9 |
+| 智能体协作 | 无 | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set` | MCP 按授权开放持久目标及在线等待，创建和停止需确认。不能修改审批或代答。详见[协作契约](PRD-AGENT-13-统一智能体协作与运行控制.md)。 |
 
 以上六个索引均接受可选的 `query` 和 `limit`，最多返回 50 条，不含正文。两种入口的权限不同，表格不能用作自动开放清单。
 

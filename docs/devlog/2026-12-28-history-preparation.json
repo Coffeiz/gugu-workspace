@@ -1,0 +1,4256 @@
+{
+  "initial": {
+    "environment": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.13.1"
+    },
+    "repeats": 7,
+    "summary": [
+      {
+        "count": 32,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 12.968,
+            "p90": 31.328
+          },
+          "history": {
+            "median": 1,
+            "p90": 1
+          },
+          "prepare": {
+            "median": 66,
+            "p90": 361
+          },
+          "toRequestBody": {
+            "median": 112.547,
+            "p90": 403.038
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      },
+      {
+        "count": 1024,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 12.605,
+            "p90": 16.067
+          },
+          "history": {
+            "median": 7,
+            "p90": 8
+          },
+          "prepare": {
+            "median": 144,
+            "p90": 829
+          },
+          "toRequestBody": {
+            "median": 318.286,
+            "p90": 1001.148
+          },
+          "bytes": {
+            "median": 393984,
+            "p90": 393984
+          }
+        }
+      },
+      {
+        "count": 4096,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 13.309,
+            "p90": 927.133
+          },
+          "history": {
+            "median": 29,
+            "p90": 30
+          },
+          "prepare": {
+            "median": 458,
+            "p90": 697
+          },
+          "toRequestBody": {
+            "median": 1714.36,
+            "p90": 2242.923
+          },
+          "bytes": {
+            "median": 1389312,
+            "p90": 1389312
+          }
+        }
+      },
+      {
+        "count": 1024,
+        "baseline": 992,
+        "summary": {
+          "ack": {
+            "median": 12.33,
+            "p90": 21.779
+          },
+          "history": {
+            "median": 5,
+            "p90": 35
+          },
+          "prepare": {
+            "median": 155,
+            "p90": 565
+          },
+          "toRequestBody": {
+            "median": 422.815,
+            "p90": 936.035
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      },
+      {
+        "count": 4096,
+        "baseline": 4064,
+        "summary": {
+          "ack": {
+            "median": 13.829,
+            "p90": 16.721
+          },
+          "history": {
+            "median": 18,
+            "p90": 22
+          },
+          "prepare": {
+            "median": 126,
+            "p90": 255
+          },
+          "toRequestBody": {
+            "median": 156.535,
+            "p90": 284.701
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      }
+    ],
+    "rows": [
+      {
+        "repetition": 0,
+        "count": 32,
+        "baseline": 0,
+        "ack": 182.446,
+        "toRequestBody": 271.471,
+        "bytes": 71979,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 34,
+        "stages": {
+          "load": 20,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 6,
+          "register_prepared_request": 0,
+          "save_prepared_context": 4,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.81
+        },
+        "assembly": {
+          "stages_ms": {
+            "rag": 1.84,
+            "restore_history": 2.09,
+            "history_time_format": 0.44,
+            "assemble_messages": 1.48
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 18.528,
+        "toRequestBody": 294.339,
+        "bytes": 393387,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 121,
+        "stages": {
+          "load": 17,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 21,
+          "register_prepared_request": 0,
+          "save_prepared_context": 71,
+          "build_checkpoint": 2,
+          "initialize_continuation": 7
+        },
+        "checkpoint": {
+          "snapshot": 14.83
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 0,
+            "lexical_sync_ms": 1,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 1,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 2,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 5.59,
+            "restore_history": 8.26,
+            "history_time_format": 2.28,
+            "assemble_messages": 7.13
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 15.598,
+        "toRequestBody": 1096.778,
+        "bytes": 1388715,
+        "historicalAssistant": 2048,
+        "history": 28,
+        "selected": 4097,
+        "prepare": 345,
+        "stages": {
+          "load": 39,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 63,
+          "register_prepared_request": 0,
+          "save_prepared_context": 211,
+          "build_checkpoint": 1,
+          "initialize_continuation": 23
+        },
+        "checkpoint": {
+          "snapshot": 40.44
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 0,
+            "lexical_sync_ms": 0,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 0,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 1,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 10.21,
+            "restore_history": 29.32,
+            "history_time_format": 8.2,
+            "assemble_messages": 21.81
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 14.22,
+        "toRequestBody": 135.418,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 6,
+        "selected": 33,
+        "prepare": 95,
+        "stages": {
+          "load": 17,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 72,
+          "register_prepared_request": 1,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.48
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 43,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 46,
+            "owner_sync_ms": 19,
+            "owner_worker_ms": 47,
+            "ranking_ms": 4,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 71.53,
+            "restore_history": 0.87,
+            "history_time_format": 0.3,
+            "assemble_messages": 0.54
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 14.21,
+        "toRequestBody": 74.696,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 18,
+        "selected": 33,
+        "prepare": 43,
+        "stages": {
+          "load": 31,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 5,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.34
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 2,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 3,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 4,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 4.68,
+            "restore_history": 0.25,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.29
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 15.504,
+        "toRequestBody": 318.286,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 130,
+        "stages": {
+          "load": 20,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 27,
+          "register_prepared_request": 0,
+          "save_prepared_context": 73,
+          "build_checkpoint": 2,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 13.42
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 2,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 3,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 4,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 8.84,
+            "restore_history": 9.53,
+            "history_time_format": 3.29,
+            "assemble_messages": 7.79
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 13.061,
+        "toRequestBody": 2026.803,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 27,
+        "selected": 4097,
+        "prepare": 350,
+        "stages": {
+          "load": 36,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 65,
+          "register_prepared_request": 0,
+          "save_prepared_context": 217,
+          "build_checkpoint": 1,
+          "initialize_continuation": 23
+        },
+        "checkpoint": {
+          "snapshot": 43.8
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 2,
+            "lexical_search_ms": 1,
+            "lexical_retrieval_ms": 3,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 4,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 13.38,
+            "restore_history": 28.4,
+            "history_time_format": 10.01,
+            "assemble_messages": 20.65
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.33,
+        "toRequestBody": 592.576,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 6,
+        "selected": 33,
+        "prepare": 565,
+        "stages": {
+          "load": 18,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 540,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.42
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 9,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 416,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 420,
+            "owner_sync_ms": 98,
+            "owner_worker_ms": 440,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 539.21,
+            "restore_history": 0.28,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.36
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 14.553,
+        "toRequestBody": 90.569,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 21,
+        "selected": 33,
+        "prepare": 60,
+        "stages": {
+          "load": 32,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 22,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.81
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 12,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 13,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 19,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 20.76,
+            "restore_history": 0.28,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 32,
+        "baseline": 0,
+        "ack": 16.235,
+        "toRequestBody": 74.647,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 0,
+        "selected": 33,
+        "prepare": 38,
+        "stages": {
+          "load": 12,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 18,
+          "register_prepared_request": 0,
+          "save_prepared_context": 4,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 1.45
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 3,
+            "lexical_sync_ms": 11,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 13,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 16,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 17.63,
+            "restore_history": 0.31,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.29
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 796.148,
+        "toRequestBody": 2242.923,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 27,
+        "selected": 4097,
+        "prepare": 697,
+        "stages": {
+          "load": 39,
+          "copy_and_validate": 9,
+          "assemble_canonical_context": 348,
+          "register_prepared_request": 0,
+          "save_prepared_context": 270,
+          "build_checkpoint": 2,
+          "initialize_continuation": 29
+        },
+        "checkpoint": {
+          "snapshot": 53.83
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 2,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 171,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 176,
+            "owner_sync_ms": 68,
+            "owner_worker_ms": 190,
+            "ranking_ms": 6,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 273.54,
+            "restore_history": 46.06,
+            "history_time_format": 16.34,
+            "assemble_messages": 24.91
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 13.885,
+        "toRequestBody": 805.454,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 55,
+        "stages": {
+          "load": 16,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 30,
+          "register_prepared_request": 0,
+          "save_prepared_context": 5,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.96
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 13,
+            "lexical_search_ms": 3,
+            "lexical_retrieval_ms": 16,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 26,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 28.67,
+            "restore_history": 0.75,
+            "history_time_format": 0.28,
+            "assemble_messages": 0.71
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 13.609,
+        "toRequestBody": 284.701,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 18,
+        "selected": 33,
+        "prepare": 255,
+        "stages": {
+          "load": 26,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 223,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.46
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 2,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 147,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 152,
+            "owner_sync_ms": 56,
+            "owner_worker_ms": 164,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 222.51,
+            "restore_history": 0.29,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.35
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 32,
+        "baseline": 0,
+        "ack": 11.97,
+        "toRequestBody": 76.985,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 47,
+        "stages": {
+          "load": 9,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 33,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.32
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 18,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 22,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 30,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 1,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 31.87,
+            "restore_history": 0.51,
+            "history_time_format": 0.16,
+            "assemble_messages": 0.34
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 11.831,
+        "toRequestBody": 297.234,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 8,
+        "selected": 1025,
+        "prepare": 137,
+        "stages": {
+          "load": 20,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 50,
+          "register_prepared_request": 0,
+          "save_prepared_context": 57,
+          "build_checkpoint": 1,
+          "initialize_continuation": 7
+        },
+        "checkpoint": {
+          "snapshot": 11.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 21,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 25,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 32,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 36.53,
+            "restore_history": 7.26,
+            "history_time_format": 2.24,
+            "assemble_messages": 5.3
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 11.95,
+        "toRequestBody": 275.587,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 50,
+        "stages": {
+          "load": 13,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 32,
+          "register_prepared_request": 0,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 19,
+            "lexical_search_ms": 3,
+            "lexical_retrieval_ms": 22,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 29,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 30.85,
+            "restore_history": 0.42,
+            "history_time_format": 0.12,
+            "assemble_messages": 0.28
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 13.829,
+        "toRequestBody": 165.394,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 19,
+        "selected": 33,
+        "prepare": 136,
+        "stages": {
+          "load": 31,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 99,
+          "register_prepared_request": 1,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 62,
+            "lexical_search_ms": 3,
+            "lexical_retrieval_ms": 65,
+            "owner_sync_ms": 18,
+            "owner_worker_ms": 78,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 98.68,
+            "restore_history": 0.26,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.27
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 32,
+        "baseline": 0,
+        "ack": 31.328,
+        "toRequestBody": 116.188,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 0,
+        "selected": 33,
+        "prepare": 63,
+        "stages": {
+          "load": 10,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 41,
+          "register_prepared_request": 0,
+          "save_prepared_context": 6,
+          "build_checkpoint": 2,
+          "initialize_continuation": 3
+        },
+        "checkpoint": {
+          "snapshot": 0.75
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 21,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 26,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 34,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 37.99,
+            "restore_history": 0.59,
+            "history_time_format": 0.22,
+            "assemble_messages": 2.4
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 12.605,
+        "toRequestBody": 294.225,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 8,
+        "selected": 1025,
+        "prepare": 139,
+        "stages": {
+          "load": 20,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 54,
+          "register_prepared_request": 0,
+          "save_prepared_context": 55,
+          "build_checkpoint": 1,
+          "initialize_continuation": 7
+        },
+        "checkpoint": {
+          "snapshot": 12.01
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 20,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 25,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 33,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 37.68,
+            "restore_history": 9.23,
+            "history_time_format": 2.8,
+            "assemble_messages": 6.42
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 13.309,
+        "toRequestBody": 1153.727,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 30,
+        "selected": 4097,
+        "prepare": 405,
+        "stages": {
+          "load": 40,
+          "copy_and_validate": 10,
+          "assemble_canonical_context": 111,
+          "register_prepared_request": 0,
+          "save_prepared_context": 220,
+          "build_checkpoint": 1,
+          "initialize_continuation": 23
+        },
+        "checkpoint": {
+          "snapshot": 46.48
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 24,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 27,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 37,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 1,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 47.93,
+            "restore_history": 34.98,
+            "history_time_format": 9.67,
+            "assemble_messages": 24.86
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 16.721,
+        "toRequestBody": 194.065,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 22,
+        "selected": 33,
+        "prepare": 155,
+        "stages": {
+          "load": 35,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 115,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.33
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 70,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 75,
+            "owner_sync_ms": 19,
+            "owner_worker_ms": 90,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 114.02,
+            "restore_history": 0.36,
+            "history_time_format": 0.13,
+            "assemble_messages": 0.56
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 32,
+        "baseline": 0,
+        "ack": 12.968,
+        "toRequestBody": 96.218,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 66,
+        "stages": {
+          "load": 15,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 44,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 2,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 25,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 31,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 41,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 44.25,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 12.68,
+        "toRequestBody": 315.361,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 144,
+        "stages": {
+          "load": 16,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 60,
+          "register_prepared_request": 0,
+          "save_prepared_context": 57,
+          "build_checkpoint": 1,
+          "initialize_continuation": 8
+        },
+        "checkpoint": {
+          "snapshot": 11.43
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 25,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 31,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 40,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 45.2,
+            "restore_history": 8.59,
+            "history_time_format": 2.61,
+            "assemble_messages": 4.97
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 927.133,
+        "toRequestBody": 2147.42,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 29,
+        "selected": 4097,
+        "prepare": 644,
+        "stages": {
+          "load": 40,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 354,
+          "register_prepared_request": 0,
+          "save_prepared_context": 215,
+          "build_checkpoint": 1,
+          "initialize_continuation": 26
+        },
+        "checkpoint": {
+          "snapshot": 40.77
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 2,
+            "document_filter_ms": 10,
+            "lexical_sync_ms": 197,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 203,
+            "owner_sync_ms": 66,
+            "owner_worker_ms": 220,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 1,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 298.4,
+            "restore_history": 34.74,
+            "history_time_format": 10.92,
+            "assemble_messages": 18.76
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 21.779,
+        "toRequestBody": 936.035,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 35,
+        "selected": 33,
+        "prepare": 125,
+        "stages": {
+          "load": 53,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 65,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.35
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 11,
+            "lexical_sync_ms": 38,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 45,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 60,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 64.29,
+            "restore_history": 0.45,
+            "history_time_format": 0.14,
+            "assemble_messages": 0.27
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 32,
+        "baseline": 0,
+        "ack": 14.623,
+        "toRequestBody": 403.038,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 361,
+        "stages": {
+          "load": 12,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 332,
+          "register_prepared_request": 0,
+          "save_prepared_context": 11,
+          "build_checkpoint": 4,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 1.26
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 16,
+            "lexical_sync_ms": 226,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 234,
+            "owner_sync_ms": 69,
+            "owner_worker_ms": 258,
+            "ranking_ms": 4,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 331.63,
+            "restore_history": 0.31,
+            "history_time_format": 0.11,
+            "assemble_messages": 0.36
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 16.067,
+        "toRequestBody": 393.061,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 8,
+        "selected": 1025,
+        "prepare": 207,
+        "stages": {
+          "load": 24,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 103,
+          "register_prepared_request": 0,
+          "save_prepared_context": 68,
+          "build_checkpoint": 1,
+          "initialize_continuation": 8
+        },
+        "checkpoint": {
+          "snapshot": 11.77
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 15,
+            "lexical_sync_ms": 47,
+            "lexical_search_ms": 9,
+            "lexical_retrieval_ms": 56,
+            "owner_sync_ms": 1,
+            "owner_worker_ms": 76,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 1,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 83.41,
+            "restore_history": 12.65,
+            "history_time_format": 2.61,
+            "assemble_messages": 6.31
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 13.539,
+        "toRequestBody": 1499.649,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 30,
+        "selected": 4097,
+        "prepare": 520,
+        "stages": {
+          "load": 41,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 157,
+          "register_prepared_request": 0,
+          "save_prepared_context": 282,
+          "build_checkpoint": 2,
+          "initialize_continuation": 30
+        },
+        "checkpoint": {
+          "snapshot": 47.57
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 10,
+            "lexical_sync_ms": 48,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 55,
+            "owner_sync_ms": 3,
+            "owner_worker_ms": 72,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 88.56,
+            "restore_history": 39.77,
+            "history_time_format": 11.37,
+            "assemble_messages": 27.16
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.997,
+        "toRequestBody": 196.977,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 156,
+        "stages": {
+          "load": 15,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 130,
+          "register_prepared_request": 1,
+          "save_prepared_context": 3,
+          "build_checkpoint": 4,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.36
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 13,
+            "lexical_sync_ms": 80,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 88,
+            "owner_sync_ms": 17,
+            "owner_worker_ms": 108,
+            "ranking_ms": 4,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 129.66,
+            "restore_history": 0.38,
+            "history_time_format": 0.13,
+            "assemble_messages": 0.34
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 12.169,
+        "toRequestBody": 119.982,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 17,
+        "selected": 33,
+        "prepare": 94,
+        "stages": {
+          "load": 27,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 60,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 2,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.29
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 11,
+            "lexical_sync_ms": 35,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 42,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 57,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 59.65,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.25
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 12.207,
+        "toRequestBody": 521.852,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 359,
+        "stages": {
+          "load": 18,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 274,
+          "register_prepared_request": 0,
+          "save_prepared_context": 58,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 9.83
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 13,
+            "lexical_sync_ms": 173,
+            "lexical_search_ms": 9,
+            "lexical_retrieval_ms": 182,
+            "owner_sync_ms": 51,
+            "owner_worker_ms": 202,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 257.3,
+            "restore_history": 8.3,
+            "history_time_format": 2.51,
+            "assemble_messages": 7.5
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 12.304,
+        "toRequestBody": 1108.921,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 27,
+        "selected": 4097,
+        "prepare": 399,
+        "stages": {
+          "load": 36,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 125,
+          "register_prepared_request": 0,
+          "save_prepared_context": 206,
+          "build_checkpoint": 1,
+          "initialize_continuation": 23
+        },
+        "checkpoint": {
+          "snapshot": 40.43
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 14,
+            "lexical_sync_ms": 40,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 48,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 65,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 75.5,
+            "restore_history": 29.82,
+            "history_time_format": 8.35,
+            "assemble_messages": 18.44
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.038,
+        "toRequestBody": 208.664,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 4,
+        "selected": 33,
+        "prepare": 155,
+        "stages": {
+          "load": 13,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 133,
+          "register_prepared_request": 0,
+          "save_prepared_context": 5,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.34
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 13,
+            "lexical_sync_ms": 83,
+            "lexical_search_ms": 9,
+            "lexical_retrieval_ms": 92,
+            "owner_sync_ms": 16,
+            "owner_worker_ms": 113,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 132.12,
+            "restore_history": 0.94,
+            "history_time_format": 0.64,
+            "assemble_messages": 0.3
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 12.106,
+        "toRequestBody": 132.613,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 17,
+        "selected": 33,
+        "prepare": 105,
+        "stages": {
+          "load": 29,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 71,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.32
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 12,
+            "lexical_sync_ms": 43,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 51,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 67,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 70.24,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.25
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 32,
+        "baseline": 0,
+        "ack": 12.618,
+        "toRequestBody": 112.547,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 82,
+        "stages": {
+          "load": 9,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 68,
+          "register_prepared_request": 0,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 12,
+            "lexical_sync_ms": 40,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 48,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 64,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 66.94,
+            "restore_history": 0.26,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 12.24,
+        "toRequestBody": 1714.36,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 29,
+        "selected": 4097,
+        "prepare": 458,
+        "stages": {
+          "load": 43,
+          "copy_and_validate": 9,
+          "assemble_canonical_context": 148,
+          "register_prepared_request": 0,
+          "save_prepared_context": 233,
+          "build_checkpoint": 1,
+          "initialize_continuation": 24
+        },
+        "checkpoint": {
+          "snapshot": 48.88
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 15,
+            "lexical_sync_ms": 49,
+            "lexical_search_ms": 10,
+            "lexical_retrieval_ms": 59,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 79,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 90.53,
+            "restore_history": 32.44,
+            "history_time_format": 8.93,
+            "assemble_messages": 22.8
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 11.171,
+        "toRequestBody": 422.815,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 4,
+        "selected": 33,
+        "prepare": 361,
+        "stages": {
+          "load": 13,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 333,
+          "register_prepared_request": 0,
+          "save_prepared_context": 9,
+          "build_checkpoint": 3,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.8
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 6,
+            "document_filter_ms": 19,
+            "lexical_sync_ms": 225,
+            "lexical_search_ms": 13,
+            "lexical_retrieval_ms": 238,
+            "owner_sync_ms": 55,
+            "owner_worker_ms": 269,
+            "ranking_ms": 7,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 331.58,
+            "restore_history": 0.81,
+            "history_time_format": 0.24,
+            "assemble_messages": 0.81
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 14.067,
+        "toRequestBody": 156.535,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 18,
+        "selected": 33,
+        "prepare": 126,
+        "stages": {
+          "load": 31,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 89,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.87
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 15,
+            "lexical_sync_ms": 51,
+            "lexical_search_ms": 12,
+            "lexical_retrieval_ms": 63,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 84,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 87.1,
+            "restore_history": 0.64,
+            "history_time_format": 0.18,
+            "assemble_messages": 0.92
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 32,
+        "baseline": 0,
+        "ack": 12.954,
+        "toRequestBody": 125.451,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 98,
+        "stages": {
+          "load": 9,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 84,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 16,
+            "lexical_sync_ms": 51,
+            "lexical_search_ms": 9,
+            "lexical_retrieval_ms": 60,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 80,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 82.99,
+            "restore_history": 0.26,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 10.976,
+        "toRequestBody": 1001.148,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 829,
+        "stages": {
+          "load": 15,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 751,
+          "register_prepared_request": 0,
+          "save_prepared_context": 53,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 10.44
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 15,
+            "lexical_sync_ms": 59,
+            "lexical_search_ms": 10,
+            "lexical_retrieval_ms": 69,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 732,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 737.62,
+            "restore_history": 7.93,
+            "history_time_format": 2.32,
+            "assemble_messages": 5.46
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      }
+    ]
+  },
+  "repeat": {
+    "environment": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.13.1"
+    },
+    "repeats": 7,
+    "summary": [
+      {
+        "count": 32,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 11.391,
+            "p90": 123.731
+          },
+          "history": {
+            "median": 1,
+            "p90": 1
+          },
+          "prepare": {
+            "median": 55,
+            "p90": 366
+          },
+          "toRequestBody": {
+            "median": 87.545,
+            "p90": 1606.564
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      },
+      {
+        "count": 1024,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 12.608,
+            "p90": 14.931
+          },
+          "history": {
+            "median": 7,
+            "p90": 9
+          },
+          "prepare": {
+            "median": 147,
+            "p90": 1015
+          },
+          "toRequestBody": {
+            "median": 330.139,
+            "p90": 1186.879
+          },
+          "bytes": {
+            "median": 393984,
+            "p90": 393984
+          }
+        }
+      },
+      {
+        "count": 4096,
+        "baseline": 0,
+        "summary": {
+          "ack": {
+            "median": 11.57,
+            "p90": 27.356
+          },
+          "history": {
+            "median": 27,
+            "p90": 37
+          },
+          "prepare": {
+            "median": 405,
+            "p90": 1126
+          },
+          "toRequestBody": {
+            "median": 1515.759,
+            "p90": 1813.758
+          },
+          "bytes": {
+            "median": 1389312,
+            "p90": 1389312
+          }
+        }
+      },
+      {
+        "count": 1024,
+        "baseline": 992,
+        "summary": {
+          "ack": {
+            "median": 12.027,
+            "p90": 643.343
+          },
+          "history": {
+            "median": 4,
+            "p90": 5
+          },
+          "prepare": {
+            "median": 187,
+            "p90": 422
+          },
+          "toRequestBody": {
+            "median": 215.994,
+            "p90": 1080.671
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      },
+      {
+        "count": 4096,
+        "baseline": 4064,
+        "summary": {
+          "ack": {
+            "median": 10.58,
+            "p90": 14.478
+          },
+          "history": {
+            "median": 16,
+            "p90": 18
+          },
+          "prepare": {
+            "median": 95,
+            "p90": 592
+          },
+          "toRequestBody": {
+            "median": 121.898,
+            "p90": 617.736
+          },
+          "bytes": {
+            "median": 72576,
+            "p90": 72576
+          }
+        }
+      }
+    ],
+    "rows": [
+      {
+        "repetition": 0,
+        "count": 32,
+        "baseline": 0,
+        "ack": 180.492,
+        "toRequestBody": 263.121,
+        "bytes": 71979,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 33,
+        "stages": {
+          "load": 23,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 3,
+          "register_prepared_request": 0,
+          "save_prepared_context": 4,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.61
+        },
+        "assembly": {
+          "stages_ms": {
+            "rag": 0.77,
+            "restore_history": 1.36,
+            "history_time_format": 0.39,
+            "assemble_messages": 0.7
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 17.232,
+        "toRequestBody": 295.762,
+        "bytes": 393387,
+        "historicalAssistant": 512,
+        "history": 8,
+        "selected": 1025,
+        "prepare": 131,
+        "stages": {
+          "load": 20,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 24,
+          "register_prepared_request": 0,
+          "save_prepared_context": 75,
+          "build_checkpoint": 2,
+          "initialize_continuation": 7
+        },
+        "checkpoint": {
+          "snapshot": 14.61
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 0,
+            "lexical_sync_ms": 1,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 1,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 3,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 6.82,
+            "restore_history": 9.31,
+            "history_time_format": 2.99,
+            "assemble_messages": 7.03
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 14.775,
+        "toRequestBody": 1158.537,
+        "bytes": 1388715,
+        "historicalAssistant": 2048,
+        "history": 29,
+        "selected": 4097,
+        "prepare": 417,
+        "stages": {
+          "load": 40,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 107,
+          "register_prepared_request": 0,
+          "save_prepared_context": 237,
+          "build_checkpoint": 1,
+          "initialize_continuation": 24
+        },
+        "checkpoint": {
+          "snapshot": 42.71
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 0,
+            "lexical_sync_ms": 0,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 0,
+            "owner_sync_ms": 5,
+            "owner_worker_ms": 1,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 16.29,
+            "restore_history": 60.95,
+            "history_time_format": 12.66,
+            "assemble_messages": 26.96
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.665,
+        "toRequestBody": 124.848,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 87,
+        "stages": {
+          "load": 15,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 67,
+          "register_prepared_request": 1,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.38
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 40,
+            "lexical_search_ms": 1,
+            "lexical_retrieval_ms": 41,
+            "owner_sync_ms": 16,
+            "owner_worker_ms": 43,
+            "ranking_ms": 7,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 66.43,
+            "restore_history": 0.36,
+            "history_time_format": 0.12,
+            "assemble_messages": 0.95
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 0,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 12.638,
+        "toRequestBody": 71.316,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 19,
+        "selected": 33,
+        "prepare": 43,
+        "stages": {
+          "load": 30,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 7,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.34
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 2,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 3,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 4,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 5.52,
+            "restore_history": 0.28,
+            "history_time_format": 0.11,
+            "assemble_messages": 0.28
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 14.668,
+        "toRequestBody": 259.048,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 9,
+        "selected": 1025,
+        "prepare": 105,
+        "stages": {
+          "load": 19,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 22,
+          "register_prepared_request": 0,
+          "save_prepared_context": 54,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 10.66
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 3,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 4,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 5,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 7.75,
+            "restore_history": 7.17,
+            "history_time_format": 2.29,
+            "assemble_messages": 6.49
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 13.44,
+        "toRequestBody": 1813.758,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 29,
+        "selected": 4097,
+        "prepare": 334,
+        "stages": {
+          "load": 38,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 65,
+          "register_prepared_request": 0,
+          "save_prepared_context": 201,
+          "build_checkpoint": 2,
+          "initialize_continuation": 20
+        },
+        "checkpoint": {
+          "snapshot": 38.37
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 1,
+            "lexical_sync_ms": 1,
+            "lexical_search_ms": 0,
+            "lexical_retrieval_ms": 2,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 3,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 12.4,
+            "restore_history": 28.09,
+            "history_time_format": 10.14,
+            "assemble_messages": 22.57
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 11.372,
+        "toRequestBody": 298.614,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 271,
+        "stages": {
+          "load": 13,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 253,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.28
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 1,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 177,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 179,
+            "owner_sync_ms": 65,
+            "owner_worker_ms": 186,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 252.56,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.27
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 13.117,
+        "toRequestBody": 75.225,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 16,
+        "selected": 33,
+        "prepare": 48,
+        "stages": {
+          "load": 25,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 18,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 3,
+            "lexical_sync_ms": 9,
+            "lexical_search_ms": 3,
+            "lexical_retrieval_ms": 12,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 16,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 17.19,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.25
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 1,
+        "count": 32,
+        "baseline": 0,
+        "ack": 11.391,
+        "toRequestBody": 56.802,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 30,
+        "stages": {
+          "load": 8,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 17,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.27
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 3,
+            "lexical_sync_ms": 10,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 11,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 15,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 16.25,
+            "restore_history": 0.26,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.24
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 10.825,
+        "toRequestBody": 1515.759,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 28,
+        "selected": 4097,
+        "prepare": 334,
+        "stages": {
+          "load": 37,
+          "copy_and_validate": 7,
+          "assemble_canonical_context": 72,
+          "register_prepared_request": 0,
+          "save_prepared_context": 194,
+          "build_checkpoint": 1,
+          "initialize_continuation": 23
+        },
+        "checkpoint": {
+          "snapshot": 35.62
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 2,
+            "lexical_sync_ms": 7,
+            "lexical_search_ms": 2,
+            "lexical_retrieval_ms": 9,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 12,
+            "ranking_ms": 0,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 20.76,
+            "restore_history": 28.22,
+            "history_time_format": 10.05,
+            "assemble_messages": 20.69
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 643.343,
+        "toRequestBody": 1080.671,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 422,
+        "stages": {
+          "load": 13,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 405,
+          "register_prepared_request": 0,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 9,
+            "lexical_sync_ms": 269,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 273,
+            "owner_sync_ms": 115,
+            "owner_worker_ms": 286,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 403.75,
+            "restore_history": 0.3,
+            "history_time_format": 0.12,
+            "assemble_messages": 0.33
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 12.21,
+        "toRequestBody": 90.751,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 16,
+        "selected": 33,
+        "prepare": 66,
+        "stages": {
+          "load": 26,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 35,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.29
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 21,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 24,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 33,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 34.6,
+            "restore_history": 0.25,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.27
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 32,
+        "baseline": 0,
+        "ack": 16.399,
+        "toRequestBody": 87.545,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 0,
+        "selected": 33,
+        "prepare": 55,
+        "stages": {
+          "load": 12,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 37,
+          "register_prepared_request": 0,
+          "save_prepared_context": 3,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.33
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 22,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 26,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 35,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 36.96,
+            "restore_history": 0.33,
+            "history_time_format": 0.11,
+            "assemble_messages": 0.25
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 2,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 12.51,
+        "toRequestBody": 321.239,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 134,
+        "stages": {
+          "load": 18,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 53,
+          "register_prepared_request": 0,
+          "save_prepared_context": 53,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 8.86
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 21,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 25,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 34,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 38.09,
+            "restore_history": 9.73,
+            "history_time_format": 4.23,
+            "assemble_messages": 5.07
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.651,
+        "toRequestBody": 94.269,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 4,
+        "selected": 33,
+        "prepare": 68,
+        "stages": {
+          "load": 19,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 44,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 0
+        },
+        "checkpoint": {
+          "snapshot": 0.26
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 2,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 27,
+            "lexical_search_ms": 3,
+            "lexical_retrieval_ms": 30,
+            "owner_sync_ms": 2,
+            "owner_worker_ms": 39,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 43.39,
+            "restore_history": 0.28,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 10.58,
+        "toRequestBody": 91.63,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 17,
+        "selected": 33,
+        "prepare": 67,
+        "stages": {
+          "load": 27,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 34,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.56
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 5,
+            "lexical_sync_ms": 19,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 24,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 31,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 33.24,
+            "restore_history": 0.45,
+            "history_time_format": 0.14,
+            "assemble_messages": 0.28
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 32,
+        "baseline": 0,
+        "ack": 11.094,
+        "toRequestBody": 83.469,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 0,
+        "selected": 33,
+        "prepare": 52,
+        "stages": {
+          "load": 10,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 36,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.56
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 22,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 26,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 34,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 35.76,
+            "restore_history": 0.31,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 14.931,
+        "toRequestBody": 330.139,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 175,
+        "stages": {
+          "load": 21,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 95,
+          "register_prepared_request": 0,
+          "save_prepared_context": 50,
+          "build_checkpoint": 1,
+          "initialize_continuation": 5
+        },
+        "checkpoint": {
+          "snapshot": 11.56
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 6,
+            "lexical_sync_ms": 18,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 22,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 31,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 35.18,
+            "restore_history": 46.38,
+            "history_time_format": 28.48,
+            "assemble_messages": 12.95
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 3,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 11.486,
+        "toRequestBody": 1187.135,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 27,
+        "selected": 4097,
+        "prepare": 426,
+        "stages": {
+          "load": 36,
+          "copy_and_validate": 8,
+          "assemble_canonical_context": 155,
+          "register_prepared_request": 0,
+          "save_prepared_context": 205,
+          "build_checkpoint": 1,
+          "initialize_continuation": 21
+        },
+        "checkpoint": {
+          "snapshot": 38.58
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 2,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 60,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 64,
+            "owner_sync_ms": 17,
+            "owner_worker_ms": 77,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 106.03,
+            "restore_history": 27.75,
+            "history_time_format": 8.13,
+            "assemble_messages": 18.53
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 14.478,
+        "toRequestBody": 264.483,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 18,
+        "selected": 33,
+        "prepare": 234,
+        "stages": {
+          "load": 27,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 198,
+          "register_prepared_request": 0,
+          "save_prepared_context": 4,
+          "build_checkpoint": 3,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.34
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 160,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 164,
+            "owner_sync_ms": 15,
+            "owner_worker_ms": 178,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 1,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 196.77,
+            "restore_history": 0.48,
+            "history_time_format": 0.15,
+            "assemble_messages": 0.45
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 32,
+        "baseline": 0,
+        "ack": 10.061,
+        "toRequestBody": 74.378,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 51,
+        "stages": {
+          "load": 9,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 37,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.29
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 7,
+            "lexical_sync_ms": 21,
+            "lexical_search_ms": 4,
+            "lexical_retrieval_ms": 25,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 34,
+            "ranking_ms": 1,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 36.47,
+            "restore_history": 0.27,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.24
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 10.829,
+        "toRequestBody": 1186.879,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 6,
+        "selected": 1025,
+        "prepare": 1015,
+        "stages": {
+          "load": 701,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 247,
+          "register_prepared_request": 0,
+          "save_prepared_context": 58,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 12.08
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 9,
+            "lexical_sync_ms": 148,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 154,
+            "owner_sync_ms": 60,
+            "owner_worker_ms": 169,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 234.35,
+            "restore_history": 7.18,
+            "history_time_format": 2.28,
+            "assemble_messages": 5.26
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 13.098,
+        "toRequestBody": 1097.075,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 26,
+        "selected": 4097,
+        "prepare": 405,
+        "stages": {
+          "load": 37,
+          "copy_and_validate": 7,
+          "assemble_canonical_context": 102,
+          "register_prepared_request": 1,
+          "save_prepared_context": 207,
+          "build_checkpoint": 1,
+          "initialize_continuation": 50
+        },
+        "checkpoint": {
+          "snapshot": 38.83
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 26,
+            "lexical_search_ms": 5,
+            "lexical_retrieval_ms": 31,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 43,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 55.2,
+            "restore_history": 27.38,
+            "history_time_format": 8.07,
+            "assemble_messages": 18.07
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 4,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 11.348,
+        "toRequestBody": 215.994,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 4,
+        "selected": 33,
+        "prepare": 187,
+        "stages": {
+          "load": 14,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 168,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.53
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 7,
+            "document_filter_ms": 16,
+            "lexical_sync_ms": 115,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 122,
+            "owner_sync_ms": 15,
+            "owner_worker_ms": 149,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 167.38,
+            "restore_history": 0.27,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.43
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 32,
+        "baseline": 0,
+        "ack": 13.863,
+        "toRequestBody": 104.414,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 74,
+        "stages": {
+          "load": 11,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 58,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.29
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 11,
+            "lexical_sync_ms": 32,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 38,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 55,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 57.67,
+            "restore_history": 0.27,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.27
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 12.608,
+        "toRequestBody": 297.804,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 7,
+        "selected": 1025,
+        "prepare": 147,
+        "stages": {
+          "load": 16,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 70,
+          "register_prepared_request": 0,
+          "save_prepared_context": 51,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 10.04
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 29,
+            "lexical_search_ms": 6,
+            "lexical_retrieval_ms": 36,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 48,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 53.06,
+            "restore_history": 10.6,
+            "history_time_format": 2.79,
+            "assemble_messages": 5.17
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 11.57,
+        "toRequestBody": 1719.105,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 26,
+        "selected": 4097,
+        "prepare": 1126,
+        "stages": {
+          "load": 36,
+          "copy_and_validate": 9,
+          "assemble_canonical_context": 860,
+          "register_prepared_request": 0,
+          "save_prepared_context": 198,
+          "build_checkpoint": 1,
+          "initialize_continuation": 22
+        },
+        "checkpoint": {
+          "snapshot": 38.47
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 8,
+            "lexical_sync_ms": 33,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 40,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 791,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 805.02,
+            "restore_history": 30.68,
+            "history_time_format": 8.87,
+            "assemble_messages": 21.86
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 12.027,
+        "toRequestBody": 352.414,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 5,
+        "selected": 33,
+        "prepare": 318,
+        "stages": {
+          "load": 14,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 297,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 2,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 0.32
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 14,
+            "lexical_sync_ms": 188,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 195,
+            "owner_sync_ms": 73,
+            "owner_worker_ms": 217,
+            "ranking_ms": 4,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 294.73,
+            "restore_history": 1.84,
+            "history_time_format": 0.26,
+            "assemble_messages": 0.44
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 5,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 10.517,
+        "toRequestBody": 121.898,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 17,
+        "selected": 33,
+        "prepare": 96,
+        "stages": {
+          "load": 28,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 64,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 0,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 11,
+            "lexical_sync_ms": 38,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 46,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 60,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 63.36,
+            "restore_history": 0.27,
+            "history_time_format": 0.1,
+            "assemble_messages": 0.25
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 11.286,
+        "toRequestBody": 1115.256,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 6,
+        "selected": 1025,
+        "prepare": 142,
+        "stages": {
+          "load": 15,
+          "copy_and_validate": 3,
+          "assemble_canonical_context": 70,
+          "register_prepared_request": 0,
+          "save_prepared_context": 47,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 9.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 10,
+            "lexical_sync_ms": 34,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 41,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 54,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 58.25,
+            "restore_history": 6.58,
+            "history_time_format": 2.06,
+            "assemble_messages": 4.83
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 27.356,
+        "toRequestBody": 1789.743,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 37,
+        "selected": 4097,
+        "prepare": 691,
+        "stages": {
+          "load": 53,
+          "copy_and_validate": 10,
+          "assemble_canonical_context": 360,
+          "register_prepared_request": 0,
+          "save_prepared_context": 235,
+          "build_checkpoint": 2,
+          "initialize_continuation": 31
+        },
+        "checkpoint": {
+          "snapshot": 42.75
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 5,
+            "document_filter_ms": 16,
+            "lexical_sync_ms": 175,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 183,
+            "owner_sync_ms": 69,
+            "owner_worker_ms": 209,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 290.69,
+            "restore_history": 42.16,
+            "history_time_format": 10.52,
+            "assemble_messages": 23.33
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 9.472,
+        "toRequestBody": 152.292,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 4,
+        "selected": 33,
+        "prepare": 131,
+        "stages": {
+          "load": 12,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 115,
+          "register_prepared_request": 0,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 12,
+            "lexical_sync_ms": 73,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 80,
+            "owner_sync_ms": 13,
+            "owner_worker_ms": 99,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 114.02,
+            "restore_history": 0.24,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.31
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 8.834,
+        "toRequestBody": 617.736,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 16,
+        "selected": 33,
+        "prepare": 592,
+        "stages": {
+          "load": 24,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 564,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 0,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.26
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 12,
+            "lexical_sync_ms": 43,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 50,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 561,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 563.8,
+            "restore_history": 0.24,
+            "history_time_format": 0.08,
+            "assemble_messages": 0.22
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 6,
+        "count": 32,
+        "baseline": 0,
+        "ack": 8.216,
+        "toRequestBody": 264.9,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 246,
+        "stages": {
+          "load": 7,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 235,
+          "register_prepared_request": 0,
+          "save_prepared_context": 1,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.27
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 4,
+            "document_filter_ms": 13,
+            "lexical_sync_ms": 149,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 157,
+            "owner_sync_ms": 54,
+            "owner_worker_ms": 178,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 234.52,
+            "restore_history": 0.25,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.22
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 4096,
+        "baseline": 0,
+        "ack": 8.415,
+        "toRequestBody": 884.318,
+        "bytes": 1389312,
+        "historicalAssistant": 2048,
+        "history": 23,
+        "selected": 4097,
+        "prepare": 374,
+        "stages": {
+          "load": 31,
+          "copy_and_validate": 7,
+          "assemble_canonical_context": 129,
+          "register_prepared_request": 0,
+          "save_prepared_context": 187,
+          "build_checkpoint": 1,
+          "initialize_continuation": 19
+        },
+        "checkpoint": {
+          "snapshot": 38.28
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 13,
+            "lexical_sync_ms": 45,
+            "lexical_search_ms": 9,
+            "lexical_retrieval_ms": 55,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 72,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 81.97,
+            "restore_history": 27.91,
+            "history_time_format": 8.19,
+            "assemble_messages": 17.38
+          },
+          "rag_source": "lookup",
+          "history_rows": 4096,
+          "history_time_calls": 2048
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 1024,
+        "baseline": 992,
+        "ack": 14.557,
+        "toRequestBody": 128.122,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 3,
+        "selected": 33,
+        "prepare": 97,
+        "stages": {
+          "load": 11,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 81,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 1,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.3
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 3,
+            "document_filter_ms": 10,
+            "lexical_sync_ms": 52,
+            "lexical_search_ms": 7,
+            "lexical_retrieval_ms": 59,
+            "owner_sync_ms": 1,
+            "owner_worker_ms": 77,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 80.61,
+            "restore_history": 0.26,
+            "history_time_format": 0.09,
+            "assemble_messages": 0.31
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 4096,
+        "baseline": 4064,
+        "ack": 8.234,
+        "toRequestBody": 143.996,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 14,
+        "selected": 33,
+        "prepare": 95,
+        "stages": {
+          "load": 22,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 69,
+          "register_prepared_request": 0,
+          "save_prepared_context": 2,
+          "build_checkpoint": 0,
+          "initialize_continuation": 1
+        },
+        "checkpoint": {
+          "snapshot": 0.31
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 12,
+            "lexical_sync_ms": 42,
+            "lexical_search_ms": 8,
+            "lexical_retrieval_ms": 50,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 66,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 68.84,
+            "restore_history": 0.24,
+            "history_time_format": 0.08,
+            "assemble_messages": 0.22
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 32,
+        "baseline": 0,
+        "ack": 123.731,
+        "toRequestBody": 1606.564,
+        "bytes": 72576,
+        "historicalAssistant": 16,
+        "history": 1,
+        "selected": 33,
+        "prepare": 366,
+        "stages": {
+          "load": 23,
+          "copy_and_validate": 1,
+          "assemble_canonical_context": 332,
+          "register_prepared_request": 0,
+          "save_prepared_context": 6,
+          "build_checkpoint": 2,
+          "initialize_continuation": 2
+        },
+        "checkpoint": {
+          "snapshot": 2.12
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 11,
+            "document_filter_ms": 24,
+            "lexical_sync_ms": 207,
+            "lexical_search_ms": 12,
+            "lexical_retrieval_ms": 219,
+            "owner_sync_ms": 65,
+            "owner_worker_ms": 260,
+            "ranking_ms": 2,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 328.72,
+            "restore_history": 0.27,
+            "history_time_format": 0.1,
+            "assemble_messages": 2.67
+          },
+          "rag_source": "lookup",
+          "history_rows": 32,
+          "history_time_calls": 16
+        }
+      },
+      {
+        "repetition": 7,
+        "count": 1024,
+        "baseline": 0,
+        "ack": 13.715,
+        "toRequestBody": 345.314,
+        "bytes": 393984,
+        "historicalAssistant": 512,
+        "history": 8,
+        "selected": 1025,
+        "prepare": 183,
+        "stages": {
+          "load": 19,
+          "copy_and_validate": 2,
+          "assemble_canonical_context": 106,
+          "register_prepared_request": 0,
+          "save_prepared_context": 49,
+          "build_checkpoint": 1,
+          "initialize_continuation": 6
+        },
+        "checkpoint": {
+          "snapshot": 9.6
+        },
+        "assembly": {
+          "rag_stages_ms": {
+            "snapshot_authorize_ms": 0,
+            "scope_snapshot_ms": 0,
+            "document_filter_ms": 17,
+            "lexical_sync_ms": 55,
+            "lexical_search_ms": 11,
+            "lexical_retrieval_ms": 66,
+            "owner_sync_ms": 0,
+            "owner_worker_ms": 89,
+            "ranking_ms": 3,
+            "authorization_recheck_ms": 0,
+            "context_binding_ms": 0,
+            "vector_setup_ms": 0,
+            "vector_close_ms": 0
+          },
+          "stages_ms": {
+            "rag": 94.14,
+            "restore_history": 6.29,
+            "history_time_format": 1.96,
+            "assemble_messages": 4.87
+          },
+          "rag_source": "lookup",
+          "history_rows": 1024,
+          "history_time_calls": 512
+        }
+      }
+    ]
+  }
+}

@@ -56,7 +56,7 @@ flowchart TD
 
 ## 跨会话工具
 
-> [Session 工具](../../packages/agent/src/tools/sessions/README.md)在咕咕内部沿用原名。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex、Antigravity、DSH 和 WorkBuddy 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `session_list` 等业务原名。
+> [智能体协作工具](../../packages/agent/src/tools/sessions/README.md)由内置会话和桌面 MCP 按授权共享。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex、Antigravity、DSH 和 WorkBuddy 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `agent_list` 等业务原名。
 
 对外结果和内置 Agent 共用 `[tool_result]` 文本格式，工具发现另附结构化 Schema。对外查询遵循[字段白名单](../../packages/external-agents/README.md#对外工具的参数和结果)，例如笔记仅按标题匹配。CLI 命令保留 JSON 输出。
 
@@ -72,12 +72,16 @@ flowchart TD
 
 | 工具 | 输入与行为 |
 | --- | --- |
-| `session_list` | 用 `platform`（默认 `all`）、标题 `query`、`source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
-| `session_read` | 指定 `session_id`。默认读最近消息，或在 `query`、`before_seq`、`after_seq`、`around_message_id` 中任选一项。支持 `role` 过滤。根据 `has_more` 判断是否还有可展示消息。 |
-| `session_set` | `get` 查询会话工作区、模型和档位。`set` 单独传 `workspace_id` 可切换自身或指定空闲会话的工作区，确认后下轮生效，保留原会话。 |
-| `session_send` | 指定目标 `session_id` 和去掉首尾空白后长度为 1–4000 的 `message`。通过归属与目标校验后直接投递，不弹二次确认。 |
+| `agent_create` | 内置调用可用 `type: subagent` 委派子任务，或用 `type: session` 经确认建立可接管会话。外部 MCP 只提供会话创建。 |
+| `agent_wait` | 按 targets 中的执行引用等待。外部 MCP 支持在线等待。 |
+| `agent_cancel` | 传目标和 `run_id` 来停止指定运行，或用 `delivery_id` 撤回持久会话中的排队消息。持久会话停止和撤回需要确认，宿主负责并发校验。 |
+| `agent_list` | 用 `driver`（默认 `all`）、标题 `query`、`source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
+| `agent_read` | 传 `target` 读取当前状态和最近历史。消息与已结束工具摘要共用时间线，用 `limit` 和 `cursor` 分页。 |
+| `agent_respond` | 用 `agent_read` 的 `pending_interaction.request_id` 提交单次答复。 已验证的 IM 主人可在私聊确认。 |
+| `agent_set` | 只传 `target` 查询当前设置。加 `list_models: true` 列出可选模型。传入 `model_id` 或 `reasoning_effort` 更新模型设置，`workspace_id` 单独修改。待确认操作、问答和审批模式都在原会话处理。 |
+| `agent_send` | 指定目标 `target` 和去掉首尾空白后长度为 1–4000 的 `message`。通过归属与目标校验后直接投递，不弹二次确认。 |
 
-列举和读取默认返回 20 项，最多 50 项。咕咕可向本人其他普通会话、桌面端核验通过的 IM 私聊和已绑定的外部会话发送消息。外部投递按调用标识去重。禁止发给当前会话、群聊或内部子会话。内置会话中，相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `session_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
+列举和读取默认返回 20 项，最多 50 项。咕咕可向本人其他普通会话、桌面端核验通过的 IM 私聊和已绑定的外部会话发送消息。外部投递按调用标识去重。禁止发给当前会话、群聊或内部子会话。内置会话中，相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `agent_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
 
 ## 验证
 

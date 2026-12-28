@@ -215,6 +215,6 @@ LoopScope 独立采集和查看 Run trace。开发 trace 与普通运行日志�
 
 ## 待实施的模块化设计
 
-[ARCH-8 · 功能包与页面扩展](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 定义一次选入、分端构建的装配方式。[AGENT-11 · 桌面智能体](../prds/PRD-AGENT-11-Agent解耦与桌面智能体接入.md) 是首个试点，由桌面宿主装配 [@gugu/external-agents](../../packages/external-agents/README.md)。内置 Worker 通过宿主端口查询和投递外部会话。
+[ARCH-8 · 功能包与页面扩展](../prds/PRD-ARCH-8-功能模块化与页面扩展架构.md) 定义一次选入、分端构建的装配方式。[AGENT-11 · 桌面智能体](../prds/completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 是首个试点，由桌面宿主装配 [@gugu/external-agents](../../packages/external-agents/README.md)。内置 Worker 通过宿主端口查询和投递外部会话。
 
 桌面端按咕咕账号和客户端保存 [MCP 授权](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。开启后，[桌面宿主](../../apps/desktop/src/main/modules/external-agents/index.ts)为每轮投递单独建立 stdio MCP 连接。[工具目录](../../packages/external-agents/src/server/directory.ts)在发现和调用时核对授权标识、当前投递和会话版本。停用后旧连接失效，重新授权会生成新标识。仅桥接入口使用 `gugu_` 前缀。Web Host 共享内置会话契约，不加载桌面驱动。
