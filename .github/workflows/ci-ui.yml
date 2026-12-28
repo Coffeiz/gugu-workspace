@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   frontend:
+    name: Typecheck, tests and build
     runs-on: ubuntu-latest
     env:
       VITE_USE_LOCAL_RUNTIME: '1'

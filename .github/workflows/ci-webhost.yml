@@ -6,29 +6,29 @@ permissions:
 
 jobs:
   isolated:
-    name: 独立单元与模拟路由
+    name: Unit tests and mocked routes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: 安装 WebHost、共享包与 Vite 测试依赖
+      - name: Install WebHost, shared package and Vite test dependencies
         run: |
           pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
           pnpm --filter @gugu/web-host build
       - run: node scripts/ci/webhost.ts 0 4
-      - name: WebHost 类型检查
+      - name: Typecheck WebHost
         working-directory: apps/web-host
         run: pnpm exec tsc -p tsconfig.json
-      - name: 第三方许可检查
+      - name: Check third-party licenses
         run: |
           node --test scripts/licenses/*.test.ts
           node scripts/licenses/generate-licenses.ts
           node scripts/licenses/check-licenses.ts
 
   web-host:
-    name: 服务集成 · ${{ matrix.shard }}/4
+    name: Service integration / ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -67,13 +67,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: 安装音视频集成测试依赖
+      - name: Install media integration test dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: 安装 WebHost、共享包与 Vite 测试依赖
+      - name: Install WebHost, shared package and Vite test dependencies
         run: |
           pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
           pnpm --filter @gugu/web-host build
-      - name: 在临时 PostgreSQL 执行和校验迁移
+      - name: Run and verify migrations in temporary PostgreSQL
         env:
           GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test
           GUGU_WEBUI_REDIS_URL: redis://127.0.0.1:6379/9
@@ -87,7 +87,7 @@ jobs:
           echo "GUGU_CONFIG_OVERRIDE_FILE=$GUGU_CONFIG_OVERRIDE_FILE" >> "$GITHUB_ENV"
           node apps/web-host/dist/migrate.js apply
           node apps/web-host/dist/migrate.js check
-      - name: 隔离服务串行回归
+      - name: Run isolated service tests serially
         run: node scripts/ci/webhost.ts ${{ matrix.shard }} ${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         with:

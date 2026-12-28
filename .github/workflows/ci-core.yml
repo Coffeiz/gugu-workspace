@@ -6,7 +6,7 @@ permissions:
 
 jobs:
   core-node:
-    name: Node Core、项目契约与双库
+    name: Node Core, project contracts and both databases
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -29,9 +29,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
+      - name: Install Core, shared file and cross-platform BYOK test dependencies
         run: pnpm --filter gugu-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/web-host... install --frozen-lockfile
-      - name: 分层清单、项目契约和双库进程测试
+      - name: Test layer manifests, project contracts and both database processes
         run: |
           pnpm --filter @gugu/fs test
           pnpm --filter @gugu/core test:list
