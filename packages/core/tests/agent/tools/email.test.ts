@@ -1,5 +1,5 @@
 import { sanitizeEmailHtml } from '../../../src/email/html.js'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
@@ -207,6 +207,18 @@ it('收件保留收据的居中、图标、分栏和窄屏排版，发件不引�
   expect(html).toContain('.column{display:inline-block;width:50%}')
   expect(html).toContain('@media only screen and (max-width: 600px){.column{width:100%!important}}')
   expect(sanitizeEmailHtml(source)).not.toMatch(/<style|class=/)
+})
+
+it('合成收据保留属性选择器、留白与双栏，窄屏规则不引入远程资源', async () => {
+  const source = await readFile(new URL('./fixtures/receipt.html', import.meta.url), 'utf8')
+  const html = sanitizeEmailHtml(source, true)
+  expect(html).toContain('table[class="receipt"]{width:100%;max-width:660px;margin:20px auto')
+  expect(html).toContain('td[class="content"]{padding:0 20px 24px}')
+  expect(html).toContain('div[class="billing"]{display:flex;column-gap:24px;margin-top:36px}')
+  expect(html).toContain('div[class~="column"]{flex:1 1 0%;min-width:0}')
+  expect(html).toContain('@media only screen and (min-width: 0px) and (max-width: 540px){div[class="billing"]{display:block}')
+  expect(html).toContain('data-mail-image="https://example.invalid/logo.png"')
+  expect(html).not.toMatch(/<script|scriptRan|@import|track\.|url\(|src="https:/u)
 })
 
 it('收件排版剔除远程样式、字体、追踪资源与脚本，损坏样式不影响正文', () => {

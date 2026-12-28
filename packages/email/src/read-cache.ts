@@ -1,6 +1,8 @@
 import type { MailRead } from './contracts.js'
 
-export interface MailCacheEntry { accountId: string; key: string; expiresAt: number; message: MailRead }
+export interface MailCacheEntry { accountId: string; key: string; expiresAt: number; renderVersion?: number; message: MailRead }
+// 收件 HTML 变更时只让旧正文重新从邮件源生成，列表仍可读取旧摘要。
+const renderVersion = 1
 const lifetime = 7 * 24 * 60 * 60 * 1000
 
 export function mailSnippet(message: MailRead): string {
@@ -34,7 +36,8 @@ export function createMailReadCache(store: {
   }
   return {
     async get(owner: string, key: string) {
-      return (await entries(owner)).find(entry => entry.key === key)?.message
+      const entry = (await entries(owner)).find(item => item.key === key)
+      return entry && (!entry.message.html || entry.renderVersion === renderVersion) ? entry.message : undefined
     },
     async snippets(owner: string) {
       return new Map((await entries(owner)).map(({ key, message }) => [
@@ -42,7 +45,7 @@ export function createMailReadCache(store: {
       ]))
     },
     put(owner: string, accountId: string, key: string, message: MailRead) {
-      return update(owner, entries => [{ accountId, key, message, expiresAt: Date.now() + lifetime },
+      return update(owner, entries => [{ accountId, key, message, renderVersion, expiresAt: Date.now() + lifetime },
         ...entries.filter(entry => entry.key !== key)].slice(0, 32))
     },
     clearAccount(owner: string, accountId: string) {

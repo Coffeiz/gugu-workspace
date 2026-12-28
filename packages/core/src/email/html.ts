@@ -15,7 +15,7 @@ const attributes: Readonly<Record<string, readonly string[]>> = {
   th: ['width', 'align', 'valign', 'bgcolor', 'colspan', 'rowspan'],
 }
 const styles = new Set('background background-color border border-bottom border-left border-radius border-top color display color-scheme font-family font-size font-weight background-position background-repeat background-size height line-height margin max-height max-width object-fit overflow padding text-align text-decoration width filter'.split(' '))
-const readingStyles = new Set('box-sizing float clear white-space word-break overflow-wrap font-style font text-transform text-indent border-right flex flex-direction flex-wrap flex-basis justify-content align-items gap position top right bottom left z-index opacity vertical-align min-width min-height letter-spacing border-spacing border-collapse table-layout margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left'.split(' '))
+const readingStyles = new Set('box-sizing float clear white-space word-break overflow-wrap font-style font text-transform text-indent border-right flex flex-direction flex-wrap flex-basis justify-content align-items gap row-gap column-gap position top right bottom left z-index opacity vertical-align min-width min-height letter-spacing border-spacing border-collapse table-layout margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left'.split(' '))
 const color = /^(?:#[0-9a-f]{3,8}|rgba?\([\d.,% /+-]+\)|transparent|none)$/iu
 const border = /^(?:0|[\d.]+px)\s+(?:solid|dashed)\s+(?:#[0-9a-f]{3,8}|rgba?\([\d.,% /+-]+\)|transparent)$/iu
 const safeFunctions = new Set(['rgb', 'rgba', 'brightness', 'contrast', 'grayscale', 'saturate', 'opacity'])
@@ -38,16 +38,21 @@ function sanitizeStyle(value: string, reading = false): string {
   }).join(';')
 }
 
+// 收据信件常用属性选择器和宽度区间。只接受静态标记及简单值。
+const layoutAttributeSelector = /\[ *(?:class|id|align|valign|role|width)(?: *[~|^$*]?= *(?:"[a-z0-9_% -]+"|'[a-z0-9_% -]+'|[a-z0-9_%-]+))? *\]/gi
+const widthCondition = String.raw`\((?:min|max)-(?:device-)?width *: *\d+(?:\.\d+)?(?:px|em|rem)\)`
+const layoutMedia = new RegExp(String.raw`^(?:(?:only )?(?:screen|all) and )?${widthCondition}(?: and ${widthCondition})?$`, 'i')
+
 // 仅重建收件排版规则。原始选择器、声明和外部资源不能直接拼进 iframe。
 function readingSheet(text: string): string {
   function rules(nodes: ChildNode[], media = false): string {
     return nodes.map(node => {
       if (!media && node.type === 'atrule' && node.name === 'media' && node.nodes
-        && /^(?:(?:only )?(?:screen|all) and )?\((?:min|max)-(?:device-)?width\s*:\s*\d+(?:px|em|rem)\)$/i.test(node.params))
+        && layoutMedia.test(node.params.replace(/[\t\n\f\r ]+/gu, ' ')))
         return `@media ${node.params}{${rules(node.nodes, true)}}`
       if (node.type !== 'rule') return ''
       const selectors = node.selectors.filter(selector =>
-        selector.length <= 256 && /^[a-z0-9_.*#>+~ -]+$/i.test(selector))
+        selector.length <= 256 && /^[a-z0-9_.*#>+~\t\n\f\r -]+$/i.test(selector.replace(layoutAttributeSelector, '.attribute')))
       if (!selectors.length) return ''
       const declarations = node.nodes.map(item => {
         if (item.type !== 'decl' || !/^[a-z-]+$/i.test(item.prop) || /[;!=]/.test(item.value)) return ''
