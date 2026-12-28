@@ -59,6 +59,8 @@ test('全局搜索匹配 Shell 文件及非默认工作区相对路径，排除�
     assert.equal(batches.at(-1)?.done, true)
     assert.deepEqual(batches.flatMap(batch => batch.items.map(item => item.path_file?.location.value)).sort(),
       paths.map(item => item.location.value).sort())
+    const qualified = await Array.fromAsync(sources.stream(owner, parseGlobalSearchQuery({ q: '自建工作区/子目录/验收' }), true, new AbortController().signal))
+    assert.deepEqual(qualified.flatMap(batch => batch.items.map(item => item.title)), ['验收.txt'])
     const projectFolder = await operations.search(owner, parseGlobalSearchQuery({ q: '测试', types: 'folder' })) as typeof result
     assert.deepEqual(projectFolder.groups[0]?.items.map(({ path_file }) => path_file.location.value),
       ['/project/2026/04/测试 #1'])

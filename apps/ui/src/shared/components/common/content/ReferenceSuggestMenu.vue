@@ -3,7 +3,7 @@
     <Transition name="chat-command-pop">
       <div v-if="show" ref="menuRef" data-search-scroll class="reference-picker" role="listbox" :style="menuStyle">
         <div v-if="!loading && !partial && !items.length" class="reference-pick-empty">{{ t('mindEditorUi.noResults', { query }) }}</div>
-        <SearchRows v-slot="{ item: row }" :items="flatRows" :height="34" :active="activeRowIndex" :reset-key="query">
+        <SearchRows v-slot="{ item: row }" :items="flatRows" :height="34" :active="activeRowIndex" :row-key="row => row.key" :reset-key="query">
           <div v-if="row.kind === 'label'" class="search-list-group-label" role="presentation">{{ row.label }}</div>
           <button v-else class="search-list-item" :class="{ on: row.index === active }" type="button"
                   :title="row.item.label + (row.item.subtitle ? ` · ${row.item.subtitle}` : '')"
@@ -36,7 +36,7 @@ const groupedItems = computed(() => groupSearchItems(
   item => item.type,
   type => t(`mindEditorUi.referenceTypes.${type}`, type),
 ))
-const flatRows = computed(() => flattenSearchGroups(groupedItems.value, (item, index) => `${item.id}-${index}`))
+const flatRows = computed(() => flattenSearchGroups(groupedItems.value, item => String(item.id)))
 const activeRowIndex = computed(() => {
   const found = flatRows.value.findIndex(row => row.kind === 'item' && row.index === props.active)
   return found >= 0 ? found : undefined

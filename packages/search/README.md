@@ -18,6 +18,7 @@
 | `createGlobalSearchOperations(sources)` | `@gugu/search` | 注册可信来源，按统一类型顺序查询并合并；返回支持取消信号的 `GlobalSearchOperations` |
 | `createFileSearchSources(search)` | `@gugu/search` | 把宿主回调接成 `file` 与 `folder` 来源，共享同次扫描结果 |
 | `scanFilesystem(options)` | `@gugu/search` 或 `@gugu/search/filesystem` | 有界并发、按层 BFS 扫描；返回扫描条目数和 `partial` 标志 |
+| `createFilePathMatcher(directoryName)` | `@gugu/search` | 匹配相对路径片段或工作区显示名加路径前缀。例如 `示例工作区/readme` 可匹配根目录的 `README.md`。调用方传入 NFC 小写形式的相对路径和搜索词 |
 | `matchFolderSearchHits(query, hits)` | `@gugu/search` | 优先精确路径匹配，其次完整名称匹配，并按路径去重 |
 | `searchSnippet(text, queries)` | `@gugu/search` | 根据关键词生成短文本片段 |
 | `casefoldSearchText(text)`, `lowerSearchText(text)` | `@gugu/search` | 按固定 Unicode 16 规则执行大小写折叠和小写转换 |

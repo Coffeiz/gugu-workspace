@@ -147,3 +147,25 @@ it('顶栏文件先返回时可以立即操作，业务失败保留命中，关�
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   expect(signal.aborted).toBe(true)
 })
+
+it('滚动查看文件时，后到的文件夹不会抢走当前视口和点击目标', async () => {
+  const { picker, requests, choose } = mount()
+  refSuggest.mockResolvedValue([])
+  picker.search('合成')
+  await vi.advanceTimersByTimeAsync(21)
+  requests[0].receive(batch(0, 80))
+  await nextTick()
+  const menu = document.querySelector<HTMLElement>('[role=listbox]')!
+  Object.defineProperty(menu, 'clientHeight', { value: 204 })
+  menu.scrollTop = 34 * 31
+  menu.dispatchEvent(new Event('scroll'))
+  await nextTick()
+  for (let i = 0; i < 3; i++) {
+    requests[0].receive({ ...batch(0, 1), items: [{ kind: 'folder', id: String(i), title: '目录' + i }] })
+    await nextTick()
+    expect(menu.scrollTop).toBe(34 * (33 + i))
+  }
+  menu.querySelector('button[title="文件30"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  expect(choose).toHaveBeenCalledWith(expect.objectContaining({ label: '文件30' }))
+  requests[0].finish()
+})

@@ -1,5 +1,5 @@
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
-import { walkSearchTree, searchBatches, type SearchProgress, type SearchFilesystemEntry } from '@gugu/search'
+import { createFilePathMatcher, walkSearchTree, searchBatches, type SearchProgress, type SearchFilesystemEntry } from '@gugu/search'
 import { CoreError } from '@gugu/core'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
 import type { ResolvedObjectPath } from '@gugu/core/agent'
@@ -130,13 +130,14 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     rootsLoop: for (const root of searchRoots) {
       const tree = createLocalFileTree(storageRoot, root.storageKey)
       const sandboxRoot = sandboxTarget(root.storageKey)
+      const matchesPath = createFilePathMatcher(root.name)
       async function match(entry: SearchFilesystemEntry, directory: string) {
         const kind = entry.kind === 'file' ? 'file' : 'folder'
         if (query.types && !query.types.includes(kind)) return
         const title = entry.name.normalize('NFC').toLowerCase()
         const path = entry.relativePath.normalize('NFC').toLowerCase()
         const sandboxPath = `${sandboxRoot}/${entry.relativePath}`
-        const hits = terms.filter(term => term.startsWith('/') ? sandboxPath === term : path.includes(term)).length
+        const hits = terms.filter(term => term.startsWith('/') ? sandboxPath === term : matchesPath(path, term)).length
         if (!browse && (query.mode === 'AND' ? hits !== terms.length : hits === 0)) return
         const rank = browse ? 3 : title === terms[0] ? 0 : title.startsWith(terms[0]!) ? 1 : title.includes(terms[0]!) ? 2 : 3
         const candidate = {

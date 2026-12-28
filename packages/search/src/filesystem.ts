@@ -60,3 +60,10 @@ export async function scanFilesystem(options: SearchFilesystemScanOptions): Prom
   }
   return { scannedEntries, partial: false }
 }
+
+/** 匹配已归一化的相对路径或带工作区显示名的路径。绝对路径由宿主独立校验。 */
+export function createFilePathMatcher(directoryName: string) {
+  const prefix = directoryName.normalize('NFC').toLowerCase() + '/'
+  return (path: string, term: string) => path.includes(term)
+    || (term.startsWith(prefix) && path.startsWith(term.slice(prefix.length)))
+}

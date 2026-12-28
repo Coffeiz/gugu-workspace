@@ -1439,3 +1439,25 @@ it('撤销项目删除会把项目目录从回收区搬回原位，重做删除�
   expect(await readFile(join(parked, '笔记.md'), 'utf8')).toBe('内容')
   await expect(readdir(target)).rejects.toThrow()
 })
+
+it('文件引用按工作区名称匹配根目录和嵌套路径，保留可解析的引用 ID', async () => {
+  const { workspaceHandlers } = await import('../src/main/modules/workspaces/ipc.js')
+  const root = join(directory, 'Sample-Workspace')
+  await mkdir(join(root, 'docs'), { recursive: true })
+  picked = root
+  await call({ action: 'workspace-add' })
+  await writeFile(join(root, 'README.md'), '')
+  await writeFile(join(root, 'docs', 'README.md'), '')
+  await writeFile(join(await files.personalRoot(), 'README.md'), '')
+  const search = workspaceHandlers({ async request() { throw new Error('不得调用业务查询') } },
+    async () => null, files.globalFileSearch)[DESKTOP_CHANNELS.search]!
+  const options = { id: 'qualified-search', references: true }
+  const result = await search(['sample-workspace/readme'], { ...options, action: 'start' }) as import('@gugu/core/desktop').DesktopSearchResult
+  const hit = result.batch!.items[0]!
+  expect(hit.title).toBe('README.md')
+  expect(await files.resolveWorkspaceReference(String(hit.id))).toMatchObject({ path: join(root, 'README.md') })
+  await search([], { ...options, action: 'cancel' })
+  const nested = await files.globalFileSearch(['sample-workspace/docs/read'])
+  expect(nested.groups[0]?.items.map(item => item.path_file.relativePath)).toEqual(['docs/README.md'])
+  expect((await files.globalFileSearch(['workspace/readme'])).groups).toEqual([])
+})

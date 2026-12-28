@@ -13,7 +13,7 @@ import { desktopTrashTarget } from '@gugu/core/host/storage'
 import { hasUnsafeHostFilePathChars, isLibraryLogicalPath } from '@gugu/core/host/tools'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import type { DesktopSearchResult } from '@gugu/core/desktop'
-import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
+import { createFilePathMatcher, walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, folderHitReferenceId, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../../platform/remote-filesystem.js'
@@ -924,6 +924,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     async function collect(files: ReturnType<typeof workspaceFiles>, directoryName: string,
       targetFor: (relativePath: string) => Promise<{ directoryId: DesktopFileDirectory; relativePath: string } | null>,
       onEntry?: (path: string) => Promise<void>) {
+      const matchesPath = createFilePathMatcher(directoryName)
       async function* entries(): AsyncGenerator<SearchFilesystemEntry> {
         if (!exactPaths) {
           yield* files.scan(budget)
@@ -953,11 +954,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (entry.kind === 'directory') await onEntry?.(entry.relativePath)
         const scannedPath = entry.relativePath.normalize('NFC').toLowerCase()
         const absolute = entry.absolutePath ?? (terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined)
-        if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : scannedPath.includes(term))) return
+        if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : matchesPath(scannedPath, term))) return
         const target = await targetFor(entry.relativePath)
         if (!target) return
         const path = target.relativePath.normalize('NFC').toLowerCase()
-        const hits = terms.filter(term => isAbsolute(term) ? absolute === term : path.includes(term)).length
+        const hits = terms.filter(term => isAbsolute(term) ? absolute === term : matchesPath(path, term)).length
         if (terms.length && (mode === 'AND' ? hits !== terms.length : !hits)) return
         const title = entry.name.normalize('NFC').toLowerCase()
         const primary = terms[0]
