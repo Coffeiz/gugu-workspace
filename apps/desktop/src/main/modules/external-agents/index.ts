@@ -4,9 +4,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { externalChannel, nativeDrivers, nativeProviders, type Command } from '@gugu/external-agents/contracts'
 import type { ExternalService, ExternalDirectory, LocalTools } from '@gugu/external-agents/server'
 import type { ImReplyTarget } from '@gugu/core/host/sessions'
+import type { RuntimeLog } from '@gugu/log/runtime'
 import { DesktopError } from '../../core-host.js'
 
 interface DesktopAgentPorts {
+  report: RuntimeLog
   tools: Omit<LocalTools, 'check'>
   deliverReply(input: { source: number; external: number; delivery: string; target: ImReplyTarget; text: string }): Promise<'sent' | 'unavailable' | 'unknown'>
   pickClient(name: string): Promise<string | undefined>
@@ -55,6 +57,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
             },
             ports.resolveDrop,
             check,
+            failure => ports.report('external.probe_failed', { externalProbe: failure }),
           )
           hub = new ExternalDirectory(store, active, { ...ports.tools, check })
           active.accessFor = (id) => hub?.access(id)

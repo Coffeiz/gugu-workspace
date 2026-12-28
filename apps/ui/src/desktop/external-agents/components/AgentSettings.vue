@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { nativeProviders } from '@gugu/external-agents/contracts'
+import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import SegmentedControl from '@/components/common/controls/SegmentedControl.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
@@ -27,6 +28,16 @@ const showLocation = computed(() => {
   return client && (client.customLocation || ['not_installed', 'incompatible', 'error'].includes(client.state))
 })
 const provider = computed(() => nativeProviders[id.value])
+const failureLabel = computed(() => {
+  switch (conn.value?.failureStage) {
+    case 'discovery': return local('客户端检测失败', 'Client detection failed', 'クライアントの検出に失敗しました')
+    case 'version':
+    case 'startup': return local('客户端启动失败', 'Client startup failed', 'クライアントの起動に失敗しました')
+    case 'handshake': return local('客户端握手失败', 'Client handshake failed', 'クライアントとの接続初期化に失敗しました')
+    case 'login': return local('登录验证失败', 'Sign-in verification failed', 'ログインの確認に失敗しました')
+    default: return ''
+  }
+})
 const pending = ref(false)
 const busy = computed(() => pending.value || !!agents.changingMcp.value || agents.locating.value)
 const enabledLabel = local('启用智能体', 'Enable agent', 'エージェントを有効化')
@@ -85,23 +96,30 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
     <template v-else>
       <div class="setting">
         <div><strong>{{ conn.displayName }}</strong> <small v-if="conn.version">v{{ conn.version }}</small>
-          <p>{{ conn.enabled === false ? local('已停用', 'Disabled', '無効') : CONNECTION_STATE_LABELS[conn.state] }}</p>
+          <div class="connection-status">
+            <span role="status" :class="{ 'connection-error': conn.enabled !== false && failureLabel }">
+              {{ conn.enabled === false ? local('已停用', 'Disabled', '無効') : failureLabel || CONNECTION_STATE_LABELS[conn.state] }}
+            </span>
+            <button v-if="conn.enabled !== false" class="detect-button" type="button" :disabled="busy"
+              @click="run(() => agents.probe(id, true, false, true))">
+              <Icon name="action.refresh" :size="13" aria-hidden="true" />{{ detect }}
+            </button>
+          </div>
         </div>
-        <ActionButton v-if="conn.enabled !== false" fit variant="secondary" :disabled="busy" @click="run(() => agents.probe(id, true, false, true))">{{ detect }}</ActionButton>
         <ToggleSwitch :model-value="conn.enabled !== false" :aria-label="enabledLabel" :disabled="busy" @update:model-value="apply('enabled', $event)" />
       </div>
       <template v-if="conn.enabled !== false">
         <div class="setting">
           <div>{{ local('账号', 'Account', 'アカウント') }} <small v-if="conn.state === 'available'">{{ conn.accountLabel }}</small>
-            <p v-if="conn.state !== 'available'">{{ label(conn.installHint) }}</p>
-            <p v-else-if="manual(id)">{{ id === 'workbuddy' ? local('微信登录', 'WeChat', 'WeChat') : 'Google' }} · {{ local('咕咕独立登录', 'Separate Gugu login', 'Gugu 専用ログイン') }}</p>
-            <p v-else>{{ local('使用原生客户端凭据，切换账号后请重新检测。', 'Uses native credentials. Detect again after switching accounts.', '元のクライアントでアカウントを変更後、再検出してください。') }}</p>
+            <p v-if="conn.state === 'not_installed' || conn.state === 'installed' || conn.state === 'needs_login'">{{ label(conn.installHint) }}</p>
+            <p v-else-if="conn.state === 'available' && manual(id)">{{ id === 'workbuddy' ? local('微信登录', 'WeChat', 'WeChat') : 'Google' }} · {{ local('咕咕独立登录', 'Separate Gugu login', 'Gugu 専用ログイン') }}</p>
+            <p v-else-if="conn.state === 'available'">{{ local('使用原生客户端凭据，切换账号后请重新检测。', 'Uses native credentials. Detect again after switching accounts.', '元のクライアントでアカウントを変更後、再検出してください。') }}</p>
           </div>
           <template v-if="id === 'antigravity' && conn.state === 'available'">
             <ActionButton fit variant="secondary" :disabled="busy" @click="apply('switch')">{{ change }}</ActionButton>
             <ActionButton fit variant="secondary" :disabled="busy" @click="apply('logout')">{{ signOut }}</ActionButton>
           </template>
-          <ActionButton v-else-if="manual(id) && !['available','not_installed','incompatible'].includes(conn.state)" fit :disabled="busy"
+          <ActionButton v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
             @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}</ActionButton>
         </div>
         <div v-if="showLocation" class="setting">
@@ -134,5 +152,37 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .setting { display: flex; gap: var(--space-sm); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
 .setting > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .setting:last-child { border: 0; padding-bottom: 0; }
+.connection-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); color: var(--content-secondary); font-size: var(--font-size-xs); }
+.connection-error { color: var(--status-danger); }
+.detect-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--motion-hover-control) var(--motion-ease-standard);
+}
+.detect-button::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-xs) 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--radius-xs);
+  background: var(--surface-soft-hover);
+  opacity: 0;
+  transition: opacity var(--motion-hover-control) var(--motion-ease-standard);
+}
+.detect-button:hover:not(:disabled) { color: var(--content-primary); }
+.detect-button:hover:not(:disabled)::before { opacity: 1; }
+.detect-button:disabled { cursor: default; color: var(--content-secondary); }
 p, small { color: var(--content-secondary); font-size: var(--font-size-xs); margin: var(--space-xs) 0 0; }
 </style>

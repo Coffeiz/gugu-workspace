@@ -114,6 +114,7 @@ export class ExternalService {
     private changed: (id: string, delivery: string, seq: number, generation: string) => void,
     private resolveDrop?: (id: string) => Promise<{ path: string; type?: string } | null>,
     private validateHost?: () => void,
+    private reportProbeFailure?: (failure: import('../shared/ui.js').ExternalProbeFailure) => void,
   ) {
     const cache = new DiscoveryCache(store.clientRoot('discovery'),
       (id, instance) => store.hasInstance(id, instance))
@@ -330,7 +331,7 @@ export class ExternalService {
       // 暂停旧身份和预热连接，等重新探测完成后再决定是否清理会话。
       this.identities.delete(id)
       this.pool.discard(id)
-    })
+    }, this.reportProbeFailure)
     this.managers.set(id, manager)
     return manager
   }

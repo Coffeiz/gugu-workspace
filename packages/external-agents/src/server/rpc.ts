@@ -60,6 +60,8 @@ export class Rpc {
     number,
     { threadTarget?: string; deleting: boolean; resolve: (v: Frame) => void; reject: (e: Error) => void }
   >()
+  failure?: 'timeout' | 'process_exited'
+  receivedFrame = false
   get pid() { return this.child.pid }
   private serial = 0
   private ended = false
@@ -100,15 +102,20 @@ export class Rpc {
     }))
     const frames = new Frames(!!bundledEnv, onBanner)
     child.stderr.resume()
-    child.on('error', this.close).on('exit', this.close)
+    const exited = () => {
+      if (!this.ended) this.failure = 'process_exited'
+      this.close()
+    }
+    child.on('error', exited).on('exit', exited)
     child.stdin.on('error', this.close)
     child.stdout
       .on('error', this.close)
-      .on('end', this.close)
+      .on('end', exited)
       .on('data', (chunk: Buffer) => {
         try {
           frames.push(chunk, (f) => {
             if (this.ended) return
+            this.receivedFrame = true
             if (typeof f.method === 'string') return receive(f)
             if (typeof f.id !== 'number') return
             const p = this.pending.get(f.id)
@@ -141,7 +148,10 @@ export class Rpc {
     const id = ++this.serial
     // 可选额度查询超时只撤销该请求，不能关闭管理连接。
     const timer = setTimeout(method === 'account/rateLimits/read'
-      ? () => this.pending.get(id)?.reject(new Error()) : this.close, timeout)
+      ? () => this.pending.get(id)?.reject(new Error()) : () => {
+        this.failure = 'timeout'
+        this.close()
+      }, timeout)
     try {
       return await new Promise<Frame>((resolve, reject) => {
         if (this.pending.size >= 32) return reject(new Error())

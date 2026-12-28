@@ -61,7 +61,18 @@ export interface UsageSnapshot {
   expired: boolean
 }
 
+export type ExternalProbeStage = 'discovery' | 'version' | 'startup' | 'handshake' | 'login'
+
+export interface ExternalProbeFailure {
+  driver: NativeDriver
+  stage: ExternalProbeStage
+  reason: 'failed' | 'incompatible' | 'authorization_required' | 'timeout' | 'rejected' | 'process_exited'
+  elapsedMs: number
+  interactive: boolean
+}
+
 export interface ExternalAgentConnection {
+  failureStage?: ExternalProbeStage
   enabled?: boolean
   showUsage?: boolean
   customLocation?: boolean

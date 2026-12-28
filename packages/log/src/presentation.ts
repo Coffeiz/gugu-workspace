@@ -10,6 +10,7 @@ const events = new Map(Object.entries({
   'host.shutdown_phase_slow': '关闭耗时较长',
   'host.shutdown_phase_failed': '关闭失败',
   'host.database_unavailable': '数据库不可用',
+  'external.probe_failed': '外部智能体连接探测失败',
   'external.preconnect_failed': '外部智能体后台预连接失败',
   'host.rag_unavailable': '知识检索不可用',
   'host.trash_purge_unavailable': '回收站清理不可用',
@@ -90,6 +91,19 @@ const conditions = new Map(Object.entries({
   migration_unavailable: '无法检查数据库迁移状态', platform_unsupported: '当前平台不支持',
 }))
 
+const externalDrivers = new Map([
+  ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['dsh', 'DSH'], ['workbuddy', 'WorkBuddy'],
+])
+const externalStages = new Map([
+  ['discovery', '查找客户端'], ['version', '读取客户端版本'], ['startup', '启动客户端'],
+  ['handshake', '协议握手'], ['login', '验证登录'],
+])
+const externalReasons = new Map([
+  ['failed', '操作失败'], ['incompatible', '版本或协议不兼容'],
+  ['authorization_required', '授权未完成'], ['timeout', '请求超时'],
+  ['rejected', '客户端拒绝请求'], ['process_exited', '客户端进程退出'],
+])
+
 export function eventMessage(record: Record<string, unknown>) {
   if (typeof record?.event !== 'string') return
   const attributes: Record<string, unknown> = record.attributes && typeof record.attributes === 'object' ? { ...record.attributes } : {}
@@ -100,7 +114,11 @@ export function eventMessage(record: Record<string, unknown>) {
       : events.get(record?.event)
   if (!label) return undefined
   const phase = record.event.startsWith('host.shutdown_phase_') && shutdownPhases.get(text(attributes.phase))
+  const external = record.event === 'external.probe_failed'
   const details = [
+    external ? externalDrivers.get(text(attributes.driver)) : undefined,
+    external ? externalStages.get(text(attributes.stage)) : undefined,
+    external ? externalReasons.get(text(attributes.reason)) : undefined,
     phase || undefined,
     ['SIGINT', 'SIGTERM'].includes(text(attributes.signal)) ? attributes.signal : undefined,
     Number.isSafeInteger(attributes.elapsedMs) ? `耗时 ${attributes.elapsedMs} 毫秒` : undefined,

@@ -63,3 +63,47 @@ it('WorkBuddy 先检测安装，显式登录后才能自动连接，过期不弹
     await rm(root, { recursive: true, force: true })
   }
 }, 15000)
+
+it.each([
+  ['version', 'failed', 'error'],
+  ['startup', 'process_exited', 'error'],
+  ['handshake', 'rejected', 'error'],
+  ['login', 'authorization_required', 'needs_login'],
+] as const)('WorkBuddy 将 %s 阶段失败返回设置页并上报脱敏字段', async (stage, reason, state) => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-workbuddy-'))
+  const bin = join(root, 'client.cjs')
+  const report = vi.fn()
+  const manager = new ConnectionManager('workbuddy', () => {}, undefined, undefined, undefined, undefined, report)
+  try {
+    await writeFile(bin, `
+      const stage = ${JSON.stringify(stage)}
+      if (process.argv.includes('--version')) {
+        if (stage === 'version') process.exit(1)
+        console.log('1.2.3')
+        process.exit(0)
+      }
+      if (stage === 'startup') process.exit(1)
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { id, method } = JSON.parse(line)
+        const result = method === 'initialize' ? { protocolVersion: 1, agentCapabilities: { loadSession: true } } : {}
+        const rejected = stage === 'handshake' || method === 'authenticate'
+        console.log(JSON.stringify(rejected
+          ? { id, error: { code: -32000, message: '本机私有路径与上游登录信息' } }
+          : { id, result }))
+      })
+    `)
+    vi.spyOn(Discovery.prototype, 'resolve').mockResolvedValue(bin)
+    const provider = acpProviders.workbuddy
+    vi.spyOn(provider, 'bundledEnv').mockResolvedValue({})
+    vi.spyOn(provider.activation!, 'remember').mockImplementation(activation(root).remember)
+    const snapshot = await manager.get(true, false, true)
+    expect(snapshot.status).toMatchObject({ state, failureStage: stage })
+    expect(report).toHaveBeenCalledExactlyOnceWith({
+      driver: 'workbuddy', stage, reason, elapsedMs: expect.any(Number), interactive: true,
+    })
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
+  }
+})

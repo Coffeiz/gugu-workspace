@@ -1119,6 +1119,7 @@ else {
         }
       }
       const external = desktopExternalAgents({
+        report,
         async pickClient(name) {
           const result = await fileDialogs.open({
             title: '选择 ' + name + ' 应用或命令行程序',

@@ -9,13 +9,14 @@ import { Discovery } from '../discovery/index.js'
 import { nodeEntry } from '../discovery/executable.js'
 export { Missing } from '../discovery/index.js'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
+import { realpath } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import type { AgentDriver, ExternalSessionRef, Resolution } from '../../shared/contracts.js'
 import { promptInput, nativeContent } from '../input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent } from '../../shared/ir.js'
 import { codexUsage } from './usage.js'
-import type { Answer, HarnessUsage, NativeDriver } from '../../shared/ui.js'
+import type { Answer, ExternalProbeStage, HarnessUsage, NativeDriver } from '../../shared/ui.js'
 import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, str, type Frame } from '../rpc.js'
 import { acpProviders, type AcpProvider } from './acp/providers.js'
 import { AcpClient, Unsupported } from './acp/client.js'
@@ -122,6 +123,19 @@ export function codexPolicy(mode: ApprovalMode) {
   return mode === 'auto'
     ? { approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' }
     : { approvalPolicy: 'on-request', sandbox: 'workspace-write', approvalsReviewer: 'user' }
+}
+
+// macOS 临时目录可同时以 /var 和 /private/var 出现。不同路径必须解析到同一目录。
+export async function sameCodexDirectory(actual: string, expected: string) {
+  if (!actual || !expected) return false
+  if (actual === expected) return true
+  if (!isAbsolute(actual) || !isAbsolute(expected)) return false
+  try {
+    const [left, right] = await Promise.all([realpath(actual), realpath(expected)])
+    return resolve(left) === resolve(right)
+  } catch {
+    return false
+  }
 }
 
 // 一个连接只服务一个原生会话及一次投递，断线后不会向新进程补发。
@@ -297,15 +311,27 @@ export class NativeDriverClient implements AgentDriver {
     if (!version) throw new Unsupported()
     return version
   }
+  private stage: ExternalProbeStage = 'discovery'
+  get probeStage(): ExternalProbeStage {
+    if (this.stage === 'handshake' && this.rpc?.failure === 'process_exited' && !this.rpc.receivedFrame)
+      return 'startup'
+    return this.stage
+  }
+
+  get probeTransportFailure() { return this.rpc?.failure }
+
   async probe(login = false, workspace?: string, managing = false) {
+    this.stage = 'discovery'
     const bin = (this.binary = await this.discovery.resolve(this.driver))
     const provider = this.provider
     // 不允许通过历史读取、预热或后台刷新绕过首次主动授权，包括执行 --version。
     if (nativeProviders[this.driver].activation === 'manual' && !login && !(await this.activation?.ready()))
       throw new NotActivated()
+    this.stage = 'version'
     const version = await this.version()
     if (this.closed) throw new Error()
     if (this.driver === 'antigravity') {
+      this.stage = 'login'
       try { await authorizeAgy(this.command.bind(this), login) }
       catch (error) {
         if (error instanceof LoginRequired) await this.activation?.remember(false)
@@ -313,7 +339,9 @@ export class NativeDriverClient implements AgentDriver {
       }
     }
     if (this.closed) throw new Error()
+    this.stage = 'login'
     const launch = this.acp ? undefined : await this.codex?.prepare(bin)
+    this.stage = 'startup'
     if (this.closed || (!this.acp && !launch)) throw new Error()
     if (this.access) {
       this.bridge = await openMcp(this.access)
@@ -350,6 +378,7 @@ export class NativeDriverClient implements AgentDriver {
         this.gateway?.banner,
         profileEnv,
       )
+      this.stage = 'handshake'
       if (provider) {
         this.protocol = new AcpClient(this.rpc, this.models)
         await this.protocol.initialize(provider.requireReplay)
@@ -363,11 +392,13 @@ export class NativeDriverClient implements AgentDriver {
       await start()
       if (!launch) throw new Error()
       await initializeCodex(this.rpc)
+      this.stage = 'login'
       this.accountScope = launch.scope
       this.authStamp = launch.stamp
       this.accountId = launch.login.chatgptAccountId
       await this.rpc.call('account/login/start', { type: 'chatgptAuthTokens', ...launch.login })
     }
+    this.stage = 'login'
     this.instance = await this.account(login)
     if (launch) {
       if (this.instance !== launch.instance) throw new LoginRequired()
@@ -426,7 +457,7 @@ export class NativeDriverClient implements AgentDriver {
       )
         throw new Unsupported()
       const thread = object(data.thread)
-      if (resolve(str(thread.cwd)) !== resolve(workspace)) throw new Error()
+      if (!await sameCodexDirectory(str(thread.cwd), workspace)) throw new Error()
       this.native = str(thread.id)
       await this.models.load(this.rpc, false, data)
       this.replayCodex(thread)
@@ -450,7 +481,7 @@ export class NativeDriverClient implements AgentDriver {
     ])
     const thread = object(result.thread)
     if (thread.id !== ref.nativeSessionId || !str(thread.cwd) ||
-        resolve(str(thread.cwd)) !== resolve(workspace) || !Array.isArray(thread.turns)) throw new Error()
+        !await sameCodexDirectory(str(thread.cwd), workspace) || !Array.isArray(thread.turns)) throw new Error()
     // 管理连接可并发读取不同线程，模型选择和消息投影只属于当前请求。
     const models = new SessionModels()
     models.loadCodex(thread, page)
@@ -538,7 +569,7 @@ export class NativeDriverClient implements AgentDriver {
     if (!this.acp) {
       const { thread } = await this.rpc.call('thread/read', { threadId: id, includeTurns: false })
       if (object(thread).id !== id || !str(object(thread).cwd) ||
-          resolve(str(object(thread).cwd)) !== resolve(workspace)) throw new Error()
+          !await sameCodexDirectory(str(object(thread).cwd), workspace)) throw new Error()
       await check()
       await this.rpc.call('thread/name/set', { threadId: id, name: title })
       return title

@@ -4,7 +4,7 @@ export type RuntimeEvent =
   | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
   | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
   | 'host.database_unavailable' | 'host.rag_unavailable'
-  | 'external.preconnect_failed'
+  | 'external.preconnect_failed' | 'external.probe_failed'
   | 'scheduled_tasks.check_failed'
   | 'calendar.sync_failed'
   | 'web_push.failed'
@@ -19,6 +19,7 @@ export type ShutdownPhase = 'http' | 'gateway' | 'account_memory' | 'web_push' |
   | 'im_delivery_pool' | 'project_journal_pool' | 'core' | 'postgres_pool'
 
 export type RuntimeLog = (event: RuntimeEvent, details?: {
+  externalProbe?: { driver: string; stage: string; reason: string; elapsedMs: number; interactive: boolean }
   phase?: ShutdownPhase
   signal?: 'SIGINT' | 'SIGTERM'
   elapsedMs?: number
@@ -48,7 +49,7 @@ const levels = new Map(Object.entries({
   'host.shutdown_phase_slow': 'warn', 'host.shutdown_phase_failed': 'error',
   'host.core_worker_exit': 'error', 'host.core_timeout': 'warn',
   'host.core_recovered': 'info', 'host.core_recovery_failed': 'error',
-  'external.preconnect_failed': 'warn',
+  'external.preconnect_failed': 'warn', 'external.probe_failed': 'warn',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
   'calendar.sync_failed': 'warn',
@@ -146,7 +147,16 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }: {
       || code === 'feishu-event-failed' && errorCode === 'feishu_media_download') ? extra?.httpStatus : undefined
     const iLinkDetails = typeof code === 'string' && code.startsWith('wechat-') ? safeILinkDetails(error) : {}
     const { uploadStage, httpStatus, upstreamCode, deliveryOutcome } = details
+    const probe = details.externalProbe
     const attributes = {
+      ...(event === 'external.probe_failed' && probe ? {
+        ...(['codex', 'antigravity', 'dsh', 'workbuddy'].includes(probe.driver) ? { driver: probe.driver } : {}),
+        ...(['discovery', 'version', 'startup', 'handshake', 'login'].includes(probe.stage) ? { stage: probe.stage } : {}),
+        ...(['failed', 'incompatible', 'authorization_required', 'timeout', 'rejected', 'process_exited'].includes(probe.reason)
+          ? { reason: probe.reason } : {}),
+        ...(Number.isSafeInteger(probe.elapsedMs) && probe.elapsedMs >= 0 ? { elapsedMs: probe.elapsedMs } : {}),
+        ...(typeof probe.interactive === 'boolean' ? { interactive: probe.interactive } : {}),
+      } : {}),
       ...(['host.started', 'host.stopped'].includes(event) && hostKind === 'desktop' ? { hostKind } : {}),
       ...(event === 'gateway.qq_upload_timing' ? Object.fromEntries(
         ['prepareMs', 'transferMs', 'putMs', 'finishMs', 'completeMs', 'parts', 'concurrency', 'elapsedMs']

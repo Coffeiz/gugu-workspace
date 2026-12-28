@@ -1,7 +1,8 @@
 import { RecheckRequired } from './codex-home.js'
+import { Rejected } from './rpc.js'
 import { UsageCache } from './usage-cache.js'
 import { nativeProviders } from '../shared/ui.js'
-import type { ExternalAgentConnection, HarnessUsage, NativeDriver } from '../shared/ui.js'
+import type { ExternalAgentConnection, ExternalProbeFailure, HarnessUsage, NativeDriver } from '../shared/ui.js'
 import { NativeDriverClient, LoginRequired, Missing, NotActivated, Unsupported } from './drivers/native.js'
 
 type Snapshot = { status: ExternalAgentConnection; instance?: string; client?: NativeDriverClient }
@@ -44,7 +45,8 @@ export class ConnectionManager {
     private codex?: import('./codex-home.js').CodexHome,
     private discovery?: import('./discovery/index.js').Discovery,
     private usageChanged: () => void = () => {},
-    private suspend: () => void = () => {}) {}
+    private suspend: () => void = () => {},
+    private reportFailure?: (failure: ExternalProbeFailure) => void) {}
 
   private cache?: UsageCache
 
@@ -100,7 +102,17 @@ export class ConnectionManager {
     this.clearUsage()
     if (!background) this.failures = 0
     this.authorizing = login
-    this.pending = this.connect(force, login, background && !!previous?.client).finally(() => {
+    const initialProbe = !force && !background && !login
+    this.pending = this.connect(force, login, background && !!previous?.client).then(snapshot => {
+      const { state, failureStage } = snapshot.status
+      const startupFailed = (state === 'error' || state === 'incompatible')
+        && (failureStage === 'version' || failureStage === 'startup' || failureStage === 'handshake')
+      // 初次探测只安排一次补测。主动重新检测或断开连接会取消这次定时任务。
+      if (initialProbe && this.current === snapshot && (state === 'not_installed' || startupFailed)) {
+        this.schedule(10000, () => { void this.get(true, true).catch(() => {}) })
+      }
+      return snapshot
+    }).finally(() => {
       this.pending = undefined
       this.authorizing = false
     })
@@ -118,19 +130,14 @@ export class ConnectionManager {
     this.clearUsage()
     this.current = snapshot
     this.update(snapshot, notify)
-    if (nativeProviders[this.id].activation === 'manual' && status.state !== 'not_installed') return snapshot
-    const delay = [1000, 3000, 10000][this.failures++]
-    this.schedule(status.state === 'error' && delay ? delay : 180000, () => {
-      void this.get(true, true).catch(() => {})
-    })
     return snapshot
   }
 
-  private async connect(notify: boolean, login: boolean, recovering: boolean): Promise<Snapshot> {
+  private async connect(notify: boolean, login: boolean, recovering: boolean, lastFailure?: ExternalAgentConnection): Promise<Snapshot> {
     // 恢复期间共用同一个 pending。界面保留原状态，实际操作不能复用旧客户端。
     if (recovering) {
       const wait = [0, 1000, 3000, 10000][this.failures++]
-      if (wait === undefined) return this.failed({ ...connectionStatus(this.id), state: 'error' }, notify)
+      if (wait === undefined) return this.failed(lastFailure ?? { ...connectionStatus(this.id), state: 'error' }, notify)
       if (wait) await new Promise<void>(resolve => {
         this.cancelRetry = resolve
         this.schedule(wait, resolve)
@@ -144,6 +151,7 @@ export class ConnectionManager {
     const provider = nativeProviders[id]
     const result = connectionStatus(id)
     let info
+    const startedAt = performance.now()
     try {
       info = await client.probe(login)
       if (!client.usable) throw new Error()
@@ -152,8 +160,15 @@ export class ConnectionManager {
       if (this.closed) throw error
       result.state = error instanceof NotActivated ? 'installed' : error instanceof LoginRequired ? 'needs_login'
         : error instanceof Unsupported ? 'incompatible' : error instanceof Missing ? 'not_installed' : 'error'
-      if (result.state === 'error' && (recovering || error instanceof RecheckRequired)) {
-        return this.connect(notify, false, true)
+      if (result.state === 'error' || result.state === 'incompatible' || (login && result.state === 'needs_login')) {
+        result.failureStage = client.probeStage
+        const reason = client.probeTransportFailure ?? (error instanceof Unsupported ? 'incompatible'
+          : error instanceof LoginRequired ? 'authorization_required' : error instanceof Rejected ? 'rejected' : 'failed')
+        this.reportFailure?.({ driver: id, stage: result.failureStage, reason, interactive: login,
+          elapsedMs: Math.round(performance.now() - startedAt) })
+      }
+      if (result.state === 'error' && recovering) {
+        return this.connect(notify, false, true, result)
       }
       return this.failed(result, notify)
     } finally {

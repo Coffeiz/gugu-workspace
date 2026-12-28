@@ -1,6 +1,6 @@
 import { RecheckRequired } from '../src/server/codex-home.js'
 import { ConnectionManager } from '../src/server/connection-manager.js'
-import { LoginRequired, NativeDriverClient } from '../src/server/drivers/native.js'
+import { LoginRequired, Missing, NativeDriverClient, NotActivated } from '../src/server/drivers/native.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { UsageCache } from '../src/server/usage-cache.js'
 import type { HarnessUsage } from '../src/shared/ui.js'
@@ -131,6 +131,74 @@ it('Codex 配置变动触发即时复核，复核确认退出才提示登录', a
     manager.usage()
     await vi.advanceTimersByTimeAsync(0)
     expect(manager.snapshot?.status.state).toBe('needs_login')
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it.each([
+  ['codex', 'discovery', new Missing(), 'not_installed'],
+  ['workbuddy', 'version', new Error(), 'error'],
+  ['workbuddy', 'startup', new Error(), 'error'],
+  ['workbuddy', 'handshake', new Error(), 'error'],
+] as const)('%s 初次探测在 %s 失败后，10 秒补测一次并保留手动入口', async (driver, stage, error, state) => {
+  vi.useFakeTimers()
+  const manager = new ConnectionManager(driver, vi.fn())
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockRejectedValue(error)
+  vi.spyOn(NativeDriverClient.prototype, 'probeStage', 'get').mockReturnValue(stage)
+  try {
+    expect((await manager.get()).status.state).toBe(state)
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(probe).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe).toHaveBeenCalledTimes(2)
+    await manager.get(true)
+    expect(probe).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe).toHaveBeenCalledTimes(3)
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it.each([new LoginRequired(), new NotActivated()])('需要登录或首次授权时保持等待，直到用户主动操作', async error => {
+  vi.useFakeTimers()
+  const manager = new ConnectionManager('workbuddy', vi.fn())
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockRejectedValue(error)
+  try {
+    await manager.get()
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe.mock.calls).toEqual([[false]])
+    await manager.get(true, false, true)
+    expect(probe.mock.calls).toEqual([[false], [true]])
+  } finally {
+    manager.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('健康检查发现连接断开后沿用有限重连，耗尽后保留最后的原因', async () => {
+  vi.useFakeTimers()
+  const manager = new ConnectionManager('codex', vi.fn())
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe')
+    .mockResolvedValueOnce({ instance: 'first', version: '1' }).mockRejectedValue(new Error())
+  vi.spyOn(NativeDriverClient.prototype, 'probeStage', 'get').mockReturnValue('handshake')
+  const health = vi.spyOn(NativeDriverClient.prototype, 'checkHealth').mockRejectedValue(new Error())
+  try {
+    await manager.get()
+    await vi.advanceTimersByTimeAsync(119999)
+    expect(health).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(health).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(14000)
+    expect(probe).toHaveBeenCalledTimes(5)
+    expect(manager.snapshot?.status).toMatchObject({ state: 'error', failureStage: 'handshake' })
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe).toHaveBeenCalledTimes(5)
   } finally {
     manager.close()
     vi.restoreAllMocks()
