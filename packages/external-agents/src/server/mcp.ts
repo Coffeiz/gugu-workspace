@@ -2,6 +2,21 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type Socket } from 'node:net'
 import { Frames, object, str, type Frame } from './rpc.js'
 
+const messages = {
+  tool_input_invalid: '参数无效，请核对工具定义后再调用',
+  tool_unavailable: '工具不可用，请重新查询授权目录',
+  access_expired: '当前运行或授权已失效，请核对连接与会话状态',
+  tool_execution_failed: '工具执行异常，请先核对执行结果，勿重复提交',
+}
+export class McpToolError extends Error {
+  constructor(readonly code: keyof typeof messages) { super(messages[code]) }
+}
+
+function toolError(access: McpAccess, bridge: string, code: keyof typeof messages) {
+  const structuredContent = { code, error: messages[code] }
+  return { isError: true, structuredContent, content: [{ type: 'text', text: access.project(bridge, structuredContent).text }] }
+}
+
 export interface McpTool {
   name: string
   description: string
@@ -61,7 +76,7 @@ export async function openMcp(access: McpAccess) {
           }
           void respond(access, f, request.signal).then(
             (result) => send({ result }),
-            () => send({ error: { code: -32602, message: '工具调用失败或未授权' } }),
+            () => send({ error: { code: -32602, message: '请求参数或方法无效' } }),
           ).finally(() => pending.delete(f.id))
         })
       } catch {
@@ -113,7 +128,22 @@ async function respond(access: McpAccess, f: Frame, signal: AbortSignal) {
   }
   if (f.method !== 'tools/call' || !access.tools.some((t) => t.name === p.name)) throw new Error()
   if (p.arguments != null && (typeof p.arguments !== 'object' || Array.isArray(p.arguments))) throw new Error()
+  try {
+    return await callTool(access, f, signal, p)
+  } catch (error) {
+    // 已识别的工具调用只返回固定诊断，绝不透传异常或请求参数。
+    return toolError(access, str(p.name), error instanceof McpToolError ? error.code : 'tool_execution_failed')
+  }
+}
+
+async function callTool(access: McpAccess, f: Frame, signal: AbortSignal, p: Frame) {
   const input = object(p.arguments)
+  // 部分 ACP 客户端沿用 MCP 的 name 字段。只归一化外层名称，业务参数和权限仍由目录校验。
+  if (p.name === 'gugu_call_tool' && Object.hasOwn(input, 'name')) {
+    if (Object.hasOwn(input, 'tool_name') || typeof input.name !== 'string') return toolError(access, 'gugu_call_tool', 'tool_input_invalid')
+    input.tool_name = input.name
+    delete input.name
+  }
   const value = await access.call(str(p.name), input, String(f.id), signal)
   // 只有通过目录、原名、参数和授权校验后才使用业务原名。发现结果保留可解析的 Schema。
   const discovery = p.name === 'gugu_search_tools'
@@ -125,6 +155,15 @@ async function respond(access: McpAccess, f: Frame, signal: AbortSignal) {
     const { text, isError } = access.project('view_media', { mime_type: mimeType })
     return { content: [{ type: 'text', text }, { type: 'image', mimeType, data }], isError }
   }
-  const { text, isError } = access.project(discovery ? 'search_tools' : str(input.tool_name), value)
-  return { content: [{ type: 'text', text }], isError, ...(discovery && { structuredContent: value }) }
+  const fields = object(value)
+  const invalid = fields.error === 'tool_input_invalid'
+  const projected = invalid ? {
+    code: 'tool_input_invalid', error: fields.error, tool: fields.tool, issues: fields.issues,
+    schema_hints: fields.schema_hints, example: fields.example, usage_hint: fields.usage_hint, next_action: fields.next_action,
+  } : value
+  const { text, isError } = access.project(discovery ? 'search_tools' : str(input.tool_name), projected)
+  // 发现结果与校验提示由共享目录生成。业务错误只复用已投影的文本，避免绕过字段过滤。
+  const structuredContent = discovery || invalid ? projected : isError
+    ? { code: str(fields.code) || 'tool_execution_failed', message: text } : undefined
+  return { content: [{ type: 'text', text }], isError, structuredContent }
 }

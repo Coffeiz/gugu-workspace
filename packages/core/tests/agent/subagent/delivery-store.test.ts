@@ -281,7 +281,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       expect(await flush()).toBe(1)
       expect(await flush()).toBe(0)
       expect(await wakeInbox.pending({ ...parent, runId: '后续主运行' })).toMatchObject([
-        { message: expect.stringContaining('"timedOut":true') },
+        { message: expect.stringContaining('[timed_out]true') },
       ])
       expect(await wakeInbox.pending({ ...parent, sessionId: '999' })).toEqual([])
       const wakeRun = { ...parent, runId: '合成自动唤醒' }
@@ -322,7 +322,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       await reopened.runtime.db.transaction().execute(tx =>
         restored.markConsumed(tx, nextParent, `run:${delivery!.deliveryRunId}`, 5))
       const [wakeMessage] = await wakeInbox.pending(nextParent)
-      expect(wakeMessage?.message).toContain('"timedOut":true')
+      expect(wakeMessage?.message).toContain('[timed_out]true')
       await sql`UPDATE agent_inbox_messages SET consumed_checkpoint_version=4 WHERE message_id=${wakeMessage!.id}`.execute(reopened.runtime.db)
       expect(await restarted.waitInbox(nextParent, signal)).toEqual({ messages: [], finals: [] })
       expect(await restored.readOutcomeByExecution(nextParent, backgroundRun!.runId, backgroundId))
@@ -548,6 +548,8 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
               pending: { kind: 'question', id: '合成私密交互', toolCall: { id: 'secret', name: 'ask_user', input: {} } },
               displayTimeline: [0, 1].map(index => ({
                 kind: 'tool', eventId: 'event-' + index, runId: execution.runId, roundId: execution.runId + ':' + round,
+                sequence: index + 1, anchorMessageId: null, timelineOrder: null,
+                createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:01Z',
                 toolCallId: '合成私密工具-' + index, toolName: index ? 'shell' : 'mcp_private_tool',
                 toolStatus: 'running', toolInput: '合成私密参数', toolResult: '合成私密输出',
               })),

@@ -77,6 +77,7 @@ export interface ExternalAgentConnection {
   failureStage?: ExternalProbeStage
   enabled?: boolean
   showUsage?: boolean
+  lastApproval?: ApprovalMode
   customLocation?: boolean
   usageState?: UsageSnapshot
   driverId: ExternalAgentDriverId
@@ -238,11 +239,13 @@ export interface ExternalSessionDetail extends ExternalSessionSummary {
   selectedModelId?: string
   messages: readonly ExternalMessage[]
   pendingInteraction: ExternalInteraction | null
+  runFailure?: import('@gugu/model-gateway/run-failure').RunFailure
   lastError?: string
 }
 
 export type NativeDriver = Exclude<ExternalAgentDriverId, 'gugu'>
 export interface CreateExternalSessionInput {
+  approval?: ApprovalMode
   driverId: ExternalAgentDriverId
   workspace: string
   title?: string

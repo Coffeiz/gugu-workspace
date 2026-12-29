@@ -22,7 +22,7 @@ export function desktopImGroupToolAllowed(platform: ImActor['platform'], verifie
 const delegationTools = new Set(['agent_message', 'agent_wait', 'agent_cancel', 'agent_inspect', 'subagent_result'])
 
 // 对外事件只允许投影协作状态，工具参数和结果不进入 IM 流。
-const collaborationEvents = new Set(['agent_list', 'agent_create', 'agent_send', 'agent_read', 'agent_set', 'agent_wait', 'agent_cancel', 'subagent_result'])
+const collaborationEvents = new Set(['agent_list', 'agent_create', 'agent_send', 'agent_read', 'agent_set', 'agent_respond', 'agent_wait', 'agent_cancel', 'subagent_result'])
 export function isImInternalDelegationTool(name: unknown): boolean {
   return typeof name === 'string' && collaborationEvents.has(name)
 }
@@ -32,9 +32,10 @@ export function imCanUseTool(actor: Pick<ImActor, 'platform' | 'chatType' | 'rol
   name = canonicalAgentToolName(name)
   if (!publicPlatforms.has(actor.platform) || !imAllowsTool(name)) return false
   if (name === 'choose_no_reply') return actor.chatType === 'group' && groupAutoReply === true
-  if (actor.chatType === 'group' && (name === 'bind_web_session' || name === 'session_search')) return false
+  if (actor.chatType === 'group' && name === 'bind_web_session') return false
   if (isVerifiedImOwner(actor)) return imOwnerAllowsTool(actor.platform, name)
-  if (actor.chatType === 'group' && delegationTools.has(name)) return false
+  // 即使渠道允许列表误配，普通成员也不能发现或调用协作工具及内部动作。
+  if (name.startsWith('agent_') || name.startsWith('session_') || name.startsWith('subagent_')) return false
   return imMemberAllowsTool(actor, name)
 }
 

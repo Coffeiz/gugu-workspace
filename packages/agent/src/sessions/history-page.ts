@@ -30,8 +30,15 @@ export function readHistoryCursor(scope: string, cursor?: string): HistoryPositi
 export const invalidHistoryCursor = { code: 'invalid_cursor', error: '历史游标无效，请从最新一页重新读取' }
 
 export function historyPage<T>(scope: string, rows: readonly HistoryRow<T>[], limit: number, cursor?: string) {
-  const before = readHistoryCursor(scope, cursor)
+  let before = readHistoryCursor(scope, cursor)
   if (cursor && !before) return invalidHistoryCursor
+  // 原生历史补载可能改变数组下标和时间戳，按同一会话内的消息或工具标识重新定位锚点。
+  if (before && scope.startsWith('native:')) {
+    const suffix = before.key.replace(/^\d{12}:/, '')
+    const anchor = rows.find(row => row.key.slice(13) === suffix)
+    if (!anchor) return invalidHistoryCursor
+    before = anchor
+  }
   const candidates = rows.filter(row => !before || row.time < before.time || (row.time === before.time && row.key < before.key))
     .sort((a, b) => a.time - b.time || (a.key < b.key ? -1 : a.key === b.key ? 0 : 1))
   const page = candidates.slice(-limit)

@@ -1,3 +1,4 @@
+import { bindConsumedReports } from '../sessions/reports.js'
 import { wakeSessionTracking } from '../sessions/tracking.js'
 import { finishWorkspaceChange } from '../sessions/workspace-change.js'
 import { randomUUID } from 'node:crypto'
@@ -241,6 +242,7 @@ export function createSqliteAgentRunStore<C>(
             WHERE owner_id=${identity.ownerId} AND recipient_session_id=${identity.sessionId}
               AND message_id IN (${sql.join(messages)}) AND consumed_checkpoint_version IS NULL RETURNING message_id`.execute(tx)
           if (consumed.rows.length !== messages.length) throw new RunStoreRejected('conflict')
+          await bindConsumedReports(tx, identity, messages)
         }
         const terminal = change.subagentTerminalDelivery
         if (terminal && !await deliveries.commitTerminal(tx, identity, terminal.parent, terminal.outcome))

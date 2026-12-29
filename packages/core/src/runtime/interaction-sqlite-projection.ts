@@ -18,7 +18,7 @@ export function createSqliteInteractionProjection(db: Kysely<Database>, secretKe
       WHERE user_id=${owner} AND session_id=${sessionId} AND run_id=${runId}
         AND interaction_id=${interactionId}`.execute(db)
     if (!binding) throw new CoreError('not_found', '交互不存在')
-    const [prompt] = await history(ownerId, Number(sessionId), { restoreActive: true, promptId: binding.prompt_id })
+    const [prompt] = await history(ownerId, Number(sessionId), { restoreActive: true, promptId: binding.prompt_id, includeToolName: true })
     if (!prompt) throw new CoreError('not_found', '交互不存在')
     const { id, ...fields } = prompt
     return { type: 'interaction_required', prompt_id: id, core_run_id: runId, ...fields }

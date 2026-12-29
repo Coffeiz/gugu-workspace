@@ -18,7 +18,7 @@ export { agentContextSnapshotPrefix, agentCurrentTimeReminderBody, createAgentCo
 export { classifyShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
 export type { ShellCommandRisk } from '@gugu/agent/security/shell-command-risk'
 export { sessionShellGrants, createHostShellGrants, evaluateSandboxShell, shellConfirmationMode, sandboxExecutionPlan, userFileScopeEnabled } from '@gugu/agent/security/shell-policy'
-export { actionApprovalMode, trashApprovalMode, type TrashAction } from '@gugu/agent/tools/confirmation'
+export { confirmBatch, batchApprovalMode, actionApprovalMode, trashApprovalMode, type TrashAction } from '@gugu/agent/tools/confirmation'
 export { DELETE_ITEM_BATCH_MAX, DELETE_ITEM_KINDS, deleteItemInputSchema, deleteItemParameters, dedupeDeleteItemTargets, describeDeleteItemTargets, normalizeDeleteItemTargets, type DeleteItemInput, type DeleteItemKind, type DeleteItemTarget } from '@gugu/agent/tools/files/delete-item'
 export type { ShellPolicyFacts, ShellPolicyDecision } from '@gugu/agent/security/shell-policy'
 export { buildOwnerReflectionInput,runContextBranch,runPrivateReflection,runReflection } from '@gugu/agent/memory/reflection'
@@ -110,9 +110,10 @@ export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapsh
 export { describeQuestionBatch, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
 export { questionBatchText, questionStepOptionId, readQuestionBatch, type AskQuestion, type AskQuestionAnswer } from '@gugu/agent/interactions/question-batch'
 
+export { expediteExternalWaits } from '../subagent/peer-wait.js'
 export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from '../subagent/background-wait.js'
 
-export { backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '../subagent/wake-anchor.js'
+export { readDesktopImDelivery, backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '../subagent/wake-anchor.js'
 
 export { markSubagentExecutionRunning } from '../subagent/delivery-store.js'
 export { BackgroundShell, taskQuery, taskViewQuery } from '../terminals/agent-shell-tasks.js'

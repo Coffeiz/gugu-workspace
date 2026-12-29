@@ -28,3 +28,5 @@ export { createViewedImageCache } from '../attachments/viewed-image.js'
 export { projectToolResult } from '@gugu/agent/providers/tool-result-format'
 
 export { externalInputError, resolveCollaboration,projectAgentResult,publicPendingInteraction,type ExternalBusinessHost, externalBusinessCatalog, parseExternalTool, searchExternalTools, isBusinessOperation, executeBusinessTool, EXTERNAL_GUIDE_MODULES, MODULE_GUIDES, getModuleGuide, externalGuideResources, readExternalGuideResource } from './external-business.js'
+
+export { creationBatch } from '@gugu/agent/tools/agents/directory'

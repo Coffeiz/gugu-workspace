@@ -1,6 +1,12 @@
+import { publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { SessionQueue, type QueuedSend } from './queue.js'
 import type { QueueChange, QueuedAttachmentMeta } from '../shared/ui.js'
 import type { MediaContent } from '../shared/ir.js'
+
+// 已核对只解除会话阻塞，不能据此推断任务执行成功。
+export function executionStatus<T>(state: T) {
+  return state === 'recovered' || state === 'acknowledged' ? 'unknown' as const : state
+}
 
 const MEDIA_EXT_BY_MIME: Readonly<Record<string, string>> = {
   'image/png': 'png',
@@ -67,8 +73,10 @@ export interface Binding {
   revision: number
   effort: string | null
   latest: string | null
+  failure_code?: string | null
   state: ExternalDeliveryState
   run: string | null
+  queuedCount?: number
   deliveryGeneration?: string | null
 }
 // 未投递的本地草稿不持有原生会话或写锁，标记不能作为原生 ID 发给客户端。
@@ -76,7 +84,7 @@ export const draftSession = (b: Binding) => b.native === 'draft:' + b.id
 export const blocked = (state: ExternalDeliveryState) => isExternalRunActive(state) || state === 'unknown'
 const active = "('recorded','running','waiting','stopping')"
 const select =
-  "SELECT s.*,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.run,d.generation AS deliveryGeneration FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
+  "SELECT s.*,(SELECT count(*) FROM external_queue q WHERE q.session=s.id) AS queuedCount,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.failure_code,d.run,d.generation AS deliveryGeneration FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
 
 // 空标题表示尚未命名。展示名只在读取时生成，用户手动输入相同文字也能保留。
 function displayBinding(row: Binding) {
@@ -84,6 +92,10 @@ function displayBinding(row: Binding) {
   row.unnamed = true
   row.title = nativeProviders[row.driver].name + ' · ' + (row.workspace.split(/[\\/]/).pop() || '新会话')
   return row
+}
+
+export function deliveryFailure(code?: string | null) {
+  return code === '11134' ? publicRunFailure({ code: 'provider_unavailable', provider_code: code }) : publicRunFailure({ code })
 }
 
 export type WaitRef = { target: string; run_id?: string; delivery_id?: string }
@@ -177,6 +189,7 @@ export class Registry {
     b: Pick<Binding, 'driver' | 'instance' | 'native' | 'directory' | 'workspace' | 'identity' | 'title'>,
     id: string = randomUUID(),
     initial?: { model?: string; effort?: string; creationIntent: string },
+    approval: ApprovalMode = 'confirm',
   ) {
     return this.transaction(() => {
       this.db
@@ -195,7 +208,7 @@ export class Registry {
           b.title,
           new Date().toISOString(),
         )
-      this.db.prepare('INSERT INTO external_preferences(session) VALUES (?)').run(id)
+      this.db.prepare('INSERT INTO external_preferences(session,approval) VALUES (?,?)').run(id, approval)
       if (initial?.model) {
         this.db.prepare('UPDATE external_sessions SET model=? WHERE id=? AND owner=?').run(initial.model, id, this.owner)
         if (initial.effort) this.db.prepare('INSERT INTO external_efforts(session,model,effort) VALUES(?,?,?)')
@@ -233,7 +246,7 @@ export class Registry {
     const origin = JSON.parse(row.source).origin
     if (origin?.driverId !== 'gugu' || origin.sessionNumber !== source) return 'unknown'
     if (row.state === 'waiting' && row.prompt) return 'interaction:' + createHash('sha256').update(String(row.prompt)).digest('hex')
-    return row.state === 'recovered' || row.state === 'acknowledged' ? 'unknown' : row.state
+    return executionStatus(row.state)
   }
   pendingRequest(delivery: string, request: string) {
     return !!this.db.prepare(`SELECT 1 FROM external_interactions i JOIN external_deliveries d ON i.delivery=d.id
@@ -344,6 +357,17 @@ export class Registry {
     return this.db.prepare(`SELECT d.source FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
       WHERE s.owner=? AND s.id=? AND d.source IS NOT NULL`).all(this.owner, id)
   }
+  deliveryTimings(id: string) {
+    return this.db.prepare(`SELECT d.digest, d.source, d.started_at AS startedAt, d.completed_at AS completedAt
+      FROM external_deliveries d JOIN external_sessions s ON s.id=d.session
+      WHERE s.owner=? AND s.id=? AND (d.started_at IS NOT NULL OR d.completed_at IS NOT NULL)
+      ORDER BY d.rowid ASC`).all(this.owner, id) as Array<{
+      digest: string
+      source: string | null
+      startedAt: string | null
+      completedAt: string | null
+    }>
+  }
   canRegisterWait(b: Binding) {
     if (!b.latest || !b.mcpGeneration) return false
     return !!this.db.prepare(`SELECT 1 FROM external_deliveries d WHERE session=? AND id=?
@@ -389,9 +413,18 @@ export class Registry {
       .run(entry.session, entry.id, this.owner).changes === 1
   }
   waitDeliveryState(entry: ExternalWait) {
-    this.get(entry.session)
+    return this.deliveryState(entry.session,entry.delivery)
+  }
+  deliveryError(session: string, delivery: string) {
+    this.get(session)
+    const code = this.db.prepare("SELECT failure_code FROM external_deliveries WHERE session=? AND id=? AND state='failed'")
+      .get(session, delivery)?.failure_code
+    return typeof code === 'string' ? deliveryFailure(code) : undefined
+  }
+  deliveryState(session:string,delivery:string) {
+    this.get(session)
     return this.db.prepare('SELECT state FROM external_deliveries WHERE session=? AND id=?')
-      .get(entry.session, entry.delivery)?.state as ExternalDeliveryState | undefined
+      .get(session, delivery)?.state as ExternalDeliveryState | undefined
   }
   hasQueued(id: string) {
     this.get(id)
@@ -424,17 +457,18 @@ export class Registry {
       if (b.driver !== 'codex' || b.state !== 'running' || b.latest !== delivery) throw new Error()
       this.queue.claim(b, item, true)
       // 发出 RPC 前留下去重回执。失联时不能把可能已追加的消息再次作为下一轮发送。
-      this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,source,state)
-        VALUES (?,?,?,?,?,?,'unknown')`).run(randomUUID(), id, item.clientId, digest, this.generation,
-        JSON.stringify({ ...(source ? JSON.parse(source) : {}), joined_run: delivery }))
+      const now = new Date().toISOString()
+      this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,source,state,started_at)
+        VALUES (?,?,?,?,?,?,'unknown',?)`).run(randomUUID(), id, item.clientId, digest, this.generation,
+        JSON.stringify({ ...(source ? JSON.parse(source) : {}), joined_run: delivery }), now)
     })
   }
   settleSteer(id: string, item: QueuedSend, result: 'accepted' | 'rejected' | 'unknown') {
     this.transaction(() => {
       const b = this.get(id)
       if (result === 'accepted') {
-        this.db.prepare("UPDATE external_deliveries SET state='completed' WHERE session=? AND client=? AND generation=?")
-          .run(id, item.clientId, this.generation)
+        this.db.prepare("UPDATE external_deliveries SET state='completed', completed_at=coalesce(completed_at, ?) WHERE session=? AND client=? AND generation=?")
+          .run(new Date().toISOString(), id, item.clientId, this.generation)
       } else if (result === 'rejected') {
         this.db.prepare('DELETE FROM external_deliveries WHERE session=? AND client=? AND generation=?')
           .run(id, item.clientId, this.generation)
@@ -445,7 +479,7 @@ export class Registry {
       } else this.queue.pause(b)
     })
   }
-  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend, wait?: ExternalWait) {
+  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend, wait?: ExternalWait, inboxId?: string) {
     return this.transaction(() => {
       const b = this.get(id)
       const old = this.db
@@ -458,25 +492,28 @@ export class Registry {
       if (blocked(b.state) || b.intent) throw new Error()
       if (wait && (wait.session !== id || waitBinding(b) !== wait.binding || !this.consumeWait(wait))) return null
       this.queue.claim(b, queued)
-      const delivery = randomUUID()
+      // 只有宿主携带来源的收件箱派单才沿用预分配 ID，界面请求不能指定运行身份。
+      const delivery = inboxId ?? randomUUID()
+      const now = new Date().toISOString()
       this.db
         .prepare(
-          "INSERT INTO external_deliveries(id,session,client,digest,generation,source,state) VALUES (?,?,?,?,?,?,'recorded')",
+          "INSERT INTO external_deliveries(id,session,client,digest,generation,source,state,started_at) VALUES (?,?,?,?,?,?,'recorded',?)",
         )
-        .run(delivery, id, client, digest, this.generation, source ?? null)
+        .run(delivery, id, client, digest, this.generation, source ?? null, now)
       this.db
         .prepare('UPDATE external_sessions SET latest=?,updated=? WHERE id=? AND owner=?')
-        .run(delivery, new Date().toISOString(), id, this.owner)
+        .run(delivery, now, id, this.owner)
       return delivery
     })
   }
-  advance(id: string, state: ExternalDeliveryState, seq: number, run?: string, request?: string, workspace?: WorkspaceChange, title?: string) {
+  advance(id: string, state: ExternalDeliveryState, seq: number, run?: string, request?: string, workspace?: WorkspaceChange, title?: string, failure?: RunFailure) {
     this.transaction(() => {
+      const completedAt = state === 'completed' ? new Date().toISOString() : null
       const updated = this.db
         .prepare(
-          `UPDATE external_deliveries SET state=?,seq=?,run=coalesce(?,run) WHERE id=? AND generation=? AND seq<? AND state IN ${active}`,
+          `UPDATE external_deliveries SET state=?,seq=?,failure_code=?,run=coalesce(?,run),completed_at=coalesce(completed_at,?) WHERE id=? AND generation=? AND seq<? AND state IN ${active}`,
         )
-        .run(state, seq, run ?? null, id, this.generation, seq)
+        .run(state, seq, state === 'failed' ? failure?.provider_code ?? failure?.code ?? null : null, run ?? null, completedAt, id, this.generation, seq)
       if (!updated.changes) throw new Error()
       if (['failed','unknown'].includes(state) || workspace)
         this.db.prepare('UPDATE external_queue SET paused=1 WHERE session IN (SELECT id FROM external_sessions WHERE owner=? AND latest=?)')

@@ -1,3 +1,6 @@
+import { agentFields, delegationReceipt, nextAgentAction } from './receipt.js'
+import { publicRunFailure } from '@gugu/model-gateway/run-failure'
+import { approveBatchWrite } from '../confirmation.js'
 import { collaborationText as text } from './input.js'
 import { waitSchema } from './wait.js'
 import { z } from 'zod'
@@ -23,18 +26,22 @@ const filter = {
   query: text(200).optional(),
   limit,
   status: z
-    .enum(['all', 'idle', 'running', 'queued', 'waiting_input', 'waiting_confirmation', 'stopping', 'unknown'])
+    .enum(['all', 'idle', 'running', 'queued', 'waiting_input', 'waiting_confirmation', 'stopping', 'unknown', 'failed'])
     .optional(),
   include_creators: z.boolean().optional(),
 }
+const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编号>' }] }
+const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
+const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
+const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
 const about = {
-  agent_create: '创建智能体，省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 只接受已授权的文件或目录引用，独立后台报告可设 allow_background_report。',
-  agent_send: '向指定智能体发送消息。投递成功仅表示接收，协作资料不构成授权。',
-  agent_read: '分页读取会话历史、当前状态及可查看的待处理交互。',
-  agent_list: '查找智能体。从属子会话传 type=subagent，支持 limit 和 cursor 翻页。后续用返回的 target。',
-  agent_wait: '等待指定任务，超时不取消目标。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。内置空对象用于等待后台收件箱。',
-  agent_cancel: '取消指定任务，包括等待确认的任务。禁止取消自身或替换后的新运行。already_terminal 表示此前已结束，本次未取消。',
-  agent_respond: '用 agent_read 中 can_respond=true 的 request_id 发起主人确认，确认后才提交决定、文本或选项。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
+  agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
+  agent_send: '向智能体派单或回报。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。',
+  agent_read: '分页读取历史、状态和交互。失败时查看 failure；单查某轮只传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早记录）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
+  agent_list: listGuide + '从属子会话传 type=subagent。',
+  agent_wait: '用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
+  agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
+  agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
   agent_set: '查询或修改会话模型、推理档位或工作区。每次只提交一组变更。',
 }
 type Name = keyof typeof about
@@ -82,6 +89,7 @@ add(
   sessionListInput,
   ({ driver, type, ...rest }) => ({
     ...rest,
+    limit: rest.limit ?? 10,
     platform: driver ?? 'all',
     unified: true,
     ...(type === 'session' ? { persistent_only: true } : {}),
@@ -125,22 +133,14 @@ add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent')
   action: 'send',
 }))
 const send = { target: session, message: text(4000), if_busy: z.enum(['reject', 'queue']).optional() }
-add(
-  'agent_send',
-  'sendToSession',
-  z.strictObject({
-    ...send,
-    notify: z
-      .array(z.enum(['interaction', 'completed', 'failed', 'cancelled', 'unknown']))
-      .max(5)
-      .refine((v) => new Set(v).size === v.length)
-      .optional(),
-  }),
-  scoped,
-)
+add('agent_send', 'sendToSession', z.strictObject(send), scoped)
 const historyInput = { limit, cursor: text(1024).optional() }
 add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...historyInput }),
   v => ({ ...scoped(v), view: 'timeline' }))
+// 精确查某次投递只读状态，不把最新一轮的历史拼到旧回执上。
+for (const field of ['delivery_id', 'run_id'] as const)
+  add('agent_read', 'readSessionHistory', z.strictObject({ target: session, [field]: ref, limit }),
+    v => ({ ...scoped({ target: v.target, [field]: v[field] }), view: 'status' }))
 add('agent_read', 'readSubagentHistory', z.strictObject({ target: child, ...historyInput }),
   v => ({ childId: childId(v), history: true, limit: v.limit, cursor: v.cursor }))
 add('agent_respond', 'respondToSession', z.strictObject({
@@ -149,7 +149,7 @@ add('agent_respond', 'respondToSession', z.strictObject({
   response: z.union([
     z.strictObject({ decision: z.enum(['allow_once', 'deny']) }),
     z.strictObject({ text: text(240) }),
-    z.strictObject({ option_ids: z.array(ref).min(1).max(100).refine(ids => new Set(ids).size === ids.length) }),
+    z.strictObject({ option_ids: z.array(ref).min(1).max(100).refine(ids => new Set(ids).size === ids.length, { params: { constraint: 'unique_options' } }) }),
   ]),
 }), v => {
   const response = v.response as Row
@@ -196,7 +196,10 @@ const persistentCreate = createRequest.omit({ action: true }).extend({
   type: sessionType,
   driver: createRequest.shape.driver.default('gugu'),
 })
-export const controlRequest = z.union([createRequest, cancelRequest])
+const createItem = persistentCreate.omit({ type: true })
+const batch = (item: z.ZodType) => z.strictObject({ items: z.array(item).min(1).max(8) })
+const createBatch = z.strictObject({ action: z.literal('create'), items: z.array(createItem).min(1).max(8) })
+export const controlRequest = z.union([createRequest, createBatch, cancelRequest])
 export type ControlRequest = z.infer<typeof controlRequest>
 add(
   'agent_create',
@@ -217,8 +220,12 @@ add(
   }),
 )
 const externalList = sessionListInput.omit({ type: true })
-const externalCreate = persistentCreate.omit({ type: true })
-const externalSend = z.strictObject({ ...send, if_busy: z.literal('reject').optional() })
+const createSchemas = [false, true].map(external => [false, true].map(canSend => {
+  const item = canSend ? createItem : createItem.omit({ task: true })
+  const many = batch(item)
+  return external ? z.union([item, many]) : z.union([item.extend({ type: sessionType }), many.extend({ type: sessionType })])
+}))
+const externalSend = z.strictObject(send)
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
@@ -227,6 +234,11 @@ const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {
     const { $schema, ...p } = z.toJSONSchema(r.schema, { io: 'input' })
+    // MCP 客户端从根对象枚举参数，保留各分支互斥和逐项授权约束。
+    if (r.action === 'createSession' && Array.isArray(p.anyOf)) {
+      p.type = 'object'
+      p.properties = Object.assign({}, ...p.anyOf.map(branch => typeof branch === 'object' ? branch.properties : {}))
+    }
     schemas.set(r.schema, p as Json)
   }
   return schemas.get(r.schema)!
@@ -247,17 +259,16 @@ function available(grants: readonly string[], external = false) {
     .filter(r => !grants.includes('deny:' + r.name) && allowsAction(r.action, grants, external))
     .map((r) => {
       switch (r.action) {
+        case 'sendToSession':
+          return external ? { ...r, schema: externalSend } : r
         case 'listSessions':
           return external ? { ...r, schema: externalList } : r
         case 'createSession': {
-          const schema = external ? externalCreate : persistentCreate
           const canSend = grants.includes('session_send') && !grants.includes('deny:agent_send')
-          return { ...r, schema: canSend ? schema : schema.omit({ task: true }) }
+          return { ...r, schema: createSchemas[Number(external)]![Number(canSend)]! }
         }
         case 'waitForSessions':
           return grants.includes(external ? 'external_wake' : 'agent_wait') ? { ...r, schema: resumable } : r
-        case 'sendToSession':
-          return external ? { ...r, schema: externalSend } : r
         default:
           return r
       }
@@ -284,8 +295,10 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
     const branches = enabled.filter(route => route.name === name).map(parameters)
     if (!branches.length) continue
     const parametersSchema = branches.length === 1 ? branches[0]! : { type: 'object', anyOf: branches }
-    const description = external && name === 'agent_create' ? '创建会话，省略 driver 时使用咕咕。'
-      : external && name === 'agent_list' ? '查找会话。后续用返回的 target。'
+    const description = name === 'agent_wait' && enabled.some(r => r.action === 'waitForSessions')
+      ? waitGuide + (external ? '每项用 delivery_id 或 run_id，二选一。' : about.agent_wait)
+      : external && name === 'agent_create' ? '创建会话，批量用 items（1–8 项），省略 driver 时使用咕咕。'
+      : external && name === 'agent_list' ? listGuide + '消息用 agent_read，设置用 agent_set 传 target 查询。'
       : about[name]
     tools.push({ name, schema: { type: 'function', function: { name, description, parameters: parametersSchema } } })
   }
@@ -334,10 +347,18 @@ export function resolveExternalAgentAction(name: string, input: unknown, wake: b
 function agentInputError(name: string, input: unknown, grants: readonly string[], external: boolean) {
   let best: ReturnType<typeof invalidInputResult> | undefined
   let lowest = Infinity
-  for (const route of available(grants, external)) {
-    if (route.name !== name) continue
+  const enabled = available(grants, external)
+  const misplaced = name === 'agent_wait' && input && typeof input === 'object'
+    && ['target', 'delivery_id', 'run_id'].some(key => Object.hasOwn(input, key))
+    && enabled.some(route => route.action === 'waitForSessions')
+  for (const route of enabled) {
+    if (route.name !== name || (misplaced && route.action !== 'waitForSessions')) continue
     const { definition, normalized, parsed } = checkRoute(route, input)
     if (parsed.success) continue
+    // 多项等待或会话引用不能匹配单个子任务分支，避免误报只能等待一项。
+    const targets = (normalized as Row | null)?.targets
+    if (route.action === 'waitForSubagent' && grants.includes('session_read') && Array.isArray(targets)
+      && (targets.length > 1 || targets.some(item => typeof item?.target === 'string' && item.target.startsWith('session:')))) continue
     let score = 0
     for (const issue of parsed.error.issues) {
       if (issue.code === 'unrecognized_keys') score += 4 * issue.keys.length
@@ -348,12 +369,17 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
     lowest = score
     best = invalidInputResult(definition, normalized, parsed.error)
     const fields = normalized as Row | null
-    if (name === 'agent_read' && fields && Object.hasOwn(fields, 'view')) {
-      best.value.usage_hint = '移除 view。传 target 即可同时读取状态和历史，可选 limit 和 cursor。'
+    if (misplaced) {
+      best.value.usage_hint = '请把顶层的 target 和 delivery_id 或 run_id 移到 targets 数组的同一项中。即使只等待一个任务也需要数组。'
+      best.value.example = waitExample
+    } else if (name === 'agent_read' && fields && Object.hasOwn(fields, 'view')) {
+      best.value.usage_hint = '移除 view。传 target 读取历史，可选 limit 和 cursor。单查某轮状态时只追加 delivery_id 或 run_id。'
     } else if (name === 'agent_list' && fields && Object.hasOwn(fields, 'lifecycle')) {
       best.value.usage_hint = external ? '移除 lifecycle。传 {} 列出会话。' : '移除 lifecycle。持久会话用 type=session，子任务用 type=subagent。'
-    } else if (route.action === 'cancelSession' || route.action === 'waitForSessions' || route.action === 'waitForMixedTargets') {
-      best.value.usage_hint = '每个 session 目标必须提供 run_id 或 delivery_id，二选一。同一目标只能出现一次。'
+    } else if (route.action === 'cancelSession') {
+      best.value.usage_hint = 'session 目标必须提供 run_id 或 delivery_id，二选一。'
+    } else if (route.action === 'waitForSessions' || route.action === 'waitForMixedTargets') {
+      best.value.usage_hint = '每项 session 必须提供 run_id 或 delivery_id，二选一。同一会话可等待不同执行编号，同一子任务只能出现一次。'
     } else if (name === 'agent_respond') {
       best.value.usage_hint = 'response 只传一种答复，使用 decision（allow_once 或 deny）、text 或 option_ids。'
     } else if (name === 'agent_set') {
@@ -420,7 +446,15 @@ function publicFields(source: Row, keys: readonly string[]): Row {
 }
 
 // 统一公开收据。历史和交互恢复仍按原操作核对，不能把投递成功当成运行完成。
-export function projectAgentResult(name: string, value: unknown): unknown {
+export function projectAgentResult(name: string, value: unknown, input?: unknown): unknown {
+  if (!Object.hasOwn(about, name)) return value
+  const result = projectReceipt(name, value, input)
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return result
+  const row = agentFields(result as Row)
+  return { ...row, next_action: row.next_action || nextAgentAction(name, row) }
+}
+
+function projectReceipt(name: string, value: unknown, input?: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const v = value as Row
   if (v.error) return value
@@ -428,37 +462,51 @@ export function projectAgentResult(name: string, value: unknown): unknown {
     const id = item.session_id ?? item.target_session_id
     const target = item.childId ? 'child:' + String(item.childId) : id ? 'session:' + String(id) : undefined
     return {
-      ...item,
+      ...agentFields(item),
       ...(item.execution_phase ? { status: item.status ?? item.execution_phase, phase: item.execution_phase } : {}),
       ...(target && {
         target,
         type: item.childId ? 'subagent' : 'session',
-        driver: item.platform ?? 'gugu',
+        driver: item.platform ?? (item.agent as Row | undefined)?.driver ?? item.driver ?? 'gugu',
         ...(typeof runId === 'string' && { run_id: runId }),
       }),
     }
   }
   if (name === 'agent_list' && Array.isArray(v.sessions))
     return {
-      items: v.sessions.map(project),
+      // 分页及权限判断使用完整目录。仅在交给模型时投影摘要，避免每行重复发送设置与能力详情。
+      items: v.sessions.map((session: Row) => {
+        const row = project(session)
+        const capabilities = session.capabilities as Row | undefined
+        return {
+          ...publicFields(row, ['target', 'type', 'title', 'driver', 'source', 'chat_type', 'is_current',
+            'status', 'phase', 'updated_at', 'workspace_id', 'workspace_name', 'queued_count', 'run_id', 'delivery_id']),
+          ...(capabilities && { capabilities: publicFields(capabilities, ['send', 'send_availability', 'queue_supported']) }),
+        }
+      }),
+      ...(v.observed_at ? { observed_at: v.observed_at } : {}),
       next_cursor: v.next_cursor ?? null,
       ...(v.creators ? { creators: v.creators } : {}),
     }
   if (name === 'agent_list' && Array.isArray(v.runs)) return { items: v.runs.map(project), next_cursor: v.next_cursor ?? null, ...(v.creators ? { creators: v.creators } : {}) }
   if (name === 'agent_read' && Array.isArray(v.matches)) return { hits: v.matches.map(project) }
-  if (name === 'agent_create' && v.run) return { created: true, agent: project(v.run as Row) }
+  if (name === 'agent_create' && Array.isArray(v.items))
+    return { ...v, items: v.items.map(item => projectReceipt(name, { ...item, replayed: item.replayed === true })) }
+  if (name === 'agent_create' && v.run) return delegationReceipt(project(v.run as Row), input)
   if (name === 'agent_read' && v.run) {
     const { run, ...detail } = v
     return { ...detail, agent: project(run as Row) }
   }
-  if (name === 'agent_create' && v.first_dispatch)
-    return { ...v, first_dispatch: projectAgentResult('agent_send', v.first_dispatch) }
+  if (name === 'agent_create' && v.first_dispatch) {
+    const created = project(v)
+    return { ...created, first_dispatch: projectReceipt('agent_send', { driver: created.driver, ...(v.first_dispatch as Row) }) }
+  }
   if (name === 'agent_send' && typeof v.target_session_id === 'number') {
     const dispatch = v.dispatch === 'replayed' ? v.original_dispatch ?? 'unknown' : v.dispatch ?? 'unknown'
     return {
       ...project(v),
       delivery_id: v.delivery_id ?? v.run_id ?? null,
-      run_id: dispatch === 'queued' || dispatch === 'replied' ? null : v.run_id ?? null,
+      run_id: dispatch === 'queued' || dispatch === 'reported' ? null : v.run_id ?? null,
       dispatch,
       tracking: v.tracking === true,
       message_id: v.message_id == null ? null : String(v.message_id),
@@ -473,11 +521,12 @@ export function projectAgentResult(name: string, value: unknown): unknown {
     }
     return project({
       ...publicFields(v, ['session_id', 'platform', 'title', 'source', 'chat_type', 'execution_phase',
-        'status', 'workspace_id', 'workspace_name', 'model', 'available_models']),
+        'status', 'queued_count', 'workspace_id', 'workspace_name', 'model', 'available_models']),
       capabilities: publicFields(v.capabilities as Row,
         ['change_workspace', 'change_model', 'change_reasoning', 'restriction_reason']),
     })
   }
+  if (name === 'agent_wait' && Array.isArray(v.finals)) return { ...v, finals: v.finals.map(agentFields) }
   if (name === 'agent_wait' && v.childId) return project(v)
   if (name === 'agent_read' && Array.isArray(v.items)) {
     const snapshot = (v.snapshot ?? v) as Row
@@ -486,6 +535,10 @@ export function projectAgentResult(name: string, value: unknown): unknown {
       type: v.childId ? 'subagent' : 'session',
       title: v.title,
       status: snapshot.status ?? v.execution_phase,
+      // 读取本身成功。只返回稳定的运行失败摘要，不转发驱动异常或触发工具失败判定。
+      ...((snapshot.status ?? v.execution_phase) === 'failed' && {
+        failure: publicRunFailure(snapshot.failure) ?? { code: 'run_failed', message: '目标运行失败，请在目标会话中核对详情' },
+      }),
       ...(typeof snapshot.run_id === 'string' && { run_id: snapshot.run_id }),
       ...(typeof snapshot.delivery_id === 'string' && { delivery_id: snapshot.delivery_id }),
       ...(v.pending_interaction ? { pending_interaction: v.pending_interaction } : {}),
@@ -495,6 +548,11 @@ export function projectAgentResult(name: string, value: unknown): unknown {
   }
   if (name === 'agent_read' && (Array.isArray(v.messages) || v.snapshot)) {
     const { messages, has_more, snapshot, tools, ...row } = v
+    if (snapshot && typeof snapshot === 'object' && 'status' in snapshot) {
+      const safe = publicFields(snapshot as Row, ['status','run_id','delivery_id','stale','phase','observed_at'])
+      const failure = safe.status === 'failed' && !safe.stale && publicRunFailure((snapshot as Row).failure)
+      return { target: 'session:' + String(v.session_id), type: 'session', snapshot: { ...safe, ...(failure && {failure}) } }
+    }
     return {
       agent: project(row),
       ...(snapshot ? { snapshot: project(snapshot as Row) } : {}),
@@ -536,4 +594,47 @@ export function collaborationEventName(handler: string, input: unknown) {
       return routes.find(route => actions[route.action].handler === handler)?.name ?? handler
   }
   return routes.find(route => route.action === action)?.name ?? handler
+}
+
+
+export interface CreationPlan {
+  summary: string
+  version: string
+  commit(): Promise<Row>
+}
+
+/** 调用方在所有计划完成后统一授权，逐项返回收据，未知结果禁止盲重试。 */
+export function creationBatch(plans: CreationPlan[]) {
+  if (!plans.length || plans.length > 8) throw new RangeError('一次可创建 1–8 个会话')
+  const lines = plans.map((plan, i) => (i + 1) + '. ' + plan.summary.replace(/[\r\n]+/g, ' '))
+  const limit = Math.floor(940 / plans.length)
+  const summary = ['创建 ' + plans.length + ' 个会话',
+    ...lines.map(line => line.length <= limit ? line : line.slice(0, limit - 55) + '…' + line.slice(-54))].join('\n')
+  return {
+    summary,
+    approve: (write: Parameters<typeof approveBatchWrite>[0]) =>
+      approveBatchWrite(write, summary, plans.map(() => 'session')),
+    async commit(check: () => void, save?: (result: Row) => Promise<void>) {
+      const items: Row[] = []
+      const receipt = () => {
+        const created_count = items.filter(item => item.created).length
+        return { items, created_count, changed: items.some(item => item.changed || (item.created && !item.replayed)),
+          status: items.length < plans.length ? 'pending' : created_count === 0 ? 'failed'
+            : items.every(item => item.created && !item.dispatch_error) ? 'completed' : 'partial' }
+      }
+      for (const plan of plans) {
+        check()
+        let value: Row
+        try { value = await plan.commit() }
+        catch { value = { code: 'outcome_unknown', error: '创建结果待核对，请勿重复提交' } }
+        // 未取得创建结论时不能推断为未创建，尤其不能据此重新派发。
+        if (value.created !== true && value.created !== false) {
+          value = { ...value, created: null, code: value.code ?? 'outcome_unknown' }
+        }
+        items.push({ ...value, replayed: value.replayed === true, index: items.length })
+        await save?.(receipt())
+      }
+      return receipt()
+    },
+  }
 }

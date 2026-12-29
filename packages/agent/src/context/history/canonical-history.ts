@@ -688,6 +688,7 @@ export function snapshotToolResult(result: ToolResult, call: ToolCall): ToolResu
     throw new AgentRunError('invalid_state', '工具回执无效')
   return Object.freeze({
     kind: 'completed', value: portableSnapshot(result.value), successful: result.successful, mutated: result.mutated,
+    ...(call.name === 'agent_wait' && result.waitBindings ? { waitBindings: Object.freeze({ ...result.waitBindings }) } : {}),
     ...(result.modelValue === undefined ? {} : { modelValue: portableSnapshot(result.modelValue) }),
     ...(result.executed === undefined ? {} : { executed: result.executed }),
     ...(result.artifact === undefined ? {} : { artifact: portableSnapshot(result.artifact) }),
@@ -706,6 +707,7 @@ export function sameToolResultControl(left: ToolResult, right: ToolResult): bool
   if (left.kind === 'waiting' && right.kind === 'waiting')
     return left.interaction.id === right.interaction.id && left.interaction.kind === right.interaction.kind && (left.interaction.afterConfirmation ?? false) === (right.interaction.afterConfirmation ?? false) && sameToolCall(left.interaction.toolCall, right.interaction.toolCall)
   return left.kind === 'completed' && right.kind === 'completed' && left.successful === right.successful && left.mutated === right.mutated && left.executed === right.executed
+    && JSON.stringify(left.waitBindings ?? {}) === JSON.stringify(right.waitBindings ?? {})
     && (left.modelValue === undefined) === (right.modelValue === undefined)
     && (left.artifact === undefined) === (right.artifact === undefined)
     && JSON.stringify(left.canonicalEvents ?? []) === JSON.stringify(right.canonicalEvents ?? [])

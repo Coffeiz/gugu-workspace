@@ -18,7 +18,7 @@ export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
 export const CHUNKED_AGENT_METHODS = ['external.read', 'calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
 export const DESKTOP_METHODS = [
   'external.read',
-  'external.imReply',
+  'external.inbox',
   'calendar.sync',
   'core.info',
   'im.inbox.admit',

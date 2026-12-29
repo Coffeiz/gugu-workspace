@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { noteColorValue } from './note-colors.js'
 import { isFileReferenceId } from '../contracts/file-reference.js'
 import { PROJECT_COLOR_KEYS } from '../projects/colors.js'
@@ -95,11 +96,8 @@ export function createNoteLifecyclePort(core:import('../data/runtime.js').SqlDat
       targets=await noteDeleteSnapshot(core,input.identity.ownerId,input.intent.node_id,input.signal)
       if(!targets)return {kind:'completed',successful:false,mutated:false,value:{error:'找不到这条便签'}}
       const digest=noteDeleteDigest(input.intent)
-      if(input.scope.resolution===null){
-        const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets)
-        return prepared.ok?{kind:'waiting',interaction:prepared.value}:{kind:'completed',successful:false,mutated:false,value:{error:'笔记删除确认无效或已过期'}}
-      }
-      const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets)
+      const verified = await confirmBatch(confirmation.gate, input.call,input.scope,digest,targets)
+      if (verified.kind === 'waiting') return verified
       if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'笔记删除确认无效或已过期'}}
       verifiedClaim=verified.value
     }

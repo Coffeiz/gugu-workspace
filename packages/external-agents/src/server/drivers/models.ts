@@ -2,9 +2,16 @@ import { object, rows, str, type Frame, type Rpc } from '../rpc.js'
 import { nativeProviders, type ModelChoice, type NativeDriver } from '../../shared/ui.js'
 
 // DSH 原生 ID 是序列化的账号和模型组合。仅在短名唯一时解析，提交仍使用完整 ID。
-export function resolveNativeModel(driver: NativeDriver, choices: readonly ModelChoice[], id: string) {
+function nativeModelMatches(driver: NativeDriver, choices: readonly ModelChoice[], id: string) {
+  if (driver === 'dsh' && id.startsWith('[')) {
+    try {
+      const pair: unknown = JSON.parse(id)
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(value => typeof value === 'string')) return []
+      id = JSON.stringify(pair)
+    } catch { return [] }
+  }
   const exact = choices.find(model => model.id === id)
-  if (exact || driver !== 'dsh' || !id) return exact
+  if (exact || driver !== 'dsh' || !id) return exact ? [exact] : []
   const matches = choices.filter(model => {
     if (!model.id.startsWith('[')) return false
     try {
@@ -12,6 +19,18 @@ export function resolveNativeModel(driver: NativeDriver, choices: readonly Model
       return Array.isArray(parts) && parts.length === 2 && typeof parts[0] === 'string' && parts[1] === id
     } catch { return false }
   })
+  return matches
+}
+
+export function nativeModelError(driver: NativeDriver, choices: readonly ModelChoice[], id: string) {
+  if (!id || !choices.length) return null
+  const matches = nativeModelMatches(driver, choices, id)
+  if (matches.length > 1) return { code: 'ambiguous_model', error: '多个账号有同名模型，请从 list_models=true 的结果中选择完整模型 ID' }
+  return matches.length ? null : { code: 'model_not_found', error: '当前目录找不到该模型，请核对完整模型 ID' }
+}
+
+export function resolveNativeModel(driver: NativeDriver, choices: readonly ModelChoice[], id: string) {
+  const matches = nativeModelMatches(driver, choices, id)
   return matches.length === 1 ? matches[0] : undefined
 }
 
@@ -27,7 +46,7 @@ export function resolveInitialNativeModel(driver: NativeDriver, choices: readonl
     saved = undefined
   }
   if (!next || (saved && !next.efforts?.includes(saved))) return null
-  return { model: next.id, label: next.label, effort: saved, displayEffort: next.variant ?? saved }
+  return { model: next.id, label: next.label, effort: saved, displayEffort: next.variant || saved }
 }
 
 type CatalogTransport = Pick<Rpc, 'call'>

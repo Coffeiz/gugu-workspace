@@ -1,3 +1,4 @@
+import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { collaborationText } from './input.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
@@ -27,7 +28,10 @@ export function waitSchema(children: boolean, wake = false) {
       background: (wake ? z.boolean() : z.literal(false)).optional(),
       on_interaction: z.enum(['continue', 'return']).optional(),
     })
-    .refine((v) => new Set(v.targets.map((w) => w.target)).size === v.targets.length,
+    // 同一会话可有多条排队投递。按执行引用判重，循环检测仍按会话建边。
+    .refine((v) => new Set(v.targets.map((w: Watch) =>
+      JSON.stringify([w.target, w.run_id ?? w.delivery_id]),
+    )).size === v.targets.length,
       { path: ['targets'], params: { constraint: 'unique_targets' } })
 }
 export type Watch = { target: string; run_id?: string; delivery_id?: string }
@@ -48,6 +52,8 @@ export function waitState(
 }
 
 type Snapshot = {
+  code?: string
+  failure?: unknown
   can_wake?: boolean
   status: string
   run_id?: string | null
@@ -101,7 +107,12 @@ export async function waitForAgents(
           if (!item) return null
           const mismatch =
             (w.run_id && w.run_id !== item.run_id) || (w.delivery_id && w.delivery_id !== item.delivery_id)
-          return { ...w, can_wake: item.can_wake, status: mismatch || item.stale ? 'unknown' : item.status }
+          const status = mismatch || item.stale ? 'unknown' : item.status
+          const code = mismatch ? 'reference_mismatch'
+            : item.code === 'delivery_not_found' || item.code === 'target_unavailable' ||
+              item.code === 'stale_target' || item.code === 'reference_mismatch' ? item.code : 'outcome_unknown'
+          const failure = status === 'failed' && publicRunFailure(item.failure)
+          return { ...w, can_wake: item.can_wake, status, ...(failure && { failure }), ...(status === 'unknown' && { code }) }
         }),
       )])
       signal.throwIfAborted()
@@ -109,7 +120,12 @@ export async function waitForAgents(
         const pending = targets.filter((_, index) => !terminal.has(results[index]!.status))
         return { wait_id, deadline: new Date(until).toISOString(), timed_out: true, state: 'timed_out', results, pending }
       }
-      if (values.includes(null)) return { error: '等待目标不可用', code: 'not_found' }
+      if (values.includes(null)) return { error: '等待目标不可用，请用 agent_list 核对目标和连接状态，勿重复等待不可见的会话', code: 'not_found' }
+      const unavailable = values.find(item => item?.code === 'target_unavailable' || item?.code === 'delivery_not_found')
+      if (unavailable) return {
+        code: unavailable.code, target: unavailable.target,
+        error: unavailable.code === 'delivery_not_found' ? '当前会话中找不到对应的执行记录，请核对会话和执行编号' : '目标会话不可见，请核对会话目录',
+      }
       results = values.filter((v) => v !== null).map(({ can_wake, ...result }) => result)
       const pending = targets.filter((_, index) => !terminal.has(results[index]!.status))
       const state = waitState(results, mode, on_interaction, Date.now() >= until)
@@ -118,12 +134,16 @@ export async function waitForAgents(
           wait_id,
           deadline: new Date(until).toISOString(),
           timed_out: state === 'timed_out',
+          ...(state === 'unknown' && { code: results.length === 1 ? values[0]?.code : 'outcome_unknown' }),
           state,
           results,
           pending,
         }
       const wake = canWake && values.every((item) => item?.can_wake)
-      if (parsed.data.background === true && !wake) return { error: '目标不支持后台恢复', code: 'unsupported' }
+      if (parsed.data.background === true && !canWake)
+        return { error: '当前会话不支持后台唤醒，请改为 background: false 原地等待。', code: 'unsupported' }
+      if (parsed.data.background === true && !wake)
+        return { error: '目标不支持后台唤醒，请改为 background: false 原地等待。', code: 'unsupported' }
       if (wake && parsed.data.background === true)
         return {
           wait_id,

@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { contactInputs, contactProperties, validContactInput } from '@gugu/agent/tools/clients/reference'
 import { contactFields, ContactLinkError } from '../clients/link.js'
 import { z } from 'zod'
@@ -502,12 +503,8 @@ export function createCalendarDeletePort(
     if (!confirmation) return { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除需要可信确认能力' } }
     const params = { args: input.args }, inputDigest = digest(params)
     const mode = await reversibleApprovalMode('delete_event', input.scope, confirmation.automatic?.enabled)
-    if (mode === 'request') {
-      const prepared = await confirmation.gate.prepare(input.call, input.scope, inputDigest, targets.snapshot)
-      return prepared.ok ? { kind: 'waiting', interaction: prepared.value }
-        : { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除确认无效或已过期' } }
-    }
-    const verified = mode === 'execute' ? null : await confirmation.gate.verify(input.call, input.scope, inputDigest, targets.snapshot)
+    const verified = mode === 'execute' ? null : await confirmBatch(confirmation.gate, input.call, input.scope, inputDigest, targets.snapshot)
+    if (verified?.kind === 'waiting') return verified
     if (verified && !verified.ok) return { kind: 'completed', successful: false, mutated: false, value: { error: '日历事件删除确认无效或已过期' } }
     const key = operationCoordinate(input)
     const publications: CalendarEventDeletePublication[] = []

@@ -122,6 +122,16 @@ function scalar(value: Json, prefix: string, lines: string[]): void {
   lines.push(prefix + (value === '' ? '""' : String(value)))
 }
 
+// 只展开协作工具的成功协议外壳。嵌套业务 data、第三方工具和错误详情保持原样。
+const collaborationTools = new Set(['agent_create', 'agent_list', 'agent_read', 'agent_send',
+  'agent_wait', 'agent_cancel', 'agent_respond', 'agent_set'])
+
+export function formatReceiptFields(fields: Record<string, unknown>): string {
+  const lines: string[] = []
+  render(fields as Fields, '', lines)
+  return lines.join('\n')
+}
+
 function projectText(name: string, content: Json, isError: boolean) {
   name = canonicalAgentToolName(name)
   const builtin = !name.startsWith('mcp_') && filterConfiguredAgentTools([name]).length > 0
@@ -140,7 +150,9 @@ function projectText(name: string, content: Json, isError: boolean) {
   const outcome = typeof state === 'string' && ['partial', 'unknown', 'cancelled', 'waiting', 'deferred'].includes(state)
     ? state : failed ? 'error' : 'success'
   const lines = ['[tool_result]' + name + ' · ' + outcome]
-  const visible = fields && builtin ? visibleFields(name, fields, failed, outcome) : value
+  const payload = !failed && collaborationTools.has(name) && fields?.ok === true && Object.keys(fields).length === 2
+    ? object(fields.data) : undefined
+  const visible = payload ?? (fields && builtin ? visibleFields(name, fields, failed, outcome) : value)
   render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines)
   return { content: lines.join('\n'), ...(failed ? { is_error: true } : {}) }
 }

@@ -7,6 +7,7 @@ const hash = (parts: string[]) => createHash('sha256').update(JSON.stringify(par
 type RecordState = {
   enabled?: boolean
   showUsage?: boolean
+  lastApproval?: 'auto' | 'confirm'
   signedOut?: boolean
   instance?: string
   preferred?: string
@@ -30,6 +31,7 @@ export class DiscoveryCache {
             Object.entries(data.aliases).some(([key, value]) => !/^[a-f0-9]{64}$/.test(key) || typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) ||
             [data.enabled, data.showUsage, data.signedOut].some(v => v !== undefined && typeof v !== 'boolean') ||
             [data.last, data.preferred, data.instance].some(p => p !== undefined && typeof p !== 'string')) throw new Error('客户端定位记录无效')
+        if (data.lastApproval !== 'auto' && data.lastApproval !== 'confirm') delete data.lastApproval
         state = data
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e

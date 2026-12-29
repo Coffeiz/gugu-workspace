@@ -1,3 +1,5 @@
+import { formatReceiptFields } from '../providers/tool-result-format.js'
+import { agentFields } from '../tools/agents/receipt.js'
 import { collaborationInputError, collaborationCall, projectAgentResult, collaborationEventName } from '../tools/agents/directory.js'
 import { repeatedInputHint } from '../tools/input-errors.js'
 import { z as _waitZ } from 'zod'
@@ -305,8 +307,9 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         if (value !== result.value) result = { ...result, value }
       }
       const unified=(state.context as {capabilities?:{collaborationGrants?:readonly string[]}}|null)?.capabilities?.collaborationGrants
-      const visibleResult=unified?.includes(call.name)&&result.successful
-        ? {...result,value:{ok:true,data:projectAgentResult(collaborationEventName(call.name, call.input), result.value)}}:result
+      const collaboration = unified?.includes(call.name) || (call.name === 'agent_message' && unified?.includes('parent'))
+      const visibleResult = collaboration && result.successful
+        ? {...result,value:{ok:true,data:projectAgentResult(collaborationEventName(call.name, call.input), result.value, call.input)}}:result
       const context = await ports.context.afterTool(state.context, call, visibleResult, state.round)
       const storedResult = state.toolResults.find((item) => item.callId === call.id)?.result
       let artifact
@@ -370,6 +373,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
       const backgroundWait = peer ? {
         toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
+        ...(result.waitBindings && { bindings: result.waitBindings }),
         targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
       } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
         toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
@@ -1020,7 +1024,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           for (const { message } of messages)
             nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`)
           for (const { deliveryRunId: _deliveryRunId, ...result } of finals)
-            nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${JSON.stringify(result)}`)
+            nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${formatReceiptFields(agentFields(result))}`)
           if (steered.length) {
             nextContext = await ports.context.appendSteeredInput!(nextContext, steered, controller.signal)
             await checkCancellation()

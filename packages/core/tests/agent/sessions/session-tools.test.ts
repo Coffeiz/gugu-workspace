@@ -14,7 +14,7 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
   try {
     sqlite.exec(`
       CREATE TABLE agent_sessions (id INTEGER PRIMARY KEY, user_id TEXT, title TEXT, source TEXT, summary TEXT, updated_at TEXT);
-      CREATE TABLE agent_session_send_receipts (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
+      CREATE TABLE agent_inbox_deliveries (target_session_id INTEGER, target_run_id TEXT, session_id INTEGER);
       CREATE TABLE desktop_im_sessions (owner_id TEXT, session_id INTEGER, platform TEXT);
       CREATE TABLE agent_messages (id INTEGER, session_id INTEGER, message_seq INTEGER, role TEXT, content TEXT, content_json TEXT, created_at TEXT, sent_at TEXT, canonical_batch_id TEXT);
       INSERT INTO agent_sessions VALUES
@@ -25,7 +25,10 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     `)
     const insert = sqlite.prepare("INSERT INTO agent_messages VALUES (?, 1, ?, 'user', ?, NULL, '2026-01-01', NULL, NULL)")
     for (let i = 1; i <= 210; i++) insert.run(i, i, i === 1 ? '更早 命中' : i === 207 ? '普通' : i === 210 ? '最近 命中' : '')
-    const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async () => new Map([[1, 'waiting_confirmation'], [2, 'running']]))
+    const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite', async (ids, _owner, queued) => {
+      if (ids.includes(2)) queued?.set(2, 1)
+      return new Map([[1, 'waiting_confirmation'], [2, 'running']])
+    })
     sqlite.prepare("INSERT INTO agent_sessions VALUES (5, ?, '桌面 IM', 'web', NULL, '2026-01-05')").run(owner.replaceAll('-', ''))
     sqlite.prepare('INSERT INTO desktop_im_sessions VALUES (?, 5, ?)').run(owner.replaceAll('-', ''), 'wechat')
     sqlite.exec("ALTER TABLE agent_sessions ADD COLUMN session_context TEXT; ALTER TABLE agent_sessions ADD COLUMN chat_type TEXT")
@@ -58,14 +61,20 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     await expect(reader.target?.(identity, 5, signal)).resolves.toMatchObject({ session_id: 5 })
     sqlite.exec("UPDATE agent_sessions SET chat_type='group' WHERE id=5")
     await expect(reader.target?.(identity, 1, signal)).resolves.toMatchObject({ session_id: 1 })
-    await expect(reader.rejectionReason?.(identity, 5)).resolves.toContain('群聊')
+    await expect(reader.target?.(identity, 5, signal)).resolves.toMatchObject({session_id:5})
+    await expect(reader.rejectionReason?.(identity, 5)).resolves.toBeNull()
+    sqlite.exec("DELETE FROM desktop_im_sessions WHERE session_id=5")
+    await expect(reader.target?.(identity, 5, signal)).resolves.toBeNull()
+    await expect(reader.rejectionReason?.(identity, 5)).resolves.toBeTruthy()
     await expect(reader.rejectionReason?.(identity, 3)).resolves.toBeNull()
     await expect(reader.target?.(identity, 999, signal)).resolves.toBeNull()
     // 转发深度不限制，也不禁止向唤醒本次运行的来源会话回发（PRD-AGENT-9 §1.3）。
-    sqlite.exec("INSERT INTO agent_session_send_receipts VALUES (5,'delivered',1)")
+    sqlite.exec("INSERT INTO agent_inbox_deliveries VALUES (5,'delivered',1)")
     await expect(reader.target?.({ ...identity, sessionId: '5', runId: 'delivered' }, 1, signal))
       .resolves.toMatchObject({ session_id: 1 })
     for (const id of [2, 3, 4, 5]) await expect(reader.target?.(identity, id, signal)).resolves.toBeNull()
+    await expect(reader.list(identity, { status: 'queued', limit: 5 }, signal))
+      .resolves.toMatchObject([{ session_id: 2, execution_phase: 'running', queued_count: 1 }])
     await expect(reader.list(identity, { status: 'waiting_confirmation', limit: 1 }, signal))
       .resolves.toMatchObject([{ session_id: 1, execution_phase: 'waiting_confirmation' }])
     await expect(reader.list(identity, { source: 'qq', limit: 10 }, signal)).resolves.toMatchObject([{ session_id: 2 }])
@@ -110,7 +119,7 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
     sqlite.exec(`CREATE TABLE agent_sessions(id integer,user_id text,active_run_id text);
       CREATE TABLE conversation_messages(id integer);
       CREATE TABLE agent_run_controls(user_id text,session_id integer,run_id text,cancel_requested integer);
-      CREATE TABLE agent_session_send_receipts(target_session_id integer,dispatch text);
+      CREATE TABLE agent_inbox_deliveries(target_session_id integer,dispatch text);
       CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,updated_at_ms integer);
       CREATE TABLE agent_interaction_bindings(user_id text,session_id integer,run_id text,prompt_id integer);
       CREATE TABLE interaction_prompts(id integer,user_id text,session_id integer,status text,expires_at text);
@@ -124,7 +133,12 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
     expect((await read([1], owner)).get(1)).toBe('waiting_confirmation')
     expect((await read([1], '22222222-2222-4222-8222-222222222222')).size).toBe(0)
     sqlite.exec("UPDATE interaction_prompts SET expires_at='2000-01-01'")
-    expect((await read([1], owner)).get(1)).toBe('running')
+    sqlite.exec("INSERT INTO agent_inbox_deliveries VALUES (1,'queued'),(1,'started'),(1,'queued')")
+    const queued = new Map<number, number>()
+    expect((await read([1], owner, queued)).get(1)).toBe('running')
+    expect(queued.get(1)).toBe(2)
+    sqlite.exec("UPDATE agent_sessions SET active_run_id=NULL")
+    expect((await read([1], owner)).get(1)).toBe('queued')
   } finally { await db.destroy() }
 })
 

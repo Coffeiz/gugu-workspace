@@ -238,7 +238,7 @@ export function normalizeScope(scope: ToolResultCheckpointScope, services: Diges
 }
 
 export function normalizeResult(result: ToolResult, call: ToolCall): ToolResult {
-  const raw = object(result, ['kind', 'value', 'modelValue', 'successful', 'mutated', 'artifact', 'executed', 'canonicalEvents', 'interaction'], ['modelValue', 'artifact', 'executed', 'canonicalEvents'])
+  const raw = object(result, ['kind', 'value', 'modelValue', 'successful', 'mutated', 'artifact', 'executed', 'canonicalEvents', 'waitBindings', 'interaction'], ['waitBindings', 'modelValue', 'artifact', 'executed', 'canonicalEvents'])
   if (raw.kind === 'unknown') {
     if (Object.keys(raw).length !== 1)
       throw new Error('未知结果不能携带未确认的业务值')
@@ -264,7 +264,18 @@ export function normalizeResult(result: ToolResult, call: ToolCall): ToolResult 
   if (raw.kind !== 'completed' || 'interaction' in raw || !('value' in raw) || typeof raw.successful !== 'boolean' || typeof raw.mutated !== 'boolean'
     || raw.executed !== undefined && typeof raw.executed !== 'boolean' || raw.canonicalEvents !== undefined && !Array.isArray(raw.canonicalEvents))
     throw new Error('工具完成回执形状无效')
+  const waitBindings: Record<string,string> = {}
+  if (raw.waitBindings !== undefined) {
+    if (call.name !== 'agent_wait' || !raw.waitBindings || typeof raw.waitBindings !== 'object' || Array.isArray(raw.waitBindings))
+      throw new Error('等待绑定无效')
+    for (const [target, binding] of Object.entries(raw.waitBindings)) {
+      if (!/^session:[1-9]\d{0,15}$/.test(target) || typeof binding !== 'string' || !/^[a-f0-9]{64}$/.test(binding))
+        throw new Error('等待绑定无效')
+      waitBindings[target] = binding
+    }
+  }
   return {
+    ...(raw.waitBindings !== undefined && { waitBindings }),
     kind: 'completed', value: json(raw.value), successful: raw.successful, mutated: raw.mutated,
     ...(raw.modelValue === undefined ? {} : { modelValue: json(raw.modelValue) }),
     ...(raw.executed === undefined ? {} : { executed: raw.executed }), ...(raw.artifact === undefined ? {} : { artifact: json(raw.artifact) }),
@@ -277,6 +288,7 @@ export function controls(result: Extract<ToolResult, {
 }>): Json {
   return {
     kind: result.kind, successful: result.successful, mutated: result.mutated,
+    ...(result.waitBindings && { waitBindings: json(result.waitBindings) }),
     ...(result.executed === undefined ? {} : { executed: result.executed }),
     ...(result.canonicalEvents === undefined ? {} : { canonicalEvents: result.canonicalEvents.map(json) })
   }

@@ -776,7 +776,8 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
         expect(wakeAnchor).not.toBeNull()
         const wakeEvents = await collect(agent.harness.start(wake))
         expect(wakeEvents.at(-1)).toMatchObject({ type: 'final', payload: { status: 'completed' } })
-        expect(requests.at(-1)).toContain('timedOut')
+        expect(requests.at(-1)).toContain('[timed_out]true')
+        expect(requests.at(-1)).toContain('[tool_result]agent_wait')
         expect(await inbox.pending(wake)).toEqual([])
         const admission = createSqliteAgentAdmission(runtime.db)
         const next = await admission.prepare(ownerId, { session_id: session.id, message: '待取消的合成消息' })
@@ -1199,6 +1200,50 @@ it('外部智能体转入咕咕的正文与来源独立保存，不能触发用�
         { text: input.message, agentMessage: { from_session_id: input.agentSource.id, from_session_title: '资料清单', from_agent: 'Codex' } },
       ])
       await expect(admission.prepare(ownerId, { ...input, agentSource: undefined })).rejects.toThrow()
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('写入完成事件时磁盘满，保留已提交的发送结果，未确认的调用仍需核对', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-storage-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const { db } = runtime
+    try {
+      const store = createSqliteAgentRunStore(db, await loadSqliteAgentRunSecret(db, path), { async writeHistory() {} })
+      const leases = createSqliteAgentRunLeasePort(db)
+      for (const known of [true, false]) {
+        const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+        const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, { session_id: session.id, message: '合成消息' })
+        const lease = (await leases.acquire(identity))!
+        const call = { id: 'send', name: 'session_send', input: {} }
+        await store.create({
+          identity, version: 0, sequence: 1, status: 'running', phase: 'tools', round: 2, context: null,
+          calls: [call], inflightCall: known ? null : call,
+          toolResults: known ? [{ callId: call.id, result: { kind: 'completed', successful: true, mutated: true, value: { private: true } } }] : [],
+          displayTimeline: [{ eventId: 'send', kind: 'tool', runId: identity.runId, toolCallId: call.id,
+            roundId: identity.runId + ':2', toolStatus: 'running', createdAt: new Date().toISOString() }],
+        } as unknown as RunCheckpoint<unknown>, lease, [{ id: randomUUID(), identity, sequence: 1, round: 2, type: 'run_started', payload: {} }])
+        await leases.release(identity, lease)
+        // 只限制独立内存库的页数，取得真实驱动错误，不占满宿主磁盘。
+        const Driver = await import('@gugu/database/sqlite/driver').then(module => module.loadSqliteDriver())
+        const limited = new Driver(':memory:')
+        let cause: unknown
+        try {
+          limited.pragma('max_page_count = 1')
+          limited.exec('CREATE TABLE probe (id INTEGER)')
+        } catch (error) { cause = error }
+        finally { limited.close() }
+        expect(cause).toMatchObject({ code: 'SQLITE_FULL' })
+        await settleStoppedSqliteAgentRun(db, path, identity, undefined, new Error('合成诊断信息', { cause }))
+        const checkpoint = await store.read(identity)
+        expect(checkpoint).toMatchObject({ status: known ? 'failed' : 'unknown', errorCode: 'desktop_storage_full',
+          remoteStatusUnknown: !known, displayTimeline: [{ toolStatus: known ? 'success' : 'unknown' }] })
+        expect(checkpoint?.displayTimeline[0]).not.toHaveProperty('toolResult')
+        expect(JSON.stringify(await store.readEventsAfter(identity, 1))).not.toContain('合成诊断信息')
+      }
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

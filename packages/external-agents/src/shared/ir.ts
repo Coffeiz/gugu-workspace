@@ -39,5 +39,5 @@ export type AgentRunEvent =
   | { type: 'context.compaction'; status: 'started' | 'completed'; messageId: string }
   | { type: 'run.cancelled' }
   | { type: 'run.completed' }
-  | { type: 'run.failed'; code: string; message?: string }
+  | { type: 'run.failed'; code: string; message?: string; failure?: import('@gugu/model-gateway/run-failure').RunFailure }
   | { type: 'run.unknown' }

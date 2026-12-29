@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { PROJECT_COLOR_KEYS } from '../projects/colors.js'
 import { fileReferenceIdRegex } from '../contracts/file-reference.js'
 import type { ResolveCanvasFileReference } from './canvas-placement.js'
@@ -276,11 +277,8 @@ export function createCanvasDeleteNotePort(core:import('../data/runtime.js').Sql
     const targets=await canvasNoteDeleteSnapshot(core,input.identity.ownerId,ids,input.signal)
     if(!targets)return {kind:'completed',successful:false,mutated:false,value:{error:'找不到这条画布便签'}}
     const digest=batchDigest(input.intent)
-    if(input.scope.resolution===null){
-      const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets)
-      return prepared.ok?{kind:'waiting',interaction:prepared.value}:{kind:'completed',successful:false,mutated:false,value:{error:'画布便签删除确认无效或已过期'}}
-    }
-    const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets)
+    const verified = await confirmBatch(confirmation.gate, input.call,input.scope,digest,targets)
+    if (verified.kind === 'waiting') return verified
     if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'画布便签删除确认无效或已过期'}}
     let callbackError:unknown,events:import('./canvas-edits.js').CanvasEditPublication[]=[]
     try{
@@ -340,8 +338,8 @@ export function createCanvasDisconnectPort(core:import('../data/runtime.js').Sql
     const versions=(rows:typeof relations)=>batchDigest(rows.map(row=>({id:Number(row.id),src:Number(row.src_node_id),dst:Number(row.dst_node_id),type:row.rel_type,key:row.edge_key,status:row.status,updated_at:dateStamp(row.updated_at)})))
     const targets={targetIds:{canvasIds:[input.canvasId],relationIds:ids},targetsDigest:batchDigest({canvasId:input.canvasId,relationIds:ids}),versionsDigest:versions(relations)}
     const args={canvas_id:input.canvasId,relation_ids:ids,batched:input.batched},digest=batchDigest(args)
-    if(input.scope.resolution===null){const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets);return prepared.ok?{kind:'waiting',interaction:prepared.value}:{kind:'completed',successful:false,mutated:false,value:{error:'画布关系删除确认无效或已过期'}}}
-    const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets)
+    const verified = await confirmBatch(confirmation.gate, input.call,input.scope,digest,targets)
+    if (verified.kind === 'waiting') return verified
     if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'画布关系删除确认无效或已过期'}}
     let callbackError:unknown,events:Parameters<typeof publish>[0][]=[]
     try{
@@ -411,8 +409,8 @@ export function createCanvasDeletePort(core:import('../data/runtime.js').SqlData
     if(!targets){const dbOwner=core.backend==='sqlite'?owner.replaceAll('-',''):owner;let missing=ids[0];for(const candidate of input.canvasIds){const found=await core.db.selectFrom('mind_maps').select('id').where('id','=',candidate).where('user_id','=',dbOwner).where('deleted_at','is',null).executeTakeFirst();input.signal.throwIfAborted();if(!found){missing=candidate;break}}return {kind:'completed',successful:false,mutated:false,value:{error:input.batched?`画布 ${missing} 不存在`:'画布不存在'}}}
     if(!confirmation)return {kind:'completed',successful:false,mutated:false,value:{error:'画布删除需要可信确认能力'}}
     const args={canvas_ids:ids,batched:input.batched},digest=batchDigest(args)
-    if(input.scope.resolution===null){const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets.snapshot);return prepared.ok?{kind:'waiting',interaction:prepared.value}:{kind:'completed',successful:false,mutated:false,value:{error:'画布删除确认无效或已过期'}}}
-    const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets.snapshot)
+    const verified = await confirmBatch(confirmation.gate, input.call,input.scope,digest,targets.snapshot)
+    if (verified.kind === 'waiting') return verified
     if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'画布删除确认无效或已过期'}}
     let callbackError:unknown,events:Parameters<typeof publish>[0][]=[]
     try{
@@ -474,12 +472,8 @@ export function createCanvasBatchPort(core:import('../data/runtime.js').SqlDataR
       const targets=await canvasBatchDeleteSnapshot(core,owner,input.args,input.signal)
       if(!targets)return {kind:'completed',successful:false,mutated:false,value:{error:'画布便签不存在或已被修改',request_id:input.args.request_id}}
       const digest=batchDigest(input.args)
-      if(input.scope.resolution===null){
-        const prepared=await confirmation.gate.prepare(input.call,input.scope,digest,targets)
-        if(!prepared.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'画布便签删除确认无效或已过期',request_id:input.args.request_id}}
-        return {kind:'waiting',interaction:prepared.value}
-      }
-      const verified=await confirmation.gate.verify(input.call,input.scope,digest,targets)
+      const verified = await confirmBatch(confirmation.gate, input.call,input.scope,digest,targets)
+      if (verified.kind === 'waiting') return verified
       if(!verified.ok)return {kind:'completed',successful:false,mutated:false,value:{error:'画布便签删除确认无效或已过期',request_id:input.args.request_id}}
       claim=verified.value;confirmedTargets=targets
     }

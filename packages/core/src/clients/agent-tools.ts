@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { normalizeContactToolFields } from '@gugu/agent/tools/normalize-input'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
@@ -186,12 +187,8 @@ export function createClientDeletePort(runtime: SqlDataRuntime, confirmation?: C
     if ('error' in targets) return { kind: 'completed', successful: false, mutated: false, value: { error: targets.error, ...('candidates' in targets ? { candidates: targets.candidates } : {}) } }
     if (!confirmation) return { kind: 'completed', successful: false, mutated: false, value: { error: '联系人删除需要可信确认能力' } }
     const params = { args: input.args }, inputDigest = digest(params)
-    if (input.scope.resolution === null) {
-      const prepared = await confirmation.gate.prepare(input.call, input.scope, inputDigest, targets.snapshot)
-      return prepared.ok ? { kind: 'waiting', interaction: prepared.value }
-        : { kind: 'completed', successful: false, mutated: false, value: { error: '联系人删除确认无效或已过期' } }
-    }
-    const verified = await confirmation.gate.verify(input.call, input.scope, inputDigest, targets.snapshot)
+    const verified = await confirmBatch(confirmation.gate, input.call, input.scope, inputDigest, targets.snapshot)
+    if (verified.kind === 'waiting') return verified
     if (!verified.ok) return { kind: 'completed', successful: false, mutated: false, value: { error: '联系人删除确认无效或已过期' } }
     const key = clientDeleteCoordinate(input)
     let callbackError: unknown

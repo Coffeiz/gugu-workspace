@@ -65,12 +65,12 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.inbox.resumePendingAsk': ['platform', 'connectionId', 'eventKey', 'sealedEvent', 'ownerPlatformUserId', 'platformUserId', 'text'],
   'im.inbox.pendingConnection': ['platform', 'after'],
   'im.inbox.prepare': ['platform', 'connectionId', 'chatType', 'ownerPlatformUserId'],
-  'im.inbox.admit': ['platform', 'connectionId', 'eventKey', 'sealedEvent', 'attachments', 'sourceMessageId'],
+  'im.inbox.admit': ['platform', 'connectionId', 'eventKey', 'sealedEvent', 'attachments', 'sourceMessageId', 'chatType', 'platformUserId', 'ownerPlatformUserId', 'platformSentMs'],
   'im.inbox.status': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.cancelRun': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.attachmentReference': ['platform', 'connectionId', 'sourceMessageId', 'sourceIndex'],
   'external.read': ['name', 'args'],
-  'external.imReply': ['source', 'external', 'delivery', 'target', 'text'],
+  'external.inbox': ['input'],
   'agent.sessions.list': [],
   'agent.sessions.model': ['id', 'modelId','full','version','effort','requestId','importOnly'],
   'agent.sessions.shellMode': ['id', 'mode'],
@@ -301,7 +301,7 @@ export function validateCommandParams(method: string, params: Fields): void {
     object(params.initial)
     onlyFields(params.initial, ['workspace_id', 'model_id', 'reasoning_effort'])
     if ((params.action !== 'plan' && params.action !== 'apply') || params.greeting !== undefined ||
-        params.approvalMode !== 'confirm' || (params.action === 'apply'
+        (params.approvalMode !== 'confirm' && params.approvalMode !== 'auto') || (params.action === 'apply'
           ? typeof params.expected !== 'string' || !/^[0-9a-f]{64}$/u.test(params.expected) : params.expected !== undefined))
       throw new CoreError('invalid_request', '初始会话设置参数无效')
   }

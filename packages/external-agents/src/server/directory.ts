@@ -1,13 +1,18 @@
+import { NativeDispatch, type InboxPort } from './inbox.js'
 import { nativeProviders, dispatchReceipt, preferenceReceipt } from '../shared/ui.js'
 import { createHash } from 'node:crypto'
-import { expiredInteraction, publicNativeToolName, type ExternalService, type ImReply } from './index.js'
-import { blocked, draftSession, waitBinding, type Registry, type Binding, type WaitRef } from './store.js'
-import { resolveInitialNativeModel, resolveNativeModel } from './drivers/models.js'
+import { PeerCreationNotStarted, expiredInteraction, publicNativeToolName, type ExternalService } from './index.js'
+import { blocked, deliveryFailure, executionStatus, draftSession, waitBinding, type Registry, type Binding, type WaitRef } from './store.js'
+import { nativeModelError, resolveInitialNativeModel, resolveNativeModel } from './drivers/models.js'
 import type { ExternalSessionDetail, MessageOrigin, ModelChoice } from '../shared/ui.js'
-import type { McpAccess, McpResource, McpTool } from './mcp.js'
+import { McpToolError, type McpAccess, type McpResource, type McpTool } from './mcp.js'
 import { str, type Frame } from './rpc.js'
 
+type CreatePlan = { summary:string; version:string; commit(): Promise<Frame> }
 type McpPermissions = {
+  cli?: boolean
+  inheritedApproval?: 'auto' | 'confirm'
+  creation?(summary:string, version:string): boolean | 'planned'
   validateSend(): void
   settings(message: string): Promise<boolean>
   write?(summary: string, force: boolean): Promise<boolean>
@@ -16,6 +21,10 @@ type McpPermissions = {
 }
 type ConfirmChange = (summary: string, version: unknown) => Promise<boolean>
 export interface LocalTools {
+  inbox?: InboxPort
+  inheritedApproval?(effective: 'auto' | 'confirm' | null, persistent?: 'auto' | 'confirm'): 'auto' | 'confirm'
+  ordinaryQuestion?(summary: string): boolean
+  creationBatch?(plans: CreatePlan[]): { summary:string; approve(write: McpPermissions['write']):Promise<boolean>; commit(check:()=>void):Promise<Frame> }
   pendingInteraction?: (value: Frame) => unknown
   historyPage?: <T>(scope: string, rows: readonly { time: number; key: string; item: T }[], limit: number, cursor?: string) => unknown
   merge(rows: ReturnType<typeof summary>[], input: Frame): {session_id:number,updated_at:string}[]
@@ -25,9 +34,9 @@ export interface LocalTools {
   readResource?: McpAccess['readResource']
   resolve(input: Frame): { name: string; args: Frame }
   catalog(platforms: string[], externalWake?: boolean): McpTool[]
-  listPage?(input:Frame,source:string,drivers:readonly string[],read:(limit:number)=>Promise<{session_id:number,updated_at:string}[]>):Promise<unknown>
+  listPage?(input:Frame,source:string,drivers:readonly string[],read:(limit:number)=>Promise<{session_id:number,updated_at:string}[]>,create?:'allow'|'confirm'|'deny'):Promise<unknown>
   wait?(args:Frame,source:number,read:(watch:WaitRef)=>Promise<{
-    status:string; run_id?:string; delivery_id?:string; can_wake?:boolean; stale?:boolean
+    status:string; code?:string; run_id?:string; delivery_id?:string; can_wake?:boolean; stale?:boolean
   }|null>,signal:AbortSignal):Promise<unknown>
   waitState?(results: readonly {status:string}[],mode:'any'|'all',onInteraction:'continue'|'return',expired:boolean):string|null
   collaboration?(name:string,input:Frame,externalWake?:boolean):{action:string,name:string,args:Frame}|null
@@ -39,6 +48,10 @@ export interface LocalTools {
 }
 const offset = 2147483647
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+// 与执行进度无关，允许同一绑定继续排队或调整下一轮模型。不得跨账号、工作区或重建的会话。
+function wakeBinding(b: Binding) {
+  return hash(JSON.stringify([b.id,b.driver,b.instance,b.directory,b.identity,b.mcpGeneration]))
+}
 function runRevision(b: Binding) {
   return hash(JSON.stringify([b.id, b.instance, b.latest, b.revision, b.deliveryGeneration, b.state]))
 }
@@ -53,6 +66,7 @@ function summary(b: Binding, question = false) {
     title: b.title, revision:String(b.revision),
     platform: b.driver,
     workspace_id: b.directory,
+    queued_count: b.queuedCount ?? 0,
     source: b.driver,
     chat_type: null,
     capabilities: {
@@ -93,7 +107,12 @@ export class ExternalDirectory {
     private store: Registry,
     private service: ExternalService,
     private local: LocalTools,
-  ) {}
+  ) {
+    if(local.inbox) this.dispatch=new NativeDispatch(local.inbox, store, service, () => local.check(),
+      items => local.project('agent_send', { dispatch: 'reported', items }).text)
+  }
+  private dispatch?: NativeDispatch
+  resumeInbox() { this.dispatch?.start() }
   private wakeTimer?: ReturnType<typeof setTimeout>
   private wakeClosed = false
   private waking = false
@@ -106,6 +125,7 @@ export class ExternalDirectory {
     this.wakeTimer.unref()
   }
   close() {
+    this.dispatch?.close()
     this.wakeClosed = true
     clearTimeout(this.wakeTimer)
   }
@@ -127,7 +147,9 @@ export class ExternalDirectory {
         const results = await Promise.all(wait.targets.map(async ref => {
           const snapshot = await this.waitSnapshot(ref, () => this.local.check()).catch(() => null)
           const mismatch = ref.run_id ? snapshot?.run_id !== ref.run_id : snapshot?.delivery_id !== ref.delivery_id
-          return { ...ref, status: !snapshot || snapshot.stale || mismatch ? 'unknown' : snapshot.status }
+          const status = !snapshot || snapshot.stale || mismatch ? 'unknown' : snapshot.status
+          return { ...ref, status, ...(status === 'unknown' && { code: snapshot?.code ??
+            (snapshot && mismatch ? 'reference_mismatch' : 'outcome_unknown') }), ...(status === 'failed' && snapshot?.failure && { failure: snapshot.failure }) }
         }))
         const state = this.local.waitState(results, wait.mode, wait.onInteraction, now >= wait.deadline)
         if (!state || this.wakeClosed) continue
@@ -139,10 +161,12 @@ export class ExternalDirectory {
         }
         try { valid() } catch { continue }
         // 额度领取和原生投递登记共用事务。登记后结果不明时保留消费记录。
-        await this.service.resumeWait(wait, {
+        const receipt = {
           wait_id: wait.id, state, deadline: new Date(wait.deadline).toISOString(), timed_out: state === 'timed_out', results,
           pending: wait.targets.filter((_, index) => !['completed','failed','cancelled'].includes(results[index]!.status)),
-        }, valid).catch(() => undefined)
+        }
+        const data = this.local.result ? this.local.result('agent_wait', receipt) : receipt
+        await this.service.resumeWait(wait, this.local.project('agent_wait', data).text, valid).catch(() => undefined)
       }
     } finally { this.waking = false }
   }
@@ -151,19 +175,29 @@ export class ExternalDirectory {
     const args = { session_id:Number(watch.target.slice(8)), view:'status',
       ...(watch.run_id ? {run_id:watch.run_id} : {delivery_id:watch.delivery_id}) }
     const value = await this.route('session_read', args, '', valid) as {
-      snapshot?: {status:string; run_id?:string; delivery_id?:string; stale?:boolean}
+      snapshot?: {code?:string; failure?: import('@gugu/model-gateway/run-failure').RunFailure; status:string; run_id?:string; delivery_id?:string; stale?:boolean}
       code?: string
     }
     valid()
-    if (value.code === 'stale_target' || value.code === 'outcome_unknown')
-      return { ...watch, status: 'unknown', stale: true }
+    if (value.code) return { ...watch, status: 'unknown', stale: true, code: value.code }
     return value.snapshot ?? null
   }
   platforms() {
     return [...new Set(['gugu', ...this.service.visibleBindings().map((b) => b.driver)])]
   }
   list() {
-    return this.service.visibleBindings().map(b => summary(b,this.service.waitingForInput(b)))
+    return this.service.visibleBindings().map(b => ({
+      ...summary(b,this.service.waitingForInput(b)),
+      ...(b.state === 'failed' && b.latest && {delivery_id:b.latest}),
+    }))
+  }
+  private async inboxList() {
+    const counts=await this.local.inbox?.({op:'counts'})
+    return this.list().map(row=>{
+      const extra=Number(counts?.[row.session_id]??0)
+      return {...row,queued_count:row.queued_count+extra,
+        execution_phase:extra && row.execution_phase==='idle'?'queued':row.execution_phase}
+    })
   }
   private binding(id: number) {
     const b = this.service.visibleBindings().find((row) => row.number + offset === id)
@@ -178,13 +212,12 @@ export class ExternalDirectory {
     permissions?: McpPermissions,
     origin?: MessageOrigin,
     selfRun?: string,
-    reply?: ImReply,
     approvedResponse?: string,
   ): Promise<unknown> {
     valid()
     const id = Number(args.session_id)
     if (name === 'platforms') return this.platforms()
-    if (name === 'list') return this.list()
+    if (name === 'list') return this.inboxList()
     // 内置调用先生成变更摘要，确认后重走同一条路径，复核目标版本再执行。
     let plan: { summary: string; version: string } | undefined
     const confirmChange: ConfirmChange = async (summary, revision) => {
@@ -194,40 +227,125 @@ export class ExternalDirectory {
       if (args.expected === undefined) plan = { version, summary }
       return args.expected === version
     }
-    if(name==='session_control'&&args.action==='create'&&args.driver!=='gugu'){
-      if(!origin||!key||!Object.hasOwn(nativeProviders,str(args.driver))||!/^(personal|desktop:[a-f0-9-]{36})$/.test(str(args.workspace_id??'personal')))
-        return {error:'需要已授权的桌面工作区和可用驱动'}
-      const input={driverId:str(args.driver) as keyof typeof nativeProviders,workspace:str(args.workspace_id??'personal'),title:str(args.title)||'新会话'}
+    if (name === 'session_control' && args.action === 'create' && Array.isArray(args.items)) {
+      if (!permissions?.write || !this.local.creationBatch || !key || args.items.length < 1 || args.items.length > 8)
+        return { created:false, changed:false, code:'unsupported', error:'批量创建不可用' }
+      const plans: CreatePlan[] = []
+      for (const [index, item] of args.items.entries()) {
+        const child = { ...item, action: 'create' }
+        const childKey = hash(JSON.stringify([key,index]))
+        const invoke = (creation: NonNullable<McpPermissions['creation']>) =>
+          this.route(name, child, childKey, valid, { ...permissions, creation }, origin, selfRun) as Promise<Frame>
+        const result = await invoke((summary, version) => {
+          // 原生版本已绑定完整任务和模型 ID，目录显示名刷新不影响授权。咕咕沿用本地计划校验。
+          plans.push({ summary, version, commit: () => invoke((label, current) =>
+            current === version && (child.driver !== 'gugu' || label === summary)) })
+          return 'planned'
+        })
+        if (plans.length === index) {
+          if (!result.replayed) return { ...result, index }
+          plans.push({ summary: '已创建，核对原收据', version:'', commit: () => invoke(() => false) })
+        }
+      }
+      const group = this.local.creationBatch(plans)
+      if (plans.some(plan => plan.version) && !await group.approve(permissions.write))
+        return { created:false, changed:false, code:'denied', error:'未批准批量创建会话' }
+      return group.commit(valid)
+    }
+    const receiptOnly = name === 'create_receipt'
+    if (receiptOnly && (permissions || origin?.driverId !== 'gugu' || !selfRun || !args.expected ||
+        args.action !== 'create' || args.driver === 'gugu')) throw new Error()
+    if ((name === 'session_control' || receiptOnly) && args.action === 'create' && args.driver !== 'gugu') {
+      if((!origin && !permissions?.cli)||!key||!Object.hasOwn(nativeProviders,str(args.driver))||!/^(personal|desktop:[a-f0-9-]{36})$/.test(str(args.workspace_id??'personal')))
+        return { created:false, changed:false, code:'invalid_request', error:'需要已授权的桌面工作区和可用驱动' }
+      // 只信任宿主计算的模式。MCP 参数和 CLI 不能自行声明权限。
+      const approval = permissions ? permissions.inheritedApproval ?? 'confirm'
+        : origin?.driverId === 'gugu' && args.inheritedApproval === 'auto' ? 'auto' as const : 'confirm' as const
+      const input={approval,driverId:str(args.driver) as keyof typeof nativeProviders,workspace:str(args.workspace_id??'personal'),title:str(args.title)||'新会话'}
       const modelId = args.model_id === undefined ? undefined : str(args.model_id)
       const effort = args.reasoning_effort === undefined ? undefined : str(args.reasoning_effort)
       const intent = hash(JSON.stringify([input, modelId, effort, args.task]))
-      const ref=hash(JSON.stringify([key,origin.sessionNumber,'create'])).slice(0,32)
+      const ref=hash(JSON.stringify([key,origin?.sessionNumber ?? 'cli','create'])).slice(0,32)
       const uid=[ref.slice(0,8),ref.slice(8,12),'4'+ref.slice(13,16),'8'+ref.slice(17,20),ref.slice(20)].join('-')
+      const trace = this.service.creationDiagnostics(input.driverId)
+      const notCreated = (code: string, error: string) => ({
+        created:false, changed:false, error,
+        ...trace.fail(code, code === 'stale_target' ? 'changed' : code === 'denied' ? 'denied'
+          : code === 'model_catalog_unavailable' ? 'empty_catalog' : 'unavailable'),
+      })
       const replayed = this.store.has(uid)
+      if (receiptOnly && !replayed) return null
+      let recovered = receiptOnly
       if (replayed) {
         if (this.store.configReceipt(uid, 'create') !== intent) return { code: 'conflict', error: '原请求与本次参数不符' }
       } else {
+        const readBinding = () => this.service.peerVersion(input.driverId, input.workspace).catch(error => {
+          trace.capture(error)
+          valid()
+          return null
+        })
+        const bindingVersion = await readBinding()
+        if (!bindingVersion) return notCreated('client_unavailable', '无法确认目标客户端和工作区绑定')
         let selection: Parameters<ExternalService['createPeer']>[3]
         if (modelId || effort) {
+          trace.enter('model_catalog')
           const choices = await this.service.invoke({ action: 'models', driverId: input.driverId }, valid)
-            .catch(() => []) as ModelChoice[]
+            .catch(error => { valid(); trace.capture(error); return [] }) as ModelChoice[]
+          if (!choices.length) return notCreated('model_catalog_unavailable', '无法读取原生模型目录')
+          trace.enter('model_selection')
           const expected = resolveInitialNativeModel(input.driverId, choices, modelId, effort)
-          if (!expected) return { code: 'unsupported', error: '无法核对初始模型或推理档位，请使用可选模型的完整 ID。同名模型需指定账号对应的完整 ID' }
+          if (!expected) {
+            const issue = nativeModelError(input.driverId, choices, modelId ?? '')
+            return notCreated(issue?.code ?? 'unsupported', issue?.error ?? '无法核对初始模型或推理档位，请核对完整模型 ID 和可用档位')
+          }
           selection = { modelId, effort, expected }
         }
+        trace.enter('approval')
         const model = selection?.expected
-        const summary='新建 '+input.driverId+' 会话「'+input.title+'」 · '+input.workspace+' · '+(model?.label ?? '默认模型')+
-          (model?.displayEffort ? ' / '+model.displayEffort : '')+(args.task?'，立即发送任务并产生模型费用':'，不启动任务')
-        const allowed=permissions?await permissions.write?.(summary,true):await confirmChange(summary,[input,selection,args.task])
-        if(!allowed)return plan??{error:'未确认创建'}
+        const label = model && model.label !== model.model ? model.label + ' (' + model.model + ')' : model?.label
+        const summary='新建 '+input.driverId+' 会话「'+input.title+'」 · '+input.workspace+' · '+(label ?? '默认模型')+
+          (model?.displayEffort ? ' / '+model.displayEffort : '')+(approval==='auto'?' · 自动批准':' · 请求确认')+(args.task?'，立即发送任务并产生模型费用':'，不启动任务')
+        // intent 已覆盖驱动、工作区、标题、权限、请求模型、档位和任务。另绑定解析后的真实选择，
+        // 不将可能在静态目录与 ACP 目录间变化的显示名或摘要文案作为授权依据。
+        const version = hash(JSON.stringify(['create', key, origin?.sessionNumber, selfRun, intent,
+          bindingVersion, model?.model, model?.effort, model?.displayEffort]))
+        const stalePlan = () => notCreated('stale_target', '创建计划复核失败，目标绑定或请求内容已变化，请重新确认')
+        if (permissions?.creation) {
+          const decision = permissions.creation(summary, version)
+          if (decision === 'planned') return { version, summary }
+          if (!decision) return stalePlan()
+        } else if (permissions) {
+          if (!await permissions.write?.(summary, false)) return notCreated('denied', '未批准创建会话')
+        } else {
+          if (origin?.driverId !== 'gugu' || !selfRun) return notCreated('source_unavailable', '无法核验创建请求的来源运行')
+          if (args.expected === undefined) return { version, summary }
+          if (args.expected !== version) return stalePlan()
+        }
         valid()
-        await this.service.createPeer({action:'create',id:uid,input},intent,valid,selection)
+        trace.enter('binding')
+        if (await readBinding() !== bindingVersion)
+          return notCreated('stale_target', '创建前客户端或工作区已变化')
+        try {
+          await this.service.createPeer({action:'create',id:uid,input},intent,valid,selection,trace)
+        } catch (error) {
+          valid()
+          if (!this.store.has(uid)) {
+            if (error instanceof PeerCreationNotStarted)
+              return notCreated(error.code, error.message)
+            return { created: null, ...trace.fail('outcome_unknown'), error: '创建结果待核对，请勿重复提交' }
+          }
+          if (this.store.configReceipt(uid, 'create') !== intent) return { code: 'conflict', error: '原请求与本次参数不符' }
+          recovered = true
+        }
       }
       valid()
       const created=this.store.get(uid)
       const target=created.number+offset
       const result={created:true,changed:!replayed,replayed,session_id:target,agent:{target:'session:'+target,driver:created.driver,type: 'session'}}
-      if(!args.task)return result
+      // 事务收据只证明会话已创建，不能证明首条任务已送达。
+      if (args.task && recovered)
+        return { ...result, dispatch_error: { code: 'outcome_unknown', message: '已建会话，请核对首发结果' } }
+      if(!args.task || replayed)return result
       try{
         const first=await this.route('session_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
         if (typeof first === 'object' && first !== null && 'error' in first)
@@ -239,7 +357,7 @@ export class ExternalDirectory {
       return { error: '请由咕咕会话处理此请求', code: 'unsupported' }
     if (!args.session_id || id <= offset) {
       const result = await this.local.call(name, args, key, valid, permissions, origin,
-        origin?.sessionNumber === id ? selfRun : undefined, confirmChange)
+        name==='session_send' || name==='session_control' || origin?.sessionNumber === id ? selfRun : undefined, confirmChange)
       return plan ?? result
     }
     const remote = name === 'session_interact' || name === 'session_approval'
@@ -247,18 +365,63 @@ export class ExternalDirectory {
         (name === 'session_approval' ? permissions || origin.driverId !== 'gugu' : !permissions && origin.driverId !== 'gugu'))) throw new Error()
     if (remote && origin?.sessionNumber === id) return { error: '请在当前会话直接处理', code: 'unsupported' }
     if (name === 'session_set' && (args.approval_mode || args.approval_scope)) throw new Error()
+    if (name === 'wait_status') {
+      if (permissions || origin?.driverId !== 'gugu') throw new Error()
+      const target = this.service.visibleBindings().find(row => row.number + offset === id)
+      if (!target || (args.binding !== undefined && args.binding !== wakeBinding(target))) return 'revoked'
+      const ref: WaitRef = { target: 'session:' + id, ...(args.run_id
+        ? { run_id: str(args.run_id) } : { delivery_id: str(args.delivery_id) }) }
+      const snapshot = await this.waitSnapshot(ref, valid)
+      const current = this.service.visibleBindings().find(row => row.id === target.id)
+      if (!current || wakeBinding(current) !== wakeBinding(target)) return 'revoked'
+      if (!snapshot || snapshot.code || (ref.run_id && ref.run_id !== snapshot.run_id) ||
+          (ref.delivery_id && ref.delivery_id !== snapshot.delivery_id)) return 'unknown'
+      if (snapshot.stale) return this.service.connected(target) ? 'unknown' : null
+      return snapshot.status === 'failed' && snapshot.failure ? { status: snapshot.status, failure: snapshot.failure } : snapshot.status
+    }
     if (name === 'tracking') {
       if (permissions || origin?.driverId !== 'gugu') throw new Error()
       const target = this.service.visibleBindings().find(row => row.number + offset === id)
+      if (target && this.local.inbox && str(args.delivery_id)!==target.latest) {
+        const edge=await this.local.inbox({op:'status',target:id,id:args.delivery_id})
+        if(edge.source===origin.sessionNumber && (edge.status==='queued'||edge.status==='cancelled'))return edge.status
+      }
       return target ? this.store.trackingState(target.id,str(args.delivery_id),origin.sessionNumber) : 'unknown'
     }
-    let b = this.binding(id)
+    const readSettings = name === 'session_set' && args.action === 'get'
+    const binding = this.service.visibleBindings().find(row => row.number + offset === id)
+    if (!binding) {
+      if (readSettings || name === 'session_read') return { code: 'target_unavailable', error: '目标会话不可见，请用 agent_list 核对目标和连接状态' }
+      throw new Error()
+    }
+    let b = binding
+    if (name === 'workspace_receipt') {
+      if (permissions || origin?.driverId !== 'gugu' || !key || !selfRun) throw new Error()
+      const request = hash(JSON.stringify(['session_set', key, b.id])).slice(0, 36)
+      const saved = this.store.configReceipt(b.id, request)
+      if (!saved) return null
+      const receipt = JSON.parse(saved)
+      return receipt.session_id === id && receipt.current?.workspace_id === args.workspace_id ? receipt : null
+    }
     if(name==='session_control'&&args.action==='cancel'){
       const stale = { error: '运行已变化或不可取消', code: 'stale_target' }
       if (!origin || origin.sessionNumber === id || !key) return stale
       if (typeof args.run_id === 'string' && this.store.joinedDelivery(b.id, args.run_id))
         return { code: 'shared_run', error: '追加投递不能停止共享运行' }
+      if (this.local.inbox && typeof args.run_id === 'string') {
+        const edge=await this.local.inbox({op:'status',target:id,id:args.run_id})
+        if (edge.status === 'queued') {
+          if (edge.claimed || (args.revision !== undefined && args.revision !== edge.revision)) return stale
+          const summary='撤回 '+b.driver+' 会话 #'+id+' 的排队消息'
+          if(!(permissions?await permissions.write?.(summary,true):await confirmChange(summary,edge.revision))) return plan??{error:'未确认撤回'}
+          valid()
+          const result = await this.local.inbox({op:'cancel',target:id,id:args.run_id,revision:edge.revision})
+          return result.code === 'conflict' ? stale : result
+        }
+      }
       if (!b.latest || args.run_id !== b.latest) return stale
+      // 排队撤回的确认不能转为停止运行，也不能被报告为撤回成功。
+      if (args.expected !== undefined && ['completed','failed','cancelled'].includes(b.state)) return stale
       if (['completed', 'failed', 'cancelled'].includes(b.state)) return { state: 'already_terminal', status: b.state, run_id: b.latest, changed: false }
       if ((args.revision !== undefined && args.revision !== runRevision(b)) || b.state === 'stopping') return stale
       if (!this.service.connected(b) || b.state === 'unknown') return { error: '请先核对目标状态' }
@@ -276,16 +439,35 @@ export class ExternalDirectory {
       return {state:'requested',changed:true,status:'stopping',run_id:b.latest}
     }
     if(name==='session_read'&&args.view!=='timeline'&&(args.view||args.include_tools||args.run_id||args.delivery_id)){
+      const bindingInfo = !permissions && args.view === 'status' ? { wake_binding: wakeBinding(b) } : {}
       const requested=args.run_id??args.delivery_id
       const joined = typeof args.delivery_id === 'string' ? this.store.joinedDelivery(b.id, args.delivery_id) : null
-      if(requested&&requested!==b.latest&&joined?.run_id!==b.latest)return {error:'投递已切换，请核对收据',code:'stale_target'}
       if (joined?.state === 'unknown') return {error:'追加结果待核对',code:'outcome_unknown'}
+      const requestedRun = joined?.run_id ?? requested
+      // 已消费的投递仍可按本会话原生账本核对，不能借用最新一轮的状态或工具明细。
+      if (typeof requestedRun === 'string' && requestedRun !== b.latest) {
+        const status = executionStatus(this.store.deliveryState(b.id, requestedRun))
+        if (status && ['completed', 'failed', 'cancelled', 'unknown'].includes(status)) {
+          return { ...summary(b), messages: [], has_more: false,
+            snapshot: { ...bindingInfo, status, ...(status === 'failed' && {failure:this.store.deliveryError(b.id, requestedRun)}), delivery_id: requested, run_id: requestedRun, stale: status === 'unknown',
+              revision: hash(JSON.stringify([b.id, requested, status])) } }
+        }
+      }
+      if(args.delivery_id && !joined && requested!==b.latest && this.local.inbox){
+        const edge=await this.local.inbox({op:'status',target:id,id:requested})
+        if(edge.status==='queued'||edge.status==='cancelled')return {...summary(b),messages:[],has_more:false,
+          snapshot:{...bindingInfo,status:edge.status,revision:edge.revision,delivery_id:requested,run_id:null,stale:false}}
+      }
+      if (requested && requestedRun !== b.latest) {
+        if (joined) return { code:'outcome_unknown', error:'追加投递关联的执行结果暂不可核实' }
+        return { code:'delivery_not_found', error:'当前会话中找不到对应的执行记录，请核对会话和执行编号' }
+      }
       const row=summary(b,this.service.waitingForInput(b))
       const activity=this.service.activity(b)
-      const snapshot={...activity,status:b.state==='waiting'||b.state==='recorded'?row.execution_phase:b.state,
+      const snapshot={...bindingInfo,...activity,...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }),status:b.state==='waiting'||b.state==='recorded'?row.execution_phase:executionStatus(b.state),
         phase:b.state==='waiting'?'waiting':activity.active_count?'tool':row.execution_phase==='idle'?'idle':'unknown',
         pending_interaction:row.interaction??null,revision:runRevision(b),run_id:b.latest,delivery_id:joined ? requested : b.latest,
-        stale:!this.service.connected(b)||b.state==='unknown',observed_at:new Date().toISOString()}
+        stale:!this.service.connected(b)||executionStatus(b.state)==='unknown',observed_at:new Date().toISOString()}
       const extra={snapshot,...(args.include_tools===true&&{tools:[...activity.active_tools,...activity.recent_tools].map(tool=>({...tool,delivery_id:b.latest}))})}
       if(args.view==='status'||requested)return {...row,...extra,messages:[],has_more:false}
       const result=await this.route(name,{...args,view:undefined,include_tools:false},key,valid,permissions,origin,selfRun)
@@ -312,7 +494,12 @@ export class ExternalDirectory {
           return { code: 'conflict', error: '原请求与本次参数不符' }
         return { ...dispatchReceipt(id, previous, 'replayed'), platform: b.driver }
       }
-      if (name === 'receipt') return null
+      if (name === 'receipt') {
+        if(!this.local.inbox || !key) return null
+        if(!origin) return null
+        const found=await this.local.inbox({op:'receipt',target:id,key:hash(key),source:origin.sessionNumber})
+        return found.delivery_id ? found : null
+      }
     }
     if (name === 'session_set' && args.action === 'set') {
       const replay = this.store.configReceipt(b.id, request)
@@ -320,27 +507,32 @@ export class ExternalDirectory {
     }
     if (b.intent) return { status: 'unknown', error: '模型修改结果待核对' }
     let d: ExternalSessionDetail
+    let workspaceName: string | undefined
     try {
       d = await this.service.invoke({ action: 'read', id: b.id }) as ExternalSessionDetail
+      if (readSettings) workspaceName = await this.service.workspaceName(b)
     } catch (error) {
       valid()
+      if (readSettings) return { code: 'unavailable', error: '无法读取会话设置，请核对原生客户端连接和工作区是否可用' }
       if (name !== 'session_send') throw error
       return { code: 'unavailable', error: '读取目标会话失败，消息未发送，请核对客户端连接。' }
     }
     valid()
     const refreshed = this.store.get(b.id)
     if (refreshed.latest !== b.latest || refreshed.revision !== b.revision) {
+      if (readSettings) return { code: 'stale_target', error: '读取期间目标运行或设置发生变化，请只传 target 重新查询' }
       if (name === 'session_send') return { code: 'stale_target', error: '目标会话已变化，消息未发送' }
       throw new Error()
     }
     b = refreshed
     const connected = this.service.connected(b)
-    const readSettings = name === 'session_set' && args.action === 'get'
     const permission_stats = connected && (name === 'session_read' || readSettings) ? this.service.permissionStats(b) : null
     // 上一轮的确认过期提示不代表客户端离线。发送服务会复核当前连接、模型和历史。
-    if (!connected || (d.lastError && !(name === 'session_send' && d.lastError === expiredInteraction))) {
+    const failedTimeline = name === 'session_read' && b.state === 'failed' && args.view === 'timeline' && this.local.historyPage
+    if (!connected || (d.lastError && !failedTimeline && !(name === 'session_send' && d.lastError === expiredInteraction))) {
       if (name === 'session_send') return { code: 'unavailable', error: connected ? '目标会话异常，消息未发送，请检查会话状态。' : '目标客户端未连接，消息未发送' }
-      if (name === 'session_read' || (readSettings && permission_stats)) return { permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
+      if (readSettings) return { code: 'unavailable', permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
+      if (name === 'session_read') return { permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
       throw new Error()
     }
     if (remote && origin) {
@@ -395,13 +587,14 @@ export class ExternalDirectory {
 目标请求（外部内容）
 ${summary}
 本次选择【${proposed}】`
+      const ordinary = !permission && !card.risk && this.local.ordinaryQuestion?.(summary) === true
       if (permissions && !approvedResponse) {
-        if (!await permissions.write?.(confirmation, true)) return { error: '主人未确认答复', code: 'denied' }
+        if (!await permissions.write?.(confirmation, !ordinary)) return { error: '主人未确认答复', code: 'denied' }
         valid()
         return this.route(name, { ...args, expected: interaction_id }, key, valid,
-          permissions, origin, selfRun, reply, interaction_id)
+          permissions, origin, selfRun, interaction_id)
       }
-      if (!args.expected) return { version: interaction_id, summary: confirmation }
+      if (!args.expected) return { version: interaction_id, summary: confirmation, ordinary }
       if (args.expected !== interaction_id || (permissions && approvedResponse !== interaction_id)) return stale
       valid()
       await this.service.invoke({ action: 'respond', id: b.id, requestId: card.requestId,
@@ -409,6 +602,8 @@ ${summary}
       return { status: 'submitted', session_id: id, interaction_id, resumed: false, changed: true }
     }
     if (name === 'session_read' && args.view === 'timeline' && this.local.historyPage) {
+      const cursor = typeof args.cursor === 'string' ? args.cursor : undefined
+      const part = cursor?.match(/^(native:[0-9a-f]{24}):(0|[1-9][0-9]{0,9})$/)
       const events = d.messages.flatMap((message, index) => {
         if (message.unsent) return []
         const created = message.createdAt
@@ -416,15 +611,24 @@ ${summary}
         const order = String(index).padStart(12,'0')
         const items: { time: number; key: string; item: Frame }[] = []
         if (message.text?.trim() && !message.streaming && (message.role === 'user' || message.role === 'assistant')) {
-          const characters = Array.from(message.text)
           const message_id = 'native:' + hash(JSON.stringify([b.id, b.instance, message.id])).slice(0,24)
+          if (part && part[1] !== message_id) return []
+          const characters = Array.from(message.text)
+          const start = part ? Number(part[2]) : 0
+          if (start >= characters.length) return []
+          const end = start + 1200
           items.push({ time, key: order + ':2:' + message_id, item: {
-            type:'message', message_id, role:message.role, content:characters.slice(0,1200).join(''), created_at:created,
-            ...(characters.length > 1200 && { truncated:true }),
+            type:'message', message_id, role:message.role, content:characters.slice(start,end).join(''), created_at:created,
+            ...(part && { content_offset: start }),
+            ...(characters.length > end && {
+              truncated: true, next_content_cursor: message_id + ':' + end,
+              ...(!part && { content_tail: characters.slice(Math.max(end, characters.length - 160)).join('') }),
+            }),
             ...(message.handoffFrom && { received_from_target:'session:' + message.handoffFrom.sessionNumber,
               received_from_agent:message.handoffFrom.driverId, received_from_title:message.handoffFrom.sessionTitle }),
           } })
         }
+        if (part) return items
         for (const card of message.tools ?? []) {
           if (!['completed','failed','cancelled'].includes(card.status)) continue
           const started = card.startedAt ?? created
@@ -435,12 +639,14 @@ ${summary}
         }
         return items
       })
-      const page = this.local.historyPage('native:' + b.id, events, Number(args.limit ?? 20), typeof args.cursor === 'string' ? args.cursor : undefined)
+      if (part && events.length !== 1)
+        return { code:'invalid_cursor', error:'正文游标无效，请使用当前会话返回的 next_content_cursor' }
+      const page = this.local.historyPage('native:' + b.id, events, Number(args.limit ?? 20), part ? undefined : cursor)
       const pending = key && permissions && origin?.sessionNumber !== id && b.state === 'waiting' && this.local.pendingInteraction
         ? this.local.pendingInteraction(await this.route('session_interact', { action: 'get', session_id: id }, key, valid, permissions, origin) as Frame)
         : undefined
       return { ...summary(b,this.service.waitingForInput(b)), revision:runRevision(b), status:b.state, run_id:b.latest,
-        delivery_id:b.latest, ...page as Frame, ...(pending ? { pending_interaction: pending } : {}) }
+        delivery_id:b.latest, ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }), ...page as Frame, ...(pending ? { pending_interaction: pending } : {}) }
     }
     if (name === 'session_read') {
       const messages = d.messages
@@ -457,10 +663,16 @@ ${summary}
           }),
           created_at: m.createdAt,
         }))
-      return { ...summary(b,this.service.waitingForInput(b)), ...windowMessages(messages, args), permission_stats }
+      return { ...summary(b,this.service.waitingForInput(b)), ...windowMessages(messages, args), ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }), permission_stats }
     }
     if (name === 'session_send') {
-      if (args.if_busy === 'queue') return { code: 'unsupported', error: '当前驱动不支持跨会话排队' }
+      if(origin && selfRun && this.dispatch) {
+        if(d.state==='unknown') return {code:'unavailable',error:'目标状态待核对'}
+        permissions?.validateSend()
+        return {...await this.dispatch.send(b,hash(key),origin,selfRun,args,valid),platform:b.driver}
+      }
+      if(origin) return {code:'source_unavailable',error:'缺少可信的来源运行'}
+      if(args.if_busy==='queue') return {code:'unsupported',error:'当前来源缺少运行身份'}
       if (d.state === 'unknown') return { code: 'unavailable', error: '目标状态待核对，消息未发送' }
       if (blocked(d.state)) return { code: 'busy', error: '目标会话忙碌，消息未发送' }
       valid()
@@ -471,14 +683,12 @@ ${summary}
       try {
         await this.service.invoke(
           { action: 'send', id: b.id, text: str(args.message), clientId: request },
-          valid, origin, permissions ? undefined : reply,
+          valid, origin,
         )
       } catch {
         valid()
         // 原生派发前必须先登记投递。按同一请求核对，避免将已登记的任务重复发送。
         const receipt = this.store.receipt(b.id, request)
-        if (receipt && origin && receipt.intent !== hash(JSON.stringify([origin.driverId, origin.sessionNumber, str(args.message)])))
-          return { code: 'conflict', error: '原请求与本次参数不符' }
         if (receipt) return { ...dispatchReceipt(id, receipt, 'replayed'), platform: b.driver }
         return blocked(this.store.get(b.id).state)
           ? { code: 'busy', error: '目标会话忙碌，消息未发送' }
@@ -502,6 +712,7 @@ ${summary}
     if (args.action === 'get')
       return {
         ...summary(b,this.service.waitingForInput(b)),
+        workspace_name: workspaceName,
         default_mode: null, session_mode: b.approval, run_mode, effective_mode,
         approval_policy: effective_mode === 'confirm' ? 'native_on_request' : b.driver === 'dsh' ? 'allow_once_if_scoped' : 'native_auto',
         approval_enforcement: b.driver === 'dsh' && effective_mode === 'auto' ? 'native_with_single_approval' : 'native',
@@ -537,7 +748,7 @@ ${summary}
       }
     if (blocked(b.state)) return { error: '目标忙碌' }
     let next = resolveNativeModel(b.driver, options, str(args.model_id ?? model?.id))
-    if (!next) return { error: '模型不可用或名称不唯一，请用 agent_set 的 list_models=true 查询并传入完整模型 ID' }
+    if (!next) return nativeModelError(b.driver, options, str(args.model_id)) ?? { code: 'unavailable', error: '无法核对当前模型，请用 agent_set 的 list_models=true 查询完整模型 ID' }
     let effort =
       args.reasoning_effort === 'default'
         ? undefined
@@ -591,7 +802,7 @@ ${summary}
         !this.service.connected(current) ||
         !['running', 'waiting', 'recorded'].includes(current.state)
       )
-        throw new Error()
+        throw new McpToolError('access_expired')
     }
     const externalWake = !!this.local.waitState && this.store.canRegisterWait(b)
     const catalog = this.local.catalog(this.platforms(), externalWake)
@@ -612,9 +823,9 @@ ${summary}
           Array.isArray(input.arguments) ||
           Object.keys(input).some((key) => key !== 'tool_name' && key !== 'arguments')
         )
-          throw new Error()
+          throw new McpToolError('tool_input_invalid')
         const tool = catalog.find(t => t.name === input.tool_name)
-        if (!tool) throw new Error()
+        if (!tool) throw new McpToolError('tool_unavailable')
         const { name: original, args: params } = this.local.resolve(input)
         if (original !== input.tool_name) throw new Error()
         const translated=this.local.collaboration?.(original,params,externalWake)
@@ -622,6 +833,7 @@ ${summary}
           if (!this.local.invalidInput) throw new Error()
           return this.local.invalidInput(tool, params, externalWake)
         }
+        const project = (value: unknown) => translated && this.local.result ? this.local.result(original, value) : value
         const op=translated?.name??original
         const action=translated?.action
         if (action === 'waitForSessions' && translated && this.local.wait) {
@@ -631,7 +843,7 @@ ${summary}
             const snapshot = await this.waitSnapshot(watch, valid)
             return snapshot && { ...snapshot, can_wake: externalWake }
           }, waitSignal) as Frame
-          if (result.state !== 'registered') return result
+          if (result.state !== 'registered') return project(result)
           valid()
           waitSignal.throwIfAborted()
           const source = this.store.get(id)
@@ -650,7 +862,7 @@ ${summary}
             mode:waitArgs.mode === 'all' ? 'all' : 'any', onInteraction:waitArgs.on_interaction === 'continue' ? 'continue' : 'return' })
           if (state !== 'registered') return { code:state, error:'无法登记本次续跑' }
           this.startWakes()
-          return result
+          return project(result)
         }
         let args: Frame
         if (translated && (action === 'createSession' || action === 'cancelSession' || action === 'respondToSession')) {
@@ -663,7 +875,6 @@ ${summary}
             return this.local.invalidInput(tool, params, externalWake, error)
           }
         }
-        const project=(value:unknown)=>translated&&this.local.result?this.local.result(original,value):value
         const key = JSON.stringify([id, this.store.get(id).latest, call])
         const validateSend = () => {
           valid()
@@ -671,24 +882,21 @@ ${summary}
         }
         if ((action === 'sendToSession' || !translated && op === 'session_send') && Number(args.session_id) === b.number + offset) throw new Error()
         if (op === 'session_set' && args.session_id === undefined) args.session_id = b.number + offset
-        if ((action === 'sendToSession' || !translated && op === 'session_send') && Number(args.session_id) <= offset) {
-          const result = await this.service.replyToIm(b, Number(args.session_id), str(args.message), validateSend)
-          if (result) return project(result)
-        }
         if (action === 'listSessions' || !translated && op === 'session_list') {
           if (args.platform !== 'all' && !this.platforms().includes(str(args.platform))) throw new Error()
           const readPage=async(limit:number)=>{
           const entries = args.platform === 'all' || args.platform === 'gugu'
             ? await this.local.call(op, args.unified?{...args,scan:limit}:args, key, valid) as ReturnType<typeof summary>[] : []
           valid()
-            return this.local.merge([...entries, ...this.list()].map(row => {
+            return this.local.merge([...entries, ...await this.inboxList()].map(row => {
               const current = row.session_id === b.number + offset
               return {
                 ...row,
                 is_current: current,
                 capabilities: {
                   read: true, send: !current, get_settings: true,
-                  change_approval_mode: false, approval_scopes: [], queue_supported: false,
+                  change_approval_mode: false, approval_scopes: [], queue_supported: !!this.local.inbox,
+                  ...(current && { restriction_reason: '当前会话不能向自身发送消息' }),
                   send_availability: current ? 'forbidden'
                     : row.execution_phase === 'unknown' ? 'unknown'
                       : row.execution_phase === 'idle' ? 'available' : 'busy',
@@ -696,24 +904,28 @@ ${summary}
               }
             }), { ...args, limit })
           }
-          if(args.unified&&this.local.listPage)return project(await this.local.listPage(args,JSON.stringify([id,b.instance,b.mcpGeneration]),this.platforms(),readPage))
+          if(args.unified&&this.local.listPage)return project(await this.local.listPage(args,JSON.stringify([id,b.instance,b.mcpGeneration]),this.platforms(),readPage,
+            this.service.runMode(b) === 'auto' ? 'allow' : 'confirm'))
           return project({sessions:await readPage(Number(args.limit))})
         }
         if(action==='readSessionHistory'){
           const target=Number(args.session_id)
-          const visible=target>offset?this.binding(target):await this.local.call('session_target',{session_id:target},key,valid)
-          if(!visible)return {error:'目标不可用'}
+          const visible=target>offset?this.service.visibleBindings().find(row => row.number + offset === target):await this.local.call('session_target',{session_id:target},key,valid)
+          if(!visible)return {code:'target_unavailable',error:'目标会话不可见，请核对会话目录'}
           if(!await this.service.approveTool(b,'内容将发送给当前智能体的模型服务商，仅允许本次读取。','读取会话 #'+target+' 的消息正文','history'))
-            return {error:'未授权读取会话正文'}
+            return {code:'denied',error:'未授权读取会话正文'}
           valid()
         }
         const value = await this.route(op, args, key, valid, {
           validateSend,
+          inheritedApproval: op === 'session_control' && args.action === 'create'
+            ? this.local.inheritedApproval?.(this.service.runMode(b), this.store.get(id).approval) ?? 'confirm'
+            : undefined,
           settings: message => this.service.approveTool(b, '修改会话设置，可能改变费用或数据接收方。', message, 'settings'),
           write: (summary, force) => this.service.approveTool(b, '仅允许本次业务操作，请核对目标与内容。', summary, 'write', force),
           detail: target => this.service.approveTool(b, '内容将发送给当前智能体的模型服务商，仅允许本次读取。', target, 'detail'),
           root: () => this.service.root(b),
-        }, { sessionNumber: b.number + offset, sessionTitle: b.title, driverId: b.driver })
+        }, { sessionNumber: b.number + offset, sessionTitle: b.title, driverId: b.driver },b.latest ?? undefined)
         valid()
         return project(value)
       },
@@ -726,7 +938,7 @@ export function bridgeInstructions() {
     '已连接咕咕（Gugu）工作台与多智能体协作桥，可与咕咕会话及本机其他已连接智能体（如 Codex、Antigravity、DeepSeek Harness、WorkBuddy）协作对话，并访问授权的工作空间能力。',
     '',
     '调用方式：',
-    '- 发现工具用 gugu_search_tools：传 module 看模块工具摘要，query 按关键词搜索，names 批量取参数定义（已知工具名时直接传 names 跳过目录），module+view="guide" 读取该模块操作指南。',
+    '- 发现工具用 gugu_search_tools：传 module 看模块工具摘要，query 搜索或 names 取参数定义（均可加 module 限定范围），module+view="guide" 读取该模块操作指南。',
     '- 执行工具用 gugu_call_tool，tool_name 传返回的原名（不加前缀），arguments 按其参数定义填写。',
     '',
     '协作与安全规则：',
@@ -749,7 +961,7 @@ export function bridgeTools() {
     {
       name: 'gugu_search_tools',
       description: [
-        '发现当前会话获授权的咕咕工具。传 module 看模块摘要，query 搜索，names 批量取参数定义，module+view="guide" 读模块指南。',
+        '发现当前会话获授权的咕咕工具。传 module 看模块摘要，module+view="guide" 读模块指南。检索时任选 query（可带 limit）或 names（批量取参数定义），均可加 module 限定范围，不传 view。',
         '',
         '跨智能体对话与协作（agent，覆盖咕咕会话及已连接的外部智能体）：',
         '- agent_list：列目标与可创建类型',
@@ -758,7 +970,7 @@ export function bridgeTools() {
         '- agent_send：发消息或派发任务',
         '- agent_respond：经主人确认后答复外部会话交互',
         '- agent_wait：等待单个或多个任务完成',
-        '- agent_cancel：按版本精确取消运行或排队项',
+        '- agent_cancel：必填 target，另传 run_id 停止运行或 delivery_id 撤回排队项',
         '- agent_set：查/改模型、工作区与偏好',
         '',
         '工作空间模块：',
@@ -775,7 +987,7 @@ export function bridgeTools() {
         module: { type: 'string', enum: ['project', 'calendar', 'note', 'canvas', 'schedule', 'agent', 'workspace'] },
         view: { type: 'string', enum: ['summary', 'guide'] },
         query: { type: 'string' },
-        names: { type: 'array', items: { type: 'string' } },
+        names: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 } },
         limit: { type: 'integer', minimum: 1, maximum: 20 },
       }),
     },

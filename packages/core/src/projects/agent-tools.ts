@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { contactInputs, contactProperties, validContactInput } from '@gugu/agent/tools/clients/reference'
 import { createHash } from 'node:crypto'
 import type { Transaction } from 'kysely'
@@ -441,11 +442,8 @@ export function createProjectDeleteTool(core: SqlDataRuntime, runtime: ProjectDe
     }
     signal.throwIfAborted()
     const argsDigest = projectDeleteDigest(args)
-    if (scope.resolution === null) {
-      const prepared = await confirmation.gate.prepare(call, scope, argsDigest, expected)
-      return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('项目删除确认无效或已过期')
-    }
-    const verified = await confirmation.gate.verify(call, scope, argsDigest, expected)
+    const verified = await confirmBatch(confirmation.gate, call, scope, argsDigest, expected)
+    if (verified.kind === 'waiting') return verified
     if (!verified.ok) return fail('项目删除确认无效或已过期')
 
     let events: ProjectTrashResourceChangedEvent[] = []

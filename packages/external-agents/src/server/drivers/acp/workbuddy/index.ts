@@ -1,3 +1,4 @@
+import { workBuddyFailure } from './failure.js'
 import { activation } from '../activation.js'
 import { conversationGateway } from './conversations.js'
 import type { AcpProvider } from '../providers.js'
@@ -33,6 +34,7 @@ async function workBuddyIdentity(rpc: Pick<Rpc, 'call'>, login = false) {
 const profile = () => join(homedir(), '.gugu', 'workbuddy')
 
 export const workbuddy: AcpProvider = {
+  diagnoseFailure: workBuddyFailure,
   conversationGateway,
   requireReplay: true,
   deferCreation: true,

@@ -15,7 +15,7 @@ import { createSqliteAgentExecutionPhaseReader } from '../sessions/desktop.js'
 
 function publicSession(row: SessionDirectoryEntry) {
   const { session_id, title, updated_at, execution_phase, workspace_id } = row
-  return { session_id, title, platform: 'gugu', source: 'web', updated_at, execution_phase, workspace_id }
+  return { session_id, title, platform: 'gugu', source: 'web', updated_at, execution_phase, workspace_id, ...(row.status === 'failed' && {status: row.status}), queued_count: row.queued_count }
 }
 
 // 仅接受宿主绑定的 owner。业务读取器负责排序和隔离，字段白名单在跨进程之前执行。

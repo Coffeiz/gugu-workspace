@@ -127,10 +127,11 @@ export async function admitSqliteBackgroundWake(tx: Transaction<Database>, ident
   const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
   const current = await readSession(tx, owner, session)
   if (!current || current.active_run_id !== null || current.execution_state !== 'idle') return null
-  if (!(await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)).length) return null
+  const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)
+  if (!candidate) return null
   const now = nowUtc()
   const sequence = current.last_message_seq + 1
-  const messageId = await writeBackgroundWakeAnchor(tx, identity, sequence, now, 'sqlite')
+  const messageId = await writeBackgroundWakeAnchor(tx, identity, sequence, now, 'sqlite', candidate.runId)
   if (messageId === null) return null
   await registerSqliteAgentRun(tx, identity, messageId, sequence, databaseTime(now, 'sqlite'))
   return messageId

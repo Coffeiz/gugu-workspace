@@ -110,8 +110,9 @@ export async function flushBackgroundWaits(
   ownerId: string | null,
   nowMs: number,
   enqueue: (tx: Kysely<Database>, wake: BackgroundWaitWake) => Promise<void>,
+  readExternal?: import('./peer-wait.js').ExternalWaitReader,
 ): Promise<number> {
-  let count = await flushPeerWaits(db,ownerId,nowMs,enqueue)
+  let count = await flushPeerWaits(db,ownerId,nowMs,enqueue,readExternal)
   for (const entry of await readReadyBackgroundWaits(db, ownerId, nowMs))
     if (await dispatchBackgroundWait(db, entry, nowMs, enqueue)) count++
   return count
@@ -121,7 +122,10 @@ export async function flushBackgroundWaits(
 export async function readNextBackgroundWaitDeadline(db: Kysely<Database>, ownerId: string | null) {
   const { rows: [row] } = await sql<{ deadline: number | string | null }>`
     SELECT MIN(deadline_ms) AS deadline FROM (SELECT deadline_ms,resolution,owner_id FROM agent_subagent_background_waits
-    UNION ALL SELECT check_ms,resolution,owner_id FROM agent_peer_waits) AS deadlines
+    UNION ALL SELECT check_ms,resolution,owner_id FROM agent_peer_waits
+    UNION ALL SELECT d.wake_at_ms,NULL,m.owner_id FROM agent_inbox_deliveries d
+      JOIN agent_inbox_messages m ON m.message_id=d.inbox_id
+      WHERE m.consumed_checkpoint_version IS NULL AND d.wake_at_ms>${Date.now()}) AS deadlines
     WHERE resolution IS NULL ${ownerId === null ? sql`` : sql`AND owner_id=${ownerId}`}
   `.execute(db)
   return row?.deadline == null ? null : Number(row.deadline)
@@ -149,15 +153,26 @@ export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId
     SELECT w.owner_id,CAST(w.source_id AS text),w.source_run FROM agent_peer_waits w
     JOIN agent_sessions peer_source ON peer_source.id=w.source_id
       AND replace(CAST(peer_source.user_id AS text),'-','')=replace(w.owner_id,'-','')
-      AND (peer_source.source IS NULL OR peer_source.source='web') AND peer_source.chat_type IS NULL
+      ${engine === 'postgres' ? sql`AND (peer_source.source IS NULL OR peer_source.source='web') AND peer_source.chat_type IS NULL` : sql``}
     JOIN agent_inbox_messages m ON m.owner_id=w.owner_id AND m.recipient_session_id=CAST(w.source_id AS text)
       AND m.recipient_run_id=w.source_run AND m.sender_session_id=m.recipient_session_id AND m.sender_run_id=w.source_run
       AND m.call_id=('background-wait:' || w.call_id) AND m.consumed_checkpoint_version IS NULL
     WHERE w.resolution IS NOT NULL
-      ${engine === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
-        WHERE im.owner_id=peer_source.user_id AND im.session_id=peer_source.id)` : sql``}
       ${ownerId===null?sql``:sql`AND w.owner_id=${ownerId}`}
       ${sessionId===undefined?sql``:sql`AND CAST(w.source_id AS text)=${sessionId}`}
+    UNION
+    SELECT m.owner_id,m.recipient_session_id,m.recipient_run_id FROM agent_inbox_messages m
+    JOIN agent_inbox_deliveries report ON report.inbox_id=m.message_id
+    JOIN agent_sessions dest ON CAST(dest.id AS text)=m.recipient_session_id
+      AND replace(CAST(dest.user_id AS text),'-','')=replace(m.owner_id,'-','')
+    JOIN agent_run_checkpoints cp ON cp.user_id=dest.user_id AND cp.session_id=dest.id AND cp.run_id=m.recipient_run_id
+    WHERE m.message_id LIKE 'report:%' AND m.consumed_checkpoint_version IS NULL
+      AND cp.status='completed' AND dest.execution_state='idle' AND dest.active_run_id IS NULL
+      AND (EXISTS (SELECT 1 FROM agent_sessions src WHERE src.id=report.session_id AND src.user_id=dest.user_id)
+        ${engine === 'postgres' ? sql`` : sql`OR report.native_owner=dest.user_id`})
+      AND report.wake_at_ms<=${Date.now()}
+      ${ownerId===null?sql``:sql`AND m.owner_id=${ownerId}`}
+      ${sessionId===undefined?sql``:sql`AND m.recipient_session_id=${sessionId}`}
     UNION
     SELECT t.user_id AS owner_id,t.session_id,t.run_id FROM agent_shell_background_waits sw
     JOIN agent_background_tasks t ON t.id=sw.task_id

@@ -111,15 +111,16 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     const parentId = Number(parent.sessionId)
     const time = databaseTime(utc(updatedAt), sessionBackend)
     const locked = sessionBackend === 'postgres' ? sql`true` : sql`1`
-    const privateImParent = sessionBackend === 'postgres' ? sql`OR EXISTS (
+    const imParent = sessionBackend === 'postgres' ? sql`OR EXISTS (
       SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=agent_sessions.user_id
         AND r.session_id=agent_sessions.id AND r.run_id=${parent.runId}
-        AND r.chat_type='c2c' AND r.state='dispatched'
+        AND r.chat_type=agent_sessions.chat_type AND r.platform=agent_sessions.source
+        AND r.bot_id=agent_sessions.bot_id AND r.state='dispatched'
     )` : sql``
     const { rows: [session] } = await sql<{ id: number }>`
       INSERT INTO agent_sessions (user_id,title,title_locked,summary,source,context_epoch,last_message_seq,created_at,updated_at)
       SELECT user_id,'内部搜索任务',${locked},'','subagent',1,0,${time},${time}
-      FROM agent_sessions WHERE id=${parentId} AND user_id=${owner} AND (source IS NULL OR source='web' ${privateImParent})
+      FROM agent_sessions WHERE id=${parentId} AND user_id=${owner} AND (source IS NULL OR source='web' ${imParent})
       RETURNING id`.execute(tx)
     if (!session) throw new Error('父运行会话不可用')
     const inserted = await sql`INSERT INTO agent_subagent_bindings

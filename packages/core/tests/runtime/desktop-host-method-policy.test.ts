@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createDesktopHostRpcDispatcher, isAllowedDesktopAgentHostRequest } from '../../src/runtime/desktop-host-method-policy.js'
+import { desktopHostTimeoutMs, createDesktopHostRpcDispatcher, isAllowedDesktopAgentHostRequest } from '../../src/runtime/desktop-host-method-policy.js'
 
 it('仅放行桌面 Agent 明确声明的宿主请求', () => {
   for (const method of [
@@ -56,4 +56,12 @@ it('浏览器预览绑定未声明的方法时立即失败', () => {
   }
   expect(() => createDesktopHostRpcDispatcher(handlers, () => { throw new Error() }))
     .toThrow('桌面宿主绑定了未声明的 RPC 方法')
+})
+
+it('外部发送与创建共用原生连接预算，短查询不延长', () => {
+  const timeout = (name: string) => desktopHostTimeoutMs('agent.external.sessions', { name, args: { action: 'create' } })
+  expect(timeout('session_send')).toBe(120_000)
+  expect(timeout('session_send')).toBe(timeout('session_control'))
+  expect(timeout('receipt')).toBe(15_000)
+  expect(timeout('list')).toBe(15_000)
 })

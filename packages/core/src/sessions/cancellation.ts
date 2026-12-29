@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import { dataContext } from '../contracts/index.js'
@@ -7,6 +9,25 @@ import { createSqliteAgentExecutionPhaseReader } from './desktop.js'
 import { sessionQueries } from './session-tools.js'
 
 type Db = Kysely<Database>
+
+export function sessionDecisionDigest(approval: boolean, input: unknown) {
+  return createHash('sha256').update(JSON.stringify([approval, stableJson(input)])).digest('hex')
+}
+
+// 与领取共用写事务。保留队首直至确认提交，拒绝、过期或来源运行结束后自动释放。
+export async function withdrawalPending(tx: Db, owner: string, target: number, delivery: string) {
+  const digest = sessionDecisionDigest(true, { action: 'cancel', session_id: target, run_id: delivery })
+  const { rows } = await sql`SELECT 1 FROM desktop_agent_confirmation_intents i
+    JOIN agent_run_checkpoints c USING(user_id,session_id,run_id)
+    LEFT JOIN agent_interaction_bindings b ON b.user_id=i.user_id AND b.session_id=i.session_id
+      AND b.run_id=i.run_id AND b.interaction_id=i.interaction_id
+    LEFT JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=i.user_id AND p.session_id=i.session_id
+    WHERE i.user_id=${owner} AND i.action='session_set' AND i.targets_digest=${digest}
+      AND i.expires_at>${Date.now()} AND c.status IN ('waiting','running') AND c.phase='tools'
+      AND (b.prompt_id IS NULL OR p.status='active' OR i.receipt_id IS NOT NULL)
+    LIMIT 1`.execute(tx)
+  return rows.length > 0
+}
 
 // 调用方在事务内确认目标与版本。领取与撤回竞争时，只有仍在队列里的投递可撤回。
 export async function withdrawQueuedDelivery(tx: Db, backend: 'postgres' | 'sqlite', owner: string, id: number, runId: string) {
@@ -21,7 +42,7 @@ export async function withdrawQueuedDelivery(tx: Db, backend: 'postgres' | 'sqli
     await sql`UPDATE agent_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch
       WHERE user_id=${owner} AND session_id=${id} AND state='queued') WHERE id=${id} AND user_id=${owner}`.execute(tx)
   }
-  const receipt = await sql`UPDATE agent_session_send_receipts SET dispatch='cancelled'
+  const receipt = await sql`UPDATE agent_inbox_deliveries SET dispatch='cancelled'
     WHERE target_session_id=${id} AND target_run_id=${runId} AND dispatch='queued'
       AND EXISTS(SELECT 1 FROM agent_sessions WHERE user_id=${owner} AND id=${id}) RETURNING message_id`.execute(tx)
   if (!receipt.rows.length && backend === 'postgres') throw new Error('排队收据不一致')

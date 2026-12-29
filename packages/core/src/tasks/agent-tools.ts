@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { z } from 'zod'
@@ -157,11 +158,8 @@ export function createScheduledTaskDeleteTool(core: SqlDataRuntime, confirmation
     if (!found.rows) return fail(found)
     const expected = snapshot(found.rows)
     const argsDigest = digest(request.args)
-    if (scope.resolution === null) {
-      const prepared = await confirmation.gate.prepare(call, scope, argsDigest, expected)
-      return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('定时任务删除确认无效或已过期')
-    }
-    const verified = await confirmation.gate.verify(call, scope, argsDigest, expected)
+    const verified = await confirmBatch(confirmation.gate, call, scope, argsDigest, expected)
+    if (verified.kind === 'waiting') return verified
     if (!verified.ok) return fail('定时任务删除确认无效或已过期')
     try {
       const receipt = await core.operationWithTransaction(context, operationId, method, request.args, async tx => {

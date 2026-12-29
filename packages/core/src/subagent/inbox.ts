@@ -1,5 +1,7 @@
+import { formatReceiptFields, projectToolResult } from '@gugu/agent/providers/tool-result-format'
+import { projectAgentResult } from '@gugu/agent/tools/agents/directory'
 import { createHash, randomUUID } from 'node:crypto'
-import { sql, type Kysely } from 'kysely'
+import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { BackgroundWaitWake } from './background-wait.js'
@@ -7,6 +9,8 @@ import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
 
 export type AgentInboxTarget = { childId: string } | { parent: true }
 export type AgentInboxRow = { message_id: string; sender_session_id: string; sender_run_id: string; nonce: Buffer; payload: Buffer }
+export const inboxBatchSize = 16
+export const reportDelayMs = 800
 const reference = 'agent:inbox:v1'
 
 function cipherIdentity(recipient: RunIdentity, row: Pick<AgentInboxRow, 'message_id' | 'sender_session_id' | 'sender_run_id'>) {
@@ -27,7 +31,25 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
 } = {}) {
   const codec = createAgentRunCodec(secret)
   const decode = createAgentInboxDecoder(secret)
+  async function enqueueSession(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, message: string) {
+    assertRunIdentity(sender)
+    assertRunIdentity(recipient)
+    if (sender.ownerId !== recipient.ownerId || sender.sessionId === recipient.sessionId) throw new Error('会话身份无效')
+    const row = { message_id: id, sender_session_id: sender.sessionId, sender_run_id: sender.runId }
+    const { nonce, payload } = codec.encryptContinuation(cipherIdentity(recipient,row), reference, { target: { parent: true }, message })
+    const inserted = await sql<{sequence:number}>`INSERT INTO agent_inbox_messages
+      (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
+      VALUES(${recipient.ownerId},${sender.sessionId},${sender.runId},${recipient.sessionId},${recipient.runId},
+        ${id},${id},${nonce},${payload}) RETURNING sequence`.execute(tx)
+    return Number(inserted.rows[0]!.sequence)
+  }
   return {
+    enqueueSession,
+    async enqueueReport(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, text: string) {
+      await enqueueSession(tx,sender,recipient,'report:'+id,
+        '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n'
+          + formatReceiptFields({ session_id: sender.sessionId, message: text }))
+    },
     async enqueueShell(tx: Kysely<Database>, identity: RunIdentity, task: { task_id: string; status: string; exit_code: number | null; termination_reason: string | null; elapsed_ms: number }) {
       assertRunIdentity(identity)
       const messageId = randomUUID()
@@ -35,7 +57,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         message_id: messageId, sender_session_id: identity.sessionId, sender_run_id: identity.runId,
       }), reference, {
         target: { parent: true },
-        message: `【后台命令完成】${JSON.stringify(task)}`,
+        message: `【后台命令完成】\n${projectToolResult('background_task', task).text}`,
       })
       await sql`INSERT INTO agent_inbox_messages
         (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
@@ -51,7 +73,10 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         message_id: messageId, sender_session_id: identity.sessionId, sender_run_id: identity.runId,
       }), reference, {
         target: { parent: true },
-        message:'peer' in wake ? '【智能体等待回执】'+JSON.stringify(wake.peer) : `【子任务等待回执】${JSON.stringify({ childId:wake.childId, status:wake.status, timedOut:wake.timedOut })}`,
+        message: ('peer' in wake ? '【智能体等待回执】' : '【子任务等待回执】') + '\n' +
+          projectToolResult('agent_wait', projectAgentResult('agent_wait', 'peer' in wake ? wake.peer : {
+            childId: wake.childId, status: wake.status, timedOut: wake.timedOut,
+          })).text,
       })
       await sql`INSERT INTO agent_inbox_messages
         (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
@@ -64,7 +89,20 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
       const { rows } = await sql<AgentInboxRow & { recipient_run_id: string }>`
         SELECT message_id,sender_session_id,sender_run_id,recipient_run_id,nonce,payload
         FROM agent_inbox_messages m WHERE owner_id=${recipient.ownerId} AND recipient_session_id=${recipient.sessionId}
-          AND consumed_checkpoint_version IS NULL AND (recipient_run_id=${recipient.runId} OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND (
+          AND consumed_checkpoint_version IS NULL
+          AND (m.message_id NOT LIKE 'report:%' OR EXISTS (
+            SELECT 1 FROM agent_inbox_deliveries r LEFT JOIN agent_sessions src ON src.id=r.session_id
+            JOIN agent_sessions dest ON dest.id=r.target_session_id AND dest.user_id=${db.getExecutor().adapter instanceof PostgresAdapter ? sql`src.user_id` : sql`coalesce(src.user_id,r.native_owner)`}
+            WHERE r.inbox_id=m.message_id AND r.target_session_id=${Number(recipient.sessionId)}
+              AND replace(CAST(dest.user_id AS text),'-','')=${recipient.ownerId.replaceAll('-', '')}
+          ))
+          AND (recipient_run_id=${recipient.runId} OR
+          (m.message_id LIKE 'report:%' AND EXISTS (
+            SELECT 1 FROM agent_messages anchor WHERE anchor.session_id=${Number(recipient.sessionId)}
+              AND anchor.run_id=${recipient.runId} AND anchor.role='system'
+              AND ${db.getExecutor().adapter instanceof PostgresAdapter
+                ? sql`anchor.content_json->>'reportRun'` : sql`json_extract(anchor.content_json,'$.reportRun')`}=m.recipient_run_id
+          )) OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND (
             call_id LIKE 'background-wait:%' OR EXISTS (
               SELECT 1 FROM agent_shell_background_waits w JOIN agent_background_tasks t ON t.id=w.task_id
               WHERE t.user_id=m.owner_id AND t.session_id=m.recipient_session_id AND t.run_id=m.recipient_run_id
@@ -74,7 +112,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
               AND d.parent_session_id=m.recipient_session_id AND d.parent_run_id=m.recipient_run_id
               AND d.child_run_id=m.sender_run_id
           ))
-        ORDER BY sequence LIMIT 16`.execute(db)
+        ORDER BY sequence LIMIT ${inboxBatchSize}`.execute(db)
       return rows.map(row => decode({ ...recipient, runId: row.recipient_run_id }, row))
     },
     async send(sender: RunIdentity, target: AgentInboxTarget, callId: string, message: string, replayOnly = false) {

@@ -1,4 +1,4 @@
-import { initializeSessionApproval } from './approval.js'
+import { initializeSessionApproval, revokeSessionApproval } from './approval.js'
 import { desktopBinding } from './workspace-change.js'
 import { clearSessionTasks } from './task-cleanup.js'
 import { randomUUID } from 'node:crypto'
@@ -49,11 +49,11 @@ const isRunning = sql<boolean>`((s.execution_state='baseline_updating' AND s.act
 
 /** 桌面会话工具和列表共用当前运行与有效确认的阶段口径。 */
 export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
-  return async (ids: number[], owner: string) => {
+  return async (ids: number[], owner: string, queued?: Map<number, number>) => {
     if (!ids.length) return new Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>()
     const user = dataContext(owner).ownerId.replaceAll('-', '')
-    const { rows } = await sql<{ id: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>`
-      SELECT s.id, CASE WHEN EXISTS (
+    const { rows } = await sql<{ id: number; queued_count: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>`
+      SELECT s.id, coalesce(q.total, 0) AS queued_count, CASE WHEN EXISTS (
         SELECT 1 FROM agent_run_controls c WHERE c.user_id=s.user_id AND c.session_id=s.id
           AND c.run_id=${currentRun} AND c.cancel_requested=1
       ) THEN 'stopping' WHEN EXISTS (
@@ -62,9 +62,13 @@ export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
         WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
           AND p.status='active' AND julianday(p.expires_at)>julianday('now')
       ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
-      WHEN EXISTS (SELECT 1 FROM agent_session_send_receipts r WHERE r.target_session_id=s.id
-        AND r.dispatch='queued') THEN 'queued' ELSE 'idle' END AS phase
-      FROM agent_sessions s WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
+      WHEN q.total > 0 THEN 'queued' ELSE 'idle' END AS phase
+      FROM agent_sessions s LEFT JOIN (
+        SELECT target_session_id, count(*) AS total FROM agent_inbox_deliveries
+        WHERE dispatch='queued' AND target_session_id IN (${sql.join(ids)}) GROUP BY target_session_id
+      ) q ON q.target_session_id=s.id
+      WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
+    for (const row of rows) queued?.set(row.id, row.queued_count)
     return new Map(rows.map(row => [row.id, row.phase]))
   }
 }
@@ -202,6 +206,7 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
     const current = readAgentSessionContext(row.session_context, 'sqlite').workspace_binding
     if (JSON.stringify(current ?? null) === JSON.stringify(context.workspace_binding ?? null))
       return { workspace: action === 'unlink' ? null : context.workspace_binding }
+    await revokeSessionApproval(tx, id)
     await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
       WHERE user_id=${user} AND id=${id}`.execute(tx)
     return { workspace: action === 'unlink' ? null : context.workspace_binding }
@@ -224,6 +229,7 @@ export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerI
     const nextRevision = randomUUID()
     context.desktop_shell_mode = mode
     context.desktop_shell_revision = nextRevision
+    await revokeSessionApproval(connection, id)
     await sql`UPDATE agent_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
       WHERE user_id=${owner} AND id=${id}`.execute(connection)
     return { mode, revision: nextRevision }
@@ -234,14 +240,15 @@ export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerI
 /** 工作区登记已从宿主移除后，只解绑匹配的本用户会话。 */
 export async function clearDesktopWorkspaceBindings(tx: Kysely<Database>, ownerId: string, directoryId: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-  await sql`UPDATE agent_sessions
+  const changed = await sql<{id:number}>`UPDATE agent_sessions
     SET session_context=json_remove(session_context,'$.workspace_binding'),context_epoch=context_epoch+1,
       snapshot_hash=NULL,snapshot_expires_at=NULL,session_info_hash=NULL
     WHERE user_id=${owner} AND CASE WHEN json_valid(session_context)
-      THEN json_extract(session_context,'$.workspace_binding.directory_id')=${directoryId} ELSE false END`.execute(tx)
+      THEN json_extract(session_context,'$.workspace_binding.directory_id')=${directoryId} ELSE false END RETURNING id`.execute(tx)
+  for (const row of changed.rows) await revokeSessionApproval(tx, row.id)
 }
 
-export async function createDesktopAgentSession(tx: Transaction<Database>, owner: string, title: unknown, greeting?: unknown, approvalMode?: unknown): Promise<DesktopAgentSession> {
+export async function createDesktopAgentSession(tx: Transaction<Database>, owner: string, title: unknown, greeting?: unknown, approvalMode?: unknown, lockTitle = false): Promise<DesktopAgentSession> {
   if (typeof title !== 'string' || !title.trim() || title.length > 200)
     throw new CoreError('invalid_request', '会话标题无效')
   if (greeting !== undefined && (typeof greeting !== 'string' || greeting.length > 2000))
@@ -251,7 +258,7 @@ export async function createDesktopAgentSession(tx: Transaction<Database>, owner
   const opening = greeting?.trim()
   const row = await sql<{ id: number }>`
     INSERT INTO agent_sessions (user_id, title, title_locked, summary, source, context_epoch, last_message_seq, created_at, updated_at)
-    VALUES (${user}, ${title.trim()}, 0, '', 'web', 0, ${opening ? 1 : 0}, ${time}, ${time})
+    VALUES (${user}, ${title.trim()}, ${lockTitle ? 1 : 0}, '', 'web', 0, ${opening ? 1 : 0}, ${time}, ${time})
     RETURNING id`.execute(tx)
   const id = Number(row.rows[0]!.id)
   await initializeSessionApproval(tx, 'sqlite', owner, id, approvalMode, true)

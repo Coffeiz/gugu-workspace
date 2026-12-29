@@ -20,10 +20,8 @@ export async function trashApprovalMode(action: TrashAction, scope: Pick<ToolSco
 
 export async function reversibleApprovalMode(action: TrashAction | 'delete_event' | 'delete_skill',
   scope: Pick<ToolScope, 'resolution'>, automatic?: () => Promise<boolean>) {
-  const replay = scope.resolution != null
   const reversible = ['delete_item', 'restore_item', 'delete_event', 'delete_skill'].includes(action)
-  const auto = !replay && reversible && await automatic?.()
-  return actionApprovalMode(auto ? 'never' : 'ask', true, replay)
+  return batchApprovalMode(scope, [reversible ? 'session' : 'always'], automatic)
 }
 
 const text = z.string().min(1)
@@ -169,4 +167,36 @@ export function createConfirmationGate(ports: ConfirmationGatePorts, configurati
       } catch { scope.signal.throwIfAborted(); return reject }
     },
   }
+}
+
+/** 一次调用只有一个决策。整批取最严格策略，未声明或空批不能自动放行。 */
+export type BatchApprovalPolicy = 'session' | 'always'
+
+export function batchRequiresConfirmation(policies: readonly BatchApprovalPolicy[]) {
+  return !policies.length || policies.some(policy => policy !== 'session')
+}
+
+/** 已签发的交互必须验票，不能因为切换成自动模式而跳过。 */
+export async function batchApprovalMode(scope: Pick<ToolScope, 'resolution'>,
+  policies: readonly BatchApprovalPolicy[], automatic?: () => Promise<boolean>) {
+  if (scope.resolution != null) return 'verify'
+  return !batchRequiresConfirmation(policies) && await automatic?.() ? 'execute' : 'request'
+}
+
+/** 整批只准备或验证一个绑定。目标、版本由领域归一化，claim 仍归写事务所有。 */
+export async function confirmBatch(gate: ReturnType<typeof createConfirmationGate>,
+  call: ToolCall, scope: ToolScope, digest: string, snapshot: ConfirmationTargetSnapshot) {
+  if (scope.resolution == null) {
+    const pending = await gate.prepare(call, scope, digest, snapshot)
+    if (pending.ok) return { kind: 'waiting' as const, interaction: pending.value }
+    return { kind: 'rejected' as const, ...pending }
+  }
+  return { kind: 'checked' as const, ...await gate.verify(call, scope, digest, snapshot) }
+}
+
+/** 外部入口由绑定运行或 CLI 明示授权作最终决定，不能从工具参数接收策略。 */
+export async function approveBatchWrite(write: ((summary: string, force: boolean) => Promise<boolean>) | undefined,
+  summary: string, policies: readonly BatchApprovalPolicy[]) {
+  if (!write || !policies.length || !summary.trim()) return false
+  return write(summary, batchRequiresConfirmation(policies))
 }

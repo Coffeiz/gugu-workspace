@@ -1,3 +1,4 @@
+import { classifyRunFailure } from '@gugu/model-gateway/run-failure'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 
@@ -21,7 +22,7 @@ export function sanitizeErrorText(value: unknown): string | undefined {
   return text ? text.slice(0, 240) : undefined
 }
 export class Rejected extends Error {
-  constructor(message?: string) { super(message) }
+  constructor(message?: string, readonly failure = classifyRunFailure(message)) { super(message) }
 }
 export class WriterBusy extends Rejected {}
 export class UnloadedThread extends Rejected {}
@@ -144,7 +145,7 @@ export class Rpc {
               return p.reject(new UnloadedThread())
             const missing = this.acp && p.deleting ? object(f.error).code === -32002 : missingRollout(p.threadTarget, f.error)
             // 仅删除可幂等成功，恢复失败必须告知调用方。
-            if (f.error && !(missing && p.deleting)) p.reject(missing ? new MissingHistory() : new Rejected(sanitizeErrorText(object(f.error).message)))
+            if (f.error && !(missing && p.deleting)) p.reject(missing ? new MissingHistory() : new Rejected(sanitizeErrorText(object(f.error).message), classifyRunFailure(f.error)))
             else p.resolve(object(f.result))
           })
         } catch {

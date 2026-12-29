@@ -1,3 +1,4 @@
+import { approveBatchWrite, batchRequiresConfirmation, type BatchApprovalPolicy } from '@gugu/agent/tools/confirmation'
 import { invalidInputResult } from '@gugu/agent/tools/input-errors'
 import type { Json } from '@gugu/agent/models'
 import {externalAgentInputError,resolveExternalAgentAction,projectAgentResult,publicPendingInteraction} from '@gugu/agent/tools/agents/directory'
@@ -211,17 +212,27 @@ export function externalBusinessCatalog(platforms: string[], externalWake = fals
   })]
 }
 export function searchExternalTools(tools: Parameters<typeof searchGrantedTools>[0], input: Row) {
-  if (!Object.hasOwn(input, 'module')) return searchGrantedTools(tools, input)
-  const { module, view } = z.strictObject({
-    module: z.enum(modules),
-    view: z.enum(['summary', 'guide']).optional(),
-  }).parse(input)
-  if (view === 'guide') {
-    const guide = getModuleGuide(module === 'session' ? 'agent' : module)
-    return { module, view: 'guide', guide: guide ?? '' }
+  try {
+    if (!Object.hasOwn(input, 'module')) return searchGrantedTools(tools, input)
+    const { module: rawModule, ...selection } = input
+    const module = z.enum(modules).parse(rawModule)
+    const scope = module === 'session' ? 'agent' : module
+    // 模块只能缩小当前授权目录，按名和关键词检索仍走共享校验与排序。
+    const scoped = tools.filter(({ name }) =>
+      (isBusinessOperation(name) ? registry[name].module : readModules[name]) === scope)
+    if (Object.hasOwn(selection, 'names') || Object.hasOwn(selection, 'query'))
+      return searchGrantedTools(scoped, selection)
+    const { view } = z.strictObject({ view: z.enum(['summary', 'guide']).optional() }).parse(selection)
+    if (view === 'guide') return { module, view, guide: getModuleGuide(scope) ?? '' }
+    return { results: scoped.map(({ name, description }) => ({ name, description })) }
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error
+    return {
+      error: 'tool_input_invalid',
+      tool: 'gugu_search_tools',
+      usage_hint: '传 module 查看摘要，另加 view="guide" 阅读指南。检索时可限定 module，任选 names（1 至 20 个工具名）或 query（可带 limit 1 至 20），不要同时传 view。',
+    }
   }
-  return { results: tools.filter(({ name }) => (isBusinessOperation(name) ? registry[name].module : readModules[name]) === module)
-    .map(({ name, description }) => ({ name, description })) }
 }
 export function parseExternalTool(name: string, args: Row) {
   return isBusinessOperation(name) ? registry[name].parse(args) : parseExternalOperation(name, args)
@@ -234,16 +245,18 @@ export async function executeBusinessTool(name: keyof typeof registry, input: Ro
   const entry = registry[name]
   const args = entry.parse(input)
   const operations = name === 'canvas_batch' ? externalCanvasBatch.parse(args).operations : []
-  const destructive = entry.destructive ||
-    operations.some(op => ['remove_item', 'delete_note'].includes(op.kind)) ||
-    (name === 'update_stage' && Array.isArray(args.todos) && args.todos.some(todo => todo.remove === true))
+  const policies: BatchApprovalPolicy[] = [entry.destructive ? 'always' : 'session']
+  for (const op of operations)
+    policies.push(op.kind === 'remove_item' || op.kind === 'delete_note' ? 'always' : 'session')
+  if (name === 'update_stage' && Array.isArray(args.todos))
+    for (const todo of args.todos) policies.push(todo.remove === true ? 'always' : 'session')
   const targets = name === 'canvas_batch'
     ? operations.map(op => op.kind + ('node_id' in op ? '#' + op.node_id : 'item_id' in op ? '#' + op.item_id : '')).join('、')
-    : name === 'update_stage' && destructive ? '含删除待办' : ''
+    : name === 'update_stage' && batchRequiresConfirmation(policies) ? '含删除待办' : ''
   const preview = JSON.stringify(args)
   const summary = [entry.description, targets, preview.length > 600 ? preview.slice(0, 600) + '…' : preview].filter(Boolean).join(' · ')
   const allowed = entry.policy === 'index' || (entry.policy === 'detail'
-    ? await permissions?.detail(summary) : await permissions?.write?.(summary, destructive))
+    ? await permissions?.detail(summary) : await approveBatchWrite(permissions?.write?.bind(permissions), summary, policies))
   if (!allowed) return { error: '未获本次操作授权' }
   valid()
   const result = await entry.run(args, {

@@ -53,9 +53,11 @@ export function agentMessageSource(value: unknown) {
   const block = value as Record<string, unknown>
   if (block.type !== 'agent-message' || typeof block.from_session_id !== 'number'
     || !Number.isSafeInteger(block.from_session_id) || block.from_session_id < 1) return undefined
+  // 旧版外部会话回报仅写入 from_source。普通会话该字段是 IM 渠道，不能当作智能体名称。
+  const agent = block.from_agent || (block.from_session_id > 2147483647 ? block.from_source : undefined)
   return {
     from_session_id: block.from_session_id,
-    ...(typeof block.from_agent === 'string' && block.from_agent ? { from_agent: block.from_agent } : {}),
+    ...(typeof agent === 'string' && agent ? { from_agent: agent } : {}),
     from_session_title: typeof block.from_session_title === 'string' ? block.from_session_title : '',
     from_message_id: typeof block.from_message_id === 'number' && Number.isSafeInteger(block.from_message_id) && block.from_message_id > 0 ? block.from_message_id : null,
     sent_at: typeof block.sent_at === 'string' ? block.sent_at : null,

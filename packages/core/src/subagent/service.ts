@@ -14,7 +14,7 @@ import { searcherModuleIds } from '@gugu/agent/subagent/searcher/context'
 export class SubagentServiceError extends Error {
   constructor(readonly code: 'RUN_NOT_FOUND' | 'AGENT_NOT_FOUND' | 'AGENT_UNAVAILABLE' | 'RUN_TERMINAL' | 'ROUND_NOT_FOUND' | 'INVALID_RESOURCE_REFS' | 'INVALID_CURSOR') {
     super({ RUN_NOT_FOUND: '子运行不存在', AGENT_NOT_FOUND: '子 Agent ID 无效，请使用目录中的 ID', AGENT_UNAVAILABLE: '子 Agent 当前不可用',
-      INVALID_RESOURCE_REFS: 'resource_refs 仅接受当前任务已授权的文件或目录引用，不能传会话 ID。无需文件时请省略此字段',
+      INVALID_RESOURCE_REFS: 'resource_refs 未匹配到本轮已授权文件。请使用用户在本轮附带的文件引用键，不能用会话 ID、裸路径或目录代替。无需文件时省略此字段',
       INVALID_CURSOR: '子会话游标无效，请从第一页重新列出',
       RUN_TERMINAL: '子运行已结束', ROUND_NOT_FOUND: '轮次不存在' }[code])
   }

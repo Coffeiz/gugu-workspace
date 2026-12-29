@@ -48,6 +48,6 @@ export async function applyInitialSessionSettings(tx: Db, backend: Backend, owne
   if (plan.model) await sessionSettings(tx, backend, ownerId, id, { modelId: plan.model.id, effort: plan.model.effort, version: 0 })
 }
 
-export function initialCreationStamp(title: unknown, plan: Plan) {
-  return createHash('sha256').update(JSON.stringify([title, plan.workspace, plan.model ?? null])).digest('hex')
+export function initialCreationStamp(title: unknown, plan: Plan, mode: unknown = 'confirm') {
+  return createHash('sha256').update(JSON.stringify([title, plan.workspace, plan.model ?? null, mode])).digest('hex')
 }

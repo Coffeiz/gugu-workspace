@@ -9,6 +9,7 @@ import { normalizeToolInput } from '../normalize-input.js'
 export type AgentSessionPhase = 'queued' | 'stopping' | 'unknown' | 'waiting_input' | 'idle' | 'running' | 'waiting_confirmation'
 
 export interface SessionDirectoryEntry {
+  status?: string
   chat_type?: string | null
   is_current?: boolean
   capabilities?: {
@@ -26,6 +27,7 @@ export interface SessionDirectoryEntry {
   title: string
   source: string | null
   updated_at: string
+  queued_count?: number
   execution_phase: AgentSessionPhase
   interaction?: { kind: 'question' | 'confirmation'; title: string; requires_owner: boolean }
   workspace_id?: string | number
@@ -95,6 +97,7 @@ export interface SessionSendTarget {
 export interface SessionDirectoryPort {
   /** 限当前主人，仅定位可读会话，不授予消息投递或配置写入权限。 */
   lookup?(ownerId: string, id: number, signal: AbortSignal): Promise<SessionDirectoryEntry | null>
+  creationPermission?(identity: RunIdentity, signal: AbortSignal): Promise<'allow' | 'confirm' | 'deny'>
   control?(input:ControlRequest,scope:Parameters<ToolDefinition['execute']>[1],call:Parameters<ToolDefinition['execute']>[2]):Promise<ToolResult>
   platforms?: readonly string[]
   interact?(
@@ -112,7 +115,7 @@ export interface SessionDirectoryPort {
     input: {
       platform?: string
       query?: string
-      status?: AgentSessionPhase | 'all'
+      status?: AgentSessionPhase | 'all' | 'failed'
       source?: string
       limit: number
     },
@@ -140,7 +143,7 @@ export interface SessionSendGatePort {
   /** 在可信事务内投递，不设确认门。重复调用返回原回执。 */
   commit(
     identity: RunIdentity & { roundId: string },
-    input: { session_id: number; message: string; if_busy?: 'queue' | 'reject'; notify?: string[] },
+    input: { session_id: number; message: string; if_busy?: 'queue' | 'reject' },
     request: { toolCallId: string },
     signal: AbortSignal,
   ): Promise<ToolResult>
@@ -149,7 +152,7 @@ export interface SessionSendGatePort {
 // 游标只保留已授权结果前缀的指纹。每次翻页重新查询，避免缓存正文或沿用被撤销的权限。
 const pages=new Map<string,{key:string,offset:number,digest:string,expires:number}>()
 export async function listPage<T extends {session_id?:number,childId?:string,updated_at:string}>(input:Record<string,unknown>,source:string,
-  drivers:readonly string[],read:(limit:number)=>Promise<T[]>){
+  drivers:readonly string[],read:(limit:number)=>Promise<T[]>, create: 'allow' | 'confirm' | 'deny' = 'confirm'){
   const {cursor,limit=20,...filter}=input
   const key=createHash('sha256').update(JSON.stringify([source,filter,drivers])).digest('hex')
   const start=cursor?pages.get(String(cursor)):undefined
@@ -158,6 +161,7 @@ export async function listPage<T extends {session_id?:number,childId?:string,upd
   const offset=start?.offset??0
   const end=offset+Number(limit)
   const rows=await read(end+1)
+  const observed_at = new Date().toISOString()
   const digest=(n:number)=>createHash('sha256').update(JSON.stringify(rows.slice(0,n).map(r=>[r.session_id??r.childId,r.updated_at]))).digest('hex')
   if(start&&digest(offset)!==start.digest)return expired
   const next_cursor=rows.length>end?randomUUID():null
@@ -165,8 +169,8 @@ export async function listPage<T extends {session_id?:number,childId?:string,upd
     if(pages.size>=512)pages.delete(pages.keys().next().value!)
     pages.set(next_cursor,{key,offset:end,digest:digest(end),expires:Date.now()+300000})
   }
-  return {sessions:rows.slice(offset,end),next_cursor,...(input.include_creators?{creators:drivers.map(driver=>({
-    driver,type: 'session',available:true,workspace_required:driver!=='gugu',accepts_task:true,create:'confirm'
+  return {sessions:rows.slice(offset,end),observed_at,next_cursor,...(input.include_creators?{creators:drivers.map(driver=>({
+    driver,type: 'session',available:true,workspace_required:driver!=='gugu',accepts_task:true,create
   }))}:{})}
 }
 const sessionListSchema = z.strictObject({
@@ -177,7 +181,7 @@ const sessionListSchema = z.strictObject({
   platform: z.string().default('all'),
   query: collaborationText(200).optional(),
   limit: z.number().int().min(1).max(50).default(20),
-  status: z.enum(['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown']).default('all'),
+  status: z.enum(['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown', 'failed']).default('all'),
   source: collaborationText(32).optional(),
 })
 
@@ -208,7 +212,6 @@ const sessionReadSchema = z
 const sessionSendSchema = z.strictObject({
   if_busy: z.enum(['reject', 'queue']).optional(),
   session_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-  notify: z.array(z.enum(['interaction','completed','failed','cancelled','unknown'])).max(5).refine(v => new Set(v).size === v.length).optional(),
   message: collaborationText(4000),
 })
 
@@ -241,7 +244,7 @@ function sessionListDefinition(platforms: readonly string[]): PreparedToolDefini
             unified:{type:'boolean'}, persistent_only:{type:'boolean'}, include_creators:{type:'boolean'}, cursor:{type:'string'},
             platform: { type: 'string', enum: ['all', ...platforms], default: 'all' },
             query: { type: 'string', description: '按会话标题筛选' },
-            status: { type: 'string', enum: ['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown'], default: 'all' },
+            status: { type: 'string', enum: ['all', 'idle', 'running', 'waiting_confirmation', 'waiting_input', 'queued', 'stopping', 'unknown', 'failed'], default: 'all' },
             source: { type: 'string', maxLength: 32, description: '按实际来源筛选，如 web、qq、feishu、wechat、telegram' },
           },
         },
@@ -273,7 +276,7 @@ export function createSessionListTool(port: SessionDirectoryPort): ToolDefinitio
               &&(parsed.status==='all'||parsed.status===c.status))
               .map(c=>({...c,title:c.agentId,source:'subagent',updated_at:c.updatedAt}))
             return [...rows,...children].sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))
-          })
+          }, parsed.include_creators && port.creationPermission ? await port.creationPermission(identity, signal) : 'confirm')
         signal.throwIfAborted()
         return {kind:'completed',successful:!('error' in page),mutated:false,value:page}
       }
@@ -349,14 +352,13 @@ const sessionSendDefinition: PreparedToolDefinition = {
     function: {
       name: 'session_send',
       description:
-        '向当前账号另一个已接入的会话发送一条消息；对方收到的是标注来源的「咕咕消息」，之后由对方会话自主处理。支持本账号的普通会话、已绑定的外部智能体和桌面 IM 私聊，直接投递，群聊不接收。',
+        '向当前账号另一个已接入的会话发送一条消息；对方收到的是标注来源的「咕咕消息」，之后由对方会话自主处理。支持本账号的普通会话、已绑定的外部智能体和已绑定的 IM 私聊和群聊。会话派发不等于直接在 IM 发布消息。',
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
           session_id: { type: 'integer', minimum: 1 },
           if_busy: { type: 'string', enum: ['reject', 'queue'] },
-          notify: { type: 'array', description: '默认省略，只在会话回执更新进度。仅当用户明确要求额外 IM 提醒时填写对应事件。空数组关闭跟踪。', uniqueItems: true, items: { type: 'string', enum: ['interaction','completed','failed','cancelled','unknown'] } },
           message: { type: 'string', minLength: 1, maxLength: 4000 },
         },
         required: ['session_id', 'message'],
@@ -415,8 +417,13 @@ export function createSessionSendTool(port: SessionDirectoryPort, delivery: Sess
       scope.signal.throwIfAborted()
       const target = await port.target(scope.identity, session_id, scope.signal)
       scope.signal.throwIfAborted()
-      if (!target)
-        return failure((await port.rejectionReason?.(scope.identity, session_id)) ?? '目标会话不存在或不属于你')
+      if (!target) {
+        const reason = await port.rejectionReason?.(scope.identity, session_id)
+        return {
+          kind: 'completed', successful: false, mutated: false,
+          value: { code: reason ? 'unsupported' : 'not_found', error: reason ?? '目标会话不存在或不属于你' },
+        }
+      }
       const sender = { ...scope.identity, roundId: scope.roundId }
       return delivery.commit(sender, parsed.data, { toolCallId: call.id }, scope.signal)
     },
@@ -498,13 +505,14 @@ const sessionSetDefinition: PreparedToolDefinition = {
     function: {
       name: 'session_set',
       description:
-        '权限模式单独设置，默认 run，仅在目标支持时使用，session 为持久偏好。权限修改始终需主人确认。查询或设置会话的工作区、模型或思考档位。省略 session_id 表示自身。主人可查询群聊配置，群聊只读。get 返回 effective_mode、effective_scope 和 shell_grants。外部会话 confirm 仅响应原生审批请求，不保证逐条命令询问。查看 supports_remote_interaction 和 permission_stats 核对交互能力与审批记录。工作区单独设置，先查 list_workspaces。配置变更按发起会话权限处理，下轮生效，不发消息。',
+        '权限模式单独设置，默认 run，仅在目标支持时使用，session 为持久偏好。权限修改始终需主人确认。查询或设置会话的工作区、模型或思考档位。省略 session_id 表示自身。群聊和私聊均按本轮主人授权和目标能力处理。get 返回 effective_mode、effective_scope 和 shell_grants。外部会话 confirm 仅响应原生审批请求，不保证逐条命令询问。查看 supports_remote_interaction 和 permission_stats 核对交互能力与审批记录。工作区单独设置，先查 list_workspaces。配置变更按发起会话权限处理，下轮生效，不发消息。',
       parameters: {
         type: 'object',
         additionalProperties: false,
         required: ['action'],
         properties: {
           action: { type: 'string', enum: ['get', 'set','create','cancel'] },
+          items: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object' } },
           revision:{type:'string'},run_id:{type:'string'},driver:{type:'string'},title:{type:'string'},task:{type:'string'},
           session_id: { type: 'integer', minimum: 1 },
           list_models: { type: 'boolean' },
@@ -548,7 +556,7 @@ export function parseSessionOperation(name: string, args: unknown) {
     session_set: configSchema,
   }[name]
   if (!schema || (args && typeof args === 'object' &&
-    ['approval_mode', 'approval_scope', ...(name==='session_read'?[]:['delivery_id']), 'notify'].some(field => field in args))) throw new Error()
+    ['approval_mode', 'approval_scope', ...(name==='session_read'?[]:['delivery_id'])].some(field => field in args))) throw new Error()
   if (name === 'session_read' && args && typeof args === 'object' && 'around_message_id' in args
     && typeof args.around_message_id === 'string' && /^native:[0-9a-f]{24}$/.test(args.around_message_id)) {
     const data = sessionReadSchema.parse({ ...args, around_message_id: 1 })

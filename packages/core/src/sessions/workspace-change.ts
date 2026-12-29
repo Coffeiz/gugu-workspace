@@ -1,3 +1,4 @@
+import { revokeSessionApproval } from './approval.js'
 import type { Database } from '../data/schema.js'
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../contracts/index.js'
@@ -43,6 +44,7 @@ export function desktopBinding(id: string, name: string) {
 }
 
 async function apply(db: Kysely<Database>, backend: Backend, owner: string, id: number, target: Workspace) {
+  await revokeSessionApproval(db, id)
   if (backend === 'postgres') {
     const workspace = target.workspace_id === 'personal' ? null : Number(target.workspace_id)
     await sql`UPDATE agent_sessions SET workspace_id=${workspace}, context_epoch=context_epoch+1 WHERE user_id=${owner} AND id=${id}`.execute(db)
@@ -82,7 +84,7 @@ export async function sessionWorkspaceChange(db: Kysely<Database>, backend: Back
     SELECT active_run_id,title,context_epoch,${pg ? sql`workspace_id` : sql`session_context`} AS binding,
       EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
         AND c.status='waiting') ${pg ? sql`` : sql`OR EXISTS (
-          SELECT 1 FROM agent_session_send_receipts r WHERE r.target_session_id=s.id AND r.dispatch='queued'
+          SELECT 1 FROM agent_inbox_deliveries r WHERE r.target_session_id=s.id AND r.dispatch='queued'
         )`} AS waiting
     FROM agent_sessions s WHERE user_id=${owner} AND id=${id} AND ${target}
     ${pg && input.confirmed ? sql`FOR UPDATE` : sql``}`.execute(db)

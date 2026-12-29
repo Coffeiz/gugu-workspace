@@ -151,6 +151,7 @@ it.each([
 const unexpected = async (): Promise<never> => { throw new Error('测试必须从普通 Runner 的工具端口执行') }
 const toolContracts: ReturnType<typeof createSubagentService> = {
   spawn: unexpected, send: unexpected, sendToParent: unexpected, wait: unexpected, waitInbox: unexpected,
+  inspectStatus: unexpected, history: unexpected, list: unexpected,
   snapshot: unexpected, inspect: unexpected, cancel: unexpected, cancelChildren: unexpected, catalog: unexpected,
 }
 
@@ -218,6 +219,8 @@ it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前�
   expect(texts).toHaveLength(3)
   expect(texts[1]).not.toContain(finalMessage)
   expect(texts[2]?.split(finalMessage)).toHaveLength(2)
+  expect(texts[2]).toContain('[final_message]' + finalMessage)
+  expect(texts[2]).toContain('[target]child:' + childId)
 })
 
 it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单', '登记后释放会话'] as const)('父 Run 的子任务处理：%s', async mode => {
@@ -251,7 +254,7 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
         input: { type: 'subagent', agent_id: 'builtin:searcher', task: '合成研究', ...(background ? { allow_background_report: true } : {}) } }])
       else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { targets: [{ target: 'child:' + childId }], ...(timed || detached ? { timeout: 10 } : {}) } }])
       else if (background || timed) {
-        if (timed) expect(JSON.stringify(context.prepared.area.entries)).toContain('timedOut')
+        if (timed) expect(JSON.stringify(context.prepared.area.entries)).toContain('timed_out')
         yield* events('继续处理其他事务')
       }
       else {

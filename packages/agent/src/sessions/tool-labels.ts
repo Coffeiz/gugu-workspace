@@ -126,6 +126,9 @@ export function toolLabelLocale(locale?: string | null): ToolLabelLocale {
 
 /** 固定工具适配器只在展示时解包，保持调用和收据的实际工具名称。 */
 function displayName(name: string) {
+  // 旧会话记录仅转换展示名，不把旧工具名重新注册为可执行入口。
+  if (name === 'read_conversation') return 'session_read'
+  if (name === 'search_conversations') return 'session_search'
   return name === 'send_file' ? 'send_item' : canonicalAgentToolName(name)
 }
 

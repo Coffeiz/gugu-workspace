@@ -100,8 +100,12 @@ function projectedIssues(schema: Schema, input: unknown, error?: unknown): Issue
       out.push({ path: location.path || '$', rule: 'oneOf', message: 'run_id 和 delivery_id 必须且只能提供一个。' })
       continue
     }
+    if (constraint === 'unique_options') {
+      out.push({ path: location.path, rule: 'uniqueItems', message: 'option_ids 中有重复选项，请每个选项只提交一次。' })
+      continue
+    }
     if (constraint === 'unique_targets') {
-      out.push({ path: location.path, rule: 'uniqueItems', message: '每个 target 只能出现一次。' })
+      out.push({ path: location.path, rule: 'uniqueItems', message: '同一会话的执行编号或同一子任务不能重复。' })
       continue
     }
     if (constraint === 'all_day_time_required' && location.path === 'time') {

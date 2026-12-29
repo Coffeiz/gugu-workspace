@@ -687,6 +687,8 @@ export type ToolResult = {
   readonly kind: 'completed'
   readonly value: unknown
   readonly modelValue?: unknown
+  /** 仅用于后台等待复核，不投影给模型。 */
+  readonly waitBindings?: Readonly<Record<string, string>>
   readonly successful: boolean
   readonly mutated: boolean
   readonly artifact?: unknown
@@ -711,6 +713,7 @@ export interface RunEvent {
 }
 
 export interface PeerWait {
+  readonly bindings?: Readonly<Record<string, string>>
   readonly toolCallId:string
   readonly waitId:string
   readonly deadlineMs:number

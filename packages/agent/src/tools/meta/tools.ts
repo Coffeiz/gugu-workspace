@@ -157,7 +157,6 @@ export function createAskUserTool(ports?: AskUserAuthorizationPort):ToolDefiniti
         if (key in args && args[key as keyof typeof args] !== undefined) invalid(key)
     } else {
       if (args.questions !== undefined) invalid('questions')
-      if (args.body === undefined) invalid('body')
     }
   })
   const parameters = z.toJSONSchema(schema)

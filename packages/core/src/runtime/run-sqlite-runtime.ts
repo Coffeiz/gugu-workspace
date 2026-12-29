@@ -18,7 +18,7 @@ interface SqliteAgentPersistenceOptions<C> {
   admission: NonNullable<Parameters<typeof createSqliteAgentAdmission>[1]>
   history: Parameters<typeof createSqliteAgentRunStore<C>>[2]
   projection: AgentRunEventProjection
-  settleStoppedRun?: (identity: RunIdentity) => Promise<void>
+  settleStoppedRun?: (identity: RunIdentity, cause?: unknown) => Promise<void>
   diagnose?: (code: 'finalization_hook_failed', failure: { identity: RunIdentity; phase: 'idle'; error: unknown }) => void
 }
 
@@ -37,13 +37,13 @@ export function createSqliteAgentPersistence<C>(options: SqliteAgentPersistenceO
       return createAgentChatService({
         ...admission,
         ...coordination,
-        async failStart(identity) {
+        async failStart(identity, cause) {
           try { await coordination.failStart(identity) }
           catch (error) {
             try { options.diagnose?.('finalization_hook_failed', { identity, phase: 'idle', error }) }
             catch { /* 诊断失败不得阻止后续结算。 */ }
           }
-          await options.settleStoppedRun?.(identity)
+          await options.settleStoppedRun?.(identity, cause)
         },
         diagnose: options.diagnose,
         harness,

@@ -30,6 +30,8 @@ export interface AcpProvider {
     inspect(id: string, command: Command): Promise<Presence>
     remove(id: string, command: Command): Promise<void>
   }
+  diagnoseFailure?(root: string, pid: number, session: string, start: number, end: number):
+    Promise<import('@gugu/model-gateway/run-failure').RunFailure | undefined>
   profile?(): string
   bundledEnv?(): Promise<Record<string, string>>
   activation?: {

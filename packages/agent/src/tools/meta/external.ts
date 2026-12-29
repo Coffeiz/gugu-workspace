@@ -84,6 +84,8 @@ type Entry = {
   session_id: number
   platform?: string
   source: string | null
+  queued_count?: number
+  status?: string
   execution_phase: string
   title: string
   updated_at: string
@@ -92,7 +94,7 @@ export function mergeSessionDirectory<T extends Entry>(rows: readonly T[], input
   const query = String(input.query ?? '').toLowerCase()
   return rows.filter(row =>
     (!input.platform || input.platform === 'all' || row.platform === input.platform) &&
-    (!input.status || input.status === 'all' || row.execution_phase === input.status) &&
+    (!input.status || input.status === 'all' || row.execution_phase === input.status || (input.status === 'failed' && row.status === 'failed') || (input.status === 'queued' && !!row.queued_count)) &&
     (!input.source || (row.source ?? 'web') === input.source) &&
     row.title.toLowerCase().includes(query))
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.session_id - a.session_id)

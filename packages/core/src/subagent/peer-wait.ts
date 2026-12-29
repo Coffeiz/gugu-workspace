@@ -1,4 +1,6 @@
+import { publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { waitState } from '@gugu/agent/tools/agents/wait'
+import { boundPostgresSession } from '../sessions/session-tools.js'
 import { deliveryPhase } from '../sessions/activity.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
@@ -17,14 +19,14 @@ type Row = {
 type Ref = PeerWait['targets'][number]
 
 export async function registerPeerWait(tx: Db, identity: RunIdentity, wait: PeerWait) {
-  const { toolCallId, waitId, deadlineMs, targets, mode, onInteraction } = wait
+  const { toolCallId, waitId, deadlineMs, targets, mode, onInteraction, bindings } = wait
   // 先取得写锁再读图。SQLite 的首条写操作串行化登记，PG 按所有者串行化。
   const owner = identity.ownerId.replaceAll('-', '')
   if (tx.getExecutor().adapter instanceof PostgresAdapter)
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${'peer-wait:' + owner},0))`.execute(tx)
   const { rows: inserted } = await sql`INSERT INTO agent_peer_waits(owner_id,source_id,source_run,call_id,wait_id,refs,deadline_ms,check_ms)
     VALUES(${identity.ownerId},${Number(identity.sessionId)},${identity.runId},${toolCallId},${waitId},
-      ${JSON.stringify({ targets, mode, onInteraction })},${deadlineMs},0)
+      ${JSON.stringify({ targets, mode, onInteraction, bindings })},${deadlineMs},0)
     ON CONFLICT(owner_id,source_id,source_run,call_id) DO NOTHING RETURNING wait_id`.execute(tx)
   if (!inserted.length) return
   const { rows } = await sql<Pick<Row, 'source_id' | 'refs'>>`
@@ -62,14 +64,11 @@ async function inspect(tx: Db, owner: string, ref: Ref) {
   const key = backend === 'postgres' ? owner : owner.replaceAll('-', '')
   const run = ref.run_id ?? ref.delivery_id
   if (!run) return { ...ref, status: 'unknown' }
-  const { rows: [row] } = await sql<{ status: string | null; active_run_id: string | null }>`
-    SELECT c.status,s.active_run_id FROM agent_sessions s LEFT JOIN agent_run_checkpoints c
+  const { rows: [row] } = await sql<{ status: string | null; active_run_id: string | null; source: string | null }>`
+    SELECT c.status,s.active_run_id,${backend === 'postgres' ? sql`s.source` : sql`NULL`} AS source FROM agent_sessions s LEFT JOIN agent_run_checkpoints c
       ON c.user_id=s.user_id AND c.session_id=s.id AND c.run_id=${run}
-    WHERE s.id=${id} AND s.user_id=${key}
-      AND (s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
-      ${backend === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
-        WHERE im.owner_id=s.user_id AND im.session_id=s.id)` : sql``}`.execute(tx)
-  if (!row) return { ...ref, status: 'unknown' }
+    WHERE s.id=${id} AND s.user_id=${key}`.execute(tx)
+  if (!row || (row.source && row.source !== 'web' && !await boundPostgresSession(tx,key,id))) return { ...ref, status: 'unknown' }
   const current = row.active_run_id === run
   const terminal = row.status && ['completed', 'failed', 'cancelled'].includes(row.status)
   let status = current || terminal ? row.status : null
@@ -87,6 +86,19 @@ async function inspect(tx: Db, owner: string, ref: Ref) {
   return { ...ref, status }
 }
 
+// 状态事件只提前核对，不代替账本。登记前到达的事件由首次扫描覆盖。
+export async function expediteExternalWaits(db: Db, ownerId: string, target: number) {
+  const changed = await sql`UPDATE agent_peer_waits SET check_ms=0
+    WHERE owner_id=${ownerId} AND resolution IS NULL AND check_ms>0
+    AND EXISTS (SELECT 1 FROM json_each(refs,'$.targets') t
+      WHERE json_extract(t.value,'$.target')=${'session:' + target}) RETURNING wait_id`.execute(db)
+  return changed.rows.length > 0
+}
+
+// 外部执行账本由宿主按当前账号读取。不能在 Core 写事务内跨进程查询，队列查询会回到同一数据库。
+type ExternalResult = string | { status: 'failed'; failure: RunFailure }
+export type ExternalWaitReader = (ref: Ref, source: number, binding: string) => Promise<ExternalResult | null>
+
 export async function flushPeerWaits(
   db: Db,
   owner: string | null,
@@ -95,11 +107,30 @@ export async function flushPeerWaits(
     tx: Db,
     entry: { identity: RunIdentity; toolCallId: string; peer: Record<string, unknown> },
   ) => Promise<void>,
+  readExternal?: ExternalWaitReader,
 ) {
   const { rows } = await sql<Row>`SELECT * FROM agent_peer_waits WHERE resolution IS NULL AND check_ms<=${now}
     ${owner === null ? sql`` : sql`AND owner_id=${owner}`} ORDER BY check_ms,deadline_ms,wait_id LIMIT 64`.execute(db)
   let delivered = 0
   for (const row of rows) {
+    const { targets, mode, onInteraction, cycle, bindings } = JSON.parse(row.refs) as PeerWait & { cycle?: boolean }
+    const external = new Map<Ref, string>()
+    const failures = new Map<Ref, RunFailure>()
+    if (!cycle && owner !== null && !(db.getExecutor().adapter instanceof PostgresAdapter)) {
+      await Promise.all(targets.map(async ref => {
+        if (Number(ref.target.slice(8)) <= 2147483647) return
+        // 临时断线留待下次核对，删除或撤权时停止续跑。
+        const binding = bindings?.[ref.target]
+        const status = binding && readExternal
+          ? await readExternal(ref, row.source_id, binding).catch(() => null)
+          : 'revoked'
+        if (status && typeof status === 'object') {
+          const failure = publicRunFailure(status.failure)
+          if (failure) failures.set(ref, failure)
+          external.set(ref, 'failed')
+        } else external.set(ref, status ?? (now >= Number(row.deadline_ms) ? 'unknown' : 'unavailable'))
+      }))
+    }
     const sent = await db.transaction().execute(async (tx) => {
       // 条件更新与加密入箱在同一个事务，失败自动释放本次领取。
       const { rows: claimed } =
@@ -107,17 +138,16 @@ export async function flushPeerWaits(
         WHERE wait_id=${row.wait_id} AND resolution IS NULL AND check_ms<=${now} RETURNING wait_id`.execute(tx)
       if (!claimed.length) return false
       const sqlite = !(tx.getExecutor().adapter instanceof PostgresAdapter)
-      const source = await sql`SELECT 1 FROM agent_sessions s
+      const source = await sql<{source:string | null}>`SELECT ${sqlite ? sql`NULL` : sql`s.source`} AS source FROM agent_sessions s
         WHERE s.id=${row.source_id} AND replace(CAST(s.user_id AS text),'-','')=${row.owner_id.replaceAll('-', '')}
-          AND (s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
-          ${sqlite ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
-            WHERE im.owner_id=s.user_id AND im.session_id=s.id)` : sql``}`.execute(tx)
-      if (!source.rows.length) {
+          `.execute(tx)
+      const session = source.rows[0]
+      if (!session || [...external.values()].includes('revoked') || (session.source && session.source !== 'web' && !await boundPostgresSession(tx,row.owner_id,row.source_id))) {
         await sql`UPDATE agent_peer_waits SET resolution='unavailable' WHERE wait_id=${row.wait_id}`.execute(tx)
         return false
       }
-      const { targets, mode, onInteraction, cycle } = JSON.parse(row.refs) as PeerWait & { cycle?: boolean }
-      const results = cycle ? [] : await Promise.all(targets.map((ref) => inspect(tx, row.owner_id, ref)))
+      const results = cycle ? [] : await Promise.all(targets.map(ref => external.has(ref)
+        ? { ...ref, status: external.get(ref)!, ...(failures.has(ref) && {failure: failures.get(ref)}) } : inspect(tx, row.owner_id, ref)))
       const pending = targets.filter((_, index) => !['completed','failed','cancelled'].includes(results[index]?.status ?? 'unknown'))
       const state = cycle ? 'cycle' : waitState(results, mode, onInteraction, now >= Number(row.deadline_ms))
       if (!state) return false

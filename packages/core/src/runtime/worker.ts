@@ -1,6 +1,6 @@
 import { externalCanvasBatch, canvasOperationReceipt } from '../mind/external-batch.js'
 import { applyCanvasEditBatch } from '../mind/canvas-edits.js'
-import { createSessionApprovalCommand, initializeSessionApproval } from '../sessions/approval.js'
+import { initializeManualApproval, createSessionApprovalCommand, initializeSessionApproval } from '../sessions/approval.js'
 import { sessionWorkspaceChange, workspaceChangeRejection } from '../sessions/workspace-change.js'
 import { sessionWorkspaceDirectories } from '../sessions/desktop.js'
 import {sessionSettings} from '../sessions/model-settings.js'
@@ -94,7 +94,7 @@ import { desktopMcp } from './desktop-resources.js'
 import { createDesktopMcpAgentRuntime } from '../mcp/desktop-agent-runtime.js'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '@gugu/model-gateway/providers/transport/node'
 import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
-import { isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
+import { desktopHostTimeoutMs, isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
 import { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
 import { desktopScheduledTaskId, desktopScheduledTasks } from '../tasks/desktop.js'
 import { createLocalPreferenceTextFiles } from '../preferences/text-files.js'
@@ -170,13 +170,7 @@ try {
       return Promise.reject(new CoreError('invalid_request', '桌面 Agent 宿主能力未开放'))
     signal?.throwIfAborted()
     const requestId = ++hostRequestSequence
-    let timeoutMs = 15_000
-    if (method === 'agent.media.transcribe') timeoutMs = 30_000
-    if (method === 'agent.search.deep_research' || method === 'agent.search.image_search') timeoutMs = 120_000
-    // 云生图服务最多等待 780 秒，额外预留结果传输时间。
-    if (method === 'agent.media.generateCloudImage') timeoutMs = 810_000
-    // 为 QQ 分块上传和随后提交文件消息预留时间。
-    if (method === 'agent.im.sendAttachment') timeoutMs = 330_000
+    const timeoutMs = desktopHostTimeoutMs(method, params)
     return new Promise((resolve, reject) => {
       const finish = () => {
         pendingHostRequests.delete(requestId)
@@ -349,7 +343,8 @@ try {
             && ![...compactions.values()].some(run => !run.result)
         } else if (job.method === 'im.inbox.admit') {
           validateCommandParams(job.method, job.params)
-          result = await admitDesktopImEvent(runtime.db, ownerId, job.params)
+          result = await admitDesktopImEvent(runtime.db, ownerId, job.params,
+            agentRuns && ((id, runId) => agentRuns.notifyCancel(id, runId)))
         } else if (job.method === 'im.inbox.status') {
           validateCommandParams(job.method, job.params)
           const sessionId = await readDesktopImSessionId(runtime.db, ownerId, job.params)
@@ -771,7 +766,7 @@ try {
                   result = plan
                   break
                 }
-                const version = initialCreationStamp(title, plan)
+                const version = initialCreationStamp(title, plan, approvalMode)
                 if (action === 'plan') {
                   result = { version, workspace: plan.workspace.workspace_name, model: plan.model?.label, effort: plan.model?.effort }
                   break
@@ -781,11 +776,11 @@ try {
               }
               if (!job.operationId) throw new CoreError('invalid_request', '创建会话必须提供稳定操作标识')
               const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params, async tx => {
-                const created = await createDesktopAgentSession(tx, ownerId, title, greeting, initial ? undefined : approvalMode)
+                const created = await createDesktopAgentSession(tx, ownerId, title, greeting, undefined, !!initial && title !== '新会话')
                 if (initial) {
                   await applyInitialSessionSettings(tx, 'sqlite', ownerId, created.id, job.operationId!, initial)
                   await initializeSessionApproval(tx, 'sqlite', ownerId, created.id, approvalMode, true)
-                }
+                } else await initializeManualApproval(tx, 'sqlite', ownerId, created.id, approvalMode, true)
                 return created
               }, { signal })
               result = outcome.result
@@ -1290,11 +1285,11 @@ try {
         } else if (job.method === 'calendar.sync') {
           validateCommandParams(job.method, job.params)
           result = await desktopCalendarSync(runtime.db, ownerId, job.params, signal)
-        } else if (job.method === 'external.imReply') {
+        } else if (job.method === 'external.inbox') {
           validateCommandParams(job.method, job.params)
-          const { deliverImReply } = await import('../sessions/im-reply.js')
-          result = await deliverImReply(runtime.db, ownerId, job.params,
-            payload => hostRequest('agent.schedules.im.deliver', payload, signal))
+          if (!agentRuns?.inbox || !job.params.input || typeof job.params.input !== 'object')
+            throw new CoreError('invalid_request','收件箱不可用')
+          result = await agentRuns.inbox(job.params.input as Fields, signal)
         } else if (job.method === 'external.read') {
           validateCommandParams(job.method, job.params)
           const { readExternalTool } = await import('./external-read.js')

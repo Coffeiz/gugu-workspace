@@ -56,10 +56,23 @@ export async function readActivity(
   const delivery = requested && !run ? await deliveryPhase(db, backend, owner, session, requested) : null
   const execution = run?.run_id ?? (delivery ? requested! : null)
   const now = Date.now()
-  const terminal = !!run && ['failed', 'cancelled', 'completed', 'unknown'].includes(run.status)
-  let status = delivery ?? (terminal ? run.status : phase)
+  const terminal = delivery === 'failed' || !!run && ['failed', 'cancelled', 'completed', 'unknown'].includes(run.status)
+  let status = delivery ?? (terminal && run ? run.status : phase)
   if (requested && !delivery && !terminal && !run?.current) status = 'unknown'
   if (run?.status === 'running' && status === 'idle') status = 'running'
+  if (run && !terminal && !status.startsWith('waiting') && status !== 'stopping') {
+    const tool = backend === 'sqlite' ? sql`json_extract(p.schema_json,'$.context.tool_name')` : sql`p.schema_json #>> '{context,tool_name}'`
+    const alive = backend === 'sqlite' ? sql`julianday(p.expires_at)>julianday('now')` : sql`p.expires_at>clock_timestamp()`
+    const { rows: [prompt] } = await sql<{ id: number; kind: string; tool: string | null }>`
+      SELECT p.id,p.kind,${tool} AS tool FROM agent_interaction_bindings b
+      JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+      WHERE b.user_id=${owner} AND b.session_id=${session} AND b.run_id=${run.run_id}
+        AND p.status='active' AND ${alive} ORDER BY p.id DESC LIMIT 1`.execute(db)
+    if (prompt)
+      status = prompt.kind === 'choice' || prompt.kind === 'question' || prompt.kind === 'multi_choice'
+        ? (prompt.tool === 'ask_user' ? 'waiting_input' : 'waiting_confirmation')
+        : 'waiting_confirmation'
+  }
   const { rows } = run && includeTools
     ? await sql<{ tool_id: string; name: string; state: string; started: number; updated: number }>`
     SELECT tool_id,name,state,started,updated FROM agent_activity WHERE session_id=${session} AND run_id=${run.run_id}
@@ -108,11 +121,15 @@ export async function readActivity(
 // 仅检查该次投递，不把同一会话上另一轮的阶段套到尚无检查点的消息上。
 export async function deliveryPhase(db: Kysely<any>, backend: 'sqlite' | 'postgres', owner: string, session: number, run: string) {
   const { rows: [receipt] } = await sql<{ dispatch: string }>`
-    SELECT r.dispatch FROM agent_session_send_receipts r JOIN agent_sessions s ON s.id=r.target_session_id
+    SELECT ${backend === 'sqlite' ? sql`CASE WHEN r.dispatch='started' AND EXISTS (
+      SELECT 1 FROM agent_run_controls c WHERE c.user_id=s.user_id AND c.session_id=r.target_session_id
+        AND c.run_id=r.target_run_id AND c.startup_failed=1
+    ) THEN 'failed' ELSE r.dispatch END` : sql`r.dispatch`} AS dispatch
+    FROM agent_inbox_deliveries r JOIN agent_sessions s ON s.id=r.target_session_id
     WHERE s.user_id=${owner} AND r.target_session_id=${session} AND r.target_run_id=${run}
-      AND r.dispatch<>'replayed' LIMIT 1`.execute(db)
+      AND r.dispatch IN ('queued','started','cancelled') LIMIT 1`.execute(db)
   if (!receipt) return null
-  if (receipt.dispatch === 'cancelled') return 'cancelled'
+  if (receipt.dispatch === 'cancelled' || receipt.dispatch === 'failed') return receipt.dispatch
   if (backend === 'sqlite') return receipt.dispatch === 'queued' ? 'queued' : receipt.dispatch === 'started' ? 'running' : null
   const { rows: [dispatch] } = await sql<{ state: string }>`SELECT state FROM agent_run_dispatch
     WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}

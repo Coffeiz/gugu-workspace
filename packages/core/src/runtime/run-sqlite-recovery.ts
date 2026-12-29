@@ -23,7 +23,7 @@ export async function settleClosedSqliteInteraction(db: Kysely<Database>, path: 
         OR EXISTS (SELECT 1 FROM agent_interaction_bindings b
           JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
           WHERE b.user_id=c.user_id AND b.session_id=c.session_id AND b.run_id=c.run_id
-            AND (p.status='expired' OR (p.status='active' AND p.expires_at<=${at})))
+            AND (p.status='expired' OR (p.status='active' AND julianday(p.expires_at)<=julianday(${at}))))
       )`.execute(db)
   if (!rows.length) return false
   const leases = createSqliteAgentRunLeasePort(db)
@@ -39,6 +39,11 @@ export async function settleClosedSqliteInteraction(db: Kysely<Database>, path: 
           WHERE user_id=${owner} AND session_id=${identity.sessionId} AND status IN ('active','expired')
             AND id IN (SELECT prompt_id FROM agent_interaction_bindings
               WHERE user_id=${owner} AND session_id=${identity.sessionId} AND run_id=${identity.runId})`.execute(tx)
+        await sql`UPDATE interaction_actions SET status=${disposition}
+          WHERE status='pending' AND prompt_id IN (
+            SELECT prompt_id FROM agent_interaction_bindings
+            WHERE user_id=${owner} AND session_id=${identity.sessionId} AND run_id=${identity.runId}
+          )`.execute(tx)
       },
     })
     const previous = await store.read(identity)
@@ -49,7 +54,7 @@ export async function settleClosedSqliteInteraction(db: Kysely<Database>, path: 
         JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
         WHERE b.user_id=a.user_id AND b.session_id=a.session_id AND b.run_id=a.run_id
           AND b.interaction_id=${previous.pending.id} AND b.tool_call_id=${previous.pending.toolCall.id}
-          AND (p.status='expired' OR (p.status='active' AND p.expires_at<=${at}))
+          AND (p.status='expired' OR (p.status='active' AND julianday(p.expires_at)<=julianday(${at})))
       ) AS expired
       FROM agent_run_admissions a
       LEFT JOIN agent_run_controls c ON c.user_id=a.user_id AND c.session_id=a.session_id AND c.run_id=a.run_id
@@ -140,7 +145,7 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
   reconcile?: (call: ToolCall, identity: RunIdentity & { roundId: string }) => Promise<ToolResult>,
   resume?: (checkpoint: RunCheckpoint<CanonicalRunContext>) => Promise<boolean>,
   restoreBoundRun?: (identity: RunIdentity, source: string | null) => boolean | Promise<boolean>,
-  stoppedRun?: { identity: RunIdentity; parent?: RunIdentity },
+  stoppedRun?: { identity: RunIdentity; parent?: RunIdentity; cause?: unknown },
 ): Promise<void> {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   if (!stoppedRun) {
@@ -229,7 +234,8 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
     try {
       const sequence = previous.sequence + 1
       const text = previous.displayTimeline.filter(item => item.kind === 'assistant' && item.text).map(item => item.text).join('\n\n')
-      const errorCode = 'desktop_run_interrupted'
+      const full = storageFull(stoppedRun?.cause)
+      const errorCode = full ? 'desktop_storage_full' : 'desktop_run_interrupted'
       // 已派发的调用只读取收据，排队中的调用不会触发查询。
       const roundId = `${identity.runId}:${previous.round}`
       const started = new Set(previous.displayTimeline.filter(item => item.kind === 'tool'
@@ -237,9 +243,12 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
       const recovered = new Map<string, Extract<ToolResult, { kind: 'completed' }>>()
       const inflight = new Map((previous.inflightCalls ?? []).map(call => [call.id, call]))
       if (previous.inflightCall) inflight.set(previous.inflightCall.id, previous.inflightCall)
+      // 回执先于 tool_done 落盘。仅恢复同轮已启动工具的控制状态，不向展示层暴露检查点封装或私有载荷。
+      const completed = new Map((previous.toolResults ?? []).flatMap(({ callId, result }) =>
+        started.has(callId) && result.kind === 'completed' ? [[callId, result.successful] as const] : []))
       if (reconcile) {
         for (const call of inflight.values()) {
-          if (!started.has(call.id)) continue
+          if (!started.has(call.id) || completed.has(call.id)) continue
           try {
             const result = await reconcile(call, { ...identity, roundId })
             if (result.kind === 'completed') recovered.set(call.id, result)
@@ -251,6 +260,9 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
         .map(item => {
           const result = item.kind === 'tool' && item.roundId === roundId && item.toolStatus === 'unknown'
             && item.toolCallId ? recovered.get(item.toolCallId) : undefined
+          if (item.kind === 'tool' && item.roundId === roundId && item.toolStatus === 'unknown'
+            && item.toolCallId && completed.has(item.toolCallId))
+            return { ...item, toolStatus: completed.get(item.toolCallId) ? 'success' : 'error' }
           return result ? { ...item, toolStatus: result.successful ? 'success' : 'error',
             toolResult: projectPersistentToolResult(result.value, true) } : item
         })
@@ -259,10 +271,11 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
         && item.roundId === roundId && item.toolStatus === 'queued').map(item => item.toolCallId))
       const remoteStatusUnknown = previous.remoteStatusUnknown === true
         || Boolean(previous.unpersistedToolResult)
-        || [...inflight.keys()].some(id => !recovered.has(id) && !queued.has(id))
+        || [...inflight.keys()].some(id => !completed.has(id) && !recovered.has(id) && !queued.has(id))
         || displayTimeline.some(item => item.kind === 'tool' && item.toolStatus === 'unknown')
       const status = remoteStatusUnknown ? 'unknown' : 'failed'
-      const message = remoteStatusUnknown ? '上次桌面运行已中断，远端执行结果无法确认'
+      const message = full ? '本地存储空间不足，任务已停止。请释放空间并核对操作结果，避免重复操作。'
+        : remoteStatusUnknown ? '上次桌面运行已中断，远端执行结果无法确认'
         : previous.phase === 'provider' ? '本次回复中断，可能不完整。'
           : recovered.size ? '上次桌面运行已中断，已恢复工具结果。'
             : '本次运行已中断。'
@@ -284,6 +297,13 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
 }
 
 /** 生成器退出后，只结算该运行；仍有有效租约时交由当前执行者处理。 */
-export function settleStoppedSqliteAgentRun(db: Kysely<Database>, path: string, identity: RunIdentity, parent?: RunIdentity) {
-  return settleExclusiveSqliteAgentRuns(db, path, identity.ownerId, undefined, undefined, undefined, { identity, parent })
+export function settleStoppedSqliteAgentRun(db: Kysely<Database>, path: string, identity: RunIdentity, parent?: RunIdentity, cause?: unknown) {
+  return settleExclusiveSqliteAgentRuns(db, path, identity.ownerId, undefined, undefined, undefined, { identity, parent, cause })
+}
+
+function storageFull(cause: unknown) {
+  for (let depth = 0; depth < 6 && cause instanceof Error; depth++, cause = cause.cause) {
+    if ('code' in cause && (cause.code === 'SQLITE_FULL' || cause.code === 'ENOSPC')) return true
+  }
+  return false
 }

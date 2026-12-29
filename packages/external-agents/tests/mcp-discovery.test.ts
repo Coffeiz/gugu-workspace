@@ -1,3 +1,4 @@
+import { projectToolResult } from '../../agent/src/providers/tool-result-format.js'
 import { expect, it } from 'vitest'
 import { connect } from 'node:net'
 import { openMcp } from '../src/server/mcp.js'
@@ -57,4 +58,50 @@ it('openMcp 在 initialize 响应中返回 instructions', async () => {
   } finally {
     bridge.close()
   }
+})
+
+it('外部客户端使用 name 回报时仍经过目录授权，歧义名称不执行', async () => {
+  const calls: unknown[] = []
+  const bridge = await openMcp({
+    tools: bridgeTools(),
+    call: async (name, input) => {
+      calls.push({ name, input })
+      return { code:'denied', error: '未获授权' }
+    },
+    project: (name, value) => ({ text: name, isError: Boolean((value as { error?: string }).error) }),
+  })
+  const args = { target: 'session:42', message: '测试回报', if_busy: 'queue' }
+  const invoke = (fields: Record<string, unknown>) => rpc(Number(bridge.env.GUGU_PORT), bridge.env.GUGU_KEY, {
+    jsonrpc: '2.0', id: 1, method: 'tools/call',
+    params: { name: 'gugu_call_tool', arguments: { ...fields, arguments: args } },
+  })
+  try {
+    const expected = { content: [{ type: 'text', text: 'agent_send' }], isError: true, structuredContent: {code:'denied', message:'agent_send'} }
+    expect((await invoke({ name: 'agent_send' })).result).toEqual(expected)
+    expect((await invoke({ tool_name: 'agent_send' })).result).toEqual(expected)
+    expect((await invoke({ name: 'agent_send', tool_name: 'agent_set' })).result).toMatchObject({isError:true, structuredContent:{code:'tool_input_invalid'}})
+    expect((await invoke({ name: 42 })).result).toMatchObject({isError:true, structuredContent:{code:'tool_input_invalid'}})
+    const call = { name: 'gugu_call_tool', input: { tool_name: 'agent_send', arguments: args } }
+    expect(calls).toEqual([call, call])
+  } finally {
+    bridge.close()
+  }
+})
+
+it('合法 MCP 调用的异常返回安全工具错误，非法协议参数保留 RPC 错误', async () => {
+  const bridge = await openMcp({
+    tools: bridgeTools(),
+    call: async () => { throw new Error('合成私密信息') },
+    project: projectToolResult,
+  })
+  const invoke = (args: unknown) => rpc(Number(bridge.env.GUGU_PORT), bridge.env.GUGU_KEY, {
+    jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'gugu_search_tools',arguments:args},
+  })
+  try {
+    const result = await invoke({query:'合成查询内容'})
+    expect(result).toMatchObject({result:{isError:true,structuredContent:{code:'tool_execution_failed'}}})
+    expect(result).toMatchObject({ result: { content: [{ text: expect.stringContaining('[code]tool_execution_failed') }] } })
+    expect(JSON.stringify(result)).not.toMatch(/合成私密信息|合成查询内容/)
+    expect(await invoke([])).toMatchObject({error:{code:-32602}})
+  } finally { bridge.close() }
 })

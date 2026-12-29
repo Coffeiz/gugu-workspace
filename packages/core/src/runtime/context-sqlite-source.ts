@@ -73,6 +73,7 @@ export function createSqliteAgentSessionSource(
                 OR coalesce(m.history_anchor_seq,m.message_seq)>
                   max(s.baseline_message_seq,${snapshotBaseline ?? 0},coalesce(summary.covers_until_seq,0)))
             ))
+            AND coalesce(m.run_id,'') NOT LIKE 'report:%'
             AND NOT (m.role='system' AND coalesce(json_extract(m.content_json,'$.kind'),'')=${backgroundWaitAnchorKind})
           LEFT JOIN agent_messages anchor ON anchor.session_id=s.id AND anchor.message_seq=m.history_anchor_seq
             AND anchor.role='user' AND anchor.run_id=m.run_id

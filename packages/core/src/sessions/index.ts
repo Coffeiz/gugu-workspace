@@ -25,5 +25,5 @@ export { createPostgresAgentSessionDirectoryReader } from './data.js'
 
 export * from './pins.js'
 
-export { createSessionApprovalCommand, sessionAutomatic, initializeSessionApproval, type SessionApproval, type SessionApprovalCommand, type ApprovalMode } from '../sessions/approval.js'
+export { createSessionApprovalCommand, sessionAutomatic, initializeSessionApproval, initializeManualApproval, type SessionApproval, type SessionApprovalCommand, type ApprovalMode } from '../sessions/approval.js'
 export * from '../sessions/tracking.js'

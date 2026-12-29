@@ -53,24 +53,52 @@ export function projectSessionMessageContent(row: Pick<MessageRow, 'content' | '
   return { text: plain || texts.join('\n'), fromSessionId, sentAt, forwardable: allowed }
 }
 
-/** 桌面端查找、写入和唤醒共用此条件，群聊与子会话不接收投递。 */
+// 普通派单必须命中账号下的主会话。群聊还必须保有该账号的 IM 绑定。
 export const desktopSessionDeliveryTarget = sql`(s.source IS NULL OR s.source='web')
-  AND coalesce(s.chat_type,'c2c')='c2c'`
+  AND (coalesce(s.chat_type,'c2c')='c2c' OR (s.chat_type='group' AND EXISTS (
+    SELECT 1 FROM desktop_im_sessions im WHERE im.owner_id=s.user_id AND im.session_id=s.id)))`
 
-/** 会话工具使用的 owner 限定读取器；列表与消息均排除 subagent 与摘要。 */
+/** 跨会话协作只使用当前绑定。工具投递是内部事件，不能伪造 IM 主人来信。 */
+export async function boundPostgresSession(db: Kysely<any>, owner: string, id: number,
+  origin?: { platform: string; botId: string; platformUserId: string; chatType: 'c2c' | 'group'; chatId: string | null }) {
+  // 以 IM 身份发起协作时，另核对密封调度记录里的原始发言人和路由。
+  const sender = origin ? sql`AND b.platform=${origin.platform} AND s.bot_id=${origin.botId}
+    AND b.owner_platform_user_id=${origin.platformUserId} AND s.chat_type=${origin.chatType}
+    ${origin.chatType === 'group' ? sql`AND s.chat_id=${origin.chatId}` : sql``}` : sql``
+  const { rows } = await sql`SELECT 1 FROM agent_sessions s JOIN user_bots b
+    ON b.user_id=s.user_id AND b.id::text=s.bot_id AND b.platform=s.source
+    WHERE s.user_id=${owner} AND s.id=${id} ${sender} AND b.enabled AND b.owner_platform_user_id IS NOT NULL
+      AND b.owner_platform_user_id<>'' AND (
+        (s.chat_type='c2c' AND s.platform_user_id=b.owner_platform_user_id)
+        OR (s.chat_type='group' AND s.chat_id IS NOT NULL AND s.chat_id<>'' AND
+          CASE WHEN b.platform='feishu' THEN b.feishu_group_chat_enabled IS DISTINCT FROM FALSE
+            ELSE b.group_chat_enabled IS TRUE END))`.execute(db)
+  return rows.length === 1
+}
+
+export async function canRegisterPeerWait(db: Kysely<import('../data/schema.js').Database>, identity: Pick<RunIdentity, 'ownerId'> & Partial<RunIdentity>, backend: 'postgres' | 'sqlite') {
+  if (!identity.sessionId || !identity.runId) return false
+  const owner = ownerKey(identity.ownerId, backend)
+  const {rows}=await sql`SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${Number(identity.sessionId)}
+          AND s.source IS DISTINCT FROM 'subagent'
+          AND NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.session_id=s.id AND m.run_id=${identity.runId}
+            AND m.role='system' AND CAST(m.content_json AS text) LIKE '%subagent_background_wake%')`.execute(db)
+  return rows.length === 1
+}
+
 export function createSqlAgentSessionDirectoryReader(db: Kysely<any>, backend: 'postgres' | 'sqlite',
-  executionPhases?: (ids: number[], ownerId: string) => Promise<Map<number, AgentSessionPhase>>,
+  executionPhases?: (ids: number[], ownerId: string, queued?: Map<number, number>) => Promise<Map<number, AgentSessionPhase>>,
 ): SessionDirectoryPort {
   return sessionQueries(db, backend, executionPhases)
 }
 
 // 外部入口在查询阶段排除 IM，避免被过滤的记录影响列表长度及分页。
 export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
-  executionPhases?: (ids: number[], ownerId: string) => Promise<Map<number, AgentSessionPhase>>,
+  executionPhases?: (ids: number[], ownerId: string, queued?: Map<number, number>) => Promise<Map<number, AgentSessionPhase>>,
   external = false,
 ) {
-  async function directoryPhases(ids:number[], ownerId:string) {
-    const phases = await executionPhases?.(ids,ownerId)
+  async function directoryPhases(ids:number[], ownerId:string, queued?: Map<number, number>) {
+    const phases = await executionPhases?.(ids,ownerId,queued)
     if (!phases) return
     const waiting = ids.filter(id => phases.get(id) === 'waiting_confirmation')
     if (!waiting.length) return phases
@@ -97,11 +125,13 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
   const pageSize = 200
 
   async function sessionOf(owner: string, sessionId: number, deliverable = false): Promise<SessionRow | null> {
-    const target = backend === 'sqlite' ? desktopSessionDeliveryTarget : sql`(s.source IS NULL OR s.source='web')`
+    const target = backend === 'sqlite' ? desktopSessionDeliveryTarget : sql`s.source IS DISTINCT FROM 'subagent'`
     const source = deliverable ? sql`AND ${target}` : sql``
     const result = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, ${origin} AS source, ${chatType} AS chat_type, s.summary, ${stamp('s.updated_at')} AS updated_at
       FROM agent_sessions s ${imJoin} WHERE s.user_id=${owner} AND s.id=${sessionId} AND s.source IS DISTINCT FROM 'subagent' ${visibility} ${source}`.execute(db)
     const row = result.rows[0]
+    if (deliverable && backend === 'postgres' && row && row.source !== 'web' &&
+      !await boundPostgresSession(db,owner,sessionId)) return null
     return row ? { ...row, id: Number(row.id) } : null
   }
 
@@ -228,7 +258,8 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
     return { rows: out.slice(0, limit), hasMore: true }
   }
 
-  const sessionEntry = (row: SessionRow, phase: AgentSessionPhase = 'idle'): SessionDirectoryEntry => ({
+  const sessionEntry = (row: SessionRow, phase: AgentSessionPhase = 'idle', queued?: Map<number, number>): SessionDirectoryEntry => ({
+    ...(queued?.has(Number(row.id)) && { queued_count: queued.get(Number(row.id)) }),
     platform: 'gugu',
     workspace_id: row.workspace_id ?? 'personal',
     ...(row.model_id != null ? { model_id: row.model_id } : {}),
@@ -246,28 +277,36 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
       signal.throwIfAborted()
       const session = await sessionOf(ownerKey(ownerId, backend), id)
       if (!session) return null
-      const phase = (await directoryPhases([id], ownerId))?.get(id)
+      const queued = new Map<number, number>()
+      const phase = (await directoryPhases([id], ownerId, queued))?.get(id)
       signal.throwIfAborted()
-      return sessionEntry(session, phase)
+      return sessionEntry(session, phase, queued)
     },
     async list(identity: Pick<RunIdentity,'ownerId'>, input: Parameters<SessionDirectoryPort['list']>[1], signal: AbortSignal) {
       signal.throwIfAborted()
       const owner = ownerKey(identity.ownerId, backend)
       const source = input.source ? sql`AND ${origin}=${input.source}` : sql``
       const status = input.status
+      // 运行结果和当前是否空闲是两个维度。只在显式筛选失败时查询最近的检查点。
+      const failed = status === 'failed' ? sql`AND s.active_run_id IS NULL AND (
+        SELECT c.status FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
+        ORDER BY ${backend === 'postgres' ? sql`c.updated_at` : sql`c.updated_at_ms`} DESC,c.run_id DESC LIMIT 1
+      )='failed'` : sql``
       const scanSize = input.query || (status && status !== 'all') ? pageSize : input.limit
       const entries: SessionDirectoryEntry[] = []
       for (let offset = 0; entries.length < input.limit; offset += scanSize) {
         signal.throwIfAborted()
         const { rows } = await sql<SessionRow>`SELECT ${workspace} AS workspace_id,s.id, s.model_id,(SELECT reasoning_effort FROM agent_session_model_preferences p WHERE p.session_id=s.id AND p.model_id=s.model_id) AS reasoning_effort, s.title, ${origin} AS source, ${chatType} AS chat_type, s.summary, ${stamp('s.updated_at')} AS updated_at
-          FROM agent_sessions s ${imJoin} WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${visibility} ${source}
+          FROM agent_sessions s ${imJoin} WHERE s.user_id=${owner} AND s.source IS DISTINCT FROM 'subagent' ${visibility} ${source} ${failed}
           ORDER BY s.updated_at DESC, s.id DESC LIMIT ${scanSize} OFFSET ${offset}`.execute(db)
-        const phases = rows.length ? await directoryPhases(rows.map(row => Number(row.id)), identity.ownerId) : undefined
+        const queued = new Map<number, number>()
+        const phases = rows.length ? await directoryPhases(rows.map(row => Number(row.id)), identity.ownerId, queued) : undefined
         signal.throwIfAborted()
         for (const row of rows) {
           if(input.query && !(row.title||'未命名对话').toLowerCase().includes(input.query.toLowerCase())) continue
-          const entry = sessionEntry(row, phases?.get(Number(row.id)))
-          if (!status || status === 'all' || entry.execution_phase === status) entries.push(entry)
+          const entry = sessionEntry(row, phases?.get(Number(row.id)), queued)
+          if (status === 'failed') entry.status = 'failed'
+          if (!status || status === 'all' || entry.status === status || entry.execution_phase === status || (status === 'queued' && entry.queued_count)) entries.push(entry)
           if (entries.length === input.limit) break
         }
         if (rows.length < scanSize) break
@@ -288,15 +327,9 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
         return { ...sessionEntry({ ...session, summary: null }, phase), ...page, snapshot, messages: [], has_more: !!page.next_cursor }
       }
       let can_wake=false
-      if(snapshot && !external && session.source==='web' && identity.sessionId && identity.runId &&
+      if(snapshot && !external && identity.sessionId && identity.runId &&
          (input.run_id||input.delivery_id) && snapshot.run_id && !snapshot.stale){
-        const {rows}=await sql`SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner} AND s.id=${Number(identity.sessionId)}
-          AND (s.source IS NULL OR s.source='web') AND s.chat_type IS NULL
-          ${backend === 'sqlite' ? sql`AND NOT EXISTS (SELECT 1 FROM desktop_im_sessions im
-            WHERE im.owner_id=s.user_id AND (im.session_id=s.id OR im.session_id=${session.id}))` : sql``}
-          AND NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.session_id=s.id AND m.run_id=${identity.runId}
-            AND m.role='system' AND CAST(m.content_json AS text) LIKE '%subagent_background_wake%')`.execute(db)
-        can_wake=rows.length===1
+        can_wake = await canRegisterPeerWait(db, identity, backend)
       }
       const extra=snapshot?{snapshot:{...snapshot,can_wake},...(input.include_tools?{tools:[...snapshot.active_tools,...snapshot.recent_tools]}:{})}:{}
       if(input.view==='status'||input.run_id||input.delivery_id)return {...sessionEntry({...session,summary:null},phase),...extra,messages:[],has_more:false}
@@ -360,7 +393,7 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
     async rejectionReason(identity: RunIdentity, sessionId: number) {
       const session = await sessionOf(ownerKey(identity.ownerId, backend), sessionId)
       if (!session) return null
-      if (!await sessionOf(ownerKey(identity.ownerId, backend), sessionId, true)) return '目标会话不接受投递，暂不支持群聊'
+      if (!await sessionOf(ownerKey(identity.ownerId, backend), sessionId, true)) return '目标会话不可投递，请核对账号、机器人绑定与群聊开关'
       return null
     },
     async target(identity: RunIdentity, sessionId: number, signal: AbortSignal): Promise<SessionSendTarget | null> {

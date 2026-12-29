@@ -1,3 +1,4 @@
+import { classifyRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { authorizeAgy } from './acp/antigravity/index.js'
 import { CodexHome, initializeCodex, LoginRequired, RecheckRequired } from '../codex-home.js'
 import { codexCatalog, validNativeId, type Presence } from '../catalog.js'
@@ -17,7 +18,7 @@ import { promptInput, nativeContent } from '../input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent } from '../../shared/ir.js'
 import { codexUsage } from './usage.js'
 import type { Answer, ExternalProbeStage, HarnessUsage, NativeDriver } from '../../shared/ui.js'
-import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, sanitizeErrorText, str, type Frame } from '../rpc.js'
+import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, str, type Frame } from '../rpc.js'
 import { acpProviders, type AcpProvider } from './acp/providers.js'
 import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
@@ -35,9 +36,14 @@ export function historyMessageTime(item: Frame, turn?: Frame): string | undefine
         return new Date(ms).toISOString()
     }
   } else {
-    const value = item.createdAt ?? item.timestamp
-    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)))
-      return new Date(value).toISOString()
+    const raw = item.createdAt ?? item.timestamp ?? item.startedAtMs ?? item.completedAtMs
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+      const ms = raw < 1e12 ? raw * 1000 : raw
+      if (Number.isFinite(new Date(ms).getTime())) return new Date(ms).toISOString()
+    }
+    if (typeof raw === 'string' && raw.trim() && Number.isFinite(Date.parse(raw))) {
+      return new Date(Date.parse(raw)).toISOString()
+    }
   }
 }
 
@@ -766,7 +772,8 @@ export class NativeDriverClient implements AgentDriver {
     return { nativeRunId: this.run, events: stream.read() }
   }
   private prompt(input: readonly AgentContent[]) {
-    void this.protocol!.prompt(this.native, input).then(
+    const start = Date.now(), live = this.live, pid = this.rpc?.pid, session = this.native
+    void this.protocol!.prompt(session, input).then(
       (result) => {
         const reason = str(result.stopReason)
         const next = this.nextQuestion
@@ -778,7 +785,16 @@ export class NativeDriverClient implements AgentDriver {
         if (['max_tokens', 'max_turn_requests', 'refusal'].includes(reason)) this.finish('failed', reason)
         else this.finish(status(reason))
       },
-      (err) => this.finish(err instanceof Rejected ? 'failed' : 'unknown', 'failed', err instanceof Rejected && err.message ? err.message : undefined),
+      async (err) => {
+        if (this.live !== live || this.closed) return
+        if (!(err instanceof Rejected)) return this.finish('unknown')
+        let failure = err.failure
+        const provider = this.provider
+        if (failure.code === 'internal_error' && pid && provider?.diagnoseFailure && provider.profile) {
+          failure = await provider.diagnoseFailure(provider.profile(), pid, session, start, Date.now()) ?? failure
+        }
+        if (this.live === live && !this.closed) this.finish('failed', 'failed', failure)
+      },
     )
   }
   async cancel(ref: ExternalSessionRef) {
@@ -834,11 +850,11 @@ export class NativeDriverClient implements AgentDriver {
     clearTimeout(this.pending?.timer)
     this.pending = undefined
   }
-  private finish(result: Resolution, code = 'failed', message?: string) {
+  private finish(result: Resolution, code = 'failed', failure?: RunFailure) {
     clearTimeout(this.watchdog)
     this.clear()
     this.nextQuestion = undefined
-    this.live?.push(result === 'failed' ? { type: 'run.failed', code, ...(message ? { message } : {}) } : { type: `run.${result}` })
+    this.live?.push(result === 'failed' ? { type: 'run.failed', code, failure: failure ?? classifyRunFailure(code) } : { type: `run.${result}` })
   }
   close() {
     this.closed = true
@@ -964,7 +980,7 @@ export class NativeDriverClient implements AgentDriver {
         if (event) stream.push(event)
       }
       const turn = object(p.turn)
-      const turnError = sanitizeErrorText(object(turn.error).message || turn.errorMessage)
+      const turnError = classifyRunFailure({error: turn.error, message: turn.errorMessage})
       return this.finish(status(turn.status), 'failed', turnError)
     }
     if (this.acp && method === 'session/update' && !('id' in frame) && update.sessionUpdate === 'compaction_update') {

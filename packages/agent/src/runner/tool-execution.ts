@@ -107,16 +107,30 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
         },
       }
       if(grants?.includes('session_read')&&call.name==='agent_wait'&&call.input&&typeof call.input==='object'&&'targets' in call.input){
+        const waitBindings: Record<string,string> = {}
         dispatched=waitForAgents(call.input,identity.ownerId,'session:'+identity.sessionId,toolSignal,async (watch, waitSignal)=>{
           await options.assertCurrentRun()
           const child=watch.target.startsWith('child:')
           const probe=child?{name:'agent_inspect',input:{childId:watch.target.slice(6),statusOnly:true}}:
             {name:'session_read',input:{session_id:Number(watch.target.slice(8)),view:'status',...(watch.run_id?{run_id:watch.run_id}:{delivery_id:watch.delivery_id})}}
           const result=await ports.tools.dispatch({...probe,id:call.id},{...toolScope,signal:waitSignal})
-          if(result.kind!=='completed'||!result.successful)return null
-          const item=result.value as {run?:{status:string},snapshot?:{status:string,run_id:string,delivery_id:string,stale:boolean}}
+          if (result.kind !== 'completed') return null
+          if (!result.successful) {
+            const code = (result.value as { code?: unknown } | null)?.code
+            return !child && typeof code === 'string'
+              ? { ...watch, code, status: 'unknown', stale: true } : null
+          }
+          const item=result.value as {run?:{status:string},snapshot?:{status:string,run_id:string,delivery_id:string,stale:boolean,wake_binding?:string}}
+          const binding = item.snapshot?.wake_binding
+          if (binding) {
+            if (waitBindings[watch.target] && waitBindings[watch.target] !== binding) return null
+            waitBindings[watch.target] = binding
+          }
           return item.snapshot ?? (child ? item.run ?? null : null)
-        },grants.includes('agent_inspect')&&grants.includes('agent_wait'),!!ports.store.readBackgroundWaitTarget&&grants.includes('agent_wait')).then<ToolResult>(value=>({kind:'completed',successful:!('error' in value),mutated:false,value}))
+        },grants.includes('agent_inspect')&&grants.includes('agent_wait'),!!ports.store.readBackgroundWaitTarget&&grants.includes('agent_wait')).then<ToolResult>(value=>({
+          kind:'completed',successful:!('error' in value),mutated:false,value,
+          ...(Object.keys(waitBindings).length && { waitBindings }),
+        }))
       }else dispatched=ports.tools.dispatch(call,toolScope)
     }
     catch (error) {
