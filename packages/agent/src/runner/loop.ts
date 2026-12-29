@@ -1,7 +1,7 @@
 import { formatReceiptFields } from '../providers/tool-result-format.js'
 import { agentFields } from '../tools/agents/receipt.js'
 import { collaborationInputError, collaborationCall, projectAgentResult, collaborationEventName } from '../tools/agents/directory.js'
-import { repeatedInputHint } from '../tools/input-errors.js'
+import { repeatedInputHint, repeatedSearchHint } from '../tools/input-errors.js'
 import { z as _waitZ } from 'zod'
 const waitInput = _waitZ.strictObject({
   childId: _waitZ.string().regex(/^[0-9a-f]{8}$/u),
@@ -301,6 +301,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           callIndex: state.callIndex + (advance ? 1 : 0), replayCall: null, replayResultReady: false,
           inflightCall: null, inflightCalls: state.inflightCalls.filter((item) => item.id !== call.id), resolution: null,
         }, 'tool_done', { toolCallId: call.id, name: call.name, status: 'waiting' }))!
+      }
+      if (result.successful && call.name === 'search_tools') {
+        const value = repeatedSearchHint(result.value, call.input, state.displayTimeline, identity.runId)
+        if (value !== result.value) result = { ...result, value }
       }
       if (!result.successful && result.executed === false) {
         const value = repeatedInputHint(result.value, state.displayTimeline, identity.runId)

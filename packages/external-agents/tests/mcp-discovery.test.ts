@@ -1,3 +1,4 @@
+import { searchGrantedTools } from '../../agent/src/tools/meta/tools.js'
 import { projectToolResult } from '../../agent/src/providers/tool-result-format.js'
 import { expect, it } from 'vitest'
 import { connect } from 'node:net'
@@ -103,5 +104,27 @@ it('合法 MCP 调用的异常返回安全工具错误，非法协议参数保�
     expect(result).toMatchObject({ result: { content: [{ text: expect.stringContaining('[code]tool_execution_failed') }] } })
     expect(JSON.stringify(result)).not.toMatch(/合成私密信息|合成查询内容/)
     expect(await invoke([])).toMatchObject({error:{code:-32602}})
+  } finally { bridge.close() }
+})
+
+it('外部检索空结果在文本和结构化回执一致，授权变化后相同查询立即命中', async () => {
+  const tools = [{ name: 'weather', description: '天气', inputSchema: { type: 'object' } }]
+  let granted = false
+  const bridge = await openMcp({
+    tools: bridgeTools(),
+    call: async (_, input) => searchGrantedTools(granted ? tools : [], input),
+    project: projectToolResult,
+  })
+  const query = () => rpc(Number(bridge.env.GUGU_PORT), bridge.env.GUGU_KEY, {
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'gugu_search_tools', arguments: { query: 'weather' } },
+  })
+  try {
+    const { result } = await query() as { result: { content: [{ text: string }], structuredContent: unknown } }
+    expect(result.structuredContent).toMatchObject({ results: [], status: 'no_match', next_action: expect.any(String) })
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
+    granted = true
+    expect(await query()).toMatchObject({ result: { structuredContent: { results: [{ name: 'weather' }] } } })
+    granted = false
+    expect(await query()).toMatchObject({ result: { structuredContent: result.structuredContent } })
   } finally { bridge.close() }
 })

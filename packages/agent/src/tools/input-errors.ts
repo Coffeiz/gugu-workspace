@@ -214,6 +214,19 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
   return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false } as const
 }
 
+// 只加强同一轮运行中连续相同的空查询提示，始终先完成实时授权和检索。
+export function repeatedSearchHint(value: unknown, input: unknown,
+  history: readonly Pick<DisplayItem, 'kind' | 'runId' | 'toolName' | 'toolInput' | 'toolResult'>[], runId: string): unknown {
+  if (!object(value) || value.status !== 'no_match' || !object(input) || typeof input.query !== 'string') return value
+  const last = history.findLast(item => item.kind === 'tool' && item.runId === runId
+    && item.toolName === 'search_tools' && item.toolResult !== undefined)
+  if (!object(last?.toolResult) || last.toolResult.status !== 'no_match' || !object(last.toolInput)) return value
+  const normalize = (text: unknown) => typeof text === 'string' ? text.trim().toLowerCase() : ''
+  if (normalize(last.toolInput.mcp_server) !== normalize(input.mcp_server)
+    || normalize(last.toolInput.query) !== normalize(input.query)) return value
+  return { ...value, next_action: '相同检索已经连续无匹配。请立即结束此用途的检索，按任务要求回答，不要继续调用无关工具。' }
+}
+
 // 仅比较同一运行中该工具上一次完成的校验结果，不比较或复制用户正文。
 export function repeatedInputHint(value: unknown, history: readonly Pick<DisplayItem, 'kind' | 'runId' | 'toolName' | 'toolResult'>[], runId: string): unknown {
   if (!object(value) || value.error !== 'tool_input_invalid' || !Array.isArray(value.issues) || !value.issues.length) return value
