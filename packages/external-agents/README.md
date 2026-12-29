@@ -434,6 +434,8 @@ WorkBuddy 的 ACP 有时仅返回通用异常。仅在协议未能分类时，�
 
 业务结果的 MCP `content` 与内置模型共用文本格式。发现结果额外保留 `structuredContent` 供客户端读取 Schema。原先解析 JSON 文本的客户端需改用字段格式，项目和任务的名称改读 `name`，笔记和画布使用各自的集合及编号，工作区只保留 `workspace_id`。需要稳定 JSON 的脚本可使用 [CLI](../cli/README.md) 已支持的命令。
 
+咕咕向外部智能体提供的 MCP 文本支持[自适应列表](../agent/src/tools/README.md#自适应列表)。例如 `[items:3]` 后先读表头，再按列名读取三行，不能假定首列是 ID。只有当前身份获准查看的字段可进入表头。CLI 的结构化 JSON 不变。混合列表分段使用 `[rows@起始序号:行数]`，裸 `~` 表示缺字段。发现成功的文本使用原生 JSON。多项候选只含名称和描述，按名或唯一命中返回完整定义，标准函数参数见 `results[].parameters`。程序读取 `structuredContent.results[].schema.function`，保留原生参数类型和组合约束。每次调用重新检查当前授权。项目状态单选，多个指定状态分别查询。只读参数适配后仍按当前授权目录中的严格定义校验，不能使用内置工具专属字段。
+
 ```text
 [tool_result]list_projects · success
 [items]

@@ -60,6 +60,8 @@ flowchart TD
 
 对外结果和内置 Agent 共用 `[tool_result]` 文本格式，工具发现另附结构化 Schema。对外查询遵循[字段白名单](../../packages/external-agents/README.md#对外工具的参数和结果)，例如笔记仅按标题匹配。CLI 命令保留 JSON 输出。
 
+列表按表头对齐，裸 `~` 表示缺字段，复杂项可与表格分段混排。工具发现成功时读取原生 JSON。多项候选按 `names` 继续精确查询，唯一命中或按名查询直接读取完整定义中的 `parameters`，不从描述猜测参数类型，按 `issues` 和 `next_action` 纠正参数。详见[自适应列表规范](../../packages/agent/src/tools/README.md#自适应列表)。
+
 内置笔记搜索默认提供摘要。传入 `include_content=true` 后，每条命中提供 `node_id`、`version` 和与 `note_get` 使用相同行号格式的 `content`。标题和空行都计入物理行。调用 `note_update` 时可直接用该版本和原文定位，`expected` 与 `find` 去掉每行首个行号前缀。
 
 [五类详情](../../packages/external-agents/README.md#按会话权限读取详情)沿用发起会话本轮的权限模式。自动批准时直接读取，请求确认时逐次显示权限卡。项目、普通笔记、画布和定时任务按编号读取。图片只接受当前会话工作区相对路径，使用原生图片块，不向正文写入编码数据。

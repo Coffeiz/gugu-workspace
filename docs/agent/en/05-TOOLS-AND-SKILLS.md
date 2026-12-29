@@ -48,6 +48,8 @@ Use `view_media` for existing media. Transcription depends on host configuration
 
 External results use the same `[tool_result]` text formatter as the built-in agent. Discovery also includes machine-readable schemas. The [field reference](../../../packages/external-agents/README.md#对外工具的参数和结果) lists the permitted fields. Note search matches titles only. CLI commands retain their JSON output.
 
+Read columns by header. A bare `~` marks a missing field. Mixed lists can contain table segments and individual records. Successful discovery returns native JSON. For multiple candidates, request `names` to get full definitions. A unique match already includes the full schema. Read `parameters` on standard functions and use `issues` and `next_action` to correct arguments. See [table rules](../../../packages/agent/src/tools/README.md#自适应列表).
+
 Built-in note search returns previews by default. With `include_content=true`, each match includes `node_id`, `version`, and `content` with the same line numbering as `note_get`. Headings and blank lines count. Use the returned version and text for `note_update`, stripping each line’s first line-number prefix from `expected` and `find`.
 
 [Detail reads](../../../packages/external-agents/README.md#按会话权限读取详情) use the originating session’s approval mode for the current turn. Automatic mode allows reads without a Gugu prompt. Confirmation mode prompts for each read. Projects, regular notes, canvases and scheduled tasks are read by ID. Images must use a path relative to the current workspace and are returned as native MCP image blocks.

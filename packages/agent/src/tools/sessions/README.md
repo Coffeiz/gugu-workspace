@@ -12,6 +12,8 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 
 模型文本由[共享格式化器](../../providers/tool-result-format.ts)生成。仅展开八个协作工具的 `{ok:true,data:{…}}` 成功外壳，业务字段、错误详情和第三方 MCP 数据保持原有层次。存储和恢复继续使用结构化工具记录。
 
+`agent_list` 的目标、`agent_wait` 的批量结果及 `agent_read` 的内层记录满足[自适应列表](../README.md#自适应列表)条件时，按表头定位列。保留完整目标引用、游标及顶层 `next_action`。含嵌套对象的记录继续逐字段展示，待确认项和交互选项保持原格式。
+
 创建子任务后的模型文本示例（省略可选元数据）：
 
 ```text

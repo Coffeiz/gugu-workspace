@@ -6,6 +6,8 @@
 
 > 进度与路线图见 [PRD-AGENT-11](../../docs/prds/completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
 
+Desktop、Web Host 与外部 Agent MCP 共用授权目录检索和结果投影。工具发现成功时提供原生 JSON，业务回执继续使用字段和自适应表格。工具定义、模型回执格式、参数校验与观测约定见[工具开发规范](./src/tools/README.md)。
+
 ## 子入口与职责
 
 导入任一入口均不得自行启动监听或连接数据库。
