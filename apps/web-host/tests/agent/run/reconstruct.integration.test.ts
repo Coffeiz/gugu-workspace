@@ -1,4 +1,7 @@
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import { enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
@@ -49,6 +52,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,status text);
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,interaction_id text,
