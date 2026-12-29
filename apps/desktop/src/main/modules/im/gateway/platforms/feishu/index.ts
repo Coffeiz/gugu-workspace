@@ -1,3 +1,4 @@
+import { deliverImConfirmation, imNativeChoiceFeedback } from '@gugu/gateway'
 import { chooseImInstantReactionEmoji } from '@gugu/core/im/shortcut'
 import { classifyGatewayGroupMessage, groupDisabledNoticeText, type ImReceivedMessage } from '@gugu/gateway'
 import type { DesktopGroupDisabledNotice } from '../../group-disabled-notice.js'
@@ -88,8 +89,9 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
             group: { id: groupId, ownerPlatformUserId, authorizeMessage: allowMessage, authorizeFile: allowFile },
             chartMedia: { platform: 'feishu', sender },
             ...(callback ? { async sendGroupPrompt(prompt: Parameters<typeof sender.interaction>[1], event: ImReceivedMessage) {
-              const receipt = await sender.interaction(groupId, prompt, active, () => allowMessage(event))
-              return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+              return deliverImConfirmation(prompt, true, () => allowMessage(event),
+                  () => sender.interaction(groupId, prompt, active, () => allowMessage(event)),
+                  text => sender.text(groupId, text, active, () => allowMessage(event)))
             } } : {}),
             async sendOwnerPrivate(text) {
               const authorized = async () => (await readActive())?.userId === ownerPlatformUserId && await allow()
@@ -179,7 +181,7 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
                     const latest = await readActive()
                     return !messageSignal.aborted && latest?.userId === current.userId
                       && latest.groupChatEnabled && latest.groupReplyMode !== 'record_only'
-                  }, messageSignal)) return
+                  }, messageSignal, (text, authorize) => sender.text(groupId, text, messageSignal, authorize))) return
               if (current.groupReplyMode !== 'record_only' && decision !== 'reply') return
             } else if (parsed.payload.platform_user_id !== bot.userId) return
             const messageId = parsed.payload.platform_message_id
@@ -291,14 +293,11 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
                 }
               }
             } catch { /* 平台只收到脱敏的交互结果。 */ }
-            if (!outcome.accepted) return { toast: { type: 'error', content: '交互已失效' } }
-            if (outcome.awaitingText) {
-              const hint = '请在当前飞书聊天中发送你的回答，咕咕收到后会继续处理。'
-              return { toast: { type: 'info', content: hint }, card: buildFeishuCompletedActionCard(hint) }
-            }
+            const feedback = imNativeChoiceFeedback(outcome)
+            if (!outcome.accepted) return { toast: { type: 'error', content: feedback.toast } }
             return {
-              toast: { type: 'info', content: '已收到选择' },
-              card: buildFeishuCompletedActionCard('已确认收到选择，咕咕将继续处理。'),
+              toast: { type: 'info', content: feedback.toast },
+              card: buildFeishuCompletedActionCard(feedback.card),
             }
           },
         })
@@ -355,8 +354,9 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
             }
           } } : {}),
           ...(callback ? { async sendPrompt(prompt: Parameters<typeof sender.interaction>[1], recipient: string) {
-            const receipt = await sender.interaction(recipient, prompt, active, authorize)
-            return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+            return deliverImConfirmation(prompt, false, authorize,
+                () => sender.interaction(recipient, prompt, active, authorize),
+                text => sender.text(recipient, text, active, authorize))
           } } : {}),
           async send(reply) { return (await sender.text(reply.recipient, reply.text, active, authorize)).outcome },
         })

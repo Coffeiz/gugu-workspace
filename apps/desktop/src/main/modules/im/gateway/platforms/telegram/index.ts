@@ -1,3 +1,4 @@
+import { deliverImConfirmation, imNativeChoiceFeedback } from '@gugu/gateway'
 import { classifyGatewayGroupMessage, groupDisabledNoticeText } from '@gugu/gateway'
 import type { DesktopGroupDisabledNotice } from '../../group-disabled-notice.js'
 import type { DesktopImTextConsumer } from '../../interactions/text.js'
@@ -112,9 +113,9 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
           const work = dispatch({ connection, connectionId: id, signal: dispatchSignal, authorize: allow,
             group: { id: groupId, ownerPlatformUserId: bot.chatId!, authorizeMessage: allowMessage, authorizeFile: allowFile },
             ...(callback ? { async sendGroupPrompt(prompt: Parameters<typeof adapter.sender.interaction>[1], event: ImReceivedMessage) {
-              const receipt = await adapter.sender.interaction({ chatId: groupId, chatType: 'group' }, prompt,
-                dispatchSignal, () => allowMessage(event))
-              return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+              return deliverImConfirmation(prompt, true, () => allowMessage(event),
+                  () => adapter.sender.interaction({ chatId: groupId, chatType: 'group' }, prompt, dispatchSignal, () => allowMessage(event)),
+                  text => adapter.sender.text({ chatId: groupId, chatType: 'group' }, text, { signal: dispatchSignal, authorize: () => allowMessage(event) }))
             } } : {}),
             media: { platform: 'telegram', sender: adapter.sender },
             async sendOwnerPrivate(text) {
@@ -235,7 +236,9 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
             && !parseImControlCommand(event.text.trim()) && !isDesktopImTextCancel(event)
             && await consumeGroupText(event, groupConnectionId(latest, groupId), desktopImEventKey(event),
               async () => !signal.aborted && await authorizeGroup(groupId)
-                && (await store.read())?.groupReplyMode !== 'record_only', signal)) return 'consumed'
+                && (await store.read())?.groupReplyMode !== 'record_only', signal,
+              (text, authorize) => adapter.sender.text({ chatId: groupId, chatType: 'group', replyToMessageId: event.eventId },
+                text, { signal, authorize }))) return 'consumed'
           const decision = classifyGatewayGroupMessage({ platform: 'telegram', chatType: 'group', chatId: groupId,
             groupMentioned: event.botMentioned, mentionsOtherBot: false },
           latest.groupReplyMode, isDesktopImTextCancel(event, message.attachments.length > 0 || message.quoted_attachments.length > 0))
@@ -351,9 +354,9 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
           }
           catch { /* 回调验证或消费失败，返回通用状态。 */ }
           const awaitingText = outcome.accepted && outcome.awaitingText
-          const hint = '请直接发送你的回复，咕咕会继续处理。'
+          const hint = imNativeChoiceFeedback(outcome).toast
           try { await adapter.api.call(bot.token, 'answerCallbackQuery', { payload: {
-            callback_query_id: data.id, text: awaitingText ? hint : outcome.accepted ? '已收到选择' : '交互已失效',
+            callback_query_id: data.id, text: hint,
             show_alert: !outcome.accepted,
           }, signal, authorize }) } catch { /* 平台提示失败不重放已消费动作。 */ }
           if (outcome.accepted) {
@@ -453,8 +456,9 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
           }
         } } : {}),
         ...(callback ? { async sendPrompt(prompt: Parameters<typeof adapter.sender.interaction>[1], recipient: string) {
-          const receipt = await adapter.sender.interaction({ chatId: recipient, chatType: 'c2c' }, prompt, dispatchSignal, authorize)
-          return receipt.outcome === 'accepted' && receipt.platformMessageIds.length === 1 ? receipt.platformMessageIds[0]! : null
+          return deliverImConfirmation(prompt, false, authorize,
+              () => adapter.sender.interaction({ chatId: recipient, chatType: 'c2c' }, prompt, dispatchSignal, authorize),
+              text => adapter.sender.text({ chatId: recipient, chatType: 'c2c' }, text, { signal: dispatchSignal, authorize: authorize }))
         } } : {}),
         async send(reply) {
           return (await adapter.sender.text({ chatId: reply.recipient, chatType: 'c2c',

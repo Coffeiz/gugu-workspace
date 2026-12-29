@@ -1,3 +1,6 @@
+import { agentActivity } from '../../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
+import { compileLogicalMigrations } from '../../../../../../packages/database/src/migrations/plan.js'
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import assert from 'node:assert/strict'
@@ -60,7 +63,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
   try{
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
-      CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,owner_bound_at timestamptz,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
+      CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,owner_bound_at timestamptz,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,group_message_format text,private_message_format text,private_streaming_enabled boolean);
       CREATE TABLE agent_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz DEFAULT clock_timestamp(),execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
       CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer REFERENCES agent_sessions(id),role text,run_id text,platform_user_id text,chat_type text,message_seq bigint,im_platform_message_id text,created_at timestamptz DEFAULT clock_timestamp(),content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp());
@@ -81,8 +84,11 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       CREATE TABLE user_mcp_servers(id uuid PRIMARY KEY,user_id uuid,scope text,credential_slots jsonb,encrypted_credentials text DEFAULT '',credentials_nonce text DEFAULT '',encrypted_credentials_key text DEFAULT '',credentials_key_version integer DEFAULT 1);
       CREATE TABLE invalidations(owner_id uuid,server_id uuid);`)
     for(const file of ['conversation','bindingConsume','shortcut','admission','nativeInteraction'] as const)await pool.query(imGatewaySql[file])
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     async function reset(){
-      await pool.query(`TRUNCATE gugu_im_native_prompt_messages,gugu_im_native_deliveries,gugu_im_gateway_admissions,invalidations,user_mcp_servers,mcp_secret_inputs,agent_interaction_resumes,agent_interaction_bindings,interaction_actions,interaction_prompts,gugu_im_shortcut_controls,gugu_im_binding_consumptions,gugu_im_inbound_segments,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_events,agent_run_leases,agent_run_interaction_receipts,agent_run_dispatch,agent_run_startups,agent_messages,agent_sessions,user_bots,users CASCADE`)
+      await pool.query(`TRUNCATE agent_run_rounds,agent_activity,gugu_im_native_prompt_messages,gugu_im_native_deliveries,gugu_im_gateway_admissions,invalidations,user_mcp_servers,mcp_secret_inputs,agent_interaction_resumes,agent_interaction_bindings,interaction_actions,interaction_prompts,gugu_im_shortcut_controls,gugu_im_binding_consumptions,gugu_im_inbound_segments,gugu_im_inbound_receipts,agent_run_checkpoints,agent_run_events,agent_run_leases,agent_run_interaction_receipts,agent_run_dispatch,agent_run_startups,agent_messages,agent_sessions,user_bots,users CASCADE`)
       await pool.query("INSERT INTO users VALUES($1,true,'active')",[owner])
       await pool.query("INSERT INTO user_bots VALUES($1,$2,'telegram',true,'8181',NULL,'[]',false,true,NULL)",[keyId,owner])
       await pool.query("INSERT INTO agent_sessions(id,user_id,source,bot_id,chat_type,platform_user_id)VALUES(1,$1,'telegram',$2,'c2c','8181')",[owner,String(keyId)])
@@ -104,7 +110,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       const pending:PendingInteraction={id:`pending-${kind}`,kind,toolCall:{id:'tool-synthetic',name:toolName,input:{}}}
       const activator=createPostgresInteractionActivator(pool,{async describe(){return kind==='credential'
         ?{kind:'form',title:'合成凭据',body:'',options:[],context:{secret_target:{kind:'mcp_credentials',server_id:server}},secretFields:[{name:'api_key',label:'合成密钥',type:'secret'}]}
-        :kind==='confirmation'?{kind:'confirm',title:'合成确认',body:'',options:[{id:'confirm',label:'确认',actionType:'confirm'}],context:{}}
+        :kind==='confirmation'?{kind:'confirm',title:'合成确认',body:'',options:[{id:'confirm',label:'确认',actionType:'confirm'},{id:'cancel',label:'取消',actionType:'cancel'}],context:{}}
         :{kind:'choice',title:'合成选项',body:'',allowTextInput:true,options:[{id:'yes',label:'继续',actionType:'choice'}],context:{}}}})
       const store=createPostgresAgentRunStore<string[]>(pool,secretKey,{async writeHistory(){throw new Error('等待前不应结束历史')}})
       const ports:AgentRunnerPorts<string[]>={clock:{now:()=>new Date().toISOString()},store,leases:createPostgresAgentRunLeasePort(pool),
@@ -165,9 +171,20 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       await reset()
       const group={...scope,chatType:'group' as const,chatId:'synthetic-room'}
       await run('confirmation',group,tool)
-      await preflight('1',{...group,platformUserId:'9191'})
+      const promptId=(await pool.query('SELECT id FROM interaction_prompts')).rows[0].id
+      const decide=(platformUserId:string, text:string, botMentioned=true)=>controls.preflight({
+        scope:{...group,platformUserId,eventId:randomUUID()},text,hasPendingMedia:false,botMentioned},signal)
+      const text='#'+promptId+' 确认'
+      await decide('9191',text)
+      await decide(group.platformUserId,'1',false)
+      await decide('9191','1')
+      await decide(group.platformUserId,text)
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,0)
-      assert.equal(await preflight('1',group),'consumed')
+      const decision = { scope: { ...group, eventId: randomUUID() }, text: tool === 'shell' ? '1' : '2',
+        hasPendingMedia: false, botMentioned: true }
+      assert.equal(await controls.preflight(decision,signal),'consumed')
+      assert.equal(await controls.preflight(decision,signal),'consumed')
+      assert.deepEqual(replies, [{ text: tool === 'shell' ? '已确认，咕咕会继续处理。' : '已取消本次操作。', quote: true }])
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,1)
     })
     await t.test('群成员不能恢复owner-only工具确认，owner撤销及跨scope不能消费原prompt',async()=>{

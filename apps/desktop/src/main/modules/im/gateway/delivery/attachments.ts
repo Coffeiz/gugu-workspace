@@ -1,6 +1,6 @@
 import { downloadSendFileImage, type LinkButton } from '@gugu/core/tools'
 import type { safeStorage } from 'electron'
-import { imOutboundMediaLimits, parseImReceivedMessage, sendImMedia, sendImLinkButtons, type ImConnectionIdentity, type ImLinkButtonWire } from '@gugu/gateway'
+import { createImEventReply, imOutboundMediaLimits, parseImReceivedMessage, sendImMedia, sendImLinkButtons, type ImConnectionIdentity, type ImLinkButtonWire } from '@gugu/gateway'
 import { readDesktopAgentAttachmentContent } from '../../../agent/attachments.js'
 import type { createDesktopFileService } from '../../../files/service.js'
 import { desktopImEventKey } from '../inbound/inbox.js'
@@ -12,6 +12,8 @@ type DesktopImMediaRouteBase = {
   authorize(): Promise<boolean>
   media?: Parameters<typeof sendImMedia>[0]['platform']
   linkMedia?: ImLinkButtonWire
+  sendReply?: (reply: NonNullable<ReturnType<typeof createImEventReply>>, replyContext?: string, senderName?: string) => Promise<string | { outcome: string }>
+  sendPrompt?: (prompt: { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }, recipient: string) => Promise<string | null>
 }
 export type DesktopImMediaRoute = DesktopImMediaRouteBase & (
   | { userId: string; group?: never }
@@ -43,6 +45,44 @@ export function createDesktopImAttachmentSender(directory: string,
         chatType: 'group' as const,
         recipient: route.group.id,
       }
+    },
+    async replyWake(params: Record<string, unknown>, signal: AbortSignal) {
+      const { platform, connectionId, eventKey, sealedEvent, text, deliveryId } = params
+      if (typeof platform !== 'string' || typeof connectionId !== 'string' || typeof eventKey !== 'string'
+        || typeof sealedEvent !== 'string' || sealedEvent.length > 48_000 || typeof deliveryId !== 'string'
+        || typeof text !== 'string' || !text.trim() || text.length > 8192) return 'rejected'
+      const id = key(platform, connectionId)
+      const route = routes.get(id)
+      if (!route?.sendReply || signal.aborted || route.signal.aborted) return 'rejected'
+      const sealed = await encryption.decryptStringAsync(Buffer.from(sealedEvent, 'base64'))
+      const envelope = JSON.parse(sealed.result) as { event: unknown; replyContext?: unknown }
+      const event = parseImReceivedMessage(route.connection, envelope.event)
+      const context = envelope.replyContext
+      if (desktopImEventKey(event) !== eventKey || (context !== undefined &&
+        (typeof context !== 'string' || (platform !== 'wechat' && platform !== 'feishu')))
+        || (platform === 'wechat' && !context)) return 'rejected'
+      if (route.group) {
+        if (event.scope.chatType !== 'group' || event.scope.chatId !== route.group.id
+          || event.scope.platformUserId !== route.group.ownerPlatformUserId
+          || !await route.group.authorizeMessage?.(event)) return 'rejected'
+      } else if (event.scope.chatType !== 'c2c' || event.scope.platformUserId !== route.userId) return 'rejected'
+      if (!await route.authorize() || signal.aborted || route.signal.aborted || routes.get(id) !== route) return 'rejected'
+      const reply = createImEventReply(event, { ownerId: route.connection.ownerId, deliveryId, text })
+      if (!reply) return 'rejected'
+      const result = platform === 'qq' && route.group && event.platformUserName
+        ? await route.sendReply(reply, context, event.platformUserName)
+        : await route.sendReply(reply, context)
+      return typeof result === 'string' ? result : result.outcome
+    },
+    async sendPrompt(platform: unknown, connectionId: unknown, prompt: unknown): Promise<string | null> {
+      if (typeof platform !== 'string' || typeof connectionId !== 'string' || !prompt || typeof prompt !== 'object') return null
+      const route = routes.get(key(platform, connectionId))
+      if (!route?.sendPrompt || !route.userId) return null
+      if (!await route.authorize()) return null
+      return await route.sendPrompt(
+        prompt as { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] },
+        route.userId,
+      )
     },
     async sendLinks(params: Record<string, unknown>, signal: AbortSignal) {
       const { platform, connectionId, eventKey, sealedEvent, message, buttons } = params

@@ -1,3 +1,4 @@
+import { formatImChoiceText } from '../../runtime/delivery/prompt.js'
 import { prepareQqText, completeQqLines, prepareQqLinkButtonMessage, type QqLinkButton } from '@gugu/core/im/qq-text'
 import { validateLinkButtons } from '@gugu/core/tools'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -48,6 +49,8 @@ export function parseQqStreamSnapshot(input:unknown):QqStreamSnapshot{
 }
 /** 必须来自统一交互服务的可信投影，不能从模型工具参数创建或补充token。 */
 export interface QqInteractionPrompt {
+  tool_name?: unknown
+  kind?: string
   prompt_id: number
   title?: string
   body?: string
@@ -93,18 +96,11 @@ function choiceKeyboard(prompt: QqInteractionPrompt) {
   }
 }
 /** 只呈现已授权选项，绝不把token、secret字段值或session写进用户说明。 */
-export function formatQqInteractionFallback(prompt: QqInteractionPrompt): string {
+export function formatQqInteractionFallback(prompt: QqInteractionPrompt, group = false): string {
   validatePrompt(prompt)
   const title = prompt.title || '需要确认', body = prompt.body || '', options = prompt.options ?? []
+  if (options.length && !prompt.secret_fields?.length) return formatImChoiceText(prompt, group, prompt.native_keyboard)
   const prefix = prompt.task_paused ? '⏸️ 任务已暂停，等待确认。\n' : ''
-  if (options.length) {
-    const choices = options.map((option, index) => `${index + 1}. ${option.label || option.id || '选项'}`).join('\n')
-    let instruction = prompt.native_keyboard ? '请点击下方按钮；若未显示按钮，可回复选项序号或选项文字。' : '请直接回复选项序号或选项文字。'
-    if (prompt.allow_text_input) instruction = prompt.native_keyboard
-      ? '请点击下方按钮；如需其他回答，请点击“自定义回复”后发送内容；若按钮未显示，可回复选项序号或文字。'
-      : '请回复选项序号或选项文字；如需其他回答，请回复“自定义回复”后发送内容。'
-    return `${prefix}${title}\n${body}\n${choices}\n${instruction}`
-  }
   if (prompt.secret_fields?.length) return `${title}\n${body}\n${prompt.group_secret_blocked
     ? '群聊不接收凭据。请在登录后的私密网页表单中填写，或改用 Bot 私聊。' : '请打开网页继续补全 MCP 凭据。'}`
   return `${prefix}${title}\n${body}\n请在网页中填写后提交。`
@@ -148,6 +144,10 @@ export function createQqSender(options: {
   sequences: QqSequencePort
   /** 复用Host已装配的实际出站清洗，不允许中间帧与最终帧使用不同规则。 */
   sanitizeText(text: string): string
+  observeTextFailure?(failure: {
+    code: 'qq_text_aborted' | 'qq_text_auth' | 'qq_text_request' | 'qq_text_local'
+    httpStatus?: number; upstreamCode?: number
+  }): void
   normalizePrefix?(text: string): string
   sleep?(ms: number, signal?: AbortSignal): Promise<void>
 }) {
@@ -233,7 +233,19 @@ export function createQqSender(options: {
         if (ids.length && original.messageId && !original.processNotice)
           await sender.flushToolSummary(original, authorize, signal)
         return ids.length ? { outcome: 'accepted', platformMessageIds: ids } : reject()
-      } catch (error) { return { outcome: ids.length ? 'unknown' : outcome(error), platformMessageIds: ids } }
+      } catch (error) {
+        if (!(error instanceof QqProcessNoticeSuppressed)) {
+          const api = error instanceof QqApiError ? error : undefined
+          try {
+            options.observeTextFailure?.({
+              code: signal?.aborted ? 'qq_text_aborted' : !api ? 'qq_text_local'
+                : api.operation === 'auth' ? 'qq_text_auth' : 'qq_text_request',
+              httpStatus: api?.statusCode, upstreamCode: api?.errorCode,
+            })
+          } catch { /* 诊断不可影响原投递结果 */ }
+        }
+        return { outcome: ids.length ? 'unknown' : outcome(error), platformMessageIds: ids }
+      }
     },
     async flushToolSummary(target: QqTarget, authorize?: () => Promise<boolean>, signal?: AbortSignal) {
       const summary = noticePolicy.summary(target)
@@ -261,17 +273,19 @@ export function createQqSender(options: {
       if (prompt.resolved) return { ...reject(), delivery: 'none', buttonCount: 0 }
       // 交互长任务使用主动消息，避免耗尽被动回复窗口。
       const active = { ...target, messageId: undefined }
-      const presentation = { ...prompt, ...(prompt.options?.length ? { native_keyboard: true } : {}),
+      const group = target.chatType === 'group'
+      const presentation = { ...prompt,
+        ...(prompt.options?.length ? { native_keyboard: true } : {}),
         ...(target.chatType === 'group' && prompt.secret_fields?.length ? { group_secret_blocked: true } : {}) }
-      const text = formatQqInteractionFallback(presentation)
+      const text = formatQqInteractionFallback(presentation, group)
       if(authorize&&!await authorize())return{...reject(),delivery:'none',buttonCount:0}
-      if (prompt.options?.length && !prompt.secret_fields?.length) {
+      if (target.messageFormat !== 'compat' && prompt.options?.length && !prompt.secret_fields?.length) {
         const native = await sender.keyboard(active, text, presentation, signal,authorize)
         if (native.outcome === 'accepted') return { ...native, delivery: 'native', buttonCount: prompt.options.filter(option => option.token).length }
         if (native.outcome === 'unknown') return { ...native, delivery: 'none', buttonCount: 0 }
       }
       if(authorize&&!await authorize())return{...reject(),delivery:'none',buttonCount:0}
-      const fallback = await sender.text(active, formatQqInteractionFallback({ ...presentation, native_keyboard: false }), signal,authorize)
+      const fallback = await sender.text({ ...target, messageFormat: 'compat' }, formatQqInteractionFallback({ ...presentation, native_keyboard: false }, group), signal,authorize)
       return { ...fallback, delivery: fallback.outcome === 'accepted' ? 'text' : 'none', buttonCount: 0 }
     },
     async linkButtons(target: QqTarget, message: string, buttons: readonly QqLinkButton[], signal?: AbortSignal, authorize?: () => Promise<boolean>): Promise<QqButtonReceipt> {

@@ -1,3 +1,4 @@
+import { handleImTextChoice } from '../interactions/lifecycle.js'
 import type { ImTextChoiceResult } from '../interactions/text-choice.js'
 import { parseImControlCommand } from '@gugu/core/im/shortcut'
 import { handleQqBinding } from '../../platforms/qq/binding.js'
@@ -7,6 +8,7 @@ import type { ImConversationScope } from '../../ir/inbound.js'
 /** owner/Bot 必须来自连接配置；chat/user/event 必须来自已验证的平台事件。 */
 export interface ImPreflightScope extends ImConversationScope {
   readonly eventId: string
+  readonly botMentioned?: boolean
   /** 正式Gateway仅从永久准入收据的DB时刻注入；直接Host调用可显式不使用准入边界。 */
   readonly admissionCutoff?: string
 }
@@ -153,15 +155,11 @@ export function createImInboundPreflight(ports: ImPreflightPorts) {
       signal.throwIfAborted()
       const { semantic, command, unaddressed } = readImAddressedCommand({ ...input, scope, text })
       if (input.hasPendingMedia && !command && !unaddressed) return 'enqueue'
-      const choice = semantic && !input.hasPendingMedia ? await ports.consumeTextChoice(scope, semantic, signal) : null
-      if (choice) {
-        if (choice.status === 'replay') return 'consumed'
-        await reply(choice.status === 'error' ? '交互尚未生效，请重新发起。'
-          : choice.status === 'question_next' ? (choice.text || '请继续回答。')
-          : choice.status === 'awaiting_text' ? '请直接发送你的回复，咕咕会继续处理。'
-          : `已选择：${choice.text || '已选择'}，继续处理。`)
-        return 'consumed'
-      }
+      if (semantic && !input.hasPendingMedia && await handleImTextChoice({
+        scope: { ...scope, botMentioned: input.botMentioned }, text: semantic, signal,
+        consume: ports.consumeTextChoice.bind(ports), authorize: () => ports.authorize(scope, signal),
+        reply: value => reply(value),
+      })) return 'consumed'
       if (unaddressed)
         return 'enqueue'
       const decision = await ports.decideShortcut(scope, semantic, signal)

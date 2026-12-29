@@ -1,3 +1,4 @@
+import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
 import { ByokDisabled } from '@gugu/agent/config/index'
 import { createByokService } from '../../byok/service.js'
 import { createPostgresAgentInteractionCommandEffects } from '../../agent/interactions/effects.js'
@@ -392,7 +393,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         const actorInput = imActorInputForDispatch({ identity, input }, route)
         const snapshot = await access.snapshot(actorInput)
         const actor = snapshot.actor(actorInput)
-        if (actor.role !== 'owner' || actor.chatType !== 'c2c') return null
+        if (!isVerifiedImOwner(actor)) return null
         const bot = await access.readBot(actor)
         if (!bot) return null
         const authorize = () => access.authorizeDelivery(actor, bot)

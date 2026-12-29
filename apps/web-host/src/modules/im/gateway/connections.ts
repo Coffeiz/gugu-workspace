@@ -23,7 +23,7 @@ import { createWechatMedia } from '@gugu/gateway/wechat'
 import { WECHAT_MISSING_VOICE_NOTICE, createWechatSender } from '@gugu/gateway/wechat'
 import { connectWechatPolling } from '@gugu/gateway/wechat'
 import { createPlatformMedia, type PlatformAttachmentStore } from './media/platform.js'
-import { createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope, GatewayConnectionCleanupError, qqInteractionEventId, readImConversationScope, readImReceivedMessage, receiveMessage, type GatewayClock, type GatewayConnection } from '@gugu/gateway'
+import { imNativeChoiceFeedback, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope, GatewayConnectionCleanupError, qqInteractionEventId, readImConversationScope, readImReceivedMessage, receiveMessage, type GatewayClock, type GatewayConnection } from '@gugu/gateway'
 import { ImGatewayAdmissionError, type ImGatewayAdmissionPort } from './inbound/admission.js'
 import { chooseImInstantReactionEmoji } from '@gugu/core/im/shortcut'
 import { groupDisabledNoticeText } from '@gugu/gateway'
@@ -211,7 +211,7 @@ export function createPlatformConnections(options: {
             const result = await services.callback!({ binding, platform: 'telegram', data }, signal)
             if (!result.consumed) return false
             if (typeof data.id !== 'string' || !data.id) throw invalid()
-            await api.call(spec.credentials.appSecret, 'answerCallbackQuery', { payload: { callback_query_id: data.id, text: result.accepted ? '已收到选择' : '交互已失效', show_alert: !result.accepted }, signal })
+            await api.call(spec.credentials.appSecret, 'answerCallbackQuery', { payload: { callback_query_id: data.id, text: imNativeChoiceFeedback(result).toast, show_alert: !result.accepted }, signal })
             if(result.accepted){
               try{
                 await out.clearInteractionKeyboard(data, signal)
@@ -340,7 +340,7 @@ export function createPlatformConnections(options: {
           onCardAction: async (data, signal) => { assertAccepting(); const parsed = parse(data, 'card.action.trigger'); if (!parsed || parsed.kind !== 'card_action') throw invalid()
             const result = await services.callback!({ binding, platform: 'feishu', data: { ...parsed, raw: data } }, signal)
             if (!result.consumed) throw invalid()
-            return result.response ?? { toast: { type: result.accepted ? 'info' : 'error', content: result.accepted ? '已收到选择' : '交互已失效' } } },
+            return result.response ?? { toast: { type: result.accepted ? 'info' : 'error', content: imNativeChoiceFeedback(result).toast } } },
           report: (event, error) => {
             if (event !== 'reconnected' && event !== 'reconnecting') options.report?.(`feishu-${event}`, error)
           } })

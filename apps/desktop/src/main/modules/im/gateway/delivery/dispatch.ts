@@ -6,7 +6,7 @@ import type { DesktopImMediaRoute } from './attachments.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { safeStorage } from 'electron'
-import { deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
+import { formatImChoiceText, supportsImConfirmationText, deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImEventReply, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
 import { questionBatchText, readQuestionBatch, redactToolError, type RunEvent } from '@gugu/core/agent'
 import { immediateImCommandReply, isExplicitImCancel, normalizeImWorkspaceArgument, runImSessionApproval, runImForgetCommand } from '@gugu/core/im/shortcut'
 import { agentCommandMenu, createPersistentGoalConfirmation, createImModelCommand, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/agent/commands/menu'
@@ -19,7 +19,7 @@ import type { IpcHost } from '../../../../adapters/ipc/types.js'
 import { desktopImEventKey, type DesktopImEnvelope } from '../inbound/inbox.js'
 import { MissingLocalModel, type createDesktopAgentModelService } from '../../../agent/model.js'
 
-type Prompt = { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }
+type Prompt = { kind?: string; prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }
 interface DesktopImStream {
   project(event: RunEvent): Promise<Outcome>
   close(): Promise<void>
@@ -79,11 +79,47 @@ export async function cancelDesktopImRunFromText(host: IpcHost, event: ImReceive
       : outcome === 'not_owner' ? '这个不是你发起的任务哦，咕咕还在忙～' : null
 }
 
+// 退出时停止领取新的最终回复，已登记的发送和回执写入共用一个有限等待窗口。
+export function createImFinalDrain() {
+  const pending = new Set<Promise<void>>()
+  let closing = false
+  return {
+    begin() {
+      if (closing) return
+      let resolve!: () => void
+      const promise = new Promise<void>(done => { resolve = done })
+      pending.add(promise)
+      return () => {
+        pending.delete(promise)
+        resolve()
+      }
+    },
+    async close(timeoutMs = 5_000) {
+      closing = true
+      if (!pending.size) return true
+      const timer = new AbortController()
+      try {
+        await Promise.race([Promise.all(pending), delay(timeoutMs, undefined, { signal: timer.signal })])
+        return pending.size === 0
+      } finally { timer.abort() }
+    },
+  }
+}
+
+function interruptionNotice(entry: Record<string, unknown>, runId: string) {
+  const outcome = entry.run_outcome as { runId?: string; errorCode?: string } | undefined
+  if (entry.type !== 'error' || outcome?.runId !== runId) return
+  if (outcome.errorCode === 'desktop_storage_full')
+    return '本地存储空间不足，任务已停止。请释放空间并核对已执行的操作，避免重复提交。'
+  if (outcome.errorCode === 'desktop_run_interrupted')
+    return '桌面端任务已中断。请在咕咕客户端核对已执行的操作，避免重复提交。'
+}
+
 export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof safeStorage, 'decryptStringAsync'>,
   model: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModelSelection'> & Partial<Pick<ReturnType<typeof createDesktopAgentModelService>, 'listForChat' | 'selectForChat'>>,
   readPreferences?: () => Promise<DesktopAppearancePreferences>,
   report?: (code: string, error: unknown, method?: string) => void, registerMedia?: (route: DesktopImMediaRoute) => () => void,
-  workspaceCommands?: DesktopWorkspaceCommands) {
+  workspaceCommands?: DesktopWorkspaceCommands, finals = createImFinalDrain()) {
   const runModelCommand = createImModelCommand()
   const confirmGoal = createPersistentGoalConfirmation()
   return async (options: {
@@ -106,11 +142,13 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
       ? { connection, connectionId, signal, userId: options.userId }
       : options.group ? { connection, connectionId, signal, group: options.group } : undefined
     const linkMedia = options.chartMedia ?? options.media
-    const unregister = linkMedia && mediaRoute && registerMedia?.({
+    const unregister = mediaRoute && registerMedia?.({
+      sendReply: options.send,
       ...mediaRoute, media: options.media, linkMedia: linkMedia as ImLinkButtonWire, authorize: options.authorize,
+      ...(options.sendPrompt ? { sendPrompt: options.sendPrompt } : {}),
     })
     const scope = { platform: connection.platform, connectionId }
-    let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean; finalReceipt?: { outcome: Outcome; replyFact?: AcceptedReplyFact } } | undefined
+    let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; interruption?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean; finalReceipt?: { outcome: Outcome; replyFact?: AcceptedReplyFact } } | undefined
     let change = 0
     let pendingWake: AbortController | undefined
     const INBOUND_DEBOUNCE_MS = 100
@@ -165,6 +203,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
         let keepTyping = false
         let retryRequired = false
         let inboxIdle = false
+        let finishFinal: (() => void) | undefined
         try {
           rpcMethod = undefined
           if (!await options.authorize()) return
@@ -407,8 +446,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 : inbox.settleInbound({ eventKey: target.eventKey, runId: target.runId, action, ...(replyFact ? { replyFact } : {}) })
             const preferences = options.group ? undefined : await readPreferences?.()
             const makeReply = (text: string, deliveryId: string, originalMessageId?: string, processNotice?: ImProcessNotice) =>
-              createImRequestedReply(event.scope, { ownerId: connection.ownerId, deliveryId, text },
-                originalMessageId ?? (connection.platform === 'qq' ? event.eventId : event.platformMessageId), processNotice)
+              createImEventReply(event, { ownerId: connection.ownerId, deliveryId, text }, originalMessageId, processNotice)
             async function sendReply(reply: NonNullable<ReturnType<typeof makeReply>>, trackAcceptedFact = false, active = false): Promise<{ outcome: Outcome; replyFact?: AcceptedReplyFact }> {
               if (!await options.authorize() || options.group && !await options.group.authorizeMessage(event!)) return { outcome: 'rejected' }
               try {
@@ -482,6 +520,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 if (entry.type === 'im_credit_error' && typeof entry.text === 'string')
                   // 长运行结束时 QQ 的原消息可能已过被动回复时限。
                   await sendNotice('insufficient-credits', entry.text, 'reply', Boolean(options.sendActiveNotice && connection.platform === 'qq'))
+                if (entry.type === 'error') current.interruption = interruptionNotice(entry, item.runId)
                 if (entry.type === 'im_final_text' && typeof entry.text === 'string') current.finalText = entry.text
                 if (entry.type === 'interaction_required' && entry.resolved !== true
                   && typeof entry.prompt_id === 'number' && Array.isArray(entry.secret_fields)) {
@@ -490,8 +529,9 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                     const raw = entry as unknown as Prompt
                     const prompt = batch ? { ...raw, body:questionBatchText(batch,0),
                       options:raw.options.filter(option => option.id === '__cancel_questions__') }
-                      : projectImChoiceButtons(raw, true)
-                    if (prompt) current.prompt = prompt
+                      : projectImChoiceButtons(raw, true, Boolean(options.group))
+                    if (prompt && !(options.group && prompt.kind === 'confirm'
+                      && event.scope.platformUserId !== options.group.ownerPlatformUserId)) current.prompt = prompt
                   }
                 }
                 if (entry.type !== 'display_event' || !entry.item || typeof entry.item !== 'object') continue
@@ -536,7 +576,14 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               }
             }
             const prompt = current.prompt
-            const sendPrompt = prompt && (options.group
+            const sendPrompt = prompt && (connection.platform === 'wechat' && supportsImConfirmationText(prompt)
+              ? async () => {
+                // 微信只有发送结果，使用本地投递键标记纯文本，不作为原生按钮凭证。
+                const deliveryId = createHash('sha256').update(JSON.stringify([clientId, 'confirmation', prompt.prompt_id])).digest('hex')
+                const reply = makeReply(formatImChoiceText(prompt, false), deliveryId)
+                return reply && (await sendReply(reply)).outcome === 'accepted' ? 'text:' + deliveryId : null
+              }
+              : options.group
               ? options.sendGroupPrompt && (() => options.sendGroupPrompt!(prompt, event))
               : options.sendPrompt && options.userId && (() => options.sendPrompt!(prompt, options.userId!)))
             if ((status === 'waiting' || secretButtonToken !== undefined) && prompt && sendPrompt) {
@@ -571,20 +618,41 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               await sendNotice('waiting-queued', '已收到新消息，上一轮正在等待回答或确认。完成上一轮后会继续处理队列。', 'intermediate')
             }
             if (['completed', 'failed', 'startup_failed', 'cancelled', 'unknown'].includes(status)) {
+              finishFinal = finals.begin()
+              if (!finishFinal) return
+              const interruption = status === 'failed' || status === 'unknown' ? current.interruption : undefined
               const messages = [...current.messages.values()].filter(message => message.trim())
               const text = preferences || options.group ? current.finalText ?? messages.at(-1) ?? '' : messages.join('\n\n')
               if (!await options.authorize()) return
               const settleFinal = async (outcome: Outcome, replyFact?: AcceptedReplyFact) => {
                 // 投递后 Core 繁忙时保留回执，下一轮只补写状态。
+                if (!current.finalReceipt && outcome !== 'accepted' && (interruption || status === 'completed' || current.stream))
+                  report?.(outcome === 'unknown' ? 'im_final_send_unknown' : 'im_final_rejected', undefined)
                 current.finalReceipt = { outcome, replyFact }
-                await update(outcome, undefined, replyFact)
+                // 退出等待也覆盖短暂写入争用。重试只更新原占位，绝不重发正文。
+                for (const wait of [0, 150, 500]) {
+                  if (wait) await delay(wait, undefined, { signal })
+                  try {
+                    await update(outcome, undefined, replyFact)
+                    break
+                  } catch (error) {
+                    if (wait === 500 || !(error instanceof DesktopError) || error.code !== 'busy') throw error
+                  }
+                }
               }
               if (current.stream) await current.stream.close()
               if (current.finalReceipt) await settleFinal(current.finalReceipt.outcome, current.finalReceipt.replyFact)
-              else if (!await update('begin')) await update('unknown')
-              else {
+              else if (!await update('begin')) {
+                report?.('im_final_recovery_unknown', undefined)
+                await update('unknown')
+              } else {
                 if (current.stream) await settleFinal(current.streamOutcome === 'accepted' && !current.streamFinal ? 'unknown' : current.streamOutcome ?? 'unknown')
-                else if (status === 'completed' && current.sentRound?.text === text && current.sentRound.outcome !== 'rejected')
+                else if (interruption) {
+                  // 不转发原始异常或中途产生的正文，复用最终回复的授权、占位和单次投递。
+                  const notice = makeReply(interruption, item.clientId)
+                  const sent = notice ? await sendReply(notice, true) : undefined
+                  await settleFinal(sent?.outcome ?? 'rejected', sent?.replyFact)
+                } else if (status === 'completed' && current.sentRound?.text === text && current.sentRound.outcome !== 'rejected')
                   await settleFinal(current.sentRound.outcome)
                 else {
                   const reply = makeReply(text, item.clientId)
@@ -632,6 +700,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
           }
           // 收件已持久化，下次迭代从原状态恢复。
         } finally {
+          finishFinal?.()
           if (!retryRequired) {
             lastFailure = undefined
             consecutivePrepareBusy = 0

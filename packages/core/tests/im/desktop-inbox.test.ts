@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { deriveInteractionActionToken } from '../../src/sessions/interaction-history.js'
 import { consumeSqliteInteraction } from '../../src/runtime/interaction-sqlite-consume.js'
 import { createSqliteInboundStore } from '../../src/im/desktop-inbox-store.js'
 import { assertInboundRecordContract } from './inbox-contract.js'
@@ -730,6 +731,95 @@ it('系统续跑重启后仍可从首屏恢复提问，不暴露系统消息或�
     expect((await readDesktopAgentHistoryPage(opened.runtime.db, ownerId, session.id)).interactions).toBeUndefined()
     await sql`UPDATE interaction_prompts SET status='resolved' WHERE id=1`.execute(opened.runtime.db)
     expect((await read()).interactions).toBeUndefined()
+  } finally {
+    await opened.runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it.each(['c2c', 'group'])('%s 重启后只允许原发起人的新消息取消确认，旧卡不能再执行', async chatType => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-im-confirm-'))
+  const path = join(directory, 'test.db')
+  await initializeSqlite(path)
+  let opened = await openSqliteRuntime(path)
+  try {
+    const { ownerId } = opened
+    const owner = ownerId.replaceAll('-', '')
+    const scope = { platform: 'qq', connectionId: 'a'.repeat(64), chatType, platformUserId: 'sender',
+      ...(chatType === 'group' && { ownerPlatformUserId: 'owner' }) }
+    const event = { ...scope, eventKey: 'first', sealedEvent: 'AQ==' }
+    const db = opened.runtime.db
+    await admitDesktopImEvent(db, ownerId, event)
+    const first = await prepareDesktopImEvent(db, ownerId, scope)
+    if (!first) throw new Error('收件未准备')
+    const { sessionId } = first
+    const { identity: { runId } } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+      session_id: sessionId, message: '测试', client_message_id: first.clientId,
+      ...(chatType === 'group' && { groupSender: { id: 'sender', name: '小北' } }),
+    })
+    await prepareDesktopImEvent(db, ownerId, scope)
+    await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+      VALUES (${owner},${sessionId},${runId},1,0,'waiting','interaction',X'00',X'00')`.execute(db)
+    await sql`INSERT INTO interaction_prompts(id,user_id,session_id,kind,title,body,schema_json,status,expires_at,created_at)
+      VALUES (1,${owner},${sessionId},'confirm','','','{}','active',datetime('now','+1 day'),datetime('now'))`.execute(db)
+    await sql`INSERT INTO agent_interaction_bindings VALUES (${owner},${sessionId},${runId},'interaction','tool',1)`.execute(db)
+    const secret = 'synthetic-test-key'
+    const click = { ...scope, action: 'lookup', promptId: 1, token: deriveInteractionActionToken(ownerId, 1, 1, secret), messageId: null }
+    const digest = createHash('sha256').update(click.token).digest('hex')
+    await sql`INSERT INTO interaction_actions(prompt_id,token_hash,action_type,option_id,context_json,status,expires_at,created_at)
+      SELECT id,${digest},'confirm','confirm','{}','pending',expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(db)
+    const card = { ...event, promptId: 1, runId }
+    await desktopImPrompt(db, ownerId, { ...card, action: 'begin' })
+    await desktopImPrompt(db, ownerId, { ...card, action: 'settle', messageId: null })
+    await opened.runtime.close()
+    opened = await openSqliteRuntime(path)
+    const live = opened.runtime.db
+    await sql`UPDATE agent_sessions SET active_run_id=NULL WHERE id=${sessionId}`.execute(live)
+    if (chatType === 'c2c') {
+      expect(await desktopImPrompt(live, ownerId, click)).toEqual({ sessionId, runId })
+      expect(await desktopImPrompt(live, ownerId, { ...scope, action: 'numbered', promptId: 1, option: 'confirm' }, secret))
+        .toEqual({ sessionId, runId, token: click.token })
+      expect(await desktopImPrompt(live, ownerId, { ...click, token: 'x'.repeat(32) })).toBeNull()
+    } else {
+      const numbered = { ...scope, action: 'numbered', promptId: 1, option: 'confirm', initiator: 'sender' }
+      const lookup = (input = numbered) => desktopImPrompt(live, ownerId, input, secret)
+      expect(await lookup()).toBeNull()
+      await sql`UPDATE desktop_im_prompts SET state='accepted',message_id='text:receipt' WHERE prompt_id=1`.execute(live)
+      // 普通发起者和非发起主人均不能代替发起主人审批。
+      expect(await lookup()).toBeNull()
+      expect(await lookup({ ...numbered, initiator: 'owner' })).toBeNull()
+      await sql`UPDATE agent_sessions SET platform_user_id='sender' WHERE id=${sessionId}`.execute(live)
+      const numeric = { ...scope, action:'confirmation-options', initiator:'sender', eventKey:'c'.repeat(64) }
+      expect(await desktopImPrompt(live,ownerId,numeric)).toBeNull()
+      await sql`UPDATE interaction_prompts SET schema_json='{"options":[{"id":"confirm"},{"id":"cancel"}]}' WHERE id=1`.execute(live)
+      expect(await desktopImPrompt(live,ownerId,numeric)).toEqual({promptId:1,sessionId,runId,available:['confirm'],options:['confirm','cancel']})
+      expect(await desktopImPrompt(live,ownerId,{...numeric,initiator:'other'})).toBeNull()
+      const previous = 'd'.repeat(64)
+      await sql`INSERT INTO interaction_actions(prompt_id,token_hash,action_type,option_id,context_json,status,consumed_event_id,expires_at,created_at)
+        SELECT id,${'e'.repeat(64)},'confirm','cancel','{}','consumed',${previous},expires_at,created_at FROM interaction_prompts WHERE id=1`.execute(live)
+      expect(await desktopImPrompt(live,ownerId,{...numeric,eventKey:previous})).toEqual({replayed:true})
+      expect(await desktopImPrompt(live,ownerId,numeric)).toEqual({promptId:1,sessionId,runId,available:['confirm'],options:['confirm','cancel']})
+      expect(await lookup()).toEqual({ sessionId, runId, token: click.token })
+      expect(await lookup({ ...numbered, connectionId: 'b'.repeat(64) })).toBeNull()
+      expect(await lookup({ ...numbered, promptId: 2 })).toBeNull()
+      expect(await desktopImPrompt(live, ownerId, { ...click, initiator: 'sender' })).toBeNull()
+      await sql`UPDATE agent_sessions SET platform_user_id='owner' WHERE id=${sessionId}`.execute(live)
+    }
+    const stops: unknown[] = []
+    const notify = async (id: number, run: string) => { stops.push([id, run]) }
+    expect(await admitDesktopImEvent(live, ownerId, event, notify)).toBe(false)
+    await admitDesktopImEvent(live, ownerId, { ...event, eventKey: 'old', platformSentMs: 1 }, notify)
+    if (chatType === 'group') await admitDesktopImEvent(live, ownerId, { ...event, eventKey: 'other', platformUserId: 'other' }, notify)
+    expect(stops).toEqual([])
+    const next = { ...event, eventKey: 'next' }
+    expect(await admitDesktopImEvent(live, ownerId, next, notify)).toBe(true)
+    expect(await admitDesktopImEvent(live, ownerId, next, notify)).toBe(false)
+    expect(stops).toEqual([[sessionId, runId]])
+    expect((await sql`SELECT cancel_requested FROM agent_run_controls WHERE run_id=${runId}`.execute(live)).rows)
+      .toEqual([{ cancel_requested: 1 }])
+    expect(await desktopImPrompt(live, ownerId, click)).toBeNull()
+    expect((await sql`SELECT status FROM interaction_prompts WHERE id=1`.execute(live)).rows).toEqual([{ status: 'cancelled' }])
+    expect((await sql`SELECT state FROM desktop_im_inbox WHERE event_key='next'`.execute(live)).rows).toEqual([{ state: 'pending' }])
   } finally {
     await opened.runtime.close()
     await rm(directory, { recursive: true, force: true })

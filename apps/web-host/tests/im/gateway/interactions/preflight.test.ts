@@ -58,8 +58,12 @@ test('确认文本仍兑换正式一次性确认码，不由IM入口直接宣称
   f.prompt.kind = 'confirm'; f.prompt.schema.options = [{ id: 'confirm', label: '确认' }]
   f.action.optionId = 'confirm'; f.action.actionType = 'confirm'; f.action.context.confirm_code = 'synthetic-confirm-code'
   const consume = createImTextChoiceConsumer({ service: f.service,
-    find: async () => [{ ...f.projected, kind: 'confirm', options: [{ id: 'confirm', label: '确认', token: 'opaque-token' }] }], authorize: async () => true })
-  assert.deepEqual(await consume(scope, '确认', signal), { status: 'selected', text: '确认' })
+    find: async () => [{ ...f.projected, kind: 'confirm', options: [{ id: 'confirm', label: '确认', token: 'opaque-token' }, { id: 'cancel', label: '取消', token: 'cancel-token' }] }], authorize: async () => true })
+  assert.equal(await consume(scope, '确认', signal), null)
+  assert.equal(await consume(scope, '3', signal), null)
+  assert.equal(await consume({...scope,botMentioned:true}, '#7 确认', signal), null)
+  assert.equal(f.stats().redeems, 0)
+  assert.deepEqual(await consume({...scope,botMentioned:true}, '1', signal), { status: 'selected', text: '确认', confirmationFeedback: '已确认，咕咕会继续处理。' })
   assert.equal(f.stats().redeems, 1)
   assert.equal((f.prompt.schema.resolved_result as { confirm: boolean }).confirm, true)
 })
@@ -107,7 +111,7 @@ test('同一 Gateway 流程兼容服务端事务与桌面 Run 回复端口', asy
   }
 })
 
-test('同时等待多张卡时拒绝裸选项，过期编号不会落入普通消息', async () => {
+test('同时等待多张卡时拒绝数字及旧指令', async () => {
   const f = fixture()
   const dm = {...scope,chatType:'c2c' as const,chatId:null}
   const expired = {...f.projected, scope:dm,kind:'confirm',options:[{id:'confirm',label:'确认',token:null}]}
@@ -116,6 +120,7 @@ test('同时等待多张卡时拒绝裸选项，过期编号不会落入普通�
     find:async () => [{...f.projected,scope:dm,promptId:8},expired],
     async authorize(){ throw new Error('歧义或失效请求不能进入授权') },
   })
-  for (const text of ['1','#7 确认','#9 确认']) assert.deepEqual(await consume(dm,text,signal),{status:'error'})
+  assert.deepEqual(await consume(dm,'1',signal),{status:'error',reason:'ambiguous'})
+  for (const text of ['#7 确认','#9 确认']) assert.equal(await consume(dm,text,signal),null)
   assert.deepEqual(f.stats(),{commits:0,resumes:0,redeems:0})
 })

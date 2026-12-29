@@ -13,7 +13,7 @@ import type { Pool, PoolClient } from 'pg'
 import { stableJson, type CanonicalRunContext, type CancellationPort } from '@gugu/core/agent'
 import { resolveImAccess, type ImActorInput } from '@gugu/core/im/access'
 import { imCanUseTool } from '@gugu/agent/scenes/im/index'
-import { replyToImMemoryCommand, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope } from '@gugu/gateway'
+import { submitImChoice, imNativeChoiceFeedback, replyToImMemoryCommand, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope } from '@gugu/gateway'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import { createAgentInteractionRespondService } from '../../../agent/interactions/respond.js'
 import { createPostgresAgentRunStore } from '../../../agent/run/store.js'
@@ -365,7 +365,7 @@ export function createPostgresImControls(options: {
       ||(pending.kind==='confirmation')!==(bound.kind==='confirm')
       ||pending.kind==='question'&&!['question','choice'].includes(bound.kind))throw fail()
     const snapshot=await scopedAccess(client).snapshot(proof.input),actor=snapshot.actor(proof.input)
-    if(actor.role==='unknown'||scope.chatType==='c2c'&&actor.role!=='owner'||!imCanUseTool(actor,pending.toolCall.name))throw fail()
+    if(actor.role==='unknown'||(scope.chatType==='c2c'||pending.kind==='confirmation')&&actor.role!=='owner'||!imCanUseTool(actor,pending.toolCall.name))throw fail()
     signal.throwIfAborted()
   }
   function perScope(scope:ImPreflightScope,signal:AbortSignal) {
@@ -442,10 +442,9 @@ export function createPostgresImControls(options: {
     }
     if(replayOnly||action.status!=='pending'||!action.live)return{accepted:false,replayed:false}
     const bound=perScope(scope,signal),target={identity:{ownerId:scope.ownerId,sessionId:String(row.session_id),runId:row.run_id},promptId,toolCallId:row.tool_call_id}
-    if(!await bound.authorizeTarget(target))return{accepted:false,replayed:false}
     const schema=row.schema_json as Record<string,unknown>
     if(Array.isArray(schema.secret_fields)&&schema.secret_fields.length){
-      if(scope.chatType!=='c2c'||!['input_credentials','cancel'].includes(action.option_id))return{accepted:false,replayed:false}
+      if(scope.chatType!=='c2c'||!['input_credentials','cancel'].includes(action.option_id)||!await bound.authorizeTarget(target))return{accepted:false,replayed:false}
       const stage=await bound.secret.inspectSecret(scope,signal)
       if(!('reference' in stage))return{accepted:stage.status==='replay',replayed:stage.status==='replay'}
       const result=await bound.secret.applyNativeSecret(scope,stage.reference,{action:action.option_id==='cancel'?'cancel':'start'},{promptId,token},signal)
@@ -453,17 +452,19 @@ export function createPostgresImControls(options: {
       return{accepted:result.status!=='failed',replayed:result.status==='replay'}
     }
     const service=createAgentInteractionRespondService({pool:options.pool,effects:options.interactionEffects,enqueue:bound.enqueueChecked,wake:options.wakeInteractions,diagnose(){report('interaction_wake_pending')}})
-    const result=await service.respond(scope.ownerId,promptId,token,scope.eventId)
-    if(result.prompt_id!==promptId||String(result.session_id)!==target.identity.sessionId)throw fail()
+    const outcome = await submitImChoice({ sessionId: row.session_id, promptId },
+      () => bound.authorizeTarget(target), () => service.respond(scope.ownerId, promptId, token, scope.eventId), signal)
+    if (!outcome) return { accepted:false, replayed:false }
+    const { receipt: result, accepted, replayed, awaitingText } = outcome
+    if (replayed) return { accepted, replayed, awaitingText }
     if (result.result.status === 'question_next' && typeof result.result.question_index === 'number'
       && typeof result.result.text === 'string')
       return { accepted: true, replayed: false, nextQuestion: { index: result.result.question_index, text: result.result.text, review: result.result.question_review === true } }
-    const awaitingText = result.result.status === 'awaiting_text'
     if ((scope.platform === 'qq' || scope.platform === 'telegram') && awaitingText) {
-      try { await options.reply(scope, '请直接发送你的回复，咕咕会继续处理。', { quote: false, signal }) }
+      try { await options.reply(scope, imNativeChoiceFeedback(outcome).toast, { quote: false, signal }) }
       catch { report('interaction_wake_pending') }
     }
-    return{accepted:result.result.status!=='error',replayed:false,awaitingText}
+    return { accepted, replayed, awaitingText }
   }
   return{ports,preflight:createImInboundPreflight(ports),consumeNativeAction,
     replyQuestion: (scope: ImPreflightScope, text: string, signal: AbortSignal) => options.reply(scope, text, { quote: false, signal }),

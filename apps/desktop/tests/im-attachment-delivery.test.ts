@@ -62,6 +62,61 @@ it('仅向仍授权的原会话发送密封收件中的本地附件', async () =
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+it.each([
+  ['qq', 'group'], ['qq', 'c2c'], ['feishu', 'group'], ['feishu', 'c2c'],
+  ['telegram', 'group'], ['telegram', 'c2c'], ['wechat', 'c2c'],
+] as const)('后台唤醒按原消息回复 %s %s，绑定失效后拒绝投递', async (platform, chatType) => {
+  const connection = { platform, ownerId: 'desktop', botId: 'bot' }
+  const event = { version: 1, kind: 'message.received', eventId: 'event-1', platformMessageId: '123',
+    text: '合成任务', quotedText: null, botMentioned: true,
+    scope: { ...connection, chatType, chatId: chatType === 'group' ? 'group-1' : null, platformUserId: 'owner-user' } } as const
+  const replyContext = platform === 'wechat' ? 'synthetic-context' : undefined
+  const sender = createDesktopImAttachmentSender('', { decryptStringAsync: async () => ({
+    result: JSON.stringify({ event, replyContext }), shouldReEncrypt: false,
+  }) })
+  const signal = new AbortController().signal
+  const sendReply = vi.fn(async () => ({ outcome: 'accepted' }))
+  let authorized = true
+  const unregister = sender.register({ connection, connectionId: 'connection', signal, sendReply,
+    authorize: async () => authorized, ...(chatType === 'group'
+      ? { group: { id: 'group-1', ownerPlatformUserId: 'owner-user', authorizeMessage: async () => true, authorizeFile: async () => false } }
+      : { userId: 'owner-user' }) })
+  const request = { platform, connectionId: 'connection', eventKey: desktopImEventKey(event),
+    sealedEvent: 'AQ==', deliveryId: 'wake', text: '合成汇总' }
+  expect(await sender.replyWake(request, signal)).toBe('accepted')
+  authorized = false
+  expect(await sender.replyWake(request, signal)).toBe('rejected')
+  unregister()
+  expect(await sender.replyWake(request, signal)).toBe('rejected')
+  expect(sendReply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    recipient: chatType === 'group' ? 'group-1' : 'owner-user', text: '合成汇总',
+    originalMessageId: platform === 'qq' ? event.eventId : event.platformMessageId,
+  }), replyContext)
+})
+
+it('后台唤醒复用 QQ 原群消息，拒绝串群、非主人与失效事件', async () => {
+  const connection = { platform: 'qq', ownerId: 'desktop', botId: 'bot' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'group-message:1', text: '', quotedText: null, botMentioned: true,
+    scope: { ...connection, chatType: 'group', chatId: 'group-1', platformUserId: 'owner-user' } } as const
+  const sender = createDesktopImAttachmentSender('', { decryptStringAsync: async () => ({
+    result: JSON.stringify({ event }), shouldReEncrypt: false,
+  }) })
+  const sendReply = vi.fn(async () => 'accepted')
+  const signal = new AbortController().signal
+  const request = { platform: 'qq', connectionId: 'connection', eventKey: desktopImEventKey(event),
+    sealedEvent: 'AQ==', deliveryId: 'wake', text: '合成汇总' }
+  for (const [id, ownerPlatformUserId] of [['group-2', 'owner-user'], ['group-1', 'other'], ['group-1', 'owner-user']] as const) {
+    const unregister = sender.register({ connection, connectionId: 'connection', signal, sendReply, authorize: async () => true,
+      group: { id, ownerPlatformUserId, authorizeMessage: async () => true, authorizeFile: async () => false } })
+    expect(await sender.replyWake({ ...request, eventKey: 'other' }, signal)).toBe('rejected')
+    expect(await sender.replyWake(request, signal)).toBe(id === 'group-1' && ownerPlatformUserId === 'owner-user' ? 'accepted' : 'rejected')
+    unregister()
+  }
+  expect(sendReply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    recipient: 'group-1', originalMessageId: event.eventId, text: '合成汇总',
+  }), undefined)
+})
+
 it('QQ 群媒体投递复核原群、群工具权限与发言人，且拒绝群聊文件路径', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-send-group-'))
   try {

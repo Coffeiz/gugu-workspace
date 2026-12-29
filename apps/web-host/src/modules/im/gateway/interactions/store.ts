@@ -1,4 +1,6 @@
+import { imNativeChoiceFeedback } from '@gugu/gateway'
 import { buildFeishuCompletedActionCard } from '@gugu/gateway/feishu'
+import { readTrustedQqMessageFormat } from '../reply-settings.js'
 import { sendAuthorizedImPrompt, projectImChoiceButtons, matchesImInteractionScope, readImReceivedInteraction } from '@gugu/gateway'
 import { createHmac,randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
@@ -99,7 +101,7 @@ export function createPostgresImNativeInteractions(options:{
         const presentation = questions ? { ...projected, title: question!.title,
           body: questionBatchText(questions, questionIndex),
           options: projected.options.filter(option => stepOptions.includes(option.id) || option.id === '__cancel_questions__') }
-          : projectImChoiceButtons(projected, dispatched.im.chatType === 'group')
+          : projectImChoiceButtons(projected, dispatched.im.chatType === 'group', dispatched.im.chatType === 'group')
             ?? (dispatched.im.chatType === 'group' ? { ...projected, options: [] } : projected)
         const sender=options.sender(route.binding)
         if(presentation.resolved||!sender||sender.platform!==dispatched.im.platform||!await access.authorizeDelivery(actor,snapshot.bot))throw fail()
@@ -107,7 +109,8 @@ export function createPostgresImNativeInteractions(options:{
         const chatId=id(rawChat,256)
         const sent = await sendAuthorizedImPrompt(authorize, async () =>
           sender.platform === 'telegram' ? sender.sender.interaction({ chatId, chatType: dispatched.im.chatType }, presentation, undefined, authorize)
-            : sender.platform === 'qq' ? sender.sender.interaction({ id: chatId, chatType: dispatched.im.chatType }, presentation, undefined, authorize)
+            : sender.platform === 'qq' ? sender.sender.interaction({ id: chatId, chatType: dispatched.im.chatType,
+                messageFormat: await readTrustedQqMessageFormat(options.pool, route.binding, dispatched.im.chatType) }, presentation, undefined, authorize)
             : sender.platform === 'feishu' ? sender.sender.interaction(chatId, presentation, undefined, authorize) : null,
           { outcome: 'rejected' as const, platformMessageIds: [] })
         if(!sent)throw fail()
@@ -186,9 +189,9 @@ export function createPostgresImNativeInteractions(options:{
           }
         }
         if(platform==='qq'&&!result.accepted)options.diagnose?.('qq_interaction_action_rejected')
-        const feedback = result.nextQuestion ? '已保存本题答案，请查看后续提示。' : result.awaitingText ? '请直接发送你的回复，咕咕会继续处理。' : '已确认收到选择；咕咕将继续处理。'
+        const feedback = imNativeChoiceFeedback(result)
         return{consumed:true,accepted:result.accepted,...(platform==='feishu'&&result.accepted?{response:{
-          toast:{type:'info',content:result.awaitingText?feedback:'已收到选择。'},card:buildFeishuCompletedActionCard(feedback)
+          toast:{type:'info',content:feedback.toast},card:buildFeishuCompletedActionCard(feedback.card)
         }}:{})}
       }catch(error){
         try { options.diagnose?.('interaction_callback_failed', error) } catch { /* 诊断不得影响回调结算。 */ }

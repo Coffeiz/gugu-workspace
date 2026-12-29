@@ -1,3 +1,6 @@
+import { agentActivity } from '../../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
+import { compileLogicalMigrations } from '../../../../../../packages/database/src/migrations/plan.js'
 import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -40,6 +43,9 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       CREATE TABLE mcp_secret_inputs(user_id uuid,session_id integer,status text,encrypted_payload text,payload_nonce text,encrypted_data_key text);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,run_id text,state text);
       CREATE TABLE histories(run_id text PRIMARY KEY,body text)`)
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query('INSERT INTO users VALUES($1)', [owner])
     await pool.query('INSERT INTO agent_sessions(id,user_id)VALUES(1,$1),(2,$1),(3,$1)', [owner])
     await pool.query("INSERT INTO agent_messages VALUES(1,1,'user','im-run'),(2,2,'user','web-run'),(3,3,'user','cancelled-run')")

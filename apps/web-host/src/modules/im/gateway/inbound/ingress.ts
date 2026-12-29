@@ -97,7 +97,7 @@ export function createPostgresImIngress(options: {
     const input = inputOf(binding, payload)
     if (typeof payload.text !== 'string' || !eventId) throw new Error('IM 入站内容无效')
     signal.throwIfAborted()
-    return options.preflight({ scope: { ...input, eventId }, text: payload.text, botMentioned: input.botMentioned,
+    return options.preflight({ scope: { ...input, eventId }, text: payload.text, botMentioned: input.botMentioned || (binding.platform === 'qq' && payload.group_mentioned === true),
       hasPendingMedia: Array.isArray(payload.attachments) && payload.attachments.length > 0,
       telegramCommand: typeof payload.telegram_command === 'string' ? payload.telegram_command : null }, signal)
   }

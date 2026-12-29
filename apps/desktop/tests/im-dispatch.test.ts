@@ -1,8 +1,9 @@
 import { createDesktopAgentModelService } from '../src/main/modules/agent/model.js'
 import { desktopImEventKey } from '../src/main/modules/im/gateway/inbound/inbox.js'
 import { expect, it, vi } from 'vitest'
-import { createDesktopImDispatch, stopDesktopImRun, tryDesktopImRunControl } from '../src/main/modules/im/gateway/delivery/dispatch.js'
+import { createDesktopImDispatch, createImFinalDrain, stopDesktopImRun, tryDesktopImRunControl } from '../src/main/modules/im/gateway/delivery/dispatch.js'
 import { DesktopError } from '../src/main/core-host.js'
+import { createQqSender, QqApiError } from '@gugu/gateway/qq'
 import { createRuntimeLog } from '@gugu/log/runtime'
 import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 
@@ -55,6 +56,7 @@ it('微信回复凭据随事件加密，数据库索引只使用摘要', async (
   await expect(admit({ ...event.scope, botId: 'other-bot' }, 'connection', event)).rejects.toThrow('连接范围不匹配')
   expect(request.mock.calls.filter(([method]) => method === 'im.inbox.admit')).toHaveLength(2)
   expect(request).toHaveBeenCalledWith('im.inbox.admit', {
+    chatType: 'c2c', platformUserId: 'user', platformSentMs: expect.any(Number),
     platform: 'wechat', connectionId: 'connection', eventKey: expect.stringMatching(/^[a-f0-9]{64}$/), sealedEvent: 'AQ==',
   })
 })
@@ -218,7 +220,7 @@ it.each([
   }, { resolveRunModelSelection: vi.fn() })
   await dispatch({ connection, connectionId: 'a'.repeat(64), signal: controller.signal,
     authorize: async () => !controller.signal.aborted, send,
-    ...(group ? { group: { id: 'group', ownerPlatformUserId: 'owner',
+    ...(group ? { group: { id: 'group', ownerPlatformUserId: 'user',
       authorizeMessage: async () => true, authorizeFile: async () => false }, sendGroupPrompt: sendPrompt }
       : { userId: 'user', sendPrompt }) })
   expect(operations).toEqual(first ? ['begin', 'send', 'settle', ...(platform === 'qq' && !group && paused ? ['settle'] : [])] : ['begin'])
@@ -991,4 +993,120 @@ it.each([true, false])('本机 IM 模型失效和未配置时各提示一次并�
   expect(send).toHaveBeenNthCalledWith(1, expect.objectContaining({ originalMessageId: 'removed', text: expect.stringContaining('重新选择模型') }), undefined)
   expect(send).toHaveBeenNthCalledWith(2, expect.objectContaining({ originalMessageId: 'empty', text: expect.stringContaining('默认模型') }), undefined)
   expect(runs).toEqual([expect.objectContaining({ clientId: 'default', modelId: 'current' })])
+})
+
+it('微信私聊复用原回复上下文投递数字选项，不发送动作令牌', async () => {
+  const controller = new AbortController()
+  const connection = { platform: 'wechat', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'event', text: '测试', quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c' as const, chatId: null, platformUserId: 'user' } }
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return { sessionId: 8, runId: 'run', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client' }
+    if (method === 'agent.sessions.events') return { status: 'waiting', cursor: 1, hasMore: false,
+      events: [{ type: 'interaction_required', kind: 'confirm', prompt_id: 17, title: '请确认操作', secret_fields: [],
+        options: ['confirm','cancel'].map(id => ({ id, label: id, token: 'synthetic-' + id })) }] }
+    if (params?.action === 'settle') controller.abort()
+    return true
+  })
+  const send = vi.fn(async () => 'accepted' as const)
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event, replyContext: 'synthetic-context' }), shouldReEncrypt: false } },
+  }, { resolveRunModelSelection: vi.fn() })
+  await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal, authorize: async () => true, send })
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: expect.stringMatching(/1\. 确认\n2\. 取消/) }), 'synthetic-context')
+  expect(JSON.stringify(send.mock.calls)).not.toContain('synthetic-confirm')
+  expect(request).toHaveBeenCalledWith('im.inbox.prompt', expect.objectContaining({ action: 'settle', messageId: expect.stringMatching(/^text:/) }))
+})
+
+it.each([
+  { status: 'failed', code: 'desktop_run_interrupted', expected: '中断' },
+  { status: 'unknown', code: 'desktop_storage_full', expected: '存储空间不足' },
+  { status: 'completed', code: '', expected: '测试结果' },
+  { status: 'completed', code: '', expected: '测试结果', uncertain: true },
+  { status: 'completed', code: '', expected: '', recovering: true },
+  { status: 'failed', code: 'desktop_run_interrupted', expected: '', recovering: true },
+  { status: 'failed', code: 'desktop_run_interrupted', expected: '', revoked: true },
+])('QQ群最终回复 $status $code 恢复=$recovering 撤权=$revoked，仅首次投递并等待回执落库', async ({ status, code, expected, recovering, revoked, uncertain }) => {
+  const controller = new AbortController()
+  const connection = { platform: 'qq', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'event', text: '测试', quotedText: null, botMentioned: true,
+    scope: { ...connection, chatType: 'group', chatId: 'group', platformUserId: 'user' } } as const
+  const actions: unknown[] = []
+  const finals = createImFinalDrain()
+  let closing: Promise<boolean> | undefined
+  let closed = false
+  const request = async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return { sessionId: 1, runId: 'run', eventKey: desktopImEventKey(event),
+      sealedEvent: 'AQ==', clientId: 'client' }
+    if (method === 'agent.sessions.events') return { status, cursor: 2, hasMore: false, events: [
+      { type: 'display_event', item: { kind: 'assistant', eventId: 'partial', text: '未完成的私有草稿' } },
+      code ? { type: 'error', message: '原始异常', run_outcome: { status, runId: 'run', errorCode: code } }
+        : { type: 'im_final_text', text: '测试结果' },
+    ] }
+    if (method !== 'im.inbox.delivery') throw new Error('请求无效')
+    actions.push(params?.action)
+    if (params?.action === 'begin') {
+      closing = finals.close().then(ok => { closed = true; return ok })
+      return !recovering
+    }
+    controller.abort()
+    return true
+  }
+  const send = vi.fn(async (_reply: { text: string }) => {
+    await new Promise(resolve => setTimeout(resolve, 5))
+    return uncertain ? 'unknown' as const : 'accepted' as const
+  })
+  const report = vi.fn()
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
+  }, { resolveRunModelSelection: vi.fn() }, undefined, report, undefined, undefined, finals)
+  await dispatch({ connection, connectionId: 'a'.repeat(64), signal: controller.signal, authorize: async () => true,
+    send: async reply => {
+      const receipt = await send(reply)
+      if (closed) throw new Error('发送期间不得停止网关')
+      return receipt
+    },
+    group: { id: 'group', ownerPlatformUserId: 'user', authorizeMessage: async () => !revoked, authorizeFile: async () => false } })
+  expect(actions).toEqual(['begin', recovering || uncertain ? 'unknown' : revoked ? 'rejected' : 'accepted'])
+  expect(send).toHaveBeenCalledTimes(expected ? 1 : 0)
+  if (expected) expect(send.mock.calls[0]![0].text).toContain(expected)
+  expect(JSON.stringify(send.mock.calls)).not.toMatch(/原始异常|私有草稿/)
+  if (uncertain) expect(report).toHaveBeenCalledWith('im_final_send_unknown', undefined)
+  if (recovering) expect(report).toHaveBeenCalledWith('im_final_recovery_unknown', undefined)
+  expect(await closing).toBe(true)
+  expect(finals.begin()).toBeUndefined()
+})
+
+it('退出时等待超时不会重新开放投递', async () => {
+  const finals = createImFinalDrain()
+  const finish = finals.begin()!
+  expect(await finals.close(1)).toBe(false)
+  finish()
+  expect(finals.begin()).toBeUndefined()
+})
+
+it.each([
+  { aborted: true, code: 'qq_text_aborted', outcome: 'unknown' },
+  { aborted: false, code: 'qq_text_request', outcome: 'rejected' },
+])('QQ群文字发送 $code 记录脱敏原因，不重复调用平台', async ({ aborted, code, outcome }) => {
+  const lines: string[] = []
+  const logger = createRuntimeLog({ regular: line => lines.push(line), diagnostic: line => lines.push(line) })
+  const controller = new AbortController()
+  const call = vi.fn(async (): Promise<never> => {
+    if (aborted) {
+      controller.abort()
+      throw new Error('私有异常')
+    }
+    throw new QqApiError('message', 403, 12345)
+  })
+  const sender = createQqSender({
+    botId: 'synthetic', sanitizeText: text => text, client: { call },
+    sequences: { nextPassive: async () => 1, nextStream: async () => 1 },
+    observeTextFailure: failure => logger('gateway.degraded', failure),
+  })
+  const receipt = await sender.text({ id: 'private-group', chatType: 'group', messageId: 'private-id' }, '私有正文', controller.signal)
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(receipt.outcome).toBe(outcome)
+  expect(JSON.parse(lines[0]!).attributes).toMatchObject({ code, ...(!aborted && { httpStatus: 403, upstreamCode: 12345 }) })
+  expect(lines.join('')).not.toMatch(/private-|私有/)
 })
