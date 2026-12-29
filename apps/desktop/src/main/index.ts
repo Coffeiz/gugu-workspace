@@ -957,7 +957,10 @@ else {
             const response = previewToken
               ? await previewWindows?.content(previewToken, range) ?? new Response(null, { status: 404 })
               : await fileContent(url, range)
-            if (origin) response.headers.set('Access-Control-Allow-Origin', trustedOrigin)
+            if (origin) {
+              response.headers.set('Access-Control-Allow-Origin', trustedOrigin)
+              response.headers.set('Access-Control-Allow-Credentials', 'true')
+            }
             return response
           }
           return await net.fetch(

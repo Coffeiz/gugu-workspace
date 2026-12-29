@@ -95,6 +95,14 @@
     "keyBehavior": "工具表投影与自适应列格式化契约",
     "ci": "core-node"
   },
+  "packages/agent/tests/search-tools.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools/meta",
+    "productionEntry": "packages/agent/src/tools/meta/search-tools.ts",
+    "keyBehavior": "工具搜索元工具的关键词召回、排序与契约校验",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/external-guides.test.ts": {
     "domain": "agent-worker",
     "layer": "L1",

@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, ref } from 'vue'
 import GuguChatImConnect from '@/components/common/gugu-chat/im/GuguChatImConnect.vue'
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-i18n')>()
+  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+})
 vi.mock('@/components/common/icons/Icon.vue', async () => {
   const { h } = await import('vue')
   return { default: { render: () => h('span') } }

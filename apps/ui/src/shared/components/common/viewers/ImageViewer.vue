@@ -31,9 +31,12 @@
       :zoom-out-label="t('viewerUi.zoomOut')"
       :reset-zoom-label="t('viewerUi.resetZoom')"
       :zoom-in-label="t('viewerUi.zoomIn')"
+      :show-reveal-folder="showRevealFolder"
+      :reveal-label="revealLabel || t('filesUi.revealPreviewFolder')"
       @zoom-out="zoomOut"
       @reset-zoom="reset"
       @zoom-in="zoomIn"
+      @reveal="emit('reveal')"
     />
   </div>
 </template>
@@ -55,7 +58,10 @@ const props = defineProps({
   // 矢量图（svg）放大无损：打开时自动适配允许超过 100% 填满视口。
   // 位图保持默认（适配不放大），避免糊。
   upscale: { type: Boolean, default: false },
+  showRevealFolder: { type: Boolean, default: false },
+  revealLabel: { type: String, default: '' },
 })
+const emit = defineEmits<{ loaded: []; reveal: [] }>()
 
 const wrapRef = ref<HTMLElement | null>(null)
 const imgRef  = ref<HTMLImageElement | null>(null)
@@ -193,7 +199,6 @@ function fitToView(force = false) {
   imageReady.value = true
 }
 
-const emit = defineEmits(['loaded'])
 function onLoad() {
   error.value = false
   const img = imgRef.value

@@ -38,16 +38,6 @@
 
           <div class="plb-toolbar" @click.stop>
             <slot name="toolbar" />
-            <button
-              v-if="showRevealFolder"
-              type="button"
-              class="plb-toolbar-btn"
-              :title="revealLabel"
-              :aria-label="revealLabel"
-              @click="emit('reveal')"
-            >
-              <Icon name="file.folder-open" :size="15" />
-            </button>
             <CloseButton v-if="showClose" :title="closeLabel" @click="emit('close')" />
           </div>
         </div>
@@ -69,18 +59,15 @@ const props = defineProps({
   hasNext: { type: Boolean, default: false },
   showNav: { type: Boolean, default: false },
   showClose: { type: Boolean, default: true },
-  showRevealFolder: { type: Boolean, default: false },
   prevLabel: { type: String, default: 'Previous' },
   nextLabel: { type: String, default: 'Next' },
   closeLabel: { type: String, default: 'Close' },
-  revealLabel: { type: String, default: 'Open containing folder' },
 })
 
 const emit = defineEmits<{
   close: []
   prev: []
   next: []
-  reveal: []
 }>()
 
 const active = computed(() => props.show)

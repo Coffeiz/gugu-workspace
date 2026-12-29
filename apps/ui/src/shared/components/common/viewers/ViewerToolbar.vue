@@ -57,6 +57,12 @@
         <Icon :name="fitIcon" :size="12" />
       </button>
     </template>
+    <template v-if="showRevealFolder">
+      <span class="iv-toolbar-separator" aria-hidden="true"></span>
+      <button class="iv-tb-btn" type="button" :title="revealLabel" :aria-label="revealLabel" @click="$emit('reveal')">
+        <Icon name="file.folder-open" :size="12" />
+      </button>
+    </template>
     <template v-if="showDownload">
       <span class="iv-toolbar-separator" aria-hidden="true"></span>
       <button class="iv-tb-btn" type="button" :title="downloadLabel" @click="$emit('download')">
@@ -82,6 +88,7 @@ const emit = defineEmits<{
   (e: 'zoom-in'): void
   (e: 'fit'): void
   (e: 'mode', value: string): void
+  (e: 'reveal'): void
   (e: 'download'): void
 }>()
 
@@ -101,6 +108,8 @@ const props = defineProps({
   pageJumpLabel: { type: String, default: '' },
   fitLabel: { type: String, default: '' },
   fitIcon: { type: String, default: 'action.expand' },
+  showRevealFolder: { type: Boolean, default: false },
+  revealLabel: { type: String, default: '' },
   showDownload: { type: Boolean, default: false },
   downloadIcon: { type: String, default: 'action.download' },
   downloadLabel: { type: String, default: '' },

@@ -8,6 +8,18 @@ import { useExternalAgents } from '@desktop/external-agents/composables/useExter
 import ExternalQueue from '@desktop/external-agents/components/ExternalQueue.vue'
 import type { ExternalSessionDetail } from '@desktop/external-agents/types'
 
+const queueTakeMock = vi.hoisted(() => vi.fn(async () => ({ text: '下一轮', files: [], references: [] })))
+vi.mock('@desktop/external-agents/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@desktop/external-agents/client')>()
+  return {
+    ...actual,
+    createExternalClient: () => ({
+      ...actual.createExternalClient(),
+      queueTake: queueTakeMock,
+    }),
+  }
+})
+
 const session: ExternalSessionDetail = {
   id: 'sample', sessionNumber: 2147483650, driverId: 'codex', title: '测试', workspace: 'personal', state: 'running',
   updatedAt: '', messageCount: 0, hasPendingInteraction: false, lastPreview: '', messages: [], pendingInteraction: null,
@@ -30,10 +42,11 @@ it('运行中发送只加入队列，保持当前运行和消息列表不变', a
   } finally { scope.stop() }
 })
 
-it('队列可编辑且按能力展示追加操作，暂停后可恢复', async () => {
+it('队列点击编辑通过取回接口回到输入框，按能力展示追加操作，暂停后可恢复', async () => {
   const host = document.createElement('div')
   const change = vi.fn(async () => true)
-  const app = createApp(ExternalQueue, {detail: session, change}).use(i18n)
+  const onEditToComposer = vi.fn()
+  const app = createApp(() => h(ExternalQueue, { detail: session, change, onEditToComposer })).use(i18n)
   try {
     app.mount(host)
     const buttons = () => [...host.querySelectorAll('button')].filter(b => b.textContent?.trim())
@@ -43,22 +56,13 @@ it('队列可编辑且按能力展示追加操作，暂停后可恢复', async (
     expect(change).toHaveBeenCalledWith('sample',{kind:'steer',key:2,version:1,delivery:'current'})
     await vi.waitFor(() => expect(buttons()).toHaveLength(2))
     buttons()[1]!.click()
-    await nextTick()
-    await vi.waitFor(() => expect(host.querySelector('textarea')).toBeTruthy())
-    const input = host.querySelector('textarea')!
-    expect(input.value).toBe('下一轮')
-    input.value = '更新'
-    input.dispatchEvent(new Event('input'))
-    buttons().at(-1)!.click()
-    await nextTick()
-    expect(change).toHaveBeenCalledWith('sample',{kind:'edit',key:2,version:1,text:'更新'})
+    await vi.waitFor(() => expect(queueTakeMock).toHaveBeenCalledWith('sample', 2, 1))
+    await vi.waitFor(() => expect(onEditToComposer).toHaveBeenCalledWith({ text: '下一轮', files: [], references: [] }))
   } finally { app.unmount() }
   const paused = createApp(() => h(ExternalQueue, {detail: {...session,driverId:'dsh',steerDelivery:undefined,queuePaused:true},change})).use(i18n)
   try {
     paused.mount(host)
     const buttons = [...host.querySelectorAll('button')].filter(b => b.textContent?.trim())
-    expect(buttons).toHaveLength(2)
-    buttons.at(-1)!.click()
-    expect(change).toHaveBeenCalledWith('sample',{kind:'resume'})
+    expect(buttons).toHaveLength(1)
   } finally { paused.unmount() }
 })

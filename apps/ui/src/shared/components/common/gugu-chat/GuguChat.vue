@@ -139,15 +139,18 @@
     :show-nav="lightboxItems.length > 1"
     :has-prev="lightboxIndex > 0"
     :has-next="lightboxIndex < lightboxItems.length - 1"
-    :show-reveal-folder="canRevealLightbox"
-    :reveal-label="t('filesUi.revealPreviewFolder')"
     :close-label="t('common.actions.close')"
     @prev="stepLightbox(-1)"
     @next="stepLightbox(1)"
-    @reveal="void revealLightboxFile()"
     @close="closeLightbox"
   >
-    <ImageViewer v-if="activeLightboxUrl" :blob-url="activeLightboxUrl" />
+    <ImageViewer
+      v-if="activeLightboxUrl"
+      :blob-url="activeLightboxUrl"
+      :show-reveal-folder="canRevealLightbox"
+      :reveal-label="t('filesUi.revealPreviewFolder')"
+      @reveal="void revealLightboxFile()"
+    />
   </PreviewLightbox>
 </template>
 

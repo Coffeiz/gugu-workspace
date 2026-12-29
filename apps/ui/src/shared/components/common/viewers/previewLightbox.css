@@ -46,32 +46,10 @@ dialog.plb-stage::backdrop {
   pointer-events: auto;
 }
 
-/* 关闭按钮悬浮在图片上，悬停和键盘聚焦时也要保留实色底。 */
+/* 关闭按钮悬浮在图片上，保持原有圆角矩形并保留实色底。 */
 .plb-toolbar .app-close-button {
+  border-radius: var(--radius-xs);
   --close-button-danger-bg: color-mix(in srgb, var(--close-button-danger-fg) var(--close-button-danger-tint), var(--surface-card-solid));
-}
-
-.plb-toolbar-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card-solid);
-  color: var(--content-secondary);
-  cursor: pointer;
-  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
-}
-.plb-toolbar-btn:hover {
-  background: var(--surface-soft-hover);
-  border-color: var(--border-strong);
-  color: var(--content-primary);
-}
-.plb-toolbar-btn:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
 }
 
 .plb-nav {

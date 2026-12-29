@@ -647,13 +647,16 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
     <PreviewLightbox
       :show="Boolean(previewedImageUrl)"
       :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
-      :show-reveal-folder="Boolean(previewedImageFile)"
-      :reveal-label="$t('filesUi.revealPreviewFolder')"
       :close-label="label('关闭')"
-      @reveal="void revealPreviewedImage()"
       @close="previewedImageUrl = ''; previewedImageFile = null"
     >
-      <ImageViewer v-if="previewedImageUrl" :blob-url="previewedImageUrl" />
+      <ImageViewer
+        v-if="previewedImageUrl"
+        :blob-url="previewedImageUrl"
+        :show-reveal-folder="Boolean(previewedImageFile)"
+        :reveal-label="$t('filesUi.revealPreviewFolder')"
+        @reveal="void revealPreviewedImage()"
+      />
     </PreviewLightbox>
   </section>
 </template>
