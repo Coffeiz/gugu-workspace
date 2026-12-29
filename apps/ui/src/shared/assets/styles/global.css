@@ -212,8 +212,7 @@ body {
 }
 
 /* 全窗遮罩共用同一模糊契约。桌面透明窗口额外补偿 L1 背景的 alpha。 */
-.modal-backdrop,
-.md-mermaid-dialog::backdrop {
+.modal-backdrop {
   background: var(--modal-overlay-bg);
   backdrop-filter: blur(var(--modal-overlay-blur-radius)) var(--desktop-backdrop-alpha, );
   -webkit-backdrop-filter: blur(var(--modal-overlay-blur-radius)) var(--desktop-backdrop-alpha, );

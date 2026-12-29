@@ -74,27 +74,6 @@
   box-shadow: var(--elevation-card);
   font-size: 12px;
 }
-.md-mermaid-dialog {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(88vw, 1160px);
-  height: min(84vh, 860px);
-  max-width: 92vw;
-  max-height: 90vh;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  color: var(--content-primary);
-  background: var(--surface-card-solid);
-  box-shadow: var(--elevation-window);
-}
-.md-mermaid-dialog::backdrop {
-  background: var(--surface-scrim);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
 .md-mermaid-dialog-body {
   position: relative;
   display: grid;
@@ -127,5 +106,4 @@
   .tv-md .md-math-block { padding: 8px; }
   .md-view .md-math-block.md-math-error,
   .tv-md .md-math-block.md-math-error { padding: 8px; }
-  .md-mermaid-dialog { width: 96vw; height: 92vh; max-width: 96vw; max-height: 92vh; }
 }

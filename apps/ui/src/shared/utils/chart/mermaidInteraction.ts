@@ -1,5 +1,6 @@
+import type { IconName } from '@/components/common/icons/iconRegistry'
 import { downloadMermaidPng } from './mermaidPng'
-import { openMermaidPreview } from './mermaidPreview'
+import { openDiagramPreview } from './mermaidPreview'
 import {
   bindChartControls,
   createChartControl,
@@ -27,16 +28,29 @@ const bindings = new WeakMap<HTMLElement, MermaidBinding>()
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
 
-function makeButton(action: string, label: string, path: string): HTMLButtonElement {
+function makeButton(action: string, label: string, icon: IconName): HTMLButtonElement {
   return createChartControl({
     action,
     label,
-    content: createChartControlIcon(path),
+    content: createChartControlIcon(icon),
     data: { mermaidAction: action },
   })
 }
 
-class MermaidInteractionBinding implements MermaidBinding {
+type ImageDiagram = {
+  source: string
+  copyLabel: string
+  downloadLabel: string
+  copy: () => void
+  save: (format: 'svg' | 'png') => Promise<void>
+}
+
+export function bindImageDiagram(container: HTMLElement, labels: MermaidInteractionLabels, image: ImageDiagram) {
+  const binding = new DiagramInteractionBinding(container, labels, image)
+  return () => binding.cleanup()
+}
+
+class DiagramInteractionBinding implements MermaidBinding {
   private labels: MermaidInteractionLabels
   private scale = 1
   private offsetX = 0
@@ -51,24 +65,25 @@ class MermaidInteractionBinding implements MermaidBinding {
   private sourceVisible = false
   private originalSvgDisplay = ''
 
-  constructor(private readonly container: HTMLElement, labels: MermaidInteractionLabels) {
+  constructor(private readonly container: HTMLElement, labels: MermaidInteractionLabels, private readonly image?: ImageDiagram) {
     this.labels = labels
     container.addEventListener('pointerdown', this.onPointerDown)
     container.addEventListener('pointermove', this.onPointerMove)
     container.addEventListener('pointerup', this.onPointerUp)
     container.addEventListener('pointercancel', this.onPointerUp)
+    if (image) container.addEventListener('click', this.onImageClick)
     container.addEventListener('dblclick', this.onDoubleClick)
     this.refresh(labels)
   }
 
   refresh(labels: MermaidInteractionLabels): void {
     this.labels = labels
-    const svg = this.getSvg()
+    const svg = this.getGraphic()
     if (!svg) return
     this.ensureControls()
     svg.style.transform = `translate(${this.offsetX}px, ${this.offsetY}px) scale(${this.scale})`
     svg.style.transformOrigin = 'center center'
-    svg.style.cursor = this.dragging ? 'grabbing' : this.scale > 1 ? 'grab' : 'default'
+    svg.style.cursor = this.dragging ? 'grabbing' : this.scale > 1 ? 'grab' : this.image ? 'zoom-in' : 'default'
   }
 
   cleanup(): void {
@@ -77,8 +92,9 @@ class MermaidInteractionBinding implements MermaidBinding {
     container.removeEventListener('pointermove', this.onPointerMove)
     container.removeEventListener('pointerup', this.onPointerUp)
     container.removeEventListener('pointercancel', this.onPointerUp)
+    container.removeEventListener('click', this.onImageClick)
     container.removeEventListener('dblclick', this.onDoubleClick)
-    this.setSourceVisible(false)
+    if (this.sourceVisible) this.setSourceVisible(false)
     this.sourceView?.remove()
     this.sourceView = null
     container.querySelector('.md-chart-controls--mermaid')?.remove()
@@ -88,20 +104,24 @@ class MermaidInteractionBinding implements MermaidBinding {
     bindings.delete(container)
   }
 
-  private getSvg(): SVGSVGElement | null {
-    return this.container.querySelector(':scope > svg')
+  private getGraphic(): SVGSVGElement | HTMLImageElement | null {
+    return this.container.querySelector(this.image ? ':scope > button > img' : ':scope > svg')
   }
 
   private ensureControls(): void {
     let controls = this.container.querySelector<HTMLElement>('.md-chart-controls--mermaid')
     if (!controls) {
       controls = createChartControls(['md-chart-controls--mermaid'], [
-        makeButton('zoom-out', this.labels.zoomOut, 'M6 12h12'),
-        makeButton('zoom-in', this.labels.zoomIn, 'M6 12h12m-6-6v12'),
-        makeButton('reset', this.labels.resetZoom, 'M4 11a8 8 0 1 1 2 6.3M4 5v6h6'),
-        makeButton('toggle-source', this.labels.showSource, 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18'),
-        makeButton('expand', this.labels.expand, 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5'),
-        makeButton('download-png', this.labels.downloadPng, 'M12 3v12m-5-5 5 5 5-5M5 17v3h14v-3'),
+        makeButton('zoom-out', this.labels.zoomOut, 'action.subtract'),
+        makeButton('zoom-in', this.labels.zoomIn, 'action.add'),
+        makeButton('reset', this.labels.resetZoom, 'action.reset-zoom'),
+        makeButton('toggle-source', this.labels.showSource, 'action.source'),
+        makeButton('expand', this.labels.expand, 'action.expand'),
+        ...(this.image ? [
+          makeButton('copy', this.image.copyLabel, 'action.copy'),
+          makeButton('download-svg', this.image.downloadLabel, 'action.download-file'),
+        ] : []),
+        makeButton('download-png', this.labels.downloadPng, 'action.download-image'),
       ])
       controls.addEventListener('click', this.onControlClick)
       controls.addEventListener('dblclick', event => event.stopPropagation())
@@ -142,8 +162,10 @@ class MermaidInteractionBinding implements MermaidBinding {
     if (action === 'reset') this.resetView()
     if (action === 'toggle-source') this.setSourceVisible(!this.sourceVisible)
     if (action === 'expand') this.openPreview()
+    if (action === 'copy') this.image?.copy()
+    if (action === 'download-svg') void this.image?.save('svg').catch(error => this.showError(error, this.container))
     if (action === 'download-png') {
-      const svg = this.getSvg()
+      const svg = this.getGraphic()
       if (svg) void this.download(svg, this.container)
     }
     this.refresh(this.labels)
@@ -156,23 +178,20 @@ class MermaidInteractionBinding implements MermaidBinding {
   }
 
   private setSourceVisible(visible: boolean): void {
-    const svg = this.getSvg()
+    const svg = this.getGraphic()
     if (!svg) return
     if (!this.sourceView) {
       this.sourceView = document.createElement('pre')
       this.sourceView.className = 'md-mermaid-source-view'
       const code = document.createElement('code')
-      try {
-        code.textContent = decodeURIComponent(this.container.dataset.source || '')
-      } catch {
-        code.textContent = this.container.dataset.source || ''
-      }
+      code.textContent = this.source()
       this.sourceView.append(code)
       this.sourceView.style.display = 'none'
       this.container.append(this.sourceView)
       this.originalSvgDisplay = svg.style.display
     }
     this.sourceVisible = visible
+    if (this.image && svg.parentElement) svg.parentElement.hidden = visible
     svg.style.display = visible ? 'none' : this.originalSvgDisplay
     this.sourceView.style.display = visible ? 'block' : 'none'
     const button = this.container.querySelector<HTMLButtonElement>(
@@ -188,27 +207,24 @@ class MermaidInteractionBinding implements MermaidBinding {
   }
 
   private openPreview(): void {
-    const svg = this.getSvg()
+    const svg = this.getGraphic()
     if (!svg) return
-    const current = document.querySelector<HTMLDialogElement>('.md-mermaid-dialog')
-    if (current) {
-      current.focus()
-      return
-    }
-    let source = ''
-    try {
-      source = decodeURIComponent(this.container.dataset.source || '')
-    } catch {
-      source = this.container.dataset.source || ''
-    }
-    this.closePreview = openMermaidPreview(svg, this.labels, source, (clone, dialog) => {
+    if (document.querySelector('.md-mermaid-dialog')) return
+    this.closePreview = openDiagramPreview(svg, this.labels, this.source(), (clone, dialog) => {
       void this.download(clone, dialog)
     })
   }
 
-  private async download(svg: SVGSVGElement, target: HTMLElement): Promise<void> {
+  private source() {
+    if (this.image) return this.image.source
+    const source = this.container.dataset.source || ''
+    try { return decodeURIComponent(source) } catch { return source }
+  }
+
+  private async download(svg: SVGSVGElement | HTMLImageElement, target: HTMLElement): Promise<void> {
     try {
-      await downloadMermaidPng(svg)
+      if (svg instanceof HTMLImageElement) await this.image?.save('png')
+      else await downloadMermaidPng(svg)
       target.querySelector('.md-mermaid-status')?.remove()
     } catch (error) {
       this.showError(error, target)
@@ -258,6 +274,11 @@ class MermaidInteractionBinding implements MermaidBinding {
     this.refresh(this.labels)
   }
 
+  private readonly onImageClick = (event: MouseEvent) => {
+    if (this.scale <= 1 && (event.target as Element).closest('button') === this.getGraphic()?.parentElement)
+      this.openPreview()
+  }
+
   private readonly onDoubleClick = (): void => {
     this.resetView()
     this.refresh(this.labels)
@@ -270,7 +291,7 @@ export function bindMermaidInteractions(container: HTMLElement, labels: MermaidI
     existing.refresh(labels)
     return
   }
-  const binding = new MermaidInteractionBinding(container, labels)
+  const binding = new DiagramInteractionBinding(container, labels)
   bindings.set(container, binding)
 }
 

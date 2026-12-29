@@ -8,6 +8,8 @@
         :class="{ active: mode.active }"
         type="button"
         :aria-pressed="mode.active"
+        :aria-label="mode.label"
+        :title="mode.icon ? mode.label : undefined"
         @click="$emit('mode', mode.value)"
       >
         <Icon v-if="mode.icon" :name="mode.icon" :size="12" />
@@ -55,13 +57,10 @@
         <Icon :name="fitIcon" :size="12" />
       </button>
     </template>
-    <template v-if="showDownload || showClose">
+    <template v-if="showDownload">
       <span class="iv-toolbar-separator" aria-hidden="true"></span>
-      <button v-if="showDownload" class="iv-tb-btn" type="button" :title="downloadLabel" @click="$emit('download')">
-        <Icon name="action.download" :size="12" />
-      </button>
-      <button v-if="showClose" class="iv-tb-btn iv-tb-close" type="button" :title="closeLabel" @click="$emit('close')">
-        <Icon name="action.close" :size="12" />
+      <button class="iv-tb-btn" type="button" :title="downloadLabel" @click="$emit('download')">
+        <Icon :name="downloadIcon" :size="12" />
       </button>
     </template>
   </div>
@@ -84,7 +83,6 @@ const emit = defineEmits<{
   (e: 'fit'): void
   (e: 'mode', value: string): void
   (e: 'download'): void
-  (e: 'close'): void
 }>()
 
 const props = defineProps({
@@ -104,9 +102,8 @@ const props = defineProps({
   fitLabel: { type: String, default: '' },
   fitIcon: { type: String, default: 'action.expand' },
   showDownload: { type: Boolean, default: false },
+  downloadIcon: { type: String, default: 'action.download' },
   downloadLabel: { type: String, default: '' },
-  showClose: { type: Boolean, default: false },
-  closeLabel: { type: String, default: '' },
 })
 
 const pageInputRef = ref<HTMLInputElement | null>(null)

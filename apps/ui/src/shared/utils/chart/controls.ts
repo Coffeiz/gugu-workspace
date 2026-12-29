@@ -1,3 +1,7 @@
+import { h, render } from 'vue'
+import Icon from '@/components/common/icons/Icon.vue'
+import type { IconName } from '@/components/common/icons/iconRegistry'
+
 export type ChartControlOptions = {
   action: string
   label: string
@@ -27,16 +31,18 @@ export function createChartControl(options: ChartControlOptions): HTMLButtonElem
   return button
 }
 
-/** 创建控制栏共用的 SVG 图标。 */
-export function createChartControlIcon(pathData: string): SVGSVGElement {
-  const namespace = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(namespace, 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  const path = document.createElementNS(namespace, 'path')
-  path.setAttribute('d', pathData)
-  svg.append(path)
-  return svg
+// 工具栏由 DOM 管理。每种静态图标只渲染一次，卸载 Vue 实例后复用节点副本。
+const icons = new Map<IconName, Element>()
+export function createChartControlIcon(name: IconName): Node {
+  let icon = icons.get(name)
+  if (!icon) {
+    const host = document.createElement('div')
+    render(h(Icon, { name, size: 16 }), host)
+    icon = host.firstElementChild!
+    render(null, host)
+    icons.set(name, icon)
+  }
+  return icon.cloneNode(true)
 }
 
 /** 指针操作后释放焦点，避免 :focus-within 让控制栏在指针离开后常驻。 */

@@ -1,5 +1,6 @@
 export const mermaidUi = {
   'zh-CN': {
+    downloadSvg: '下载 SVG', svgGenerating: '正在绘制…', svgInvalid: '无法安全预览，已显示源码',
     zoomOut: '缩小图表', zoomIn: '放大图表', resetZoom: '恢复图表大小',
     showSource: '显示原代码', showDiagram: '显示图表',
     expand: '放大预览', downloadPng: '下载 PNG', close: '关闭', previewTitle: 'Mermaid 图表预览',
@@ -10,6 +11,7 @@ export const mermaidUi = {
     formulaPngTooLarge: '公式超出 PNG 导出限制，请缩小公式后重试。',
   },
   'ja-JP': {
+    downloadSvg: 'SVG を保存', svgGenerating: '描画中…', svgInvalid: '安全に表示できないためソースを表示します',
     zoomOut: '図を縮小', zoomIn: '図を拡大', resetZoom: '図のサイズをリセット',
     showSource: 'ソースコードを表示', showDiagram: '図を表示',
     expand: '拡大プレビュー', downloadPng: 'PNG をダウンロード', close: '閉じる', previewTitle: 'Mermaid 図のプレビュー',
@@ -20,6 +22,7 @@ export const mermaidUi = {
     formulaPngTooLarge: '数式が PNG 出力の上限を超えています。数式を縮小して再試行してください。',
   },
   'en-US': {
+    downloadSvg: 'Download SVG', svgGenerating: 'Drawing…', svgInvalid: 'Safe preview unavailable. Showing source.',
     zoomOut: 'Zoom out diagram', zoomIn: 'Zoom in diagram', resetZoom: 'Reset diagram size',
     showSource: 'Show source code', showDiagram: 'Show diagram',
     expand: 'Expand preview', downloadPng: 'Download PNG', close: 'Close', previewTitle: 'Mermaid diagram preview',

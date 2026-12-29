@@ -5,8 +5,9 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
 }
 
 :root {
+  --close-button-danger-tint: 18%;
   --close-button-danger-fg: light-dark(#c42b1c, #ff7474);
-  --close-button-danger-bg: color-mix(in srgb, var(--close-button-danger-fg) 18%, transparent);
+  --close-button-danger-bg: color-mix(in srgb, var(--close-button-danger-fg) var(--close-button-danger-tint), transparent);
   /* Generic cards / popups */
   --card-radius: var(--radius-sm);
   --card-close-inset: var(--space-md);

@@ -8,6 +8,9 @@
   justify-content: center;
   padding: clamp(16px, 3vw, 32px);
   box-sizing: border-box;
+}
+.plb-backdrop,
+dialog.plb-stage::backdrop {
   background: var(--surface-scrim);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -43,6 +46,11 @@
   pointer-events: auto;
 }
 
+/* 关闭按钮悬浮在图片上，悬停和键盘聚焦时也要保留实色底。 */
+.plb-toolbar .app-close-button {
+  --close-button-danger-bg: color-mix(in srgb, var(--close-button-danger-fg) var(--close-button-danger-tint), var(--surface-card-solid));
+}
+
 .plb-nav {
   position: absolute;
   top: 50%;
@@ -76,10 +84,26 @@
 .plb-nav--prev { left: 12px; }
 .plb-nav--next { right: 12px; }
 
+dialog.plb-stage {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  color: var(--content-primary);
+}
+dialog.plb-stage:not([open]) { display: none; }
+
+dialog.plb-stage,
+dialog.plb-stage::backdrop,
 .plb-fade-enter-active,
 .plb-fade-leave-active {
   transition: opacity 0.16s ease;
 }
+@starting-style {
+  dialog.plb-stage[open], dialog.plb-stage[open]::backdrop { opacity: 0; }
+}
+dialog.plb-stage.plb-leaving,
+dialog.plb-stage.plb-leaving::backdrop,
 .plb-fade-enter-from,
 .plb-fade-leave-to {
   opacity: 0;
@@ -91,6 +115,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  dialog.plb-stage,
+  dialog.plb-stage::backdrop,
   .plb-fade-enter-active,
   .plb-fade-leave-active,
   .plb-nav {

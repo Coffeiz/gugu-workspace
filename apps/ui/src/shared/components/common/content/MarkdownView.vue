@@ -1,11 +1,15 @@
 <template>
   <div ref="tableHost" class="md-table-host">
     <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" @click="copyCodeBlock" />
+    <Teleport v-for="(slot, index) in drawings" :key="index" :to="slot.target">
+      <ChatSvg :source="slot.source" :streaming="streamMotion" />
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
 import { showAppError } from '@/composables/core/useAppToast'
 import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
@@ -129,15 +133,27 @@ function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
 }
 
 const updateStreamMotion = createMarkdownStreamMotion()
+let clearStreamMotion: (() => void) | undefined
+
+const drawings = shallowRef<{ target: HTMLElement; source: string }[]>([])
+function syncDrawings(element: HTMLElement) {
+  if (!props.chat) return
+  const slots = element.querySelectorAll<HTMLElement>('.md-svg-slot > span:last-child')
+  if (!slots.length && !drawings.value.length) return
+  drawings.value = Array.from(slots, target => ({ target, source: target.previousElementSibling?.textContent ?? '' }))
+}
 
 const vMarkdownHtml = {
-  mounted(element: HTMLElement, { value }: { value: string }) { updateMarkup(element, value) },
+  mounted(element: HTMLElement, { value }: { value: string }) { updateMarkup(element, value); syncDrawings(element) },
   updated(element: HTMLElement, { value, oldValue }: { value: string; oldValue: string }) {
     if (value === oldValue) return
+    clearStreamMotion?.()
+    clearStreamMotion = undefined
     updateMarkup(element, value)
+    syncDrawings(element)
     wrapMarkdownTables()
     // 在本次 DOM 写入后附加动画，避免指令随后替换刚创建的动画节点。
-    if (props.streamMotion) updateStreamMotion(element, true)
+    if (props.streamMotion) clearStreamMotion = updateStreamMotion(element, true)
   },
 }
 function updateMarkup(element: HTMLElement, value: string) {
@@ -154,7 +170,11 @@ function updateMarkup(element: HTMLElement, value: string) {
 }
 
 watch(() => props.streamMotion, (active) => {
-  if (!active && root.value) updateStreamMotion(root.value, false)
+  if (!active && root.value) {
+    clearStreamMotion?.()
+    clearStreamMotion = undefined
+    updateStreamMotion(root.value, false)
+  }
 }, { flush: 'post' })
 
 watch([rendered, locale, () => props.renderMath, () => props.streamMotion], async () => {
@@ -164,7 +184,7 @@ watch([rendered, locale, () => props.renderMath, () => props.streamMotion], asyn
 
 onMounted(() => {
   wrapMarkdownTables()
-  if (props.streamMotion && root.value) updateStreamMotion(root.value, true)
+  if (props.streamMotion && root.value) clearStreamMotion = updateStreamMotion(root.value, true)
   if (props.renderMath) renderMarkdownMath(root.value, createMathLabels())
   renderMermaidBlocks()
   themeObserver = new MutationObserver(() => renderMermaidBlocks())

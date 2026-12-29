@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { sanitizeHtml, sanitizeChatHtml, renderMarkdown } from '@/utils/markdown'
@@ -73,6 +73,35 @@ describe('renderMarkdown — marked → 消毒 一体', () => {
     expect(out).toContain('<strong>粗</strong>')
     expect(out).toMatch(/<code>码<\/code>/)
     expect(out).toMatch(/<li>/)
+  })
+})
+
+describe('MarkdownView 流式正文', () => {
+  it('正文后追加行内代码和粗体时保留每一帧的完整文字，结束后无需重新挂载', async () => {
+    const host = document.createElement('div')
+    const html = ref('<p>首</p>')
+    const streaming = ref(true)
+    const app = createApp({ render: () => h(MarkdownView, {
+      html: html.value, chat: true, streamMotion: streaming.value,
+    }) })
+    app.use(createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false }))
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      app.mount(host)
+      const paragraph = host.querySelector('p')
+      for (const body of ['首轮检查完成', '首轮检查完成，使用 <code>demo</code>', '首轮检查完成，使用 <code>demo</code> 创建', '首轮检查完成，使用 <code>demo</code> 创建<strong>成功</strong>']) {
+        html.value = '<p>' + body + '</p>'
+        await nextTick()
+        expect(host.querySelector('p')).toBe(paragraph)
+        expect(paragraph?.textContent).toBe(body.replace(/<[^>]+>/g, ''))
+      }
+      streaming.value = false
+      await nextTick()
+      expect(paragraph?.textContent).toBe('首轮检查完成，使用 demo 创建成功')
+    } finally {
+      app.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 })
 

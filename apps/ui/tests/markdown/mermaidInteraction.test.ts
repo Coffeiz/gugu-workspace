@@ -55,7 +55,7 @@ describe('Mermaid preview interactions', () => {
     expect(dialog?.querySelector('header')).toBeNull()
     expect(dialog?.querySelector('.iv-toolbar')).not.toBeNull()
     expect(dialog?.querySelector('.iv-tb-pct')?.textContent?.trim()).toBe('100%')
-    expect(dialog?.querySelector('.iv-tb-close')?.getAttribute('title')).toBe(labels.close)
+    expect(dialog?.querySelector('.plb-toolbar button')?.getAttribute('title')).toBe(labels.close)
     expect(dialog?.querySelector('.iv-toolbar .iv-tb-btn[title="Download PNG"]')).not.toBeNull()
 
     dialog?.querySelector<HTMLButtonElement>(`.iv-tb-btn[title="${labels.zoomIn}"]`)?.click()
@@ -63,7 +63,7 @@ describe('Mermaid preview interactions', () => {
     dialog?.querySelector('.iv-tb-pct')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(dialog?.querySelector('.iv-tb-pct')?.textContent?.trim()).toBe('100%')
 
-    dialog?.querySelector<HTMLButtonElement>('.iv-tb-close')?.click()
+    dialog?.querySelector<HTMLButtonElement>('.plb-toolbar button')?.click()
     expect(document.querySelector('.md-mermaid-dialog')).toBeNull()
     expect(document.activeElement).toBe(expandButton)
   })
@@ -137,6 +137,8 @@ describe('Mermaid preview interactions', () => {
     expect(dispatchPointer('pointerdown', 10, 10).defaultPrevented).toBe(true)
     dispatchPointer('pointermove', 30, 40)
     dispatchPointer('pointerup', 30, 40)
+    body.click()
+    expect(dialog.isConnected).toBe(true)
     expect(svg.style.transform).toBe('translate(20px, 30px) scale(1.25)')
 
     dialog.querySelector<HTMLButtonElement>(`.iv-tb-btn[title="${labels.zoomOut}"]`)?.click()
