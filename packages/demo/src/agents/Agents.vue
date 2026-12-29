@@ -104,6 +104,11 @@ onMounted(async () => {
     ...Array.from(root.querySelectorAll('img'), (img) => img.decode().catch(() => {})),
   ])
   if (disposed) return
+  // 静态末帧不操作工具卡，无需等待播放控件。
+  if (props.still) {
+    emit('ready', play)
+    return
+  }
   const ready = () => {
     if (!root.querySelector('.tool-activity .activity-summary') || !root.querySelector('.chat-model-picker'))
       return
@@ -132,7 +137,7 @@ onUnmounted(() => {
     ref="host"
     class="agent-stage"
     :class="{ embedded, narrow }"
-    :style="embedded ? { height: height + 'px', '--scale': ratio, '--phone-scale': phoneScale } : undefined"
+    :style="embedded ? { height: narrow ? `calc(${height}px + var(--device-gap))` : height + 'px', '--scale': ratio, '--phone-scale': phoneScale } : undefined"
   >
     <div ref="scene" class="scene" :inert="embedded">
       <div class="desktop" :style="{ '--nav-width': minWidth + 'px' }">
@@ -182,6 +187,7 @@ onUnmounted(() => {
 .embedded .scene > .iphone {
   margin-top: 142px;
 }
+.narrow { --device-gap: var(--space-xl, 24px); }
 .narrow .scene {
   display: block;
   width: 100%;
@@ -190,13 +196,15 @@ onUnmounted(() => {
   --overlap: 0px;
 }
 .narrow .desktop {
+  position: absolute;
+  top: calc(624px * var(--phone-scale) + var(--device-gap));
   transform-origin: top left;
   transform: scale(var(--scale));
 }
 .narrow .scene > .iphone {
   position: absolute;
   left: 50%;
-  top: calc(740px * var(--scale));
+  top: 0;
   margin: 0;
   transform-origin: top center;
   transform: translateX(-50%) scale(var(--phone-scale));

@@ -9,6 +9,7 @@
     "./preview": "./src/i18n/preview.ts",
     "./pace": "./src/motion/pace.ts",
     "./workspace": "./src/components/workspaceApp.ts",
+    "./drivers": "./src/agents/drivers.ts",
     "./agents": "./src/agents/Agents.vue",
     "./phone": "./src/agents/IPhoneChat.vue",
     "./DemoCursor": "./src/components/DemoCursor.vue",

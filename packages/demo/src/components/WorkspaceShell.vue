@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import DesktopSidebar from '@desktop/shell/components/DesktopSidebar.vue'
 import DesktopBackdropDefinitions from '@desktop/shared/components/DesktopBackdropDefinitions.vue'
 import GlobalSearch from '@/components/common/layout/GlobalSearch.vue'
@@ -16,7 +16,7 @@ import { demoReferences } from '../fixtures/workspaceFixtures'
 import WorkspacePanel from './WorkspacePanel.vue'
 
 const BriefReview = defineAsyncComponent(() => import('./BriefReview.vue'))
-const props = withDefaults(defineProps<{ showChat?: boolean; review?: boolean }>(), { showChat: false })
+const props = withDefaults(defineProps<{ showChat?: boolean; review?: boolean; enableAgents?: boolean }>(), { showChat: false })
 
 const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 // 演示循环收尾时重挂聊天窗，对话回到夹具里的初始历史。
@@ -120,6 +120,7 @@ function compactHeight(stage: HTMLElement) {
   return Math.min(COMPACT_MIN_H, stage.offsetHeight - COMPACT_BOTTOM - 24) + 'px'
 }
 function fitChatWindow() {
+  if (route.name === 'agents') return
   const win = shellEl.value?.querySelector<HTMLElement>('.chat-window')
   const stage = shellEl.value?.closest<HTMLElement>('.real-app-stage')
   if (!win || !stage) return
@@ -137,7 +138,7 @@ function fitChatWindow() {
 // 已接入的 IM 平台默认展开，样板上直接能看到各平台会话；只点一次，避免反复触发。
 let imExpanded = false
 function expandConnectedPlatforms() {
-  if (imExpanded) return
+  if (imExpanded || route.name === 'agents') return
   const heads = shellEl.value?.querySelectorAll<HTMLElement>('.im-plat-head')
   if (!heads?.length) return
   imExpanded = true
@@ -172,8 +173,13 @@ onBeforeUnmount(() => {
 const route = useRoute()
 const router = useRouter()
 const visibleSections = new Set(['projects', 'calendar', 'notes', 'canvases', 'schedules'])
-// 笔记要能点引用跳转，日历要能切周/月；其余视图整体不可交互。
+// 只放开示例内的浏览操作。
 const interactiveSections = new Set(['notes', 'calendar'])
+if (props.enableAgents) {
+  router.addRoute({ name: 'agents', path: '/agents', component: () => import('../agents/AgentWorkspace.vue') })
+  visibleSections.add('agents')
+  interactiveSections.add('agents')
+}
 function navigate(next: string) {
   if (!visibleSections.has(next) || next === route.name) return
   // 笔记页默认选中最新条目，深链接定位会连同外层网页一起滚动。
@@ -189,6 +195,18 @@ function stopInteraction(event: Event) {
 // 鼠标由 WorkspacePanel 的 pointer-events 规则拦，键盘和输入在这里拦。
 const CALENDAR_TOOLBAR = '.cal-toolbar'
 function handleWorkbenchInteraction(event: Event) {
+  if (route.name === 'agents' && event.target instanceof Element) {
+    if (event.target.closest('.ea-search')) return
+    if (event.target.closest('.mail-nav-row, .activity-summary')) return
+    if (event.target.closest('.exp-session-item') && !event.target.closest('button')) return
+    if (event instanceof KeyboardEvent && event.key === 'Tab') return
+    stopInteraction(event)
+    return
+  }
+  if (event.type === 'beforeinput') {
+    event.preventDefault()
+    return
+  }
   if (route.name === 'notes') {
     handleNoteInteraction(event)
     return
@@ -238,14 +256,15 @@ provideRuntime(runtime)
     <header class="desktop-topbar" inert>
       <GlobalSearch desktop class="topbar-search" />
     </header>
-    <main class="desktop-workbench" :class="{ 'is-canvas-workspace': route.name === 'canvases' }"
+    <main class="desktop-workbench" :class="{ 'is-canvas-workspace': route.name === 'canvases', 'is-agents-workspace': route.name === 'agents' }"
       :inert="!interactiveSections.has(route.name)" @click.capture="handleWorkbenchInteraction"
       @keydown.capture="handleWorkbenchInteraction" @mousedown.capture="keepNoteReferenceReadonly"
-      @beforeinput.capture.prevent>
-      <WorkspacePanel />
+      @beforeinput.capture="handleWorkbenchInteraction">
+      <RouterView v-if="route.name === 'agents'" />
+      <WorkspacePanel v-else />
     </main>
     <BriefReview v-if="review" @ask="openChat" @reset="resetChat" />
-    <GuguChat v-bind="chatStartup" v-if="showChat" :key="chatKey" ref="chat" :session-access="chatSessionAccess" :approval-access="chatApprovalAccess" :im-access="chatImAccess"
+    <GuguChat v-bind="chatStartup" v-if="showChat && route.name !== 'agents'" :key="chatKey" ref="chat" :session-access="chatSessionAccess" :approval-access="chatApprovalAccess" :im-access="chatImAccess"
       :greeting-access="chatGreeting" :read-ui-labels="chatUiLabels" />
   </div>
 </template>
@@ -341,6 +360,7 @@ provideRuntime(runtime)
   background: rgb(from var(--desktop-workspace-surface) r g b / 75%);
   box-shadow: var(--elevation-workbench);
 }
+.desktop-workbench.is-agents-workspace { position: relative; overflow: hidden; }
 .desktop-workbench.is-canvas-workspace { --desktop-workspace-inset: 0px; }
 /* 聊天窗定位按舞台重算，覆盖上游按浏览器视口算出的行内值。 */
 .desktop-shell :deep(.chat-window[data-site-mode='compact']) {

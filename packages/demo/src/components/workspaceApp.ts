@@ -1,9 +1,9 @@
 import { usePreferencesStore } from '@/stores/preferences'
 import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
-import { createApp, watch, type Component } from 'vue'
+import { computed, createApp, watch, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, matchedRouteKey } from 'vue-router'
 import { installEnterDirective } from '@/directives/enter'
 import { localeRegistry } from '@/i18n/registry'
 import { getDemoLocale } from '../i18n'
@@ -93,6 +93,8 @@ export async function mountWorkspace({ el, view, root, props }: WorkspaceMountOp
   app.provide(backgroundRequest, async () => ({ items: [] }))
   app.provide(mailAccessKey, { request: async () => [] })
   await router.isReady()
+  // 笔记和画布面板直接挂载，没有 RouterView 为编辑器的离开守卫提供当前路由。
+  if (view === 'notes' || view === 'canvases') app.provide(matchedRouteKey, computed(() => router.currentRoute.value.matched[0]))
   await app.runWithContext(() => useProjectStore().fetchProjects())
   installEnterDirective(app)
   const instance = app.mount(el)

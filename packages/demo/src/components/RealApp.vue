@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
   mode?: 'shell' | 'panel'
   /** 默认只读，仅首页 Hero 允许访客接管。 */
   interactive?: boolean
+  enableAgents?: boolean
   eager?: boolean
   loader?: AppLoader
   /** 演示面板：放开合成事件，让演示脚本能驱动真实交互（拖拽走交互运行时）。 */
@@ -118,7 +119,7 @@ onMounted(() => {
           view: props.view,
           root,
           props: {
-            ...(props.mode === 'shell' ? { showChat: true, review: props.review } : {}),
+            ...(props.mode === 'shell' ? { showChat: true, review: props.review, enableAgents: props.enableAgents } : {}),
             ...(props.demo ? { demo: true } : {}),
             ...(props.view === 'project' ? { projectId: props.projectId } : {}),
           },
@@ -162,7 +163,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="viewport" class="real-app" :data-mode="mode" :data-view="view" :data-fit="fit" :style="{ '--stage-scale': scale }">
+  <div ref="viewport" class="real-app" :data-preview-status="status" :data-mode="mode" :data-view="view" :data-fit="fit" :style="{ '--stage-scale': scale }">
     <div class="real-app-stage" :style="stageStyle">
       <div ref="host" class="real-app-host" :inert="!interactive"></div>
     </div>
