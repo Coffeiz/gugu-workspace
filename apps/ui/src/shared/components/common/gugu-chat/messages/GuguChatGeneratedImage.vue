@@ -2,9 +2,9 @@
   <button type="button" class="generated-chat-image" :class="{ 'generated-chat-image--revealing': reveal }"
     :style="{ '--generated-image-ratio': aspectRatio }"
     data-object-type="file" :data-chat-file-reference="file.file_path" :aria-label="attachmentName(file)" @click="$emit('open', file)">
-    <img v-if="file._thumbUrl" :src="file._thumbUrl" :alt="attachmentName(file)" draggable="false"
+    <img v-if="file._thumbUrl" v-show="!failed" :src="file._thumbUrl" :alt="attachmentName(file)" draggable="false"
       @load="showImage" @error="previewUnavailable" />
-    <img v-else v-lazy-thumb="imageSource" :alt="attachmentName(file)" decoding="async" draggable="false"
+    <img v-else v-show="!failed" v-lazy-thumb="imageSource" :alt="attachmentName(file)" decoding="async" draggable="false"
       @load="showImage" @error="previewUnavailable" />
     <Transition :name="reveal ? 'generated-image-cover' : undefined" :css="reveal">
       <ImageGenerationStatus v-if="coverState" :state="coverState" :seed="seed" cover />
@@ -80,7 +80,7 @@ const vLazyThumb = makeLazyThumbDirective('card', inject(chatAttachmentImageKey,
   border: 0;
   border-radius: var(--radius-md);
   padding: 0;
-  background: var(--surface-soft);
+  background: var(--surface-card-solid);
   cursor: pointer;
 }
 
