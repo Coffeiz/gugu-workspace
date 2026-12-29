@@ -46,7 +46,7 @@
               <Icon v-else-if="isDownloads(entry)" name="action.download" class="lr-folder-icon" :size="16" />
               <component v-else-if="entry.kind === 'directory'" :is="directoryIcon" class="lr-folder-icon" :size="16"
                 :style="{ color: directoryAccent }" />
-              <component v-else :is="fileListIcon(fileName(entry).ext)" class="lr-file-icon" :size="16"
+              <component v-else :is="fileListIcon(fileName(entry).ext)" class="lr-file-icon" size="16"
                 :style="{ color: fileIconColor(fileName(entry).ext) }" />
               <RenameInput v-if="renamingPath === entry.relativePath" v-model="renameName" @commit="commitRename(entry)" @cancel="cancelRename" />
               <button v-else type="button" class="lr-filename workspace-file-open" :title="entry.kind === 'directory' ? `${entryLabel(entry)} · ${folderCountLabel(entry)}` : entryLabel(entry)"

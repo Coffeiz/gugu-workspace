@@ -18,7 +18,7 @@
       @click.stop="selectionMode && emit('select', entry.id)">
       <span class="lr-name-cell">
         <Icon v-if="entry.kind === 'directory'" name="file.folder" class="lr-folder-icon" :size="16" />
-        <component v-else :is="icon" class="lr-file-icon" :size="16" :style="{ color }" />
+        <component v-else :is="icon" class="lr-file-icon" size="16" :style="{ color }" />
         <span class="lr-filename" :title="entry.relativePath">{{ entry.name }}</span>
       </span>
       <span class="lr-type-cell">

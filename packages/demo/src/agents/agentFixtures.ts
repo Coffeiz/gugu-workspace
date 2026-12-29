@@ -219,6 +219,7 @@ export function useExternalAgents() {
     sendCurrentMessage: async () => false,
     listScrollTop: ref(0),
     sessionBadges: ref({}),
+    draftIds: ref(new Set<string>()),
     draftText: ref(''),
     canSendInSelected: ref(true),
     canConfigureSelected: ref(true),
