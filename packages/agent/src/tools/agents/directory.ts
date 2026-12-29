@@ -229,7 +229,7 @@ const externalSend = z.strictObject(send)
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
-const internal = new Set<string>(['session_search', 'session_interact', 'parent', ...Object.values(actions).map(action => action.handler)])
+const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler)])
 const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {

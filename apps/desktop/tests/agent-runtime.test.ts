@@ -451,7 +451,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (isTarget) received = body
       const round = isTarget || !JSON.parse(body).tools?.length ? 0 : ++sourceRounds
       const delivery_id = body.match(/\[delivery_id\]([a-zA-Z0-9_-]+)/)?.[1]
-      if(round===6)waited=body.includes('[state]ready') && body.includes('[items]')
+      if(round===6)waited=body.includes('[state]ready') && body.includes('[results]')
       const tool = round === 1
         ? { name: 'search_tools', arguments: JSON.stringify({ names: ['agent_send'] }) }
         : (round === 2 || round === 3) ? { name: 'call_tool', arguments: JSON.stringify({
