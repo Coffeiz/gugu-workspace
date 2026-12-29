@@ -347,6 +347,10 @@ Codex、Antigravity、DSH、WorkBuddy 共享会话摘要和等待参数校验。
 
 MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用方式以及 `agent_wait`、跨会话资料边界、`outcome_unknown` 与破坏性确认等协作规则（不同客户端是否注入上下文以各端实现为准）。
 
+外部智能体的用途检索先限定当前授权和可选 `module`，再复用[中英文词表与排序](../agent/src/tools/meta/search-tools.ts)。如 `find notes` 与“搜索笔记”可命中同一授权项。没有匹配时允许空列表。按名查询保留外部授权版本的原生参数。此入口不接收宿主的 `mcp_server`，不附带宿主技能或词表。
+
+用途查询无匹配时，`gugu_search_tools` 的文本与结构化回执均提供 `status: "no_match"` 和 `next_action`。当前范围内应停止无新信息的重试。切换已授权模块或获取新线索后可以再次查询。模块摘要、指南及按名查询沿用原协议。
+
 `gugu_search_tools` 的 `description`（严格控制在 1,024 字符内）直接提供 L0 能力目录：列出 `agent` 全部 8 个协作工具（`agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond`）以及 `project`、`calendar`、`note`、`canvas`、`schedule`、`workspace` 六个工作空间模块。
 
 支持四种渐进式查询方式，再向 `gugu_call_tool` 传入业务原名和参数：

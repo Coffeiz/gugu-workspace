@@ -20,6 +20,12 @@ The chart shows accepted paths. Compare raw input, recorded adaptations and exec
 
 If `search_tools` rejects a name, inspect the Run catalog, grants, provider binding and host ports. Retrieve the full schema when required. Dispatch checks arguments, cancellation and execution ownership again. Check the registered authorization path. Confirmation-gated operations require a matching target and approval. For uncertain writes, look up the receipt before retrying.
 
+Desktop, Web, IM and external agents share lexical ranking for Chinese and English. For example, `列出通讯录` and `list contacts` can find the same authorized tool. Keep aliases in the [shared vocabulary](../../../packages/agent/src/tools/meta/search-keywords.ts). No tool-level keywords are required.
+
+With `mcp_server`, only authorized tools from that service can match. Only an unscoped `query` with empty `results` and access to `use_skill` may include `related_skills` (id, name and description only, up to three within the limit) and `next_action`. Exact `names` lookups return native definitions. External `gugu_search_tools` stays within its grants and optional module filter and never returns host skills.
+
+A successful query with no matching tools or skill suggestions returns `results: []`, `status: "no_match"` and `next_action`. Stop rephrasing the same request or increasing the limit. Search again when new information, scope or grants warrant it. Every lookup checks current access.
+
 ## Scheduling calls in one round
 
 The [registry](../../../packages/agent/src/tools/registry.ts) classifies each call. The default concurrency cap is 5 per plan. Overrides must be integers from 1 through 128.
