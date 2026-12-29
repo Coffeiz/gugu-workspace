@@ -510,7 +510,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       } }] }, finish_reason: 'tool_calls' }
       : needsRead
         ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-read', type: 'function', function: {
-          name: 'call_tool', arguments: '{"tool_name":"session_read","arguments":{"session_id":1}}',
+          name: 'call_tool', arguments: '{"tool_name":"agent_read","arguments":{"target":"session:1"}}',
         } }] }, finish_reason: 'tool_calls' }
         : needsTime
           ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-time', type: 'function', function: {

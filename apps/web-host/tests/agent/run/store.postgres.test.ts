@@ -200,6 +200,7 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text);
       ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds, inboxDeliveries]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id))`)
     const otherOwner = randomUUID(), other = { ownerId: otherOwner, sessionId: '92', runId: 'other-run' }
@@ -441,6 +442,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       PRIMARY KEY (user_id, session_id, run_id)
     )`)
     await pool.query(checkpointContextSql)
+    await pool.query('CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text)')
     for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds, inboxDeliveries]).flatMap(m => m.statements)) {
       await pool.query(step.sql)
     }
