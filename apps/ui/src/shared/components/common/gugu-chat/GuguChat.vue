@@ -157,7 +157,7 @@ import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
 import GuguChatSidebar from './sessions/GuguChatSidebar.vue'
 import GuguChatBindDialog from './im/GuguChatBindDialog.vue'
 import GuguChatWindow from './window/GuguChatWindow.vue'
-import { openPreviewLightbox, closePreviewLightbox } from '@/composables/shared/usePreviewLightbox'
+import { useChatLightbox } from './messages/useChatLightbox'
 import { webWorkspaceAccess, resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
 import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
 import { runtime } from '@/interaction/runtime'
@@ -730,12 +730,7 @@ const queueDraftPreview = computed(() => {
   return item && item.sessionId === sessionId.value ? item : undefined
 })
 function openComposerFile(file: ChatFile) {
-  if (file._thumbUrl && /^(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.ext ?? '')) {
-    openPreviewLightbox({
-      items: [{ key: file.name, kind: 'image', label: file.name, url: file._thumbUrl }],
-      ariaLabel: file.name || t('chat.viewImage'),
-      closeLabel: t('common.actions.close'),
-    })
+  if (/^(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.ext ?? '') && openComposerImageLightbox(file)) {
     return
   }
   openFileFromChat(file)
@@ -882,79 +877,7 @@ watch(isTypingText, v => {
   if (v) { fabJumping.value = true; setTimeout(() => { fabJumping.value = false }, 350) }
 })
 
-const { resolveAttachmentTarget, decodeFile } = useChatFileTargets()
-const openContainingFolder = useOpenContainingFolder()
-const lightboxPathFiles = usePathFileAccess()
-
-async function resolveChatImageUrl(file: ChatFile & { reference?: string }): Promise<string | null> {
-  if (file._thumbUrl) return file._thumbUrl
-  if (file.reference) {
-    const decoded = decodeMindFileReference(file.reference)
-    const url = decoded ? lightboxPathFiles.contentUrl(decoded) : lightboxPathFiles.systemReferenceUrl?.(file.reference)
-    if (url) return url
-  }
-  if (file.attach_id && props.readAttachment) {
-    try {
-      const blob = await props.readAttachment(file.attach_id)
-      return URL.createObjectURL(blob)
-    } catch { /* fall through */ }
-  }
-  if (file.file_path) {
-    return lightboxPathFiles.sandboxContentUrl?.(file.file_path) ?? pathFilesApi.sandboxContentUrl(file.file_path)
-  }
-  if (file.attach_id) {
-    return `${API_BASE}/agent/attachment/${file.attach_id}/download`
-  }
-  return null
-}
-
-async function revealChatImage(file: ChatFile & { reference?: string }) {
-  if (file.reference) {
-    const decoded = decodeMindFileReference(file.reference)
-    if (decoded) {
-      closePreviewLightbox()
-      await openContainingFolder(decoded)
-      return
-    }
-  }
-  const path = file.file_path
-  if (!path) return
-  try {
-    const target = await resolveAttachmentTarget(path)
-    const decoded = target?.kind === 'file' ? decodeFile(target.id) : null
-    if (decoded) {
-      closePreviewLightbox()
-      await openContainingFolder(decoded)
-    } else {
-      showAppError(t('mindUi.referenceMissing'))
-    }
-  } catch (error) {
-    showAppError(errorMessage(error))
-  }
-}
-
-function openImageLightbox(file: ChatFile, siblings: ChatFile[]) {
-  const keyOf = (item: ChatFile & { reference?: string }) => item.attach_id || item.file_path || item.reference || item.name
-  const targetKey = keyOf(file as ChatFile & { reference?: string })
-  const idx = Math.max(0, siblings.findIndex(item => keyOf(item as ChatFile & { reference?: string }) === targetKey))
-  openPreviewLightbox({
-    items: siblings.map(raw => {
-      const item = raw as ChatFile & { reference?: string }
-      return {
-        key: keyOf(item),
-        kind: 'image' as const,
-        label: item.name || t('chat.viewImage'),
-        resolveUrl: () => resolveChatImageUrl(item),
-        canReveal: Boolean(item.file_path || (item.reference && decodeMindFileReference(item.reference))),
-        onReveal: () => revealChatImage(item),
-      }
-    }),
-    index: idx,
-    ariaLabel: file.name || t('chat.viewImage'),
-    closeLabel: t('common.actions.close'),
-    revealLabel: t('filesUi.revealPreviewFolder'),
-  })
-}
+const { openImageLightbox, openComposerImageLightbox } = useChatLightbox(props.readAttachment)
 
 const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(
   { readAttachment: props.readAttachment, onOpenImage: openImageLightbox },

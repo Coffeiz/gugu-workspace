@@ -10,6 +10,8 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
 import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguChatMessageFooter.vue'
+import TurnArtifacts, { type TurnArtifactItem } from '@/components/common/gugu-chat/messages/tools/TurnArtifacts.vue'
+import { extractTurnArtifacts } from '@/components/common/gugu-chat/messages/tools/turnArtifacts'
 import TurnWorkSummary from '@/components/common/gugu-chat/messages/tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from '@/components/common/gugu-chat/messages/tools/turnSummary'
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
@@ -38,7 +40,7 @@ import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vu
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { createExternalClient } from '../client'
 import { useDesktopReference } from '../../shell/droppedReference'
-import { findClickedChatReference, type ChatFile, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { findClickedChatReference, type ChatFile, type ChatMessage, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { decodeMindFileReference } from '@/composables/mind/fileReference'
 import { openPreviewLightbox, closePreviewLightbox } from '@/composables/shared/usePreviewLightbox'
 import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
@@ -366,7 +368,7 @@ const turnSummaries = computed(() => {
 type ExternalRowItem = (typeof rows.value)[number]
 type RenderSegment =
   | { kind: 'row'; item: ExternalRowItem; index: number }
-  | { kind: 'turn'; key: string; elapsedMs?: number; entries: Array<{ item: ExternalRowItem; index: number }> }
+  | { kind: 'turn'; key: string; elapsedMs?: number; entries: Array<{ item: ExternalRowItem; index: number }>; artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> }
 const renderSegments = computed<RenderSegment[]>(() => {
   const list = rows.value
   const plans = turnSummaries.value
@@ -380,7 +382,13 @@ const renderSegments = computed<RenderSegment[]>(() => {
       for (let j = plan.startIndex; j <= plan.endIndex; j++) {
         entries.push({ item: list[j]!, index: j })
       }
-      out.push({ kind: 'turn', key: plan.key, elapsedMs: plan.elapsedMs, entries })
+      const { artifacts, artifactCardIds } = extractTurnArtifacts(
+        entries.map(({ item }) => ({
+          msg: item.msg as unknown as ChatMessage,
+          tools: item.tools as unknown as ChatMessage[] | undefined,
+        })),
+      )
+      out.push({ kind: 'turn', key: plan.key, elapsedMs: plan.elapsedMs, entries, artifacts, artifactCardIds })
       i = plan.endIndex
       continue
     }
@@ -502,51 +510,67 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
           </ChatEmptyHero>
 
           <template v-for="seg in renderSegments" :key="seg.kind === 'turn' ? `${detail.id}:turn:${seg.key}` : `${detail.id}:${seg.item.msg.id}:${seg.item.tools ? 'tools' : 'text'}`">
-            <TurnWorkSummary
-              v-if="seg.kind === 'turn'"
-              collapsible-content
-              :elapsed-ms="seg.elapsedMs"
-              :expanded="expandedTurns.has(seg.key)"
-              @toggle="toggleTurn(seg.key)"
-            >
-              <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
-                <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
-                <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
-                <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
-                  <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
-                    :message="msg" :files="files" />
-                  <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
-                  <GuguChatToolActivity
-                    v-if="tools"
-                    :tools="tools"
-                    :session-id="null"
-                    :expanded="expandedGroups.has(msg.id)"
-                    :expanded-tools="expandedTools"
-                    :awaiting-reply="false"
-                    @toggle="toggleToolGroup(msg.id)"
-                    @detail="toggleToolDetail"
-                    @open-file="openViewedImageFile"
-                    @reference-click="openViewedImage"
-                  />
-                  <ExternalReply
-                    @open-file="openFile"
-                    v-else-if="msg.role === 'assistant' && msg.text"
-                    :message="msg"
-                    :has-following-message="index < rows.length - 1"
-                    :reveal-on-arrival="false"
-                  />
-                  <GuguChatMessageFooter
-                    v-if="!tools"
-                    :timestamp="msg.unsent ? local('未发送', 'Not sent', '未送信') : timestamp"
-                    :show-copy="!!msg.text.trim()"
-                    :copied="copiedId === msg.id"
-                    :can-quote="!!msg.text.trim() && !msg.streaming"
-                    @copy="copyMsg(msg)"
-                    @quote="quoteMessage(msg)"
-                  />
-                </div>
-              </template>
-            </TurnWorkSummary>
+            <template v-if="seg.kind === 'turn'">
+              <TurnWorkSummary
+                collapsible-content
+                :elapsed-ms="seg.elapsedMs"
+                :expanded="expandedTurns.has(seg.key)"
+                @toggle="toggleTurn(seg.key)"
+              >
+                <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
+                  <template v-if="!seg.artifactCardIds.has(String(msg.id))">
+                    <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
+                    <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
+                    <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+                      <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
+                        :message="msg" :files="files" />
+                      <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
+                      <GuguChatToolActivity
+                        v-if="tools"
+                        :tools="tools"
+                        :session-id="null"
+                        :expanded="expandedGroups.has(msg.id)"
+                        :expanded-tools="expandedTools"
+                        :awaiting-reply="false"
+                        hide-viewed-images
+                        @toggle="toggleToolGroup(msg.id)"
+                        @detail="toggleToolDetail"
+                        @open-file="openViewedImageFile"
+                        @reference-click="openViewedImage"
+                      />
+                      <ExternalReply
+                        @open-file="openFile"
+                        v-else-if="msg.role === 'assistant' && msg.text"
+                        :message="msg"
+                        :has-following-message="index < rows.length - 1"
+                        :reveal-on-arrival="false"
+                      />
+                      <GuguChatMessageFooter
+                        v-if="!tools"
+                        :timestamp="msg.unsent ? local('未发送', 'Not sent', '未送信') : timestamp"
+                        :show-copy="!!msg.text.trim()"
+                        :copied="copiedId === msg.id"
+                        :can-quote="!!msg.text.trim() && !msg.streaming"
+                        @copy="copyMsg(msg)"
+                        @quote="quoteMessage(msg)"
+                      />
+                    </div>
+                  </template>
+                </template>
+              </TurnWorkSummary>
+              <TurnArtifacts
+                v-if="seg.artifacts.length"
+                :artifacts="seg.artifacts"
+                :session-id="null"
+                :is-group-session="false"
+                interaction-answer-mode="inline"
+                :copied-id="null"
+                :voice-playing-id="null"
+                :voice-bars="[]"
+                @open-file="openViewedImageFile"
+                @reference-click="openViewedImage"
+              />
+            </template>
             <template v-else v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in [seg]" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
             <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
             <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
