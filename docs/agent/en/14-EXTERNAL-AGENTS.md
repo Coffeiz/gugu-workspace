@@ -1,0 +1,61 @@
+# External agents on Desktop
+
+[简体中文](../14-EXTERNAL-AGENTS.md) · [Agent guide](00-INDEX.md) · [Collaboration](15-AGENT-COLLABORATION.md)
+
+A Desktop user picks a client, workspace and model, sends a task and later reopens the same native history. Gugu keeps session bindings scoped to the signed-in account. The client owns login and model execution. Web Host does not launch these local processes. For a temporary research task, see [Subagents](13-SUBAGENT.md).
+
+```mermaid
+flowchart TD
+  U[User selects a client and sends] --> D[Desktop checks account and workspace]
+  D --> M[External agent service checks bindings and queue]
+  M --> C[Codex App Server]
+  M --> A[ACP]
+  A --> P[Antigravity / WorkBuddy / DSH]
+  C --> I[Shared message and interaction events]
+  P --> I
+  I --> V[Desktop timeline and approval UI]
+```
+
+## Driver capability matrix
+
+The matrix describes the paths implemented by the [driver registry](../../../packages/external-agents/src/shared/ui.ts), [connection probes](../../../packages/external-agents/src/server/connection-manager.ts) and [native adapter](../../../packages/external-agents/src/server/drivers/native.ts). Check the installed version’s handshake, active identity, model catalog and session grants before relying on a feature.
+
+| Capability | Codex | Antigravity | WorkBuddy | DeepSeek Harness |
+| --- | --- | --- | --- | --- |
+| Protocol and command | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` |
+| Activation | Detect native login | User starts Google login | User starts WeChat login | Detect native config |
+| Isolation | Separate Codex Home, native credentials | Separate Home and login | Dedicated profile, process per workspace | Separate session store only |
+| History and resume | Native thread | ACP load with replay | ACP load with replay | Native history and ACP resume |
+| Native catalog sync | Yes | Yes | Disabled | Disabled |
+| Switch an existing workspace | Yes | Yes | No | No |
+| Reasoning selection | Per turn | Model variant | Model variant | Config option |
+| Persistent timer | Runs with persistent effort | No | No | No |
+| Native question capability | Yes | Yes | No | No |
+| Usage and default refresh interval | Quota, 120 s | Quota, 300 s | No polling | Balance, 180 s |
+
+All four implement model selection, cancellation, native deletion, approval modes and optional Gugu MCP access. Questions and permission requests are separate. Verify native identity and outcome when deleting. Choosing a draft folder differs from moving an existing session. Check media support against the connection and model. ACP reads `promptCapabilities` during the handshake.
+
+## Trace a turn
+
+1. The [Desktop entry point](../../../apps/desktop/src/main/modules/external-agents/index.ts) opens the service for a trusted account. [Connection management](../../../packages/external-agents/src/server/connection-manager.ts) distinguishes missing, incompatible, signed out, available and failed probes. Switching accounts revalidates the instance and preserves old bindings.
+2. The [registry](../../../packages/external-agents/src/server/store.ts) maps Gugu sessions to native identities. The [service](../../../packages/external-agents/src/server/index.ts) checks workspace, queue and turn permissions. WorkBuddy and DSH can defer native creation. A saved draft does not prove model execution.
+3. With DSH, select the full catalog ID for a model shared across accounts, for example `["account-a","flash"]`. Read effort options again after switching. Ask for the exact ID on a label collision to avoid selecting a paid variant.
+4. [Drivers](../../../packages/external-agents/src/server/drivers/) map native events to the [shared message model](../../../packages/external-agents/src/shared/ir.ts). The [Desktop UI](../../../apps/ui/src/desktop/external-agents/) presents messages, tools, references and interactions. The persistent timer uses the active turn’s start time. Changing the next model leaves that turn intact.
+
+## Permissions and recovery
+
+Gugu MCP starts disabled per client. Once enabled, the [MCP endpoint](../../../packages/external-agents/src/server/mcp.ts) handles discovery and calls. The [directory](../../../packages/external-agents/src/server/directory.ts) rechecks turn grants and binding revisions. Native tools and Gugu tools have separate checks. Revocation invalidates old connections. Cross-session work follows the [collaboration rules](15-AGENT-COLLABORATION.md).
+
+```mermaid
+flowchart TD
+  R[User reopens a session] --> B{Account and binding still match}
+  B -->|Yes| H[Load bound history]
+  B -->|No| L[Restore identity and recheck]
+  H --> Q{Previous outcome known}
+  Q -->|Yes| V[Show recorded outcome]
+  Q -->|No| T[Check delivery and history before resending]
+```
+
+[Catalog checks](../../../packages/external-agents/src/server/catalog.ts) coalesce concurrent scans per driver. An ordinary request 59 seconds after success skips scanning. At 60 seconds it can scan again. Forced refresh bypasses that interval. A missing list entry or failed scan cannot establish deletion. For upgrades inspect [Codex Home](../../../packages/external-agents/src/server/codex-home.ts) or [ACP profiles](../../../packages/external-agents/src/server/drivers/acp/profile.ts). The [migrator](../../../packages/external-agents/src/server/drivers/acp/migration.ts) copies matching bound history and keeps originals.
+
+To add a driver, declare capabilities first, then implement the [protocol adapter](../../../packages/external-agents/src/server/drivers/acp/providers.ts) where applicable. Follow the [package guide](../../../packages/external-agents/README.md), add [tests](../../../packages/external-agents/tests/) for identity, history, revocation and disconnects, then update both matrices.

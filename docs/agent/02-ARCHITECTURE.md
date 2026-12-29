@@ -3,6 +3,10 @@
 [目录](00-INDEX.md) · [English](en/02-ARCHITECTURE.md)
 
 同一条消息从网页或桌面发出时，宿主负责核验身份和保存数据，Agent 负责组织模型与工具调用。沿这条边界可以定位两端行为差异。
+Web Host 与桌面共享内置 Agent 和协作契约。桌面另装配原生客户端。按改动范围阅读以下专题。
+
+[子 Agent](13-SUBAGENT.md) · [外部智能体](14-EXTERNAL-AGENTS.md) · [多智能体协作](15-AGENT-COLLABORATION.md)
+
 
 ## 会话与执行的命名
 
@@ -12,8 +16,8 @@
 | --- | --- |
 | 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) 管理列表与切换 |
 | 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/gugu-chat/messages/) |
-| 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/agent/src/tools/sessions/directory.ts) 对应 session_list、session_read、session_send |
-| 历史消息与搜索 | [SessionSearchPort](../../packages/agent/src/tools/sessions/index.ts) 对应 session_search；[检索适配器](../../packages/agent/src/rag/adapters/sessions.ts) 生成索引文档 |
+| 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/agent/src/tools/sessions/directory.ts) 适配持久目标的目录、读取和投递 |
+| 历史消息与搜索 | [SessionSearchPort](../../packages/agent/src/tools/sessions/index.ts) 提供内部检索，公开历史读取使用 `agent_read`。[协作目录](../../packages/agent/src/tools/agents/directory.ts)校验目标和分页参数，[检索适配器](../../packages/agent/src/rag/adapters/sessions.ts) 生成索引文档 |
 
 IM 的 [ImConversationScope](../../packages/gateway/src/ir/inbound.ts) 表示平台私聊或群聊，宿主通过绑定定位内部 Session。[迁移 0080](../prds/completed/%5B已完成%5DPRD-AGENT-10-会话命名与存储迁移.md) 统一会话表与消息序号。消息按 `agent_messages.message_seq` 排序，在 Core 中映射为 `messageSeq`。检索来源 `conversation` 和导出格式保持稳定。
 
@@ -62,7 +66,7 @@ flowchart TD
 
 ## 跨会话投递的事务边界
 
-[共享工具](../../packages/agent/src/tools/sessions/directory.ts)校验输入，[会话读取器](../../packages/core/src/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/modules/agent/run/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
+[共享工具](../../packages/agent/src/tools/agents/directory.ts)校验输入，[会话读取器](../../packages/core/src/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/modules/agent/run/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
 
 ## 源码入口
 

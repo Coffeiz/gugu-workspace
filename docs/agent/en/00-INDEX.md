@@ -2,7 +2,7 @@
 
 [Documentation](../../OVERVIEW_en.md) · [简体中文](../00-INDEX.md)
 
-Start with the [Run lifecycle](03-AGENT-LOOP.md). Use [cross-session tools](05-TOOLS-AND-SKILLS.md#cross-session-tools) to hand off a message to another conversation, or [subagents](13-SUBAGENT.md) to delegate a task.
+For a research task, start with [Subagents](13-SUBAGENT.md). For a new client, check the [driver matrix](14-EXTERNAL-AGENTS.md#driver-capability-matrix). To trace a handoff, wait or report, read [Collaboration](15-AGENT-COLLABORATION.md).
 
 For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries](02-ARCHITECTURE.md) and the [model loop](03-AGENT-LOOP.md). For worked examples, see [compaction](04-CONTEXT-ENGINEERING.md), [ranking](06-RAG-AND-KNOWLEDGE.md), [memory merging](07-MEMORY-AND-REFLECTION.md) and [group admission](12-GROUP-AUTO-REPLY-ALGORITHM.md).
 
@@ -21,7 +21,12 @@ For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries]
 11. [11-LOOPSCOPE.md](11-LOOPSCOPE.md) — development observability and trace diagnosis.
 12. [12-GROUP-AUTO-REPLY-ALGORITHM.md](12-GROUP-AUTO-REPLY-ALGORITHM.md) — group attention admission, delayed open questions, and in-Run reply selection.
 13. [13-SUBAGENT.md](13-SUBAGENT.md) — delegation, permissions, waits and report retention.
-13. [COMMANDS.md](COMMANDS.md) — slash commands and session controls.
+14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — Desktop driver matrix, login, models, native sessions and recovery.
+15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — eight tools, receipts, inbox, permissions and IM replies.
+
+## Reference
+
+[Slash commands and session controls](COMMANDS.md)
 
 The English files are kept in sync with the current implementation. Historical proposals under ../_archive are excluded from the active documentation set.
 

@@ -150,7 +150,7 @@
 | --- | --- |
 | 工作空间与命令行 | [产品概览](docs/product/overview.md) · [CLI](packages/cli/README.md) |
 | 部署与升级 | [Docker 快速部署](docs/quick-deploy.md) · [NAS、备份与迁移](docs/ops/deploy.md) · [Shell 沙盒](apps/web-host/deploy/bubblewrap/README.md) |
-| 扩展咕咕的能力 | [Agent 指南](docs/agent/00-INDEX.md) · [工具与技能](docs/agent/05-TOOLS-AND-SKILLS.md) · [消息渠道](docs/agent/08-CHANNELS.md) |
+| 扩展咕咕的能力 | [Agent 指南](docs/agent/00-INDEX.md) · [外部智能体](docs/agent/14-EXTERNAL-AGENTS.md) · [多智能体协作](docs/agent/15-AGENT-COLLABORATION.md) · [工具与技能](docs/agent/05-TOOLS-AND-SKILLS.md) · [消息渠道](docs/agent/08-CHANNELS.md) |
 | 咕咕如何查找和记住信息 | [上下文](docs/agent/04-CONTEXT-ENGINEERING.md) · [知识检索](docs/agent/06-RAG-AND-KNOWLEDGE.md) · [记忆与反思](docs/agent/07-MEMORY-AND-REFLECTION.md) |
 | 参与开发 | [架构总览](docs/architecture/README.md) · [共享前端](docs/frontend/README.md) · [Core](packages/core/README.md) · [桌面端](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 

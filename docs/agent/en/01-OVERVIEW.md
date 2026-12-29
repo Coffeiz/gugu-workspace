@@ -3,6 +3,10 @@
 [Index](00-INDEX.md) · [简体中文](../01-OVERVIEW.md)
 
 Web, Desktop, linked IM accounts and scheduled triggers can start a Run. The host authenticates the caller, resolves the session and workspace, and supplies the models, data and tools authorized for this Run to the [shared runtime](../../../packages/agent/README.md).
+Separate two decisions. The built-in runtime or a Desktop driver executes the task. Choose a child for bounded work or a persistent session for an ongoing handoff.
+
+[Subagents](13-SUBAGENT.md) · [External agents](14-EXTERNAL-AGENTS.md) · [Collaboration](15-AGENT-COLLABORATION.md)
+
 
 ## From message to workspace result
 
@@ -33,8 +37,8 @@ The host determines which files and operations are available. The model proposes
 
 | Goal | Mechanism | Result |
 | --- | --- | --- |
-| Locate an earlier statement | Find a session with `session_list` and read around an anchor with `session_read`. | Visible messages return to the caller without starting a target Run. |
-| Hand off work | `session_send` delivers a message with source metadata. | The caller gets a receipt while the target processes the task independently. |
+| Locate an earlier statement | Find a session with `agent_list` and page through its history with `agent_read`. | Visible messages return to the caller without starting a target Run. |
+| Hand off work | `agent_send` delivers a message with source metadata. | The caller gets a receipt while the target processes the task independently. |
 | Delegate research | The [subagent service](../../../packages/core/src/subagent/service.ts) manages a child session. | The parent receives results through its [inbox](../../../packages/core/src/subagent/inbox.ts). |
 
 Check the role’s tools, supplied materials and authorized references separately. Each child maintains its own history. See [subagent architecture](13-SUBAGENT.md).

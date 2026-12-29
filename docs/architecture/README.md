@@ -22,7 +22,7 @@ flowchart TB
   B --> P[当前宿主的存储端口]
 ```
 
-用户在界面修改项目时直接调用业务用例。让 Agent 整理项目时，运行时先选择上下文和模型，按[工具权限](PERMISSIONS.md)调用同一组业务能力。任务可委派给[子 Agent](../agent/13-SUBAGENT.md)。MCP 和技能的接入方式见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)。
+用户在界面修改项目时直接调用业务用例。让 Agent 整理项目时，运行时先选择上下文和模型，按[工具权限](PERMISSIONS.md)调用同一组业务能力。临时任务可委派给[子 Agent](../agent/13-SUBAGENT.md)，持久任务可交给[外部智能体](../agent/14-EXTERNAL-AGENTS.md)。派单与回报见[多智能体协作](../agent/15-AGENT-COLLABORATION.md)。MCP 和技能的接入方式见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)。
 
 ## 桌面工具如何共享业务结果
 
@@ -53,7 +53,7 @@ flowchart TD
 
 [会话目录](../../packages/external-agents/src/server/directory.ts)合并有权查看的会话，并将写入交给目标服务。[结果格式化](../../packages/agent/src/providers/tool-result-format.ts)只接收允许展示的数据，不承担授权判断。[MCP 出口](../../packages/external-agents/src/server/mcp.ts)保留工具发现的结构化 Schema，业务结果按原名输出。CLI 继续通过本机服务访问业务能力，不解析模型文本。详见[字段表](../../packages/external-agents/README.md#对外工具的参数和结果)与[实施清单](../prds/PRD-CLI-1-多端命令行与外部Agent接入.md)。
 
-详情授权绑定发起会话的当前投递。MCP 详情、跨会话发送和配置变更共用发起会话本轮的权限门，覆盖内置和外部目标。索引、会话历史和配置查询在授权范围内直接读取。自动批准直接放行，请求确认逐次出卡。读取前后均检查授权，运行中切换模式仅影响下一轮。工作区图片额外复核根目录身份，复用 `openLocalFile` 和 `readViewMediaImage`。媒体字节只进入 MCP 图片块，文本摘要复用共享格式化器。详见[详情授权与字段](../../packages/external-agents/README.md#按会话权限读取详情)。
+详情授权绑定发起会话的当前投递。授权后的内部派单和回报直接提交。MCP 详情、跨会话历史读取和配置变更共用发起会话本轮的权限门，覆盖内置和外部目标。索引和配置查询在授权范围内直接读取。自动批准直接放行，请求确认逐次出卡。读取前后均检查授权，运行中切换模式仅影响下一轮。工作区图片额外复核根目录身份，复用 `openLocalFile` 和 `readViewMediaImage`。媒体字节只进入 MCP 图片块，文本摘要复用共享格式化器。详见[详情授权与字段](../../packages/external-agents/README.md#按会话权限读取详情)。
 
 ## 外部智能体设置与运行目录
 
@@ -61,7 +61,7 @@ flowchart TD
 
 [管理服务](../../packages/external-agents/src/server/index.ts)按咕咕账号和驱动管理连接。[发现缓存](../../packages/external-agents/src/server/discovery/cache.ts)原子保存本机启用状态、额度展示偏好、程序定位和最近一次原生实例摘要。凭据由客户端管理，MCP 授权和会话审批仍由注册表管理。停用或退出时回收连接与预热进程，撤销授权并通知窗口更新。列表与直接读取共同校验实例，换号不删除旧会话，原身份恢复后可再次访问。
 
-[ACP 运行目录](../../packages/external-agents/src/server/drivers/acp/profile.ts)由桌面账号确定，管理连接、预热进程、执行进程和短时命令共用。Antigravity 与 WorkBuddy 共用主动激活流程，各自由官方客户端管理登录。Antigravity 使用独立 Home，DSH 只切换会话存储并校验实际后端。旧实例匹配后，[迁移器](../../packages/external-agents/src/server/drivers/acp/migration.ts)只复制已登记历史，副本就绪再更新绑定。旧原件保留，目录同步和删除只操作当前实例。详见[运行与迁移边界](../../packages/external-agents/README.md#antigravity-与-dsh-的独立会话)。
+各驱动的登录、目录隔离、模型与恢复方式见[驱动能力矩阵](../agent/14-EXTERNAL-AGENTS.md#驱动能力矩阵)。升级前核对[运行与迁移边界](../../packages/external-agents/README.md#antigravity-与-dsh-的独立会话)。
 
 ## 部署与存储
 
@@ -183,6 +183,42 @@ flowchart TB
 Database 管理物理表和数据库约束。领域定义 IR、字段语义和业务事务。例如 Core 在一次事务内保存消息和登记 Run，Gateway 定义 IM 收件与确认，Auth 和 Users 保留各自的领域仓储。普通查询直接使用 Kysely。跨引擎差异通过薄适配处理，例如 PostgreSQL 行锁与 SQLite 写事务。
 
 两端独立升级各自数据库。每项跨端变更共用一个编号、一份契约和验收条件，在清单中按引擎指定步骤。已有编号和校验记录保留。见 [Database 包](../../packages/database/README.md)。
+
+### 跨会话收件箱
+
+桌面 SQLite 和 Web Host PostgreSQL 都调用 [Core 投递策略](../../packages/core/src/sessions/reports.ts)。宿主负责锁定目标、检查可投递性和启动普通任务。Core 验证同一所有者、原始派单与调用身份，按调用键重放，并对同来源、同目标的相同内容做十分钟去重。回报的内容去重额外限定发送运行。普通派单可排队、取消和跟踪，回报不再登记独立派单。
+
+| 存储 | 负责的状态 |
+| --- | --- |
+| `agent_inbox_calls` | 来源会话、运行、轮次和工具调用组成幂等键。多次重试可以指向同一投递 |
+| `agent_inbox_deliveries` | 每次实际投递一行。保存目标、历史消息、派单状态，或回报的收件箱 ID、到期时间和消费运行 |
+| `agent_messages` | 展示消息和来源。回报的历史行带 `report:` 前缀，避免再次作为用户输入拼入模型历史 |
+| `agent_inbox_messages` | [共享收件箱](../../packages/core/src/subagent/inbox.ts)按原运行身份加密的消息、顺序和消费版本 |
+
+普通任务沿用宿主运行准入。反向回报在同一事务写入历史、收件箱和投递关系，提交后通知调度器。原运行可在轮次边界批量消费。原运行完成后，由[后台调度](../../packages/core/src/subagent/background-wait.ts)按首条回报到期时间唤醒空闲会话，持锁复查后写入带原运行标识的内部锚点。解密使用原身份，检查点与消费运行绑定在同一事务提交。重启扫描未消费记录，无关运行读不到这批回报。确认和取消依赖真实派单，回报 ID 不授予对原运行的控制权。
+
+[迁移 0105](../../packages/database/src/migrations/0105_agent_inbox_deliveries.ts)将旧表的非重放行迁入投递表，将全部调用迁入调用表。复合外键核对重放指向，保留原消息和运行 ID。迁移在事务内删除旧表并更新历史结构指纹。升级不重投历史消息，不把既有排队任务追溯改判为回报。升级前应停止旧进程并备份，旧版不支持直接打开新库。
+
+#### 原生会话的投递与恢复
+
+桌面端由 [Core](../../packages/core/src/sessions/native-inbox.ts) 在事务内固定批次，[原生调度器](../../packages/external-agents/src/server/inbox.ts)复核绑定、工作区和原运行，按批次号去重。重启遇到已登记批次时核对消费状态，不重复派发。Web Host 不装配原生驱动。合并规则、等待和 IM 边界见[收件箱与恢复](../agent/15-AGENT-COLLABORATION.md#收件箱与恢复)。
+
+[迁移 0106](../../packages/database/src/migrations/0106_native_inbox.ts) 仅调整桌面 SQLite 的投递与调用表，保留原投递、重放引用和消费关系，扩展原生归属与批次字段。历史原生请求仍按原键查询，不补发也不猜测旧任务的关联。PostgreSQL 无需原生账本。
+
+服务依赖 `agent_session_tracking` 更新派发回执、`external_deliveries` 核对原生轮次与结果、`external_queue` 编辑和暂停用户输入及附件。它们与跨会话投递的生命周期不同，不能按投递完成统一删除。
+
+## IM 确认门
+
+Desktop 与 Web Host 共用 [Gateway 交互生命周期](../../packages/gateway/src/runtime/interactions/lifecycle.ts)。文字入站经过作用域与消息类型校验后，由 [选项匹配器](../../packages/gateway/src/runtime/interactions/text-choice.ts) 按原卡顺序选择唯一动作。原生按钮已指定卡片与令牌，跳过数字匹配。两条路径均由 `submitImChoice` 在提交前检查授权，提交后核对会话和提示标识。凭据收集保持独立的私密通道。
+
+| 层级 | 职责 |
+| --- | --- |
+| Gateway | 判断群内提及、候选歧义和动作可用性，处理重放、确认结果和回执，生成原生提示 |
+| Desktop / SQLite | 通过连接、发起人及事件指纹查历史收据和候选卡，兑换单个令牌，核对运行并调用本机恢复服务 |
+| Web Host / PostgreSQL | 在行锁内匹配并签发单个令牌，核对准入时间、原工具和运行归属，事务提交恢复记录 |
+| 平台 | 将数字回执送回原聊天，或通过原生按钮协议应答。群内不回显参数 |
+
+确认动作提交与平台反馈分开结算。重放收据优先于当前卡，反馈失败不重做已提交的动作。详细规范见 [Gateway](../../packages/gateway/README.md#im-确认投递)。
 
 ## 模型调用与可观测性
 

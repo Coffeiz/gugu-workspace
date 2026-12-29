@@ -44,28 +44,16 @@ Use `view_media` for existing media. Transcription depends on host configuration
 
 ## Cross-session tools
 
-> [Session tools](../../../packages/agent/src/tools/sessions/README.md) keep their original names in Gugu. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex, Antigravity, DSH and WorkBuddy independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `session_list`, for discovery and calls.
+> Built-in sessions and Desktop MCP share the [collaboration tools](../../../packages/agent/src/tools/sessions/README.md) allowed by their grants. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex, Antigravity, DSH and WorkBuddy independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `agent_list`, for discovery and calls.
 
 External results use the same `[tool_result]` text formatter as the built-in agent. Discovery also includes machine-readable schemas. The [field reference](../../../packages/external-agents/README.md#对外工具的参数和结果) lists the permitted fields. Note search matches titles only. CLI commands retain their JSON output.
 
 Built-in note search returns previews by default. With `include_content=true`, each match includes `node_id`, `version`, and `content` with the same line numbering as `note_get`. Headings and blank lines count. Use the returned version and text for `note_update`, stripping each line’s first line-number prefix from `expected` and `find`.
 
 [Detail reads](../../../packages/external-agents/README.md#按会话权限读取详情) use the originating session’s approval mode for the current turn. Automatic mode allows reads without a Gugu prompt. Confirmation mode prompts for each read. Projects, regular notes, canvases and scheduled tasks are read by ID. Images must use a path relative to the current workspace and are returned as native MCP image blocks.
->
-> MCP sends and changes to the model, reasoning effort or workspace use the originating session’s approval mode for the current turn. Confirmation mode shows each message or change for review. Automatic mode applies it directly. Neither mode grants MCP access to IM or permission settings.
+The [directory](../../../packages/agent/src/tools/agents/directory.ts) builds schemas from available ports, trusted identity and grants. Start with `agent_list` and reuse its `target`. Built-in callers can address sessions and children. External MCP supports persistent targets only. For example, call `agent_send` with `{"target":"session:42","message":"Check open tasks"}`.
 
-For child execution and background waits, see [Subagents](13-SUBAGENT.md).
-
-An owner session needs the relevant host ports and permissions. A readable session may still reject delivery.
-
-| Tool | Inputs and behavior |
-| --- | --- |
-| `session_list` | Filter by `platform` (default `all`), title `query`, `source` or `status` (`all`, `idle`, `running`, `waiting_confirmation`). Read each session’s `execution_phase`. |
-| `session_read` | Pass `session_id` for recent messages. Optionally select one of `query`, `before_seq`, `after_seq` or `around_message_id`. Use `role` to filter and `has_more` to check for more visible messages. |
-| `session_set` | Use `get` to inspect the workspace, model and reasoning effort. Set `workspace_id` separately to switch this session or another idle session in place. The change requires confirmation and takes effect on the next run. |
-| `session_send` | Pass the destination `session_id` and a trimmed `message` of length 1–4000. Delivery proceeds without a second prompt after ownership and destination checks. |
-
-List and read default to 20 items and allow up to 50. Send targets another ordinary session owned by the same account, a verified Desktop IM direct chat or a bound external session. External sends reuse receipts by call ID. The current session, groups and internal subagents are excluded. For built-in sessions, identical content sent between the same sessions within ten minutes reuses the receipt without inserting a duplicate. Use `session_read` to check progress. See [message origin](09-MESSAGE-PROTOCOL.md) and [channel delivery](08-CHANNELS.md).
+Authorized internal assignments and linked reports commit directly. External history reads, background wake requests and settings changes have separate permission checks. MCP cannot change approval mode. See [parameters and error codes](../../../packages/agent/src/tools/sessions/README.md) and [collaboration flow](15-AGENT-COLLABORATION.md).
 
 ## Source guide
 

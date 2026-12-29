@@ -3,6 +3,8 @@
 [Index](00-INDEX.md) · [简体中文](../08-CHANNELS.md)
 
 Web and Desktop use the shared chat service. QQ, WeChat, Feishu and Telegram use [Gateway](../../../packages/gateway/) and host adapters for platform transport, quotes, attachments and delivery.
+When debugging a handoff, separate [internal receipt from the user reply](15-AGENT-COLLABORATION.md#when-a-group-sees-no-reply). The source agent summarizes for both direct and group chats. Use the outbound channel receipt to check the platform outcome.
+
 
 ## Channel adapters
 

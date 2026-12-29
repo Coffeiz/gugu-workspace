@@ -37,7 +37,7 @@ Source records remain authoritative. Persistent projections and in-process cache
 
 ## History, retrieval and memory
 
-Use [`session_read`](05-TOOLS-AND-SKILLS.md#cross-session-tools) to verify visible messages at a known location. Use retrieval for related material across authorized sources. Finding a candidate does not establish that it was saved to [long-term memory](07-MEMORY-AND-REFLECTION.md).
+Use [`agent_read`](05-TOOLS-AND-SKILLS.md#cross-session-tools) to verify visible messages at a known location. Use retrieval for related material across authorized sources. Finding a candidate does not establish that it was saved to [long-term memory](07-MEMORY-AND-REFLECTION.md).
 
 ## How a passage reaches the model
 

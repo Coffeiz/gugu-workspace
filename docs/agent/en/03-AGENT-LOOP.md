@@ -85,7 +85,7 @@ If a round reads a document and writes a note before a crash, verify the write I
 
 ## Following a handoff
 
-[`session_send`](05-TOOLS-AND-SKILLS.md#cross-session-tools) connects two sessions. Follow the source tool call to its delivery receipt, then track the target Run separately. It may still be queued or waiting for input after the source Run finishes. Its eventual reply belongs to the target history.
+[`agent_send`](05-TOOLS-AND-SKILLS.md#cross-session-tools) connects two sessions. Follow the source tool call to its delivery receipt, then track the target Run separately. It may still be queued or waiting for input after the source Run finishes. Its eventual reply belongs to the target history.
 
 ## Source guide
 

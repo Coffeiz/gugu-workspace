@@ -17,9 +17,13 @@ flowchart TB
 
 ## Choosing a conversation
 
-Use [cross-session tools](05-TOOLS-AND-SKILLS.md#cross-session-tools) to hand text to an existing ordinary conversation. Delegate independent research with `agent_message` and action `spawn`. Reuse a report or send a follow-up to the same child for related work.
+Choose a [persistent session](15-AGENT-COLLABORATION.md) for ongoing work or a [native client](14-EXTERNAL-AGENTS.md) for a specific driver. For a temporary check use the example below. The returned `child:0123abcd` resolves only within its parent and stays out of the persistent session list.
 
-A child belongs to one owner and parent session. Its eight-character lowercase hexadecimal `childId` identifies the conversation within that scope. Each execution has a separate Run ID. The mapping in `agent_subagent_bindings` points to the current execution. A child ID cannot replace a session ID in `session_read` or `session_send`.
+```json
+{"type":"subagent","agent_id":"builtin:searcher","task":"Compare two authorized sources"}
+```
+
+A child belongs to one owner and parent session. Its eight-character lowercase hexadecimal `childId` identifies the conversation within that scope. Each execution has a separate Run ID. The mapping in `agent_subagent_bindings` points to the current execution. Use the typed child target for follow-ups.
 
 ## Permissions and isolation
 
@@ -30,9 +34,9 @@ A child belongs to one owner and parent session. Its eight-character lowercase h
 | Tools | Limited by scene and permissions | Global search, web search and HTTP retrieval preset, with host-authorized additions |
 | Communication | Spawn, send, inspect, wait and cancel | Can message its parent, cannot delegate recursively |
 
-Web, Desktop and authorized IM owner direct chats support delegation. Group chats and non-owner IM direct chats cannot dispatch children. File access requires verifiable references. Web Host IM attachments are unavailable as Searcher file references. Host approval rules still apply where shell access is available.
+Web and Desktop check role and host grants. Direct and group IM turns require a verified owner. Group tools also require the current group policy. File access requires verifiable references. Web Host IM attachments are unavailable as Searcher file references. Host approval rules still apply where shell access is available.
 
-Desktop children in ordinary chats and verified owner IM direct chats inherit the parent session's local or isolated shell mode, workspace and effective approval mode. The host rechecks the IM owner binding, workspace and child lease before execution. Web Host parents and children use the same session shell authorization reader. A child may request system execution only if both the administrator and user enable it. Confirmation appears in the parent session and applies to the originating child Run.
+Desktop children in ordinary chats and verified owner IM chats inherit the parent session's local or isolated shell mode, workspace and effective approval mode. The host rechecks the IM owner binding, workspace and child lease before execution. Web Host parents and children use the same session shell authorization reader. A child may request system execution only if both the administrator and user enable it. Confirmation appears in the parent session and applies to the originating child Run.
 
 With explicit file references, both hosts provide a read-only shell that accepts `cat -- reference-key`. The host rechecks the reference against the current delegation on every read.
 
@@ -60,10 +64,10 @@ sequenceDiagram
 
 | Operation | Result |
 | --- | --- |
-| `agent_message` | Spawn with up to 32 resource references. Send to append instructions or continue a finished conversation in a new execution. |
-| `agent_inspect` | List children or inspect one round or the last 1–5 rounds without consuming reports. |
+| `agent_create` / `agent_send` | Delegate with up to 32 resource references. Send to append instructions or continue a finished conversation in a new execution. |
+| `agent_list` / `agent_read` | List children or page through history and tool summaries without consuming reports. |
 | `agent_wait` | Wait for status. The runtime delivers report text through the session inbox. |
-| `agent_cancel` | Request cancellation while preserving history. Parent cancellation may cascade. |
+| `agent_cancel` | Pass the child target and `run_id` to request cancellation while preserving history. Parent cancellation may cascade. |
 
 ## Waiting and resuming
 
@@ -78,11 +82,11 @@ flowchart TB
   F --> H[Claim and enqueue wake on completion or timeout]
 ```
 
-Desktop enables background waits for `desktopChat && !imSession`. Web Host enables them through its delegation integration. Registration commits with the parent terminal state. Claiming commits with wake scheduling. Replay preserves the original deadline.
+Desktop can enable background waits for main chats and verified IM owners. Web Host enables them through its delegation integration. Registration commits with the parent terminal state. Claiming commits with wake scheduling. Replay preserves the original deadline.
 
-Lookup first checks the current parent Run. Waiting across Runs requires the same parent session and an original launch with `allowBackgroundReport`. The host's background wait capability is checked separately.
+Lookup first checks the current parent Run. Waiting across Runs requires the same parent session and an original launch with `allow_background_report`. The host's background wait capability is checked separately.
 
-An optional integer `timeout` accepts 1–600 seconds. Omitting it sets no wait deadline. If the child is still running after a 30-second wait, a timeout leaves it running. Avoid dispatching a duplicate. A terminal child at background claim time resolves the wait as finished. Check the actual outcome for `completed`, `partial`, `failed` or `cancelled`. For denied requests check the role and references. For lost receipts inspect the original execution.
+An optional integer `timeout` accepts 1–600 seconds. The public tool defaults to 60 seconds. If the child is still running after a 30-second wait, a timeout leaves it running. Avoid dispatching a duplicate. A terminal child at background claim time resolves the wait as finished. Check the actual outcome for `completed`, `partial`, `failed` or `cancelled`. For denied requests check the role and references. For lost receipts inspect the original execution.
 
 ## Inbox and retention
 

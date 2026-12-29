@@ -2,7 +2,7 @@
 
 [文档导航](../OVERVIEW.md) · [English](en/00-INDEX.md)
 
-从[一次运行](03-AGENT-LOOP.md)了解请求如何执行。要给其他会话发消息，先查[跨会话工具](05-TOOLS-AND-SKILLS.md#跨会话工具)。要把子任务交给独立执行者，参阅[子 Agent](13-SUBAGENT.md)。
+要委派一次研究，读[子 Agent](13-SUBAGENT.md)。要接入客户端，查[驱动能力矩阵](14-EXTERNAL-AGENTS.md#驱动能力矩阵)。要追踪派单、等待和回报，读[多智能体协作](15-AGENT-COLLABORATION.md)。
 
 第一次阅读，按[一次请求](01-OVERVIEW.md) → [宿主边界](02-ARCHITECTURE.md) → [模型循环](03-AGENT-LOOP.md)建立全貌。想复算结果，可直接查看[预压缩阈值](04-CONTEXT-ENGINEERING.md)、[检索评分](06-RAG-AND-KNOWLEDGE.md)、[记忆合并](07-MEMORY-AND-REFLECTION.md)与[群聊准入](12-GROUP-AUTO-REPLY-ALGORITHM.md)。
 
@@ -21,6 +21,8 @@
 11. [11-LOOPSCOPE.md](./11-LOOPSCOPE.md)：开发观测、Context Provenance、Prefix Diff 和 cache 排障。
 12. [12-GROUP-AUTO-REPLY-ALGORITHM.md](./12-GROUP-AUTO-REPLY-ALGORITHM.md)：群聊自动回复的注意力准入、延迟 ASK 与 Run 内静默选择总流程。
 13. [13-SUBAGENT.md](13-SUBAGENT.md) — 子任务委派、权限、等待与报告保留。
+14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — 桌面驱动能力矩阵、登录、模型、原生会话和故障恢复。
+15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — 八个协作工具、投递回执、收件箱、权限和 IM 答复。
 
 ## 参考文档
 

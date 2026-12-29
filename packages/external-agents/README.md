@@ -1,5 +1,7 @@
 # @gugu/external-agents
 
+接入新驱动先读[外部智能体架构与能力矩阵](../../docs/agent/14-EXTERNAL-AGENTS.md)。本页维护客户端配置、协议差异与接入步骤。排查派单、回报和等待见[多智能体协作](../../docs/agent/15-AGENT-COLLABORATION.md)。
+
 在桌面端的「智能体」中使用本机 Codex、Antigravity、DeepSeek Harness 和 WorkBuddy。内置咕咕继续通过 GuguChat 使用自己的模型、工具和历史。Web 不加载外部驱动或页面。
 
 ## 使用
@@ -7,6 +9,7 @@
 1. [Codex CLI](https://developers.openai.com/codex/cli/) 使用本机 `codex login`。安装 [Antigravity CLI](https://antigravity.google/) 后，在咕咕「智能体」页点击「Google 登录」。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。
 2. 新建会话，选择可用客户端和已授权工作区，Codex 和 Antigravity 立即建立原生会话。DeepSeek Harness 和 WorkBuddy 先保存本地草稿，首次发送时才在最终选定的目录中创建原生会话。创建成功后即使没有发送消息，重启后也能重新打开。文件操作和命令在原生客户端的权限范围内执行，内容可能发送到对应服务。
 3. 点击模型名选择模型和推理强度。首次发送前，可点击顶栏工作区切换目录。原生会话创建后，Codex 和 Antigravity 支持在同一个会话内切换目录，并保留历史和模型偏好，自动批准恢复为「请求确认」。WorkBuddy 和 DeepSeek Harness 已绑定的原生会话只能在原工作区继续，换目录请新建会话。
+   WorkBuddy 的预览、创建与草稿恢复优先使用当前账号已加载的原生会话模型目录。没有可用会话目录时，只能预览 CLI 帮助中列出的 ID。确认时区分同名模型的完整 ID，首发前再由目标原生会话核验，禁止改用默认模型或同名付费模型。
 4. 遇到操作请求时，检查对象和风险并按次确认。请勿在回答中输入密码或密钥。可在执行时停止，离开页面后任务继续。
 5. 需要其他智能体复核时，直接告诉当前智能体目标会话和要发送的内容。外部客户端发起协作前，先[启用咕咕 MCP](#为客户端启用咕咕-mcp)。
 6. 删除未投递的草稿只清理本地记录。Codex、Antigravity 和 DeepSeek Harness 只删除咕咕管理的会话，迁移前的原件保留。WorkBuddy 请求删除专用配置下的原生历史。上述操作均无法撤销。取消确认不会修改记录。若原生客户端占用会话或无法确认删除结果，可在第二次确认时选择「仅从咕咕移除」。这一步只清理当前账号的本地登记、偏好和回执，不再请求原生删除，也不会中断原生任务。
@@ -269,6 +272,10 @@ Codex 的写锁仍在独立目录内生效。原生应用打开自己的同名�
 
 ### 运行中的输入栏
 
+新建会话自动沿用该智能体上次手动选择的权限模式，创建后可在输入栏切换请求确认或自动批准。Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 分别记住上次手动选择，注销或切换账号会清除记录。手动创建在写入会话时一起保存模式，重试沿用原选择。已有会话独立保存，切换工作区会恢复请求确认。
+
+通过 MCP 创建时，宿主用当前绑定运行和会话的持久权限计算初始模式。只有两者均为自动时才继承自动。模型参数无法指定初始权限，批建和单建使用同一规则。程序创建不改手动偏好。原生驱动仍可依据自身策略拒绝操作。
+
 模型、推理档位和审批模式按会话保存。输入栏显示下一轮选择。执行中改动会提示「设置将在下一轮生效」。Codex 按轮传入推理档位，Antigravity 使用原生模型变体，其他驱动按原生目录开放选项。
 
 - 登记投递时固定本轮模型、推理和审批模式。首次发送绑定原生 ID 时也沿用该快照。新偏好写入本机账本，下一轮恢复或创建原生会话后再应用，不向在途客户端发配置请求。
@@ -287,9 +294,11 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 请求确认不保证每条命令弹窗。原生客户端可直接执行或自行拒绝操作。本轮生效的权限和审批记录在会话详情查看。可远程处理的问答与确认可由主人经咕咕私聊处理，仅限本地的请求仍须在桌面端或原生客户端处理。
 
-外部 MCP 的会话目录、历史和设置仍排除 IM。已验证主人从 IM 派发任务时，四个客户端共用当轮回信权限。使用 `agent_send` 指定 `target="session:来源编号"` 即可回信一次。经宿主绑定的主人原私聊直接发送。原群聊遵循外部智能体本轮的审批模式。`auto` 自动发送，`confirm` 通过常规发送审批后投递。群聊回信对群成员可见。
+四驱动与咕咕的可信运行共享 [AgentInbox 调度](../../docs/architecture/README.md#原生会话的投递与恢复)。目标忙时默认拒绝，显式 `if_busy=queue` 才排队。原生目标按批次复核身份、等待空闲、核对已发请求。收到汇总资料无需再次回执，也不能将其当作主人授权。
 
-宿主核对原收件事件、账号、会话、投递编号和当前机器人绑定。批准后直接发送文本到原 IM，不启动新运行。发送成功时省略同一任务的完成摘要。传输结果未知时不自动重发。授权随本轮结束或连接失效而撤销，不随历史消息恢复。
+外部 MCP 的会话目录、历史和设置仍排除 IM。Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 只能向已验证的原派单会话提交内部回报。宿主核对运行与派单绑定，外部智能体拿不到 IM 收件地址。无论权限模式，`agent_send` 都不会将协作消息直接发到群聊或私聊。
+
+例如，用户在 QQ 群要求咕咕分派四项任务。四条 ACK 进入咕咕收件箱，用户在群里只看到咕咕整理的结果。需要主人决策时仍可收到确认卡片。后台等待和唤醒不改变对外回复者。
 
 ## 消息操作与时间
 
@@ -332,6 +341,10 @@ WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自�
 
 ### 发现与调用
 
+Codex、Antigravity、DSH、WorkBuddy 共享会话摘要和等待参数校验。先用 `agent_list` 按驱动或关键词筛选，默认每页 10 条，`limit` 范围 1–50。沿用原筛选条件，把 `next_cursor` 作为下一页的 `cursor`。用 `agent_read` 查看消息或指定投递，用 `agent_set` 传 `target` 查看设置。摘要不重复返回模型配置和完整权限说明。
+
+等待单条投递使用 `{"targets":[{"target":"session:42","delivery_id":"a"}]}`。多条投递各占一个数组项。把引用误放到顶层时，MCP 在文本和 `structuredContent` 中提供修正提示和合成示例，执行时必须使用真实收据。错误请求不会登记等待。
+
 MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用方式以及 `agent_wait`、跨会话资料边界、`outcome_unknown` 与破坏性确认等协作规则（不同客户端是否注入上下文以各端实现为准）。
 
 `gugu_search_tools` 的 `description`（严格控制在 1,024 字符内）直接提供 L0 能力目录：列出 `agent` 全部 8 个协作工具（`agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond`）以及 `project`、`calendar`、`note`、`canvas`、`schedule`、`workspace` 六个工作空间模块。
@@ -350,7 +363,7 @@ MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用�
 | 授权范围 | 可发现的业务工具 |
 | --- | --- |
 | 按会话权限读取单个对象 | `get_project`、`note_get`、`canvas_get`、`get_scheduled_task`、`view_media` |
-| 经确认新建、停止及在线等待 | `agent_create`、`agent_cancel`、`agent_wait` |
+| 按来源模式单建或批建、强制确认停止及前台或后台等待 | `agent_create`、`agent_cancel`、`agent_wait` |
 | 会话列表、历史、发送 | `agent_list`、`agent_read`、`agent_send` |
 | 经主人确认答复外部会话待处理交互 | `agent_respond` |
 | 查询或申请修改模型、推理档位及会话工作区 | `agent_set` |
@@ -358,7 +371,7 @@ MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用�
 
 ### 五类业务读写
 
-Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用 `gugu_search_tools` 传 `{"module":"note"}` 获取名称和摘要，再传 `{"names":["note_append"]}` 获取所需参数。也可以直接按关键词搜索。模块还包括 `session` 和 `workspace`。三种查询方式任选一种。
+Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用 `gugu_search_tools` 传 `{"module":"note"}` 获取名称和摘要，再传 `{"names":["note_append"]}` 获取所需参数。也可以直接按关键词搜索。`names` 和 `query` 二选一，均可带 `module` 缩小当前授权目录。例如 `{"module":"agent","names":["agent_send"]}` 直接返回发送工具定义。目录外或模块外的名称列入 `rejected`。仅关键词检索支持 `limit`，检索不混用 `view`。无效组合返回 `tool_input_invalid` 和修正提示。发现成功不代表已经调用工具或向 IM 发送消息。
 
 | 模块 | 新增工具 | 操作说明 |
 | --- | --- | --- |
@@ -377,6 +390,27 @@ Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用
 {"tool_name":"note_append","arguments":{"node_id":32,"version":2,"content":"\n- 补充验收记录"}}
 ```
 
+### 运行失败与重试
+
+Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 共用[运行错误目录](../model-gateway/src/run-failure.ts)。桌面端按当前语言展示错误摘要。模型请求失败和原生历史加载失败分别保存，刷新历史不会清除本次投递的原因。
+
+- Codex、Antigravity、DSH、WorkBuddy 共用 MCP 调用入口。工具参数不合法时返回 `isError: true`，从 `structuredContent.code` 或文本读取 `tool_input_invalid`，按校验提示修正。未开放的业务工具返回 `tool_unavailable`，运行授权失效返回 `access_expired`，未分类异常返回 `tool_execution_failed`。协议参数错误仍可能返回 JSON-RPC `-32602`。工具调用报错与运行失败分开判断。
+- 精确查询和等待只核对可见目标自己的账本。目标不可见返回 `target_unavailable`，查无此执行编号返回 `delivery_not_found`，均不登记新等待。删除会话后不保证可查旧收据。不能据此推断清理时间或其他会话是否存在。
+- `agent_read({target})` 返回最新轮次的时间线和失败摘要。按回执查旧任务时使用 `agent_read({target, delivery_id})` 或 `agent_read({target, run_id})`，从 `snapshot.failure` 读取原因。兼容自动附加的 `limit`，禁止混用 `cursor`。可用 `agent_list` 的 `status: "failed"` 获取最近一轮失败的可见会话及投递号。
+- `agent_wait` 的前台结果和后台唤醒均从 `results[].failure` 读取。等待结束只表示已满足等待条件，请逐项检查 `status`。
+- `failure` 含 `code`、固定摘要 `message`、错误类别对应的阶段 `stage` 和 `retryable`。已知业务码可附 `provider_code`。可重试仅表示故障条件可能解除。任务可能已产生副作用，须先核实，宿主不会自动重派。
+
+| 错误码 | 建议处理 |
+|---|---|
+| `provider_unavailable`、`rate_limited` | 稍后核对服务状态，必要时切换模型 |
+| `quota_exhausted`、`authentication_failed` | 检查用量、余额或登录状态 |
+| `permission_denied`、`refusal` | 核实授权和请求范围，停止重复提交 |
+| `context_exceeded`、`execution_limit` | 缩短输入、拆分任务或新建会话 |
+| `connection_lost` | 先核对任务执行结果。连接断开且终态不确定时仍返回 `unknown` |
+| `internal_error` | 缺少可识别的错误信息，检查原生客户端 |
+
+WorkBuddy 的 ACP 有时仅返回通用异常。仅在协议未能分类时，读取咕咕管理的 WorkBuddy 日志目录中当天至多 16 个普通日志文件的末尾各 64 KiB。限定同一进程、原生会话和本次请求时间窗，识别固定的 ACP 诊断行。业务码 `11134` 对应模型服务暂时不可用。文件缺失、记录尚未写入或不匹配时保留通用错误。原始异常、请求参数和诊断行不进入失败回执或投递账本。
+
 ### 对外工具的参数和结果
 
 六个只读索引支持可选的 `query`（最多 200 字符）和 `limit`（1–50，默认 50）。先限定账号和可见范围，再按名称或标题匹配并截取结果。未授权工具不能通过猜测名称调用。此入口不开放邮件、IM 历史、记忆、Shell、绑定管理或授权修改。
@@ -389,13 +423,14 @@ Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 使用相同目录。先用
 | `canvas_list` | `canvases[]` 中的 `canvas_id`、`title` | 同名按编号区分，不返回节点和连线 |
 | `list_scheduled_tasks` | `id`、`name`、`when`、`schedule_status` | 只列独立任务，隐藏执行指令 |
 | `list_workspaces` | `workspace_id`、`name` | 可用文件工作区，切换时直接传该编号，不返回路径 |
-| `agent_list` | `items[]` 中的 `target`、`platform`、`source`、`title`、`workspace_id`、`execution_phase`、`updated_at` | 合并普通会话与已绑定的外部会话，外部条目还可含 `status`、`model_id`、`reasoning_effort` |
-| `agent_read` | `status`、`items`、`next_cursor` | 按时间线读取消息和已结束工具摘要，可用 `limit`、`cursor` 分页。活跃任务可带执行编号 |
-| `agent_send` | `target_session_id`、`dispatch`、`message_id`，有运行编号时含 `run_id` | started 表示已启动，replayed 表示复用收据，replied 表示已发送原 IM 回信（只返回目标和状态）。结果未知时先核对 |
+| `agent_list` | `observed_at`、`items`、`next_cursor`。条目含 `target`、`driver`、`source`、`title`、`phase`、`status`、`updated_at`，按可用性附工作区、队列、发送能力和失败投递号 | `phase` 描述当前活动，`status` 可保留上轮失败。模型和设置能力用 `agent_set` 单查 |
+| `agent_read` | `status`、`items`、`next_cursor`、`failure` 或 `snapshot` | 用 `limit`、`cursor` 分页读历史，或指定 `delivery_id`、`run_id` 之一核对单轮状态 |
+| `agent_send` | `target`、`delivery_id`、`run_id`、`dispatch`、`replayed` | `queued` 已排队，`started` 已启动，`reported` 仅为内部回报。复用收据时 `replayed=true`，原派发状态未知时先核对 |
+| `agent_wait` | `state`、`wait_id`、`results`、`pending` | 每次等待传 `targets` 数组。后台等待可能直接 `ready`，仅 `registered` 表示已登记。详见[会话协作契约](../agent/src/tools/sessions/README.md) |
 | `agent_respond` | 当前请求的 `target`、`request_id`、`status` | 从 `agent_read` 取 `pending_interaction.request_id`。提交一种 `response`（`decision: allow_once/deny`、`text` 或 `option_ids`），经主人确认后送回目标。咕咕目标请从咕咕会话处理 |
-| `agent_set` | 只传 `target` 查询模型、档位、工作区和变更能力。可用 `list_models: true` 列出模型 | 更新时传 `model_id`、`reasoning_effort` 或单独传 `workspace_id`。宿主负责审批和并发校验 |
+| `agent_set` | 只传 `target` 查询模型、档位、工作区 ID 与名称、排队数和变更能力。可用 `list_models: true` 列出模型 | 更新时传 `model_id`、`reasoning_effort` 或单独传 `workspace_id`。宿主负责审批和并发校验 |
 
-会话列表和历史默认 20 条，最多 50 条。历史每条最多 1,200 个 Unicode 码点。咕咕沿用数据库消息编号和序号，原生客户端按可见消息顺序编号。请在同一会话中使用游标，原生历史变化后重新定位。
+会话列表默认每页 10 条，历史默认每页 20 条，两者最多每页 50 条。历史每条最多 1,200 个 Unicode 码点。咕咕沿用数据库消息编号和序号，原生客户端按可见消息顺序编号。请在同一会话中使用游标，原生历史变化后重新定位。
 
 业务结果的 MCP `content` 与内置模型共用文本格式。发现结果额外保留 `structuredContent` 供客户端读取 Schema。原先解析 JSON 文本的客户端需改用字段格式，项目和任务的名称改读 `name`，笔记和画布使用各自的集合及编号，工作区只保留 `workspace_id`。需要稳定 JSON 的脚本可使用 [CLI](../cli/README.md) 已支持的命令。
 
@@ -448,7 +483,7 @@ L3:周五核对首页。
 
 例如，在已启用咕咕 MCP 的 Codex 会话中输入「把上面的修复方案发给 Antigravity 的『方案复核』会话，请它检查遗漏的边界条件」。
 
-1. 发起方用 `agent_list` 定位目标，再用 `agent_send` 发送指定文本。审批遵循发起会话的设置。
+1. 发起方用 `agent_list` 定位目标，再用 `agent_send` 发送指定文本。普通内部派单按授权直接提交，读取其他会话历史按来源模式审批。
 2. 目标会话用自己的模型和工作区处理消息。消息上方显示来源，点击可回到原会话。不会自动复制完整历史、附件或工作区。
 3. 投递回执仅说明发送状态。需要查看复核结果时，打开目标会话或请发起方用 `agent_read` 读取回复。
 
@@ -494,3 +529,11 @@ L3:周五核对首页。
 消息区顶部居中胶囊的 ∞ 读取本轮启动时保存的模式，运行中调整模型只影响下一轮。原生驱动未报告可验证的截止时间时显示 `∞ HH:mm:ss`，悬停说明已运行时长，从宿主本轮开始执行时计时，切回会话沿用同一起点，运行结束即隐藏。咕咕的 24 小时授权、时钟工具和续期流程仅适用于自身的 Responses 请求。
 
 查找复用共享 UI 的 `useChatFind` 和 `DocumentFindBar`。仅按 Cmd/Ctrl+F 唤起查找，搜索已加载正文，Enter / Shift+Enter 切换结果，Esc 关闭。查找只在渲染进程执行。
+
+### 创建与首发失败诊断
+
+桌面运行日志按时间查询 `external.creation_failed`。事件包含时间戳、驱动、错误码、失败阶段、原因类别及本次操作总耗时 `elapsedMs`。只记录实际经过的计时阶段，`catalogMs` 为模型目录读取累计耗时，`connectMs` 为连接或验证耗时，`nativeCreateMs` 为原生创建耗时。预览、提交和草稿首发独立计时。诊断不记录任务、标题、路径、账号、会话正文或原始异常。
+
+- `approval` 表示批准复核，`binding` 和 `workspace` 表示核验客户端身份和目录授权。
+- `model_catalog` 表示读取目录，`model_selection` 表示复核或应用模型档位。只有明确的超时信号才归类为 `timeout`。
+- `client_connect`、`native_create`、`local_save` 和 `first_dispatch` 分别表示连接、原生建会话、本地保存和首次投递。WorkBuddy 与 DSH 先建草稿，首次投递异步启动失败时记录 `native_startup_failed`。此时原创建收据仍然有效，按原投递号核对运行，勿重复创建。

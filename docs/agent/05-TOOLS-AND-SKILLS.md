@@ -63,25 +63,9 @@ flowchart TD
 内置笔记搜索默认提供摘要。传入 `include_content=true` 后，每条命中提供 `node_id`、`version` 和与 `note_get` 使用相同行号格式的 `content`。标题和空行都计入物理行。调用 `note_update` 时可直接用该版本和原文定位，`expected` 与 `find` 去掉每行首个行号前缀。
 
 [五类详情](../../packages/external-agents/README.md#按会话权限读取详情)沿用发起会话本轮的权限模式。自动批准时直接读取，请求确认时逐次显示权限卡。项目、普通笔记、画布和定时任务按编号读取。图片只接受当前会话工作区相对路径，使用原生图片块，不向正文写入编码数据。
->
-> MCP 发送消息和修改模型、推理档位、工作区都遵循发起会话本轮的审批模式。「请求确认」逐次展示消息或变更内容，「自动批准」直接执行。两种模式均不允许通过 MCP 访问 IM 或修改权限。
+[协作目录](../../packages/agent/src/tools/agents/directory.ts)按宿主端口、可信身份与授权生成 Schema。先用 `agent_list` 找到可用的 `target`，再调用具体动作。内置入口区分持久会话和子任务，外部 MCP 只提供持久目标。已知持久目标可传 `{"target":"session:42","message":"核对待办"}` 调用 `agent_send`。
 
-子任务的委派、等待与回投见[子 Agent](13-SUBAGENT.md)。
-
-在具备相应端口与权限的主人会话中，可按以下顺序交接工作。列表能看到的会话未必能接收消息。
-
-| 工具 | 输入与行为 |
-| --- | --- |
-| `agent_create` | 内置调用可用 `type: subagent` 委派子任务，或用 `type: session` 经确认建立可接管会话。外部 MCP 只提供会话创建。 |
-| `agent_wait` | 按 targets 中的执行引用等待。外部 MCP 支持在线等待。 |
-| `agent_cancel` | 传目标和 `run_id` 来停止指定运行，或用 `delivery_id` 撤回持久会话中的排队消息。持久会话停止和撤回需要确认，宿主负责并发校验。 |
-| `agent_list` | 用 `driver`（默认 `all`）、标题 `query`、`source` 或 `status` 筛选当前账号的会话。状态可选 `all`、`idle`、`running`、`waiting_confirmation`，逐项读取 `execution_phase`。 |
-| `agent_read` | 传 `target` 读取当前状态和最近历史。消息与已结束工具摘要共用时间线，用 `limit` 和 `cursor` 分页。 |
-| `agent_respond` | 用 `agent_read` 的 `pending_interaction.request_id` 提交单次答复。 已验证的 IM 主人可在私聊确认。 |
-| `agent_set` | 只传 `target` 查询当前设置。加 `list_models: true` 列出可选模型。传入 `model_id` 或 `reasoning_effort` 更新模型设置，`workspace_id` 单独修改。待确认操作、问答和审批模式都在原会话处理。 |
-| `agent_send` | 指定目标 `target` 和去掉首尾空白后长度为 1–4000 的 `message`。通过归属与目标校验后直接投递，不弹二次确认。 |
-
-列举和读取默认返回 20 项，最多 50 项。咕咕可向本人其他普通会话、桌面端核验通过的 IM 私聊和已绑定的外部会话发送消息。外部投递按调用标识去重。禁止发给当前会话、群聊或内部子会话。内置会话中，相同来源、目标和内容在十分钟内再次投递会重放回执，不重复插入。收到回执后，可用 `agent_read` 核对目标进展。详见[消息来源](09-MESSAGE-PROTOCOL.md)与[渠道送达](08-CHANNELS.md)。
+内部派单与关联回报通过校验后直接提交。读取其他会话历史、登记外部后台续跑或修改设置按对应权限执行。MCP 不可修改审批模式。查看[参数与错误码](../../packages/agent/src/tools/sessions/README.md)和[协作时序](15-AGENT-COLLABORATION.md)。
 
 ## 验证
 

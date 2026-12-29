@@ -9,6 +9,8 @@
 
 [现有驱动](../../../packages/external-agents/src/server/drivers/) 支持 Codex App Server，以及 Antigravity、DeepSeek Harness 和 WorkBuddy 共用的 ACP。包的入口与页面装配由 ARCH-8 维护，本文只验收具体智能体行为。
 
+> 现行架构：[外部智能体与驱动能力矩阵](../../agent/14-EXTERNAL-AGENTS.md) · [多智能体协作](../../agent/15-AGENT-COLLABORATION.md)。下文保留结项时的接入范围。
+
 ## 0. 实际状态
 
 2026-12-29 依据用户反馈与下列既有记录结项。原清单中缺少专项证据的项目标为“范围外”，保留原编号和验证要求，不计作实测通过。统一协作工具由 [AGENT-13](../PRD-AGENT-13-统一智能体协作与运行控制.md) 承接。

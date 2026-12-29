@@ -45,7 +45,7 @@ Use `/workspace list` to obtain an account-specific number, then `/workspace bin
 
 The [menu](../../../packages/agent/src/commands/menu.ts) is a catalog. Hosts authorize execution and supply availability to [help](../../../packages/agent/src/commands/help.ts).
 
-`session_list`, `session_read` and `session_send` are [agent tools](05-TOOLS-AND-SKILLS.md#cross-session-tools). Describe the target conversation and task in chat without a slash prefix.
+`agent_list`, `agent_read` and `agent_send` are [agent tools](05-TOOLS-AND-SKILLS.md#cross-session-tools). Describe the target conversation and task in chat without a slash prefix.
 
 ## Verify command effects
 

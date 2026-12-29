@@ -1,0 +1,61 @@
+# 桌面外部智能体架构
+
+[English](en/14-EXTERNAL-AGENTS.md) · [专题索引](00-INDEX.md) · [多智能体协作](15-AGENT-COLLABORATION.md)
+
+用户在桌面选择客户端、工作区和模型，发送任务，随后可重新打开同一段原生历史。咕咕保存当前账号有权使用的会话绑定，客户端负责模型执行和登录。Web Host 不启动这些本机进程。想让咕咕委派一次临时研究，见[子 Agent](13-SUBAGENT.md)。
+
+```mermaid
+flowchart TD
+  U[用户选择客户端并发送] --> D[桌面宿主核对账号和工作区]
+  D --> M[外部智能体服务查绑定和队列]
+  M --> C[Codex App Server]
+  M --> A[ACP]
+  A --> P[Antigravity / WorkBuddy / DSH]
+  C --> I[统一消息与交互事件]
+  P --> I
+  I --> V[桌面时间线与确认界面]
+```
+
+## 驱动能力矩阵
+
+下表按[驱动声明](../../packages/external-agents/src/shared/ui.ts)、[连接探测](../../packages/external-agents/src/server/connection-manager.ts)和[原生适配器](../../packages/external-agents/src/server/drivers/native.ts)整理。它描述仓库支持的路径。现场还要核对当前版本握手、登录身份、模型目录和会话授权。
+
+| 能力 | Codex | Antigravity | WorkBuddy | DeepSeek Harness |
+| --- | --- | --- | --- | --- |
+| 协议与命令 | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` |
+| 激活 | 自动检测原生登录 | 主动登录 Google | 主动微信登录 | 自动检测原生配置 |
+| 隔离范围 | 独立 Codex Home，复用原生凭据 | 独立 Home 和登录 | 专用配置，按工作区启动 | 仅隔离会话存储 |
+| 历史与恢复 | 原生线程 | ACP 加载回放 | ACP 加载回放 | 原生历史，支持 ACP 恢复 |
+| 定期核对原生目录 | 支持 | 支持 | 未启用 | 未启用 |
+| 已建会话换工作区 | 支持 | 支持 | 不支持 | 不支持 |
+| 推理设置 | 每轮传入 | 模型变体 | 模型变体 | 配置项 |
+| 持续计时 | 选中 persistent 的运行 | 无 | 无 | 无 |
+| 原生问答能力声明 | 有 | 有 | 无 | 无 |
+| 用量类型与默认刷新间隔 | 额度 120 秒 | 额度 300 秒 | 不轮询 | 余额 180 秒 |
+
+四者均有模型选择、停止、原生删除、审批模式和可选咕咕 MCP 接入。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
+
+## 跟踪一次发送
+
+1. [桌面入口](../../apps/desktop/src/main/modules/external-agents/index.ts)从可信账号建立服务。[连接管理](../../packages/external-agents/src/server/connection-manager.ts)区分未安装、版本不兼容、待登录、可用和探测失败。切换账号后重新核对实例，保留旧绑定。
+2. [注册表](../../packages/external-agents/src/server/store.ts)关联咕咕会话和原生身份。[服务](../../packages/external-agents/src/server/index.ts)检查工作区、排队和当轮权限。WorkBuddy 和 DSH 可延迟创建原生会话，空建成功不代表模型已启动。
+3. 以 DSH 为例，同名模型用账号和模型组成的完整目录 ID 选择，如 `["account-a","flash"]`。切换后重读可用档位。名称重复时请用户选择准确 ID，禁止猜测付费变体。
+4. [驱动](../../packages/external-agents/src/server/drivers/)把原生事件映射到[共享消息结构](../../packages/external-agents/src/shared/ir.ts)。[桌面界面](../../apps/ui/src/desktop/external-agents/)展示消息、工具、引用和交互。持续计时取活动轮次的开始时间，切换下一轮模型不会改写正在执行的轮次。
+
+## 权限与恢复
+
+每个客户端默认关闭咕咕 MCP。启用后，[MCP 入口](../../packages/external-agents/src/server/mcp.ts)提供工具发现和调用，[目录](../../packages/external-agents/src/server/directory.ts)复核当轮授权和绑定版本。客户端执行本地工具与调用咕咕工具各自检查权限。撤销授权后旧连接失效。跨会话任务按[协作规则](15-AGENT-COLLABORATION.md)处理。
+
+```mermaid
+flowchart TD
+  R[用户重新打开会话] --> B{账号和绑定仍匹配}
+  B -->|是| H[加载已绑定历史]
+  B -->|否| L[恢复原身份再核对]
+  H --> Q{上轮结果可核实}
+  Q -->|是| V[显示原结果]
+  Q -->|否| T[检查原投递与原生历史，暂停重发]
+```
+
+[目录核对](../../packages/external-agents/src/server/catalog.ts)按驱动合并并发扫描。上次成功后 59 秒的普通请求跳过扫描，满 60 秒可重扫，强制刷新绕过时间限制。列表缺项或查询失败不能证明会话已删除。升级时先看 [Codex Home](../../packages/external-agents/src/server/codex-home.ts) 或 [ACP 目录](../../packages/external-agents/src/server/drivers/acp/profile.ts)，[迁移器](../../packages/external-agents/src/server/drivers/acp/migration.ts)只迁移匹配的绑定，保留原件。
+
+新增驱动时先声明能力，再接入[协议适配](../../packages/external-agents/src/server/drivers/acp/providers.ts)。按[包内指南](../../packages/external-agents/README.md)补齐身份、历史、撤权和断线恢复[测试](../../packages/external-agents/tests/)，最后同步两版矩阵。

@@ -23,7 +23,7 @@ Use the desktop app on its own, or run Web Host for browser access and optional 
 | Desktop and Web | [Desktop architecture](architecture/desktop/README.md) · [Electron](../apps/desktop/README.md) · [Fastify](../apps/web-host/README.md) |
 | Frontend | [Architecture](frontend/en/ARCHITECTURE.md) · [Design](frontend/en/DESIGN.md) · [Sync](frontend/en/SYNC.md) · [Security](frontend/en/SECURITY.md) · [Testing](frontend/en/TESTING.md) |
 | Identity and storage | [Accounts and API](architecture/ACCOUNTS.md) · [Permissions](architecture/PERMISSIONS.md) · [Files](backend/storage.md) · [Migrations](../packages/database/README.md) |
-| Agent runtime | [Agent guide](agent/en/00-INDEX.md) · [Run lifecycle](agent/en/03-AGENT-LOOP.md) · [Subagents](agent/en/13-SUBAGENT.md) · [Core](../packages/agent/README.md) |
+| Agent runtime | [Agent guide](agent/en/00-INDEX.md) · [Run lifecycle](agent/en/03-AGENT-LOOP.md) · [Subagents](agent/en/13-SUBAGENT.md) · [External agents](agent/en/14-EXTERNAL-AGENTS.md) · [Collaboration](agent/en/15-AGENT-COLLABORATION.md) · [Core](../packages/agent/README.md) |
 | Test and release | [Testing](testing/README.md) · [Performance](testing/performance.md) · [CI](ops/ci.md) · [Release](ops/release.md) · [Updater](../packages/updater/README.md) |
 
 ## Contributing and historical records

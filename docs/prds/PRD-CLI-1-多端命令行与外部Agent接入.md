@@ -1,11 +1,13 @@
 # PRD-CLI-1：多端命令行与外部 Agent 接入
 
-> 状态：🟡 部分完成。桌面 CLI 已接入 5 类资源、25 个操作。桌面 MCP 已开放 2 个元工具，按授权发现 45 个业务工具。已共享业务读取与模型结果格式，远程目标与独立发行尚未交付。\
+> 状态：🟡 部分完成。桌面 CLI 已接入 5 类资源的 25 个操作及会话创建。桌面 MCP 已开放 2 个元工具，按绑定和授权发现业务与协作工具。已共享业务读取与模型结果格式，远程目标与独立发行尚未交付。\
 > 创建：2026-11-19\
-> 最近更新：2026-12-28\
+> 最近更新：2026-12-29\
 > 适用版本：Gugu 2.0\
 > 关联模块：`packages/cli`、`packages/agent`、`packages/core`、`packages/external-agents`、`apps/desktop`\
 > 关联文档：[AGENT-11](completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [CLI 使用说明](../../packages/cli/README.md) · [客户端接入手册](../../packages/external-agents/README.md)
+
+> 现行架构：[外部智能体](../agent/14-EXTERNAL-AGENTS.md) · [协作与权限](../agent/15-AGENT-COLLABORATION.md)
 
 ## 0. 实际状态
 
@@ -28,7 +30,7 @@
 | 定时任务 | `schedule list/get/create/update/delete` | `list_scheduled_tasks`、`get_scheduled_task` | MCP 按名称匹配独立任务，包含计划和状态，隐藏指令 |
 | 图片 | 无 | `view_media` | 仅当前会话授权工作区内的相对路径图片 |
 | 工作区 | 无 | `list_workspaces` | 只列可用工作区，以 `workspace_id` 为唯一编号，不公开本机路径 |
-| 智能体协作 | 无 | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set` | MCP 按授权开放持久目标及在线等待，创建和停止需确认。不能修改审批或代答。详见[协作契约](PRD-AGENT-13-统一智能体协作与运行控制.md)。 |
+| 智能体协作 | `agent create --fields JSON --yes` | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond` | MCP 限持久目标。创建、跨会话历史读取及可用的一次后台续跑按来源模式审批，停止需确认。仅可处理授权的外部交互，不能代批内置会话或修改审批模式。详见[协作契约](PRD-AGENT-13-统一智能体协作与运行控制.md)。 |
 
 以上六个索引均接受可选的 `query` 和 `limit`，最多返回 50 条，不含正文。两种入口的权限不同，表格不能用作自动开放清单。
 
@@ -109,7 +111,7 @@ gugu note create --fields '{"title":"会议记录","contentMd":"讨论桌面端�
 ### 3.4 单个对象的详情授权
 
 1. 用索引返回的稳定编号或当前工作区相对路径定位对象。严格校验 Schema，禁止传入账号、目录根路径、隐藏字段开关或其他会话的附件编号。
-2. AGENT-11 复用发起会话本轮的权限模式。自动批准时直接读取，请求确认时逐次出卡，不允许跨会话代答。切换模式从下一轮生效，不另设长期授权。读取前后均复核授权。拒绝、超时、撤权、停止或需要确认但无交互通道时不交付内容。
+2. AGENT-11 复用发起会话本轮的权限模式。自动批准时直接读取，请求确认时逐次出卡，详情读取的确认须由主人本人处理。切换模式从下一轮生效，不另设长期授权。读取前后均复核授权。拒绝、超时、撤权、停止或需要确认但无交互通道时不交付内容。
 3. 项目、笔记、画布和定时任务复用 Core 的读取与投影。定时任务详情由 MCP 以 `get_scheduled_task` 对外命名，复用已有按 ID 读取器。图片由桌面受限文件接口及内置图片校验器读取，交付原生媒体块。详见[字段与限制](../../packages/external-agents/README.md#按会话权限读取详情)。
 4. CLI 的笔记、画布和通用文件命令单独验收，MCP 详情交付不改变这些命令的进度。
 
@@ -134,6 +136,12 @@ gugu note create --fields '{"title":"会议记录","contentMd":"讨论桌面端�
 ### Phase 1：已有入口
 
 - [x] `CLI1-001` 桌面宿主提供本机连接。验收覆盖自动连接文件、非法配置拒绝和离线帮助。
+- [x] 桌面 CLI 复用 MCP 的持久创建契约和执行入口，单次明确批准整批操作。
+
+`gugu agent create --fields '{"items":[{"title":"资料整理"},{"driver":"codex","title":"代码核对"}]}' --yes`
+
+桌面 CLI 没有发起会话，单建与批建均需显式传入 `--yes`。每批 1–8 项，省略 `driver` 使用咕咕，省略 `task` 不启动模型。附任务可能产生费用。检查 `data.items` 与 `data.created_count`，部分失败退出码为 1，结果待核对为 3。重新执行命令是新请求，切勿整批重复提交。
+
 - [x] `CLI1-002` CLI 接线五类资源。验收以 §0 的 25 个操作逐一对应帮助、解析和宿主路由。
 - [x] `CLI1-003` CLI 提供 JSON 和退出码。验收区分请求失败、参数错误和写入结果未知。
 - [x] `CLI1-004` 交付命令技能。验收可由技能定位帮助、JSON 和结果核对规则。

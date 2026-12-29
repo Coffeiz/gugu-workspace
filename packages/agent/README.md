@@ -1,5 +1,7 @@
 # @gugu/agent
 
+从[运行时架构](../../docs/agent/02-ARCHITECTURE.md)看宿主边界。修改委派看[子 Agent](../../docs/agent/13-SUBAGENT.md)，修改客户端看[外部智能体](../../docs/agent/14-EXTERNAL-AGENTS.md)，排查投递看[多智能体协作](../../docs/agent/15-AGENT-COLLABORATION.md)。
+
 独立内置 Agent 运行时包。与业务数据层（`@gugu/core`）、业务契约层（`@gugu/business-contracts`）、模型传输层（`@gugu/model-gateway`）及外部智能体适配包（`@gugu/external-agents`）职责分离，供 Desktop 与 Web Host 共用同一套运行入口与协议。
 
 > 进度与路线图见 [PRD-AGENT-11](../../docs/prds/completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) 与 [Core 与 Agent 解耦及 Worker 迁移计划](../../docs/refactor/completed/%5B已完成%5DGugu-2.0-Core与Agent解耦及Worker迁移计划.md) §11。
@@ -57,6 +59,8 @@ Desktop / Web Host
 - 外部智能体（Codex / Antigravity / Claude Code）原生会话与驱动由 `@gugu/external-agents` 独立管理，不混入本包。
 
 ## 宿主接入
+
+新增或调整工具时遵循[工具开发规范](src/tools/README.md)，批量写入复用统一的确认流程。
 
 - [桌面](../../apps/desktop/src/main/startup/agent.ts) 在账号子进程里调用 `createDesktopAgentWorker`。恢复、接单与关闭共享生命周期，持久化沿用 SQLite。
 - [Web Host](../../apps/web-host/src/modules/agent/run/lifecycle.ts) 调用 `createAgentDispatchRuntime`，通过端口接入 PostgreSQL、Redis 和宿主权限检查。并发启动共享一次恢复，关闭时先停止接单。

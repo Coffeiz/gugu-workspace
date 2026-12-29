@@ -150,7 +150,7 @@ Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to con
 | --- | --- |
 | Explore the workspace | [Product overview](docs/product/overview_en.md) · [CLI](packages/cli/README.md) |
 | Deploy or upgrade | [Docker](docs/quick-deploy_en.md) · [NAS, backups and migration](docs/ops/deploy_en.md) · [Shell sandbox](apps/web-host/deploy/bubblewrap/README.md) |
-| Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
+| Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [External agents](docs/agent/en/14-EXTERNAL-AGENTS.md) · [Collaboration](docs/agent/en/15-AGENT-COLLABORATION.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
 | Understand what the Agent remembers | [Context](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Knowledge retrieval](docs/agent/en/06-RAG-AND-KNOWLEDGE.md) · [Memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) |
 | Work on the code | [Architecture](docs/architecture/README.md) · [Shared UI](docs/frontend/README.md) · [Core](packages/core/README.md) · [Desktop](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 

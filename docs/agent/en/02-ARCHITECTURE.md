@@ -3,6 +3,10 @@
 [Index](00-INDEX.md) · [简体中文](../02-ARCHITECTURE.md)
 
 For a message sent from Web or Desktop, the host validates identity and stores data. Agent coordinates model and tool calls. Follow this boundary when host behavior differs.
+Web Host and Desktop share the built-in runtime and collaboration contracts. Desktop also loads native clients. Choose a guide by the boundary you are changing.
+
+[Subagents](13-SUBAGENT.md) · [External agents](14-EXTERNAL-AGENTS.md) · [Collaboration](15-AGENT-COLLABORATION.md)
+
 
 ## Sessions and runs
 
@@ -10,7 +14,7 @@ A Session owns messages, pins, and a pending queue. Each Run can span multiple t
 
 In GuguChat, [useChatSession](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) coordinates the active session, [useChatSessions](../../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) manages the list and switching, and [run](../../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) handles streaming and recovery. Presentation and actions live in [messages](../../../apps/ui/src/shared/components/common/gugu-chat/messages/).
 
-Agent separates [session directory and delivery](../../../packages/agent/src/tools/sessions/directory.ts) from [cross-session search](../../../packages/agent/src/tools/sessions/index.ts). IM Conversation identifies an external chat that maps to a Session. Migration 0080 renames the session tables and maps `agent_messages.message_seq` to `messageSeq`. Use `session_list`, `session_search`, `session_read` and `session_send`. Retrieval source types and export formats remain stable.
+Agent separates [session directory and delivery](../../../packages/agent/src/tools/sessions/directory.ts) from [cross-session search](../../../packages/agent/src/tools/sessions/index.ts). IM Conversation identifies an external chat that maps to a Session. Migration 0080 renames the session tables and maps `agent_messages.message_seq` to `messageSeq`. The public `agent_read` tool pages through one known target. Cross-session search stays internal. Retrieval source types and export formats remain stable.
 
 ## Request boundaries
 
@@ -46,7 +50,7 @@ Keep common invariants, validation and lifecycle rules in Agent. Inject storage,
 
 ## Cross-session transaction boundaries
 
-[Shared tools](../../../packages/agent/src/tools/sessions/directory.ts) validate input. The [reader](../../../packages/core/src/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/modules/agent/run/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
+[Shared tools](../../../packages/agent/src/tools/agents/directory.ts) validate input. The [reader](../../../packages/core/src/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/modules/agent/run/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
 
 ## Example: a shared project with an inaccessible file
 
