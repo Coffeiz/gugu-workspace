@@ -128,7 +128,7 @@ export function createScheduledTaskRunToolPorts(options: {
     if (!await current(candidate)) return []
     const names = new Set(await filterConfigured([...configuredNames]))
     return (await registry.capabilities(candidate)).filter(definition => names.has(definition.name))
-  })
+  }, skills?.skills)
   const builtins = createToolRegistry({
     tools: [...definitions, discovery],
     preauthorizedDestructiveTools: [...(email ? [email.tool] : []), ...(shell ? [shell.tool] : [])],

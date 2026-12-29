@@ -107,7 +107,8 @@ export function createUseSkillTool(ports: AgentSkillRuntimePorts): ToolDefinitio
 }
 
 /** 查询能力用途或按名称读取 Schema，只使用当前运行能发现的定义。 */
-export function createSearchToolsTool(capabilities: (identity: RunIdentity) => Promise<PreparedToolDefinition[]>): ToolDefinition {
+export function createSearchToolsTool(capabilities: (identity: RunIdentity) => Promise<PreparedToolDefinition[]>,
+  skills?: Pick<AgentSkillRuntimePorts['skills'], 'catalog'>): ToolDefinition {
   const query = z.string().trim().min(1).max(200)
   const limit = z.number().int().min(1).max(20).default(10)
   const names = z.array(z.string().trim().min(1).max(80).regex(/^[^*]+$/u)).min(1).max(20)
@@ -116,7 +117,7 @@ export function createSearchToolsTool(capabilities: (identity: RunIdentity) => P
   return {
     definition: { name: 'search_tools', schema: { type: 'function', function: {
       name: 'search_tools',
-      description: '仅查询已授权工具。二选一：按用途传 query，可选 mcp_server 和 limit（默认 10，最多 20）；已知名称或多项命中后只传 names 字符串数组（1 至 20 项），不要混传。按名称或唯一命中时提供完整 Schema。',
+      description: '仅查询已授权工具。二选一：按用途传 query，mcp_server 仅检索指定服务，省略时无匹配可提示授权技能。可选 limit（默认 10，最多 20）；已知名称或多项命中后只传 names 字符串数组（1 至 20 项），不要混传。按名称或唯一命中时提供完整 Schema。',
       parameters: {
         type: 'object', additionalProperties: false,
         properties: { mcp_server: { type: 'string', minLength: 1, maxLength: 200 }, query: z.toJSONSchema(query) as Record<string, Json>, names: z.toJSONSchema(names) as Record<string, Json>, limit: z.toJSONSchema(limit) as Record<string, Json> },
@@ -128,9 +129,32 @@ export function createSearchToolsTool(capabilities: (identity: RunIdentity) => P
     validate: input => inputSchema.safeParse(input),
     async execute(input, scope) {
       const request = inputSchema.parse(input)
-      const directory = scope.discoverRelatedTools ? await scope.discoverRelatedTools('names' in request ? { names: request.names } : { server: request.mcp_server }) : await capabilities(scope.identity)
+      const discover = () => scope.discoverRelatedTools
+        ? scope.discoverRelatedTools('names' in request ? { names: request.names } : { server: request.mcp_server })
+        : capabilities(scope.identity)
+      const directory = await discover()
       scope.signal.throwIfAborted()
-      return searchDirectory(collaborationDirectory(directory).tools,request)
+      const server = 'query' in request ? request.mcp_server?.toLowerCase() : undefined
+      // 宿主可能合并协作工具，最终仍以可信服务归属过滤，不能依赖名称前缀推断服务。
+      if (server) return searchDirectory(directory.filter(tool => tool.name.startsWith('mcp_')
+        && tool.mcpServer?.trim().toLowerCase() === server), request)
+      const result = searchDirectory(collaborationDirectory(directory).tools,request)
+      if (!skills || !('query' in request) || result.value.results.length || !directory.some(t => t.name === 'use_skill'))
+        return result
+      const catalog = await skills.catalog(scope.identity)
+      scope.signal.throwIfAborted()
+      const candidates = catalog.map(({ id, name, description }) => ({ name: id, schema: { description: name + ' ' + description } }))
+      const related = rankToolSearch(request.query, candidates, Math.min(3, request.limit)).map(t => {
+        const { id, name, description } = catalog.find(item => item.id === t.name)!
+        return { id, name, description }
+      })
+      if (!related.length) return result
+      // 读取技能目录期间宿主可能已撤销当前会话的技能权限。
+      const current = await discover()
+      scope.signal.throwIfAborted()
+      if (!current.some(tool => tool.name === 'use_skill')) return result
+      return { ...result, value: { results: result.value.results, related_skills: related,
+        next_action: '使用 use_skill 按 id 读取相关技能。' } }
     },
   }
 }
@@ -209,7 +233,12 @@ function searchDirectory(directory:readonly PreparedToolDefinition[],request:{na
       })
       return {
         kind: 'completed' as const, successful: true, mutated: false,
-        value: { results, ...(rejected ? { rejected } : {}) },
+        value: { results, ...(rejected ? { rejected } : {}),
+          ...('query' in request && !results.length ? {
+            status: 'no_match',
+            next_action: '当前授权范围没有匹配工具。停止搜索此用途，不要换同义词、拆词或扩大 limit 重试。仅当有新线索、范围或授权变化时再查，否则按任务要求直接回答。',
+          } : {}),
+        },
         ...(includeSchema && visible.length ? { canonicalEvents: toolDiscoveryEvents(visible) } : {}),
       }
 }

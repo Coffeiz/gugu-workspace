@@ -34,13 +34,23 @@ export function createAgentRunToolPorts(options: {
   async function discoverRelatedTools(signal: AbortSignal, lookup?: McpToolLookup) {
     const configuration = await options.preparation.configuration(identity, signal)
     const builtins = await configuredDefinitions(signal, configuration)
+    if (lookup?.server) {
+      if (!builtins.some(t => t.name === 'call_tool') || !builtins.some(t => t.name === 'search_tools')) return []
+      const scoped = await options.registry.capabilities(identity, lookup)
+      signal.throwIfAborted()
+      const fresh = await configuredDefinitions(signal, configuration)
+      const enabled = new Set(fresh.map(t => t.name))
+      if (!enabled.has('call_tool') || !enabled.has('search_tools')) return []
+      return scoped.filter(t => t.mcpServer?.toLowerCase() === lookup.server?.trim().toLowerCase()
+        && t.name.startsWith('mcp_') && (options.lazyMcp || enabled.has(t.name)))
+    }
     if (!options.lazyMcp || !lookup || (!lookup.server && lookup.names && !lookup.names.some(name => name.startsWith('mcp_')))) return builtins
     if (!builtins.some(tool => tool.name === 'call_tool') || !builtins.some(tool => tool.name === 'search_tools')) return builtins
     const dynamic = (await options.registry.capabilities(identity, lookup)).filter(tool => tool.name.startsWith('mcp_'))
     signal.throwIfAborted()
     // MCP 异步查询期间内置工具可能已被撤权，返回前重新核对一次内置可用集合。
-    const freshBuiltins = lookup.server ? [] : await configuredDefinitions(signal, configuration)
-    return lookup.server ? dynamic : [...freshBuiltins, ...dynamic]
+    const freshBuiltins = await configuredDefinitions(signal, configuration)
+    return [...freshBuiltins, ...dynamic]
   }
   async function mayForward(name: string, signal: AbortSignal) {
     const permitted = new Set((await discoverRelatedTools(signal, name.startsWith('mcp_') ? { names: [name] } : undefined)).map(definition => definition.name))

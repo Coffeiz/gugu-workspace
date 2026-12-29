@@ -141,13 +141,14 @@ export function createMcpAgentToolPorts(options: AgentMcpToolPortsOptions & { ba
       const names = new Set(builtins.map(tool => tool.name))
       const dynamic: PreparedToolDefinition[] = []
       for (const [name, tool] of await declared(identity.ownerId, options.services ? lookup : undefined)) {
+        if (lookup?.server && tool.server_name.toLowerCase() !== lookup.server.trim().toLowerCase()) continue
         if (names.has(name) || !await allowed(identity, name)) continue
         names.add(name)
-        dynamic.push({ name, schema: { type: 'function', function: {
+        dynamic.push({ name, ...(lookup?.server ? { mcpServer: tool.server_name } : {}), schema: { type: 'function', function: {
           name, description: tool.description, parameters: tool.input_schema,
         } } as PreparedToolDefinition['schema'] })
       }
-      return options.services && lookup?.server ? dynamic : [...builtins, ...dynamic]
+      return lookup?.server ? dynamic : [...builtins, ...dynamic]
     },
     tools,
   }

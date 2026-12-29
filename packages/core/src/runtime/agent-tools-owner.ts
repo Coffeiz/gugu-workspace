@@ -261,7 +261,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.imOwnerSession ? [{ id: 'im_owner_session', name: '私聊会话绑定', tools: [createImOwnerSessionBindTool(options.imOwnerSession)] }] : []),
       ...(options.imReaction ? [{ id: 'im_reaction', name: '表情回应', tools: createImReactionTools('feishu', options.imReaction.port) }] : []),
       ...(options.groupContext ? [{ id: 'group_context', name: '当前群上下文', tools: [createGroupContextSearchTool(options.groupContext)] }] : []),
-      { id: 'meta', name: '元工具', tools: [createSearchToolsTool(identity=>registry.capabilities(identity)),...(options.skills?[createUseSkillTool(options.skills)]:[]),...(options.askUser?[createAskUserTool(options.askUser)]:[]),...(options.callTool?[createCallToolAdapter()]:[])] },
+      { id: 'meta', name: '元工具', tools: [createSearchToolsTool(identity=>registry.capabilities(identity), options.skills?.skills),...(options.skills?[createUseSkillTool(options.skills)]:[]),...(options.askUser?[createAskUserTool(options.askUser)]:[]),...(options.callTool?[createCallToolAdapter()]:[])] },
       ...(options.notes || options.noteLifecycle || options.noteWrites ? [{id:'mind',name:'思维笔记',tools:[...(options.notes?createNoteReadTools(options.notes):[]),...noteLifecycleTools.filter(tool => tool.definition.name !== 'note_delete' || Boolean(noteDeleteTool)),...(options.noteWrites?createNoteWriteTools(options.noteWrites):[])]}] : []),
       ...(options.listMail || options.sendEmail && !options.sendEmail.destructive ? [{ id: 'email', name: '邮件', tools: [
         ...(options.listMail ? [options.listMail] : []),

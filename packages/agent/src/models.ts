@@ -380,6 +380,8 @@ export interface CapabilityCatalog {
 }
 
 export interface PreparedToolDefinition {
+  /** 仅用于授权目录检索，不进入公开 Schema。 */
+  readonly mcpServer?: string
   readonly name: string
   /** 可信registry提供的稳定公开Schema；不得包含handler、凭据或临时媒体URL。 */
   readonly schema: {

@@ -30,6 +30,8 @@ it('暴露 owner 工具并将外呼不确定状态保留为 unknown', async () =
   })
   const definitions = await ports.capabilities(identity)
   expect(definitions.map(tool => tool.name)).toEqual(['mcp_places_lookup'])
+  expect(await ports.capabilities(identity, { server: 'other' })).toEqual([])
+  expect(await ports.capabilities(identity, { server: 'Places' })).toEqual([{ ...definitions[0], mcpServer: 'places' }])
   const result = await ports.tools.dispatch({ id: 'call-a', name: 'mcp_places_lookup', input: { query: 'nearby' } }, {
     identity, roundId: 'round-a', signal: new AbortController().signal,
     async execute() { throw new Error('MCP 不应绕过专用 runtime') }, resolution: null,

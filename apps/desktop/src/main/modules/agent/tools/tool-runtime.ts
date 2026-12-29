@@ -95,7 +95,7 @@ export function createDesktopToolRuntime(options: {
     },
   }
   const groupDefinitions = [
-    createTimeTool(agentClock), createCallToolAdapter(), createSearchToolsTool(identity => configuredTools(identity)),
+    createTimeTool(agentClock), createCallToolAdapter(), createSearchToolsTool(identity => configuredTools(identity), groupSkillRegistry),
     createUseSkillTool(skills),
     groupScheduleList, ...scheduleWrites,
     createGroupContextSearchTool(createDesktopGroupContextSearch(db, identity => authorizeGroupTool(identity, 'group_context_search'))),
@@ -136,7 +136,7 @@ export function createDesktopToolRuntime(options: {
     if (groupTools) {
       const [group, delegated] = await Promise.all([
         groupTools.capabilities(identity, lookup),
-        !delegation ? [] : delegation.capabilities(identity),
+        lookup?.server || !delegation ? [] : delegation.capabilities(identity),
       ])
       const allowedDelegation = await Promise.all(delegated.filter(tool => delegationNames.has(tool.name)
         && canonicalAgentToolName(tool.name) !== 'call_tool').map(async tool =>
@@ -152,7 +152,7 @@ export function createDesktopToolRuntime(options: {
     const actor = imSession ? await desktopPrivateImOwner(identity) : null
     if (imSession && !actor) return []
     const definitions = [...await mcpTools.capabilities(identity, lookup),
-      ...(!delegation ? [] : await delegation.capabilities(identity))]
+      ...(lookup?.server || !delegation ? [] : await delegation.capabilities(identity))]
     const allowed = new Set(await configuredAgentTools(definitions.map(tool => tool.name).filter(name => !actor || imCanUseTool(actor, name))))
     return definitions.filter(tool => allowed.has(tool.name))
   }
@@ -211,7 +211,7 @@ export function createDesktopToolRuntime(options: {
         return delegation.tools.dispatch(call, scope)
       }
       if (groupTools) return groupTools.tools.dispatch(call, {
-        ...scope, discoverRelatedTools: () => configuredTools(scope.identity),
+        ...scope, discoverRelatedTools: lookup => configuredTools(scope.identity, lookup),
       })
       if (delegation && delegationNames.has(call.name)) {
         if (!(await configuredAgentTools([call.name], scope.signal)).length) return rejectAdapterCall('工具不存在或未开放')
