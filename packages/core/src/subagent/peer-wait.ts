@@ -22,7 +22,7 @@ export async function registerPeerWait(tx: Db, identity: RunIdentity, wait: Peer
   const { toolCallId, waitId, deadlineMs, targets, mode, onInteraction, bindings } = wait
   // 先取得写锁再读图。SQLite 的首条写操作串行化登记，PG 按所有者串行化。
   const owner = identity.ownerId.replaceAll('-', '')
-  if (tx.getExecutor().adapter instanceof PostgresAdapter || tx.getExecutor().adapter.supportsTransactionalDdl)
+  if (tx.getExecutor()?.adapter instanceof PostgresAdapter || tx.getExecutor()?.adapter?.supportsTransactionalDdl)
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${'peer-wait:' + owner},0))`.execute(tx)
   const { rows: inserted } = await sql`INSERT INTO agent_peer_waits(owner_id,source_id,source_run,call_id,wait_id,refs,deadline_ms,check_ms)
     VALUES(${identity.ownerId},${Number(identity.sessionId)},${identity.runId},${toolCallId},${waitId},
@@ -60,7 +60,7 @@ export async function registerPeerWait(tx: Db, identity: RunIdentity, wait: Peer
 // 只观察注册时核验的那一次执行。替换、删除或撤权不得跟随到新运行。
 async function inspect(tx: Db, owner: string, ref: Ref) {
   const id = Number(ref.target.slice(8))
-  const backend = tx.getExecutor().adapter instanceof PostgresAdapter || tx.getExecutor().adapter.supportsTransactionalDdl ? 'postgres' : 'sqlite'
+  const backend = tx.getExecutor()?.adapter instanceof PostgresAdapter || tx.getExecutor()?.adapter?.supportsTransactionalDdl ? 'postgres' : 'sqlite'
   const key = backend === 'postgres' ? owner : owner.replaceAll('-', '')
   const run = ref.run_id ?? ref.delivery_id
   if (!run) return { ...ref, status: 'unknown' }
@@ -116,7 +116,7 @@ export async function flushPeerWaits(
     const { targets, mode, onInteraction, cycle, bindings } = JSON.parse(row.refs) as PeerWait & { cycle?: boolean }
     const external = new Map<Ref, string>()
     const failures = new Map<Ref, RunFailure>()
-    if (!cycle && owner !== null && !(db.getExecutor().adapter instanceof PostgresAdapter || db.getExecutor().adapter.supportsTransactionalDdl)) {
+    if (!cycle && owner !== null && !(db.getExecutor()?.adapter instanceof PostgresAdapter || db.getExecutor()?.adapter?.supportsTransactionalDdl)) {
       await Promise.all(targets.map(async ref => {
         if (Number(ref.target.slice(8)) <= 2147483647) return
         // 临时断线留待下次核对，删除或撤权时停止续跑。
@@ -137,7 +137,7 @@ export async function flushPeerWaits(
         await sql`UPDATE agent_peer_waits SET check_ms=${Math.min(now + 1000, Number(row.deadline_ms))}
         WHERE wait_id=${row.wait_id} AND resolution IS NULL AND check_ms<=${now} RETURNING wait_id`.execute(tx)
       if (!claimed.length) return false
-      const sqlite = !(tx.getExecutor().adapter instanceof PostgresAdapter || tx.getExecutor().adapter.supportsTransactionalDdl)
+      const sqlite = !(tx.getExecutor()?.adapter instanceof PostgresAdapter || tx.getExecutor()?.adapter?.supportsTransactionalDdl)
       const source = await sql<{source:string | null}>`SELECT ${sqlite ? sql`NULL` : sql`s.source`} AS source FROM agent_sessions s
         WHERE s.id=${row.source_id} AND replace(CAST(s.user_id AS text),'-','')=${row.owner_id.replaceAll('-', '')}
           `.execute(tx)

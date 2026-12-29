@@ -6,8 +6,8 @@ import { createAgentInbox, reportDelayMs } from '../subagent/inbox.js'
 type Db = Kysely<Database>
 
 const isPostgres = (db: Db) => {
-  const adapter = db.getExecutor().adapter
-  return adapter instanceof PostgresAdapter || adapter.supportsTransactionalDdl === true
+  const adapter = db.getExecutor()?.adapter
+  return adapter instanceof PostgresAdapter || adapter?.supportsTransactionalDdl === true
 }
 
 // 只认宿主签发的反向投递关系。回报本身不签发新的任务，也不给发送者原运行的控制权。

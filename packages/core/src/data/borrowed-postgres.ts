@@ -93,6 +93,7 @@ async function borrow<T>(client: PoolClient, allowMindSavepoint: boolean, work: 
             if (!allowed(compiled.sql, allowMindSavepoint)) throw new Error('借用事务不允许事务控制或多语句')
             return tracked(() => Reflect.apply(target.executeQuery, target, [compiled, ...args]))
           }
+          if (property === 'adapter') return target.adapter
           if (property !== 'transformQuery' && property !== 'compileQuery') return undefined
           const value = Reflect.get(target, property, target)
           return typeof value === 'function' ? value.bind(target) : value

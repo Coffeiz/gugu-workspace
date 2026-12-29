@@ -92,7 +92,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
           AND consumed_checkpoint_version IS NULL
           AND (m.message_id NOT LIKE 'report:%' OR EXISTS (
             SELECT 1 FROM agent_inbox_deliveries r LEFT JOIN agent_sessions src ON src.id=r.session_id
-            JOIN agent_sessions dest ON dest.id=r.target_session_id AND dest.user_id=${db.getExecutor().adapter instanceof PostgresAdapter || db.getExecutor().adapter.supportsTransactionalDdl ? sql`src.user_id` : sql`coalesce(src.user_id,r.native_owner)`}
+            JOIN agent_sessions dest ON dest.id=r.target_session_id AND dest.user_id=${db.getExecutor()?.adapter instanceof PostgresAdapter || db.getExecutor()?.adapter?.supportsTransactionalDdl ? sql`src.user_id` : sql`coalesce(src.user_id,r.native_owner)`}
             WHERE r.inbox_id=m.message_id AND r.target_session_id=${Number(recipient.sessionId)}
               AND replace(CAST(dest.user_id AS text),'-','')=${recipient.ownerId.replaceAll('-', '')}
           ))
@@ -100,7 +100,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
           (m.message_id LIKE 'report:%' AND EXISTS (
             SELECT 1 FROM agent_messages anchor WHERE anchor.session_id=${Number(recipient.sessionId)}
               AND anchor.run_id=${recipient.runId} AND anchor.role='system'
-              AND ${db.getExecutor().adapter instanceof PostgresAdapter || db.getExecutor().adapter.supportsTransactionalDdl
+              AND ${db.getExecutor()?.adapter instanceof PostgresAdapter || db.getExecutor()?.adapter?.supportsTransactionalDdl
                 ? sql`anchor.content_json->>'reportRun'` : sql`json_extract(anchor.content_json,'$.reportRun')`}=m.recipient_run_id
           )) OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND (
             call_id LIKE 'background-wait:%' OR EXISTS (
