@@ -616,4 +616,13 @@ it('图片搜索按服务开放文字与区域，严格拒绝歧义输入，旧�
     await expect(registry.tools.dispatch({ name: 'image_search', id: 'image', input }, scope())).resolves.toMatchObject({ successful: true })
   expect(search.mock.calls[2]?.[0]).toMatchObject({ path, query: '构图', region })
   expect(search.mock.calls[1]?.[0]).toMatchObject({ attachmentId: 'a', query: '海报', region })
+  const stringRegion = { x_min: '0.1', y_min: '0.2', x_max: '0.6', y_max: '0.9' }
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-str',
+    input: { attach_id: 'a', query: '猫', max_results: '3', region: stringRegion } }, scope())).resolves.toMatchObject({ successful: true })
+  expect(search.mock.calls[3]?.[0]).toMatchObject({ attachmentId: 'a', query: '猫', maxResults: 3,
+    region: { x_min: 0.1, y_min: 0.2, x_max: 0.6, y_max: 0.9 } })
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-bad-str',
+    input: { attach_id: 'a', region: { ...stringRegion, x_min: 'abc' } } }, scope())).resolves.toMatchObject({ successful: false, executed: false })
+  await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-query-region',
+    input: { query: '猫', max_results: '3', region: stringRegion } }, scope())).resolves.toMatchObject({ successful: false, executed: false })
 })

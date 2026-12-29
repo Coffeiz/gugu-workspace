@@ -81,7 +81,7 @@ function defineShell<Input extends { background?: boolean | undefined; timeout?:
           background: { type:'boolean', description:'长任务设为 true，立即返回 task_id。用 background_task 查询，等待完成用 agent_wait({})，不要重复执行。' },
         } : {}),
         timeout: {
-          type: 'number', minimum: syncTimeout.minimum,
+          type: 'number', 'x-coerce-number': true, minimum: syncTimeout.minimum,
           maximum: background ? backgroundTimeout.maximum : syncTimeout.maximum,
           description: background
             ? syncHint + `后台任务限整数秒，默认 ${backgroundTimeout.default} 秒，最长 ${backgroundTimeout.maximum} 秒。超时后终止任务。`

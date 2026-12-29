@@ -346,3 +346,15 @@ it('可选字段显式空值策略不改变必填、未声明策略或union，�
   expect(normalizeToolInput(tool,input)).toEqual({required:'',array:[],plain:'',union:''})
   expect(input).toEqual({optional:'\u001c ',required:'',array:'',plain:'',union:''})
 })
+
+it('仅对声明 x-coerce-number 的 number 字段转换有限十进制数字字符串，并支持嵌套对象', () => {
+  const tool: PreparedToolDefinition = { name: 'synthetic', schema: { type: 'function', function: { parameters: { type: 'object', properties: {
+    timeout: { type: 'number', 'x-coerce-number': true },
+    strict: { type: 'number' },
+    region: { type: 'object', properties: { x_min: { type: 'number', 'x-coerce-number': true } } },
+  } } } } }
+  expect(normalizeToolInput(tool, { timeout: '12.5', strict: '12.5', region: { x_min: '0.25' } }))
+    .toEqual({ timeout: 12.5, strict: '12.5', region: { x_min: 0.25 } })
+  expect(normalizeToolInput(tool, { timeout: 'abc', region: { x_min: '1e2' } }))
+    .toEqual({ timeout: 'abc', region: { x_min: '1e2' } })
+})

@@ -219,7 +219,7 @@ export function createImageSearchTool(port: ImageSearchPort, options: { allowAtt
   return {
     definition: { name: 'image_search', schema: { type: 'function', function: {
       name: 'image_search',
-      description: (options.text ? '按关键词搜索已有图片，也可为参考图补充文字或指定相对坐标区域。' : '用参考图搜索相似图片。')
+      description: (options.text ? '按关键词搜索已有图片，也可为参考图补充文字或指定相对坐标区域（region 仅可搭配参考图使用）。' : '用参考图搜索相似图片。')
         + '参考图为 JPG/PNG，来源只选一种。' + (options.allowPath ? '可传已授权文件 path，图片将发送至搜索服务。' : '')
         + '返回来源网页和图片链接，临时链接可能失效。',
       parameters: { type: 'object', additionalProperties: false, properties: {
@@ -228,7 +228,7 @@ export function createImageSearchTool(port: ImageSearchPort, options: { allowAtt
         image_url: { type: 'string', minLength: 1, maxLength: 2048 },
         ...(options.text ? { query: { type: 'string', minLength: 1, maxLength: 2000 },
           region: { type: 'object', required: axes, additionalProperties: false,
-            properties: Object.fromEntries(axes.map(key => [key, { type: 'number', minimum: 0, maximum: 1 }])) } } : {}),
+            properties: Object.fromEntries(axes.map(key => [key, { type: 'number', minimum: 0, maximum: 1, 'x-coerce-number': true }])) } } : {}),
         max_results: { type: 'integer', minimum: 1, maximum: 20 },
       }, ...(sources.length === 1 ? { required: sources } : { anyOf: sources.map(key => ({ required: [key] })) }) },
     } } },
