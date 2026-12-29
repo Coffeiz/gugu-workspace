@@ -207,13 +207,13 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
   })
 
-  it.each(['权限','单选','多选','文本','整组','明确代答','跨会话','跨会话多选','跨会话单选误传多项'])('会话交互保持设置隔离和主人确认（%s）', { timeout: 25_000 }, async mode => {
+  it.each(['权限','单选','多选','文本','整组','明确代答','跨会话自动多选','跨会话','跨会话多选','跨会话单选误传多项'])('会话交互保持设置隔离和主人确认（%s）', { timeout: 25_000 }, async mode => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
     const { runtime, ownerId } = await openSqliteRuntime(path)
     const [source, target] = await runtime.db.transaction().execute(async tx => [
-      await createDesktopAgentSession(tx, ownerId, '合成发送方'),
+      await createDesktopAgentSession(tx, ownerId, '合成发送方', undefined, mode === '跨会话自动多选' ? 'auto' : undefined),
       await createDesktopAgentSession(tx, ownerId, '合成接收方'),
     ])
     let round = 0
@@ -224,7 +224,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const question = {title:'选择主题',body:'喜欢哪种颜色',options:[{id:'a',label:'蓝色'},{id:'b',label:'绿色'}]}
     const ask = mode === '整组' ? {kind:'questions',title:'选择主题',questions:[{...question,id:'q1'},{title:'补充',id:'q2'}]}
       : mode === '文本' ? {kind:'question',title:'主题',body:'请输入颜色'}
-      : {...question,kind:'choice',selection_mode:mode === '多选' || mode === '跨会话多选' ? 'multiple':'single'}
+      : {...question,kind:'choice',selection_mode:mode === '多选' || mode.endsWith('多选') ? 'multiple':'single'}
     const answer = mode === '整组' ? {answer:JSON.stringify([{question_id:'q1',option_ids:['a']},{question_id:'q2',text:'蓝色'}])}
       : mode === '多选' ? {option_ids:['a','b']} : mode === '文本' ? {answer:'蓝色'} : {option_id:'a'}
     let readPublishedRequest = false
@@ -292,13 +292,19 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       const sourceStatus = () => sql`SELECT status FROM agent_run_checkpoints WHERE session_id=${source.id}`.execute(runtime.db)
         .then(result => result.rows)
       if (singleOverflow) {
-        await expect.poll(sourceStatus).toEqual([{ status: 'completed' }])
+        await expect.poll(sourceStatus,{timeout:5000}).toEqual([{ status: 'completed' }])
         expect(explained).toBe(true)
         expect((await read(target.id))[0]?.resolved).not.toBe(true)
         return
       }
+      if (mode === '跨会话自动多选') {
+        await expect.poll(sourceStatus,{timeout:5000}).toEqual([{status:'completed'}])
+        expect(await read(source.id)).toEqual([])
+        expect((await read(target.id))[0]?.resolved).toBe(true)
+        return
+      }
       if (cross) {
-        await expect.poll(sourceStatus).toEqual([{status:'waiting'}])
+        await expect.poll(sourceStatus,{timeout:5000}).toEqual([{status:'waiting'}])
         expect(readPublishedRequest).toBe(true)
         expect((await read(target.id))[0]?.resolved).not.toBe(true)
         const [confirmation] = await read(source.id)
@@ -311,7 +317,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         }).toMatchObject([{ status:'submitted', session_id:target.id, interaction_id:interaction }])
         return
       }
-      await expect.poll(sourceStatus).toEqual([{status:'completed'}])
+      await expect.poll(sourceStatus,{timeout:5000}).toEqual([{status:'completed'}])
       expect(await read(source.id)).toEqual([])
       expect((await sql`SELECT result FROM agent_session_decisions`.execute(runtime.db)).rows).toEqual([])
       expect((await sql`SELECT mode FROM agent_session_approvals`.execute(runtime.db)).rows).toEqual([])
@@ -330,7 +336,97 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
   })
 
-  it('桌面跨会话发送不设确认门，带类型的目标直接投递，重复内容只投递一次', { timeout: 25_000 }, async () => {
+  it('同次委派四条回报只唤醒一次，消费后可以继续派单，独立新请求不受影响', { timeout: 25_000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-reports-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const { db } = runtime
+    const [source, peer] = await db.transaction().execute(async tx => [
+      await createDesktopAgentSession(tx, ownerId, '合成发起方'),
+      await createDesktopAgentSession(tx, ownerId, '合成执行方'),
+    ])
+    let summaries = 0
+    let observed = false
+    const provider = createServer(async (request, response) => {
+      const body = Buffer.concat(await Array.fromAsync(request)).toString('utf8')
+      if (body.includes('跨会话任务回报') && JSON.parse(body).tools?.length) {
+        summaries++
+        observed = [1,2,3,4].every(n => body.includes('合成结果' + n))
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({choices:[{delta:{content:'合成汇总'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0,'127.0.0.1',resolve))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成模型未监听')
+    const config = { provider:'local' as const, api_format:'openai' as const, base_url:`http://127.0.0.1:${address.port}/v1`,
+      api_key:'', model:'synthetic', context_tokens:128000, max_tokens:512, web_search_enabled:false }
+    const start = () => createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.memory.resolveReflectionModel') return config
+      if (method === 'agent.external.sessions') return ['gugu']
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.files.overview') return { total:0,folders:[],files:[],partial:false }
+      if (method === 'agent.im.snapshot') return { feishu:false,qq:false,wechat:false,telegram:false }
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    const runs = start()
+    let closed = false
+    try {
+      const { run_id } = await runs.start(source.id,'合成委派',randomUUID(),config,undefined,true)
+      const read = createDesktopAgentEventReader(db,path,ownerId)
+      await expect.poll(async () => (await read(source.id,run_id,0)).status).toBe('completed')
+      const { createDesktopSessionDelivery } = await import('../src/main/modules/agent/sessions/session-delivery.js')
+      const { createAgentInbox } = await import('@gugu/core/agent')
+      const secret = await loadSqliteAgentRunSecret(db,path)
+      const signal = new AbortController().signal
+      const { sessionSend } = createDesktopSessionDelivery(db,()=>{},undefined,{secret,wake() {}})
+      const send = (from:number,runId:string,to:number,message:string,key:string) =>
+        sessionSend.commit({ownerId,sessionId:String(from),runId,roundId:'round'},
+          {session_id:to,message,if_busy:'queue'},{toolCallId:key},signal)
+      const dispatch = await send(source.id,run_id,peer.id,'合成派单','send')
+      if (dispatch.kind !== 'completed') throw new Error('未投递')
+      const task = (dispatch.value as {run_id:string}).run_id
+      await sql`UPDATE agent_inbox_deliveries SET dispatch='started' WHERE target_run_id=${task}`.execute(db)
+      const third = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成第三方'))
+      const nested = await send(peer.id,task,third.id,'合成转派','nested')
+      if (nested.kind !== 'completed') throw new Error('未转派')
+      const nestedId = (nested.value as {run_id:string}).run_id
+
+      await sql`UPDATE agent_inbox_deliveries SET dispatch='cancelled' WHERE target_run_id=${nestedId}`.execute(db)
+      for (const n of [1,2,3,4]) expect(await send(peer.id,task,source.id,'合成结果'+n,'r'+n))
+        .toMatchObject({mutated:true,value:{dispatch:'reported',tracking:false}})
+      expect(await send(peer.id,task,source.id,'合成结果1','retry')).toMatchObject({mutated:false,value:{dispatch:'replayed'}})
+      const inbox = createAgentInbox(db,secret)
+      const original = {ownerId,sessionId:String(source.id),runId:run_id}
+      expect(await inbox.pending({...original,runId:'unrelated'})).toEqual([])
+      expect(await inbox.pending(original)).toHaveLength(4)
+      await runs.close()
+      closed = true
+      const recovered = start()
+      try {
+        await recovered.reconcileInterruptedRuns()
+        await expect.poll(() => summaries, { timeout:8000 }).toBe(1)
+        expect(observed).toBe(true)
+        const { rows } = await sql<{consumed_run_id:string}>`SELECT DISTINCT consumed_run_id FROM agent_inbox_deliveries
+          WHERE dispatch='reported'`.execute(db)
+        expect(rows).toHaveLength(1)
+        const summary = rows[0]!.consumed_run_id
+        expect(summary).toBeTruthy()
+        expect(await inbox.pending(original)).toEqual([])
+        expect(await send(source.id,summary,peer.id,'补充验收','follow')).toMatchObject({successful:true,value:{dispatch:'queued'}})
+        expect(await send(source.id,'new-run',peer.id,'新任务','new')).toMatchObject({successful:true,value:{dispatch:'queued'}})
+      } finally { await recovered.close() }
+    } finally {
+      if (!closed) await runs.close()
+      await new Promise<void>(resolve => provider.close(() => resolve()))
+      await runtime.close()
+      await rm(directory,{recursive:true,force:true})
+    }
+  })
+
+  it('桌面跨会话发送不设确认门，重复内容只投递一次，目标绑定 IM 也不外发', { timeout: 25_000 }, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -380,7 +476,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       debug.push(method === 'agent.log.append' ? params.line : method)
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
-      if (method === 'agent.schedules.im.deliver') outbound.push(params)
+      if (method === 'agent.schedules.im.deliver' || method === 'agent.im.replyWake') outbound.push(params)
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
@@ -396,18 +492,17 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await expect.poll(async () => {
         const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)
         if (history.messages.some(message => message.text === '已处理合成消息' || message.assistantTimeline?.some(event => event.text === '已处理合成消息'))) return 'ok'
-        const state = await sql`SELECT dispatch,target_run_id FROM agent_session_send_receipts`.execute(runtime.db)
+        const state = await sql`SELECT dispatch,target_run_id FROM agent_inbox_deliveries`.execute(runtime.db)
         return JSON.stringify({ history, state: state.rows, received: Boolean(received), debug: debug.slice(-12) })
       }, { timeout: 8_000 }).toBe('ok')
       // 发送不再产生确认提示，两次调用都由回执去重成一条消息。
       expect(await prompts()).toEqual([])
       await expect.poll(() => sourceRounds,{timeout:6000}).toBeGreaterThanOrEqual(6)
       expect(waited).toBe(true)
-      await expect.poll(() => outbound).toEqual([{ target: { platform: 'qq', chatType: 'c2c' },
-        connectionId, text: '已处理合成消息' }])
-      await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_session_send_receipts
+      await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_inbox_deliveries
         WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
-        .toEqual(['replayed', 'started'])
+        .toEqual(['started'])
+      expect((await sql`SELECT 1 FROM agent_inbox_calls WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows).toHaveLength(2)
       const { collectSessionEvents, createTrackingCommand } = await import('@gugu/core/host/sessions')
       const { rows: [subscription] } = await sql<{delivery_id:string}>`SELECT delivery_id FROM agent_session_tracking
         WHERE session_id=${source.id} AND target=${target.id}`.execute(runtime.db)
@@ -416,6 +511,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await Promise.all([1,2].map(() => collectSessionEvents(runtime.db,'sqlite')))
       expect(await status(ownerId, source.id, {action:'status',delivery_id:subscription!.delivery_id}))
         .toEqual({tracking:false,event:'completed'})
+      expect(outbound).toEqual([])
       expect((await sql`SELECT id FROM site_notifications WHERE created_by='scheduled_task'`.execute(runtime.db)).rows).toHaveLength(0)
       const stored = await sql<{ content_json: string }>`SELECT content_json FROM agent_messages
         WHERE session_id=${target.id} AND origin='agent'`.execute(runtime.db)
@@ -1169,6 +1265,100 @@ data: [DONE]
     volcengine: { provider: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' },
   } satisfies Record<import('@gugu/model-gateway/providers/media/image-destination').ImageGenerationDestination['provider'],
     { provider: string; baseUrl: string; model: string }>
+  it.each([true,false])('IM 主人批量创建跟随自动模式 %s，普通成员不能继承', async automatic => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    let currentEvent = ''
+    const requests: Array<{ tools: { function: { name: string } }[]; messages: { role: string; content: unknown; tool_call_id?: string }[] }> = []
+    const server = createServer(async (request, response) => {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = JSON.parse(Buffer.concat(chunks).toString())
+      // 后台标题请求可能与下一条群消息交错，只记录主对话流。
+      if (!body.stream) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: '合成标题' }, finish_reason: 'stop' }] }))
+        return
+      }
+      requests.push(body)
+      const first = requests.length === 1
+      const inspect = requests.length === 2 && currentEvent !== 'member'
+      const delta = inspect ? { tool_calls: [{ index: 0, id: 'inspect-' + currentEvent, type: 'function', function: {
+        name:'agent_list', arguments:JSON.stringify({type:'subagent',limit:20}),
+      } }] } : first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
+        name:'agent_create', arguments:JSON.stringify({ type:'session',items:[{title:'合成委派甲'},{title:'合成委派乙'}] }),
+      } }] } : { content: '完成' }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first || inspect ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('合成服务未监听')
+    const privateTarget = { platform:'qq',chatType:'c2c',botId:'synthetic-bot',boundUserId:'synthetic-owner',recipient:'synthetic-owner' } as const
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      if (method === 'agent.im.snapshot') return { feishu:false, qq:true, wechat:false, telegram:false }
+      if (method === 'agent.files.overview') return { total:0, folders:[], files:[], partial:false }
+      if (method === 'agent.external.sessions') return ['gugu']
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
+        && ['session_set','session_send','agent_inspect','get_current_time'].includes(String(params.name))
+      if (method === 'agent.schedules.im.privateTarget') return privateTarget
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    cleanups.push(async () => {
+      await runs.close()
+      await runtime.close()
+      await closeHttpServer(server)
+      await rm(directory, { recursive: true, force: true })
+    })
+    const preferences = createKyselyPreferenceDocumentStore(runtime.db, 'sqlite')
+    await preferences.write(ownerId, { automatic_mode_enabled: automatic })
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    const group = { platform: 'qq', connectionId: 'a'.repeat(64), chatType: 'group', ownerPlatformUserId: 'synthetic-owner' }
+    for (const eventKey of ['member','owner','private']) {
+      const connection = eventKey === 'private'
+        ? { platform:'qq',connectionId:desktopScheduleImConnection(privateTarget) } : group
+      currentEvent = eventKey
+      requests.length = 0
+      await admitDesktopImEvent(runtime.db, ownerId, { ...connection, platformUserId: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', eventKey, sealedEvent: 'AQ==' })
+      const turn = await prepareDesktopImEvent(runtime.db, ownerId, connection)
+      if (!turn || turn.eventKey !== eventKey) throw new Error('合成群收件未准备')
+      const config = {
+        provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+        api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
+      }
+      const run = await runs.start(turn.sessionId, '创建两个会话', turn.clientId, config, undefined, true, undefined, [], [], undefined, undefined, eventKey === 'private' ? undefined : {
+        id: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', name: '小北',
+      })
+      if (!automatic && eventKey !== 'member') {
+        const pending = async () => (await readDesktopAgentHistoryPage(runtime.db,ownerId,turn.sessionId,undefined,
+          () => loadSqliteAgentRunSecret(runtime.db,path))).messages.flatMap(message => message.interactions ?? [])
+        await expect.poll(pending,{timeout:5000}).toHaveLength(1)
+        const [prompt] = await pending()
+        const approve = prompt!.options.find(option => option.id === 'confirm')!
+        await runs.respond(turn.sessionId,run.run_id,prompt!.id,randomUUID(),{token:approve.token},config)
+      }
+      const status = () => read(turn.sessionId, run.run_id, 0).then(page => page.status)
+      await expect.poll(status, { timeout: 15_000 }).toMatch(/^(completed|failed)$/)
+      expect(await status(), eventKey).toBe('completed')
+      const names = (requests[0]!.tools ?? []).map(tool => tool.function.name)
+      expect(names.includes('agent_create'),eventKey).toBe(eventKey !== 'member')
+      if (eventKey !== 'member') {
+        const receipt = requests.flatMap(row => row.messages).find(message => message.role === 'tool')
+        expect(receipt).toBeDefined()
+        expect(JSON.stringify(receipt)).not.toContain('未声明字段')
+        const listed = requests.flatMap(row => row.messages).find(m => m.tool_call_id === 'inspect-' + eventKey)
+        expect(JSON.stringify(listed?.content)).toContain('success')
+      }
+      const { rows } = await sql`SELECT id FROM agent_sessions WHERE title IN ('合成委派甲','合成委派乙')`.execute(runtime.db)
+      expect(rows.length).toBe(eventKey === 'private' ? 4 : eventKey === 'owner' ? 2 : 0)
+      await sql`UPDATE desktop_im_inbox SET state='completed',session_id=${turn.sessionId},run_id=${run.run_id} WHERE event_key=${eventKey}`.execute(runtime.db)
+    }
+  }, 45_000)
+
   it.each(Object.values(imageProviders))('群聊主人可用 $provider 生图，Shell 跟随会话模式，普通成员不继承权限', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
     const path = join(directory, 'core.db')
@@ -1189,7 +1379,10 @@ data: [DONE]
       }
       requests.push(body)
       const first = requests.length === 1
-      const delta = first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
+      const inspect = requests.length === 2 && currentEvent !== 'member'
+      const delta = inspect ? { tool_calls: [{ index: 0, id: 'inspect-' + currentEvent, type: 'function', function: {
+        name:'agent_list', arguments:JSON.stringify({type:'subagent',limit:20}),
+      } }] } : first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
         name: 'shell', arguments: JSON.stringify({ command: process.platform === 'win32' ? '(Get-Location).Path' : 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
       } }] } : { content: '完成' }
       response.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -1226,7 +1419,7 @@ data: [DONE]
       currentEvent = eventKey
       requests.length = 0
       roots.length = 0
-      await admitDesktopImEvent(runtime.db, ownerId, { ...connection, eventKey, sealedEvent: 'AQ==' })
+      await admitDesktopImEvent(runtime.db, ownerId, { ...connection, platformUserId: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', eventKey, sealedEvent: 'AQ==' })
       const turn = await prepareDesktopImEvent(runtime.db, ownerId, connection)
       if (!turn || turn.eventKey !== eventKey) throw new Error('合成群收件未准备')
       if (eventKey === 'isolated') await manageDesktopSessionShellMode(runtime.db, ownerId, turn.sessionId, 'isolated')
@@ -1974,9 +2167,16 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', '授权文件链接', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
+  const groupWake = mode === '群聊外部后台等待'
+  const imWake = groupWake || mode === '私聊外部后台等待'
+  const wakePlatform = groupWake ? 'qq' : 'wechat'
+  const wakeReplies: Record<string, unknown>[] = []
+  const externalWait = imWake || mode === '同会话外部后台等待'
+  let externalReady = false
+  let resumedWithResults = false
   const backgroundConfirmation = mode === '父运行结束后后台确认'
   const timed = mode === '后台等待超时后交付' || mode === '父运行结束后后台 Shell'
   const backgroundShell = mode === '父运行结束后后台 Shell' || backgroundConfirmation
@@ -1987,7 +2187,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   const privateIm = mode === '主人 IM 私聊交付' || mode === '主人 IM 直接回复' || imShell
   const confirmation = mode === '父会话确认' || backgroundConfirmation || mode === '主人 IM 继承本机请求确认'
   const hostShell = confirmation || backgroundShell || imShell
-  const fileMode = mode === '授权文件'
+  const fileMode = mode === '授权文件' || mode === '授权文件链接'
   const fileId = 'personal/合成证据.txt'
   const fileKey = desktopFileReferenceKey(fileId)
   const filePath = join(directory, '合成证据.txt')
@@ -2065,18 +2265,33 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
             input: { target:'child:'+row!.child_id, message: '继续核对合成结论' } }
       } else if (JSON.stringify(body.messages.at(-1)).includes('合成后续提问')) {
         block = { type: 'text', text: '合成后续回复已完成' }
+      } else if (externalWait) {
+        if (++parentRequests === 1) {
+          block = { type: 'tool_use', id: 'external-wait', name: 'agent_wait', input: {
+            background: true, mode: 'all', timeout: 60,
+            targets: ['external-first','external-next'].map(delivery_id => ({ target: 'session:2147483652', delivery_id })),
+          } }
+        } else {
+          resumedWithResults = messages.includes('external-first') && messages.includes('external-next') && messages.includes('completed')
+          block = { type: 'text', text: '合成外部任务已汇总' }
+        }
       } else if (++parentRequests === 1) {
         parentTools = body.tools.map((tool: { name: string }) => tool.name)
         block = { type: 'tool_use', id: 'delegate', name: 'agent_create',
-          input: { type: 'subagent',agent_id: mode === '正常交付' ? 'searcher' : 'builtin:searcher', task: '核对合成资料', ...(fileMode ? { resource_refs: [fileKey] } : {}) } }
+          input: { type: 'subagent',agent_id: mode === '正常交付' ? 'searcher' : 'builtin:searcher', task: '核对合成资料', ...(fileMode ? { resource_refs: [mode === '授权文件链接' ? 'gugu://open-object/file/' + fileId : fileKey] } : {}) } }
       } else if (parentRequests === 2 || mode === '收件箱等待' && parentRequests === 3) {
         const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_deliveries`.execute(runtime.db)
         if (!row) throw new Error('派单未持久化')
+        if (mode === '正常交付') {
+          const history = JSON.stringify(body.messages)
+          if (!history.includes('[target]child:' + row.child_id) || !history.includes('[background_report]false') || !history.includes('[next_action]') || history.includes('[data]'))
+            throw new Error('父模型未收到公开委派回执')
+        }
         block = mode === '收件箱等待' && parentRequests === 2
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
           : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { targets:[{target:'child:'+row.child_id}], ...(timed ? { timeout: 1 } : {}) } }
           : { type: 'text', text: directReply ? '已派单，助手正在处理。' : '' }
-      } else if (timed && JSON.stringify(body.messages).includes('timedOut') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
+      } else if (timed && JSON.stringify(body.messages).includes('[timed_out]true') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
         block = { type: 'text', text: '合成等待已超时，子任务继续运行' }
       } else {
         if (!JSON.stringify(body.messages).includes('合成子任务已经完成')) throw new Error('父请求缺少 final')
@@ -2123,6 +2338,22 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
     throw new Error('未预期的宿主请求')
   }
   const openRuns = () => createDesktopAgentRuns(runtime, path, ownerId, () => {}, (method: string, params: Record<string, unknown>, signal?: AbortSignal) => {
+    if (imWake && method === 'agent.im.replyWake') {
+      wakeReplies.push(params)
+      return Promise.resolve('accepted')
+    }
+    if (externalWait && method === 'agent.external.sessions') {
+      const args = params.args as Record<string, unknown>
+      if (params.name === 'platforms') return Promise.resolve(['gugu', 'codex'])
+      if (params.name === 'session_read') return Promise.resolve({ snapshot: {
+        delivery_id: args.delivery_id, status: args.delivery_id === 'external-first' ? 'running' : 'queued',
+        wake_binding: 'b'.repeat(64), stale: false,
+      } })
+      if (params.name === 'wait_status') {
+        if (args.binding !== 'b'.repeat(64)) throw new Error('等待丢失了目标绑定')
+        return Promise.resolve(externalReady ? 'completed' : 'running')
+      }
+    }
     if (method === 'agent.files.workspaceRoot') workspaceSetupSignal ??= signal
     return hostRequest(method, params, signal)
   })
@@ -2210,9 +2441,40 @@ process.stdin.resume()
     }
     runs = openRuns()
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
-    const start = await runs.start(session.id, '合成研究', detached ? randomUUID() : 'synthetic-subagent', config, undefined, !privateIm, undefined, [],
+    const start = await runs.start(session.id, '合成研究', detached || externalWait ? randomUUID() : 'synthetic-subagent', config, undefined, !privateIm, undefined, [],
       fileMode ? [{ type: 'file', id: fileId, label: '合成证据.txt' }] : [])
     runId = start.run_id
+    if (externalWait) {
+      await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
+      expect((await read(session.id, runId, 0)).events).toContainEqual(expect.objectContaining({ type:'done', background_wait:true }))
+      expect(parentRequests).toBe(1)
+      if (imWake) {
+        const owner = ownerId.replaceAll('-', '')
+        await sql`UPDATE agent_sessions SET chat_type=${groupWake ? 'group' : 'c2c'} WHERE id=${session.id}`.execute(runtime.db)
+        await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
+          VALUES (${owner},${wakePlatform},'wake-connection',${session.id})`.execute(runtime.db)
+        for (const [key, original] of [['origin', runId], ['later', randomUUID()]]) {
+          await sql`INSERT INTO desktop_im_inbox(owner_id,platform,connection_id,event_key,sealed_event,received_at,session_id,run_id,state)
+            VALUES (${owner},${wakePlatform},'wake-connection',${key},${Buffer.from('synthetic')},CURRENT_TIMESTAMP,${session.id},${original},'completed')`.execute(runtime.db)
+        }
+      }
+      await runs.close()
+      runs = openRuns()
+      await runs.reconcileInterruptedRuns()
+      externalReady = true
+      for (let i = 0; i < 2; i++) await runs.inbox({ op:'wait_changed', target:2147483652 }, new AbortController().signal)
+      await expect.poll(async () => (await sql`SELECT 1 FROM agent_messages
+        WHERE session_id=${session.id} AND role='assistant' AND canonical_batch_id IS NULL
+          AND content='合成外部任务已汇总'`.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
+      expect(resumedWithResults).toBe(true)
+      expect(parentRequests).toBe(2)
+      if (imWake) {
+        await expect.poll(() => wakeReplies).toEqual([expect.objectContaining({
+          platform: wakePlatform, eventKey: 'origin', connectionId: 'wake-connection', text: '合成外部任务已汇总',
+        })])
+      }
+      return
+    }
     async function approveChildShell() {
       const history = () => readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
         () => loadSqliteAgentRunSecret(runtime.db, path))

@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/core/agent'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
@@ -117,11 +118,9 @@ export function createAgentDiskTrashTools(options: {
               targetsDigest: digest(plan.path), versionsDigest: digest(plan.version), displaySummary: plan.summary,
             }
             const argsDigest = digest(args)
-            if (mode === 'request') {
-              const prepared = await confirmation.gate.prepare(call, scope, argsDigest, confirmationSnapshot)
-              return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : failure('无法申请文件操作确认')
-            }
-            const approved = await confirmation.gate.verify(call, scope, argsDigest, confirmationSnapshot)
+            const approved = await confirmBatch(confirmation.gate, call, scope, argsDigest, confirmationSnapshot)
+            if (approved.kind === 'waiting') return approved
+            if (approved.kind === 'rejected') return failure('无法申请文件操作确认')
             if (!approved.ok || !await options.claim(confirmation, approved.value, signal))
               return failure('文件操作确认无效、已过期或目标已变化')
           }

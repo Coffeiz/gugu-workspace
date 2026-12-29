@@ -207,6 +207,7 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.schedules.im.authorize': scheduledImRpc,
             'agent.schedules.im.deliver': scheduledImRpc,
             'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+            'agent.im.replyWake': (params, signal) => imAttachments.replyWake(params, signal),
             'agent.im.authorizeGroupTool': async (params, signal) =>
               await groupGateway(params.platform)?.authorizeGroupTool(params, signal) ?? false,
             'agent.im.readGroupMemoryContext': async (params, signal) =>

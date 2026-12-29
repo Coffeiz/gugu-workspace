@@ -2,10 +2,11 @@ import { openLocalFile } from '@gugu/fs/node'
 import { dispatchReceipt, nativeProviders, preferenceReceipt } from '@gugu/external-agents/contracts'
 import { agentWorkspaceDirectories } from '../agent/workspace-queries.js'
 import { withChatReasoning } from '@gugu/model-gateway/providers'
+import { inheritedSessionApproval, isOrdinarySessionQuestion } from '@gugu/core/host/sessions'
 import type { SessionSettings, sessionWorkspaceChange, workspaceChangeRejection } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
 import {
-  externalInputError, searchExternalTools, externalGuideResources, readExternalGuideResource, waitForAgents, waitState, historyPage, externalBusinessCatalog,resolveCollaboration,projectAgentResult,publicPendingInteraction, parseExternalTool,
+  creationBatch, externalInputError, searchExternalTools, externalGuideResources, readExternalGuideResource, waitForAgents, waitState, historyPage, externalBusinessCatalog,resolveCollaboration,projectAgentResult,publicPendingInteraction, parseExternalTool,
   isBusinessOperation, executeBusinessTool, type ExternalBusinessHost,
   resolveCallTool,
   parseExternalOperation,
@@ -25,6 +26,9 @@ export function localTools(
   actions?: Pick<ExternalBusinessHost, 'projectLifecycle' | 'runTask'>,
 ): Omit<LocalTools, 'check'> {
   return {
+    inbox: input=>host.request<Row>('external.inbox',{input}),
+    inheritedApproval: inheritedSessionApproval,
+    ordinaryQuestion: isOrdinarySessionQuestion,
     merge: mergeSessionDirectory,listPage,
     project: projectToolResult,
     search: searchExternalTools,
@@ -37,7 +41,7 @@ export function localTools(
     },
     wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,args.background===true),
     waitState, historyPage, pendingInteraction: publicPendingInteraction,
-    catalog: externalBusinessCatalog, collaboration:resolveCollaboration, result:projectAgentResult,
+    creationBatch, catalog: externalBusinessCatalog, collaboration:resolveCollaboration, result:projectAgentResult,
     parse: parseExternalTool, invalidInput: externalInputError,
     async call(name, args, key, valid, permissions, origin, selfRun, confirmChange) {
       valid()
@@ -92,20 +96,28 @@ export function localTools(
         return value
       }
       if(name==='session_control'){
-        if(!permissions?.write||!origin||origin.driverId==='gugu')throw new Error()
+        if(!permissions?.write||(!origin && !permissions.cli)||origin?.driverId==='gugu')throw new Error()
         if(args.action==='create'&&args.driver==='gugu'){
           const creation = {
-            title: args.title ?? '新会话', approvalMode: 'confirm',
+            title: args.title ?? '新会话', approvalMode: permissions.inheritedApproval ?? 'confirm',
             initial: Object.fromEntries(['workspace_id', 'model_id', 'reasoning_effort']
               .filter(field => args[field] !== undefined).map(field => [field, args[field]])),
           }
           const plan = await host.request<{version?:string;workspace?:string;model?:string;effort?:string;error?:string}>(
             'agent.sessions.create', { ...creation, action: 'plan' })
           valid()
-          if (plan.error || !plan.version) return plan
+          if (plan.error || !plan.version)
+            return { code:'unavailable', ...plan, created:false, changed:false, error:plan.error ?? '无法生成咕咕会话创建计划' }
           const summary = '创建咕咕会话「'+creation.title+'」 · '+plan.workspace+' · '+(plan.model ?? '默认模型')+
-            (plan.effort ? ' / '+plan.effort : '')+' · 确认模式'+(args.task?'，立即运行并产生费用':'，不启动任务')
-          if (!await permissions.write(summary,true)) return { code: 'denied', error: '未确认创建' }
+            (plan.effort ? ' / '+plan.effort : '')+(creation.approvalMode==='auto'?' · 自动批准':' · 请求确认')+(args.task?'，立即运行并产生费用':'，不启动任务')
+          if (permissions.creation) {
+            const decision = permissions.creation(summary, plan.version)
+            if (decision === 'planned') return plan
+            if (!decision)
+              return { created:false, changed:false, code:'stale_target', error:'创建计划复核失败，请重新确认咕咕会话设置' }
+          } else if (!await permissions.write(summary,false)) {
+            return { created:false, changed:false, code:'denied', error:'未批准创建咕咕会话' }
+          }
           valid()
           const hex=createHash('sha256').update(key).digest('hex')
           const uid=[hex.slice(0,8),hex.slice(8,12),'4'+hex.slice(13,16),'8'+hex.slice(17,20),hex.slice(20,32)].join('-')
@@ -118,14 +130,14 @@ export function localTools(
           if(!args.task)return result
           try{
             valid()
-            const receipt=await this.call('session_send',{session_id:target,message:args.task},key,valid,permissions,origin)
+            const receipt=await this.call('session_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
             if (typeof receipt === 'object' && receipt !== null && 'error' in receipt)
               return { ...result, dispatch_error: { code: 'outcome_unknown', message: '已建会话，请核对首发结果' } }
             return { ...result, first_dispatch: receipt }
           }catch{return {...result,dispatch_error:{code:'outcome_unknown',message:'请核对首发结果'}}}
         }
         const id=Number(args.session_id)
-        if(args.action!=='cancel'||id===origin.sessionNumber)throw new Error()
+        if(!origin||args.action!=='cancel'||id===origin.sessionNumber)throw new Error()
         const { snapshot } = await host.request<{snapshot?:{revision:string,run_id:string,status:string}}>('external.read',
           {name:'session_read',args:{session_id:id,view:'status',run_id:args.run_id}})
         valid()
@@ -146,13 +158,20 @@ export function localTools(
       if (name !== 'session_send' && name !== 'session_set') throw new Error()
       const id = Number(args.session_id)
       const requestId = createHash('sha256').update(key).digest('hex')
+      if(name==='session_send' && origin && origin.driverId!=='gugu' && permissions && origin.sessionNumber!==id) {
+        if(!selfRun) return {code:'source_unavailable',error:'来源运行已失效'}
+        permissions.validateSend()
+        const input = { op:'local', source:origin.sessionNumber, target:id, run:selfRun, key:requestId,
+          message:args.message, queue:args.if_busy==='queue', driver:nativeProviders[origin.driverId].name, title:origin.sessionTitle }
+        return host.request('external.inbox', { input })
+      }
       type Target = { session_id: number; title: string; execution_phase: string; workspace_id?: string | number | null }
       const readTarget = () => host.request<Target | null>('external.read', { name: 'session_target', args: id })
       const entry = await readTarget()
       valid()
       if (!entry || entry.session_id !== id) return {
         code: 'target_unavailable',
-        error: '会话不存在或不可访问。IM 仅支持主人派发任务的当轮向原会话回信，不能查看或修改 IM 会话。请用 session_list 核对目标。',
+        error: '会话不存在或不可访问。主人通过 IM 派发任务时，仅可向原派单会话提交内部回报，不能直接发送 IM 消息、查看或修改 IM 会话。请用 session_list 核对目标。',
       }
       const approve = confirmChange ?? permissions?.settings
       const settingsRevision = (target: Target, version: number) => createHash('sha256')
@@ -206,8 +225,7 @@ export function localTools(
         return stale
       const pinned = settings.modelId
       if (name === 'session_send') {
-        if (args.if_busy === 'queue') return { code: 'unsupported', error: '此入口不支持跨会话排队' }
-        if (!origin || origin.driverId === 'gugu' || !permissions || origin.sessionNumber === id)
+        if (!permissions?.cli || origin)
           return { error: '未获授权，消息未发送' }
         valid()
         const selection = await models.resolveRunModelSelection(pinned ?? undefined)
@@ -217,7 +235,6 @@ export function localTools(
         const result = await host.request<{ user_message_id: number; run_id: string; replayed?: boolean }>('agent.sessions.startRun', {
           id,
           text: String(args.message),
-          agentSource: { id: origin.sessionNumber, title: origin.sessionTitle, driver: nativeProviders[origin.driverId].name },
           clientId,
           model: withChatReasoning(selection.config, settings.preferences[selection.id]),
           modelId: selection.id,

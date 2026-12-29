@@ -34,5 +34,6 @@ export async function projectInteractionPromptLocked(client: PoolClient, identit
     const updated = await client.query("UPDATE interaction_actions SET token_hash=$1 WHERE id=$2 AND prompt_id=$3 AND status='pending' AND expires_at > clock_timestamp()", [hash, action.id, prompt.id])
     if (updated.rowCount) options.push({ id: action.option_id, label: String(declared.find(option => option.id === action.option_id)?.label || action.option_id), token })
   }
-  return projectAgentInteraction({ runId: identity.runId, prompt, schema, active, options, selected })
+  return { ...projectAgentInteraction({ runId: identity.runId, prompt, schema, active, options, selected }),
+    ...(typeof context.tool_name === 'string' && { tool_name: context.tool_name }) }
 }

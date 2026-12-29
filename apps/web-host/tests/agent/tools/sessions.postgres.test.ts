@@ -23,10 +23,12 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
    (4,1,4,'user','最近用户',NULL),(5,1,5,'assistant',$1,NULL),(6,1,6,'assistant','JSON null 不应出现','null'::jsonb),
    (7,2,1,'user','他人私有',NULL)`,['😀'.repeat(1201)])
   let allowed=true
-  await pool.query('ALTER TABLE agent_sessions ADD COLUMN model_id text, ADD COLUMN workspace_id integer, ADD COLUMN active_run_id text, ADD COLUMN chat_type text')
+  await pool.query('ALTER TABLE agent_sessions ADD COLUMN context_epoch integer DEFAULT 0, ADD COLUMN model_id text, ADD COLUMN workspace_id integer, ADD COLUMN active_run_id text, ADD COLUMN chat_type text')
   const {compileLogicalMigrations}=await import('../../../../../packages/database/src/migrations/plan.js')
   const {sessionModelPreferences}=await import('../../../../../packages/database/src/migrations/0090_session_model_preferences.js')
   for(const step of compileLogicalMigrations('postgres',[sessionModelPreferences])[0]!.statements)await pool.query(step.sql)
+  const {sessionDecisions}=await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')
+  for(const step of compileLogicalMigrations('postgres',[sessionDecisions])[0]!.statements)await pool.query(step.sql)
   const {sessionWorkspaceChanges}=await import('../../../../../packages/database/src/migrations/0093_session_workspace_changes.js')
   for(const step of compileLogicalMigrations('postgres',[sessionWorkspaceChanges])[0]!.statements)await pool.query(step.sql)
   const {sessionSettings,sessionWorkspaceChange,finishWorkspaceChange}=await import('@gugu/core/host/sessions')
@@ -70,6 +72,22 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
   const denied=await registry.tools.dispatch({...settingsCall,input:{action:'set',session_id:1,model_id:'c'}},scope)
   assert.match(JSON.stringify(denied),/需要确认/)
   assert.equal((await sessionSettings(core.db,'postgres',owner,1)).version,1)
+  const catalog=async()=>({items:[{id:'c',provider:'example',model:'example',reasoningEfforts:['high']}],defaultId:null})
+  let checks=0
+  const revoked=configureSession(core.db,catalog,undefined,async()=>++checks===1)
+  const setModel={action:'set',session_id:1,model_id:'c',reasoning_effort:'high'} as const
+  const expired=await revoked(setModel,scope,{...settingsCall,id:'expired'})
+  assert.equal(expired.kind==='completed' && expired.successful,false)
+  assert.equal((await sessionSettings(core.db,'postgres',owner,1)).version,1)
+  const auto=configureSession(core.db,catalog,undefined,async()=>true)
+  const changed=await auto(setModel,scope,{...settingsCall,id:'auto-model'})
+  assert.equal(changed.kind==='completed' && changed.successful,true)
+  const saved=await sessionSettings(core.db,'postgres',owner,1)
+  assert.equal(saved.modelId,'c')
+  assert.equal(saved.preferences.c,'high')
+  const switched=await auto({action:'set',session_id:1,workspace_id:'personal'},scope,{...settingsCall,id:'auto-workspace'})
+  assert.equal(switched.kind==='completed' && switched.successful,true)
+  assert.equal(await readWorkspace(),null)
   const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
   const result=await registry.tools.dispatch(call,scope)
   assert.equal(result.kind,'completed')

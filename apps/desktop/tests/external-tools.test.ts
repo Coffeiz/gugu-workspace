@@ -63,42 +63,22 @@ it('读取任务时撤权，终止查询且不返回部分数据', async () => {
 })
 
 
-it('已授权外部会话直接向同账号咕咕会话投递，拒绝不可见目标', async () => {
-  let visible = true
-  const start = vi.fn((_params: unknown) => ({ user_message_id: 2, run_id: 'run' }))
-  const host = {
-    async request<T>(method: string, params?: unknown): Promise<T> {
-      if (method === 'external.read') return (visible ? { session_id: 1, title: '待办', execution_phase: 'idle' } : null) as T
-      if (method === 'agent.sessions.model') return { preferences: {} } as T
-      if (method === 'agent.sessions.startRun') return start(params) as T
-      throw new Error()
-    },
+it('四个驱动只携带宿主签发的当轮来源进入共享投递，缺少运行身份时拒绝', async () => {
+  const request = vi.fn(async (_method:string,_params:unknown):Promise<any>=>({ dispatch:'queued' }))
+  const unused=async ():Promise<never>=>{throw new Error()}
+  const tools=localTools({request},{resolveRunModelSelection:unused,listForChat:unused},async()=>[])
+  const permissions={validateSend:vi.fn(),settings:unused,detail:unused,root:unused}
+  for(const driverId of ['codex','antigravity','workbuddy','dsh'] as const) {
+    const send=(run?:string)=>tools.call('session_send',{session_id:1,message:'合成任务',if_busy:'queue'},'key',
+      ()=>{},permissions,{driverId,sessionTitle:'合成会话',sessionNumber:2147483649},run)
+    await expect(send()).resolves.toMatchObject({code:'source_unavailable'})
+    await expect(send('source-run')).resolves.toMatchObject({dispatch:'queued'})
+    expect(request).toHaveBeenLastCalledWith('external.inbox',{input:expect.objectContaining({
+      source:2147483649,run:'source-run',target:1,queue:true,message:'合成任务',
+    })})
   }
-  const dialog = vi.fn(async () => false)
-  const tools = localTools(host, {
-    resolveRunModelSelection: vi.fn().mockResolvedValue({ id: 'test', config: { model: 'example' } }),
-    listForChat: async () => { throw new Error() },
-  }, async () => [])
-  const permissions = { validateSend() {}, settings: dialog, detail: dialog, root: async () => '' }
-  const send = () => tools.call('session_send', { session_id: 1, message: '核对待办' }, 'request', () => {}, permissions,
-    { driverId: 'codex', sessionTitle: '月报', sessionNumber: 2147483649 })
-  await expect(send()).resolves.toMatchObject({ dispatch: 'started', target_session_id: 1 })
-  expect(start).toHaveBeenCalledTimes(1)
-  expect(start).toHaveBeenCalledWith(expect.objectContaining({
-    text: '核对待办', agentSource: { driver: 'Codex', title: '月报', id: 2147483649 },
-  }))
-  for (const [driverId, driver] of [['dsh', 'DeepSeek Harness'], ['workbuddy', 'WorkBuddy']] as const) {
-    start.mockReturnValueOnce({ user_message_id: 2, run_id: 'run', replayed: true } as ReturnType<typeof start>)
-    await expect(tools.call('session_send', { session_id: 1, message: '核对待办' }, driverId, () => {}, permissions,
-      { driverId, sessionTitle: '月报', sessionNumber: 2147483649 })).resolves.toMatchObject({ dispatch: 'replayed' })
-    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ agentSource: expect.objectContaining({ driver }) }))
-  }
-  visible = false
-  start.mockClear()
-  await expect(tools.call('session_send', { session_id: 1, message: '回信' }, 'hidden', () => {}, permissions,
-    { driverId: 'dsh', sessionTitle: '月报', sessionNumber: 2147483649 })).resolves.toMatchObject({ code: 'target_unavailable' })
-  expect(start).not.toHaveBeenCalled()
-  expect(dialog).not.toHaveBeenCalled()
+  expect(request).toHaveBeenCalledTimes(4)
+  expect(permissions.validateSend).toHaveBeenCalledTimes(4)
 })
 
 it('其他会话运行时不宣称可切换，确认期间开始运行返回忙碌，通信中断保留未知结果', async () => {
@@ -201,7 +181,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const { createInterface } = await import('node:readline')
   const { CoreHost } = await import('../src/main/core-host.js')
   const { migrateExternalAgents } = await import('@gugu/database/sqlite/external-agents')
-  const { ExternalDirectory, ExternalService, Registry } = await import('@gugu/external-agents/server')
+  const { ExternalDirectory, ExternalService, Registry } = await import('../../../packages/external-agents/src/server/index.js')
   const { openMcp } = await import('../../../packages/external-agents/src/server/mcp.js')
   const { desktopCliSettings, startDesktopCli } = await import('../src/main/desktop-cli.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-external-read-'))
@@ -212,7 +192,16 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   onTestFinished(() => host.close())
   await host.request('projects.board.create', { fields: { name: '月报', status: 'active' } }, randomUUID())
   const { token } = desktopCliSettings({ dev: true, packaged: false, smoke: false }, {})!
+  const { desktopExternalAgents } = await import('../src/main/modules/external-agents/index.js')
+  const unused = async (): Promise<never> => { throw new Error('禁止模型调用') }
+  const tools = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [])
+  const agents = desktopExternalAgents({
+    owner:'owner', directory:root, tools, report:vi.fn(), available:()=>true, publish:vi.fn(),
+    resolve:unused, resolveDrop:unused, resolveHistoryFile:unused, calendar:unused, pickClient:unused,
+  })
+  onTestFinished(() => agents.close())
   const cli = await startDesktopCli(0, token, new Map([
+    ['agent:POST', (_id, fields) => agents.createFromCli(fields)],
     ['projects:GET', (_id, _fields, collection, offset) => host.request('projects.board.list', { collection, offset })],
   ]))
   onTestFinished(() => new Promise<void>(resolve => cli.close(() => resolve())))
@@ -234,8 +223,6 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   service.connected = () => true
   store.setMcp('codex', true)
   store.advance(store.record(id, 'one', 'digest')!, 'running', 1)
-  const unused = async (): Promise<never> => { throw new Error('禁止模型调用') }
-  const tools = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [])
   const directory = new ExternalDirectory(store, service, { ...tools, check() {} })
   onTestFinished(() => directory.close())
   const bridge = await openMcp(directory.access(id)!)
@@ -248,8 +235,16 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
     client.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++seq, method: 'tools/call', params: { name, arguments: args } }) + '\n')
     return JSON.parse((await lines.next()).value!)
   }
+  const canSend = vi.spyOn(service, 'canSendFromTool').mockReturnValue(true)
   const discovery = await call('gugu_search_tools', { names: ['list_projects'] })
   expect(discovery.result.structuredContent.results[0].schema.function.name).toBe('list_projects')
+  const scoped = { module: 'agent', names: ['agent_send'] }
+  expect(await call('gugu_search_tools', scoped)).toMatchObject({
+    result: { isError: false, structuredContent: { results: [{ schema: { function: { name: 'agent_send' } } }] } },
+  })
+  expect(await call('gugu_search_tools', { ...scoped, view: 'guide' })).toMatchObject({
+    result: { isError: true, structuredContent: { error: 'tool_input_invalid' } },
+  })
   const input = { tool_name: 'list_projects', arguments: { query: '月报' } }
   const result = (await call('gugu_call_tool', input)).result
   expect(result.isError).toBe(false)
@@ -271,10 +266,19 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const extra = await call('gugu_call_tool', { ...input, arguments: { archived: true } })
   expect(extra.result).toMatchObject({ isError:true, content:[{ text:expect.stringContaining('additionalProperties') }] })
   const invalid = await call('gugu_call_tool', { tool_name:'agent_list', arguments:{ status:'completed' } })
-  expect(invalid.result.isError).toBe(true)
+  expect(invalid.result).toMatchObject({isError:true,structuredContent:{code:'tool_input_invalid',issues:expect.any(Array)}})
   expect(invalid.result.content[0].text).toContain('status')
   expect(invalid.result.content[0].text).toContain('waiting_input')
   expect(invalid.result.content[0].text).not.toContain('limit')
+  const misplaced = await call('gugu_call_tool', { tool_name:'agent_wait', arguments:{
+    target:'session:99', delivery_id:'private-ref', background:false, timeout:3,
+  } })
+  expect(misplaced.result).toMatchObject({ isError:true, structuredContent:{
+    code:'tool_input_invalid', usage_hint:expect.stringContaining('targets'),
+    example:{targets:[{target:expect.any(String),delivery_id:expect.any(String)}]},
+  } })
+  expect(misplaced.result.content[0].text).toContain('[example]')
+  expect(JSON.stringify(misplaced)).not.toContain('private-ref')
   const invalidWait = await call('gugu_call_tool', { tool_name:'agent_wait', arguments:{ targets:[{target:'session:99'}] } })
   expect(invalidWait.result.isError).toBe(true)
   expect(invalidWait.result.content[0].text).toContain('targets.0')
@@ -292,12 +296,26 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const delivery = store.record(peer.id, 'peer-active', 'synthetic')!
   store.advance(delivery, 'running', 1)
   const target = 'session:' + (peer.number + 2147483647)
+  for (const [reference, code] of [
+    [{ target, delivery_id: 'missing' }, 'delivery_not_found'],
+    [{ target: 'session:2147489999', delivery_id: delivery }, 'target_unavailable'],
+  ] as const) {
+    const read = await call('gugu_call_tool', { tool_name:'agent_read', arguments:{ ...reference, limit:1 } })
+    const wait = await call('gugu_call_tool', { tool_name:'agent_wait', arguments:{
+      targets:[reference], background:true, timeout:1,
+    } })
+    for (const response of [read, wait]) {
+      expect(response.result).toMatchObject({isError:true, structuredContent:{code}})
+      expect(response.result.content[0].text).toContain(code)
+    }
+    expect(store.pendingWaits()).toEqual([])
+  }
   const agentAccess = directory.access(id)!
   const invoke = (tool_name: string, args: object) =>
     agentAccess.call('gugu_call_tool', { tool_name, arguments: args }, 'capability-' + tool_name)
   await expect(invoke('agent_list', { driver: 'codex' })).resolves.toMatchObject({
     items: expect.arrayContaining([
-      expect.objectContaining({ target, capabilities: expect.objectContaining({ send: true, queue_supported: false, send_availability: 'busy' }) }),
+      expect.objectContaining({ target, capabilities: expect.objectContaining({ send: true, queue_supported: true, send_availability: 'busy' }) }),
     ]),
   })
   gate.mockClear()
@@ -322,9 +340,15 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
     { type:'tool', name:'shell', status:'success' }], next_cursor:null })
   expect(JSON.stringify(older)).not.toContain('合成不得外露参数')
   expect(gate).toHaveBeenCalledTimes(2)
-  invokeDriver.mockRestore()
   gate.mockClear()
-  const canSend = vi.spyOn(service, 'canSendFromTool').mockReturnValue(true)
+  invokeDriver.mockResolvedValueOnce(detail)
+  const queued = await call('gugu_call_tool',{tool_name:'agent_send',arguments:{target,message:'合成排队',if_busy:'queue'}})
+  expect(queued.result?.content[0].text).toContain('[dispatch]queued')
+  const queuedId=/\[delivery_id\]([a-f0-9-]+)/.exec(queued.result.content[0].text)?.[1]
+  expect(queuedId).toBeTruthy()
+  expect(await directory.route('session_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'queued'))
+    .toMatchObject({snapshot:{status:'queued',delivery_id:queuedId}})
+  invokeDriver.mockRestore()
   const wake = { targets: [{ target, delivery_id: delivery }], background: true, timeout: 30 }
   gate.mockResolvedValueOnce(false)
   await expect(invoke('agent_wait', wake)).resolves.toMatchObject({ code: 'denied' })
@@ -379,9 +403,24 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(empty).not.toHaveProperty('first_dispatch')
   await expect(invoke('agent_create', createArgs)).resolves.toMatchObject({ session_id: empty.session_id })
   expect((await list()).filter(row => row.title === createArgs.title)).toMatchObject([{ id: empty.session_id }])
+  const batch = { items:[{title:'合成批量甲'}, {title:'合成批量乙'}] }
+  gate.mockClear().mockResolvedValueOnce(false)
+  const createBatch = () => call('gugu_call_tool', {tool_name:'agent_create', arguments:batch})
+  expect((await createBatch()).result.isError).toBe(true)
+  expect((await list()).filter(row => row.title.startsWith('合成批量'))).toHaveLength(0)
+  expect((await createBatch()).result.isError).toBe(false)
+  expect(gate).toHaveBeenCalledTimes(2)
+  expect(gate.mock.calls[1]?.slice(-2)).toEqual(['write',false])
+  expect((await list()).filter(row => row.title.startsWith('合成批量'))).toHaveLength(2)
+  const { createDesktopClient } = await import('../../../packages/cli/src/client/desktop.js')
+  const { cliTranslator } = await import('../../../packages/cli/src/locale.js')
+  const cliClient = createDesktopClient(String(address.port),token,cliTranslator(undefined))
+  expect(await cliClient('agent','POST',{request:batch})).toMatchObject({ok:false})
+  expect(await cliClient('agent','POST',{confirmed:true,request:batch})).toMatchObject({ok:true,data:{created_count:2}})
+  expect((await list()).filter(row => row.title.startsWith('合成批量'))).toHaveLength(4)
   gate.mockImplementationOnce(async () => { store.setMcp('codex', false); return true })
-  expect((await call('gugu_call_tool', get)).error.code).toBe(-32602)
-  expect((await call('gugu_call_tool', input)).error.code).toBe(-32602)
+  expect((await call('gugu_call_tool', get)).result).toMatchObject({isError:true, structuredContent:{code:'access_expired'}})
+  expect((await call('gugu_call_tool', input)).result).toMatchObject({isError:true, structuredContent:{code:'access_expired'}})
 }, 30000)
 
 it('模型投影保留等待、部分成功与未知状态，不把错误和内部字段重复注入文本', () => {
@@ -460,6 +499,13 @@ it('五个业务域在隔离 Core 写入，保留版本、原文、画布原子�
   await call('canvas_update', { canvas_id, title: '重命名' })
   const create = { kind: 'create_note', content: '画布内容' }
   const batch = { canvas_id, request_id: 'first', operations: [create] }
+  // 危险项在末尾也必须整批强制确认，拒绝后不能先写入前面的便签。
+  const beforeMixed = write.mock.calls.length
+  write.mockResolvedValueOnce(false)
+  await expect(call('canvas_batch', { canvas_id, request_id: 'denied',
+    operations: [create, { kind: 'remove_item', item_id: 999 }] })).resolves.toHaveProperty('error')
+  expect(write.mock.calls.slice(beforeMixed)).toEqual([[expect.any(String), true]])
+  expect(await host.request('mind.canvases.items.list', { canvasId: canvas_id })).toEqual([])
   await expect(call('canvas_batch', { ...batch, request_id: 'rollback', operations: [create, { kind: 'remove_item', item_id: 999 }] })).rejects.toThrow()
   expect(await host.request('mind.canvases.items.list', { canvasId: canvas_id })).toEqual([])
   const result = await call('canvas_batch', batch)
@@ -525,4 +571,19 @@ it('MCP 撤回按引用展示确认，并将原始版本交给执行端复核', 
   request.mockResolvedValueOnce({ snapshot: { run_id: runId, revision, status: 'queued' } })
   request.mockResolvedValueOnce({ outcome: 'removed' })
   expect(await cancel()).toMatchObject({ state: 'removed', status: 'cancelled', delivery_id: runId })
+})
+
+it.each(['codex','antigravity','workbuddy','dsh'] as const)('%s 向原 IM 会话回报只提交一次内部投递', async driverId => {
+  const request = vi.fn(async () => ({ dispatch: 'reported', tracking: false }))
+  const unused = async (): Promise<never> => { throw new Error() }
+  const tools = localTools({request}, {resolveRunModelSelection:unused,listForChat:unused}, async () => [])
+  const validateSend = vi.fn()
+  const send = () => tools.call('session_send', {session_id:1,message:'合成回报'}, 'key', () => {},
+    {validateSend,settings:unused,detail:unused,root:unused},
+    {driverId,sessionTitle:'合成会话',sessionNumber:2147483649}, 'source-run')
+  expect(await send()).toEqual({dispatch:'reported', tracking:false})
+  expect(validateSend).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledExactlyOnceWith('external.inbox', {
+    input: expect.objectContaining({op:'local',target:1,message:'合成回报',run:'source-run'}),
+  })
 })

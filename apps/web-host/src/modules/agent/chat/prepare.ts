@@ -1,4 +1,4 @@
-import { initializeSessionApproval } from '@gugu/core/agent-sessions'
+import { initializeManualApproval } from '@gugu/core/agent-sessions'
 import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { CoreError } from '@gugu/core'
 import { modelChoiceOf } from '../../byok/model-catalog.js'
@@ -88,9 +88,9 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
       if (!owned.rowCount) throw new Error('会话创建身份无效')
     }
-    if (input.approval_mode) {
-      if (!isNew || input.session_id != null) throw new CoreError('invalid_request', '只能在新会话中指定初始权限')
-      await withBorrowedAgentPostgres(client, tx => initializeSessionApproval(tx, 'postgres',
+    if (input.approval_mode && (!isNew || input.session_id != null)) throw new CoreError('invalid_request', '只能在新会话中指定初始权限')
+    if (isNew) {
+      await withBorrowedAgentPostgres(client, tx => initializeManualApproval(tx, 'postgres',
         ownerId, sessionId, input.approval_mode, ports.automaticModeEnabled === true))
     }
     if (!await ports.registerStartup(client, { ownerId, sessionId: String(sessionId), runId }))

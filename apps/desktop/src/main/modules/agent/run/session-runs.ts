@@ -1,8 +1,9 @@
 import {withChatReasoning} from '@gugu/model-gateway/providers'
 import {sessionSettings} from '@gugu/core/host/sessions'
 import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
-import { desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
-import { randomUUID } from 'node:crypto'
+import { desktopSessionDeliveryTarget, withdrawalPending } from '@gugu/core/host/sessions'
+import { createHash, randomUUID } from 'node:crypto'
+import { deriveInteractionActionToken } from '@gugu/core/host/sessions'
 import { admitSqliteBackgroundWake, registerSqliteAgentRun } from '@gugu/core/host/run'
 import type { createSqliteAgentAdmission, DesktopAgentSource, DesktopGroupSender } from '@gugu/core/host/run'
 import type { DesktopAgentChatReference } from '@gugu/core/desktop'
@@ -51,9 +52,14 @@ export function createDesktopSessionRuns(options: {
   scheduleSubagentWake: (identity: RunIdentity) => void
   cancelChildren: (identity: RunIdentity) => Promise<void>
   notify: (sessionId: number, runId: string, interactionChanged?: true) => void
+  deliverImSessionText?: (sessionId: number, runId: string, text: string) => Promise<void>
+  deliverImSessionPrompt?: (sessionId: number, runId: string, prompt: {
+    prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[]
+  }) => Promise<boolean>
 }) {
   const { db, databasePath, ownerId, admission, running, runTasks, createRunRuntime, hostRequest,
-    reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake, cancelChildren, notify } = options
+    reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake, cancelChildren, notify,
+    deliverImSessionText, deliverImSessionPrompt } = options
   const responding = new Set<number>()
 
   const history = createSessionHistoryMaintenance(db, 'sqlite')
@@ -109,7 +115,7 @@ export function createDesktopSessionRuns(options: {
         for await (const _event of iterator) { /* 驱动运行继续提交事件。 */ }
         await drainReflections()
       } catch (error) {
-        await settleStoppedSqliteAgentRun(db, databasePath, identity)
+        await settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, error)
         throw error
       } finally {
         try { await agent.close() }
@@ -158,10 +164,53 @@ export function createDesktopSessionRuns(options: {
     }
     const done = (async () => {
       try {
-        for await (const _event of agent.harness.start(identity)) notify(sessionId, identity.runId)
+        const sentPrompts = new Set<string>()
+        for await (const event of agent.harness.start(identity)) {
+          notify(sessionId, identity.runId)
+          // 正文由运行终结钩子统一投递，工具轮次结束不能重复发送。
+          if (event.type === 'interaction_required') {
+            const key = String(event.payload.interactionId ?? event.payload.promptId ?? event.id)
+            if (sentPrompts.has(key)) continue
+            sentPrompts.add(key)
+            const ownerKey = dataContext(ownerId).ownerId.replaceAll('-', '')
+            const { rows: [prompt] } = await sql<{ id: number; kind: string; title: string | null; body: string | null }>`
+              SELECT p.id,p.kind,p.title,p.body FROM agent_interaction_bindings b
+              JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+              WHERE b.user_id=${ownerKey} AND b.session_id=${sessionId} AND b.run_id=${identity.runId}
+                AND p.status='active' ORDER BY p.id DESC LIMIT 1`.execute(db)
+            if (prompt && prompt.kind === 'confirm' && deliverImSessionPrompt) {
+              const { rows: actions } = await sql<{ id: number; option_id: string }>`
+                SELECT id,option_id FROM interaction_actions
+                WHERE prompt_id=${prompt.id} AND status='pending' AND option_id IN ('confirm','cancel')
+                  AND action_type=option_id ORDER BY id`.execute(db)
+              const options: { id: string; label: string; token: string }[] = []
+              for (const action of actions) {
+                const token = deriveInteractionActionToken(ownerId, prompt.id, action.id, secret)
+                const hash = createHash('sha256').update(token).digest('hex')
+                const updated = await sql`UPDATE interaction_actions SET token_hash=${hash}
+                  WHERE id=${action.id} AND prompt_id=${prompt.id} AND status='pending'
+                    AND julianday(expires_at)>julianday('now') RETURNING id`.execute(db)
+                if (updated.rows.length)
+                  options.push({ id: action.option_id, label: action.option_id === 'confirm' ? '允许一次' : '取消', token })
+              }
+              if (options.length) {
+                const sent = await deliverImSessionPrompt(sessionId, identity.runId, {
+                  prompt_id: prompt.id,
+                  ...(prompt.title ? { title: prompt.title } : {}),
+                  ...(prompt.body ? { body: prompt.body } : {}),
+                  options,
+                }).catch(() => false)
+                if (sent) continue
+              }
+            }
+            const lines = [prompt?.title || '请确认操作', prompt?.body].filter(Boolean).join('\n')
+            void deliverImSessionText?.(sessionId, identity.runId,
+              `${lines}\n\n请打开咕咕桌面端对应会话点击确认或取消。`)
+          }
+        }
         await drainReflections()
       } catch (error) {
-        await settleStoppedSqliteAgentRun(db, databasePath, identity)
+        await settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, error)
         throw error
       } finally {
         try { await agent.close() }
@@ -181,7 +230,7 @@ export function createDesktopSessionRuns(options: {
     // 独占恢复时，只重新入队尚未建立检查点的投递。已启动的运行由常规恢复处理。
     await db.transaction().execute(async tx => {
       const { rows } = await sql<{ target_session_id: number; target_run_id: string }>`
-        UPDATE agent_session_send_receipts AS r SET dispatch='queued'
+        UPDATE agent_inbox_deliveries AS r SET dispatch='queued'
         WHERE r.dispatch='started'
           AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.user_id=${owner}
             AND s.id=r.target_session_id AND s.active_run_id=r.target_run_id)
@@ -203,11 +252,11 @@ export function createDesktopSessionRuns(options: {
     const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
     const { rows } = await sql<{ id: number; run_id: string; message_id: number; seq: number }>`
       SELECT s.id,r.target_run_id AS run_id,m.id AS message_id,m.message_seq AS seq
-      FROM agent_session_send_receipts r JOIN agent_sessions src ON src.id=r.session_id AND src.user_id=${owner}
+      FROM agent_inbox_deliveries r LEFT JOIN agent_sessions src ON src.id=r.session_id
       JOIN agent_sessions s ON s.id=r.target_session_id AND s.user_id=${owner}
       JOIN agent_messages m ON m.id=r.message_id AND m.session_id=s.id AND m.origin='agent'
-      WHERE r.dispatch='queued' AND ${desktopSessionDeliveryTarget}
-        AND NOT EXISTS (SELECT 1 FROM agent_session_send_receipts earlier
+      WHERE r.dispatch='queued' AND coalesce(src.user_id,r.native_owner)=${owner} AND ${desktopSessionDeliveryTarget}
+        AND NOT EXISTS (SELECT 1 FROM agent_inbox_deliveries earlier
           WHERE earlier.target_session_id=s.id AND earlier.dispatch='queued' AND earlier.message_id<r.message_id)
       ORDER BY m.id LIMIT 64`.execute(db)
     for (const row of rows) {
@@ -232,8 +281,8 @@ export function createDesktopSessionRuns(options: {
           const lock = await sql`UPDATE agent_sessions AS s SET execution_state=execution_state
             WHERE id=${row.id} AND user_id=${owner} AND execution_state='idle' AND active_run_id IS NULL
               AND ${desktopSessionDeliveryTarget} RETURNING id`.execute(tx)
-          if (!lock.rows.length) return false
-          const receipt = await sql`UPDATE agent_session_send_receipts SET dispatch='started'
+          if (!lock.rows.length || await withdrawalPending(tx, owner, row.id, row.run_id)) return false
+          const receipt = await sql`UPDATE agent_inbox_deliveries SET dispatch='started'
             WHERE target_session_id=${row.id} AND target_run_id=${row.run_id} AND dispatch='queued'
             RETURNING message_id`.execute(tx)
           if (!receipt.rows.length) return false
@@ -248,7 +297,7 @@ export function createDesktopSessionRuns(options: {
           for await (const _event of agent.harness.start(identity)) notify(row.id, row.run_id)
           await drainReflections()
         } catch (error) {
-          await settleStoppedSqliteAgentRun(db, databasePath, identity)
+          await settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, error)
           throw error
         } finally {
           try { await agent.close() }
@@ -366,7 +415,7 @@ export function createDesktopSessionRuns(options: {
               try { await drainReflections() }
               catch { /* 反思失败不能改变已经完成的主回答。 */ }
             } catch (error) {
-              await settleStoppedSqliteAgentRun(db, databasePath, identity)
+              await settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, error)
               throw error
             } finally {
               try { await agent.close() }

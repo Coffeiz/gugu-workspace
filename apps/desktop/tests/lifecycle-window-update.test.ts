@@ -294,7 +294,11 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(note.setSaveDialogOptions).toHaveBeenCalledWith({ defaultPath: '会议记录.md', filters: [{ name: 'Markdown', extensions: ['md'] }] })
     expect(download(main, '未命名笔记.md', 'text/markdown').preventDefault).not.toHaveBeenCalled()
     expect(download(preview, 'mermaid-diagram-123.png', 'image/png').preventDefault).not.toHaveBeenCalled()
+    expect(download(main, 'diagram-123.png', 'image/png').preventDefault).not.toHaveBeenCalled()
+    expect(download(main, 'diagram-123.svg', 'image/svg+xml;charset=utf-8').preventDefault).not.toHaveBeenCalled()
     const blocked = [
+      download(main, 'diagram-123.svg', 'text/html'), download(main, 'diagram-123.svg.exe', 'image/svg+xml'),
+      download(main, 'diagram-123.svg', 'image/svg+xml', 'https://example.test/diagram-123.svg'),
       download(preview), download(main, '../笔记.md'), download(main, '笔记.md.exe'),
       download(main, '笔记.md', 'text/html'), download(main, '笔记.md', 'text/markdown', 'https://example.test/a.md'),
     ]

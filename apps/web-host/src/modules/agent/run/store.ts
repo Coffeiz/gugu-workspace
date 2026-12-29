@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from 'pg'
 import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/agent/run/codec'
 import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/agent/run/event-delta'
-import { finishWorkspaceChange, wakeSessionTracking } from '@gugu/core/host/sessions'
+import { bindConsumedReports, finishWorkspaceChange, wakeSessionTracking } from '@gugu/core/host/sessions'
 import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
 import { createPostgresAgentPendingQueue } from '@gugu/core/agent-sessions'
 import { AgentAttachmentClaimError, claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '../chat/attachments.js'
@@ -391,6 +391,7 @@ export function createPostgresAgentRunStore<C>(
               AND message_id=ANY($3::text[]) AND consumed_checkpoint_version IS NULL`,
           [identity.ownerId, identity.sessionId, messages, change.checkpoint.version])
           if (consumed.rowCount !== messages.length) throw new RunStoreRejected('conflict')
+          if (messages.some(id => id.startsWith('report:'))) await withBorrowedAgentPostgres(client, tx => bindConsumedReports(tx, identity, messages))
         }
         const terminal = change.subagentTerminalDelivery
         if (terminal) {

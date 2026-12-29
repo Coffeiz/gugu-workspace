@@ -1,3 +1,4 @@
+import { confirmBatch, batchApprovalMode } from '@gugu/core/agent'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import { preferredPreset } from '../../byok/preference.js'
 import { saveAgentDownload } from './files/downloads.js'
@@ -51,16 +52,14 @@ export async function bindWebImageGeneration(options: {
     core, authorize, binding, withTransport: options.withTransport,
     openReference: bindMediaSource(media),
     async confirm(scope, call, { references, count, fingerprint }) {
-      if (!scope.resolution && await options.automatic()) return true
+      if (await batchApprovalMode(scope, ['session'], options.automatic) === 'execute') return true
       if (!confirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = createHash('sha256').update(JSON.stringify(call.input)).digest('hex')
       const snapshot = { targetsDigest: fingerprint, versionsDigest: selected.version, targetRefs: { image_binding: [selected.version] },
         displaySummary: imageGenerationConfirmationSummary(selected, references, count) }
-      if (!scope.resolution) {
-        const result = await confirmation.gate.prepare(call, scope, args, snapshot)
-        return result.ok ? { kind: 'waiting', interaction: result.value } : { error: '无法申请生图确认' }
-      }
-      const result = await confirmation.gate.verify(call, scope, args, snapshot)
+      const result = await confirmBatch(confirmation.gate, call, scope, args, snapshot)
+      if (result.kind === 'waiting') return result
+      if (result.kind === 'rejected') return { error: '无法申请生图确认' }
       return result.ok && await core.db.transaction().execute(tx => confirmation.claim(tx, result.value, scope.signal))
         ? true : { error: '生图权限、配置或参考图已变化，请重新发起' }
     },

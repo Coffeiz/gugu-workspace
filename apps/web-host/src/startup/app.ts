@@ -819,8 +819,8 @@ export async function createWebUiApp(
     now: Date.now,
   })
   const runAgent = createSerialWorker()
-  async function notifySessionOwner(source:number,text:string,ownerId:string,delivery:string|null,sourceRun:string|null) {
-    const binding = await sessionRecipient(pool, source, ownerId, delivery, sourceRun)
+  async function notifySessionOwner(source:number,text:string,ownerId:string,sourceRun:string) {
+    const binding = await sessionRecipient(pool, source, ownerId, sourceRun)
     if (!binding) return false
     const platform = binding.platform as string
     if (platform !== 'qq' && platform !== 'feishu' && platform !== 'telegram' && platform !== 'wechat') return false
@@ -1815,11 +1815,7 @@ export async function createWebUiApp(
     track: createTrackOperations(pool),
   })
   if (agentRunLifecycle) {
-    const stopTracking = startSessionTracking(core.db,'postgres',{
-      async notify(source,text,ownerId,delivery) {
-        await notifySessionOwner(source,text,ownerId,delivery,null)
-      },
-    }, () => app.log.warn('会话订阅检查失败'))
+    const stopTracking = startSessionTracking(core.db,'postgres',{}, () => app.log.warn('会话跟踪检查失败'))
     app.addHook('preClose', stopTracking)
   }
   if (agentRunLifecycle)

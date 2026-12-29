@@ -1,17 +1,18 @@
+import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import { searchUploadSummary } from '@gugu/agent/tools/files/search-image'
 import { imFilePathPermission } from '@gugu/agent/scenes/im/index'
 import {saveRunModel} from './session-runs.js'
-import {bindSessionDirectory} from '../sessions/external-directory.js'
+import { bindSessionDirectory, trackExternalDispatch } from '../sessions/external-directory.js'
 import { BackgroundShell, manageBackground, taskViewQuery } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import {
-  agentPromptPreferenceFields, backgroundWaitAnchorKind, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
+  agentPromptPreferenceFields, backgroundWaitAnchorKind, readDesktopImDelivery, buildAgentStaticPrompt, canonicalAgentToolName, contextAccessScopeHash,
   createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
   createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
   createSqliteAgentSessionSource, createSubagentServiceTools, privateImAskUserPolicy, imAskUserPolicy, loadSqliteAgentRunSecret,
-  projectRecentAttachments, resolveMaxImagesPerRequest, sceneAllowsPrompt, sceneAllowsTool,
+  expediteExternalWaits, projectRecentAttachments, resolveMaxImagesPerRequest, sceneAllowsPrompt, sceneAllowsTool,
   selectHostAgentTools, stableJson, type AgentScene, type RecentAttachmentRow,
 } from '@gugu/core/agent'
 import {
@@ -43,7 +44,7 @@ import {
   readPreferenceDocument,
 } from '@gugu/core/host/preferences'
 import {
-  createSqliteAgentAdmission, drainAgentRuns, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun,
+  createSqliteAgentAdmission, drainAgentRuns, settleClosedSqliteInteraction, settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun,
 } from '@gugu/core/host/run'
 import {
   cancelVerifiedDesktopSession, sessionWorkspaceDirectories, createSqlAgentSessionDirectoryReader, createSqliteAgentExecutionPhaseReader,
@@ -56,7 +57,7 @@ import {
   cleanupDesktopDownloadStaging, createDesktopContinuationStore, createDesktopProjectUndoAdapter,
   createDesktopWebDownload, openDroppedFile, publishDesktopKnowledgeFile, readDroppedFileExcerpt,
 } from '@gugu/core/host/storage'
-import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '@gugu/core/host/tasks'
+import { desktopScheduleImConnection, desktopScheduleImPlatforms, desktopScheduleImTarget } from '@gugu/core/host/tasks'
 import {
   createCurrentTurnImageReferences, createViewMediaTool, createViewedImageCache, startViewedImageMaintenance, desktopReadPorts, readDesktopChatAttachmentDrafts,
   readViewMediaImage, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, withViewMediaReferences,
@@ -131,6 +132,7 @@ import { createDesktopReflectionRecovery, createDesktopReflectionWork } from '..
 import { startAccountRag } from '../rag/account.js'
 import { type MemoryRebuild } from '../rag/rag-worker.js'
 import { createDeliveryWorker } from '../sessions/delivery-worker.js'
+import { nativeInbox } from '@gugu/core/host/sessions'
 import { createDesktopSessionDelivery } from '../sessions/session-delivery.js'
 import { createDesktopAttachmentTools } from '../tools/attachment-tools.js'
 import { createDesktopEmailTool } from '../tools/email-tools.js'
@@ -293,6 +295,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const subagentWakeAbort = new AbortController()
   const subagentWake = createDesktopSubagentWake({
     db, databasePath, ownerId, signal: subagentWakeAbort.signal, notify,
+    async readExternal(ref, source, binding) {
+      const status = await hostRequest('agent.external.sessions', {
+        name: 'wait_status', key: '', source: { session_id: source, title: '' }, args: { ...ref, binding, session_id: Number(ref.target.slice(8)) },
+      }, AbortSignal.any([subagentWakeAbort.signal, AbortSignal.timeout(5000)]))
+      if (status && typeof status === 'object' && 'status' in status && status.status === 'failed' && 'failure' in status) {
+        const failure = publicRunFailure(status.failure)
+        if (failure) return { status: 'failed', failure }
+      }
+      return typeof status === 'string' ? status : null
+    },
     startBackgroundWake: (parent, signal) => sessionRuns.startBackgroundWake(parent, signal),
     activeRunDone: sessionId => running.get(sessionId)?.done,
     resumeCheckpoint: (checkpoint, signal) => sessionRuns.resumeCheckpoint(checkpoint, signal),
@@ -310,26 +322,57 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   })
   const { desktopSubagents, scheduleAdmittedRuns, dispatchAdmittedChild } = subagentRuntime
 
+  async function deliverImSessionText(
+    sessionId: number, runId: string, text: string,
+    hooks?: { onSent?: () => void; onError?: (error: unknown) => void },
+  ) {
+    if (!text.trim()) return
+    try {
+      const binding = await readDesktopImDelivery(db, ownerId, sessionId, runId, hooks ? text : undefined)
+      if (!binding) return
+      const outcome = await hostRequest('agent.im.replyWake', { ...binding.event, text, deliveryId: runId },
+        AbortSignal.timeout(30_000))
+      if (outcome !== 'accepted') throw new CoreError('invalid_request', 'IM 唤醒回复未确认送达')
+      hooks?.onSent?.()
+    } catch (error) {
+      hooks?.onError?.(error)
+    }
+  }
+
+  async function deliverImSessionPrompt(
+    sessionId: number, runId: string,
+    prompt: { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] },
+  ): Promise<boolean> {
+    const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
+      SELECT im.platform,im.connection_id FROM desktop_im_sessions im
+      JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+      WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
+        AND coalesce(s.chat_type,'c2c')='c2c'
+        AND EXISTS (SELECT 1 FROM agent_messages m
+          WHERE m.session_id=s.id AND m.run_id=${runId}
+            AND m.role='system' AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind})`.execute(db)
+    if (!binding) return false
+    try {
+      const sent = await hostRequest('agent.im.sendPrompt', {
+        platform: binding.platform, connectionId: binding.connection_id, prompt,
+      }, AbortSignal.timeout(30_000))
+      return typeof sent === 'string' && sent.length > 0
+    } catch {
+      return false
+    }
+  }
+
   const sessionRuns = createDesktopSessionRuns({
     db, databasePath, ownerId, admission, running, runTasks, createRunRuntime, hostRequest,
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake,
-    cancelChildren: subagentRuntime.cancelChildren, notify,
+    cancelChildren: subagentRuntime.cancelChildren, notify, deliverImSessionText, deliverImSessionPrompt,
   })
   const stopTracking = startSessionTracking(db,'sqlite',{
     async external(target, delivery, source) {
       return await hostRequest('agent.external.sessions',{ name:'tracking', key:'',
         args:{session_id:target,delivery_id:delivery}, source:{session_id:source,title:''} },AbortSignal.timeout(5000)) as string
     },
-    async notify(source,text) {
-      const {rows:[binding]} = await sql<{platform:string;connection_id:string}>`SELECT im.platform,im.connection_id
-        FROM desktop_im_sessions im JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
-        WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND im.session_id=${source}
-          AND coalesce(s.chat_type,'c2c')='c2c'`.execute(db)
-      if (binding) await hostRequest('agent.schedules.im.deliver', {
-        target:{platform:binding.platform,chatType:'c2c'},connectionId:binding.connection_id,text,
-      },AbortSignal.timeout(10000))
-    },
-  }, () => console.warn('会话订阅检查失败'))
+  }, () => console.warn('会话跟踪检查失败'))
   const deliveryWorker = createDeliveryWorker(subagentWakeAbort.signal, sessionRuns.drainSessionDeliveries)
   const { wakeSessionDelivery } = deliveryWorker
   const reflection = createDesktopReflectionRecovery({
@@ -760,6 +803,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       return rows.length === 1
     }
+    // IM 身份在进入事务前核对。事务内只通过当前连接复核租约与生效模式。
+    async function automaticSessionWrite(tx: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) {
+      if (!await authorizeWrite(tx, identity, signal)) return false
+      return sessionAutomatic(tx, 'sqlite', ownerId, Number(identity.sessionId),
+        (await readDesktopShellPreferences(tx)).automaticMode, identity.runId)
+    }
     const summaries = new Map<string, string>()
     const decisionGate = (action: 'session_set' | 'session_interact') =>
       createSqliteToolConfirmation(db, authorizeWrite, action, async (_tx, _identity, _input, snapshot) => {
@@ -900,16 +949,29 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       async target(identity: RunIdentity, id: number, signal: AbortSignal) {
         const target = await reader.target?.(identity, id, signal)
         if (!target) return null
-        const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
-          SELECT platform,connection_id FROM desktop_im_sessions
-          WHERE owner_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')} AND session_id=${id}`.execute(db)
+        const { rows: [binding] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
+          SELECT im.platform,im.connection_id,s.chat_type FROM desktop_im_sessions im
+          JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+          WHERE im.owner_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')} AND session_id=${id}`.execute(db)
         if (!binding) return target
         const platform = desktopScheduleImPlatforms.find(value => value === binding.platform)
+        if (binding.chat_type === 'group') {
+          const route = desktopScheduleImTarget.safeParse(await hostRequest('agent.im.resolveGroupTarget',
+            { platform, connectionId:binding.connection_id },signal))
+          return route.success && route.data.chatType === 'group' && route.data.platform === platform &&
+            desktopScheduleImConnection(route.data) === binding.connection_id ? target : null
+        }
         const current = platform && await privateScheduleImTarget(platform, identity, signal)
         return current && desktopScheduleImConnection(current) === binding.connection_id ? target : null
       },
     }
-    const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery) : undefined
+    const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery, async (owner, targetId) => {
+      const ownerKey = dataContext(owner).ownerId.replaceAll('-', '')
+      const { rows: [row] } = await sql<{ active_run_id: string | null }>`
+        SELECT active_run_id FROM agent_sessions WHERE user_id=${ownerKey} AND id=${targetId}`.execute(db)
+      if (!row?.active_run_id) return false
+      return settleClosedSqliteInteraction(db, databasePath, { ownerId: owner, sessionId: String(targetId), runId: row.active_run_id })
+    }, { secret, wake: scheduleSubagentWake }) : undefined
     const directory = delivery && !scheduled
       ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,hostRequest,db,
           imSession ? (identity, signal) => ownerImReplySource(db, identity,
@@ -919,21 +981,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const registry = createOwnerToolRegistry({
       ...directory,
       sessions: delivery && !scheduled ? withSessionDecisions(directory.sessions, {
-        db, backend: 'sqlite', enabled: !groupChat && !!config, automaticEnabled: true,
-        authorizeGroupRead: groupChat ? async (identity,signal) =>
-          (await scheduleImTarget(identity,signal))?.chatType === 'group' : undefined,
-        privateHandoff: groupChat ? async (identity,text,signal) => {
-          const group = await scheduleImTarget(identity,signal)
-          if (!group || group.chatType !== 'group') return false
-          const target = await privateScheduleImTarget(group.platform,identity,signal)
-          if (!target || target.botId !== group.botId || target.recipient !== group.boundUserId ||
-              target.boundUserId !== group.boundUserId) return false
-          await hostRequest('agent.schedules.im.deliver',{
-            target:{platform:group.platform,chatType:'c2c'},connectionId:desktopScheduleImConnection(target),text,
-          },signal)
-          return true
-        } : undefined,
-        secret, summaries, confirm: permissionConfirmation, respond: responseConfirmation,
+        db, backend: 'sqlite', enabled: !!config, automaticEnabled: true, groupChat,
+        authorizeOwner: imSession ? (identity,signal) => authorizeOwnerTool(identity,'session_send',signal) : undefined,
+        secret, summaries, confirm: imSession?.platform === 'wechat' ? undefined : permissionConfirmation, respond: responseConfirmation,
         firstSend:directory.sessionSend,
         initialSettings: {
           models: async () => await hostRequest('agent.schedules.modelCatalog', {}) as Awaited<ReturnType<import('@gugu/core/host/sessions').InitialSessionPorts['models']>>,
@@ -947,11 +997,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await sessionRuns.notifyCancel(id, identity.runId)
           return true
         },
-        async desktopSettings(tx, identity, signal) {
-          if (!await authorizeWrite(tx, identity, signal)) return false
-          return sessionAutomatic(tx, 'sqlite', ownerId, Number(identity.sessionId),
-            (await readDesktopShellPreferences(tx)).automaticMode, identity.runId)
-        },
+        authorizeCreate: config ? (identity, signal) => authorizeOwnerTool(identity, 'session_set', signal) : undefined,
+        automaticCreate: automaticSessionWrite,
+        desktopSettings: automaticSessionWrite,
         baseline: async () => (await readDesktopShellPreferences()).automaticMode,
         async submit(_owner, target, run, prompt, event, reply) {
           if (!config) throw new Error('交互不可用')
@@ -961,10 +1009,27 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await sessionRuns.respond(target, run, prompt, event, reply, selected.config, embedding)
         },
         async external(name, args, key, identity, signal) {
-          if (!await authorize(identity) || (imSession && !await desktopPrivateImOwner(identity, signal)))
+          if (!await authorize(identity) || (imSession && !await authorizeOwnerTool(identity, 'session_set', signal)))
             return { error: '身份已失效' }
-          return await hostRequest('agent.external.sessions', { name, args, key,
-            source: { session_id: Number(identity.sessionId), title: '', runId: identity.runId } }, signal) as Record<string, unknown>
+          const source = { session_id: Number(identity.sessionId), title: '', runId: identity.runId }
+          const request = (operation: string) => hostRequest('agent.external.sessions', { name: operation, args, key, source }, signal)
+          try {
+            const value = await request(name) as Record<string, unknown>
+            if (name === 'session_control' && args.action === 'create' && value.created === true &&
+                typeof value.session_id === 'number' && value.first_dispatch && typeof value.first_dispatch === 'object') {
+              return { ...value, first_dispatch: await trackExternalDispatch(db, source.session_id, value.session_id,
+                value.first_dispatch as Record<string, unknown>) }
+            }
+            return value
+          } catch (error) {
+            // 仅核对同一次已确认写入的事务收据，绝不重发创建、首发任务或切换请求。
+            if (!args.expected || signal.aborted) throw error
+            const create = name === 'session_control' && args.action === 'create' && args.driver !== 'gugu'
+            if (!create && !(name === 'session_set' && args.workspace_id && Number(args.session_id) > 2147483647)) throw error
+            const receipt = await request(create ? 'create_receipt' : 'workspace_receipt')
+            if (!receipt) throw error
+            return receipt as Record<string, unknown>
+          }
         },
       }) : directory.sessions,
       imageGeneration,
@@ -1343,7 +1408,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await createNativeMemoryHistory(tx, 'sqlite', ownerId, '').queueCompaction(session, throughRun)
         },
       } } : {}),
-      settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
+      settleStoppedRun: (identity, cause) => settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, cause),
       db, secret, history: { backgroundWaitEnabled: ownerBackgroundWait, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
         async bindRun(tx, identity, input) {
@@ -1454,36 +1519,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
             void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           }
           if (desktopReply && input.text.trim()) {
-            const { rows: [binding] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
-              SELECT im.platform,im.connection_id,s.chat_type FROM desktop_im_sessions im
-              JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
-              WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
-                AND (
-                  EXISTS (SELECT 1 FROM agent_session_send_receipts r
-                    WHERE r.target_session_id=s.id AND r.target_run_id=${input.identity.runId}
-                      AND r.dispatch='started')
-                  OR EXISTS (SELECT 1 FROM agent_messages m
-                    WHERE m.session_id=s.id AND m.run_id=${input.identity.runId}
-                      AND m.role='system' AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind})
-                )`.execute(db)
-            if (binding) {
-              try {
-                const isGroup = binding.chat_type === 'group'
-                const target = isGroup
-                  ? await hostRequest('agent.im.resolveGroupTarget', { platform: binding.platform, connectionId: binding.connection_id })
-                  : { platform: binding.platform, chatType: 'c2c' }
-                if (target) {
-                  await hostRequest('agent.schedules.im.deliver', isGroup
-                    ? { target, text: input.text }
-                    : { target, connectionId: binding.connection_id, text: input.text },
-                  AbortSignal.timeout(30_000))
-                  agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' })
-                }
-              } catch (error) {
+            await deliverImSessionText(sessionId, input.identity.runId, input.text, {
+              onSent: () => agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' }),
+              onError: error => {
                 agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.session.im.failed' })
                 agentLog.diagnose('finalization_hook_failed', { identity: input.identity, phase: 'finalization', error })
-              }
-            }
+              },
+            })
           }
           if (desktopReply) {
             void hostRequest('agent.chat.reply', {
@@ -1613,6 +1655,29 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
   let closing: Promise<void> | undefined
   return {
+    async inbox(input: Record<string,unknown>, signal: AbortSignal) {
+      if (input.op === 'wait_changed') {
+        const target = input.target
+        if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 2147483647)
+          throw new CoreError('invalid_request', '等待目标无效')
+        if (await expediteExternalWaits(db, ownerId, target)) void subagentWake.scanBackgroundWaits()
+        return {}
+      }
+      const secret=await loadSqliteAgentRunSecret(db,databasePath)
+      if(input.op!=='local') return nativeInbox(db,ownerId,secret,input)
+      const {source,target,run,key,message,driver,title}=input
+      if(typeof source!=='number'||!Number.isSafeInteger(source)||source<=2147483647||
+        typeof target!=='number'||!Number.isSafeInteger(target)||target<=0||target>2147483647||
+        typeof message!=='string'||!message.trim()||typeof key!=='string'||!key||
+        typeof run!=='string'||!run||typeof driver!=='string'||typeof title!=='string')
+        throw new CoreError('invalid_request','无效投递')
+      const port=createDesktopSessionDelivery(db,wakeSessionDelivery,undefined,{secret,wake:scheduleSubagentWake},{
+        title, driver,
+      })
+      const result=await port.sessionSend.commit({ownerId,sessionId:String(source),runId:run,roundId:'native'},
+        {session_id:target,message,if_busy:input.queue===true?'queue':'reject'},{toolCallId:key},signal)
+      return result.kind==='completed' ? result.value : {error:'投递未完成'}
+    },
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async backgroundTask(sessionId: number, raw: unknown) {
       const query = taskViewQuery.safeParse(raw)

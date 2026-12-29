@@ -12,7 +12,7 @@ const lease: AgentDispatchLease = {
   mode: 'start', cancelRequested: false,
 }
 
-test('IM 群聊仅允许已验证的主人确认 Shell 和生图，私人操作仍限私聊', () => {
+test('IM 群聊仅允许已验证的主人确认 Shell、生图和会话协作，私人操作仍限私聊', () => {
   const make = (chatType: 'c2c' | 'group', platform: 'qq' | 'wechat', owner: boolean, action = 'delete_client') =>
     createWebAgentToolConfirmation({
       lease: { ...lease, input: { ...lease.input, v: 3, source: 'im', origin: null,
@@ -25,7 +25,7 @@ test('IM 群聊仅允许已验证的主人确认 Shell 和生图，私人操作�
   assert.ok(make('c2c', 'qq', true).gate)
   assert.throws(() => make('c2c', 'qq', false))
   assert.throws(() => make('group', 'qq', true))
-  for (const name of ['shell', 'generate_image']) {
+  for (const name of ['shell', 'generate_image', 'session_set', 'session_interact']) {
     assert.ok(make('group', 'qq', true, name).gate)
     assert.throws(() => make('group', 'qq', false, name))
     assert.throws(() => make('group', 'wechat', true, name))

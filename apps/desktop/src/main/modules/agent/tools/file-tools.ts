@@ -1,3 +1,4 @@
+import { confirmBatch } from '@gugu/core/agent'
 import { trashApprovalMode } from '@gugu/core/agent'
 import { dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, normalizeDeleteItemTargets } from '@gugu/core/agent'
 import { isAbsolute } from 'node:path'
@@ -73,11 +74,9 @@ export async function createDesktopFileTools(options: {
       if (mode !== 'execute') {
         const snapshot = { targetsDigest: digest(parsed.targets), versionsDigest: digest(resolved), targetIds: {} }
         const argsDigest = digest(parsed.input)
-        if (mode === 'request') {
-          const prepared = await deleteItemConfirmation.gate.prepare(call, scope, argsDigest, snapshot)
-          return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('无法申请废纸篓操作确认')
-        }
-        const confirmed = await deleteItemConfirmation.gate.verify(call, scope, argsDigest, snapshot)
+        const confirmed = await confirmBatch(deleteItemConfirmation.gate, call, scope, argsDigest, snapshot)
+        if (confirmed.kind === 'waiting') return confirmed
+        if (confirmed.kind === 'rejected') return fail('无法申请废纸篓操作确认')
         if (!confirmed.ok || !await db.transaction().execute(tx => deleteItemConfirmation.claim(tx, confirmed.value, scope.signal)))
           return fail('废纸篓确认已失效或目标已变化')
       }

@@ -1,3 +1,4 @@
+import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import { desktopScheduleImConnection, desktopSchedulePrivateBinding } from '@gugu/core/host/tasks'
 import { sessionAutomatic } from '@gugu/core/host/sessions'
 import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
@@ -111,8 +112,17 @@ export function createDesktopSubagentRuntime(options: {
       if (!reference || reference.type !== 'file' || typeof reference.id !== 'string' || typeof reference.label !== 'string'
         || (!workspaceFileReferenceId.test(reference.id) && !droppedFileReferenceId.test(reference.id))) return []
       const ref = desktopFileReferenceKey(reference.id)
-      return allowed.has(ref) ? [{ id: reference.id, ref, label: reference.label }] : []
+      // 链接只作为本轮附件的别名，不据此打开其他文件或扩大授权范围。
+      const link = 'gugu://open-object/file/' + reference.id
+      return [ref, link].filter(key => allowed.has(key))
+        .map(key => ({ id: reference.id as string, ref, key, label: reference.label as string }))
     })
+  }
+
+  // 子任务可能在父运行结束后启动，始终使用原运行的发言事件复核，不能沿用群内最近一次授权。
+  async function groupParentAllowed(parent: RunIdentity, name: string, signal?: AbortSignal, reader = db) {
+    const receipt = await desktopImGroupRunEvent(reader, parent) ?? await desktopImGroupRunEvent(reader, parent, 'completed')
+    return !!receipt && await hostRequest('agent.im.authorizeGroupTool', { ...receipt, name }, signal) === true
   }
 
   async function parentWorkspace(parent: RunIdentity, reader = db) {
@@ -143,19 +153,17 @@ export function createDesktopSubagentRuntime(options: {
       },
       async parentBinding(identity) {
         if (identity.ownerId !== ownerId) return null
-        const { rows } = await sql`SELECT 1 FROM agent_run_admissions a
+        const { rows: [session] } = await sql<{ chat_type: string | null }>`SELECT s.chat_type FROM agent_run_admissions a
           JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
           WHERE a.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')} AND a.session_id=${Number(identity.sessionId)}
-            AND a.run_id=${identity.runId} AND (s.source IS NULL OR s.source='web')
-            AND (COALESCE(s.chat_type,'c2c')='c2c' OR NOT EXISTS(
-              SELECT 1 FROM desktop_im_sessions im WHERE im.session_id=s.id AND im.owner_id=s.user_id
-            ))`.execute(db)
-        const checkpoint = rows.length ? await store.read(identity) : null
+            AND a.run_id=${identity.runId} AND (s.source IS NULL OR s.source='web')`.execute(db)
+        if (!session || (session.chat_type === 'group' && !await groupParentAllowed(identity, 'agent_inspect'))) return null
+        const checkpoint = await store.read(identity)
         return checkpoint?.context ? { agentId: 'builtin:main', modelIdentity: checkpoint.context.modelIdentity, workspaceFingerprint: (await parentWorkspace(identity)).fingerprint } : null
       },
       async authorizeResources(identity, refs) {
         if (identity.ownerId !== ownerId) return false
-        const authorized = new Set((await searcherFileReferences(identity, refs)).map(item => item.ref))
+        const authorized = new Set((await searcherFileReferences(identity, refs)).map(item => item.key))
         return refs.every(ref => authorized.has(ref))
       },
     })
@@ -218,17 +226,27 @@ export function createDesktopSubagentRuntime(options: {
     const matches = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
       && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
     const readParentIm = async (tx: Kysely<Database>) => {
-      const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
-        SELECT platform,connection_id FROM desktop_im_sessions
-        WHERE owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')}
+      const { rows: [binding] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
+        SELECT im.platform,im.connection_id,s.chat_type FROM desktop_im_sessions im
+        JOIN agent_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+        WHERE im.owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')}
           AND session_id=${Number(parent.sessionId)}`.execute(tx)
       return binding
     }
     const parentIm = await readParentIm(db)
+    if (!parentIm) {
+      const { rows } = await sql`SELECT 1 FROM agent_sessions WHERE id=${Number(parent.sessionId)}
+        AND user_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')} AND chat_type='group'`.execute(db)
+      if (rows.length) throw new CoreError('conflict', '群聊绑定已失效')
+    }
+    if (parentIm?.chat_type === 'group' && !await groupParentAllowed(parent, 'agent_message', signal))
+      throw new CoreError('conflict', '群聊子运行授权已失效')
     const parentShellAuthorized = async (tx: Kysely<Database>, signal: AbortSignal) => {
       const current = await readParentIm(tx)
       if (!parentIm) return !current
       if (!current || current.platform !== parentIm.platform || current.connection_id !== parentIm.connection_id) return false
+      if (current.chat_type !== parentIm.chat_type) return false
+      if (current.chat_type === 'group') return groupParentAllowed(parent, 'shell', signal, tx)
       const target = desktopSchedulePrivateBinding.safeParse(
         await hostRequest('agent.schedules.im.privateTarget', { platform: current.platform }, signal),
       )
@@ -294,7 +312,9 @@ export function createDesktopSubagentRuntime(options: {
     }), "按父会话权限执行 Shell。")
     const tools = createToolRegistry({
       tools: definitions, confirmationGatedDestructiveTools: [shell],
-      authorize: async (candidate, name) => matches(candidate) && await workspaceCurrent() && (await configuredAgentTools([name])).length === 1,
+      authorize: async (candidate, name) => matches(candidate) && await workspaceCurrent()
+        && (parentIm?.chat_type !== 'group' || await groupParentAllowed(parent, 'agent_message', signal))
+        && (await configuredAgentTools([name])).length === 1,
     })
     const accessScopeHash = digest([identity, modelIdentity, ...(launch.workspaceFingerprint === undefined ? [] : [launch.workspaceFingerprint])])
     const context: CanonicalContextPorts = {
@@ -405,7 +425,7 @@ export function createDesktopSubagentRuntime(options: {
         } finally { await runtime.close() }
       } catch (error) {
         if (error instanceof AgentRunError && ['conflict', 'lease_lost', 'persistence_unknown'].includes(error.code)) {
-          await settleStoppedSqliteAgentRun(db, databasePath, identity, parent)
+          await settleStoppedSqliteAgentRun(db, databasePath, identity, parent, error)
           scheduleSubagentWake(parent)
           notify(Number(parent.sessionId), parent.runId)
           return
@@ -447,6 +467,7 @@ const SUBAGENT_WAKE_RESUME_TIMEOUT_MS = 30_000
 
 
 export function createDesktopSubagentWake(options: {
+  readExternal?: Parameters<typeof flushBackgroundWaits>[4]
   db: SqlDataRuntime['db']
   databasePath: string
   ownerId: string
@@ -470,7 +491,7 @@ export function createDesktopSubagentWake(options: {
       try {
         const secret = await loadSqliteAgentRunSecret(db, databasePath)
         const inbox = createAgentInbox(db, secret)
-        const count = await flushBackgroundWaits(db, ownerId, Date.now(), inbox.enqueueBackgroundWait)
+        const count = await flushBackgroundWaits(db, ownerId, Date.now(), inbox.enqueueBackgroundWait, options.readExternal)
         const pendingRuns = await readBackgroundWakeCandidates(db, ownerId)
         for (const identity of pendingRuns) {
           if (signal.aborted) break
@@ -514,7 +535,11 @@ export function createDesktopSubagentWake(options: {
   async function attemptSubagentWake(parent: RunIdentity): Promise<void> {
     const sessionId = Number(parent.sessionId)
     const active = activeRunDone(sessionId)
-    if (active) await Promise.allSettled([active])
+    if (active) {
+      await Promise.allSettled([active])
+      // 回报可能恰好落在最后一次收件箱读取与终态提交之间。
+      if (!signal.aborted) await scanBackgroundWaits()
+    }
     if (signal.aborted) return
     const { rows: [admission] } = await sql<{ run_id: string }>`SELECT a.run_id FROM agent_run_admissions a
       WHERE a.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')} AND a.session_id=${sessionId} AND a.run_id=${parent.runId}`.execute(db)

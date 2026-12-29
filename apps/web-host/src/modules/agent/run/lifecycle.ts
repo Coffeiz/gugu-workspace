@@ -91,8 +91,9 @@ export function createWebAgentRunLifecycle(options: {
       if (pending.rowCount) return
       const sequence = Number(session.rows[0].last_message_seq) + 1
       const anchor = await withBorrowedAgentPostgres(client, async tx => {
-        if (!(await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId, 'postgres')).length) return null
-        return writeBackgroundWakeAnchor(tx, identity, sequence, new Date().toISOString(), 'postgres')
+        const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId, 'postgres')
+        if (!candidate) return null
+        return writeBackgroundWakeAnchor(tx, identity, sequence, new Date().toISOString(), 'postgres', candidate.runId)
       })
       if (anchor === null) return
       await client.query('UPDATE agent_sessions SET last_message_seq=$3 WHERE user_id=$1 AND id=$2',

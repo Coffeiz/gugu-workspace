@@ -1,16 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { externalChannel, nativeDrivers, nativeProviders, type Command } from '@gugu/external-agents/contracts'
 import type { ExternalService, ExternalDirectory, LocalTools } from '@gugu/external-agents/server'
-import type { ImReplyTarget } from '@gugu/core/host/sessions'
 import type { RuntimeLog } from '@gugu/log/runtime'
 import { DesktopError } from '../../core-host.js'
 
 interface DesktopAgentPorts {
   report: RuntimeLog
   tools: Omit<LocalTools, 'check'>
-  deliverReply(input: { source: number; external: number; delivery: string; target: ImReplyTarget; text: string }): Promise<'sent' | 'unavailable' | 'unknown'>
   pickClient(name: string): Promise<string | undefined>
   owner: string
   directory: string
@@ -18,7 +17,7 @@ interface DesktopAgentPorts {
   resolveHistoryFile(path: string): Promise<{ id: string; kind: string } | null>
   resolveDrop(id: string): Promise<{ path: string; type?: string } | null>
   available(): boolean
-  resolve(id: string): Promise<{ path: string; identity: string }>
+  resolve(id: string): Promise<{ path: string; identity: string; name?: string }>
   publish(update: { id: string; delivery: string; seq: number; generation: string }): void
 }
 
@@ -36,7 +35,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       throw new DesktopError('forbidden', '请选择已授权的工作区')
     const root = await ports.resolve(id)
     check()
-    return { path: realpathSync(root.path), identity: root.identity }
+    return { path: realpathSync(root.path), identity: root.identity, name: root.name }
   }
   const ledger = join(ports.directory, 'external-agents.db')
   async function ensure(validate = check) {
@@ -62,10 +61,16 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
             failure => ports.report('external.probe_failed', { externalProbe: failure }),
             ports.resolveHistoryFile,
             ports.calendar,
+            failure => ports.report('external.creation_failed', { externalCreation: failure }),
           )
           hub = new ExternalDirectory(store, active, { ...ports.tools, check })
+          active.onWaitChange = target => {
+            if (!disposed && ports.available())
+              void ports.tools.inbox?.({ op: 'wait_changed', target }).catch(() => undefined)
+          }
           active.accessFor = (id) => hub?.access(id)
           hub.startWakes()
+          hub.resumeInbox()
         } catch (error) {
           db.close()
           throw error
@@ -88,8 +93,25 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       await ensure()
       await active?.preconnect()
     },
-    async route(params: Record<string, unknown>) {
+    async createFromCli({ confirmed, request }: Record<string, unknown>) {
+      if (confirmed !== true || !request || typeof request !== 'object' || Array.isArray(request))
+        throw new DesktopError('invalid_request', '需要明确确认创建会话')
+      const op = ports.tools.collaboration?.('agent_create', request as Record<string, unknown>)
+      if (op?.action !== 'createSession') throw new DesktopError('invalid_request', '创建参数无效')
       await ensure()
+      const value = await hub!.route(op.name, op.args, randomUUID(), check, {
+        cli: true, validateSend: check, write: async (_summary, force) => !force,
+        settings: async () => false, detail: async () => false, root: async () => { throw new Error() },
+      })
+      return ports.tools.result?.('agent_create', value) ?? value
+    },
+    async route(params: Record<string, unknown>, signal?: AbortSignal) {
+      // 请求在读取原生历史期间可能已超时或被用户取消，登记投递前必须再次检查。
+      const valid = () => {
+        check()
+        signal?.throwIfAborted()
+      }
+      await ensure(valid)
       if (
         typeof params.name !== 'string' ||
         typeof params.key !== 'string' ||
@@ -97,20 +119,13 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
         typeof params.args !== 'object'
       )
         throw new Error()
-      const source = params.source as { session_id: number; title: string; runId?: string; replyTarget?: ImReplyTarget } | undefined
+      const source = params.source as { session_id: number; title: string; runId?: string } | undefined
       if (params.name === 'session_send' && (!source || !Number.isSafeInteger(source.session_id) ||
           source.session_id <= 0 || typeof source.title !== 'string')) throw new Error('来源会话无效')
       const args = params.args as Record<string, unknown>
-      const target = source?.replyTarget
-      const reply = params.name === 'session_send' && source && target ? {
-        group: target.chatType === 'group',
-        deliver(delivery: string, text: string) {
-          check()
-          return ports.deliverReply({ source: source.session_id, external: Number(args.session_id), delivery, target, text })
-        },
-      } : undefined
-      return hub!.route(params.name, args, params.key, undefined, undefined,
-        source && { sessionNumber: source.session_id, sessionTitle: source.title, driverId: 'gugu' }, source?.runId, reply)
+      // 回报通过共享收件箱的可信派单关系核验原 IM，不从工具参数接收回信地址。
+      return hub!.route(params.name, args, params.key, valid, undefined,
+        source && { sessionNumber: source.session_id, sessionTitle: source.title, driverId: 'gugu' }, source?.runId)
     },
     close() {
       disposed = true

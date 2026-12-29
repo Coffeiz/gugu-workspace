@@ -1,10 +1,24 @@
 import { mergeSessionDirectory } from '@gugu/core/host/tools'
 import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/core/host/tools'
-import { subscribeSession, type ownerImReplySource } from '@gugu/core/host/sessions'
+import { canRegisterPeerWait, subscribeSession, type ownerImReplySource } from '@gugu/core/host/sessions'
 import type { SqlDataRuntime } from '@gugu/core/data'
 type Request = (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 const external = (id: number) => id > 2147483647
 type Row = Awaited<ReturnType<SessionDirectoryPort['list']>>[number]
+
+// 普通发送和创建首发共用同一登记逻辑。仅跟踪已取得收据的请求，不跟踪回报或重发消息。
+export async function trackExternalDispatch(db: SqlDataRuntime['db'], source: number, target: number,
+  value: Record<string, unknown>) {
+  const delivery = value.delivery_id ?? value.run_id
+  if (!external(target) || value.error || value.dispatch === 'reported' || value.original_dispatch === 'reported' ||
+      typeof delivery !== 'string' || !delivery || (value.target_session_id !== undefined && value.target_session_id !== target))
+    return value
+  try {
+    return { ...value, ...await subscribeSession(db, source, target, delivery) }
+  } catch {
+    return { ...value, tracking: false, tracking_error: '消息已投递，跟踪登记未确认，请用 agent_read 核对进度，勿重复发送。' }
+  }
+}
 
 export async function bindSessionDirectory(base: SessionDirectoryPort, send: SessionSendGatePort, host: Request,
   db?: SqlDataRuntime['db'],
@@ -26,7 +40,13 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
     },
     async read(identity, input, signal) {
       if (!external(input.session_id)) return base.read(identity, input, signal)
-      return route('session_read', input, '', signal)
+      const result = await route<Awaited<ReturnType<SessionDirectoryPort['read']>>>('session_read', input, '', signal)
+      if (db && input.view === 'status' && (input.run_id || input.delivery_id) && result && 'snapshot' in result &&
+          result.snapshot && !result.snapshot.stale) {
+        result.snapshot.can_wake = typeof result.snapshot.wake_binding === 'string' &&
+          await canRegisterPeerWait(db, identity, 'sqlite')
+      }
+      return result
     },
     async target(identity, id, signal) {
       if (!external(id)) return base.target?.(identity, id, signal) ?? null
@@ -34,7 +54,8 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
     },
     async receipt(identity, target, call) {
       if (!external(target.session_id)) return base.receipt?.(identity, target, call) ?? null
-      return route('receipt', { session_id: target.session_id }, key(identity, call))
+      return route('receipt', { session_id: target.session_id }, key(identity, call), undefined,
+        { session_id:Number(identity.sessionId), title:'', runId:identity.runId })
     },
     async configure(input, scope, call) {
       if (input.action !== 'get') throw new Error('设置变更必须通过会话权限门')
@@ -43,7 +64,10 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
         input,
         key(scope.identity, call.id),
         scope.signal,
-      )
+      ).catch((): Record<string, unknown> => {
+        scope.signal.throwIfAborted()
+        return { code: 'settings_read_failed', error: '未能取得会话设置，请先用 agent_list 核对目标及客户端连接，再重新查询' }
+      })
       return {
         kind: 'completed',
         successful: !value.error,
@@ -59,23 +83,32 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
       const source = imSource ? await imSource(identity, signal)
         : await base.target?.(identity, Number(identity.sessionId), signal)
       signal.throwIfAborted()
-      if (!source) throw new Error('来源会话不可用')
-      const value = await route<Record<string, unknown>>(
-        'session_send',
-        input,
-        key(identity, request.toolCallId),
-        signal, source,
-      )
-      if (db && !value.error && typeof value.run_id === 'string') {
-        try {
-          Object.assign(value, await subscribeSession(db, source.session_id, input.session_id, value.run_id, input.notify))
-        } catch {
-          return { kind: 'completed', mutated: true, successful: true, value: {
-            ...value, tracking: false, tracking_error: '消息已投递，跟踪登记未确认，请用 agent_read 核对进度，勿重复发送。',
+      if (!source) return {
+        kind: 'completed', successful: false, mutated: false,
+        value: { code: 'source_unavailable', error: '来源会话不可用或无法核验 IM 授权，消息未发送。' },
+      }
+      const requestKey = key(identity, request.toolCallId)
+      const sender = { ...source, runId: identity.runId }
+      let value: Record<string, unknown>
+      try {
+        value = await route('session_send', input, requestKey, signal, sender)
+      } catch {
+        signal.throwIfAborted()
+        // 宿主响应中断时可能已经入队。只按原请求键核对，不重放写入，也不把缺少回执当成未发送。
+        const receipt = await route<Record<string, unknown> | null>('receipt',
+          { session_id: input.session_id }, requestKey, signal, sender).catch(() => null)
+        signal.throwIfAborted()
+        if (receipt?.target_session_id !== input.session_id || typeof receipt.delivery_id !== 'string' ||
+            !receipt.delivery_id || receipt.dispatch !== 'replayed' || receipt.error) {
+          return { kind: 'completed', successful: false, mutated: false, value: {
+            target_session_id: input.session_id, dispatch: 'unknown', code: 'outcome_unknown',
+            error: '未能核对投递结果，请用 agent_read 检查目标会话，勿重复发送。',
           } }
         }
+        value = receipt
       }
-      return { kind: 'completed', mutated: !value.error, successful: !value.error, value }
+      return { kind: 'completed', mutated: !value.error, successful: !value.error,
+        value: db ? await trackExternalDispatch(db, source.session_id, input.session_id, value) : value }
     },
   }
   return { sessions, sessionSend }

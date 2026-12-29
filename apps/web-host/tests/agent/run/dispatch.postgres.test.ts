@@ -553,20 +553,29 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     const { compileLogicalMigrations } = await import('../../../../../packages/database/src/migrations/plan.js')
     const { sessionDecisions } = await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')
     const { sessionNotifications } = await import('../../../../../packages/database/src/migrations/0098_session_notifications.js')
-    for (const migration of compileLogicalMigrations('postgres',[sessionDecisions,sessionNotifications]))
+    const { inboxDeliveries } = await import('../../../../../packages/database/src/migrations/0105_agent_inbox_deliveries.js')
+    await pool.query(agentInboxSchema('bytea'))
+    await pool.query(`INSERT INTO agent_sessions(id) VALUES (9);
+      INSERT INTO agent_session_send_receipts VALUES
+        (9,'source','r','c1',10,31,'task','started'), (9,'retry','r','c2',10,31,'task','replayed')`)
+    for (const migration of compileLogicalMigrations('postgres',[sessionDecisions,sessionNotifications,inboxDeliveries]))
       for (const step of migration.statements) await pool.query(step.sql)
+    assert.equal((await pool.query('SELECT 1 FROM agent_inbox_calls')).rowCount,2)
+    assert.equal((await pool.query('SELECT 1 FROM agent_inbox_deliveries')).rowCount,1)
+    assert.equal((await pool.query("SELECT to_regclass('agent_session_send_receipts') AS old")).rows[0].old,null)
     const ownerId = randomUUID(), sender = { ownerId, sessionId: '1', runId: 'synthetic', roundId: 'round' }
     await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
     let notifications = 0
     const delivery = createPostgresSessionDelivery({
       db, pool, dispatchSecret: 'synthetic', dispatchTtlSeconds: 3600,
       pin: async () => ({ accessVersion: 'a'.repeat(64), modelIdentity: 'gugu-model-v1.a.b', accessScopeHash: 'b'.repeat(64) }),
-      async notify() {
+      async notify(identity) {
+        if (identity.sessionId === '1') return
         notifications++
         assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, notifications)
       },
     })
-    const input = { session_id: 2, message: '合成正文', notify:['interaction','completed'] }
+    const input = { session_id: 2, message: '合成正文' }
     const signal = new AbortController().signal
     const request = (toolCallId: string) => ({ toolCallId })
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
@@ -588,53 +597,24 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     const { subscribeSession } = await import('@gugu/core/host/sessions')
     const silent = await subscribeSession(db,1,2,'silent')
     assert.equal(silent.tracking,true)
-    assert.deepEqual(silent.notify,[])
+    assert.deepEqual(silent,{delivery_id:'silent',tracking:true})
     await pool.query("INSERT INTO agent_run_checkpoints VALUES ($1,2,'silent','failed')",[ownerId])
-    const recipients: string[] = []
-    const collect = () => collectSessionEvents(db,'postgres',{async notify(source,_text,owner,delivery){
-      recipients.push([source,owner,delivery].join('/'))
-    }})
+    const collect = () => collectSessionEvents(db,'postgres')
     await Promise.all([collect(),collect()])
     await collect()
-    assert.deepEqual(recipients,[`1/${ownerId}/${delivery_id}`])
+    assert.equal((await pool.query('SELECT 1 FROM agent_session_notifications')).rowCount,0)
     assert.deepEqual(await tracking(ownerId,1,{action:'status',delivery_id:'silent'}),{tracking:false,event:'failed'})
     assert.equal((await pool.query('SELECT target FROM site_notifications')).rowCount,0)
     assert.deepEqual(await tracking(ownerId,1,{action:'status',delivery_id}),{tracking:true,event:'interaction'})
-    // 从目标提交到 IM 投递回调，覆盖监听正在扫描时再次收到事件的路径。
-    const {startSessionTracking,wakeSessionTracking} = await import('@gugu/core/host/sessions')
-    const samples: number[] = []
-    let ack = Promise.withResolvers<void>()
-    const close = startSessionTracking(db,'postgres',{
-      async notify(source,_,owner,delivery) {
-        assert.deepEqual([source,owner,delivery],[1,ownerId,delivery_id])
-        ack.resolve()
-      },
-    },err => ack.reject(err))
-    try {
-      for (let i=0;i<100;i++) {
-        ack = Promise.withResolvers<void>()
-        await pool.query(`UPDATE interaction_prompts SET id=id+1;
-          UPDATE agent_interaction_bindings SET prompt_id=prompt_id+1`)
-        const before = performance.now()
-        wakeSessionTracking('postgres')
-        let timeout: NodeJS.Timeout | undefined
-        try {
-          await Promise.race([ack.promise,new Promise<never>((_,reject) => {
-            timeout = setTimeout(() => reject(new Error('等待通知超时')),5000)
-          })])
-        } finally { clearTimeout(timeout) }
-        samples.push(performance.now()-before)
-      }
-    } finally { await close() }
-    const p95 = samples.sort((a,b) => a-b)[94]!
-    console.info('隔离 PostgreSQL 跟踪 100 次，P95 毫秒',p95)
-    assert.ok(p95 < 2000)
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM site_notifications')).rows[0].n,0)
+    // 并发扫描同一交互只更新跟踪记录，不产生站内或 IM 通知。
+    await pool.query('UPDATE interaction_prompts SET id=id+1; UPDATE agent_interaction_bindings SET prompt_id=prompt_id+1')
+    await Promise.all([collect(),collect()])
+    assert.equal((await pool.query('SELECT last_event FROM agent_session_tracking WHERE delivery_id=$1',[delivery_id])).rows[0].last_event,'interaction:8')
     assert.equal((await tracking(ownerId,1,{action:'stop',delivery_id})).tracking,false)
     assert.equal((await tracking(ownerId,1,{action:'stop',delivery_id})).tracking,false)
     await pool.query("UPDATE agent_run_checkpoints SET status='completed'")
     await collect()
-    assert.equal(recipients.length,1)
+    assert.equal((await tracking(ownerId,1,{action:'status',delivery_id})).event,'interaction')
     const { rows } = await pool.query('SELECT content_json,origin,sent_at FROM agent_messages WHERE session_id=2')
     assert.equal(rows.length, 1)
     assert.equal(rows[0]?.origin, 'agent')
@@ -661,20 +641,64 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, queuedInput, request('third'), signal)), /"dispatch":"queued"/)
     assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount, 2)
     assert.equal(notifications, 2)
-    // 同目标两个来源，先不启动通知投递器，再并发恢复，不能重放任务。
+    // 同目标两个来源并发跟踪，保持独立回执。
     await pool.query("INSERT INTO agent_sessions VALUES (3,$1,'第二来源','web',0,now(),'running',0)",[ownerId])
     const second = {...sender,sessionId:'3',runId:'second-source'}
     await delivery.sessionSend.commit(second,queuedInput,request('another'),signal)
     assert.equal(notifications,3)
-    await pool.query(`INSERT INTO agent_run_checkpoints SELECT $1,2,delivery_id,'completed'
+    await pool.query(`INSERT INTO agent_interaction_bindings SELECT $1,2,delivery_id,(SELECT max(id) FROM interaction_prompts)
+      FROM agent_session_tracking WHERE events<>'[]'`,[ownerId])
+    await pool.query(`INSERT INTO agent_run_checkpoints SELECT $1,2,delivery_id,'waiting'
       FROM agent_session_tracking WHERE events<>'[]'`,[ownerId])
     await collectSessionEvents(db,'postgres')
-    const queued = await pool.query('SELECT session_id,delivery_id FROM agent_session_notifications ORDER BY session_id')
+    const queued = await pool.query('SELECT session_id,delivery_id FROM agent_session_tracking WHERE events<>\'[]\' ORDER BY session_id')
     assert.deepEqual(queued.rows.map(row=>row.session_id),[1,3])
     assert.notEqual(queued.rows[0].delivery_id,queued.rows[1].delivery_id)
     await Promise.all([collect(),collect()])
-    assert.deepEqual(recipients.slice(1).sort(),queued.rows.map(r=>[r.session_id,ownerId,r.delivery_id].join('/')))
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_session_notifications')).rows[0].n,0)
+    for (const row of queued.rows) {
+      assert.deepEqual(await tracking(ownerId,row.session_id,{action:'status',delivery_id:row.delivery_id}),{tracking:true,event:'interaction'})
+    }
+    assert.equal((await pool.query('SELECT 1 FROM agent_session_notifications')).rowCount,0)
+    await pool.query("UPDATE agent_run_checkpoints SET status='completed'")
+    await Promise.all([collect(),collect()])
+    assert.equal((await pool.query('SELECT 1 FROM agent_session_notifications')).rowCount,0)
+    for (const row of queued.rows) {
+      assert.deepEqual(await tracking(ownerId,row.session_id,{action:'status',delivery_id:row.delivery_id}),{tracking:false,event:'completed'})
+    }
+    const peer = { ...sender, sessionId:'2', runId:delivery_id }
+    const report = (message: string, key: string) => delivery.sessionSend.commit(peer,
+      {session_id:1,message,if_busy:'queue'},request(key),signal)
+    assert.match(JSON.stringify(await report('合成回报一','r1')), /"dispatch":"reported"/)
+    assert.match(JSON.stringify(await report('合成回报二','r2')), /"dispatch":"reported"/)
+    assert.match(JSON.stringify(await report('合成回报一','r3')), /"dispatch":"replayed"/)
+    assert.equal((await pool.query('SELECT 1 FROM agent_inbox_messages')).rowCount,2)
+    assert.equal((await pool.query('SELECT 1 FROM agent_run_dispatch WHERE session_id=1')).rowCount,0)
+    await pool.query(`CREATE TABLE agent_shell_background_waits(task_id text);
+      CREATE TABLE agent_background_tasks(id text,user_id text,session_id text,run_id text);
+      CREATE TABLE agent_subagent_deliveries(owner_id text,parent_session_id text,parent_run_id text,child_run_id text)`)
+    const { createAgentInbox } = await import('@gugu/core/agent')
+    const { bindConsumedReports } = await import('@gugu/core/host/sessions')
+    const inbox = createAgentInbox(db,'synthetic')
+    const reports = await inbox.pending(sender)
+    assert.equal(reports.length,2)
+    assert.ok(reports[0]!.message.includes('合成回报一'))
+    assert.ok(reports[1]!.message.includes('合成回报二'))
+    assert.deepEqual(await inbox.pending({...sender,ownerId:randomUUID()}),[])
+    assert.deepEqual(await inbox.pending({...sender,runId:'unrelated'}),[])
+    await db.transaction().execute(tx => bindConsumedReports(tx,sender,reports.map(r=>r.id)))
+    // 同一目标接入群聊后仍可排队，关闭群聊后不得继续向该目标写入。
+    await pool.query(`ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS chat_type text, ADD COLUMN bot_id text,
+      ADD COLUMN platform_user_id text, ADD COLUMN chat_id text;
+      CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,
+        group_chat_enabled boolean,feishu_group_chat_enabled boolean);
+      UPDATE agent_sessions SET source='qq',chat_type='group',bot_id='7',chat_id='room' WHERE id=2`)
+    await pool.query("INSERT INTO user_bots VALUES(7,$1,'qq',true,'owner',true,NULL)",[ownerId])
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, {...queuedInput,message:'补充验收'},
+      request('follow'),signal)),/"dispatch":"queued"/)
+    await pool.query('UPDATE user_bots SET group_chat_enabled=false')
+    const beforeRevocation = (await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount
+    await assert.rejects(delivery.sessionSend.commit(sender,queuedInput,request('revoked'),signal))
+    assert.equal((await pool.query('SELECT id FROM agent_messages WHERE session_id=2')).rowCount,beforeRevocation)
   } finally {
     await db.destroy()
     await pool.end()
@@ -689,15 +713,14 @@ test('群内派发只通知原绑定主人，换号、解绑、成员、错单�
     await pool.query(`CREATE TEMP TABLE users AS SELECT 'owner'::text id,true is_active,'active'::text account_status;
       CREATE TEMP TABLE user_bots AS SELECT 1 id,'qq'::text platform,'owner'::text user_id,true enabled,'sender'::text owner_platform_user_id;
       CREATE TEMP TABLE agent_messages AS SELECT 2 id,3 session_id,'origin'::text run_id,'user'::text role,'group'::text chat_type,'sender'::text platform_user_id;
-      CREATE TEMP TABLE agent_session_send_receipts AS SELECT 3 session_id,'origin'::text run_id,'target'::text target_run_id,'sent'::text dispatch;
       CREATE TEMP TABLE gugu_im_inbound_receipts AS SELECT 2 message_id,3 session_id,'origin'::text run_id,'owner'::text user_id,
         'qq'::text platform,'1'::text bot_id,'group'::text chat_type,'dispatched'::text state`)
-    const read = () => sessionRecipient(pool,3,'owner','target',null)
+    const read = () => sessionRecipient(pool,3,'owner','origin')
     assert.equal((await read()).platform_user_id,'sender')
-    assert.equal((await sessionRecipient(pool,3,'owner',null,'origin')).bot_id,'1')
-    assert.equal(await sessionRecipient(pool,3,'owner',null,'other'),undefined)
-    assert.equal(await sessionRecipient(pool,3,'other','target',null),undefined)
-    assert.equal(await sessionRecipient(pool,3,'owner','other',null),undefined)
+    assert.equal((await read()).bot_id,'1')
+    assert.equal(await sessionRecipient(pool,3,'owner','other'),undefined)
+    assert.equal(await sessionRecipient(pool,3,'other','origin'),undefined)
+    assert.equal(await sessionRecipient(pool,4,'owner','origin'),undefined)
     for (const id of ['member',null]) {
       await pool.query('UPDATE user_bots SET owner_platform_user_id=$1',[id])
       assert.equal(await read(),undefined)

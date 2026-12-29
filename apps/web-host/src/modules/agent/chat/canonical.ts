@@ -46,6 +46,7 @@ export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 
                OR coalesce(m.history_anchor_seq,m.message_seq)>
                  greatest(s.baseline_message_seq,$3::bigint,coalesce(summary.covers_until_seq,0)))
            ))
+           AND coalesce(m.run_id,'') NOT LIKE 'report:%'
            AND NOT (m.role='system' AND coalesce(m.content_json->>'kind','')='subagent_background_wake')
           WHERE s.user_id = $1 AND s.id = $2`, [identity.ownerId, identity.sessionId, snapshotBaseline ?? null])
       signal?.throwIfAborted()

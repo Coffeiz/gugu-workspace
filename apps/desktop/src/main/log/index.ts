@@ -25,3 +25,23 @@ export function createDesktopAgentLog(userData: string) {
     fingerprint: value => createHmac('sha256', key).update(value).digest('hex'),
   })
 }
+
+/** 主进程观察主窗口，渲染线程卡住时仍能记录；不读取页面内容或触发重载。 */
+export function observeMainRenderer(contents: Electron.WebContents, report: ReturnType<typeof createRuntimeLog>) {
+  let stalledAt: number | undefined
+  contents.on('unresponsive', () => {
+    if (stalledAt !== undefined) return
+    stalledAt = performance.now()
+    report('host.renderer_unresponsive')
+  })
+  contents.on('responsive', () => {
+    if (stalledAt === undefined) return
+    const elapsedMs = Math.round(performance.now() - stalledAt)
+    stalledAt = undefined
+    report('host.renderer_responsive', { elapsedMs })
+  })
+  contents.on('render-process-gone', (_, { reason, exitCode }) => {
+    stalledAt = undefined
+    if (reason !== 'clean-exit') report('host.renderer_exit', { code: reason, exitCode })
+  })
+}

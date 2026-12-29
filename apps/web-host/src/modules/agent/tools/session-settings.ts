@@ -1,3 +1,7 @@
+import { batchApprovalMode, confirmBatch } from '@gugu/agent/tools/confirmation'
+import type { Transaction } from 'kysely'
+import type { Database } from '@gugu/core/data'
+import type { RunIdentity } from '@gugu/core/agent'
 import { createHash } from 'node:crypto'
 import type { SessionDirectoryPort } from '@gugu/core/host/tools'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
@@ -11,6 +15,7 @@ export function configureSession(
   db: SqlDataRuntime['db'],
   catalog: () => ReturnType<typeof sessionCatalog>,
   confirmation?: ReturnType<typeof createWebAgentToolConfirmation>,
+  automatic?: (tx: Transaction<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
 ): NonNullable<SessionDirectoryPort['configure']> {
   return async (input, scope, call) => {
     const { identity, signal, roundId } = scope
@@ -21,6 +26,23 @@ export function configureSession(
       mutated: false,
       value: { error },
     })
+    // 两类设置共用来源会话的审批规则。签发过的确认只能用原回执，自动写入在事务内复核租约与权限。
+    async function apply<T>(hash: string, snapshot: Parameters<typeof confirmBatch>[4],
+      write: (tx: Transaction<Database>) => Promise<T>) {
+      const mode = await batchApprovalMode(scope, ['session'], automatic
+        ? () => db.transaction().execute(tx => automatic(tx, identity, signal)) : undefined)
+      if (mode !== 'execute' && !confirmation) return fail('需要确认')
+      const verified = mode === 'execute' ? null : await confirmBatch(confirmation!.gate, call, scope, hash, snapshot)
+      if (verified?.kind === 'waiting') return verified
+      if (verified && !verified.ok) return fail('确认已失效')
+      return db.transaction().execute(async tx => {
+        const allowed = verified ? await confirmation!.claim(tx, verified.value, signal)
+          : await automatic?.(tx, identity, signal)
+        if (!allowed) return fail('确认已失效')
+        signal.throwIfAborted()
+        return write(tx)
+      })
+    }
     const key = digest([identity.sessionId, identity.runId, roundId, call.id])
     if (input.workspace_id !== undefined) {
       const options = { workspace: input.workspace_id, request: key,
@@ -34,21 +56,13 @@ export function configureSession(
       const plan = await sessionWorkspaceChange(db, 'postgres', identity.ownerId, id, options).catch(workspaceChangeRejection)
       if ('error' in plan) return rejected(plan)
       if (plan.result.replayed || !plan.result.changed) return completed(plan.result)
-      if (!confirmation || !plan.version) return fail('需要确认')
+      if (!plan.version) return fail('需要确认')
       const hash = digest([id, options.workspace])
       const snapshot = {
         targetsDigest: hash, versionsDigest: digest(plan.version), targetRefs: { session_id: [String(id)] },
         displaySummary: `咕咕会话 #${id}「${plan.title ?? ''}」切换工作区 ${plan.result.previous.workspace_name} → ${plan.result.current.workspace_name}，下轮生效。`,
       }
-      if (!scope.resolution) {
-        const pending = await confirmation.gate.prepare(call, scope, hash, snapshot)
-        return pending.ok ? { kind: 'waiting', interaction: pending.value } : fail('需要确认')
-      }
-      const verified = await confirmation.gate.verify(call, scope, hash, snapshot)
-      if (!verified.ok) return fail('确认已失效')
-      return db.transaction().execute(async tx => {
-        if (!(await confirmation.claim(tx, verified.value, signal))) return fail('确认已失效')
-        signal.throwIfAborted()
+      return apply(hash, snapshot, async tx => {
         return completed((await sessionWorkspaceChange(tx, 'postgres', identity.ownerId, id,
           { ...options, confirmed: plan.version })).result)
       }).catch(error => rejected(workspaceChangeRejection(error)))
@@ -113,7 +127,6 @@ export function configureSession(
     const effort = input.reasoning_effort ?? settings.preferences[next.id] ?? 'default'
     if (effort !== 'default' && !next.reasoningEfforts?.includes(effort)) return fail('不支持该档位')
     if (modelId === next.id && before === effort) return done({ ...settings, changed: false })
-    if (!confirmation) return fail('需要确认')
     const hash = digest([id, next.id, next.model, next.provider, effort])
     const snapshot = {
       targetsDigest: hash,
@@ -132,15 +145,7 @@ export function configureSession(
         effort +
         '。下轮生效，可能改变费用和数据接收方。',
     }
-    if (!scope.resolution) {
-      const pending = await confirmation.gate.prepare(call, scope, hash, snapshot)
-      return pending.ok ? { kind: 'waiting', interaction: pending.value } : fail('需要确认')
-    }
-    const verified = await confirmation.gate.verify(call, scope, hash, snapshot)
-    if (!verified.ok) return fail('确认已失效')
-    return db.transaction().execute(async (tx) => {
-      if (!(await confirmation.claim(tx, verified.value, signal))) return fail('确认已失效')
-      signal.throwIfAborted()
+    return apply(hash, snapshot, async tx => {
       return done(
         await sessionSettings(tx, 'postgres', identity.ownerId, id, {
           modelId: next.id,

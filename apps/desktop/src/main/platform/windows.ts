@@ -330,8 +330,12 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string,
       if (securedWindows.has(contents) && item.getURL().startsWith('blob:')) {
         const name = item.getFilename()
         const mime = item.getMimeType().split(';', 1)[0]?.trim().toLowerCase()
-        if (mime === 'image/png' && /^mermaid-diagram-[\dTZ-]+\.png$/u.test(name)) {
+        if (mime === 'image/png' && /^(?:mermaid-)?diagram-[\dTZ-]+\.png$/u.test(name)) {
           item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'PNG', extensions: ['png'] }] })
+          return
+        }
+        if (mime === 'image/svg+xml' && /^diagram-[\dTZ-]+\.svg$/u.test(name)) {
+          item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'SVG', extensions: ['svg'] }] })
           return
         }
         const noteUrl = noteExportWindows.get(contents)

@@ -145,6 +145,10 @@ test('SQLite 0079 升级保留消息、置顶与级联关系，冲突完整回�
       INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content,created_at)
         VALUES(42,7,9,'user','样本','2026-01-01');
       INSERT INTO conversation_pins VALUES('p',42,7,'event','2026-01-01');
+      INSERT INTO conversation_session_send_receipts VALUES
+        (7,'source','1','a',8,42,'queued-run','queued'),
+        (7,'retry','2','b',8,42,'queued-run','replayed'),
+        (7,'source','3','c',8,43,'cancelled-run','cancelled');
       CREATE TABLE agent_messages(id INTEGER)`)
     assert.throws(() => migrateSqliteLogical(db, 'apply'))
     assert.equal(db.prepare('SELECT id FROM conversation_sessions').pluck().get(), 7)
@@ -154,7 +158,12 @@ test('SQLite 0079 升级保留消息、置顶与级联关系，冲突完整回�
     assert.deepEqual(db.prepare('SELECT message_seq,content FROM agent_messages JOIN agent_session_pins p ON p.message_id=agent_messages.id').get(),
       { message_seq: 9, content: '样本' })
     assert.deepEqual(db.pragma('foreign_key_check'), [])
+    assert.equal(db.prepare('SELECT count(*) FROM agent_inbox_calls').pluck().get(),3)
+    assert.deepEqual(db.prepare('SELECT dispatch FROM agent_inbox_deliveries ORDER BY message_id').pluck().all(),['queued','cancelled'])
+    assert.equal(db.prepare("SELECT target_run_id FROM agent_inbox_calls WHERE run_id='retry'").pluck().get(),'queued-run')
+    assert.equal(db.prepare("SELECT count(*) FROM sqlite_schema WHERE name='agent_session_send_receipts'").pluck().get(),0)
     db.exec('DELETE FROM agent_sessions WHERE id=7')
+    assert.equal(db.prepare('SELECT count(*) FROM agent_inbox_calls').pluck().get(),0)
     assert.equal(db.prepare('SELECT count(*) FROM agent_session_pins').pluck().get(), 0)
   } finally { db.close() }
 })

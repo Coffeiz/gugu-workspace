@@ -1,4 +1,4 @@
-import { withSessionDecisions, sessionAutomatic } from '@gugu/core/host/sessions'
+import { boundPostgresSession, withSessionDecisions, sessionAutomatic } from '@gugu/core/host/sessions'
 import { createViewedImageCache } from '@gugu/core/agent'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import {sessionCatalog} from '../modules/byok/service.js'
@@ -152,7 +152,7 @@ import type { TaskWriteOptions } from '../modules/scheduled-tasks/store.js'
 import type { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
 
 export interface AgentDependencies {
-  notifySessionOwner?(source:number,text:string,ownerId:string,delivery:string|null,sourceRun:string|null):Promise<boolean>
+  notifySessionOwner?(source:number,text:string,ownerId:string,sourceRun:string):Promise<boolean>
   config: WebUiConfig
   pool: Pool
   core: SqlDataRuntime
@@ -631,6 +631,10 @@ export async function createAgentServices(options: AgentDependencies) {
       const canConfirm = web || (privateIm && imOwner.platform !== 'wechat')
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
+      const automaticSessionWrite: NonNullable<Parameters<typeof configureSession>[3]> = async (tx, identity, signal) =>
+        !!await authorizeRunWrite(tx, identity, signal) && await sessionAutomaticMode(identity, tx)
+      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_set')
+        ? makeConfirmation(lease, 'session_set', imAuthorize) : confirmation('session_set')
       const calendarConfirmation = confirmation('delete_event')
       const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
@@ -665,18 +669,21 @@ export async function createAgentServices(options: AgentDependencies) {
         ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
         sessions: web || imOwner ? withSessionDecisions({
           ...sessions, receipt: delivery?.receipt,
-          configure: configureSession(core.db, () => sessionCatalog(core.db,pool,env,lease.identity.ownerId), confirmation('session_set')),
+          configure: configureSession(core.db, () => sessionCatalog(core.db,pool,env,lease.identity.ownerId), sessionConfirmation, sessionConfirmation ? automaticSessionWrite : undefined),
         }, {
-          db: core.db, backend: 'postgres', secret: config.secretKey, enabled: web || !!privateIm,
-          authorizeGroupRead: imOwner?.chatType === 'group' ? async () => !!await imAuthorize?.() : undefined,
-          privateHandoff: imOwner?.chatType === 'group' ? async (identity,text) =>
-            !!await imAuthorize?.() && !!await options.notifySessionOwner?.(Number(identity.sessionId),text,identity.ownerId,null,identity.runId) : undefined,
+          db: core.db, backend: 'postgres', secret: config.secretKey, enabled: web || !!imOwner,
+          groupChat: imOwner?.chatType === 'group',
+          authorizeOwner: imOwner ? async identity => identity.ownerId === lease.identity.ownerId &&
+            identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId && !!await imAuthorize?.() : undefined,
           automaticEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
           baseline: async owner => config.workspaceRuntimeSettings.automaticModeEnabled &&
             (await pool.query(`SELECT data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
               FROM user_preferences WHERE user_id=$1`, [owner])).rows[0]?.automatic === true,
-          confirm: confirmation('session_set'), respond: confirmation('session_interact'),
+          authorizeCreate: imOwner ? async () => !!await imAuthorize?.() : undefined,
+          confirm: sessionConfirmation, respond: imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_interact')
+            ? makeConfirmation(lease,'session_interact',imAuthorize) : confirmation('session_interact'),
           firstSend:delivery?.sessionSend,
+          automaticCreate: automaticSessionWrite,
           initialSettings: { models: () => sessionCatalog(core.db,pool,env,lease.identity.ownerId) },
           async cancelRun(identity, revision, signal, status){
             signal.throwIfAborted()
@@ -945,14 +952,14 @@ export async function createAgentServices(options: AgentDependencies) {
       })
     }, { trash: projectTrashStorage, renameDirectory: projectDirectoryRenamer }, createLocalFileUndoStorage(config.storageLocalPath), createLocalSkillUndoStorage(config.storageLocalPath))
     const writeTitle = createFirstTurnTitleWriter(core.db, 'postgres')
-    async function sessionAutomaticMode(parent: RunIdentity) {
+    async function sessionAutomaticMode(parent: RunIdentity, db = core.db) {
       if (!config.workspaceRuntimeSettings.automaticModeEnabled) return false
       const { rows: [row] } = await pool.query<{ automatic: boolean }>(`
         SELECT p.data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
         FROM agent_sessions s
         JOIN user_preferences p ON p.user_id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
-      return sessionAutomatic(core.db, 'postgres', parent.ownerId, Number(parent.sessionId), row?.automatic === true, parent.runId)
+      return sessionAutomatic(db, 'postgres', parent.ownerId, Number(parent.sessionId), row?.automatic === true, parent.runId)
     }
     async function imageTool(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
       const confirmation = lease.input.source === 'im' && !imOwnerCanConfirm(lease.input.im, !!imAuthorize, 'generate_image')
@@ -1102,7 +1109,9 @@ export async function createAgentServices(options: AgentDependencies) {
       [identity.ownerId, identity.sessionId, identity.runId, includeCancelled])
       if (!row) return null
       const input = decryptAgentDispatchInput(config.secretKey, identity, row.nonce, row.payload)
-      if (input.source === 'im' ? input.im.chatType !== 'c2c' || !bindImSubagentParent : row.source !== 'web') return null
+      if (input.source === 'im') {
+        if (!bindImSubagentParent || !await boundPostgresSession(core.db, identity.ownerId, Number(identity.sessionId), input.im)) return null
+      } else if (row.source !== 'web') return null
       const context = (await childStore.read(identity))?.context
       return context ? { context, input } : null
     }
@@ -1145,7 +1154,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const recovery = { identity: parent, modelIdentity, accessScopeHash: parentContext.accessScopeHash }
       const imBinding = parentInput.source === 'im'
         ? await bindImSubagentParent?.(parent, parentInput, recovery, signal) : undefined
-      if (parentInput.source === 'im' && !imBinding) throw new Error('私聊子运行授权已失效')
+      if (parentInput.source === 'im' && !imBinding) throw new Error('IM 子运行授权已失效')
       const binding = imBinding ? { ...imBinding, contextWindow: imBinding.selection.contextWindow }
         : await providerBinding.bind(parent, signal, recovery)
       try {

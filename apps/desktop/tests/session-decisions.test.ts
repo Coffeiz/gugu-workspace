@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { collectSessionEvents, createDesktopAgentSession, startSessionTracking, subscribeSession, wakeSessionTracking, createTrackingCommand } from '@gugu/core/host/sessions'
 import { createSqliteAgentAdmission } from '@gugu/core/host/run'
@@ -16,7 +16,7 @@ import type { RunCheckpoint } from '@gugu/core/agent'
 import { createSqliteAgentRunStore, createSqliteAgentRunLeasePort } from '@gugu/core/agent'
 import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
 import { sessionShellGrants } from '@gugu/core/agent'
-import { createSqliteToolConfirmation, sessionAutomatic, withSessionDecisions, createSqlAgentSessionDirectoryReader } from '@gugu/core/host/sessions'
+import { inheritedSessionApproval, isOrdinarySessionQuestion, createSqliteToolConfirmation, sessionAutomatic, withSessionDecisions, createSqlAgentSessionDirectoryReader } from '@gugu/core/host/sessions'
 
 it('自动模式下修改自身权限强制确认且不会串到其他运行', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-searcher-mcp-'))
@@ -61,18 +61,21 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         async baseline(){ return true }, async submit(){ throw new Error('不应代批') },
       })
       expect(await withoutGate.configure!(input,scope,call)).toMatchObject({successful:false})
-      for (const reachable of [true,false]) {
-        const notices:string[] = []
-        const group = withSessionDecisions(directoryReader, {
-          db, backend:'sqlite', enabled:false, automaticEnabled:true,
-          async privateHandoff(origin,text){ expect(origin).toEqual(identity); notices.push(text); return reachable },
-          async baseline(){ throw new Error('不可修改群权限') }, async submit(){ throw new Error('不可代批') },
-        })
-        const result = await group.configure!(input,scope,call)
-        expect(notices).toHaveLength(1)
-        expect(JSON.stringify(result)).not.toContain(`#${session.id}`)
-        expect(JSON.stringify(result).includes('private_handoff')).toBe(reachable)
+      let groupOwner = true
+      const groupConfirm = withSessionDecisions(directoryReader, {
+        db, backend:'sqlite', enabled:true, automaticEnabled:true, groupChat:true,
+        summaries, confirm,
+        authorizeOwner: async () => groupOwner,
+        async baseline(){ return true }, async submit(){ throw new Error('不应代批') },
+      })
+      const groupPending = await groupConfirm.configure!(input,scope,call)
+      expect(groupPending.kind).toBe('waiting')
+      if (groupPending.kind === 'waiting') {
+        expect((await db.transaction().execute(tx => confirm.describe(tx, identity, groupPending.interaction))).body)
+          .toBe(`会话 #${session.id} → #${session.id} · 修改权限为 confirm。请核对目标后确认。`)
       }
+      groupOwner = false
+      expect(await groupConfirm.configure!(input,scope,call)).toMatchObject({successful:false})
       await sql`UPDATE agent_sessions SET chat_type='c2c' WHERE id=${session.id}`.execute(db)
       await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
         VALUES(${ownerId.replaceAll('-','')},'qq','synthetic-private',${session.id})`.execute(db)
@@ -90,24 +93,35 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
       const groupGet = {action:'get' as const,session_id:group.id}
       expect(await port.configure!(groupGet,scope,call)).toMatchObject({successful:true,value:{
         source:'qq',chat_type:'group',effective_scope:'default',
-        capabilities:{send:false,get_settings:true,change_approval_mode:false,approval_scopes:[],restriction_reason:expect.any(String)},
+        capabilities:{send:true,get_settings:true,change_approval_mode:true},
       }})
-      expect(await port.configure!({...input,session_id:group.id},scope,call)).toMatchObject({
-        successful:false,value:{code:'read_only_session'},
-      })
-      expect(await directoryReader.target!(identity,group.id,scope.signal)).toBeNull()
+      expect(await directoryReader.target!(identity,group.id,scope.signal)).not.toBeNull()
       let ownerVerified = true
       const inGroup = withSessionDecisions(directoryReader,{
-        db,backend:'sqlite',enabled:false,automaticEnabled:true,
-        async authorizeGroupRead(){return ownerVerified},
-        async baseline(){return true},async submit(){throw new Error('群聊配置只读')},
+        db,backend:'sqlite',enabled:true,groupChat:true,automaticEnabled:true,
+        async authorizeOwner(){return ownerVerified},
+        async baseline(){return true},async submit(){throw new Error('不应代答')},
       })
       const here = {...scope,identity:{...identity,sessionId:String(group.id)}}
       const inspect = () => createSessionSetTool(inGroup).execute({action:'get'},here,call)
-      expect(await inspect()).toMatchObject({successful:true,value:{is_current:true,chat_type:'group'}})
-      expect(await inGroup.configure!({...groupGet,session_id:session.id},here,call)).toMatchObject({successful:false})
+      expect(await inspect()).toMatchObject({successful:true,value:{
+        is_current:true,chat_type:'group',capabilities:{send:false,restriction_reason:expect.stringContaining('自身')},
+      }})
+      const targets = await inGroup.list(here.identity,{limit:10},scope.signal)
+      expect(targets.find(row => row.session_id === group.id)?.capabilities)
+        .toMatchObject({send:false,restriction_reason:expect.stringContaining('自身')})
+      expect(targets.find(row => row.session_id === session.id)?.capabilities).toMatchObject({send:true})
+      expect(await inGroup.configure!({...groupGet,session_id:session.id},here,call)).toMatchObject({successful:true})
+      expect(await inGroup.target!(here.identity,session.id,scope.signal)).not.toBeNull()
       ownerVerified = false
+      expect(await inGroup.list(here.identity,{limit:10},scope.signal)).toEqual([])
+      expect(await inGroup.target!(here.identity,session.id,scope.signal)).toBeNull()
       expect(await inspect()).toMatchObject({successful:false})
+      const groupDelivery = createDesktopSessionDelivery(db, () => {})
+      const dispatchGroup = () => groupDelivery.sessionSend.commit({...identity,roundId:'1'},
+        {session_id:group.id,message:'合成群任务',if_busy:'queue'}, {toolCallId:'group-send'}, scope.signal)
+      expect(await dispatchGroup()).toMatchObject({successful:true,value:{dispatch:'queued'}})
+      expect(await dispatchGroup()).toMatchObject({successful:true,value:{dispatch:'replayed'}})
       const grants = sessionShellGrants.sqlite
       grants.approve(identity,'host')
       const other = {...identity,sessionId:String(group.id)}
@@ -158,9 +172,9 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
       const queued = {...input,delivery_id:'queued-run'}
       const next = {...call,id:'queued-choice',input:queued}
       expect(await port.configure!(queued,scope,next)).toMatchObject({successful:false})
-      await sql`INSERT INTO agent_session_send_receipts
-        (session_id,run_id,round_id,tool_call_id,target_session_id,message_id,target_run_id,dispatch)
-        VALUES(${session.id},${identity.runId},'1','send',${session.id},1,'queued-run','queued')`.execute(db)
+      await sql`INSERT INTO agent_inbox_deliveries
+        (session_id,run_id,target_session_id,message_id,target_run_id,dispatch)
+        VALUES(${session.id},${identity.runId},${session.id},1,'queued-run','queued')`.execute(db)
       const queueGate = await port.configure!(queued,scope,next)
       if (queueGate.kind !== 'waiting') throw new Error('排队授权缺少确认')
       const choiceId = queueGate.interaction.id
@@ -169,16 +183,16 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         WHERE interaction_id=${choiceId}`.execute(db)
       const apply = () => port.configure!(queued,{...scope,resolution:{
         ...resolution,interactionId:choiceId,receiptId:'queued-approval'}},next)
-      await sql`UPDATE agent_session_send_receipts SET dispatch='cancelled'`.execute(db)
+      await sql`UPDATE agent_inbox_deliveries SET dispatch='cancelled'`.execute(db)
       expect(await apply()).toMatchObject({successful:false})
-      await sql`UPDATE agent_session_send_receipts SET dispatch='queued'`.execute(db)
+      await sql`UPDATE agent_inbox_deliveries SET dispatch='queued'`.execute(db)
       expect(await apply()).toMatchObject({mutated:true})
       for (const run of ['inserted','queued-run',identity.runId]) {
         await sql`UPDATE agent_sessions SET active_run_id=${run} WHERE id=${session.id}`.execute(db)
         expect(await sessionAutomatic(db,'sqlite',ownerId,session.id,true,run)).toBe(run==='inserted')
       }
       await sql`UPDATE agent_sessions SET context_epoch=context_epoch+1 WHERE id=${session.id}`.execute(db)
-      expect(await sessionAutomatic(db,'sqlite',ownerId,session.id,true,identity.runId)).toBe(true)
+      expect(await sessionAutomatic(db,'sqlite',ownerId,session.id,true,identity.runId)).toBe(false)
 
       // 咕咕向外部会话调档时，按来源权限决定是否出卡，不能在确认前提交。
       let autoSettings = false
@@ -249,7 +263,7 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-it('跟踪连续等待事件，恢复不重发，停止后不再通知', { timeout: 15000 }, async () => {
+it('持续跟踪交互与终态，不产生通知，停止后重放不重新跟踪', { timeout: 15000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-tracking-'))
   try {
     const path = join(dir, 'test.db')
@@ -262,59 +276,43 @@ it('跟踪连续等待事件，恢复不重发，停止后不再通知', { timeo
       const delivery_id = 'synthetic-delivery'
       const tracking = createTrackingCommand(db,'sqlite')
       const silent = 'silent'
-      expect(await subscribeSession(db,source.id,2147483648,silent)).toMatchObject({notify:[],tracking:true})
-      expect(await subscribeSession(db,source.id,2147483648,silent,['completed'])).toMatchObject({notify:[],tracking:true})
+      expect(await subscribeSession(db,source.id,2147483648,silent)).toEqual({delivery_id:silent,tracking:true})
+      await sql`UPDATE agent_session_tracking SET events='["interaction","completed"]' WHERE delivery_id=${silent}`.execute(db)
       for (const step of ['interaction:one','completed']) {
         await collectSessionEvents(db,'sqlite',{external:async()=>step})
         expect(await tracking(ownerId,source.id,{action:'status',delivery_id:silent}))
           .toEqual({tracking:step !== 'completed',event:step.split(':')[0]})
         expect((await sql`SELECT event FROM agent_session_notifications`.execute(db)).rows).toHaveLength(0)
       }
-      expect(await subscribeSession(db,source.id,2147483648,'disabled',[])).toMatchObject({tracking:false})
-      await subscribeSession(db,source.id,2147483648,delivery_id,['interaction'])
-      let state: string | undefined
-      let ack = Promise.withResolvers<void>()
-      const notices: string[] = []
-      const start = () => startSessionTracking(db,'sqlite',{
-        external: async () => state,
-        async notify(id,_,owner,delivery) {
-          expect([id,owner.replaceAll('-',''),delivery]).toEqual([source.id,ownerId.replaceAll('-',''),delivery_id])
-          notices.push(delivery)
-          ack.resolve()
-        },
-      },err => ack.reject(err))
-      close = start()
-      const samples = []
-      for (let i = 0; i < 100; i++) {
-        ack = Promise.withResolvers<void>()
-        state = 'interaction:' + i
-        const before = performance.now()
-        wakeSessionTracking('sqlite')
-        await ack.promise
-        samples.push(performance.now() - before)
+      for (const event of ['completed','failed','unknown','cancelled'] as const) {
+        const delivery = 'silent-' + event
+        expect(await subscribeSession(db,source.id,2147483648,delivery)).toEqual({tracking:true,delivery_id:delivery})
+        await sql`UPDATE agent_session_tracking SET events=${JSON.stringify([event])} WHERE delivery_id=${delivery}`.execute(db)
+        await collectSessionEvents(db,'sqlite',{external:async()=>event})
+        expect(await tracking(ownerId,source.id,{action:'status',delivery_id:delivery})).toEqual({tracking:false,event})
+        expect((await sql`SELECT event FROM agent_session_notifications`.execute(db)).rows).toHaveLength(0)
       }
-      await close()
+      await subscribeSession(db,source.id,2147483648,delivery_id)
+      let state = 'interaction:first'
+      const start = () => startSessionTracking(db,'sqlite',{ external: async () => state }, err => { throw err })
+      const status = () => tracking(ownerId,source.id,{action:'status',delivery_id})
       close = start()
       await close()
-      expect(notices).toHaveLength(100)
-      expect((await sql`SELECT id FROM site_notifications`.execute(db)).rows).toHaveLength(0)
-      let attempts = 0
-      state = 'interaction:retry'
-      await collectSessionEvents(db,'sqlite',{external:async()=>state,async notify(){attempts++;return 'retry'}})
-      await sql`UPDATE agent_session_notifications SET due=0`.execute(db)
-      const drain = () => collectSessionEvents(db,'sqlite',{async notify(){attempts++}})
-      await Promise.all([drain(),drain()])
-      expect(attempts).toBe(2)
-      state = 'interaction:stale'
-      await collectSessionEvents(db,'sqlite',{external:async()=>state})
-      const p95 = samples.sort((a,b) => a-b)[94]!
-      console.info('隔离 SQLite 跟踪 100 次，P95 毫秒',p95)
-      expect(p95).toBeLessThan(2000)
+      expect(await status()).toEqual({tracking:true,event:'interaction'})
+      state = 'running'
+      close = start()
+      await vi.waitFor(async () => expect(await status()).toEqual({tracking:true,event:null}))
+      state = 'interaction:second'
+      wakeSessionTracking('sqlite')
+      await vi.waitFor(async () => expect(await status()).toEqual({tracking:true,event:'interaction'}))
+      await close()
+      expect((await sql`SELECT event FROM agent_session_notifications`.execute(db)).rows).toHaveLength(0)
       expect(await tracking(ownerId,source.id,{action:'stop',delivery_id})).toEqual({tracking:false,event:'interaction'})
+      expect(await subscribeSession(db,source.id,2147483648,delivery_id)).toEqual({tracking:false,delivery_id})
       state = 'completed'
       close = start()
       await close()
-      expect(notices).toHaveLength(100)
+      expect(await status()).toEqual({tracking:false,event:'interaction'})
     } finally { await close?.(); await runtime.close() }
   } finally { await rm(dir,{recursive:true,force:true}) }
 })
@@ -333,6 +331,8 @@ it('输入栏与执行器按会话取权限，拒绝跨用户、旧版本和被�
       const initial = await request(ownerId, id, read)
       expect(initial).toMatchObject({ effective_mode: 'auto', effective_scope: 'session', default_mode: 'confirm' })
       expect(await sessionAutomatic(db, 'sqlite', ownerId, id, false)).toBe(true)
+      await sql`UPDATE agent_sessions SET context_epoch=context_epoch+1 WHERE id=${id}`.execute(db)
+      expect(await request(ownerId, id, read)).toMatchObject({ effective_mode: 'auto' })
       const change = { action: 'set', mode: 'confirm', version: initial.version }
       const identity = { ownerId, sessionId: String(id), runId: 'test' }
       sessionShellGrants.sqlite.approve(identity, 'local')
@@ -342,19 +342,26 @@ it('输入栏与执行器按会话取权限，拒绝跨用户、旧版本和被�
       expect(sessionShellGrants.sqlite.active(identity)).toBe(false)
       expect(await sessionAutomatic(db, 'sqlite', ownerId, id, true)).toBe(false)
       await expect(request(ownerId, id, { ...change, mode: 'auto' })).rejects.toMatchObject({ code: 'conflict' })
+      const other = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '另一会话'))
+      await request(ownerId, other.id, {action:'set', mode:'auto', version:(await request(ownerId, other.id, read)).version})
+      const draftBeforeDenied = await request(ownerId, 0, read)
+      expect(draftBeforeDenied).toMatchObject({ effective_scope: 'default', effective_mode: 'auto' })
+      expect((await request(ownerId, id, read)).effective_mode).toBe('confirm')
       const blocked = createSessionApprovalCommand(db, 'sqlite', false)
       const policy = await blocked(ownerId, id, read)
       expect(policy.effective_scope).toBe('host')
       await expect(blocked(ownerId, id, { ...change, mode: 'auto', version: policy.version })).rejects.toMatchObject({ code: 'conflict' })
-      expect(await request(ownerId, 0, read)).toMatchObject({ effective_scope: 'default', effective_mode: 'confirm' })
+      // 宿主拒绝的写入不得修改新会话的默认权限，也不得提升已有会话。
+      expect(await request(ownerId, 0, read)).toEqual(draftBeforeDenied)
+      expect((await request(ownerId, id, read)).effective_mode).toBe('confirm')
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-it.each(['c2c','group'] as const)('主人 %s 回信仅可送达原始连接，重试不重复投递或通知', async chatType => {
+it.each(['c2c','group'] as const)('主人 %s 派单核验原连接，外部运行只获得内部会话身份', async chatType => {
   const { admitDesktopImEvent, prepareDesktopImEvent } = await import('@gugu/core/host/im')
   const { desktopScheduleImConnection } = await import('@gugu/core/host/tasks')
-  const { ownerImReplySource, deliverImReply } = await import('@gugu/core/host/sessions')
+  const { ownerImReplySource } = await import('@gugu/core/host/sessions')
   const dir = await mkdtemp(join(tmpdir(), 'gugu-im-reply-'))
   try {
     const path = join(dir, 'test.db')
@@ -375,20 +382,26 @@ it.each(['c2c','group'] as const)('主人 %s 回信仅可送达原始连接，�
       expect(await grant(false)).toBeNull()
       expect(await ownerImReplySource(db, identity, async () => true, async () => ({ ...target, botId: 'changed' }))).toBeNull()
       expect(await ownerImReplySource(db, { ...identity, runId: '旧运行' }, async () => true, async () => target)).toBeNull()
-      expect(await grant(true)).toMatchObject({ session_id: event!.sessionId, replyTarget: target })
+      expect(await grant(true)).toEqual({ session_id: event!.sessionId, title: expect.any(String) })
       const request = { source: event!.sessionId, external: 2147483649, delivery: 'test-delivery', text: '合成结果', target }
-      const sent: unknown[] = []
-      const reply = (change = {}, owner = ownerId) => deliverImReply(db, owner, { ...request, ...change }, async p => sent.push(p))
-      const { bindSessionDirectory } = await import('../src/main/modules/agent/sessions/external-directory.js')
+      const { bindSessionDirectory, trackExternalDispatch } = await import('../src/main/modules/agent/sessions/external-directory.js')
+      const first = { dispatch:'started', target_session_id:request.external, delivery_id:'first-delivery' }
+      const track = () => trackExternalDispatch(db, request.source, request.external, first)
+      expect(await track()).toMatchObject({ tracking:true, delivery_id:first.delivery_id })
+      await createTrackingCommand(db, 'sqlite')(ownerId, request.source, { action:'stop', delivery_id:first.delivery_id })
+      expect(await track()).toMatchObject({ tracking:false })
+      expect(await trackExternalDispatch(db, request.source, request.external, {
+        dispatch:'reported', delivery_id:'report-only',
+      })).not.toHaveProperty('tracking')
       const { sessionSend } = await bindSessionDirectory({
         list: async () => [], read: async () => null, target: async () => null,
       }, { commit: async () => { throw new Error('不应发起内置投递') } }, async (_, params) => {
         if (params.name === 'platforms') return ['gugu','codex']
-        expect(params.source).toMatchObject({session_id:request.source,replyTarget:target})
+        expect(params.source).toEqual({session_id:request.source,title:expect.any(String),runId:identity.runId})
         return {run_id:request.delivery}
       }, db, () => grant(true))
       const dispatch = await sessionSend.commit({...identity,roundId:'test'}, {
-        session_id:request.external, message:'执行合成任务', notify:['completed'],
+        session_id:request.external, message:'执行合成任务',
       }, {toolCallId:'test'}, new AbortController().signal)
       expect(dispatch).toMatchObject({successful:true,value:{delivery_id:request.delivery}})
       // 跟踪表已有同一投递号的不同目标时，原始发送回执仍能用于核对。
@@ -398,26 +411,6 @@ it.each(['c2c','group'] as const)('主人 %s 回信仅可送达原始连接，�
       expect(conflict).toMatchObject({ successful:true, value:{
         run_id:request.delivery, tracking:false, tracking_error:expect.any(String),
       } })
-      expect(await reply({ external: request.external + 1 })).toBe('unavailable')
-      expect(await reply({ delivery: 'another' })).toBe('unavailable')
-      expect(await reply({ source: request.source + 1 })).toBe('unavailable')
-      expect(await reply({ target: { ...target, botId: 'changed' } })).toBe('unavailable')
-      if (chatType === 'group')
-        expect(await reply({ target: { ...target, recipient: '另一合成群' } })).toBe('unavailable')
-      expect(await reply({}, 'other')).toBe('unavailable')
-      expect(await Promise.all([reply(),reply()])).toEqual(expect.arrayContaining(['sent','unavailable']))
-      await collectSessionEvents(db, 'sqlite', { external: async () => 'completed', notify: async () => { sent.push('重复通知') } })
-      expect(sent).toEqual([chatType === 'group' ? {target,text:request.text}
-        : {target:{platform:'qq',chatType},connectionId:connection.connectionId,text:request.text}])
-      const uncertain = {...request, delivery:'uncertain'}
-      await subscribeSession(db, request.source, request.external, uncertain.delivery)
-      await expect(deliverImReply(db, ownerId, uncertain, async () => { throw new Error('模拟传输中断') })).rejects.toThrow()
-      expect(await reply(uncertain)).toBe('unavailable')
-      const completed = { ...request, delivery: 'already-completed' }
-      await subscribeSession(db, request.source, request.external, completed.delivery)
-      await collectSessionEvents(db, 'sqlite', { external: async () => 'completed', notify: async () => {} })
-      expect(await reply(completed)).toBe('unavailable')
-      expect(sent).toHaveLength(1)
     } finally { await runtime.close() }
   } finally { await rm(dir,{recursive:true,force:true}) }
 })
@@ -461,6 +454,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       const stopped: string[] = []
       const enteredFirstSend = Promise.withResolvers<void>()
       const finishFirstSend = Promise.withResolvers<void>()
+      let automaticCreate = false
       let firstSendCount = 0
       const port = withSessionDecisions(createSqlAgentSessionDirectoryReader(db, 'sqlite'), {
         db,
@@ -469,6 +463,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         automaticEnabled: true,
         summaries,
         confirm,
+        automaticCreate: async () => automaticCreate,
         initialSettings: {
           async models() {
             return { items: [{ id: 'synthetic-model', reasoningEfforts: ['high'] }] }
@@ -490,7 +485,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
           return true
         },
         async baseline() {
-          return true
+          return automaticCreate
         },
         async submit() {
           throw new Error('不应代批')
@@ -580,7 +575,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       expect(await execute()).toMatchObject({ successful: true, value: { created: true } })
       expect(await execute()).toMatchObject({ successful: true, value: { replayed: true } })
       expect(await count()).toBe(1)
-      const configured = await sql<{ id: number }>`SELECT id FROM agent_sessions WHERE title='合成新会话'`.execute(db)
+      const configured = await sql<{ id: number }>`SELECT id FROM agent_sessions WHERE title='合成新会话' AND title_locked=1`.execute(db)
       const id = configured.rows[0]!.id
       const { sessionSettings } = await import('@gugu/core/host/sessions')
       await expect(sessionSettings(db, 'sqlite', ownerId, id)).resolves.toMatchObject({
@@ -590,6 +585,31 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       expect(binding.rows[0]?.value).toContain(input.workspace_id)
       expect(await sessionAutomatic(db, 'sqlite', ownerId, id, true)).toBe(false)
       expect(firstSendCount).toBe(0)
+      const batch = { action:'create', items:[{title:'合成批次甲'}, {title:'合成批次乙'}] }
+      const batchCall = { ...call, id:'batch', input:batch }
+      const countBatch = async () => (await sql`SELECT id FROM agent_sessions WHERE title LIKE '合成批次%'`.execute(db)).rows.length
+      const invalidBatch = { ...batch, items:[batch.items[0], {model_id:'无此模型'}] }
+      expect(await tool.execute(invalidBatch,scope,{ ...batchCall,input:invalidBatch })).toMatchObject({ successful:false })
+      const pendingBatch = await tool.execute(batch, scope, batchCall)
+      if (pendingBatch.kind !== 'waiting') throw new Error('批量创建缺少确认')
+      expect(await countBatch()).toBe(0)
+      await db.transaction().execute(tx => confirm.describe(tx, identity, pendingBatch.interaction))
+      const batchResolution = { ...resolution, interactionId:pendingBatch.interaction.id, receiptId:'batch-confirmed' }
+      await sql`UPDATE desktop_agent_confirmation_intents SET receipt_id=${batchResolution.receiptId}
+        WHERE interaction_id=${batchResolution.interactionId}`.execute(db)
+      const runBatch = () => tool.execute(batch,{ ...scope,resolution:batchResolution },batchCall)
+      expect(await runBatch()).toMatchObject({ successful:true,value:{ created_count:2,status:'completed' } })
+      expect(await runBatch()).toMatchObject({ value:{ replayed:true,created_count:2 } })
+      expect(await countBatch()).toBe(2)
+      expect(await port.creationPermission?.(identity, scope.signal)).toBe('confirm')
+      automaticCreate = true
+      expect(await port.creationPermission?.(identity, scope.signal)).toBe('allow')
+      expect(await tool.execute(batch,scope,{...batchCall,id:'batch-auto'})).toMatchObject({value:{created_count:2}})
+      expect(await countBatch()).toBe(4)
+      const modes = await sql<{mode:string}>`SELECT mode FROM agent_session_approvals a JOIN agent_sessions s ON a.session_id=s.id
+        WHERE s.title IN ('合成批次甲','合成批次乙') ORDER BY s.id`.execute(db)
+      expect(modes.rows.map(r => r.mode)).toEqual(['confirm','confirm','auto','auto'])
+      automaticCreate = false
       const withTask = { ...input, title: '合成首发失败会话', task: '核对待办' }
       const withTaskCall = { ...call, id: 'create-with-task', input: withTask }
       const taskGate = await tool.execute(withTask, scope, withTaskCall)
@@ -612,6 +632,15 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         successful: true, value: { created: true, agent: { driver: 'gugu' }, dispatch_error: { code: 'outcome_unknown' } },
       })
       expect(firstSendCount).toBe(1)
+      automaticCreate = true
+      const mixed = { action:'create', items:[{title:'合成空建'}, {title:'合成带首发',task:'核对待办'}] }
+      const partial = () => tool.execute(mixed,scope,{...batchCall,id:'batch-partial',input:mixed})
+      expect(await partial()).toMatchObject({value:{status:'partial',created_count:2,items:[
+        { index:0,created:true }, { index:1,created:true,dispatch_error:{code:'outcome_unknown'} },
+      ]}})
+      expect(await partial()).toMatchObject({value:{status:'partial',replayed:true}})
+      expect(firstSendCount).toBe(2)
+      automaticCreate = false
       expect((await sql`SELECT id FROM agent_sessions WHERE title='合成首发失败会话'`.execute(db)).rows).toHaveLength(1)
 
       const source = await db.transaction().execute((tx) => createDesktopAgentSession(tx, ownerId, '合成等待者'))
@@ -665,13 +694,19 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
           WHERE interaction_id=${confirmed.interactionId}`.execute(db)
         if (race) {
           // 模拟目标调度器在确认窗口打开后先领取了这一项。
-          await sql`UPDATE agent_session_send_receipts SET dispatch='started'
+          await sql`UPDATE agent_inbox_deliveries SET dispatch='started'
             WHERE target_session_id=${session.id} AND target_run_id=${delivery_id} AND dispatch='queued'`.execute(db)
         }
         const removed = await tool.execute(remove, { ...otherScope, resolution: confirmed }, cancelCall)
         if (race) {
           expect(removed).toMatchObject({ successful: false, mutated: false })
           expect(await status()).toMatchObject({ snapshot: { status: 'running' } })
+          // 已领取但尚未创建检查点就失败，不能让等待者一直看到运行中。
+          await sql`INSERT INTO agent_run_controls(user_id,session_id,run_id,startup_failed)
+            VALUES(${ownerId.replaceAll('-', '')},${session.id},${delivery_id},1)`.execute(db)
+          expect(await status()).toMatchObject({ snapshot: { status: 'failed', phase: 'idle' } })
+          expect(await send('enqueue-' + race, true)).toMatchObject({ value: { dispatch: 'replayed' } })
+          expect(await send('fresh-after-failure', true)).toMatchObject({ value: { dispatch: 'queued' } })
         } else {
           expect(removed).toMatchObject({ value: { state: 'removed', delivery_id } })
           expect(await status()).toMatchObject({ snapshot: { status: 'cancelled' } })
@@ -693,7 +728,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         if (!queued || !('snapshot' in queued) || !queued.snapshot) throw new Error('没有排队快照')
         const verified = () => cancelVerifiedDesktopSession(db, ownerId, session.id, runId, queued.snapshot!.revision, scope.signal)
         if (race) {
-          await sql`UPDATE agent_session_send_receipts SET dispatch='started'
+          await sql`UPDATE agent_inbox_deliveries SET dispatch='started'
             WHERE target_session_id=${session.id} AND target_run_id=${runId}`.execute(db)
           await expect(verified()).resolves.toBe('stale_target')
           expect(await readQueued()).toMatchObject({ snapshot: { status: 'running' } })
@@ -749,11 +784,31 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       expect(await readBackgroundWakeCandidates(db, ownerId)).toContainEqual(parent)
       expect(await inbox.pending(parent)).toHaveLength(1)
       await sql`UPDATE agent_sessions SET source='qq',chat_type='group' WHERE id=${source.id}`.execute(db)
-      expect(await readBackgroundWakeCandidates(db, ownerId)).not.toContainEqual(parent)
-      const revoked = { ...wake, waitId: 'revoked', toolCallId: 'revoked' }
-      await db.transaction().execute(tx => registerBackgroundWait(tx, parent, revoked))
-      expect(await flush()).toBe(0)
-      expect(await inbox.pending(parent)).toHaveLength(1)
+      expect(await readBackgroundWakeCandidates(db, ownerId)).toContainEqual(parent)
+      const imWake = { ...wake, waitId: 'im-wake', toolCallId: 'im-wake' }
+      await db.transaction().execute(tx => registerBackgroundWait(tx, parent, imWake))
+      expect(await flush()).toBe(1)
+      expect(await inbox.pending(parent)).toHaveLength(2)
+      {
+        // 内置目标已完成。外部目标仍排队时 any 先返回，all 等待后续变化。
+        const target = 'session:2147483654'
+        const mixed = [...targets, { target, delivery_id: 'native' }]
+        const now = Date.now()
+        for (const key of ['any','all','interaction','timeout','revoked']) {
+          await db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
+            ...wake, targets: mixed, mode: key === 'any' ? 'any' : 'all', waitId:key, toolCallId:key,
+            bindings: { [target]:key }, deadlineMs: now + (key === 'timeout' ? 1 : 30000),
+          }))
+        }
+        const external = async (_ref: unknown, _source: number, binding?: string) =>
+          binding === 'interaction' ? 'waiting_confirmation' : binding === 'revoked' ? 'revoked' : 'queued'
+        expect(await flushBackgroundWaits(db, ownerId, now + 2, inbox.enqueueBackgroundWait, external)).toBe(3)
+        const states = await sql<{wait_id:string;resolution:string|null}>`SELECT wait_id,resolution FROM agent_peer_waits`.execute(db)
+        expect(Object.fromEntries(states.rows.map(row => [row.wait_id,row.resolution]))).toMatchObject({
+          any:'ready', all:null, interaction:'interaction', timeout:'timed_out', revoked:'unavailable',
+        })
+        expect(await flushBackgroundWaits(db, ownerId, now + 1500, inbox.enqueueBackgroundWait, async () => 'completed')).toBe(1)
+      }
       const deleted = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成待删除来源'))
       const removed = { ...parent, sessionId: String(deleted.id), runId: 'removed-run' }
       await db.transaction().execute(tx => registerBackgroundWait(tx, removed, { ...wake, waitId: 'removed' }))
@@ -766,6 +821,85 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+it.each(['completed','failed'])('外部会话两次投递登记后重启，后台等待只向原来源入箱一次并保留 %s 结果', async outcome => {
+  const { bindSessionDirectory } = await import('../src/main/modules/agent/sessions/external-directory.js')
+  const directory = await mkdtemp(join(tmpdir(), 'peer-wake-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const target = 'session:2147483651'
+    const targets = ['first','second'].map(delivery_id => ({ target, delivery_id }))
+    const source = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '等待测试'))
+    const parent = { ownerId, sessionId: String(source.id), runId: 'source-run' }
+    const signal = new AbortController().signal
+    try {
+      const { sessions } = await bindSessionDirectory({
+        list: async () => [], read: async () => null,
+      }, { commit: async () => { throw new Error('不应重新派发') } }, async (_, params) => {
+        if (params.name === 'platforms') return ['gugu', 'codex']
+        const { delivery_id } = params.args as { delivery_id: string }
+        return { snapshot: { delivery_id, wake_binding: 'a'.repeat(64), status: delivery_id === 'first' ? 'running' : 'queued', stale: false } }
+      }, runtime.db)
+      const registered = await waitForAgents({ targets, mode: 'all', background: true }, ownerId,
+        'session:' + source.id, signal, async ref => {
+          const result = await sessions.read(parent, { session_id: Number(target.slice(8)), view: 'status',
+            delivery_id: ref.delivery_id, limit: 1 }, signal)
+          return result && 'snapshot' in result ? result.snapshot as { status: string } : null
+        }, false, true)
+      expect(registered).toMatchObject({ state: 'registered', pending: targets })
+      if (!registered.wait_id) throw new Error('等待未登记')
+      await runtime.db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
+        waitId: registered.wait_id!, toolCallId: 'multiple', bindings: { [target]: 'a'.repeat(64) }, targets, mode: 'all',
+        onInteraction: 'return', deadlineMs: Date.now() + 60000,
+      }))
+    } finally { await runtime.close() }
+    const reopened = await openSqliteRuntime(path)
+    try {
+      const db = reopened.runtime.db
+      const inbox = createAgentInbox(db, await loadSqliteAgentRunSecret(db, path))
+      let second = 'queued'
+      const flush = () => flushBackgroundWaits(db, ownerId, Date.now(), inbox.enqueueBackgroundWait, async (ref, id) => {
+        if (id !== source.id || ref.target !== target) return 'unknown'
+        if (ref.delivery_id === 'first') return 'completed'
+        return second === 'failed' ? { status:'failed',failure:{
+          code:'provider_unavailable',stage:'generation',retryable:true,message:'原始异常',provider_code:'11134',
+        }} : second
+      })
+      expect(await flush()).toBe(0)
+      second = outcome
+      const { expediteExternalWaits } = await import('@gugu/core/agent')
+      expect(await expediteExternalWaits(db, 'other', Number(target.slice(8)))).toBe(false)
+      expect(await expediteExternalWaits(db, ownerId, Number(target.slice(8)) + 1)).toBe(false)
+      expect(await expediteExternalWaits(db, ownerId, Number(target.slice(8)))).toBe(true)
+      expect((await Promise.all([flush(), flush()])).sort()).toEqual([0, 1])
+      const messages = await inbox.pending(parent)
+      expect(messages).toHaveLength(1)
+      for (const ref of targets) expect(JSON.stringify(messages)).toContain(ref.delivery_id)
+      if (outcome === 'failed') {
+        expect(JSON.stringify(messages)).toContain('provider_unavailable')
+        expect(JSON.stringify(messages)).toContain('11134')
+        expect(JSON.stringify(messages)).not.toContain('原始异常')
+      }
+      expect(await flush()).toBe(0)
+    } finally { await reopened.runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('原生历史补载改变下标时，翻页仍从原锚点向前且不能跨会话', async () => {
+  const { historyPage } = await import('@gugu/core/host/tools')
+  const rows = (names: string[]) => names.map((item, index) => ({
+    item, time: 1, key: String(index).padStart(12, '0') + ':2:' + item,
+  }))
+  const first = historyPage('native:a', rows(['一','二','三']), 2)
+  if (!('next_cursor' in first) || !first.next_cursor) throw new Error('缺少历史游标')
+  const cursor = first.next_cursor
+  const history = rows(['零','一','二','三','四'])
+  expect(historyPage('native:a', history, 2, cursor)).toEqual({ items: ['零','一'], next_cursor: null })
+  expect(historyPage('native:b', history, 2, cursor)).toMatchObject({ code: 'invalid_cursor' })
+  expect(historyPage('native:a', rows(['一','三']), 2, cursor)).toMatchObject({ code: 'invalid_cursor' })
 })
 
 it('协作分页在路由前适配整数字符串，保留范围与类型检查', () => {
@@ -798,6 +932,10 @@ it('协作按已授权分支转换整数和布尔值，保留正文和目标引�
   }, grants)?.args).toMatchObject({ task:'123', allowBackgroundReport:true })
   expect(resolveAgentAction('agent_send', { target, message:123 }, grants)).toBeNull()
   expect(resolveAgentAction('agent_wait', { targets:[{ target, run_id:1 }] }, grants)).toBeNull()
+  const duplicate = collaborationInputError({ id:'call', name:'call_tool', input:{
+    tool_name:'agent_respond', arguments:{ target, request_id:'r', response:{ option_ids:['a','a'] } },
+  } }, [...grants, 'session_interact'])
+  expect(duplicate?.value).toMatchObject({ issues:[{ path:'response.option_ids', rule:'uniqueItems' }] })
   const error = collaborationInputError({ id:'call', name:'call_tool', input:{
     tool_name:'agent_list', arguments:{ status:'completed' },
   } }, grants)
@@ -877,6 +1015,37 @@ it('设置查询只公开普通设置，隐藏审批状态和宿主版本', () =
   }
 })
 
+it('同一外部会话按投递编号分别等待，内置和 MCP 共用判重规则', async () => {
+  const target = 'session:2147483650'
+  const targets = ['first', 'second'].map(delivery_id => ({ target, delivery_id }))
+  const grants = ['session_read', 'agent_inspect', 'agent_wait']
+  const signal = new AbortController().signal
+  const read = async ({ delivery_id }: { delivery_id?: string }) => ({
+    delivery_id, status: delivery_id === 'first' ? 'completed' : 'running', can_wake: true,
+  })
+  for (const options of [{}, { background: false }]) {
+    const input = { targets, timeout: 300, mode: 'any', ...options }
+    for (const external of [false, true]) {
+      expect(resolveAgentAction('agent_wait', input, grants, external)?.args.targets).toEqual(targets)
+    }
+    expect(await waitForAgents(input, 'test', 'session:1', signal, read)).toMatchObject({
+      state: 'ready', pending: [targets[1]],
+      results: [{ delivery_id: 'first', status: 'completed' }, { delivery_id: 'second', status: 'running' }],
+    })
+    const duplicate = collaborationInputError({ id: 'call', name: 'call_tool', input: {
+      tool_name: 'agent_wait', arguments: { ...input, targets: [targets[0], targets[0]] },
+    } }, grants)
+    expect(duplicate?.value).toMatchObject({ issues: [{ path: 'targets', rule: 'uniqueItems' }] })
+  }
+  expect(await waitForAgents({ targets, mode: 'all', background: true }, 'test', 'session:1', signal, read, false, true))
+    .toMatchObject({ state: 'registered', pending: [targets[1]] })
+  expect(await waitForAgents({ targets, mode: 'all' }, 'test', 'session:1', signal,
+    async watch => ({ ...watch, status: 'completed' }))).toMatchObject({ state: 'ready', pending: [] })
+  const child = { target: 'child:abcd1234' }
+  expect(resolveAgentAction('agent_wait', { targets: [child, child] }, grants)).toBeNull()
+  expect(resolveAgentAction('agent_wait', { targets: [targets[0], { target, run_id: 'first' }] }, grants)).toBeNull()
+})
+
 it('等待精确绑定执行，循环、取消和未知状态不会误报完成', async () => {
   const a = { target: 'session:1', run_id: 'a' },
     b = { target: 'session:2', run_id: 'b' }
@@ -923,9 +1092,12 @@ it('目录翻页复核来源和已读前缀，空目录仍能发现可创建类�
   const rows = [1, 2, 3].map((session_id) => ({ session_id, updated_at: '2026-01-01T00:00:00Z' }))
   const page = (source: string, cursor?: string) =>
     listPage({ limit: 2, include_creators: true, cursor }, source, ['gugu'], async (n) => rows.slice(0, n))
+  const before = Date.now()
   const first = await page('a')
   if (!first.next_cursor) throw new Error('未提供下一页')
   expect(first.sessions).toEqual(rows.slice(0, 2))
+  expect(Date.parse(first.observed_at)).toBeGreaterThanOrEqual(before)
+  expect(projectAgentResult('agent_list', first)).toMatchObject({ observed_at: first.observed_at })
   expect(await page('a', first.next_cursor)).toMatchObject({ sessions: [rows[2]], next_cursor: null })
   expect(await page('b', first.next_cursor)).toMatchObject({ code: 'expired' })
   rows.length = 0
@@ -954,7 +1126,11 @@ it('仅接受统一工具名和明确授权，转发不能绕过校验', () => {
   const input = { target, message: '排队验证', if_busy: 'queue' }
   expect(collaborationCall({ name: 'agent_send', id: 'no-grant', input })).toBeNull()
   expect(resolveAgentAction('agent_send', input, ['session_send'])?.args).toMatchObject({ if_busy: 'queue' })
-  expect(resolveAgentAction('agent_send', input, ['session_send'], true)).toBeNull()
+  expect(resolveAgentAction('agent_send', input, ['session_send'], true)?.args).toMatchObject({ if_busy: 'queue' })
+  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['session_send'])).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['session_send'])).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['session_send'], true)).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['session_send'], true)).toBeNull()
   expect(resolveAgentAction('agent_set', { target, approval_mode: 'confirm' }, ['session_set'])).toBeNull()
   expect(resolveAgentAction('agent_set', { target, workspace_id: 'desktop:' + '-'.repeat(36) }, ['session_set'])).toBeNull()
 })
@@ -1034,6 +1210,12 @@ it('持久取消和空建按控制能力开放，带首发创建另外核对投�
     expect(operation('agent_create', input, grants, external)).toMatchObject({ args: { action: 'create', driver: 'gugu' } })
     expect(operation('agent_create', { ...input, driver: 'codex' }, grants, external))
       .toMatchObject({ args: { action: 'create', driver: 'codex' } })
+    const many = (items: object[]) => operation('agent_create', { ...input, items }, grants, external)
+    expect(many([{}, {driver:'codex'}])).toMatchObject({args:{items:[{driver:'gugu'},{driver:'codex'}]}})
+    expect(many([])).toBeNull()
+    expect(many(Array(9).fill({}))).toBeNull()
+    expect(many([{task:'未授权'}])).toBeNull()
+    expect(many([{approval_mode:'auto'}])).toBeNull()
     expect(operation('agent_create', { ...input, driver: null }, grants, external)).toBeNull()
   }
   expect(collaborationEventName('session_control', { action:'create' })).toBe('agent_create')
@@ -1049,4 +1231,180 @@ it('持久取消和空建按控制能力开放，带首发创建另外核对投�
   }
   expect(operation('agent_create', { ...create, task: '合成任务' }, [...grants, 'session_send'])).not.toBeNull()
   expect(operation('agent_cancel', cancel, ['session_set', 'session_send'])).toBeNull()
+})
+
+it('创建权限只继承仍有效的长期选择，临时提权、临时降权和未知来源均收紧', () => {
+  expect(inheritedSessionApproval('auto', 'auto')).toBe('auto')
+  expect(inheritedSessionApproval('auto', 'confirm')).toBe('confirm')
+  expect(inheritedSessionApproval('confirm', 'auto')).toBe('confirm')
+  expect(inheritedSessionApproval(null, 'auto')).toBe('confirm')
+  expect(inheritedSessionApproval('auto', undefined)).toBe('confirm')
+})
+
+it('普通选项可按来源策略代答，敏感操作仍需主人判断', () => {
+  expect(isOrdinarySessionQuestion('选择颜色 蓝色 绿色')).toBe(true)
+  for (const question of ['批准执行命令？', '删除文件？', 'Allow upload?', '付款给对方？'])
+    expect(isOrdinarySessionQuestion(question)).toBe(false)
+})
+
+it('混合批量创建按每项真实驱动投影，带首发任务也保留目标与驱动', () => {
+  const items = ['codex', 'dsh', 'workbuddy', 'antigravity', 'gugu'].map((driver, i) => ({
+    created: true, session_id: i + 1, agent: { driver, target: 'session:' + (i + 1) },
+    ...(i === 1 && { first_dispatch: { target_session_id: 2, dispatch: 'queued', run_id: 'a' } }),
+  }))
+  const expected = items.map(({ agent }) => ({ driver: agent.driver, target: agent.target, agent, replayed: false }))
+  const batch = projectAgentResult('agent_create', { items })
+  expect(batch).toMatchObject({ items: expected })
+  expect(projectAgentResult('agent_create', items[1])).toMatchObject({
+    driver: 'dsh', first_dispatch: { target: 'session:2', driver: 'dsh', delivery_id: 'a' },
+  })
+})
+
+it('读取失败轮次返回脱敏失败信息，工具读取本身成功', () => {
+  const read = (status: string) => projectAgentResult('agent_read', {
+    session_id: 2, items: [], snapshot: { status, error: '合成内部异常', run_id: 'test' },
+  })
+  const result = read('failed')
+  expect(result).toMatchObject({ status: 'failed', failure: { code: 'run_failed' }, run_id: 'test' })
+  expect(result).not.toHaveProperty('error')
+  expect(JSON.stringify(result)).not.toContain('合成内部异常')
+  expect(read('cancelled')).not.toHaveProperty('failure')
+})
+
+it('等待区分错误引用、核对后仍未知的结果和不可见目标', async () => {
+  const target = { target: 'session:2', delivery_id: 'old' }
+  const query = (delivery_id: string | null) => waitForAgents({ targets: [target] }, 'report', 'session:1',
+    new AbortController().signal, async () => delivery_id == null ? null : { delivery_id, status: 'unknown', stale: true })
+  expect(await query('other')).toMatchObject({ state: 'unknown', results: [{ code: 'reference_mismatch' }] })
+  expect(await query('old')).toMatchObject({ state: 'unknown', results: [{ code: 'outcome_unknown' }] })
+  expect(await query(null)).toMatchObject({ code: 'not_found' })
+  for (const code of ['target_unavailable', 'delivery_not_found']) {
+    const result = await waitForAgents({targets:[target],background:true}, 'report','session:1',
+      new AbortController().signal, async () => ({ ...target, status:'unknown', stale:true, code }), false, true)
+    expect(result).toMatchObject({code, target:target.target})
+    expect(result).not.toHaveProperty('wait_id')
+  }
+})
+
+it.each(['已入队', '无回执', '查证失败', '目标错位', '主动取消'])('外部发送响应丢失只核对原请求，不重复派发或误报成功：%s', async scenario => {
+  const { bindSessionDirectory } = await import('../src/main/modules/agent/sessions/external-directory.js')
+  const controller = new AbortController()
+  const target = 2147483650
+  const calls: string[] = []
+  let key: unknown
+  const { sessionSend } = await bindSessionDirectory({
+    list: async () => [], read: async () => null,
+    target: async () => ({ session_id: 7, title: '测试来源', source: 'qq' }),
+  }, { commit: async () => { throw new Error('不应发起内置投递') } }, async (_, params) => {
+    if (params.name === 'platforms') return ['gugu', 'antigravity']
+    calls.push(String(params.name))
+    if (params.name === 'session_send') {
+      key = params.key
+      if (scenario === '主动取消') controller.abort()
+      throw new Error('模拟响应中断')
+    }
+    if (scenario === '查证失败') throw new Error('模拟查询失败')
+    if (scenario === '无回执') return null
+    return { dispatch: 'replayed', original_dispatch: 'queued',
+      delivery_id: 'delivery', target_session_id: scenario === '目标错位' ? target + 1 : target,
+      sameKey: key === params.key }
+  })
+  const result = sessionSend.commit({ownerId:'owner', sessionId:'7', runId:'run', roundId:'1'},
+    {session_id:target, message:'测试任务', if_busy:'queue'}, {toolCallId:'call'}, controller.signal)
+  if (scenario === '主动取消') {
+    await expect(result).rejects.toMatchObject({ name:'AbortError' })
+    expect(calls).toEqual(['session_send'])
+    return
+  }
+  expect(await result).toMatchObject(scenario === '已入队'
+    ? {kind:'completed',successful:true,value:{dispatch:'replayed',delivery_id:'delivery',sameKey:true}}
+    : {kind:'completed',successful:false,value:{dispatch:'unknown',code:'outcome_unknown'}})
+  expect(calls).toEqual(['session_send','receipt'])
+})
+
+it('等待和时间线读取共享失败原因，过滤驱动自报字段且不把错误带给其他投递', async () => {
+  const failure = {code:'provider_unavailable', provider_code:'11134', message:'不应出现的原始异常', retryable:false}
+  const target = 'session:2147483700'
+  const targets = ['first','second'].map(delivery_id=>({target,delivery_id}))
+  const result = await waitForAgents({targets, mode:'all'},'owner','session:1',new AbortController().signal,
+    async ref=>({...ref,status:ref.delivery_id==='first'?'failed':'completed',failure}))
+  for (const field of ['delivery_id','run_id']) {
+    expect(resolveAgentAction('agent_read',{target,[field]:'first',limit:50},['session_read'])?.args)
+      .toEqual({session_id:2147483700,view:'status',[field]:'first'})
+    expect(resolveAgentAction('agent_read',{target,[field]:'first',cursor:'page'},['session_read'])).toBeNull()
+    expect(resolveAgentAction('agent_read',{target,[field]:'first'},['session_read'])?.args)
+      .toEqual({session_id:2147483700,view:'status',[field]:'first'})
+  }
+  const status = projectAgentResult('agent_read',{session_id:2147483700,snapshot:{
+    status:'failed',failure,wake_binding:'内部标识',delivery_id:'first',
+  }})
+  expect(status).toMatchObject({snapshot:{delivery_id:'first',failure:{code:'provider_unavailable'}}})
+  expect(JSON.stringify(status)).not.toMatch(/内部标识|不应出现/)
+  const expected = {code:'provider_unavailable',provider_code:'11134',stage:'generation',retryable:true}
+  expect(result).toMatchObject({state:'ready',results:[{status:'failed',failure:expected},{status:'completed'}]})
+  const read = projectAgentResult('agent_read',{session_id:2147483700,items:[],status:'failed',failure})
+  expect(read).toMatchObject({failure:expected})
+  expect(JSON.stringify([result,read])).not.toContain(failure.message)
+  expect(JSON.stringify(result).match(/11134/g)).toHaveLength(1)
+})
+
+it('失败筛选保留当前空闲状态，并排除成功或从未运行的会话', async () => {
+  const { mergeSessionDirectory } = await import('@gugu/core/host/tools')
+  const input = {type:'session',status:'failed',limit:50}
+  const args = resolveAgentAction('agent_list',input,['session_list'])?.args
+  expect(args).toMatchObject({status:'failed',persistent_only:true})
+  const external = {session_id:2147483650,platform:'codex',source:'codex',execution_phase:'idle',title:'测试',updated_at:'',status:'failed'}
+  expect(mergeSessionDirectory([external,{...external,session_id:2147483651,status:'completed'}],input)).toEqual([external])
+  const dir = await mkdtemp(join(tmpdir(),'failed-list-'))
+  const path = join(dir,'core.db')
+  try {
+    await initializeSqlite(path)
+    const {runtime,ownerId} = await openSqliteRuntime(path)
+    try {
+      const db = runtime.db
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx,ownerId,'测试'))
+      await db.transaction().execute(tx => createDesktopAgentSession(tx,ownerId,'未运行'))
+      const {identity} = await createSqliteAgentAdmission(db).prepare(ownerId,{session_id:session.id,message:'测试'})
+      const store = createSqliteAgentRunStore(db,await loadSqliteAgentRunSecret(db,path),{async writeHistory(){}})
+      const lease = await createSqliteAgentRunLeasePort(db).acquire(identity)
+      if (!lease) throw new Error('未获得运行租约')
+      await store.create({identity,version:0,sequence:0,status:'running',phase:'provider',context:null} as RunCheckpoint<unknown>,lease,[])
+      const list = () => createSqlAgentSessionDirectoryReader(db,'sqlite').list(identity,{status:'failed',limit:50},new AbortController().signal)
+      await sql`UPDATE agent_sessions SET active_run_id=NULL WHERE id=${session.id}`.execute(db)
+      await sql`UPDATE agent_run_checkpoints SET status='failed' WHERE session_id=${session.id}`.execute(db)
+      expect(await list()).toMatchObject([{session_id:session.id,status:'failed',execution_phase:'idle'}])
+      await sql`UPDATE agent_run_checkpoints SET status='completed' WHERE session_id=${session.id}`.execute(db)
+      expect(await list()).toEqual([])
+    } finally { await runtime.close() }
+  } finally { await rm(dir,{recursive:true,force:true}) }
+})
+
+it('等待字段放错位置时给出可解析的单任务示例，仍拒绝顶层引用', () => {
+  const grants = ['session_read', 'agent_wait', 'agent_inspect']
+  const input = {target:'session:7',run_id:'private-ref',timeout:3}
+  expect(resolveAgentAction('agent_wait',input,grants)).toBeNull()
+  const result = collaborationInputError({id:'wait',name:'agent_wait',input},grants)
+  expect(result?.value.usage_hint).toContain('targets')
+  expect(resolveAgentAction('agent_wait',result?.value.example,grants)?.args).toMatchObject({
+    targets:[{target:expect.any(String),delivery_id:expect.any(String)}],
+  })
+  expect(JSON.stringify(result?.value.example)).not.toContain('private-ref')
+})
+
+it.each(['codex','antigravity','dsh','workbuddy'])('%s 会话目录保留派单与回查信息，按需披露模型与设置', driver => {
+  expect(resolveAgentAction('agent_list',{driver},['session_list'],true)?.args.limit).toBe(10)
+  expect(resolveAgentAction('agent_list',{driver,limit:50},['session_list'],true)?.args.limit).toBe(50)
+  const session = {
+    session_id:42, title:'测试', platform:driver, execution_phase:'idle', status:'failed',
+    delivery_id:'receipt', workspace_id:'personal', updated_at:'2026-01-01', queued_count:0,
+    capabilities:{send:false,send_availability:'forbidden',queue_supported:true,approval_scopes:['session']},
+    model_id:'model', reasoning_effort:'high', summary:'私密内容',
+  }
+  const result = projectAgentResult('agent_list',{sessions:[session],next_cursor:'next'}) as {items:object[]}
+  expect(result).toMatchObject({next_cursor:'next',items:[{
+    target:'session:42',driver,title:'测试',phase:'idle',status:'failed',delivery_id:'receipt',
+    workspace_id:'personal',updated_at:'2026-01-01',queued_count:0,
+    capabilities:{send:false,send_availability:'forbidden',queue_supported:true},
+  }]})
+  expect(JSON.stringify(result.items)).not.toMatch(/model_id|reasoning_effort|approval_scopes|私密内容|session_id|execution_phase/)
 })

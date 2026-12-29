@@ -1,3 +1,4 @@
+import { confirmBatch, batchApprovalMode } from '@gugu/core/agent'
 import { desktopDownloadWriter } from '@gugu/core/host/storage'
 import { saveAgentDownloadTo } from '@gugu/core/host/tools'
 import type { SqlDataRuntime } from '@gugu/core/data'
@@ -77,15 +78,13 @@ export async function bindDesktopImageGeneration(options: {
     },
     openReference: options.openReference,
     async confirm(scope, call, { fingerprint }) {
-      if (!scope.resolution && (await options.readPreferences()).automaticMode) return true
+      if (await batchApprovalMode(scope, ['session'], async () => (await options.readPreferences()).automaticMode) === 'execute') return true
       if (!options.allowConfirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = digest(call.input)
       const snapshot = { targetsDigest: fingerprint, versionsDigest: selectedImageModel.version, targetIds: {} }
-      if (!scope.resolution) {
-        const result = await imageConfirmation.gate.prepare(call, scope, args, snapshot)
-        return result.ok ? { kind: 'waiting', interaction: result.value } : { error: '无法申请生图确认' }
-      }
-      const result = await imageConfirmation.gate.verify(call, scope, args, snapshot)
+      const result = await confirmBatch(imageConfirmation.gate, call, scope, args, snapshot)
+      if (result.kind === 'waiting') return result
+      if (result.kind === 'rejected') return { error: '无法申请生图确认' }
       return result.ok && await db.transaction().execute(tx => imageConfirmation.claim(tx, result.value, scope.signal))
         ? true : { error: '生图授权、配置或参考图已变化，请重新发起' }
     },

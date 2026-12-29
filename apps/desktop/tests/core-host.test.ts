@@ -3017,3 +3017,19 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     expect(onResult).toHaveBeenCalledWith(event, DESKTOP_CHANNELS.projects, ['合成结果'])
   })
 })
+
+it('外部创建失败日志带时间戳，只保留允许的阶段、原因、错误码和耗时', () => {
+  const lines: string[] = []
+  const report = createRuntimeLog({ regular: line => lines.push(line), diagnostic: line => lines.push(line) })
+  const failure = { driver:'workbuddy', stage:'client_connect', code:'client_unavailable', reason:'timeout',
+    catalogMs:12, connectMs:31, elapsedMs:45, message:'模拟内部敏感异常' }
+  report('external.creation_failed', { externalCreation:failure })
+  const event = JSON.parse(lines[0]!)
+  expect(Date.parse(event.time)).toBeGreaterThan(0)
+  expect(event.attributes).toEqual({ driver:'workbuddy', stage:'client_connect', code:'client_unavailable',
+    reason:'timeout', catalogMs:12, connectMs:31, elapsedMs:45 })
+  report('external.creation_failed', { externalCreation:{ ...failure, stage:failure.message, reason:failure.message,
+    driver:failure.message, code:failure.message, catalogMs:-1, nativeCreateMs:NaN } })
+  expect(JSON.parse(lines[1]!).attributes).toEqual({ connectMs:31, elapsedMs:45 })
+  expect(lines.join('')).not.toContain(failure.message)
+})

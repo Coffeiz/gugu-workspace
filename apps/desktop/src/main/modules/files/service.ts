@@ -2145,10 +2145,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       return files.locate([])
     },
     async agentWorkspaceRoot(directoryId: string) {
-      const path = await workspaces.resolveRoot(await workspaces.get(directoryId))
+      const binding = await workspaces.get(directoryId)
+      const path = await workspaces.resolveRoot(binding)
       const info = await lstat(path, { bigint: true })
       if (!info.isDirectory() || info.isSymbolicLink()) throw new DesktopError('forbidden', '工作区目录已变化')
-      return { path, identity: `${info.dev}.${info.ino}` }
+      return { path, identity: `${info.dev}.${info.ino}`, name: binding.name }
     },
     async agentWorkspaceInstructions(directoryId: string) {
       try {
