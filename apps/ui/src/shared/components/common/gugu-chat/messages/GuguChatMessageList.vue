@@ -161,6 +161,7 @@ import TurnArtifacts, { type TurnArtifactItem } from './tools/TurnArtifacts.vue'
 import { extractTurnArtifacts } from './tools/turnArtifacts'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
+import { isSteeredMessage } from '../queue/steeredMessage'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
@@ -337,6 +338,7 @@ const turnPlans = computed(() => {
     return {
       key: String(msg.id ?? msg.dbId ?? idx),
       role,
+      isSteer: isSteeredMessage(msg),
       hasText: Boolean(msg.text?.trim() || msg.html?.trim()),
       hasTools: Boolean(row.tools?.length),
       hasFiles: Boolean(msg.files?.length),

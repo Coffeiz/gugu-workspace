@@ -105,4 +105,49 @@ describe('整轮工作过程折叠计划', () => {
     expect(computeTurnElapsedMs('2026-12-29T10:00:20Z', '2026-12-29T10:00:10Z')).toBeUndefined()
     expect(formatTurnWorkedLabel(undefined)).toBe('工作过程')
   })
+
+  it('运行中插入引导消息（isSteer）时，上一条消息到引导消息之间的过程折叠为「工作了 xx」', () => {
+    const plans = planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 'a1', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:03Z' },
+      { key: 't1', role: 'tool', hasTools: true, timestamp: '2026-12-29T10:00:05Z', endTimestamp: '2026-12-29T10:00:12Z' },
+      { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:14Z' },
+      { key: 't2', role: 'tool', hasTools: true, timestamp: '2026-12-29T10:00:15Z' },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:30Z' },
+    ], { active: true })
+    expect(plans).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: 12_000 },
+    ])
+
+    const completed = planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:09Z' },
+      { key: 't2', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:25Z' },
+    ])
+    expect(completed).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 2, elapsedMs: 9_000 },
+      { key: 'steer1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: 16_000 },
+    ])
+  })
+
+  it('引导消息前保留白名单行可见，且存在流式输出或中断时不提前折叠', () => {
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'i1', role: 'interaction' },
+      { key: 't2', role: 'tool', hasTools: true, endTimestamp: '2026-12-29T10:00:11Z' },
+      { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:12Z' },
+    ], { active: true })).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: 11_000 },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: 11_000 },
+    ])
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true, streaming: true },
+      { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+    ], { active: true })).toEqual([])
+  })
 })

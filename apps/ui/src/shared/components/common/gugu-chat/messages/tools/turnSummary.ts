@@ -9,6 +9,7 @@ export interface TurnSummaryCandidate {
   streaming?: boolean
   interrupted?: boolean
   isHandoff?: boolean
+  isSteer?: boolean
   keepVisible?: boolean
   timestamp?: string
   endTimestamp?: string
@@ -73,8 +74,25 @@ export function planTurnWorkSummaries(
     broken = false
   }
 
-  const flushIfComplete = (isLastTurn: boolean) => {
+  const flushIfComplete = (isLastTurn: boolean, steeredBy?: { index: number; timestamp?: string }) => {
     if (!turnStart || broken) return
+    if (steeredBy) {
+      closeSegment()
+      if (!segments.length) return
+      const lastRow = rows[segments.at(-1)!.endIndex]
+      const endIso = lastRow?.endTimestamp ?? lastRow?.timestamp ?? steeredBy.timestamp
+      const elapsedMs = computeTurnElapsedMs(turnStart.timestamp, endIso)
+      for (const [idx, seg] of segments.entries()) {
+        plans.push({
+          key: idx === 0 ? turnStart.key : `${turnStart.key}:${idx}`,
+          startIndex: seg.startIndex,
+          endIndex: seg.endIndex,
+          finalIndex: steeredBy.index,
+          elapsedMs,
+        })
+      }
+      return
+    }
     if (isLastTurn && options.active) return
     if (segmentIndices.length) {
       const lastIdx = segmentIndices.at(-1)!
@@ -108,7 +126,7 @@ export function planTurnWorkSummaries(
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!
     if (row.role === 'user') {
-      flushIfComplete(false)
+      flushIfComplete(false, row.isSteer ? { index: i, timestamp: row.timestamp } : undefined)
       reset()
       if (row.interrupted) {
         broken = true
