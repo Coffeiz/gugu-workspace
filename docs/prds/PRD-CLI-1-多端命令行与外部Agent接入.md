@@ -2,7 +2,7 @@
 
 > 状态：🟡 部分完成。桌面 CLI 已接入 5 类资源的 25 个操作及会话创建。桌面 MCP 已开放 2 个元工具，按绑定和授权发现业务与协作工具。已共享业务读取与模型结果格式，远程目标与独立发行尚未交付。\
 > 创建：2026-11-19\
-> 最近更新：2026-12-29\
+> 最近更新：2026-12-30\
 > 适用版本：Gugu 2.0\
 > 关联模块：`packages/cli`、`packages/agent`、`packages/core`、`packages/external-agents`、`apps/desktop`\
 > 关联文档：[AGENT-11](completed/%5B已完成%5DPRD-AGENT-11-Agent解耦与桌面智能体接入.md) · [CLI 使用说明](../../packages/cli/README.md) · [客户端接入手册](../../packages/external-agents/README.md)
@@ -10,6 +10,8 @@
 > 现行架构：[外部智能体](../agent/14-EXTERNAL-AGENTS.md) · [协作与权限](../agent/15-AGENT-COLLABORATION.md)
 
 ## 0. 实际状态
+
+**2026-12-30 进度**　[AGENT-13 最终验收](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md#最终验收记录)补充了 CLI1-013 至 016 的桌面 MCP 实机证据。四个驱动均验证了目录精简、内部回报、结构化纠错和无效收据查询。MCP 会话列表默认每页 10 条，详情按需读取。CLI 的会话入口仍以命令表为准，MCP 分页不计作 CLI1-020 完成。Phase 3 本机命令补齐和 Phase 4 远程授权、分发继续独立验收。
 
 | 能力/结果 | 状态 | 说明 |
 | --- | --- | --- |
@@ -30,7 +32,7 @@
 | 定时任务 | `schedule list/get/create/update/delete` | `list_scheduled_tasks`、`get_scheduled_task` | MCP 按名称匹配独立任务，包含计划和状态，隐藏指令 |
 | 图片 | 无 | `view_media` | 仅当前会话授权工作区内的相对路径图片 |
 | 工作区 | 无 | `list_workspaces` | 只列可用工作区，以 `workspace_id` 为唯一编号，不公开本机路径 |
-| 智能体协作 | `agent create --fields JSON --yes` | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond` | MCP 限持久目标。创建、跨会话历史读取及可用的一次后台续跑按来源模式审批，停止需确认。仅可处理授权的外部交互，不能代批内置会话或修改审批模式。详见[协作契约](PRD-AGENT-13-统一智能体协作与运行控制.md)。 |
+| 智能体协作 | `agent create --fields JSON --yes` | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond` | MCP 限持久目标。创建、跨会话历史读取及可用的一次后台续跑按来源模式审批，停止需确认。仅可处理授权的外部交互，不能代批内置会话或修改审批模式。详见[协作契约](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md)。 |
 
 以上六个索引均接受可选的 `query` 和 `limit`，最多返回 50 条，不含正文。两种入口的权限不同，表格不能用作自动开放清单。
 
