@@ -836,8 +836,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(historyContent))
     const historyText = (historyContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof historyText, 'string')
-    const historyResult = (await decodeToolValue(historyText as string)) as { messages: Array<{ role: string; content: string }> }
-    assert.deepEqual(historyResult.messages.map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
+    const historyResult = (await decodeToolValue(historyText as string)) as { items: Array<{ role?: string; content?: string }> }
+    assert.deepEqual(historyResult.items.filter(item => item.role).map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
     assert.ok(searchRequests.every(body => !body.includes('异主机密标记')))
     assert.deepEqual((await pool.query("SELECT status FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY session_id", [owner])).rows,
       [{ status: 'completed' }, { status: 'completed' }, { status: 'completed' }])
