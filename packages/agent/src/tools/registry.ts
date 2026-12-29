@@ -160,6 +160,9 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       // 成功回执补充业务事实，数组名称仍交给项目领域服务处理。
       if (['create_project','set_stages'].includes(call.name) && record(normalized) && Array.isArray(normalized.stages)
         && normalized.stages.some(stage => typeof stage === 'string')) adaptations.push('stages:stage_names_to_objects')
+      if (adaptations.length) {
+        try { scope.onInputAdapted?.(call.name) } catch { /* 统计不可干扰派发 */ }
+      }
       const effect = tool.effectForInput?.(parsed.data) ?? tool.effect
       try {
         const result = await tool.execute(parsed.data, scope, call)

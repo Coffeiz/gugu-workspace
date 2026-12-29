@@ -58,7 +58,7 @@ export function createCallToolAdapter(): ToolDefinition {
     definition: { name: 'call_tool', schema: { type: 'function', function: {
       name: 'call_tool', description: '调用当前已授权的业务工具。',
       parameters: { type: 'object', properties: {
-        tool_name: { type: 'string', minLength: 1, maxLength: 80 }, arguments: { type: 'object' },
+        tool_name: { type: 'string', minLength: 1, maxLength: 80 }, arguments: { type: 'object', description: '严格按目标工具的参数类型传 JSON。integer 和 boolean 不加引号，例如 {"project_id":76}；字符串保留引号和前导零，单选只传一个值。' },
       }, required: ['tool_name', 'arguments'], additionalProperties: false },
     } } },
     effect: 'read', validate: input => ({ success: true, data: input }),

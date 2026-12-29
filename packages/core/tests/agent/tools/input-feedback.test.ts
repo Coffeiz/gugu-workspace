@@ -106,3 +106,15 @@ describe('修复回执经过实际注册器调用', () => {
     }
   })
 })
+
+it('适配统计仅上报工具名，统计异常不改变数组回执或触发额外派发', async () => {
+  const original = { kind: 'completed', successful: true, mutated: false, value: [{ id: 7 }] } as const
+  const f = fixture(original)
+  const onInputAdapted = vi.fn(() => { throw new Error('统计不可用') })
+  const current = { ...scope, onInputAdapted }
+  expect(await f.dispatch({ project_id: '7' }, current)).toEqual(original)
+  expect(await f.dispatch({ project_id: 7 }, current)).toEqual(original)
+  expect(await f.dispatch({ project_id: '不合法' }, current)).toMatchObject({ executed: false })
+  expect(onInputAdapted.mock.calls).toEqual([['feedback']])
+  expect(f.execute).toHaveBeenCalledTimes(2)
+})

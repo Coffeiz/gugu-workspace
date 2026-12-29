@@ -1,4 +1,6 @@
 import { externalAgentTools } from '../agents/directory.js'
+import type { Json } from '../../models.js'
+import { normalizeReadFilter, normalizeToolInput } from '../normalize-input.js'
 import { z } from 'zod'
 import { parseSessionOperation } from '../sessions/directory.js'
 
@@ -13,7 +15,7 @@ const common = {
 const date = z.iso.date().optional()
 const indexes = {
   list_projects: ['按名称或状态查询活动项目', z.strictObject({
-    ...common, status: z.enum(['pending', 'active', 'done']).optional(),
+    ...common, status: z.enum(['pending', 'active', 'done']).describe('单选，省略时不限状态').optional(),
   })],
   note_search: ['按标题搜索普通笔记', z.strictObject(common)],
   list_events: ['按标题、日期范围和类型查询日程', z.strictObject({
@@ -41,8 +43,14 @@ export type ExternalDetail = keyof typeof details
 export function isExternalDetail(name: string): name is ExternalDetail {
   return Object.hasOwn(details, name)
 }
+// 只在已授权只读契约内转换声明为整数、布尔的字符串，不展开信封、不接受额外字段。
+function readArguments(name: string, schema: z.ZodObject, input: unknown) {
+  const parameters = z.toJSONSchema(schema, { io: 'input' }) as Json
+  return normalizeToolInput({ name, schema: { function: { name, parameters } } },
+    normalizeReadFilter(name, input), { scalarStringsOnly: true })
+}
 export function parseExternalDetail<N extends ExternalDetail>(name: N, input: unknown) {
-  return details[name][1].parse(input) as z.infer<(typeof details)[N][1]>
+  return details[name][1].parse(readArguments(name, details[name][1], input)) as z.infer<(typeof details)[N][1]>
 }
 export function detailPrompt(name: ExternalDetail, args: Record<string, unknown>) {
   const target = args.project_id ?? args.node_id ?? args.canvas_id ?? args.task_id ?? args.path
@@ -55,7 +63,7 @@ export function isExternalIndex(name: string): name is ExternalIndex {
 }
 
 export function parseExternalIndex<N extends ExternalIndex>(name: N, input: unknown) {
-  return indexes[name][1].parse(input) as z.infer<(typeof indexes)[N][1]>
+  return indexes[name][1].parse(readArguments(name, indexes[name][1], input)) as z.infer<(typeof indexes)[N][1]>
 }
 
 export function parseExternalOperation(name: string, input: unknown) {

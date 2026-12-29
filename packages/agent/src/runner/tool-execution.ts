@@ -18,14 +18,17 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
 }) {
   const { readState, dispatchKey, dispatchedCalls, uncertainExecutions, observation } = options
   const { observedAt, logRun, recordToolInvocation, recordToolSchemaFailure } = observation
+  // 仅在本次运行内跟踪同名工具的下一次调用，不保留参数、目标或正文。
+  const invalidInputs = new Set<string>()
   return async function executeTool(call: ToolCall, resolving: InteractionResolution | null, signal = runSignal, waitForCleanup = false): Promise<ToolResult> {
     if (signal.aborted)
       throw new AgentRunError('cancelled', '当前任务已取消')
     const startedAt = observedAt()
     const round = readState().round
     if (call.parseError) {
+      invalidInputs.add(call.name)
       logRun(identity, 'warn', 'agent.tools.dispatch_failed', readState().round, { errorCode: 'invalid_arguments' })
-      recordToolInvocation(identity, call, round, 'invalid', startedAt, { executed: false, errorCode: 'invalid_arguments' })
+      recordToolInvocation(identity, call, round, 'invalid', startedAt, { executed: false, inputInvalid: true, errorCode: 'invalid_arguments' })
       if (readState().context !== null)
         recordToolSchemaFailure(identity, readState().context, call, readState().round, 'parse_error',
           { parse_error: true, code: call.parseError }, `${identity.runId}:round:${readState().round}:tool:${call.id}`)
@@ -72,12 +75,14 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
       else poll = setTimeout(checkSteering, 500)
     }
     if (interrupt) poll = setTimeout(checkSteering, 500)
+    let inputAdapted = false
     let dispatched
     try {
       const grants=(context as {capabilities?:{collaborationGrants?:string[]}}|null)?.capabilities?.collaborationGrants
       const toolScope:Parameters<typeof ports.tools.dispatch>[1] = {
         identity,
         loadedSkills,
+        onInputAdapted(name) { if (name === call.name) inputAdapted = true },
         ...(call.name==='session_list'&&grants?.includes('agent_inspect')?{async listDelegated(){
           const result=await ports.tools.dispatch({name:'agent_inspect',input:{},id:call.id},toolScope)
           if(result.kind!=='completed'||!result.successful)return []
@@ -186,7 +191,13 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
         const code = result.value && typeof result.value === 'object' && 'code' in result.value
           && typeof result.value.code === 'string' && /^[a-z][a-z0-9_.-]{0,63}$/i.test(result.value.code)
           ? result.value.code : null
+        const receipt = result.value as { error?: unknown } | null
+        const inputInvalid = result.executed === false && receipt?.error === 'tool_input_invalid'
+        const retry = invalidInputs.delete(call.name)
+        if (inputInvalid) invalidInputs.add(call.name)
         recordToolInvocation(identity, call, round, outcome, startedAt, {
+          inputInvalid, inputAdapted,
+          ...(retry ? { inputRecovered: result.successful } : {}),
           executed: result.executed !== false, mutated: result.mutated,
           ...(code ? { errorCode: code } : {}),
         })

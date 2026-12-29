@@ -205,6 +205,19 @@ export function unwrapToolInputEnvelope(input: Record<string, unknown>, matchesA
 }
 
 /** 仅做已迁移的无歧义标量与容器兼容；随后仍必须经过工具 validator，不授予任何能力。 */
+// 仅限已知只读查询的单选字段。批量目标、授权和写操作不参与。
+export function normalizeReadFilter(name: string, input: unknown, adaptations?: string[]) {
+  if (name !== 'list_projects' || !object(input) || !Object.hasOwn(input, 'status')) return input
+  const value = input.status
+  const single = Array.isArray(value) && value.length === 1 ? value[0] : value
+  if (typeof single !== 'string' || !/^(pending|active|done)$/i.test(single)) return input
+  const status = single.toLowerCase()
+  if (status === value) return input
+  if (Array.isArray(value)) adaptations?.push('status:singleton_to_scalar')
+  if (single !== status) adaptations?.push('status:enum_case')
+  return { ...input, status }
+}
+
 export function normalizeToolInput(definition: PreparedToolDefinition, input: unknown, context: {
   scalarStringsOnly?: boolean; defaultYear?: number; strictArrayFields?: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean
 } = {}): unknown {
@@ -259,5 +272,5 @@ export function normalizeToolInput(definition: PreparedToolDefinition, input: un
     }
   }
   hoistArrayItems(functionSchema, source, state)
-  return normalizeValue(functionSchema, source, '', state, '')
+  return normalizeValue(functionSchema, normalizeReadFilter(definition.name, source, state.adaptations), '', state, '')
 }

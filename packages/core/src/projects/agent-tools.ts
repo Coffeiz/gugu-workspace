@@ -34,7 +34,7 @@ export function createListProjectsTool(core: SqlDataRuntime): ToolDefinition {
     definition: { name: 'list_projects', schema: { type: 'function', function: {
       name: 'list_projects', description: '查询项目；支持按状态和归档状态筛选。',
       parameters: { type: 'object', properties: {
-        status: { type: 'string', enum: ['pending', 'active', 'done'] },
+        status: { type: 'string', enum: ['pending', 'active', 'done'], description: '单选，省略时不限状态' },
         archived: { type: 'boolean' },
       } },
     } } },
@@ -114,7 +114,7 @@ export function createGetProjectTool(options: {
   return {
     definition: { name: 'get_project', schema: { type: 'function', function: {
       name: 'get_project', description: '读取项目结构。目录可定位时返回 location；已关联工作区在 workspaces 中单独列出；sandbox 表示 Web 沙箱路径，host_absolute 表示本机绝对路径。沙箱 Shell 无法读取桌面目录；宿主机 Shell 仍须遵循当前授权。未返回相应字段时不要根据项目名称推导路径。', parameters: { type: 'object', properties: {
-        project_id: { type: 'integer' }, project: { type: 'string' },
+        project_id: { type: 'integer', description: '优先使用列表返回的整数 ID，不加引号' }, project: { type: 'string', description: '未知 ID 时按名称定位' },
       }, required: [] },
     } } },
     effect: 'read',

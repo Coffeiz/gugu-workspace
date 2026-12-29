@@ -136,7 +136,7 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
     const field = properties[item.path]
     if (!object(field)) continue
     const expected = field.type
-    if (item.rule === 'enum' && Array.isArray(field.enum)) result.push(`${item.path} 必须是允许的枚举值：${field.enum.join('、')}。`)
+    if (['enum', 'type'].includes(item.rule) && Array.isArray(field.enum) && JSON.stringify(field.enum).length <= 180) result.push(`${item.path} 必须是允许的枚举值：${field.enum.join('、')}。`)
     else if (item.rule === 'enum' && typeof field.const === 'string') result.push(`${item.path} 必须为 ${field.const}。`)
     else if (expected === 'array') {
       const example = object(field.items) && Array.isArray(field.items.enum) && field.items.enum.length
@@ -155,9 +155,21 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
 /** 工具输入错误的安全投影，不回显原始值。 */
 export function invalidInputResult(tool: PreparedToolDefinition, input: unknown, error?: unknown) {
   const schema = parameters(tool), issues = projectedIssues(schema, input, error)
+  const details = issues.map(item => {
+    if (!['type','enum','required'].includes(item.rule)) return item
+    const path = item.path.split('.').map(k => /^\d+$/u.test(k) ? Number(k) : k)
+    const location = safeLocation(schema, input, path)
+    if (!item.path || location.path !== item.path) return item
+    const field = location.schema
+    const value = location.value
+    const received = value === undefined ? 'missing' : value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+    const allowed = Array.isArray(field.enum) && field.enum.length <= 16 && JSON.stringify(field.enum).length <= 180
+      ? field.enum : undefined
+    return { ...item, ...(field.type ? { expected: field.type } : {}), received, ...(allowed ? { allowed } : {}) }
+  })
   const missing = issues.filter(item => item.rule === 'required').map(item => item.path)
   const payload: Record<string, unknown> = {
-    error: 'tool_input_invalid', tool: tool.name, issues,
+    error: 'tool_input_invalid', tool: tool.name, issues: details,
     _schema_recovery: { needed: true, reason: 'validation_error' },
     usage_hint: '参数不符合工具 schema。先按 issues 修正；缺少无法从上下文确定的必填信息时，先向用户询问。',
     next_action: missing.length ? `请补齐必填字段：${missing.join('、')}。如果当前对话没有提供且无法可靠推断，请先向用户询问，不要提交空参数重试。` : '请根据 issues 修正参数后再调用；不要重复提交相同参数，也不要猜测用户未提供的值。',
@@ -194,6 +206,10 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
     payload.next_action = '请按 schema_hints 重建报错数组后再调用；不要重复提交相同参数。'
   }
   if (issues.some(item => { const field = properties[item.path]; return item.rule === 'type' && object(field) && field.type === 'string' && object(input) && typeof input[item.path] === 'boolean' })) payload.next_action = '请按 schema_hints 把布尔值改成对应的字符串后重试，不要再次传入裸 true/false。'
+  if (tool.name === 'search_tools')
+    payload.next_action = '只传 names 字符串数组，或传 query 并按需附 limit、mcp_server；两种形式不能混用。'
+  if (tool.name === 'list_projects' && issues.some(item => item.path === 'status'))
+    payload.next_action = 'status 只接受一个状态。仅在确实不限状态时省略；多个指定状态请分别查询。'
   if (repair.length) payload.schema_hints = repair
   return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false } as const
 }

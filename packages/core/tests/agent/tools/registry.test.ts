@@ -41,9 +41,9 @@ describe('可信工具注册边界', () => {
     const result = await registry.tools.dispatch({ id: 'missing', name: 'create_project', input: {} }, f.scope)
     expect(result).toEqual({ kind: 'completed', successful: false, mutated: false, executed: false, value: {
       error: 'tool_input_invalid', tool: 'create_project', issues: [
-        { path: 'deadline', rule: 'required', message: '缺少必填字段 deadline' },
-        { path: 'project_name', rule: 'required', message: '缺少必填字段 project_name' },
-        { path: 'start_date', rule: 'required', message: '缺少必填字段 start_date' },
+        { path: 'deadline', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 deadline' },
+        { path: 'project_name', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 project_name' },
+        { path: 'start_date', rule: 'required', expected: 'string', received: 'missing', message: '缺少必填字段 start_date' },
       ], _schema_recovery: { needed: true, reason: 'validation_error' },
       usage_hint: '参数不符合工具 schema。先按 issues 修正；缺少无法从上下文确定的必填信息时，先向用户询问。',
       next_action: '请补齐必填字段：deadline、project_name、start_date。如果当前对话没有提供且无法可靠推断，请先向用户询问，不要提交空参数重试。',

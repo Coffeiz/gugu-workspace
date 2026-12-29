@@ -425,6 +425,8 @@ export interface ToolPort {
   plan?(calls: readonly ToolCall[], identity: RunIdentity): Promise<ToolPlan>
   /** 注册表、权限与 confirm 在调用前检查；通过该参数使用共用 Executor。signal取消后须等待已启动资源清理再settle。提交/远端结果未知必须return unknown，不能抛普通工具错误。 */
   dispatch(call: ToolCall, scope: {
+    /** 仅上报适配事实，不传输入值或变更回执。 */
+    onInputAdapted?: (name: string) => void
     readonly identity: RunIdentity
     readonly roundId: string
     readonly signal: AbortSignal
