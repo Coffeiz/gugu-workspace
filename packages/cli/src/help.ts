@@ -8,6 +8,7 @@ const common = {
 } as const
 
 export const objects: Record<string, { label: Parameters<Translator>[0]; actions: Record<string, Parameters<Translator>[0]> }> = {
+  agent: { label: '智能体', actions: { create: '新建记录' } },
   project: { label: '项目', actions: { ...common, delete: '移入回收站', get: '读取项目详情', restore: '从回收站恢复项目' } },
   calendar: { label: '日程', actions: common },
   note: { label: '笔记', actions: common },
@@ -17,6 +18,7 @@ export const objects: Record<string, { label: Parameters<Translator>[0]; actions
 
 function exampleFields(t: Translator, object: string, action: string): string {
   const examples: Record<string, Record<string, object>> = {
+    agent: { create: { items: [{ driver: 'gugu' }, { driver: 'codex' }] } },
     project: { create: { name: t('示例项目') }, update: { version: 1, name: t('新项目名称') } },
     calendar: {
       create: { title: t('项目例会'), date: "2027-01-15" },
@@ -65,6 +67,7 @@ export function renderHelp(t: Translator, object?: string, action?: string): str
   const projectList = object === 'project' && action === 'list'
   const command = `gugu ${object} ${action}`
   const fieldHints: Record<string, Parameters<Translator>[0]> = {
+    'agent:create': '创建会话需用 --yes 确认整批操作，附任务可能产生费用。',
     'project:create': 'name 为项目名称。',
     'project:update': 'name 可用于重命名。',
     'calendar:create': 'title 为标题，date 使用 YYYY-MM-DD。',
@@ -80,7 +83,7 @@ export function renderHelp(t: Translator, object?: string, action?: string): str
   const suffix = [
     ...(id ? ['<ID>'] : []),
     ...(fields ? ['--fields <JSON>'] : []),
-    ...(action === 'delete' ? ['--yes'] : []),
+    ...(action === 'delete' || object === 'agent' ? ['--yes'] : []),
     ...(projectList ? ['[--archived | --deleted]', '[--offset N]'] : []),
   ]
   return [
@@ -93,6 +96,6 @@ export function renderHelp(t: Translator, object?: string, action?: string): str
     ...(fields && (['project', 'note'].includes(object) && action === 'update' || object === 'calendar' && action !== 'create')
       ? [t('  version       填入刚查询到的当前版本号。')] : []),
     '', t('示例'),
-    '  ' + command + (id ? ' 12' : '') + (fields ? ` --fields '${exampleFields(t, object, action)}'` : '') + (action === 'delete' ? ' --yes' : ''),
+    '  ' + command + (id ? ' 12' : '') + (fields ? ` --fields '${exampleFields(t, object, action)}'` : '') + (action === 'delete' || object === 'agent' ? ' --yes' : ''),
   ].join('\n')
 }

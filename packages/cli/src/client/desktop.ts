@@ -16,7 +16,7 @@ export function createDesktopClient(port: string, token: string, t: Translator) 
       const response = await fetch(new URL('/api/v1/' + path, url), {
         method,
         redirect: 'error',
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(path === 'agent' ? 180_000 : 15_000),
         headers: {
           Authorization: 'Bearer ' + token,
           ...(fields ? { 'Content-Type': 'application/json' } : {}),

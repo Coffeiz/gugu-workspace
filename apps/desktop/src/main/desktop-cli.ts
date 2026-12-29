@@ -33,7 +33,7 @@ export function startDesktopCli(port: number, token: string, commands: ReadonlyM
 
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-      const match = /^\/api\/v1\/(projects|calendar|note|canvas|schedule)(?:\/([1-9][0-9]*)(\/(?:restore|items|relations))?)?$/.exec(url.pathname)
+      const match = /^\/api\/v1\/(projects|calendar|note|canvas|schedule|agent)(?:\/([1-9][0-9]*)(\/(?:restore|items|relations))?)?$/.exec(url.pathname)
       if (!match) return reply(404, null)
       const id = Number(match[2] ?? 0)
       if (!Number.isSafeInteger(id)) return reply(422, null)
