@@ -178,9 +178,27 @@ test('独立Host runtime→真实registry→隔离PG只读工具→Provider续�
     assert.deepEqual((fixed.wireResults.get('clients') as Array<{ name: string }>).map(item => item.name), ['合成联系人甲'])
     const denied = await runReadRound(core, owner, 'Asia/Shanghai', true)
     assert.ok((denied.wireResults.get('clients') as { error: unknown }).error)
-    assert.ok((denied.wireResults.get('projects') as { error: unknown }).error)
+    const invalid = denied.wireResults.get('projects') as { error: string; issues: { allowed: string[] }[] }
+    assert.equal(invalid.error, 'tool_input_invalid')
+    assert.deepEqual(invalid.issues[0]!.allowed, ['pending', 'active', 'done'])
+    assert.ok(!JSON.stringify(invalid).includes('非法状态'))
     assert.equal(denied.events.filter(event => event.type === 'tool_done' && event.payload.status === 'error').length, 2)
     assert.deepEqual({ clients: (await pool.query('SELECT * FROM clients ORDER BY id')).rows, projects: (await pool.query('SELECT * FROM projects ORDER BY id')).rows }, before)
+    await core.transaction(dataContext(owner), async data => {
+      for (const name of ['项目丙', '项目丁']) await data.projects.create({ name })
+    })
+    const projected = await runReadRound(core, owner, 'UTC')
+    const message = (projected.continuationMessages as { tool_call_id?: string; content: string | { text: string }[] }[])
+      .find(entry => entry.tool_call_id === 'projects')!
+    const wire = typeof message.content === 'string' ? message.content : message.content[0]!.text
+    const [, label, header, ...lines] = wire.split('\n')
+    const records = projected.wireResults.get('projects') as Record<string, unknown>[]
+    assert.equal(label, '[items:3]')
+    assert.equal(lines.length, 3)
+    assert.deepEqual(header!.split('|').sort(), Object.keys(records[0]!).sort())
+    assert.deepEqual(lines, records.map(row => header!.split('|').map(key => String(row[key])).join('|')))
+    assert.ok(wire.includes('合成项目甲') && wire.includes('项目丙') && wire.includes('项目丁'))
+    assert.ok(!wire.includes('合成项目乙'))
   } finally {
     await core.close(); await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
@@ -296,10 +314,10 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
     {id:'schema',name:'search_tools',input:{names:['note_search','note_get','add_stage','missing']}},
     {id:'search',name:'note_search',input:{query:'重构'}},{id:'note',name:'note_get',input:{node_id:1}},
   ]})
-  const discovery = reads.wireResults.get('schema') as { results: Array<{ name: string }>; rejected: string[]; schema_in_context: boolean }
+  const discovery = reads.wireResults.get('schema') as { results: Array<{ name: string; parameters: { type: string } }>; rejected: string[] }
   assert.deepEqual(discovery.results.map(tool => tool.name), ['note_search','note_get','add_stage'])
   assert.deepEqual(discovery.rejected, ['missing'])
-  assert.equal(discovery.schema_in_context, true)
+  assert.ok(discovery.results.every(item => item.parameters.type === 'object'))
   assert.match(JSON.stringify(reads.continuationMessages), /工具名：note_get/u)
   assert.deepEqual((reads.wireResults.get('search') as {matches:Array<{node_id:number;captured_at:string}>}).matches.map(row=>[row.node_id,row.captured_at]),[[1,'2026-11-15T00:00:00.000001+00:00']])
   const note=reads.wireResults.get('note') as {related:Array<{node:{node_id:number}}>;references:unknown[]}

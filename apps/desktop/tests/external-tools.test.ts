@@ -238,6 +238,15 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const canSend = vi.spyOn(service, 'canSendFromTool').mockReturnValue(true)
   const discovery = await call('gugu_search_tools', { names: ['list_projects'] })
   expect(discovery.result.structuredContent.results[0].schema.function.name).toBe('list_projects')
+  const native = JSON.parse(discovery.result.content[0].text)
+  expect(native.results).toEqual([discovery.result.structuredContent.results[0].schema.function])
+  expect(native.results[0].parameters.properties.status.enum).toEqual(['pending', 'active', 'done'])
+  const filter = (status: unknown) => call('gugu_call_tool', { tool_name: 'list_projects', arguments: { status } })
+  expect((await filter(['ACTIVE'])).result.content[0].text).toContain('[name]月报')
+  expect((await filter(['pending', 'active'])).result).toMatchObject({
+    isError: true, structuredContent: { issues: [{ path: 'status', expected: 'string', received: 'array',
+      allowed: ['pending', 'active', 'done'] }] },
+  })
   const scoped = { module: 'agent', names: ['agent_send'] }
   expect(await call('gugu_search_tools', scoped)).toMatchObject({
     result: { isError: false, structuredContent: { results: [{ schema: { function: { name: 'agent_send' } } }] } },
@@ -252,6 +261,12 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(result.content[0].text).toContain('[id]' + page.items[0]!.id)
   expect(result.content[0].text).toContain('[name]月报')
   expect(result.content[0].text).not.toContain('[contact_id]')
+  for (const name of ['月报甲', '月报乙'])
+    await host.request('projects.board.create', { fields: { name, status: 'active' } }, randomUUID())
+  const table = (await call('gugu_call_tool', input)).result.content[0].text
+  expect(table).toContain('[items:3]\nid|name|status|stages_done|stages_total\n')
+  expect(table).toContain('|' + page.items[0]!.name + '|active|')
+  expect(table).not.toMatch(/contact_id|deadline|start_date/)
   for (const tool_name of ['list_events', 'note_search', 'canvas_list', 'list_scheduled_tasks', 'list_workspaces', 'agent_list']) {
     const record = await call('gugu_call_tool', { tool_name, arguments: {} })
     expect(record.result.content[0].text).toContain('[tool_result]' + tool_name + ' · success')

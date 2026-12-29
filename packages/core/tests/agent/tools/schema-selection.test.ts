@@ -41,8 +41,7 @@ it('工具搜索按用途排序，多个候选只给扁平参数，精确查询�
   })
   const search = await run({ query: '在日历里安排会议' })
   expect(search).toMatchObject({ kind: 'completed', successful: true, value: { results: [
-    { name: 'create_event', parameters: [{ name: 'title', type: 'string', required: true },
-      { name: 'reminder', type: 'object', required: false }], requires_full_schema: true },
+    { name: 'create_event', description: '创建日历活动' },
     { name: 'list_events' },
   ] } })
   expect(search).not.toHaveProperty('canonicalEvents')

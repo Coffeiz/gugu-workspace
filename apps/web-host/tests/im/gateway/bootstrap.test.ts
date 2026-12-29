@@ -190,14 +190,14 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
         message.role === 'tool' && message.tool_call_id === 'mcp_schema_probe')
       assert.ok(result?.content)
       const schema = resultText(result.content) as string
-      assert.match(schema, /^\[tool_result\]search_tools · success/u)
+      const discovery = JSON.parse(schema)
       if (group) {
-        assert.ok(schema.includes('[results][]'))
-        assert.deepEqual([...schema.matchAll(/^  \[\d+\](.+)$/gmu)].map(match => match[1]), schemaProbeNames)
+        assert.deepEqual(discovery.results, [])
+        assert.deepEqual(discovery.rejected, schemaProbeNames)
       }
       else {
-        assert.deepEqual([...schema.matchAll(/^    \[name\](.+)$/gmu)].map(match => match[1]), ['manage_mcp_servers'])
-        assert.ok(schema.includes('[schema_in_context]true'))
+        assert.deepEqual(discovery.results.map((item: { name: string }) => item.name), ['manage_mcp_servers'])
+        assert.ok(discovery.results[0].parameters.properties)
         const forwarded = requests.filter(body => body.stream).flatMap(body =>
           body.messages as { role: string; tool_call_id?: string; content?: unknown }[]).find(message =>
           message.role === 'tool' && message.tool_call_id === 'forwarded_time')

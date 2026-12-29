@@ -900,8 +900,8 @@ it('模型投影统一包装工具并保留历史原文、调用配对和原生�
   expect(blocks[5]!.content).toBe('[tool_result]lookup · success\n[untouched]true')
   expect(blocks[6]!.content).toContain('[todo_count]2')
   expect(blocks[7]!.content).toContain(' · error\n[error]阶段不存在\n[hint]请检查阶段键')
-  expect(blocks[8]!.content).toContain('[from]2026-11-23\n[to]2026-11-30\n[items]')
-  expect(blocks[8]!.content).toContain('[event_id]7')
+  expect(blocks[8]!.content).toContain('[from]2026-11-23\n[to]2026-11-30\n[items:3]')
+  expect(blocks[8]!.content).toContain('kind|date|title|event_id|project_id\ndeadline|2026-11-26|材料截止|8|~\nproject_deadline|2026-11-25|合成项目|~|42\nevent|2026-11-25|开会|7|42')
   expect(messages).toEqual(original)
   const media: CanonicalMessage[] = [{ role: 'user', content: [{
     type: 'tool_result', tool_name: 'global_search', tool_call_id: 'media',

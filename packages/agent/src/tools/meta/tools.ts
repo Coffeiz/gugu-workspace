@@ -2,7 +2,8 @@ import { collaborationDirectory } from '../agents/directory.js'
 import { askQuestionBatchSchema } from '../../interactions/question-batch.js'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
-import { rankToolSearch, summarizeTool } from './search-tools.js'
+import { publicDefinition } from './parameter-summary.js'
+import { rankToolSearch } from './search-tools.js'
 import { stableJson } from '../../context/history/canonical-history.js'
 import type { Json, PreparedToolDefinition, RunIdentity } from '../../models.js'
 import type { AgentSkillRuntimePorts } from '../../skills/runtime.js'
@@ -115,7 +116,7 @@ export function createSearchToolsTool(capabilities: (identity: RunIdentity) => P
   return {
     definition: { name: 'search_tools', schema: { type: 'function', function: {
       name: 'search_tools',
-      description: '在当前已授权工具中按用途搜索，或按精确名称读取完整 Schema。查询指定 MCP 时同时传 query 和 mcp_server。query 的 limit 默认 10，最多 20，返回候选及扁平参数摘要，唯一命中时附完整 Schema。已知工具名称、或结果标记 requires_full_schema 时，用 names 查询，一次最多传 20 个名称。',
+      description: '仅查询已授权工具。二选一：按用途传 query，可选 mcp_server 和 limit（默认 10，最多 20）；已知名称或多项命中后只传 names 字符串数组（1 至 20 项），不要混传。按名称或唯一命中时提供完整 Schema。',
       parameters: {
         type: 'object', additionalProperties: false,
         properties: { mcp_server: { type: 'string', minLength: 1, maxLength: 200 }, query: z.toJSONSchema(query) as Record<string, Json>, names: z.toJSONSchema(names) as Record<string, Json>, limit: z.toJSONSchema(limit) as Record<string, Json> },
@@ -186,7 +187,7 @@ function searchDirectory(directory:readonly PreparedToolDefinition[],request:{na
       let matches: PreparedToolDefinition[]
       let rejected: string[] | undefined
       if ('query' in request) {
-        matches = rankToolSearch(request.query, available, request.limit)
+        matches = rankToolSearch(request.query, available, Math.max(2, request.limit))
       } else {
         const byName = new Map(available.map(tool => [tool.name, tool]))
         matches = []
@@ -200,16 +201,16 @@ function searchDirectory(directory:readonly PreparedToolDefinition[],request:{na
         }
       }
       const includeSchema = rejected !== undefined || matches.length === 1
-      const summaries = matches.map(summarizeTool)
-      const selection = { results: summaries, ...(rejected ? { rejected } : {}) }
-      if (!includeSchema || !matches.length)
-        return { kind: 'completed' as const, successful: true, mutated: false, value: selection }
+      const visible = 'query' in request ? matches.slice(0, request.limit) : matches
+      const results = visible.map(tool => {
+        if (includeSchema) return { name: tool.name, schema: structuredClone(tool.schema) }
+        const { description } = publicDefinition(tool)
+        return { name: tool.name, description: typeof description === 'string' ? description : '' }
+      })
       return {
         kind: 'completed' as const, successful: true, mutated: false,
-        value: { ...selection, results: matches.map((tool, index) => ({ ...summaries[index]!, schema: tool.schema })) },
-        // 完整定义走已有的 Canonical 事件去重，避免在模型工具结果里重复注入。
-        modelValue: { ...selection, schema_in_context: true },
-        canonicalEvents: toolDiscoveryEvents(matches),
+        value: { results, ...(rejected ? { rejected } : {}) },
+        ...(includeSchema && visible.length ? { canonicalEvents: toolDiscoveryEvents(visible) } : {}),
       }
 }
 export function searchGrantedTools(tools:{name:string;description:string;inputSchema:Record<string,unknown>}[],input:unknown){

@@ -1,4 +1,6 @@
-import { textFence } from '@gugu/model-gateway/projection'
+import { discoveryText } from '../tools/meta/parameter-summary.js'
+import { tableSegments, supportsTables, tableField } from './tool-table.js'
+import { stableJson, textFence } from '@gugu/model-gateway/projection'
 import { numberedContent, physicalLines } from '../shared/physical-lines.js'
 import type { CanonicalMessage, Json } from '../models.js'
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '../tools/configuration.js'
@@ -32,12 +34,6 @@ function shellReceipt(fields: Fields): Fields {
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
 function visibleFields(name: string, fields: Fields, failed: boolean, outcome: string): Fields {
   const result = name === 'shell' || name === 'background_task' ? shellReceipt(fields) : { ...fields }
-  if (name === 'search_tools' && Array.isArray(result.results)) {
-    result.results = result.results.map(item => {
-      const row = object(item)
-      return row && object(row.schema) ? { ...row, schema: JSON.stringify(row.schema) } : item
-    })
-  }
   if (name === 'image_search') {
     delete result.request_id
     if (Array.isArray(result.results)) result.results = result.results.map(item => {
@@ -93,22 +89,41 @@ function visibleFields(name: string, fields: Fields, failed: boolean, outcome: s
 }
 
 // 在显式栈上展开外部对象，限制缩进，避免异常嵌套耗尽调用栈或放大输出。
-function render(root: Json, label: string, lines: string[]): void {
-  const stack = [{ value: root, label, depth: 0 }]
+function render(root: Json, label: string, lines: string[], tables = false): void {
+  const stack: { value: Json; label: string; depth: number; eligible: boolean; lines?: string[] }[] = [{ value: root, label, depth: 0, eligible: tables }]
   while (stack.length) {
-    const { value, label, depth } = stack.pop()!
-    const prefix = label ? '  '.repeat(Math.min(depth, 16)) + label : ''
+    const frame = stack.pop()!
+    if (frame.lines) {
+      for (const line of frame.lines) lines.push(line)
+      continue
+    }
+    const { value, label, depth, eligible } = frame
+    const indent = '  '.repeat(Math.min(depth, 16))
+    const prefix = label ? indent + label : ''
     if (value === null || typeof value !== 'object') {
       scalar(value, prefix, lines)
+      continue
+    }
+    const segments = eligible && Array.isArray(value) && label ? tableSegments(value, label, indent) : []
+    if (Array.isArray(value) && segments[0]?.end === value.length && segments[0].start === 0) {
+      for (const line of segments[0].lines) lines.push(line)
       continue
     }
     const entries = Object.entries(value).filter(([, field]) => field !== undefined)
     if (!entries.length && prefix) lines.push(prefix + (Array.isArray(value) ? '[]' : '{}'))
     if (entries.length && prefix) lines.push(prefix)
     for (let i = entries.length - 1; i >= 0; i--) {
+      const segment = segments.at(-1)
+      if (segment?.end === i + 1) {
+        stack.push({ ...frame, lines: segment.lines })
+        segments.pop()
+        i = segment.start
+        continue
+      }
       const [key, field] = entries[i]!
       const name = Array.isArray(value) ? String(i + 1) : key.replace(/[\[\]\r\n]/gu, encodeURIComponent)
-      stack.push({ value: field, label: '[' + name + ']', depth: label ? depth + 1 : depth })
+      stack.push({ value: field, label: '[' + name + ']', depth: label ? depth + 1 : depth,
+        eligible: eligible && (Array.isArray(value) || tableField(key)) })
     }
   }
 }
@@ -132,7 +147,7 @@ export function formatReceiptFields(fields: Record<string, unknown>): string {
   return lines.join('\n')
 }
 
-function projectText(name: string, content: Json, isError: boolean) {
+function projectText(name: string, content: Json, isError: boolean, hostProjected = false, discovered?: Map<string, string>) {
   name = canonicalAgentToolName(name)
   const builtin = !name.startsWith('mcp_') && filterConfiguredAgentTools([name]).length > 0
   let value = content
@@ -146,6 +161,17 @@ function projectText(name: string, content: Json, isError: boolean) {
   }
   const fields = object(value)
   const failed = isError || !!fields?.error || (builtin && (fields?.ok === false || fields?.success === false))
+  if (name === 'search_tools' && !failed && fields) {
+    const results = fields.results
+    if (discovered && Array.isArray(results)) for (const item of results) {
+      const entry = object(item)
+      const schema = object(entry?.schema)
+      if (typeof entry?.name === 'string' && schema)
+        discovered.set(entry.name, stableJson(schema))
+    }
+    return { content: JSON.stringify(Array.isArray(results)
+      ? { ...fields, results: results.map(discoveryText) } : fields) }
+  }
   const state = builtin && fields?.pending === true ? 'waiting' : fields?.status
   const outcome = typeof state === 'string' && ['partial', 'unknown', 'cancelled', 'waiting', 'deferred'].includes(state)
     ? state : failed ? 'error' : 'success'
@@ -153,13 +179,14 @@ function projectText(name: string, content: Json, isError: boolean) {
   const payload = !failed && collaborationTools.has(name) && fields?.ok === true && Object.keys(fields).length === 2
     ? object(fields.data) : undefined
   const visible = payload ?? (fields && builtin ? visibleFields(name, fields, failed, outcome) : value)
-  render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines)
+  render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines,
+    (builtin || hostProjected) && !name.startsWith('mcp_') && outcome === 'success' && !failed && supportsTables(name))
   return { content: lines.join('\n'), ...(failed ? { is_error: true } : {}) }
 }
 
 /** 入口已校验业务原名和可见字段。与模型上下文共享状态判定，避免重复解析文本。 */
 export function projectToolResult(name: string, value: unknown) {
-  const result = projectText(name, value as Json, false)
+  const result = projectText(name, value as Json, false, true)
   return { text: result.content, isError: result.is_error === true }
 }
 
@@ -170,10 +197,13 @@ export function formatToolResult(name: string, content: string, isError: boolean
 /** 只改变模型投影中的文本，保留历史 JSON、原生媒体块和工具调用关联。 */
 export function formatToolResults(messages: readonly CanonicalMessage[]): CanonicalMessage[] {
   const names = new Map<string, string>()
+  // 保留历史事件和消息边界。只有同轮结果已经携带完全相同的契约时，才把事件投影成引用。
+  const discovered = new Map<string, string>()
   return messages.map(message => {
+    if (message.role === 'assistant') discovered.clear()
     if (message.role === 'tool' && typeof message.content === 'string') {
       const name = message.tool_name ?? message.name ?? names.get(String(message.tool_call_id))
-      return { ...message, ...projectText(String(name ?? 'tool'), message.content, message.is_error === true) }
+      return { ...message, ...projectText(String(name ?? 'tool'), message.content, message.is_error === true, false, discovered) }
     }
     if (!Array.isArray(message.content)) return message
     return { ...message, content: message.content.map(value => {
@@ -181,9 +211,12 @@ export function formatToolResults(messages: readonly CanonicalMessage[]): Canoni
       if (!block) return value
       if ((block.type === 'tool_call' || block.type === 'tool_use') && typeof block.id === 'string' && typeof block.name === 'string')
         names.set(block.id, block.name)
+      if (block.type === 'tool-schema' && typeof block.tool_name === 'string' && block.schema
+        && discovered.get(block.tool_name) === stableJson(block.schema))
+        return { type: 'text', text: '工具定义见本轮 search_tools 回执，工具名：' + block.tool_name }
       if (block.type !== 'tool_result') return value
       const name = typeof block.tool_name === 'string' ? block.tool_name : names.get(String(block.tool_call_id ?? block.tool_use_id))
-      if (!Array.isArray(block.content)) return { ...block, ...projectText(name ?? 'tool', block.content ?? '', block.is_error === true) }
+      if (!Array.isArray(block.content)) return { ...block, ...projectText(name ?? 'tool', block.content ?? '', block.is_error === true, false, discovered) }
       // 媒体引用由宿主重新授权和还原，只为文字说明添加字段标记。
       return { ...block, content: block.content.map(item => {
         const part = object(item)

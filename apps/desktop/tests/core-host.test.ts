@@ -718,9 +718,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(resolveImage).toHaveBeenCalled()
       expect(generate).not.toHaveBeenCalled()
       expect(toolResults).toHaveLength(1)
-      expect(toolResults[0]).toContain('[tool_result]search_tools · success')
-      expect(toolResults[0]).toContain(allowed ? '[name]generate_image' : '[results][]')
-      expect(toolResults[0]).toContain(allowed ? '[rejected][]' : '[rejected]\n  [1]generate_image')
+      const discovery = JSON.parse(toolResults[0]!)
+      if (allowed) {
+        expect(discovery).toMatchObject({ results: [{ name: 'generate_image', parameters: { type: 'object' } }], rejected: [] })
+      } else {
+        expect(discovery).toEqual({ results: [], rejected: ['generate_image'] })
+      }
     } finally { await host.close() }
   })
 
@@ -1402,8 +1405,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(names).not.toContain('get_current_time')
       expect(names).not.toContain('read_knowledge')
       expect(providerBodies[briefRequestIndex]).toContain('当前可用工具简介')
-      expect(providerBodies[briefRequestIndex + 1]).toContain('[canonical tool-schema]')
-      expect(providerBodies[briefRequestIndex + 1]).toContain('工具名：get_current_time')
+      const continuation = JSON.parse(providerBodies[briefRequestIndex + 1]!)
+      const discoveryReply = continuation.messages.find((m: { tool_call_id?: string }) => m.tool_call_id === 'brief-clock-0')
+      const raw = discoveryReply.content
+      expect(JSON.parse(typeof raw === 'string' ? raw : raw[0].text)).toMatchObject({
+        results: [{ name: 'get_current_time', parameters: { type: 'object' } }],
+      })
       expect(providerBodies[briefRequestIndex]).toContain(externalText)
       expect(providerBodies[briefRequestIndex]).toContain(pathInProviderBody(realpathSync(externalPath)))
       expect(providerBodies[briefRequestIndex]).toContain(officeText)
