@@ -143,8 +143,9 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
               const childId = (await pool.query('SELECT child_id FROM agent_subagent_bindings')).rows[0]?.child_id
               const started = body.includes('synthetic-followup-send')
               choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-followup-wait' : 'synthetic-followup-send', type: 'function',
-                function: { name: started ? 'agent_wait' : 'agent_message', arguments: JSON.stringify(started ? { childId }
-                  : { action: 'send', childId, message: '继续核对前一份合成结果' }) } }] }, finish_reason: 'tool_calls' }
+                function: { name: started ? 'agent_wait' : 'agent_send', arguments: JSON.stringify(started
+                  ? { targets: [{ target: `child:${childId}` }] }
+                  : { target: `child:${childId}`, message: '继续核对前一份合成结果' }) } }] }, finish_reason: 'tool_calls' }
             }
           } else if (body.includes(final)) {
             choice = { delta: { content: '父 Run 汇总了子任务' }, finish_reason: 'stop' }
@@ -158,9 +159,10 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
             if (workspaceMode && !started) assert.ok(body.includes(fileKey), '父 Run 未收到工作区引用键')
             const childId = started ? (await pool.query('SELECT child_id FROM agent_subagent_deliveries LIMIT 1')).rows[0]?.child_id : null
             choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-wait' : 'synthetic-delegate', type: 'function',
-              function: { name: started ? 'agent_wait' : 'agent_message', arguments: JSON.stringify(started ? { childId }
-                : { action: 'spawn', agentId: 'builtin:searcher', task: '合成委派专用请求',
-                ...(fileMode ? { resourceRefs: [fileKey] } : {}) }) } }] }, finish_reason: 'tool_calls' }
+              function: { name: started ? 'agent_wait' : 'agent_create', arguments: JSON.stringify(started
+                ? { targets: [{ target: `child:${childId}` }] }
+                : { type: 'subagent', agent_id: 'builtin:searcher', task: '合成委派专用请求',
+                ...(fileMode ? { resource_refs: [fileKey] } : {}) }) } }] }, finish_reason: 'tool_calls' }
           }
           response.writeHead(200, { 'content-type': 'text/event-stream' }).end(
             `data: ${JSON.stringify({ choices: [choice], usage: { prompt_tokens: 6, completion_tokens: 2 } })}\n\ndata: [DONE]\n\n`)

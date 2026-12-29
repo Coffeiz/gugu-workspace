@@ -786,19 +786,19 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const catalog = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(catalog.statusCode, 200)
     const toolRows = catalog.json().tools
-    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'session_search'),
-      { key: 'session_search', default: '搜历史对话', custom: '', label: '搜历史对话' })
+    assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'agent_read'),
+      { key: 'agent_read', default: '查看智能体', custom: '', label: '查看智能体' })
     assert.deepEqual(toolRows.find((row: { key: string }) => row.key === 'list_projects'),
       { key: 'list_projects', default: '查询项目列表', custom: '', label: '查询项目列表' })
     const setLabel = await host.app.inject({ method: 'PUT', url: stateLabelUrl, headers: adminHeaders, payload: {
-      overrides: { session_search: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
+      overrides: { agent_read: ' 查找既有报告 | 查找旧会话 ', list_projects: '查询项目列表' },
     } })
     assert.equal(setLabel.statusCode, 200)
     assert.deepEqual(setLabel.json(), { ok: true, count: 1 })
     const savedLabels = await host.app.inject({ url: stateLabelUrl, headers: adminHeaders })
     assert.equal(savedLabels.statusCode, 200)
-    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'session_search'),
-      { key: 'session_search', default: '搜历史对话', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
+    assert.deepEqual(savedLabels.json().tools.find((row: { key: string }) => row.key === 'agent_read'),
+      { key: 'agent_read', default: '查看智能体', custom: '查找既有报告 | 查找旧会话', label: '查找既有报告 | 查找旧会话' })
     const searchRequestStart = requests.length
     const response = await chat('查找我之前的合成报告。')
     const sse = await response.text()
@@ -811,10 +811,10 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(sessionEvent, sse)
     const responseSessionId = (JSON.parse(sessionEvent.slice('data: '.length)) as { session_id: number }).session_id
     const toolEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_search')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read')
     assert.ok(toolEvents.length >= 2)
     const readEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'session_read')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read')
     assert.ok(readEvents.length >= 2, '历史搜索结果应可继续驱动真实历史正文读取工具')
     const label = toolEvents[0].item.toolLabelOverride
     assert.ok(['查找既有报告', '查找旧会话'].includes(label))
@@ -825,7 +825,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const historyBody = history.json()
     assert.ok(Array.isArray(historyBody.timelineEvents), `历史消息响应缺少时间线：${JSON.stringify(historyBody)}`)
     assert.ok(historyBody.timelineEvents.some((item: { toolName?: string; toolLabelOverride?: string }) =>
-      item.toolName === 'session_search' && item.toolLabelOverride === label),
+      item.toolName === 'agent_read' && item.toolLabelOverride === label),
     `历史时间线缺少工具标签 ${String(label)}：${JSON.stringify(historyBody.timelineEvents)}`)
     assert.doesNotMatch(sse, /"type":"error"|异主机密标记/u)
     assert.equal(searchRequests.length, 3, sse)

@@ -126,7 +126,7 @@ test('生产 Node Agent 经 HTTP/SSE 触发 RAG Worker，隔离历史检索及 L
     assert.equal(search.status, 200, searchSse)
     assert.match(searchSse, /"type":"done"/u)
     assert.doesNotMatch(searchSse, /"type":"error"/u)
-    assert.ok(searchSse.includes('session_search'), searchSse)
+    assert.ok(searchSse.includes('agent_read'), searchSse)
     const continuation = JSON.parse(requests.at(-1)!) as { messages: Array<{ role: string; content: unknown }> }
     const toolMessages = continuation.messages.filter(message => message.role === 'tool')
     assert.equal(toolMessages.length, 1)
