@@ -484,7 +484,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await store.create(checkpoint(0, 1, { privateContext: 'private-run-text' }), lease, [event(1)])
     assert.equal((await store.read(identity))?.context && (await store.read(identity))?.version, 0)
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-1'])
-    await pool.query('CREATE TABLE agent_messages (id integer PRIMARY KEY)')
+    await pool.query('CREATE TABLE agent_messages (id integer PRIMARY KEY, session_id integer, run_id text, role text, content_json jsonb)')
     await pool.query(imGatewaySql.conversation)
     await pool.query(subagentDeliverySchema('bytea'))
     assert.equal(await subagentSessions.apply(pool), 'applied')

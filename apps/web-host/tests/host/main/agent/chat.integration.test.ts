@@ -811,10 +811,10 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(sessionEvent, sse)
     const responseSessionId = (JSON.parse(sessionEvent.slice('data: '.length)) as { session_id: number }).session_id
     const toolEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read' && event.item.toolCallId === 'synthetic-history')
     assert.ok(toolEvents.length >= 2)
     const readEvents = sse.split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)))
-      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read')
+      .filter(event => event.type === 'display_event' && event.item.toolName === 'agent_read' && event.item.toolCallId === 'synthetic-read')
     assert.ok(readEvents.length >= 2, '历史搜索结果应可继续驱动真实历史正文读取工具')
     const label = toolEvents[0].item.toolLabelOverride
     assert.ok(['查找既有报告', '查找旧会话'].includes(label))
