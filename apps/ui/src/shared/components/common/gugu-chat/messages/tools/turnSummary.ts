@@ -1,0 +1,140 @@
+import { formatToolDuration } from './toolActivity'
+
+export interface TurnSummaryCandidate {
+  key: string
+  role: 'user' | 'assistant' | 'tool' | 'interaction' | 'member' | 'system' | 'context_compacted'
+  hasText?: boolean
+  hasTools?: boolean
+  hasFiles?: boolean
+  streaming?: boolean
+  interrupted?: boolean
+  isHandoff?: boolean
+  timestamp?: string
+  endTimestamp?: string
+}
+
+export interface TurnWorkSummaryPlan {
+  /** 唯一标识（取该轮 user 行的 key，避免新消息插入后索引变化导致展开态错位）。 */
+  key: string
+  /** 中间过程起始行索引（含）。 */
+  startIndex: number
+  /** 中间过程结束行索引（含，紧邻最终回复之前）。 */
+  endIndex: number
+  /** 最终回复行索引。 */
+  finalIndex: number
+  /** 从用户发出消息到最终回复输出截止的耗时（ms）；缺失或倒挂时为 undefined。 */
+  elapsedMs?: number
+}
+
+export function computeTurnElapsedMs(startIso?: string, endIso?: string): number | undefined {
+  if (!startIso || !endIso) return undefined
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return undefined
+  return end - start
+}
+
+export function formatTurnWorkedLabel(elapsedMs?: number): string {
+  const duration = formatToolDuration(elapsedMs)
+  return duration ? `工作了 ${duration}` : '工作过程'
+}
+
+/**
+ * 白名单不收纳策略：
+ * - 回合内始终保持可见：`user`（触发消息）、已确认的最终 `assistant` 回复、`member`（智能体间消息）、`interaction`（确认/审批卡）。
+ * - 其余内容（工具组、中间助手文本、上下文压缩提示、系统过程提示及未来新增的内部步骤）在回合有已确认最终回复时统一收纳进「工作了 xx」。
+ * - 若该轮仍在执行、流式输出中、存在待确认（waiting）或没有已确认最终回复，保持原始展开布局。
+ */
+export function planTurnWorkSummaries(
+  rows: readonly TurnSummaryCandidate[],
+  options: { active?: boolean } = {},
+): TurnWorkSummaryPlan[] {
+  const plans: TurnWorkSummaryPlan[] = []
+  let turnStart: { key: string; timestamp?: string } | undefined
+  const segments: Array<{ startIndex: number; endIndex: number; lastIsFinal: boolean }> = []
+  let segmentStart: number | undefined
+  let segmentIndices: number[] = []
+  let broken = false
+
+  const closeSegment = () => {
+    if (segmentStart !== undefined && segmentIndices.length) {
+      segments.push({ startIndex: segmentStart, endIndex: segmentIndices.at(-1)!, lastIsFinal: false })
+    }
+    segmentStart = undefined
+    segmentIndices = []
+  }
+
+  const reset = () => {
+    turnStart = undefined
+    segments.length = 0
+    segmentStart = undefined
+    segmentIndices = []
+    broken = false
+  }
+
+  const flushIfComplete = (isLastTurn: boolean) => {
+    if (!turnStart || broken) return
+    if (isLastTurn && options.active) return
+    if (segmentIndices.length) {
+      const lastIdx = segmentIndices.at(-1)!
+      const finalRow = rows[lastIdx]
+      // 只有整轮最后一条确实是已确认的助手正文回复（非工具、非流式、非中断）时，才执行本轮折叠。
+      if (!finalRow || finalRow.role !== 'assistant' || !finalRow.hasText || finalRow.streaming || finalRow.interrupted) {
+        return
+      }
+      const elapsedMs = computeTurnElapsedMs(turnStart.timestamp, finalRow.endTimestamp ?? finalRow.timestamp)
+      // 前序分段（确认卡之前）全部折叠
+      const allSegs: Array<{ startIndex: number; endIndex: number }> = []
+      for (const seg of segments) {
+        allSegs.push({ startIndex: seg.startIndex, endIndex: seg.endIndex })
+      }
+      // 最终回复之前的中间步骤也折叠
+      if (segmentIndices.length >= 2) {
+        allSegs.push({ startIndex: segmentStart!, endIndex: segmentIndices[segmentIndices.length - 2]! })
+      }
+      for (const [idx, seg] of allSegs.entries()) {
+        plans.push({
+          key: idx === 0 ? turnStart.key : `${turnStart.key}:${idx}`,
+          startIndex: seg.startIndex,
+          endIndex: seg.endIndex,
+          finalIndex: lastIdx,
+          elapsedMs,
+        })
+      }
+    }
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!
+    if (row.role === 'user') {
+      flushIfComplete(false)
+      reset()
+      if (row.interrupted) {
+        broken = true
+        continue
+      }
+      turnStart = { key: row.key, timestamp: row.timestamp }
+      continue
+    }
+
+    if (!turnStart) continue
+
+    if (row.role === 'interaction' || row.role === 'member') {
+      // 白名单：确认卡与智能体间消息始终保留可见；其前后的内部步骤各自折叠。
+      closeSegment()
+      continue
+    }
+
+    if (row.streaming || (row.role === 'tool' && row.interrupted)) {
+      broken = true
+      continue
+    }
+
+    if (row.role === 'assistant' && !row.hasText && !row.hasFiles && !row.hasTools) continue
+    if (segmentStart === undefined) segmentStart = i
+    segmentIndices.push(i)
+  }
+
+  flushIfComplete(true)
+  return plans
+}

@@ -151,7 +151,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
         </div>
         <div class="setting">
           <div>{{ local('客户端位置', 'Client location', 'クライアントの場所') }}
-            <p>{{ conn.customLocation ? local('手动选择', 'Custom', '手動選択') : local('自动检测', 'Automatic', '自動検出') }} · {{ conn.cliCommand }}</p>
+            <p>{{ conn.customLocation ? local('手动选择', 'Custom', '手動選択') : local('自动检测', 'Automatic', '自動検出') }} · {{ installations?.current || conn.cliCommand }}</p>
           </div>
           <SelectPopup :options="installationOptions" :model-value="installations?.selected ?? ''"
             :aria-label="local('客户端来源', 'Client source', 'クライアントの取得元')"

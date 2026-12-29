@@ -620,3 +620,31 @@ it('工具卡随界面语言变化，第三方名称和原生详情保持原文'
     i18n.global.locale.value = previous
   }
 })
+
+it('历史加载报错时仍展示本轮错误，成功的新一轮不残留上轮提示', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const failed = ref(true)
+  const message = '模型服务暂时不可用，请稍后重试或切换模型。'
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id:'test', driverId:'workbuddy', title:'测试', workspace:'personal', state:failed.value ? 'failed' : 'completed',
+      pendingInteraction:null, updatedAt:'', messageCount:0, hasPendingInteraction:false, lastPreview:'', messages:[],
+      ...(failed.value && {lastError:'历史加载失败',runFailure:{
+        code:'provider_unavailable' as const, stage:'generation' as const, message, retryable:true,
+      }}),
+    },
+    draftText:'', send:async () => false,
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener(){},removeEventListener(){}}))
+  try {
+    app.mount(host)
+    const { label } = await import('@desktop/external-agents/utils/locale')
+    expect(host.textContent).toContain(label(message))
+    failed.value = false
+    await nextTick()
+    expect(host.textContent).not.toContain(label(message))
+  } finally { app.unmount(); vi.unstubAllGlobals() }
+})

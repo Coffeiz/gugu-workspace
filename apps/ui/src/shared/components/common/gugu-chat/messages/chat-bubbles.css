@@ -119,7 +119,7 @@
 :deep(.msg-image-attachment img:not([src])) { inline-size: var(--attachment-fit, min(128px, 100%)); block-size: var(--attachment-fit, 72px); visibility: hidden; }
 :deep(.msg-image-attachment--sticker img) { max-inline-size: min(128px, 100%); max-block-size: 128px; }
 /* 咕咕发来的文件卡片 */
-:deep(.msg-files) { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; max-width: 88%; min-width: 0; }
+:deep(.msg-files) { display: flex; flex-direction: column; gap: var(--space-xs); margin-bottom: var(--space-xs); max-width: 88%; min-width: 0; }
 
 :deep(.msg-files.has-image-gallery) {
   flex-direction: row;

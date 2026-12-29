@@ -95,6 +95,67 @@ it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补�
   }
 })
 
+it.each(['回复通知', '窗口聚焦', '结束事件丢失'])('桌面流未关闭时通过%s核对终态并补读消息，不取消任务', async source => {
+  vi.useFakeTimers()
+  let notify: ((id: number, changed: undefined, reply: string) => void) | undefined
+  let finished = false
+  const readState = vi.fn(async () => ({ status: finished ? 'idle' : 'running', runId: 'run' }))
+  const readHistory = async () => ({
+    messages: finished ? [{ id: 19, role: 'assistant', content: '测试完成', createdAt: '2026-01-01T00:00:00Z', runId: 'run' }] : [],
+    active: false,
+  })
+  const cancel = vi.fn(async () => ({ outcome: 'already_completed' as const }))
+  const noop = async () => {}
+  let chat!: ReturnType<typeof useChatSession>
+  const app = createApp({
+    setup() {
+      chat = useChatSession({
+        composerRef: ref(null), messageListRef: ref(null), pendingAtt: ref([]),
+        refreshAfterTools: noop, playIncomingMessageSfx: noop, onSyncSmallH: noop,
+        sessionAccess: {
+          readHistory, readRunState: async () => ({ active: !finished }), deleteSession: noop, renameSession: noop,
+          listSessions: async () => [], readPendingQueue: async () => ({ items: [] }),
+          subscribeRunChanges(listener) { notify = listener; return () => { notify = undefined } },
+          queue: { replace: noop, patch: noop, claim: async () => ({ claim_token: null }), release: noop },
+          run: {
+            readHistory, readState, cancel, createSession: async () => ({ id: 42 }),
+            send: () => { throw new Error('不得重复派发') },
+            resume: (_id, _run, signal) => new ReadableStream<Uint8Array>({
+              start(controller) { signal.addEventListener('abort', () => controller.close()) },
+            }),
+          },
+        },
+      })
+      return () => null
+    },
+  }).use(createPinia())
+  app.mount(document.createElement('div'))
+  try {
+    await chat.loadSession(42)
+    const observing = chat.resumeStream(42, 'run')
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(chat.streaming.value).toBe(true)
+    readState.mockResolvedValueOnce({ status: 'unknown', runId: 'run' })
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(chat.streaming.value).toBe(true)
+    finished = true
+    if (source === '回复通知') notify?.(42, undefined, 'run')
+    if (source === '窗口聚焦') window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(source === '结束事件丢失' ? 12_500 : 500)
+    expect(chat.streaming.value).toBe(false)
+    await observing
+    expect(chat.messages.value.map(message => message.text)).toContain('测试完成')
+    expect(cancel).not.toHaveBeenCalled()
+    readState.mockClear()
+    await vi.advanceTimersByTimeAsync(24_000)
+    expect(readState).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+  }
+})
+
 it('Web 接入会话接口后仍补读历史并续接实时运行', async () => {
   const readMessages = vi.spyOn(agentApi, 'getMessages').mockResolvedValue({
     messages: [],

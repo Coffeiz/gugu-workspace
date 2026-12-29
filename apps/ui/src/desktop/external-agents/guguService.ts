@@ -171,8 +171,8 @@ export async function selectGuguModel(sessionId: string, modelId: string) {
   await requestDesktopAgentSessions({ action: 'model', id, modelId })
 }
 
-export async function createRealGuguSession(title?: string): Promise<ExternalSessionDetail> {
-  const created = await createDesktopChatSession(title?.trim() || '新对话')
+export async function createRealGuguSession(title?: string, approval?: 'auto' | 'confirm'): Promise<ExternalSessionDetail> {
+  const created = await createDesktopChatSession(title?.trim() || '新对话', undefined, approval)
   const sessionTitle = created.title?.trim() || `咕咕会话 #${created.id}`
   const workspace = created.workspaceName?.trim() || ''
   sessionMetaCache.set(created.id, { title: sessionTitle, workspace })

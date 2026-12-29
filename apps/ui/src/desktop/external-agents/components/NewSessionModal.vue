@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { requestDesktopAgentSessions } from '../../shell/agent-session-transport'
 import { useI18n } from 'vue-i18n'
 import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
@@ -82,7 +83,30 @@ watch([() => props.show, driverId], async ([open, driver], _, onCleanup) => {
   }
 }, { immediate: true })
 
-const canSubmit = computed(() => !busy.value &&
+const approval = ref<'confirm' | 'auto'>('confirm')
+const readingApproval = ref(false)
+let generation = 0
+watch([() => props.show, driverId], async ([open, driver]) => {
+  const current = ++generation
+  readingApproval.value = false
+  approval.value = 'confirm'
+  if (!open) return
+  if (driver !== 'gugu') {
+    approval.value = props.connections.find(c => c.driverId === driver)?.lastApproval ?? 'confirm'
+    return
+  }
+  readingApproval.value = true
+  try {
+    const result = await requestDesktopAgentSessions({ action: 'approval', id: 0, command: { action: 'read' } })
+    if (current === generation) approval.value = result.effective_mode
+  } catch (error) {
+    if (current === generation) showAppError(errorMessage(error))
+  } finally {
+    if (current === generation) readingApproval.value = false
+  }
+}, { immediate: true })
+
+const canSubmit = computed(() => !busy.value && !readingApproval.value &&
   readyDrivers.value.some(item => item.driverId === driverId.value)
   && (!isExternal.value || (!loadingDirs.value && options.value.some(item => item.value === selectedDir.value))),
 )
@@ -95,7 +119,7 @@ async function submit() {
   if (!canSubmit.value) return
   if (!created.value && !pickAfterCreate.value) {
     // 非「创建后选模型」路径已由 useExternalAgents 的乐观占位与错误重试接管，立即关弹窗避免干等。
-    const createPromise = props.create({ driverId: driverId.value, workspace: selectedDir.value }, model.value || undefined)
+    const createPromise = props.create({ driverId: driverId.value, workspace: selectedDir.value, approval: approval.value }, model.value || undefined)
     emit('close')
     try {
       await createPromise
@@ -109,7 +133,7 @@ async function submit() {
     if (created.value) {
       if (model.value && model.value !== created.value.selectedModelId) await props.applyModel(created.value, model.value)
     } else {
-      const detail = await props.create({ driverId: driverId.value, workspace: selectedDir.value }, model.value || undefined)
+      const detail = await props.create({ driverId: driverId.value, workspace: selectedDir.value, approval: approval.value }, model.value || undefined)
       if (pickAfterCreate.value && detail?.models?.length) {
         created.value = detail
         choices.value = detail.models

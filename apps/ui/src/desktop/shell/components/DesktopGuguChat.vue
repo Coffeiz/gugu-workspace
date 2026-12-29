@@ -13,7 +13,8 @@ import { useRouter } from 'vue-router'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import { trackingRequest } from '@/components/common/gugu-chat/messages/tools/tracking'
 import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
-import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { desktopAgentBrand } from '../../external-agents/agentBrand'
+import { chatAgentBrandKey, chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { fileBridge, referenceDroppedFile } from '../droppedReference'
 import type { DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
@@ -69,6 +70,7 @@ async function openAgentSession(id: number, fromPanel = false) {
     showAppError(errorMessage(error))
   }
 }
+provide(chatAgentBrandKey, desktopAgentBrand)
 if (!props.embedded) provide('agentSessionLink', (id: number) => id > 2147483647 ? () => openAgentSession(id) : undefined)
 
 const readAgentUiLabels = createAgentUiLabels({

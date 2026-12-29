@@ -98,3 +98,32 @@ it.each(['gugu', 'codex', 'dsh', 'workbuddy', 'antigravity'] as const)(
     } finally { app.unmount() }
   },
 )
+
+it('批量空会话通知合并刷新，较早请求迟到时不覆盖完整列表', async () => {
+  const scope = effectScope()
+  scopes.push(scope)
+  let notify!: (id: string) => void
+  const rows = (['codex', 'workbuddy', 'dsh', 'antigravity'] as const).map((driverId, i) =>
+    guguSummary({ driverId, id: driverId, sessionNumber: i + 100, messageCount: 0, state: 'idle' }))
+  const first = Promise.withResolvers<ExternalSessionSummary[]>()
+  const list = vi.fn(async () => rows).mockReturnValueOnce(first.promise)
+  vi.useFakeTimers()
+  try {
+    const agents = scope.run(() => useExternalAgents({
+      ...createExternalClient(), list, subscribe(callback) { notify = callback; return () => {} },
+    }))!
+    agents.sessions.value = [guguSummary()]
+    agents.selectedSessionId.value = 'gugu:1'
+    notify(rows[0]!.id)
+    await vi.advanceTimersByTimeAsync(100)
+    for (const row of rows.slice(1)) notify(row.id)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(list).toHaveBeenCalledTimes(2)
+    first.resolve(rows.slice(0, 1))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(agents.filteredSessions.value.map(row => row.id).sort()).toEqual(['gugu:1', ...rows.map(row => row.id)].sort())
+    expect(agents.selectedSessionId.value).toBe('gugu:1')
+  } finally {
+    vi.useRealTimers()
+  }
+})

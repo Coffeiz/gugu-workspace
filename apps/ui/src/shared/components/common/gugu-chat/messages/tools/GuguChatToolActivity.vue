@@ -3,6 +3,7 @@
     <GuguChatActivityLine button :aria-expanded="expanded" :label="displayedLabel"
       :indicator="displayedPhase === 'running' || displayedPhase === 'parallel' ? 'running' : displayedPhase === 'processing' ? 'dots' : 'arrow'"
       :typing="typing" :motion-key="displayedKey"
+      :reveal="displayedPhase !== 'complete' && !primaryTool?._replayedTool"
       :typewritten="displayedPhase === 'running' || displayedPhase === 'queued'"
       @click="$emit('toggle')">
       <template #status>
@@ -10,10 +11,6 @@
           <span v-if="interrupted" class="activity-meta">{{ t('chatUi.toolActivityInterrupted', { count: interrupted }) }}</span>
         </template>
       </template>
-      <span v-if="displayedPhase === 'complete' && duration" class="activity-duration"
-        :title="durationLabel" :aria-label="durationLabel">
-        {{ duration }}
-      </span>
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
     </GuguChatActivityLine>
     <div class="activity-timeline">
@@ -83,7 +80,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import GuguChatViewedImage from './GuguChatViewedImage.vue'
 import { viewedImage } from '@gugu/agent/sessions/tool-labels'
 import type { ChatMessage, ChatFile, ChatReference } from '../../chatTypes'
-import { formatToolDuration, imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
+import { imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
 
 const props = defineProps<{
   tools: ChatMessage[]
@@ -142,15 +139,12 @@ const label = computed(() => {
   if (onlyTool && toolActivityIdentity(onlyTool).name === 'shell') return toolActivityLabel(onlyTool, t, te, props.subagentNames)
   return t('chatUi.toolActivityTotal', { count: props.tools.length })
 })
-const duration = computed(() => formatToolDuration(props.elapsedMs ?? toolGroupElapsedMs(props.tools)))
-const durationLabel = computed(() => t(props.elapsedMs === undefined
-  ? 'chatUi.toolActivityGroupDuration' : 'chatUi.toolActivityDuration', { duration: duration.value }))
 const primaryTool = computed(() => phase.value === 'parallel' ? undefined : waiting.value ?? running.value[0] ?? queued.value)
 const activityKey = computed(() => `${phase.value}:${primaryTool.value?.id ?? ''}`)
 type Activity = { key: string; phase: typeof phase.value; label: string }
 
-const charInterval = 32
-const labelHold = 240
+const charInterval = 35
+const labelHold = 300
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const displayedPhase = ref(phase.value)
 const displayedLabel = ref('')
@@ -350,8 +344,7 @@ onScopeDispose(() => {
   padding-inline-start: 12px; border-inline-start: 1px solid var(--panel-divider);
 }
 .activity-timeline > .image-generation-status { margin-block-start: 5px; }
-.activity-meta, .activity-duration { font-size: var(--font-size-xs); color: var(--content-secondary); }
-.activity-duration { flex: none; color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.activity-meta { font-size: var(--font-size-xs); color: var(--content-secondary); }
 :deep(.tool-event-head) {
   border-radius: var(--radius-sm);
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);

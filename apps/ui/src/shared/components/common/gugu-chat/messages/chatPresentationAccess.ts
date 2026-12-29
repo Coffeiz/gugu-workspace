@@ -1,17 +1,19 @@
 import type { ChatCommandOption } from '../composer/chatCommands'
 import type { ChatMessage } from '../chatTypes'
-import { inject, type InjectionKey } from 'vue'
+import { inject, type Component, type InjectionKey } from 'vue'
 import { useUiStore } from '@/stores/ui'
 
-// 外部编号对应桌面绑定，投递消息编号不能用来查询内置聊天历史。
+export const chatAgentBrandKey: InjectionKey<(name: string) => {
+  name: string; driverId: string; icon: Component
+} | undefined> = Symbol('chatAgentBrand')
+
+// 外部编号对应桌面绑定，投递消息编号不能用来查询内置聊天历史；智能体页内也优先在当前页切换会话。
 export function useSessionLink() {
-  const link = inject<((id: number) => (() => void) | undefined) | undefined>('agentSessionLink', undefined)
+  const link = inject<((id: number, message?: number | null) => (() => void) | undefined) | undefined>('agentSessionLink', undefined)
   return (id: number, message: number | null) => {
-    if (id > 2147483647) return link?.(id)
-    if (!message) {
-      const open = link?.(id)
-      if (open) return open
-    }
+    const open = link?.(id, message)
+    if (open) return open
+    if (id > 2147483647) return
     return () => useUiStore().requestChatNavigation(id, message)
   }
 }
@@ -71,7 +73,7 @@ export function isUnconfirmedOutcome(outcome: ChatMessage['runOutcome']) {
 export function latestRetryCandidate(messages: readonly ChatMessage[]) {
   const message = messages.findLast(item => item.role === 'user')
   if (!message || message.runOutcome?.status !== 'failed' || message.platformUserId) return
-  if (isUnconfirmedOutcome(message.runOutcome) || /unknown|insufficient/.test(message.runOutcome.errorCode ?? '')) return
+  if (isUnconfirmedOutcome(message.runOutcome) || /unknown|insufficient|desktop_storage_full/.test(message.runOutcome.errorCode ?? '')) return
   if (message.quotedText || message.text.startsWith('/')) return
   if (message.files?.length && (message.dbId == null || message.files.some(file => !file.attach_id || file.unavailable || file.quoted))) return
   if (message.text.trim() || message.files?.length || message.references?.length) return message

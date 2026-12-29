@@ -56,7 +56,9 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-state.is-success { background: var(--status-success); }
 .tool-event-state.is-error { background: var(--status-danger); }
 .tool-event-state.is-waiting, .tool-event-state.is-skipped { background: var(--status-warning); }
-.tool-event-label { color: var(--content-primary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.tool-event-label { color: var(--content-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; transition: color var(--motion-hover-control) var(--motion-ease-standard); }
+.tool-event-head:hover .tool-event-label,
+.tool-event-head:focus-visible .tool-event-label { color: var(--content-primary); }
 .tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .tool-event-meta.is-error { color: var(--status-danger); }
 .tool-event-meta.is-visually-hidden {

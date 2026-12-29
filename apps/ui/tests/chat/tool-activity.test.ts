@@ -12,6 +12,7 @@ import { pathFilesApi } from '@/services/api'
 import { desktopPathFileAccess } from '@desktop/files/pathFileAccess'
 import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
 import GuguChatSubagentStatus from '@/components/common/gugu-chat/messages/tools/GuguChatSubagentStatus.vue'
 import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
@@ -400,7 +401,7 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
     await nextTick()
     await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityTotal', { count: 2 })))
     expect(host.textContent).not.toContain(i18n.global.t('chatUi.toolActivityFailed', { count: 1 }))
-    expect(host.querySelector('[title="' + i18n.global.t('chatUi.toolActivityDuration', { duration: '5s' }) + '"]')?.textContent?.trim()).toBe('5s')
+    expect(host.querySelector('.activity-duration')).toBeNull()
     host.querySelector('button')!.click()
     await nextTick()
     expect(host.querySelectorAll('button')).toHaveLength(3)
@@ -464,7 +465,7 @@ it('工具之间的短空档不闪状态，长空档显示处理中，确认和�
   try {
     const label = () => host.querySelector('.activity-label')?.textContent
     expect(label()).toBe('')
-    await vi.advanceTimersByTimeAsync(32)
+    await vi.advanceTimersByTimeAsync(35)
     expect(Array.from(label() ?? '')).toHaveLength(1)
 
     tools[0]!.toolStatus = 'success'
@@ -474,7 +475,7 @@ it('工具之间的短空档不闪状态，长空档显示处理中，确认和�
     await nextTick()
     expect(label()).not.toContain('检索乙')
     const firstLabel = i18n.global.t('chatUi.toolActivityRunning', { tool: '检索甲' })
-    await vi.advanceTimersByTimeAsync(Array.from(firstLabel).length * 32 - 82)
+    await vi.advanceTimersByTimeAsync(Array.from(firstLabel).length * 35 - 85)
     expect(label()).toContain('检索甲')
     expect(label()).not.toContain(preparing)
     await vi.advanceTimersByTimeAsync(700)
@@ -914,4 +915,46 @@ it('缓存预览过期保留格式与尺寸，不再打开失效附件', async (
     expect(host.textContent).toContain('JPG · 1400 × 394')
     expect(host.querySelector('.viewed-image')).toBeNull()
   } finally { app.unmount(); vi.unstubAllGlobals() }
+})
+
+it('准备中与思考中等活动状态使用从左向右逐字渐显，完成态和减少动态效果不播放', async () => {
+  const originalAnimate = HTMLElement.prototype.animate
+  const calls: Array<{ text: string; delay: number }> = []
+  HTMLElement.prototype.animate = function (_keyframes, options) {
+    calls.push({ text: this.textContent ?? '', delay: (options as KeyframeAnimationOptions)?.delay ?? 0 })
+    return {} as Animation
+  }
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatActivityLine, { label: '思考中', indicator: 'dots' }) })
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(calls).toEqual([
+      { text: '思', delay: 0 },
+      { text: '考', delay: 35 },
+      { text: '中', delay: 70 },
+    ])
+    calls.length = 0
+    app.unmount()
+
+    const done = createApp({ render: () => h(GuguChatActivityLine, { label: '调用了 2 个工具', indicator: 'arrow' }) })
+    done.mount(host)
+    await nextTick()
+    expect(calls).toEqual([])
+    done.unmount()
+
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true })
+    try {
+      const reduced = createApp({ render: () => h(GuguChatActivityLine, { label: '思考中', indicator: 'dots' }) })
+      reduced.mount(host)
+      await nextTick()
+      expect(calls).toEqual([])
+      reduced.unmount()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  } finally {
+    HTMLElement.prototype.animate = originalAnimate
+  }
 })

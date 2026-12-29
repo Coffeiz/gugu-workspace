@@ -783,7 +783,8 @@ export function useChatSession(options: {
   const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged, replyRunId) => {
     if (id != null && replyRunId) {
       options.playIncomingMessageSfx(id, replyRunId)
-      return
+      // 回复通知可能先于结束事件，也可能是当前窗口收到的最后一个事件。
+      if (id !== sessionId.value || !streaming.value) return
     }
     if (interactionChanged && id != null && id === sessionId.value) void refreshSessionMessages(id, true)
     const current = id ?? sessionId.value
@@ -804,9 +805,32 @@ export function useChatSession(options: {
     }
     schedulePlatformRefresh()
   }
+  // 桌面流可能漏掉结束事件。仅在前台观察运行时核对状态，正常运行不拉列表或历史。
+  if (platformAccess) {
+    window.addEventListener('focus', reconcileVisibleSessions)
+    watch([streaming, sessionSettling, sessionId], ([active, settling, id], _, onCleanup) => {
+      if (!active || settling || id == null) return
+      let checking = false
+      const timer = window.setInterval(async () => {
+        if (checking || disposed || document.visibilityState !== 'visible') return
+        const generation = getViewGeneration()
+        checking = true
+        try {
+          if (!await reconcileStaleStreaming(generation)) return
+          if (disposed || sessionId.value !== id || generation !== getViewGeneration()) return
+          platformChanges.add(id)
+          schedulePlatformRefresh()
+        } finally {
+          checking = false
+        }
+      }, 12_000)
+      onCleanup(() => window.clearInterval(timer))
+    })
+  }
   document.addEventListener('visibilitychange', reconcileVisibleSessions)
   onUnmounted(() => {
     disposed = true
+    window.removeEventListener('focus', reconcileVisibleSessions)
     document.removeEventListener('visibilitychange', reconcileVisibleSessions)
     unsubscribePlatform?.()
   })

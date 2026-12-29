@@ -74,9 +74,14 @@ it('新消息发送后隐藏旧重试入口，回复完成后也不恢复', asyn
   } finally { app.unmount() }
 })
 
-it.each(['unknown', 'failed'] as const)('确认恢复超时保留警告且不可重试（%s）', status => {
+it.each([
+  ['unknown', 'interaction_resume_timeout', 'runUnconfirmed', 'resumeTimeoutDetail'],
+  ['failed', 'interaction_resume_timeout', 'runUnconfirmed', 'resumeTimeoutDetail'],
+  ['unknown', 'desktop_storage_full', 'runUnconfirmed', 'desktopStorageFull'],
+  ['failed', 'desktop_storage_full', 'runFailed', 'desktopStorageFull'],
+] as const)('中断保留原因且不可直接重试（%s，%s）', (status, errorCode, title, detail) => {
   const msg: ChatMessage = { id: 1, role: 'user', text: '测试', time: '',
-    runOutcome: { status, errorCode: 'interaction_resume_timeout' } }
+    runOutcome: { status, errorCode } }
   const host = document.createElement('div')
   const app = createApp(GuguChatMessageRow, {
     msg, sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
@@ -87,8 +92,8 @@ it.each(['unknown', 'failed'] as const)('确认恢复超时保留警告且不可
   app.mount(host)
   try {
     const hint = host.querySelector('[role="status"]')
-    expect(hint?.textContent).toContain('chatUi.runUnconfirmed')
-    expect(hint?.textContent).toContain('chatUi.resumeTimeoutDetail')
+    expect(hint?.textContent).toContain('chatUi.' + title)
+    expect(hint?.textContent).toContain('chatUi.' + detail)
     expect(hint?.querySelector('svg')).toBeTruthy()
     expect(hint?.querySelector('button')).toBeNull()
   } finally { app.unmount() }

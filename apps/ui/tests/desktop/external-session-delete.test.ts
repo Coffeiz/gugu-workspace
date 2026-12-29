@@ -731,7 +731,7 @@ it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模�
   })).use(i18n)
   try {
     app.mount(host)
-    await vi.waitFor(() => expect(host.querySelectorAll('[role=radio]')).toHaveLength(2))
+    await vi.waitFor(() => expect(host.querySelector('[role=radiogroup]')?.querySelectorAll('[role=radio]')).toHaveLength(2))
     host.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click()
     await nextTick()
     slow.resolve([{ id: 'old', label: 'Old' }])
@@ -766,7 +766,7 @@ it('新建 DSH 会话按来源展示同名模型，提交保留选中来源的�
     listModels: async () => ['API', 'Account'].map(group => ({
       group, name: 'Flash', label: group + ' · Flash', id: group + '/flash',
     })),
-    connections: [{ ...createGuguConnection('available'), driverId: 'dsh', displayName: 'DSH' }],
+    connections: [{ ...createGuguConnection('available'), driverId: 'dsh', displayName: 'DSH', lastApproval: 'auto' }],
   })).use(i18n)
   try {
     app.mount(host)
@@ -783,7 +783,7 @@ it('新建 DSH 会话按来源展示同名模型，提交保留选中来源的�
     choices[1]!.click()
     await nextTick()
     ;[...host.querySelectorAll('button')].at(-1)!.click()
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ driverId: 'dsh' }), 'Account/flash')
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ driverId: 'dsh', approval: 'auto' }), 'Account/flash')
   } finally {
     app.unmount()
     host.remove()

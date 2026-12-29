@@ -310,6 +310,21 @@ it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 21, messageId: 43 })
 })
 
+it('智能体页内点击带消息编号的咕咕消息来源优先在当前页切换会话', () => {
+  setActivePinia(createPinia())
+  const open = vi.fn()
+  const host = document.createElement('div')
+  const app = createApp(GuguChatAgentMessageSource, {
+    source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
+  })
+  app.provide('agentSessionLink', (id: number, message?: number | null) => () => open(id, message))
+  app.mount(host)
+  mounted.push({ app, host })
+  host.querySelector('button')!.click()
+  expect(open).toHaveBeenCalledExactlyOnceWith(21, 43)
+  expect(useUiStore().pendingChatNavigation).toBeNull()
+})
+
 it('切换派发后忽略迟到的状态，停止跟踪只提交当前收据一次', async () => {
   const request = vi.mocked(agentApi.tracking)
   const first = Promise.withResolvers<Awaited<ReturnType<typeof agentApi.tracking>>>()

@@ -34,6 +34,14 @@ const labels: Record<string, readonly [string, string]> = {
     'Request expired or cancelled. No permission granted.',
     '期限切れまたはキャンセルのため許可されませんでした。',
   ],
+  '模型服务暂时不可用，请稍后重试或切换模型。': ['Model service temporarily unavailable. Try again later or switch models.', 'モデルが一時的に利用できません。後で再試行するか、モデルを変更してください。'],
+  '请求过于频繁，请稍后重试。': ['Too many requests. Try again later.', 'リクエストが多すぎます。後で再試行してください。'],
+  '模型额度不足，请检查余额或套餐。': ['Insufficient quota. Check your balance or plan.', '利用枠が不足しています。残高やプランを確認してください。'],
+  '登录或凭据已失效，请重新连接。': ['Sign-in or credentials expired. Reconnect to continue.', 'ログインまたは認証情報が失効しました。再接続してください。'],
+  '上下文超出模型限制，请缩短内容或新建会话。': ['Context limit exceeded. Shorten the input or start a new session.', 'コンテキストの上限を超えました。入力を短くするか、新しいセッションを開始してください。'],
+  '操作未获授权，请检查权限。': ['Action denied. Check permissions.', '操作が許可されませんでした。権限を確認してください。'],
+  '智能体连接中断，请先核对任务执行结果。': ['Agent connection lost. Check the task outcome first.', '接続が切れました。先にタスクの実行結果を確認してください。'],
+  '智能体内部运行异常，请在目标会话中核对详情。': ['Internal agent error. Check the target session for details.', 'エージェントの内部エラーです。対象セッションで詳細を確認してください。'],
   '原生客户端拒绝了请求。': ['The CLI declined the request.', 'CLI が要求を拒否しました。'],
   '已达到原生执行限制。': ['The CLI reached its execution limit.', 'CLI の実行上限に達しました。'],
   '原生执行失败，请检查客户端。': [
@@ -77,7 +85,7 @@ const labels: Record<string, readonly [string, string]> = {
   外部智能体会话详情: ['Session details', 'セッションの詳細'],
   返回列表: ['Back', '一覧に戻る'],
   '正在读取会话…': ['Loading session…', '読み込み中…'],
-  '会话已就绪，默认不传递咕咕历史、记忆或凭据。': [
+  '会话已就绪，不传递咕咕历史、记忆或凭据。': [
     'Ready. Gugu history, memory and credentials are not shared.',
     '準備完了。Gugu の履歴、記憶、認証情報は共有されません。',
   ],

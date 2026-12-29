@@ -54,7 +54,7 @@ export function useExternalDrafts(selected: Ref<string | null>) {
     if (isGuguSessionId(id)) return
     const next = { text: '', attachments: [], references: [], ...read(id), ...changes }
     drafts.delete(id)
-    if (next.text || next.attachments.length || next.references.length) {
+    if (next.text.trim() || next.attachments.length || next.references.length) {
       next.updatedAt = changes.updatedAt ?? new Date().toISOString()
       drafts.set(id, next)
     }

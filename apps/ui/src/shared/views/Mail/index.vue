@@ -653,7 +653,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
                 :aria-pressed="entry.id === accountId" :disabled="busy" @click="chooseAccount(entry.id)">
                 <MailProviderIcon :src="mailProviderForAccount(entry).icon" />
                 <span class="mail-account-copy app-hover-action-content">
-                  <span class="mail-account-label"><strong>{{ entry.displayName || entry.email }}</strong>
+                  <span class="mail-account-label app-hover-action-content"><strong>{{ entry.displayName || entry.email }}</strong>
                     <small v-if="entry.displayName">{{ entry.email }}</small>
                     <small v-if="entry.receiveOnly">{{ $t('pageUi.receiveOnly') }}</small>
                   </span>
@@ -845,12 +845,17 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   --mail-account-actions-width: calc(2 * var(--mail-account-action-size) + var(--space-xs));
   --hover-action-clear-ratio: 0.75;
   --hover-action-active-fade: calc(var(--mail-account-actions-width) / var(--hover-action-clear-ratio));
-  --hover-action-rest-fade: 1em;
   position: relative;
   min-width: 0;
 }
 .mail-account-copy { flex: 1; display: flex; align-items: center; gap: var(--space-xs); }
-.mail-account-label { flex: 1; }
+/* 静止时只淡出文字，未读数保持完整。外层遮罩仅在操作按钮浮现时生效。 */
+.mail-account-label {
+  flex: 1;
+  --hover-action-rest-fade: 1em;
+  --hover-action-active-fade: var(--hover-action-rest-fade);
+  --hover-action-clear-ratio: 0;
+}
 .mail-account-label :is(strong, small) { text-overflow: clip; }
 .mail-account-actions {
   position: absolute; inset-inline-end: var(--space-sm); top: 50%; transform: translateY(-50%);
@@ -872,7 +877,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-account-actions button { inline-size: var(--mail-account-action-size); block-size: var(--mail-account-action-size); }
 @media (hover: none) {
   .mail-account-row .mail-nav-row { padding-inline-end: calc(var(--mail-account-actions-width) + var(--space-sm)); }
-  .mail-account-row .mail-account-copy { --hover-action-active-fade: 1em; --hover-action-clear-ratio: 0.5; }
+  .mail-account-row .mail-account-copy { --hover-action-active-fade: 0px; }
 }
 .mail-row { display: grid; width: 100%; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); }
 .mail-row:not(.unread) strong { font-weight: 500; }

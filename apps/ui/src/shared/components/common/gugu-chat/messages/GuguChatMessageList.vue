@@ -15,15 +15,56 @@
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
-      <div v-for="{ row, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index"
-           :data-message-id="String(msg.id)" :ref="measureRow"
-           :class="['msg-virtual-row', { 'is-tool-row': msg.role === 'tool', 'is-interaction-row': msg.role === 'interaction' }]"
+      <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index"
+           :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
+           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
            :style="{ transform: `translateY(${row.start}px)` }">
-        <div v-if="tools">
+        <TurnWorkSummary
+          v-if="entry.kind === 'summary'"
+          collapsible-content
+          :elapsed-ms="entry.elapsedMs"
+          :expanded="expandedTurnKeys.has(entry.key)"
+          @toggle="toggleTurnSummary(entry.key)"
+        >
+          <template v-for="sub in entry.rows" :key="String(sub.msg.id)">
+            <div v-if="sub.tools">
+              <GuguChatToolActivity
+                class="msg tool" :data-db-id="sub.msg.dbId || ''" :tools="sub.tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
+                :expanded="expandedActivityIds.has(sub.msg.id)" :expanded-tools="expandedToolMessageIds"
+                :awaiting-reply="false" :elapsed-ms="sub.elapsedMs"
+                :image-result-keys="projection.imageResultKeys"
+                @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
+                @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
+              />
+            </div>
+            <div v-else-if="sub.msg.role === 'context_compacted'" class="chat-context-compacted">
+              {{ t('chatUi.contextCompacted') }}
+            </div>
+            <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-db-id="sub.msg.dbId || ''">
+              <GuguChatMessageRow
+                :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
+                :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
+                :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId"
+                :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
+                :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
+                @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
+                :can-pin="canPin && Boolean(sub.msg.dbId) && (sub.msg.role === 'user' || sub.msg._syncKey === `message:${sub.msg.dbId}` || Boolean(sub.msg._syncKey?.startsWith('event:')))"
+                :pinned="Boolean(pinnedMessages?.has(messagePinKey(sub.msg)))" @toggle-voice="$emit('toggleVoice', $event)"
+                @open-file="$emit('openFile', $event)" @download="$emit('download', $event)" @action-click="$emit('actionClick', $event)"
+                @interaction-select="(selectedMsg, option) => $emit('interactionSelect', selectedMsg, option)"
+                @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
+                @secret-submit="(selectedMsg, values) => $emit('secretSubmit', selectedMsg, values)"
+                @secret-cancel="selectedMsg => $emit('secretCancel', selectedMsg)"
+                @reference-click="$emit('referenceClick', $event)"
+              />
+            </div>
+          </template>
+        </TurnWorkSummary>
+        <div v-else-if="tools">
           <GuguChatToolActivity
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
             :expanded="expandedActivityIds.has(msg.id)" :expanded-tools="expandedToolMessageIds"
-            :awaiting-reply="streaming && statusKind !== 'compaction' && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
+            :awaiting-reply="streaming && statusKind !== 'compaction' && entry.projectedIndex === projection.openGroupIndex" :elapsed-ms="elapsedMs"
             :image-result-keys="projection.imageResultKeys"
             :reply-status="statusKind === 'model' ? statusTyped : undefined"
             @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
@@ -65,7 +106,7 @@
         <Icon name="file.folder-open" :size="13" />{{ t('filesUi.revealPreviewFolder') }}
       </button>
     </FileBrowserContextMenu>
-    <div v-if="showSwitchLoading" class="chat-switch-loading" role="status">{{ t('viewerUi.loading') }}</div>
+    <PageLoadingState v-if="switchBuffered" class="chat-switch-loading" />
     <ChatEmptyHero v-if="showEmptyHero" class="chat-empty-overlay" :title="emptyHeroTitle">
       <template #icon>
         <span class="chat-empty-gugu-mark" />
@@ -86,7 +127,7 @@
  * virtualizer 的 scrollToIndex（流式跟随滚动、切会话定位、搜索跳转高亮），
  * 通过 defineExpose 暴露 el 和 scrollToIndex，不把这些操作重新实现一遍。
  */
-import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
 import { ref, computed, inject, watch, watchEffect, nextTick, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
@@ -94,6 +135,8 @@ import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
+import TurnWorkSummary from './tools/TurnWorkSummary.vue'
+import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
@@ -214,13 +257,19 @@ async function runFileMenu(containingFolder: boolean) {
 }
 const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
-const showSwitchLoading = useDelayedSkeleton(() => switchBuffered.value)
 const showScrollToBottom = ref(false)
 const expandedToolMessageIds = ref(new Set<string>())
 const expandedActivityIds = ref(new Set<number>())
+const expandedTurnKeys = ref(new Set<string>())
 function toggleActivity(id: number) {
   if (expandedActivityIds.value.has(id)) expandedActivityIds.value.delete(id)
   else expandedActivityIds.value.add(id)
+}
+function toggleTurnSummary(key: string) {
+  const next = new Set(expandedTurnKeys.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedTurnKeys.value = next
 }
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
 const requestedSubagentDetails = new WeakSet<ChatMessage>()
@@ -245,12 +294,65 @@ const emailTools = computed(() => new Map(props.messages.flatMap(message =>
     status: message.toolStatus, result: message.toolResult,
   }] as const] : [])))
 const projection = computed(() => projectChatRows(props.messages))
+function isInterruptedOutcome(outcome?: ChatMessage['runOutcome']) {
+  if (!outcome) return false
+  return Boolean(outcome.errorCode || outcome.status === 'failed' || outcome.status === 'interrupted' || outcome.status === 'unknown')
+}
+const turnPlans = computed(() => {
+  const candidates: TurnSummaryCandidate[] = projection.value.rows.map((row, idx) => {
+    const msg = row.msg
+    const role: TurnSummaryCandidate['role'] = row.tools ? 'tool'
+      : msg.role === 'user' ? 'user'
+      : msg.agentMessage ? 'member'
+      : msg.role === 'ai' ? 'assistant'
+      : msg.role === 'interaction' ? 'interaction'
+      : msg.role === 'member' ? 'member'
+      : msg.role === 'context_compacted' ? 'context_compacted'
+      : 'system'
+    const toolInterrupted = Boolean(row.tools?.some(t => t.toolStatus === 'waiting'))
+    return {
+      key: String(msg.id ?? msg.dbId ?? idx),
+      role,
+      hasText: Boolean(msg.text?.trim() || msg.html?.trim()),
+      hasTools: Boolean(row.tools?.length),
+      hasFiles: Boolean(msg.files?.length),
+      streaming: Boolean(msg.streaming),
+      interrupted: isInterruptedOutcome(msg.runOutcome) || toolInterrupted,
+      timestamp: msg._createdAt,
+      endTimestamp: msg._updatedAt ?? msg._createdAt,
+    }
+  })
+  return planTurnWorkSummaries(candidates, { active: props.streaming })
+})
+type ProjectedRow = (typeof projection.value.rows)[number]
+type DisplayEntry =
+  | { kind: 'summary'; key: string; elapsedMs?: number; rows: ProjectedRow[] }
+  | { kind: 'row'; projected: ProjectedRow; projectedIndex: number }
+const displayEntries = computed<DisplayEntry[]>(() => {
+  const rows = projection.value.rows
+  const plans = turnPlans.value
+  if (!plans.length) return rows.map((projected, projectedIndex) => ({ kind: 'row', projected, projectedIndex }))
+  const byStart = new Map(plans.map(plan => [plan.startIndex, plan]))
+  const out: DisplayEntry[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const plan = byStart.get(i)
+    if (plan) {
+      const grouped = rows.slice(plan.startIndex, plan.endIndex + 1)
+      out.push({ kind: 'summary', key: plan.key, elapsedMs: plan.elapsedMs, rows: grouped })
+      i = plan.endIndex
+      continue
+    }
+    out.push({ kind: 'row', projected: rows[i]!, projectedIndex: i })
+  }
+  return out
+})
 const selectionActive = ref(false)
 const pinnedSelectionIds = ref<{ anchorId: string; focusId: string } | null>(null)
 const messageIndexById = computed(() => {
-  const { rows, rowIndexByMessageIndex } = projection.value
-  const indices = new Map(props.messages.map((message, index) => [String(message.id), rowIndexByMessageIndex[index]!]))
-  for (const [index, row] of rows.entries()) if (row.msg.subagentOutput) indices.set(String(row.msg.id), index)
+  const indices = new Map<string, number>()
+  for (const [index, entry] of displayEntries.value.entries()) {
+    if (entry.kind === 'row') indices.set(String(entry.projected.msg.id), index)
+  }
   return indices
 })
 
@@ -357,7 +459,7 @@ const statusHeight = ref(0)
 const virtualizer = useVirtualizer({
   get paddingStart() { return msgsPadTop.value },
   get paddingEnd() { return statusHeight.value },
-  get count() { return projection.value.rows.length },
+  get count() { return displayEntries.value.length },
   // 复用虚拟库的稳定 key 锚定，插入旧页时保留当前消息及其视口内偏移。
   get anchorTo() { return props.resizing ? 'start' as const : 'end' as const },
   followOnAppend: false,
@@ -380,10 +482,13 @@ const virtualizer = useVirtualizer({
   // 虚拟行 key 必须唯一对应一个展示气泡。一个持久化助手消息可能展开为多个
   // timeline 气泡，共享 dbId；优先使用前端气泡 id，避免 key 冲突和测量高度串行。
   get getItemKey() {
-    const { rows } = projection.value
+    const entries = displayEntries.value
     const sessionId = props.sessionId
     return (index: number) => {
-      const message = rows[index]?.msg
+      const entry = entries[index]
+      if (!entry) return `${sessionId ?? 'new'}:${index}`
+      if (entry.kind === 'summary') return `turn-summary:${entry.key}`
+      const message = entry.projected.msg
       return message?.id ?? message?.dbId ?? `${sessionId ?? 'new'}:${index}`
     }
   },
@@ -408,16 +513,30 @@ const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
 const virtualTotalSize = computed(() => virtualizer.value.getTotalSize())
 // v-for 需要同时拿到虚拟行的定位信息（row）和它对应的消息（msg），zip 成一个数组，
 // 这样消息行内部的模板完全不用改，照样按 msg.xxx 取值。
-const rowsWithMsg = computed(() => virtualRows.value.flatMap(row => {
-  const projected = projection.value.rows[row.index]
-  if (!projected) return []
-  const { msg, messageIndex, tools, elapsedMs } = projected
+interface RowWithMsg {
+  row: (typeof virtualRows.value)[number]
+  entry: DisplayEntry
+  msg: ChatMessage
+  messageIndex: number
+  tools?: ChatMessage[]
+  timestamp?: string
+  elapsedMs?: number
+  generatedImageRatio?: number
+}
+const rowsWithMsg = computed<RowWithMsg[]>(() => virtualRows.value.flatMap((row): RowWithMsg[] => {
+  const entry = displayEntries.value[row.index]
+  if (!entry) return []
+  if (entry.kind === 'summary') {
+    const placeholder = { id: -1, role: 'tool', text: '', time: '' } as ChatMessage
+    return [{ row, entry, msg: placeholder, messageIndex: -1, tools: undefined, timestamp: undefined, elapsedMs: entry.elapsedMs, generatedImageRatio: undefined }]
+  }
+  const { msg, messageIndex, tools, elapsedMs } = entry.projected
   const timestamp = tools ? undefined : msg.time
   const imageCallKey = imageGenerationCallKey(msg, msg.generatedImageToolCallId)
   const generatedImageRatio = imageCallKey ? projection.value.imageGenerationRatios.get(imageCallKey) : undefined
-  return [{ row, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio }]
+  return [{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio }]
 }))
-const visibleChatMessages = computed(() => rowsWithMsg.value.map(row => row.msg))
+const visibleChatMessages = computed(() => rowsWithMsg.value.filter(item => item.entry.kind === 'row').map(row => row.msg))
 const sourcesForMessage = useChatSources(() => props.sessionId, () => props.messages, () => visibleChatMessages.value)
 const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous => new Map(rowsWithMsg.value
   .filter(row => row.msg.role === 'ai')
@@ -432,6 +551,7 @@ watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
   bottomOffset = null
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
+  expandedTurnKeys.value = new Set()
   selectionActive.value = false
   pinnedSelectionIds.value = null
   switchBuffered.value = sessionId != null
@@ -574,8 +694,12 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
 .chat-messages { overflow-anchor: none; }
-.chat-messages.is-switch-buffered { visibility: hidden; }
-.chat-switch-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--content-secondary); font-size: var(--font-size-sm); }
+/* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */
+.chat-messages.is-switch-buffered,
+.chat-message-viewport :deep(.chat-messages.is-switch-buffered ~ :is(.md-floating-table-head, .md-floating-table-scroll)) {
+  visibility: hidden;
+}
+.chat-switch-loading { position: absolute; inset: 0; pointer-events: none; min-height: 0; }
 .chat-empty-overlay { position: absolute; inset: 0; pointer-events: none; }
 .chat-empty-gugu-mark {
   display: block;
@@ -587,4 +711,10 @@ defineExpose({
 }
 .chat-history-status { position: sticky; top: 0; height: 0; z-index: 1; text-align: center; }
 .chat-history-status button { position: relative; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface-base); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.chat-context-compacted {
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
 </style>

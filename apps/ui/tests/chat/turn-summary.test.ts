@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries } from '@/components/common/gugu-chat/messages/tools/turnSummary'
+
+describe('整轮工作过程折叠计划', () => {
+  it('有已确认的最终回复且存在中间过程时折叠，并按用户发消息到最终回复计算耗时', () => {
+    const plans = planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00.000Z' },
+      { key: 'a1', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:04.000Z' },
+      { key: 't1', role: 'tool', hasTools: true, timestamp: '2026-12-29T10:00:08.000Z' },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:01:24.000Z', endTimestamp: '2026-12-29T10:01:24.000Z' },
+    ])
+    expect(plans).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: 84_000 },
+    ])
+    expect(formatTurnWorkedLabel(plans[0]!.elapsedMs)).toBe('工作了 1m24s')
+  })
+
+  it('中间中断、流式输出中、等待确认或没有最终回复时保留原本展开布局', () => {
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true, interrupted: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+    ])).toEqual([])
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, streaming: true },
+    ])).toEqual([])
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+    ], { active: true })).toEqual([])
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+    ])).toEqual([])
+  })
+
+  it('白名单保留确认卡与智能体间消息（member）可见，其余步骤分段折叠；普通一问一答不生成摘要行', () => {
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't0', role: 'tool', hasTools: true },
+      { key: 's1', role: 'system', hasText: true },
+      { key: 'm1', role: 'member', hasText: true },
+      { key: 'i1', role: 'interaction' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+    ])).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 6, elapsedMs: 10_000 },
+      { key: 'u1:1', startIndex: 5, endIndex: 5, finalIndex: 6, elapsedMs: 10_000 },
+    ])
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true },
+      { key: 'final', role: 'assistant', hasText: true },
+    ])).toEqual([])
+  })
+
+  it('来自咕咕或其他智能体的派单消息（isHandoff）同样作为回合起点折叠中间步骤', () => {
+    const plans = planTurnWorkSummaries([
+      { key: 'h1', role: 'user', isHandoff: true, hasText: true, timestamp: '2026-12-29T12:57:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T12:57:08Z' },
+    ])
+    expect(plans).toEqual([
+      { key: 'h1', startIndex: 1, endIndex: 1, finalIndex: 2, elapsedMs: 8_000 },
+    ])
+  })
+
+  it('上下文压缩提示（context_compacted）纳入整轮折叠，不拆散工作过程', () => {
+    const plans = planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'c1', role: 'context_compacted' },
+      { key: 't2', role: 'tool', hasTools: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:30Z' },
+    ])
+    expect(plans).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 3, finalIndex: 4, elapsedMs: 30_000 },
+    ])
+  })
+
+  it('缺失或倒挂时间戳时回退到中性标题，不显示异常耗时', () => {
+    expect(computeTurnElapsedMs(undefined, '2026-12-29T10:00:10Z')).toBeUndefined()
+    expect(computeTurnElapsedMs('2026-12-29T10:00:20Z', '2026-12-29T10:00:10Z')).toBeUndefined()
+    expect(formatTurnWorkedLabel(undefined)).toBe('工作过程')
+  })
+})

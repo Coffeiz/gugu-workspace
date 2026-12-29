@@ -1,3 +1,4 @@
+import { svgExtension, svgSlot } from '@/utils/chart/chatSvg'
 import { marked, type Tokens } from 'marked'
 import { escapeHtml } from '@/utils/escapeHtml'
 import hljs from 'highlight.js'
@@ -31,6 +32,7 @@ function renderLocalPathLine(tokens: Tokens.Paragraph['tokens']): string | undef
 }
 
 marked.use({
+  extensions: [svgExtension('block'), svgExtension('inline')],
   breaks: true, gfm: true,
   renderer: (() => {
     const r = new marked.Renderer()
@@ -76,6 +78,7 @@ marked.use({
     // 伙伴语气几乎不需要真删除线，把 ~~x~~ 直接渲染成纯文本 x（保留表格等其它 GFM 能力）。
     r.del = (t: Tokens.Del) => (t && t.text) || ''
     r.code = ({ text, lang, raw }: Tokens.Code) => {
+      if (String(lang || '').trim().toLowerCase() === 'svg') return svgSlot(text)
       if (String(lang || '').trim() === 'gugu-ui') {
         const { openFence } = scanChatMarkdownFences(raw.split('\n'))
         return renderSmartView(text, openFence?.info === 'gugu-ui')

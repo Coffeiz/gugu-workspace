@@ -791,7 +791,7 @@ export function useChatStream(options: {
     try {
       const state = options.runAccess
         ? await options.runAccess.readState(sid).then(result => ({
-            active: !['idle', 'completed', 'failed', 'cancelled', 'startup_failed', 'unknown'].includes(result.status),
+            active: !['idle', 'completed', 'failed', 'cancelled', 'startup_failed'].includes(result.status),
           }))
         : await agentApi.getSessionState(String(sid))
       if (expectedViewGeneration !== options.getViewGeneration()) return false

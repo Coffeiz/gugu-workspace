@@ -1,3 +1,4 @@
+import { confirmAutomaticApproval } from '../utils/approval'
 import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
 import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
@@ -69,21 +70,8 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
     settledDraftTimes.value = next
   }
-  // 仅在切换会话时同步新增/更新的草稿排位；正在输入时不跳动。
-  // 草稿被清空或发送后，仅移除对应记录使其回归原位。
+  // 仅在切换/退出会话时同步草稿排位；输入或删空过程中都不触发跳动。
   watch(selectedSessionId, syncSettledDraftTimes, { immediate: true })
-  watch(drafts.draftIds, (next, prev) => {
-    if (!prev) return
-    let changed = false
-    const copy = { ...settledDraftTimes.value }
-    for (const id of prev) {
-      if (!next.has(id) && id in copy) {
-        delete copy[id]
-        changed = true
-      }
-    }
-    if (changed) settledDraftTimes.value = copy
-  })
   function sessionSortKey(item: ExternalSessionSummary) {
     const draftTime = settledDraftTimes.value[item.id] ?? ''
     return draftTime && draftTime > item.updatedAt ? draftTime : item.updatedAt
@@ -306,6 +294,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
   // 主进程维护唯一的执行状态。增量通知合并读取，离开页面不会中断任务。
+  // 全量刷新和增量通知共用版本，迟到的旧快照不能覆盖已展示的新会话。
+  let nativeRequest = 0
+  let appliedNativeRequest = 0
   const unsubscribe = service.subscribe?.((id) => {
     const usage = nativeDrivers.find(key => id === 'usage:' + key)
     if (usage) return void refreshUsage(usage)
@@ -323,13 +314,17 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       const read = current && dirty.has(current)
       dirty.clear()
       try {
+        const request = ++nativeRequest
         const rows = await service.list()
         if (disposed) return
-        syncExternalStates(rows, true)
-        sessions.value = [...sessions.value.filter((s) => s.driverId === 'gugu'), ...rows].sort((a, b) =>
-          b.updatedAt.localeCompare(a.updatedAt),
-        )
-        clearMissingSelection()
+        if (request > appliedNativeRequest) {
+          appliedNativeRequest = request
+          syncExternalStates(rows, true)
+          sessions.value = [...sessions.value.filter((s) => s.driverId === 'gugu'), ...rows].sort((a, b) =>
+            b.updatedAt.localeCompare(a.updatedAt),
+          )
+          clearMissingSelection()
+        }
         if (read && current && rows.some((s) => s.id === current))
           update(await service.detail({ action: 'read', id: current }))
       } catch (e) {
@@ -438,16 +433,21 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         return probe(id, force && !available, false, force)
       }))
       const revision = ++guguRevision
+      const request = ++nativeRequest
       const [gugu, native] = await Promise.allSettled([listRealGuguSessions(), service.list()])
       if (disposed) return
       connections.value = [
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
         ...connections.value.filter((c) => c.driverId !== 'gugu'),
       ]
-      if (native.status === 'fulfilled') syncExternalStates(native.value, false)
+      const applyNative = native.status === 'fulfilled' && request > appliedNativeRequest
+      if (applyNative) {
+        appliedNativeRequest = request
+        syncExternalStates(native.value, false)
+      }
       sessions.value = [
         ...(revision === guguRevision && gugu.status === 'fulfilled' ? gugu.value : sessions.value.filter(item => item.driverId === 'gugu')),
-        ...(native.status === 'fulfilled' ? native.value : []),
+        ...(applyNative ? native.value : sessions.value.filter(item => item.driverId !== 'gugu')),
       ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       if (native.status === 'rejected') showAppError(errorMessage(native.reason))
       initialLoading.value = false
@@ -510,6 +510,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     return service.detail({ action: 'model', id: detail.id, model })
   }
 
+  function rememberApproval(driver: ExternalAgentConnection['driverId'], mode: 'auto' | 'confirm') {
+    connections.value = connections.value.map(c => c.driverId === driver ? { ...c, lastApproval: mode } : c)
+  }
+
   async function createSession(input: CreateExternalSessionInput, retry = false, model?: string) {
     if (creating.value) return null
     creating.value = true
@@ -524,7 +528,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         pending.value = {
           id, selectedModelId: model, driverId: input.driverId, directoryId: input.workspace, workspace: input.workspace,
           title: local('正在创建会话…', 'Creating session…', '会話を作成中…'),
-          approval: 'confirm', state: 'idle', messages: [], pendingInteraction: null,
+          approval: input.approval ?? 'confirm', state: 'idle', messages: [], pendingInteraction: null,
           lastPreview: '', messageCount: 0, hasPendingInteraction: false, updatedAt: new Date().toISOString(),
         }
         selectedSessionId.value = id
@@ -534,8 +538,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       }
       let created = native
         ? await service.detail({action: 'create', id, input})
-        : await createRealGuguSession(input.title)
+        : await createRealGuguSession(input.title, input.approval)
       if (disposed) return null
+      if (native && input.approval) rememberApproval(input.driverId, input.approval)
       if (model) {
         try {
           created = await setInitialModel(created, model)
@@ -635,43 +640,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     savingPreference.value = true
     try {
       const mode = detail.approval === 'auto' ? 'confirm' : 'auto'
-      if (
-        mode === 'auto' &&
-        !(await confirmDialog({
-          title: local('开启自动批准？', 'Enable automatic approval?', '自動承認を有効にしますか？'),
-          message: (detail.driverId === 'codex'
-              ? local(
-                  '此会话中的 Codex 将获得完全访问权限，可以在工作区外读写文件、运行命令和访问网络，不再逐项确认。',
-                  'Codex will have full access for this session, including files outside the workspace, commands and network access without further approval.',
-                  'この会話の Codex にフルアクセスを許可します。確認なしで作業領域外のファイル操作、コマンド実行、通信ができます。',
-                )
-              : detail.driverId === 'workbuddy' ? local(
-                  'WorkBuddy 将使用原生自动模式判断工具请求，部分操作仍需确认。',
-                  'WorkBuddy will use its native auto mode. Some operations may still require confirmation.',
-                  'WorkBuddy の自動モードを使用します。一部の操作では引き続き確認が必要です。',
-                )
-              : detail.driverId === 'dsh' ? local(
-                  'DeepSeek Harness 的工具请求将自动获得单次许可，包括执行命令、修改文件和访问网络。原生沙箱限制仍然有效。',
-                  'Automatically approve one-time DeepSeek Harness requests for commands, file changes and network access. Sandbox restrictions still apply.',
-                  'DeepSeek Harness のコマンド、ファイル変更、通信を一回ずつ自動承認します。サンドボックスの制限は維持されます。',
-                )
-              : local(
-                  '此会话中的 Antigravity 将在沙箱内自动批准工具操作。',
-                  'Antigravity will automatically approve tool actions inside the sandbox for this session.',
-                  'この会話の Antigravity はサンドボックス内でツール操作を自動承認します。',
-                )) + local(
-            '从下一轮起生效，重启后保留，切换工作区或账号后恢复请求确认。',
-            ' Applies from the next turn and persists after restart. Switching workspaces or accounts restores approval prompts.',
-            '次のターンから適用され、再起動後も有効です。ワークスペースまたはアカウントを切り替えると確認モードに戻ります。',
-          ),
-          confirmText: local('自动批准', 'Auto-approve', '自動承認'),
-          cancelText: label('取消'),
-          tone: 'danger',
-        }))
-      )
-        return
+      if (mode === 'auto' && !(await confirmAutomaticApproval(detail.driverId))) return
       if (selectedSessionId.value !== detail.id || selectedDetail.value?.revision !== revision || !canConfigureSelected.value) return
       applySavedPreference(await service.detail({ action: 'approval', id: detail.id, mode, revision }))
+      rememberApproval(detail.driverId, mode)
     } catch (error) {
       showAppError(errorMessage(error))
     } finally {
@@ -836,7 +808,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     const detail = selectedDetail.value
     if (!detail || reconciling.value) return
     if (opening.value) {
-      await createSession({driverId:detail.driverId, workspace:detail.directoryId!}, true, detail.selectedModelId)
+      await createSession({driverId:detail.driverId, workspace:detail.directoryId!, approval:detail.approval}, true, detail.selectedModelId)
       return
     }
     reconciling.value = true

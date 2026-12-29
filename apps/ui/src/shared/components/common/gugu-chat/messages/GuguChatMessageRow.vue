@@ -14,13 +14,14 @@
     <span v-if="msg.subagentElapsedMs !== undefined" class="msg-speaker-subagent-duration" aria-hidden="true">{{ formatToolDuration(msg.subagentElapsedMs) }}</span>
     <FlipChevron :open="subagentExpanded" aria-hidden="true" />
   </button>
-  <!-- 咕咕消息（来自另一个会话的投递）用 subagent 的标题行形态：小鸟图标 + 名称，
-       来源会话做成一个轻量跳转链接。标题行不做折叠，正文始终展开。 -->
-  <div v-else-if="msg.agentMessage" class="msg-speaker msg-speaker-subagent agent-message-head">
-    <span v-if="!msg.agentMessage.from_agent" class="msg-speaker-bird" aria-hidden="true"></span>
-    <span>{{ msg.agentMessage.from_agent || t('chatUi.agentMessage') }}</span>
-    <GuguChatAgentMessageSource :source="msg.agentMessage" />
-  </div>
+  <GuguChatAgentMessageSource v-else-if="msg.agentMessage" :source="msg.agentMessage"
+    :label="agentBrand?.name || msg.agentMessage.from_agent || t('chatUi.agentMessage')">
+    <template #icon="{ size }">
+      <component v-if="agentBrand" :is="agentBrand.icon" :driver-id="agentBrand.driverId" :size="size" />
+      <span v-else-if="!msg.agentMessage.from_agent" class="msg-speaker-bird" aria-hidden="true"
+        :style="{ width: size + 'px', height: size + 'px' }" />
+    </template>
+  </GuguChatAgentMessageSource>
   <div v-else-if="memberSpeaker" class="msg-speaker">{{ memberSpeaker }}</div>
   <div v-for="(quote, index) in userMessage.quotes" :key="`message-quote:${index}`" class="msg-quoted" :title="quote">
     {{ displayQQFaces(quote) }}
@@ -208,7 +209,7 @@ import {
   isImageFile, isAnimatedImageFile, canPreview, attachmentName, attachmentImageStyle, rememberImageSize,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
-import { isUnconfirmedOutcome, chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../messages/chatPresentationAccess'
+import { chatAgentBrandKey, isUnconfirmedOutcome, chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../messages/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration, imageGenerationCallKey } from './tools/toolActivity'
@@ -311,12 +312,18 @@ function toggleTranscript(file: ChatFile) {
   openTranscripts.value = next
   dismissedTranscripts.value = dismissed
 }
+const resolveAgentBrand = inject(chatAgentBrandKey, undefined)
+const agentBrand = computed(() => {
+  const agent = props.msg.agentMessage?.from_agent
+  return agent ? resolveAgentBrand?.(agent) : undefined
+})
 const retryAction = inject(chatRetryKey, null)
 const runOutcomeDetail = computed(() => {
   const outcome = props.msg.runOutcome
   if (!outcome || outcome.status === 'interrupted') return ''
   if (outcome.errorCode === 'interaction_resume_timeout') return t('chatUi.resumeTimeoutDetail')
   if (outcome.errorCode === 'minimax_balance_insufficient') return t('chatUi.minimaxBalanceInsufficient')
+  if (outcome.errorCode === 'desktop_storage_full') return t('chatUi.desktopStorageFull')
   if (outcome.errorCode === 'tool_result_unknown') return t('chatUi.toolResultUnknown')
   if (!outcome.messageKey) return outcome.message ?? ''
   return translateAgentError(outcome.messageKey, outcome.messageParams)
@@ -538,7 +545,4 @@ function cleanupSubagentTransition(element: Element) {
   color: var(--color-danger, #b85b59);
   font-weight: 600;
 }
-
-/* 咕咕消息的标题行：跟 subagent 标题行同构，来源链接独立可点。 */
-.agent-message-head { gap: var(--space-2); }
 </style>

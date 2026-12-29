@@ -10,6 +10,8 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
 import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguChatMessageFooter.vue'
+import TurnWorkSummary from '@/components/common/gugu-chat/messages/tools/TurnWorkSummary.vue'
+import { planTurnWorkSummaries, type TurnSummaryCandidate } from '@/components/common/gugu-chat/messages/tools/turnSummary'
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
 import ExternalAttachments from './ExternalAttachments.vue'
 import ExternalReply from './ExternalReply.vue'
@@ -169,15 +171,24 @@ const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFin
   useChatFind(messagesEl, () => props.detail?.id)
 const expandedGroups = ref<Set<string>>(new Set())
 const expandedTools = ref<Set<string>>(new Set())
+const expandedTurns = ref<Set<string>>(new Set())
 watch(
   () => props.detail?.id,
   () => {
     expandedGroups.value.clear()
     expandedTools.value.clear()
+    expandedTurns.value.clear()
     void loadDirectories()
   },
   { immediate: true },
 )
+
+function toggleTurn(key: string) {
+  const next = new Set(expandedTurns.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedTurns.value = next
+}
 
 function toggleToolGroup(groupKey: string) {
   const next = new Set(expandedGroups.value)
@@ -208,6 +219,7 @@ watch([() => props.detail, isBusy], ([detail], [previous, wasBusy]) => {
     arrivingReplyId.value = last.id
 })
 
+const failureMessage = computed(() => props.detail?.runFailure?.message || props.detail?.lastError)
 const isUnknown = computed(() => props.detail?.state === 'unknown')
 
 const fixedWorkspace = computed(() => {
@@ -296,6 +308,59 @@ function openViewedImageFile(file: ChatFile) {
 }
 
 const rows = computed(() => externalChatRows(props.detail?.messages ?? [], currentViewedImageRefs.value, currentViewedImageThumbs.value))
+const turnSummaries = computed(() => {
+  const list = rows.value
+  const d = props.detail
+  const lastStateFailed = Boolean(d && (d.state === 'failed' || d.state === 'cancelled' || d.state === 'unknown'))
+  const candidates: TurnSummaryCandidate[] = list.map((item, idx) => {
+    const msg = item.msg
+    const isLast = idx === list.length - 1
+    const role: TurnSummaryCandidate['role'] = item.tools ? 'tool'
+      : msg.role === 'assistant' ? 'assistant'
+      : msg.role === 'user' ? 'user'
+      : msg.role === 'context_compacted' ? 'context_compacted'
+      : 'system'
+    const toolInterrupted = Boolean(item.tools?.some(t => t.toolStatus === 'waiting'))
+    return {
+      key: `${msg.id}:${item.tools ? 'tools' : 'text'}`,
+      role,
+      hasText: Boolean(msg.text?.trim()),
+      hasTools: Boolean(item.tools?.length),
+      hasFiles: Boolean(item.files?.length || msg.media?.length || msg.fileLabels?.length),
+      streaming: Boolean(msg.streaming),
+      interrupted: toolInterrupted || Boolean(msg.unsent) || (isLast && lastStateFailed),
+      isHandoff: Boolean(msg.handoffFrom),
+      timestamp: msg.createdAt,
+      endTimestamp: msg.createdAt,
+    }
+  })
+  return planTurnWorkSummaries(candidates, { active: isBusy.value || Boolean(d?.pendingInteraction) })
+})
+type ExternalRowItem = (typeof rows.value)[number]
+type RenderSegment =
+  | { kind: 'row'; item: ExternalRowItem; index: number }
+  | { kind: 'turn'; key: string; elapsedMs?: number; entries: Array<{ item: ExternalRowItem; index: number }> }
+const renderSegments = computed<RenderSegment[]>(() => {
+  const list = rows.value
+  const plans = turnSummaries.value
+  if (!plans.length) return list.map((item, index) => ({ kind: 'row', item, index }))
+  const byStart = new Map(plans.map(plan => [plan.startIndex, plan]))
+  const out: RenderSegment[] = []
+  for (let i = 0; i < list.length; i++) {
+    const plan = byStart.get(i)
+    if (plan) {
+      const entries: Array<{ item: ExternalRowItem; index: number }> = []
+      for (let j = plan.startIndex; j <= plan.endIndex; j++) {
+        entries.push({ item: list[j]!, index: j })
+      }
+      out.push({ kind: 'turn', key: plan.key, elapsedMs: plan.elapsedMs, entries })
+      i = plan.endIndex
+      continue
+    }
+    out.push({ kind: 'row', item: list[i]!, index: i })
+  }
+  return out
+})
 // 与 GuguChat 一致：运行中且末行为工具抽屉时，把思考/准备状态并入工具抽屉标题，不再另起一行。
 const openToolIndex = computed(() => {
   if (!isBusy.value) return -1
@@ -382,7 +447,7 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
         :placeholder="$t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
       <div ref="messagesEl" class="ea-messages scroll-surface">
         <div ref="messageContent" class="ea-message-content">
-          <p v-if="loading && !detail.messages.length" class="ea-hint-center">{{ label('正在读取会话…') }}</p>
+          <PageLoadingState v-if="loading && !detail.messages.length" :label="label('正在读取会话…')" />
           <ChatEmptyHero
             v-else-if="creating && !detail.lastError"
             :title="detail.title"
@@ -394,34 +459,81 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
             {{ label(detail.lastError || '恢复中') }}
           </p>
           <ChatEmptyHero
-            v-else-if="!detail.messages.length && !detail.lastError"
+            v-else-if="!detail.messages.length && !failureMessage"
             :title="local(
               `和 ${driverLabel(detail.driverId)} 开工吧`,
               `Build with ${driverLabel(detail.driverId)}`,
               `${driverLabel(detail.driverId)} と始めましょう`,
             )"
             :subtitle="local(
-              '默认不传递咕咕历史、记忆或凭据。',
-              'Gugu history, memory, and credentials are not shared by default.',
-              '既定では咕咕の履歴・記憶・認証情報は共有されません。',
+              '不传递咕咕历史、记忆或凭据。',
+              'Gugu history, memory, and credentials are not shared.',
+              '咕咕の履歴・記憶・認証情報は共有されません。',
             )"
           >
             <template #icon><AgentDriverIcon :driver-id="detail.driverId" :size="44" /></template>
           </ChatEmptyHero>
 
-          <template v-for="({ msg, tools, body, quotes, files, timestamp }, index) in rows" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
+          <template v-for="seg in renderSegments" :key="seg.kind === 'turn' ? `${detail.id}:turn:${seg.key}` : `${detail.id}:${seg.item.msg.id}:${seg.item.tools ? 'tools' : 'text'}`">
+            <TurnWorkSummary
+              v-if="seg.kind === 'turn'"
+              collapsible-content
+              :elapsed-ms="seg.elapsedMs"
+              :expanded="expandedTurns.has(seg.key)"
+              @toggle="toggleTurn(seg.key)"
+            >
+              <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
+                <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
+                <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
+                <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+                  <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
+                    :message="msg" :files="files" />
+                  <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
+                  <GuguChatToolActivity
+                    v-if="tools"
+                    :tools="tools"
+                    :session-id="null"
+                    :expanded="expandedGroups.has(msg.id)"
+                    :expanded-tools="expandedTools"
+                    :awaiting-reply="false"
+                    @toggle="toggleToolGroup(msg.id)"
+                    @detail="toggleToolDetail"
+                    @open-file="openViewedImageFile"
+                    @reference-click="openViewedImage"
+                  />
+                  <ExternalReply
+                    @open-file="openFile"
+                    v-else-if="msg.role === 'assistant' && msg.text"
+                    :message="msg"
+                    :has-following-message="index < rows.length - 1"
+                    :reveal-on-arrival="false"
+                  />
+                  <GuguChatMessageFooter
+                    v-if="!tools"
+                    :timestamp="msg.unsent ? local('未发送', 'Not sent', '未送信') : timestamp"
+                    :show-copy="!!msg.text.trim()"
+                    :copied="copiedId === msg.id"
+                    :can-quote="!!msg.text.trim() && !msg.streaming"
+                    @copy="copyMsg(msg)"
+                    @quote="quoteMessage(msg)"
+                  />
+                </div>
+              </template>
+            </TurnWorkSummary>
+            <template v-else v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in [seg]" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
             <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
             <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
             <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
-              <div v-if="msg.handoffFrom" class="ea-origin">
-                <AgentDriverIcon :driver-id="msg.handoffFrom.driverId" />
-                <span>{{ driverLabel(msg.handoffFrom.driverId) }}</span>
-                <GuguChatAgentMessageSource :source="{
+              <GuguChatAgentMessageSource v-if="msg.handoffFrom" :label="driverLabel(msg.handoffFrom.driverId)"
+                :source="{
                   from_session_id: msg.handoffFrom.sessionNumber,
                   from_session_title: msg.handoffFrom.sessionTitle,
                   from_message_id: null, sent_at: null,
-                }" />
-              </div>
+                }">
+                <template #icon="{ size }">
+                  <AgentDriverIcon :driver-id="msg.handoffFrom.driverId" :size="size" />
+                </template>
+              </GuguChatAgentMessageSource>
               <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
                 :message="msg" :files="files" />
               <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
@@ -466,19 +578,20 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
                 @quote="quoteMessage(msg)"
               />
             </div>
+            </template>
           </template>
 
           <div v-if="activity && (detail.compacting || openToolIndex < 0)" class="chat-generation-status">
             <GuguChatActivityLine :label="activity" indicator="dots" />
           </div>
-          <div v-if="!isUnknown && detail.lastError" class="ea-run-outcome msg-run-outcome" role="status">
+          <div v-if="!isUnknown && failureMessage" class="ea-run-outcome msg-run-outcome" role="status">
             <Icon name="status.warning" :size="15" tone="danger" />
             <span class="msg-run-outcome-label">{{ $t('chatUi.runFailed') }}</span>
             <button type="button" class="msg-run-retry" :disabled="reconciling" @click="emit('reconcile')">
               <Icon :name="reconciling ? 'status.loading' : 'action.refresh'" :size="13" />
               {{ local('重试', 'Retry', '再試行') }}
             </button>
-            <span class="msg-run-detail">{{ label(detail.lastError) }}</span>
+            <span class="msg-run-detail">{{ label(failureMessage) }}</span>
           </div>
           <InteractionPromptCard
             v-if="detail.pendingInteraction && !detail.pendingInteraction.expired"
@@ -645,13 +758,13 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   overflow-y: auto;
   /* 与咕咕聊天一致，贴底由消息列表接管，避免浏览器另行调整滚动位置。 */
   overflow-anchor: none;
-  padding: var(--space-md) var(--page-content-inset);
+  padding: var(--space-md) var(--page-content-inset) var(--space-xs);
 }
 
 .ea-message-content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-xs);
   min-height: 100%;
 }
 
@@ -660,16 +773,6 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   text-align: center;
   font-size: var(--font-size-xs);
   color: var(--content-secondary);
-}
-
-.ea-origin {
-  margin-bottom: 6px;
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  gap: var(--space-2);
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
 }
 
 .ea-plain-text {

@@ -9,7 +9,10 @@
       <span v-if="typewritten" :key="motionKey" class="activity-label">
         <span v-for="(character, index) in characters" :key="index + ':' + character" v-fade-glyph>{{ character }}</span>
       </span>
-      <Transition v-else :css="false" :appear="indicator !== 'arrow' || motionKey !== undefined" @enter="fadeLabel">
+      <span v-else-if="revealLeftToRight" :key="sweepKey" class="activity-label">
+        <span v-for="(character, index) in characters" :key="index + ':' + character" v-sweep-glyph="index">{{ character }}</span>
+      </span>
+      <Transition v-else :css="false" :appear="indicator !== 'arrow' || motionKey !== undefined" @enter="el => fadeLabel(el)">
         <span :key="motionKey ?? label" class="activity-label">{{ label }}</span>
       </Transition>
       <slot name="status" />
@@ -22,24 +25,35 @@
 import { computed } from 'vue'
 import { animateStreamFade } from '@/components/common/content/markdownStreamMotion'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   button?: boolean
   typing?: boolean
   typewritten?: boolean
+  reveal?: boolean
   motionKey?: string
   label: string
   indicator: 'dots' | 'running' | 'arrow'
-}>()
+}>(), {
+  reveal: undefined,
+})
 
+const sweepStepMs = 35
 const characters = computed(() => Array.from(props.label))
+const revealLeftToRight = computed(() => props.reveal ?? props.indicator !== 'arrow')
+const sweepKey = computed(() => props.indicator === 'dots' ? props.label : (props.motionKey ?? props.label))
 const vFadeGlyph = {
   mounted(element: HTMLElement) {
     if (props.typing && element.textContent?.trim()) fadeLabel(element)
   },
 }
+const vSweepGlyph = {
+  mounted(element: HTMLElement, binding: { value: number }) {
+    if (element.textContent?.trim()) fadeLabel(element, binding.value * sweepStepMs)
+  },
+}
 
-function fadeLabel(element: Element) {
-  if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) animateStreamFade(element)
+function fadeLabel(element: Element, delay = 0) {
+  if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) animateStreamFade(element, delay, { highlight: true })
 }
 </script>
 
@@ -57,6 +71,8 @@ function fadeLabel(element: Element) {
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 .activity-summary:hover { background-color: var(--surface-soft-hover); }
+.activity-summary:hover .activity-label,
+.activity-summary:focus-visible .activity-label { color: var(--content-primary); }
 .activity-summary:focus-visible { outline: 2px solid var(--border-focus); }
 .activity-symbol { display: grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; line-height: 16px; font-family: var(--font-sans); }
 .activity-line :deep(svg) { flex-shrink: 0; aspect-ratio: 1; }
@@ -67,8 +83,13 @@ function fadeLabel(element: Element) {
 }
 .activity-text { min-width: 0; overflow-wrap: anywhere; }
 .activity-summary .activity-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 7px; }
-.activity-summary .activity-label { min-width: 0; font-weight: 500; color: var(--content-primary); }
+.activity-summary .activity-label {
+  min-width: 0;
+  color: var(--content-secondary);
+  transition: color var(--motion-hover-control) var(--motion-ease-standard);
+}
 .activity-label { display: inline-block; }
+.activity-label > span { display: inline-block; white-space: pre; }
 .activity-dots { display: inline-flex; align-items: center; gap: 1.5px; }
 .activity-dots i {
   width: 3px; height: 3px; border-radius: 50%; background: currentColor;

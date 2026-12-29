@@ -688,9 +688,6 @@ defineExpose({
 .chat-main.is-expanded :deep(.chat-messages .msg-quoted) { max-width: 72%; font-size: 13.5px; }
 :deep(.msg-virtual-spacer) { position: relative; width: 100%; }
 :deep(.msg-virtual-row) { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset) var(--space-xs); }
-.chat-main.is-expanded :deep(.msg-virtual-row) { padding-bottom: var(--space-sm); }
-:deep(.msg-virtual-row.is-tool-row), .chat-main.is-expanded :deep(.msg-virtual-row.is-tool-row),
-:deep(.msg-virtual-row.is-interaction-row), .chat-main.is-expanded :deep(.msg-virtual-row.is-interaction-row) { padding-bottom: var(--space-xs); }
 :deep(.chat-generation-status) { padding: 0 var(--chat-message-inset) var(--space-xs); }
 
 /* 收起按钮（窗口头部，不在侧栏里） */
@@ -1022,7 +1019,7 @@ defineExpose({
   display: flex; flex-direction: column; align-items: flex-start;
   width: 100%; min-width: 0;
 }
-:deep(.chat-assistant-block + .chat-assistant-block) { margin-block-start: 8px; }
+:deep(.chat-assistant-block + .chat-assistant-block) { margin-block-start: var(--space-xs); }
 /* 智能界面按自己的可用宽度排列字段，紧凑窗不依赖页面断点。 */
 :deep(.md-view .chat-smart-view) {
   --progress-track-height: 6px;

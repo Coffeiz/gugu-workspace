@@ -8,11 +8,12 @@
       <div v-if="efforts.length > 1" class="effort-levels" :class="{ muted: persistent && pending === null }">
         <div class="effort-scale" :class="{ pressed: pending !== null }"
           :style="{ '--fraction': position / (efforts.length - 1) }"
+          @pointerenter="move" @pointerleave="hovered = null"
           @pointerdown="start" @pointermove="move" @pointerup="finish"
           @pointercancel="cancel" @lostpointercapture="cancel">
           <div ref="track" class="effort-track" aria-hidden="true">
             <i v-for="(option, i) in efforts" :key="option.value"
-              :class="{ filled: i <= position }"></i>
+              :class="{ filled: i <= position, hovered: hovered === i }"></i>
             <b></b>
           </div>
           <input v-model.number="effortIndex" type="range" min="0" :max="efforts.length - 1" step="1"
@@ -21,6 +22,8 @@
         </div>
         <div class="effort-labels">
           <button v-for="(option, i) in efforts" :key="option.value" type="button" :title="option.label"
+            :class="{ hovered: hovered === i }"
+            @pointerenter="hoverLabel($event, i)" @pointerleave="hovered = null"
             :aria-pressed="(!persistent || pending !== null) && i === preview" @click="selectLevel(i)">
             {{ shortLabel(option) }}
           </button>
@@ -65,6 +68,7 @@ function shortLabel(option: ThinkingOption) {
   return option.label
 }
 const track = ref<HTMLElement>()
+const hovered = ref<number | null>(null)
 const pending = ref<number | null>(null)
 const preview = computed(() => pending.value === null ? effortIndex.value : nearestTick(pending.value, props.efforts.length))
 const { position, animate } = useScrubberSnap(effortIndex.value)
@@ -76,15 +80,22 @@ function start(event: PointerEvent) {
   const bounds = track.value?.getBoundingClientRect()
   if (!bounds?.width) return
   const scale = event.currentTarget as HTMLElement
+  hovered.value = null
   scale.setPointerCapture(event.pointerId)
   drag = { id: event.pointerId, left: bounds.left, width: bounds.width }
   move(event)
 }
+function hoverLabel(event: PointerEvent, index: number) {
+  if (!drag && event.pointerType !== 'touch') hovered.value = index
+}
 function move(event: PointerEvent) {
-  if (!drag || drag.id !== event.pointerId) return
-  const last = props.efforts.length - 1
-  const raw = (event.clientX - drag.left) * last / drag.width
-  pending.value = raw
+  if (drag ? drag.id !== event.pointerId : event.pointerType === 'touch') return
+  const bounds = drag ?? track.value?.getBoundingClientRect()
+  if (!bounds?.width) return
+  // 悬停与松手共用同一刻度边界，预览不改变已选档位。
+  const raw = (event.clientX - bounds.left) * (props.efforts.length - 1) / bounds.width
+  if (drag) pending.value = raw
+  else hovered.value = nearestTick(raw, props.efforts.length)
 }
 function finish(event: PointerEvent) {
   if (!drag || drag.id !== event.pointerId) return
@@ -139,7 +150,7 @@ watch(
 .effort-persistent:focus-visible { outline: 2px solid var(--chat-persistent-fg); outline-offset: 2px; }
 .effort-scale {
   --track-height: calc(var(--thumb) * 0.95);
-  touch-action: none; cursor: grab; user-select: none;
+  touch-action: none; cursor: pointer; user-select: none;
   position: relative; margin: var(--space-sm) var(--space-xs) var(--space-xs); height: var(--thumb);
 }
 .effort-scale::before, .effort-track::before {
@@ -162,6 +173,11 @@ watch(
   background: var(--content-secondary); opacity: .45;
 }
 .effort-track i.filled { background: var(--switch-thumb-bg); }
+.effort-track i.hovered {
+  opacity: 1; transform: scale(2);
+  background: var(--content-primary);
+}
+.effort-levels:not(.muted) .effort-track i.filled.hovered { background: var(--switch-thumb-bg); }
 .effort-track b {
   position: absolute; left: calc(100% * var(--fraction)); border-radius: 50%; background: var(--switch-thumb-bg);
   width: var(--thumb); height: var(--thumb); margin: 0 calc(var(--thumb) / -2);
@@ -172,11 +188,12 @@ watch(
   position: absolute; inset: 0; width: 100%; height: 100%;
   margin: 0; opacity: 0; pointer-events: none;
 }
+.effort-scale:not(.pressed) .effort-track b { cursor: grab; }
 .effort-scale.pressed { cursor: grabbing; }
 @media (prefers-reduced-motion: no-preference) {
-  .effort-track b { transition: transform var(--motion-hover-control) var(--motion-ease-standard); }
-  @media (hover: hover) {
-    .effort-scale:hover b { transform: scale(1.1); }
+  .effort-track i, .effort-track b {
+    transition: transform var(--motion-hover-control) var(--motion-ease-standard),
+      opacity var(--motion-hover-control) var(--motion-ease-standard);
   }
   .effort-scale.pressed b { transform: scale(1.22); }
 }
@@ -186,8 +203,8 @@ watch(
   padding: var(--space-xs) 0; border: 0; background: transparent; color: inherit; font: inherit;
   border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere;
 }
-.effort-labels button:hover {
-  color: var(--control-fg-strong); background: var(--action-soft);
+.effort-labels button.hovered {
+  color: var(--control-fg-strong);
 }
 .effort-labels button[aria-pressed=true] { font-weight: 600; color: var(--content-primary); }
 </style>
