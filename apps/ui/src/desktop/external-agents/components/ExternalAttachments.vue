@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
-import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
+import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
 import Icon from '@/components/common/icons/Icon.vue'
 import { label, local } from '../utils/locale'
 import type { ExternalMessage, MediaContent } from '../types'
@@ -20,15 +19,22 @@ const fileLabels = computed(() => {
   return labels
 })
 const images = computed(() => (props.message.media ?? []).filter(f => f.type === 'image'))
-const previewIndex = ref(-1)
 const src = (file: MediaContent) => 'data:' + file.mimeType + ';base64,' + file.data
-const previewUrl = computed(() => {
-  const file = images.value[previewIndex.value]
-  return file ? src(file) : ''
-})
 function openImage(file: MediaContent) {
-  const index = images.value.indexOf(file)
-  if (index >= 0) previewIndex.value = index
+  const index = Math.max(0, images.value.indexOf(file))
+  openPreviewLightbox({
+    items: images.value.map((item, i) => ({
+      key: `${i}`,
+      kind: 'image' as const,
+      label: local('图片预览', 'Image preview', '画像プレビュー'),
+      url: src(item),
+    })),
+    index,
+    ariaLabel: local('图片预览', 'Image preview', '画像プレビュー'),
+    prevLabel: local('上一张', 'Previous', '前へ'),
+    nextLabel: local('下一张', 'Next', '次へ'),
+    closeLabel: label('关闭'),
+  })
 }
 </script>
 
@@ -51,21 +57,6 @@ function openImage(file: MediaContent) {
       <pre>{{ file.content }}</pre>
     </details>
   </div>
-  <PreviewLightbox
-    :show="Boolean(previewUrl)"
-    :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
-    :show-nav="images.length > 1"
-    :has-prev="previewIndex > 0"
-    :has-next="previewIndex >= 0 && previewIndex < images.length - 1"
-    :prev-label="local('上一张', 'Previous', '前へ')"
-    :next-label="local('下一张', 'Next', '次へ')"
-    :close-label="label('关闭')"
-    @prev="previewIndex = Math.max(0, previewIndex - 1)"
-    @next="previewIndex = Math.min(images.length - 1, previewIndex + 1)"
-    @close="previewIndex = -1"
-  >
-    <ImageViewer v-if="previewUrl" :blob-url="previewUrl" />
-  </PreviewLightbox>
 </template>
 
 <style scoped>

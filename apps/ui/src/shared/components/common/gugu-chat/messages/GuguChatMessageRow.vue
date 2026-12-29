@@ -42,7 +42,7 @@
       </button>
     </template>
   </div>
-  <div v-if="messageFiles.length" class="msg-files" :class="{ 'has-image-gallery': imageCount > 1 && !msg.generatedImageToolCallId }">
+  <div v-if="messageFiles.length" class="msg-files" :class="{ 'has-image-gallery': imageCount > 1 }">
     <template v-for="f in messageFiles" :key="f.file_path || f.attach_id || f.name">
     <!-- 语音条：点一下播放（带鉴权拉 blob），不是文件卡 -->
     <template v-if="f.kind === 'voice'">

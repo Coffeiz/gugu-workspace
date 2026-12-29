@@ -66,9 +66,7 @@ const thumbnail = computed(() => {
   return file ? files.thumbnailUrl(file) : files.systemReferenceUrl?.(id, true)
 })
 function open() {
-  if (props.file._thumbUrl) emit('openFile', { ...props.file, kind: 'image', name: label.value })
-  else if (props.file.reference) emit('referenceClick', { type: 'file', id: props.file.reference, label: label.value })
-  else emit('openFile', { ...props.file, kind: 'image', name: label.value })
+  emit('openFile', { ...props.file, kind: 'image', name: label.value })
 }
 </script>
 

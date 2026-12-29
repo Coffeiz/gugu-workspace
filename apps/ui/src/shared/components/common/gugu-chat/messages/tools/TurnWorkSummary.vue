@@ -40,7 +40,7 @@ function prepareLeave(element: Element) {
   node.style.overflow = 'hidden'
 }
 
-function animate(element: Element, targetHeight: string, targetOpacity: string, done: () => void) {
+function animate(element: Element, targetHeight: string, targetOpacity: string, done: () => void, followBody = false) {
   if (reducedMotion && reducedMotion.matches) {
     done()
     return
@@ -50,9 +50,12 @@ function animate(element: Element, targetHeight: string, targetOpacity: string, 
   let finished = false
   let timer: number | undefined
   let frame: number | undefined
+  let observer: ResizeObserver | undefined
   const dispose = () => {
     if (finished) return
     finished = true
+    observer?.disconnect()
+    observer = undefined
     node.removeEventListener('transitionend', onEnd)
     if (timer !== undefined) window.clearTimeout(timer)
     if (frame !== undefined) window.cancelAnimationFrame(frame)
@@ -67,6 +70,15 @@ function animate(element: Element, targetHeight: string, targetOpacity: string, 
     if (event.target === node && event.propertyName === 'height') finish()
   }
   node.addEventListener('transitionend', onEnd)
+  if (followBody && typeof ResizeObserver !== 'undefined') {
+    const body = node.firstElementChild as HTMLElement | null
+    if (body) {
+      observer = new ResizeObserver(() => {
+        if (!finished) node.style.height = `${body.scrollHeight}px`
+      })
+      observer.observe(body)
+    }
+  }
   void node.offsetHeight
   node.style.transition = revealTransition
   frame = window.requestAnimationFrame(() => {
@@ -80,7 +92,7 @@ function animate(element: Element, targetHeight: string, targetOpacity: string, 
 }
 
 function animateEnter(element: Element, done: () => void) {
-  animate(element, `${(element as HTMLElement).scrollHeight}px`, '1', done)
+  animate(element, `${(element as HTMLElement).scrollHeight}px`, '1', done, true)
 }
 
 function animateLeave(element: Element, done: () => void) {

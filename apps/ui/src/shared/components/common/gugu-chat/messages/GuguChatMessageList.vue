@@ -19,47 +19,69 @@
            :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
            :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
            :style="{ transform: `translateY(${row.start}px)` }">
-        <TurnWorkSummary
-          v-if="entry.kind === 'summary'"
-          collapsible-content
-          :elapsed-ms="entry.elapsedMs"
-          :expanded="expandedTurnKeys.has(entry.key)"
-          @toggle="toggleTurnSummary(entry.key)"
-        >
-          <template v-for="sub in entry.rows" :key="String(sub.msg.id)">
-            <div v-if="sub.tools">
-              <GuguChatToolActivity
-                class="msg tool" :data-db-id="sub.msg.dbId || ''" :tools="sub.tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
-                :expanded="expandedActivityIds.has(sub.msg.id)" :expanded-tools="expandedToolMessageIds"
-                :awaiting-reply="false" :elapsed-ms="sub.elapsedMs"
-                :image-result-keys="projection.imageResultKeys"
-                @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
-                @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
-              />
-            </div>
-            <div v-else-if="sub.msg.role === 'context_compacted'" class="chat-context-compacted">
-              {{ t('chatUi.contextCompacted') }}
-            </div>
-            <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-db-id="sub.msg.dbId || ''">
-              <GuguChatMessageRow
-                :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
-                :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
-                :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId"
-                :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
-                :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
-                @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
-                :can-pin="canPin && Boolean(sub.msg.dbId) && (sub.msg.role === 'user' || sub.msg._syncKey === `message:${sub.msg.dbId}` || Boolean(sub.msg._syncKey?.startsWith('event:')))"
-                :pinned="Boolean(pinnedMessages?.has(messagePinKey(sub.msg)))" @toggle-voice="$emit('toggleVoice', $event)"
-                @open-file="$emit('openFile', $event)" @download="$emit('download', $event)" @action-click="$emit('actionClick', $event)"
-                @interaction-select="(selectedMsg, option) => $emit('interactionSelect', selectedMsg, option)"
-                @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
-                @secret-submit="(selectedMsg, values) => $emit('secretSubmit', selectedMsg, values)"
-                @secret-cancel="selectedMsg => $emit('secretCancel', selectedMsg)"
-                @reference-click="$emit('referenceClick', $event)"
-              />
-            </div>
-          </template>
-        </TurnWorkSummary>
+        <template v-if="entry.kind === 'summary'">
+          <TurnWorkSummary
+            collapsible-content
+            :elapsed-ms="entry.elapsedMs"
+            :expanded="expandedTurnKeys.has(entry.key)"
+            @toggle="toggleTurnSummary(entry.key)"
+          >
+            <template v-for="sub in entry.rows" :key="String(sub.msg.id)">
+              <template v-if="!entry.artifactCardIds.has(String(sub.msg.id))">
+                <div v-if="sub.tools">
+                  <GuguChatToolActivity
+                    class="msg tool" :data-db-id="sub.msg.dbId || ''" :tools="sub.tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
+                    :expanded="expandedActivityIds.has(sub.msg.id)" :expanded-tools="expandedToolMessageIds"
+                    :awaiting-reply="false" :elapsed-ms="sub.elapsedMs"
+                    :image-result-keys="projection.imageResultKeys"
+                    hide-viewed-images
+                    @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
+                    @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
+                  />
+                </div>
+                <div v-else-if="sub.msg.role === 'context_compacted'" class="chat-context-compacted">
+                  {{ t('chatUi.contextCompacted') }}
+                </div>
+                <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-db-id="sub.msg.dbId || ''">
+                  <GuguChatMessageRow
+                    :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
+                    :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
+                    :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId"
+                    :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
+                    :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
+                    @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
+                    :can-pin="canPin && Boolean(sub.msg.dbId) && (sub.msg.role === 'user' || sub.msg._syncKey === `message:${sub.msg.dbId}` || Boolean(sub.msg._syncKey?.startsWith('event:')))"
+                    :pinned="Boolean(pinnedMessages?.has(messagePinKey(sub.msg)))" @toggle-voice="$emit('toggleVoice', $event)"
+                    @open-file="$emit('openFile', $event)" @download="$emit('download', $event)" @action-click="$emit('actionClick', $event)"
+                    @interaction-select="(selectedMsg, option) => $emit('interactionSelect', selectedMsg, option)"
+                    @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
+                    @secret-submit="(selectedMsg, values) => $emit('secretSubmit', selectedMsg, values)"
+                    @secret-cancel="selectedMsg => $emit('secretCancel', selectedMsg)"
+                    @reference-click="$emit('referenceClick', $event)"
+                  />
+                </div>
+              </template>
+            </template>
+          </TurnWorkSummary>
+          <TurnArtifacts
+            v-if="entry.artifacts.length"
+            :artifacts="entry.artifacts"
+            :session-id="sessionId"
+            :is-group-session="isGroupSession"
+            :interaction-answer-mode="interactionAnswerMode"
+            :copied-id="copiedId"
+            :voice-playing-id="voicePlayingId"
+            :voice-bars="voiceBars"
+            @copy="$emit('copy', $event)"
+            @quote="$emit('quote', $event)"
+            @pin="$emit('pin', $event)"
+            @toggle-voice="$emit('toggleVoice', $event)"
+            @open-file="$emit('openFile', $event)"
+            @download="$emit('download', $event)"
+            @action-click="$emit('actionClick', $event)"
+            @reference-click="$emit('referenceClick', $event)"
+          />
+        </template>
         <div v-else-if="tools">
           <GuguChatToolActivity
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
@@ -135,13 +157,16 @@ import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
+import TurnArtifacts, { type TurnArtifactItem } from './tools/TurnArtifacts.vue'
+import { isImageFile } from './messageDisplay'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
 import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
-import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
+import { imageGenerationCallKey, needsSubagentDetails, projectChatRows, toolActivityIdentity } from './tools/toolActivity'
+import { viewedImage } from '@gugu/agent/sessions/tool-labels'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
 import GuguChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './GuguChatScrollToBottom.vue'
@@ -310,10 +335,6 @@ const turnPlans = computed(() => {
       : msg.role === 'context_compacted' ? 'context_compacted'
       : 'system'
     const toolInterrupted = Boolean(row.tools?.some(t => t.toolStatus === 'waiting'))
-    const keepMediaVisible = Boolean(
-      msg.files?.length
-      || row.tools?.some(t => t.toolName === 'generate_image' || t.toolName === 'send_file' || (t.toolName === 'view_media' && t.toolStatus === 'success')),
-    )
     return {
       key: String(msg.id ?? msg.dbId ?? idx),
       role,
@@ -322,7 +343,6 @@ const turnPlans = computed(() => {
       hasFiles: Boolean(msg.files?.length),
       streaming: Boolean(msg.streaming),
       interrupted: isInterruptedOutcome(msg.runOutcome) || toolInterrupted,
-      keepVisible: keepMediaVisible,
       timestamp: msg._createdAt,
       endTimestamp: msg._updatedAt ?? msg._createdAt,
     }
@@ -331,8 +351,64 @@ const turnPlans = computed(() => {
 })
 type ProjectedRow = (typeof projection.value.rows)[number]
 type DisplayEntry =
-  | { kind: 'summary'; key: string; elapsedMs?: number; rows: ProjectedRow[] }
+  | { kind: 'summary'; key: string; elapsedMs?: number; rows: ProjectedRow[]; artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> }
   | { kind: 'row'; projected: ProjectedRow; projectedIndex: number }
+function isPureFileCardsMessage(msg: ChatMessage): boolean {
+  if (msg.role !== 'ai' || typeof document === 'undefined') return false
+  const html = msg.html ?? (msg.text?.trim() ? renderMd(msg.text) : '')
+  if (!html.includes('class="chat-object-cards')) return false
+  const content = document.createElement('template')
+  content.innerHTML = html
+  const blocks = [...content.content.childNodes].filter(node => node.nodeType === Node.ELEMENT_NODE || node.textContent?.trim())
+  return blocks.length > 0 && blocks.every(node => node instanceof Element && node.classList.contains('chat-object-cards'))
+}
+function extractTurnArtifacts(grouped: ProjectedRow[]): { artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> } {
+  const artifacts: TurnArtifactItem[] = []
+  const artifactCardIds = new Set<string>()
+  const seen = new Set<string>()
+  const pushFile = (kind: 'generated' | 'viewed', file: ChatFile & { reference?: string }, keyPrefix: string, seed?: string) => {
+    const id = file.file_path || file.attach_id || file.reference || file.name
+    if (!id) return
+    const dedupeKey = `${kind}:${id}`
+    if (seen.has(dedupeKey)) return
+    seen.add(dedupeKey)
+    if (kind === 'generated') artifacts.push({ kind, key: `${keyPrefix}:${id}`, file, seed })
+    else artifacts.push({ kind, key: `${keyPrefix}:${id}`, file })
+  }
+  for (const sub of grouped) {
+    if (sub.msg.generatedImageToolCallId && sub.msg.files?.length) {
+      const seed = imageGenerationCallKey(sub.msg, sub.msg.generatedImageToolCallId)
+      const hasGeneratedImage = sub.msg.files.some(file => isImageFile(file))
+      for (const file of sub.msg.files) {
+        if (isImageFile(file)) pushFile('generated', file, String(sub.msg.id), seed)
+      }
+      if (hasGeneratedImage && !sub.msg.text?.trim() && !sub.msg.html?.trim()) {
+        artifactCardIds.add(String(sub.msg.id))
+      }
+    }
+    if (!sub.tools?.length && isPureFileCardsMessage(sub.msg)) {
+      const key = String(sub.msg.id)
+      artifactCardIds.add(key)
+      artifacts.push({ kind: 'cards', key: `cards:${key}`, msg: sub.msg })
+    }
+    if (sub.tools?.length) {
+      for (const tool of sub.tools) {
+        if (tool.toolStatus !== 'success') continue
+        const { name, input } = toolActivityIdentity(tool)
+        if (name === 'view_media') {
+          const viewed = tool.viewedImage ?? viewedImage(input, tool.toolResult)
+          if (viewed) pushFile('viewed', viewed, String(tool.id))
+        }
+        if (tool.files?.length && (name === 'view_media' || name === 'send_item' || name === 'send_file')) {
+          for (const file of tool.files) {
+            if (isImageFile(file)) pushFile('viewed', file, String(tool.id))
+          }
+        }
+      }
+    }
+  }
+  return { artifacts, artifactCardIds }
+}
 const displayEntries = computed<DisplayEntry[]>(() => {
   const rows = projection.value.rows
   const plans = turnPlans.value
@@ -343,7 +419,8 @@ const displayEntries = computed<DisplayEntry[]>(() => {
     const plan = byStart.get(i)
     if (plan) {
       const grouped = rows.slice(plan.startIndex, plan.endIndex + 1)
-      out.push({ kind: 'summary', key: plan.key, elapsedMs: plan.elapsedMs, rows: grouped })
+      const { artifacts, artifactCardIds } = extractTurnArtifacts(grouped)
+      out.push({ kind: 'summary', key: plan.key, elapsedMs: plan.elapsedMs, rows: grouped, artifacts, artifactCardIds })
       i = plan.endIndex
       continue
     }

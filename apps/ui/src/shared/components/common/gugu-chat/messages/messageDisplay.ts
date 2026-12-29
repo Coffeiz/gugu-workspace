@@ -9,10 +9,10 @@ export const IMG_EXTS = new Set(['jpg','jpeg','png','gif','webp','avif','bmp','s
 
 // 缩略图来源优先级：本地 _thumbUrl（刚发的，即时）> file_path（文件库路径）
 // > attach_id（刷新后历史里的暂存图，走 /agent/attachment 端点，6h 内有效）；都没有则 ext 角标
-export function isImageFile(f: ChatFile) {
+export function isImageFile(f: ChatFile & { reference?: string }) {
   if (f._thumbUrl) return true
-  const isImg = IMG_EXTS.has((f.ext || '').toLowerCase())
-  return isImg && (!!f.file_path || !!f.attach_id)
+  const isImg = IMG_EXTS.has((f.ext || '').toLowerCase()) || f.kind === 'image'
+  return isImg && (!!f.file_path || !!f.attach_id || !!f.reference)
 }
 
 // 虚拟行卸载后仍可复用历史附件的尺寸，附件释放时一并回收。
@@ -50,8 +50,8 @@ export function attachmentName(file: ChatFile) {
   return ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name
 }
 
-export function canPreview(f: ChatFile) {
-  return (!!f.file_path || !!f.attach_id) && isPreviewable(f.ext, f.mime)
+export function canPreview(f: ChatFile & { reference?: string }) {
+  return (!!f.file_path || !!f.attach_id || !!f.reference) && (f.kind === 'image' || isPreviewable(f.ext, f.mime))
 }
 
 export function fmtSize(b?: number) {

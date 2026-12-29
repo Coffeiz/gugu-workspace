@@ -767,7 +767,7 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
     await nextTick()
     expect(thumbnails()).toHaveLength(2)
     host.querySelector<HTMLButtonElement>('button[title="' + i18n.global.t('viewerUi.imageLoadFailed') + '"]')!.click()
-    expect(onReferenceClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'drop-test', type: 'file' }))
+    expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ reference: 'drop-test', kind: 'image' }))
     summary.click()
     await nextTick()
     expect(summary.getAttribute('aria-expanded')).toBe('false')

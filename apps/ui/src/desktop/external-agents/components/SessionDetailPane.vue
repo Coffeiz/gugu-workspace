@@ -40,8 +40,7 @@ import { createExternalClient } from '../client'
 import { useDesktopReference } from '../../shell/droppedReference'
 import { findClickedChatReference, type ChatFile, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
 import { decodeMindFileReference } from '@/composables/mind/fileReference'
-import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
-import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
+import { openPreviewLightbox, closePreviewLightbox } from '@/composables/shared/usePreviewLightbox'
 import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
 import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
@@ -297,27 +296,37 @@ watch([() => props.detail?.id, () => props.detail?.directoryId, viewedImagePaths
   }
 }, { immediate: true })
 
-const previewedImageUrl = ref('')
-const previewedImageFile = ref<ReturnType<typeof decodeMindFileReference> | null>(null)
 const openContainingFolder = useOpenContainingFolder()
 function openViewedImage(reference: ChatReference) {
   if (reference.type !== 'file' || typeof reference.id !== 'string') return
   const decoded = decodeMindFileReference(reference.id)
   const url = decoded ? files.contentUrl(decoded) : files.systemReferenceUrl?.(reference.id, false)
-  if (url) {
-    previewedImageUrl.value = url
-    previewedImageFile.value = decoded
+  if (!url) return
+  openPreviewLightbox({
+    items: [{
+      key: reference.id,
+      kind: 'image',
+      label: local('图片预览', 'Image preview', '画像プレビュー'),
+      url,
+      canReveal: Boolean(decoded),
+      onReveal: decoded ? async () => { closePreviewLightbox(); await openContainingFolder(decoded) } : undefined,
+    }],
+    ariaLabel: local('图片预览', 'Image preview', '画像プレビュー'),
+    closeLabel: label('关闭'),
+  })
+}
+function openViewedImageFile(file: ChatFile & { reference?: string }) {
+  if (file.reference) {
+    openViewedImage({ type: 'file', id: file.reference, label: file.name || '' })
+    return
   }
-}
-async function revealPreviewedImage() {
-  const file = previewedImageFile.value
-  if (!file) return
-  previewedImageUrl.value = ''
-  previewedImageFile.value = null
-  await openContainingFolder(file)
-}
-function openViewedImageFile(file: ChatFile) {
-  if (file._thumbUrl) previewedImageUrl.value = file._thumbUrl
+  if (file._thumbUrl) {
+    openPreviewLightbox({
+      items: [{ key: file.name, kind: 'image', label: file.name || local('图片预览', 'Image preview', '画像プレビュー'), url: file._thumbUrl }],
+      ariaLabel: local('图片预览', 'Image preview', '画像プレビュー'),
+      closeLabel: label('关闭'),
+    })
+  }
 }
 
 const rows = computed(() => externalChatRows(props.detail?.messages ?? [], currentViewedImageRefs.value, currentViewedImageThumbs.value))
@@ -644,20 +653,6 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
         @cancel="emit('cancel')"
       />
     </template>
-    <PreviewLightbox
-      :show="Boolean(previewedImageUrl)"
-      :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
-      :close-label="label('关闭')"
-      @close="previewedImageUrl = ''; previewedImageFile = null"
-    >
-      <ImageViewer
-        v-if="previewedImageUrl"
-        :blob-url="previewedImageUrl"
-        :show-reveal-folder="Boolean(previewedImageFile)"
-        :reveal-label="$t('filesUi.revealPreviewFolder')"
-        @reveal="void revealPreviewedImage()"
-      />
-    </PreviewLightbox>
   </section>
 </template>
 

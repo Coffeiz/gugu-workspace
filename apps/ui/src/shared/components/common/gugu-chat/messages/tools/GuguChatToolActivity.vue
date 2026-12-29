@@ -39,7 +39,7 @@
         <ImageGenerationStatus v-if="image" :state="image.state" :aspect-ratio="image.aspectRatio" :seed="image.seed" />
       </template>
     </div>
-    <div v-if="images.length" class="viewed-images">
+    <div v-if="images.length && !hideViewedImages" class="viewed-images">
       <button type="button" class="viewed-summary" :aria-expanded="imagesOpen" @click="imagesOpen = !imagesOpen">
         <Icon name="file.image" :size="14" />
         {{ t('chatUi.viewedImages', { count: images.length }) }}
@@ -90,6 +90,7 @@ const props = defineProps<{
   expandedTools: ReadonlySet<string>
   awaitingReply: boolean
   imageResultKeys?: ReadonlySet<string>
+  hideViewedImages?: boolean
   replyStatus?: string
   elapsedMs?: number
 }>()

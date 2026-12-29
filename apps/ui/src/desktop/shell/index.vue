@@ -61,6 +61,7 @@ const DesktopExternalAgents = defineAsyncComponent(() => import('../external-age
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
 import { useProjectStore } from '@/stores/projects'
 import { useUiStore } from '@/stores/ui'
 import { runtime } from '@/interaction/runtime'
@@ -486,6 +487,7 @@ onMounted(() => perform(async () => {
       <template #im><OnboardingImSetup :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectOnboardingTelegram" /></template>
     </OnboardingModal>
     <ConfirmDialog teleport-to="body" />
+    <GlobalPreviewLightbox />
     <AppToast />
   </div>
 </template>

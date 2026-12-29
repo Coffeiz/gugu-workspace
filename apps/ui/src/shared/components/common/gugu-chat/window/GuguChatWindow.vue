@@ -950,10 +950,13 @@ defineExpose({
   margin: 0; object-fit: contain; border-radius: 0; background: var(--surface-soft);
   border-block-end: 1px solid var(--content-divider);
 }
-:deep(.md-view .chat-object-cards.is-multiple .chat-object-image-preview.is-loaded) {
+:deep(.md-view .chat-object-cards.is-multiple .chat-object-image-preview.is-loaded),
+:deep(.md-view .chat-object-cards.is-multiple .chat-object-image-preview.is-loaded.is-portrait) {
   aspect-ratio: 4 / 3;
+  object-fit: cover;
+  max-block-size: min(280px, 36dvh);
 }
-:deep(.md-view .chat-object-cards .chat-object-image-preview.is-loaded.is-portrait) {
+:deep(.md-view .chat-object-cards:not(.is-multiple) .chat-object-image-preview.is-loaded.is-portrait) {
   aspect-ratio: auto; max-block-size: min(460px, 65dvh);
 }
 :deep(.chat-object-card:has(> .chat-object-image-preview.is-loaded) .chat-object-file-icon) { display: none; }

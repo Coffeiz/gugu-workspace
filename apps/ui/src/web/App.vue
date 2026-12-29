@@ -2,12 +2,14 @@
   <router-view />
   <AppToast />
   <ConfirmDialog />
+  <GlobalPreviewLightbox />
 </template>
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount } from 'vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { useBrowserReminderPermission } from '@/composables/schedules/browserNotifications'

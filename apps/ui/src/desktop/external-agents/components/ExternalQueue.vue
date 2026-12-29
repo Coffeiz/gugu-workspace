@@ -3,8 +3,7 @@ import { computed, ref } from 'vue'
 import GuguChatQueue from '@/components/common/gugu-chat/queue/GuguChatQueue.vue'
 import type { QueuedMessage } from '@/components/common/gugu-chat/queue/useChatQueue'
 import type { ChatFile } from '@/components/common/gugu-chat/chatTypes'
-import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
-import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
+import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
 import { useWorkspaceFileOpener } from '@/composables/mind/useMindRefActions'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { PendingQueueChange } from '@gugu/core/agent-sessions'
@@ -22,8 +21,6 @@ const emit = defineEmits<{
 }>()
 const openWorkspaceFile = useWorkspaceFileOpener()
 const saving = ref(false)
-const previewImage = ref('')
-const previewAudio = ref('')
 const metaMap = new WeakMap<ChatFile, { key: number; version: number; meta: QueuedAttachmentMeta }>()
 
 const entries = computed<QueuedMessage[]>(() => (props.detail.queue ?? []).map(item => {
@@ -63,8 +60,16 @@ async function openAttachment(file: ChatFile) {
       const media = await createExternalClient().queueMedia(props.detail.id, key, version, meta.mediaIndex)
       if (!media) return
       const url = `data:${media.mimeType};base64,${media.data}`
-      if (media.type === 'image') previewImage.value = url
-      else previewAudio.value = url
+      openPreviewLightbox({
+        items: [{
+          key: `${key}:${version}:${meta.mediaIndex}`,
+          kind: media.type === 'image' ? 'image' : 'audio',
+          label: meta.name,
+          url,
+        }],
+        ariaLabel: media.type === 'image' ? local('图片预览', 'Image preview', '画像プレビュー') : local('音频预览', 'Audio preview', '音声プレビュー'),
+        closeLabel: label('关闭'),
+      })
       return
     }
     if (meta.reference) {
@@ -115,15 +120,6 @@ async function act(key: number, kind: 'remove' | 'steer' | 'edit') {
     :on-change-queued="move" :on-open-file="openAttachment" :steer-ready="() => true"
     @edit-queued="item => act(item.key, 'edit')" @remove-queued="(_, key) => act(key, 'remove')"
     @steer-queued="(_, key) => act(key, 'steer')" />
-  <PreviewLightbox
-    :show="Boolean(previewImage || previewAudio)"
-    :aria-label="previewImage ? local('图片预览', 'Image preview', '画像プレビュー') : local('音频预览', 'Audio preview', '音声プレビュー')"
-    :close-label="label('关闭')"
-    @close="previewImage = ''; previewAudio = ''"
-  >
-    <ImageViewer v-if="previewImage" :blob-url="previewImage" />
-    <audio v-else-if="previewAudio" class="queue-audio-preview" controls autoplay :src="previewAudio" />
-  </PreviewLightbox>
 </template>
 
 <style scoped>

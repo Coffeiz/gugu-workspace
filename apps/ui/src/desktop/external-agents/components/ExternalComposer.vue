@@ -4,8 +4,7 @@ import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } fr
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
 import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
-import PreviewLightbox from '@/components/common/viewers/PreviewLightbox.vue'
-import ImageViewer from '@/components/common/viewers/ImageViewer.vue'
+import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
 import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
 import { useVoiceAvailability } from '@/components/common/gugu-chat/composer/useVoiceAvailability'
 import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
@@ -409,14 +408,17 @@ async function submit(steer = false) {
     sending.value = false
   }
 }
-const previewUrl = ref('')
 function previewAttachment(file: ChatFile) {
   const part = file.attach_id ? parts.get(file.attach_id) : undefined
-  if (part && typeof part !== 'string' && part.type === 'image') {
-    previewUrl.value = `data:${part.mimeType};base64,${part.data}`
-    return
-  }
-  if (file._thumbUrl) previewUrl.value = file._thumbUrl
+  const url = part && typeof part !== 'string' && part.type === 'image'
+    ? `data:${part.mimeType};base64,${part.data}`
+    : file._thumbUrl
+  if (!url) return
+  openPreviewLightbox({
+    items: [{ key: file.attach_id || file.name, kind: 'image', label: file.name || local('图片预览', 'Image preview', '画像プレビュー'), url }],
+    ariaLabel: local('图片预览', 'Image preview', '画像プレビュー'),
+    closeLabel: label('关闭'),
+  })
 }
 function onSelectionDraft(event: Event) {
   const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
@@ -483,12 +485,4 @@ onBeforeUnmount(() => {
         @update:effort-index="changeLevel" @reselect-effort="persistent && changeLevel($event)" />
     </template>
   </GuguChatComposer>
-  <PreviewLightbox
-    :show="Boolean(previewUrl)"
-    :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
-    :close-label="label('关闭')"
-    @close="previewUrl = ''"
-  >
-    <ImageViewer v-if="previewUrl" :blob-url="previewUrl" />
-  </PreviewLightbox>
 </template>

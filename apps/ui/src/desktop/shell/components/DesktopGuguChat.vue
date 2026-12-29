@@ -24,6 +24,7 @@ import type { ChatInteractionAccess } from '@/components/common/gugu-chat/intera
 import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 import { desktopData, desktopRemoteAccount, hasRemoteAccountBridge, DesktopBridgeError } from '@desktop/bridge/bridge'
 import { hasDesktopAgentModelBridge, requestDesktopAgentModel } from '../../account/agent-model-transport'
@@ -403,6 +404,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
     :read-attachment="readAttachment"
   />
   <ConfirmDialog v-if="standalone" teleport-to="body" />
+  <GlobalPreviewLightbox v-if="standalone" />
   <AppToast v-if="standalone" />
 </template>
 

@@ -82,12 +82,13 @@ export function useChatMessageActions(
       if (isImageFile(f)) {
         for (const message of messages()) {
           for (const image of message.files ?? []) {
-            const key = image.attach_id || image.file_path
+            const key = image.attach_id || image.file_path || (image as ChatFile & { reference?: string }).reference
             if (key && isImageFile(image) && canPreview(image)) images.set(key, image)
           }
         }
       }
-      const siblings = images.has(f.attach_id || f.file_path || '') ? Array.from(images.values()) : []
+      const activeKey = f.attach_id || f.file_path || (f as ChatFile & { reference?: string }).reference || ''
+      const siblings = images.has(activeKey) ? Array.from(images.values()) : []
       if (isImageFile(f) && props.onOpenImage) {
         props.onOpenImage(f, siblings.length ? siblings : [f])
         return
