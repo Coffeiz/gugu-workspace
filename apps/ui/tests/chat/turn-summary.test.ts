@@ -85,6 +85,21 @@ describe('整轮工作过程折叠计划', () => {
     ])
   })
 
+  it('生图、看图和发送文件产物（keepVisible）保留在折叠区外可见，前后普通步骤各自折叠', () => {
+    const plans = planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'img', role: 'tool', hasTools: true, keepVisible: true },
+      { key: 't2', role: 'tool', hasTools: true },
+      { key: 'sent', role: 'assistant', hasFiles: true, keepVisible: true },
+      { key: 'final', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:15Z' },
+    ])
+    expect(plans).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 5, elapsedMs: 15_000 },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 5, elapsedMs: 15_000 },
+    ])
+  })
+
   it('缺失或倒挂时间戳时回退到中性标题，不显示异常耗时', () => {
     expect(computeTurnElapsedMs(undefined, '2026-12-29T10:00:10Z')).toBeUndefined()
     expect(computeTurnElapsedMs('2026-12-29T10:00:20Z', '2026-12-29T10:00:10Z')).toBeUndefined()

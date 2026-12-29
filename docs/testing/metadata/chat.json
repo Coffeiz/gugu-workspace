@@ -150,5 +150,21 @@
     "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/common/PersistentRunIndicator.vue",
     "keyBehavior": "持续计时来源切换、到期与续期保持一致",
     "ci": "frontend"
+  },
+  "apps/ui/e2e/chat-tool-drawer.spec.ts": {
+    "domain": "chat-tools",
+    "layer": "L3",
+    "owner": "apps/ui/src/shared/components/common/gugu-chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue",
+    "keyBehavior": "工具抽屉展开收起与高度动画交互回归",
+    "ci": "manual"
+  },
+  "apps/ui/tests/chat/turn-summary.test.ts": {
+    "domain": "chat-tools",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/gugu-chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnSummary.ts",
+    "keyBehavior": "整轮工作过程折叠判定、白名单保留与耗时回退",
+    "ci": "frontend"
   }
 }

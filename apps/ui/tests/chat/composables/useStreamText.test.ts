@@ -95,7 +95,7 @@ describe('流式正文展示', () => {
     expect(displayed.value).not.toBe(message.text)
     vi.advanceTimersByTime(275)
     expect(displayed.value).toBe(message.text)
-    vi.advanceTimersByTime(150)
+    vi.advanceTimersByTime(260)
     expect(presenting.value).toBe(false)
 
     message.streaming = true

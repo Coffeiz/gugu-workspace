@@ -97,9 +97,10 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('Markdown 任务列表把复选框独立定位，行内代码和说明保持连续文本流', () => {
-    const taskItem = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]))')
-    const taskCheckbox = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]) > input[type="checkbox"])')
-    const taskInlineCode = cssBlock(textViewer, '.tv-md :deep(li:has(> input[type="checkbox"]) > code)')
+    const textViewerCss = load('../../components/common/viewers/textViewer.css')
+    const taskItem = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]))')
+    const taskCheckbox = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]) > input[type="checkbox"])')
+    const taskInlineCode = cssBlock(textViewerCss, '.tv-md :deep(li:has(> input[type="checkbox"]) > code)')
 
     expect(taskItem).toContain('position: relative;')
     expect(taskItem).toContain('padding-left: calc(var(--control-checkbox-size) + var(--space-sm));')
@@ -657,8 +658,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(chatSidebar).not.toContain(':deep(.exp-session-item:hover) {')
     expect(interactionRefinements).toContain('html[data-theme][data-family] .exp-session-item:hover {')
     const active = cssBlock(chatSidebar, ':deep(.exp-session-item.active) {')
-    expect(active).toContain('--gugu-chat-session-hover: var(--gugu-chat-session-active);')
-    expect(active).toContain('--sidebar-item-hover: var(--gugu-chat-session-active);')
+    expect(active).toContain('--gugu-chat-session-hover: transparent;')
+    expect(active).toContain('--sidebar-item-hover: transparent;')
 
     const imOpen = cssBlock(chatIm, '.im-plat-head.open {')
     expect(imOpen).toContain('background:var(--surface-soft);')

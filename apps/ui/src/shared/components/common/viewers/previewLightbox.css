@@ -51,6 +51,29 @@ dialog.plb-stage::backdrop {
   --close-button-danger-bg: color-mix(in srgb, var(--close-button-danger-fg) var(--close-button-danger-tint), var(--surface-card-solid));
 }
 
+.plb-toolbar-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card-solid);
+  color: var(--content-secondary);
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.plb-toolbar-btn:hover {
+  background: var(--surface-soft-hover);
+  border-color: var(--border-strong);
+  color: var(--content-primary);
+}
+.plb-toolbar-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 .plb-nav {
   position: absolute;
   top: 50%;

@@ -134,12 +134,20 @@
     </GuguChatWindow>
   </Transition>
   <PreviewLightbox
-    :show="Boolean(draftImagePreview)"
-    :aria-label="t('chat.viewImage')"
+    :show="Boolean(activeLightboxUrl)"
+    :aria-label="activeLightboxFile?.name || t('chat.viewImage')"
+    :show-nav="lightboxItems.length > 1"
+    :has-prev="lightboxIndex > 0"
+    :has-next="lightboxIndex < lightboxItems.length - 1"
+    :show-reveal-folder="canRevealLightbox"
+    :reveal-label="t('filesUi.revealPreviewFolder')"
     :close-label="t('common.actions.close')"
-    @close="draftImagePreview = ''"
+    @prev="stepLightbox(-1)"
+    @next="stepLightbox(1)"
+    @reveal="void revealLightboxFile()"
+    @close="closeLightbox"
   >
-    <ImageViewer v-if="draftImagePreview" :blob-url="draftImagePreview" />
+    <ImageViewer v-if="activeLightboxUrl" :blob-url="activeLightboxUrl" />
   </PreviewLightbox>
 </template>
 
@@ -176,6 +184,9 @@ import { useChatAttachments, type DraftAttachmentTarget } from './composer/useCh
 import { useChatActions } from './messages/useChatActions'
 import { useChatInteractionResponses } from './interactions/useChatInteractionResponses'
 import { useChatMessageActions } from './messages/useChatMessageActions'
+import { useChatFileTargets } from './messages/useChatFileTargets'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
+import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { ReadHistoryThroughMessage } from './sessions/sessionMessageSync'
 import type { SessionPin, SessionPinCommand } from '@gugu/core/agent-sessions'
 import { useChatSession, type ChatSessionAccess, type ChatGreetingAccess } from './sessions/useChatSession'
@@ -186,7 +197,9 @@ import { restoreStartupSession } from './sessions/sessionLifecycle'
 import { useChatImConnect, type ChatImAccess } from './im/useChatImConnect'
 import { useChatWindow } from './window/useChatWindow'
 import { useChatObjectNavigation } from './messages/useChatObjectNavigation'
-import { showAppError } from '@/composables/core/useAppToast'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { pathFilesApi } from '@/services/api'
+import { API_BASE } from './chatConstants'
 import { createDraftQueueRecovery } from './queue/useChatQueue'
 const { t } = useI18n()
 const router = useRouter()
@@ -882,7 +895,98 @@ watch(isTypingText, v => {
   if (v) { fabJumping.value = true; setTimeout(() => { fabJumping.value = false }, 350) }
 })
 
-const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props, () => messages.value)
+const lightboxItems = shallowRef<ChatFile[]>([])
+const lightboxIndex = ref(0)
+const lightboxUrl = ref('')
+let lightboxObjectUrl = ''
+const { resolveAttachmentTarget, decodeFile } = useChatFileTargets()
+const openContainingFolder = useOpenContainingFolder()
+const lightboxPathFiles = usePathFileAccess()
+
+const activeLightboxFile = computed(() => lightboxItems.value[lightboxIndex.value] ?? null)
+const activeLightboxUrl = computed(() => draftImagePreview.value || lightboxUrl.value)
+const canRevealLightbox = computed(() => Boolean(!draftImagePreview.value && activeLightboxFile.value?.file_path))
+
+function revokeLightboxUrl() {
+  if (lightboxObjectUrl) {
+    URL.revokeObjectURL(lightboxObjectUrl)
+    lightboxObjectUrl = ''
+  }
+}
+
+function closeLightbox() {
+  draftImagePreview.value = ''
+  lightboxItems.value = []
+  lightboxIndex.value = 0
+  lightboxUrl.value = ''
+  revokeLightboxUrl()
+}
+
+async function showLightboxAt(index: number) {
+  const file = lightboxItems.value[index]
+  if (!file) return
+  lightboxIndex.value = index
+  if (file._thumbUrl) {
+    revokeLightboxUrl()
+    lightboxUrl.value = file._thumbUrl
+    return
+  }
+  if (file.attach_id && props.readAttachment) {
+    try {
+      const blob = await props.readAttachment(file.attach_id)
+      revokeLightboxUrl()
+      lightboxObjectUrl = URL.createObjectURL(blob)
+      lightboxUrl.value = lightboxObjectUrl
+      return
+    } catch { /* fall through */ }
+  }
+  if (file.file_path) {
+    revokeLightboxUrl()
+    lightboxUrl.value = lightboxPathFiles.sandboxContentUrl?.(file.file_path) ?? pathFilesApi.sandboxContentUrl(file.file_path)
+    return
+  }
+  if (file.attach_id) {
+    revokeLightboxUrl()
+    lightboxUrl.value = `${API_BASE}/agent/attachment/${file.attach_id}/download`
+  }
+}
+
+function openImageLightbox(file: ChatFile, siblings: ChatFile[]) {
+  draftImagePreview.value = ''
+  lightboxItems.value = siblings
+  const key = file.attach_id || file.file_path || file.name
+  const idx = Math.max(0, siblings.findIndex(item => (item.attach_id || item.file_path || item.name) === key))
+  void showLightboxAt(idx)
+}
+
+function stepLightbox(delta: number) {
+  const next = lightboxIndex.value + delta
+  if (next >= 0 && next < lightboxItems.value.length) void showLightboxAt(next)
+}
+
+async function revealLightboxFile() {
+  const path = activeLightboxFile.value?.file_path
+  if (!path) return
+  try {
+    const target = await resolveAttachmentTarget(path)
+    const decoded = target?.kind === 'file' ? decodeFile(target.id) : null
+    if (decoded) {
+      closeLightbox()
+      await openContainingFolder(decoded)
+    } else {
+      showAppError(t('mindUi.referenceMissing'))
+    }
+  } catch (error) {
+    showAppError(errorMessage(error))
+  }
+}
+
+onUnmounted(revokeLightboxUrl)
+
+const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(
+  { readAttachment: props.readAttachment, onOpenImage: openImageLightbox },
+  () => messages.value,
+)
 
 watch([open, expanded], ([visible, expandedMode]) => {
   if (props.standalone && visible) emit('presentation', expandedMode)

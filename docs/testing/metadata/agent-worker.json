@@ -70,5 +70,37 @@
     "productionEntry": "项目事务端口",
     "keyBehavior": "校验操作收据、重复提交与事务一致性",
     "ci": "core-node"
+  },
+  "packages/agent/tests/agent-receipts.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/index.ts",
+    "keyBehavior": "智能体工具回执投影与脱敏格式契约",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/parameter-summary.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/input-errors.ts",
+    "keyBehavior": "工具参数校验摘要与错误纠错提示",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/tool-table.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/agent/src/tools",
+    "productionEntry": "packages/agent/src/tools/registry.ts",
+    "keyBehavior": "工具表投影与自适应列格式化契约",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/external-guides.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L1",
+    "owner": "packages/core/src/host",
+    "productionEntry": "packages/core/src/host/external-guides.ts",
+    "keyBehavior": "外部智能体协作指引与契约生成",
+    "ci": "core-node"
   }
 }

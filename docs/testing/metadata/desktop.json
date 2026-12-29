@@ -198,5 +198,37 @@
     "productionEntry": "apps/ui/src/desktop/external-agents/utils/turnReferences.ts",
     "keyBehavior": "外部会话仅带入已选引用内容",
     "ci": "frontend"
+  },
+  "apps/desktop/tests/native-inbox.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent",
+    "productionEntry": "apps/desktop/src/main/modules/agent/sessions/session-delivery.ts",
+    "keyBehavior": "校验桌面原生收件箱投递与去重状态机",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/renderer-health.test.ts": {
+    "domain": "desktop-shell",
+    "layer": "L1",
+    "owner": "apps/desktop/src/main",
+    "productionEntry": "apps/desktop/src/main/index.ts",
+    "keyBehavior": "校验桌面渲染进程健康检测与恢复逻辑",
+    "ci": "desktop-node"
+  },
+  "apps/ui/tests/desktop/agent-message-brand.test.ts": {
+    "domain": "desktop-external-agents",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/components/AgentDriverIcon.vue",
+    "keyBehavior": "外部智能体消息来源与驱动图标展示一致性",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/external-session-unread.test.ts": {
+    "domain": "desktop-external-agents",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/external-agents",
+    "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
+    "keyBehavior": "外部智能体会话未读状态更新与切换清除",
+    "ci": "frontend"
   }
 }

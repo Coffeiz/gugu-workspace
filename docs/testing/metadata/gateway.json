@@ -70,5 +70,13 @@
     "productionEntry": "packages/model-gateway/src/relay.ts；packages/model-gateway/src/usage.ts",
     "keyBehavior": "协议字段、目录选择、分包计数和提前退出",
     "ci": "manual"
+  },
+  "packages/gateway/tests/confirmation-lifecycle.test.ts": {
+    "domain": "gateway",
+    "layer": "L1",
+    "owner": "packages/gateway",
+    "productionEntry": "packages/gateway/src/runtime/interactions",
+    "keyBehavior": "网关确认卡片生命周期与过期清理",
+    "ci": "manual"
   }
 }

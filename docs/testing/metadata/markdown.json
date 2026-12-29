@@ -22,5 +22,13 @@
     "productionEntry": "apps/ui/src/shared/utils/chart/mermaidRenderer.ts",
     "keyBehavior": "共享 Markdown Mermaid 渲染器更新图表且在卸载后清理 DOM 与交互资源",
     "ci": "frontend"
+  },
+  "apps/ui/tests/markdown/chatSvg.test.ts": {
+    "domain": "markdown-svg",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/content",
+    "productionEntry": "apps/ui/src/shared/components/common/content/MarkdownView.vue",
+    "keyBehavior": "聊天 Markdown 内联 SVG 渲染与安全边界",
+    "ci": "frontend"
   }
 }

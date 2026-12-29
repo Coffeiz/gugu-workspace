@@ -1,8 +1,15 @@
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { collaborationText } from './input.js'
 import { z } from 'zod'
-import { randomUUID } from 'node:crypto'
-import { setTimeout as sleep } from 'node:timers/promises'
+
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return }
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason) }
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, Math.max(0, ms))
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 const ref = collaborationText(256)
 const sessionWatch = z
@@ -89,7 +96,7 @@ export async function waitForAgents(
   const readAbort = new AbortController()
   const readSignal = AbortSignal.any([signal, readAbort.signal])
   const until = Date.now() + timeout * 1000
-  const wait_id = randomUUID()
+  const wait_id = globalThis.crypto.randomUUID()
   let timer: ReturnType<typeof setTimeout>
   let abort: () => void
   const deadline = new Promise<null>((resolve, reject) => {
@@ -154,7 +161,7 @@ export async function waitForAgents(
           timed_out: false,
         }
       // 只核对带执行引用的轻量状态，不读取正文或发起推理。
-      await sleep(Math.min(1000, until - Date.now()), undefined, { signal })
+      await sleep(Math.min(1000, until - Date.now()), signal)
     }
   } finally {
     readAbort.abort()

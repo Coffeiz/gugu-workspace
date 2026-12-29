@@ -9,6 +9,7 @@ export interface TurnSummaryCandidate {
   streaming?: boolean
   interrupted?: boolean
   isHandoff?: boolean
+  keepVisible?: boolean
   timestamp?: string
   endTimestamp?: string
 }
@@ -41,8 +42,8 @@ export function formatTurnWorkedLabel(elapsedMs?: number): string {
 
 /**
  * 白名单不收纳策略：
- * - 回合内始终保持可见：`user`（触发消息）、已确认的最终 `assistant` 回复、`member`（智能体间消息）、`interaction`（确认/审批卡）。
- * - 其余内容（工具组、中间助手文本、上下文压缩提示、系统过程提示及未来新增的内部步骤）在回合有已确认最终回复时统一收纳进「工作了 xx」。
+ * - 回合内始终保持可见：`user`（触发消息）、已确认的最终 `assistant` 回复、`member`（智能体间消息）、`interaction`（确认/审批卡），以及 `keepVisible`（生成的图片、查看的图片、发送的文件附件）。
+ * - 其余内容（普通工具组、中间助手文本、上下文压缩提示、系统过程提示及未来新增的内部步骤）在回合有已确认最终回复时统一收纳进「工作了 xx」。
  * - 若该轮仍在执行、流式输出中、存在待确认（waiting）或没有已确认最终回复，保持原始展开布局。
  */
 export function planTurnWorkSummaries(
@@ -119,8 +120,8 @@ export function planTurnWorkSummaries(
 
     if (!turnStart) continue
 
-    if (row.role === 'interaction' || row.role === 'member') {
-      // 白名单：确认卡与智能体间消息始终保留可见；其前后的内部步骤各自折叠。
+    if (row.role === 'interaction' || row.role === 'member' || row.keepVisible) {
+      // 白名单：确认卡、智能体间消息以及媒体/文件产物始终保留可见；其前后的内部步骤各自折叠。
       closeSegment()
       continue
     }

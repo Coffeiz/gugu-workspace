@@ -310,6 +310,10 @@ const turnPlans = computed(() => {
       : msg.role === 'context_compacted' ? 'context_compacted'
       : 'system'
     const toolInterrupted = Boolean(row.tools?.some(t => t.toolStatus === 'waiting'))
+    const keepMediaVisible = Boolean(
+      msg.files?.length
+      || row.tools?.some(t => t.toolName === 'generate_image' || t.toolName === 'send_file' || (t.toolName === 'view_media' && t.toolStatus === 'success')),
+    )
     return {
       key: String(msg.id ?? msg.dbId ?? idx),
       role,
@@ -318,6 +322,7 @@ const turnPlans = computed(() => {
       hasFiles: Boolean(msg.files?.length),
       streaming: Boolean(msg.streaming),
       interrupted: isInterruptedOutcome(msg.runOutcome) || toolInterrupted,
+      keepVisible: keepMediaVisible,
       timestamp: msg._createdAt,
       endTimestamp: msg._updatedAt ?? msg._createdAt,
     }

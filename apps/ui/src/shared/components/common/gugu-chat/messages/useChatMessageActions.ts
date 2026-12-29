@@ -11,7 +11,13 @@ import { isImageFile, canPreview, fmtSize } from './messageDisplay'
 import { copyTextToClipboard } from './copyTextToClipboard'
 import type { ChatFile, ChatMessage } from '../chatTypes'
 
-export function useChatMessageActions(props: { readAttachment?: (id: string) => Promise<Blob> }, messages: () => ChatMessage[] = () => []) {
+export function useChatMessageActions(
+  props: {
+    readAttachment?: (id: string) => Promise<Blob>
+    onOpenImage?: (file: ChatFile, siblings: ChatFile[]) => void
+  },
+  messages: () => ChatMessage[] = () => [],
+) {
   const { t } = useI18n()
   const files = usePathFileAccess()
   const { copiedId, copyMsg } = useChatMessageCopy<number>()
@@ -81,8 +87,12 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
           }
         }
       }
-      const siblings = images.has(f.attach_id || f.file_path || '') ? Array.from(images.values(), toPreview) : []
-      previewStore.open(toPreview(f), siblings, true)
+      const siblings = images.has(f.attach_id || f.file_path || '') ? Array.from(images.values()) : []
+      if (isImageFile(f) && props.onOpenImage) {
+        props.onOpenImage(f, siblings.length ? siblings : [f])
+        return
+      }
+      previewStore.open(toPreview(f), siblings.map(toPreview), true)
       return
     }
     downloadFile(f)

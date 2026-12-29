@@ -219,7 +219,7 @@ describe('GuguChat 顶部标题栏改名', () => {
 it('长标题运行时从首字到末字依次起跳，中间不重启波浪', () => {
   const title = 'DeepSeek Harness · example-workspace'
   const { host } = mountEditor(false, vi.fn(), title, true)
-  const letters = Array.from(host.querySelectorAll<HTMLElement>('.session-title-character'))
+  const letters = Array.from(host.querySelectorAll<HTMLElement>('.running-wave-character'))
   expect(letters.map(el => el.textContent).join('')).toBe(title)
   const delays = letters.map(el => parseFloat(el.style.animationDelay))
   expect(delays[0]).toBe(0)

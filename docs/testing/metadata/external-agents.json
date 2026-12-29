@@ -70,5 +70,45 @@
     "productionEntry": "packages/external-agents/src/server/drivers/interaction.ts",
     "keyBehavior": "仅识别可信桥接工具并校验目录一致性",
     "ci": "manual"
+  },
+  "packages/external-agents/tests/delivery-timings.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/store.ts",
+    "keyBehavior": "投递起止时间持久化与摘要回填，不保存正文",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/failure.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/index.ts",
+    "keyBehavior": "外部智能体失败分类与脱敏错误映射",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/mcp-discovery.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/mcp.ts",
+    "keyBehavior": "外部智能体 MCP 工具发现与目录投影",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/mcp-wait.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/mcp.ts",
+    "keyBehavior": "外部智能体 MCP 等待与唤醒控制",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/session-pool-ttl.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/session-pool.ts",
+    "keyBehavior": "外部智能体会话池 TTL 过期与回收",
+    "ci": "manual"
   }
 }

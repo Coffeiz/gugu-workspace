@@ -28,6 +28,7 @@ import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
 import { i18n } from '@/i18n'
 import { useChatFileTargets } from '@/components/common/gugu-chat/messages/useChatFileTargets'
 import { useWorkspaceFileOpener } from '@/composables/mind/useMindRefActions'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { LocalFileLink } from '../utils/localFileLinks'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
@@ -297,11 +298,23 @@ watch([() => props.detail?.id, () => props.detail?.directoryId, viewedImagePaths
 }, { immediate: true })
 
 const previewedImageUrl = ref('')
+const previewedImageFile = ref<ReturnType<typeof decodeMindFileReference> | null>(null)
+const openContainingFolder = useOpenContainingFolder()
 function openViewedImage(reference: ChatReference) {
   if (reference.type !== 'file' || typeof reference.id !== 'string') return
   const decoded = decodeMindFileReference(reference.id)
   const url = decoded ? files.contentUrl(decoded) : files.systemReferenceUrl?.(reference.id, false)
-  if (url) previewedImageUrl.value = url
+  if (url) {
+    previewedImageUrl.value = url
+    previewedImageFile.value = decoded
+  }
+}
+async function revealPreviewedImage() {
+  const file = previewedImageFile.value
+  if (!file) return
+  previewedImageUrl.value = ''
+  previewedImageFile.value = null
+  await openContainingFolder(file)
 }
 function openViewedImageFile(file: ChatFile) {
   if (file._thumbUrl) previewedImageUrl.value = file._thumbUrl
@@ -321,6 +334,10 @@ const turnSummaries = computed(() => {
       : msg.role === 'context_compacted' ? 'context_compacted'
       : 'system'
     const toolInterrupted = Boolean(item.tools?.some(t => t.toolStatus === 'waiting'))
+    const keepMediaVisible = Boolean(
+      item.files?.length || msg.media?.length || msg.fileLabels?.length
+      || item.tools?.some(t => t.toolName === 'generate_image' || t.toolName === 'send_file' || (t.toolName === 'view_media' && t.toolStatus === 'success')),
+    )
     return {
       key: `${msg.id}:${item.tools ? 'tools' : 'text'}`,
       role,
@@ -330,6 +347,7 @@ const turnSummaries = computed(() => {
       streaming: Boolean(msg.streaming),
       interrupted: toolInterrupted || Boolean(msg.unsent) || (isLast && lastStateFailed),
       isHandoff: Boolean(msg.handoffFrom),
+      keepVisible: keepMediaVisible,
       timestamp: msg.createdAt,
       endTimestamp: msg.createdAt,
     }
@@ -629,8 +647,11 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
     <PreviewLightbox
       :show="Boolean(previewedImageUrl)"
       :aria-label="local('图片预览', 'Image preview', '画像プレビュー')"
+      :show-reveal-folder="Boolean(previewedImageFile)"
+      :reveal-label="$t('filesUi.revealPreviewFolder')"
       :close-label="label('关闭')"
-      @close="previewedImageUrl = ''"
+      @reveal="void revealPreviewedImage()"
+      @close="previewedImageUrl = ''; previewedImageFile = null"
     >
       <ImageViewer v-if="previewedImageUrl" :blob-url="previewedImageUrl" />
     </PreviewLightbox>
