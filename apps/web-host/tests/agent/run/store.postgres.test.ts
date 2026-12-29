@@ -17,6 +17,9 @@ import { subagentLaunches } from '../../../../../packages/database/src/postgres/
 import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
 import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
+import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
+import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
 import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { definePostgresLogicalMigrations, runPostgresMigrations } from '../../../../../packages/database/src/postgres/migrate.js'
 import { backgroundShell } from '../../../../../packages/database/src/migrations/0085_background_shell.js'
@@ -196,6 +199,7 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      ${compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements).map(s => s.sql).join(';\n')};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id))`)
     const otherOwner = randomUUID(), other = { ownerId: otherOwner, sessionId: '92', runId: 'other-run' }
     await pool.query("INSERT INTO agent_sessions VALUES (91,$1),(92,$2)", [ownerId, otherOwner])
@@ -436,6 +440,9 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       PRIMARY KEY (user_id, session_id, run_id)
     )`)
     await pool.query(checkpointContextSql)
+    for (const step of compileLogicalMigrations('postgres', [agentActivity, agentRunRounds]).flatMap(m => m.statements)) {
+      await pool.query(step.sql)
+    }
     await pool.query(`CREATE TABLE agent_run_events (
       user_id uuid NOT NULL, session_id integer NOT NULL, run_id varchar(128) NOT NULL,
       event_id varchar(128) NOT NULL, sequence bigint NOT NULL, nonce bytea NOT NULL,
