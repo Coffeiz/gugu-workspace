@@ -107,3 +107,24 @@ it('文件技能目录按已授权快照提供名称、描述和可用路径', (
   expect(brief.skillCatalog).not.toContain('停用技能')
   expect(brief.skillCatalog).not.toContain('未映射技能')
 })
+
+it('工具简介字段签名保留 integer/number 的上下界（含嵌套对象）', () => {
+  const brief = createAgentToolBrief({ tool_injection_mode: 'description' }, [{
+    name: 'remember',
+    schema: { type: 'function', function: { name: 'remember', description: '记住信息', parameters: {
+      type: 'object',
+      properties: {
+        importance: { type: 'integer', minimum: 1, maximum: 5 },
+        count: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', maximum: 20 },
+        ratio: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
+        region: { type: 'object', properties: { x_min: { type: 'number', minimum: 0, maximum: 1 } } },
+      },
+    } } },
+  }])
+  expect(brief.toolCatalog).toContain('importance(integer[1..5])')
+  expect(brief.toolCatalog).toContain('count(integer[>=1])')
+  expect(brief.toolCatalog).toContain('limit(integer[<=20])')
+  expect(brief.toolCatalog).toContain('ratio(number[>0,<=1])')
+  expect(brief.toolCatalog).toContain('x_min:number[0..1]')
+})

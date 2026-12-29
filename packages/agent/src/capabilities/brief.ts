@@ -11,6 +11,19 @@ function fields(schema: Record<string, Json>): [string, Json][] {
   return Object.entries(record(schema.properties) ?? {})
 }
 
+function numericBounds(schema: Record<string, Json>): string {
+  const min = typeof schema.minimum === 'number' && Number.isFinite(schema.minimum) ? { value: schema.minimum, exclusive: false } : undefined
+  const exMin = typeof schema.exclusiveMinimum === 'number' && Number.isFinite(schema.exclusiveMinimum) ? { value: schema.exclusiveMinimum, exclusive: true } : undefined
+  const max = typeof schema.maximum === 'number' && Number.isFinite(schema.maximum) ? { value: schema.maximum, exclusive: false } : undefined
+  const exMax = typeof schema.exclusiveMaximum === 'number' && Number.isFinite(schema.exclusiveMaximum) ? { value: schema.exclusiveMaximum, exclusive: true } : undefined
+  const low = min && exMin ? (exMin.value >= min.value ? exMin : min) : (min ?? exMin)
+  const high = max && exMax ? (exMax.value <= max.value ? exMax : max) : (max ?? exMax)
+  if (low && high) return !low.exclusive && !high.exclusive ? `${low.value}..${high.value}` : `${low.exclusive ? '>' : '>='}${low.value},${high.exclusive ? '<' : '<='}${high.value}`
+  if (low) return `${low.exclusive ? '>' : '>='}${low.value}`
+  if (high) return `${high.exclusive ? '<' : '<='}${high.value}`
+  return ''
+}
+
 function fieldType(value: Json | undefined, depth = 0): string {
   const schema = record(value)
   if (!schema) return 'unknown'
@@ -26,6 +39,10 @@ function fieldType(value: Json | undefined, depth = 0): string {
       && values.every(item => ['string', 'number', 'boolean'].includes(typeof item))) {
       const choices = values.join('|')
       if (choices.length <= 140) return `${schema.type}[${choices}]`
+    }
+    if (schema.type === 'integer' || schema.type === 'number') {
+      const range = numericBounds(schema)
+      if (range) return `${schema.type}[${range}]`
     }
     return schema.type
   }
