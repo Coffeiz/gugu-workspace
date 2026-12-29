@@ -225,9 +225,9 @@ export function definePostgresMigration(migration: PostgresMigrationDefinition) 
   // 只变更历史迁移核验的对象名，不改变 SQL、校验和或执行顺序。
   const effective = (applied: boolean | readonly string[]) => {
     if (typeof applied === 'boolean') return migration
-    const names = migration.downstreamStages?.find(stage => stage.renamedTables && applied.includes(stage.revision))?.renamedTables
-    if (!names) return migration
-    const rename = (name: string) => names[name] ?? name
+    const stages = migration.downstreamStages?.filter(stage => stage.renamedTables && applied.includes(stage.revision))
+    if (!stages?.length) return migration
+    const rename = (name: string) => stages.reduce((current, stage) => stage.renamedTables?.[current] ?? current, name)
     return {
       ...migration, tables: migration.tables.map(rename), prerequisites: migration.prerequisites?.map(rename),
       downstreamStages: migration.downstreamStages?.map(stage => ({

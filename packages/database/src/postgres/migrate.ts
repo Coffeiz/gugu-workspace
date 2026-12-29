@@ -1,3 +1,4 @@
+import { inboxNames, inboxRevision } from '../migrations/0105_agent_inbox_deliveries.js'
 import { sessionRevision, sessionTables } from '../migrations/0080_agent_sessions.js'
 import type { Pool } from 'pg'
 import type { MigrationAction } from '../shared/command.js'
@@ -9,6 +10,7 @@ import { definePostgresMigration, runPostgresMigrations } from './runner.js'
 import { installedContactSyncTriggers, installedPublicSyncTriggers } from './sync-triggers.js'
 
 const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_events.calendar_events_contact_id_fkey']
+const inboxStage = { revision: inboxRevision, renamedTables: inboxNames }
 const renameStage = { revision: sessionRevision, renamedTables: sessionTables }
 // 0081 删除了基线 workspaces 的第七列 enabled，两份历史指纹都保留其空位。
 const workspaceSlot = { revision: '0081_workspace_lifecycle', table: 'workspaces', position: 7 }
@@ -60,8 +62,10 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
     ...(item.id === '0085_background_shell' ? {
       downstreamStages: [{ revision: '0086_background_slots', addedFields: ['agent_background_tasks.slot'] }],
     } : {}),
-    ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables), downstreamStages:[settingsStage] } : {}),
+    ...(item.id === sessionRevision ? { absentTables: Object.keys(sessionTables), downstreamStages:[settingsStage, inboxStage] } : {}),
     ...(item.id === credentialStage.revision ? { absentFields: credentialStage.removedFields } : {}),
+    ...(item.id === '0078_conversation_session_send_receipts' ? { downstreamStages: [renameStage, inboxStage] } : {}),
+    ...(item.id === inboxRevision ? { absentTables: Object.keys(inboxNames) } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }

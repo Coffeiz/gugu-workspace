@@ -1,3 +1,4 @@
+import { inboxNames, inboxRevision } from '../migrations/0105_agent_inbox_deliveries.js'
 import { sessionRevision, sessionTables } from '../migrations/0080_agent_sessions.js'
 import { createHash } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
@@ -16,8 +17,12 @@ export function migrateSqliteLogical(db: SQLite.Database | DatabaseSync, action:
   const definition = (name: string) => (db.prepare(
     'SELECT type, sql FROM main.sqlite_schema WHERE name=?').get(name) as { type: string; sql: string | null } | undefined)
   let renamed = false
+  let inboxApplied = false
   const fingerprint = (migration: LogicalMigration) => {
-    const objects = [...(migration.tables ?? []), ...(migration.indexes ?? []), ...(migration.triggers ?? [])].map(name => definition(renamed ? sessionTables[name] ?? name : name))
+    const objects = [...(migration.tables ?? []), ...(migration.indexes ?? []), ...(migration.triggers ?? [])].map(name => {
+      const physical = renamed ? sessionTables[name] ?? name : name
+      return definition(inboxApplied && physical === 'agent_session_send_receipts' ? inboxNames.agent_session_send_receipts : physical)
+    })
     if (objects.some(object => !object?.sql))
       throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移管理的对象不存在')
     return createHash('sha256').update(JSON.stringify(objects)).digest('hex')
@@ -44,6 +49,7 @@ export function migrateSqliteLogical(db: SQLite.Database | DatabaseSync, action:
     const applied = definition(ledger)
       ? db.prepare('SELECT id, checksum, definition_hash AS definitionHash FROM main.gugu_logical_migrations ORDER BY id').all() as { id: string; checksum: string; definitionHash: string }[]
       : []
+    inboxApplied = applied.some(entry => entry.id === inboxRevision)
     renamed = applied.some(entry => entry.id === sessionRevision)
     for (const [index, entry] of applied.entries()) {
       const plan = plans[index]
@@ -73,6 +79,7 @@ export function migrateSqliteLogical(db: SQLite.Database | DatabaseSync, action:
       } else {
         for (const { sql, parameters } of migration.statements) prepare(sql).run(...parameters as SQLInputValue[])
       }
+      if (migration.id === inboxRevision) inboxApplied = true
       if (migration.id === sessionRevision) renamed = true
       for (const id of migration.refreshSqliteDefinitions ?? []) {
         const previous = plans.find(plan => plan.id === id && plan.id < migration.id)

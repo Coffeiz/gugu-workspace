@@ -1,3 +1,5 @@
+import { externalFailure } from '../migrations/0107_external_failure.js'
+import { externalDeliveryTimes } from '../migrations/0105_external_delivery_times.js'
 import { externalWaits } from '../migrations/0104_external_waits.js'
 import { externalQueue } from '../migrations/0099_external_queue.js'
 import { externalApproval } from '../migrations/0094_external_approval.js'
@@ -9,5 +11,5 @@ import { migrateSqliteLogical } from './logical-migrations.js'
 
 // Core 独占主库。外部会话使用账号目录中的独立账本，沿用逻辑迁移校验和事务。
 export function migrateExternalAgents(db: DatabaseSync, action: 'apply' | 'check') {
-  return migrateSqliteLogical(db, action, [externalAgents, externalPreferences, externalMcp, externalApproval, externalQueue, externalWaits])
+  return migrateSqliteLogical(db, action, [externalAgents, externalPreferences, externalMcp, externalApproval, externalQueue, externalWaits, externalDeliveryTimes, externalFailure])
 }
