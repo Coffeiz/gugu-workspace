@@ -178,6 +178,8 @@ it('智能体转入与用户输入即使同文也分别显示，点击来源可�
 
 it('纯图片消息保留缩略图，文本文件可展开且不解析为网页', async () => {
   const { default: ExternalAttachments } = await import('@desktop/external-agents/components/ExternalAttachments.vue')
+  const { default: GlobalPreviewLightbox } = await import('@/components/common/viewers/GlobalPreviewLightbox.vue')
+  const { closePreviewLightbox } = await import('@/composables/shared/usePreviewLightbox')
   const rows = externalChatRows([
     { id: 'media', role: 'user', createdAt: '', text: '', media: [{ type: 'image', data: 'AQ==', mimeType: 'image/png' }] },
     { id: 'file', role: 'user', createdAt: '', text: '看看\n\n[示例.md]\n<script>示例</script>' },
@@ -187,7 +189,10 @@ it('纯图片消息保留缩略图，文本文件可展开且不解析为网页'
   expect(externalChatRows([{ id: 'single', role: 'user', createdAt: '', text: '[示例.txt]\n文件正文' }])[0]?.files)
     .toEqual([{ name: '示例.txt', content: '文件正文' }])
   const host = document.createElement('div')
-  const app = createApp(() => rows.map(row => h(ExternalAttachments, { message: row.msg, files: row.files }))).use(i18n)
+  const app = createApp(() => [
+    ...rows.map(row => h(ExternalAttachments, { message: row.msg, files: row.files })),
+    h(GlobalPreviewLightbox),
+  ]).use(i18n)
   try {
     app.mount(host)
     expect(host.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AQ==')
@@ -198,7 +203,10 @@ it('纯图片消息保留缩略图，文本文件可展开且不解析为网页'
     expect(host.querySelector('details')?.open).toBe(true)
     expect(host.querySelector('pre')?.textContent).toBe('<script>示例</script>')
     expect(host.querySelector('script')).toBeNull()
-  } finally { app.unmount() }
+  } finally {
+    closePreviewLightbox()
+    app.unmount()
+  }
 })
 
 it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，切换会话重新贴底', async () => {
