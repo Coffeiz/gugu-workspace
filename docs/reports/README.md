@@ -6,6 +6,10 @@
 
 ## 近期验证
 
+- [工具发现原生 JSON 与两种摘要方案的对照](2026-12-30-OPT-AGENT-TOOL-DISCOVERY.md)
+- [工具参数准确率、调用次数与 Token 消耗](2026-12-30-OPT-AGENT-TOOL-INPUTS.md)
+- [Agent 工具回执的 Token 消耗与后续调用准确性](2026-12-30-OPT-AGENT-TOOL-RECEIPTS.md)
+
 - [Node 回归修复与隔离验证](2026-12-07-VERIFY-NODE-REGRESSION.md)
 
 ## 命名
