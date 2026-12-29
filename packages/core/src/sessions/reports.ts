@@ -5,10 +5,15 @@ import { createAgentInbox, reportDelayMs } from '../subagent/inbox.js'
 
 type Db = Kysely<Database>
 
+const isPostgres = (db: Db) => {
+  const adapter = db.getExecutor().adapter
+  return adapter instanceof PostgresAdapter || adapter.supportsTransactionalDdl === true
+}
+
 // 只认宿主签发的反向投递关系。回报本身不签发新的任务，也不给发送者原运行的控制权。
 export async function sessionReportRoute(tx: Db, sender: RunIdentity, target: number) {
   const owner = sender.ownerId.replaceAll('-', '')
-  const native = !(tx.getExecutor().adapter instanceof PostgresAdapter)
+  const native = !isPostgres(tx)
   const source = native
     ? sql`(r.native_owner=${owner} OR (r.native_owner IS NULL AND a.user_id=${owner}))`
     : sql`replace(CAST(a.user_id AS text),'-','')=${owner}`
@@ -55,7 +60,7 @@ export async function saveInboxDelivery(
   dispatch: 'started' | 'queued' | 'reported',
 ) {
   const report = dispatch === 'reported'
-  const external = Number(sender.sessionId) > 2147483647 && !(tx.getExecutor().adapter instanceof PostgresAdapter)
+  const external = Number(sender.sessionId) > 2147483647 && !isPostgres(tx)
   await sql`INSERT INTO agent_inbox_deliveries
     (session_id,run_id,target_session_id,message_id,target_run_id,dispatch,inbox_id,wake_at_ms${external ? sql`,native_owner` : sql``})
     VALUES (${Number(sender.sessionId)},${sender.runId},${target},${message},${delivery},${dispatch},
@@ -66,7 +71,7 @@ export async function saveInboxDelivery(
 }
 
 export async function inboxReceipt(db: Db, sender: Sender, call: string, target: number, text?: string) {
-  const external = Number(sender.sessionId) > 2147483647 && !(db.getExecutor().adapter instanceof PostgresAdapter)
+  const external = Number(sender.sessionId) > 2147483647 && !isPostgres(db)
   const {
     rows: [prior],
   } = await sql<Delivery & { same_payload: boolean | number }>`
@@ -85,9 +90,9 @@ export async function prepareInboxDelivery(tx: Db, sender: Sender, call: string,
   const prior = await inboxReceipt(tx, sender, call, target, message)
   if (prior) return prior.same_payload ? { replay: prior } : { error: '同一调用已绑定其他投递参数', code: 'conflict' }
   const route = await sessionReportRoute(tx, sender, target)
-  const external = Number(sender.sessionId) > 2147483647 && !(tx.getExecutor().adapter instanceof PostgresAdapter)
+  const external = Number(sender.sessionId) > 2147483647 && !isPostgres(tx)
   const recent =
-    tx.getExecutor().adapter instanceof PostgresAdapter
+    isPostgres(tx)
       ? sql`m.created_at > clock_timestamp() - interval '10 minutes'`
       : sql`julianday(m.created_at)>julianday('now','-10 minutes')`
   const {
@@ -99,7 +104,7 @@ export async function prepareInboxDelivery(tx: Db, sender: Sender, call: string,
     WHERE r.session_id=${Number(sender.sessionId)} AND r.target_session_id=${target}
       AND replace(CAST(b.user_id AS text),'-','')=${sender.ownerId.replaceAll('-', '')}
       AND ${route ? sql`r.dispatch='reported' AND r.run_id=${sender.runId}` : sql`r.dispatch IN ('started','queued')`}
-      ${tx.getExecutor().adapter instanceof PostgresAdapter || route ? sql`` : sql`AND NOT EXISTS (
+      ${isPostgres(tx) || route ? sql`` : sql`AND NOT EXISTS (
         SELECT 1 FROM agent_run_controls c WHERE c.user_id=b.user_id AND c.session_id=r.target_session_id
           AND c.run_id=r.target_run_id AND c.startup_failed=1)`}
       AND m.origin='agent' AND m.content=${message} AND ${recent}
