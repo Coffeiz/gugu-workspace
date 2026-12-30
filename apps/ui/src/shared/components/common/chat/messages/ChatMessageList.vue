@@ -39,7 +39,7 @@
                     :image-result-keys="projection.imageResultKeys"
                     hide-viewed-images
                     hide-image-generation-status
-                    @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
+                    @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event, sub.msg)"
                     @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
                   />
                 </div>
@@ -64,7 +64,7 @@
                     @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
                     @secret-submit="(selectedMsg, values) => $emit('secretSubmit', selectedMsg, values)"
                     @secret-cancel="selectedMsg => $emit('secretCancel', selectedMsg)"
-                    @reference-click="$emit('referenceClick', $event)"
+                    @reference-click="$emit('referenceClick', $event, sub.msg)"
                   />
                 </div>
               </template>
@@ -85,7 +85,7 @@
             :awaiting-reply="streaming && statusKind !== 'compaction' && entry.projectedIndex === projection.openGroupIndex" :elapsed-ms="elapsedMs"
             :image-result-keys="projection.imageResultKeys"
             :reply-status="statusKind === 'model' ? statusTyped : undefined"
-            @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
+            @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event, msg)"
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
         </div>
@@ -109,7 +109,7 @@
             @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
             @secret-submit="(selectedMsg, values) => $emit('secretSubmit', selectedMsg, values)"
             @secret-cancel="selectedMsg => $emit('secretCancel', selectedMsg)"
-            @reference-click="$emit('referenceClick', $event)"
+            @reference-click="$emit('referenceClick', $event, msg)"
           />
         </div>
       </div>
@@ -217,7 +217,7 @@ defineEmits<{
   interactionTextSubmit: [msg: ChatMessage, text: string]
   secretSubmit: [msg: ChatMessage, values: Record<string, string>]
   secretCancel: [msg: ChatMessage]
-  referenceClick: [reference: ChatReference]
+  referenceClick: [reference: ChatReference, msg?: ChatMessage]
 }>()
 
 const { t, locale } = useI18n()

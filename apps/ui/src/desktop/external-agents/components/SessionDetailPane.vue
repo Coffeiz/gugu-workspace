@@ -172,15 +172,22 @@ function handleActionClick(event: MouseEvent) {
 
 const navigateReference = useDesktopReference()
 const viewedImageRefIds = computed(() => new Set(currentViewedImageRefs.value.values()))
-function handleReferenceClick(reference: ChatReference) {
+function handleReferenceClick(reference: ChatReference, msg?: ChatMessage) {
   if (reference.type === 'file' && typeof reference.id === 'string' && viewedImageRefIds.value.has(reference.id) && openViewedImage(reference)) return
   const session = props.detail?.id
-  if (session) {
+  if (!session) return
+  const source = msg ? projected.value.sourceById.get(msg.id) : undefined
+  const messageId = source?.id ?? props.detail?.messages.find(
+    item => item.role === 'user' && item.references?.some(ref => ref.id === reference.id),
+  )?.id
+  if (messageId) {
     void navigateReference(reference, async () => {
-      const id = await createExternalClient().historyReference(session, String(reference.id), String(reference.id))
+      const id = await createExternalClient().historyReference(session, messageId, String(reference.id))
       return session === props.detail?.id ? id : null
     })
+    return
   }
+  void navigateReference(reference)
 }
 
 const activity = computed(() => {
