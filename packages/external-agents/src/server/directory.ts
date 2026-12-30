@@ -68,13 +68,14 @@ function summary(b: Binding, question = false) {
   return {
     session_id: b.number + offset,
     title: b.title, revision:String(b.revision),
-    platform: b.driver,
+    driver: b.driver,
     workspace_id: b.directory,
     queued_count: b.queuedCount ?? 0,
     source: b.driver,
     chat_type: null,
     capabilities: {
       read: true, send: true, get_settings: true,
+      rename: true,
       change_approval_mode: nativeProviders[b.driver].approvals.length > 1,
       approval_scopes: nativeProviders[b.driver].approvals.length > 1 ? ['session'] : [],
     },
@@ -178,7 +179,7 @@ export class ExternalDirectory {
     valid()
     const args = { session_id:Number(watch.target.slice(8)), view:'status',
       ...(watch.run_id ? {run_id:watch.run_id} : {delivery_id:watch.delivery_id}) }
-    const value = await this.route('session_read', args, '', valid) as {
+    const value = await this.route('agent_read', args, '', valid) as {
       snapshot?: {code?:string; failure?: import('@gugu/model-gateway/run-failure').RunFailure; status:string; run_id?:string; delivery_id?:string; stale?:boolean}
       code?: string
     }
@@ -222,6 +223,14 @@ export class ExternalDirectory {
     const id = Number(args.session_id)
     if (name === 'platforms') return this.platforms()
     if (name === 'list') return this.inboxList()
+    if (name === 'usage_drivers') return this.service.usageDrivers()
+    if (name === 'agent_usage') {
+      const driver = args.driver
+      const requested = typeof driver === 'string' || Array.isArray(driver)
+        ? (driver as string | string[])
+        : undefined
+      return this.service.readUsage(requested)
+    }
     // 内置调用先生成变更摘要，确认后重走同一条路径，复核目标版本再执行。
     let plan: { summary: string; version: string } | undefined
     const confirmChange: ConfirmChange = async (summary, revision) => {
@@ -353,7 +362,7 @@ export class ExternalDirectory {
         return { ...result, dispatch_error: { code: 'outcome_unknown', message: '已建会话，请核对首发结果' } }
       if(!args.task || replayed)return result
       try{
-        const first=await this.route('session_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
+        const first=await this.route('agent_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
         if (typeof first === 'object' && first !== null && 'error' in first)
           return {...result,dispatch_error:{code:'outcome_unknown',message:'已建会话，请核对首发结果'}}
         return {...result,first_dispatch:first}
@@ -363,14 +372,14 @@ export class ExternalDirectory {
       return { error: '请由咕咕会话处理此请求', code: 'unsupported' }
     if (!args.session_id || id <= offset) {
       const result = await this.local.call(name, args, key, valid, permissions, origin,
-        name==='session_send' || name==='session_control' || origin?.sessionNumber === id ? selfRun : undefined, confirmChange)
+        name==='agent_send' || name==='session_control' || origin?.sessionNumber === id ? selfRun : undefined, confirmChange)
       return plan ?? result
     }
     const remote = name === 'session_interact' || name === 'session_approval'
     if (remote && (!origin || !key ||
         (name === 'session_approval' ? permissions || origin.driverId !== 'gugu' : !permissions && origin.driverId !== 'gugu'))) throw new Error()
     if (remote && origin?.sessionNumber === id) return { error: '请在当前会话直接处理', code: 'unsupported' }
-    if (name === 'session_set' && (args.approval_mode || args.approval_scope)) throw new Error()
+    if (name === 'agent_set' && (args.approval_mode || args.approval_scope)) throw new Error()
     if (name === 'wait_status') {
       if (permissions || origin?.driverId !== 'gugu') throw new Error()
       const target = this.service.visibleBindings().find(row => row.number + offset === id)
@@ -394,16 +403,16 @@ export class ExternalDirectory {
       }
       return target ? this.store.trackingState(target.id,str(args.delivery_id),origin.sessionNumber) : 'unknown'
     }
-    const readSettings = name === 'session_set' && args.action === 'get'
+    const readSettings = name === 'agent_set' && args.action === 'get'
     const binding = this.service.visibleBindings().find(row => row.number + offset === id)
     if (!binding) {
-      if (readSettings || name === 'session_read') return { code: 'target_unavailable', error: '目标会话不可见，请用 agent_list 核对目标和连接状态' }
+      if (readSettings || name === 'agent_read') return { code: 'target_unavailable', error: '目标会话不可见，请用 agent_list 核对目标和连接状态' }
       throw new Error()
     }
     let b = binding
     if (name === 'workspace_receipt') {
       if (permissions || origin?.driverId !== 'gugu' || !key || !selfRun) throw new Error()
-      const request = hash(JSON.stringify(['session_set', key, b.id])).slice(0, 36)
+      const request = hash(JSON.stringify(['agent_set', key, b.id])).slice(0, 36)
       const saved = this.store.configReceipt(b.id, request)
       if (!saved) return null
       const receipt = JSON.parse(saved)
@@ -481,9 +490,9 @@ export class ExternalDirectory {
       if(this.binding(id).latest!==b.latest)return {error:'运行已变化'}
       return {...result as Frame,...extra}
     }
-    if((name==='session_approval'||name==='session_set')&&args.action==='set'&&args.revision!==undefined&&String(b.revision)!==args.revision)
+    if((name==='session_approval'||name==='agent_set')&&args.action==='set'&&args.revision!==undefined&&String(b.revision)!==args.revision)
       return {error:'配置已变化，请重新查询'}
-    const request = hash(JSON.stringify([name === 'receipt' ? 'session_send' : name, key, b.id])).slice(0, 36)
+    const request = hash(JSON.stringify([name === 'receipt' ? 'agent_send' : name, key, b.id])).slice(0, 36)
     if (name === 'session_approval') {
       const previous = this.store.configReceipt(b.id, request)
       if (previous) {
@@ -492,13 +501,13 @@ export class ExternalDirectory {
           ? { ...receipt, replayed: true } : { error: '原请求与本次参数不符' }
       }
     }
-    if (name === 'receipt' || name === 'session_send') {
+    if (name === 'receipt' || name === 'agent_send') {
       const previous = this.store.receipt(b.id, request)
       if (previous) {
-        if (name === 'session_send' && origin &&
+        if (name === 'agent_send' && origin &&
           previous.intent !== hash(JSON.stringify([origin.driverId, origin.sessionNumber, str(args.message)])))
           return { code: 'conflict', error: '原请求与本次参数不符' }
-        return { ...dispatchReceipt(id, previous, 'replayed'), platform: b.driver }
+        return { ...dispatchReceipt(id, previous, 'replayed'), driver: b.driver }
       }
       if (name === 'receipt') {
         if(!this.local.inbox || !key) return null
@@ -507,7 +516,7 @@ export class ExternalDirectory {
         return found.delivery_id ? found : null
       }
     }
-    if (name === 'session_set' && args.action === 'set') {
+    if (name === 'agent_set' && args.action === 'set') {
       const replay = this.store.configReceipt(b.id, request)
       if (replay) return { ...JSON.parse(replay), replayed: true }
     }
@@ -520,25 +529,25 @@ export class ExternalDirectory {
     } catch (error) {
       valid()
       if (readSettings) return { code: 'unavailable', error: '无法读取会话设置，请核对原生客户端连接和工作区是否可用' }
-      if (name !== 'session_send') throw error
+      if (name !== 'agent_send') throw error
       return { code: 'unavailable', error: '读取目标会话失败，消息未发送，请核对客户端连接。' }
     }
     valid()
     const refreshed = this.store.get(b.id)
     if (refreshed.latest !== b.latest || refreshed.revision !== b.revision) {
       if (readSettings) return { code: 'stale_target', error: '读取期间目标运行或设置发生变化，请只传 target 重新查询' }
-      if (name === 'session_send') return { code: 'stale_target', error: '目标会话已变化，消息未发送' }
+      if (name === 'agent_send') return { code: 'stale_target', error: '目标会话已变化，消息未发送' }
       throw new Error()
     }
     b = refreshed
     const connected = this.service.connected(b)
-    const permission_stats = connected && (name === 'session_read' || readSettings) ? this.service.permissionStats(b) : null
+    const permission_stats = connected && (name === 'agent_read' || readSettings) ? this.service.permissionStats(b) : null
     // 上一轮的确认过期提示不代表客户端离线。发送服务会复核当前连接、模型和历史。
-    const failedTimeline = name === 'session_read' && b.state === 'failed' && args.view === 'timeline' && this.local.historyPage
-    if (!connected || (d.lastError && !failedTimeline && !(name === 'session_send' && d.lastError === expiredInteraction))) {
-      if (name === 'session_send') return { code: 'unavailable', error: connected ? '目标会话异常，消息未发送，请检查会话状态。' : '目标客户端未连接，消息未发送' }
+    const failedTimeline = name === 'agent_read' && b.state === 'failed' && args.view === 'timeline' && this.local.historyPage
+    if (!connected || (d.lastError && !failedTimeline && !(name === 'agent_send' && d.lastError === expiredInteraction))) {
+      if (name === 'agent_send') return { code: 'unavailable', error: connected ? '目标会话异常，消息未发送，请检查会话状态。' : '目标客户端未连接，消息未发送' }
       if (readSettings) return { code: 'unavailable', permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
-      if (name === 'session_read') return { permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
+      if (name === 'agent_read') return { permission_stats, error: d.lastError || '原生客户端未连接，请重新核对账号。' }
       throw new Error()
     }
     if (remote && origin) {
@@ -606,7 +615,7 @@ ${summary}
         payload: permission ? { optionId: option!.id } : { answer: proposed } }, valid)
       return { status: 'submitted', session_id: id, interaction_id, resumed: false, changed: true }
     }
-    if (name === 'session_read' && args.view === 'timeline') {
+    if (name === 'agent_read' && args.view === 'timeline') {
       const cursor = typeof args.cursor === 'string' ? args.cursor : undefined
       const part = cursor?.match(/^(native:[0-9a-f]{24}):(0|[1-9][0-9]{0,9})$/)
       const readLimit = Math.min(20, Math.max(1, Number.isFinite(Number(args.limit)) ? Math.floor(Number(args.limit)) : 5))
@@ -783,7 +792,7 @@ ${summary}
         : null
       return { ...meta, rounds, has_more: hasMore, next_cursor }
     }
-    if (name === 'session_read') {
+    if (name === 'agent_read') {
       const messages = d.messages
         .filter((m) => !m.unsent && m.text?.trim() && (m.role === 'user' || m.role === 'assistant'))
         .map((m, i) => ({
@@ -800,12 +809,12 @@ ${summary}
         }))
       return { ...summary(b,this.service.waitingForInput(b)), ...windowMessages(messages, args), ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }), permission_stats }
     }
-    if (name === 'session_send') {
+    if (name === 'agent_send') {
       if (args.items && (!origin || !args.files)) return { code: 'attachment_unavailable', error: '附件来源未授权' }
       if(origin && selfRun && this.dispatch) {
         if(d.state==='unknown') return {code:'unavailable',error:'目标状态待核对'}
         permissions?.validateSend()
-        return {...await this.dispatch.send(b,hash(key),origin,selfRun,args,valid),platform:b.driver}
+        return {...await this.dispatch.send(b,hash(key),origin,selfRun,args,valid),driver:b.driver}
       }
       if(origin) return {code:'source_unavailable',error:'缺少可信的来源运行'}
       if(args.if_busy==='queue') return {code:'unsupported',error:'当前来源缺少运行身份'}
@@ -825,16 +834,28 @@ ${summary}
         valid()
         // 原生派发前必须先登记投递。按同一请求核对，避免将已登记的任务重复发送。
         const receipt = this.store.receipt(b.id, request)
-        if (receipt) return { ...dispatchReceipt(id, receipt, 'replayed'), platform: b.driver }
+        if (receipt) return { ...dispatchReceipt(id, receipt, 'replayed'), driver: b.driver }
         return blocked(this.store.get(b.id).state)
           ? { code: 'busy', error: '目标会话忙碌，消息未发送' }
           : { code: 'dispatch_rejected', error: '目标未接受投递，请检查客户端、模型和工作区状态。' }
       }
-      return { ...dispatchReceipt(id, this.store.receipt(b.id, request), 'started'), platform: b.driver }
+      return { ...dispatchReceipt(id, this.store.receipt(b.id, request), 'started'), driver: b.driver }
     }
-    if (name !== 'session_set') throw new Error()
+    if (name !== 'agent_set') throw new Error()
     const approve = (summary: string, directoryIdentity?: string) => confirmChange(summary,
       [b.id, b.native, b.instance, b.identity, b.directory, b.latest, b.revision, b.mcpGeneration, directoryIdentity])
+    if (args.action === 'rename') {
+      const title = typeof args.title === 'string' ? args.title.trim() : ''
+      if (!title || Array.from(title).length > 200) return { error: '标题长度须为 1–200 字符', code: 'invalid_title' }
+      const confirmed = await confirmChange(
+        `将会话 #${id}「${b.title}」重命名为「${title}」`,
+        [b.id, b.native, b.instance, b.identity, b.title, b.revision],
+      )
+      if (plan) return plan
+      if (!confirmed) return { error: '改名未获确认', code: 'cancelled' }
+      const detail = await this.service.renameSession(b, title, valid)
+      return { session_id: id, title: detail.title, title_sync: detail.titleSync ?? 'local', changed: true }
+    }
     const self = origin?.driverId === b.driver && origin.sessionNumber === id
     if (args.action === 'set' && args.workspace_id !== undefined) {
       if (typeof args.workspace_id !== 'string') return { error: '请使用桌面工作区 ID' }
@@ -987,7 +1008,7 @@ ${summary}
         const { name: original, args: params } = this.local.resolve(input)
         if (original !== input.tool_name) throw new Error()
         const translated=this.local.collaboration?.(original,params,externalWake)
-        if (original.startsWith('agent_') && !translated) {
+        if (this.local.collaboration && original.startsWith('agent_') && !translated) {
           if (!this.local.invalidInput) throw new Error()
           return this.local.invalidInput(tool, params, externalWake)
         }
@@ -1041,12 +1062,12 @@ ${summary}
         const validateSend = () => {
           if (!canSend()) throw new Error()
         }
-        if ((action === 'sendToSession' || !translated && op === 'session_send') && Number(args.session_id) === b.number + offset) throw new Error()
-        if (op === 'session_set' && args.session_id === undefined) args.session_id = b.number + offset
-        if (action === 'listSessions' || !translated && op === 'session_list') {
-          if (args.platform !== 'all' && !this.platforms().includes(str(args.platform))) throw new Error()
+        if ((action === 'sendToSession' || !translated && op === 'agent_send') && Number(args.session_id) === b.number + offset) throw new Error()
+        if (op === 'agent_set' && args.session_id === undefined) args.session_id = b.number + offset
+        if (action === 'listSessions' || !translated && op === 'agent_list') {
+          if (args.driver !== 'all' && !this.platforms().includes(str(args.driver))) throw new Error()
           const readPage=async(limit:number)=>{
-          const entries = args.platform === 'all' || args.platform === 'gugu'
+          const entries = args.driver === 'all' || args.driver === 'gugu'
             ? await this.local.call(op, args.unified?{...args,scan:limit}:args, key, valid) as ReturnType<typeof summary>[] : []
           valid()
             return this.local.merge([...entries, ...await this.inboxList()].map(row => {
@@ -1055,7 +1076,7 @@ ${summary}
                 ...row,
                 is_current: current,
                 capabilities: {
-                  read: true, send: !current, get_settings: true,
+                  read: true, send: !current, get_settings: true, rename: false,
                   change_approval_mode: false, approval_scopes: [], queue_supported: !!this.local.inbox,
                   ...(current && { restriction_reason: '当前会话不能向自身发送消息' }),
                   send_availability: current ? 'forbidden'
@@ -1077,7 +1098,7 @@ ${summary}
             return {code:'denied',error:'未授权读取会话正文'}
           valid()
         }
-        if (op === 'session_send' && args.items) {
+        if (op === 'agent_send' && args.items) {
           const stale = this.local.attachmentIssue?.('source_unavailable') ?? { code:'source_unavailable', error:'来源运行已失效，附件未发送。' }
           if (!canSend()) return stale
           if (Array.isArray(args.items) && args.items.some(item => item.path) &&

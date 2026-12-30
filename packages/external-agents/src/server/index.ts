@@ -1115,6 +1115,55 @@ ${b.workspace} → ${target.path}
       this.configuring.delete(b.id)
     }
   }
+  renameSession(b: Binding, title: string, revalidate?: () => void) {
+    return this.rename(b, title, revalidate)
+  }
+  /** 返回当前在线且支持 usage 采集的驱动列表；不以 showUsage 或已有快照作为前提。 */
+  usageDrivers(): NativeDriver[] {
+    const out: NativeDriver[] = []
+    for (const id of nativeDrivers) {
+      if (nativeProviders[id].usageInterval <= 0) continue
+      this.idleManagers.peek(id)
+      if (this.managers.get(id)?.snapshot?.status.state === 'available') out.push(id)
+    }
+    return out
+  }
+  /** 只读缓存快照（仅调用 manager.usage(false)，禁止 force 刷新），严格区分 ok / pending / unavailable / unsupported。 */
+  readUsage(requested?: string | string[]) {
+    const targets = requested === undefined
+      ? this.usageDrivers()
+      : [...new Set(Array.isArray(requested) ? requested : [requested])]
+    const items = targets.map(id => {
+      if (!Object.hasOwn(nativeProviders, id)) return { driver: id, status: 'unsupported' as const }
+      const native = id as NativeDriver
+      if (nativeProviders[native].usageInterval <= 0) return { driver: id, status: 'unsupported' as const }
+      this.idleManagers.peek(native)
+      const manager = this.managers.get(native)
+      if (!manager || manager.snapshot?.status.state !== 'available') {
+        return { driver: id, status: 'unavailable' as const }
+      }
+      const snap = manager.usage(false)
+      if (snap?.usage) {
+        return {
+          driver: id,
+          status: 'ok' as const,
+          usage: snap.usage,
+          ...(snap.updatedAt !== undefined ? { updated_at: new Date(snap.updatedAt).toISOString() } : {}),
+          expired: snap.expired,
+          refreshing: snap.refreshing,
+          failed: snap.failed,
+        }
+      }
+      return {
+        driver: id,
+        status: 'pending' as const,
+        refreshing: snap?.refreshing ?? true,
+        ...(snap?.failed ? { failed: true } : {}),
+        message: '正在刷新，请稍后重试',
+      }
+    })
+    return { items }
+  }
   applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
     if (this.closed || this.deleting.has(b.id) || this.configuring.has(b.id) ||
         !this.connected(b) || !supportsApprovalMode(b.driver, mode)) throw new Error()
