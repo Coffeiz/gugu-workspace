@@ -8,13 +8,15 @@ import { retrieveScopedLexical, type ScopedSearchOptions } from '@gugu/agent/rag
 import { projectRagDocument, ragRevision, type IndexRow } from './persistent-index.js'
 
 export type OwnerWork =
-  | { kind: 'reset' | 'warm' }
+  | { kind: 'reset' | 'warm' | 'release' }
   | { kind: 'page'; ids: number[]; rows: IndexRow[] }
   | { kind: 'search'; query: string; options: ScopedSearchOptions }
 
 const owner: string = workerData.owner
 const rows = new Map<number, { source: string; stamp: string; document?: RagDocument }>()
-const lexical = createRagLexicalIndex(owner)
+// 行投影只在此线程内使用，增量同步替换整个对象。对外查询仍复制结果。
+const lexical = createRagLexicalIndex(owner, { immutableWorkerInput: true })
+let expiry: NodeJS.Timeout | undefined
 let snapshot: { revision: string | null; documents: RagDocument[] } | undefined
 
 function current() {
@@ -32,6 +34,9 @@ function current() {
 
 async function execute(job: OwnerWork) {
   switch (job.kind) {
+    case 'release':
+      snapshot = undefined
+      return
     case 'reset':
       rows.clear()
       snapshot = undefined
@@ -49,7 +54,8 @@ async function execute(job: OwnerWork) {
       configureRagJieba(getAgentRagJieba())
       const { revision, documents } = current()
       const sources = new Set<string>(automaticRagSources)
-      const unique = new Map(documents.filter(doc => sources.has(doc.source_type)).map(doc => [doc.id, doc]))
+      const unique = new Map<string, RagDocument>()
+      for (const doc of documents) if (sources.has(doc.source_type)) unique.set(doc.id, doc)
       lexical.replace(owner, revision ?? 'empty', [...unique.values()])
       return
     }
@@ -66,6 +72,11 @@ async function execute(job: OwnerWork) {
 }
 
 parentPort!.on('message', async (job: OwnerWork) => {
+  clearTimeout(expiry)
   try { parentPort!.postMessage({ result: await execute(job) }) }
   catch { parentPort!.postMessage({ failed: true }) }
+  finally {
+    clearTimeout(expiry)
+    if (snapshot) expiry = setTimeout(() => { snapshot = undefined }, 600_000).unref()
+  }
 })

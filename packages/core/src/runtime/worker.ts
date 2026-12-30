@@ -41,6 +41,7 @@ import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } fr
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../sessions/tool-event-details.js'
 import { removeChatImageFile } from '../attachments/viewed-image-retention.js'
+import { sqliteOwnerCorpus } from '../rag/sqlite-owner.js'
 import { resetAgentSessionContext } from '../sessions/delete-data.js'
 import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../sessions/desktop.js'
 import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
@@ -443,6 +444,10 @@ try {
           validateCommandParams(job.method, job.params)
           result = await forgetSqliteAgentMemory(runtime.db, ownerId, (job.params.query as string).trim(),
             job.params.revision as string | undefined, memoryFiles)
+        } else if (job.method === 'agent.rag.releaseSnapshot') {
+          validateCommandParams(job.method, job.params)
+          await sqliteOwnerCorpus(runtime.db, ownerId)?.releaseSnapshot()
+          result = null
         } else if (job.method === 'agent.memory.resumeReflections') {
           validateCommandParams(job.method, job.params)
           await recoverStartup()

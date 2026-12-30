@@ -70,6 +70,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.cancelRun',
   'agent.sessions.startRun',
   'agent.memory.invalidateEmbedding',
+  'agent.rag.releaseSnapshot',
   'agent.memory.resumeReflections',
   'agent.memory.read',
   'agent.memory.sync',

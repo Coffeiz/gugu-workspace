@@ -148,6 +148,13 @@ function createCorpus(db: Database, ownerId: string) {
   }
   return {
     ownerId, search,
+    releaseSnapshot() {
+      const task = queue.then(async () => {
+        if (!signal.aborted && ready && !failed) await send({ kind: 'release' })
+      })
+      queue = task.catch(() => {})
+      return task
+    },
     get ready() {
       if (error) throw error
       if (failed) throw failure()

@@ -89,6 +89,8 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
       expect(result.tail).toEqual(original.tail)
       expect(result.scope_hits).toEqual(original.scope_hits)
     }
+    await corpus.releaseSnapshot()
+    expect((await build(input)).tail).toEqual(original.tail)
     await expect(corpus.search(randomUUID(), input.query, { sourceTypes: ['project'], limit: 5 })).rejects.toThrow()
     await expect(db.transaction().execute(async tx => {
       await sql`DELETE FROM knowledge_index_entries`.execute(tx)

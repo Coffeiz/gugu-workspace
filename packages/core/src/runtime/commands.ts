@@ -95,6 +95,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.subagentSnapshot': ['id', 'runId', 'childId'],
   'agent.sessions.events': ['id', 'runId', 'after', 'stateOnly', 'imDelivery', 'imStream', 'imFeishuToolDetails'],
   'agent.memory.invalidateEmbedding': [],
+  'agent.rag.releaseSnapshot': [],
   'agent.memory.resumeReflections': [],
   'agent.memory.read': [],
   'agent.memory.history': ['action', 'namespace', 'cursor', 'native', 'sequence', 'chunk', 'offset', 'final', 'change', 'streamId', 'turnId'],

@@ -12,7 +12,7 @@ const events = new Map(Object.entries({
   'host.database_unavailable': '数据库不可用',
   'external.creation_failed': '外部智能体会话创建或首次启动失败',
   'external.probe_failed': '外部智能体连接探测失败',
-  'external.preconnect_failed': '外部智能体后台预连接失败',
+  'external.recovery_failed': '外部智能体后台投递恢复失败',
   'host.rag_unavailable': '知识检索不可用',
   'host.trash_purge_unavailable': '回收站清理不可用',
   'host.search_usage_unavailable': '搜索用量统计不可用',
