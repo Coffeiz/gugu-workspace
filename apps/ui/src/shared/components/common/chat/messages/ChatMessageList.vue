@@ -722,7 +722,10 @@ onMounted(() => {
   document.addEventListener('selectionchange', syncPinnedSelection)
   window.addEventListener('pointerup', onSelectionPointerEnd)
   window.addEventListener('pointercancel', onSelectionPointerCancel)
-  nextTick(onListScroll)
+  nextTick(() => {
+    if (props.sessionId == null && props.messages.length) scrollToBottom()
+    onListScroll()
+  })
 })
 onUnmounted(() => {
   cancelAnimationFrame(readingFrame)
@@ -821,9 +824,11 @@ defineExpose({
 <style scoped>
 /* 高度修正仅由虚拟列表负责，避免浏览器自动锚定再次补偿同一变化。 */
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
-.chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; container-type: size; }
-.chat-messages { overflow-anchor: none; }
-.msg-virtual-spacer { position: relative; }
+.chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; container-type: size; }
+.chat-messages { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; position: relative; overflow-anchor: none; }
+.msg-virtual-spacer { position: relative; width: 100%; box-sizing: border-box; }
+.msg-virtual-row { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
+.chat-generation-status { padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */
 .chat-messages.is-switch-buffered,

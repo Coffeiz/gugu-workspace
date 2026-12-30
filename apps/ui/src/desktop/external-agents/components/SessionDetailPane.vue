@@ -407,6 +407,7 @@ const projected = computed(() =>
           <PersistentRunIndicator :started-at="detail.persistentStartedAt" />
         </div>
         <ChatMessageList
+          :key="detail.id"
           ref="messageListRef"
           class="ea-message-list"
           :messages="projected.messages"
@@ -548,7 +549,7 @@ const projected = computed(() =>
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-sm);
   max-width: min(100%, 34rem);
-  margin-top: var(--space-xs);
+  margin: var(--space-xs) var(--chat-message-inset) 0;
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   line-height: 1.45;
@@ -639,6 +640,7 @@ const projected = computed(() =>
   min-height: 0;
   min-width: 0;
   --chat-assistant-bubble-max-width: 90%;
+  --chat-message-inset: var(--page-content-inset);
 }
 
 .ea-message-list {
