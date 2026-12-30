@@ -244,9 +244,7 @@ const createSchemas = [false, true].map(external => [false, true].map(canSend =>
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
-// 旧会话工具名已统一到 agent_*，出现在协作调用里一律拒绝，避免透传到执行端。
-const legacyNames = new Set<string>(['session_list', 'session_read', 'session_send', 'session_set'])
-const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler), ...legacyNames])
+const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler)])
 const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {
@@ -492,7 +490,7 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       ...(target && {
         target,
         type: item.childId ? 'subagent' : 'session',
-        driver: item.driver ?? item.platform ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
+        driver: item.driver ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
         ...(typeof runId === 'string' && { run_id: runId }),
       }),
     }

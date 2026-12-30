@@ -669,8 +669,7 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
       ? existing : sources] as const
   })))
 
-watch(effectiveScopeKey, (_scope, _previous, onCleanup) => {
-  const sessionId = props.sessionId
+watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
   finishReadingLayout()
   bottom.release()
   expandedToolMessageIds.value = new Set()
@@ -678,7 +677,12 @@ watch(effectiveScopeKey, (_scope, _previous, onCleanup) => {
   expandedTurnKeys.value = new Set()
   selectionActive.value = false
   pinnedSelectionIds.value = null
-  switchBuffered.value = sessionId != null
+  // 统一咕咕与外部会话的切换缓冲策略：仅在沉降态或有待加载的智能对象卡片时才缓冲隐藏，
+  // 避免已缓存且可直接展示的会话出现“先隐藏再闪现”。
+  const shouldBuffer = () => props.sessionSettling || Boolean(
+    messagesEl.value?.querySelector('[data-smart-objects] [aria-busy="true"]'),
+  )
+  switchBuffered.value = scope != null && props.sessionSettling
 
   let frame = 0
   let deadline: ReturnType<typeof setTimeout> | undefined
@@ -699,7 +703,11 @@ watch(effectiveScopeKey, (_scope, _previous, onCleanup) => {
     if (cancelled) return
     virtualizer.value.measure()
     updateScrollPosition()
-    if (sessionId == null) return
+    if (scope == null || !shouldBuffer()) {
+      reveal()
+      return
+    }
+    switchBuffered.value = true
 
     // 首屏先在原位挂载，等卡片补齐和行高稳定后再展示。
     // 慢请求由上限放行，避免单张卡片挡住整个会话。
