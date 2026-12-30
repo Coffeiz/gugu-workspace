@@ -96,7 +96,7 @@ function fadeLabel(element: Element) {
 }
 .activity-label { display: inline-block; }
 .activity-label > span { display: inline-block; white-space: pre; }
-.activity-dots { display: inline-flex; align-items: center; gap: 1.5px; }
+.activity-dots { display: inline-flex; align-items: center; gap: 2px; }
 .activity-dots i {
   width: 3px; height: 3px; border-radius: 50%; background: currentColor;
   animation: activity-pulse 1000ms var(--motion-ease-standard) infinite;

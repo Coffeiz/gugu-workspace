@@ -78,7 +78,7 @@
 
       <section class="design-section">
         <div class="section-heading">
-          <div><h2>咕咕流式对话</h2><p>重播本地 SSE 样板，查看文本流式进入、并行工具状态，以及可展开的输入和结果。</p></div>
+          <div><h2>咕咕流式对话</h2><p>播放本地 SSE 样板，观察逐字工具提示、并行调用和中间回复。结束后展开工作过程可回看详情。</p></div>
         </div>
         <GuguChatStreamPreview />
       </section>

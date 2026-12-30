@@ -41,6 +41,16 @@ export function sortSessionTimelineMessages(items: ChatMessage[]) {
   })
 }
 
+/** 实时展示事件允许逐字入场，续接补发的历史内容直接展示。 */
+export function mapStreamDisplayEvent(item: unknown, mkid: () => number, replayed: boolean) {
+  const delta = mapSessionMessageDelta({ timelineEvents: [item] }, mkid, role => ({ role }))
+  for (const message of delta) {
+    if (message.role === 'tool') message._replayedTool = replayed
+    if (message.role === 'ai' && message.text) message.streaming = !replayed
+  }
+  return delta
+}
+
 /** 将消息接口的增量响应统一映射成聊天时间线项目。 */
 export function mapSessionMessageDelta(
   data: any,
