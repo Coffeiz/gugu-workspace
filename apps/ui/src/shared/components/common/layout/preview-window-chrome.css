@@ -52,8 +52,8 @@ html[data-theme] .fpw-btn.fpw-close-btn:hover {
 .fpw-title {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 10px 9px 12px;
+  gap: var(--space-sm);
+  padding: 9px 10px 9px var(--space-md);
   background: var(--surface-card-solid, light-dark(rgba(255, 255, 255, 0.55), #242424));
   border-bottom: 1px solid var(--content-divider, light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08)));
   border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;

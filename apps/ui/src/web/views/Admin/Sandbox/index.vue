@@ -187,28 +187,28 @@ onMounted(async () => {
 <style scoped>
 .sandbox-page { min-height: 100%; padding-bottom: var(--admin-page-bottom); }
 .sandbox-config-section { min-width: 0; padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
-.sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; margin-bottom: 10px; }
-.sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: 13px; font-weight: 600; }
-.sandbox-config-section__desc { flex: 1 1 280px; min-width: 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm) var(--space-sm); min-width: 0; margin-bottom: 10px; }
+.sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.sandbox-config-section__desc { flex: 1 1 280px; min-width: 0; color: var(--content-tertiary); font-size: var(--font-size-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .panel-card { padding: 22px var(--space-xl); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
-.config-row span { display: block; color: var(--content-tertiary); font-size: 12px; }
+.config-row span { display: block; color: var(--content-tertiary); font-size: var(--font-size-sm); }
 .config-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
 .config-row:last-of-type { border-bottom: 0; }
-.config-row strong { color: var(--content-secondary); font-size: 12px; font-weight: 600; }
+.config-row strong { color: var(--content-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
 .config-row-switch { align-items: center; }
 /* 保存期间仍禁止重复点击，但保留开关的即时状态，不用 disabled 的半透明效果覆盖反馈。 */
 .config-row-switch :deep(.toggle-switch:disabled) { opacity: 1; }
 .config-row-copy { min-width: 0; }
-.config-row-copy small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
-.config-row code { max-width: 72%; overflow: hidden; color: var(--content-secondary); font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.config-row-copy small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1.4; }
+.config-row code { max-width: 72%; overflow: hidden; color: var(--content-secondary); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .quota-editor { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--panel-divider); }
 .terminal-mode-row + .quota-editor { margin-top: 0; border-top: 0; }
-.quota-editor .quota-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: var(--space-sm) 0; color: var(--content-secondary); font-size: 12px; }
+.quota-editor .quota-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: var(--space-sm) 0; color: var(--content-secondary); font-size: var(--font-size-sm); }
 .quota-editor input { width: 150px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-primary); outline: none; }
 .quota-editor input:focus { border-color: var(--action-primary); }
-.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: var(--space-md); }
-.action-message { margin-right: auto; color: var(--status-success); font-size: 12px; }
+.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-md); }
+.action-message { margin-right: auto; color: var(--status-success); font-size: var(--font-size-sm); }
 .action-message.error { color: var(--status-danger); }
-.error-message { margin: var(--space-lg) var(--admin-page-inset) 0; color: var(--status-danger); font-size: 12px; }
+.error-message { margin: var(--space-lg) var(--admin-page-inset) 0; color: var(--status-danger); font-size: var(--font-size-sm); }
 @media (max-width: 520px) { .page-header { flex-direction: column; gap: var(--space-md); } .page-header .app-action-button { align-self: flex-start; } }
 </style>

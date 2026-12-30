@@ -8,9 +8,8 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AccountPopup from '@/components/common/layout/AccountPopup.vue'
 import FeedbackModal from '@/components/common/feedback/FeedbackModal.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
-import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import { useDesktopUpdate } from '../../account/useDesktopUpdate'
-import RemoteAccountPane from '../../account/index.vue'
+import DesktopLoginPanel from '../../account/DesktopLoginPanel.vue'
 import { useMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import Brand from '@/components/common/layout/Brand.vue'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -55,7 +54,6 @@ const account = ref<RemoteAccountState>(desktopRemoteAccount.cachedStatus())
 const cachedProfile = ref<Extract<RemoteAccountState, { state: 'connected' }>>()
 const accountAvailable = hasRemoteAccountBridge()
 const loginOpen = ref(false)
-const loginRegistration = ref(false)
 const feedbackTarget = ref<{ origin: string; accountId: string }>()
 const signingOut = ref(false)
 const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
@@ -134,7 +132,6 @@ function submitFeedback(category: string, content: string) {
 async function selectAccountAction(action: string) {
   if (action === 'profile') emit('openSettings')
   if (action === 'login') {
-    loginRegistration.value = false
     loginOpen.value = true
   }
   if (action === 'feedback' && connected.value?.provider === 'managed') {
@@ -238,18 +235,12 @@ onUnmounted(() => {
     <button class="sidebar-resize" type="button" role="separator" :aria-label="t('navigation.resizeSidebar')" aria-orientation="vertical" :title="t('navigation.resizeSidebarHint')" :aria-valuemin="minWidth" :aria-valuemax="maxWidth" :aria-valuenow="Math.round(width)" :aria-valuetext="compact ? t('navigation.compactSidebar') : t('navigation.sidebarWidth', { width: Math.round(width) })" @pointerdown="emit('resizeStart', $event)" @pointermove="emit('resize', $event)" @pointerup="emit('resizeFinish')" @pointercancel="emit('resizeFinish')" @keydown="emit('resizeKeydown', $event)"></button>
   </aside>
   <BaseModal :show="loginOpen" width="420px" background="var(--surface-base)" blur="none" @close="loginOpen = false">
-    <div v-if="loginOpen" class="sidebar-login card-close-anchor" role="dialog" aria-modal="true" aria-labelledby="sidebar-login-title">
-      <h2 id="sidebar-login-title">{{ t(loginRegistration ? 'auth.register' : 'auth.login') }}</h2>
-      <CloseButton card-corner :title="t('common.actions.close')" @click="loginOpen = false" />
-      <RemoteAccountPane v-model:registering="loginRegistration" in-dialog @signed-in="signedIn" />
-    </div>
+    <DesktopLoginPanel v-if="loginOpen" @close="loginOpen = false" @signed-in="signedIn" />
   </BaseModal>
   <FeedbackModal :show="!!feedbackTarget" :submit-feedback="submitFeedback" @close="feedbackTarget = undefined" />
 </template>
 
 <style scoped>
-.sidebar-login { --card-actions-inset: var(--card-close-inset); padding: var(--space-xl) var(--card-actions-inset) 0; }
-.sidebar-login h2 { margin: 0 0 var(--space-md); font-size: var(--font-size-lg); }
 .desktop-sidebar {
   --sidebar-bottom-inset: calc(var(--desktop-workspace-edge) + var(--desktop-workspace-inset) + 1px);
   --sidebar-avatar-size: 32px;
@@ -267,7 +258,7 @@ onUnmounted(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-sm);
   min-height: 0;
   margin-bottom: calc(-1 * var(--sidebar-footer-overlap));
   padding-bottom: var(--sidebar-footer-overlap);
@@ -276,15 +267,15 @@ onUnmounted(() => {
   scrollbar-width: none;
 }
 .desktop-sidebar nav::-webkit-scrollbar { display: none; }
-.nav-group { position: relative; display: grid; gap: 3px; padding: 0 0 9px; }
+.nav-group { position: relative; display: grid; gap: var(--option-gap); padding: 0 0 var(--space-sm); }
 .nav-group:not(:last-child)::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
-.nav-group-label { padding: 7px var(--space-sm) 3px; color: var(--sidebar-label-fg); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
-.nav-item { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 var(--space-sm); border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nav-group-label { padding: var(--space-sm) var(--space-sm) var(--space-xs); color: var(--sidebar-label-fg); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: .04em; }
+.nav-item { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 var(--space-sm); border: 1px solid transparent; border-radius: 10px; color: var(--sidebar-item-fg); background: transparent; font: inherit; font-size: var(--font-size-ui); text-align: left; cursor: pointer; }
 .nav-item::before { content: ""; position: absolute; inset: -1px; z-index: -1; border: 1px solid var(--sidebar-item-active-border); border-radius: inherit; background: var(--sidebar-item-active); box-shadow: var(--sidebar-item-selected-shadow); opacity: 0; pointer-events: none; transition: opacity var(--hover-motion-control); }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--surface-soft); }
-.nav-item.active { color: var(--sidebar-item-active-fg); font-weight: 650; }
+.nav-item.active { color: var(--sidebar-item-active-fg); font-weight: var(--font-weight-medium); }
 .nav-item.active::before { opacity: 1; }
 .nav-item.soon-item {
   padding-inline-end: 2px;
@@ -306,14 +297,14 @@ onUnmounted(() => {
   background: var(--selection-bg);
   color: var(--selection-fg);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
   text-align: center;
 }
-.soon-badge { margin-inline-start: auto; flex: none; white-space: nowrap; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
+.soon-badge { margin-inline-start: auto; flex: none; white-space: nowrap; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: .04em; }
 .sidebar-update { flex: none; margin-bottom: var(--space-xs); }
 .sidebar-update :deep(.app-action-button-content) { min-width: 0; }
 .sidebar-update :deep(svg) { flex-shrink: 0; }
-.sidebar-footer { --account-popup-width: trigger; position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: var(--sidebar-footer-inset); border: 1px solid var(--sidebar-user-border); border-radius: var(--radius-sm); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: var(--sidebar-item-active-shadow); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sidebar-footer { --account-popup-width: trigger; position: relative; flex: none; display: flex; align-items: center; gap: var(--space-sm); padding: var(--sidebar-footer-inset); border: 1px solid var(--sidebar-user-border); border-radius: var(--radius-sm); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: var(--sidebar-item-active-shadow); font: inherit; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); cursor: pointer; }
 .settings-avatar { display: grid; place-items: center; width: var(--sidebar-avatar-size); height: var(--sidebar-avatar-size); flex: none; border-radius: 50%; background: var(--avatar-fallback-bg); color: var(--content-on-accent); }
 .settings-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .desktop-sidebar.is-compact { --sidebar-footer-overlap: calc(var(--sidebar-avatar-size) / 2); padding-right: 7px; padding-left: 7px; }

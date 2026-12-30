@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import LegalLinks from '@/components/common/auth/LegalLinks.vue'
 import ProfileMembershipCredits from '@/components/common/profile/ProfileMembershipCredits.vue'
@@ -23,10 +24,15 @@ const busy = ref(false)
 const error = ref('')
 const server = ref('')
 const selection = ref<'default' | 'custom'>('default')
-const serverOptions = [
-  { key: 'default', label: 'pageUi.cloudServerOption' },
-  { key: 'custom', label: 'auth.customServer' },
-] as const
+const serverOptions = computed(() => [
+  { key: 'default', label: t('pageUi.cloudServerOption') },
+  { key: 'custom', label: t('auth.customServer') },
+])
+function selectServer(value: string) {
+  if (value !== 'default' && value !== 'custom') return
+  selection.value = value
+  registrationNotice.value = false
+}
 const serverAddress = computed(() => {
   if (selection.value === 'default') return undefined
   const address = server.value.trim()
@@ -323,10 +329,10 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         </div>
         <div class="pm-footer">
           <span v-if="profileSaved" role="status">{{ t('sharedUi.saveSuccess') }}</span>
-          <button class="pm-save-btn" type="submit" :disabled="busy || displayName === (account.user.displayName ?? '')">{{ t('sharedUi.save') }}</button>
+          <ActionButton fit variant="primary" class="pm-save-btn" type="submit" :disabled="busy || displayName === (account.user.displayName ?? '')">{{ t('sharedUi.save') }}</ActionButton>
         </div>
       </form>
-      <div v-if="account.state === 'offline'" class="account-actions">
+      <div v-if="account.state === 'offline'" class="pm-footer">
         <ActionButton fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
       </div>
     </template>
@@ -334,7 +340,7 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
       <p v-if="registrationNotice" role="status">{{ t('auth.registrationReady') }}</p>
       <p v-else-if="account.state === 'expired' && !registering" role="status">{{ t('pageUi.remoteExpired') }}</p>
       <fieldset v-if="!registering" class="account-server-choice" :disabled="busy">
-        <legend class="pm-field-name">
+        <legend class="form-field-title">
           <span class="account-address-heading">
             <span>{{ t('desktopSettings.loginServer') }}</span>
             <span v-if="discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">
@@ -342,16 +348,11 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
             </span>
           </span>
         </legend>
-        <div class="account-server-buttons">
-          <ActionButton v-for="option in serverOptions" :key="option.key" fit
-            :variant="selection === option.key ? 'primary' : 'secondary'" :aria-pressed="selection === option.key"
-            @click="selection = option.key; registrationNotice = false">
-            {{ t(option.label) }}
-          </ActionButton>
-        </div>
+        <SegmentedTabs stretch :tabs="serverOptions" :model-value="selection"
+          :aria-label="t('desktopSettings.loginServer')" @update:model-value="selectServer" />
       </fieldset>
       <div v-if="selection === 'custom'" class="account-login-field">
-        <div class="pm-field-name account-address-heading">
+        <div class="form-field-title account-address-heading">
           <span>{{ t('pageUi.serverAddress') }}</span>
           <span v-if="registering && discoveryMessage" class="account-discovery" :role="discovering ? 'status' : 'alert'" :title="discoveryMessage">{{ discoveryMessage }}</span>
         </div>
@@ -365,18 +366,18 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         />
       </div>
       <div class="account-login-field">
-        <span class="pm-field-name">{{ usernameLabel }}</span>
+        <span class="form-field-title">{{ usernameLabel }}</span>
         <input v-model="username" class="form-input" autocomplete="username" :maxlength="registering ? 32 : 256"
           :pattern="registering ? '[A-Za-z0-9_]{3,32}' : undefined"
           :placeholder="registering ? t('auth.registrationUsernameRule') : undefined"
           required :disabled="busy" :aria-label="usernameLabel" />
       </div>
       <div v-if="registering" class="account-login-field">
-        <span class="pm-field-name">{{ t('auth.email') }}</span>
+        <span class="form-field-title">{{ t('auth.email') }}</span>
         <input v-model="email" class="form-input" type="email" autocomplete="email" maxlength="254" required :disabled="busy" :aria-label="t('auth.email')" />
       </div>
       <div v-if="registering && verificationRequired" class="account-login-field">
-        <span class="pm-field-name">{{ t('auth.emailVerificationCode') }}</span>
+        <span class="form-field-title">{{ t('auth.emailVerificationCode') }}</span>
         <div class="account-code-row">
           <input v-model="verificationCode" class="form-input" inputmode="numeric" autocomplete="one-time-code"
             maxlength="6" pattern="[0-9]{6}" required :disabled="busy" :aria-label="t('auth.emailVerificationCode')" />
@@ -386,32 +387,31 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         </div>
       </div>
       <div class="account-login-field">
-        <span class="pm-field-name">{{ t('auth.password') }}</span>
+        <span class="form-field-title">{{ t('auth.password') }}</span>
         <input v-model="password" class="form-input" type="password" :autocomplete="registering ? 'new-password' : 'current-password'"
           :minlength="registering ? 8 : undefined" :maxlength="registering ? 128 : 4096"
           :placeholder="registering ? t('auth.passwordRule') : undefined" required :disabled="busy" :aria-label="t('auth.password')" />
       </div>
       <div v-if="registering" class="account-login-field">
-        <span class="pm-field-name">{{ t('auth.confirmPassword') }}</span>
+        <span class="form-field-title">{{ t('auth.confirmPassword') }}</span>
         <input v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" maxlength="128" required :disabled="busy" :aria-label="t('auth.confirmPassword')" />
       </div>
       <Checkbox v-if="registering" v-model="accepted" :disabled="busy" class="desktop-agreement">
         <LegalLinks desktop inline />
       </Checkbox>
-      <div :class="props.inDialog ? 'app-card-actions' : 'account-actions'">
+      <div :class="props.inDialog ? 'app-card-actions' : 'pm-footer'">
         <label v-if="!registering" class="account-remember">
           <input v-model="rememberPassword" type="checkbox" :disabled="busy" />
           {{ t('auth.rememberPassword') }}
         </label>
         <div class="account-auth-buttons">
-          <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
+          <ActionButton size="sm" v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
             {{ t('auth.backToLogin') }}
           </ActionButton>
-          <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
+          <ActionButton size="sm" v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
             {{ t('auth.register') }}
           </ActionButton>
-          <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && (!canRegister || !accepted))">
-            <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
+          <ActionButton size="sm" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && (!canRegister || !accepted))">
             <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
           </ActionButton>
         </div>
@@ -421,30 +421,18 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 </template>
 
 <style scoped>
-.desktop-agreement { font-size: 13px; color: var(--text-secondary); }
+.desktop-agreement { font-size: var(--font-size-ui); color: var(--text-secondary); }
 .account-remember { display: inline-flex; align-items: center; gap: var(--space-xs); margin-inline-end: auto; font-size: var(--font-size-sm); }
 .account-panel--dialog { padding: 0; border: 0; }
+.account-panel--dialog .app-card-actions { --card-actions-control-height: var(--control-height-sm); }
 .account-server-choice { min-width: 0; border: 0; padding: 0; margin: 0; }
 .account-server-choice legend { width: 100%; margin-bottom: var(--space-xs); }
-.account-server-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
-.account-server-buttons :deep(.app-action-button) { width: 100%; }
-.account-auth-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-sm);
-  max-width: 100%;
-}
-.account-submit--login :deep(.app-action-button-content) {
-  display: grid;
-  grid-template-columns: 1em auto 1em;
-}
-.account-submit--login .account-submit-icon { grid-column: 1; grid-row: 1; }
-.account-submit--login span { grid-column: 2; grid-row: 1; }
+.account-auth-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-xs); }
 .account-login { display: flex; flex-direction: column; gap: var(--space-md); }
 .account-login-field { display: grid; gap: var(--space-xs); min-width: 0; }
 .account-login-field :deep(input) { width: 100%; min-width: 0; }
 .account-code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: center; }
-.account-panel p, .account-summary span { color: var(--text-secondary); font-size: 13px; }
+.account-panel p, .account-summary span { color: var(--text-secondary); font-size: var(--font-size-ui); }
 .account-panel .account-error {
   margin: 0 0 var(--space-md);
   padding: var(--space-sm) var(--space-md);
@@ -477,5 +465,4 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 .account-discovery-link:hover { opacity: 0.85; }
 .account-summary { display: grid; gap: var(--space-md); min-width: 0; }
 .account-summary span { overflow-wrap: anywhere; }
-.account-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-md); flex-wrap: wrap; }
 </style>

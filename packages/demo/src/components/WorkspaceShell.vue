@@ -16,7 +16,7 @@ import { demoReferences } from '../fixtures/workspaceFixtures'
 import WorkspacePanel from './WorkspacePanel.vue'
 
 const BriefReview = defineAsyncComponent(() => import('./BriefReview.vue'))
-const props = withDefaults(defineProps<{ showChat?: boolean; review?: boolean; enableAgents?: boolean }>(), { showChat: false })
+const props = withDefaults(defineProps<{ showChat?: boolean; previewOnly?: boolean; review?: boolean; enableAgents?: boolean }>(), { showChat: false })
 
 const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 // 演示循环收尾时重挂聊天窗，对话回到夹具里的初始历史。
@@ -45,11 +45,11 @@ function blockUserInput(event: Event) {
  * 演示脚本自己发的合成事件（isTrusted 为 false）照常放行，所以打字、点击、切换视图都不受影响；
  * wheel 不拦——样板嵌在官网里，访客要能正常滚动页面。
  */
-const locked = ref(false)
+const locked = ref(props.previewOnly)
 const LOCK_EVENTS = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'keydown', 'keyup',
   'beforeinput', 'paste', 'drop', 'dragstart', 'contextmenu'] as const
 function blockWhileLocked(event: Event) {
-  if (!locked.value || !event.isTrusted) return
+  if (!locked.value || !event.isTrusted || (event instanceof KeyboardEvent && event.key === 'Tab')) return
   event.preventDefault()
   event.stopPropagation()
 }
@@ -251,13 +251,13 @@ provideRuntime(runtime)
     :style="{ '--preview-sidebar-width': sidebarWidth + 'px' }">
     <DesktopBackdropDefinitions />
     <div class="window-controls" aria-hidden="true"><i></i><i></i><i></i></div>
-    <DesktopSidebar :active-section="route.name" :unread-notifications="0" :compact="compactSidebar"
+    <DesktopSidebar :active-section="String(route.name)" :unread-notifications="0" :compact="compactSidebar"
       :width="sidebarWidth" :min-width="sidebarWidth" :max-width="sidebarWidth" @navigate="navigate" />
     <header class="desktop-topbar" inert>
       <GlobalSearch desktop class="topbar-search" />
     </header>
     <main class="desktop-workbench" :class="{ 'is-canvas-workspace': route.name === 'canvases', 'is-agents-workspace': route.name === 'agents' }"
-      :inert="!interactiveSections.has(route.name)" @click.capture="handleWorkbenchInteraction"
+      :inert="!previewOnly && !interactiveSections.has(String(route.name))" @click.capture="handleWorkbenchInteraction"
       @keydown.capture="handleWorkbenchInteraction" @mousedown.capture="keepNoteReferenceReadonly"
       @beforeinput.capture="handleWorkbenchInteraction">
       <RouterView v-if="route.name === 'agents'" />

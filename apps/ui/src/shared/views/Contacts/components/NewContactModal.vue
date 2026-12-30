@@ -45,5 +45,5 @@ watch(() => props.show, async show => {
 }
 .new-contact-actions { margin-block-start: var(--space-lg); }
 .new-contact-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-block-end: var(--space-md); }
-.new-contact-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-title); }
+.new-contact-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-lg); }
 </style>

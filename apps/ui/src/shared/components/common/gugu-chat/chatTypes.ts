@@ -160,6 +160,9 @@ export function findPendingTextInteractionId(
 // 聊天附件（暂存上传 attach_id / 文件库路径 file_path 两种来源共用的松散形状，字段来自不同
 // 代码路径按需附加，参见 ChatMessage 顶部注释同理）
 export interface ChatFile {
+  folderCount?: number
+  referenceId?: string
+  sourceCallId?: string
   cachedPreview?: boolean
   attach_id?: string
   file_path?: string

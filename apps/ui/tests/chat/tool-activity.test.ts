@@ -920,7 +920,12 @@ it('缓存预览过期保留格式与尺寸，不再打开失效附件', async (
 it('准备中与思考中等活动状态使用从左向右逐字渐显，完成态和减少动态效果不播放', async () => {
   const originalAnimate = HTMLElement.prototype.animate
   const calls: Array<{ text: string; delay: number }> = []
-  HTMLElement.prototype.animate = function (_keyframes, options) {
+  HTMLElement.prototype.animate = function (keyframes, options) {
+    // 延迟期间必须保持全透明，避免后面的字提前显示成模糊残影。
+    if ((options as KeyframeAnimationOptions)?.delay) {
+      expect(options).toMatchObject({ fill: 'backwards' })
+      expect((keyframes as Keyframe[])[0].opacity).toBe(0)
+    }
     calls.push({ text: this.textContent ?? '', delay: (options as KeyframeAnimationOptions)?.delay ?? 0 })
     return {} as Animation
   }

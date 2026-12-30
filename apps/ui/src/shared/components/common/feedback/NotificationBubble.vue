@@ -168,7 +168,7 @@ onUnmounted(() => {
   z-index: 100000;   /* 压顶带:通知永远可见(见 composables/core/windowz.ts) */
   display: flex;
   flex-direction: column-reverse;  /* 新条目在底部，贴近球 */
-  gap: 8px;
+  gap: var(--space-sm);
   align-items: flex-end;
   pointer-events: none;
   transition: bottom 0.42s cubic-bezier(0.16, 1, 0.3, 1);   /* 小窗开合时平滑避让 */
@@ -182,7 +182,7 @@ onUnmounted(() => {
   --nb-highlight-side: rgba(255,255,255,0.5);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-xs);
   box-sizing: border-box;
   width: 360px;          /* 固定宽度，与 GuguChat 小窗/播放器同宽、右对齐成一列 */
   padding: 13px 15px 15px;   /* 左右对称，内容区占满整宽 */
@@ -214,7 +214,7 @@ onUnmounted(() => {
 
 /* 标题行：圆点 + 标题，预留右上角关闭按钮的位置 */
 .nb-head {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--space-sm);
   padding-right: 28px;   /* 给右上角绝对定位的关闭按钮（26px）让位，标题不被压住 */
 }
 .nb-dot {
@@ -230,7 +230,7 @@ onUnmounted(() => {
 }
 .nb-title {
   flex: 1; min-width: 0;
-  font-size: 12.5px; font-weight: 700; color: var(--text-primary);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--text-primary);
   line-height: 1.3;
 }
 .nb-content {

@@ -66,7 +66,7 @@ const readingHtml = computed(() => {
   }
   // 邮件表格可能先按零宽单元格计算百分比。图片兜底按阅读窗限宽，保留原有头像尺寸。
   // 正文保持无脚本隔离。只有用户点击的 HTTP(S) 链接在新标签打开。
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:14px/1.6 system-ui;overflow-wrap:anywhere}:where(table){max-width:100%}:where(img){max-width:100vw}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:var(--font-size-md)/1.6 system-ui;overflow-wrap:anywhere}:where(table){max-width:100%}:where(img){max-width:100vw}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
 })
 const accountById = computed(() => new Map(accounts.value.map(item => [item.id, item])))
 const accountLabels = computed(() => new Map(accounts.value.map(item => [item.id, item.displayName || item.email])))
@@ -831,7 +831,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 
 <style scoped>
 .mail-pane-toolbar { display: flex; align-items: center; gap: var(--space-xs); }
-.mail-pane-toolbar :is(h2, h3) { margin: 0; margin-inline-end: auto; font-size: var(--font-size-title); font-weight: 650; line-height: 1.4; }
+.mail-pane-toolbar :is(h2, h3) { margin: 0; margin-inline-end: auto; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: 1.4; }
 .mail-pane-toolbar.mail-reading-toolbar { height: auto; flex-wrap: wrap; }
 .mail-reading-scroll { padding: var(--page-content-inset); }
 .mail-nav-group { display: grid; gap: var(--option-gap); border-top: 1px solid var(--content-divider); margin-top: var(--space-sm); padding-top: var(--space-sm); }
@@ -880,7 +880,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   .mail-account-row .mail-account-copy { --hover-action-active-fade: 0px; }
 }
 .mail-row { display: grid; width: 100%; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); }
-.mail-row:not(.unread) strong { font-weight: 500; }
+.mail-row:not(.unread) strong { font-weight: var(--font-weight-medium); }
 .mail-row.unread .mail-row-meta > span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: var(--space-xs); border-radius: 50%; background: var(--action-primary); vertical-align: middle; }
 .mail-row-meta { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); }
 .mail-row-meta time { flex-shrink: 0; }
@@ -903,7 +903,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   margin: 0;
   color: var(--content-primary);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 .mail-compose-body { display: flex; flex: 1 0 auto; flex-direction: column; }
 .mail-content, .mail-body { overflow-wrap: anywhere; }
@@ -927,7 +927,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
 .mail-list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); padding-inline-end: var(--space-sm); }
-.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: 400; }
+.mail-update-status { margin: 0; flex-shrink: 0; white-space: nowrap; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
 .mail-load-more.app-action-button, .mail-pagination-status { width: 100%; }
 .mail-pagination-status {
   display: grid; place-items: center; min-height: 34px;
@@ -952,7 +952,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-error-empty :deep(.first-use-empty-icon) { color: var(--status-danger); background: color-mix(in srgb, var(--status-danger) 10%, var(--surface-panel)); }
 .mail-error-empty .mail-error-icon { margin-top: 0; }
 h2, h3 { margin: 0; }
-.mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-lg); overflow-wrap: anywhere; }
 .mail-back { display: none; }
 @container (max-width: 740px) {
   .show-reading .mail-back { display: inline-flex; }

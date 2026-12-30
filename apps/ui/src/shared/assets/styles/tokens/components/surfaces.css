@@ -61,7 +61,7 @@
   --confirm-dialog-danger-icon-fg: var(--status-danger);
   --confirm-dialog-danger-icon-bg: var(--status-danger-bg);
   --confirm-dialog-button-min-width: 72px;
-  --confirm-dialog-button-height: 34px;
+  --confirm-dialog-button-height: var(--control-height-md);
   --confirm-dialog-cancel-fg: var(--content-secondary);
   --confirm-dialog-cancel-fg-hover: var(--content-primary);
   --confirm-dialog-cancel-bg: var(--control-bg);
@@ -159,7 +159,7 @@
   --popup-item-bg-hover: var(--surface-soft-hover);
   --popup-item-bg-active: var(--selection-bg);
   --popup-item-fg-active: var(--selection-fg);
-  --popup-item-padding: 7px 9px;
+  --popup-item-padding: var(--space-xs) var(--space-md);
   --popup-item-radius: var(--radius-compact);
   --popup-item-danger: var(--status-danger);
   --popup-item-danger-bg-hover: var(--status-danger-bg);
@@ -212,7 +212,7 @@
   --choice-chip-border-active: var(--action-outline);
   --choice-chip-radius: var(--radius-pill);
   --choice-chip-min-height: var(--control-height-sm);
-  --choice-chip-padding: 1px 11px;
+  --choice-chip-padding: 0 var(--space-md);
   --choice-chip-line-height: var(--line-height-ui);
 
   /* Light workspace cards need a raised paper surface; dark keeps the softer neutral card below. */

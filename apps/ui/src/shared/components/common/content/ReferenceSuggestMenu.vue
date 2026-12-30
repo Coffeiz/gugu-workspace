@@ -137,10 +137,10 @@ onUnmounted(() => {
 }
 .chat-command-pop-enter-from,
 .chat-command-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.97); }
-.reference-pick-empty { padding: 10px 12px; color: var(--content-secondary); font-size: 12px; }
-.reference-pick-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--content-primary); text-align: left; cursor: pointer; }
+.reference-pick-empty { padding: 10px var(--space-md); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.reference-pick-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; padding: 6px var(--space-sm); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--content-primary); text-align: left; cursor: pointer; }
 .reference-pick-item:hover, .reference-pick-item.on { background: var(--popup-item-bg-hover); }
 .reference-pick-icon { flex: 0 0 auto; color: var(--action-primary); }
-.reference-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; /* 行高给足：Gugu Noto Sans SC 的下伸部（g/y）超出 em 框，行高不足时被 overflow 裁掉底部 */ line-height: 18px; }
-.reference-pick-sub { margin-left: auto; overflow: hidden; color: var(--content-tertiary); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.reference-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); /* 行高给足：Gugu Noto Sans SC 的下伸部（g/y）超出 em 框，行高不足时被 overflow 裁掉底部 */ line-height: 18px; }
+.reference-pick-sub { margin-left: auto; overflow: hidden; color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 </style>

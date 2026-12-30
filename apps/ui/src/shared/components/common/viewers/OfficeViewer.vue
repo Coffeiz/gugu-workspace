@@ -112,6 +112,6 @@ function emitCsvRenderFailed() {
   padding: 11px 14px;
   border-top: 1px solid var(--panel-glass-border);
   color: var(--content-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 </style>

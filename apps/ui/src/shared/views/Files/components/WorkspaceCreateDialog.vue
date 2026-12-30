@@ -33,7 +33,7 @@ function submit() {
         <h2>{{ t('workspaceUi.createWorkspace') }}</h2>
         <p>{{ t('workspaceUi.createWorkspaceHint') }}</p>
       </div>
-      <input ref="createInput" v-model="name" class="workspace-input" :placeholder="t('workspaceUi.workspaceNamePlaceholder')" maxlength="200" autofocus />
+      <input ref="createInput" v-model="name" class="form-input" :placeholder="t('workspaceUi.workspaceNamePlaceholder')" maxlength="200" autofocus />
       <p v-if="error" class="workspace-form-error">{{ error }}</p>
       <div class="workspace-modal-actions app-card-actions">
         <ActionButton variant="secondary" fit type="button" @click="$emit('close')">{{ t('common.actions.cancel') }}</ActionButton>
@@ -66,11 +66,6 @@ function submit() {
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
-/* 输入框交互口径对齐 .pm-workspace-input（ProfileWorkspacesPane）：基态声明透明
-   聚焦时沿用共享输入框的高亮描边。 */
-.workspace-input { box-sizing:border-box; width:100%; height:38px; padding:0 12px; color:var(--text-primary); background:var(--input-bg); border:1px solid var(--input-border); border-radius:var(--radius-xs); font:var(--font-weight-regular) var(--font-size-sm) var(--font-sans); outline:none; box-shadow:var(--input-hover-shadow), 0 0 0 0 transparent; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
-.workspace-input:hover { border-color:var(--input-border-hover); background:var(--input-bg-hover); }
-.workspace-input:focus { border-color:var(--input-border-focus); background:var(--input-bg-focus); box-shadow:var(--input-hover-shadow); }
 .workspace-form-error {
   margin: 0;
   color: var(--danger-button-fg);

@@ -50,12 +50,12 @@ function goLogin() { router.push('/login') }
 </script>
 
 <style scoped>
-.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg-gradient, #e4e6ef); font-family: var(--font-sans); }
+.auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-xl); background: var(--bg-gradient, #e4e6ef); font-family: var(--font-sans); }
 .auth-card { width: min(380px, 100%); padding: 32px; position: relative; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-elevated); box-shadow: var(--shadow-lg); }
 .auth-card :deep(.language-switcher) { margin-bottom: 18px; }
 .verify-content { text-align: center; }
-.verify-content h1 { margin: 24px 0 12px; color: var(--content-primary); font-size: 20px; }
-.verify-state { min-height: 24px; margin: 0 0 24px; color: var(--content-secondary); }
+.verify-content h1 { margin: var(--space-xl) 0 var(--space-md); color: var(--content-primary); font-size: var(--font-size-xl); }
+.verify-state { min-height: 24px; margin: 0 0 var(--space-xl); color: var(--content-secondary); }
 .verify-state.success { color: var(--status-success); }
 .verify-state.error { color: var(--status-danger); }
 .btn-primary { width: 100%; }

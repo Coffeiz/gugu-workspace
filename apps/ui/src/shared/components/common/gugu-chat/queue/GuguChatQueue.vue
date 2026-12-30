@@ -287,15 +287,15 @@ onUnmounted(clearQueueDrag)
 .chat-pending-strip {
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-xs);
   flex-shrink: 0; max-height: min(36vh, 280px); overflow-y: auto;
-  padding: 8px 13px;
+  padding: var(--space-sm) 13px;
   border-top: 1px solid var(--gugu-chat-header-border);
 }
-.chat-pending-strip.is-expanded { padding-inline: 24px; }
+.chat-pending-strip.is-expanded { padding-inline: var(--space-xl); }
 .chat-pending-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-sm);
   width: fit-content;
   max-width: min(100%, 640px);
   min-width: 0;
@@ -305,7 +305,7 @@ onUnmounted(clearQueueDrag)
   border: 1px solid color-mix(in srgb, var(--gugu-chat-user-bg) 28%, var(--gugu-chat-header-border));
   border-radius: 14px 14px 4px 14px;
   background: color-mix(in srgb, var(--gugu-chat-user-bg) 12%, var(--gugu-chat-main-bg));
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.45;
   color: var(--content-primary);
 }
@@ -320,7 +320,7 @@ onUnmounted(clearQueueDrag)
 .chat-pending-handle { width: 24px; }
 .chat-pending-status {
   color: var(--content-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 .chat-pending-text {
   min-width: 0;

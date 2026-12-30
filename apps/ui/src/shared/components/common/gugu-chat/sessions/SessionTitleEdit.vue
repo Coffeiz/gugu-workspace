@@ -151,14 +151,14 @@ function resetHeaderText() {
 /* 外层容器：占满可用宽度，标题与按钮并排（侧边栏模式） */
 .exp-session-title-wrap {
   flex: 1; min-width: 0;
-  display: flex; align-items: center; gap: 2px;
+  display: flex; align-items: center; gap: var(--space-xs);
   box-sizing: border-box;
 }
 /* 标题：纯文本，无 hover 浮出效果（侧边栏模式，按内容收缩，wrap 用 flex: 1 撑满） */
 .exp-session-title {
   flex: 1; min-width: 0;
   /* 小窗展开时会缩放整个面板，行盒需给 g/p/q 等下伸字形留足空间。 */
-  font-size: 12.5px; line-height: 1.5; color: var(--text-primary);
+  font-size: var(--font-size-ui); line-height: 1.5; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .exp-session-title-text { display: inline-block; }
@@ -171,7 +171,7 @@ function resetHeaderText() {
    不强制 flex 增长，由父容器（GuguChatWindow）的 popup-status margin-left:auto 把右侧
    元素推到右边，标题按内容收缩；max-width: 100% 防止标题被外层压缩到选框溢出。 */
 .exp-session-title.is-header {
-  font-size: 14px; font-weight: 600; line-height: 1.2;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.2;
   cursor: text;
   padding: 2px 6px;
   border: 1px solid transparent; border-radius: 6px;
@@ -188,7 +188,7 @@ function resetHeaderText() {
 /* 侧边栏编辑态：字号与行高必须与 .exp-session-title 完全一致，避免进入编辑时卡片变矮。 */
 .rename-sizer {
   flex: 1; min-width: 0;
-  font-size: 12.5px; line-height: 1.5;
+  font-size: var(--font-size-ui); line-height: 1.5;
 }
 /* 重命名按钮：跟删除按钮一样，无背景无阴影，hover 时轻微背景 */
 .exp-session-rename-btn {

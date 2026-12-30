@@ -51,20 +51,20 @@ function rateClass(value: number) {
 </script>
 
 <style scoped>
-.intent-distribution { display: flex; flex-direction: column; gap: 11px; }
-.intent-legend { display: flex; justify-content: flex-end; gap: 14px; color: var(--content-tertiary); font-size: 11px; }
-.intent-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.intent-distribution { display: flex; flex-direction: column; gap: var(--space-md); }
+.intent-legend { display: flex; justify-content: flex-end; gap: var(--space-md); color: var(--content-tertiary); font-size: var(--font-size-xs); }
+.intent-legend span { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .intent-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .legend-main { background: var(--action-primary); }
 .legend-misread { background: var(--status-danger); }
-.intent-row { display: grid; gap: 5px; }
+.intent-row { display: grid; gap: var(--space-xs); }
 .intent-meta { display: grid; grid-template-columns: minmax(72px, 1fr) auto auto auto; align-items: baseline; column-gap: var(--space-md); }
-.intent-name { color: var(--content-secondary); font-size: 12px; font-weight: 650; }
-.intent-sample { color: var(--content-tertiary); font-size: 10.5px; }
-.intent-share { color: var(--content-primary); font-size: 12px; font-variant-numeric: tabular-nums; }
-.intent-rate { min-width: 68px; color: var(--content-secondary); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.intent-name { color: var(--content-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.intent-sample { color: var(--content-tertiary); font-size: var(--font-size-xs); }
+.intent-share { color: var(--content-primary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.intent-rate { min-width: 68px; color: var(--content-secondary); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; text-align: right; }
 .intent-rate.is-warning { color: var(--status-warning); }
-.intent-rate.is-danger { color: var(--status-danger); font-weight: 650; }
+.intent-rate.is-danger { color: var(--status-danger); font-weight: var(--font-weight-medium); }
 .intent-track { height: 9px; overflow: hidden; border: 1px solid var(--border-hairline); border-radius: 999px; background: color-mix(in srgb, var(--surface-raised) 78%, transparent); }
 .intent-bar { position: relative; height: 100%; min-width: 2px; overflow: hidden; border-radius: inherit; background: color-mix(in srgb, var(--action-primary) 68%, var(--surface-soft)); transition: width var(--motion-default) var(--ease-standard); }
 .intent-misread { position: absolute; inset: 0 0 0 auto; background: color-mix(in srgb, var(--status-danger) 84%, var(--action-primary)); }

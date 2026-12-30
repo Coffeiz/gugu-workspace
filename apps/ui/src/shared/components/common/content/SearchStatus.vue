@@ -15,7 +15,7 @@ const { t } = useI18n()
   padding: var(--space-xs) var(--space-sm);
   color: var(--content-tertiary);
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   line-height: 16px;
 }
 </style>

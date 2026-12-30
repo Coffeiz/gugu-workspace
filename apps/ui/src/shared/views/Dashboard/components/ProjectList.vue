@@ -180,15 +180,15 @@ function formatDate(str: string) {
 
 .project-list {
   display: flex; flex-direction: column;
-  gap: 5px;
-  padding: 0 4px;
+  gap: var(--space-xs);
+  padding: 0 var(--space-xs);
   margin: 0 -4px;
 }
 
 .project-row {
   position: relative;
-  display: flex; align-items: center; gap: 4px;
-  padding: 16px 8px;
+  display: flex; align-items: center; gap: var(--space-xs);
+  padding: var(--space-lg) var(--space-sm);
   cursor: pointer; transition: background 0.25s ease, box-shadow 0.25s ease;
   border-radius: 10px;
 }
@@ -201,31 +201,31 @@ function formatDate(str: string) {
 }
 .project-row:hover { background: rgba(255,255,255,0.65); box-shadow: 0 0 0 1px rgba(255,255,255,0.8), 0 2px 8px rgba(80,90,110,0.05), inset 0 1px 0 rgba(255,255,255,0.6); }
 
-.proj-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.proj-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
 
 .proj-name {
-  font-size: 14px; font-weight: 500;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding-bottom: 2px; margin-bottom: -2px;
 }
 
 .proj-row2 {
   display: flex; align-items: center;
-  font-size: 11px; color: var(--text-secondary);
+  font-size: var(--font-size-xs); color: var(--text-secondary);
 }
 .meta-right {
   display: grid;
   grid-template-columns: 72px 80px 80px 32px;
   align-items: center;
-  gap: 0 8px;
+  gap: 0 var(--space-sm);
   flex-shrink: 0;
   margin-left: auto;
 }
 
 .proj-status {
-  display: flex; align-items: center; gap: 5px;
-  padding: 4px 10px; border-radius: 20px; border: 1.5px solid transparent;
-  font-size: 11px; font-weight: 600; white-space: nowrap;
+  display: flex; align-items: center; gap: var(--space-xs);
+  padding: var(--space-xs) 10px; border-radius: 20px; border: 1.5px solid transparent;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); white-space: nowrap;
   justify-self: start;
 }
 .status-dot {
@@ -238,15 +238,15 @@ function formatDate(str: string) {
 .s-pending .status-dot { background: #d46b6b; }
 .s-active  .status-dot { background: #c9943a; }
 .s-done    .status-dot { background: #5a9e88; }
-.proj-pct  { font-size: 11px; font-weight: 700; text-align: right; }
+.proj-pct  { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); text-align: right; }
 .meta-client {
-  display: flex; align-items: center; gap: 3px;
+  display: flex; align-items: center; gap: var(--space-xs);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .meta-client.empty { opacity: 0.75; }
 .meta-stage { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta-date  { white-space: nowrap; }
-.meta-date.urgent { color: var(--color-warning); font-weight: 600; }
+.meta-date.urgent { color: var(--color-warning); font-weight: var(--font-weight-medium); }
 
 
 /* ── 星级（右上角） ── */

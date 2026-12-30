@@ -136,25 +136,25 @@ onMounted(() => load())
 <style scoped>
 .ops-page > .page-header { margin-bottom: var(--space-lg); }
 .ops-page { padding: var(--admin-page-top) var(--admin-page-inset); color: var(--content-primary); }
-.ops-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
+.ops-err { color: #e08a8a; font-size: var(--font-size-ui); margin-bottom: var(--space-md); }
 
-.ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-md); margin-bottom: 22px; }
 .ops-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; padding: var(--space-lg) 18px;
 }
 .ops-card.warn { border-color: rgba(210,150,60,0.4); background: rgba(210,150,60,0.08); }
-.oc-label { font-size: 12px; color: var(--content-secondary); margin-bottom: var(--space-sm); }
-.oc-value { font-size: 24px; font-weight: 700; line-height: 1; }
-.oc-value i { font-size: 13px; font-weight: 600; color: var(--content-secondary); margin-left: 2px; font-style: normal; }
-.oc-hint { font-size: 11px; color: var(--content-secondary); margin-top: 6px; }
+.oc-label { font-size: var(--font-size-sm); color: var(--content-secondary); margin-bottom: var(--space-sm); }
+.oc-value { font-size: 24px; font-weight: var(--font-weight-medium); line-height: 1; }
+.oc-value i { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-secondary); margin-left: 2px; font-style: normal; }
+.oc-hint { font-size: var(--font-size-xs); color: var(--content-secondary); margin-top: 6px; }
 
 .ops-section { margin-bottom: var(--space-xl); }
-.sec-title { font-size: 13px; font-weight: 600; color: var(--content-heading); margin-bottom: var(--space-md); }
+.sec-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading); margin-bottom: var(--space-md); }
 .chart-wrap { height: 180px; }
 
 .icon-btn {
-  width: 30px; height: 30px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1);
+  width: var(--control-height-sm); height: var(--control-height-sm); border-radius: 9px; border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.04); color: var(--content-body);
   display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s;
 }

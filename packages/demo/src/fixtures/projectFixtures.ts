@@ -1,3 +1,4 @@
+import type { ProjectAccess } from '@/api/projects'
 import { previewText } from '../i18n'
 
 export const BRAND_PROJECT_ID = 3
@@ -22,7 +23,7 @@ const buildProjects = () => samples.map(([name, client, status, color, startDate
   // 看板列内按「优先级 → 截止日 → id」排序，演示项目保持在首屏视口内。
   priority: index === 2 || index === 0 ? 'high' : 'normal',
   doneAt: status === 'done' ? deadline : null,
-  archived: false,
+  archived: false, createdAt: startDate, progress: Math.round(completed / 3 * 100),
   version: 0,
   currentStage: ['plan', 'draft', 'review'][Math.min(completed, 2)],
   stages: ['plan', 'draft', 'review'].map((key, step) => ({
@@ -32,23 +33,13 @@ const buildProjects = () => samples.map(([name, client, status, color, startDate
   })),
 }))
 
-function readOnly() {
+function readOnly(): never {
   throw new Error(previewText('error.readOnly'))
 }
 
 export interface ProjectFixture {
   /** 注入上游 store 的项目接口。 */
-  access: {
-    storesProjectsLocally: boolean
-    projectFilesEnabled: boolean
-    list(archived?: boolean, deleted?: boolean): Promise<unknown[]>
-    fileCounts(): Promise<unknown[]>
-    get(id: number): Promise<unknown>
-    create(...args: never[]): Promise<unknown>
-    update(id: number, data: Record<string, unknown>): Promise<unknown>
-    delete(...args: never[]): Promise<unknown>
-    restore(...args: never[]): Promise<unknown>
-  }
+  access: ProjectAccess
   /** 演示循环收尾：把某个示例项目还原成初始状态。 */
   restore(id: number): void
   /** 初始状态的项目副本，演示还原时直接覆盖 store 里的那份。 */

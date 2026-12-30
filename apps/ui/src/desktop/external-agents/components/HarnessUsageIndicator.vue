@@ -189,7 +189,7 @@ section + section { border-top: 1px solid var(--content-divider); margin-top: va
 .usage-line { display: flex; justify-content: space-between; gap: var(--space-sm); }
 .track { height: 4px; margin: 5px 0; background: var(--content-divider); border-radius: var(--radius-pill); }
 .track > div { height: 100%; background: var(--content-secondary); border-radius: inherit; }
-small { color: var(--content-secondary); font-size: 11px; }
+small { color: var(--content-secondary); font-size: var(--font-size-xs); }
 @media (prefers-reduced-motion: no-preference) {
   circle { transition: stroke-dasharray 300ms ease; }
   .track > div { transition: width 300ms ease; }

@@ -22,7 +22,7 @@ defineProps<{
 
 <style scoped>
 .token-section {
-  margin-top: 24px;
+  margin-top: var(--space-xl);
   padding: 20px;
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
@@ -33,28 +33,28 @@ defineProps<{
 .section-head {
   display: flex;
   align-items: end;
-  gap: 12px;
+  gap: var(--space-md);
   margin-bottom: 14px;
 }
 
 .section-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-lg);
 }
 
 .section-head p {
   margin: 3px 0 0;
   color: var(--content-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
 }
 
 .section-head code {
   margin-left: auto;
-  padding: 4px 7px;
+  padding: var(--space-xs) 7px;
   border-radius: 6px;
   color: var(--selection-fg);
   background: var(--action-soft);
-  font: 10px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
 }
 
 @media (max-width: 640px) {

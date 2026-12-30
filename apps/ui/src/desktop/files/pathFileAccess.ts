@@ -34,6 +34,7 @@ export const desktopPathFileAccess: PathFileAccess = {
     if (relativePath) return contentUrl({ directoryId: 'personal', relativePath }, download)
   },
   resolveLibraryLink: url => requestLocalFile({ action: 'resolve-library-link', url }),
+  openLocalPath: (url, reveal) => requestLocalFile({ action: 'open-local-path', url, ...(reveal ? { reveal: true } : {}) }),
   watchDirectoryUrl: file => isLocalFile(file) ? contentUrl(file) + '&watch=1' : pathFilesApi.watchDirectoryUrl(file),
   async fileRevision(file, signal) {
     if (!isLocalFile(file)) return pathFilesApi.fileRevision(file, signal)

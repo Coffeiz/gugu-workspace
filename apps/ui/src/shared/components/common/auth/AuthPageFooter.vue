@@ -26,8 +26,8 @@ onMounted(async () => {
 <style scoped>
 .page-footer {
   position: absolute; bottom: 24px; left: 0; right: 0;
-  text-align: center; font-size: 11px; color: rgba(100,108,130,0.55);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; font-size: var(--font-size-xs); color: rgba(100,108,130,0.55);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-sm);
   pointer-events: none;
 }
 .page-footer a {

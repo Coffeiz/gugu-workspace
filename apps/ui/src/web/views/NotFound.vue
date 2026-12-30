@@ -50,12 +50,12 @@ const goBack = () => (window.history.length > 1 ? router.back() : router.push('/
 /* 404 用动作色纯色填充，不用 background-clip:text：裁字后文字不可选、无法降级，
    而各配色现在都是单色，裁字带不来渐变收益。 */
 .nf-code {
-  font-size: 84px; font-weight: 800; line-height: 1; letter-spacing: 0.02em;
+  font-size: 84px; font-weight: var(--font-weight-medium); line-height: 1; letter-spacing: 0.02em;
   color: var(--action-primary);
   margin-bottom: 14px;
 }
-.nf-title { font-size: 19px; font-weight: 700; color: var(--content-primary); margin-bottom: 10px; }
-.nf-desc { font-size: 13.5px; line-height: 1.7; color: var(--content-secondary); margin: 0 0 26px; }
+.nf-title { font-size: 19px; font-weight: var(--font-weight-medium); color: var(--content-primary); margin-bottom: 10px; }
+.nf-desc { font-size: var(--font-size-md); line-height: 1.7; color: var(--content-secondary); margin: 0 0 26px; }
 
 .nf-actions { display: flex; gap: var(--space-sm); justify-content: center; flex-wrap: wrap; }
 </style>

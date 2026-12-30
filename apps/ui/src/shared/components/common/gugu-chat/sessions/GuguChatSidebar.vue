@@ -150,7 +150,7 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   padding: 0 var(--space-md);
   flex-shrink: 0;
 }
-.exp-sidebar-title { font-size: var(--font-size-md); font-weight: var(--font-weight-bold); }
+.exp-sidebar-title { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
 .exp-sidebar-divider,
 .exp-group-divider {
   height: 1px;
@@ -178,7 +178,7 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   color: var(--action-primary);
   background: color-mix(in srgb,var(--surface-raised) 84%,transparent);
   box-shadow: var(--elevation-card);
-  font: var(--font-weight-semibold) var(--font-size-sm) var(--font-sans);
+  font: var(--font-weight-medium) var(--font-size-sm) var(--font-sans);
   cursor: pointer;
 }
 .exp-new-session-btn:hover { background: var(--surface-raised); border-color: var(--border-hover); box-shadow: var(--elevation-card-hover); }
@@ -190,14 +190,14 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   padding: var(--space-md) var(--space-sm);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--option-gap);
 }
 .sidebar-caption {
   display: block;
   padding: var(--space-xs) var(--space-sm);
   color: var(--gugu-chat-caption);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   letter-spacing: var(--tracking-label);
 }
 
@@ -238,7 +238,7 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
 }
 :deep(.exp-session-copy) { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); }
 :deep(.exp-session-time) { color: var(--content-tertiary); font-size: var(--font-size-xs); line-height: 1; }
-:deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-semibold); }
+:deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-medium); }
 .is-unread :deep(.exp-session-title) { font-weight:var(--font-weight-semibold); color:var(--content-primary); }
 .session-meta-row { display:flex; align-items:center; gap:var(--space-xs); min-width:0; min-height:12px; padding-right:26px; }
 :deep(.exp-session-del) {

@@ -238,7 +238,7 @@ async function submit() {
 
 .ea-field-label {
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   color: var(--content-secondary);
 }
 
@@ -256,7 +256,7 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-sm);
   min-width: 0;
   height: 38px;
   padding: 0 var(--space-sm);
@@ -266,7 +266,7 @@ async function submit() {
   color: var(--content-secondary);
   font: inherit;
   font-size: var(--font-size-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
@@ -280,7 +280,7 @@ async function submit() {
   border-color: var(--sidebar-item-active-border);
   background: var(--sidebar-item-active);
   color: var(--sidebar-item-active-fg);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 
 :deep(.ea-dir-trigger) {

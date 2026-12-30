@@ -43,9 +43,10 @@
     </template>
   </div>
   <div v-if="messageFiles.length" class="msg-files" :class="{ 'has-image-gallery': imageCount > 1 }">
-    <template v-for="f in messageFiles" :key="f.file_path || f.attach_id || f.name">
+    <template v-for="f in messageFiles" :key="f.referenceId || f.file_path || f.attach_id || f.name">
     <!-- 语音条：点一下播放（带鉴权拉 blob），不是文件卡 -->
-    <template v-if="f.kind === 'voice'">
+    <ArtifactFileCard v-if="f.referenceId" :file="f" />
+    <template v-else-if="f.kind === 'voice'">
     <div class="msg-voice-wrap">
       <div class="msg-voice" :class="{ playing: voicePlayingId === f.attach_id }"
            @click="$emit('toggleVoice', f)" :title="t('chat.clickPlayVoice')">
@@ -82,34 +83,11 @@
            decoding="async" draggable="false" :alt="attachmentName(f)" />
       <img v-else v-lazy-thumb="f.file_path || f.attach_id" decoding="async" draggable="false" :alt="attachmentName(f)" />
     </button>
-    <div v-else class="chat-file-card-actions chat-attachment-card">
-      <button type="button" class="chat-object-card" data-object-type="file"
-              :data-chat-file-reference="f.file_path"
-              :title="canPreview(f) ? t('chat.preview') : t('chat.download')"
-              @click="$emit('openFile', f)">
-        <span class="chat-object-file-identity">
-          <span class="chat-object-file-icon" :style="{ '--chat-file-icon-color': fileIconColor(f.ext) }" aria-hidden="true">
-            <component :is="fileListIcon(f.ext)" :size="20" />
-          </span>
-          <span class="chat-object-card-title">{{ attachmentName(f) }}</span>
-        </span>
-        <span class="chat-object-card-details">
-          <span class="chat-object-card-fact">
-            <span class="chat-object-card-fact-label">{{ t('files.size') }}</span>
-            <span class="chat-object-card-fact-value">{{ fmtSize(f.size_bytes ?? f.size) }}</span>
-          </span>
-        </span>
-      </button>
-      <button type="button" class="chat-file-card-download" :title="t('chat.download')"
-              :aria-label="t('chat.download')" @click="$emit('download', f)">
-        <Icon name="action.down" :size="16" />
-      </button>
-    </div>
+    <ArtifactFileCard v-else :file="f" @open="$emit('openFile', $event)" @download="$emit('download', $event)" />
     </template>
   </div>
   <GuguChatCitations v-if="msg.role === 'ai' && (msg.text?.trim() || msg.html?.trim())"
     :html="assistantHtml" :text="displayed" :presenting="presenting" :sources="sources"
-    :snapshot-message="sessionId && msg.dbId ? JSON.stringify([sessionId, msg.dbId, msg._createdAt ?? '']) : undefined"
     @body-click="onBodyClick" />
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
@@ -167,13 +145,14 @@
     <div v-if="msg.linkButtons.message" class="interaction-body">{{ displayQQFaces(msg.linkButtons.message) }}</div>
     <div class="interaction-actions" @click="emit('actionClick', $event)">
       <ActionButton v-for="b in msg.linkButtons.buttons" :key="b.id" class="interaction-option" fit
-                    :href="b.url" :target="/^gugu:\/\//i.test(b.url) ? undefined : '_blank'"
+                    :href="/^gugu:/i.test(b.url.trim()) ? undefined : b.url" target="_blank"
                     rel="noopener noreferrer" :aria-label="b.label">
         {{ b.label }}
       </ActionButton>
     </div>
   </div>
   <GuguChatMessageFooter
+    v-if="!msg.files?.some(file => file.referenceId) || msg.text?.trim()"
     :timestamp="visibleTimestamp" :copied="copiedId === msg.id" :show-copy="showCopy"
     :can-quote="canQuoteMessage" :can-pin="canPin" :pinned="pinned"
     @copy="$emit('copy', msg)" @quote="$emit('quote', msg)" @pin="$emit('pin', msg)"
@@ -192,13 +171,14 @@ import { selectionMessageText } from '../../selection/selectionDraft'
 import { translateAgentError } from '@/i18n'
 /**
  * 单条消息展示：只接收消息对象和展示回调，不直接读取全局 Store、不直接修改会话数组。
- * 播放语音、打开/下载文件、复制正文、代码块复制和 gugu:// 协议链接都通过事件转发给
+ * 播放语音、打开/下载文件、复制正文、代码块复制和 智能视图操作都通过事件转发给
  * GuguChat.vue（这些动作牵涉共享的单实例状态——当前播放的语音、预览 Store、剪贴板——
  * 暂时仍由主组件持有，Phase 2/4 会把其中一部分收进对应 composable）。
  */
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import GuguChatCitations from './GuguChatCitations.vue'
 import GuguChatAgentMessageSource from './GuguChatAgentMessageSource.vue'
+import ArtifactFileCard from './tools/ArtifactFileCard.vue'
 import GuguChatGeneratedImage from './GuguChatGeneratedImage.vue'
 import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
@@ -206,12 +186,12 @@ import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatRef
 import { renderChatMd } from './markdown'
 import { useAssistantMarkdown } from '../run/useStreamText'
 import {
-  isImageFile, isAnimatedImageFile, canPreview, attachmentName, attachmentImageStyle, rememberImageSize,
-  fmtSize, fmtDur, displayQQFaces,
+  isImageFile, isAnimatedImageFile, attachmentName, attachmentImageStyle, rememberImageSize,
+  fmtDur, displayQQFaces,
 } from './messageDisplay'
 import { chatAgentBrandKey, isUnconfirmedOutcome, chatRetryKey, chatBillingUrlKey, chatAttachmentImageKey } from '../messages/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
-import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
+import { fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration, imageGenerationCallKey } from './tools/toolActivity'
 const props = defineProps<{
   canPin?: boolean
@@ -253,7 +233,7 @@ const inlineQqMessage = computed(() => {
   return { parts, used }
 })
 const messageFiles = computed(() => props.msg.files?.filter(file => !file.quoted && !inlineQqMessage.value?.used.has(file)) ?? [])
-const imageCount = computed(() => messageFiles.value.filter(file => !file.qq_face && isImageFile(file)).length)
+const imageCount = computed(() => messageFiles.value.filter(file => !file.referenceId && !file.qq_face && isImageFile(file)).length)
 const isQqAttachmentPlaceholder = computed(() =>
   (props.msg.role === 'user' || props.msg.role === 'member')
   && props.msg.text?.trim() === '[QQ 附件]'
@@ -277,13 +257,7 @@ const visibleTimestamp = computed(() => {
     const onlyFileCards = files.length > 0 && files.every(file => file.kind !== 'voice' && !file.qq_face)
     return msg.linkButtons?.buttons.length || onlyFileCards ? undefined : timestamp
   }
-  const html = assistantHtml.value
-  if (!html.includes('class="chat-object-cards')) return timestamp
-  const content = document.createElement('template')
-  content.innerHTML = html
-  const blocks = [...content.content.childNodes].filter(node => node.nodeType === Node.ELEMENT_NODE || node.textContent?.trim())
-  return blocks.length && blocks.every(node => node instanceof Element && node.classList.contains('chat-object-cards'))
-    ? undefined : timestamp
+  return timestamp
 })
 const { t } = useI18n()
 const memberSpeaker = computed(() => props.msg.subagentOutput ? props.msg.speakerLabel || t('chatUi.subagent')
@@ -355,7 +329,7 @@ const vPreloadThumb = makeLazyThumbDirective('card', readAttachmentImage, undefi
 const vLazyFace = makeLazyThumbDirective('full', readAttachmentImage)
 
 function onBodyClick(event: MouseEvent) {
-  // gugu:// 动作链接交给主聊天组件统一拦截，避免浏览器把自定义协议当成外部请求。
+  // 智能视图操作交给主聊天组件处理。
   emit('actionClick', event)
   const reference = findClickedChatReference(event.target, props.msg.references)
   if (reference) emit('referenceClick', reference)
@@ -450,7 +424,7 @@ function cleanupSubagentTransition(element: Element) {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: var(--space-xs);
 }
 
 .msg-voice-transcript-toggle {
@@ -467,8 +441,8 @@ function cleanupSubagentTransition(element: Element) {
   background: var(--surface-soft);
   color: var(--content-secondary);
   font: inherit;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   line-height: 1;
   cursor: pointer;
   opacity: 0.88;
@@ -494,7 +468,7 @@ function cleanupSubagentTransition(element: Element) {
   border-radius: 10px;
   background: var(--surface-glass);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -508,7 +482,7 @@ function cleanupSubagentTransition(element: Element) {
 .msg-run-retry {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
   padding: 3px 9px;
   border: 1px solid var(--border-default);
   border-radius: 999px;
@@ -523,11 +497,11 @@ function cleanupSubagentTransition(element: Element) {
   justify-content: flex-end;
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 7px;
+  gap: var(--space-xs) var(--space-sm);
   max-width: min(100%, 34rem);
-  margin-top: 4px;
+  margin-top: var(--space-xs);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   line-height: 1.45;
 }
 
@@ -543,6 +517,6 @@ function cleanupSubagentTransition(element: Element) {
 
 .msg-run-outcome-label {
   color: var(--color-danger, #b85b59);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 </style>

@@ -315,18 +315,6 @@ html[data-theme='dark'][data-family] .cb-err { color: var(--status-danger); }
 html[data-theme='dark'][data-family] .cb-cancel { color: var(--content-secondary); background: var(--action-soft); }
 html[data-theme='dark'][data-family] .cb-cancel:hover { background: var(--surface-soft-hover); }
 html[data-theme='dark'][data-family] .chat-window .rec-dot { background: var(--status-danger); }
-html[data-theme='dark'][data-family] .chat-window .msg-bubble.md-body a[href^='gugu://']:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button) {
-  color: var(--content-on-accent);
-  background: var(--gugu-chat-send-bg);
-  box-shadow: none;
-}
-html[data-theme='dark'][data-family] .chat-window .msg-bubble.md-body a.chat-object-card {
-  background-color: color-mix(in srgb, var(--surface-raised) 72%, var(--surface-card-solid));
-}
-html[data-theme='dark'][data-family] .chat-window .msg-bubble.md-body a.chat-object-card:hover {
-  color: var(--content-primary);
-  background-color: var(--surface-raised);
-}
 html[data-theme='dark'][data-family] .exp-session-title.is-header:hover,
 html[data-theme='dark'][data-family] .exp-session-title.is-header.is-editing {
   color: var(--content-primary);
@@ -359,7 +347,7 @@ html[data-theme][data-family] :is(.chat-window, .ea-messages) .chat-reference {
   border-radius: var(--radius-xs);
   background: var(--surface-raised);
   color: var(--action-primary-hover);
-  font-weight: 650;
+  font-weight: var(--font-weight-medium);
   font-size: .92em;
   line-height: 1.45;
   vertical-align: baseline;

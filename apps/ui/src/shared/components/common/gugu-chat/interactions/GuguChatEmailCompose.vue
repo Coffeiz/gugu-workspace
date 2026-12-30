@@ -106,7 +106,7 @@ onBeforeUnmount(() => templateObserver?.disconnect())
 const templateDocument = computed(() => `<!doctype html><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'">
   <style>body{margin:0;overflow-wrap:anywhere}td{max-width:100%}
-  @media(max-width:400px){body>table>tbody>tr>td>table>tbody>tr>td{padding:16px!important}img{max-width:100%;height:auto}}</style>
+  @media(max-width:400px){body>table>tbody>tr>td>table>tbody>tr>td{padding:var(--space-lg)!important}img{max-width:100%;height:auto}}</style>
   ${draft.templateHtml ?? ''}`)
 
 const router = useRouter()
@@ -179,7 +179,7 @@ function submit(action: 'send' | 'draft') {
 .email-field-section + .email-field-section, .email-body {
   border-top: 1px solid var(--content-divider); padding-block-start: var(--space-sm);
 }
-.email-field-section h3, .email-field-title, .email-body h3 { margin: 0; font: inherit; font-weight: 600; }
+.email-field-section h3, .email-field-title, .email-body h3 { margin: 0; font: inherit; font-weight: var(--font-weight-semibold); }
 .email-address-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-sm); }
 .email-fields input { width: 100%; min-width: 0; }
 .email-sender-address { align-self: center; overflow-wrap: anywhere; }
@@ -188,11 +188,11 @@ function submit(action: 'send' | 'draft') {
   border: 1px solid var(--content-divider); border-radius: var(--radius-sm);
   background: var(--surface-soft);
 }
-.email-summary .email-field-section { gap: 3px; padding-block: var(--space-sm); }
+.email-summary .email-field-section { gap: var(--space-xs); padding-block: var(--space-sm); }
 .email-summary .email-field-section + .email-field-section { border-top: 1px solid var(--content-divider); }
-.email-summary h3 { color: var(--content-secondary); font-size: var(--font-size-sm); font-weight: 500; }
+.email-summary h3 { color: var(--content-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .email-summary .email-sender-address { color: var(--content-primary); line-height: var(--line-height-ui); }
-.email-summary .email-field-section:last-child .email-sender-address { font-weight: 600; }
+.email-summary .email-field-section:last-child .email-sender-address { font-weight: var(--font-weight-medium); }
 @container (max-width: 500px) { .email-address-row { grid-template-columns: minmax(0, 1fr); } }
 .email-template-frame { display: block; width: 100%; min-width: 0; margin-block-start: var(--space-sm); border: 1px solid var(--content-divider); border-radius: var(--radius-xs); }
 .email-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -205,7 +205,7 @@ function submit(action: 'send' | 'draft') {
   display: inline-flex; align-items: center; gap: var(--space-xs); max-width: 100%;
   padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm);
   color: var(--status-warning); background: var(--status-warning-bg); overflow-wrap: anywhere;
-  font-size: var(--font-size-sm); font-weight: 600;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
 }
 .email-outcome-badge svg { flex: none; }
 .email-outcome-badge.is-success { color: var(--status-success); background: var(--status-success-bg); }

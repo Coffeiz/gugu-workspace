@@ -1010,7 +1010,7 @@ async function onDelete(note: MindNote) {
 <style scoped>
 .rec-layout {
   position: relative; height: 100%;
-  display: flex; flex-direction: column; gap: 18px; min-height: 0;   /* 滑杆↔列的安全距离 */
+  display: flex; flex-direction: column; gap: var(--space-lg); min-height: 0;   /* 滑杆↔列的安全距离 */
 }
 
 /* #3：列的横向滚动区铺满整个视口宽——向左顶开侧栏宽，
@@ -1040,7 +1040,7 @@ async function onDelete(note: MindNote) {
 /* 便签本体不该显得能拖（它自己有点击进编辑等交互），光标退回默认；文字选取也要选回来 */
 .rec-hscroll :deep(.note-card) { cursor: default; user-select: text; }
 
-.rec-loading { padding: 40px 24px; font-size: 12.5px; color: var(--text-secondary); }
+.rec-loading { padding: 40px var(--space-xl); font-size: var(--font-size-ui); color: var(--text-secondary); }
 
 /* 日期滑杆贴齐顶部胶囊（204px）量级；日历快速定位入口挪去了顶部胶囊行，这里只剩滑杆本身 */
 .rec-scrub-row { display: flex; align-items: center; justify-content: center; flex-shrink: 0; }

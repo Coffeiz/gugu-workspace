@@ -1,5 +1,8 @@
 # 咕咕 · 前台设计规范
 
+字号、字重、行高、间距与控件尺寸遵循[跨端排版与内容间距规范](typography-spacing.md)。下拉触发器与同行表单操作用 MD，普通单行菜单和列表选项用 SM 高度配 ui 字号。互斥模式优先使用 SegmentedTabs。开发环境在 `/design` 第 05 节核对真实组件。
+
+
 > 整理自产品讨论，最后更新：2026-09-12
 
 ## 概述
@@ -139,7 +142,7 @@ packages/
 
 页面工具栏的上下、左右内边距统一用 `--toolbar-inset`（当前取 `--space-md`），高度随控件和内边距计算。紧凑的浮动工具栏可以用 `--space-sm`，四边同值。加载占位应和正式工具栏对齐。
 
-工作区页面内容面板四边使用 `--page-content-inset`（取 `--space-md`），与工具栏内的控件对齐。多栏页面的各个面板沿用同一内边距，全宽分割线和粘性表头可以跨越内边距。卡片、列表项、分组和加载占位的内外间距使用现有 `--space-*` 令牌。 小卡片和小弹层的内容内边距统一使用 `--space-sm`（8px）。 中型卡片（项目、笔记、文件、文件夹、定时任务、技能和连接器）使用 `--space-md`（12px）。同组卡片之间使用 `--space-xs`（4px）。 同组选项之间统一使用 `--option-gap`（1px），适用于菜单项、分段切换和表单选项。常规卡片间距与选项内容内边距沿用各自的空间令牌。带全宽操作区时，正文与操作区的横向内边距对齐。
+工作区页面内容面板四边使用 `--page-content-inset`（取 `--space-md`），与工具栏内的控件对齐。多栏页面的各个面板沿用同一内边距，全宽分割线和粘性表头可以跨越内边距。卡片、列表项、分组和加载占位的内外间距使用现有 `--space-*` 令牌。 小卡片和小弹层的内容内边距统一使用 `--space-sm`（8px）。 中型卡片（项目、笔记、文件、文件夹、定时任务、技能和连接器）使用 `--space-md`（12px）。同组卡片之间使用 `--space-xs`（4px）。 同组选项之间统一使用 `--option-gap`（1px），适用于连续菜单行和紧邻的分段选项。独立按钮之间使用 SM，紧凑标签之间使用 XS。常规卡片间距与选项内容内边距沿用各自的空间令牌。带全宽操作区时，正文与操作区的横向内边距对齐。
 
 **内容间距统一使用 Space 令牌**：分区、卡片、表单字段、列表、提示文字和分隔线周围的 `margin`、`padding`、`gap`、`row-gap`、`column-gap` 使用 `--space-xs`（4px）、`--space-sm`（8px）、`--space-md`（12px）、`--space-lg`（16px）、`--space-xl`（24px）五档。已有语义令牌（如 `--page-content-inset`、`--toolbar-inset`）优先保留。不要在内容布局中新增任意像素间距；固定控件尺寸、边框宽度以及为图标/文字基线做的 1px 光学校正不属于内容间距，可以保留像素值。调整页面时检查该页面所有内容区域，避免只修被选中的单个字段后留下不一致的间距。
 
@@ -199,10 +202,10 @@ function darkenHex(hex, amount = 0.60) {
 | 元素 | 字重 |
 |------|------|
 | 类型标签（项目、活动、截止日等） | `font-weight: 600` |
-| 名称文字（`.cap-name`，项目名、活动名） | `font-weight: 700`（global.css 统一定义） |
+| 名称文字（`.cap-name`，项目名、活动名） | `font-weight: var(--font-weight-medium)` |
 | 辅助按钮（更多） | `font-weight: 500` |
-| 弹窗日期标题 | `font-weight: 700` |
-| 日历格子日期数字 | `font-weight: 500`（今日日期 700） |
+| 弹窗日期标题 | `font-weight: var(--font-weight-semibold)` |
+| 日历格子日期数字 | `font-weight: 500`（今日日期 600） |
 
 弹窗日期标题不使用 `text-transform: uppercase` 或 `letter-spacing`，这两个属性对中文无效且影响视觉效果。
 
@@ -238,7 +241,7 @@ function darkenHex(hex, amount = 0.60) {
 ### 排版
 
 - 字体：`PingFang SC`，fallback `Segoe UI`
-- 导航文字：`14px`，选中态 `font-weight: 700`
+- 导航文字使用 `--font-size-ui`，选中态使用 `--font-weight-medium`
 - 内容分区标题使用 `--content-heading`，列表卡片名称使用 `--content-primary`。
 - 正文：`13–14px / 400`
 - 辅助信息：`11–12px`，`color: var(--content-secondary)`

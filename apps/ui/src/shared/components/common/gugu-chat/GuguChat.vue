@@ -99,7 +99,7 @@
       :on-drag-enter="onChatDragEnter" :on-drag-over="onChatDragOver"
       :on-drag-leave="onChatDragLeave" :on-drop="onChatDrop"
     >
-      <!-- 扫码绑定 IM 弹窗：咕咕回复里点 [扫码绑定…](gugu://bind-im/<platform>) 按钮触发，复用现有连接 API -->
+      <!-- 扫码绑定 IM 弹窗：由智能视图的绑定按钮触发，复用现有连接 API -->
       <template #bind-dialog>
         <GuguChatBindDialog
           ref="bindDialogRef"
@@ -213,7 +213,7 @@ watch(() => uiStore.pendingChatNavigation, (request) => {
   })
 })
 
-// gugu:// 协议链接（复制代码/绑定 IM/打开文件）+ 工具完成后的前端刷新通知，收在 useChatActions。
+// 智能视图操作（复制代码/绑定 IM/打开文件）+ 工具完成后的前端刷新通知，收在 useChatActions。
 const { refreshAfterTools, onChatActionClick } = useChatActions({
   router,
   onBindPlatform: (platform) => openChatImBind(platform),

@@ -90,7 +90,7 @@ async function handleLogin() {
   text-align: right; margin: -4px 0 14px;
 }
 .forgot-row a {
-  font-size: 12px; color: var(--content-secondary); text-decoration: none;
+  font-size: var(--font-size-sm); color: var(--content-secondary); text-decoration: none;
 }
 .forgot-row a:hover { color: var(--action-primary); }
 </style>

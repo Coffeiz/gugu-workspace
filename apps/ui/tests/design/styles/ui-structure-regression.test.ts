@@ -208,21 +208,10 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(chatToolBubble).toContain("const detailTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis)'")
   })
 
-  it('聊天附件和语音 hover 不连续插值阴影，避免快速移动时触发密集 paint', () => {
+  it('聊天语音 hover 不连续插值阴影，避免快速移动时触发密集 paint', () => {
     const chatWindow = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
-    const chatActionBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download))')
-    const chatActionStrongBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a[href^="gugu://"]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) strong)')
-    const chatFileBlock = cssBlock(chatWindow, ':deep(.chat-attachment-card > button.chat-object-card)')
     const chatVoiceBlock = cssBlock(chatWindow, ':deep(.msg-voice)')
-    expect(chatActionBlock).not.toContain('box-shadow var(--motion-hover-control)')
-    expect(chatActionStrongBlock).toContain('color: inherit;')
-    expect(chatFileBlock).not.toContain('box-shadow 0.25s')
     expect(chatVoiceBlock).not.toContain('box-shadow 0.15s')
-  })
-
-  it('聊天对象卡片的悬浮背景和描边平滑过渡', () => {
-    const objectCardBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a.chat-object-card)')
-    expect(objectCardBlock).toContain('transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);')
   })
 
   it('交互令牌过期后由共享响应逻辑结束提交', () => {
@@ -246,7 +235,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
 
   it('定时任务卡片标题在弹性布局中可收缩并使用省略显示', () => {
     expect(scheduleCard).toContain('.tc-top { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }')
-    expect(scheduleCard).toContain('.tc-name { min-width: 0; font-size: 13px; line-height: 19px;')
+    expect(scheduleCard).toContain('.tc-name { min-width: 0; font-size: var(--font-size-ui); line-height: 19px;')
     expect(scheduleCard).toContain('overflow: hidden; text-overflow: ellipsis; white-space: nowrap;')
     expect(scheduleCard).toContain('class="tc-name" :title="props.task.name"')
     expect(scheduleCard).toContain('class="tc-payload" :title="props.task.payload"')
@@ -261,7 +250,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('交互终端的 fit 测量会扣除终端内边距并跟随容器尺寸重算', () => {
     expect(terminalPty).toContain('terminalResizeObserver = new ResizeObserver(scheduleResize)')
     expect(terminalPty).toContain('.pty-terminal { height:100%; padding:0; box-sizing:border-box; }')
-    expect(terminalPty).toContain('.pty-terminal :deep(.xterm) { height:100%; padding:14px 16px; box-sizing:border-box; }')
+    expect(terminalPty).toContain('.pty-terminal :deep(.xterm) { height:100%; padding:14px var(--space-lg); box-sizing:border-box; }')
   })
 
   it('文件库只在根目录提供新建工作区入口', () => {
@@ -399,7 +388,6 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(mcpFormModal).toContain('class="form-input"')
     expect(mcpFormModal).toContain('credential-slots-input control-resizable')
     expect(mcpFormModal).not.toContain('.credential-slots-input { min-height:76px; resize:vertical; }')
-    expect(mcpFormModal).toContain('var(--font-size-body)/var(--line-height-body)')
     expect(mcpFormModal).not.toContain('<label>{{ t(\'skillsMcpUi.name\') }}<input')
     expect(mcpView).toContain('<McpServerFormModal\n      :key="formKey"')
     expect(mcpView).not.toContain('<McpServerFormModal\n      v-if="editor"')
@@ -647,11 +635,11 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
 
   it('GuguChat IM 与普通 session 共用 2px 节奏且没有树形左缩进', () => {
     const sessionList = cssBlock(chatSidebar, '.exp-session-list {')
-    expect(sessionList).toContain('gap: 2px;')
+    expect(sessionList).toContain('gap: var(--option-gap);')
 
-    expect(cssBlock(chatIm, '.im-plat-group {')).toContain('gap:2px;')
-    expect(cssBlock(chatIm, '.im-plat {')).toContain('gap:2px;')
-    expect(cssBlock(chatIm, '.im-plat-body {')).toContain('gap:2px;')
+    expect(cssBlock(chatIm, '.im-plat-group {')).toContain('gap:var(--option-gap);')
+    expect(cssBlock(chatIm, '.im-plat {')).toContain('gap:var(--option-gap);')
+    expect(cssBlock(chatIm, '.im-plat-body {')).toContain('gap:var(--option-gap);')
     expect(chatIm).not.toContain('margin-left')
 
     // hover/motion 只由全局 interaction contract 负责；活动项通过局部 token 保持 selected surface。
@@ -712,7 +700,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(archivedProjects).toMatch(/class="year-body"[^>]*data-layout-guide/)
     expect(archivedProjects).toContain('.month-group { margin-bottom: 0; }')
     expect(cssBlock(archivedProjects, '.ap-list {')).toContain('box-sizing: border-box')
-    expect(cssBlock(archivedProjects, '.ap-list {')).toContain('padding: 0 0 0 4px')
+    expect(cssBlock(archivedProjects, '.ap-list {')).toContain('padding: 0 0 0 var(--space-xs)')
 
     expect(uploadModal).toContain('.toggle-chev, .year-chev, .month-chev')
     expect(uploadModal).toContain('transform:rotate(-90deg)')

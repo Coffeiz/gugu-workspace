@@ -1,6 +1,4 @@
-import { decodeMindFileReference, folderLinkReference, isMindFileReference, isWorkspaceFileReference } from '@/composables/mind/fileReference'
-import { usePathFileAccess } from '@/services/pathFileAccess'
-import { useFileOpenAccess } from '@/services/fileOpenAccess'
+import { isUserSkillId } from './smart/objectBlock'
 import { libraryLinkPattern, useChatFileTargets } from './useChatFileTargets'
 import { useProjectStore } from '@/stores/projects'
 import { useLiveStore } from '@/stores/live'
@@ -32,7 +30,7 @@ export const SKILL_TOOLS = new Set(['create_skill', 'update_skill', 'delete_skil
 export const MCP_TOOLS = new Set(['manage_mcp_servers'])
 
 /**
- * gugu:// 协议链接（代码块复制、绑定 IM、打开文件）+ 工具完成后的前端刷新通知。
+ * 聊天操作（代码块复制、绑定 IM、打开文件）+ 工具完成后的前端刷新通知。
  * 不拥有消息数据或流式状态，只对外提供两个函数，由 GuguChat.vue 在 onChatActionClick/
  * consumeStream 收尾处调用。
  */
@@ -46,16 +44,17 @@ export function useChatActions(options: {
   const liveStore = useLiveStore()
   const uiStore = useUiStore()
   const { openMindRef } = useMindRefActions()
-  const pathFiles = usePathFileAccess()
-  const { resolveLibraryTarget } = useChatFileTargets()
-  const desktopFileOpen = useFileOpenAccess()
+  const { resolveLibraryTarget, openLocalPathTarget } = useChatFileTargets()
 
   async function refreshAfterTools(usedTools: Set<string>) {
     if (!usedTools.size) return
     const has = (set: Set<string>) => [...usedTools].some(t => set.has(t))
     try {
       if (has(CONTACT_TOOLS)) liveStore.bump('clients')
-      if (has(PROJECT_TOOLS)) await projectStore.fetchProjects()
+      if (has(PROJECT_TOOLS)) {
+        liveStore.bump('projects')
+        await projectStore.fetchProjects()
+      }
       if (has(CALENDAR_TOOLS)) { calendarSignal.value++; projectStore.fetchUpcomingCalEvents?.() }
       // 文件：刷文件管理器（uploadSignal）+ 确定性 bump rev.files 让打开的预览窗重载。
       // 实时 SSE（live.js）是 best-effort（dev 重启 / pub-sub 竞态会丢事件），靠这条回合末兜底保证稳定刷新。
@@ -120,61 +119,31 @@ export function useChatActions(options: {
       }, 1200)
       return
     }
-    const a = target.closest?.('a[href^="gugu://" i]') as HTMLAnchorElement | null
+    const a = target.closest?.('a[href^="#local-file/"], button[data-smart-kind], button[data-smart-bind-im]') as HTMLElement | null
     if (!a) return
     e.preventDefault()
     const href = a.getAttribute('href') || ''
     if (libraryLinkPattern.test(href)) {
       try {
         const target = await resolveLibraryTarget(href)
-        if (!target || !await openMindRef(target.kind, target.id, { revealUnsupportedFile: true }))
-          showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+        if (target && await openMindRef(target.kind, target.id, { revealUnsupportedFile: true })) return
+        if (await openLocalPathTarget(href)) return
+        showAppNotice(i18n.global.t('mindUi.referenceMissing'))
       } catch (error) { showAppError(errorMessage(error)) }
       return
     }
-    if (href.startsWith('gugu://download-file/')) {
-      const reference = href.slice('gugu://download-file/'.length)
-      const file = decodeMindFileReference(reference)
-      const card = a.previousElementSibling
-      if (!desktopFileOpen && file && a.classList.contains('chat-file-card-download')
-        && card?.classList.contains('chat-object-card')
-        && card.getAttribute('href') === 'gugu://open-object/file/' + reference) {
-        try { await pathFiles.download(file) }
-        catch (error) { showAppError(errorMessage(error)) }
-      }
-      return
-    }
-    const mBind = href.match(/^gugu:\/\/bind-im\/([a-z]+)/i)
-    if (mBind) { options.onBindPlatform(mBind[1]); return }
-    const folderLink = folderLinkReference(href)
-    if (folderLink) {
-      // 格式无效与文件不存在要分开提示：前者是链接写坏了，后者是本地文件没了。
-      if (!await openMindRef('folder', folderLink))
-        showAppNotice(i18n.global.t(isWorkspaceFileReference(folderLink) ? 'mindUi.referenceMissing' : 'mindUi.referenceInvalid'))
-      return
-    }
-    const fileLink = /^gugu:\/\/open-object\/file\/([^\s]+)$/u.exec(href)
-    if (fileLink) {
-      try {
-        if (!await openMindRef('file', fileLink[1]!, { revealUnsupportedFile: true }))
-          showAppNotice(i18n.global.t(isMindFileReference(fileLink[1]!) ? 'mindUi.referenceMissing' : 'mindUi.referenceInvalid'))
-      } catch (error) { showAppError(errorMessage(error)) }
-      return
-    }
-    if (/^gugu:\/\/(?:open-file|open-object\/file)\//i.test(href)) {
-      showAppNotice(i18n.global.t('mindUi.referenceMissing'))
-      return
-    }
-    const mCanvasFocus = href.match(/^gugu:\/\/focus-canvas\/(\d+)\/(\d+)$/i)
-    if (mCanvasFocus) {
-      uiStore.pendingCanvasTarget = { canvasId: Number(mCanvasFocus[1]), nodeId: Number(mCanvasFocus[2]) }
+    const { smartBindIm: smartBind, smartKind: kind, smartId: id, smartCanvas } = a.dataset
+    if (smartBind && /^(qq|wechat|feishu)$/.test(smartBind)) return options.onBindPlatform(smartBind)
+    if (!kind || !id) return
+    if (kind === 'skill' && isUserSkillId(id)) return options.onOpenSkill(id)
+    const validId = (v: string) => /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v))
+    if (!validId(id)) return
+    if (kind === 'sticky' && smartCanvas && validId(smartCanvas)) {
+      uiStore.pendingCanvasTarget = { canvasId: Number(smartCanvas), nodeId: Number(id) }
       await options.router.push('/canvases')
-      return
+    } else if (/^(project|event|canvas|note|scheduled-task|client)$/.test(kind)) {
+      options.onOpenObject(kind, Number(id))
     }
-    const mObject = href.match(/^gugu:\/\/open-object\/(project|event|canvas|note|scheduled-task|client)\/(\d+)$/i)
-    if (mObject) options.onOpenObject(mObject[1].toLowerCase(), Number(mObject[2]))
-    const mSkill = href.match(/^gugu:\/\/open-skill\/(U[1-9][0-9]*|[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)$/u)
-    if (mSkill) options.onOpenSkill(mSkill[1])
   }
 
   return { refreshAfterTools, onChatActionClick }

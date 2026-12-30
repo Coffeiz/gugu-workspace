@@ -197,8 +197,8 @@ function onCardClick() {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
+  gap: var(--space-sm);
+  padding: 14px var(--space-lg);
   cursor: pointer;
   user-select: none;
   touch-action: none;
@@ -213,20 +213,20 @@ function onCardClick() {
   border-color: var(--file-card-border-hover);
 }
 
-.es-head { display: flex; align-items: center; gap: 6px; color: var(--color-primary); }
-.es-kind { font-size: 10px; font-weight: 700; }
+.es-head { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-primary); }
+.es-kind { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 h3 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-md);
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
   color: var(--text-primary);
 }
-.es-deleted { font-size: 10.5px; color: var(--text-secondary); opacity: .7; }
+.es-deleted { font-size: var(--font-size-xs); color: var(--text-secondary); opacity: .7; }
 .es-desc {
   margin: -3px 0 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   line-height: 1.5;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -243,8 +243,8 @@ h3 {
 .es-time {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
   color: var(--content-tertiary);
 }
 </style>

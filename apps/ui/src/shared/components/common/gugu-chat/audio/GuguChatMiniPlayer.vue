@@ -211,15 +211,15 @@ function trackName(track: AudioTrack) {
   background: var(--glass-card-background); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-card-border); border-radius: var(--card-radius);
   box-shadow: var(--glass-card-shadow); padding: var(--space-md);
-  display: flex; flex-direction: column; gap: 7px;   /* z-index 由 :style 动态(跟随聊天窗 ±1) */
+  display: flex; flex-direction: column; gap: var(--space-sm);   /* z-index 由 :style 动态(跟随聊天窗 ±1) */
 }
-.mp-info { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.mp-name { font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-.mp-bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
+.mp-info { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.mp-name { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.mp-bars { display: flex; align-items: flex-end; gap: var(--space-xs); height: 14px; flex-shrink: 0; }
 .mp-bars i { display: block; width: 2.5px; border-radius: 99px; background: var(--gugu-chat-voice-wave); height: 4px; transition: height 320ms ease-out; }
 .mp-bars--playing i { transition: height 70ms linear; }
-.mp-seek-row { display: flex; align-items: center; gap: 6px; }
-.mp-time { font-size: 10px; color: var(--text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.mp-seek-row { display: flex; align-items: center; gap: var(--space-sm); }
+.mp-time { font-size: var(--font-size-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 /* 视觉轨道保持 3px，透明命中区上下各扩 5px，不改变进度行布局。 */
 .mp-track { flex: 1; height: var(--progress-track-height); border-radius: var(--progress-track-radius); background: var(--progress-track-bg); position: relative; cursor: pointer; }
 .mp-track::before { content: ''; position: absolute; inset: -5px 0; border-radius: 99px; background: transparent; }
@@ -233,9 +233,9 @@ function trackName(track: AudioTrack) {
 .mp-btn--pinned:hover { background: var(--action-soft-hover); color: var(--action-primary-hover); }
 .mp-btn--close { width: 24px; height: 24px; border-radius: 6px; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; background: none; color: var(--text-secondary); transition: background 0.12s, color 0.12s; }
 .mp-btn--close:hover { background: color-mix(in srgb, var(--status-danger) 10%, transparent) !important; color: var(--status-danger) !important; }
-.mp-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 34px; gap: 4px; }
+.mp-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 34px; gap: var(--space-xs); }
 .mp-btn { border: none; cursor: pointer; border-radius: 8px; display: flex; align-items: center; justify-content: center; transition: transform 0.15s, background 0.12s; }
-.mp-start-controls { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 2px; }
+.mp-start-controls { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: var(--space-xs); }
 .mp-btn--playlist, .mp-btn--mode { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: none; color: var(--text-secondary); }
 .mp-btn--playlist:hover, .mp-btn--mode:hover { background: var(--action-soft-hover); color: var(--action-primary); }
 .mp-btn--mode-active { color: var(--action-primary); }
@@ -245,26 +245,26 @@ function trackName(track: AudioTrack) {
 .mp-btn--icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: color-mix(in srgb, var(--action-primary) 10%, transparent); color: var(--text-secondary); }
 .mp-btn--icon:hover:not(:disabled) { background: var(--action-soft-hover); color: var(--action-primary); }
 .mp-btn--icon:disabled { opacity: 0.38; cursor: default; }
-.mp-transport { grid-column: 2; display: flex; align-items: center; gap: 8px; }
+.mp-transport { grid-column: 2; display: flex; align-items: center; gap: var(--space-sm); }
 .mp-btn--track { width: 30px; height: 30px; }
 .mp-btn--transport { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; background: var(--action-primary); color: var(--content-on-accent); box-shadow: var(--elevation-card); }
 .mp-btn--transport svg { display: block; }
 .mp-btn--transport:hover:not(:disabled) { transform: scale(1.08); }
 .mp-btn--transport:active:not(:disabled) { transform: scale(0.93); }
 .mp-btn--transport:disabled { opacity: 0.38; cursor: default; }
-.mp-vol-group { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.mp-vol-group { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
 .mp-vol-btn { width: 22px; height: 22px; border: none; border-radius: 6px; background: none; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background 0.12s, color 0.12s; }
 .mp-vol-btn:hover { background: var(--action-soft-hover); color: var(--action-primary); }
 .mp-vol-btn svg { display: block; }
 .mp-vol-slider { inline-size: 60px; }
 .mp-playlist { box-sizing: border-box; overflow: hidden; border: 1px solid var(--glass-card-border); border-radius: 8px; background: color-mix(in srgb, var(--surface-card-solid) 72%, transparent); }
-.mp-playlist-header { display: flex; justify-content: space-between; padding: 7px 9px 5px; color: var(--text-secondary); font-size: 10px; }
-.mp-playlist-items { display: flex; flex-direction: column; gap: 1px; max-height: 154px; overflow-y: auto; padding: 0 4px 4px; }
-.mp-playlist-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); text-align: left; font: inherit; cursor: pointer; transition: background-color var(--hover-motion-control), color var(--hover-motion-control); }
+.mp-playlist-header { display: flex; justify-content: space-between; padding: 7px 9px 5px; color: var(--text-secondary); font-size: var(--font-size-xs); }
+.mp-playlist-items { display: flex; flex-direction: column; gap: var(--option-gap); max-height: 154px; overflow-y: auto; padding: 0 var(--space-xs) var(--space-xs); }
+.mp-playlist-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; padding: 6px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); text-align: left; font: inherit; cursor: pointer; transition: background-color var(--hover-motion-control), color var(--hover-motion-control); }
 .mp-playlist-item:hover { background: var(--action-soft-hover); color: var(--text-primary); }
 .mp-playlist-item--current { background: var(--action-soft); color: var(--action-primary); }
-.mp-playlist-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.45; }
-.mp-playlist-duration { flex: 0 0 auto; color: var(--content-tertiary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.mp-playlist-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-xs); line-height: 1.45; }
+.mp-playlist-duration { flex: 0 0 auto; color: var(--content-tertiary); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .mp-playlist-enter-active, .mp-playlist-leave-active { max-height: var(--mp-playlist-height, 0px); transition: max-height 0.2s ease, margin-top 0.2s ease, border-width 0.2s ease, opacity 0.16s ease; }
 .mp-playlist-enter-from, .mp-playlist-leave-to { max-height: 0; margin-top: -7px; border-width: 0; opacity: 0; }
 /* 时长/曲线跟 GuguChat.vue 的 .chat-open-enter-active/.chat-open-leave-active 严格对齐——

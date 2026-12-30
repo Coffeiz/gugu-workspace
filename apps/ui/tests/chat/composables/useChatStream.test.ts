@@ -806,8 +806,8 @@ describe('useChatStream 展示事件与生命周期', () => {
     options.onOpenItem = vi.fn()
     options.inputText.value = '打开合成文件'
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
-      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/personal/合成1.txt' } },
-      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: 'another-tab', result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/personal/合成2.txt' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, open_in_browser: true, kind: 'file', referenceId: 'personal/合成1.txt' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: 'another-tab', result: { ok: true, open_in_browser: true, kind: 'file', referenceId: 'personal/合成2.txt' } },
       { type: 'done' },
     ])))
     await useChatStream(options).send()

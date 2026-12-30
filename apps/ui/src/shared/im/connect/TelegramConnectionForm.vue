@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps({ busy: Boolean, replacing: Boolean })
@@ -18,10 +19,10 @@ function submit() {
       <input id="telegram-bot-token" v-model="token" class="form-input" type="password"
         autocomplete="new-password" :aria-label="t('profileImUi.telegramTokenLabel')"
         :placeholder="t('profileImUi.telegramTokenPlaceholder')" :disabled="busy" />
-      <button class="pm-style-chip" type="submit" :disabled="busy || !token.trim()">
+      <ActionButton fit variant="primary" type="submit" :disabled="busy || !token.trim()">
         {{ t(busy ? 'profileImUi.connectingTelegram' : replacing ? 'profileImUi.replaceTelegramToken' : 'profileImUi.connectTelegram') }}
-      </button>
-      <button class="pm-style-chip" type="button" :disabled="busy" @click="emit('cancel')">{{ t('profileImUi.cancel') }}</button>
+      </ActionButton>
+      <ActionButton fit variant="secondary" type="button" :disabled="busy" @click="emit('cancel')">{{ t('profileImUi.cancel') }}</ActionButton>
     </div>
     <p class="pm-field-hint">{{ t('profileImUi.telegramTokenSecurityHint') }}</p>
   </form>

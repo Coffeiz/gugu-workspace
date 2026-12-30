@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
   mode?: 'shell' | 'panel'
   /** 默认只读，仅首页 Hero 允许访客接管。 */
   interactive?: boolean
+  /** 设计页仅预览桌面看板和悬停，不接管导航或自动打开聊天。 */
+  previewOnly?: boolean
   enableAgents?: boolean
   eager?: boolean
   loader?: AppLoader
@@ -119,7 +121,7 @@ onMounted(() => {
           view: props.view,
           root,
           props: {
-            ...(props.mode === 'shell' ? { showChat: true, review: props.review, enableAgents: props.enableAgents } : {}),
+            ...(props.mode === 'shell' ? { showChat: !props.previewOnly, previewOnly: props.previewOnly, review: props.review, enableAgents: props.enableAgents } : {}),
             ...(props.demo ? { demo: true } : {}),
             ...(props.view === 'project' ? { projectId: props.projectId } : {}),
           },

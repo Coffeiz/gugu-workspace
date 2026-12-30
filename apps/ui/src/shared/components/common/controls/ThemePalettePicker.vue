@@ -27,8 +27,6 @@ const palettes: { value: ThemePalette; color: string }[] = [
 
 <style scoped>
 .theme-palette-picker { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); min-width: 0; }
-.choice-chip { gap: var(--space-xs); border: 1px solid var(--choice-chip-border); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
-.choice-chip.active { font-weight: var(--font-weight-semibold); }
 .choice-chip:focus-visible { outline: none; box-shadow: var(--control-focus-shadow); }
 .swatch { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-primary) 14%, transparent); }
 </style>

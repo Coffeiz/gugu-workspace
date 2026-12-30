@@ -28,7 +28,7 @@ const platform = computed(() => {
   color: var(--selection-fg);
   background: var(--selection-bg);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: 1;
 }
 </style>

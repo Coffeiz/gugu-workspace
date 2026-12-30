@@ -11,14 +11,15 @@
     <div class="pm-field"><label>{{ t('sharedUi.joinedAt') }}</label><div class="pm-static">{{ authStore.user?.createdAt ?? '—' }}</div></div>
     <div class="pm-footer">
       <span v-if="visibleMsg" class="pm-msg" :class="visibleMsgType">{{ visibleMsg }}</span>
-      <button class="pm-save-btn" :disabled="displayName === (authStore.user?.displayName ?? '') || saving" @click="save">
+      <ActionButton fit variant="primary" class="pm-save-btn" :disabled="displayName === (authStore.user?.displayName ?? '') || saving" @click="save">
         {{ saving ? t('sharedUi.saving') : t('sharedUi.save') }}
-      </button>
+      </ActionButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useDesktopProfile } from './desktopProfile'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'

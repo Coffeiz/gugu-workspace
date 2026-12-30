@@ -43,7 +43,7 @@ onUnmounted(() => stopValidation?.())
   background: rgba(255, 249, 247, 0.96);
   box-shadow: 0 8px 24px rgba(80, 50, 40, 0.14);
   color: #9a4739;
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   line-height: 1.45;
   text-align: center;
   transform: translateX(-50%);

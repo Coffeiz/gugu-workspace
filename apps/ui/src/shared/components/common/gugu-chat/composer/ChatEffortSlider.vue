@@ -132,7 +132,7 @@ watch(
 .effort-heading:has(+ .effort-row .effort-levels + .effort-persistent) {
   padding-inline-start: var(--space-xs);
 }
-.effort-heading strong { color: var(--content-primary); font-weight: 600; }
+.effort-heading strong { color: var(--content-primary); font-weight: var(--font-weight-semibold); }
 .effort-row { display: flex; align-items: flex-start; gap: var(--mode-gap); }
 .effort-levels { flex: 1; min-width: 0; }
 .effort-levels.muted .effort-track::before { background: var(--switch-track-bg); }
@@ -198,7 +198,7 @@ watch(
   .effort-scale.pressed b { transform: scale(1.22); }
 }
 .effort-scale:has(input:focus-visible) { outline: 2px solid var(--action-primary-bg); outline-offset: 2px; }
-.effort-labels { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); column-gap: 4px; }
+.effort-labels { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); column-gap: var(--space-xs); }
 .effort-labels button {
   padding: var(--space-xs) 0; border: 0; background: transparent; color: inherit; font: inherit;
   border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere;
@@ -206,5 +206,5 @@ watch(
 .effort-labels button.hovered {
   color: var(--control-fg-strong);
 }
-.effort-labels button[aria-pressed=true] { font-weight: 600; color: var(--content-primary); }
+.effort-labels button[aria-pressed=true] { font-weight: var(--font-weight-medium); color: var(--content-primary); }
 </style>

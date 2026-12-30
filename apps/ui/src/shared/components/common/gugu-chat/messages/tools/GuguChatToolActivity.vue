@@ -334,14 +334,14 @@ onScopeDispose(() => {
   color: var(--content-secondary);
 }
 .viewed-summary {
-  display: inline-flex; align-items: center; gap: 6px; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-sm);
   min-height: var(--gugu-chat-tool-capsule-min-height); cursor: pointer;
   background: transparent; border: 0; border-radius: var(--radius-sm);
   color: var(--content-secondary); font-size: var(--font-size-xs);
 }
 .viewed-summary:hover { background: var(--surface-soft-hover); }
 .viewed-strip {
-  display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px 14px;
+  display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-xs) 0 6px 14px;
   padding-inline-start: 12px; border-inline-start: 1px solid var(--panel-divider);
 }
 .activity-timeline > .image-generation-status { margin-block-start: 5px; }

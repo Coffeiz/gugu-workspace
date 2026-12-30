@@ -535,6 +535,9 @@ importers:
       '@gugu/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@gugu/demo':
+        specifier: workspace:*
+        version: link:../../packages/demo
       '@gugu/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts

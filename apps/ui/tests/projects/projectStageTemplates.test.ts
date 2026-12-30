@@ -103,9 +103,9 @@ describe('新建项目模板区的静态布局约束', () => {
   })
 
   it('模板重命名复用单层输入框并为按钮预留尾部空间', () => {
-    expect(projectModalSource).toContain('class="tpl-name-input tpl-rename-input"')
+    expect(projectModalSource).toMatch(/<input[^>]*class="[^"]*\btpl-rename-input\b/)
     expect(projectModalSource).not.toContain('class="rename-sizer"')
     expect(styleDeclarations('.tpl-name-input').flex).toBe('1')
-    expect(styleDeclarations('.tpl-rename-input')['min-width']).toBe('0')
+    expect(styleDeclarations('.tpl-name-input')['min-width']).toBe('0')
   })
 })

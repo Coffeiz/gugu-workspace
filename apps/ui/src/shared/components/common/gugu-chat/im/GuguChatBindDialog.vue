@@ -14,8 +14,8 @@
 
 <script setup lang="ts">
 /**
- * 聊天内「扫码绑定 IM」弹窗：咕咕回复里点 [扫码绑定…](gugu://bind-im/<platform>)
- * 按钮触发。只做展示，二维码生成（QRCode.toCanvas）、轮询和连接状态仍由
+ * 聊天内「扫码绑定 IM」弹窗：由智能视图的绑定按钮触发。
+ * 只做展示，二维码生成（QRCode.toCanvas）、轮询和连接状态仍由
  * GuguChat.vue 的 openChatImBind() 持有——那是跨请求的轮询状态机，不是纯展示。
  * canvasEl 通过 defineExpose 暴露给它做 QRCode.toCanvas(canvasEl, ...)。
  */
@@ -51,25 +51,25 @@ defineExpose({ canvasEl: computed(() => canvasEl.value) })
 }
 .cb-modal {
   /* 玻璃外观复用全局 .popup-menu（与右键菜单完全一致）；这里只管布局 + 固定宽度（防止加载前后变宽）*/
-  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-sm);
   width: 230px; box-sizing: border-box;
   padding: 18px 20px 14px;
 }
-.cb-title { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+.cb-title { font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: var(--text-primary); }
 .cb-qr {
   width: 168px; height: 168px; border-radius: 10px;
   background: #fff; padding: 6px; box-sizing: border-box;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 18%, transparent);
 }
 .cb-hint, .cb-err {
-  font-size: 11.5px; text-align: center; line-height: 1.5; max-width: 190px;
+  font-size: var(--font-size-sm); text-align: center; line-height: 1.5; max-width: 190px;
   min-height: 33px;          /* 预留 ~2 行：二维码/提示加载前后弹窗高度不跳 */
   display: flex; align-items: center; justify-content: center;
 }
 .cb-hint { color: var(--text-secondary); }
 .cb-err  { color: rgba(200,80,80,0.9); }
 .cb-cancel {
-  margin-top: 2px; padding: 5px 16px; font-size: 12px;
+  margin-top: 2px; padding: 5px var(--space-lg); font-size: var(--font-size-sm);
   color: var(--text-secondary); background: color-mix(in srgb, var(--action-primary) 10%, transparent);
   border: none; border-radius: 999px; cursor: pointer;
 }

@@ -16,7 +16,7 @@ import { useProjectStore } from '@/stores/projects'
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
 import { createPathFileFixture, pathFileAccessKey } from '../fixtures/pathFileFixtures'
 import { createProjectFixture } from '../fixtures/projectFixtures'
-import { calendarEventsKey, createCalendarFixture, mindAccess, scheduleAccess } from '../fixtures/workspaceFixtures'
+import { calendarEventsKey, createCalendarFixture, mindAccess, readOnly, scheduleAccess } from '../fixtures/workspaceFixtures'
 
 /** project 不是侧栏视图，是「项目窗口」特写；chat 是文档页里的 GuguChat 只读窗口预览。 */
 export type WorkspaceView = 'projects' | 'calendar' | 'notes' | 'canvases' | 'schedules' | 'project' | 'chat'
@@ -87,11 +87,16 @@ export async function mountWorkspace({ el, view, root, props }: WorkspaceMountOp
   app.provide(calendarEventsKey, calendar.events)
   app.provide(scheduleAccessKey, scheduleAccess)
   app.provide(calendarSyncAccessKey, {
-    api: { status: async () => ({}), connections: async () => [] },
+    api: {
+      status: async () => ({ google: false }), connections: async () => [],
+      authorize: readOnly, complete: readOnly, calendars: readOnly, select: readOnly, unselect: readOnly,
+      refresh: readOnly, disconnect: readOnly, events: readOnly,
+    },
+    importIcs: readOnly, openAuthorization: readOnly,
     consumeAuthorization: () => undefined,
   })
   app.provide(backgroundRequest, async () => ({ items: [] }))
-  app.provide(mailAccessKey, { request: async () => [] })
+  app.provide(mailAccessKey, { request: async <T>() => [] as T })
   await router.isReady()
   // 笔记和画布面板直接挂载，没有 RouterView 为编辑器的离开守卫提供当前路由。
   if (view === 'notes' || view === 'canvases') app.provide(matchedRouteKey, computed(() => router.currentRoute.value.matched[0]))

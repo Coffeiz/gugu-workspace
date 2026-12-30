@@ -106,7 +106,7 @@ onBeforeUnmount(() => unregEsc?.())
 .bm-center {
   position: fixed; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  padding: 24px;
+  padding: var(--space-xl);
   pointer-events: none;
 }
 .bm-overlay.bm-contained, .bm-center.bm-contained { position: absolute; }

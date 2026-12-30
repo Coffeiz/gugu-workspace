@@ -13,7 +13,7 @@ export interface ProjectWorkspaceBinding {
 }
 
 export interface ProjectAccess {
-  listContacts?(): Promise<{ id: number; name: string }[]>
+  listContacts?(): Promise<(ClientFields & { id: number })[]>
   createContact?(fields: ClientFields): Promise<{ id: number; name: string }>
   pickWorkspace?(name?: string): Promise<`desktop:${string}` | null>
   listWorkspaceBindings?(id: number): Promise<ProjectWorkspaceBinding[]>

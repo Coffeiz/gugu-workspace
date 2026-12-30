@@ -41,11 +41,11 @@ dl { margin-block: var(--space-md); }
   border-top: 1px solid var(--content-divider);
 }
 .role-row:last-child { border-bottom: 1px solid var(--content-divider); }
-dt { display: flex; justify-content: space-between; color: var(--content-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+dt { display: flex; justify-content: space-between; color: var(--content-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 dt span { color: var(--content-tertiary); font-variant-numeric: tabular-nums; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .example { font-size: var(--font-size-md); }
-.role-row:first-child .example { font-weight: var(--font-weight-bold); }
+.role-row:first-child .example { font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); }
 .role-list, .role-list > div { display: grid; gap: var(--space-sm); }
 .role-list > div { grid-template-columns: 14rem minmax(0, 1fr); }
 code { color: var(--content-body); font-family: var(--font-family-mono); }

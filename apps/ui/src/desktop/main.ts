@@ -26,11 +26,13 @@ import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
 import { mcpAccessKey } from '@/services/resourceAccess'
 import { i18n } from '@/i18n'
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
-import { initializeDesktopTheme } from '@/composables/core/useTheme'
+import { initializeDesktopTheme, initializeTheme } from '@/composables/core/useTheme'
 import { chatFabHost } from './chat-fab/bridge'
 import { installEnterDirective } from '@/directives/enter'
 
-initializeDesktopTheme()
+const designPreview = import.meta.env.DEV && /^\/design\/?$/.test(location.pathname)
+if (designPreview) initializeTheme()
+else initializeDesktopTheme()
 setupInteractionRuntime()
 const query = new URLSearchParams(location.search)
 const nativeChatPanel = chatFabHost && query.get('chatFabPanel') === '1'
@@ -39,7 +41,7 @@ const projectId = Number(query.get('projectWindow'))
 const nativeProject = projectWindowBridge && Number.isSafeInteger(projectId) && projectId > 0
 
 export async function mountDesktop() {
-  if (import.meta.env.DEV && /^\/design\/?$/.test(location.pathname)) {
+  if (designPreview) {
     const [{ default: DesignPage }, { default: ConfirmDialog }, { default: AppToast }] = await Promise.all([
       import('@/views/Design/index.vue'),
       import('@/components/common/overlays/ConfirmDialog.vue'),
@@ -47,7 +49,8 @@ export async function mountDesktop() {
     ])
     const app = createApp({ render: () => [h(DesignPage), h(ConfirmDialog, { teleportTo: 'body' }), h(AppToast)] })
     installEnterDirective(app)
-    app.use(createPinia()).use(i18n).use(ArcoVue).mount('#app')
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: DesignPage }] })
+    app.use(router).use(createPinia()).use(i18n).use(ArcoVue).mount('#app')
     installOverlayScrollbars()
     return
   }

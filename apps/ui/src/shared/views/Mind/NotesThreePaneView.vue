@@ -896,7 +896,7 @@ onBeforeUnmount(() => {
 .ntp-state { color: var(--text-secondary); }
 .ntp-empty-state { --empty-description-width: 220px; }
 .ntp-loading-skeleton { padding: var(--space-lg); }
-.ntp-loading { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); color: var(--text-secondary); font-size: 12.5px; line-height: 1.5; }
+.ntp-loading { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); color: var(--text-secondary); font-size: var(--font-size-ui); line-height: 1.5; }
 .ntp-spinner {
   width: 15px; height: 15px; flex: none; box-sizing: border-box; display: inline-block;
   border: 2px solid color-mix(in srgb, var(--text-primary) 13%, transparent);
@@ -907,10 +907,10 @@ onBeforeUnmount(() => {
 .ntp-loading-more { min-height: 38px; padding: var(--space-sm) var(--space-sm) var(--space-md); }
 .ntp-day-label {
   display: flex; align-items: baseline; gap: var(--space-sm);
-  padding: var(--space-md) var(--space-xs) var(--space-sm); font-size: 12px; font-weight: 600; color: var(--content-heading);
+  padding: var(--space-md) var(--space-xs) var(--space-sm); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-heading);
 }
 .ntp-day-label:first-child { padding-top: var(--space-xs); }
-.ntp-day-label .n { font-weight: 400; color: var(--content-tertiary); }
+.ntp-day-label .n { font-weight: var(--font-weight-regular); color: var(--content-tertiary); }
 .ntp-item {
   display: block;
   width: 100%;
@@ -921,17 +921,17 @@ onBeforeUnmount(() => {
    不能像 NoteCard 旧底稿那样硬编码浅色 rgb，暗色下会变成浅底配浅字不可读 */
 .ntp-item.tint-palette { background: var(--note-paper-palette); }
 .ni-head { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xs); }
-.ni-time { font-size: 11px; color: var(--content-tertiary); font-variant-numeric: tabular-nums; flex: none; }
+.ni-time { font-size: var(--font-size-xs); color: var(--content-tertiary); font-variant-numeric: tabular-nums; flex: none; }
 .ni-title {
-  flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--text-primary);
+  flex: 1; min-width: 0; font-size: var(--font-size-md); line-height: 1.4; font-weight: var(--font-weight-medium); color: var(--text-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }
 .ni-preview {
-  font-size: 12.5px; color: var(--text-secondary); line-height: 1.55;
+  font-size: var(--font-size-ui); color: var(--text-secondary); line-height: 1.55;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   margin-bottom: var(--space-sm);
 }
-.ni-preview.no-title { -webkit-line-clamp: 3; color: var(--text-primary); font-weight: 500; }
+.ni-preview.no-title { -webkit-line-clamp: 3; color: var(--text-primary); font-weight: var(--font-weight-medium); }
 .ni-foot { display: flex; align-items: center; gap: var(--space-sm); min-height: 18px; }
 .ntp-item > .ni-delete {
   position: absolute; inset-inline-end: 13px; inset-block-start: 50%; translate: 0 -50%;
@@ -962,7 +962,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 1px 2px rgba(80, 90, 110, 0.18);
 }
 .pop-dot.none { background: repeating-conic-gradient(#dcdce2 0% 25%, #fff 0% 50%) 0 0 / 6px 6px; }
-.ni-task { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 11px; color: var(--text-secondary); }
+.ni-task { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); color: var(--text-secondary); }
 
 .ntp-list-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none; gap: var(--space-xs); margin-top: var(--space-sm); }
 .ntp-list-actions > button { min-height: 38px; }
@@ -989,7 +989,7 @@ onBeforeUnmount(() => {
 .ntp-detail-empty.ntp-loading { flex-direction: column; gap: var(--space-sm); text-align: center; }
 .rp-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin: 0; }
 /* 浏览器原生 input 的文字垂直居中与 h1 字形基线有约 1px 的差异，预览标题微调对齐编辑态。 */
-.rp-title { position: relative; flex: 1; min-width: 0; top: 1px; font-size: 23px; font-weight: 700; line-height: 1.35; margin: 0; color: var(--text-primary); }
+.rp-title { position: relative; flex: 1; min-width: 0; top: 1px; font-size: var(--font-size-xl); font-weight: var(--font-weight-medium); line-height: 1.35; margin: 0; color: var(--text-primary); }
 .rp-title-button {
   display: block; width: 100%; padding: 0; border: 0; background: transparent;
   color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: text;
@@ -1004,7 +1004,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 0; outline: none; background: transparent;
   margin: 0;
-  font: 700 23px/1.35 var(--font-sans); color: var(--text-primary);
+  font: var(--font-weight-medium) var(--font-size-xl)/1.35 var(--font-sans); color: var(--text-primary);
   caret-color: var(--input-caret-color); resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
@@ -1036,7 +1036,7 @@ html[data-theme='dark'] html[data-theme='dark'] .rp-editor :deep(.app-action-but
    工具栏/完成取消钉底，底部只留 12px 呼吸空间 */
 .rp-editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .rp-editor :deep(.ne-body) { flex: 1; min-height: 0; overflow-y: auto; }
-.rp-editor :deep(.ProseMirror) { font-size: 14px; }
+.rp-editor :deep(.ProseMirror) { font-size: var(--font-size-md); }
 /* 宽笔记窗格的工具按钮整体放大，尺寸与间距由 NoteEditor 统一消费，避免主工具和抽屉
    选项被各自的局部规则覆盖成不同点击盒子。 */
 .rp-editor :deep(.ne-toolbar) {
@@ -1072,14 +1072,14 @@ html[data-theme='dark'] html[data-theme='dark'] .rp-editor :deep(.app-action-but
   margin-top: var(--space-md); padding-top: var(--space-md);
   border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
-.info-title { font-size: 12px; font-weight: 600; color: var(--content-heading); margin-bottom: var(--space-sm); }
+.info-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-heading); margin-bottom: var(--space-sm); }
 .kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); padding: var(--space-xs) 0; }
-.kv .k { font-size: 12px; color: var(--content-tertiary); flex: none; }
-.kv .v { font-size: 12.5px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.kv .k { font-size: var(--font-size-sm); color: var(--content-tertiary); flex: none; }
+.kv .v { font-size: var(--font-size-ui); color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .record-date-value { display: flex; align-items: center; justify-content: flex-end; width: 98px; flex: 0 0 98px; min-width: 0; }
 .record-date-value :deep(.dp-wrap) { width: 100%; }
-.record-date-value :deep(.dp-input) { min-height: 30px; padding: var(--space-xs) var(--space-sm); box-sizing: border-box; font-size: 12px; }
-.info-empty { font-size: 12px; color: var(--content-tertiary); line-height: 1.6; }
+.record-date-value :deep(.dp-input) { min-height: 30px; padding: var(--space-xs) var(--space-sm); box-sizing: border-box; font-size: var(--font-size-sm); }
+.info-empty { font-size: var(--font-size-sm); color: var(--content-tertiary); line-height: 1.6; }
 </style>
 <!-- 只读正文的排版结构（np-tasks / np-quote / 代码块…）是全局样式，NoteCard.vue 用同一份；
      本页独立于 Mind 路由挂载时也要加载它，否则任务/引用块退化为裸列表 -->

@@ -203,9 +203,9 @@ async function onTimezoneChange(value: string) {
 
 <style scoped>
 .pm-sync-hint { margin: 0; }
-.pm-timezone-control { display: flex; flex: 0 1 360px; flex-direction: column; gap: var(--space-xs); min-width: 220px; }
-.pm-timezone-control small { color: var(--content-tertiary); font-size: 11px; }
-:deep(.pm-timezone-control .asel-wrap), :deep(.pm-timezone-control .asel-trigger) { width: 100%; }
+.pm-timezone-control { display: flex; flex: 0 1 360px; flex-direction: column; gap: var(--space-xs); min-width: min(100%, 220px); }
+.pm-timezone-control small { color: var(--content-tertiary); font-size: var(--font-size-xs); }
+:deep(.pm-timezone-control .asel-trigger) { width: 100%; }
 :global(.asel-popup--model-list) { max-height: min(420px, calc(100vh - 32px)); overflow-y: auto; }
-@media (max-width: 720px) { .pm-timezone-row { align-items: stretch; flex-direction: column; gap: var(--space-sm); } .pm-timezone-control { max-width: none; } }
+@container (max-width: 460px) { .pm-timezone-row { align-items: stretch; flex-direction: column; gap: var(--space-sm); } .pm-timezone-control { flex: none; min-width: 0; } }
 </style>

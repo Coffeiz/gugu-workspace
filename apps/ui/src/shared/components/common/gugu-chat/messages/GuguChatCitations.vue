@@ -1,19 +1,12 @@
 <template>
   <div ref="messageContent" class="chat-assistant-content"
     @pointerover="onHover" @pointerout="onPointerOut" @focusin="onFocus" @focusout="scheduleClose" @click="onMessageClick"
-    @input="onSmartInput" @load.capture="showLoadedImage" @error.capture="markImageFailed">
+    @input="onSmartInput" @load.capture="showLoadedImage">
     <div class="msg-bubble md-body">
       <div v-for="(block, index) in blocks" :key="index" class="chat-assistant-block">
-        <div v-if="block.stream" class="chat-smart-stream">
-          <div class="chat-smart-stream-grid" :data-smart-ratio="block.stream.ratio">
-            <div v-for="region in block.stream.regions" :key="region.name" class="chat-smart-stream-region" :data-region="region.name" :data-status="region.status">
-              <MarkdownView :html="region.html" chat />
-            </div>
-          </div>
-        </div>
-        <MarkdownView v-else :html="block.html" chat :preserve-smart-blocks="block.smart"
-          :stream-motion="presenting && !block.smart && !block.cards"
-          :render-math="!block.smart && !block.cards" />
+        <MarkdownView :html="block.html" chat :preserve-smart-blocks="block.smart"
+          :stream-motion="presenting && !block.smart"
+          :render-math="!block.smart" />
       </div>
     </div>
   </div>
@@ -41,32 +34,28 @@
       </aside>
     </Transition>
   </Teleport>
+  <Teleport v-for="slot in objectSlots" :key="slot.key" :to="slot.target">
+    <SmartObjects :block="slot.block" :pool="pool" />
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, h, inject, nextTick, onBeforeUnmount, ref, render, shallowRef, watch } from 'vue'
-import { getActivePinia } from 'pinia'
+import { computed, h, nextTick, onBeforeUnmount, ref, render, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAuthStore } from '@/stores/auth'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { decorateChatSources, type ChatSource } from '../sessions/chatSources'
-import { useChatProjectCards } from './cards/chatProjectCards'
-import { useChatFileCards } from './cards/chatFileCards'
-import { useChatNoteCards } from './cards/chatNoteCards'
-import { useChatEventCards } from './cards/chatEventCards'
-import { useChatSkillCards } from './cards/chatSkillCards'
-import { useChatScheduleCards } from './cards/chatScheduleCards'
-import { chatCalendarEventsKey } from '../messages/chatPresentationAccess'
-import { applyChatCardSnapshots, stripChatCardSnapshotMarkers } from './cards/chatCardSnapshots'
 import { useCitationSiteNames } from './useCitationSiteNames'
 import Icon from '@/components/common/icons/Icon.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import { smartViewIcons, updateSmartViewControl } from './smart/chatSmartLayout'
-import { readSmartStream, type SmartStreamLayout } from './smart/chatSmartStream'
+import { smartViewIcons, updateListCount, updateSmartViewControl } from './smart/chatSmartLayout'
 import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chatSmartInteractive'
 
-const props = defineProps<{ html: string; text: string; presenting: boolean; sources?: readonly ChatSource[]; snapshotMessage?: string }>()
+import { createObjectPool } from './smart/objectData'
+import SmartObjects from './smart/SmartObjects.vue'
+import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
+
+const props = defineProps<{ html: string; text: string; presenting: boolean; sources?: readonly ChatSource[] }>()
 const emit = defineEmits<{ 'body-click': [event: MouseEvent] }>()
 function onMessageClick(event: MouseEvent) {
   if (selectSmartViewOption(event.target) || handleSmartInteractiveClick(event.target)) return
@@ -74,39 +63,13 @@ function onMessageClick(event: MouseEvent) {
   emit('body-click', event)
 }
 const { t } = useI18n()
-const desktop = Boolean(inject(chatCalendarEventsKey, null))
-const auth = !desktop && getActivePinia() ? useAuthStore() : null
-const projectHtml = useChatProjectCards(() => stripChatCardSnapshotMarkers(props.html), () => !props.presenting)
-const noteHtml = useChatNoteCards(() => projectHtml.value, () => !props.presenting)
-const eventHtml = useChatEventCards(() => noteHtml.value, () => !props.presenting)
-const skillHtml = useChatSkillCards(() => eventHtml.value, () => !props.presenting)
-const scheduleHtml = useChatScheduleCards(() => skillHtml.value, () => !props.presenting)
-// 裸地址要等换行或回复播完，避免提前请求仍在增长的引用。
-const objectHtml = useChatFileCards(() => scheduleHtml.value,
-  () => props.presenting ? props.text.slice(props.text.lastIndexOf('\n') + 1).trim() : '', desktop)
 function showLoadedImage(event: Event) {
   const image = event.target
-  if (!(image instanceof HTMLImageElement)) return
-  if (image.classList.contains('chat-object-image-preview')) {
-    image.classList.toggle('is-portrait', image.naturalHeight > image.naturalWidth)
-    image.classList.add('is-loaded')
-  } else if (image.parentElement?.classList.contains('chat-folder-card-tile')) {
-    image.classList.add('is-loaded')
-  } else if (image.parentElement?.classList.contains('chat-source-icon')) {
-    image.classList.add('is-loaded')
-  }
-}
-function markImageFailed(event: Event) {
-  const image = event.target
-  if (image instanceof HTMLImageElement && image.classList.contains('chat-object-image-preview'))
-    image.classList.add('is-failed')
+  if (image instanceof HTMLImageElement && image.parentElement?.classList.contains('chat-source-icon')) image.classList.add('is-loaded')
 }
 const namedSources = useCitationSiteNames(() => props.presenting ? [] : props.sources ?? [])
 const decorated = computed(() => {
-  const account = desktop ? 'desktop' : auth?.user?.id
-  const html = !props.presenting && props.snapshotMessage && account
-    ? applyChatCardSnapshots(objectHtml.value, JSON.stringify([account, props.snapshotMessage]), t('chatUi.cardSnapshot'))
-    : objectHtml.value
+  const html = props.html
   return !props.presenting && (namedSources.value.length || /(?:来源|Sources?)/iu.test(html))
     ? decorateChatSources(html, namedSources.value)
     : { html, groups: [] }
@@ -114,8 +77,8 @@ const decorated = computed(() => {
 
 const blocks = computed(() => {
   const { html } = decorated.value
-  const original: { html: string; smart: boolean; cards?: boolean; stream?: SmartStreamLayout }[] = [{ html, smart: false }]
-  if (!html.includes('chat-smart-view') && !html.includes('chat-object-cards')) return original
+  const original: { html: string; smart: boolean }[] = [{ html, smart: false }]
+  if (!html.includes('chat-smart-view')) return original
   const content = document.createElement('template')
   content.innerHTML = html
   const result: typeof original = []
@@ -128,20 +91,35 @@ const blocks = computed(() => {
   for (const node of [...content.content.childNodes]) {
     if (node instanceof HTMLElement && node.matches('section.chat-smart-view')) {
       flushProse()
-      result.push({ html: node.outerHTML, smart: true, stream: readSmartStream(node) })
-    } else if (node instanceof HTMLElement && node.matches('.chat-object-cards')) {
-      // 已生成的对象卡片独立渲染，后续文字增量不会重建卡片及其图片。
-      flushProse()
-      result.push({ html: node.outerHTML, smart: false, cards: true })
+      result.push({ html: node.outerHTML, smart: true })
     } else {
       prose.content.appendChild(node)
     }
   }
   flushProse()
-  return result.some(block => block.smart || block.cards) ? result : original
+  return result.some(block => block.smart) ? result : original
 })
 
 const messageContent = ref<HTMLElement>()
+const pool = createObjectPool()
+type ObjectSlot = { key: number; target: HTMLElement; block: ObjectBlock }
+const objectSlots = shallowRef<ObjectSlot[]>([])
+let sequence = 0
+// MarkdownView 保留未变化的 DOM，流式追加时按挂载点复用组件。
+watch([messageContent, blocks], () => {
+  const old = new Map(objectSlots.value.map(slot => [slot.target, slot]))
+  const next: ObjectSlot[] = []
+  let count = 0
+  for (const target of messageContent.value?.querySelectorAll<HTMLElement>('.chat-smart-layout-view [data-smart-objects]') ?? []) {
+    try {
+      const block = parseObjectBlock(JSON.parse(target.dataset.smartObjects!))
+      count += block.refs.length
+      if (count > 30) throw new Error()
+      next.push(old.get(target) ?? { key: ++sequence, target, block })
+    } catch { target.textContent = t('smartView.unavailable') }
+  }
+  if (old.size || next.length) objectSlots.value = next
+}, { flush: 'post' })
 const chartSlots = new Map<HTMLElement, () => void>()
 watch([messageContent, blocks], async (_, __, onCleanup) => {
   const slots = new Set(messageContent.value?.querySelectorAll<HTMLElement>('.chat-smart-layout-view figure[data-smart-chart]'))
@@ -165,6 +143,7 @@ watch([messageContent, blocks], (_, __, onCleanup) => {
   const root = messageContent.value
   root?.querySelectorAll<HTMLInputElement>('input:is([data-smart-slider], [data-smart-input], [data-smart-checklist])')
     .forEach(updateSmartViewControl)
+  root?.querySelectorAll<HTMLElement>('[data-smart-list]:not([data-smart-filter])').forEach(updateListCount)
   const slots = root?.querySelectorAll<HTMLElement>('.chat-smart-layout-view [data-smart-icon]')
   for (const slot of slots ?? []) {
     const icon = smartViewIcons.get(slot.dataset.smartIcon ?? '')
@@ -322,7 +301,7 @@ onBeforeUnmount(close)
   max-width: min(100%, 12em); box-sizing: border-box; padding: 0.08em 0.62em; margin-inline-start: 0.25em;
   border: 1px solid var(--action-outline); border-radius: var(--radius-pill);
   background: var(--action-soft); color: var(--content-primary);
-  font-size: 0.85em; font-weight: 500; line-height: 1.55; vertical-align: middle; text-decoration: none;
+  font-size: 0.85em; font-weight: var(--font-weight-medium); line-height: 1.55; vertical-align: middle; text-decoration: none;
   transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);
 }
 .chat-assistant-content :deep(.md-view a.chat-source-pill:is(:hover, :focus-visible)) {
@@ -346,7 +325,7 @@ onBeforeUnmount(close)
 .chat-citation-preview {
   position: fixed;
   box-sizing: border-box; width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto;
-  display: grid; gap: 6px; padding: 12px;
+  display: grid; gap: var(--space-sm); padding: var(--space-md);
   border: 1px solid var(--popup-surface-border); border-radius: var(--popup-surface-radius);
   background: var(--popup-surface-bg); box-shadow: var(--popup-surface-shadow); color: var(--content-primary);
   backdrop-filter: var(--popup-surface-blur); font-size: var(--font-size-sm); line-height: 1.5; overflow-wrap: anywhere;
@@ -356,7 +335,7 @@ onBeforeUnmount(close)
 .chat-citation-preview p, .citation-site, .citation-date, .citation-controls { color: var(--content-secondary); font-size: var(--font-size-xs); }
 .citation-site { display: flex; align-items: center; gap: 0.4em; }
 .chat-citation-preview p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.citation-controls { display: flex; align-items: center; gap: 4px; }
+.citation-controls { display: flex; align-items: center; gap: var(--space-xs); }
 .citation-controls span { margin-inline-start: auto; }
 .citation-controls button { padding: 2px 6px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; cursor: pointer; }
 .citation-controls button:disabled { opacity: 0.45; cursor: default; }
@@ -364,3 +343,5 @@ onBeforeUnmount(close)
 .citation-preview-enter-active, .citation-preview-leave-active { transition: opacity var(--motion-hover-control) var(--motion-ease-standard); }
 .citation-preview-enter-from, .citation-preview-leave-to { opacity: 0; }
 </style>
+
+<style scoped src="./smart/smart-view.css"></style>

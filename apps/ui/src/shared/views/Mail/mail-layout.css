@@ -45,8 +45,8 @@
   background: var(--selection-bg);
   color: var(--selection-fg);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
   text-align: center;
 }
-.mail-nav-row { width: 100%; text-align: left; border: 1px solid transparent; box-sizing: border-box; min-height: var(--sidebar-tab-height); padding: var(--space-xs) var(--space-sm); font: inherit; line-height: var(--line-height-ui); color: var(--content-primary); background: transparent; cursor: pointer; }
+.mail-nav-row { width: 100%; text-align: left; border: 1px solid transparent; box-sizing: border-box; min-height: var(--sidebar-tab-height); padding: var(--space-xs) var(--space-sm); font: inherit; font-size: var(--font-size-ui); line-height: var(--line-height-ui); color: var(--content-primary); background: transparent; cursor: pointer; }
 .mail-nav-row:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }

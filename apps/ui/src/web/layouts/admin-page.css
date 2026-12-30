@@ -3,9 +3,9 @@
   --admin-page-inset: calc(var(--space-xl) + var(--space-md));
   --admin-page-top: calc(var(--space-xl) + var(--space-sm));
   --admin-page-bottom: var(--admin-page-top);
-  --admin-page-header-gap: calc(var(--space-lg) + var(--space-xs));
-  --admin-page-body-gap: var(--space-lg);
-  --admin-page-panel-gap: var(--space-md);
+  --admin-page-header-gap: var(--space-lg);
+  --admin-page-body-gap: var(--space-md);
+  --admin-page-panel-gap: var(--page-panel-gap);
 }
 
 .admin-main :deep(.page-header) {
@@ -52,9 +52,9 @@
 .admin-main :deep(.page-title) {
   margin: 0;
   color: var(--content-heading);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
 .admin-main :deep(.page-desc) {
@@ -93,8 +93,8 @@
   margin: 0;
   color: var(--content-heading);
   font-size: var(--font-size-lg);
-  font-weight: 600;
-  line-height: 1.25;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
 }
 .admin-main :deep(.card-head p) {
   margin: var(--space-xs) 0 0;

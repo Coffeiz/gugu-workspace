@@ -111,12 +111,10 @@ html[data-theme='dark'][data-family] .pm-nav-divider {
   background: var(--divider-line);
 }
 
-html[data-theme][data-family] .topbar .btn-ghost-custom,
-html[data-theme][data-family] .sample-topbar .sample-ghost {
+html[data-theme][data-family] .topbar .btn-ghost-custom {
   --topbar-btn-shadow: none;
   box-shadow: none !important;
 }
-html[data-theme][data-family] .topbar .btn-ghost-custom:hover,
-html[data-theme][data-family] .sample-topbar .sample-ghost:hover {
+html[data-theme][data-family] .topbar .btn-ghost-custom:hover {
   box-shadow: none !important;
 }

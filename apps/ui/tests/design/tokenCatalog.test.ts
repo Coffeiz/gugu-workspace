@@ -3,9 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { tokenCatalog } from '@/views/Design/data/tokenCatalog'
 
 describe('设计令牌目录契约', () => {
-  it('间距、字号、圆角各自只保留四个主档位', () => {
-    expect(tokenCatalog.filter(token => token.variable.startsWith('--space-'))).toHaveLength(4)
-    expect(tokenCatalog.filter(token => token.variable.startsWith('--font-size-'))).toHaveLength(4)
+  it('公开常用排版和间距档位，选项与面板间距单独维护', () => {
+    const names = tokenCatalog.map(token => token.variable)
+    expect(names).toEqual(expect.arrayContaining([
+      ...['xs', 'sm', 'ui', 'md', 'lg', 'xl'].map(size => '--font-size-' + size),
+      ...['regular', 'medium', 'semibold', 'bold'].map(weight => '--font-weight-' + weight),
+      ...['xs', 'sm', 'md', 'lg', 'xl'].map(space => '--space-' + space),
+      ...['xs', 'sm', 'md', 'lg'].map(size => '--control-height-' + size),
+      '--option-gap', '--page-panel-gap', '--settings-divider-gap',
+    ]))
     expect(tokenCatalog.filter(token => token.variable.startsWith('--radius-') && token.variable !== '--radius-pill' && token.variable !== '--radius-compact')).toHaveLength(4)
   })
 

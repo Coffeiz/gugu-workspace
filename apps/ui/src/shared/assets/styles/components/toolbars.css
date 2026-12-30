@@ -15,7 +15,8 @@
 :is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) .app-action-button.is-fit {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
-  padding-block: 0;
+  padding: 0 var(--space-md);
+  font-size: var(--font-size-sm);
 }
 header.mail-pane-toolbar > .search-input {
   height: var(--toolbar-compact-control-height);

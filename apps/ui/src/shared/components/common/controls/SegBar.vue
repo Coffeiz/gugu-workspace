@@ -126,7 +126,7 @@ async function clickStage(i: number) {
 </script>
 
 <style scoped>
-.seg-bar { display: flex; gap: 2px; height: 5px; position: relative; }
+.seg-bar { display: flex; gap: var(--space-xs); height: 5px; position: relative; }
 .seg {
   flex: 1; height: 100%; border-radius: 99px;
   background: rgba(0,0,0,0.07); cursor: pointer;

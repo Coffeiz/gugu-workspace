@@ -229,6 +229,7 @@ const previewModels = ['MiniMax-M3.1-Flash', 'qwen4-max', 'glm-5.3', 'deepseek-f
 
 export const chatModelCatalog = {
   selectionKey: 'gugu:site:preview',
+  read: async () => null,
   select: async () => undefined,
   list: async () => ({
     defaultId: previewModels[0],

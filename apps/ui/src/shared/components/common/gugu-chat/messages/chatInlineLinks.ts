@@ -1,7 +1,7 @@
 import { PhGlobe, PhGithubLogo, PhFolderSimple } from '@phosphor-icons/vue'
 import { escapeHtml } from '@/utils/escapeHtml'
 import { fileListIcon } from '@/utils/fileTypes'
-import { renderCardIcon } from './cards/chatObjectCards'
+import { renderCardIcon } from './chatLinkIcons'
 
 export const chatInlineLinkClass = 'chat-inline-link'
 

@@ -617,7 +617,7 @@ defineExpose({ rootEl: cardRef })
   height: calc(1.35em + 8px);
   border: none; outline: none; background: none; padding: 0 0 7px; margin-bottom: 4px;
   border-bottom: 1px solid rgba(80,90,110,0.1);
-  font-size: 14px; font-weight: 600; line-height: 1.35;
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.35;
   color: var(--text-primary); font-family: var(--font-sans);
 }
 .nc-edit-head { position: relative; flex-shrink: 0; }
@@ -646,8 +646,8 @@ defineExpose({ rootEl: cardRef })
 .note-card.canvas-mode:not(.editing) .nc-head ~ .nc-body { padding-top: var(--space-xs); }
 
 .nc-head {
-  display: flex; align-items: center; gap: 6px;
-  margin-bottom: 4px; position: relative; z-index: 1;
+  display: flex; align-items: center; gap: var(--space-sm);
+  margin-bottom: var(--space-xs); position: relative; z-index: 1;
 }
 .nc-head.has-visible-actions .nc-title { padding-right: 46px; box-sizing: border-box; }
 /* 只有正文存在时才分割——纯标题便签不该悬空挂一条线 */
@@ -660,7 +660,7 @@ defineExpose({ rootEl: cardRef })
    本来就该短，单行更符合预期，也让编辑/只读两态的几何完全对齐。 */
 .nc-title {
   flex: 1; min-width: 0; cursor: text;
-  font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-primary);
+  font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: 1.35; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* .nc-icon 按钮的绘制已上收到 CardAffordances 的统一悬浮按钮契约
@@ -681,20 +681,20 @@ defineExpose({ rootEl: cardRef })
   overflow: hidden;
 }
 .nc-expand {
-  margin-top: 4px; padding: 0; border: none; background: none;
-  font-size: 11px; color: var(--color-primary); cursor: pointer;
+  margin-top: var(--space-xs); padding: 0; border: none; background: none;
+  font-size: var(--font-size-xs); color: var(--color-primary); cursor: pointer;
   font-family: var(--font-sans); position: relative; z-index: 1;
 }
 
-.nc-conflict { font-size: 11px; color: #b07858; white-space: nowrap; }
+.nc-conflict { font-size: var(--font-size-xs); color: #b07858; white-space: nowrap; }
 /* "完成"退出编辑：点卡外面自动保存退出这个出口不够显眼（画布上尤其容易让人以为点哪都还在
    编辑器范围内），常驻在工具栏右端兜底。默认没有描边/底色，跟其它卡片的按钮同一个语言——
    平时融进工具栏，只在悬停时才提示"这是个可点的东西"。 */
 .nc-done-btn {
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; gap: var(--space-xs);
   box-sizing: border-box; height: var(--ne-tool-size);
   border: none; background: none; padding: 0 8px; border-radius: 6px;
-  font-size: 11.5px; font-weight: 600; color: var(--color-primary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-primary);
   cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
   transition: background 0.12s;
 }

@@ -14,7 +14,6 @@
   word-break: break-word; overflow-wrap: break-word;
 }
 :deep(.md-body) {
-  --chat-single-card-width: 420px;
   --chat-markdown-padding-inline: 13px;
   padding: 10px var(--chat-markdown-padding-inline);
 }
@@ -41,12 +40,8 @@
   box-sizing: border-box; inline-size: fit-content;
   max-inline-size: var(--chat-assistant-bubble-max-width); min-inline-size: 0;
 }
-:deep(.msg:is(.ai, .member) .msg-bubble:has(:is(table, pre, img, .chat-object-cards, .chat-smart-view, .chat-smart-stream, .md-mermaid))) {
+:deep(.msg:is(.ai, .member) .msg-bubble:has(:is(table, pre, img, .chat-smart-view, .md-mermaid))) {
   inline-size: var(--chat-assistant-bubble-max-width);
-}
-:deep(.msg:is(.ai, .member) .msg-bubble:has(> .md-table-host:only-child > .md-view > .chat-object-cards:not(.is-multiple):only-child)),
-:deep(.msg.ai .msg-bubble:has(> .chat-assistant-block:only-child > .md-table-host > .md-view > .chat-object-cards:not(.is-multiple):only-child)) {
-  max-inline-size: min(var(--chat-assistant-bubble-max-width), calc(var(--chat-single-card-width) + 2 * var(--chat-markdown-padding-inline) + 2px));
 }
 :deep(.msg:is(.ai, .member) .msg-bubble),
 :deep(.md-view .chat-smart-view) {
@@ -62,18 +57,18 @@
 /* 引用/回复预览条：浅色小字，跟正文气泡区分开——只是提示"引用了什么"，不是正文。
    截到 8 行，超出部分靠 hover 的原生 title 提示看全文，避免长引用只剩一小段看不出内容。 */
 :deep(.msg-quoted) {
-  max-width: 88%; margin-bottom: 4px; padding: 6px 10px;
-  font-size: 12.5px; line-height: 1.5; color: var(--text-secondary);
+  max-width: 88%; margin-bottom: var(--space-xs); padding: 6px 10px;
+  font-size: var(--font-size-ui); line-height: 1.5; color: var(--text-secondary);
   background: var(--action-soft); border-left: 2.5px solid var(--action-outline);
   border-radius: 4px; white-space: pre-wrap; word-break: break-word;
   display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden;
 }
 
 :deep(.msg-footer) {
-  display: flex; align-items: center; gap: 4px;
+  display: flex; align-items: center; gap: var(--space-xs);
   margin-top: 3px; padding: 0 3px;
 }
-:deep(.msg-time) { font-size: 10px; color: var(--text-secondary); }
+:deep(.msg-time) { font-size: var(--font-size-xs); color: var(--text-secondary); }
 :deep(.msg.user .msg-footer) { padding-inline-end: 0; }
 :deep(.msg.user .msg-footer > .msg-time) { order: 1; }
 :deep(.msg-copy-btn) {

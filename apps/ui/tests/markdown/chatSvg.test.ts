@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { projectAccessKey } from '@/api/projects'
+import { desktopProjectAccess } from '@desktop/projects/access'
+import { mindAccessKey } from '@/services/mindAccess'
+import { desktopMindAccess } from '@desktop/mind/access'
 import { i18n } from '@/i18n'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
@@ -18,7 +24,10 @@ it('咕咕与外部回复共用预览、源码和复制，其他代码块保留�
   const app = createApp(() => h('div', [
     h(MarkdownView, { chat: true, html: renderChatMd('预览\n' + drawing + '\n\n```xml\n' + drawing + '\n```') }),
     h(ExternalReply, { message: { id: '1', role: 'assistant', text: fenced, createdAt: '' }, hasFollowingMessage: true }),
-  ])).use(i18n)
+  ])).use(i18n).use(createPinia())
+    .use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] }))
+    .provide(mindAccessKey, desktopMindAccess)
+    .provide(projectAccessKey, desktopProjectAccess)
   try {
     app.mount(host)
     await nextTick()

@@ -275,9 +275,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-sm);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
 }
 
 </style>

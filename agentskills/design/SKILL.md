@@ -34,10 +34,18 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 | 辅助 | 60% | `--content-secondary` 用于说明和提示，`--content-tertiary` 用于时间、计数、占位符和导航分组标签，`--content-disabled` 用于禁用控件。 |
 
 - 禁用控件同时使用正确的禁用属性和组件状态样式，不额外降低文字透明度。
-- 先判断信息用途，再选字号和字重。「消息偏好」「即时通讯」等内容分区标题即使字号小也用最高对比度。设置页分区使用 `--font-size-sm` 和 `--font-weight-bold`。
+- 先判断信息用途，再选字号和字重。「消息偏好」「即时通讯」等内容分区标题即使字号小也用最高对比度。设置页分区使用 `--font-size-ui` 和 `--font-weight-semibold`。
 - 组件直接写 `color: var(--content-body)` 等语义颜色。底层 `--text-opacity-*` 仅供令牌定义。不要硬编码黑白透明色、给父容器叠加透明度或单独覆盖暗色文字。占位符使用 `--input-placeholder` 并保持 `opacity: 1`。
 - `--content-muted` 是元数据的兼容别名。新代码使用明确的语义令牌。选中、危险、状态和强调背景上的文字使用对应组件令牌。
 - 验收时切换亮暗主题，检查实际表面上的标题、正文、说明和禁用项。修改档位时同步更新 [设计页目录](../../apps/ui/src/shared/views/Design/data/tokenCatalog.ts) 与本表，页面从 CSS 读取实际百分比。
+
+## 字号、字重与内容间距
+
+开发前按[跨端排版与内容间距规范](references/typography-spacing.md)选择角色。开发环境打开 `/design` 的「颜色、字体与空间」对照实际令牌和设置样例。
+
+- 用 `--font-size-*` 和 `--font-weight-*`。一级页、弹窗、面板、设置分组分别用 xl、lg、md、ui，标题统一 semibold。列表常态 ui regular，字段、选中项和常规按钮 ui medium。说明 sm，时间 xs。Markdown 由共享内容样式负责。
+- 同组连续可选行用 `--option-gap`。标题到说明、紧凑卡片之间、同组按钮之间用 xs，字段之间用 sm，面板内容用 `--page-content-inset`，无分割线的独立分组用 lg。页面玻璃面板之间只用 `--page-panel-gap`。
+- 父级负责间距。检查窄窗、长译文、亮暗主题和选中切换。修改基础令牌时同步设计页目录、角色示例和本规范。
 
 ## 交互规范
 
@@ -50,7 +58,9 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 个人设置各页的横向分割线与上下内容之间统一使用 `--settings-divider-gap`（默认引用 `--space-md`，12px）。按内容盒边缘到线的距离计算，两侧各留一份。优先使用共享 `.pm-section` 和 `.pm-sep`。父级已有行距时，子项不要再叠加同侧外边距。内嵌详情由实际容器提供间距，不能依赖跨组件相邻选择器。侧栏分组、浮层、表格和工具栏沿用各自令牌。调整后用 `/design` 的「设置分割线」和真实设置页对照检查。
 
-个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-sm`（30px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。
+控件按所在行选尺寸。行内操作、胶囊和常规分段内项用 SM（30px，12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。表单、下拉触发器、侧栏导航和弹窗底部操作用 MD（36px，13px）。个人设置的文字输入和同行操作用 MD（36px）。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。设置下拉触发器与独立操作按钮用 SM 高度（30px），宽度按内容自适应。桌面独立登录和注册的底部按钮同样用 SM，标题与关闭按钮放在同一行居中对齐。普通表单输入框、选择器、日期控件与同行操作统一 MD，高度和上下沿都要对齐。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。复用 ActionButton、SegmentedTabs、SelectPopup 与共享胶囊，禁止用页面局部高度覆盖组件。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
+
+个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-md`（36px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。
 
 - 按钮：圆角 8-9px，主色填充或 ghost 描边
 - **卡片悬浮操作按钮**：跨域契约统一定义在 `apps/ui/src/shared/assets/styles/components/card-actions.css`

@@ -165,7 +165,7 @@ defineExpose({
 
 <style scoped>
 .timeline-cols {
-  display: flex; gap: 14px; align-items: stretch;
+  display: flex; gap: var(--space-md); align-items: stretch;
   height: 100%; min-width: max-content;
   /* 两端留白和 NotesView.contentCenter() 共享实测坐标。CSS 的 vw/sidebar 公式只作首帧
      fallback；挂载后由 JS 写入同一坐标系的像素值，单列也不再受估算误差影响。 */
@@ -190,7 +190,7 @@ defineExpose({
   corner-shape: round;
   width: 440px; flex-shrink: 0; box-sizing: border-box;
   display: flex; flex-direction: column; min-height: 0; position: relative;
-  padding: 14px 12px 10px;
+  padding: 14px var(--space-md) 10px;
   scroll-snap-align: center;
   transform-origin: center center;
   /* 每日玻璃列是横向滚动的性能边界；列外内容不参与绘制，但列宽/列高仍保持稳定。 */
@@ -198,25 +198,25 @@ defineExpose({
   contain-intrinsic-size: 440px 560px;
 }
 .tl-col-head {
-  display: flex; align-items: center; gap: 8px;
-  flex-shrink: 0; padding: 0 4px 10px;
+  display: flex; align-items: center; gap: var(--space-sm);
+  flex-shrink: 0; padding: 0 var(--space-xs) 10px;
 }
-.tl-day { font-size: 26px; font-weight: 700; line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.tl-day { font-size: 26px; font-weight: var(--font-weight-medium); line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .tl-day.today { color: var(--color-primary); }
 .tl-day-side { display: flex; flex-direction: column; gap: 1px; }
-.tl-month { font-size: 11px; font-weight: 600; color: var(--text-secondary); line-height: 1.1; }
-.tl-week { font-size: 10.5px; color: var(--content-tertiary); line-height: 1.1; }
-.tl-count { margin-left: auto; font-size: 10.5px; color: var(--text-secondary); background: color-mix(in srgb, var(--action-primary) 10%, transparent); border-radius: 99px; padding: 1px 7px; }
+.tl-month { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--text-secondary); line-height: 1.1; }
+.tl-week { font-size: var(--font-size-xs); color: var(--content-tertiary); line-height: 1.1; }
+.tl-count { margin-left: auto; font-size: var(--font-size-xs); color: var(--text-secondary); background: color-mix(in srgb, var(--action-primary) 10%, transparent); border-radius: 99px; padding: 1px 7px; }
 
 /* 列内溢出自己竖滚（横向翻历史、纵向翻当天，互不打架） */
 .tl-col-body {
   flex: 1; min-height: 0; overflow-y: auto;
-  margin: 0 -4px; padding: 8px 10px 14px;
+  margin: 0 -4px; padding: var(--space-sm) 10px 14px;
   scrollbar-gutter: auto;
 }
-.note-stack { display: flex; flex-direction: column; gap: 10px; }
+.note-stack { display: flex; flex-direction: column; gap: var(--space-sm); }
 .tl-empty {
   align-self: flex-start;
-  padding: 48px 24px; font-size: 12.5px; color: var(--text-secondary);
+  padding: 48px var(--space-xl); font-size: var(--font-size-ui); color: var(--text-secondary);
 }
 </style>

@@ -552,7 +552,7 @@ describe('个人设置中的 IM 群权限', () => {
     app.mount(host)
     await flushUi()
 
-    ;(host.querySelector('[data-platform="telegram"] .pm-style-chip') as HTMLButtonElement).click()
+    ;(host.querySelector('[data-platform="telegram"] .pm-binding-code button') as HTMLButtonElement).click()
     await flushUi()
     expect(host.textContent).toContain('/bind 123456')
 
@@ -628,7 +628,7 @@ it('桌面 QQ 通过本机接口生成并显示私聊绑定码', async () => {
     document.body.appendChild(host)
     await mountDesktopProfilePane()
     await flushUi()
-    host.querySelector<HTMLButtonElement>('[data-platform="qq"] .pm-style-chip')?.click()
+    host.querySelector<HTMLButtonElement>('[data-platform="qq"] .pm-binding-code button')?.click()
     await flushUi()
     expect(qqPairing).toHaveBeenCalledWith({ action: 'bindingCode' })
     expect(host.querySelector('[data-platform="qq"] .pm-binding-code-value')?.textContent).toBe('123456')

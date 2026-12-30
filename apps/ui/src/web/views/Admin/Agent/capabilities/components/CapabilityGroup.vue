@@ -30,13 +30,13 @@ const { t } = useI18n()
 
 <style scoped>
 .capability-catalog-group { margin-top: 18px; }
-.capability-catalog-group h4 { margin: 0 0 9px; color: var(--content-heading); font-size: 12px; font-weight: 600; }
+.capability-catalog-group h4 { margin: 0 0 9px; color: var(--content-heading); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
 .capability-catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-md); }
 .capability-catalog-item { min-width: 0; padding: 10px var(--space-md); border: 1px solid rgba(255,255,255,0.07); border-radius: 9px; background: rgba(255,255,255,0.025); }
 .capability-catalog-item-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
-.capability-catalog-item code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6d8ee; font-size: 11px; }
-.capability-catalog-item-head span { flex: 0 0 auto; color: var(--content-tertiary); font-size: 10px; }
-.capability-catalog-item p { margin: 6px 0 5px; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
-.capability-catalog-item small { display: block; overflow: hidden; color: var(--content-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.capability-catalog-item code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6d8ee; font-size: var(--font-size-xs); }
+.capability-catalog-item-head span { flex: 0 0 auto; color: var(--content-tertiary); font-size: var(--font-size-xs); }
+.capability-catalog-item p { margin: 6px 0 5px; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
+.capability-catalog-item small { display: block; overflow: hidden; color: var(--content-secondary); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) { .capability-catalog-grid { grid-template-columns: 1fr; } }
 </style>

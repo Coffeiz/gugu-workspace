@@ -40,7 +40,7 @@ export default defineConfig(({ command }) => ({
       ...(command === 'serve' ? desktopSourceAliases : []),
       ...(base.resolve?.alias ?? []),
     ],
-    dedupe: [...(base.resolve?.dedupe ?? []), 'vue-router', 'vue-i18n', 'pinia', '@arco-design/web-vue'],
+    dedupe: [...(base.resolve?.dedupe ?? []), '@arco-design/web-vue'],
   },
   plugins: [
     ...(base.plugins ?? []),

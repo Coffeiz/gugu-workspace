@@ -22,7 +22,7 @@ function relink(id: Parameters<typeof pick>[0]) {
           <Icon name="admin.folder" size="sm" tone="inherit" />
           <span class="pm-workspace-name" :title="workspace.label">{{ workspace.label }}</span>
         </div>
-        <ActionButton fit variant="secondary" :disabled="busy" @click="relink(workspace.value)">
+        <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="relink(workspace.value)">
           {{ t('filesUi.relinkDesktopWorkspace') }}
         </ActionButton>
       </div>

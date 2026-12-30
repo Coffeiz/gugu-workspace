@@ -59,15 +59,15 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeOutside))
 
 <style scoped>
 .model-picker { min-width: 0; }
-.model-picker-row { display: flex; gap: 6px; min-width: 0; }
+.model-picker-row { display: flex; gap: var(--space-sm); min-width: 0; }
 .form-input { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; }
-.model-fetch-btn { flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--control-bg); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.model-fetch-btn { flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--control-bg); color: var(--text-secondary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .model-fetch-btn:disabled { opacity: .5; cursor: default; }
 :global(.popup-menu-host.model-options-host) { max-height: min(180px, calc(100dvh - 12px)); box-sizing: border-box; }
 .model-option { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .model-option + .model-option { margin-block-start: var(--option-gap); }
 .model-option:disabled { color: var(--text-secondary); cursor: default; }
 .model-option:hover:not(:disabled) { background: var(--control-bg-hover); }
-.model-option-hint { padding: 7px 9px; color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.model-option-hint { padding: 7px 9px; color: var(--text-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .model-option-hint.error { color: var(--status-danger); }
 </style>

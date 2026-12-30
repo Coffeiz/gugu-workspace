@@ -10,8 +10,8 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
 import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguChatMessageFooter.vue'
-import TurnArtifacts, { type TurnArtifactItem } from '@/components/common/gugu-chat/messages/tools/TurnArtifacts.vue'
-import { extractTurnArtifacts } from '@/components/common/gugu-chat/messages/tools/turnArtifacts'
+import TurnArtifacts from '@/components/common/gugu-chat/messages/tools/TurnArtifacts.vue'
+import { type TurnArtifactItem, extractTurnArtifacts } from '@/components/common/gugu-chat/messages/tools/turnArtifacts'
 import TurnWorkSummary from '@/components/common/gugu-chat/messages/tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from '@/components/common/gugu-chat/messages/tools/turnSummary'
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
@@ -29,7 +29,7 @@ import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPo
 import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
 import { i18n } from '@/i18n'
 import { useChatFileTargets } from '@/components/common/gugu-chat/messages/useChatFileTargets'
-import { useWorkspaceFileOpener } from '@/composables/mind/useMindRefActions'
+import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { LocalFileLink } from '../utils/localFileLinks'
@@ -52,24 +52,24 @@ import InteractionPromptCard from './InteractionPromptCard.vue'
 import { driverLabel } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail } from '../types'
 
-const { resolveAttachmentTarget } = useChatFileTargets()
-const openWorkspaceFile = useWorkspaceFileOpener()
+const { resolveAttachmentTarget, openLocalPath } = useChatFileTargets()
+const { openMindRef } = useMindRefActions()
 const files = usePathFileAccess()
 async function openFile({ path, absolute, sourceLines }: LocalFileLink) {
   try {
-    let id: string | number | undefined
+    let target: { id: string; kind: 'file' | 'folder' } | null | undefined
     if (absolute) {
-      const target = await resolveAttachmentTarget(path)
-      if (target?.kind === 'file') id = target.id
+      target = await resolveAttachmentTarget(path)
     } else {
       const root = decodeFileReferenceId(props.detail?.directoryId)
       if (!root || root.relativePath || typeof root.directoryId !== 'string')
         return showAppNotice(i18n.global.t('mindUi.referenceMissing'))
-      const target = await files.reference({ directoryId: root.directoryId, relativePath: path })
-      if (target.type === 'file') id = target.id
+      const ref = await files.reference({ directoryId: root.directoryId, relativePath: path })
+      target = { id: ref.id, kind: ref.type }
     }
-    if (!id || !await openWorkspaceFile(id, { revealUnsupportedFile: true, sourceLines }))
-      showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+    if (target && await openMindRef(target.kind, target.id, { revealUnsupportedFile: true, sourceLines })) return
+    if (absolute && await openLocalPath(path)) return
+    showAppNotice(i18n.global.t('mindUi.referenceMissing'))
   } catch (error) { showAppError(errorMessage(error)) }
 }
 
@@ -561,12 +561,6 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
               <TurnArtifacts
                 v-if="seg.artifacts.length"
                 :artifacts="seg.artifacts"
-                :session-id="null"
-                :is-group-session="false"
-                interaction-answer-mode="inline"
-                :copied-id="null"
-                :voice-playing-id="null"
-                :voice-bars="[]"
                 @open-file="openViewedImageFile"
                 @reference-click="openViewedImage"
               />
@@ -697,21 +691,21 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 7px;
+  gap: var(--space-xs) var(--space-sm);
   max-width: min(100%, 34rem);
   margin-top: var(--space-xs);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   line-height: 1.45;
 }
 .ea-run-outcome .msg-run-outcome-label {
   color: var(--color-danger, #b85b59);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 .ea-run-outcome .msg-run-retry {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
   padding: 2px 7px;
   border: 1px solid var(--danger-button-border);
   border-radius: var(--radius-xs);
@@ -761,7 +755,7 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-md);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.45;
   padding-block: 1px;
 }
@@ -824,7 +818,7 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
 
 .ea-msg-system {
   align-self: center;
-  padding: 4px 12px;
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-pill);
   background: var(--surface-soft);
   color: var(--content-secondary);

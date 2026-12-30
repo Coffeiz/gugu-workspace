@@ -2,7 +2,8 @@
   <component
     :is="href ? 'a' : 'button'"
     class="app-action-button"
-    :class="[`is-${variant}`, { 'is-fit': fit, 'has-progress': progress !== undefined }]"
+    :data-size="size"
+    :class="[`is-${variant}`, { 'is-fit': fit, 'is-flat': flat, 'has-progress': progress !== undefined }]"
     :style="progress === undefined ? undefined : { '--button-progress': Math.min(100, Math.max(0, progress)) + '%' }"
     :disabled="href ? undefined : disabled"
     :type="href ? undefined : type"
@@ -16,7 +17,9 @@
 
 <script setup lang="ts">
 withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'danger'
+  size?: 'sm' | 'md'
+  variant?: 'primary' | 'secondary' | 'danger' | 'success'
+  flat?: boolean
   disabled?: boolean
   progress?: number
   fit?: boolean
@@ -35,18 +38,16 @@ withDefaults(defineProps<{
 <style scoped>
 .app-action-button {
   box-sizing: border-box;
-  width: 64px;
   min-width: 64px;
-  height: 34px;
-  min-height: 34px;
-  flex: 0 0 64px;
+  min-height: var(--input-control-height);
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--space-sm);
+  padding: 0 var(--space-lg);
   border-radius: var(--radius-xs);
-  font: 500 13px/var(--line-height-ui) var(--font-sans);
+  font: var(--font-weight-medium) var(--font-size-ui)/var(--line-height-ui) var(--font-sans);
   white-space: nowrap;
   word-break: keep-all;
   writing-mode: horizontal-tb;
@@ -61,6 +62,11 @@ withDefaults(defineProps<{
     transform var(--motion-hover-control) var(--motion-ease-standard),
     filter var(--motion-hover-control) var(--motion-ease-standard),
     opacity var(--motion-hover-control) ease;
+}
+.app-action-button[data-size="sm"] {
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-md);
+  font-size: var(--font-size-sm);
 }
 .app-action-button[href] { text-decoration: none; }
 .app-action-button.is-fit { width: auto; min-width: 0; flex-basis: auto; }
@@ -98,19 +104,21 @@ withDefaults(defineProps<{
   background: var(--surface-raised);
   box-shadow: inset 0 1px 0 var(--highlight-soft), var(--button-shadow-hover);
 }
-/* 危险操作变体（删除/停用一类）：语义色走 --status-danger，随主题明暗自动取值 */
-.app-action-button.is-danger {
-  border: 1px solid color-mix(in srgb, var(--status-danger) 35%, transparent);
-  color: var(--status-danger);
-  background: var(--status-danger-bg);
+/* 成功和危险操作沿用相同的描边与悬停层级。 */
+.app-action-button.is-danger { --button-tone: var(--status-danger); background: var(--status-danger-bg); }
+.app-action-button.is-success { --button-tone: var(--status-success); background: var(--status-success-bg); }
+.app-action-button:is(.is-danger, .is-success) {
+  border: 1px solid color-mix(in srgb, var(--button-tone) 35%, transparent);
+  color: var(--button-tone);
   box-shadow: var(--button-shadow-rest);
 }
-.app-action-button.is-danger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--status-danger) 55%, transparent);
-  color: var(--status-danger);
-  background: color-mix(in srgb, var(--status-danger) 20%, transparent);
+.app-action-button:is(.is-danger, .is-success):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--button-tone) 55%, transparent);
+  background: color-mix(in srgb, var(--button-tone) 20%, transparent);
   box-shadow: var(--button-shadow-hover);
 }
+.app-action-button.is-flat,
+.app-action-button.is-flat:hover:not(:disabled) { box-shadow: none; }
 .app-action-button:active:not(:disabled) { transform: translateY(1px); opacity: .93; }
 .app-action-button:disabled { opacity: .5; cursor: default; }
 .app-action-button.has-progress:disabled { opacity: 1; }

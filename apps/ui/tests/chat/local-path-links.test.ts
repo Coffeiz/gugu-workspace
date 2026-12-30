@@ -38,12 +38,12 @@ describe('本地路径链接识别（咕咕聊天与外部智能体共享）', (
       'runtimeShowcaseMotion.ts',
       'notes.md',
     ])
-    expect(links[0]!.href).toBe('gugu://resolve-library-link/' + encodeURIComponent('file:///Users/demo/Desktop/workspace/gugu-demo/'))
+    expect(links[0]!.href).toBe('#local-file/' + encodeURIComponent('file:///Users/demo/Desktop/workspace/gugu-demo/'))
     expect(links[0]!.title).toBe('/Users/demo/Desktop/workspace/gugu-demo/')
-    expect(links[1]!.href).toBe('gugu://resolve-library-link/' + encodeURIComponent('file:///Users/demo/Desktop/workspace/gugu-demo/exports/runtime-readme-20261230/'))
+    expect(links[1]!.href).toBe('#local-file/' + encodeURIComponent('file:///Users/demo/Desktop/workspace/gugu-demo/exports/runtime-readme-20261230/'))
     expect(links[2]!.title).toBe('/Users/demo/Desktop/workspace/gugu-demo/exports/runtime-readme-20261230/kanban-drag-1-zh.gif')
-    expect(links[3]!.href).toBe('gugu://resolve-library-link/' + encodeURIComponent('file:///home/demo/project/report.pdf'))
-    expect(links[5]!.href).toBe('gugu://resolve-library-link/' + encodeURIComponent('file:///C:/Users/demo/project/notes.md'))
+    expect(links[3]!.href).toBe('#local-file/' + encodeURIComponent('file:///home/demo/project/report.pdf'))
+    expect(links[5]!.href).toBe('#local-file/' + encodeURIComponent('file:///C:/Users/demo/project/notes.md'))
   })
 
   it('保留带空格的独占行或行内代码本地路径支持', () => {

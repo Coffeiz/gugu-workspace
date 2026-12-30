@@ -116,7 +116,7 @@ function advance() {
   border-radius: 50%;
   background: var(--surface-card-solid);
 }
-.question-title { font-weight: var(--font-weight-semibold); }
+.question-title { font-weight: var(--font-weight-medium); }
 .question-selection-mode { color: var(--content-secondary); font-size: var(--font-size-xs); }
 .question-controls { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .question-controls { justify-content: flex-end; }

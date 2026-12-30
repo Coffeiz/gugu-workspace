@@ -20,8 +20,8 @@
         <div class="pm-shell-reset-row">
           <div class="pm-field-desc"><span class="pm-field-name">{{ t('profileWorkspacesUi.resetTerminalEnvironment') }}</span><span class="pm-field-hint">{{ t('profileWorkspacesUi.resetTerminalHint') }}</span></div>
           <div class="pm-shell-actions">
-            <button class="pm-shell-reset" type="button" :disabled="resetting || rebuilding" @click="resetShellEnvironments"><Icon name="action.refresh" size="sm" tone="inherit" />{{ resetting ? t('profileWorkspacesUi.resetting') : t('profileWorkspacesUi.resetTerminal') }}</button>
-            <button class="pm-shell-reset" type="button" :disabled="resetting || rebuilding" @click="rebuildShell"><Icon name="action.refresh" size="sm" tone="inherit" />{{ rebuilding ? t('profileWorkspacesUi.rebuilding') : t('profileWorkspacesUi.rebuildSandbox') }}</button>
+            <ActionButton fit size="sm" variant="secondary" class="pm-shell-reset" type="button" :disabled="resetting || rebuilding" @click="resetShellEnvironments"><Icon name="action.refresh" size="sm" tone="inherit" />{{ resetting ? t('profileWorkspacesUi.resetting') : t('profileWorkspacesUi.resetTerminal') }}</ActionButton>
+            <ActionButton fit size="sm" variant="secondary" class="pm-shell-reset" type="button" :disabled="resetting || rebuilding" @click="rebuildShell"><Icon name="action.refresh" size="sm" tone="inherit" />{{ rebuilding ? t('profileWorkspacesUi.rebuilding') : t('profileWorkspacesUi.rebuildSandbox') }}</ActionButton>
           </div>
         </div>
         <p v-if="shellMessage" class="pm-msg" :class="shellMessageType">{{ shellMessage }}</p>
@@ -61,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useDesktopProfile } from './desktopProfile'
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -210,28 +211,25 @@ watch(() => liveStore.resourceEvent, (event) => {
 </script>
 
 <style>
-.pm-workspaces-intro { margin: calc(var(--space-xs) * -1) 0 var(--space-lg); color: var(--content-secondary); font-size: 12px; line-height: 1.6; }
+.pm-workspaces-intro { margin: calc(var(--space-xs) * -1) 0 var(--space-lg); color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.6; }
 .pm-workspace-list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .pm-workspace-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) var(--space-md); border: 1px solid var(--workspace-card-border); border-radius: var(--radius-sm); background: var(--workspace-card-bg); box-shadow: var(--workspace-card-shadow); transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .pm-workspace-card:hover { border-color: var(--theme-action-primary); background: var(--workspace-card-bg); box-shadow: var(--workspace-card-shadow); }
 .pm-workspace-main { min-width: 0; }
 .pm-workspace-title-row { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; color: var(--content-primary); }
-.pm-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; line-height: var(--line-height-ui); }
-.pm-workspace-rename-sizer { min-width: 0; max-width: min(360px, 100%); font-size: 14px; font-weight: 650; line-height: var(--line-height-ui); }
+.pm-workspace-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); }
+.pm-workspace-rename-sizer { min-width: 0; max-width: min(360px, 100%); font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); }
 .pm-workspace-input { font: inherit; }
-.pm-workspace-meta { margin-top: var(--space-xs); color: var(--content-secondary); font-size: 12px; }
-.pm-workspace-badge { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-pill); background: var(--workspace-badge-bg); color: var(--workspace-badge-fg); font-size: 11px; }
+.pm-workspace-meta { margin-top: var(--space-xs); color: var(--content-secondary); font-size: var(--font-size-sm); }
+.pm-workspace-badge { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-pill); background: var(--workspace-badge-bg); color: var(--workspace-badge-fg); font-size: var(--font-size-xs); }
 .pm-workspace-actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-xs); }
-.pm-workspace-action { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; color: var(--content-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
+.pm-workspace-action { display: inline-flex; align-items: center; justify-content: center; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; color: var(--content-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
 .pm-workspace-action:hover:not(:disabled) { background: var(--surface-soft); color: var(--content-primary); }
 .pm-workspace-action.danger:hover:not(:disabled) { background: var(--danger-button-bg); color: var(--danger-button-fg); }
 .pm-workspace-action:disabled { cursor: wait; opacity: .5; }
-.pm-workspaces-empty { padding: var(--space-xl) 0; color: var(--content-secondary); font-size: 13px; text-align: center; }
+.pm-workspaces-empty { padding: var(--space-xl) 0; color: var(--content-secondary); font-size: var(--font-size-ui); text-align: center; }
 .pm-tool-rows { display: flex; flex-direction: column; gap: var(--space-md); }
 .pm-shell-reset-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); }
-.pm-shell-actions { display: flex; align-items: center; gap: var(--space-sm); flex: 0 0 auto; }
-.pm-shell-reset { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 0 0 auto; min-height: 32px; padding: 0 var(--space-md); border: 1px solid var(--control-border); border-radius: var(--radius-xs); background: var(--control-bg); color: var(--content-secondary); font: inherit; font-size: 12px; cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard); }
-.pm-shell-reset:hover:not(:disabled) { border-color: var(--control-border-hover); background: var(--control-bg-hover); color: var(--content-primary); }
-.pm-shell-reset:disabled { cursor: wait; opacity: .55; }
+.pm-shell-actions { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto; }
 @media (max-width: 560px) { .pm-shell-reset-row { align-items: flex-start; flex-direction: column; } .pm-shell-actions { width: 100%; } .pm-shell-reset { flex: 1; } }
 </style>

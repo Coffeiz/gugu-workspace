@@ -3,7 +3,7 @@ export const desktopSettingsMessages = {
     desktopSettings: {
       general: '通用设置',
       login: '登录',
-      loginServer: '服务器地址',
+      loginServer: '服务器选择',
       remoteAccount: '远程账号',
       logs: '日志与调试',
       network: '网络',
@@ -53,7 +53,7 @@ export const desktopSettingsMessages = {
     desktopSettings: {
       general: '一般設定',
       login: 'ログイン',
-      loginServer: 'サーバーアドレス',
+      loginServer: 'サーバーの選択',
       remoteAccount: 'リモートアカウント',
       logs: 'ログとデバッグ',
       network: 'ネットワーク',
@@ -103,7 +103,7 @@ export const desktopSettingsMessages = {
     desktopSettings: {
       general: 'General',
       login: 'Sign in',
-      loginServer: 'Server address',
+      loginServer: 'Server selection',
       remoteAccount: 'Remote account',
       logs: 'Logs & debugging',
       network: 'Network',

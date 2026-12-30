@@ -114,14 +114,14 @@ defineExpose({ imGroupEl: computed(() => rootRef.value) })
 </script>
 
 <style scoped>
-.im-plat-group { display:flex; flex-direction:column; gap:2px; border-radius:var(--radius-xs); }
+.im-plat-group { display:flex; flex-direction:column; gap:var(--option-gap); border-radius:var(--radius-xs); }
 .im-plat-group.im-flash { animation: imFlash 2.4s ease-out 1; }
 @keyframes imFlash {
   0%,100% { box-shadow:0 0 0 0 color-mix(in srgb,var(--action-primary) 0%,transparent); }
   14% { box-shadow:0 0 0 2px color-mix(in srgb,var(--action-primary) 55%,transparent); }
   60% { box-shadow:0 0 0 2px color-mix(in srgb,var(--action-primary) 28%,transparent); }
 }
-.im-plat { display:flex; flex-direction:column; gap:2px; }
+.im-plat { display:flex; flex-direction:column; gap:var(--option-gap); }
 .im-plat-head {
   min-height: 36px;
   display:flex;
@@ -141,7 +141,7 @@ defineExpose({ imGroupEl: computed(() => rootRef.value) })
 /* Disclosure 统一约定：源图形默认向下，因此收起态左转 90° 指向右，展开态回到向下。 */
 .im-plat-chev { color:var(--content-tertiary); transform:rotate(-90deg); transition:transform .18s ease; flex-shrink:0; }
 .im-plat-chev.open { transform:rotate(0deg); }
-.im-plat-name { flex:1; text-align:left; font-size:var(--font-size-sm); font-weight:var(--font-weight-semibold); }
+.im-plat-name { flex:1; text-align:left; font-size:var(--font-size-ui); font-weight:var(--font-weight-medium); }
 .im-plat-badge {
   flex-shrink:0;
   padding:2px var(--space-xs);
@@ -154,7 +154,7 @@ defineExpose({ imGroupEl: computed(() => rootRef.value) })
 }
 .im-plat-badge.on { color:var(--status-success); background:var(--status-success-bg); }
 /* IM session 是普通 session 的分组来源，不做树形缩进；平台、IM session 与相邻项统一 2px 节奏。 */
-.im-plat-body { display:flex; flex-direction:column; gap:2px; padding:0; }
+.im-plat-body { display:flex; flex-direction:column; gap:var(--option-gap); padding:0; }
 .im-connect-action {
   width: 100%;
   height: var(--control-sm);

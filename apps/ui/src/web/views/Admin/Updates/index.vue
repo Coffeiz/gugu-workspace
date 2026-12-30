@@ -59,9 +59,9 @@ const { status, release, failed, loading, loadStatus, start } = useAdminUpdates(
 <style scoped>
 .updates-page > .page-header { margin-bottom: calc(var(--admin-page-header-gap) - var(--admin-page-panel-gap)); }
 .updates-page { display: flex; flex-direction: column; gap: var(--admin-page-panel-gap); padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
-.icon-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
+.icon-refresh { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); flex: 0 0 var(--control-height-sm); place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
 .icon-refresh:disabled { opacity: .5; cursor: default; }
-.scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: 12px; line-height: 1.55; }
+.scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.55; }
 .deployment-note { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-xs); }
 .release-notes { white-space: pre-wrap; }
 .deployment-note strong { color: var(--content-primary); }

@@ -124,7 +124,7 @@ defineProps({
 }
 .fc-ext-badge {
   position: absolute; top: 10px; left: 10px; z-index: 2;
-  font-size: 8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+  font-size: 8px; font-weight: var(--font-weight-medium); letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--fc-color, var(--color-primary));
   background: var(--file-card-badge-bg);
   border-radius: 4px; padding: var(--space-xs) var(--space-xs); line-height: 1.5;
@@ -162,7 +162,7 @@ defineProps({
 .fc-label { padding: 0 var(--space-md) var(--space-md); flex: 1; min-width: 0; }
 .fc-name {
   color: var(--content-primary);
-  font-size: var(--font-size-sm); font-weight: 600;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.35; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }

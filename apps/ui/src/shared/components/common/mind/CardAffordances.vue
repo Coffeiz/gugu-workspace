@@ -110,7 +110,7 @@ const { hovering, connecting, targetSide, dragging, landing, revealing, nodeId }
   right: 8px;
   z-index: 5;
   display: flex;
-  gap: 3px;
+  gap: var(--space-xs);
   opacity: 0;
   pointer-events: auto;
   transition: opacity var(--motion-hover-control);

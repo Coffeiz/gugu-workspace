@@ -46,9 +46,9 @@ const { t } = useI18n()
 .skill-card:hover { box-shadow: var(--card-shadow-hover); }
 .skill-card.off { opacity: 0.5; }
 .sc-top { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
-.sc-name { min-width: 0; flex: 1; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sc-tools { font-size: 12px; color: var(--text-secondary); }
-.sc-desc { margin: 0; padding: var(--space-sm) var(--space-sm); border-radius: 8px; background: var(--surface-soft); font-size: 12px; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
+.sc-name { min-width: 0; flex: 1; font-size: var(--font-size-ui); line-height: 19px; font-weight: var(--font-weight-medium); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-tools { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.sc-desc { margin: 0; padding: var(--space-sm) var(--space-sm); border-radius: 8px; background: var(--surface-soft); font-size: var(--font-size-sm); line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
 .sc-foot { display: flex; align-items: center; justify-content: flex-end; margin-top: auto; }
 .sc-acts { display: flex; gap: var(--space-sm); justify-content: flex-end; }
 </style>

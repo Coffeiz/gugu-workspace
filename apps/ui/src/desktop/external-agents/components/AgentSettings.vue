@@ -119,7 +119,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
       </button>
     </SegmentedControl>
     <PageLoadingState v-if="!conn && (pending || detecting.has(id))" />
-    <ActionButton v-else-if="!conn" fit variant="secondary" @click="run(() => agents.probe(id))">{{ detect }}</ActionButton>
+    <ActionButton size="sm" v-else-if="!conn" fit variant="secondary" @click="run(() => agents.probe(id))">{{ detect }}</ActionButton>
     <template v-else>
       <div class="setting">
         <div><strong>{{ conn.displayName }}</strong> <small v-if="conn.version">v{{ conn.version }}</small>
@@ -143,13 +143,13 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
             <p v-else-if="conn.state === 'available'">{{ local('使用原生客户端凭据，切换账号后请重新检测。', 'Uses native credentials. Detect again after switching accounts.', '元のクライアントでアカウントを変更後、再検出してください。') }}</p>
           </div>
           <template v-if="id === 'antigravity' && conn.state === 'available'">
-            <ActionButton fit variant="secondary" :disabled="busy" @click="apply('switch')">{{ change }}</ActionButton>
-            <ActionButton fit variant="secondary" :disabled="busy" @click="apply('logout')">{{ signOut }}</ActionButton>
+            <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('switch')">{{ change }}</ActionButton>
+            <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('logout')">{{ signOut }}</ActionButton>
           </template>
-          <ActionButton v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
+          <ActionButton size="sm" v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
             @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}</ActionButton>
         </div>
-        <div class="setting">
+        <div class="setting installation-setting">
           <div>{{ local('客户端位置', 'Client location', 'クライアントの場所') }}
             <p>{{ conn.customLocation ? local('手动选择', 'Custom', '手動選択') : local('自动检测', 'Automatic', '自動検出') }} · {{ installations?.current || conn.cliCommand }}</p>
           </div>
@@ -181,11 +181,15 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .installation-path { overflow-wrap: anywhere; }
 .agent-settings { padding: var(--settings-divider-gap) var(--space-xl); font-size: var(--font-size-sm); color: var(--content-primary); }
 .driver-picker { --pill-radius: var(--radius-sm); display: flex; flex-wrap: wrap; padding: var(--space-xs); gap: var(--option-gap); background: var(--surface-soft); border-radius: var(--radius-md); margin-bottom: 0; }
-.driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }
+.driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; padding-inline: var(--space-md); min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }
 .driver-picker button:hover:not([aria-pressed=true]) { background: var(--surface-soft); }
-.driver-picker button[aria-pressed=true] { color: var(--content-primary); font-weight: 600; }
+.driver-picker button[aria-pressed=true] { color: var(--content-primary); font-weight: var(--font-weight-medium); }
 .setting { display: flex; gap: var(--space-sm); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
 .setting > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 460px) {
+  .installation-setting { flex-wrap: wrap; }
+  .installation-setting > div:first-child { flex-basis: 100%; }
+}
 .setting:last-child { border: 0; padding-bottom: 0; }
 .connection-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); color: var(--content-secondary); font-size: var(--font-size-xs); }
 .connection-error { color: var(--status-danger); }

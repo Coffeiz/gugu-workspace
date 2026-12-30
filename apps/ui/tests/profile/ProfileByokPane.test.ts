@@ -112,7 +112,7 @@ it('生图固定为 H3，按所选地区测试和保存，并排在向量模型�
     node.querySelector('.byok-empty')?.textContent?.includes('Embedding'))
   expect(embedding).toBeDefined()
   expect(section!.compareDocumentPosition(embedding!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  section!.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  section!.querySelector<HTMLButtonElement>('.byok-group-heading button')!.click()
   await nextTick()
   const dialog = document.querySelector('[role="dialog"]')!
   expect(dialog.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('MiniMax-H3-Image')
@@ -165,7 +165,7 @@ it('生图表单切换到火山方舟时清空前一供应商的密钥，并保�
   await mountPane()
   const section = Array.from(root.querySelectorAll('.byok-group')).find(node =>
     node.querySelector('.byok-empty')?.textContent?.includes('未配置生图模型'))!
-  section.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  section.querySelector<HTMLButtonElement>('.byok-group-heading button')!.click()
   await nextTick()
   const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1)!
   const key = dialog.querySelector<HTMLInputElement>('input[type=password]')!
@@ -197,7 +197,7 @@ it('方舟表单只通过获取列表选择 API 返回的模型', async () => {
   await mountPane()
   const section = Array.from(root.querySelectorAll('.byok-group')).find(node =>
     node.querySelector('.byok-empty')?.textContent?.includes('未配置生图模型'))!
-  section.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  section.querySelector<HTMLButtonElement>('.byok-group-heading button')!.click()
   await nextTick()
   const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1)!
   button(dialog, 'MiniMax').click()

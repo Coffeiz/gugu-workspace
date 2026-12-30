@@ -148,8 +148,8 @@ export function createPathFileFixture(): PathFileAccess {
       return { id: node.relativePath, receipt: `site-trash:${node.relativePath}` }
     },
 
-    async upload(file, content, onProgress, overwrite = false) {
-      const relativePath = file.relativePath
+    async upload(target, content, onProgress, overwrite = false) {
+      const relativePath = target.relativePath
       if (nodes.has(relativePath) && !overwrite) {
         throw Object.assign(new Error(previewText('error.fileExists')), { status: 409 })
       }

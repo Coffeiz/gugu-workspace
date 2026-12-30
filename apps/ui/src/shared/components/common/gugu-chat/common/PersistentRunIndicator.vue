@@ -71,7 +71,7 @@ const hint = computed(() => [t('profileByokUi.persistentMode'), status.value, la
   background: color-mix(in srgb, var(--iris-400) 8%, var(--surface-raised));
   color: var(--chat-persistent-fg);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

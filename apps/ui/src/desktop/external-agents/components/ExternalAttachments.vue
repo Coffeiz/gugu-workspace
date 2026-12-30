@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
-import Icon from '@/components/common/icons/Icon.vue'
+import FileCardSurface from '@/components/common/gugu-chat/messages/tools/FileCardSurface.vue'
 import { label, local } from '../utils/locale'
 import type { ExternalMessage, MediaContent } from '../types'
 
@@ -48,12 +48,10 @@ function openImage(file: MediaContent) {
       <audio v-else controls preload="none" :src="src(file)" />
     </template>
   </div>
-  <div v-if="files.length || fileLabels.length" class="msg-files">
-    <span v-for="(name, index) in fileLabels" :key="index" class="ea-file">
-      <Icon name="file.document" :size="15" /> {{ name }}
-    </span>
-    <details v-for="(file, index) in files" :key="file.name + index" class="ea-file">
-      <summary>{{ file.name }}</summary>
+  <div v-if="files.length || fileLabels.length" class="msg-files external-files">
+    <FileCardSurface v-for="(name, index) in fileLabels" :key="index" :name="name" />
+    <details v-for="(file, index) in files" :key="file.name + index">
+      <summary><FileCardSurface :name="file.name" /></summary>
       <pre>{{ file.content }}</pre>
     </details>
   </div>
@@ -61,16 +59,10 @@ function openImage(file: MediaContent) {
 
 <style scoped>
 audio { max-width: 100%; }
-.ea-file {
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card-solid);
-  color: var(--content-primary);
-  overflow-wrap: anywhere;
-}
-summary { cursor: pointer; }
+.msg-files.external-files { display: flex; flex-flow: row wrap; gap: var(--space-xs); }
+details { min-inline-size: 0; max-inline-size: 100%; }
+details[open] { flex-basis: 100%; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
 pre { margin-bottom: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; }
 </style>

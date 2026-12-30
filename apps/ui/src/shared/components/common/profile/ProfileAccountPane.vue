@@ -8,9 +8,9 @@
     <p v-else-if="desktop" class="pm-field-hint">{{ t('auth.passwordChangeSignInAgain') }}</p>
     <div class="pm-footer">
       <span v-if="msg" :role="msgType === 'err' ? 'alert' : 'status'" class="pm-msg" :class="msgType">{{ msg }}</span>
-      <button type="submit" class="pm-save-btn" :disabled="!currentPwd || !newPwd || !confirmPwd || saving || !passwordAvailable">
+      <ActionButton fit variant="primary" type="submit" class="pm-save-btn" :disabled="!currentPwd || !newPwd || !confirmPwd || saving || !passwordAvailable">
         {{ saving ? t('sharedUi.saving') : t('profileAccountUi.changePassword') }}
-      </button>
+      </ActionButton>
     </div>
   </form>
 
@@ -22,18 +22,19 @@
     <div class="pm-footer">
       <span v-if="emailMsg" class="pm-msg" :class="emailMsgType">{{ emailMsg }}</span>
       <div v-if="emailPending" class="email-change-actions">
-        <button class="pm-style-chip" :disabled="emailSaving" @click="resendEmailChange">{{ emailSaving ? t('emailChangeUi.sending') : t('emailChangeUi.resend') }}</button>
-        <button class="pm-style-chip" :disabled="emailSaving" @click="cancelEmailChange">{{ t('emailChangeUi.cancel') }}</button>
+        <ActionButton fit variant="secondary" :disabled="emailSaving" @click="resendEmailChange">{{ emailSaving ? t('emailChangeUi.sending') : t('emailChangeUi.resend') }}</ActionButton>
+        <ActionButton fit variant="secondary" :disabled="emailSaving" @click="cancelEmailChange">{{ t('emailChangeUi.cancel') }}</ActionButton>
       </div>
-      <button v-else class="pm-save-btn" :disabled="!newEmail || !emailCurrentPwd || emailSaving" @click="requestEmailChange">
+      <ActionButton fit variant="primary" v-else class="pm-save-btn" :disabled="!newEmail || !emailCurrentPwd || emailSaving" @click="requestEmailChange">
         {{ emailSaving ? t('emailChangeUi.sending') : t('emailChangeUi.submit') }}
-      </button>
+      </ActionButton>
     </div>
     <p v-if="emailPending" class="email-change-hint">{{ t('emailChangeUi.sentHint') }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useDesktopProfile } from './desktopProfile'
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -158,6 +159,6 @@ async function cancelEmailChange() {
 </script>
 
 <style scoped>
-.email-change-actions { display: flex; gap: var(--space-sm); justify-content: flex-end; }
-.email-change-hint { margin: var(--space-sm) 0 0; color: var(--content-tertiary); font-size: 12px; }
+.email-change-actions { display: flex; gap: var(--space-xs); justify-content: flex-end; }
+.email-change-hint { margin: var(--space-sm) 0 0; color: var(--content-tertiary); font-size: var(--font-size-sm); }
 </style>

@@ -95,6 +95,6 @@ function open() {
   border-radius: var(--radius-sm);
   color: var(--content-secondary);
 }
-.viewed-image-info-text { display: grid; gap: 2px; }
+.viewed-image-info-text { display: grid; gap: var(--space-xs); }
 .viewed-image-meta { color: var(--content-secondary); font-variant-numeric: tabular-nums; }
 </style>

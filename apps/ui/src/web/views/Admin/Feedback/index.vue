@@ -106,7 +106,7 @@ onMounted(load)
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 /* ── 反馈列表 ── */
-.feedback-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.feedback-list { display: flex; flex-direction: column; gap: var(--space-sm); flex: 1; }
 
 .feedback-item {
   background: rgba(255,255,255,0.05);
@@ -119,27 +119,27 @@ onMounted(load)
 .feedback-item:hover { border-color: rgba(255,255,255,0.14); }
 
 .item-meta {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: var(--space-sm);
   margin-bottom: 9px;
 }
 .cat-badge {
-  font-size: 11px; padding: 2px 9px; border-radius: 6px;
-  font-weight: 600; white-space: nowrap;
+  font-size: var(--font-size-xs); padding: 2px 9px; border-radius: 6px;
+  font-weight: var(--font-weight-medium); white-space: nowrap;
 }
 .cat-badge.bug        { background: rgba(224,120,120,0.15); color: #e07878; border: 1px solid rgba(224,120,120,0.2); }
 .cat-badge.suggestion { background: rgba(245,193,79,0.12);  color: #f5c14f; border: 1px solid rgba(245,193,79,0.2); }
 .cat-badge.other      { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: color-mix(in srgb, var(--action-primary-hover) 90%, transparent); border: 1px solid color-mix(in srgb, var(--action-primary) 25%, transparent); }
 
 .item-user {
-  font-size: 12px; font-weight: 600;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   color: var(--content-body);
 }
 .item-time {
-  font-size: 11px; color: var(--content-tertiary);
+  font-size: var(--font-size-xs); color: var(--content-tertiary);
   margin-left: auto;
 }
 .item-content {
-  font-size: 13px; color: var(--content-body);
+  font-size: var(--font-size-ui); color: var(--content-body);
   line-height: 1.65; white-space: pre-wrap;
 }
 
@@ -149,12 +149,12 @@ onMounted(load)
   justify-content: center; margin-top: calc(var(--space-lg) + var(--space-xs));
 }
 .page-btn {
-  font-size: 12px; font-weight: 500; padding: 6px var(--space-lg); border-radius: 8px;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); padding: 6px var(--space-lg); border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
   color: var(--content-secondary); cursor: pointer; transition: all 0.15s;
   font-family: var(--font-sans, sans-serif);
 }
 .page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--content-primary); }
 .page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.page-info { font-size: 12px; color: var(--content-tertiary); min-width: 60px; text-align: center; }
+.page-info { font-size: var(--font-size-sm); color: var(--content-tertiary); min-width: 60px; text-align: center; }
 </style>

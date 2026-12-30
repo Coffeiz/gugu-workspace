@@ -171,7 +171,7 @@ onBeforeUnmount(() => { stopPoll(); if (closeTimer) clearTimeout(closeTimer) })
 .onboarding-im-card-head { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); min-width: 0; }
 .onboarding-im-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--control-radius); background: var(--action-soft); color: var(--action-primary); }
 .onboarding-im-icon > svg { width: 16px; height: 16px; }
-.onboarding-im-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.onboarding-im-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: var(--space-xs); }
 .onboarding-im-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--content-primary); font-size: var(--font-size-sm); }
 .onboarding-im-copy small { overflow: hidden; color: var(--content-tertiary); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .onboarding-im-connected-label { flex: 0 0 auto; color: var(--status-success); font-size: var(--font-size-xs); }
@@ -180,7 +180,7 @@ onBeforeUnmount(() => { stopPoll(); if (closeTimer) clearTimeout(closeTimer) })
   min-height: var(--choice-chip-min-height); padding: var(--choice-chip-padding);
   border: 1px solid var(--choice-chip-border); border-radius: var(--choice-chip-radius);
   background: var(--choice-chip-bg); color: var(--choice-chip-fg);
-  font: 500 var(--font-size-xs) var(--font-sans); line-height: var(--choice-chip-line-height);
+  font: var(--font-weight-medium) var(--font-size-xs) var(--font-sans); line-height: var(--choice-chip-line-height);
   cursor: pointer;
   transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
 }

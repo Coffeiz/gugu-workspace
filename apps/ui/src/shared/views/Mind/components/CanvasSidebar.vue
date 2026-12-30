@@ -336,7 +336,7 @@ onMounted(() => {
 .cd-toggle:hover, .cd-toggle.active { background: color-mix(in srgb, var(--action-primary) 11%, transparent); color: var(--color-primary); }
 .canvas-drawer:not(.open) .cd-head { height: calc(var(--canvas-toolbar-height) * 2); flex-direction: column; }
 .canvas-drawer:not(.open) .cd-title { opacity: 0; }
-.cd-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .15s ease; }
+.cd-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); opacity: 0; transition: opacity .15s ease; }
 .canvas-drawer.open .cd-title { opacity: 1; transition-delay: .08s; }
 .cd-return { margin-left: auto; }
 .cd-expanded-enter-active, .cd-expanded-leave-active {
@@ -383,7 +383,7 @@ onMounted(() => {
   background: inherit;
   pointer-events: none;
 }
-.project-groups, .project-group-cards { display: flex; flex-direction: column; gap: 6px; }
+.project-groups, .project-group-cards { display: flex; flex-direction: column; gap: var(--space-sm); }
 .project-groups { gap: var(--space-xs); }
 .project-group { display: flex; flex-direction: column; gap: 0; }
 /* 组内容常驻 DOM，开合高度和卡片出现状态由 Runtime 事务控制。 */
@@ -400,20 +400,20 @@ onMounted(() => {
 .project-group-cards { position: relative; min-height: 0; align-self: stretch; }
 .project-group-cards > .drawer-project-card { flex: 0 0 auto; }
 .project-group-title {
-  display: flex; align-items: center; gap: 6px;
-  width: 100%; padding: 4px 6px; border: none; border-radius: 6px;
+  display: flex; align-items: center; gap: var(--space-sm);
+  width: 100%; padding: var(--space-xs) 6px; border: none; border-radius: 6px;
   background: none; cursor: pointer;
-  font: 700 12px var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
+  font: var(--font-weight-semibold) var(--font-size-sm) var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
   text-align: left; transition: background .12s;
 }
 .project-group-title:hover { background: var(--surface-soft); }
-.project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: 10px; font-weight: 400; color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
+.project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
 .project-group-chevron { margin-left: 3px !important; }
 .project-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 .project-status-dot.is-pending { background: #d46b6b; }
 .project-status-dot.is-active { background: #c9943a; }
 .project-status-dot.is-done { background: #5a9e88; }
-.project-empty { padding: 18px 8px; color: var(--text-secondary); font-size: 11px; text-align: center; }
-.project-skeletons { display: flex; flex-direction: column; gap: 9px; }
+.project-empty { padding: 18px var(--space-sm); color: var(--text-secondary); font-size: var(--font-size-xs); text-align: center; }
+.project-skeletons { display: flex; flex-direction: column; gap: var(--space-sm); }
 .project-skeleton { display: block; height: 104px; border-radius: var(--radius-sm); background: rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
 </style>

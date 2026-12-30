@@ -84,7 +84,7 @@ const rows = computed(() => props.entries.map(entry => {
 }
 .lr-ext, .lr-type-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lr-type-cell .lr-ext { flex-shrink: 1; }
-.trash-restore { width: auto; padding-inline: 6px; font-size: 11px; white-space: nowrap; }
+.trash-restore { width: auto; padding-inline: 6px; font-size: var(--font-size-xs); white-space: nowrap; }
 .trash-select { position: relative; width: 24px; height: 24px; border: 0; background: none; color: inherit; cursor: pointer; }
 .trash-select .sel-checkbox { right: 4px; }
 .list-row:focus-within .file-list-btn { opacity: 1; }

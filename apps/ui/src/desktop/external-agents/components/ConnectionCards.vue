@@ -87,7 +87,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-xs);
   padding: var(--space-xs) var(--space-sm) var(--space-sm);
   border-top: 1px solid var(--content-divider);
 }
@@ -97,7 +97,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
-  padding: 4px 6px;
+  padding: var(--space-xs) 6px;
   border-radius: var(--radius-xs);
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -156,7 +156,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   line-height: 1.5;
   padding-block: 1px;
 }
@@ -165,8 +165,8 @@ function mcpLabel(conn: ExternalAgentConnection) {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
   line-height: 1.5;
   color: var(--content-secondary);
 }

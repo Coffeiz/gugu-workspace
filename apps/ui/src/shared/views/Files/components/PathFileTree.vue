@@ -42,7 +42,7 @@ const { t } = useI18n()
   flex-direction: column;
   /* 祖先执行 FLIP 时由祖先裁切内容，已展开的子分支保持自身高度。 */
   flex-shrink: 0;
-  gap: 2px;
+  gap: var(--space-xs);
   min-height: 0;
   overflow: hidden;
   margin-block-start: -2px;

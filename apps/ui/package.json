@@ -102,6 +102,7 @@
   "devDependencies": {
     "@gugu/agent": "workspace:*",
     "@gugu/core": "workspace:*",
+    "@gugu/demo": "workspace:*",
     "@gugu/desktop-contracts": "workspace:*",
     "@gugu/external-agents": "workspace:*",
     "@playwright/test": "^1.62.1",

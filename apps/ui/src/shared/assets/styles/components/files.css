@@ -47,7 +47,7 @@ html[data-theme='dark'][data-family] .folder-card {
 /* 文件与文件夹卡片共用悬浮操作区，调用方只提供按钮内容。 */
 .file-card-hover-actions {
   position: absolute; top: 8px; right: 8px; z-index: 3;
-  display: flex; gap: 3px; opacity: 0; pointer-events: none;
+  display: flex; gap: var(--space-xs); opacity: 0; pointer-events: none;
   transition: opacity 0.15s;
 }
 :is(.fc-card, .folder-card):hover .file-card-hover-actions { opacity: 1; pointer-events: auto; }

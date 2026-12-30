@@ -22,11 +22,11 @@ const blocks = computed(() => (docs[locale.value as keyof typeof docs] ?? docs['
 </template>
 
 <style scoped>
-.legal-body { line-height: 1.8; font-size: 15px; overflow-wrap: anywhere; }
+.legal-body { line-height: 1.8; font-size: var(--font-size-lg); overflow-wrap: anywhere; }
 .legal-body h1 { font-size: 26px; }
-.legal-body h2 { margin: 1.4em 0 .4em; font-size: 18px; }
+.legal-body h2 { margin: 1.4em 0 .4em; font-size: var(--font-size-lg); }
 .legal-body p { margin: 0; color: var(--text-secondary); }
-.legal-body p:first-of-type { font-size: 12px; color: var(--text-tertiary); }
-.legal-scroll { font-size: 14px; line-height: 1.75; }
-.legal-scroll h2 { font-size: 15px; margin-top: 20px; }
+.legal-body p:first-of-type { font-size: var(--font-size-sm); color: var(--text-tertiary); }
+.legal-scroll { font-size: var(--font-size-md); line-height: 1.75; }
+.legal-scroll h2 { font-size: var(--font-size-lg); margin-top: 20px; }
 </style>

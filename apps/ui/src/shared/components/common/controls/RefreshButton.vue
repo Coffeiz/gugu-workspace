@@ -1,7 +1,7 @@
 <template>
   <button
     class="icon-btn"
-    :class="{ spinning: loading || spinning }"
+    :class="{ compact: size === 'sm', spinning: loading || spinning }"
     :disabled="disabled || loading"
     :title="title"
     :aria-label="ariaLabel || title"
@@ -17,6 +17,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 
 withDefaults(defineProps<{
+  size?: 'sm' | 'md'
   title: string
   ariaLabel?: string
   loading?: boolean
@@ -38,8 +39,9 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 </script>
 
 <style scoped>
+.icon-btn.compact { width: var(--control-height-sm); height: var(--control-height-sm); }
 .icon-btn {
-  width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+  width: var(--control-height-md); height: var(--control-height-md); border-radius: 9px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--border-subtle); background: var(--surface-glass);
   color: var(--content-secondary); cursor: pointer;

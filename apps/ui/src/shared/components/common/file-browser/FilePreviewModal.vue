@@ -489,7 +489,7 @@ watch(() => props.show, v => { if (!v) showInfo.value = false })
 }
 .fp-ext {
   font-size: 8px;
-  font-weight: 800;
+  font-weight: var(--font-weight-medium);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border-radius: 4px;
@@ -497,8 +497,8 @@ watch(() => props.show, v => { if (!v) showInfo.value = false })
   flex-shrink: 0;
 }
 .fp-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -532,7 +532,7 @@ watch(() => props.show, v => { if (!v) showInfo.value = false })
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  gap: var(--space-md); color: var(--text-secondary); font-size: 13px;
+  gap: var(--space-md); color: var(--text-secondary); font-size: var(--font-size-ui);
 }
 .fp-error { color: var(--status-danger); }
 .fp-spinner {

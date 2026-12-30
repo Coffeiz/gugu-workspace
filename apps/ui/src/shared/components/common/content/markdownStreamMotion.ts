@@ -1,41 +1,44 @@
 export const markdownStreamMotionDuration = 260
 
+export const streamHighlight = {
+  color: 'var(--theme-content-primary)',
+  textShadow: '0 0 4px rgb(var(--theme-content-rgb) / 30%)',
+}
+
 const streamFadeEasing = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
-export function animateStreamFade(element: Element, delay = 0, options?: { highlight?: boolean }) {
-  const baseColor = getComputedStyle(element).color || 'currentColor'
-  const highlight = Boolean(options?.highlight)
+export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'label' = 'body') {
+  const label = mode === 'label'
   element.animate?.(
-    highlight
+    label
       ? [
           {
             opacity: 0.35,
             filter: 'blur(1px)',
             transform: 'translateY(5px)',
-            color: '#ffffff',
-            textShadow: '0 0 8px rgba(255, 255, 255, 0.55)',
+            ...streamHighlight,
           },
           {
             opacity: 1,
             filter: 'blur(0)',
             transform: 'translateY(-0.5px)',
-            color: '#ffffff',
-            textShadow: '0 0 4px rgba(255, 255, 255, 0.3)',
+            ...streamHighlight,
             offset: 0.55,
           },
           {
             opacity: 1,
             filter: 'blur(0)',
             transform: 'translateY(0)',
-            color: baseColor,
             textShadow: 'none',
           },
         ]
       : [
-          { opacity: 0.35, filter: 'blur(1px)' },
-          { opacity: 1, filter: 'blur(0)' },
+          { ...streamHighlight, opacity: 0, filter: 'blur(1px)', top: '4px', easing: 'ease-out' },
+          { ...streamHighlight, opacity: 1, filter: 'blur(0)', top: '-0.5px', offset: 0.35 },
+          { ...streamHighlight, top: '0px', offset: 0.5 },
+          { opacity: 1, filter: 'none', top: '0px', textShadow: 'none' },
         ],
-    { duration: markdownStreamMotionDuration, delay, easing: streamFadeEasing, fill: 'backwards' },
+    { duration: markdownStreamMotionDuration, delay, easing: label ? streamFadeEasing : 'linear', fill: 'backwards' },
   )
 }
 
@@ -84,7 +87,8 @@ export function createMarkdownStreamMotion() {
         range.setStart(entry.node, from)
         range.setEnd(entry.node, to)
         const span = document.createElement('span')
-        // 正文流式片段保持默认 inline，避免中文多字词组被当作不可拆分的 inline-block 导致收尾重排。
+        // 相对定位让行内片段上移，保留中文自然换行，避免 inline-block 收尾重排。
+        span.style.position = 'relative'
         range.surroundContents(span)
         wrappers.push(span)
         animateStreamFade(span, batch.time - now)

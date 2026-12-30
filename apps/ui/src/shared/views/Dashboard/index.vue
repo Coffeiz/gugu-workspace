@@ -81,21 +81,21 @@ onBeforeUnmount(stopWatchingFileRevision)
 .dashboard {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-lg);
   min-height: 100%;
 }
 
 .stats-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  gap: var(--space-md);
   flex-shrink: 0;
 }
 
 .mid-row {
   display: grid;
   grid-template-columns: 1fr 340px;
-  gap: 18px;
+  gap: var(--space-lg);
   flex: 1;
 }
 

@@ -66,19 +66,8 @@
           <TurnArtifacts
             v-if="entry.artifacts.length"
             :artifacts="entry.artifacts"
-            :session-id="sessionId"
-            :is-group-session="isGroupSession"
-            :interaction-answer-mode="interactionAnswerMode"
-            :copied-id="copiedId"
-            :voice-playing-id="voicePlayingId"
-            :voice-bars="voiceBars"
-            @copy="$emit('copy', $event)"
-            @quote="$emit('quote', $event)"
-            @pin="$emit('pin', $event)"
-            @toggle-voice="$emit('toggleVoice', $event)"
             @open-file="$emit('openFile', $event)"
             @download="$emit('download', $event)"
-            @action-click="$emit('actionClick', $event)"
             @reference-click="$emit('referenceClick', $event)"
           />
         </template>
@@ -97,7 +86,7 @@
           {{ t('chatUi.contextCompacted') }}
         </div>
         <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''"
-           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
+           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
             :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
@@ -157,8 +146,8 @@ import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
-import TurnArtifacts, { type TurnArtifactItem } from './tools/TurnArtifacts.vue'
-import { extractTurnArtifacts } from './tools/turnArtifacts'
+import TurnArtifacts from './tools/TurnArtifacts.vue'
+import { type TurnArtifactItem, extractTurnArtifacts, needsSentFileDetails } from './tools/turnArtifacts'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
 import { isSteeredMessage } from '../queue/steeredMessage'
@@ -235,18 +224,18 @@ const emptyHeroTitle = computed(() => {
     : ['咕咕已上线，有什么点子？', '今天想一起折腾点什么？', '灵感来了吗？随时开聊～', '发个任务，或者随便聊聊']
   return list[emptyHeroIndex.value % list.length]
 })
-const { canResolveLibraryLink, resolveLibraryTarget, resolveAttachmentTarget, decodeFile } = useChatFileTargets()
+const { canResolveLibraryLink, resolveLibraryTarget, openLocalPathTarget, resolveAttachmentTarget, openLocalPath, decodeFile } = useChatFileTargets()
 const openContainingFolder = useOpenContainingFolder()
 const fileMenu = ref<{ x: number; y: number; button: HTMLElement; file?: NonNullable<ReturnType<typeof decodeFile>>; libraryHref?: string; attachmentPath?: string }>()
 watch(() => props.sessionId, () => { fileMenu.value = undefined })
 
 function openChatFileMenu(event: MouseEvent) {
   const button = event.target instanceof Element ? event.target.closest<HTMLElement>(
-    'a[href^="gugu://open-object/file/"], a[href^="gugu://resolve-library-link/"], .chat-reference[data-ref-type="file"], button[data-object-type="file"]',
+    'a[href^="#local-file/"], .chat-reference[data-ref-type="file"], button[data-object-type="file"]',
   ) : null
   if (!button) return
   const href = button.getAttribute('href') ?? ''
-  const reference = button.dataset.refId ?? button.dataset.chatFileReference ?? href.replace(/^gugu:\/\/open-object\/file\//u, '')
+  const reference = button.dataset.refId ?? button.dataset.chatFileReference ?? ''
   const file = decodeFile(reference)
   const libraryHref = canResolveLibraryLink && libraryLinkPattern.test(href) ? href : undefined
   const attachment = button.dataset.chatFileReference
@@ -277,6 +266,8 @@ async function runFileMenu(containingFolder: boolean) {
       : menu.attachmentPath ? await resolveAttachmentTarget(menu.attachmentPath) : undefined
     const file = menu.file ?? (target?.kind === 'file' ? decodeFile(target.id) : null)
     if (file) await openContainingFolder(file)
+    else if (menu.libraryHref && await openLocalPathTarget(menu.libraryHref, true)) return
+    else if (menu.attachmentPath && await openLocalPath(menu.attachmentPath, true)) return
     else showAppNotice(t('mindUi.referenceMissing'))
   } catch (error) { showAppError(errorMessage(error)) }
 }
@@ -297,21 +288,25 @@ function toggleTurnSummary(key: string) {
   expandedTurnKeys.value = next
 }
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
-const requestedSubagentDetails = new WeakSet<ChatMessage>()
+const requestedToolDetails = new WeakSet<ChatMessage>()
 watchEffect(() => {
   const sessionId = props.sessionId
   if (sessionId == null) return
   for (const msg of props.messages) {
     const source = msg._toolDetailsSource
-    if (!source || !msg.toolDetailsAvailable || !needsSubagentDetails(msg) || requestedSubagentDetails.has(msg)) continue
-    requestedSubagentDetails.add(msg)
-    void readToolDetails(sessionId, source).then(details => {
-      if (props.sessionId !== sessionId) return
-      if (needsSubagentDetails(msg) && Object.hasOwn(details, 'toolResult')) msg.toolResult = details.toolResult
-      if (msg.toolInput === undefined && Object.hasOwn(details, 'toolInput')) msg.toolInput = details.toolInput
-    }).catch(() => {
-      // 历史工具详情仍可通过普通工具入口重试。
-    })
+    const needDetails = needsSubagentDetails(msg) || needsSentFileDetails(msg)
+    if (source && msg.toolDetailsAvailable && needDetails && !requestedToolDetails.has(msg)) {
+      requestedToolDetails.add(msg)
+      void readToolDetails(sessionId, source).then(details => {
+        if (props.sessionId !== sessionId) return
+        if ((needsSubagentDetails(msg) || needsSentFileDetails(msg)) && Object.hasOwn(details, 'toolResult')) {
+          msg.toolResult = details.toolResult
+        }
+        if (msg.toolInput === undefined && Object.hasOwn(details, 'toolInput')) msg.toolInput = details.toolInput
+      }).catch(() => {
+        // 历史工具详情仍可通过普通工具入口重试。
+      })
+    }
   }
 })
 const emailTools = computed(() => new Map(props.messages.flatMap(message =>
@@ -609,7 +604,7 @@ watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
     deadline = setTimeout(reveal, 480)
     const check = () => {
       const pendingCard = messagesEl.value?.querySelector(
-        '.chat-object-card-loading:not(.is-streaming, .is-image-only), .chat-object-image-preview:not(.is-loaded, .is-failed)',
+        '[data-smart-objects] [aria-busy="true"]',
       )
       const size = virtualTotalSize.value
       if (!props.sessionSettling && !pendingCard && size === previousSize) {
@@ -721,6 +716,7 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
 .chat-messages { overflow-anchor: none; }
+.msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */
 .chat-messages.is-switch-buffered,
 .chat-message-viewport :deep(.chat-messages.is-switch-buffered ~ :is(.md-floating-table-head, .md-floating-table-scroll)) {

@@ -58,7 +58,7 @@ const providerLabel = computed(() => {
 
 <style scoped>
 .preset-card {
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: var(--space-md);
   background: var(--control-bg);
   border: 1px solid var(--control-border); border-radius: 14px;
   padding: 14px var(--space-lg);
@@ -77,29 +77,29 @@ const providerLabel = computed(() => {
 .dot-mimo { background: var(--status-warning); }
 .dot-glm { background: var(--status-info); }
 .preset-card-body { flex: 1; min-width: 0; }
-.preset-card-top  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-.preset-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--content-primary); }
+.preset-card-top  { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-xs); }
+.preset-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-md); line-height: 20px; font-weight: var(--font-weight-medium); color: var(--content-primary); }
 .active-badge {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0.05em;
   padding: 1px 7px; border-radius: 20px;
   background: var(--action-soft); color: var(--action-primary);
   border: 1px solid var(--input-border-focus);
 }
 .provider-label {
-  font-size: 11px; color: var(--text-secondary);
+  font-size: var(--font-size-xs); color: var(--text-secondary);
   background: var(--control-bg); border-radius: 5px; padding: 1px 6px;
 }
-.preset-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; min-width: 0; }
-.preset-meta-item, :slotted(.preset-meta-item) { min-width: 0; font-size: 12px; line-height: 18px; color: var(--content-secondary); overflow-wrap: anywhere; }
-:slotted(.preset-meta-think), :slotted(.preset-meta-media) { display: inline-flex; align-items: center; gap: 3px; }
+.preset-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); min-width: 0; }
+.preset-meta-item, :slotted(.preset-meta-item) { min-width: 0; font-size: var(--font-size-sm); line-height: 18px; color: var(--content-secondary); overflow-wrap: anywhere; }
+:slotted(.preset-meta-think), :slotted(.preset-meta-media) { display: inline-flex; align-items: center; gap: var(--space-xs); }
 :slotted(.preset-meta-think) { color: var(--action-primary); background: var(--action-soft); padding: 1px 6px; border-radius: 4px; }
 :slotted(.preset-meta-media) { color: var(--status-info); background: var(--status-info-bg); padding: 1px 6px; border-radius: 4px; }
 .preset-key   { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; line-height: 18px; color: var(--content-secondary); font-family: var(--font-family-mono); }
+  font-size: var(--font-size-xs); line-height: 18px; color: var(--content-secondary); font-family: var(--font-family-mono); }
 
-.preset-card-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.preset-card-actions { display: flex; gap: var(--space-sm); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .pca-btn {
-  padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
+  padding: 5px 12px; border-radius: 8px; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
   border: 1px solid var(--control-border); background: var(--control-bg);
   color: var(--text-primary); cursor: pointer; transition: all 0.15s;
 }

@@ -95,7 +95,7 @@ onUnmounted(() => {
         <h3 :id="headingId" class="pm-section-label">{{ t('profileDevices.title') }}</h3>
         <p class="pm-field-hint">{{ t(localOnly ? 'profileDevices.signIn' : 'profileDevices.hint') }}</p>
       </div>
-      <RefreshButton :loading="loading" :title="t('profileDevices.refresh')" @click="load()" />
+      <RefreshButton size="sm" :loading="loading" :title="t('profileDevices.refresh')" @click="load()" />
     </header>
     <p v-if="failed" class="pm-field-hint" role="alert">{{ t('sharedUi.deviceUnavailable') }}</p>
     <p v-else-if="!devices.length" class="pm-field-hint" role="status">{{ t(loading ? 'sharedUi.deviceLoading' : 'profileDevices.empty') }}</p>
@@ -120,9 +120,9 @@ onUnmounted(() => {
       </li>
     </ul>
     <footer v-if="pages > 1" class="pm-footer">
-      <ActionButton fit variant="secondary" :disabled="loading || page <= 1" @click="load(page - 1)">{{ t('profileDevices.previous') }}</ActionButton>
+      <ActionButton size="sm" fit variant="secondary" :disabled="loading || page <= 1" @click="load(page - 1)">{{ t('profileDevices.previous') }}</ActionButton>
       <span>{{ page }} / {{ pages }}</span>
-      <ActionButton fit variant="secondary" :disabled="loading || page >= pages" @click="load(page + 1)">{{ t('profileDevices.next') }}</ActionButton>
+      <ActionButton size="sm" fit variant="secondary" :disabled="loading || page >= pages" @click="load(page + 1)">{{ t('profileDevices.next') }}</ActionButton>
     </footer>
   </section>
 </template>
@@ -156,7 +156,7 @@ onUnmounted(() => {
   color: var(--content-secondary);
 }
 .device-info, .device-seen { display: grid; gap: var(--space-xs); }
-.device-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.device-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .device-detail, .device-id, .device-seen time { font-size: var(--font-size-xs); color: var(--content-secondary); }
 .device-id { font-family: var(--font-family-mono); overflow-wrap: anywhere; user-select: text; }
 .device-current, .device-platform {

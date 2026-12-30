@@ -269,7 +269,7 @@ const todayStr = computed(() => {
 .topbar {
   position: relative;
   flex: none;
-  margin-inline: 20px 24px;
+  margin-inline: 20px var(--space-xl);
   z-index: 40;
   display: flex;
   align-items: center;
@@ -281,12 +281,12 @@ const todayStr = computed(() => {
 /* 顶栏玻璃宿主保持静态，内部按钮自行提供 hover 反馈。 */
 
 .topbar-title h1 {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 .topbar-title p {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--text-secondary);
   margin-top: var(--space-xs);
 }
@@ -298,7 +298,7 @@ const todayStr = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.52);
   border: 1px solid rgba(255, 255, 255, 0.75);

@@ -16,39 +16,35 @@
         {{ t('chatUi.viewedImages', { count: viewedItems.length }) }}
         <FlipChevron :open="viewedOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
       </button>
-      <div v-if="viewedOpen" class="viewed-strip">
-        <GuguChatViewedImage
-          v-for="(item, index) in viewedItems"
-          :key="item.key"
-          :file="item.file"
-          :index="index + 1"
-          @open-file="$emit('openFile', $event)"
-          @reference-click="$emit('referenceClick', $event)"
-        />
-      </div>
+      <Transition
+        :css="false"
+        @before-enter="prepareEnter"
+        @enter="animateEnter"
+        @after-enter="cleanup"
+        @enter-cancelled="cancel"
+        @before-leave="prepareLeave"
+        @leave="animateLeave"
+        @after-leave="cleanup"
+        @leave-cancelled="cancel"
+      >
+        <div v-if="viewedOpen" class="viewed-reveal">
+          <div class="viewed-strip">
+            <GuguChatViewedImage
+              v-for="(item, index) in viewedItems"
+              :key="item.key"
+              :file="item.file"
+              :index="index + 1"
+              @open-file="$emit('openFile', $event)"
+              @reference-click="$emit('referenceClick', $event)"
+            />
+          </div>
+        </div>
+      </Transition>
     </div>
-    <template v-for="item in cardMessages" :key="item.key">
-      <div class="msg ai turn-artifact-cards" :data-db-id="item.msg.dbId || ''">
-        <GuguChatMessageRow
-          :msg="item.msg"
-          :session-id="sessionId"
-          :is-group-session="isGroupSession"
-          :interaction-answer-mode="interactionAnswerMode"
-          :copied-id="copiedId"
-          :voice-playing-id="voicePlayingId"
-          :voice-bars="voiceBars"
-          :has-following-message="true"
-          @copy="$emit('copy', $event)"
-          @quote="$emit('quote', $event)"
-          @pin="$emit('pin', $event)"
-          @toggle-voice="$emit('toggleVoice', $event)"
-          @open-file="$emit('openFile', $event)"
-          @download="$emit('download', $event)"
-          @action-click="$emit('actionClick', $event)"
-          @reference-click="$emit('referenceClick', $event)"
-        />
-      </div>
-    </template>
+    <div v-if="sentItems.length" class="artifact-files">
+      <ArtifactFileCard v-for="item in sentItems" :key="item.key" :file="item.file"
+        @open="$emit('openFile', $event)" @download="$emit('download', $event)" />
+    </div>
   </div>
 </template>
 
@@ -57,40 +53,25 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import type { ChatFile, ChatMessage, ChatReference, InteractionAnswerMode } from '../../chatTypes'
+import type { ChatFile, ChatReference } from '../../chatTypes'
 import GuguChatGeneratedImage from '../GuguChatGeneratedImage.vue'
-import GuguChatMessageRow from '../GuguChatMessageRow.vue'
+import ArtifactFileCard from './ArtifactFileCard.vue'
+import type { TurnArtifactItem } from './turnArtifacts'
 import GuguChatViewedImage from './GuguChatViewedImage.vue'
+import { useCollapseReveal } from './useCollapseReveal'
 
-export type TurnArtifactItem =
-  | { kind: 'generated'; key: string; file: ChatFile & { reference?: string }; seed?: string }
-  | { kind: 'viewed'; key: string; file: ChatFile & { reference?: string } }
-  | { kind: 'cards'; key: string; msg: ChatMessage }
-
-const props = defineProps<{
-  artifacts: TurnArtifactItem[]
-  sessionId: number | null
-  isGroupSession: boolean
-  interactionAnswerMode: InteractionAnswerMode
-  copiedId: number | null
-  voicePlayingId: string | null
-  voiceBars: number[]
-}>()
+const props = defineProps<{ artifacts: TurnArtifactItem[] }>()
 
 defineEmits<{
-  copy: [msg: ChatMessage]
-  quote: [msg: ChatMessage]
-  pin: [msg: ChatMessage]
-  toggleVoice: [file: ChatFile]
   openFile: [file: ChatFile]
   download: [file: ChatFile]
-  actionClick: [event: MouseEvent]
   referenceClick: [reference: ChatReference]
 }>()
 
 const { t } = useI18n()
 const viewedOpen = ref(true)
 const chevronTransition = 'transform var(--motion-hover-card) var(--motion-ease-emphasis)'
+const { prepareEnter, animateEnter, prepareLeave, animateLeave, cleanup, cancel } = useCollapseReveal()
 
 const generatedItems = computed(() => props.artifacts.filter(
   (item): item is Extract<TurnArtifactItem, { kind: 'generated' }> => item.kind === 'generated',
@@ -98,8 +79,8 @@ const generatedItems = computed(() => props.artifacts.filter(
 const viewedItems = computed(() => props.artifacts.filter(
   (item): item is Extract<TurnArtifactItem, { kind: 'viewed' }> => item.kind === 'viewed',
 ))
-const cardMessages = computed(() => props.artifacts.filter(
-  (item): item is Extract<TurnArtifactItem, { kind: 'cards' }> => item.kind === 'cards',
+const sentItems = computed(() => props.artifacts.filter(
+  (item): item is Extract<TurnArtifactItem, { kind: 'file' }> => item.kind === 'file',
 ))
 </script>
 
@@ -108,7 +89,6 @@ const cardMessages = computed(() => props.artifacts.filter(
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  margin: var(--space-xs) 0;
   min-width: 0;
 }
 
@@ -153,6 +133,12 @@ const cardMessages = computed(() => props.artifacts.filter(
   color: var(--content-primary);
 }
 
+.viewed-reveal {
+  inline-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
 .viewed-strip {
   display: flex;
   flex-wrap: wrap;
@@ -160,7 +146,10 @@ const cardMessages = computed(() => props.artifacts.filter(
   max-width: 88%;
 }
 
-.turn-artifact-cards {
-  max-width: 88%;
+.artifact-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-inline-size: 0;
 }
 </style>

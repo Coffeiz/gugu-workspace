@@ -48,7 +48,7 @@ async function copy() {
 
 <style scoped>
 .pm-binding-code-result {
-  min-height: 30px;
+  min-height: var(--control-height-sm);
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
@@ -67,8 +67,8 @@ async function copy() {
 
 .pm-binding-code-value {
   font-family: var(--font-family-mono);
-  font-size: 15px;
-  font-weight: 750;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
   line-height: 1;
   letter-spacing: .12em;
   font-variant-numeric: tabular-nums;
@@ -76,23 +76,23 @@ async function copy() {
 }
 
 .pm-binding-code-expiry {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--content-tertiary);
   white-space: nowrap;
 }
 
 .pm-binding-copy-btn {
-  height: 24px;
+  min-height: var(--control-height-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
-  padding: 0 var(--space-sm);
+  padding: 0 var(--space-md);
   border: 1px solid var(--control-border);
   border-radius: var(--radius-compact);
   background: var(--control-bg);
   color: var(--control-fg);
-  font: 600 11px var(--font-sans);
+  font: var(--font-weight-medium) var(--font-size-sm) var(--font-sans);
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -124,5 +124,5 @@ async function copy() {
 .is-expanded .pm-binding-code-command { grid-area: command; min-width: 0; }
 .is-expanded .pm-binding-code-value { font-size: var(--font-size-lg); letter-spacing: .05em; }
 .is-expanded .pm-binding-code-expiry { grid-area: expiry; font-size: var(--font-size-xs); }
-.is-expanded .pm-binding-copy-btn { grid-area: copy; min-height: 28px; }
+.is-expanded .pm-binding-copy-btn { grid-area: copy; }
 </style>

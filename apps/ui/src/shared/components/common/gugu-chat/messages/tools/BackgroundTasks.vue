@@ -147,7 +147,7 @@ section button {
 header {
   justify-content: space-between;
   padding-inline-start: var(--space-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 section button {
   border: 0;
@@ -188,7 +188,7 @@ i {
 time,
 small {
   color: var(--content-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 .stop:hover {

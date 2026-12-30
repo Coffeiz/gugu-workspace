@@ -8,10 +8,10 @@
         <div v-for="group in visibleGroups" :key="group.value" class="byok-group">
           <div class="byok-group-heading">
             <h3 class="byok-group-title">{{ t(group.labelKey) }}</h3>
-            <button v-if="personalEnabled" type="button" class="pm-style-chip" @click="openEditor(group.value)">
+            <ActionButton fit size="sm" variant="secondary" v-if="personalEnabled" type="button" @click="openEditor(group.value)">
               <Icon name="action.add" size="sm" />
               {{ t('profileByokUi.addModel') }}
-            </button>
+            </ActionButton>
           </div>
           <div v-if="(hostOptions[group.value] && !singlePreset(group.value)) || (group.value === 'llm' && !onboarding && defaultModelOptions.length)" class="byok-default-model">
             <span>{{ t('profileByokUi.defaultModel') }}</span>
@@ -34,7 +34,7 @@
               <Icon name="status.success" size="sm" />
               {{ t('profileByokUi.enabled') }}
             </span>
-            <ActionButton v-else fit variant="secondary" :disabled="saving" @click="selectCloud(group.value)">
+            <ActionButton size="sm" v-else fit variant="secondary" :disabled="saving" @click="selectCloud(group.value)">
               {{ t('profileByokUi.enableModel') }}
             </ActionButton>
           </div>
@@ -56,16 +56,16 @@
               </div>
               <div class="byok-card-actions">
                 <template v-if="!onboarding">
-                <button class="pm-style-chip" @click="openEditor(item.capability, item)">{{ t('profileByokUi.edit') }}</button>
-                <button class="pm-style-chip" :disabled="testing === item.id" @click="test(item)">{{ testing === item.id ? t('profileByokUi.testing') : t('profileByokUi.test') }}</button>
-                <button v-if="item.capability === 'llm'" class="pm-style-chip" :disabled="mediaTesting?.startsWith(`${item.id}:`)" @click="probeCardMediaAll(item)">{{ mediaTesting === `${item.id}:all` ? t('profileByokUi.probing') : t('profileByokUi.probe') }}</button>
-                <button v-if="!deviceApi && item.capability === 'embedding'" class="pm-style-chip" :disabled="rebuildRunning" @click="rebuildVectors(item)">{{ rebuildRunning ? t('profileByokUi.rebuilding') : t('profileByokUi.rebuildVectors') }}</button>
-                <button v-if="item.capability !== 'llm'" type="button" class="pm-style-chip"
+                <ActionButton fit size="sm" variant="secondary" @click="openEditor(item.capability, item)">{{ t('profileByokUi.edit') }}</ActionButton>
+                <ActionButton fit size="sm" variant="secondary" :disabled="testing === item.id" @click="test(item)">{{ testing === item.id ? t('profileByokUi.testing') : t('profileByokUi.test') }}</ActionButton>
+                <ActionButton fit size="sm" variant="secondary" v-if="item.capability === 'llm'" :disabled="mediaTesting?.startsWith(`${item.id}:`)" @click="probeCardMediaAll(item)">{{ mediaTesting === `${item.id}:all` ? t('profileByokUi.probing') : t('profileByokUi.probe') }}</ActionButton>
+                <ActionButton fit size="sm" variant="secondary" v-if="!deviceApi && item.capability === 'embedding'" :disabled="rebuildRunning" @click="rebuildVectors(item)">{{ rebuildRunning ? t('profileByokUi.rebuilding') : t('profileByokUi.rebuildVectors') }}</ActionButton>
+                <ActionButton fit size="sm" variant="secondary" v-if="item.capability !== 'llm'" type="button"
                   :class="{ active: item.enabled }" :disabled="saving" @click="toggle(item)">
                   {{ t(item.enabled ? 'profileByokUi.disableModel' : 'profileByokUi.enableModel') }}
-                </button>
+                </ActionButton>
                 </template>
-                <button class="pm-danger-btn" @click="remove(item)">{{ t('profileByokUi.delete') }}</button>
+                <ActionButton fit size="sm" variant="danger" class="pm-danger-btn" @click="remove(item)">{{ t('profileByokUi.delete') }}</ActionButton>
               </div>
             </div>
             <Transition :name="editors[item.id] || closingEditors.has(item.id) ? 'byok-editor' : 'byok-editor-none'" @after-leave="clearClosingEditor(item.id)">
@@ -813,15 +813,6 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 .profile-byok-pane--compact .byok-group { gap: var(--space-sm); }
 .profile-byok-pane--compact .byok-card { background: var(--surface-soft); }
 .profile-byok-pane--compact .byok-message { margin-bottom: 0; }
-.profile-byok-pane--onboarding .byok-group-heading .pm-style-chip {
-  min-height: var(--choice-chip-min-height); padding: var(--choice-chip-padding);
-  border: 1px solid var(--choice-chip-border); border-radius: var(--choice-chip-radius);
-  background: var(--choice-chip-bg); color: var(--choice-chip-fg);
-  font: 500 var(--font-size-xs) var(--font-sans); line-height: var(--choice-chip-line-height);
-}
-.profile-byok-pane--onboarding .byok-group-heading .pm-style-chip:hover {
-  border-color: var(--choice-chip-border-hover); background: var(--choice-chip-bg-hover); color: var(--choice-chip-fg-hover);
-}
 .profile-byok-pane--onboarding .byok-card {
   gap: var(--space-md); padding: var(--space-md) var(--space-md);
   border-color: var(--workspace-card-border); border-radius: var(--radius-sm);
@@ -829,7 +820,7 @@ onBeforeUnmount(() => { stopRebuildPolling() })
   transition: border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 .profile-byok-pane--onboarding .byok-card:hover { border-color: var(--workspace-card-border-hover); }
-.byok-capability-tag { display: inline-flex; margin-inline-start: 5px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent-color, var(--action-primary)) 35%, transparent); border-radius: var(--choice-chip-radius); color: var(--text-secondary); font-size: 10px; vertical-align: 1px; }
+.byok-capability-tag { display: inline-flex; margin-inline-start: 5px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent-color, var(--action-primary)) 35%, transparent); border-radius: var(--choice-chip-radius); color: var(--text-secondary); font-size: var(--font-size-xs); vertical-align: 1px; }
 .byok-expired { color: var(--color-danger, #c66); }
 .byok-editor .byok-message { margin-top: var(--space-md); }
 .byok-message-part { color: var(--text-secondary, #8f95aa); }

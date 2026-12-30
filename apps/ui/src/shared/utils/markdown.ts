@@ -110,35 +110,24 @@ export function sanitizeMarkdownPreviewHtml(html: string): string {
   return template.innerHTML
 }
 
-// 聊天专用消毒：在通用严格策略之上，**只额外放行 `gugu://` 协议**——咕咕回复里的动作链接
-// `[文案](gugu://bind-im/qq)` / `gugu://open-object/file/<路径引用>` 靠它保住 href，由 GuguChat 的
-// onChatActionClick 委托严格匹配处理（受控白名单动作）。on*/script/javascript: 仍照样剥。
-// URI 白名单 = DOMPurify 默认协议 + gugu（不删默认项，只加一个）。
-const _CHAT_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|gugu):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i
 export function sanitizeChatHtml(html: string): string {
   return ensureExternalLinksOpenInNewTab(DOMPurify.sanitize(String(html ?? ''), {
       ADD_ATTR: ['target', 'loading', 'decoding', 'referrerpolicy'],
-      ALLOWED_URI_REGEXP: _CHAT_URI_REGEXP,
     }), true)
 }
 
-/**
- * 统一 Markdown 生成链接的打开方式。
- * gugu:// 是聊天内部动作链接，由事件委托处理，不能交给浏览器新开标签；
- * 其余链接都在新标签打开，避免用户离开当前工作页面。
- */
-function ensureExternalLinksOpenInNewTab(html: string, preserveChatActions = false): string {
+function ensureExternalLinksOpenInNewTab(html: string, chat = false): string {
   if (typeof document === 'undefined' || !html) return html
   const root = document.createElement('template')
   root.innerHTML = html
   root.content.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
     const href = (anchor.getAttribute('href') || '').trim()
-    if (preserveChatActions && href.toLowerCase().startsWith('gugu:')) {
+    if (chat && href.startsWith('#local-file/')) {
       anchor.removeAttribute('target')
       anchor.removeAttribute('rel')
       return
     }
-    if (preserveChatActions && href) {
+    if (chat && href) {
       // 与桌面外链打开规则对齐：移除网页地址的用户信息，保留实际主机和路径。
       try {
         const url = new URL(href, document.baseURI)

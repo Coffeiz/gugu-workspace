@@ -160,7 +160,7 @@ function onScroll(event: Event) {
   padding: var(--space-xs) var(--space-sm);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--option-gap);
   min-height: 0;
 }
 
@@ -223,7 +223,7 @@ function onScroll(event: Event) {
 }
 
 .exp-session-item.active :deep(.exp-session-title) {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
 }
 
 .is-unread :deep(.exp-session-title) {
@@ -276,8 +276,8 @@ function onScroll(event: Event) {
   flex-shrink: 0;
   padding: 2px var(--space-xs);
   border-radius: var(--radius-compact);
-  font-size: 10px;
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   line-height: 1;
   color: var(--content-secondary);
   background: var(--surface-soft);

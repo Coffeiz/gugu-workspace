@@ -22,9 +22,9 @@ const { locale } = useI18n()
 
 <style scoped>
 .windows-chrome { position: relative; grid-column: 1 / -1; grid-row: 1; display: flex; align-items: stretch; justify-content: space-between; height: 52px; z-index: 10; pointer-events: none; }
-.windows-menus, .windows-controls { display: flex; align-items: center; gap: var(--space-2xs, 2px); pointer-events: auto; app-region: no-drag; -webkit-app-region: no-drag; }
+.windows-menus, .windows-controls { display: flex; align-items: center; gap: var(--space-xs); pointer-events: auto; app-region: no-drag; -webkit-app-region: no-drag; }
 .windows-menus { padding-left: var(--space-md); }
-button { pointer-events: auto; app-region: no-drag; -webkit-app-region: no-drag; border: 0; border-radius: var(--radius-xs); height: 34px; transition: background-color 0.15s, color 0.15s; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: default; }
+button { pointer-events: auto; app-region: no-drag; -webkit-app-region: no-drag; border: 0; border-radius: var(--radius-xs); height: 34px; transition: background-color 0.15s, color 0.15s; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--font-size-sm); cursor: default; }
 .windows-menus button { padding: 0 12px; }
 button:hover { background: var(--surface-soft-hover); color: var(--text-primary); }
 button:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -3px; }

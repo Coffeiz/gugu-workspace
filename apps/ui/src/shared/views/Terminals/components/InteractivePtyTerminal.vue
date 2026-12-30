@@ -332,11 +332,11 @@ onUnmounted(() => {
 .pty-terminal-shell { position:relative; min-height:0; flex:1; overflow:hidden; background:var(--terminal-bg,#101319); }
 .pty-terminal { height:100%; padding:0; box-sizing:border-box; }
 .is-disconnected .pty-terminal { visibility:hidden; }
-.pty-terminal :deep(.xterm) { height:100%; padding:14px 16px; box-sizing:border-box; }
+.pty-terminal :deep(.xterm) { height:100%; padding:14px var(--space-lg); box-sizing:border-box; }
 .pty-terminal :deep(.xterm-viewport) { background:var(--terminal-bg,#101319) !important; }
 .pty-terminal :deep(.xterm-screen) { padding:0; }
 .pty-terminal-shell { --terminal-bg:#101319; }
-.pty-terminal-status { position:absolute; z-index:2; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:12px; padding:16px; text-align:center; color:#778196; font:12px/1.5 var(--font-sans); pointer-events:none; }
+.pty-terminal-status { position:absolute; z-index:2; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:var(--space-md); padding:var(--space-lg); text-align:center; color:#778196; font:var(--font-size-sm)/1.5 var(--font-sans); pointer-events:none; }
 .pty-terminal-status.can-retry { pointer-events:auto; }
 .pty-terminal-shell:not(.is-disconnected) .pty-terminal-status { display:none; }
 </style>

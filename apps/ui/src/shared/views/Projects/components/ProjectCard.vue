@@ -499,7 +499,7 @@ async function setPriority(n: number) {
 .drop-content {
   position: relative; width: 100%; height: 100%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xs);
-  font-size: 12px; font-weight: 600;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
 }
 .drop-overlay-enter-active, .drop-overlay-leave-active { transition: opacity 0.15s; }
 .drop-overlay-enter-from, .drop-overlay-leave-to { opacity: 0; }
@@ -536,7 +536,7 @@ async function setPriority(n: number) {
 .card-top { display: flex; align-items: flex-start; gap: var(--space-xs); }
 
 .proj-name {
-  font-size: 13px; font-weight: 500; color: var(--text-primary);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--text-primary);
   line-height: 1.35; flex: 1; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
@@ -545,7 +545,7 @@ async function setPriority(n: number) {
 }
 .proj-client {
   display: flex; align-items: center; gap: var(--space-xs);
-  font-size: 11px; line-height: 1.15; color: var(--text-secondary);
+  font-size: var(--font-size-xs); line-height: 1.15; color: var(--text-secondary);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1;
   padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }
@@ -553,7 +553,7 @@ async function setPriority(n: number) {
 .proj-client.empty { opacity: 0.75; }
 .proj-stage {
   display: inline-flex; align-items: center; gap: var(--space-xs);
-  font-size: 10px; line-height: 1.15; color: var(--content-tertiary);
+  font-size: var(--font-size-xs); line-height: 1.15; color: var(--content-tertiary);
   white-space: nowrap; flex-shrink: 0;
   padding: var(--space-xs) var(--space-xs); margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-xs)); border-radius: 6px;
   cursor: pointer; transition: background 0.12s, opacity 0.12s;
@@ -573,12 +573,12 @@ async function setPriority(n: number) {
   display: flex; align-items: center; gap: var(--space-xs);
   padding-right: calc(var(--card-close-compact-safe-area) - var(--popup-content-inset));
 }
-.tp-title { font-size: 13px; font-weight: 700; color: var(--content-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-count { font-size: 11px; color: var(--text-secondary); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.tp-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-count { font-size: var(--font-size-xs); color: var(--text-secondary); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .tp-list { display: flex; flex-direction: column; gap: var(--space-xs); max-height: 220px; overflow-y: auto; --scrollbar-overlay-right-offset: 4px; }
 .tp-item { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-xs) var(--space-xs); border-radius: 8px; }
 .tp-item:hover { background: var(--surface-soft-hover); }
-.tp-name { flex: 1; min-width: 0; font-size: 12px; color: var(--text-primary); padding: var(--space-xs) 0; cursor: grab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-name { flex: 1; min-width: 0; font-size: var(--font-size-sm); color: var(--text-primary); padding: var(--space-xs) 0; cursor: grab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp-item:active .tp-name { cursor: grabbing; }
 .tp-ghost { opacity: 0.35; }
 .tp-check {
@@ -593,7 +593,7 @@ async function setPriority(n: number) {
 .tp-check:focus-visible { outline: 2px solid var(--control-checkbox-border-hover); outline-offset: 2px; }
 .tp-input {
   flex: 1; min-width: 0; border: none; background: none; outline: none;
-  font-size: 12px; color: var(--text-primary); font-family: var(--font-sans); padding: var(--space-xs) 0;
+  font-size: var(--font-size-sm); color: var(--text-primary); font-family: var(--font-sans); padding: var(--space-xs) 0;
 }
 .tp-del {
   flex-shrink: 0; width: 16px; height: 16px; border: none; background: none;
@@ -602,10 +602,10 @@ async function setPriority(n: number) {
 }
 .tp-item:hover .tp-del { opacity: 0.55; }
 .tp-del:hover { opacity: 1 !important; background: var(--status-danger-bg); color: var(--status-danger); }
-.tp-empty { font-size: 12px; color: var(--content-tertiary); text-align: center; padding: var(--space-xs) 0 var(--space-xs); }
+.tp-empty { font-size: var(--font-size-sm); color: var(--content-tertiary); text-align: center; padding: var(--space-xs) 0 var(--space-xs); }
 .tp-add {
   width: 100%; padding: var(--space-xs); border: 1px dashed var(--content-outline);
-  background: none; border-radius: 9px; font-size: 12px; color: var(--text-secondary);
+  background: none; border-radius: 9px; font-size: var(--font-size-sm); color: var(--text-secondary);
   cursor: pointer; font-family: var(--font-sans); transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .tp-add:hover { background: var(--action-soft); color: var(--action-primary); border-color: var(--action-outline); }
@@ -615,18 +615,18 @@ async function setPriority(n: number) {
 
 .date-range {
   display: flex; align-items: center; gap: var(--space-xs);
-  font-size: 11px; line-height: 1.15; color: var(--text-secondary); min-width: 0; overflow: hidden;
+  font-size: var(--font-size-xs); line-height: 1.15; color: var(--text-secondary); min-width: 0; overflow: hidden;
 }
 .date-start { opacity: 0.65; white-space: nowrap; }
-.date-sep { opacity: 0.35; font-size: 9px; }
+.date-sep { opacity: 0.35; font-size: var(--font-size-xs); }
 .deadline { white-space: nowrap; }
 /* 用 inset 阴影代替 border、去掉纵向 padding，使胶囊不比正文行高更高 → 不把进度条挤下移 */
-.done-label { white-space: nowrap; font-size: 10px; font-weight: 700; color: #3a8870; background: rgba(90,158,136,0.12); box-shadow: inset 0 0 0 1px rgba(90,158,136,0.35); border-radius: 20px; padding: 0 var(--space-xs); display: inline-flex; align-items: center; gap: var(--space-xs); line-height: 1.15; }
-.deadline.urgent { color: var(--color-warning); font-weight: 600; }
+.done-label { white-space: nowrap; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: #3a8870; background: rgba(90,158,136,0.12); box-shadow: inset 0 0 0 1px rgba(90,158,136,0.35); border-radius: 20px; padding: 0 var(--space-xs); display: inline-flex; align-items: center; gap: var(--space-xs); line-height: 1.15; }
+.deadline.urgent { color: var(--color-warning); font-weight: var(--font-weight-medium); }
 
 .file-badge {
   display: flex; align-items: center; gap: var(--space-xs);
-  font-size: 10px; line-height: 1.15; font-weight: 600; color: var(--text-secondary);
+  font-size: var(--font-size-xs); line-height: 1.15; font-weight: var(--font-weight-medium); color: var(--text-secondary);
   background: rgba(0,0,0,0.06); border-radius: 10px; padding: var(--space-xs) var(--space-xs);
 }
 .proj-client > svg,
@@ -638,7 +638,7 @@ async function setPriority(n: number) {
   flex: 0 0 auto;
   transform: translateY(-0.35px);
 }
-.progress-num { font-size: 10px; line-height: 1.15; color: var(--text-secondary); }
+.progress-num { font-size: var(--font-size-xs); line-height: 1.15; color: var(--text-secondary); }
 .seg-bar-wrap { position: relative; }
 
 /* ── 星级 ── */

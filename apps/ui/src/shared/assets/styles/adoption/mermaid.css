@@ -52,7 +52,7 @@
   color: var(--content-primary);
   background: var(--surface-card-solid);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   line-height: 1.5;
   text-align: left;
   white-space: pre;
@@ -72,7 +72,7 @@
   color: var(--content-primary);
   background: var(--surface-card-solid);
   box-shadow: var(--elevation-card);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 .md-mermaid-dialog-body {
   position: relative;

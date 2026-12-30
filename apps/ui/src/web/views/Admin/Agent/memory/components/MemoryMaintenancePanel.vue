@@ -14,13 +14,13 @@
         <div class="behavior-label"><span>{{ t('memoryMaintenanceUi.preview') }}</span><span class="behavior-desc">{{ t('memoryMaintenanceUi.previewHint') }}</span></div>
         <div class="action-row">
           <span v-if="mem.msg" class="action-message" :class="{ error: mem.error }" :title="mem.msg">{{ mem.msg }}</span>
-          <button type="button" class="btn-ghost" :disabled="mem.running" @click="startPreview">{{ mem.running ? `${t('memoryMaintenanceUi.previewing')} ${mem.done}/${mem.total}` : t('memoryMaintenanceUi.preview') }}</button>
+          <ActionButton fit size="sm" variant="secondary" :disabled="mem.running" @click="startPreview">{{ mem.running ? `${t('memoryMaintenanceUi.previewing')} ${mem.done}/${mem.total}` : t('memoryMaintenanceUi.preview') }}</ActionButton>
         </div>
       </div>
       <div v-if="mem.status === 'done'" class="behavior-item full-row result-block memory-subpanel">
         <div class="result-head">
           <span class="behavior-desc">{{ userCount === 0 ? t('memoryMaintenanceUi.completedEmpty') : t('memoryMaintenanceUi.completed', { users: userCount, removed: totalRemoved, moved: totalMoved, events: totalProfileEvents, daily: totalDaily }) }}</span>
-          <button v-if="userCount > 0" type="button" class="btn-ghost detail-btn" @click="mem.expanded = !mem.expanded">{{ mem.expanded ? t('memoryMaintenanceUi.collapseDetails') : t('memoryMaintenanceUi.details') }}</button>
+          <ActionButton fit size="sm" variant="secondary" v-if="userCount > 0" @click="mem.expanded = !mem.expanded">{{ mem.expanded ? t('memoryMaintenanceUi.collapseDetails') : t('memoryMaintenanceUi.details') }}</ActionButton>
         </div>
         <div v-if="mem.expanded && userCount > 0" class="mem-cleanup-detail">
           <div v-for="(item, uid) in mem.plan" :key="uid">
@@ -36,7 +36,7 @@
         </div>
         <div class="result-actions">
           <span v-if="applyMsg" class="action-message" :class="{ error: mem.applyError }">{{ applyMsg }}</span>
-          <button v-if="userCount > 0" type="button" class="btn-primary" :disabled="mem.applying" @click="apply">{{ mem.applying ? t('memoryMaintenanceUi.executing') : t('memoryMaintenanceUi.confirmExecute') }}</button>
+          <ActionButton fit size="sm" v-if="userCount > 0" :disabled="mem.applying" @click="apply">{{ mem.applying ? t('memoryMaintenanceUi.executing') : t('memoryMaintenanceUi.confirmExecute') }}</ActionButton>
         </div>
       </div>
     </div>
@@ -52,7 +52,7 @@
     <div class="behavior-grid">
       <div class="behavior-item full-row">
         <div class="behavior-label"><span>{{ t('memoryMaintenanceUi.preview') }}</span><span class="behavior-desc">{{ t('memoryMaintenanceUi.readOnly') }}</span></div>
-        <div class="action-row"><span v-if="imPreview.message" class="behavior-desc">{{ imPreview.message }}</span><button type="button" class="btn-ghost" :disabled="imPreview.running" @click="startImPreview">{{ imPreview.running ? `${t('memoryMaintenanceUi.previewing')} ${imPreview.done}/${imPreview.total}` : t('memoryMaintenanceUi.preview') }}</button></div>
+        <div class="action-row"><span v-if="imPreview.message" class="behavior-desc">{{ imPreview.message }}</span><ActionButton fit size="sm" variant="secondary" :disabled="imPreview.running" @click="startImPreview">{{ imPreview.running ? `${t('memoryMaintenanceUi.previewing')} ${imPreview.done}/${imPreview.total}` : t('memoryMaintenanceUi.preview') }}</ActionButton></div>
       </div>
     </div>
     <div v-if="imPreview.hasRun && !imPreview.running">
@@ -61,7 +61,7 @@
         <div><strong>{{ imScopes.summary.total_scopes }}</strong><span>{{ t('memoryMaintenanceUi.scopes') }}</span></div><div><strong>{{ imScopes.summary.groups }}</strong><span>{{ t('memoryMaintenanceUi.groups') }}</span></div><div><strong>{{ imScopes.summary.members }}</strong><span>{{ t('memoryMaintenanceUi.members') }}</span></div><div><strong>{{ imScopes.summary.total_entries }}</strong><span>{{ t('memoryMaintenanceUi.entries') }}</span></div><div><strong>{{ imPreview.needsReview }}</strong><span>{{ t('memoryMaintenanceUi.suggested') }}</span></div><div><strong>{{ imScopes.summary.needs_maintenance }}</strong><span>{{ t('memoryMaintenanceUi.needsMaintenance') }}</span></div><div><strong>{{ imScopes.summary.failed_jobs }}</strong><span>{{ t('memoryMaintenanceUi.failedJobs') }}</span></div>
       </div>
       <div v-if="imScopes.summary.platforms.length" class="im-memory-platforms"><span v-for="platform in imScopes.summary.platforms" :key="platform.platform" class="im-memory-platform">{{ t('memoryMaintenanceUi.platformSummary', { platform: platform.platform, scopes: platform.scopes, entries: platform.entries }) }}</span></div>
-      <div class="im-memory-maintenance-actions"><span class="behavior-desc">{{ t('memoryMaintenanceUi.maintenanceHint') }}</span><button type="button" class="btn-primary memory-action-button" :disabled="imScopes.applying || !imPreview.planReady" @click="applyIm">{{ imScopes.applying ? t('memoryMaintenanceUi.executing') : t('memoryMaintenanceUi.confirmAll') }}</button></div>
+      <div class="im-memory-maintenance-actions"><span class="behavior-desc">{{ t('memoryMaintenanceUi.maintenanceHint') }}</span><ActionButton fit size="sm" :disabled="imScopes.applying || !imPreview.planReady" @click="applyIm">{{ imScopes.applying ? t('memoryMaintenanceUi.executing') : t('memoryMaintenanceUi.confirmAll') }}</ActionButton></div>
       <div v-if="imPreview.message" class="im-memory-progress">{{ imPreview.message }}</div>
       </div>
     </div>
@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -85,40 +86,35 @@ const { state: imScopes, preview: imPreview, startPreview: startImPreview, apply
 
 <style scoped>
 .config-card { background: var(--panel-glass-bg); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); padding: 22px var(--space-xl); color: var(--content-primary); box-shadow: var(--elevation-card); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
-.card-head { display:flex; align-items:center; gap:13px; margin-bottom:calc(var(--space-lg) + var(--space-xs)); }
+.card-head { display:flex; align-items:center; gap:var(--space-md); margin-bottom:calc(var(--space-lg) + var(--space-xs)); }
 .card-icon { width:38px; height:38px; border-radius:11px; background:var(--ic); display:flex; align-items:center; justify-content:center; flex:0 0 38px; }
 .card-icon svg { width:18px; height:18px; color:var(--stroke); }
 .card-title-block { flex:1; min-width:0; }
-.card-title-block h3 { color: var(--content-heading); font-size:var(--font-size-md,14px); font-weight:var(--font-weight-bold,700); line-height:var(--line-height-ui,1.4); }
-.card-title-block p { margin-top:3px; color:var(--content-tertiary); font-size:var(--font-size-sm,12px); line-height:var(--line-height-body,1.5); }
-.behavior-grid { display:flex; flex-direction:column; gap:2px; }
+.card-title-block h3 { color: var(--content-heading); font-size:var(--font-size-md,var(--font-size-md)); font-weight:var(--font-weight-bold,700); line-height:var(--line-height-ui,1.4); }
+.card-title-block p { margin-top:3px; color:var(--content-tertiary); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-body,1.5); }
+.behavior-grid { display:flex; flex-direction:column; gap:var(--space-xs); }
 .behavior-item { display:flex; align-items:center; justify-content:space-between; gap:var(--space-lg); padding:14px 0; border-bottom:1px solid var(--panel-divider); }
 .behavior-item:last-child { border-bottom:0; }
-.behavior-label { display:flex; flex-direction:column; gap:3px; min-width:0; }
-.behavior-label > span:first-child { color:var(--content-primary); font-size:var(--font-size-sm,13px); font-weight:var(--font-weight-medium,500); line-height:var(--line-height-ui,1.4); }
+.behavior-label { display:flex; flex-direction:column; gap:var(--space-xs); min-width:0; }
+.behavior-label > span:first-child { color:var(--content-primary); font-size:var(--font-size-sm,var(--font-size-ui)); font-weight:var(--font-weight-medium,500); line-height:var(--line-height-ui,1.4); }
 .full-row { grid-column: 1 / -1; }
-.memory-action-button { flex: 0 0 auto; width: fit-content; min-width: 0; white-space: nowrap; }
+
 .memory-subpanel { padding: 2px var(--space-md); background: var(--panel-glass-bg); border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); box-shadow: var(--panel-glass-shadow); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
-.action-row,.result-head,.result-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
-.action-message { min-width:0; overflow:hidden; color:var(--status-success); font-size:var(--font-size-sm,12px); line-height:var(--line-height-ui,1.4); text-overflow:ellipsis; white-space:nowrap; }
+.action-row,.result-head,.result-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-sm); min-width:0; }
+.action-message { min-width:0; overflow:hidden; color:var(--status-success); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-ui,1.4); text-overflow:ellipsis; white-space:nowrap; }
 .action-message.error,.mem-cleanup-uid.error { color:var(--status-danger); }
-.result-block { flex-direction:column; align-items:stretch; gap:10px; }
+.result-block { flex-direction:column; align-items:stretch; gap:var(--space-sm); }
 .result-head { justify-content:space-between; }
-.detail-btn { font-size:12px; padding:var(--space-xs) 10px; }
+
 .mem-cleanup-detail { max-height:300px; overflow:auto; padding:10px; border:1px solid var(--panel-divider); border-radius:var(--radius-xs); background:var(--surface-soft); }
-.mem-cleanup-uid { margin-top:var(--space-sm); color:var(--content-primary); font-size:var(--font-size-sm,12px); line-height:var(--line-height-ui,1.4); }
+.mem-cleanup-uid { margin-top:var(--space-sm); color:var(--content-primary); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-ui,1.4); }
 .mem-cleanup-uid:first-child { margin-top:0; }
-.mem-cleanup-text { padding-left:var(--space-xs); color:var(--content-secondary); font-size:var(--font-size-sm,12px); line-height:var(--line-height-body,1.6); }
+.mem-cleanup-text { padding-left:var(--space-xs); color:var(--content-secondary); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-body,1.6); }
 .mem-cleanup-text.moved { color:var(--action-primary); }.mem-cleanup-text.profile-event { color:var(--status-warning); }.mem-cleanup-text.daily { color:var(--status-info); }
-.im-memory-result { margin-top:var(--space-md); padding:var(--space-md); }.im-memory-result.memory-subpanel { padding: var(--space-md); }.im-memory-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-sm); }.im-memory-summary-grid > div { min-width:0; padding:10px var(--space-sm); border:1px solid var(--panel-glass-border); border-radius:var(--radius-xs); background:var(--surface-soft); text-align:center; }.im-memory-summary-grid strong { display:block; color:var(--content-primary); font-size:18px; line-height:1.2; }.im-memory-summary-grid span { display:block; margin-top:var(--space-xs); color:var(--content-tertiary); font-size:11px; }.im-memory-platforms { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }.im-memory-platform { padding:5px 9px; border-radius:var(--radius-pill); background:var(--selection-bg); color:var(--content-secondary); font-size:11px; }.im-memory-maintenance-actions { display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); margin-top:14px; }.im-memory-progress { display:flex; gap:var(--space-md); margin-top:10px; color:var(--content-secondary); font-size:12px; }
-.behavior-desc { color: var(--content-tertiary); font-size: 12px; }
-.save-hint { color:var(--status-success); font-size:var(--font-size-sm,12px); line-height:var(--line-height-ui,1.4); }
+.im-memory-result { margin-top:var(--space-md); padding:var(--space-md); }.im-memory-result.memory-subpanel { padding: var(--space-md); }.im-memory-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-sm); }.im-memory-summary-grid > div { min-width:0; padding:10px var(--space-sm); border:1px solid var(--panel-glass-border); border-radius:var(--radius-xs); background:var(--surface-soft); text-align:center; }.im-memory-summary-grid strong { display:block; color:var(--content-primary); font-size:18px; line-height:1.2; }.im-memory-summary-grid span { display:block; margin-top:var(--space-xs); color:var(--content-tertiary); font-size:var(--font-size-xs); }.im-memory-platforms { display:flex; flex-wrap:wrap; gap:var(--space-sm); margin-top:10px; }.im-memory-platform { padding:5px 9px; border-radius:var(--radius-pill); background:var(--selection-bg); color:var(--content-secondary); font-size:var(--font-size-xs); }.im-memory-maintenance-actions { display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); margin-top:14px; }.im-memory-progress { display:flex; gap:var(--space-md); margin-top:10px; color:var(--content-secondary); font-size:var(--font-size-sm); }
+.behavior-desc { color: var(--content-tertiary); font-size: var(--font-size-sm); }
+.save-hint { color:var(--status-success); font-size:var(--font-size-sm,var(--font-size-sm)); line-height:var(--line-height-ui,1.4); }
 .save-hint.error { color:var(--status-danger); }
-.btn-ghost,.btn-primary { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:30px; width:auto; padding:6px 14px; border-radius:var(--radius-xs); font-size:13px; line-height:1.2; cursor:pointer; white-space:nowrap; }
-.btn-ghost { border:1px solid var(--border-subtle); background:var(--surface-glass); color:var(--content-secondary); }
-.btn-ghost:hover:not(:disabled) { background:var(--surface-glass-hover); color:var(--content-primary); }
-.btn-primary { border:0; background:var(--action-primary-bg); color:var(--content-on-accent); font-weight:600; box-shadow:none; }
-.btn-primary:hover:not(:disabled) { filter:brightness(1.1); }
-.btn-ghost:disabled,.btn-primary:disabled { opacity:.5; cursor:default; }
+
 @media (max-width:720px) { .im-memory-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .result-head { align-items:flex-start; flex-direction:column; } }
 </style>

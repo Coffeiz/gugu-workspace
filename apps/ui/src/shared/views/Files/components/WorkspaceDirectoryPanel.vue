@@ -112,6 +112,6 @@ async function removeWorkspace(item: WorkspaceDirectory) {
 </script>
 
 <style scoped>
-.workspace-state { display:flex; align-items:center; gap:10px; grid-column:1 / -1; padding:8px 0; color:var(--text-secondary); font:var(--font-weight-regular) var(--font-size-sm)/var(--line-height-body) var(--font-sans); }
+.workspace-state { display:flex; align-items:center; gap:var(--space-sm); grid-column:1 / -1; padding:var(--space-sm) 0; color:var(--text-secondary); font:var(--font-weight-regular) var(--font-size-sm)/var(--line-height-body) var(--font-sans); }
 .workspace-state.is-error { color:var(--danger-button-fg); }
 </style>

@@ -29,7 +29,7 @@ html[data-theme][data-family] :is(.sidebar, .admin-sidebar) .nav-item::before {
 }
 html[data-theme][data-family] :is(.sidebar, .admin-sidebar) .nav-item.active {
   color: var(--sidebar-item-active-fg);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
 }
 html[data-theme][data-family] :is(.sidebar, .admin-sidebar) .nav-item.active::before {
   opacity: 1;

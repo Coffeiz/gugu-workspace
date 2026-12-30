@@ -60,11 +60,11 @@ onUnmounted(() => {
 <style>
 .done-col { --project-year-row-inset:var(--space-xs); --project-year-chevron-size:9px; --done-year-chevron-center:calc(var(--project-year-row-inset) + var(--project-year-chevron-size) / 2); --done-year-content-indent:20px; display:flex; flex-direction:column; padding: var(--page-content-inset) var(--page-content-inset) 0; gap:var(--space-sm); min-height:0; overflow:hidden; }
 .done-col .col-header { display:flex; align-items:center; justify-content:space-between; padding:0 var(--space-xs); flex-shrink:0; }
-.done-col .col-title { display:flex; align-items:center; gap:var(--space-sm); font-size:13px; font-weight:600; color:var(--text-primary); }
+.done-col .col-title { display:flex; align-items:center; gap:var(--space-sm); font-size:var(--font-size-ui); font-weight:var(--font-weight-semibold); color:var(--text-primary); }
 .done-col .col-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
 .done-col .col-header-right { display:flex; align-items:center; gap:var(--space-sm); }
-.done-col .col-count { font-size:11px; font-weight:700; color:var(--action-primary); background:var(--action-soft); border-radius:20px; padding:var(--space-xs) var(--space-sm); min-width:22px; text-align:center; }
-.done-col .project-collection-entry-mini { display:flex; align-items:center; padding:var(--space-xs) var(--space-sm); border-radius:7px; border:1px solid var(--border-subtle); background:var(--surface-soft); color:var(--text-secondary); font-size:11px; font-weight:600; cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
+.done-col .col-count { font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); color:var(--action-primary); background:var(--action-soft); border-radius:20px; padding:var(--space-xs) var(--space-sm); min-width:22px; text-align:center; }
+.done-col .project-collection-entry-mini { display:flex; align-items:center; padding:var(--space-xs) var(--space-sm); border-radius:7px; border:1px solid var(--border-subtle); background:var(--surface-soft); color:var(--text-secondary); font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
 .done-col .project-collection-entry-mini:hover { background:var(--surface-soft-hover); color:var(--text-primary); }
 .done-col .deleted-entry-mini {
   color:var(--status-danger);
@@ -80,7 +80,7 @@ onUnmounted(() => {
 .done-col .done-layout-root { display:flex; flex-direction:column; width:100%; min-width:0; }
 .done-col .col-empty { display:flex; align-items:center; justify-content:center; min-height:96px; color: var(--content-tertiary); }
 .done-col .recent-done { margin-bottom:var(--space-sm); }
-.done-col .recent-done-label { display:flex; align-items:center; gap:var(--space-xs); font-size:11px; font-weight:600; color:#5a9e88; padding:0 var(--space-xs) var(--space-xs); }
+.done-col .recent-done-label { display:flex; align-items:center; gap:var(--space-xs); font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); color:#5a9e88; padding:0 var(--space-xs) var(--space-xs); }
 .done-col .month-cards { display:flex; flex-direction:column; gap:var(--space-xs); padding:var(--space-xs); box-sizing:border-box; }
 .done-col .recent-done .month-cards { border-left:none; margin-left:0; padding:var(--space-xs) 0; }
 .done-col .done-card-item { flex:0 0 auto; width:100%; }
@@ -90,10 +90,10 @@ onUnmounted(() => {
 .done-col .month-row { padding:var(--space-xs) var(--space-sm); border-radius:7px; }
 .done-col .year-row:hover,.done-col .month-row:hover { background:var(--surface-soft-hover); }
 /* FlipChevron 组件自带旋转动画与颜色，此处只保留行级布局样式。 */
-.done-col .year-label { font-size:12px; font-weight:700; color:var(--content-secondary); flex:1; }
+.done-col .year-label { font-size:var(--font-size-sm); font-weight:var(--font-weight-medium); color:var(--content-secondary); flex:1; }
 .done-col .year-label.undated { color:var(--content-tertiary); }
-.done-col .year-cnt,.done-col .month-cnt { font-size:10px; color:var(--content-tertiary); }
-.done-col .month-name { font-size:11px; font-weight:500; color:var(--content-secondary); flex:1; }
+.done-col .year-cnt,.done-col .month-cnt { font-size:var(--font-size-xs); color:var(--content-tertiary); }
+.done-col .month-name { font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); color:var(--content-secondary); flex:1; }
 .done-col .month-folder { display:grid; grid-template-rows:1fr; transform-origin:top; min-height:0; }
 .done-col :is(.month-folder, .year-folder)[data-runtime-group-animating="true"] { overflow:hidden; }
 .done-col .month-folder[data-layout-open="false"]:not([data-runtime-group-animating="true"]) { height:0; overflow:hidden; }

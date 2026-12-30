@@ -86,9 +86,9 @@ onMounted(() => {
             <p v-if="project.summary" class="pm-field-hint">{{ project.summary }}</p>
           </li>
         </ul>
-        <ActionButton fit variant="secondary" @click="load()">{{ $t('pageUi.refreshCloud') }}</ActionButton>
+        <ActionButton size="sm" fit variant="secondary" @click="load()">{{ $t('pageUi.refreshCloud') }}</ActionButton>
       </template>
-      <ActionButton v-else-if="error || account?.state === 'offline'" fit variant="secondary" @click="load()">{{ $t('pageUi.retry') }}</ActionButton>
+      <ActionButton size="sm" v-else-if="error || account?.state === 'offline'" fit variant="secondary" @click="load()">{{ $t('pageUi.retry') }}</ActionButton>
       <p v-else-if="account?.state === 'signed-out' || account?.state === 'expired'" class="pm-field-hint">{{ $t('pageUi.syncSignIn') }}</p>
     </template>
   </section>

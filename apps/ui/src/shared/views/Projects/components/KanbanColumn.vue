@@ -92,10 +92,10 @@ const colColor  = PROJECT_STATUS_COLORS[props.column.key] ?? '#9e9fc4'
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--space-xs); flex-shrink: 0;
 }
-.col-title { display: flex; align-items: center; gap: var(--space-sm); font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.col-title { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); color: var(--text-primary); }
 .col-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .col-count {
-  font-size: 11px; font-weight: 700; color: var(--action-primary);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--action-primary);
   background: var(--action-soft); border-radius: 20px;
   padding: var(--space-xs) var(--space-sm); min-width: 22px; text-align: center;
 }
@@ -137,5 +137,5 @@ const colColor  = PROJECT_STATUS_COLORS[props.column.key] ?? '#9e9fc4'
   color: var(--inline-action-fg-hover);
   background: var(--inline-action-bg-hover);
 }
-.add-card-text { font-size: 11px; font-weight: 600; }
+.add-card-text { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 </style>

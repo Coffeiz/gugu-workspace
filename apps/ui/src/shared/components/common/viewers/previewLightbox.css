@@ -111,7 +111,7 @@ dialog.plb-stage.plb-leaving::backdrop,
 }
 
 @media (max-width: 600px) {
-  .plb-backdrop { padding: 8px; }
+  .plb-backdrop { padding: var(--space-sm); }
   .plb-stage { width: 96vw; height: 90vh; }
 }
 

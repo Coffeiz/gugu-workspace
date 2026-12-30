@@ -358,7 +358,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 .calendar-selected-provider strong { flex: 1; min-width: 0; font-size: var(--font-size-sm); }
 .calendar-group button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .calendar-hint { margin-block: var(--space-sm); font-size: var(--font-size-xs); color: var(--text-secondary); }
-.calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 600; overflow-wrap: anywhere; }
+.calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .calendar-group button:not(.app-action-button) {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
@@ -379,7 +379,7 @@ watch(() => live.rev.calendar, onSyncChanged)
   white-space: normal;
 }
 .calendar-entry :deep(.app-action-button-content) { width: 100%; }
-.calendar-entry-text { flex: 1; min-width: 0; font-weight: 600; }
+.calendar-entry-text { flex: 1; min-width: 0; font-weight: var(--font-weight-medium); }
 .calendar-entry-arrow { color: var(--text-secondary); }
 .external-calendar button:not(.app-action-button):disabled { opacity: .55; cursor: default; }
 .calendar-group, .calendar-source { display: grid; gap: var(--space-xs); margin-top: var(--space-sm); }
@@ -391,7 +391,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 }
 .calendar-actions > :only-child { grid-column: 1 / -1; }
 .calendar-source p { overflow-wrap: anywhere; white-space: pre-wrap; }
-.calendar-field-title { font-size: var(--font-size-sm); color: var(--content-secondary); font-weight: var(--font-weight-semibold); }
+.calendar-field-title { font-size: var(--font-size-sm); color: var(--content-secondary); font-weight: var(--font-weight-medium); }
 .calendar-group input {
   min-width: 0;
   padding: var(--space-xs) var(--space-sm);

@@ -47,11 +47,11 @@
   background: transparent;
   color: var(--content-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 .tv-html-tab:hover { background: var(--surface-soft-hover); color: var(--content-primary); }
-.tv-html-tab.active { background: var(--action-soft); color: var(--action-primary); font-weight: 600; }
+.tv-html-tab.active { background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-semibold); }
 .tv-html-actions :deep(.tv-html-refresh.icon-btn) {
   width: auto;
   height: auto;
@@ -66,7 +66,7 @@
 .tv-html-preview { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fff; }
 .tv-html-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .tv-html-preview.is-loading .tv-html-frame { opacity: 0; }
-.tv-html-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: var(--content-secondary); font-size: 13px; }
+.tv-html-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-sm); background: #fff; color: var(--content-secondary); font-size: var(--font-size-ui); }
 .tv-html-canvas-fit { position: relative; flex: 0 0 auto; overflow: hidden; }
 .tv-html-frame-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; }
 
@@ -75,9 +75,9 @@
   flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs);
   padding: 10px 16px; border-top: 1px solid var(--content-divider); background: var(--surface-raised);
 }
-.tv-edit-error { flex: 1; font-size: 12px; color: var(--status-danger); }
+.tv-edit-error { flex: 1; font-size: var(--font-size-sm); color: var(--status-danger); }
 .tv-edit-btn {
-  padding: 6px 16px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  padding: 6px 16px; border-radius: 8px; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold);
   border: 1px solid var(--border-default); background: var(--surface-card-solid); color: var(--content-secondary);
   cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -105,7 +105,7 @@
 }
 .tv-editor-loading {
   height: 100%; display: flex; align-items: center; justify-content: center;
-  color: var(--content-secondary); font-size: 12px;
+  color: var(--content-secondary); font-size: var(--font-size-sm);
 }
 .tv-edit-cm-wrap :deep(.cm-gutterElement) { color: var(--content-tertiary); }
 /* 折叠槽（basicSetup 内置，无法替换扩展，只能样式化）：
@@ -137,7 +137,7 @@
   border-radius: 6px;
   margin: 0 6px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   cursor: pointer;
 }
 /* CodeMirror 的活动行会单独给左侧行号加 cm-activeLineGutter，覆盖默认亮色主题。 */
@@ -270,12 +270,12 @@
 .tv-edit-cm-wrap :deep(.tok-heading3),
 .tv-edit-cm-wrap :deep(.tok-heading4),
 .tv-edit-cm-wrap :deep(.tok-heading5),
-.tv-edit-cm-wrap :deep(.tok-heading6) { color: #6f62c4; font-weight: 700; }
-.tv-edit-cm-wrap :deep(.tok-strong) { color: #8b5fc7; font-weight: 700; }
+.tv-edit-cm-wrap :deep(.tok-heading6) { color: #6f62c4; font-weight: var(--font-weight-semibold); }
+.tv-edit-cm-wrap :deep(.tok-strong) { color: #8b5fc7; font-weight: var(--font-weight-semibold); }
 .tv-edit-cm-wrap :deep(.tok-emphasis) { color: #a56bb3; font-style: italic; }
 /* 代码 token 与 GuguChat / MarkdownView 共用同一套配色。 */
 .tv-edit-cm-wrap :deep(.tok-keyword),
-.tv-edit-cm-wrap :deep(.tok-atom) { color: #7b5cf0; font-weight: 600; }
+.tv-edit-cm-wrap :deep(.tok-atom) { color: #7b5cf0; font-weight: var(--font-weight-semibold); }
 .tv-edit-cm-wrap :deep(.tok-string),
 .tv-edit-cm-wrap :deep(.tok-string2) { color: #2d7a4f; }
 .tv-edit-cm-wrap :deep(.tok-comment),
@@ -287,7 +287,7 @@
 .tv-edit-cm-wrap :deep(.tok-function),
 .tv-edit-cm-wrap :deep(.tok-name),
 .tv-edit-cm-wrap :deep(.tok-typeName),
-.tv-edit-cm-wrap :deep(.tok-className) { color: #4a7fb5; font-weight: 600; }
+.tv-edit-cm-wrap :deep(.tok-className) { color: #4a7fb5; font-weight: var(--font-weight-semibold); }
 .tv-edit-cm-wrap :deep(.tok-variableName),
 .tv-edit-cm-wrap :deep(.tok-link),
 .tv-edit-cm-wrap :deep(.tok-url) { color: #5a9e88; }
@@ -364,8 +364,8 @@
   position: absolute;
   top: 10px;
   left: 14px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--content-tertiary);
@@ -486,9 +486,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-md);
   color: var(--content-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-ui);
 }
 .tv-error { color: var(--status-danger); }
 .tv-spinner {

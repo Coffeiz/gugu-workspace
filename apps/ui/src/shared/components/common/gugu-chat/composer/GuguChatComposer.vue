@@ -988,12 +988,12 @@ defineExpose({
 .selection-reference-preview > div { overflow-wrap: anywhere; font-size: var(--font-size-sm); }
 .selection-reference-preview pre { max-height: min(40vh, 240px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0 0; }
 
-.chat-preview-status { padding: var(--space-xs) var(--space-md); color: var(--content-secondary); font-size: 12px; }
+.chat-preview-status { padding: var(--space-xs) var(--space-md); color: var(--content-secondary); font-size: var(--font-size-sm); }
 .chat-input-row[inert] { opacity: .6; }
 .chat-att-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .chat-att-chip {
   display: flex; align-items: center; gap: var(--space-xs); max-width: min(220px, 100%);
-  padding: var(--space-xs); border-radius: var(--radius-sm); font-size: 12px;
+  padding: var(--space-xs); border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   color: var(--content-primary); border: 1px solid var(--gugu-chat-header-border);
   transition: border-color 160ms ease;
 }
@@ -1032,7 +1032,7 @@ defineExpose({
 @container (max-width: 320px) {
   .chat-composer-tools :deep(.chat-composer-approval-label) { display: none; }
 }
-.chat-composer-section-divider { margin-top: 4px; border-top: 1px solid var(--panel-divider); }
+.chat-composer-section-divider { margin-top: var(--space-xs); border-top: 1px solid var(--panel-divider); }
 .chat-input-row.has-command-menu { z-index: calc(var(--scrollbar-overlay-z-index, 6) + 1); }
 .chat-command-menu {
   position: absolute;
@@ -1071,9 +1071,9 @@ defineExpose({
 .chat-command-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-sm);
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px var(--space-sm);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -1083,10 +1083,10 @@ defineExpose({
 }
 .chat-command-item + .chat-command-item { margin-block-start: var(--option-gap); }
 .chat-command-item:is(.active, :focus-visible) { background: var(--surface-soft); }
-.chat-command-item code { flex: 0 0 70px; color: var(--selection-fg); font: 11px var(--font-family-mono); }
-.chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.chat-command-copy strong { font-size: 12px; font-weight: 650; }
-.chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-command-item code { flex: 0 0 70px; color: var(--selection-fg); font: var(--font-size-xs) var(--font-family-mono); }
+.chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: var(--space-xs); }
+.chat-command-copy strong { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 /* 录音条：录音时替换输入框与底部工具栏 */
 @media (prefers-reduced-motion: no-preference) {
   .voice-loading { animation: voice-spin .8s linear infinite; }
@@ -1095,10 +1095,10 @@ defineExpose({
 .rec-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-sm);
   min-width: 0;
   min-height: 44px;
-  padding: 6px 8px 6px 12px;
+  padding: 6px var(--space-sm) 6px var(--space-md);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface-soft, var(--control-bg)) 72%, transparent);
@@ -1106,7 +1106,7 @@ defineExpose({
 .rec-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-sm);
   flex: none;
 }
 .rec-sr-only {
@@ -1130,8 +1130,8 @@ defineExpose({
   50% { opacity: 0.35; transform: scale(0.88); }
 }
 .rec-time {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   color: var(--content-primary);
   min-width: 38px;
@@ -1143,7 +1143,7 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: var(--space-xs);
   padding-inline: 4px;
   overflow: hidden;
 }
@@ -1166,7 +1166,7 @@ defineExpose({
 .rec-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-sm);
   flex: none;
 }
 .rec-cancel {
@@ -1195,7 +1195,7 @@ defineExpose({
 .chat-input-editor :deep(.ProseMirror) {
   /* 随当前宽度自然换行，窗口过渡结束时无需重新测高。 */
   min-height: 40px; max-height: 120px; overflow-x: hidden; overflow-y: auto; outline: none;
-  padding: 4px 0; color: var(--text-primary); font: 14px/1.5 var(--font-sans);
+  padding: 4px 0; color: var(--text-primary); font: var(--font-size-md)/1.5 var(--font-sans);
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
 }
 .chat-input-editor :deep(.ProseMirror p) { margin: 0; }
@@ -1209,7 +1209,7 @@ defineExpose({
   overflow-wrap: anywhere;
 }
 .chat-input-editor :deep(.ProseMirror blockquote > p:first-child) {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--content-primary);
 }
 .chat-input-editor :deep(.ProseMirror p.is-editor-empty:first-child::before) {
@@ -1220,13 +1220,13 @@ defineExpose({
   pointer-events: none;
 }
 .chat-input-editor :deep(.ProseMirror :is(.mind-ref, .chat-command-chip)) {
-  display: inline-flex; align-items: center; gap: 4px; vertical-align: middle;
+  display: inline-flex; align-items: center; gap: var(--space-xs); vertical-align: middle;
   margin: 0 2px; padding: 0 5px; border: 1px solid var(--action-outline);
   border-radius: 5px; color: var(--content-primary); background: var(--action-soft);
   /* 编辑器行高 14px×1.5=21px。chip 用 middle 对齐且与行框等高时，上下各溢出
      1px 会把行盒撑到 23px（autogrow 量到 scrollHeight 变大 → 输入行变高）。
      20px + 上下 -2px 负 margin 把行盒贡献收回行框内：行高恒定且视觉居中。 */
-  height: 20px; line-height: 18px; font-size: 12px; white-space: nowrap;
+  height: 20px; line-height: 18px; font-size: var(--font-size-sm); white-space: nowrap;
   /* 标题过长时在胶囊内省略，并给两侧 margin 和末尾光标留出空间。 */
   max-inline-size: calc(100% - 4px - 1ch);
   /* 上 -3 / 下 -1：净值仍 -2（行盒不变），但把 chip 内容相对 middle 中线上抬 1px，

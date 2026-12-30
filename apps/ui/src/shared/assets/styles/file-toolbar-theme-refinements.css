@@ -98,7 +98,7 @@ html[data-theme][data-family] .file-browser-toolbar .sort-dir-icon {
 html[data-theme][data-family] .file-browser-toolbar :is(.breadcrumb, .file-breadcrumb) {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -128,8 +128,8 @@ html[data-theme][data-family] .file-browser-toolbar :is(.bc-item, .bc-seg) {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 8px;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
   border: none;
   border-radius: var(--file-toolbar-radius);
   background: transparent;

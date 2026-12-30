@@ -186,8 +186,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ac { --card-actions-inset: 22px; padding: var(--space-lg) var(--card-actions-inset) 0; display: flex; flex-direction: column; align-items: center; }
-.ac-title { font-size: 15px; font-weight: 700; color: var(--text-primary); align-self: flex-start; }
-.ac-hint { font-size: 12px; color: var(--text-secondary); margin: var(--space-xs) 0 var(--space-md); align-self: flex-start; }
+.ac-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--text-primary); align-self: flex-start; }
+.ac-hint { font-size: var(--font-size-sm); color: var(--text-secondary); margin: var(--space-xs) 0 var(--space-md); align-self: flex-start; }
 
 .ac-viewport {
   position: relative; overflow: hidden; border-radius: 12px;
@@ -206,12 +206,12 @@ onBeforeUnmount(() => {
 }
 
 .ac-zoom { display: flex; align-items: center; gap: var(--space-sm); width: 100%; margin: var(--space-lg) 0 var(--space-xs); }
-.ac-zoom-ico { font-size: 15px; color: var(--text-secondary); width: 14px; text-align: center; }
+.ac-zoom-ico { font-size: var(--font-size-lg); color: var(--text-secondary); width: 14px; text-align: center; }
 .ac-zoom-range { flex: 1; accent-color: var(--color-primary); cursor: pointer; }
 
-.ac-actions { display: flex; gap: var(--space-sm); width: 100%; margin-top: var(--space-lg); }
+.ac-actions { display: flex; gap: var(--space-xs); width: 100%; margin-top: var(--space-lg); }
 .ac-btn {
-  flex: 1; height: var(--card-actions-control-height); border-radius: 10px; font-size: 14px; font-weight: 600;
+  flex: 1; height: var(--card-actions-control-height); border-radius: 10px; font-size: var(--font-size-md); font-weight: var(--font-weight-medium);
   cursor: pointer; border: none; transition: opacity 0.15s, transform 0.1s;
 }
 .ac-btn:active { transform: translateY(1px); }

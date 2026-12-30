@@ -32,6 +32,6 @@ const { t } = useI18n()
 .desktop-files-toolbar { cursor: grab; }
 .desktop-files-toolbar.is-native { app-region: drag; -webkit-app-region: drag; cursor: default; }
 .desktop-files-toolbar.is-native :deep(button) { app-region: no-drag; -webkit-app-region: no-drag; }
-.desktop-files-toolbar :deep(.breadcrumb-viewport) { cursor: inherit; font-size: 12px; }
+.desktop-files-toolbar :deep(.breadcrumb-viewport) { cursor: inherit; font-size: var(--font-size-sm); }
 .desktop-files-content { flex: 1; display: grid; place-items: center; padding: var(--space-md); text-align: center; }
 </style>

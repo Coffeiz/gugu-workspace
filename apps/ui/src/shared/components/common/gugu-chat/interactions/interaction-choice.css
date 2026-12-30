@@ -1,6 +1,6 @@
 .is-choice .interaction-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
 .is-choice .interaction-actions :deep(.interaction-option) {
-  width: 100%; padding: 9px 12px; min-height: 40px;
+  width: 100%; padding: 9px var(--space-md); min-height: 40px;
   justify-content: flex-start; text-align: start; color: var(--content-primary);
   border-color: var(--content-divider); background: var(--surface-soft);
   box-shadow: none;
@@ -26,7 +26,7 @@
   border-color: transparent;
 }
 .is-choice .interaction-actions :deep(.interaction-option .app-action-button-content) {
-  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm); width: 100%;
 }
 .interaction-choice-marker {
   position: relative;

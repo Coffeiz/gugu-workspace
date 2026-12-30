@@ -6,7 +6,7 @@ import { BRAND_PROJECT_DEADLINE, BRAND_PROJECT_ID } from './projectFixtures'
 
 const timestamp = '2026-12-03T02:00:00.000Z'
 const clone = value => structuredClone(value)
-export async function readOnly() {
+export async function readOnly(): Promise<never> {
   throw new Error(previewText('error.readOnly'))
 }
 
@@ -30,7 +30,7 @@ function buildNotes() {
     ['week', 'project:sky', '2026-11-30T09:00:00.000Z'],
     ['references', 'project:rose', '2026-11-28T03:30:00.000Z'],
   ].map(([key, color, capturedAt], index) => ({
-    id: index + 1, kind: 'note', title: previewText(`note.${key}`),
+    id: index + 1, kind: 'note' as const, title: previewText(`note.${key}`),
     contentMd: previewText(`note.${key}Body`, refs), color, capturedAt,
     createdAt: capturedAt, updatedAt: capturedAt, version: 1,
   }))
@@ -96,11 +96,16 @@ export const mindAccess = {
   listCanvases: async () => [buildCanvas()],
   listCanvasItems: async id => id === 1 ? buildCanvasItems() : [],
   listCanvasRelations: async id => clone(id === 1 ? relations : []),
-  updateCanvas: readOnly,
+  createNote: readOnly, updateNote: readOnly, deleteNote: readOnly, canvasNoteLocation: readOnly,
+  createCanvas: readOnly, updateCanvas: readOnly, deleteCanvas: readOnly,
+  addCanvasItem: readOnly, addFileReferenceToCanvas: readOnly, createCanvasNote: readOnly,
+  updateCanvasNote: readOnly, updateCanvasItem: readOnly, bringCanvasItemToFront: readOnly,
+  removeCanvasItem: readOnly, createRelation: readOnly, deleteRelation: readOnly, createRefNode: readOnly,
 }
 
 export const scheduleAccess = {
   storesSchedulesLocally: true,
+  create: readOnly, update: readOnly, delete: readOnly, run: readOnly,
   list: async () => ({
     tasks: [
       { id: 1, name: previewText('schedule.today'), cron: '0 9 * * *', execution_mode: 'instruction', enabled: true, channels: [], payload: previewText('schedule.todayBody') },
@@ -115,6 +120,7 @@ export interface CalendarEventFixture {
   title: string
   time: string
   endTime: string
+  description: string
   date: string
   version: number
 }
@@ -136,7 +142,7 @@ const CALENDAR_SEED: Array<[string, string, string, number]> = [
 export interface CalendarFixture {
   events: CalendarEventFixture[]
   /** 演示用：新增一条日程，真实日历界面会跟着多出一张事件片。 */
-  add: (event: Omit<CalendarEventFixture, 'id' | 'version'>) => CalendarEventFixture
+  add: (event: Omit<CalendarEventFixture, 'id' | 'version' | 'description'> & { description?: string }) => CalendarEventFixture
   /** 演示收尾：把新增的那条撤掉。 */
   remove: (id: number) => void
 }
@@ -145,13 +151,13 @@ export const calendarEventsKey: InjectionKey<CalendarEventFixture[]> = Symbol('s
 
 export function createCalendarFixture(): CalendarFixture {
   const events = reactive<CalendarEventFixture[]>(CALENDAR_SEED.map(([title, time, endTime, offset], index) => ({
-    id: index + 1, title: previewText(title), time, endTime, date: offsetDate(offset), version: 1,
+    id: index + 1, title: previewText(title), time, endTime, date: offsetDate(offset), description: '', version: 1,
   })))
   return {
     events,
     add(event) {
       const id = events.reduce((max, item) => Math.max(max, item.id), 0) + 1
-      const created = { id, version: 1, ...event }
+      const created = { id, description: '', version: 1, ...event }
       events.push(created)
       return created
     },

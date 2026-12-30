@@ -106,7 +106,7 @@ defineProps({
 }
 .fd-label { padding: 0 var(--space-md) var(--space-md); min-width: 0; }
 .fd-name {
-  font-size: 11.5px; font-weight: 600; color: var(--content-primary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.35; padding-bottom: var(--space-xs); margin-bottom: calc(-1 * var(--space-xs));
 }

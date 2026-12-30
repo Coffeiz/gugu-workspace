@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createPinia } from 'pinia'
+import { nativeDrivers } from '@gugu/external-agents/contracts'
 import { projectAccessKey } from '@/api/projects'
 import { desktopProjectAccess } from '@desktop/projects/access'
 import { mindAccessKey } from '@/services/mindAccess'
@@ -19,7 +21,7 @@ it('外部回复按字素分批淡入，收尾显示完整 Markdown，历史消�
     id: 'first', role: 'assistant', text: '👩‍💻正在整理项目文件', createdAt: '', streaming: true,
   })
   const host = document.createElement('div')
-  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false })).use(i18n)
+  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   const original = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
   const animate = vi.fn()
   Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true })
@@ -53,18 +55,25 @@ it('外部回复按字素分批淡入，收尾显示完整 Markdown，历史消�
   }
 })
 
-it('DSH 正文与终态同时到达时分批展示，切换会话后历史直接显示', async () => {
+const replyCases = nativeDrivers.flatMap(driverId => [true, false].map(streaming => ({ driverId, streaming })))
+it.each(replyCases)('$driverId 新回复分批高亮，历史不重播（流式 $streaming）', async ({ driverId, streaming }) => {
   const { createPinia } = await import('pinia')
   const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
   const host = document.createElement('div')
   const answer = { id: 'answer', role: 'assistant' as const, createdAt: '', text: '正在检查 **项目配置**', streaming: false }
+  const arrived = ref(false)
   const finished = ref(false)
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
+  const frames: Keyframe[][] = []
+  Object.defineProperty(Element.prototype, 'animate', { configurable: true, value(this: Element, keys: Keyframe[]) {
+    if (this.closest('.msg.ai .md-body')) frames.push(keys)
+  } })
   const session = ref('first')
   const app = createApp(() => h(Pane, {
     detail: {
-      id: session.value, driverId: 'dsh', title: '测试', workspace: 'personal', state: finished.value ? 'completed' : 'running',
-      pendingInteraction: null, updatedAt: '', messageCount: finished.value ? 2 : 1, hasPendingInteraction: false, lastPreview: '',
-      messages: [{ id: 'prompt', role: 'user', text: '检查', createdAt: '' }, ...(finished.value ? [answer] : [])],
+      id: session.value, driverId, title: '测试', workspace: 'personal', state: finished.value ? 'completed' : 'running',
+      pendingInteraction: null, updatedAt: '', messageCount: arrived.value ? 2 : 1, hasPendingInteraction: false, lastPreview: '',
+      messages: [{ id: 'prompt', role: 'user', text: '检查', createdAt: '' }, ...(arrived.value ? [{ ...answer, streaming: !finished.value, text: finished.value ? answer.text : '正在检查' }] : [])],
     },
     draftText: '', send: async () => false,
   })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
@@ -73,17 +82,28 @@ it('DSH 正文与终态同时到达时分批展示，切换会话后历史直接
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     app.mount(host)
-    finished.value = true
+    arrived.value = true
+    finished.value = !streaming
     await nextTick()
     const reply = () => host.querySelector('.msg.ai .msg-bubble')?.textContent?.trim()
     expect(reply()).toBe('正')
+    expect(frames.some(keys => keys.some(k => k.opacity === 1 && k.color && k.textShadow && k.textShadow !== 'none'))).toBe(true)
+    if (streaming) {
+      await vi.advanceTimersByTimeAsync(25)
+      finished.value = true
+      await nextTick()
+    }
     await vi.advanceTimersByTimeAsync(600)
     expect(host.querySelector('.msg.ai strong')?.textContent).toBe('项目配置')
+    frames.length = 0
     session.value = 'history'
     await nextTick()
     expect(reply()).toBe('正在检查 项目配置')
+    expect(frames).toHaveLength(0)
   } finally {
     app.unmount()
+    if (original) Object.defineProperty(Element.prototype, 'animate', original)
+    else Reflect.deleteProperty(Element.prototype, 'animate')
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }
@@ -321,7 +341,7 @@ it('点击外部会话历史回复的代码块按钮会复制完整源码', asyn
   }
   const host = document.createElement('div')
   document.body.append(host)
-  const app = createApp(ExternalReply, { message, hasFollowingMessage: false }).use(i18n)
+  const app = createApp(ExternalReply, { message, hasFollowingMessage: false }).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   const writeText = vi.fn(async (_text: string) => {})
   const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
@@ -344,7 +364,7 @@ it('外部会话点击文件图标和相对路径时分别传递行范围与单�
     id: 'links', role: 'assistant', createdAt: '',
     text: '[markdown.css#L6-L9](file:///sample/a%20b/markdown.css#L6-L9) [查看定义](src/style.css:8:2) [文档](https://example.org/a.ts#L3)',
   }
-  const app = createApp(ExternalReply, { message, hasFollowingMessage: false, onOpenFile: open }).use(i18n)
+  const app = createApp(ExternalReply, { message, hasFollowingMessage: false, onOpenFile: open }).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
   try {
     app.mount(host)
     const anchors = host.querySelectorAll('a')
@@ -655,4 +675,47 @@ it('历史加载报错时仍展示本轮错误，成功的新一轮不残留上�
     await nextTick()
     expect(host.textContent).not.toContain(label(message))
   } finally { app.unmount(); vi.unstubAllGlobals() }
+})
+
+it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合视图内的授权项目与文件夹',async driver=>{
+  const { pathFileAccessKey } = await import('@/services/pathFileAccess')
+  const { desktopPathFileAccess } = await import('@desktop/files/pathFileAccess')
+  const text = ['摘要', '', '```gugu-ui', 'state more=false', 'section label=评审 · 资料',
+    '  project 2', '  folder "/personal/review"', 'button label=更多 toggle=more', 'when=more:true',
+    '  slider id=x label=上限 min=0 max=4 value=2', '  metric label=已选 bind=count:rows',
+    '  list id=rows filter=lte:x', '    item label=方案 A value=1', '    item label=方案 B value=3', '```'].join('\n')
+  const message: ExternalMessage = {id:driver,role:'assistant',text,createdAt:''}
+  const resolveLibraryLink = vi.fn(async ()=>({id:'personal/review',kind:'folder' as const}))
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const app = createApp(()=>h(Pane,{
+    detail: {
+      id:'session', driverId:driver, title:'测试', workspace:'personal', state:'completed',
+      pendingInteraction:null, updatedAt:'', messageCount:2, hasPendingInteraction:false, lastPreview:'',
+      messages:[{id:'prompt',role:'user',text:'查看项目和文件夹',createdAt:''},message],
+    }, draftText:'', send:async()=>false,
+  }))
+    .use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess)
+    .provide(projectAccessKey,{...desktopProjectAccess,get:async ()=>({id:2,name:'春季展览',status:'active',stages:[]} as any)})
+    .provide(pathFileAccessKey,{...desktopPathFileAccess,resolveLibraryLink,entries:async()=>[],
+      reference:async()=>({id:'personal/review',type:'folder',label:'评审目录'})})
+  installEnterDirective(app)
+  const host = document.createElement('div')
+  try {
+    app.mount(host)
+    await vi.waitFor(()=>expect(host.querySelector('button[title="评审目录"]')).not.toBeNull())
+    expect(host.querySelector('button[data-smart-kind="project"]')?.textContent).toContain('春季展览')
+    expect(resolveLibraryLink).toHaveBeenCalledExactlyOnceWith('/personal/review')
+    expect(host.textContent).toContain('评审 · 资料')
+    const panel = host.querySelector<HTMLElement>('[data-smart-when="more"]')!
+    expect(panel.hidden).toBe(true)
+    host.querySelector<HTMLButtonElement>('[data-smart-set="more"]')!.click()
+    expect(panel.hidden).toBe(false)
+    const count = () => panel.querySelector('[data-smart-aggregate="rows"] strong')?.textContent
+    expect(count()).toBe('1')
+    const slider = panel.querySelector<HTMLInputElement>('input[type="range"]')!
+    slider.value = '4'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(count()).toBe('2')
+    expect(host.textContent).not.toContain('gugu-ui')
+  } finally { app.unmount() }
 })

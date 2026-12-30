@@ -237,7 +237,7 @@ watch(selected, client => {
 <style scoped src="../Mail/mail-layout.css"></style>
 <style scoped>
 .contacts-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
-.contacts-toolbar h2, .contacts-profile h2 { margin: 0; font-size: var(--font-size-title); overflow-wrap: anywhere; }
+.contacts-toolbar h2, .contacts-profile h2 { margin: 0; font-size: var(--font-size-lg); overflow-wrap: anywhere; }
 .contacts-scroll { min-height: 0; padding: var(--page-content-inset); }
 .contacts-scroll { flex: 1; overflow: auto; }
 .contacts-person, .contacts-star {
@@ -262,16 +262,16 @@ watch(selected, client => {
 }
 .contacts-avatar {
   display: grid; place-items: center; flex: none; inline-size: 38px; block-size: 38px;
-  border-radius: 50%; background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-semibold);
+  border-radius: 50%; background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-medium);
 }
-.contacts-avatar--large { inline-size: 64px; block-size: 64px; font-size: var(--font-size-title); }
+.contacts-avatar--large { inline-size: 64px; block-size: 64px; font-size: var(--font-size-lg); }
 .contacts-star { flex: none; display: grid; place-items: center; padding: var(--space-xs); border-radius: var(--radius-xs); color: var(--content-secondary); }
 .contacts-star[aria-pressed='true'], .contacts-profile-actions [aria-pressed='true'] { color: var(--action-primary); }
 .contacts-person:focus-visible, .contacts-star:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .contacts-profile { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-md); }
 .contacts-identity { flex: 1 1 7rem; min-width: 0; }
 .contacts-identity :is(h2, .contact-name-input) { font-size: var(--font-size-display); line-height: 1.2; }
-.contact-name-input { width: 100%; min-width: 0; font-weight: var(--font-weight-bold); }
+.contact-name-input { width: 100%; min-width: 0; font-weight: var(--font-weight-medium); }
 .contacts-person-copy { min-width: 0; display: grid; }
 .contacts-person-copy > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--line-height-body); }
 .contacts-person-copy small { color: var(--content-secondary); font-size: var(--font-size-sm); }

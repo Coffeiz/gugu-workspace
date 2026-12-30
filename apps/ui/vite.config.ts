@@ -212,7 +212,7 @@ export default {
       // 统一到 Gugu-web 的 Vue，避免产生两份响应式运行时。
       { find: 'vue', replacement: resolve(__dirname, 'node_modules/vue/dist/vue.runtime.esm-bundler.js') },
     ],
-    dedupe: ['vue'],
+    dedupe: ['vue', 'vue-router', 'pinia', 'vue-i18n'],
   },
   build: {
     // Lightning CSS 会把部分 backdrop-filter 标准属性错误折叠为仅带前缀声明，

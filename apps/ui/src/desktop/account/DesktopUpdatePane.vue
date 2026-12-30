@@ -15,7 +15,7 @@
         <p v-if="status.downloadOnly" class="pm-field-hint">{{ $t('pageUi.testUpdateHint') }}</p>
         <p v-if="feedback || (message && !downloading)" class="pm-field-hint" role="status">{{ feedback || (message ? $t(message) : '') }}</p>
       </div>
-      <ActionButton v-if="action || downloading" fit variant="secondary" :disabled="busy || downloading"
+      <ActionButton size="sm" v-if="action || downloading" fit variant="secondary" :disabled="busy || downloading"
         :progress="downloading ? percent : undefined" @click="action && run(action.command)">
         <span role="status">{{ downloading ? $t('pageUi.updatePercent', { percent }) : action && $t(action.label) }}</span>
       </ActionButton>

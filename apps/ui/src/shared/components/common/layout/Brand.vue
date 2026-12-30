@@ -72,7 +72,7 @@ withDefaults(defineProps<{
 .brand-subtitle {
   color: var(--content-muted);
   font-size: var(--font-size-xs);
-  margin-top: 4px;
+  margin-top: var(--space-xs);
 }
 
 .brand--auth {
@@ -119,8 +119,8 @@ withDefaults(defineProps<{
 
 .brand--sidebar {
   justify-content: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
   margin-bottom: 10px;
 }
 

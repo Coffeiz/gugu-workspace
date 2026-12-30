@@ -327,7 +327,7 @@ const files = computed(() =>
 .file-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 8px;
+  gap: var(--space-sm);
   align-content: start;
 }
 
@@ -341,7 +341,7 @@ const files = computed(() =>
 /* .fc-meta 是 FileCard.vue 自己模板里包 #meta 插槽的容器 div，不是本组件插的槽内容本身
    （slot 内容才带本组件 scope），要用 :deep() 才能扎进子组件根节点以外的这层。 */
 :deep(.fc-meta) {
-  display: flex; align-items: center; gap: 4px;
+  display: flex; align-items: center; gap: var(--space-xs);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .fc-proj-dot {
@@ -352,7 +352,7 @@ const files = computed(() =>
   min-height: 110px; border-radius: 14px;
   border: 1.5px dashed rgba(0,0,0,0.1);
   display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 6px;
+  align-items: center; justify-content: center; gap: var(--space-sm);
   color: var(--text-secondary); cursor: pointer;
   background: rgba(255,255,255,0.2);
   transition: all 0.18s;
@@ -362,7 +362,7 @@ const files = computed(() =>
   color: var(--color-primary);
   background: color-mix(in srgb, var(--action-primary) 4%, transparent);
 }
-.fc-upload-text { font-size: 10px; font-weight: 600; }
+.fc-upload-text { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 
 /* .rename-sizer / .rename-ghost / .rename-input-inline 已提到 global.css（全站重命名输入框共用） */
 </style>

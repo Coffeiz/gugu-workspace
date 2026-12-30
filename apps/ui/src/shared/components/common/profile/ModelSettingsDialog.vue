@@ -27,7 +27,6 @@ defineEmits<{ close: []; 'after-close': [] }>()
 
 <style scoped src="./profile-byok-layout.css"></style>
 <style scoped>
-.byok-editor :deep(.form-input) { height: 34px; box-sizing: border-box; }
 .byok-editor-feedback.is-error { color: var(--status-danger); }
 .byok-editor-feedback.is-success { color: var(--status-success); }
 .byok-editor--new {

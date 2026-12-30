@@ -231,7 +231,7 @@ function onFocusOut(event: FocusEvent) {
 <style scoped>
 .subagent-status { position: relative; flex: none; }
 .subagent-trigger {
-  display: flex; align-items: center; gap: 4px; padding: 3px 6px;
+  display: flex; align-items: center; gap: var(--space-xs); padding: 3px 6px;
   border: 1px solid var(--popup-surface-border); border-radius: var(--radius-pill);
   background: var(--surface-soft); color: var(--theme-content-tertiary);
   font: inherit; font-size: var(--font-size-xs); cursor: pointer;
@@ -261,11 +261,11 @@ function onFocusOut(event: FocusEvent) {
   -webkit-backdrop-filter: var(--popup-surface-blur);
   color: var(--content-primary); font-size: var(--font-size-xs);
 }
-.subagent-heading { font-weight: 600; }
-.subagent-popover ul { max-block-size: 220px; overflow: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+.subagent-heading { font-weight: var(--font-weight-medium); }
+.subagent-popover ul { max-block-size: 220px; overflow: auto; margin: var(--space-xs) 0 0; padding: 0; list-style: none; }
 li { color: var(--theme-content-tertiary); }
 .subagent-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-sm); align-items: center;
   inline-size: 100%; padding: 5px; border: 0; border-radius: var(--radius-xs);
   background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
@@ -276,7 +276,7 @@ li { color: var(--theme-content-tertiary); }
 .subagent-task { margin-block-start: var(--space-xs); }
 .subagent-round { margin-block: var(--space-sm); }
 .subagent-tools { padding: 0; margin-block: var(--space-xs); list-style: none; }
-.subagent-preview > p { margin: 4px 0; }
+.subagent-preview > p { margin: var(--space-xs) 0; }
 .subagent-preview :deep(.md-view) { font-size: var(--font-size-xs); }
 li + li { border-block-start: 1px solid var(--content-divider); }
 .subagent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--content-primary); }

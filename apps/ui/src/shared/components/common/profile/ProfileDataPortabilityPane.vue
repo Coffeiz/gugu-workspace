@@ -22,9 +22,9 @@
     <p class="data-muted">{{ t('profileDataUi.credentialsHint') }}</p>
 
     <div class="data-actions">
-      <button type="button" class="pm-save-btn" :disabled="creating || loading || (desktop && (!inventory || !local?.exportBusinessArchive))" @click="createExport">
+      <ActionButton fit size="sm" variant="primary" type="button" class="pm-save-btn" :disabled="creating || loading || (desktop && (!inventory || !local?.exportBusinessArchive))" @click="createExport">
         {{ creating ? t('profileDataUi.creating') : t('profileDataUi.createExport') }}
-      </button>
+      </ActionButton>
     </div>
 
     <div class="data-import" :class="{ 'data-import--desktop': desktop }">
@@ -32,9 +32,9 @@
       <p class="data-muted">{{ t(desktop ? 'profileDataUi.desktopImportHint' : 'profileDataUi.importHint') }}</p>
       <div class="data-import-actions">
         <input v-if="!desktop" ref="archiveInput" type="file" accept=".zip,application/zip" :disabled="importing" @change="selectArchive" />
-        <button class="pm-style-chip" :disabled="importing || (desktop && (applying || syncingLocal)) || (desktop ? !local?.preflightBusinessArchive : !selectedArchive)" @click="preflightImport">
+        <ActionButton fit size="sm" variant="secondary" :disabled="importing || (desktop && (applying || syncingLocal)) || (desktop ? !local?.preflightBusinessArchive : !selectedArchive)" @click="preflightImport">
           {{ importing ? t('profileDataUi.importing') : t('profileDataUi.preflight') }}
-        </button>
+        </ActionButton>
       </div>
       <article v-if="desktopPreflight" class="data-job" role="status">
         <div class="data-job-copy">
@@ -44,9 +44,9 @@
           }) }}</small>
         </div>
         <div v-if="!desktopPreflight.completed && local?.applyBusinessArchive" class="data-job-actions">
-          <button class="pm-save-btn" :disabled="applying || importing || syncingLocal" @click="applyIncremental()">
+          <ActionButton fit size="sm" variant="primary" class="pm-save-btn" :disabled="applying || importing || syncingLocal" @click="applyIncremental()">
             {{ applying ? t('profileDataUi.importing') : t('profileDataUi.incrementalImport') }}
-          </button>
+          </ActionButton>
         </div>
       </article>
     </div>
@@ -85,28 +85,28 @@
         </div>
         <div class="data-job-actions">
           <template v-if="job.status === 'preview_ready' && !isPreflightExpired(job)">
-            <button v-if="importTokens[job.id]" class="pm-save-btn" :disabled="applying || Boolean(job.preview?.conflicts?.total)" @click="applyIncremental(job)">
+            <ActionButton fit size="sm" variant="primary" v-if="importTokens[job.id]" class="pm-save-btn" :disabled="applying || Boolean(job.preview?.conflicts?.total)" @click="applyIncremental(job)">
               {{ applying ? t('profileDataUi.importing') : t('profileDataUi.incrementalImport') }}
-            </button>
-            <button v-if="importTokens[job.id] && job.preview?.complete" class="pm-danger-btn" :disabled="applying" @click="applyReplace(job)">
+            </ActionButton>
+            <ActionButton fit size="sm" variant="danger" v-if="importTokens[job.id] && job.preview?.complete" class="pm-danger-btn" :disabled="applying" @click="applyReplace(job)">
               {{ applying ? t('profileDataUi.importing') : t('profileDataUi.replaceCurrent') }}
-            </button>
-            <button v-if="!importTokens[job.id]" class="pm-style-chip" :disabled="resumingJobs.has(job.id)" @click="resumeImport(job)">
+            </ActionButton>
+            <ActionButton fit size="sm" variant="secondary" v-if="!importTokens[job.id]" :disabled="resumingJobs.has(job.id)" @click="resumeImport(job)">
               {{ resumingJobs.has(job.id) ? t('profileDataUi.restoringImport') : t('profileDataUi.resumeImport') }}
-            </button>
+            </ActionButton>
           </template>
-          <button v-if="job.status === 'queued'" class="pm-style-chip" @click="cancelImport(job)">
+          <ActionButton fit size="sm" variant="secondary" v-if="job.status === 'queued'" @click="cancelImport(job)">
             {{ t('profileDataUi.cancel') }}
-          </button>
-          <button v-if="job.status === 'completed' && job.mode === 'replace' && job.rollback_expires_at && new Date(job.rollback_expires_at) > new Date()" class="pm-danger-btn" :disabled="applying" @click="rollbackReplace(job)">
+          </ActionButton>
+          <ActionButton fit size="sm" variant="danger" v-if="job.status === 'completed' && job.mode === 'replace' && job.rollback_expires_at && new Date(job.rollback_expires_at) > new Date()" class="pm-danger-btn" :disabled="applying" @click="rollbackReplace(job)">
             {{ t('profileDataUi.undoReplace') }}
-          </button>
-          <button v-if="job.status === 'needs_recovery'" class="pm-style-chip" :disabled="applying" @click="recoverImport(job)">
+          </ActionButton>
+          <ActionButton fit size="sm" variant="secondary" v-if="job.status === 'needs_recovery'" :disabled="applying" @click="recoverImport(job)">
             {{ t('profileDataUi.recover') }}
-          </button>
-          <button v-if="['preview_ready', 'failed', 'canceled', 'expired'].includes(job.status)" class="pm-danger-btn" :disabled="deletingImport === job.id" @click="deleteImport(job)">
+          </ActionButton>
+          <ActionButton fit size="sm" variant="danger" v-if="['preview_ready', 'failed', 'canceled', 'expired'].includes(job.status)" class="pm-danger-btn" :disabled="deletingImport === job.id" @click="deleteImport(job)">
             {{ deletingImport === job.id ? t('profileDataUi.deletingImport') : t('profileDataUi.deleteImport') }}
-          </button>
+          </ActionButton>
         </div>
       </article>
     </div>
@@ -133,15 +133,15 @@
           </template>
         </div>
         <div class="data-job-actions">
-          <button v-if="job.download_available" class="pm-save-btn" :disabled="!!downloading" @click="download(job)">
+          <ActionButton fit size="sm" variant="primary" v-if="job.download_available" class="pm-save-btn" :disabled="!!downloading" @click="download(job)">
             {{ t('profileDataUi.download') }}
-          </button>
-          <button v-else-if="['queued', 'running', 'canceling'].includes(job.status)" class="pm-style-chip" :disabled="job.status === 'canceling' || canceling === job.id" @click="cancel(job)">
+          </ActionButton>
+          <ActionButton fit size="sm" variant="secondary" v-else-if="['queued', 'running', 'canceling'].includes(job.status)" :disabled="job.status === 'canceling' || canceling === job.id" @click="cancel(job)">
             {{ job.status === 'canceling' ? t('profileDataUi.canceling') : t('profileDataUi.cancel') }}
-          </button>
-          <button v-if="!['queued', 'running', 'canceling'].includes(job.status)" class="pm-danger-btn" :disabled="deleting === job.id || downloading === job.id" @click="deleteExport(job)">
+          </ActionButton>
+          <ActionButton fit size="sm" variant="danger" v-if="!['queued', 'running', 'canceling'].includes(job.status)" class="pm-danger-btn" :disabled="deleting === job.id || downloading === job.id" @click="deleteExport(job)">
             {{ deleting === job.id ? t('profileDataUi.deleting') : t('profileDataUi.deleteExport') }}
-          </button>
+          </ActionButton>
         </div>
       </article>
     </div>
@@ -149,6 +149,7 @@
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { useDesktopProfile } from './desktopProfile'
 import { computed, onMounted, onUnmounted, ref, watch, type PropType } from 'vue'
@@ -565,15 +566,15 @@ function formatBytes(value: number) {
 </script>
 
 <style scoped>
-.data-intro, .data-muted, .data-warning { margin: 0; color: var(--content-secondary); font-size: 13px; line-height: 1.55; }
+.data-intro, .data-muted, .data-warning { margin: 0; color: var(--content-secondary); font-size: var(--font-size-ui); line-height: 1.55; }
 .data-muted { color: var(--content-tertiary); }
 .data-warning { color: var(--warning-text, var(--content-secondary)); }
 .data-conflict { color: var(--pm-danger-text, #a44949) !important; }
 .data-summary { border: 1px solid var(--subpanel-border); background: var(--subpanel-bg); border-radius: var(--radius-sm); padding: var(--space-md) var(--space-md); }
-.data-summary-row { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-xs) 0; font-size: 13px; color: var(--content-secondary); }
-.data-summary-total { margin-top: var(--settings-divider-gap); padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); font-size: 12px; color: var(--content-tertiary); }
+.data-summary-row { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-xs) 0; font-size: var(--font-size-ui); color: var(--content-secondary); }
+.data-summary-total { margin-top: var(--settings-divider-gap); padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); font-size: var(--font-size-sm); color: var(--content-tertiary); }
 .data-options { display: flex; flex-direction: column; gap: var(--option-gap); margin-top: var(--space-xs); }
-.data-option { color: var(--content-primary); font-size: 13px; }
+.data-option { color: var(--content-primary); font-size: var(--font-size-ui); }
 .data-actions { display: flex; justify-content: flex-end; }
 .data-import { padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); display: flex; flex-direction: column; gap: var(--space-sm); }
 .data-import--desktop { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-lg); row-gap: var(--space-xs); }
@@ -581,9 +582,9 @@ function formatBytes(value: number) {
 .data-import--desktop > p { grid-column: 1; grid-row: 2; }
 .data-import--desktop > .data-import-actions { grid-column: 2; grid-row: 1 / 3; justify-content: flex-end; }
 .data-import--desktop > article { grid-column: 1 / -1; }
-.data-import h4 { margin: 0; font-size: 13px; color: var(--content-primary); }
-.data-import-actions { display: flex; align-items: center; gap: var(--space-sm); }
-.data-import-actions input[type='file'] { min-width: 0; flex: 1; color: var(--content-secondary); font: 13px var(--font-sans); }
+.data-import h4 { margin: 0; font-size: var(--font-size-ui); color: var(--content-primary); }
+.data-import-actions { display: flex; align-items: center; gap: var(--space-xs); }
+.data-import-actions input[type='file'] { min-width: 0; flex: 1; color: var(--content-secondary); font: var(--font-size-ui) var(--font-sans); }
 .data-import-actions input[type='file']::file-selector-button {
   margin-inline-end: var(--space-sm);
   padding: var(--space-xs) var(--space-sm);
@@ -591,7 +592,7 @@ function formatBytes(value: number) {
   border-radius: var(--choice-chip-radius);
   background: var(--choice-chip-bg);
   color: var(--choice-chip-fg);
-  font: 500 12px var(--font-sans);
+  font: var(--font-weight-medium) var(--font-size-sm) var(--font-sans);
   cursor: pointer;
   transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
@@ -604,17 +605,17 @@ function formatBytes(value: number) {
 .data-import-actions input[type='file']:disabled { opacity: .55; }
 .data-import-actions input[type='file']:disabled::file-selector-button { cursor: not-allowed; }
 .data-jobs { padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); }
-.data-jobs h4 { margin: 0 0 var(--settings-divider-gap); font-size: 13px; color: var(--content-primary); }
+.data-jobs h4 { margin: 0 0 var(--settings-divider-gap); font-size: var(--font-size-ui); color: var(--content-primary); }
 .data-job { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--settings-divider-gap) 0; border-top: 1px solid var(--panel-divider); }
-.data-job-copy { display: flex; flex-direction: column; gap: var(--space-xs); color: var(--content-primary); font-size: 13px; }
-.data-job-copy small { color: var(--content-tertiary); font-size: 11px; }
+.data-job-copy { display: flex; flex-direction: column; gap: var(--space-xs); color: var(--content-primary); font-size: var(--font-size-ui); }
+.data-job-copy small { color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .data-job-progress { width: min(240px, 100%); height: var(--progress-track-height); overflow: hidden; border-radius: var(--progress-track-radius); background: var(--progress-track-bg); }
 .data-job-progress-fill { width: 38%; height: 100%; border-radius: inherit; background: var(--progress-fill-bg); animation: data-job-progress-indeterminate 1.4s ease-in-out infinite alternate; }
 @keyframes data-job-progress-indeterminate {
   from { transform: translateX(-110%); }
   to { transform: translateX(263%); }
 }
-.data-job-actions { display: flex; gap: var(--space-sm); }
+.data-job-actions { display: flex; gap: var(--space-xs); }
 @media (prefers-reduced-motion: reduce) {
   .data-job-progress-fill { animation: none; transform: translateX(82%); }
 }

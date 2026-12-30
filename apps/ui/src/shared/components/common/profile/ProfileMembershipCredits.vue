@@ -35,7 +35,7 @@ onUnmounted(() => { active = false })
   <section v-if="state !== 'unavailable'" class="pm-section membership-credits">
     <div v-if="state === 'error'" class="summary-card summary-error" role="status">
       <span>{{ t('profileGuguUi.creditsLoadFailed') }}</span>
-      <ActionButton variant="secondary" fit @click="refresh">{{ t('profileGuguUi.creditsRetry') }}</ActionButton>
+      <ActionButton size="sm" variant="secondary" fit @click="refresh">{{ t('profileGuguUi.creditsRetry') }}</ActionButton>
     </div>
     <div v-else class="summary-grid" :aria-busy="state === 'loading'">
       <section v-if="state === 'loading' || balances?.plan" class="summary-card">

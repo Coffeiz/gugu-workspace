@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-family="mono">
+<head><meta charset="UTF-8"><title>控件布局隔离验收</title></head>
+<body><div id="app"></div>
+<script type="module">
+import { createApp, h } from 'vue'
+import { createPinia } from 'pinia'
+import { i18n } from '/src/shared/i18n'
+import '/src/shared/assets/styles/global.css'
+import '/src/shared/components/common/profile/profile-layout.css'
+import '/src/web/AdminApp.vue'
+import { useAdminStore } from '/src/shared/stores/admin'
+import { projectAccessKey } from '/src/shared/api/projects'
+import ProjectActions from '/src/shared/views/Projects/components/ProjectModalActions.vue'
+import ProjectToolbar from '/src/shared/views/Projects/components/ProjectBoardToolbar.vue'
+import Project from '/src/shared/views/Projects/components/ProjectInfoPanel.vue'
+import Settings from '/src/desktop/external-agents/components/AgentSettings.vue'
+import Password from '/src/shared/components/common/profile/ProfileAccountPane.vue'
+import FileOpen from '/src/desktop/account/DesktopFileOpenSettings.vue'
+import Login from '/src/desktop/account/DesktopLoginPanel.vue'
+import Account from '/src/desktop/account/index.vue'
+import McpForm from '/src/shared/views/Mcp/components/McpServerFormModal.vue'
+import Logs from '/src/desktop/account/DesktopLogs.vue'
+import Email from '/src/web/views/Admin/Email/index.vue'
+import ContextMenu from '/src/shared/components/common/overlays/ContextMenu.vue'
+import Guide from '/src/shared/views/Design/components/ControlGuide.vue'
+
+window.guguDesktop = {
+  remoteAccount: async () => ({ ok: true, result: { state: 'signed-out' } }),
+  remoteRegister: async () => { throw new Error('布局验收禁止提交注册') },
+  remoteCapabilities: async () => ({ ok: true, result: { registration: 'password' } }),
+}
+window.guguExternalAgents = {
+  async invoke({ action, driverId }) {
+    const result = action === 'probe' ? { driverId, state: 'available', displayName: '示例', enabled: true }
+      : action === 'installations' ? { options: [], selected: '' } : []
+    return { ok: true, result }
+  },
+  subscribe() { return () => {} },
+}
+const pinia = createPinia()
+useAdminStore(pinia).authFetch = async () => Response.json({ count: 0, html: '' })
+createApp({
+  render: () => location.search === '?project-actions' ? [h(ProjectToolbar), h(ProjectActions)] : location.search === '?login' ? h(Login) : location.search === '?settings' ? [
+    h('div', { class: 'pm-content-body', style: { height: '180px' } }, [h(Account)]),
+    h('div', { class: 'pm-content-body' }, [h(Password, { passwordOnly: true })]),
+    h('div', { class: 'pm-content-body' }, [h(FileOpen)]),
+  ] : location.search === '?menus' ? [
+    h(ContextMenu, { show: true, x: 8, y: 8 }, () => [
+      h('button', { class: 'popup-menu-item' }, '查看'),
+      h('button', { class: 'popup-menu-item active' }, '复制'),
+      h('button', { class: 'popup-menu-item' }, '含有很长说明的操作'.repeat(10)),
+    ]),
+    h('button', { class: 'search-list-item' }, [h('span', { class: 'search-list-title' }, '搜索结果')]),
+  ] : location.search === '?mcp' ? h(McpForm, { show: true, server: null }) : [
+    h(Project, { infoExpanded: true, client: '', startDate: '2026-11-17', deadline: '2027-01-31', color: '' }),
+    h('div', { class: 'pm-content-body' }, [h(Settings), h(Logs), h(Account)]),
+    h(Guide),
+    h('main', { class: 'admin-main' }, [h(Email)]),
+  ],
+}).provide(projectAccessKey, { listContacts: async () => [{ id: 1, name: '示例联系人' }] })
+  .use(pinia).use(i18n).mount('#app')
+</script>
+</body>
+</html>

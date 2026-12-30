@@ -207,7 +207,7 @@ export function useChatImConnect(options: {
   function _stopImPoll() { if (connectPoll) { clearInterval(connectPoll); connectPoll = null } }
   function cancelImConnect() { connectGeneration++; _stopImPoll(); connect.value = null; connecting.value = '' }
 
-  // ── 聊天内「扫码绑定 IM」：咕咕回复里输出 [文案](gugu://bind-im/<platform>) 当按钮，
+  // ── 聊天内「扫码绑定 IM」：智能视图提供绑定按钮，
   //    点击 → 这里弹小窗扫码（复用 IM_PLATFORMS 的 start/poll，与侧栏同一套后端，互不干扰）──
   const chatBind = reactive<{ open: boolean; platform: string; label: string; hint: string; err: string; id: string | number | null }>(
     { open: false, platform: '', label: '', hint: '', err: '', id: null }

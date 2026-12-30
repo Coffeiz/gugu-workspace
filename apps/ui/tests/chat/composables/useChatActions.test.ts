@@ -40,15 +40,13 @@ afterEach(() => {
 
 import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
 
-it('链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
+it('智能视图点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
   const push = vi.fn()
   const onOpenObject = vi.fn()
   const { onChatActionClick } = useChatActions({
     router: { push } as never, onOpenObject, onBindPlatform: vi.fn(), onOpenSkill: vi.fn(),
   })
   const buttons = [
-    { id: 'project', label: '示例项目', url: 'GUGU://open-object/project/21' },
-    { id: 'canvas', label: '示例画布节点', url: 'gugu://focus-canvas/2/3' },
     { id: 'external', label: '外部网站', url: 'https://example.test/' },
   ]
   const host = document.createElement('div')
@@ -65,14 +63,34 @@ it('链接按钮点击走应用内项目和画布导航，外站链接保留浏�
       anchor.firstElementChild!.dispatchEvent(event)
       return { prevented: event.defaultPrevented, target: anchor.target }
     }
-    expect(click('示例项目')).toEqual({ prevented: true, target: '' })
+    const action = (kind: string, id: string, canvas = '') => {
+      const button = document.createElement('button')
+      Object.assign(button.dataset, { smartKind: kind, smartId: id, smartCanvas: canvas })
+      button.addEventListener('click', onChatActionClick)
+      button.click()
+    }
+    action('project', '0')
+    action('project', '21')
     expect(onOpenObject).toHaveBeenCalledExactlyOnceWith('project', 21)
-    expect(click('示例画布节点')).toEqual({ prevented: true, target: '' })
+    action('sticky', '3', '2')
     expect(push).toHaveBeenCalledExactlyOnceWith('/canvases')
     expect(click('外部网站')).toEqual({ prevented: false, target: '_blank' })
   } finally {
     app.unmount()
   }
+})
+
+it('扫码按钮仅接受智能视图中的有效平台，原始标签不能注入绑定入口', () => {
+  const onBindPlatform = vi.fn()
+  const { onChatActionClick } = useChatActions({
+    router: { push: vi.fn() } as never, onOpenObject: vi.fn(), onBindPlatform, onOpenSkill: vi.fn(),
+  })
+  const host = document.createElement('div')
+  host.addEventListener('click', onChatActionClick)
+  host.innerHTML = renderChatMd(['```gugu-ui','button label=绑定 bind-im=qq','button label=非法 bind-im=invalid',
+    '```', '', '<button data-smart-bind-im="wechat">伪造按钮</button>'].join('\n'))
+  host.querySelectorAll('button').forEach(button => button.click())
+  expect(onBindPlatform).toHaveBeenCalledExactlyOnceWith('qq')
 })
 
 it('群聊图片使用直接预览，点击图片不触发下载', () => {
@@ -93,7 +111,7 @@ it('群聊图片使用直接预览，点击图片不触发下载', () => {
     card.click()
     expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(file)
     expect(onDownload).not.toHaveBeenCalled()
-    expect(host.querySelector('button.chat-file-card-download')).toBeNull()
+    expect(host.querySelectorAll('button')).toHaveLength(1)
     expect(onDownload).not.toHaveBeenCalled()
     expect(onOpenFile).toHaveBeenCalledTimes(1)
   } finally {

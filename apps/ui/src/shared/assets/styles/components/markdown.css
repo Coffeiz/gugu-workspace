@@ -72,7 +72,7 @@
 
 /* ── 标题与加粗：字重全站统一 600 ── */
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h1, h2, h3, h4, h5, h6) {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   color: var(--text-primary);
 }
@@ -81,13 +81,13 @@
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h3 { font-size: var(--md-h3-size); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h4, h5, h6) { font-size: var(--md-h4-size); }
 
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) strong { font-weight: 600; color: var(--text-primary); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) strong { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) em { font-style: italic; }
 
 /* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
 :where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown) th {
   background-color: var(--table-header-bg);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 :where(.md-view, .tv-md, .md-preview, .clawhub-markdown) tbody tr:nth-child(even) td,
 .ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
@@ -113,13 +113,13 @@
 }
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {
   color: var(--action-primary);
   text-decoration: underline;
   text-underline-offset: .18em;
   text-decoration-thickness: 1px;
 }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-object-card, .chat-smart-row, .chat-smart-button, .chat-file-card-download):is(:hover, :focus-visible) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object):is(:hover, :focus-visible) {
   text-decoration-thickness: 2px;
 }
 
@@ -156,7 +156,7 @@
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-keyword,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-literal,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-tag,
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-tag { color: var(--syntax-keyword); font-weight: 600; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-tag { color: var(--syntax-keyword); font-weight: var(--font-weight-semibold); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-string,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-regexp,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-symbol,
@@ -182,9 +182,9 @@
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-title,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-section,
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-id,
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-class { color: var(--syntax-type); font-weight: 600; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-selector-class { color: var(--syntax-type); font-weight: var(--font-weight-semibold); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-emphasis { font-style: italic; }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-strong { font-weight: 700; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) .hljs-strong { font-weight: var(--font-weight-bold); }
 
 ::highlight(document-find-match),
 ::highlight(chat-find-match) {

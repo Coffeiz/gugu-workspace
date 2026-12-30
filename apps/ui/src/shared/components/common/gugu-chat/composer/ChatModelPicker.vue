@@ -89,7 +89,7 @@ defineExpose({
   font-size: var(--font-size-xs);
   line-height: 1.5;
   color: var(--chat-persistent-fg);
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
 }
 
 .chat-model-free-tag {

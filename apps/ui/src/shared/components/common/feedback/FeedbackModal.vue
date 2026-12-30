@@ -122,17 +122,17 @@ async function submit() {
   display: flex; align-items: center; justify-content: space-between;
   min-height: var(--control-height-sm);
   padding-right: calc(var(--card-close-safe-area) - var(--space-xl));
-  margin-bottom: 16px;
+  margin-bottom: var(--space-lg);
 }
-.modal-title { font-size: 15px; font-weight: 700; color: var(--content-primary); }
+.modal-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--content-primary); }
 
-.cat-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.cat-row { display: flex; gap: var(--space-sm); margin-bottom: 14px; }
 .cat-btn {
   flex: 1; padding: 7px 0;
-  display: flex; align-items: center; justify-content: center; gap: 5px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-xs);
   background: var(--option-bg);
   border: 1px solid var(--option-border);
-  border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+  border-radius: 9px; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer;
   color: var(--option-fg); transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .cat-btn:hover { background: var(--option-bg-hover); border-color: var(--option-border-hover); }
@@ -143,10 +143,10 @@ async function submit() {
 }
 
 .feedback-textarea {
-  width: 100%; padding: 10px 12px; resize: none;
+  width: 100%; padding: 10px var(--space-md); resize: none;
   background: var(--input-bg);
   border: 1px solid var(--input-border);
-  border-radius: 10px; font-size: 13px;
+  border-radius: 10px; font-size: var(--font-size-ui);
   font-family: var(--font-sans); color: var(--input-fg);
   outline: none; transition: border-color 0.15s, box-shadow 0.15s;
   box-sizing: border-box;
@@ -158,12 +158,12 @@ async function submit() {
 }
 
 .char-count {
-  text-align: right; font-size: 11px; color: var(--content-tertiary);
-  margin-top: 4px; margin-bottom: 14px;
+  text-align: right; font-size: var(--font-size-xs); color: var(--content-tertiary);
+  margin-top: var(--space-xs); margin-bottom: 14px;
 }
 
 .error-msg {
-  font-size: 12px; color: var(--status-danger); margin-bottom: 10px;
+  font-size: var(--font-size-sm); color: var(--status-danger); margin-bottom: 10px;
   padding: 7px 11px; border-radius: 8px;
   background: var(--status-danger-bg); border: 1px solid color-mix(in srgb,var(--status-danger) 22%,transparent);
 }
@@ -174,7 +174,7 @@ async function submit() {
 .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .done-state {
-  text-align: center; padding: 20px 0 8px;
+  text-align: center; padding: 20px 0 var(--space-sm);
 }
 .done-icon {
   width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 14px;
@@ -183,7 +183,7 @@ async function submit() {
   font-size: 20px; color: var(--content-on-accent);
   box-shadow: var(--elevation-card);
 }
-.done-text { font-size: 15px; font-weight: 700; color: var(--content-primary); margin-bottom: 6px; }
-.done-sub  { font-size: 13px; color: var(--content-secondary); }
+.done-text { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-primary); margin-bottom: 6px; }
+.done-sub  { font-size: var(--font-size-ui); color: var(--content-secondary); }
 
 </style>

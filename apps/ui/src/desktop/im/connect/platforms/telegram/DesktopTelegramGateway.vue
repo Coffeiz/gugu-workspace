@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
@@ -100,8 +101,8 @@ onMounted(() => { if (available) void run({ action: 'status' }) })
     :status="snapshot.status === 'disabled' ? undefined : t(`desktopTelegram.${snapshot.status}`)"
     @toggle="toggleConnection">
     <template #actions>
-      <button class="pm-style-chip" type="button" :disabled="busy"
-        @click="run({ action: 'status' })">{{ t('desktopTelegram.refresh') }}</button>
+      <ActionButton fit size="sm" variant="secondary" type="button" :disabled="busy"
+        @click="run({ action: 'status' })">{{ t('desktopTelegram.refresh') }}</ActionButton>
     </template>
     <ImBindingRow v-if="snapshot.enabled" telegram :bound="snapshot.bound" :busy="busy"
       :binding="binding && { code: binding.code, expiresIn: remaining }"

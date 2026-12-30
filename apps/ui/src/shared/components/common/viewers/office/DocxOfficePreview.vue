@@ -459,9 +459,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .office-viewer-root { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.office-container { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--surface-card-solid, var(--bg-primary)); }
+.office-container { flex: 1; min-height: 0; overflow: auto; padding: var(--space-md); background: var(--surface-card-solid, var(--bg-primary)); }
 .office-content-surface { min-height: 0; }
-.office-container :deep(.docx-wrapper) { background: transparent; padding: 8px 0; }
+.office-container :deep(.docx-wrapper) { background: transparent; padding: var(--space-sm) 0; }
 .office-container :deep(.docx-wrapper > section.docx) { margin: 0 auto; box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); border-bottom: 1px solid var(--content-divider); overflow: hidden; }
 .office-container :deep(.docx-wrapper > section.docx:last-child) { border-bottom: 0; }
 .office-container :deep(section.docx p:has(img)) { height: auto !important; min-height: 0 !important; width: 100% !important; max-width: 100% !important; }
@@ -471,6 +471,6 @@ onBeforeUnmount(() => {
 .office-container :deep(section.docx p.docx-bullet-normalized) { display: block !important; list-style: none !important; margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; text-indent: 0 !important; }
 .office-container :deep(section.docx p.docx-bullet-normalized::before) { content: '•' !important; display: inline-block; width: 1em; margin-right: 0; font-family: sans-serif !important; }
 .office-container :deep(table) { border-collapse: collapse; }
-.office-container :deep(.docx td), .office-container :deep(.docx th) { border: 1px solid var(--border-document-table); padding: 3px 8px; }
-.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: 12px; }
+.office-container :deep(.docx td), .office-container :deep(.docx th) { border: 1px solid var(--border-document-table); padding: 3px var(--space-sm); }
+.office-notice { padding: 11px 14px; border-top: 1px solid var(--panel-glass-border); color: var(--content-secondary); font-size: var(--font-size-sm); }
 </style>

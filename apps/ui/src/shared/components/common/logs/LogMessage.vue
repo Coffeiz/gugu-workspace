@@ -69,15 +69,15 @@ const context = computed(() => {
 </script>
 
 <style scoped>
-.log-details { color: var(--content-secondary); font-size: 11px; }
+.log-details { color: var(--content-secondary); font-size: var(--font-size-xs); }
 .log-details summary { cursor: pointer; }
-.log-details pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.log-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; min-width: 0; }
+.log-details pre { margin: var(--space-xs) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-md); min-width: 0; }
 .log-body { align-self: center; min-width: 0; }
-.log-message { font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
-.log-context { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 4px 0 0; font-size: 11px; }
-.log-field { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; }
+.log-message { font-weight: var(--font-weight-medium); overflow-wrap: anywhere; white-space: pre-wrap; }
+.log-context { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); margin: var(--space-xs) 0 0; font-size: var(--font-size-xs); }
+.log-field { display: inline-flex; align-items: baseline; gap: var(--space-xs); min-width: 0; max-width: 100%; }
 .log-field dt { flex-shrink: 0; color: var(--content-tertiary); }
 .log-field dd { min-width: 0; margin: 0; color: var(--content-secondary); overflow-wrap: anywhere; }
-.log-actions { display: flex; align-items: center; gap: 8px; color: var(--content-secondary); }
+.log-actions { display: flex; align-items: center; gap: var(--space-sm); color: var(--content-secondary); }
 </style>

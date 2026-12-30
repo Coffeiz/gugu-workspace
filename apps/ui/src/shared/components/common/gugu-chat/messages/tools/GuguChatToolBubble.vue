@@ -339,7 +339,7 @@ function cleanupDetailTransition(element: Element) {
 
 .tool-detail-row { min-width: 0; }
 .tool-event-detail {
-  margin: 4px 0 6px; padding: 9px 12px 10px;
+  margin: var(--space-xs) 0 6px; padding: 9px var(--space-md) 10px;
   border: 1px solid color-mix(in srgb, var(--border-document-table) 45%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-soft) 45%, transparent);
@@ -347,8 +347,8 @@ function cleanupDetailTransition(element: Element) {
 }
 .tool-details-loading { color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .tool-event-section + .tool-event-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--panel-divider); }
-.tool-event-caption { display: block; margin-bottom: 4px; color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: 600; }
-.tool-event-limit { margin-left: 6px; color: var(--content-tertiary); font-weight: 400; }
+.tool-event-caption { display: block; margin-bottom: var(--space-xs); color: var(--content-tertiary); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+.tool-event-limit { margin-left: 6px; color: var(--content-tertiary); font-weight: var(--font-weight-regular); }
 pre { max-height: 180px; margin: 0; overflow: auto; color: var(--content-primary); white-space: pre-wrap; word-break: break-word; font: var(--font-size-xs)/var(--line-height-body) var(--font-family-mono); }
 .tool-detail-shell { min-height: 0; overflow: hidden; }
 .tool-detail-shell > .tool-event-detail { min-height: 0; overflow: hidden; }

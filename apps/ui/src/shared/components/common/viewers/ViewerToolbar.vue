@@ -189,11 +189,11 @@ function submitPageEdit() {
   --iv-toolbar-hover-fg: var(--iv-toolbar-pct-hover-fg);
   width: auto;
   min-width: 34px;
-  padding: 0 8px;
+  padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   letter-spacing: .02em;
   white-space: nowrap;
 }
@@ -208,8 +208,8 @@ function submitPageEdit() {
   min-width: 38px;
   padding: 0 2px;
   color: var(--iv-toolbar-fg);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   text-align: center;
   cursor: pointer;
   letter-spacing: .02em;
@@ -226,13 +226,13 @@ function submitPageEdit() {
   background: var(--iv-toolbar-hover-bg);
   color: var(--iv-toolbar-fg);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   text-align: center;
   outline: none;
 }
 .iv-tb-page-input::-webkit-inner-spin-button,
 .iv-tb-page-input::-webkit-outer-spin-button { margin: 0; }
-.iv-toolbar-separator { width: 1px; height: 18px; margin: 0 4px; background: var(--popup-divider); }
+.iv-toolbar-separator { width: 1px; height: 18px; margin: 0 var(--space-xs); background: var(--popup-divider); }
 </style>
 
 <style>

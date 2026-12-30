@@ -54,14 +54,14 @@ function update(key: PlatformKey, value: boolean) {
 </script>
 
 <style scoped>
-.im-platform-card { display: flex; flex-direction: column; gap: 14px; }
-.im-platform-card .card-head { display: flex; align-items: center; gap: 13px; margin: 0; }
+.im-platform-card { display: flex; flex-direction: column; gap: var(--space-md); }
+.im-platform-card .card-head { display: flex; align-items: center; gap: var(--space-md); margin: 0; }
 .im-platform-card .card-icon { width: 38px; height: 38px; border-radius: 11px; background: var(--ic); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .im-platform-card .card-icon :deep(svg) { width: 18px; height: 18px; color: var(--stroke); }
 .card-title-block { min-width: 0; flex: 1; }
-.card-title-block h3 { margin: 0; color: var(--content-heading); font-size: 14px; font-weight: 700; line-height: 1.4; }
-.card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
-.scope-note { margin: 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
+.card-title-block h3 { margin: 0; color: var(--content-heading); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); line-height: 1.4; }
+.card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
+.scope-note { margin: 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
 
 .platform-list {
   display: grid;
@@ -83,18 +83,18 @@ function update(key: PlatformKey, value: boolean) {
 
 .platform-copy {
   display: grid;
-  gap: 3px;
+  gap: var(--space-xs);
 }
 
 .platform-name {
   color: var(--content-primary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
 }
 
 .platform-state {
   color: var(--content-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.4;
 }
 

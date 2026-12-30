@@ -203,7 +203,7 @@ form.mail-account-form > span,
 .mail-server-fields > span {
   color: var(--content-secondary);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-ui);
 }
 .mail-account-form [role="alert"] { margin: 0; color: var(--status-danger); }

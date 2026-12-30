@@ -193,8 +193,8 @@ const selectedGuguId = computed<number | null>(() => {
 .ea-nav-toolbar h2 {
   margin: 0;
   margin-inline-end: auto;
-  font-size: var(--font-size-title);
-  font-weight: 650;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -204,8 +204,8 @@ const selectedGuguId = computed<number | null>(() => {
   flex: none;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   background: var(--surface-soft);
   color: var(--content-secondary);
 }

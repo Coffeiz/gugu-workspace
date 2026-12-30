@@ -427,7 +427,7 @@ async function next() {
   box-shadow: inset 0 0 0 1.25px var(--border-strong);
 }
 .window-buttons { position: absolute; inset: 0; }
-.traffic-lights { position: absolute; top: 14px; left: 14px; display: flex; gap: 6px; }
+.traffic-lights { position: absolute; top: 14px; left: 14px; display: flex; gap: var(--space-sm); }
 .traffic-lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
 .traffic-lights i:nth-child(2) { background: #febc2e; }
 .traffic-lights i:last-child { background: #28c840; }
@@ -469,7 +469,7 @@ video + .window-buttons { color: #555; }
   margin-bottom: var(--space-sm);
   color: var(--content-tertiary);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
@@ -569,7 +569,7 @@ video + .window-buttons { color: #555; }
   background: var(--action-soft);
   color: var(--action-primary);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
 }
 
 .locale-copy { min-width: 0; }

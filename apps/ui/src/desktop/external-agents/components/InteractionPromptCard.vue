@@ -92,8 +92,8 @@ function submitAnswer() {
   flex: none;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   background: var(--surface-soft);
   color: var(--content-secondary);
 }

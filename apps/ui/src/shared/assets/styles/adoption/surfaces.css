@@ -101,30 +101,30 @@ html[data-theme='dark'][data-family] input[type='datetime-local'],
 html[data-theme='dark'][data-family] input[type='time'],
 html[data-theme='dark'][data-family] input[type='month'] { color-scheme: dark; }
 
-/* Generic multi-choice capsule. Profile currently uses .pm-style-chip; future consumers can use
-   .choice-chip directly and get the exact same contract. */
-html[data-theme][data-family] .choice-chip,
-html[data-theme][data-family] .pm-style-chip {
+/* 主题、设置及管理端共用同一套胶囊尺寸和状态。 */
+:is(.choice-chip, .pm-style-chip) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-xs);
   box-sizing: border-box;
   min-height: var(--choice-chip-min-height);
   padding: var(--choice-chip-padding);
-  line-height: var(--choice-chip-line-height);
+  font: var(--font-weight-medium) var(--font-size-sm)/var(--choice-chip-line-height) var(--font-sans);
   color: var(--choice-chip-fg);
   background: var(--choice-chip-bg);
-  border-color: var(--choice-chip-border);
+  border: 1px solid var(--choice-chip-border);
   border-radius: var(--choice-chip-radius);
+  cursor: pointer;
+  transition: color var(--motion-hover-control), background-color var(--motion-hover-control), border-color var(--motion-hover-control);
 }
-html[data-theme][data-family] .choice-chip:hover,
-html[data-theme][data-family] .pm-style-chip:hover {
+:is(.choice-chip, .pm-style-chip):disabled { opacity: .45; cursor: not-allowed; }
+:is(.choice-chip, .pm-style-chip):hover:not(:disabled, .active) {
   color: var(--choice-chip-fg-hover);
   background: var(--choice-chip-bg-hover);
   border-color: var(--choice-chip-border-hover);
 }
-html[data-theme][data-family] .choice-chip.active,
-html[data-theme][data-family] .pm-style-chip.active {
+:is(.choice-chip, .pm-style-chip).active {
   color: var(--choice-chip-fg-active);
   background: var(--choice-chip-bg-active);
   border-color: var(--choice-chip-border-active);

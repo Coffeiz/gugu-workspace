@@ -6,11 +6,6 @@ import { i18n } from '@/i18n'
 import { MIND_REF_TYPE_ICON_PATH } from '@/composables/mind/useMindEditor'
 import type { ChatReference } from '../chatTypes'
 import { chatFileDestination, renderChatInlineLink } from './chatInlineLinks'
-import { libraryLinkPattern } from './useChatFileTargets'
-import { decodeMindFileReference, folderLinkReference } from '@/composables/mind/fileReference'
-import { renderObjectCardParagraph, renderObjectLinkIcon } from './cards/chatObjectCards'
-import { renderSmartView } from './smart/chatSmartViews'
-import { renderSmartStream } from './smart/chatSmartStream'
 import { renderSmartDsl } from './smart/chatSmartDsl'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, prepareLatexCodeForMath } from '@/utils/chart/math'
@@ -38,7 +33,7 @@ function parseLocalPath(raw: string): ParsedLocalPath | undefined {
 }
 
 function renderLocalPathLink(parsed: ParsedLocalPath): string {
-  const href = 'gugu://resolve-library-link/' + encodeURIComponent(parsed.url)
+  const href = '#local-file/' + encodeURIComponent(parsed.url)
   return renderChatInlineLink(`<a href="${href}">${escapeHtml(parsed.label)}</a>`, href, parsed.title)
 }
 
@@ -78,6 +73,8 @@ marked.use({
   breaks: true, gfm: true,
   renderer: (() => {
     const r = new marked.Renderer()
+    // 原始 HTML 不得冒充智能视图生成的交互入口。
+    r.html = token => token.text.replace(/\sdata-smart-[\w-]+/gi, ' data-inert')
     const renderLink = r.link
     let inLinkDepth = 0
     r.link = function (token: Tokens.Link) {
@@ -85,26 +82,12 @@ marked.use({
       try {
         const { href } = token
         if (/^file:\/\/\/(?!\/)/i.test(href) && href.length <= 16384) {
-          const wrapped = 'gugu://resolve-library-link/' + encodeURIComponent(href)
+          const wrapped = '#local-file/' + encodeURIComponent(href)
           return renderChatInlineLink(renderLink.call(this, { ...token, href: wrapped }), wrapped, chatFileDestination(href))
         }
+        if (/^gugu:/i.test(href.trim())) return escapeHtml(token.text)
         const html = renderLink.call(this, token)
-        const file = /^gugu:\/\/open-object\/file\/(.+)$/.exec(href)
-        const folder = folderLinkReference(href)
-        if (file) return renderChatInlineLink(html, href, decodeMindFileReference(file[1]!)?.relativePath ?? '')
-        if (folder) {
-          const path = decodeMindFileReference(folder)?.relativePath
-          return renderChatInlineLink(html, href, path ? path + '/' : href)
-        }
-        const library = libraryLinkPattern.exec(href)
-        if (library) {
-          let target = href
-          try { target = chatFileDestination(decodeURIComponent(library[1]!)) } catch { /* 保留原始目标 */ }
-          return renderChatInlineLink(html, href, target)
-        }
-        if (/^https?:\/\//i.test(href)) return renderChatInlineLink(html, href)
-        const icon = renderObjectLinkIcon(token.href)
-        return icon ? html.replace(/^<a[^>]*>/, tag => tag + icon) : html
+        return /^https?:\/\//i.test(href) ? renderChatInlineLink(html, href) : html
       } finally {
         inLinkDepth--
       }
@@ -125,8 +108,6 @@ marked.use({
     }
     const renderParagraph = r.paragraph
     r.paragraph = function (token: Tokens.Paragraph) {
-      const cards = renderObjectCardParagraph(token.tokens, tokens => this.parser.parseInline(tokens))
-      if (cards !== undefined) return cards
       const lines: Tokens.Paragraph['tokens'][] = [[]]
       for (const item of token.tokens) {
         if (item.type === 'br') lines.push([])
@@ -139,14 +120,9 @@ marked.use({
     // 关掉删除线渲染：口语里 ~ 很常见（好的~、稍等~），~~ 叠出来会被 GFM 当删除线；
     // 伙伴语气几乎不需要真删除线，把 ~~x~~ 直接渲染成纯文本 x（保留表格等其它 GFM 能力）。
     r.del = (t: Tokens.Del) => (t && t.text) || ''
-    r.code = ({ text, lang, raw }: Tokens.Code) => {
+    r.code = ({ text, lang }: Tokens.Code) => {
       if (String(lang || '').trim().toLowerCase() === 'svg') return svgSlot(text)
-      if (String(lang || '').trim() === 'gugu-ui') {
-        const { openFence } = scanChatMarkdownFences(raw.split('\n'))
-        return renderSmartView(text, openFence?.info === 'gugu-ui')
-      }
-      if (String(lang || '').trim() === 'gugu-ui-stream') return renderSmartStream(text)
-      if (String(lang || '').trim() === 'gugu-ui-dsl') return renderSmartDsl(text)
+      if (isSmartFence(String(lang || '').trim())) return renderSmartDsl(text)
       if (String(lang || '').trim().toLowerCase() === 'mermaid') {
         return `<pre class="md-mermaid-source"><code>${escapeHtml(text)}</code></pre>`
       }
@@ -250,19 +226,7 @@ function prepareMarkdown(text: string) {
 export function renderMd(text: string) {
   if (!text) return ''
   const html = marked.parse(prepareMarkdown(text)) as string
-  if (!html.includes('class="chat-object-cards') || typeof document === 'undefined') return html
-  const output = document.createElement('template')
-  output.innerHTML = html
-  for (const group of output.content.querySelectorAll('.chat-object-cards')) {
-    let next = group.nextElementSibling
-    while (next?.classList.contains('chat-object-cards')) {
-      group.append(...next.children)
-      next.remove()
-      group.classList.add('is-multiple')
-      next = group.nextElementSibling
-    }
-  }
-  return output.innerHTML
+  return html
 }
 
 /** 从聊天专用 Markdown 中提取复制文本；HTML 解析前必须经过聊天白名单净化。 */
@@ -375,7 +339,7 @@ export function scanChatMarkdownFences(lines: string[]) {
 }
 
 function isSmartFence(info?: string) {
-  return info === 'gugu-ui' || info === 'gugu-ui-stream' || info === 'gugu-ui-dsl'
+  return info === 'gugu-ui'
 }
 
 // 流式渲染保留普通代码块，并为未完成的智能界面显示占位。
@@ -387,14 +351,10 @@ export function renderMdStream(text: string) {
   const lines = text.split('\n')
   const { openFence } = scanChatMarkdownFences(lines)
   let staged = ''
-  if (openFence?.info === 'gugu-ui-stream') {
+  if (openFence && isSmartFence(openFence.info)) {
     const [, ...records] = lines.splice(openFence.line)
-    staged = renderSmartStream(records.join('\n'), true)
-  } else if (openFence?.info === 'gugu-ui') {
-    const [, ...records] = lines.splice(openFence.line)
-    staged = renderSmartView(records.join('\n'), true)
-  } else if (isSmartFence(openFence?.info) && openFence) {
-    lines.splice(openFence.line)
+    // 最后一行尚未收到换行，不提交半个路径或编号。
+    staged = renderSmartDsl(records.slice(0, -1).join('\n'), true)
   } else if (openFence) {
     if (/^(?:mermaid|latex|tex)$/i.test(openFence.info.split(/\s+/)[0] ?? '')) {
       const opening = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(lines[openFence.line])
@@ -403,7 +363,7 @@ export function renderMdStream(text: string) {
     lines.push(`${openFence.char.repeat(openFence.size)}`)
   }
   const prose = marked.parse(prepareMarkdown(lines.join('\n'))) as string
-  const html = isSmartFence(openFence?.info) && openFence?.info !== 'gugu-ui-stream'
+  const html = isSmartFence(openFence?.info)
     ? prose + staged + `<section class="chat-smart-view chat-smart-view-generating"><span role="status">${escapeHtml(i18n.global.t('smartView.generating'))}</span></section>`
     : prose + staged
   _mdStreamCache = { text, locale, html }

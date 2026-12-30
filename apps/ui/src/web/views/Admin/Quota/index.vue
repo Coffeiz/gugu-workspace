@@ -154,13 +154,13 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 
 .section-wrap { padding: var(--admin-page-header-gap) var(--admin-page-inset) 0; }
 .section-head {
-  display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md);
+  display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md);
 }
 .section-label {
-  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--content-heading);
 }
-.section-desc { font-size: 12px; color: var(--content-secondary); flex: 1; }
+.section-desc { font-size: var(--font-size-sm); color: var(--content-secondary); flex: 1; }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue，统一 34×34） */
 
@@ -177,22 +177,22 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .qf-label {
   display: flex; align-items: center; gap: var(--space-sm);
-  font-size: 12px; font-weight: 600; color: var(--content-secondary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-secondary);
   letter-spacing: 0.04em;
 }
 .qf-hint {
-  font-size: 11px; font-weight: 400; color: var(--content-secondary);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: var(--content-secondary);
   letter-spacing: 0; text-transform: none;
 }
 .qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-input {
-  flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px;
-  font-size: 13px; outline: none;
+  flex: 1; height: var(--control-height-md); padding: 0 var(--space-md); border-radius: 9px;
+  font-size: var(--font-size-ui); outline: none;
 }
-.qf-unit { font-size: 12px; color: var(--content-tertiary); white-space: nowrap; }
-.qf-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.qf-unit { font-size: var(--font-size-sm); color: var(--content-tertiary); white-space: nowrap; }
+.qf-presets { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .preset-chip {
-  padding: 3px 10px; border-radius: 7px; font-size: 11px; cursor: pointer;
+  padding: 3px 10px; border-radius: 7px; font-size: var(--font-size-xs); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.04);
   color: var(--content-secondary); transition: all 0.12s;
@@ -204,14 +204,14 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   border-top: 1px solid var(--panel-divider);
 }
 .save-hint {
-  display: flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 600; color: #5ab899;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: #5ab899;
 }
 .btn-save {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: var(--space-sm);
   padding: 7px 18px; border-radius: 9px; border: none;
   background: var(--action-primary-bg);
-  color: var(--content-on-accent); font-size: 13px; font-weight: 600;
+  color: var(--content-on-accent); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   cursor: pointer; transition: filter var(--motion-hover-control) var(--motion-ease-standard);
   box-shadow: none;
 }
@@ -228,7 +228,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   display: grid;
   grid-template-columns: 200px 1fr 80px 120px;
   padding: 9px var(--space-lg);
-  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--content-secondary);
   border-bottom: 1px solid var(--panel-divider);
 }
@@ -237,38 +237,38 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   grid-template-columns: 200px 1fr 80px 120px;
   padding: 10px var(--space-lg); align-items: center;
   border-bottom: 1px solid var(--panel-divider);
-  font-size: 13px; transition: background 0.12s;
+  font-size: var(--font-size-ui); transition: background 0.12s;
 }
 .ut-row:last-child { border-bottom: none; }
 .ut-row:hover { background: rgba(255,255,255,0.03); }
 .override-card .ut-head, .override-card .ut-row { grid-template-columns: 200px 1fr 120px; }
 
-.col-user { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.col-user { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
 .avatar-circle {
   width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.92);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: rgba(255,255,255,0.92);
 }
-.user-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.user-info { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .display-name {
-  font-size: 13px; font-weight: 500; color: var(--content-primary);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.username-sub { font-size: 11px; color: var(--content-tertiary); }
+.username-sub { font-size: var(--font-size-xs); color: var(--content-tertiary); }
 
-.quota-used  { font-size: 12px; color: var(--content-body); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
-.quota-sep   { font-size: 12px; color: var(--content-tertiary); }
+.quota-used  { font-size: var(--font-size-sm); color: var(--content-body); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: var(--font-weight-medium); }
+.quota-sep   { font-size: var(--font-size-sm); color: var(--content-tertiary); }
 
 
 .quota-badge {
-  display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: 11px; font-weight: 600;
+  display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
 }
 .quota-badge.custom  { background: rgba(140,100,200,0.12); color: rgba(170,130,230,0.9); }
 .quota-badge.default { background: rgba(255,255,255,0.06); color: var(--content-tertiary); }
 
-.col-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.col-action { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
 .action-btn {
-  height: 28px; padding: 0 var(--space-md); border-radius: 8px; font-size: 12px; cursor: pointer;
+  height: var(--control-height-sm); padding: 0 var(--space-md); border-radius: 8px; font-size: var(--font-size-sm); cursor: pointer;
   border: 1px solid rgba(255,255,255,0.12);
   background: rgba(255,255,255,0.07);
   color: var(--content-body); transition: all 0.15s; white-space: nowrap;
@@ -278,7 +278,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .action-btn.danger:hover { background: rgba(220,80,80,0.14); color: rgba(240,120,120,0.95); border-color: rgba(220,80,80,0.4); }
 
 .search-input {
-  height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px;
+  height: var(--control-height-md); padding: 0 10px; border-radius: 8px; font-size: var(--font-size-sm);
   outline: none; width: 160px;
 }
 

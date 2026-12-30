@@ -30,17 +30,14 @@ const RESUMED_HISTORY_EVENTS = new Set([
   'display_event', 'interaction_required', 'error',
 ])
 
-function parseOpenItemResult(result: unknown) {
+function parseOpenItemResult(result: unknown): { kind: 'file' | 'folder'; id: string } | null {
   let value = result
   if (typeof value === 'string') {
     try { value = JSON.parse(value) } catch { return null }
   }
   if (!value || typeof value !== 'object') return null
-  const { ok, open_in_browser, link } = value as Record<string, unknown>
-  if (ok !== true || open_in_browser !== true || typeof link !== 'string') return null
-  const match = /^gugu:\/\/open-object\/(file|folder)\/([^\s]+)$/u.exec(link)
-  if (!match) return null
-  const [kind, id] = [match[1] as 'file' | 'folder', match[2]!]
+  const { ok, open_in_browser, kind, referenceId: id } = value as Record<string, unknown>
+  if (ok !== true || open_in_browser !== true || typeof id !== 'string' || (kind !== 'file' && kind !== 'folder')) return null
   if (kind === 'folder' ? !isWorkspaceFileReference(id) : !isMindFileReference(id)) return null
   return { kind, id }
 }

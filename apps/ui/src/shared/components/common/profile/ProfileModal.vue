@@ -63,7 +63,7 @@
                       <p id="pm-delete-account-description">{{ deleteDescription }}</p>
                     </div>
                   </div>
-                  <ActionButton fit variant="danger" aria-describedby="pm-delete-account-description"
+                  <ActionButton size="sm" fit variant="danger" aria-describedby="pm-delete-account-description"
                     :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal" @click="openDeleteAccount">
                     {{ t('sharedUi.deleteAccount') }}
                   </ActionButton>
@@ -119,8 +119,8 @@
         <input v-model="deletePwd" type="password" class="form-input pm-confirm-input" autocomplete="current-password" maxlength="128" :aria-label="t('sharedUi.passwordConfirmation')" :placeholder="t('sharedUi.passwordConfirmation')" :disabled="deleting" @keyup.enter="doDeleteAccount" />
         <p v-if="deleteErr" class="pm-msg err">{{ deleteErr }}</p>
         <div class="pm-confirm-actions app-card-actions">
-          <button class="btn-cancel" :disabled="deleting" @click="closeDeleteAccount">{{ t('common.actions.cancel') }}</button>
-          <button class="pm-danger-btn" :disabled="!deletePwd || deleting" @click="doDeleteAccount">{{ deleting ? t('sharedUi.deleting') : t('sharedUi.confirmDelete') }}</button>
+          <ActionButton fit variant="secondary" class="btn-cancel" :disabled="deleting" @click="closeDeleteAccount">{{ t('common.actions.cancel') }}</ActionButton>
+          <ActionButton fit variant="danger" class="pm-danger-btn" :disabled="!deletePwd || deleting" @click="doDeleteAccount">{{ deleting ? t('sharedUi.deleting') : t('sharedUi.confirmDelete') }}</ActionButton>
         </div>
       </div>
     </div>
@@ -400,32 +400,16 @@ async function doDeleteAccount() {
 .pm-confirm-enter-from .pm-confirm-box { backdrop-filter: blur(0) !important; -webkit-backdrop-filter: blur(0) !important; }
 .pm-confirm-leave-active { transition: opacity var(--modal-leave-duration) var(--modal-leave-easing); }
 .pm-confirm-leave-to { opacity: 0; }
-.pm-confirm-title { font-size: 15px; font-weight: 700; color: var(--content-primary); margin: 0; }
-.pm-confirm-desc { font-size: 12.5px; line-height: 1.6; color: var(--content-secondary); margin: 0; }
+.pm-confirm-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-primary); margin: 0; }
+.pm-confirm-desc { font-size: var(--font-size-ui); line-height: 1.6; color: var(--content-secondary); margin: 0; }
 .pm-confirm-desc strong { color: var(--status-danger); }
 .pm-confirm-input { width: 100%; box-sizing: border-box; }
-.pm-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-xs); }
-.btn-cancel {
-  padding: var(--space-sm) var(--space-lg); border-radius: var(--radius-xs); border: 1px solid var(--control-border);
-  background: var(--control-bg); color: var(--control-fg); font: 13px var(--font-sans); cursor: pointer;
-  transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
-}
-.btn-cancel:hover { background: var(--control-bg-hover); border-color: var(--control-border-hover); color: var(--control-fg-strong); }
-
+.pm-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); margin-top: var(--space-xs); }
 .pm-tool-locked { padding: var(--space-md) var(--space-md); border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--surface-subtle); }
-.pm-bind-btn {
-  flex: 0 0 auto; white-space: nowrap;
-  padding: var(--space-xs) var(--space-lg); border-radius: var(--radius-xs); border: none; background: var(--action-primary-bg); color: var(--content-on-accent);
-  font: 600 12px var(--font-sans); cursor: pointer; box-shadow: var(--elevation-card);
-  transition: opacity var(--motion-hover-control) var(--motion-ease-standard);
-}
-.pm-bind-btn:hover:not(:disabled) { opacity: .9; }
-.pm-bind-btn:disabled { opacity: .4; cursor: default; }
-.pm-bind-btn.off { background: var(--control-bg); color: var(--control-fg); border: 1px solid var(--control-border); box-shadow: none; }
 .pm-qr-box { margin-top: var(--space-md); display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); padding: var(--space-lg); background: var(--subpanel-bg); border: 1px solid var(--subpanel-border); border-radius: var(--radius-sm); }
 .pm-qr-canvas { border-radius: var(--radius-xs); background: #fff; }
-.pm-qr-hint { font-size: 12px; color: var(--content-secondary); text-align: center; }
-.pm-qr-hint a { color: var(--action-primary); font-weight: 600; }
+.pm-qr-hint { font-size: var(--font-size-sm); color: var(--content-secondary); text-align: center; }
+.pm-qr-hint a { color: var(--action-primary); font-weight: var(--font-weight-medium); }
 
 .pm-bot-item { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--settings-divider-gap); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-xs); background: var(--subpanel-bg); border: 1px solid var(--subpanel-border); }
 .pm-bot-item-top { display: flex; align-items: center; gap: var(--space-sm); }
@@ -435,23 +419,22 @@ async function doDeleteAccount() {
 .pm-bot-tools-row { align-items: center; }
 .pm-tool-options { justify-content: flex-end; flex-wrap: wrap; max-width: 58%; }
 .pm-bot-info { flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
-.pm-bot-name { font-size: 13px; font-weight: 600; color: var(--content-primary); display: flex; align-items: center; gap: var(--space-xs); }
-.pm-bot-tag { font-size: 10px; font-weight: 600; color: var(--status-warning); background: var(--status-warning-bg); padding: 1px var(--space-xs); border-radius: var(--radius-compact); }
-.pm-bot-appid { font-size: 11px; color: var(--content-secondary); font-family: var(--font-family-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-bot-name { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary); display: flex; align-items: center; gap: var(--space-xs); }
+.pm-bot-tag { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--status-warning); background: var(--status-warning-bg); padding: 1px var(--space-xs); border-radius: var(--radius-compact); }
+.pm-bot-appid { font-size: var(--font-size-xs); color: var(--content-secondary); font-family: var(--font-family-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-switch-wrap { flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--space-xs); }
-.pm-switch-label { font-size: 11px; color: var(--content-secondary); }
-.pm-switch-label.on { color: var(--action-primary); font-weight: 600; }
-.pm-bot-del { flex-shrink: 0; font-size: 12px; color: var(--status-danger); background: none; border: none; cursor: pointer; }
-.pm-add-bot { margin-top: var(--space-sm); width: 100%; padding: var(--space-sm); border-radius: var(--radius-xs); cursor: pointer; font-size: 13px; color: var(--content-secondary); border: 1px dashed var(--input-border); background: none; }
+.pm-switch-label { font-size: var(--font-size-xs); color: var(--content-secondary); }
+.pm-switch-label.on { color: var(--action-primary); font-weight: var(--font-weight-medium); }
+.pm-add-bot { margin-top: var(--space-sm); width: 100%; padding: var(--space-sm); border-radius: var(--radius-xs); cursor: pointer; font-size: var(--font-size-ui); color: var(--content-secondary); border: 1px dashed var(--input-border); background: none; }
 .pm-add-bot:hover { color: var(--action-primary); border-color: var(--action-outline); }
 .pm-bot-form { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-xs); background: var(--subpanel-bg); border: 1px solid var(--subpanel-border); }
-.pm-bot-input { width: 100%; padding: var(--space-sm) var(--space-md); border-radius: var(--input-radius); font-size: 13px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--input-fg); outline: none; box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
+.pm-bot-input { width: 100%; padding: var(--space-sm) var(--space-md); border-radius: var(--input-radius); font-size: var(--font-size-ui); border: 1px solid var(--input-border); background: var(--input-bg); color: var(--input-fg); outline: none; box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .pm-bot-input:hover { background: var(--input-bg-hover); border-color: var(--input-border-hover); box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent; }
 .pm-bot-input:focus { border-color: var(--input-border-focus); box-shadow: var(--input-hover-shadow); }
-.pm-bot-check { font-size: 12px; color: var(--content-secondary); display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; }
-.pm-bot-form-actions { display: flex; align-items: center; gap: var(--space-sm); }
-.pm-text-link { margin-top: var(--space-sm); background: none; border: none; cursor: pointer; font-size: 12px; color: var(--content-secondary); text-decoration: underline; padding: 0; }
+.pm-bot-check { font-size: var(--font-size-sm); color: var(--content-secondary); display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; }
+.pm-bot-form-actions { display: flex; align-items: center; gap: var(--space-xs); }
+.pm-text-link { margin-top: var(--space-sm); background: none; border: none; cursor: pointer; font-size: var(--font-size-sm); color: var(--content-secondary); text-decoration: underline; padding: 0; }
 .pm-text-link:hover { color: var(--action-primary); }
-.pm-qr-err { margin-top: var(--space-sm); font-size: 12px; color: var(--status-danger); }
+.pm-qr-err { margin-top: var(--space-sm); font-size: var(--font-size-sm); color: var(--status-danger); }
 @keyframes pm-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 </style>

@@ -548,7 +548,7 @@ onMounted(() => perform(async () => {
   border-radius: var(--radius-md);
   border-bottom-right-radius: var(--desktop-l2-corner);
   background: rgb(from var(--desktop-workspace-surface) r g b / 75%);
-  box-shadow: 0 12px 34px rgb(0 0 0 / 8%);
+  box-shadow: 0 12px 34px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 24%));
   scroll-behavior: smooth;
 }
 .desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace, .desktop-workbench.is-agents-workspace { display: flex; flex-direction: column; }

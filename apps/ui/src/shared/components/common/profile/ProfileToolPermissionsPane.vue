@@ -25,8 +25,8 @@
       <div class="smtp-actions">
         <Checkbox v-model="smtp.enabled" class="smtp-enabled">{{ t('profileToolUi.smtpEnabled') }}</Checkbox>
         <Checkbox v-model="smtp.useSsl" class="smtp-ssl">{{ t('profileToolUi.smtpSsl') }}</Checkbox>
-        <button class="pm-style-chip" :disabled="smtp.testing || !smtp.host" @click="testSmtp">{{ smtp.testing ? t('profileToolUi.testing') : t('profileToolUi.smtpTest') }}</button>
-        <button type="button" class="pm-save-btn" :disabled="smtp.saving || !smtp.host" @click="saveSmtp">{{ smtp.saving ? t('sharedUi.saving') : t('sharedUi.save') }}</button>
+        <ActionButton fit size="sm" variant="secondary" :disabled="smtp.testing || !smtp.host" @click="testSmtp">{{ smtp.testing ? t('profileToolUi.testing') : t('profileToolUi.smtpTest') }}</ActionButton>
+        <ActionButton fit size="sm" variant="primary" type="button" class="pm-save-btn" :disabled="smtp.saving || !smtp.host" @click="saveSmtp">{{ smtp.saving ? t('sharedUi.saving') : t('sharedUi.save') }}</ActionButton>
       </div>
       <div v-if="smtpMessage" class="pm-msg" :class="smtpMessageType">{{ smtpMessage }}</div>
     </div>
@@ -251,7 +251,7 @@ async function testSmtp() {
   gap: var(--space-sm);
 }
 .capability-editor .asel-trigger, .capability-editor .form-input {
-  width: 100%; min-width: 0; height: 34px; box-sizing: border-box;
+  width: 100%; min-width: 0;
 }
 @container (max-width: 490px) {
   .capability-fields { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -262,11 +262,11 @@ async function testSmtp() {
   .capability-editor > button:first-of-type { grid-column: 2; }
 }
 .smtp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-md); }
-.smtp-grid .form-input { min-width: 0; height: 34px; box-sizing: border-box; }
-.smtp-actions { display: flex; gap: var(--space-sm); justify-content: flex-start; margin-top: 0; }
+.smtp-grid .form-input { min-width: 0; }
+.smtp-actions { display: flex; gap: var(--space-xs); justify-content: flex-start; margin-top: 0; }
 .smtp-actions button:first-of-type { margin-left: auto; }
-.smtp-enabled { margin-right: 0; color: var(--text-secondary); font-size: 12px; }
-.smtp-ssl { color: var(--text-secondary); font-size: 12px; }
+.smtp-enabled { margin-right: 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.smtp-ssl { color: var(--text-secondary); font-size: var(--font-size-sm); }
 @media (max-width: 620px) {
   .smtp-grid { grid-template-columns: minmax(0, 1fr); }
 }

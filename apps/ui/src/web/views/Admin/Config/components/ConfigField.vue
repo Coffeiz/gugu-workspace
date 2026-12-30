@@ -22,10 +22,10 @@ defineEmits(['update:modelValue'])
 </script>
 
 <style scoped>
-.config-field { display: flex; flex-direction: column; gap: 6px; }
+.config-field { display: flex; flex-direction: column; gap: var(--space-sm); }
 
 .field-label {
-  font-size: 11px; font-weight: 600;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
   color: var(--content-secondary);
   text-transform: uppercase; letter-spacing: 0.06em;
 }
@@ -33,7 +33,7 @@ defineEmits(['update:modelValue'])
 .field-input {
   padding: 9px var(--space-md);
   border-radius: 9px;
-  font-size: 13px;
+  font-size: var(--font-size-ui);
   font-family: var(--font-sans);
   outline: none;
   width: 100%;

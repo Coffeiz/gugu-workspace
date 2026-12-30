@@ -41,6 +41,14 @@ html[data-desktop-shell='true'] :is(.chat-window:not(.chat-window--compact), .bm
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* 统一浏览器默认粗体。组件规则与 Markdown 排版仍可按内容角色指定字重。 */
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) { font-weight: var(--font-weight-semibold); }
+:where(h1, h2, h3, h4, h5, h6) { line-height: var(--line-height-tight); color: var(--content-heading); }
+:where(h1) { font-size: var(--font-size-xl); }
+:where(h2) { font-size: var(--font-size-lg); }
+:where(h3) { font-size: var(--font-size-md); }
+:where(h4, h5, h6) { font-size: var(--font-size-ui); }
+
 svg { shape-rendering: geometricPrecision; }
 
 /* Admin 后台：滚动条不挤压内容宽度——内容变长/变短、滚动条出现/消失时，面板宽度不跳动。
@@ -201,8 +209,8 @@ body {
   justify-content: space-between;
   margin-bottom: 14px;
 }
-.section-title { color: var(--content-heading); font-size: 15px; font-weight: 700; }
-.section-link { font-size: 13px; color: var(--color-primary); cursor: pointer; }
+.section-title { color: var(--content-heading); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.section-link { font-size: var(--font-size-ui); color: var(--color-primary); cursor: pointer; }
 
 /* ── 面板左侧栏静态 tint ── */
 .panel-left {

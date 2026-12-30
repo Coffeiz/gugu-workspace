@@ -188,7 +188,7 @@ async function handleAdd(close: () => void) {
 .workspace-select-trigger-main {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-sm);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -205,8 +205,8 @@ async function handleAdd(close: () => void) {
 .workspace-select-heading {
   padding: var(--space-xs) 10px;
   color: var(--popup-item-fg-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
 }
 
 .workspace-select-option {

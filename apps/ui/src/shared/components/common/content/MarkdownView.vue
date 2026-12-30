@@ -27,7 +27,7 @@ import type { MarkdownMathLabels } from '@/utils/chart/math'
 const props = defineProps({
   text: { type: String, default: '' },
   html: { type: String, default: null },
-  // 聊天路径：额外放行 gugu:// 动作链接（由 GuguChat onChatActionClick 处理）；其余仍严格消毒
+  // 聊天路径保留本地文件定位片段，业务对象操作由智能视图生成。
   chat: { type: Boolean, default: false },
   // 由支持公式的展示入口显式开启。
   renderMath: { type: Boolean, default: false },
@@ -263,8 +263,8 @@ onBeforeUnmount(() => {
 .md-view :deep(.md-code-header) { display: flex; align-items: center; justify-content: space-between; min-height: 28px; box-sizing: border-box; padding: 5px 12px; background: color-mix(in srgb, var(--action-primary) 10%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 16%, transparent); }
 html[data-theme='dark'] .md-view:deep(.md-code-header) { background: rgba(255,255,255,0.05); border-bottom-color: rgba(255,255,255,0.09); }
 html[data-theme='dark'] .md-view:deep(.md-code-block) { border-color: rgba(255,255,255,0.12); }
-.md-view :deep(.md-code-lang) { margin-right: auto; font-size: 10px; font-weight: 600; color: var(--color-primary); opacity: 0.85; text-transform: lowercase; letter-spacing: 0.04em; }
-.md-view :deep(.md-copy-btn) { font-size: 10px; font-weight: 600; color: var(--color-primary); background: none; border: none; cursor: pointer; padding: 0; opacity: 0.7; transition: opacity 0.15s; }
+.md-view :deep(.md-code-lang) { margin-right: auto; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); opacity: 0.85; text-transform: lowercase; letter-spacing: 0.04em; }
+.md-view :deep(.md-copy-btn) { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); background: none; border: none; cursor: pointer; padding: 0; opacity: 0.7; transition: opacity 0.15s; }
 .md-view :deep(.md-copy-btn:hover) { opacity: 1; }
 /* Diff/patch 保持整行淡底色，长行横向滚动时底色也覆盖完整代码宽度。 */
 .md-view :deep(pre:has(> code:is(.language-diff, .language-patch))) {

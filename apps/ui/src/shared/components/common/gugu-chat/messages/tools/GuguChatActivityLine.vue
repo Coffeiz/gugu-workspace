@@ -10,7 +10,7 @@
         <span v-for="(character, index) in characters" :key="index + ':' + character" v-fade-glyph>{{ character }}</span>
       </span>
       <span v-else-if="revealLeftToRight" :key="sweepKey" class="activity-label">
-        <span v-for="(character, index) in characters" :key="index + ':' + character" v-sweep-glyph="index">{{ character }}</span>
+        <span v-for="(character, index) in characters" :key="index + ':' + character" v-fade-glyph="index">{{ character }}</span>
       </span>
       <Transition v-else :css="false" :appear="indicator !== 'arrow' || motionKey !== undefined" @enter="el => fadeLabel(el)">
         <span :key="motionKey ?? label" class="activity-label">{{ label }}</span>
@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { animateStreamFade } from '@/components/common/content/markdownStreamMotion'
+import { animateStreamFade, streamHighlight } from '@/components/common/content/markdownStreamMotion'
 
 const props = withDefaults(defineProps<{
   button?: boolean
@@ -42,26 +42,32 @@ const characters = computed(() => Array.from(props.label))
 const revealLeftToRight = computed(() => props.reveal ?? props.indicator !== 'arrow')
 const sweepKey = computed(() => props.indicator === 'dots' ? props.label : (props.motionKey ?? props.label))
 const vFadeGlyph = {
-  mounted(element: HTMLElement) {
-    if (props.typing && element.textContent?.trim()) fadeLabel(element)
-  },
-}
-const vSweepGlyph = {
-  mounted(element: HTMLElement, binding: { value: number }) {
-    if (element.textContent?.trim()) fadeLabel(element, binding.value * sweepStepMs)
+  mounted(element: HTMLElement, { value }: { value?: number }) {
+    if ((value === undefined && !props.typing) || !element.textContent?.trim() || prefersReducedMotion()) return
+    // 前两拍上跳变清晰，第三拍回弹，随后七拍线性渐变到继承的文字色。
+    element.animate?.([
+      { ...streamHighlight, opacity: 0, filter: 'blur(1px)', transform: 'translateY(5px)', easing: 'ease-out' },
+      { ...streamHighlight, opacity: 1, filter: 'blur(0)', transform: 'translateY(-0.5px)', offset: 0.2 },
+      { ...streamHighlight, filter: 'none', transform: 'none', offset: 0.3 },
+      { textShadow: 'none' },
+    ], { delay: (value ?? 0) * sweepStepMs, duration: 10 * sweepStepMs, easing: 'linear', fill: 'backwards' })
   },
 }
 
-function fadeLabel(element: Element, delay = 0) {
-  if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) animateStreamFade(element, delay, { highlight: true })
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+function fadeLabel(element: Element) {
+  if (!prefersReducedMotion()) animateStreamFade(element, 0, 'label')
 }
 </script>
 
 <style scoped>
 .activity-line {
-  display: flex; align-items: center; gap: 7px;
+  display: flex; align-items: center; gap: var(--space-sm);
   box-sizing: border-box; width: 100%; min-block-size: var(--gugu-chat-tool-capsule-min-height);
-  padding: 4px 10px; border: 0;
+  padding: var(--space-xs) 10px; border: 0;
   background: transparent; color: var(--content-secondary); font: inherit; font-size: var(--font-size-sm);
   line-height: var(--line-height-ui); text-align: start;
 }
@@ -82,7 +88,7 @@ function fadeLabel(element: Element, delay = 0) {
   animation: activity-pulse 1100ms var(--motion-ease-standard) infinite;
 }
 .activity-text { min-width: 0; overflow-wrap: anywhere; }
-.activity-summary .activity-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 7px; }
+.activity-summary .activity-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
 .activity-summary .activity-label {
   min-width: 0;
   color: var(--content-secondary);

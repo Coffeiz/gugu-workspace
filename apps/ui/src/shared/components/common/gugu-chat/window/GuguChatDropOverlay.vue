@@ -21,11 +21,11 @@ const { t } = useI18n()
 <style scoped>
 .chat-drop-overlay {
   position: absolute; inset: 0; z-index: 120;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-sm);
   pointer-events: none;   /* 让拖拽事件穿透到 .chat-window，drop/dragleave 才能正常触发 */
   background: var(--gugu-chat-drop-bg);
   backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
   border: 2px dashed var(--gugu-chat-drop-border); border-radius: var(--gugu-chat-radius);
-  color: var(--action-primary); font-size: 14px; font-weight: 600;
+  color: var(--action-primary); font-size: var(--font-size-md); font-weight: var(--font-weight-medium);
 }
 </style>

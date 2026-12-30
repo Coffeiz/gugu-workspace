@@ -1,13 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, inject } from 'vue'
+import Citations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
+import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import { createApp, h, inject } from 'vue'
 import { createPinia } from 'pinia'
 import { DESKTOP_CHANNELS as c } from '@gugu/core/desktop'
 import { allowsDesktopRequest } from '../../../desktop/src/main/chat-runtime'
 import { installChatRuntime } from '@desktop/chatRuntime'
 import { mindAccessKey } from '@/services/mindAccess'
-import { useChatProjectCards } from '@/components/common/gugu-chat/messages/cards/chatProjectCards'
-import { useChatNoteCards } from '@/components/common/gugu-chat/messages/cards/chatNoteCards'
-import { useChatSkillCards } from '@/components/common/gugu-chat/messages/cards/chatSkillCards'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -16,7 +15,6 @@ import { subscribeDesktopAgentRunChanges } from '@desktop/shell/agent-session-tr
 import { downloadDesktopAgentAttachment } from '@desktop/shell/agent-attachment-transport'
 import { requestDesktopAgentModel } from '@desktop/account/agent-model-transport'
 import { chatCitationSiteKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import { useChatScheduleCards } from '@/components/common/gugu-chat/messages/cards/chatScheduleCards'
 import { i18n } from '@/i18n'
 
 const invoke = vi.fn()
@@ -50,7 +48,7 @@ it.each(['main', 'chat'] as const)('%s 窗口通过实际预加载桥加载引�
       [c.calendar]: [{ id: 4, title: '示例日程' }],
       [c.files]: [{ id: 'personal/示例文件.txt', type: 'file', label: '示例文件' }],
       [c.resources]: cmd?.domain === 'citation' ? { name: '示例站点' }
-        : { skills: [{ id: 'demo', name: '示例技能' }], nextOffset: null },
+        : { skills: [{ id: 'demo', name: '示例技能', description_short:'示例技能' }], nextOffset: null },
       [c.projectDetails]: { id: 3, name: '示例项目', stages: [], status: 'active' },
       [c.canvases]: [{ id: 5, title: '示例画布' }], [c.canvasItems]: [], [c.canvasRelations]: [],
       [c.scheduleTask]: { tasks: [{ id: 6, name: '示例定时任务', enabled: true }], nextBefore: null },
@@ -59,16 +57,8 @@ it.each(['main', 'chat'] as const)('%s 窗口通过实际预加载桥加载引�
   })
   const app = createApp({
     setup() {
-      const link = (type: string, path: string) => () =>
-        `<a class="chat-object-card" data-object-type="${type}" href="gugu://${path}"><span class="chat-object-card-heading"><span class="chat-object-card-title">加载中</span></span></a>`
-      const cards = [
-        useChatScheduleCards(link('scheduled-task', 'open-object/scheduled-task/6'), () => true),
-        useChatProjectCards(link('project', 'open-object/project/3'), () => true),
-        useChatNoteCards(link('note', 'open-object/note/1'), () => true),
-        useChatNoteCards(link('canvas', 'open-object/canvas/5'), () => true),
-        useChatSkillCards(link('skill', 'open-skill/demo'), () => true),
-      ]
-      return () => cards.map(card => card.value).join('')
+      const text = ['```gugu-ui','scheduled-task 6','project 3','note 1','canvas 5','skill demo','```'].join('\n')
+      return () => h(Citations,{text, html:renderMd(text), presenting:false})
     },
   })
   const pinia = createPinia()

@@ -284,13 +284,13 @@ watch(() => props.modelValue, v => {
 
 /* 与 DateSpanPicker.drp-input / TimeInput.boxed 同一套描边输入框契约（--input-* token）。 */
 .dp-input {
-  display: flex; align-items: center; justify-content: center; gap: 7px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
   width: 100%; box-sizing: border-box; font-family: inherit; line-height: inherit;
-  padding: 8px 11px;
+  min-height: var(--input-control-height); padding: var(--space-xs) var(--space-md);
   background: var(--input-bg);
   border: 1px solid var(--input-border);
   border-radius: var(--radius-xs, 10px);
-  font-size: 13px; color: var(--input-fg);
+  font-size: var(--font-size-ui); color: var(--input-fg);
   cursor: pointer; user-select: none;
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
@@ -304,7 +304,7 @@ watch(() => props.modelValue, v => {
   border-color: var(--input-border-focus);
   background: var(--input-bg-focus);
 }
-.dp-input.placeholder span { color: var(--input-placeholder); opacity: 0.6; font-size: 13px; }
+.dp-input.placeholder span { color: var(--input-placeholder); opacity: 0.6; font-size: var(--font-size-ui); }
 .dp-icon { color: var(--input-placeholder); flex-shrink: 0; }
 </style>
 
@@ -315,13 +315,13 @@ watch(() => props.modelValue, v => {
 
 .dp-header {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-sm);
 }
 .dp-period {
-  display: flex; align-items: center; gap: 4px;
-  font-size: 13px; font-weight: 700;
+  display: flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   border: none; background: none; cursor: pointer;
-  padding: 3px 8px; border-radius: 7px;
+  padding: 3px var(--space-sm); border-radius: 7px;
   font-family: var(--font-family-ui);
 }
 .dp-period-range { letter-spacing: 0.5px; }
@@ -335,51 +335,51 @@ watch(() => props.modelValue, v => {
 
 .dp-weekrow {
   display: grid; grid-template-columns: repeat(7, 1fr);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
 }
 .dp-wh {
-  text-align: center; font-size: 10px; font-weight: 600;
+  text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
   padding: 2px 0;
 }
 
 .dp-grid {
   display: grid; grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: var(--space-xs);
 }
 .dp-day {
   aspect-ratio: 1;
   display: flex; align-items: center; justify-content: center;
   border: none; background: none; cursor: pointer; padding: 0;
-  font-size: 11px; font-weight: 500; line-height: 1;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: 1;
   border-radius: 7px;
   font-family: var(--font-family-ui);
 }
 .dp-day.other { opacity: 0.4; }
-.dp-day.today:not(.selected) { font-weight: 700; }
+.dp-day.today:not(.selected) { font-weight: var(--font-weight-semibold); }
 .dp-day.disabled { opacity: 0.25; cursor: not-allowed; pointer-events: none; }
-.dp-day.selected { font-weight: 700; }
+.dp-day.selected { font-weight: var(--font-weight-medium); }
 
 /* 年份网格 */
 .dp-year-grid {
   display: grid; grid-template-columns: repeat(4, 1fr);
-  gap: 4px; padding: 2px 0 4px;
+  gap: var(--space-xs); padding: 2px 0 var(--space-xs);
 }
 .dp-year-btn {
-  height: 34px; border-radius: 8px; border: none; background: none;
-  font-size: 12px; font-weight: 500; cursor: pointer;
+  height: var(--control-height-md); border-radius: 8px; border: none; background: none;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer;
   font-family: var(--font-family-ui);
 }
 .dp-year-btn.this-year:not(.selected),
-.dp-year-btn.selected { font-weight: 700; }
+.dp-year-btn.selected { font-weight: var(--font-weight-medium); }
 
 .dp-footer {
   display: flex; justify-content: space-between;
-  margin-top: 8px; padding-top: 8px;
+  margin-top: var(--space-sm); padding-top: 8px;
   border-top: 1px solid transparent;
 }
 .dp-clear, .dp-today {
-  font-size: 11px; font-weight: 600;
-  padding: 4px 10px; border-radius: 7px; border: none;
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
+  padding: var(--space-xs) 10px; border-radius: 7px; border: none;
   cursor: pointer; font-family: var(--font-family-ui);
 }
 .dp-clear { background: none; }
