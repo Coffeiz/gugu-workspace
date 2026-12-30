@@ -1012,7 +1012,7 @@ it('Agent 逻辑路径解析已绑定工作区和 owner 项目目录', async () 
   expect(await files.agentResolveFile('/project/小北项目 #99/项目说明.txt')).toBeNull()
   const hit = (await files.globalFileSearch(['小北项目'])).groups.find(group => group.type === 'folder')?.items[0]
   expect(hit).toMatchObject({ title: '小北项目', path_file: { directoryId: 'project:12', relativePath: '' } })
-  const id = hit && 'link' in hit ? hit.link?.split('/').at(-1) : undefined
+  const id = hit && 'referenceId' in hit ? hit.referenceId : undefined
   expect(id).toBeTruthy()
   await expect(files.resolveWorkspaceReference(id!)).resolves.toMatchObject({ type: 'folder', directoryId: 'project:12', relativePath: '' })
 

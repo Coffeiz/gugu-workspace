@@ -463,7 +463,7 @@ function idlePanelState() {
   if (open.value || streaming.value || sessionSettling.value || inputText.value || pendingAtt.value.length ||
     inputReferences.value.length || attUploading.value || voicePending.value || queueDraftLoading.value ||
     recoveredQueueDrafts.size || takingQueueDraft.value || pendingCustomPromptId.value || retryPending.value ||
-    draftImagePreview.value || messages.value.some(message => message.interaction && !message.interaction.resolved)) return
+    messages.value.some(message => message.interaction && !message.interaction.resolved)) return
   return JSON.stringify({ version: 1, session: sessionId.value, scrollAnchor: activeSession.currentScrollPosition(),
     expanded: expanded.value, text: '', references: [] })
 }

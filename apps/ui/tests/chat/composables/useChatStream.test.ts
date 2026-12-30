@@ -133,7 +133,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     try {
       expect(options.messages.value[0]).toMatchObject({ role: 'user', text: '测试消息' })
       expect(options.setStatus).toHaveBeenCalledWith({ kind: 'text', label: i18n.global.t('chatUi.preparingReply') })
-      expect(options.scrollBottom).toHaveBeenCalledWith(true)
+      expect(options.scrollBottom).toHaveBeenCalledWith()
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       scroll.resolve()

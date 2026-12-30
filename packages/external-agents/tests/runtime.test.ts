@@ -1385,7 +1385,7 @@ it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接
     expect(service.connected(binding)).toBe(true)
     expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver, 'connection:' + driver])
     if (driver === 'antigravity') expect(store.get(binding.id).native).toBe(binding.native)
-    const recovered = probe.mock.contexts[3] as NativeDriverClient
+    const recovered = probe.mock.contexts.at(-1) as NativeDriverClient
     expect(recovered.usable).toBe(true)
     await get(true)
     expect(recovered.usable).toBe(false)

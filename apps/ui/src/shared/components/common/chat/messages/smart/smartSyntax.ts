@@ -31,7 +31,7 @@ function parameters(source: string, scope: Scope, component?: string): Argument[
     return scope.has(token) ? scope.get(token) : scalar(token)
   }
   function sequence(end: string): unknown[] {
-    const values = []
+    const values: unknown[] = []
     if (eat(end)) return values
     do { values.push(take()) } while (eat(','))
     if (!eat(end)) invalid()

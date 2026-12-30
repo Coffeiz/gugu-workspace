@@ -163,7 +163,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(chatComposer).toContain('chat-composer-tools__end')
     expect(chatComposer).toContain('automaticModeEnabled')
     expect(chatComposer).toContain('automaticModeAvailable')
-    expect(chatComposer).toContain("<SelectPopup v-if=\"automaticModeAvailable\" :model-value=\"automaticModeEnabled ? 'auto' : 'confirm'\"")
+    expect(chatComposer).toContain('<SelectPopup v-if="automaticModeAvailable" :model-value="approvalValue"')
     expect(chatComposer).not.toContain('unlimitedMode')
     expect(chatComposer).not.toContain('action.infinity')
     expect(guguChat).not.toContain('toggleUnlimitedMode')

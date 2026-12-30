@@ -78,7 +78,7 @@ const variants = [{ key: 'secondary', label: '查看' }, { key: 'danger', label:
           </div>
         </div>
         <div class="pm-field-desc">
-          <label class="form-field-title" for="guide-workspace-name">工作区名称</label>
+          <span class="form-field-title">工作区名称</span>
           <div class="actions">
             <input id="guide-workspace-name" v-model="name" class="form-input" />
             <ActionButton fit variant="secondary" @click="name = '工作台'">重置</ActionButton>

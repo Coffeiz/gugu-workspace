@@ -425,7 +425,7 @@ it('连接与历史仍在等待时，智能体页面已展示本地列表', asyn
     gate.resolve()
     await loading
     await vi.waitFor(() => expect(agents.connections.value.find(c => c.driverId === 'codex')?.state).toBe('available'))
-    expect(agents.connections.value.filter(c => c.state === 'unchecked')).toHaveLength(3)
+    expect(agents.connections.value.filter(c => c.state === 'unchecked')).toHaveLength(0)
   } finally { gate.resolve(); scope.stop() }
 })
 
@@ -444,16 +444,16 @@ it.each(['codex', 'antigravity'] as const)('%s 取消或工作区已变时不保
     agents.selectedSessionId.value = row.id
     agents.selectedDetail.value = row
     for (const action of ['cancel', 'changed', 'allow']) {
-      const pending = agents.toggleApproval()
-      await vi.waitFor(() => expect(dialog.active.value?.tone).toBe('danger'))
+      const pending = agents.toggleApproval('full')
+      await vi.waitFor(() => expect(dialog.active.value?.tone).toBe('neutral'))
       if (action === 'changed') agents.selectedDetail.value = { ...row, revision: 2, workspace: 'next' }
-      detail.mockResolvedValue({ ...agents.selectedDetail.value, revision: 3, approval: 'auto' })
+      detail.mockResolvedValue({ ...agents.selectedDetail.value, revision: 3, approval: 'full' })
       dialog.settle(action !== 'cancel')
       await pending
       if (action !== 'allow') expect(detail).not.toHaveBeenCalled()
     }
-    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'approval', id: row.id, mode: 'auto', revision: 2 })
-    expect(agents.selectedDetail.value?.approval).toBe('auto')
+    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'approval', id: row.id, mode: 'full', revision: 2 })
+    expect(agents.selectedDetail.value?.approval).toBe('full')
   } finally {
     dialog.cancelAll()
     scope.stop()

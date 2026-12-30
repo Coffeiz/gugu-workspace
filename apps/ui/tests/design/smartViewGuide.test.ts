@@ -25,7 +25,7 @@ it('智能视图切换示例后展示对应源码，返回预览保留表单联�
     slider.dispatchEvent(new Event('input', { bubbles: true }))
     host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
     await click('查看源码')
-    expect(host.querySelector('pre')?.textContent).toContain('bind=cost/budget')
+    expect(host.querySelector('pre')?.textContent).toContain('bind: ratio(cost, budget)')
     await click('返回预览')
     expect(host.textContent).toContain('50%')
     expect(host.querySelector('progress')?.value).toBe(1)

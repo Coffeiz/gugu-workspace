@@ -703,7 +703,7 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
       parentBinding: async () => ({ agentId: 'builtin:main', modelIdentity: '合成模型', workspaceFingerprint: '其他工作区' }) })
     await expect(changed.send(later, 'blocked', id, '越界', signal)).rejects.toMatchObject({ code: 'AGENT_UNAVAILABLE' })
     const second = await send('第二问')
-    if (!('run_id' in second)) throw new Error('缺少续聊回执')
+    if (!('run_id' in second) || typeof second.run_id !== 'string') throw new Error('缺少续聊回执')
     const key = await deliveries.readBackgroundWaitTarget(parent, id, second.run_id)
     expect(key?.deliveryKey).toBeTruthy()
     await db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
@@ -712,7 +712,7 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     await deliveries.complete(parent, second.run_id, { status: 'completed', finalMessage: '第二答' })
     modelIdentity = '合成模型乙'
     const third = await send('第三问')
-    if (!('run_id' in third)) throw new Error('缺少续聊回执')
+    if (!('run_id' in third) || typeof third.run_id !== 'string') throw new Error('缺少续聊回执')
     expect(third.run_id).not.toBe(second.run_id)
     expect(await send('第二问')).toMatchObject({ replayed: true, run_id: second.run_id })
     expect(await deliveries.readLaunch(parent, third.run_id)).toMatchObject({ previousRunId: second.run_id, childId: id })
@@ -732,6 +732,7 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     expect(await service.wait(later, id, signal)).toMatchObject({ run_id: third.run_id, reasonCode: 'input_rejected' })
     await expect(send('第四问')).rejects.toMatchObject({ code: 'SESSION_NOT_RESUMABLE' })
     const page = await service.history(parent, id, 20)
+    if (!('items' in page)) throw new Error('缺少历史列表')
     expect(page.model).toEqual({ id: '合成模型乙', selection: 'inherited' })
     expect(page.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ run_id: second.run_id, model: { id: '合成模型甲', selection: 'inherited' } }),

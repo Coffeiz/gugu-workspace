@@ -271,7 +271,7 @@ describe('主题 CSS 回归契约', () => {
 
   it('暗色咕咕悬浮球以深色表面为主，避免亮色强调色过曝', () => {
     const darkRefinements = load('./tokens/interaction-refinements.css')
-    expect(darkRefinements).toContain('--gugu-fab-bg: color-mix(in srgb,var(--surface-raised) 64%,var(--action-primary) 36%)')
+    expect(darkRefinements).toContain('--gugu-fab-bg: var(--action-primary-fill);')
   })
 
   it('暗色危险确认按钮使用低亮度危险表面，避免浅色实心背景过曝', () => {
@@ -453,7 +453,7 @@ describe('主题 CSS 回归契约', () => {
     expect(darkTokens).toContain('--folder-card-bg-base: var(--file-card-bg);')
     expect(darkTokens).toContain('--file-card-border-selected: var(--action-outline);')
     expect(darkTokens).not.toContain('--file-card-selection-overlay:')
-    expect(darkTokens).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
+    expect(componentSurfacesCss).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
     expect(darkTokens).not.toContain('--folder-card-selection-overlay:')
 
     // Legacy bridge / Mono adoption 不得重新获得 fc-card paint 或 border ownership。
