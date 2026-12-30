@@ -836,7 +836,7 @@ function previewFile(entry: PathFileEntry) {
   max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit;
   text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.fc-card:focus-within .file-card-hover-actions { opacity: 1; pointer-events: auto; }
-.folder-card:focus-within :deep(.file-card-hover-actions) { opacity: 1; pointer-events: auto; }
-.list-row:focus-within .file-list-btn { opacity: 1; }
+.fc-card:has(:focus-visible) .file-card-hover-actions { opacity: 1; pointer-events: auto; }
+.folder-card:has(:focus-visible) :deep(.file-card-hover-actions) { opacity: 1; pointer-events: auto; }
+.list-row:has(:focus-visible) .file-list-btn { opacity: 1; }
 </style>

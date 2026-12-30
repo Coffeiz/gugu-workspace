@@ -92,7 +92,7 @@
   transition: opacity var(--motion-hover-control) ease, background-color var(--motion-hover-control) ease;
 }
 
-.app-hover-actions:is(:hover, :focus-within) > .app-hover-action {
+.app-hover-actions:is(:hover, :has(:focus-visible)) > .app-hover-action {
   opacity: 1;
   pointer-events: auto;
 }
@@ -124,7 +124,7 @@
   transition: --hover-action-fade-width var(--motion-hover-control) ease;
 }
 .app-hover-action-content:dir(rtl) { --hover-action-fade-direction: to left; }
-.app-hover-actions:is(:hover, :focus-within) .app-hover-action-content {
+.app-hover-actions:is(:hover, :has(:focus-visible)) .app-hover-action-content {
   --hover-action-fade-width: var(--hover-action-active-fade, 56px);
 }
 @media (hover: none) {

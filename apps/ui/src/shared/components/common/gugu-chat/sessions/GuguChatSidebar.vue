@@ -259,11 +259,11 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   top: 50%;
   transform: translateY(-50%);
 }
-:deep(.exp-session-item:is(:hover, :focus-within, :has(.is-editing)) .exp-session-title-wrap) {
+:deep(.exp-session-item:is(:hover, :has(:focus-visible), :has(.is-editing)) .exp-session-title-wrap) {
   padding-inline-end: 52px;
 }
-:deep(.exp-session-item:is(:hover, :focus-within) .exp-session-rename-btn),
-:deep(.exp-session-item:is(:hover, :focus-within) .exp-session-del) {
+:deep(.exp-session-item:is(:hover, :has(:focus-visible)) .exp-session-rename-btn),
+:deep(.exp-session-item:is(:hover, :has(:focus-visible)) .exp-session-del) {
   opacity: 1;
   pointer-events: auto;
 }

@@ -87,7 +87,7 @@ const rows = computed(() => props.entries.map(entry => {
 .trash-restore { width: auto; padding-inline: 6px; font-size: var(--font-size-xs); white-space: nowrap; }
 .trash-select { position: relative; width: 24px; height: 24px; border: 0; background: none; color: inherit; cursor: pointer; }
 .trash-select .sel-checkbox { right: 4px; }
-.list-row:focus-within .file-list-btn { opacity: 1; }
+.list-row:has(:focus-visible) .file-list-btn { opacity: 1; }
 .file-list-btn:disabled { cursor: default; }
 @media (hover: none) {
   .disk-trash-list .file-list-btn { opacity: 1; }
