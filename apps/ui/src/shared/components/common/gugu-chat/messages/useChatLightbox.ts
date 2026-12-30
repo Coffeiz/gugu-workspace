@@ -31,7 +31,7 @@ export function useChatLightbox(readAttachment?: (id: string) => Promise<Blob>) 
       } catch { /* fall through */ }
     }
     if (file.file_path) {
-      return pathFiles.sandboxContentUrl?.(file.file_path) ?? pathFilesApi.sandboxContentUrl(file.file_path)
+      return (pathFiles.sandboxContentUrl ? pathFiles.sandboxContentUrl(file.file_path) : pathFilesApi.sandboxContentUrl(file.file_path)) ?? null
     }
     if (file.attach_id) {
       return `${API_BASE}/agent/attachment/${file.attach_id}/download`

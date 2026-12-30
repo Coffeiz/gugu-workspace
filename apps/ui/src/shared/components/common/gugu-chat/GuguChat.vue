@@ -142,7 +142,7 @@ import { mailRecipientFromClick } from '@/api/mailLinks'
 import type { ChatHttpStreamAccess } from './run/chatHttpStream'
 import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
 import { chatRetryKey, latestRetryCandidate } from './messages/chatPresentationAccess'
-import { provide, ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { inject, provide, ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
@@ -177,7 +177,7 @@ import { useChatSession, type ChatSessionAccess, type ChatGreetingAccess } from 
 import { useWebSessionBadges } from './sessions/useWebSessionBadges'
 import { useAuthStore } from '@/stores/auth'
 import { runChatNavigation } from './sessions/chatNavigation'
-import { restoreStartupSession } from './sessions/sessionLifecycle'
+import { restoreStartupSession, sessionDraftKey } from './sessions/sessionLifecycle'
 import { useChatImConnect, type ChatImAccess } from './im/useChatImConnect'
 import { useChatWindow } from './window/useChatWindow'
 import { useChatObjectNavigation } from './messages/useChatObjectNavigation'
@@ -458,7 +458,16 @@ function onSelectionDraft(event: Event) {
 onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onUnmounted(() => window.removeEventListener(selectionDraftEvent, onSelectionDraft))
 
-defineExpose({ openReply, finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
+// 只移交能从会话记录恢复的视图。附件、未提交输入和交互仍由原窗口持有。
+function idlePanelState() {
+  if (open.value || streaming.value || sessionSettling.value || inputText.value || pendingAtt.value.length ||
+    inputReferences.value.length || attUploading.value || voicePending.value || queueDraftLoading.value ||
+    recoveredQueueDrafts.size || takingQueueDraft.value || pendingCustomPromptId.value || retryPending.value ||
+    draftImagePreview.value || messages.value.some(message => message.interaction && !message.interaction.resolved)) return
+  return JSON.stringify({ version: 1, session: sessionId.value, scrollAnchor: activeSession.currentScrollPosition(),
+    expanded: expanded.value, text: '', references: [] })
+}
+defineExpose({ idlePanelState, openReply, finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
 const emit = defineEmits<{ visibility: [open: boolean]; entered: []; left: []; presentation: [expanded: boolean] }>()
 
 const resolveRuntimeReferences = useRuntimeReferenceResolver()
@@ -774,6 +783,10 @@ async function editQueuedMessage(item: (typeof pendingQueue.value)[number]) {
 }
 watch([sessionId, inputText, () => inputReferences.value.length, () => pendingAtt.value.length, attUploading],
   restoreTakenQueueDraft, { flush: 'post' })
+const reportSessionDraft = inject(sessionDraftKey, null)
+watch(inputText, text => {
+  if (reportSessionDraft && sessionId.value != null) reportSessionDraft(sessionId.value, text)
+})
 
 let stopPendingQueueRecovery = false
 

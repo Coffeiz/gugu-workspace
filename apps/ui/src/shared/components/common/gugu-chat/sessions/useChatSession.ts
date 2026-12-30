@@ -876,7 +876,7 @@ export function useChatSession(options: {
     waitForPendingQueueWrites,
     waitForSessionSettlement: (id: number) => waitForSessionSettlement(sessionId, sessionSettling, id),
     waitForStableScrollLayout,
-    scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition: sessionsApi.saveCurrentScrollPosition, onMsgScroll,
+    scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition: sessionsApi.saveCurrentScrollPosition, currentScrollPosition: sessionsApi.currentScrollPosition, onMsgScroll,
     animateGreeting, _revealMessage, _flashChatMessage,
     clearStatus,
   }

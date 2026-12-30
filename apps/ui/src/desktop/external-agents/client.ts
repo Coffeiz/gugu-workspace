@@ -38,6 +38,7 @@ export function createExternalClient() {
     selectInstallation: (driverId: NativeDriver, key: string) =>
       request<boolean>({ action: 'selectInstallation', driverId, key }),
     locate: (driverId: NativeDriver) => request<boolean>({ action: 'locate', driverId }),
+    cached: (driverId: NativeDriver) => request<ExternalAgentConnection>({ action: 'probe', driverId, cached: true }),
     probe: (driverId: NativeDriver, force = false, login = false) =>
       request<ExternalAgentConnection>({ action: 'probe', driverId, force, login }),
     setMcp: (driverId: NativeDriver, enabled: boolean) =>

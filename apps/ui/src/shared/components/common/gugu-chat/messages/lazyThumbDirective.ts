@@ -22,7 +22,7 @@ function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
   readAttachment?: (id: string) => Promise<Blob>
   onUnavailable?: (error?: unknown) => void
   eager: boolean
-  sandboxUrl: (path: string) => string
+  sandboxUrl: (path: string) => string | undefined
 }) {
   const { size, readAttachment, onUnavailable, eager, sandboxUrl } = options
   releaseAttachmentUrl(el)
@@ -41,8 +41,10 @@ function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
   const readLocal = isAttach ? readAttachment : undefined
   const cached = readLocal ? null : isAttach ? getCachedThumbUrl(key) : getCachedThumb(id, size)
   if (cached) { el.src = cached; return }
+  const sandboxTarget = isSandboxPath ? sandboxUrl(id) : undefined
+  if (isSandboxPath && !sandboxTarget) { onUnavailable?.(); return }
   const fetchThumb = () => isSandboxPath
-    ? getThumbUrl(key, sandboxUrl(id))
+    ? getThumbUrl(key, sandboxTarget!)
     : isAttach ? getThumbUrl(key, `${API_BASE}/agent/attachment/${id}/thumb?size=${size}`)
       : getThumb(id, size)
   const current = () => el._thumbGeneration === generation && el._thumbKey === String(id)
@@ -78,7 +80,7 @@ export function makeLazyThumbDirective(size: string, readAttachment?: (id: strin
   const files = usePathFileAccess()
   const options = {
     size, readAttachment, onUnavailable, eager,
-    sandboxUrl: (path: string) => files.sandboxContentUrl?.(path) ?? pathFilesApi.sandboxContentUrl(path),
+    sandboxUrl: (path: string) => files.sandboxContentUrl ? files.sandboxContentUrl(path) : pathFilesApi.sandboxContentUrl(path),
   }
   return {
     mounted(el: ThumbEl, { value }: { value: string | undefined | null }) { bindLazyThumb(el, value, options) },

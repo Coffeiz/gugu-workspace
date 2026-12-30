@@ -298,8 +298,8 @@ let disposeFab: (() => void) | undefined
 
 onMounted(() => {
   if (props.embedded || !chatFabHost) return
-  const offOpen = chatFabHost.onOpenChat(id => {
-    const raw = localStorage.getItem(handoffKey)
+  const offOpen = chatFabHost.onOpenChat((id, restored) => {
+    const raw = localStorage.getItem(handoffKey) ?? restored
     localStorage.removeItem(handoffKey)
     let handoff: Parameters<InstanceType<typeof GuguChat>['openFromFab']>[0]
     if (raw) {
@@ -381,7 +381,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
 
 <template>
   <GuguChat ref="chat" :embedded="embedded" :embedded-session-id="embeddedSessionId" :standalone="standalone" :hide-fab="embedded || ballDetached || hideInlineFab" :drag-fab="!embedded && nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="val => !embedded && chatFabHost?.setExpanded(val)"
-    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose()"
+    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose(chat?.idlePanelState())"
     :forward-fab-references="ballDetached ? chatFabHost?.dropReferences : undefined"
     :im-access="imAccess"
     :greeting-access="greetingAccess"

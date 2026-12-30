@@ -12,15 +12,15 @@
       </button>
     </div>
     <div class="msg-virtual-spacer" :class="{ 'is-gathering': isGathering }" :style="{
-      '--virtual-spacer-height': Math.max(0, virtualTotalSize - statusHeight) + 'px',
-      paddingTop: (virtualRows[0]?.start ?? 0) + 'px',
+      height: Math.max(0, virtualTotalSize - statusHeight) + 'px',
     }">
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
       <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index" :data-turn-index="entry.kind === 'row' ? entry.projectedIndex : undefined"
            :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
-           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]">
+           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
+           :style="{ transform: `translateY(${row.start}px)` }">
         <template v-if="entry.kind === 'summary'">
           <TurnWorkSummary
             collapsible-content
@@ -609,19 +609,6 @@ const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFin
   index => navigateToRow(index, { align: 'center', behavior: 'auto' }),
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
-// 仅在可见行 index/key 集合真正变化时才产生新引用；单行 height 过渡触发的测量更新
-// 只刷新 spacer 的 min-height / paddingTop，不再连带重算 rowsWithMsg 与 sourceByMessage。
-const virtualRowDescriptors = computed<Array<{ index: number; key: string | number | bigint }>>(previous => {
-  const items = virtualRows.value
-  if (
-    previous &&
-    previous.length === items.length &&
-    items.every((item, i) => previous[i]!.index === item.index && previous[i]!.key === item.key)
-  ) {
-    return previous
-  }
-  return items.map(item => ({ index: item.index, key: item.key }))
-})
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
 // rangeExtractor 始终返回连续区间。只定位首行，其余行按真实高度自然排列，
 // 避免新挂载的长消息在高度测量完成前覆盖下一行。
@@ -629,7 +616,7 @@ const virtualTotalSize = computed(() => virtualizer.value.getTotalSize())
 // v-for 需要同时拿到虚拟行的定位信息（row）和它对应的消息（msg），zip 成一个数组，
 // 这样消息行内部的模板完全不用改，照样按 msg.xxx 取值。
 interface RowWithMsg {
-  row: { index: number; key: string | number | bigint }
+  row: (typeof virtualRows.value)[number]
   entry: DisplayEntry
   msg: ChatMessage
   messageIndex: number
@@ -638,7 +625,7 @@ interface RowWithMsg {
   elapsedMs?: number
   generatedImageRatio?: number
 }
-const rowsWithMsg = computed<RowWithMsg[]>(() => virtualRowDescriptors.value.flatMap((row): RowWithMsg[] => {
+const rowsWithMsg = computed<RowWithMsg[]>(() => virtualRows.value.flatMap((row): RowWithMsg[] => {
   const entry = displayEntries.value[row.index]
   if (!entry) return []
   if (entry.kind === 'summary') {
@@ -818,9 +805,7 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; container-type: size; }
 .chat-messages { overflow-anchor: none; }
-.msg-virtual-spacer { min-height: var(--virtual-spacer-height); }
-/* 贴底收纳时末行已挂载，按本帧实际高度缩短，避免上一帧的虚拟高度在回复下方留白。 */
-.msg-virtual-spacer.is-gathering { min-height: 0; }
+.msg-virtual-spacer { position: relative; }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */
 .chat-messages.is-switch-buffered,

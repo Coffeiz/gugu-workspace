@@ -27,6 +27,7 @@ export function waitForSessionSettlement(
 
 export type SidebarPhase = NonNullable<ChatSession['executionPhase']>
 export const sidebarPhaseKey: InjectionKey<(id: number, phase: SidebarPhase) => void> = Symbol('sidebarPhase')
+export const sessionDraftKey: InjectionKey<(id: number, text: string) => void> = Symbol('sessionDraft')
 
 export function sidebarPhase(session: Pick<ChatSession, 'executionPhase' | 'isRunning'>): SidebarPhase {
   return session.executionPhase ?? (session.isRunning ? 'running' : 'idle')

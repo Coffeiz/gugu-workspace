@@ -13,7 +13,7 @@ import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
-import { sidebarPhaseKey } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { sidebarPhaseKey, sessionDraftKey } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 import { externalDraftKey } from './composables/useExternalDrafts'
 import { useExternalAgents } from './composables/useExternalAgents'
 import { CONNECTION_STATE_LABELS } from './utils/labels'
@@ -24,6 +24,7 @@ const agents = useExternalAgents()
 
 provide(externalDraftKey, agents.drafts)
 provide(sidebarPhaseKey, agents.syncGuguPhase)
+provide(sessionDraftKey, (id, text) => agents.drafts.patch(`gugu:${id}`, { text }))
 provide('agentSessionLink', (number: number) => () => agents.openSessionNumber(number))
 const props = defineProps<{ targetSession?: number }>()
 const emit = defineEmits<{ navigated: [number]; settings: [NativeDriver] }>()
@@ -148,6 +149,7 @@ const selectedGuguId = computed<number | null>(() => {
       <SessionDetailPane
         v-else
         :detail="agents.displayedDetail.value"
+        :detail-from-cache="agents.detailFromCache.value"
         :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"
         v-model:draft-text="agents.draftText.value"

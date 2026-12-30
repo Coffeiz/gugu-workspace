@@ -43,6 +43,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const sessions = ref<ExternalSessionSummary[]>([])
   const selectedSessionId = ref<string | null>(null)
   const selectedDetail = ref<ExternalSessionDetail | null>(null)
+  const detailFromCache = ref(false)
   const detailLoading = ref(false)
   const driverFilter = ref<'all' | ExternalAgentDriverId>('all')
   const searchQuery = ref('')
@@ -147,7 +148,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const switchingWorkspace = computed(() => switchingIds.value.has(selectedSessionId.value ?? ''))
   const canConfigureSelected = computed(() => {
     const detail = selectedDetail.value
-    if (!detail || opening.value || selectedConnection.value?.state !== 'available') return false
+    if (!detail || opening.value || !['available', 'unchecked'].includes(selectedConnection.value?.state ?? '')) return false
     if (detail.state === 'unknown') return false
     if (sending.value || switchingWorkspace.value) return false
     return true
@@ -186,15 +187,21 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const dirty = new Set<string>()
   function update(detail: ExternalSessionDetail) {
     if (disposed) return
+    if (!isGuguSessionId(detail.id)) rememberDetailSnapshot(detail)
     upsertSummary(detail)
-    if (selectedSessionId.value === detail.id) selectedDetail.value = detail
+    if (selectedSessionId.value === detail.id) {
+      selectedDetail.value = detail
+      detailFromCache.value = false
+    }
   }
 
   function clearMissingSelection() {
     const id = selectedSessionId.value
     if (!id || isGuguSessionId(id) || pending.value?.id === id || sessions.value.some(s => s.id === id)) return
+    detailSnapshots.delete(id)
     selectedSessionId.value = null
     selectedDetail.value = null
+    detailFromCache.value = false
     detailLoading.value = false
     showDetailOnNarrow.value = false
   }
@@ -223,7 +230,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       if (!current()) return
       connection.usageState = state
       // 查询完成时主进程主动通知。仅在通知丢失时补查状态。
-      if (state && !state.refreshing) delay = Math.max(1, state.nextAt - Date.now())
+      if (state && !state.refreshing && Number.isFinite(state.nextAt)) delay = Math.max(1, state.nextAt - Date.now())
     } catch {
       if (!current()) return
       connection.usageState = {
@@ -243,10 +250,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
     clearExternalUnread(selectedSessionId.value)
     if (!settingsOnly) scheduleGuguRefresh()
-    for (const id of nativeDrivers) {
-      if (!settingsOnly && !refreshing.value) syncCatalog(id)
-      void refreshUsage(id)
-    }
+    for (const id of nativeDrivers) void refreshUsage(id)
   }
   window.addEventListener('focus', foreground)
   document.addEventListener('visibilitychange', foreground)
@@ -298,6 +302,11 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   let nativeRequest = 0
   let appliedNativeRequest = 0
   const unsubscribe = service.subscribe?.((id) => {
+    const idle = nativeDrivers.find(key => id === 'idle:' + key)
+    if (idle) {
+      clearUsageTimer(idle)
+      return void loadCached(idle)
+    }
     const usage = nativeDrivers.find(key => id === 'usage:' + key)
     if (usage) return void refreshUsage(usage)
     const driver = nativeDrivers.find(key => id === 'connection:' + key)
@@ -360,6 +369,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   onScopeDispose(() => {
     unsubscribeGugu?.()
     disposed = true
+    detailSnapshots.clear()
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
     nativeDrivers.forEach(clearUsageTimer)
@@ -424,6 +434,19 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     void selectSession(target.id)
   }
 
+  async function loadCached(id: NativeDriver) {
+    const previous = connections.value.find(item => item.driverId === id)
+    if (previous) return
+    try {
+      const snapshot = await service.cached(id)
+      if (disposed || connections.value.some(item => item.driverId === id)) return
+      if (snapshot.state === 'not_installed') return
+      if (snapshot.state === 'unchecked' && !sessions.value.some(item => item.driverId === id)) return
+      connections.value = [...connections.value, snapshot]
+      if (snapshot.state === 'available') void refreshUsage(id)
+    } catch (error) { if (!disposed) showAppError(errorMessage(error)) }
+  }
+
   async function refreshAll(force = true) {
     if (refreshing.value) return
     refreshing.value = true
@@ -450,6 +473,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         ...(applyNative ? native.value : sessions.value.filter(item => item.driverId !== 'gugu')),
       ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       if (native.status === 'rejected') showAppError(errorMessage(native.reason))
+      if (!force) void Promise.all(nativeDrivers.map(id => loadCached(id)))
       initialLoading.value = false
       clearMissingSelection()
       if (pendingSessionNumber !== undefined) {
@@ -466,22 +490,48 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
+  const DETAIL_SNAPSHOT_LIMIT = 24
+  const detailSnapshots = new Map<string, ExternalSessionDetail>()
+  function rememberDetailSnapshot(detail: ExternalSessionDetail) {
+    if (!detail?.id || detail.draftSession) return
+    detailSnapshots.delete(detail.id)
+    detailSnapshots.set(detail.id, detail)
+    while (detailSnapshots.size > DETAIL_SNAPSHOT_LIMIT) {
+      const oldest = detailSnapshots.keys().next()
+      if (oldest.done) break
+      detailSnapshots.delete(oldest.value)
+    }
+  }
   async function selectSession(sessionId: string, options: { openOnNarrow?: boolean } = {}) {
     const target = sessions.value.find(s => s.id === sessionId)
-    if (target && !refreshing.value) syncCatalog(target.driverId)
+    if (target && target.driverId !== 'gugu') {
+      if (connections.value.find(item => item.driverId === target.driverId)?.state !== 'available')
+        void probe(target.driverId, false)
+      else if (!refreshing.value) syncCatalog(target.driverId)
+    }
     if (selectedDetail.value?.id === sessionId) {
       if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
       return
     }
-    selectedDetail.value = null
+    const cachedSnapshot = detailSnapshots.get(sessionId)
     selectedSessionId.value = sessionId
     if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
     if (pending.value?.id === sessionId) {
       selectedDetail.value = pending.value
+      detailFromCache.value = false
       detailLoading.value = false
       return
     }
-    detailLoading.value = true
+    // 命中内存快照时立即渲染，后台静默拉取最新历史并无感更新。
+    if (cachedSnapshot && !isGuguSessionId(sessionId)) {
+      selectedDetail.value = cachedSnapshot
+      detailFromCache.value = true
+      detailLoading.value = false
+    } else {
+      selectedDetail.value = null
+      detailFromCache.value = false
+      detailLoading.value = true
+    }
     try {
       const detail = isGuguSessionId(sessionId)
         ? await getRealGuguSession(sessionId)
@@ -489,10 +539,15 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       // 读取原生历史时可能已自动核对投递。只更新仍在列表中的会话，避免迟到的读取复活已删除项。
       if (disposed) return
       if (isGuguSessionId(sessionId) || !target) {
-        if (selectedSessionId.value === sessionId) selectedDetail.value = detail
-      } else if (sessions.value.some(item => item.id === sessionId)) update(detail)
+        if (selectedSessionId.value === sessionId) {
+          selectedDetail.value = detail
+          detailFromCache.value = false
+        }
+      } else if (sessions.value.some(item => item.id === sessionId)) {
+        update(detail)
+      }
     } catch (error) {
-      showAppError(errorMessage(error))
+      if (!cachedSnapshot) showAppError(errorMessage(error))
     } finally {
       if (selectedSessionId.value === sessionId) detailLoading.value = false
     }
@@ -521,6 +576,8 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     const id = retry && pending.value ? pending.value.id : crypto.randomUUID()
     try {
       if (native) {
+        if (connections.value.find(item => item.driverId === input.driverId)?.state === 'unchecked')
+          await probe(input.driverId, false)
         if (!retry) {
           searchQuery.value = ''
           if (driverFilter.value !== 'all') driverFilter.value = input.driverId
@@ -942,6 +999,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     syncGuguPhase,
     selectedSessionId,
     selectedDetail,
+    detailFromCache,
     displayedDetail,
     selectedConnection,
     detailLoading,

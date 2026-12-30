@@ -140,7 +140,7 @@
 .md-view .chat-inline-link :is(strong, code) { color: inherit; }
 .chat-inline-link-icon {
   display: inline-flex;
-  margin-inline-end: .3em;
+  margin-inline-end: var(--option-gap);
   vertical-align: -.14em;
 }
 .chat-inline-link-icon > svg { inline-size: 1em; block-size: 1em; }

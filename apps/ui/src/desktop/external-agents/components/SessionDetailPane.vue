@@ -80,6 +80,7 @@ const props = defineProps({
     type: Object as PropType<ExternalSessionDetail | null>,
     default: null,
   },
+  detailFromCache: Boolean,
   connection: {
     type: Object as PropType<ExternalAgentConnection | null>,
     default: null,
@@ -216,10 +217,11 @@ const isBusy = computed(() =>
 )
 
 // ACP 可能在同一次刷新中送达正文和终态。仅为当前会话执行期间新增的末条回复播放动效。
+// 从内存快照静默回填最新历史时（wasFromCache），不把已结束的回复误判为实时到达。
 const arrivingReplyId = ref<string>()
-watch([() => props.detail, isBusy], ([detail], [previous, wasBusy]) => {
+watch([() => props.detail, isBusy, () => props.detailFromCache], ([detail], [previous, wasBusy, wasFromCache]) => {
   arrivingReplyId.value = undefined
-  if (!detail || !previous || previous.id !== detail.id || !wasBusy) return
+  if (!detail || !previous || previous.id !== detail.id || !wasBusy || wasFromCache) return
   const last = detail.messages.at(-1)
   if (last?.role === 'assistant' && last.text && !last.streaming && !previous.messages.some(m => m.id === last.id))
     arrivingReplyId.value = last.id
@@ -608,12 +610,11 @@ const { showScrollToBottom, scrollToBottom, prepareCollapse } = useMessageBottom
               <div v-if="msg.role === 'user' && (body || msg.references?.length)" class="msg-bubble"
                    :class="msg.handoffFrom ? 'md-body' : 'user-md'" @click="openReference($event, msg)">
                 <MarkdownView
-                  v-if="msg.handoffFrom || msg.references?.length"
                   :text="body"
                   :html="renderChatMd(body, msg.references ?? [])"
                   chat
+                  render-math
                 />
-                <span v-else class="ea-plain-text">{{ body }}</span>
               </div>
               <GuguChatToolActivity
                 v-else-if="tools"
@@ -839,10 +840,6 @@ const { showScrollToBottom, scrollToBottom, prepareCollapse } = useMessageBottom
   text-align: center;
   font-size: var(--font-size-xs);
   color: var(--content-secondary);
-}
-
-.ea-plain-text {
-  white-space: pre-wrap;
 }
 
 .ea-msg-system {

@@ -21,7 +21,7 @@ const desktop = window as Window & {
     panelReady: () => void
     panelEntered: () => void
     panelClosing: () => void
-    panelClose: () => void
+    panelClose: (state?: string) => void
     dropReferences: (references: readonly ChatReference[], selection?: Omit<SelectionDraft, 'reference'>) => void
     onDroppedReferences: (listener: (references: ChatReference[], selection?: Omit<SelectionDraft, 'reference'>) => void) => () => void
     onDroppedReference: (listener: (reply: DroppedReferenceReply) => void) => () => void
@@ -30,7 +30,7 @@ const desktop = window as Window & {
     attach: () => Promise<boolean>
     openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => Promise<DesktopReply<null>>
     onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task' | 'agent-session', id: ChatReference['id']) => void) => () => void
-    onOpenChat: (listener: (id?: number) => void) => () => void
+    onOpenChat: (listener: (id?: number, restored?: string) => void) => () => void
     notifyInbox?: (locale: string) => void
     notificationPermission?: (action?: 'status' | 'request') => Promise<NotificationPermission | 'unsupported'>
     onOpenNotifications?: (listener: () => void) => () => void

@@ -65,7 +65,7 @@ export function useChatMessageActions(
   function openFileFromChat(f: ChatFile) {
     if (canPreview(f)) {
       const toPreview = (f: ChatFile) => ({
-        contentUrl: f.file_path ? files.sandboxContentUrl?.(f.file_path) ?? pathFilesApi.sandboxContentUrl(f.file_path) : undefined,
+        contentUrl: f.file_path ? (files.sandboxContentUrl ? files.sandboxContentUrl(f.file_path) : pathFilesApi.sandboxContentUrl(f.file_path)) : undefined,
         chatLibraryPath: f.file_path,
         mimeType: f.mime,
         sizeBytes: f.size_bytes ?? f.size,

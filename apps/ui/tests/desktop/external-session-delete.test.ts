@@ -243,7 +243,7 @@ it('待核对的外部会话可确认清理孤儿，取消不请求，确认也�
   }
 })
 
-it('后台移除选中的外部会话后清空详情，切回应用触发核对，离开页面后停止监听', async () => {
+it('后台移除选中的外部会话后清空详情，切回应用不唤醒闲置驱动，离开页面后停止监听', async () => {
   const scope = effectScope()
   let publish!: (id: string) => void
   const syncCatalog = vi.fn().mockResolvedValue(undefined)
@@ -255,7 +255,7 @@ it('后台移除选中的外部会话后清空详情，切回应用触发核对�
   try {
     agents.selectedSessionId.value = 'removed'
     window.dispatchEvent(new Event('focus'))
-    expect(syncCatalog.mock.calls.map(([driver]) => driver)).toEqual(['codex', 'antigravity', 'workbuddy', 'dsh'])
+    expect(syncCatalog).not.toHaveBeenCalled()
     publish('removed')
     await vi.waitFor(() => expect(agents.selectedSessionId.value).toBeNull())
     expect(agents.selectedDetail.value).toBeNull()
@@ -263,7 +263,7 @@ it('后台移除选中的外部会话后清空详情，切回应用触发核对�
     scope.stop()
   }
   window.dispatchEvent(new Event('focus'))
-  expect(syncCatalog).toHaveBeenCalledTimes(4)
+  expect(syncCatalog).not.toHaveBeenCalled()
 })
 
 it.each(['writer_busy', 'failed'])('原生删除返回 %s 后可独立取消或确认仅从咕咕移除', async reason => {
@@ -375,6 +375,7 @@ it('回执在列表加载前到达时直接打开目标，后续跳转解除遮�
   }))
   const agents = scope.run(() => useExternalAgents({
     ...createExternalClient(), subscribe: () => () => {}, list: async () => [row, target],
+    cached: async driverId => ({ ...createGuguConnection(), driverId, state: 'unchecked' }),
     syncCatalog: async () => {}, probe: async driverId => ({ ...createGuguConnection(), driverId }), detail,
   }))!
   try {
@@ -404,6 +405,7 @@ it('连接与历史仍在等待时，智能体页面已展示本地列表', asyn
     ...createExternalClient(),
     subscribe: () => () => {},
     list: async () => [row],
+    cached: async driverId => ({ ...createGuguConnection(), driverId, state: 'unchecked' }),
     syncCatalog: async () => {},
     probe: async driverId => {
       await gate.promise
@@ -419,10 +421,11 @@ it('连接与历史仍在等待时，智能体页面已展示本地列表', asyn
     await vi.waitFor(() => expect(agents.initialLoading.value).toBe(false))
     expect(agents.sessions.value).toContainEqual(row)
     expect(agents.detailLoading.value).toBe(true)
-    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(false)
+    expect(agents.connections.value.find(c => c.driverId === 'codex')?.state).toBe('unchecked')
     gate.resolve()
     await loading
-    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(true)
+    await vi.waitFor(() => expect(agents.connections.value.find(c => c.driverId === 'codex')?.state).toBe('available'))
+    expect(agents.connections.value.filter(c => c.state === 'unchecked')).toHaveLength(3)
   } finally { gate.resolve(); scope.stop() }
 })
 

@@ -18,7 +18,7 @@ export function useExternalDrafts(selected: Ref<string | null>) {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
     if (Array.isArray(saved?.drafts)) {
       for (const row of saved.drafts.slice(-maxDrafts)) {
-        if (!Array.isArray(row) || typeof row[0] !== 'string' || isGuguSessionId(row[0])) continue
+        if (!Array.isArray(row) || typeof row[0] !== 'string') continue
         const value = typeof row[1] === 'string' ? { text: row[1], attachments: [], references: [] } : row[1]
         if (typeof value?.text !== 'string' || !Array.isArray(value.attachments) || !Array.isArray(value.references)
           || value.attachments.length > 8 || value.references.length > 50
@@ -44,15 +44,18 @@ export function useExternalDrafts(selected: Ref<string | null>) {
   const read = (id: string) => drafts.get(id)
 
   function discard(id: string) {
-    for (const file of read(id)?.attachments ?? []) {
-      if (file.attach_id) void deleteDesktopDraftAttachment(file.attach_id).catch(() => {})
+    if (!isGuguSessionId(id)) {
+      for (const file of read(id)?.attachments ?? []) {
+        if (file.attach_id) void deleteDesktopDraftAttachment(file.attach_id).catch(() => {})
+      }
     }
     return drafts.delete(id)
   }
 
   function patch(id: string, changes: Partial<Draft>) {
-    if (isGuguSessionId(id)) return
-    const next = { text: '', attachments: [], references: [], ...read(id), ...changes }
+    const current = read(id)
+    if (changes.text !== undefined && (current?.text ?? '') === changes.text && !changes.attachments && !changes.references) return
+    const next = { text: '', attachments: [], references: [], ...current, ...changes }
     drafts.delete(id)
     if (next.text.trim() || next.attachments.length || next.references.length) {
       next.updatedAt = changes.updatedAt ?? new Date().toISOString()

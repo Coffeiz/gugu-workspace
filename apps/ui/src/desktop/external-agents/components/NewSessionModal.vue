@@ -36,7 +36,7 @@ const emit = defineEmits<{
 }>()
 
 const driverId = ref<ExternalAgentDriverId>('gugu')
-const readyDrivers = computed(() => props.connections.filter(item => item.state === 'available'))
+const readyDrivers = computed(() => props.connections.filter(item => item.state === 'available' || (item.enabled !== false && item.state === 'unchecked')))
 const isExternal = computed(() => driverId.value !== 'gugu')
 
 const {selectedDir,loadingDirs,options,selectedOption,loadDirectories,handleWorkspaceAdded}=useExternalWorkspaces()
