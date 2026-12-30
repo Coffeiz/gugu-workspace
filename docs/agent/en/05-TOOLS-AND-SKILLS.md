@@ -81,7 +81,16 @@ Follow plan and dispatch from the registry to one invocation.
 
 ### Object presentation
 
-Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest each row under its parent, such as `series` under `chart` or `option` under `switch`. Use `@primary` and `@secondary` for splits and `@header` and `@footer` for panels.
+Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest `@point` and `@series` under `@chart`, `@option` under `@switch`, `@step` under `@wizard` and data rows with `values` under `@table`. Use `@primary` and `@secondary` for splits and `@header` and `@footer` for panels.
+
+**Plain lists** — Consecutive `@item` lines at the top level or directly in `@section` or `@stack` form one list. Other components break the group. Use `detail` for text and omit placeholder values. Wrap items directly in a grid cell with `@list("Title")`. Use an explicit `@list(id: rows)` for filtering or counting and provide numeric `value` on filtered items. Use `@checklist` for `checked`, `@timeline` for `when` or `status` and `@ranking` for `scores`.
+
+```gugu-ui
+@section("Review") {
+  @item("Layout", detail: "Checked both widths")
+  @item("Interaction", detail: "Pending")
+}
+```
 
 **Progressive disclosure** — Start with a self-contained summary. Use the [shared prompt](../../../packages/core/resources/prompts/smart_view.md) for in-app views only. Put secondary information under `@collapse("Details")`. Folding is a local display preference and provides no access control. IM conversations omit the view prompt.
 
@@ -90,7 +99,7 @@ Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside
 - `@image(src: "/personal/cover.png", alt: "Coast")` uses an authorized library thumbnail and counts toward the 30-reference limit. Use PNG, JPEG, GIF, WebP, AVIF or SVG. External URLs, HTML, scripts and custom CSS are excluded.
 - `@ring("Done", 3, max: 4)` follows progress bounds. `@sparkline(values: [2,4,3])` takes 2–40 numbers and optional matching labels. Under `@table(columns: ["Step","Count"])` use `@row(values: ["Print",2])` with exactly one string or number per column. Limit tables to 8 columns and 24 rows.
 
-**Icons and wrapping** — Use `@callout(icon: check, color: success)`. Icon aliases `success` and `error` resolve to `check` and `warning`. An unknown decorative icon produces a line warning while preserving content and actions. An invalid standalone `@icon` still produces an error. Adjacent plain object-only `@row` blocks in a vertical stack share columns. With at least three groups, each goes in the shortest column. Use headings or sections to separate topics. Use `@grid(2)` for an explicit column limit. Adjacent short metrics or numeric inputs in a stack can share a line and wrap in narrow panels. Avoid spacer components. Distinguish recommendations from facts. A completion percentage alone cannot establish a delay.
+**Icons and wrapping** — Use `@callout(icon: check, color: success)`. Icon aliases `success` and `error` resolve to `check` and `warning`. An unknown decorative icon produces a line warning while preserving content and actions. An invalid standalone `@icon` still produces an error. A plain `@row` of multiple metrics uses up to four equal columns and wraps on narrow screens. Keep sample counts separate from totals and group stage progress with its project in one `@stack`. Adjacent plain object-only `@row` blocks in a vertical stack share columns. With at least three groups, each goes in the shortest column. Use headings or sections to separate topics. Use `@grid(2)` for an explicit column limit. Adjacent short metrics or numeric inputs in a stack can share a line and wrap in narrow panels. Avoid spacer components. Distinguish recommendations from facts. A completion percentage alone cannot establish a delay.
 
 **Inline illustrations** — For an original cover or diagram, put `@svg(alt: "Sunset")` under a hero, a collapse or another layout. Wrap a single complete static `<svg viewBox="0 0 800 200">…</svg>` in braces. Do not nest fences. XML nesting does not consume DSL levels. Standalone SVG fences remain available. See the [shared example](../../../packages/core/resources/prompts/smart_view.md).
 

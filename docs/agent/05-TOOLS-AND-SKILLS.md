@@ -99,7 +99,16 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 ### 业务对象展示
 
-咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。数据行必须放在对应组件下，例如 `series` 属于 `chart`，`option` 属于 `switch`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
+咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
+
+**普通列表**　在围栏顶层、`@section` 或 `@stack` 直接连续写 `@item`，每段自动形成一个列表。其他组件会结束当前列表。说明文字用 `detail`，不需要填充数值。网格单元中直接放列表时用 `@list("标题")`。筛选和计数用显式 `@list(id: rows)`，筛选项提供数值 `value`。`checked` 属于 `@checklist`，`when`、`status` 属于 `@timeline`，`scores` 属于 `@ranking`。
+
+```gugu-ui
+@section("检查结果") {
+  @item("排版", detail: "宽窗和窄窗均已检查")
+  @item("交互", detail: "待验证")
+}
+```
 
 **按需增强**　基础与增强写法共用 [智能视图提示词](../../packages/core/resources/prompts/smart_view.md)。先给摘要，常用信息直接展示，低频明细放在默认关闭的 `@collapse("交付明细")` 中。折叠只改变展示，不能用来隐藏敏感数据。普通回答无需围栏。IM 私聊和群聊不注入这份提示词。
 
@@ -108,7 +117,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 - `@image(src: "/personal/封面.png", alt: "海岸")` 只读授权文件库缩略图，支持 PNG、JPEG、GIF、WebP、AVIF、SVG。图片与业务引用共用 30 项上限。不可用时显示替代文本。禁止外链、HTML、脚本及自定义 CSS。
 - `@ring("进度", 3, max: 4)` 与 progress 共用范围检查。`@sparkline(values: [2,4,3], labels: ["甲","乙","丙"])` 接受 2–40 个数值，可选等长标签，显示末值。`@table(columns: ["步骤","数量"])` 下写 `@row(values: ["打样",2])`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
 
-**图标与排版**　`@callout(icon: check, color: success)` 分别指定图标和颜色。`success`、`error` 用作图标时分别映射为 `check`、`warning`。未知装饰图标仅省略图标，保留正文和操作，并按行提示可用名称。独立 `@icon` 缺少有效图标时仍报错。`@row` 横排短内容，纵向相邻的普通纯对象行可连续补位，合计至少三组时按组补入最短列。用标题或分区分隔不同主题。需限制列数用 `@grid(2)`。纵排时相邻短指标、相邻短数字框可各自并排，窄栏自动换行。无需空白组件占位。建议与事实分开，缺少计划和截止日时不凭完成率断言延期。
+**图标与排版**　`@callout(icon: check, color: success)` 分别指定图标和颜色。`success`、`error` 用作图标时分别映射为 `check`、`warning`。未知装饰图标仅省略图标，保留正文和操作，并按行提示可用名称。独立 `@icon` 缺少有效图标时仍报错。`@row` 横排短内容，多个纯指标自动等宽，最多四列，窄栏换行。汇总与样本分开统计，阶段进度和对应项目放在同一 `@stack`。纵向相邻的普通纯对象行可连续补位，合计至少三组时按组补入最短列。用标题或分区分隔不同主题。需限制列数用 `@grid(2)`。纵排时相邻短指标、相邻短数字框可各自并排，窄栏自动换行。无需空白组件占位。建议与事实分开，缺少计划和截止日时不凭完成率断言延期。
 
 **即时插画**　需要原创示意图或封面时用 `@svg(alt: "图意")`，在花括号中放一个完整的静态 SVG，带正宽高的 `viewBox`。XML 内部不占 DSL 层级，不再套围栏。可放在 hero 首项或 collapse 内。单独出图仍可用 svg 围栏。
 
