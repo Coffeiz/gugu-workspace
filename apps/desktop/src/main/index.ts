@@ -1,3 +1,4 @@
+import { watchMemoryPressure } from './platform/memory-pressure.js'
 import {localTools} from './modules/external-agents/local-tools.js'
 import { externalChannel } from '@gugu/external-agents/contracts'
 import { desktopExternalAgents } from './modules/external-agents/index.js'
@@ -1619,6 +1620,8 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          external.sweepIdleProcesses()
+          chatFab.releaseHidden()
           updateSchedule?.wake()
           const session = await remoteSessionStore.read().catch(() => null)
           memorySync.setSession(session)
@@ -1637,10 +1640,17 @@ else {
         else openMainWindow()
       }
       powerMonitor.on('suspend', onSuspend)
+      const stopPressure = watchMemoryPressure(level => {
+        if (closing) return
+        external.setMemoryPressure(level)
+        if (level) chatFab.releaseHidden(true)
+        if (level === 2 && !suspended) void host.request('agent.rag.releaseSnapshot').catch(() => {})
+      })
       powerMonitor.on('resume', onResume)
       app.on('activate', onActivate)
       scope.add(() => {
         powerMonitor.off('suspend', onSuspend)
+        stopPressure()
         powerMonitor.off('resume', onResume)
         app.off('activate', onActivate)
       })
@@ -1688,8 +1698,8 @@ else {
         startReminders()
         report('host.started')
         if (!smoke && !closing) {
-          // 切换账号时，等当前回调退出、旧工作区释放后再探测。
-          setImmediate(() => void external.preconnect().catch(() => report('external.preconnect_failed')))
+          // 切换账号时，等旧工作区释放后再恢复持久化投递。
+          setImmediate(() => void external.startRecovery().catch(error => report('external.recovery_failed', { error })))
           for (const gateway of gateways)
             void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
         }

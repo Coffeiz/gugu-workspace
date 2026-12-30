@@ -21,7 +21,7 @@ interface DesktopAgentPorts {
   publish(update: { id: string; delivery: string; seq: number; generation: string }): void
 }
 
-// 每个桌面账号共享一个实例。后台预连接和页面请求共用账本与管理连接。
+// 每个桌面账号共享一个实例。后台恢复和页面请求共用账本。
 export function desktopExternalAgents(ports: DesktopAgentPorts) {
   let active: ExternalService | undefined
   let hub: ExternalDirectory | undefined
@@ -88,7 +88,9 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       })
       active!.resetApprovals()
     },
-    async preconnect() {
+    setMemoryPressure: (level: number) => active?.setMemoryPressure(level),
+    sweepIdleProcesses: () => active?.sweepIdleProcesses(),
+    async startRecovery() {
       if (disposed || !ports.available()) return
       await ensure()
       await active?.preconnect()
