@@ -81,14 +81,13 @@ const selectedGuguId = computed<number | null>(() => {
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="label('智能体分类与连接')">
         <header class="mail-pane-toolbar ea-nav-toolbar">
           <h2>{{ t('navigation.agents') }}</h2>
-          <RefreshButton
+          <RefreshButton size="sm"
             :title="label('刷新')"
             :loading="agents.refreshing.value"
             @click="agents.refreshAll()"
           />
           <ActionButton
-            fit
-            class="toolbar-icon-action"
+            icon-only size="sm"
             :aria-label="label('新建会话')"
             :title="label('新建会话')"
             :loading="agents.creating.value"

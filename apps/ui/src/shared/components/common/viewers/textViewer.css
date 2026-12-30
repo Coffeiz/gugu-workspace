@@ -53,9 +53,6 @@
 .tv-html-tab:hover { background: var(--surface-soft-hover); color: var(--content-primary); }
 .tv-html-tab.active { background: var(--action-soft); color: var(--action-primary); font-weight: var(--font-weight-semibold); }
 .tv-html-actions :deep(.tv-html-refresh.icon-btn) {
-  width: auto;
-  height: auto;
-  padding: 6px;
   border: 0;
   background: transparent;
 }

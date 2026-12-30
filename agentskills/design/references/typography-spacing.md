@@ -79,6 +79,7 @@ Desktop、Web、Admin 共用以下规则。高度取 `--control-height-*`，按�
 | 场景 | 档位 | 字号与字重 | 组件及布局 |
 | --- | --- | --- | --- |
 | 小型关闭、辅助图标 | XS 22px | 纯图标 | 限紧凑辅助操作，提供可访问名称 |
+| 纯图标操作 | SM 30×30 或 MD 36×36 | 图标居中 | `ActionButton icon-only` 零内边距，按同行选择尺寸，提供可访问名称。刷新用 `RefreshButton`，文字加图标仍按文字按钮处理 |
 | 设置行内连接、查看、解绑等操作 | SM 30px | sm 12px medium | `ActionButton fit size="sm"`，左右 MD 各 12px |
 | 单选胶囊、分段内项 | SM 30px | sm 12px medium | `.choice-chip` 与存量 `.pm-style-chip` 共用规则，分段用 `SegmentedTabs`，左右各 12px |
 | 列表行内图标操作 | SM 30px | 图标 14px | 正方形，保留焦点环与名称 |

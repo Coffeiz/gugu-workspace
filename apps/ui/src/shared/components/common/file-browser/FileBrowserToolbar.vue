@@ -9,7 +9,7 @@
       <slot name="breadcrumb" />
     </div>
     <FilePasteButton v-if="canPaste" compact :count="pasteCount" @paste="emit('paste')" />
-    <ActionButton v-if="showSelection" variant="secondary" fit class="file-toolbar-icon-button select-mode-btn" :class="{ on: selectionMode }" :aria-pressed="selectionMode" :aria-label="t('sharedUi.selectionMode')"
+    <ActionButton v-if="showSelection" variant="secondary" icon-only size="sm" class="select-mode-btn" :class="{ on: selectionMode }" :aria-pressed="selectionMode" :aria-label="t('sharedUi.selectionMode')"
       @click.stop="emit('toggle-selection')" :title="t('sharedUi.selectionMode')">
       <Icon name="status.check-square" :size="13" />
     </ActionButton>
@@ -23,7 +23,7 @@
         @input="emit('update:new-folder-name', ($event.target as HTMLInputElement).value)"
         v-enter.prevent="() => emit('create-folder')" @keyup.esc="cancelFolder" autofocus />
       <ActionButton fit :disabled="folderLoading" @click="emit('create-folder')">{{ t('sharedUi.confirm') }}</ActionButton>
-      <ActionButton variant="secondary" fit class="file-toolbar-icon-button"
+      <ActionButton variant="secondary" icon-only size="sm"
         :aria-label="t('common.actions.cancel')" :title="t('common.actions.cancel')" @click="cancelFolder">
         <Icon name="action.close" :size="13" />
       </ActionButton>

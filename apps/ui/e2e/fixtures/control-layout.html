@@ -3,7 +3,9 @@
 <head><meta charset="UTF-8"><title>控件布局隔离验收</title></head>
 <body><div id="app"></div>
 <script type="module">
-import { createApp, h } from 'vue'
+import { createApp, h, ref } from 'vue'
+import AdminPageControls from '/src/web/views/Admin/components/AdminPageControls.vue'
+import RefreshButton from '/src/shared/components/common/controls/RefreshButton.vue'
 import WebLogin from '/src/web/views/Login.vue'
 import AdminLogin from '/src/web/views/Admin/Login.vue'
 import ConfigField from '/src/web/views/Admin/Config/components/ConfigField.vue'
@@ -48,9 +50,17 @@ window.guguExternalAgents = {
 }
 const pinia = createPinia()
 useAdminStore(pinia).authFetch = async () => Response.json({ count: 0, html: '' })
+const currentPage = ref(1)
 const app = createApp({
   render: () => location.search === '?web-login' ? h(WebLogin)
     : location.search === '?admin-login' ? h(AdminLogin)
+    : location.search === '?icons' ? [
+      h(Guide),
+      h('main', { class: 'admin-main' }, [
+        h(AdminPageControls, { modelValue: currentPage.value, totalPages: 2, 'onUpdate:modelValue': value => currentPage.value = value }),
+        h(RefreshButton, { title: '刷新示例', loading: currentPage.value === 2 }),
+      ]),
+    ]
     : location.search === '?config' ? h('main', { class: 'admin-main' }, [h(ConfigField, { label: '示例', type: 'number', modelValue: 3 })])
     : location.search === '?project-actions' ? [h(ProjectToolbar), h(ProjectActions)] : location.search === '?login' ? h(Login) : location.search === '?settings' ? [
     h('div', { class: 'pm-content-body', style: { height: '180px' } }, [h(Account)]),

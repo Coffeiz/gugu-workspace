@@ -73,7 +73,7 @@
                     {{ taskCount(note) }}
                   </span>
                 </div>
-                <ActionButton type="button" variant="danger" fit class="ni-delete app-hover-action"
+                <ActionButton type="button" variant="danger" size="sm" flat icon-only class="ni-delete app-hover-action"
                   :aria-label="t('mindUi.delete')" :title="t('mindUi.delete')" @click.stop="onDelete(note)">
                   <PhTrash :size="13" weight="bold" />
                 </ActionButton>
@@ -95,7 +95,7 @@
             <PhPlus :size="14" weight="bold" />
             {{ t('mindThreePane.new') }}
           </ActionButton>
-          <ActionButton variant="secondary" fit :title="t('mindThreePane.importMarkdown')"
+          <ActionButton variant="secondary" icon-only :title="t('mindThreePane.importMarkdown')"
             :aria-label="t('mindThreePane.importMarkdown')" :disabled="importing" @click="markdownInput?.click()">
             <PhUploadSimple :size="14" weight="bold" />
           </ActionButton>
@@ -934,7 +934,7 @@ onBeforeUnmount(() => {
 .ni-preview.no-title { -webkit-line-clamp: 3; color: var(--text-primary); font-weight: var(--font-weight-medium); }
 .ni-foot { display: flex; align-items: center; gap: var(--space-sm); min-height: 18px; }
 .ntp-item > .ni-delete {
-  position: absolute; inset-inline-end: 13px; inset-block-start: 50%; translate: 0 -50%;
+  position: absolute; inset-inline-end: var(--space-md); inset-block-start: 50%; translate: 0 -50%;
   background: color-mix(in srgb, var(--status-danger) 12%, var(--surface-card-solid));
 }
 .ntp-item > .ni-delete:hover { background: color-mix(in srgb, var(--status-danger) 20%, var(--surface-card-solid)); }
@@ -965,7 +965,6 @@ onBeforeUnmount(() => {
 .ni-task { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); color: var(--text-secondary); }
 
 .ntp-list-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none; gap: var(--space-xs); margin-top: var(--space-sm); }
-.ntp-list-actions > button { min-height: 38px; }
 
 /* ── 栏 2+3：阅读 + 信息同一块玻璃 ── */
 .ntp-detail {

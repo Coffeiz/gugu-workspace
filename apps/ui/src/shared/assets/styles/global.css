@@ -298,6 +298,19 @@ input::placeholder, textarea::placeholder { color: var(--input-placeholder); opa
    Runtime 克隆体的短暂拖拽材质仍由 adoption/runtime.css 单独管理。 */
 /* pointer 驱动拖拽没有原生 drag 光标，整页给个抓取态补回手感 */
 
+/* 连续点击控件时不选中标签。正文链接、详情内容和编辑区仍可选字。 */
+:where(button, summary, select, label[for], label:has(input), nav a[href], [aria-haspopup],
+  [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"],
+  [role="menuitemcheckbox"], [role="menuitemradio"], [role="switch"], [role="checkbox"],
+  [role="radio"], [role="slider"], [role="treeitem"]) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* Runtime 绑定对象的统一 Safari 拖拽契约。selectstart 由唯一绑定入口拦截，编辑控件显式恢复文本选择。 */
 [data-runtime-draggable] {
   user-select: none;

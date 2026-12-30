@@ -150,7 +150,7 @@ watch(selected, client => {
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="$t('pageUi.contactCategories')">
         <header class="mail-pane-toolbar contacts-toolbar">
           <h2>{{ $t('pageUi.contacts') }}</h2>
-          <ActionButton fit class="toolbar-icon-action" :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
+          <ActionButton icon-only size="sm" :aria-label="$t('pageUi.newContact')" :title="$t('pageUi.newContact')" :disabled="busy" @click="startCreate"><RiUserAddLine size="16px" aria-hidden="true" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
           <button v-for="item in filters" :key="item.id" type="button" class="mail-nav-row"
@@ -212,12 +212,12 @@ watch(selected, client => {
                 <h2 v-else>{{ selected?.name }}</h2>
               </div>
               <div class="contacts-profile-actions">
-                <ActionButton fit variant="secondary" :aria-label="favoriteIds.has(selected.id) ? $t('pageUi.unstar') : $t('pageUi.star')" :aria-pressed="favoriteIds.has(selected.id)" @click="toggleStar(selected.id)">
+                <ActionButton icon-only variant="secondary" :aria-label="favoriteIds.has(selected.id) ? $t('pageUi.unstar') : $t('pageUi.star')" :aria-pressed="favoriteIds.has(selected.id)" @click="toggleStar(selected.id)">
                   <RiStarFill v-if="favoriteIds.has(selected.id)" size="18px" aria-hidden="true" />
                   <RiStarLine v-else size="18px" aria-hidden="true" />
                 </ActionButton>
-                <ActionButton fit variant="secondary" :aria-label="$t('pageUi.editContact')" :title="$t('pageUi.editContact')" :disabled="busy" @click="startEdit(selected)"><RiEditLine size="18px" aria-hidden="true" /></ActionButton>
-                <ActionButton fit variant="secondary" :aria-label="$t('pageUi.deleteContact')" :disabled="busy" @click="emit('remove', selected)"><RiDeleteBinLine size="18px" aria-hidden="true" /></ActionButton>
+                <ActionButton icon-only variant="secondary" :aria-label="$t('pageUi.editContact')" :title="$t('pageUi.editContact')" :disabled="busy" @click="startEdit(selected)"><RiEditLine size="18px" aria-hidden="true" /></ActionButton>
+                <ActionButton icon-only variant="secondary" :aria-label="$t('pageUi.deleteContact')" :disabled="busy" @click="emit('remove', selected)"><RiDeleteBinLine size="18px" aria-hidden="true" /></ActionButton>
               </div>
             </div>
             <ContactInformation v-if="editingId === selected.id" v-model="draft" editing :busy="busy" @save="save(false)" @cancel="cancelEdit" />

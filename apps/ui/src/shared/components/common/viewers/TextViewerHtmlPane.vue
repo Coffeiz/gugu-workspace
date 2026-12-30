@@ -14,7 +14,7 @@
           <Icon :name="step.icon" :size="14" />
         </button>
       </template>
-      <RefreshButton
+      <RefreshButton size="sm"
         v-if="showRefresh"
         class="tv-html-refresh"
         :disabled="loading"

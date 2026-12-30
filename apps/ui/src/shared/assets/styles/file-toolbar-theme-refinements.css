@@ -25,11 +25,6 @@ html[data-theme][data-family] .file-browser-toolbar .app-action-button {
   line-height: 1;
 }
 
-html[data-theme][data-family] .file-browser-toolbar .file-toolbar-icon-button {
-  width: var(--file-toolbar-control-height);
-  min-width: var(--file-toolbar-control-height);
-  padding: 0;
-}
 html[data-theme][data-family] .file-browser-toolbar :is(.app-close-button, .select-popup-trigger) {
   box-sizing: border-box;
   height: var(--file-toolbar-control-height);

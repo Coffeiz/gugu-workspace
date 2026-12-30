@@ -7,13 +7,13 @@ const emit = defineEmits<{ save: []; archive: []; delete: [] }>()
 
 <template>
   <div class="float-actions">
-    <ActionButton flat fit class="save-float-btn" variant="success" :title="$t('pageUi.saveClose')" @click="emit('save')">
+    <ActionButton flat icon-only class="save-float-btn" variant="success" :title="$t('pageUi.saveClose')" :aria-label="$t('pageUi.saveClose')" @click="emit('save')">
       <Icon name="status.success" :size="14" />
     </ActionButton>
-    <ActionButton flat fit class="archive-float-btn" variant="secondary" :title="$t('projects.archived')" @click="emit('archive')">
+    <ActionButton flat icon-only class="archive-float-btn" variant="secondary" :title="$t('projects.archived')" :aria-label="$t('projects.archived')" @click="emit('archive')">
       <Icon name="action.archive" :size="14" />
     </ActionButton>
-    <ActionButton flat fit class="del-float-btn" variant="danger" :title="$t('common.actions.delete')" @click="emit('delete')">
+    <ActionButton flat icon-only class="del-float-btn" variant="danger" :title="$t('common.actions.delete')" :aria-label="$t('common.actions.delete')" @click="emit('delete')">
       <Icon name="action.delete" :size="14" />
     </ActionButton>
   </div>
@@ -23,10 +23,5 @@ const emit = defineEmits<{ save: []; archive: []; delete: [] }>()
 .float-actions {
   position: absolute; bottom: 14px; right: 14px; z-index: 10;
   display: flex; gap: var(--space-xs); align-items: center;
-}
-.float-actions .app-action-button {
-  width: var(--control-height-md);
-  height: var(--control-height-md);
-  padding: 0;
 }
 </style>

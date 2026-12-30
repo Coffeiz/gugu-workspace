@@ -3,7 +3,7 @@
     :is="href ? 'a' : 'button'"
     class="app-action-button"
     :data-size="size"
-    :class="[`is-${variant}`, { 'is-fit': fit, 'is-flat': flat, 'has-progress': progress !== undefined }]"
+    :class="[`is-${variant}`, { 'is-icon-only': iconOnly, 'is-fit': fit && !iconOnly, 'is-flat': flat, 'has-progress': progress !== undefined }]"
     :style="progress === undefined ? undefined : { '--button-progress': Math.min(100, Math.max(0, progress)) + '%' }"
     :disabled="href ? undefined : disabled"
     :type="href ? undefined : type"
@@ -18,10 +18,11 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
   size?: 'sm' | 'md'
-  variant?: 'primary' | 'secondary' | 'danger' | 'success'
+  variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'glass'
   flat?: boolean
   disabled?: boolean
   progress?: number
+  iconOnly?: boolean
   fit?: boolean
   type?: 'button' | 'submit' | 'reset'
   href?: string
@@ -39,7 +40,8 @@ withDefaults(defineProps<{
 .app-action-button {
   box-sizing: border-box;
   min-width: 64px;
-  min-height: var(--input-control-height);
+  --action-button-size: var(--input-control-height);
+  min-height: var(--action-button-size);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -64,12 +66,28 @@ withDefaults(defineProps<{
     opacity var(--motion-hover-control) ease;
 }
 .app-action-button[data-size="sm"] {
-  min-height: var(--control-height-sm);
+  --action-button-size: var(--control-height-sm);
   padding-inline: var(--space-md);
   font-size: var(--font-size-sm);
 }
 .app-action-button[href] { text-decoration: none; }
 .app-action-button.is-fit { width: auto; min-width: 0; flex-basis: auto; }
+.app-action-button.is-icon-only {
+  flex: none;
+  width: var(--action-button-size);
+  height: var(--action-button-size);
+  min-width: 0;
+  padding: 0;
+}
+.app-action-button.is-glass {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-glass);
+  color: var(--content-secondary);
+}
+.app-action-button.is-glass:hover:not(:disabled) {
+  background: var(--surface-glass-hover);
+  color: var(--content-primary);
+}
 .app-action-button.is-primary {
   border: 1px solid var(--action-primary-border);
   color: var(--action-primary-fg);

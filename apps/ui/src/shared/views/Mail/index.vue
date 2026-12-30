@@ -613,8 +613,8 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="$t('pageUi.accountsAndFolders')">
         <header class="mail-pane-toolbar">
           <h2>{{ $t('pageUi.mail') }}</h2>
-          <RefreshButton v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
-          <ActionButton v-if="senders.length" fit class="toolbar-icon-action" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
+          <RefreshButton size="sm" v-if="accounts.length" :title="$t('pageUi.refreshMail')" :loading="loading" :disabled="busy" @click="refreshMailbox" />
+          <ActionButton v-if="senders.length" icon-only size="sm" type="button" :aria-label="$t('pageUi.compose')" :title="$t('pageUi.compose')"
             :disabled="busy" @click="startCompose()"><PhPencilSimpleLine :size="16" /></ActionButton>
         </header>
         <div class="mail-pane-scroll scroll-surface">
@@ -727,7 +727,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
       </section>
       <section class="glass-card mail-content" data-overlay-scrollbar-owner :aria-busy="reading">
         <header class="mail-pane-toolbar mail-reading-toolbar">
-          <ActionButton class="mail-back" fit variant="secondary" :disabled="busy" :aria-label="$t('pageUi.backToMail')" :title="$t('pageUi.backToMail')"
+          <ActionButton class="mail-back" icon-only size="sm" variant="secondary" :disabled="busy" :aria-label="$t('pageUi.backToMail')" :title="$t('pageUi.backToMail')"
             @click="compactPane = 'list'"><PhCaretLeft :size="16" /></ActionButton>
           <template v-if="(selected || reading) && !compose">
             <ActionButton v-if="currentFolder?.specialUse === '\\Drafts'" fit variant="secondary" :disabled="busy || reading" @click="startCompose('draft')"><PhPencilSimpleLine :size="14" />{{ $t('pageUi.editDraft') }}</ActionButton>

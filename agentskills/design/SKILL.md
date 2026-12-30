@@ -58,6 +58,8 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 个人设置各页的横向分割线与上下内容之间统一使用 `--settings-divider-gap`（默认引用 `--space-md`，12px）。按内容盒边缘到线的距离计算，两侧各留一份。优先使用共享 `.pm-section` 和 `.pm-sep`。父级已有行距时，子项不要再叠加同侧外边距。内嵌详情由实际容器提供间距，不能依赖跨组件相邻选择器。侧栏分组、浮层、表格和工具栏沿用各自令牌。调整后用 `/design` 的「设置分割线」和真实设置页对照检查。
 
+纯图标操作使用 `ActionButton icon-only`，提供本地化 `aria-label`，刷新使用 `RefreshButton`。紧凑行用 SM 方形，表单同行用 MD 方形。禁止用 `fit` 或在调用处补宽高和内边距。
+
 控件按所在行选尺寸。行内操作、胶囊和常规分段内项用 SM（30px，12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。表单、下拉触发器、侧栏导航和弹窗底部操作用 MD（36px，13px）。个人设置的文字输入和同行操作用 MD（36px）。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。设置下拉触发器与独立操作按钮用 SM 高度（30px），宽度按内容自适应。桌面独立登录和注册的底部按钮同样用 SM，标题与关闭按钮放在同一行居中对齐。普通表单输入框、选择器、日期控件与同行操作统一 MD，高度和上下沿都要对齐。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。复用 ActionButton、SegmentedTabs、SelectPopup 与共享胶囊，禁止用页面局部高度覆盖组件。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
 
 个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-md`（36px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。

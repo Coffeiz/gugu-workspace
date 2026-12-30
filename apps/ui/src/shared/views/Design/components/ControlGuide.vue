@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import Icon from '@/components/common/icons/Icon.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
@@ -51,6 +52,18 @@ const variants = [{ key: 'secondary', label: '查看' }, { key: 'danger', label:
         <div class="actions">
           <ActionButton v-for="variant in variants" :key="variant.key" size="sm" fit :variant="variant.key"
             :disabled="!enabled" @click="action = variant.label">{{ variant.label }}</ActionButton>
+        </div>
+        <div class="pm-field-row">
+          <div class="pm-field-desc">
+            <span class="pm-field-name">纯图标按钮</span>
+            <span class="pm-field-hint">icon-only · 行内 SM 30×30，表单 MD 36×36</span>
+          </div>
+          <div class="actions">
+            <ActionButton icon-only size="sm" flat variant="danger" title="删除示例" aria-label="删除示例"
+              :disabled="!enabled" @click="action = '删除示例'"><Icon name="action.delete" size="sm" /></ActionButton>
+            <ActionButton icon-only variant="glass" title="编辑示例" aria-label="编辑示例"
+              :disabled="!enabled" @click="action = '编辑示例'"><Icon name="action.edit" size="sm" /></ActionButton>
+          </div>
         </div>
         <span class="pm-field-hint" role="status">{{ action ? `已点击「${action}」，仅作演示。` : '可试点按钮，不会修改数据。' }}</span>
       </article>
