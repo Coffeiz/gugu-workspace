@@ -36,7 +36,7 @@ export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sq
           AND NOT EXISTS (SELECT 1 FROM agent_subagent_bindings nested
             WHERE nested.owner_id=c.owner_id AND nested.parent_session_id=${childSession})
           AND NOT EXISTS (SELECT 1 FROM agent_subagent_deliveries d
-            WHERE d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id AND d.child_id=c.child_id
+            WHERE d.owner_id=c.owner_id AND d.parent_session_id=c.parent_session_id AND substr(d.child_id,1,8)=c.child_id
               AND (d.status IN ('queued','running') OR d.consumed_checkpoint_version IS NULL
                 OR EXISTS (SELECT 1 FROM agent_subagent_waits w
                   WHERE w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id
@@ -51,7 +51,7 @@ export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sq
       `.execute(tx)
       if (!target) continue
       await sql`DELETE FROM agent_subagent_deliveries
-        WHERE owner_id=${target.owner_id} AND parent_session_id=${target.parent_session_id} AND child_id=${target.child_id}`.execute(tx)
+        WHERE owner_id=${target.owner_id} AND parent_session_id=${target.parent_session_id} AND substr(child_id,1,8)=${target.child_id}`.execute(tx)
       await sql`DELETE FROM agent_inbox_messages WHERE owner_id=${target.owner_id}
         AND (sender_session_id=${childSession} OR recipient_session_id=${childSession})`.execute(tx)
       await sql`DELETE FROM agent_sessions WHERE id=${row.child_session_id}

@@ -1,3 +1,4 @@
+import { transferContent } from '../../attachments/transfer.js'
 import { searcherPrompt } from './prompt.js'
 import { compileContextFragments } from '../../context/fragment-plan.js'
 import type { PrepareContextInput } from '../../models.js'
@@ -17,7 +18,7 @@ export async function prepareSearcherContext(launch: DelegatedAgentLaunch, signa
   ])
   return {
     ...launch.identity, history: [], fixedPrefix: [], systemPrompt: system[0]!.value, systemInMessages: false,
-    currentUser: { message: { role: 'user', content: turn[0]!.value } },
+    currentUser: { message: { role: 'user', content: transferContent(turn[0]!.value, launch.input.files) } },
     preparedRag: { tail: [] },
   }
 }

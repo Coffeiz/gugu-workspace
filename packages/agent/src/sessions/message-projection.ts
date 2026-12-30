@@ -58,6 +58,7 @@ export function agentMessageSource(value: unknown) {
   return {
     from_session_id: block.from_session_id,
     ...(typeof agent === 'string' && agent ? { from_agent: agent } : {}),
+    ...(typeof block.from_subagent_id === 'string' && block.from_subagent_id ? { from_subagent_id: block.from_subagent_id } : {}),
     from_session_title: typeof block.from_session_title === 'string' ? block.from_session_title : '',
     from_message_id: typeof block.from_message_id === 'number' && Number.isSafeInteger(block.from_message_id) && block.from_message_id > 0 ? block.from_message_id : null,
     sent_at: typeof block.sent_at === 'string' ? block.sent_at : null,

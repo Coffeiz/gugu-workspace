@@ -1,3 +1,4 @@
+import type { TransferFile } from './attachments/transfer.js'
 
 import type { ExecutionRequest,ExecutionResult } from '@gugu/sandbox/contracts'
 import type { AgentObservationPort } from './observation.js'
@@ -283,15 +284,16 @@ export type SubagentFinal = { childId: string; deliveryRunId?: string } & import
 
 export interface RunStore<C> {
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
-  readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string }[]>
+  readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string; files?: TransferFile[] }[]>
   hasPendingShell?(identity: RunIdentity): Promise<boolean>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
   /** 仅在宿主已接通后台等待唤醒时提供。 */
-  readBackgroundWaitTarget?(identity: RunIdentity, childId: string): Promise<{
+  readBackgroundWaitTarget?(identity: RunIdentity, childId: string, runId?: string): Promise<{
+    deliveryKey?: string
     parentRunId: string
     status: 'queued' | 'running'
   } | null>
-  isSubagentPending?(identity: RunIdentity, childId: string): Promise<boolean>
+  isSubagentPending?(identity: RunIdentity, childId: string, runId?: string): Promise<boolean>
   readSubagentFinals?(identity: RunIdentity): Promise<readonly SubagentFinal[]>
 
   read(identity: RunIdentity): Promise<RunCheckpoint<C> | null>
@@ -393,7 +395,7 @@ export interface ContextPort<C> {
     readonly applied: boolean
     readonly reason?: 'below_threshold' | 'retry_deferred' | 'failed' | 'no_change' | 'applied' | 'not_applied'
   }>
-  appendReminder?(context: C, prompt: string): Promise<C>
+  appendReminder?(context: C, prompt: string, files?: TransferFile[]): Promise<C>
   appendSteeredInput?(context: C, input: NonNullable<Awaited<ReturnType<NonNullable<RunStore<C>['readSteeredInput']>>>>, signal?: AbortSignal): Promise<C>
   release?(identity: RunIdentity): Promise<void>
   /**

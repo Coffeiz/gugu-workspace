@@ -1,3 +1,8 @@
+import { validateTransferImage } from '@gugu/gateway/media/image'
+import { createCurrentTurnImageReferences } from '@gugu/agent/attachments/current-turn'
+import { readTransferFiles } from '@gugu/core/host/sessions'
+import { adapterFor } from '@gugu/model-gateway/providers'
+import { openLocalFile } from '@gugu/fs/node'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import { desktopScheduleImConnection, desktopSchedulePrivateBinding } from '@gugu/core/host/tasks'
 import { sessionAutomatic } from '@gugu/core/host/sessions'
@@ -6,7 +11,7 @@ import type { AgentObservationPort } from '@gugu/core/agent'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity, InteractionResolution } from '@gugu/core/agent'
 import { desktopFileReferenceKey, droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '@gugu/core/host/sessions'
 import { createKyselyPreferenceDocumentStore } from '@gugu/core/host/preferences'
-import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS } from '@gugu/core/contracts'
+import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import { sql, type Kysely } from 'kysely'
 import { manageDesktopSessionShellMode } from '@gugu/core/host/sessions'
 import { readAgentSessionContext } from '@gugu/core/agent-sessions'
@@ -29,7 +34,7 @@ import { createAgentHttpGetPort } from '@gugu/core/tools'
 import { createAgentWebEgress } from '@gugu/core/tools'
 import { createSubagentServiceTools } from '@gugu/core/agent'
 import type { Database } from '@gugu/core/data'
-import { isAbsolute } from 'node:path'
+import { dirname, isAbsolute } from 'node:path'
 import { createDesktopShellTool } from '@gugu/core/host/storage'
 import { createSqliteToolConfirmation, describeSqliteDelegatedConfirmation } from '@gugu/core/host/sessions'
 import { readDroppedFileExcerpt } from '@gugu/core/host/storage'
@@ -54,6 +59,8 @@ import type { createAgentWorkspaceQueries } from '@gugu/core/workspaces'
 import type { desktopTrashTarget } from '@gugu/core/host/storage'
 
 export function createDesktopSubagentRuntime(options: {
+  compactionInstruction: () => string
+  runLog: (secret: string) => ReturnType<typeof import('@gugu/log').createAgentLog>
   db: SqlDataRuntime['db']
   ownerId: string
   databasePath: string
@@ -151,13 +158,19 @@ export function createDesktopSubagentRuntime(options: {
       },
       async parentBinding(identity) {
         if (identity.ownerId !== ownerId) return null
+        const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
         const { rows: [session] } = await sql<{ chat_type: string | null }>`SELECT s.chat_type FROM agent_run_admissions a
           JOIN agent_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
-          WHERE a.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')} AND a.session_id=${Number(identity.sessionId)}
+          WHERE a.user_id=${owner} AND a.session_id=${Number(identity.sessionId)}
             AND a.run_id=${identity.runId} AND (s.source IS NULL OR s.source='web')`.execute(db)
         if (!session || (session.chat_type === 'group' && !await groupParentAllowed(identity, 'agent_inspect'))) return null
         const checkpoint = await store.read(identity)
-        return checkpoint?.context ? { agentId: 'builtin:main', modelIdentity: checkpoint.context.modelIdentity, workspaceFingerprint: (await parentWorkspace(identity)).fingerprint } : null
+        if (!checkpoint?.context) return null
+        const { rows: [runModel] } = await sql<{ model_id: string }>`SELECT model_id FROM desktop_agent_run_models
+          WHERE user_id=${owner} AND session_id=${Number(identity.sessionId)} AND run_id=${identity.runId}`.execute(db)
+        return { agentId: 'builtin:main', modelIdentity: checkpoint.context.modelIdentity,
+          ...(runModel?.model_id ? { modelId: runModel.model_id } : {}),
+          workspaceFingerprint: (await parentWorkspace(identity)).fingerprint }
       },
       async authorizeResources(identity, refs) {
         if (identity.ownerId !== ownerId) return false
@@ -219,8 +232,24 @@ export function createDesktopSubagentRuntime(options: {
       signal.throwIfAborted()
       return (await searcherFileReferences(parent, resourceRefs)).map(({ ref, label }) => ({ ref, label }))
     })] : []
+    const storage = { db, root: dirname(databasePath), backend: 'sqlite' as const }
     const definitions = [createHttpGetTool(createAgentHttpGetPort(egress)), ...(webSearch ? [webSearch] : []), ...fileTools,
-      ...createSubagentServiceTools(desktopSubagents(secret), "child")]
+      ...createSubagentServiceTools(desktopSubagents(secret), 'child', false, {
+        ...storage,
+        async readFiles(candidate, items, abort) {
+          if (!matches(candidate) || parentIm || !await workspaceCurrent()) throw new Error('附件来源未授权')
+          const files = await readTransferFiles(items, async path => {
+            if (!sharedRoot || resourceRefs.length || !await authorizedChildShell(db, candidate, abort)
+              || !(await readDesktopShellPreferences()).shellEnabled) return null
+            const root = await readRoot(abort)
+            if (root?.identity !== sharedRoot.identity || root.path !== sharedRoot.path) return null
+            const relative = !directory && path.startsWith('/personal/') ? path.slice(10) : path
+            return isAbsolute(relative) ? null : openLocalFile(root.path, relative)
+          }, abort, { ...storage, parent, identity: candidate, validateImage: validateTransferImage })
+          if (!await workspaceCurrent()) throw new Error('工作区已变化')
+          return files
+        },
+      })]
     const matches = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
       && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
     const readParentIm = async (tx: Kysely<Database>) => {
@@ -325,7 +354,12 @@ export function createDesktopSubagentRuntime(options: {
           capabilities: { tools: available, toolNames: available.map(tool => tool.name) } }
       },
       preparation: { async buildRag() { return { tail: [] } } },
-      references: { async hydrate(entry) { return entry.message }, async dehydrate(entry) { return entry.message } },
+      references: createCurrentTurnImageReferences(async (candidate, id, abort) => {
+        if (!matches(candidate) || !await workspaceCurrent()
+          || !(config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image)) return null
+        const [file] = await readTransferFiles([{ attach_id: id }], async () => null, abort, { ...storage, identity: candidate, validateImage: validateTransferImage })
+        return file?.kind === 'image' ? { bytes: Buffer.from(file.data, 'base64'), mime: file.mime } : null
+      }).codec,
       async prepareRequest() { return { prefix: [], dynamicTail: [] } },
       currentRequest: () => null, stageContinuation: unavailable, async releaseContinuations() {},
       compaction: { summarize: unavailable },
@@ -339,7 +373,10 @@ export function createDesktopSubagentRuntime(options: {
       },
       transportFactory: createDesktopRunModelTransport(config, modelId ?? undefined, resolveProxy, authorizeCloudModel),
     })
+    const agentLog = options.runLog(secret)
     const harness = createDelegatedAgentHarness(searcherPreset, launch, {
+      summary: { provider: connected.provider, maxOutputTokens: config.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS,
+        instruction: options.compactionInstruction() },
       context: connected.context,
       executor: { authorize: unavailable, executor: { execute: unavailable } },
         runtime: { store, leases, observation, cancellation: {
@@ -357,7 +394,7 @@ export function createDesktopSubagentRuntime(options: {
         presentToolResult: async value => value, async publish(event) {
           notify(Number(parent.sessionId), parent.runId,
             event.type === 'interaction_required' || event.type === 'interaction_resolved' ? true : undefined)
-        }, diagnose() {} },
+        }, log: agentLog.log, diagnose: agentLog.diagnose },
     })
     return { harness, async close() { await connected.provider.close() } }
   }

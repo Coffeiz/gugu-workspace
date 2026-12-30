@@ -1,3 +1,5 @@
+import type { TransferFile } from '@gugu/agent/attachments/transfer'
+import { transferDigest } from '../attachments/transfer.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { Database } from '../data/schema.js'
@@ -70,13 +72,13 @@ export async function saveInboxDelivery(
   await bindCall(tx, sender, call, target, message, delivery)
 }
 
-export async function inboxReceipt(db: Db, sender: Sender, call: string, target: number, text?: string) {
+export async function inboxReceipt(db: Db, sender: Sender, call: string, target: number, text?: string, files?: TransferFile[]) {
   const external = Number(sender.sessionId) > 2147483647 && !isPostgres(db)
   const {
     rows: [prior],
   } = await sql<Delivery & { same_payload: boolean | number }>`
     SELECT r.message_id,r.target_run_id,r.dispatch,
-      (r.target_session_id=${target} AND ${text === undefined ? sql`TRUE` : sql`m.content=${text}`}) AS same_payload
+      (r.target_session_id=${target} AND ${text === undefined ? sql`TRUE` : sql`m.content=${text} AND coalesce(m.content_json->0->>'transfer_digest','')=${transferDigest(files) ?? ''}`}) AS same_payload
     FROM agent_inbox_calls c JOIN agent_inbox_deliveries r ON r.session_id=c.session_id AND r.target_run_id=c.target_run_id
     LEFT JOIN agent_sessions s ON s.id=c.session_id
     LEFT JOIN agent_messages m ON m.session_id=r.target_session_id AND m.id=r.message_id
@@ -86,8 +88,8 @@ export async function inboxReceipt(db: Db, sender: Sender, call: string, target:
   return prior
 }
 
-export async function prepareInboxDelivery(tx: Db, sender: Sender, call: string, target: number, message: string) {
-  const prior = await inboxReceipt(tx, sender, call, target, message)
+export async function prepareInboxDelivery(tx: Db, sender: Sender, call: string, target: number, message: string, files?: TransferFile[]) {
+  const prior = await inboxReceipt(tx, sender, call, target, message, files)
   if (prior) return prior.same_payload ? { replay: prior } : { error: '同一调用已绑定其他投递参数', code: 'conflict' }
   const route = await sessionReportRoute(tx, sender, target)
   const external = Number(sender.sessionId) > 2147483647 && !isPostgres(tx)
@@ -107,7 +109,7 @@ export async function prepareInboxDelivery(tx: Db, sender: Sender, call: string,
       ${isPostgres(tx) || route ? sql`` : sql`AND NOT EXISTS (
         SELECT 1 FROM agent_run_controls c WHERE c.user_id=b.user_id AND c.session_id=r.target_session_id
           AND c.run_id=r.target_run_id AND c.startup_failed=1)`}
-      AND m.origin='agent' AND m.content=${message} AND ${recent}
+      AND m.origin='agent' AND m.content=${message} AND coalesce(m.content_json->0->>'transfer_digest','')=${transferDigest(files) ?? ''} AND ${recent}
     ORDER BY m.id DESC LIMIT 1`.execute(tx)
   if (!duplicate) return { recipient: route?.recipient }
   await bindCall(tx, sender, call, target, Number(duplicate.message_id), duplicate.target_run_id)
@@ -123,8 +125,9 @@ export async function saveSessionReport(
   messageId: number,
   deliveryId: string,
   message: string,
+  files?: TransferFile[],
 ) {
-  await createAgentInbox(tx, secret).enqueueReport(tx, sender, recipient, deliveryId, message)
+  await createAgentInbox(tx, secret).enqueueReport(tx, sender, recipient, deliveryId, message, files)
   await saveInboxDelivery(tx, sender, toolCallId, Number(recipient.sessionId), messageId, deliveryId, 'reported')
   return { dispatch: 'reported' as const, message_id: messageId, delivery_id: deliveryId, tracking: false }
 }

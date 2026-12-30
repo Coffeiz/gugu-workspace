@@ -4,6 +4,7 @@ import { collaborationInputError, collaborationCall, projectAgentResult, collabo
 import { repeatedInputHint, repeatedSearchHint } from '../tools/input-errors.js'
 import { z as _waitZ } from 'zod'
 const waitInput = _waitZ.strictObject({
+  runId: _waitZ.string().uuid().optional(),
   childId: _waitZ.string().regex(/^[0-9a-f]{8}$/u),
   timeout: _waitZ.number().int().min(1).max(600).optional(),
 })
@@ -363,6 +364,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && typeof call.input === 'object' && 'action' in call.input
         && (call.input.action === 'spawn' || Boolean(result.value && typeof result.value === 'object'
           && 'started' in result.value && result.value.started === true))
+      const resumedChildId = startedSubagent && result.value && typeof result.value === 'object'
+        && 'childId' in result.value && typeof result.value.childId === 'string' ? result.value.childId : undefined
       const backgroundChildId = startedSubagent && call.input && typeof call.input === 'object'
         && 'allowBackgroundReport' in call.input && call.input.allowBackgroundReport === true
         && result.value && typeof result.value === 'object' && 'run' in result.value
@@ -375,7 +378,9 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       const wait = call.name === 'agent_wait' && result.successful && !call.parseError
         && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
         ? waitInput.safeParse(call.input) : null
-      const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId)
+      const waitedRun = result.value && typeof result.value === 'object' && 'run_id' in result.value
+        && typeof result.value.run_id === 'string' ? result.value.run_id : undefined
+      const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId, waitedRun)
       const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
         && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
         && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
@@ -388,7 +393,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         ...(result.waitBindings && { bindings: result.waitBindings }),
         targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
       } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
-        toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
+        toolCallId: call.id, childId: target.deliveryKey ?? wait.data.childId, childParentRunId: target.parentRunId,
         deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
       } : null
       const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
@@ -405,6 +410,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       return (await commit({
         context,
         ...(backgroundWait ? { backgroundWaits: [...(state.backgroundWaits ?? []), backgroundWait] } : {}),
+        ...(resumedChildId && state.backgroundSubagentIds?.includes(resumedChildId)
+          ? { backgroundSubagentIds: state.backgroundSubagentIds.filter(id => id !== resumedChildId) } : {}),
         ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),
         ...(call.name === 'agent_wait' ? { subagentWaitDeadline: null } : {}),
         ...(startedSubagent && ports.store.readSubagentFinals ? { acceptsSubagentFinals: true } : {}),
@@ -529,7 +536,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const wait = state.acceptsSubagentFinals && call.name === 'agent_wait' && !call.parseError
             ? waitInput.safeParse(input) : null
           if (wait?.success && !serialWaiting && (!ports.store.readBackgroundWaitTarget || state.subagentWaitDeadline != null) && !controller.signal.aborted && !state.inflightCall
-            && await ports.store.isSubagentPending?.(identity, wait.data.childId)) {
+            && await ports.store.isSubagentPending?.(identity, wait.data.childId, wait.data.runId)) {
             await checkCancellation()
             const { childId, timeout } = wait.data
             if (state.subagentWaitDeadline != null && state.subagentWaitDeadline <= Date.parse(ports.clock.now())) {
@@ -1043,10 +1050,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           queuedInbox = undefined
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')
-          for (const { message } of messages)
-            nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`)
-          for (const { deliveryRunId: _deliveryRunId, ...result } of finals)
-            nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${formatReceiptFields(agentFields(result))}`)
+          for (const { message, files } of messages)
+            nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`, files)
+          for (const { deliveryRunId, ...result } of finals)
+            nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${formatReceiptFields(agentFields({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }))}`)
           if (steered.length) {
             nextContext = await ports.context.appendSteeredInput!(nextContext, steered, controller.signal)
             await checkCancellation()
@@ -1057,7 +1064,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               kind: 'tool', runId: identity.runId, roundId: `${identity.runId}:${state.round + 1}`,
               toolCallId: `subagent-result:${deliveryRunId ?? result.childId}`, toolName: 'subagent_result',
               toolStatus: result.status === 'failed' ? 'error' : result.status === 'cancelled' ? 'cancelled' : 'success',
-              toolResult: projectPersistentToolResult(result, true),
+              toolResult: projectPersistentToolResult({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }, true),
             }, { anchorMessageId: state.anchorMessageId, now: ports.clock.now() })
           }
           yield (await commit({ context: nextContext, displayTimeline, phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {

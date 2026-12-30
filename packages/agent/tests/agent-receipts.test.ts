@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatToolResult, formatReceiptFields } from '../dist/providers/tool-result-format.js'
-import { projectAgentResult } from '../dist/tools/agents/directory.js'
+import { collaborationInputError, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
 
 const run = { childId: 'a', agentId: 'builtin:searcher', runId: 'r', updatedAt: 'now', status: 'queued' }
 function receipt(name: string, result: object, input?: object) {
@@ -70,4 +70,45 @@ test('异步正文保留多行和原始字段文本，不重解释为协议', ()
   assert.ok(text.startsWith('[session_id]12\n[message]\n'))
   assert.equal(text.split(message).length, 2)
   assert.ok(!text.endsWith(message))
+})
+
+test('附件随授权的协作目标原样传递，禁止伪造来源、绕过父子关系或混用参数', () => {
+  const items = [{ path: '资料.md' }, { attach_id: '1'.repeat(32) }]
+  const input = { message: '核对', items }
+  for (const [target, grant] of [['child:1234abcd', 'agent_message'], ['parent', 'parent'], ['session:42', 'session_send']] as const) {
+    const args = { ...input, target }
+    assert.deepEqual(resolveAgentAction('agent_send', args, [grant])?.args.items, items)
+    assert.equal(resolveAgentAction('agent_send', args, []), null)
+    assert.equal(resolveAgentAction('agent_send', { ...args, files: items }, [grant]), null)
+    assert.equal(resolveAgentAction('agent_send', { ...args, items: [{ ...items[0], ...items[1] }] }, [grant]), null)
+    if (target === 'session:42') assert.deepEqual(resolveExternalAgentAction('agent_send', args, false)?.args.items, items)
+    else assert.equal(resolveExternalAgentAction('agent_send', args, false), null)
+  }
+})
+
+test('子任务读取和列表误传会话筛选条件时，修正示例仍指向子任务', () => {
+  const grants = ['agent_inspect', 'session_read', 'session_list']
+  for (const [name, input, extra] of [
+    ['agent_read', { target: 'child:1234abcd' }, { run_id: '1234abcd' }],
+    ['agent_list', { type: 'subagent' }, { status: 'failed' }],
+  ] as const) {
+    const args = { ...input, ...extra, limit: 10 }
+    assert.equal(resolveAgentAction(name, args, grants), null)
+    const err = collaborationInputError({ name: 'call_tool', id: 'test', input: { tool_name: name, arguments: args } }, grants)
+    assert.deepEqual(err?.value.example, input)
+    assert.ok(resolveAgentAction(name, err?.value.example, grants))
+    assert.equal(resolveAgentAction(name, input, []), null)
+  }
+})
+
+test('子会话等待准确传递执行号，历史读取不接受执行号', () => {
+  const target = 'child:1234abcd'
+  const run_id = '01234567-abcd-4123-9123-456789abcdef'
+  const input = { targets: [{ target, run_id }] }
+  assert.deepEqual(resolveAgentAction('agent_wait', input, ['agent_wait'])?.args,
+    { childId: '1234abcd', runId: run_id, timeout: 60 })
+  assert.equal(resolveAgentAction('agent_read', { target, run_id }, ['agent_inspect']), null)
+  const row = receipt('agent_wait', { childId: '1234abcd', run_id, status: 'completed', finalMessage: '指定轮次' })
+  assert.equal(row.run_id, run_id)
+  assert.equal(row.final_message, '指定轮次')
 })

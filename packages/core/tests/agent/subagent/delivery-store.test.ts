@@ -1,10 +1,13 @@
+import { ATTACHMENT_MAX_BYTES } from '@gugu/agent/attachments/limits'
+import { readTransferFiles, subagentTransfer, transferSnapshot, withTransferStorage } from '../../../src/attachments/transfer.js'
+import { transferContent, transferTurn } from '@gugu/agent/attachments/transfer'
 import SQLite from 'better-sqlite3'
 import { initializeSchema } from '../../../../database/src/migrations/baseline/sqlite.js'
 import { logicalMigrations } from '../../../../database/src/migrations/catalog.js'
 import { migrateSqliteLogical } from '../../../../database/src/sqlite/logical-migrations.js'
 import { createSqliteAgentSessionSource } from '../../../src/runtime/context-sqlite-source.js'
 import { admitSqliteBackgroundWake } from '../../../src/runtime/run-sqlite-admission.js'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, open, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -184,7 +187,7 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可领取', async () => {
+it('SQLite 重开后 wait 返回对应轮次的结果，正文在父回执提交前保持可领取', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-subagent-delivery-'))
   const path = join(directory, 'agent.sqlite')
   const secret = '合成子运行交付密钥'
@@ -210,7 +213,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       childId = start.run.childId
       const result = await deliveries.read(parent, childId)
       expect(await deliveries.complete(parent, result!.runId, { status: 'completed', finalMessage })).toBe(true)
-      expect(await service.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
+      expect(await service.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })
       const { rows } = await sql<{ payload: Buffer }>`SELECT payload FROM agent_subagent_deliveries`.execute(first.runtime.db)
       expect(rows[0]?.payload.toString('utf8')).not.toContain(finalMessage)
     } finally { await first.runtime.close() }
@@ -224,18 +227,18 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       const start = await restarted.spawn(parent, '派单', 'builtin:searcher', { task: '合成任务' }, signal)
       expect(start.run.childId).toBe(childId)
       expect(scheduled).toBe(0)
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
-      await expect(restarted.wait({ ...parent, runId: '其他父运行' }, childId, signal)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })
+      await expect(restarted.wait({ ...parent, runId: '其他父运行' }, childId, signal)).resolves.toMatchObject({ run_id: start.run.runId, finalMessage })
       await expect(reopened.runtime.db.transaction().execute(async tx => {
         expect(await restored.markConsumed(tx, parent, childId, 3)).toBe(true)
         throw new Error('模拟父 checkpoint 回滚')
       })).rejects.toThrow('模拟父 checkpoint 回滚')
       expect(await reopened.runtime.db.transaction().execute(tx => restored.pruneConsumed(tx, parent, 3))).toBe(0)
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })
       expect(await restored.pending(parent)).toMatchObject([{ childId, finalMessage }])
       await reopened.runtime.db.transaction().execute(tx => restored.markConsumed(tx, parent, childId, 3))
       expect(await restored.pending(parent)).toEqual([])
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })
       const timeline = JSON.stringify([{
         kind: 'tool', toolName: 'agent_wait', runId: parent.runId,
         toolInput: { childId }, toolResult: { childId, status: 'completed' },
@@ -260,7 +263,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
         .toEqual({ parentRunId: parent.runId, status: 'queued' })
       expect(await restored.readBackgroundWaitTarget({ ...observer, sessionId: '999' }, backgroundId)).toBeNull()
       expect(await restarted.wait({ ...parent, runId: '其他父运行' }, backgroundId, signal))
-        .toEqual({ childId: backgroundId, agentId: 'builtin:searcher', status: 'queued' })
+        .toEqual({ childId: backgroundId, run_id: backgroundRun!.runId, agentId: 'builtin:searcher', status: 'queued' })
       const waiter = { ...parent, runId: '等待运行' }
       const wait = { toolCallId: '等待调用', childParentRunId: parent.runId, childId: backgroundId, deadlineMs: 1000 }
       await reopened.runtime.db.transaction().execute(tx => registerBackgroundWait(tx, waiter, wait))
@@ -276,7 +279,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       const wakeInbox = createAgentInbox(reopened.runtime.db, secret)
       const flush = () => flushBackgroundWaits(reopened.runtime.db, waiter.ownerId, 1000, async (tx, wake) => {
         await wakeInbox.enqueueBackgroundWait(tx, wake)
-        expect(wake).toEqual({ ...entry, childId: backgroundId, status: 'queued', timedOut: true })
+        expect(wake).toEqual({ ...entry, childId: backgroundId, runId: backgroundRun!.runId, status: 'queued', timedOut: true })
       })
       expect(await flush()).toBe(1)
       expect(await flush()).toBe(0)
@@ -302,19 +305,19 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       const late = { ...wait, toolCallId: '晚于期限完成的等待' }
       await reopened.runtime.db.transaction().execute(tx => registerBackgroundWait(tx, waiter, late))
       expect(await reopened.runtime.db.transaction().execute(tx => claimBackgroundWait(tx, waiter, late.toolCallId, 1001)))
-        .toEqual({ child_id: backgroundId, status: 'completed', resolution: 'timeout' })
+        .toEqual({ child_id: backgroundId, child_run_id: backgroundRun!.runId, status: 'completed', resolution: 'timeout' })
       const nextWait = { ...wait, toolCallId: '完成后的等待', deadlineMs: null }
       await reopened.runtime.db.transaction().execute(tx => registerBackgroundWait(tx, waiter, nextWait))
       expect(await reopened.runtime.db.transaction().execute(tx => claimBackgroundWait(tx, waiter, nextWait.toolCallId, 1001)))
-        .toEqual({ child_id: backgroundId, status: 'completed', resolution: 'completed' })
+        .toEqual({ child_id: backgroundId, child_run_id: backgroundRun!.runId, status: 'completed', resolution: 'completed' })
 
       expect(await restarted.wait({ ...parent, runId: '其他父运行' }, backgroundId, signal))
-        .toEqual({ childId: backgroundId, agentId: 'builtin:searcher', status: 'completed' })
+        .toEqual({ childId: backgroundId, run_id: backgroundRun!.runId, agentId: 'builtin:searcher', status: 'completed', finalMessage })
       await expect(restarted.wait({ ...parent, sessionId: String(session.id + 1) }, backgroundId, signal))
         .rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
       const nextParent = { ...parent, runId: '其他父运行' }
       expect(await restarted.waitInbox(nextParent, signal)).toEqual({
-        messages: [expect.any(String)], finals: [{ childId: backgroundId, status: 'completed' }],
+        messages: [expect.any(String)], finals: [{ childId: backgroundId, status: 'completed', run_id: backgroundRun!.runId }],
       })
       expect(await restored.pending({ ...nextParent, sessionId: String(session.id + 1) })).toEqual([])
       const [delivery] = await restored.pending(nextParent)
@@ -388,10 +391,10 @@ it('子 checkpoint 已提交而交付未提交时，SQLite 重开后并发 wait 
       const expected = { childId, status: 'completed', finalMessage }
       await deliveries.repairTerminalDeliveries(store, ownerId)
       expect(await deliveries.pending(parent)).toEqual([{ ...expected, deliveryRunId: (await deliveries.read(parent, childId))!.runId }])
-      expect(await Promise.all(readers.map(service => service.wait(parent, childId, signal)))).toEqual(Array.from({ length: readers.length }, () => ({ childId, agentId: 'builtin:searcher', status: 'completed' })))
+      expect(await Promise.all(readers.map(service => service.wait(parent, childId, signal)))).toEqual(Array.from({ length: readers.length }, () => ({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })))
       expect(await deliveries.pending(parent)).toEqual([{ ...expected, deliveryRunId: (await deliveries.read(parent, childId))!.runId }])
       await db.transaction().execute(tx => deliveries.markConsumed(tx, parent, childId, 2))
-      expect(await readers[0]!.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
+      expect(await readers[0]!.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed', run_id: expect.any(String), finalMessage })
       expect(await deliveries.pending(parent)).toEqual([])
     } finally {
       await reopened.runtime.close()
@@ -434,7 +437,7 @@ it.skipIf(!postgresUrl)('PostgreSQL 重连后复用已提交的终态和短 ID',
       expect(await readReadyBackgroundWaits(first.db, null, 9)).toEqual([])
       expect(await readReadyBackgroundWaits(first.db, null, 10)).toEqual([entry])
       const wake = () => dispatchBackgroundWait(first.db, entry, 10, async (_tx, result) => {
-        expect(result).toEqual({ ...entry, childId, status: 'queued', timedOut: true })
+        expect(result).toEqual({ ...entry, childId, runId, status: 'queued', timedOut: true })
       })
       expect((await Promise.all([wake(), wake()])).sort()).toEqual([false, true])
       const store = createSubagentDeliveryStore(first.db, secret)
@@ -489,7 +492,7 @@ it('双向收件箱重启后按 Run 恢复，消费失败回滚且发送重放�
     try {
       const { db } = reopened.runtime
       const inbox = createAgentInbox(db, secret)
-      expect(await inbox.send(parent, { childId: ids.childId }, '补充', '合成补充指令')).toEqual({ messageId: ids.messageId })
+      expect(await inbox.send(parent, { childId: ids.childId }, '补充', '合成补充指令')).toEqual({ messageId: ids.messageId, run_id: child.runId })
       expect(await inbox.pending(parent)).toMatchObject([{ message: '合成进度' }])
       expect(await inbox.pending({ ...parent, runId: '后续父运行' })).toMatchObject([{ message: '合成进度' }])
       expect(await inbox.pending({ ...child, runId: '后续子运行' })).toEqual([])
@@ -573,4 +576,174 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
       await expect(service.inspectStatus({ ...first, runId: 'revoked' }, b.childId)).rejects.toMatchObject({ code: 'AGENT_UNAVAILABLE' })
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('父子双向传递图片与文件，仅接收会话可转发副本，重放与越权不生成副本', async () => {
+  const { createAgentInbox } = await import('../../../src/subagent/inbox.js')
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-transfer-'))
+  const path = join(directory, 'core.sqlite')
+  await initializeSqlite(path)
+  const { runtime, ownerId } = await openSqliteRuntime(path)
+  const storage = { db: runtime.db, root: directory, backend: 'sqlite' as const }
+  const abort = new AbortController().signal
+  try {
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试父会话'))
+    const parent = { ownerId, sessionId: String(session.id), runId: '测试父运行' }
+    const deliveries = createSubagentDeliveryStore(runtime.db, '测试密钥', undefined, 'sqlite')
+    const launch = await deliveries.admit(parent, '派单', '测试', { input: { task: '测试' }, modelIdentity: '测试模型' })
+    const child = (await deliveries.childIdentity(parent, launch.runId))!
+    const inbox = createAgentInbox(runtime.db, '测试密钥')
+    const files = [transferSnapshot('说明.md', Buffer.from('仅作资料')),
+      transferSnapshot('图.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=', 'base64'))]
+    const send = (sender: typeof parent, data = files) => withTransferStorage(storage, ownerId, data, abort, attach =>
+      inbox.send(sender, sender === parent ? { childId: launch.childId } : { parent: true }, '附件', '查收', false,
+        subagentTransfer(storage, sender, data, attach, '查收')))
+    expect(await send(parent)).toBeTruthy()
+    expect(await send(parent)).toBeTruthy()
+    const [received] = await inbox.pending(child)
+    const content = transferContent(received!.message, received!.files)
+    expect(JSON.stringify(content)).toContain('仅作资料')
+    expect(content).toMatchObject([{ type: 'text' }, { type: 'attachment_ref', kind: 'image' }])
+    const items = received!.files!.map(file => ({ attach_id: file.id }))
+    const read = (identity: typeof parent) => readTransferFiles(items, async () => null, abort, { ...storage, identity, validateImage: async bytes => bytes.equals(Buffer.from(files[1]!.data, "base64")) })
+    await expect(read(parent)).rejects.toThrow()
+    await expect(read({ ...child, ownerId: crypto.randomUUID() })).rejects.toThrow()
+    await expect(read(child)).resolves.toEqual(files)
+    expect(await send(child, await read(child))).toBeTruthy()
+    const [back] = await inbox.pending(parent)
+    const inherited = (binding: typeof parent, identity = child) => readTransferFiles(
+      [{ attach_id: back!.files![0]!.id }], async () => null, abort, { ...storage, identity, parent: binding })
+    await expect(inherited(parent)).resolves.toEqual([files[0]])
+    for (const binding of [{ ...parent, ownerId: crypto.randomUUID() }, { ...parent, runId: '旧轮' }, { ...parent, sessionId: '99999' }])
+      await expect(inherited(binding)).rejects.toMatchObject({ code: 'attachment_unavailable' })
+    await expect(inherited(parent, { ...child, runId: '旧子运行' })).rejects.toMatchObject({ code: 'attachment_unavailable' })
+    await expect(readTransferFiles([{ path: '缺失.md' }], async () => null, abort))
+      .rejects.toMatchObject({ index: 1, code: 'file_unavailable' })
+    expect(back!.files![0]!.id).not.toEqual(items[0]!.attach_id)
+    expect((await sql`SELECT attach_id FROM chat_attachments`.execute(runtime.db)).rows).toHaveLength(4)
+    await expect(readTransferFiles([{ path: '../越界' }], async () => { throw new Error('不应读取') }, abort))
+      .rejects.toThrow('无法传递')
+    expect(() => transferSnapshot('伪装.png', Buffer.from('不是图片'))).toThrow()
+    const stored = () => readdir(join(directory, '.chat_attachments')).then(entries => entries.sort())
+    const original = await stored()
+    await expect(withTransferStorage(storage, ownerId, files, abort, attach =>
+      runtime.db.transaction().execute(async tx => {
+        await subagentTransfer(storage, parent, files, attach, '回滚').save(tx, child)
+        throw new Error('模拟提交前失败')
+      }))).rejects.toThrow('模拟提交前失败')
+    expect(await stored()).toEqual(original)
+    expect(await deliveries.complete(parent, launch.runId, { status: 'completed', finalMessage: '完成' })).toBe(true)
+    await expect(inherited(parent)).rejects.toMatchObject({ code: 'attachment_unavailable' })
+    const next = { ...parent, runId: '后续父运行' }
+    const follow = await withTransferStorage(storage, ownerId, files, abort, attach =>
+      deliveries.continueChildSession(next, launch.childId, '续跑', { input: { task: '补充' }, modelIdentity: '测试模型' },
+        subagentTransfer(storage, next, files, attach, '补充')))
+    const current = (await deliveries.childIdentity(next, follow!.runId))!
+    await expect(inherited(next, current)).resolves.toEqual([files[0]])
+    await expect(inherited(parent, current)).rejects.toMatchObject({ code: 'attachment_unavailable' })
+    await expect(read(current)).resolves.toEqual(files)
+    const restored = await deliveries.readLaunch(next, follow!.runId)
+    expect(restored?.input.files).toMatchObject([{ name: '说明.md' }, { name: '图.png', data: '' }])
+    expect(restored?.input.files?.[1]?.id).not.toEqual(items[1]!.attach_id)
+  } finally {
+    await runtime.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('协作附件接受用户单文件上限，拒绝单项或整批多一字节，大文本不整份注入', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'transfer-limit-'))
+  const path = join(dir, 'sample.bin')
+  const signal = new AbortController().signal
+  const read = async (name: string) => {
+    const handle = await open(join(dir, name), 'r')
+    return { handle, size: (await handle.stat()).size }
+  }
+  try {
+    const file = await open(path, 'wx')
+    try { await file.truncate(ATTACHMENT_MAX_BYTES) } finally { await file.close() }
+    const one = await open(join(dir, 'one.bin'), 'wx')
+    try { await one.writeFile('1') } finally { await one.close() }
+    const items = [{ path: 'sample.bin' }]
+    const [snapshot] = await readTransferFiles(items, read, signal)
+    expect(Buffer.byteLength(snapshot!.data, 'base64')).toBe(ATTACHMENT_MAX_BYTES)
+    await expect(readTransferFiles([{ path: 'one.bin' }, ...items], read, signal)).rejects.toMatchObject({ index: 2, code: 'attachment_too_large' })
+    const larger = await open(path, 'a')
+    try { await larger.writeFile('1') } finally { await larger.close() }
+    await expect(readTransferFiles(items, read, signal)).rejects.toMatchObject({ index: 1, code: 'attachment_too_large' })
+    const turn = await transferTurn({}, '资料', [{ attach_id: '0123456789abcdef', name: '资料', ext: 'txt',
+      size: ATTACHMENT_MAX_BYTES, kind: 'text', mime: 'text/plain' }], async () => { throw new Error('不应读取大文本') })
+    expect(JSON.stringify(turn)).toContain('0123456789abcdef')
+  } finally { await rm(dir, { recursive: true, force: true }) }
+}, 15000)
+
+it('同一父运行连续交办保留子会话，重放、等待、取消和历史各自绑定原执行', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-child-rounds-'))
+  const path = join(dir, 'isolated.sqlite')
+  await initializeSqlite(path)
+  const { runtime, ownerId } = await openSqliteRuntime(path)
+  try {
+    const db = runtime.db
+    const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试'))
+    const parent = { ownerId, sessionId: String(session.id), runId: 'parent' }
+    const later = { ...parent, runId: 'later' }
+    const signal = new AbortController().signal
+    const deliveries = createSubagentDeliveryStore(db, '测试', undefined, 'sqlite')
+    let modelIdentity = '合成模型甲'
+    const service = createSubagentService({ ...communicationPorts(db, '测试'), deliveries,
+      parentBinding: async () => ({ agentId: 'builtin:main', modelIdentity }) })
+    const { run } = await service.spawn(parent, 'init', 'searcher', { task: '第一问' }, signal)
+    const id = run.childId
+    const send = (call: string) => service.send(parent, call, id, call, signal)
+    await expect(service.wait(later, id, signal)).rejects.toMatchObject({ code: 'WAIT_NOT_ALLOWED' })
+    await expect(service.inspectStatus(later, id, true)).rejects.toMatchObject({ code: 'WAIT_NOT_ALLOWED' })
+    await deliveries.complete(parent, run.runId, { status: 'completed', finalMessage: '第一答' })
+    expect(await service.wait(later, id, signal)).toMatchObject({ run_id: run.runId, finalMessage: '第一答' })
+    const changed = createSubagentService({ ...communicationPorts(db, '测试'), deliveries,
+      parentBinding: async () => ({ agentId: 'builtin:main', modelIdentity: '合成模型', workspaceFingerprint: '其他工作区' }) })
+    await expect(changed.send(later, 'blocked', id, '越界', signal)).rejects.toMatchObject({ code: 'AGENT_UNAVAILABLE' })
+    const second = await send('第二问')
+    if (!('run_id' in second)) throw new Error('缺少续聊回执')
+    const key = await deliveries.readBackgroundWaitTarget(parent, id, second.run_id)
+    expect(key?.deliveryKey).toBeTruthy()
+    await db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
+      toolCallId: 'waiting', childParentRunId: parent.runId, childId: key!.deliveryKey!, deadlineMs: null,
+    }))
+    await deliveries.complete(parent, second.run_id, { status: 'completed', finalMessage: '第二答' })
+    modelIdentity = '合成模型乙'
+    const third = await send('第三问')
+    if (!('run_id' in third)) throw new Error('缺少续聊回执')
+    expect(third.run_id).not.toBe(second.run_id)
+    expect(await send('第二问')).toMatchObject({ replayed: true, run_id: second.run_id })
+    expect(await deliveries.readLaunch(parent, third.run_id)).toMatchObject({ previousRunId: second.run_id, childId: id })
+    expect(await deliveries.childIdentity(parent, third.run_id)).toMatchObject({ sessionId: (await deliveries.childIdentity(parent, run.runId))!.sessionId })
+    expect(await service.wait(parent, id, signal)).toMatchObject({ run_id: third.run_id, status: 'queued' })
+    expect(await db.transaction().execute(tx => claimBackgroundWait(tx, parent, 'waiting', Date.now())))
+      .toMatchObject({ child_run_id: second.run_id, status: 'completed' })
+    await expect(service.cancel(parent, id, undefined, second.run_id)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+    expect(await service.wait(later, id, signal, second.run_id)).toMatchObject({ run_id: second.run_id, finalMessage: '第二答' })
+    await expect(service.wait(later, id, signal, '无效运行')).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+    expect(await deliveries.readOutcomeByExecution(parent, second.run_id, id)).toMatchObject({ finalMessage: '第二答' })
+    for (const other of [{ ...parent, sessionId: '999' }, { ...parent, ownerId: '22222222-2222-4222-8222-222222222222' }]) {
+      expect(await deliveries.readOutcomeByExecution(other, second.run_id, id)).toBeNull()
+      await expect(service.send(other, '第四问', id, '第四问', signal)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+    }
+    await deliveries.complete(parent, third.run_id, { status: 'failed', reasonCode: 'input_rejected' })
+    expect(await service.wait(later, id, signal)).toMatchObject({ run_id: third.run_id, reasonCode: 'input_rejected' })
+    await expect(send('第四问')).rejects.toMatchObject({ code: 'SESSION_NOT_RESUMABLE' })
+    const page = await service.history(parent, id, 20)
+    expect(page.model).toEqual({ id: '合成模型乙', selection: 'inherited' })
+    expect(page.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ run_id: second.run_id, model: { id: '合成模型甲', selection: 'inherited' } }),
+      expect.objectContaining({ run_id: third.run_id, model: { id: '合成模型乙', selection: 'inherited' } }),
+    ]))
+    expect((await service.list(parent)).runs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ runId: third.run_id, model: { id: '合成模型乙', selection: 'inherited' } }),
+    ]))
+    const history = JSON.stringify(page.items)
+    for (const answer of ['第一答', '第二答']) expect(history.split(answer)).toHaveLength(2)
+  } finally {
+    await runtime.close()
+    await rm(dir, { recursive: true, force: true })
+  }
 })

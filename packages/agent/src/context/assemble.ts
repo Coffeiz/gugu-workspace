@@ -1,3 +1,4 @@
+import { transferContent } from '../attachments/transfer.js'
 import { canonicalAgentToolName } from '../tools/configuration.js'
 
 import type { Block,CanonicalRunContext,CanonicalMessage,CompactionResult,CurrentUser,EntryInput,FrozenProviderRequest,Json,PersistedHistoryRow,PrepareContextInput,PreparedContext,RagContext,RunIdentity,ToolCall,ToolResult } from '../models.js'
@@ -712,9 +713,9 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
         interaction_id: pending.id,
       }, undefined, undefined, false, runOnly)
     },
-    async appendReminder(state, prompt) {
+    async appendReminder(state, prompt, files) {
       const prepared = await restore(state)
-      prepared.area.append({ role: 'user', content: prompt }, {
+      prepared.area.append({ role: 'user', content: transferContent(prompt, files) }, {
         source: 'agent_followup', persistencePolicy: 'request_only',
       })
       return save(state, prepared)

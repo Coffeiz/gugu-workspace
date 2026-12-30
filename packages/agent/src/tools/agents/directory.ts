@@ -1,3 +1,4 @@
+import { transferDescription, transferItems } from '../../attachments/transfer.js'
 import { agentFields, delegationReceipt, nextAgentAction } from './receipt.js'
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { approveBatchWrite } from '../confirmation.js'
@@ -36,10 +37,10 @@ const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(wait
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
-  agent_send: '向智能体派单或回报。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。',
-  agent_read: '分页读取历史、状态和交互。失败时查看 failure；单查某轮只传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早记录）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
-  agent_list: listGuide + '从属子会话传 type=subagent。',
-  agent_wait: '用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
+  agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。`,
+  agent_read: '分页读取历史、状态和交互。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早记录）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
+  agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
+  agent_wait: '单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
   agent_set: '查询或修改会话模型、推理档位或工作区。每次只提交一组变更。',
@@ -123,16 +124,17 @@ add(
     allowBackgroundReport: v.allow_background_report,
   }),
 )
-add('agent_send', 'sendToSubagent', z.strictObject({ target: child, message: text(12000) }), (v) => ({
+add('agent_send', 'sendToSubagent', z.strictObject({ target: child, message: text(12000), items: transferItems.optional() }), (v) => ({
   action: 'send',
   childId: childId(v),
   message: v.message,
+  ...(v.items ? { items: v.items } : {}),
 }))
-add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent'), message: text(12000) }), (v) => ({
+add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent'), message: text(12000), items: transferItems.optional() }), (v) => ({
   ...v,
   action: 'send',
 }))
-const send = { target: session, message: text(4000), if_busy: z.enum(['reject', 'queue']).optional() }
+const send = { target: session, items: transferItems.optional(), message: text(4000), if_busy: z.enum(['reject', 'queue']).optional() }
 add('agent_send', 'sendToSession', z.strictObject(send), scoped)
 const historyInput = { limit, cursor: text(1024).optional() }
 add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...historyInput }),
@@ -171,11 +173,14 @@ add(
   'agent_wait',
   'waitForSubagent',
   z.strictObject({
-    targets: z.array(z.strictObject({ target: child })).length(1),
+    targets: z.array(z.strictObject({ target: child, run_id: z.string().uuid().optional() })).length(1),
     mode: z.enum(['any', 'all']).optional(),
     timeout,
   }),
-  (v) => ({ childId: childId((v.targets as Row[])[0]!), timeout: v.timeout ?? 60 }),
+  (v) => {
+    const target = (v.targets as Row[])[0]!
+    return { childId: childId(target), ...(typeof target.run_id === 'string' && { runId: target.run_id }), timeout: v.timeout ?? 60 }
+  },
 )
 
 export const createRequest = z.strictObject({
@@ -225,7 +230,6 @@ const createSchemas = [false, true].map(external => [false, true].map(canSend =>
   const many = batch(item)
   return external ? z.union([item, many]) : z.union([item.extend({ type: sessionType }), many.extend({ type: sessionType })])
 }))
-const externalSend = z.strictObject(send)
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
@@ -259,8 +263,6 @@ function available(grants: readonly string[], external = false) {
     .filter(r => !grants.includes('deny:' + r.name) && allowsAction(r.action, grants, external))
     .map((r) => {
       switch (r.action) {
-        case 'sendToSession':
-          return external ? { ...r, schema: externalSend } : r
         case 'listSessions':
           return external ? { ...r, schema: externalList } : r
         case 'createSession': {
@@ -297,6 +299,10 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
     const parametersSchema = branches.length === 1 ? branches[0]! : { type: 'object', anyOf: branches }
     const description = name === 'agent_wait' && enabled.some(r => r.action === 'waitForSessions')
       ? waitGuide + (external ? '每项用 delivery_id 或 run_id，二选一。' : about.agent_wait)
+      : name === 'agent_send' && enabled.some(r => r.action === 'sendToSubagent')
+        ? about.agent_send + '同一父会话复用 child: 目标，运行中追加，已完成则续聊并返回新 run_id。'
+      : name === 'agent_read' && enabled.some(r => r.action === 'readSubagentHistory')
+        ? about.agent_read + 'child: 目标只传 target 和可选 limit、cursor，不传 run_id 或 delivery_id。'
       : external && name === 'agent_create' ? '创建会话，批量用 items（1–8 项），省略 driver 时使用咕咕。'
       : external && name === 'agent_list' ? listGuide + '消息用 agent_read，设置用 agent_set 传 target 查询。'
       : about[name]
@@ -372,6 +378,12 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
     if (misplaced) {
       best.value.usage_hint = '请把顶层的 target 和 delivery_id 或 run_id 移到 targets 数组的同一项中。即使只等待一个任务也需要数组。'
       best.value.example = waitExample
+    } else if (route.action === 'readSubagentHistory' && typeof fields?.target === 'string' && fields.target.startsWith('child:')) {
+      if (child.safeParse(fields.target).success) best.value.example = { target: fields.target }
+      best.value.usage_hint = '读取子任务只传 target 和可选 limit、cursor。移除 run_id、delivery_id 和 view。'
+    } else if (route.action === 'listSubagents' && fields?.type === 'subagent') {
+      best.value.example = { type: 'subagent' }
+      best.value.usage_hint = '列出子任务只传 type=subagent 和可选 include_creators、limit、cursor。移除 status，按返回状态筛选。'
     } else if (name === 'agent_read' && fields && Object.hasOwn(fields, 'view')) {
       best.value.usage_hint = '移除 view。传 target 读取历史，可选 limit 和 cursor。单查某轮状态时只追加 delivery_id 或 run_id。'
     } else if (name === 'agent_list' && fields && Object.hasOwn(fields, 'lifecycle')) {

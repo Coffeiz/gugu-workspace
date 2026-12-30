@@ -1,3 +1,4 @@
+import { transferDigest, withTransferStorage } from '@gugu/core/host/sessions'
 import { boundPostgresSession, inboxReceipt, prepareInboxDelivery, saveInboxDelivery, saveSessionReport } from '@gugu/core/host/sessions'
 import { subscribeSession } from '@gugu/core/agent-sessions'
 import { randomUUID } from 'node:crypto'
@@ -12,6 +13,7 @@ import { agentRunTransactionQuery, registerAgentRunStartupLocked } from '../run/
 export function createPostgresSessionDelivery(options: {
   pool: Pick<Pool, 'query'>
   db: Kysely<Database>
+  storageRoot?: string
   dispatchSecret: string
   dispatchTtlSeconds: number
   pin(identity: RunIdentity): Promise<RunModelPin & { accessVersion: string }>
@@ -40,7 +42,9 @@ export function createPostgresSessionDelivery(options: {
         const identity = { ownerId: sender.ownerId, sessionId: String(input.session_id), runId: randomUUID() }
         const pin = await observe(sender, () => 'model_pin', () => options.pin(identity))
         let phase = 'transaction_begin'
-        const result = await observe(sender, () => phase, () => options.db.transaction().execute(async tx => {
+        const result = await observe(sender, () => phase, () =>
+          withTransferStorage({ db: options.db, root: options.storageRoot ?? '', backend: 'postgres' }, sender.ownerId, request.files, signal,
+          attach => options.db.transaction().execute(async tx => {
           phase = 'transaction_write'
           const readyToCommit = <T>(result: T): T => {
             phase = 'transaction_commit'
@@ -55,9 +59,9 @@ export function createPostgresSessionDelivery(options: {
           const target = (await client.query<{ last_message_seq: string; title: string | null; source:string|null }>(`SELECT last_message_seq,title,source FROM agent_sessions
             WHERE id=$1 AND user_id=$2 AND source IS DISTINCT FROM 'subagent' FOR UPDATE`, [input.session_id, sender.ownerId])).rows[0]
           if (!target || (target.source && target.source !== 'web' &&
-              !await boundPostgresSession(tx,sender.ownerId,input.session_id)))
+              (request.files || !await boundPostgresSession(tx,sender.ownerId,input.session_id))))
             throw new Error('目标会话不可用或已变化')
-          const plan = await prepareInboxDelivery(tx, sender, callId, input.session_id, input.message)
+          const plan = await prepareInboxDelivery(tx, sender, callId, input.session_id, input.message, request.files)
           if (plan.error) return readyToCommit({ error: plan.error, code: plan.code })
           if (plan.replay) {
             const row = plan.replay
@@ -82,16 +86,22 @@ export function createPostgresSessionDelivery(options: {
             SET last_message_seq=last_message_seq+1,updated_at=clock_timestamp() WHERE id=$1 AND user_id=$2
             RETURNING last_message_seq,updated_at AS sent_at`, [input.session_id, sender.ownerId])
           const { last_message_seq, sent_at } = updated.rows[0]!
-          const content = [{ type: 'agent-message', from_session_id: Number(sender.sessionId),
-            from_session_title: source.title, from_source: source.source, from_message_id: source.message_id, sent_at: new Date(sent_at).toISOString() },
+          const subagent = (await client.query<{ child_id: string }>(`SELECT child_id FROM agent_subagent_bindings
+            WHERE owner_id=$1 AND parent_session_id=$2 AND child_session_id=$3 LIMIT 1`,
+          [sender.ownerId, String(input.session_id), Number(sender.sessionId)])).rows[0]
+          const content = [{ type: 'agent-message', transfer_digest: transferDigest(request.files), from_session_id: Number(sender.sessionId),
+            from_session_title: source.title, from_source: source.source,
+            ...(subagent && { from_subagent_id: subagent.child_id }),
+            from_message_id: source.message_id, sent_at: new Date(sent_at).toISOString() },
           { type: 'text', text: input.message }]
           const inserted = await client.query<{ id: number }>(`INSERT INTO agent_messages
             (session_id,message_seq,role,content,content_json,run_id,created_at,sent_at,origin)
             VALUES ($1,$2,'user',$3,$4,$5,$6,$6,'agent') RETURNING id`,
           [input.session_id, last_message_seq, input.message, JSON.stringify(content), route ? 'report:' + identity.runId : identity.runId, sent_at])
           const messageId = Number(inserted.rows[0]?.id)
+          const files = await attach(tx, messageId)
           if (route) return readyToCommit(await saveSessionReport(tx, options.dispatchSecret, sender, route,
-            callId, messageId, identity.runId, input.message))
+            callId, messageId, identity.runId, input.message, files))
           if (!Number.isSafeInteger(messageId) || messageId < 1 || !await registerAgentRunStartupLocked(client, identity))
             throw new Error('无法登记目标会话运行')
           await enqueueAgentRunLocked(client, options.dispatchSecret, identity, {
@@ -103,7 +113,7 @@ export function createPostgresSessionDelivery(options: {
           const dispatch = state.rows[0]?.state === 'queued' ? 'queued' as const : 'started' as const
           await saveInboxDelivery(tx, sender, callId, input.session_id, messageId, identity.runId, dispatch)
           return readyToCommit({ ...await subscription(identity.runId), message_id: messageId, dispatch })
-        }))
+        })))
         if (!result) return { kind: 'completed', successful: false, mutated: false,
           value: { code: 'busy', error: '目标会话忙碌，消息未投递' } }
         if ('error' in result)

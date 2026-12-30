@@ -1,3 +1,6 @@
+import { serveInbox, withTransferTicket } from '../../external-agents/transfer-ipc.js'
+import { readTransferFiles } from '@gugu/core/host/sessions'
+import type { ReadTransfer, TransferFile } from '@gugu/agent/attachments/transfer'
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
@@ -107,7 +110,7 @@ import { createOwnerToolRegistry } from '@gugu/core/tools/owner'
 import { createRuntimeUndoTransactionPort, createUndoStateMachine, UndoError } from '@gugu/core/undo'
 import { createAgentWorkspaceQueries } from '@gugu/core/workspaces'
 import { openLocalFile } from '@gugu/fs/node'
-import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
+import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES, validateTransferImage } from '@gugu/gateway/media/image'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
 import { createOrganizeMailTool } from '@gugu/core/host/tools'
 import { createAgentLog } from '@gugu/log'
@@ -174,6 +177,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
   const agentWorkspaces = createAgentWorkspaceQueries(createDesktopWorkspaceReadPort(hostRequest))
   const imageProcessor = createImImageProcessor()
+  const transferRoot = dirname(databasePath)
+  const sessionHost: typeof hostRequest = (method, params, signal) => {
+    const args = params.args as Record<string, unknown> | undefined
+    if (method !== 'agent.external.sessions' || params.name !== 'session_send' || !Array.isArray(args?.files))
+      return hostRequest(method, params, signal)
+    return withTransferTicket(transferRoot, args.files, files =>
+      hostRequest(method, { ...params, args: { ...args, files } }, signal))
+  }
   async function configuredAgentTools(names: readonly string[], signal?: AbortSignal, registered = false) {
     const disabled = await hostRequest('agent.tools.policy', {}, signal).then(value => {
       if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -312,7 +323,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const { scheduleSubagentWake, scheduleSubagentDeadline } = subagentWake
   let background: BackgroundShell | undefined
   const tasks = (secret: string) => background ??= new BackgroundShell(db,secret,scheduleSubagentWake)
+  const runLog = (secret: string) => createAgentLog({
+    regular: line => { void hostRequest('agent.log.append', { line, diagnostic: false }).catch(() => {}) },
+    diagnostic: line => { void hostRequest('agent.log.append', { line, diagnostic: true }).catch(() => {}) },
+    fingerprint: value => createHmac('sha256', secret).update(value).digest('hex'),
+  })
   const subagentRuntime = createDesktopSubagentRuntime({
+    runLog, compactionInstruction: () => readAgentPrompt('compress_conv.md', promptDirectory),
     db, ownerId, databasePath, signal: subagentWakeAbort.signal, running, runTasks,
     scheduleSubagentWake, agentWorkspaces, digest, runModel: (sessionId, runId) => sessionRuns.runModel(sessionId, runId),
     hostRequest, reflectionModelIdentity,
@@ -747,11 +764,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       throw new CoreError('conflict', '模型配置已变更，无法恢复原运行')
     if (checkpoint?.context?.replyContext?.locale) selection.locale = checkpoint.context.replyContext.locale
     if (checkpoint) contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences)
-    const agentLog = createAgentLog({
-      regular: line => { void hostRequest('agent.log.append', { line, diagnostic: false }).catch(() => {}) },
-      diagnostic: line => { void hostRequest('agent.log.append', { line, diagnostic: true }).catch(() => {}) },
-      fingerprint: value => createHmac('sha256', secret).update(value).digest('hex'),
-    })
+    const agentLog = runLog(secret)
     const builtinSkillMetadata = createBuiltinSkillMetadataReader(sceneBuiltins)
     const skillMetadata = withFileSkillMetadata({
       dataRoot: knowledgeRoot, list: builtinSkillMetadata, mapPath: path => path,
@@ -966,19 +979,31 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         return current && desktopScheduleImConnection(current) === binding.connection_id ? target : null
       },
     }
+    const transferStorage = { db, validateImage: validateTransferImage, root: dirname(databasePath), backend: 'sqlite' as const }
+    const readFiles: ReadTransfer = async (identity, items, signal) => {
+      if (!desktopReply || scheduled || imSession || !await authorize(identity)) throw new Error('附件来源未授权')
+      const files = await readTransferFiles(items, async path => {
+        if (!/^\/(personal|project|workspace)\//u.test(path)) return null
+        const file = await fileSources.resolveFilePath(identity, path, signal)
+        return file ? openLocalFile(file.root, file.relativePath) : null
+      }, signal, { ...transferStorage, identity })
+      if (!await authorize(identity)) throw new Error('附件来源已失效')
+      return files
+    }
     const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery, async (owner, targetId) => {
       const ownerKey = dataContext(owner).ownerId.replaceAll('-', '')
       const { rows: [row] } = await sql<{ active_run_id: string | null }>`
         SELECT active_run_id FROM agent_sessions WHERE user_id=${ownerKey} AND id=${targetId}`.execute(db)
       if (!row?.active_run_id) return false
       return settleClosedSqliteInteraction(db, databasePath, { ownerId: owner, sessionId: String(targetId), runId: row.active_run_id })
-    }, { secret, wake: scheduleSubagentWake }) : undefined
+    }, { secret, wake: scheduleSubagentWake }, undefined, dirname(databasePath)) : undefined
     const directory = delivery && !scheduled
-      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,hostRequest,db,
+      ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,sessionHost,db,
           imSession ? (identity, signal) => ownerImReplySource(db, identity,
             () => authorizeOwnerTool(identity, 'session_send', signal),
             () => scheduleImTarget(identity, signal)) : undefined)
       : {sessions:delivery ? {...sessions,receipt:delivery.receipt}:sessions,sessionSend:delivery?.sessionSend}
+    if (directory.sessionSend) directory.sessionSend.readFiles = readFiles
     const registry = createOwnerToolRegistry({
       ...directory,
       sessions: delivery && !scheduled ? withSessionDecisions(directory.sessions, {
@@ -1210,7 +1235,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
         deepResearch, imageSearch, memberImageSearch: groupChat ? paidSearchTools(undefined, imageMode !== true).imageSearch : undefined, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
-        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', ownerBackgroundWait),
+        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', ownerBackgroundWait, { ...transferStorage, readFiles }),
       })
     const adapter = adapterFor(config)
     const imageOverride = config.capability_overrides?.image ?? config.image
@@ -1656,28 +1681,51 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
   let closing: Promise<void> | undefined
   return {
-    async inbox(input: Record<string,unknown>, signal: AbortSignal) {
-      if (input.op === 'wait_changed') {
-        const target = input.target
-        if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 2147483647)
-          throw new CoreError('invalid_request', '等待目标无效')
-        if (await expediteExternalWaits(db, ownerId, target)) void subagentWake.scanBackgroundWaits()
-        return {}
-      }
-      const secret=await loadSqliteAgentRunSecret(db,databasePath)
-      if(input.op!=='local') return nativeInbox(db,ownerId,secret,input)
-      const {source,target,run,key,message,driver,title}=input
-      if(typeof source!=='number'||!Number.isSafeInteger(source)||source<=2147483647||
-        typeof target!=='number'||!Number.isSafeInteger(target)||target<=0||target>2147483647||
-        typeof message!=='string'||!message.trim()||typeof key!=='string'||!key||
-        typeof run!=='string'||!run||typeof driver!=='string'||typeof title!=='string')
-        throw new CoreError('invalid_request','无效投递')
-      const port=createDesktopSessionDelivery(db,wakeSessionDelivery,undefined,{secret,wake:scheduleSubagentWake},{
-        title, driver,
+    async inbox(frame: Record<string,unknown>, signal: AbortSignal) {
+      return serveInbox(transferRoot, frame, async input => {
+        signal.throwIfAborted()
+        if (input.op === 'validate_image') {
+          const file = Array.isArray(input.files) && input.files.length === 1 ? input.files[0] as TransferFile : undefined
+          if (!file || file.kind !== 'image') throw new CoreError('invalid_request', '图片参数无效')
+          return { valid: await validateTransferImage(Buffer.from(file.data, 'base64'), signal) }
+        }
+        if (input.op === 'preview') {
+          const file = Array.isArray(input.files) && input.files.length === 1 ? input.files[0] as TransferFile : undefined
+          const budget = Number(input.maxBytes)
+          if (!file || file.kind !== 'image' || !Number.isSafeInteger(budget) || budget < 1 ||
+              Buffer.byteLength(file.data, 'base64') > IM_IMAGE_MAX_INPUT_BYTES) return {}
+          const result = await imageProcessor.fit({
+            bytes: Buffer.from(file.data, 'base64'), mime: file.mime, ext: file.mime.slice(6),
+          }, {}, signal, budget)
+          return result ? { mime: result.mime, data: Buffer.from(result.bytes).toString('base64') } : {}
+        }
+        if (input.op === 'wait_changed') {
+          const target = input.target
+          if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 2147483647)
+            throw new CoreError('invalid_request', '等待目标无效')
+          if (await expediteExternalWaits(db, ownerId, target)) void subagentWake.scanBackgroundWaits()
+          return {}
+        }
+        const secret=await loadSqliteAgentRunSecret(db,databasePath)
+        if(input.op!=='local' && input.op!=='local_receipt') return nativeInbox(db,ownerId,secret,input)
+        const {source,target,run,key,message,driver,title}=input
+        if(typeof source!=='number'||!Number.isSafeInteger(source)||source<=2147483647||
+          typeof target!=='number'||!Number.isSafeInteger(target)||target<=0||target>2147483647||
+          typeof key!=='string'||!key||
+          typeof run!=='string'||!run)
+          throw new CoreError('invalid_request','无效投递')
+        const origin = typeof title === 'string' && typeof driver === 'string' ? { title, driver } : undefined
+        const port=createDesktopSessionDelivery(db,wakeSessionDelivery,undefined,{secret,wake:scheduleSubagentWake},origin, dirname(databasePath))
+        const sender = { ownerId, sessionId:String(source), runId:run, roundId:'native' }
+        if (input.op === 'local_receipt') {
+          const found = await port.receipt(sender, { session_id: target, title: '', source: null }, key)
+          return found ? { ...found, target_session_id: target, delivery_id: found.run_id, dispatch: 'replayed' } : {}
+        }
+        if (!origin || typeof message !== 'string' || !message.trim()) throw new CoreError('invalid_request','无效投递')
+        const result=await port.sessionSend.commit(sender,
+          {session_id:target,message,if_busy:input.queue===true?'queue':'reject'},{toolCallId:key,files:input.files as TransferFile[] | undefined},signal)
+        return result.kind==='completed' ? result.value : {error:'投递未完成'}
       })
-      const result=await port.sessionSend.commit({ownerId,sessionId:String(source),runId:run,roundId:'native'},
-        {session_id:target,message,if_busy:input.queue===true?'queue':'reject'},{toolCallId:key},signal)
-      return result.kind==='completed' ? result.value : {error:'投递未完成'}
     },
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async backgroundTask(sessionId: number, raw: unknown) {

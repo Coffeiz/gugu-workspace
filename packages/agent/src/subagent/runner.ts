@@ -1,6 +1,7 @@
+import { createAgentCompactionPort, createLazyAgentCompactionPort, type AgentCompactionOptions } from '../context/compaction-runtime.js'
 import { collaborationDirectory } from '../tools/agents/directory.js'
 import { createCanonicalRunner } from '../runner.js'
-import type { RunCheckpoint, PrepareContextInput } from '../models.js'
+import type { RunCheckpoint, PrepareContextInput, RunCapabilities } from '../models.js'
 import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from './contracts.js'
 
 type RunnerOptions = Parameters<typeof createCanonicalRunner>[0]
@@ -21,26 +22,44 @@ export function delegatedTerminalOutcome(state: Pick<RunCheckpoint<unknown>, 'st
 }
 
 /** 由普通派单器驱动的子会话 Runner。 */
-export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch: DelegatedAgentLaunch, options: RunnerOptions,
+export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch: DelegatedAgentLaunch, options: RunnerOptions & {
+  summary?: Pick<AgentCompactionOptions, 'provider' | 'maxOutputTokens' | 'instruction'>
+},
   onPrepared: (tools: readonly string[]) => void = () => {}) {
   const { identity } = launch
   const observation = options.runtime.observation
+  const summary = options.summary
+  function directory(capabilities?: RunCapabilities) {
+    const allowed = new Set<string>([...preset.toolNames, 'shell', 'agent_message'])
+    const selected = (capabilities?.tools ?? []).filter(tool => allowed.has(tool.name))
+    if (capabilities?.collaborationGrants?.includes('parent')) selected.push({ name: 'agent_message', schema: { delegationAudience: 'child' } })
+    return collaborationDirectory(selected)
+  }
   return createCanonicalRunner({
     ...options,
     context: {
       ...options.context,
       compactionHistory: 'latest',
+      // 恢复运行时也按当前授权重建摘要请求，禁止沿用父会话的提示词或工具目录。
+      compaction: summary ? createLazyAgentCompactionPort(async signal => {
+        const abort = signal ?? new AbortController().signal
+        const loaded = await options.context.load(identity, abort)
+        if ('kind' in loaded || !loaded.accessScopeHash || loaded.modelIdentity !== launch.modelIdentity) throw new Error('子会话压缩授权已失效')
+        const input = await preset.prepareContext(launch, abort)
+        return createAgentCompactionPort({
+          ...summary, identity, modelIdentity: loaded.modelIdentity, stableSystem: input.systemPrompt ?? '',
+          scope: loaded.accessScopeHash, scopeRevision: loaded.accessScopeHash, contextTokens: loaded.contextWindow,
+          async loadTools() { return directory(loaded.capabilities).tools.map(tool => tool.schema) },
+          digest: options.context.digest, nextId: options.context.nextId, diagnostic: error => { throw error },
+        })
+      }) : options.context.compaction,
       async load(candidate, signal) {
         if (candidate.ownerId !== identity.ownerId || candidate.runId !== identity.runId || candidate.sessionId !== identity.sessionId)
           throw new Error('子 Agent 运行身份不匹配')
         const loaded = await options.context.load(candidate, signal)
         if ('kind' in loaded) throw new Error('子 Agent 模型上下文不可用')
         if (loaded.modelIdentity !== launch.modelIdentity) throw new Error('子 Agent 模型绑定不匹配')
-        const allowed = new Set<string>([...preset.toolNames, 'shell', 'agent_message'])
-        const inherited=loaded.capabilities?.collaborationGrants?.includes('parent')
-        const selected=(loaded.capabilities?.tools ?? []).filter(tool => allowed.has(tool.name))
-        if(inherited)selected.push({name:'agent_message',schema:{delegationAudience:'child'}})
-        const {tools,grants}=collaborationDirectory(selected)
+        const { tools, grants } = directory(loaded.capabilities)
         const input = await preset.prepareContext(launch, signal)
         if (launch.previousRunId) {
           const previous = await options.runtime.store.read({ ...identity, runId: launch.previousRunId })
@@ -53,7 +72,7 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
             content: entry.message.content, contentJson: entry.message.content,
             roundId: entry.roundId, canonicalBatchId: entry.batchId, source: entry.source,
           }))
-          if (previous.text && !history.some(row => row.role === 'assistant' && row.content === previous.text)) {
+          if (previous.text && !(history.at(-1)?.role === 'assistant' && history.at(-1)?.content === previous.text)) {
             const sequence = history.length + 1
             history.push({
               ownerId: identity.ownerId, sessionId: identity.sessionId, id: String(sequence),

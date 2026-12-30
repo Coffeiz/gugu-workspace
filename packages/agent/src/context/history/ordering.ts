@@ -137,7 +137,8 @@ export function restoreHistoryForRequest(row: PersistedHistoryRow, options: Hist
     const text = typeof agentBlock.text === 'string' && agentBlock.text
       ? agentBlock.text
       : values.filter(block => block.type === 'text').map(block => String(block.text ?? '')).join('')
-    return { ...message, content: [{ type: 'text', text: formatAgentMessageText({ ...agentBlock, text } as unknown as Record<string, unknown>) }] }
+    const refs = formatAttachmentReferences(normalizePersistedRow(row).attachments)
+    return { ...message, content: [{ type: 'text', text: formatAgentMessageText({ ...agentBlock, text: text + refs } as unknown as Record<string, unknown>) }] }
   }
   if (row.role === 'assistant' && !values.some(block => ['tool_call', 'tool_use'].includes(block.type)
     || block.type === 'text' && String(block.text ?? '').trim()) && !row.files?.length && !row.quote)

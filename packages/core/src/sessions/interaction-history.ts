@@ -117,7 +117,7 @@ export async function readDelegatedPromptBindings(db: Kysely<any>, backend: 'pos
     ? sql`p.status IN ('running','waiting','completed')` : sql.raw(postgresDelegatedParentActive)
   const { rows } = await sql<{ prompt_id: number; run_id: string; child_id: string; authorized: boolean | number;
     child_session_id: number; child_run_id: string; interaction_id: string }>`
-    SELECT i.id AS prompt_id,p.run_id,d.child_id,b.session_id AS child_session_id,b.run_id AS child_run_id,b.interaction_id,
+    SELECT i.id AS prompt_id,p.run_id,substr(d.child_id,1,8) AS child_id,b.session_id AS child_session_id,b.run_id AS child_run_id,b.interaction_id,
       (${parentActive} AND c.status='waiting' AND d.status IN ('queued','running')
         ${controls}
         ${dispatch}) AS authorized

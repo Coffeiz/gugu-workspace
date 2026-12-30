@@ -13,6 +13,13 @@ export const DESKTOP_ARCHIVE_TIMEOUT_MS = 120_000
 export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
   'workspace.sync.exportLocal', 'preferences.exportBusinessArchive', 'preferences.preflightBusinessArchive', 'preferences.applyBusinessArchive',
 ]
+// 加密附件票据本身很小，但解包、图像检查和持久化都在请求时限内。
+export function desktopRequestTimeout(method: string, params: unknown) {
+  if (DESKTOP_ARCHIVE_METHODS.includes(method)) return DESKTOP_ARCHIVE_TIMEOUT_MS
+  if (method !== 'external.inbox' || !params || typeof params !== 'object' || !('input' in params)) return
+  const input = params.input
+  if (input && typeof input === 'object' && ('files' in input || ('op' in input && input.op === 'claim'))) return 120_000
+}
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
 export const CHUNKED_AGENT_METHODS = ['external.read', 'calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
@@ -409,7 +416,7 @@ export type DesktopReply<T> =
     }
 export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; workspaceId?: string; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
 export interface DesktopAgentMessage {
-  agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
+  agentMessage?: { from_agent?: string; from_subagent_id?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   id: number
   role: 'user' | 'assistant'
   text: string

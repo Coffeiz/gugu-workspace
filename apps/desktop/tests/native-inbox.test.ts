@@ -1,3 +1,4 @@
+import { transferSnapshot, readTransferFiles } from '@gugu/core/host/sessions'
 import { expect, it } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -54,12 +55,13 @@ it('跨驱动派发、合并、领取重放、多轮委派、撤回及本机消�
       undefined,
       { secret, wake() {} },
       { title: '合成来源', driver: 'Codex' },
+      root,
     )
     const send = (id: number, r: string) =>
       local.sessionSend.commit(
         { ownerId, sessionId: String(id), roundId: 'native', runId: r },
         { session_id: session.id, message: '合成结果', if_busy: 'queue' },
-        { toolCallId: 'back' },
+        { toolCallId: 'back', files: [transferSnapshot('报告.md', Buffer.from('合成附件'))] },
         new AbortController().signal,
       )
 
@@ -75,6 +77,12 @@ it('跨驱动派发、合并、领取重放、多轮委派、撤回及本机消�
     expect(
       await createAgentInbox(db, secret).pending({ ownerId, sessionId: String(session.id), runId: 'main' }),
     ).toHaveLength(1)
+    const recipient = { ownerId, sessionId: String(session.id), runId: 'main' }
+    const [received] = await createAgentInbox(db, secret).pending(recipient)
+    expect(received!.files).toMatchObject([{ name: '报告.md' }])
+    const [copy] = await readTransferFiles([{ attach_id: received!.files![0]!.id }], async () => null,
+      new AbortController().signal, { db, root, identity: recipient, backend: 'sqlite' })
+    expect(Buffer.from(copy!.data, 'base64').toString()).toBe('合成附件')
     expect(await send(second, String(nested.delivery_id))).toMatchObject({ value: { dispatch: 'queued' } })
     expect(await send(first, 'independent')).toMatchObject({ value: { dispatch: 'queued' } })
     const queued = await stage(first, second, 'new', '撤回')

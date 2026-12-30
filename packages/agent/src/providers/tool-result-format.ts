@@ -42,6 +42,10 @@ function visibleFields(name: string, fields: Fields, failed: boolean, outcome: s
         ['title', 'source_url', 'image_url', 'snippet', 'width', 'height', 'similarity'].includes(key) && value != null)) : {}
     })
   }
+  if (name === 'send_item' && failed) {
+    if (result.code === result.error_code) delete result.error_code
+    if (result.error === result.message) delete result.message
+  }
   if (result.success === !failed) delete result.success
   if (result.ok === !failed) delete result.ok
   if (result.status === outcome) delete result.status

@@ -29,7 +29,7 @@ export async function registerBackgroundWait(tx: Kysely<Database>, parent: RunId
     ON CONFLICT (owner_id,parent_session_id,waiting_run_id,tool_call_id) DO NOTHING`.execute(tx)
 }
 
-const childDelivery = (field: 'status' | 'updated_at') => sql`(
+const childDelivery = (field: 'status' | 'updated_at' | 'child_run_id') => sql`(
   SELECT ${sql.ref('d.' + field)} FROM agent_subagent_deliveries d
   WHERE d.owner_id=agent_subagent_background_waits.owner_id
     AND d.parent_session_id=agent_subagent_background_waits.parent_session_id
@@ -58,13 +58,13 @@ export async function readReadyBackgroundWaits(db: Kysely<Database>, ownerId: st
 /** 与唤醒入队在同一事务领取，失败回滚后仍可重试。 */
 export async function claimBackgroundWait(tx: Kysely<Database>, parent: RunIdentity, toolCallId: string, nowMs: number) {
   assertRunIdentity(parent)
-  const { rows } = await sql<{ child_id: string; status: ChildStatus; resolution: 'completed' | 'timeout'; deadline_ms: number | string | null; child_updated_at: string }>`
+  const { rows } = await sql<{ child_id: string; child_run_id: string; status: ChildStatus; resolution: 'completed' | 'timeout'; deadline_ms: number | string | null; child_updated_at: string }>`
     UPDATE agent_subagent_background_waits
     SET resolution=CASE WHEN ${pending} THEN 'timeout' ELSE 'completed' END
     WHERE owner_id=${parent.ownerId} AND parent_session_id=${parent.sessionId}
       AND waiting_run_id=${parent.runId} AND tool_call_id=${toolCallId} AND resolution IS NULL
       AND (NOT ${pending} OR deadline_ms <= ${nowMs})
-    RETURNING child_id,${childStatus} AS status,resolution,deadline_ms,${childDelivery('updated_at')} AS child_updated_at
+    RETURNING child_id,${childDelivery('child_run_id')} AS child_run_id,${childStatus} AS status,resolution,deadline_ms,${childDelivery('updated_at')} AS child_updated_at
   `.execute(tx)
   const result = rows[0]
   if (!result) return null
@@ -76,13 +76,14 @@ export async function claimBackgroundWait(tx: Kysely<Database>, parent: RunIdent
         AND waiting_run_id=${parent.runId} AND tool_call_id=${toolCallId}`.execute(tx)
     resolution = 'timeout'
   }
-  return { child_id: result.child_id, status: result.status, resolution }
+  return { child_id: result.child_id, child_run_id: result.child_run_id, status: result.status, resolution }
 }
 
 export type BackgroundWaitWake = {identity:RunIdentity, toolCallId:string,peer:Record<string,unknown>} | {
   readonly identity: RunIdentity
   readonly toolCallId: string
   readonly childId: string
+  readonly runId?: string
   readonly status: ChildStatus
   readonly timedOut: boolean
 }
@@ -98,7 +99,7 @@ export async function dispatchBackgroundWait(
     const result = await claimBackgroundWait(tx, entry.identity, entry.toolCallId, nowMs)
     if (!result) return false
     await enqueue(tx, {
-      ...entry, childId: result.child_id, status: result.status, timedOut: result.resolution === 'timeout',
+      ...entry, runId: result.child_run_id, childId: result.child_id.slice(0, 8), status: result.status, timedOut: result.resolution === 'timeout',
     })
     return true
   })

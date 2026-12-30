@@ -1,3 +1,4 @@
+import type { TransferDelivery } from '../attachments/transfer.js'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
@@ -30,7 +31,7 @@ function scope(parent: RunIdentity) {
 const reference = 'subagent:final:v1'
 const stableChildCollision = Symbol('子会话短 ID 冲突')
 const launchReference = 'subagent:launch:v1'
-type SavedLaunch = Pick<DelegatedAgentLaunch, 'input' | 'modelIdentity' | 'workspaceFingerprint' | 'childId' | 'previousRunId'>
+type SavedLaunch = Pick<DelegatedAgentLaunch, 'input' | 'modelIdentity' | 'modelId' | 'workspaceFingerprint' | 'childId' | 'previousRunId'>
 const deliveryIdentity = (parent: RunIdentity, childRunId: string) => ({
   ...parent, runId: createHash('sha256').update(JSON.stringify([parent.runId, childRunId])).digest('hex'),
 })
@@ -47,7 +48,7 @@ export function createSubagentOutcomeDecoder(secret: string) {
     if (!row.nonce || !row.payload) return null
     const outcome = codec.decryptContinuation<DelegatedAgentOutcome>(deliveryIdentity(parent, row.child_run_id), reference, row.nonce, row.payload)
     if (outcome.status !== row.status) throw new Error('子运行终态与交付记录不匹配')
-    return { childId: row.child_id, ...outcome }
+    return { childId: row.child_id.slice(0, 8), ...outcome }
   }
 }
 
@@ -68,12 +69,13 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
   const decode = createSubagentOutcomeDecoder(secret)
   const encode = createSubagentOutcomeEncoder(secret)
 
-  async function read(parent: RunIdentity, childId: string) {
+  async function read(parent: RunIdentity, childId: string, runId?: string) {
     const { rows: [row] } = await sql<SubagentDeliveryRow>`SELECT child_id,child_run_id,request_digest,status,updated_at,nonce,payload,consumed_checkpoint_version
-      FROM agent_subagent_deliveries WHERE ${scope(parent)} AND child_id=${childId}`.execute(db)
+      FROM agent_subagent_deliveries WHERE ${scope(parent)}
+        AND ${runId ? sql`substr(child_id,1,8)=${childId} AND child_run_id=${runId}` : sql`child_id=${childId}`}`.execute(db)
     if (!row) return null
     const outcome = decode(parent, row)
-    return { childId: row.child_id, runId: row.child_run_id, status: row.status, updatedAt: row.updated_at,
+    return { childId: row.child_id.slice(0, 8), runId: row.child_run_id, status: row.status, updatedAt: row.updated_at,
       consumed: row.consumed_checkpoint_version != null, outcome }
   }
 
@@ -188,14 +190,30 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       WHERE ${scope(parent)} AND child_run_id=${runId} AND launch.payload IS NOT NULL AND (${includeTerminal ? 1 : 0}=1 OR status IN ('queued','running'))`.execute(db)
     if (!row) return null
     const launch = codec.decryptContinuation<SavedLaunch>(deliveryIdentity(parent, runId), launchReference, row.nonce, row.payload)
-    return { ...launch, childId: row.child_id }
+    return { ...launch, childId: row.child_id.slice(0, 8) }
   }
 
-  async function resolveWaitTarget(caller: RunIdentity, childId: string) {
-    const local = await read(caller, childId)
-    if (local) return { parent: caller, delivery: local }
+  async function resolveWaitTarget(caller: RunIdentity, childId: string, runId?: string) {
     const childSession = await resolveChildSession(caller, childId)
-    if (!childSession) return null
+    if (runId && runId !== childSession?.delivery.runId) {
+      if (!childSession) return null
+      // 只回查原绑定子会话内的已结束执行，不能凭一个运行号访问兄弟任务。
+      const { rows: [row] } = await sql<{ parent_run_id: string; child_id: string }>`SELECT d.parent_run_id,d.child_id
+        FROM agent_subagent_deliveries d JOIN agent_subagent_executions e USING(child_run_id)
+        JOIN agent_subagent_bindings b ON b.child_session_id=e.child_session_id AND b.owner_id=d.owner_id
+          AND b.parent_session_id=d.parent_session_id
+        WHERE d.owner_id=${caller.ownerId} AND d.parent_session_id=${caller.sessionId}
+          AND b.child_id=${childId} AND d.child_run_id=${runId} AND d.payload IS NOT NULL`.execute(db)
+      if (!row) return null
+      const parent = { ...caller, runId: row.parent_run_id }
+      const delivery = await read(parent, row.child_id)
+      return delivery?.outcome ? { parent, delivery } : null
+    }
+    if (!childSession) {
+      const local = await read(caller, childId)
+      return local ? { parent: caller, delivery: local } : null
+    }
+    if (childSession.parent.runId === caller.runId || childSession.delivery.outcome) return childSession
     const launch = await readLaunch(childSession.parent, childSession.delivery.runId, true)
     return launch?.input.allowBackgroundReport ? childSession : null
   }
@@ -220,17 +238,18 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       const { rows: [row] } = await sql<SubagentDeliveryRow & { parent_run_id: string }>`
         SELECT parent_run_id,child_id,child_run_id,status,nonce,payload
         FROM agent_subagent_deliveries WHERE owner_id=${recipient.ownerId}
-          AND parent_session_id=${recipient.sessionId} AND child_run_id=${childRunId} AND child_id=${childId}`.execute(db)
+          AND parent_session_id=${recipient.sessionId} AND child_run_id=${childRunId} AND substr(child_id,1,8)=${childId}`.execute(db)
       return row ? decode({ ...recipient, runId: row.parent_run_id }, row) : null
     },
     resolveChildSession,
     resolveWaitTarget,
-    async readBackgroundWaitTarget(caller: RunIdentity, childId: string) {
+    async readBackgroundWaitTarget(caller: RunIdentity, childId: string, runId?: string) {
       const target = await resolveWaitTarget(caller, childId)
       const status = target?.delivery.status
-      return target && (status === 'queued' || status === 'running')
-        ? { parentRunId: target.parent.runId, status }
-        : null
+      if (!target || (runId && runId !== target.delivery.runId) || (status !== 'queued' && status !== 'running')) return null
+      const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_deliveries
+        WHERE ${scope(target.parent)} AND child_run_id=${target.delivery.runId}`.execute(db)
+      return row ? { parentRunId: target.parent.runId, status, ...(row.child_id !== childId && { deliveryKey: row.child_id }) } : null
     },
     async listChildSessions(caller: RunIdentity, limit = 32, after?: { updatedAt: string; childId: string }) {
       assertRunIdentity(caller)
@@ -242,14 +261,14 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
         WHERE c.owner_id=${caller.ownerId} AND c.parent_session_id=${caller.sessionId}
           ${after ? sql`AND (d.updated_at < ${after.updatedAt} OR (d.updated_at = ${after.updatedAt} AND c.child_id > ${after.childId}))` : sql``}
         ORDER BY d.updated_at DESC,c.child_id LIMIT ${limit}`.execute(db)
-      return rows.map(row => ({ parentRunId: row.parent_run_id, childId: row.child_id, runId: row.child_run_id, status: row.status, updatedAt: row.updated_at }))
+      return rows.map(row => ({ parentRunId: row.parent_run_id, childId: row.child_id.slice(0, 8), runId: row.child_run_id, status: row.status, updatedAt: row.updated_at }))
     },
     async listChildRuns(origin: RunIdentity, childId: string, runId: string) {
       assertRunIdentity(origin)
       const execution = await lookupChildExecution(origin, runId)
       const { rows } = await sql<{parent_run_id:string; child_run_id:string; updated_at:string}>`
         SELECT d.parent_run_id,d.child_run_id,d.updated_at FROM agent_subagent_deliveries d
-        WHERE d.owner_id=${origin.ownerId} AND d.parent_session_id=${origin.sessionId} AND d.child_id=${childId}
+        WHERE d.owner_id=${origin.ownerId} AND d.parent_session_id=${origin.sessionId} AND substr(d.child_id,1,8)=${childId}
         ${execution ? sql`AND EXISTS (SELECT 1 FROM agent_subagent_executions e
           WHERE e.child_run_id=d.child_run_id AND e.child_session_id=${Number(execution.sessionId)})` : sql`AND d.parent_run_id=${origin.runId} AND d.child_run_id=${runId}`}
         ORDER BY d.updated_at,d.child_run_id`.execute(db)
@@ -258,7 +277,7 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     async list(parent: RunIdentity) {
       const { rows } = await sql<SubagentDeliveryRow>`SELECT child_id,child_run_id,status,updated_at
         FROM agent_subagent_deliveries WHERE ${scope(parent)} ORDER BY updated_at DESC,child_id LIMIT 32`.execute(db)
-      return rows.map(row => ({ parentRunId: parent.runId, childId: row.child_id, runId: row.child_run_id, status: row.status, updatedAt: row.updated_at }))
+      return rows.map(row => ({ parentRunId: parent.runId, childId: row.child_id.slice(0, 8), runId: row.child_run_id, status: row.status, updatedAt: row.updated_at }))
     },
     async activeExecutions(parent: RunIdentity): Promise<RunIdentity[]> {
       assertRunIdentity(parent)
@@ -275,12 +294,12 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
     async hasPending(parent: RunIdentity, excluded: readonly string[] = []) {
       const { rows } = await sql`SELECT 1 FROM agent_subagent_deliveries
         WHERE ${scope(parent)} AND status IN ('queued','running')
-          ${excluded.length ? sql`AND child_id NOT IN (${sql.join(excluded)})` : sql``} LIMIT 1`.execute(db)
+          ${excluded.length ? sql`AND substr(child_id,1,8) NOT IN (${sql.join(excluded)})` : sql``} LIMIT 1`.execute(db)
       return rows.length > 0
     },
-    async isPending(parent: RunIdentity, childId: string) {
+    async isPending(parent: RunIdentity, childId: string, runId?: string) {
       const { rows } = await sql`SELECT 1 FROM agent_subagent_deliveries
-        WHERE ${scope(parent)} AND child_id=${childId} AND status IN ('queued','running')`.execute(db)
+        WHERE ${scope(parent)} AND substr(child_id,1,8)=${childId} ${runId ? sql`AND child_run_id=${runId}` : sql``} AND status IN ('queued','running')`.execute(db)
       return rows.length > 0
     },
     childIdentity: lookupChildExecution,
@@ -297,12 +316,12 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
       })
     },
     readLaunch,
-    async continueChildSession(parent: RunIdentity, childId: string, callId: string, launch: SavedLaunch) {
+    async continueChildSession(parent: RunIdentity, childId: string, callId: string, launch: SavedLaunch, transfer?: TransferDelivery, expectedRunId?: string) {
       assertRunIdentity(parent)
       if (!sessionBackend) return null
       const receipt = `continue:${callId}`
       const requestDigest = createHmac('sha256', secret).update('subagent:continue:v1\0')
-        .update(JSON.stringify([childId, launch.input.task])).digest('hex')
+        .update(JSON.stringify([childId, launch.input.task, ...(transfer ? [transfer.digest] : [])])).digest('hex')
       return db.transaction().execute(async tx => {
         const { rows: [head] } = await sql<{ current_run_id: string; child_session_id: number }>`
           SELECT c.current_run_id,c.child_session_id FROM agent_subagent_bindings c
@@ -316,19 +335,24 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
           if (prior.request_digest !== requestDigest) throw new Error('子会话续跑回执与请求不匹配')
           return { runId: prior.child_run_id, created: false }
         }
-        const { rows: [previous] } = await sql<{ parent_run_id: string; status: string }>`
-          SELECT parent_run_id,status FROM agent_subagent_deliveries
+        if (expectedRunId && head.current_run_id !== expectedRunId) throw new Error('子会话执行已变更')
+        const { rows: [previous] } = await sql<{ occupied: boolean | number; status: string }>`
+          SELECT EXISTS(SELECT 1 FROM agent_subagent_deliveries WHERE ${scope(parent)} AND child_id=${childId}) AS occupied,
+            status FROM agent_subagent_deliveries
           WHERE owner_id=${parent.ownerId} AND parent_session_id=${parent.sessionId}
             AND child_run_id=${head.current_run_id}`.execute(tx)
         if (!previous || !['completed', 'partial'].includes(previous.status)) return null
-        // 同一父 Run 内已存在的等待回执继续对应原执行。
-        if (previous.parent_run_id === parent.runId) return null
+        // 会话短号保持不变。等待表以父运行和交付键作外键，同轮续聊必须保留每次执行的独立键。
         const runId = randomUUID()
+        const deliveryKey = previous.occupied ? childId + ':' + runId : childId
         const inserted = await sql`INSERT INTO agent_subagent_deliveries
           (owner_id,parent_session_id,parent_run_id,call_id,child_id,child_run_id,request_digest,status,updated_at)
-          VALUES(${parent.ownerId},${parent.sessionId},${parent.runId},${receipt},${childId},${runId},${requestDigest},'queued',${now()})
+          VALUES(${parent.ownerId},${parent.sessionId},${parent.runId},${receipt},${deliveryKey},${runId},${requestDigest},'queued',${now()})
           ON CONFLICT DO NOTHING RETURNING child_run_id`.execute(tx)
         if (!inserted.rows.length) return null
+        if (transfer) launch.input.files = await transfer.save(tx, {
+          ownerId: parent.ownerId, sessionId: String(head.child_session_id), runId,
+        })
         await saveExecution(tx, parent, head.child_session_id, runId,
           { ...launch, childId, previousRunId: head.current_run_id })
         await sql`UPDATE agent_subagent_bindings SET current_run_id=${runId}

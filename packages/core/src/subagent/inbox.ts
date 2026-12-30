@@ -1,3 +1,5 @@
+import type { TransferDelivery } from '../attachments/transfer.js'
+import type { TransferFile } from '@gugu/agent/attachments/transfer'
 import { formatReceiptFields, projectToolResult } from '@gugu/agent/providers/tool-result-format'
 import { projectAgentResult } from '@gugu/agent/tools/agents/directory'
 import { createHash, randomUUID } from 'node:crypto'
@@ -22,7 +24,7 @@ export function createAgentInboxDecoder(secret: string) {
   const codec = createAgentRunCodec(secret)
   return (recipient: RunIdentity, row: AgentInboxRow) => ({
     id: row.message_id,
-    ...codec.decryptContinuation<{ message: string; target: AgentInboxTarget }>(cipherIdentity(recipient, row), reference, row.nonce, row.payload),
+    ...codec.decryptContinuation<{ message: string; digest?: string; files?: TransferFile[]; target: AgentInboxTarget }>(cipherIdentity(recipient, row), reference, row.nonce, row.payload),
   })
 }
 
@@ -31,12 +33,12 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
 } = {}) {
   const codec = createAgentRunCodec(secret)
   const decode = createAgentInboxDecoder(secret)
-  async function enqueueSession(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, message: string) {
+  async function enqueueSession(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, message: string, files?: TransferFile[]) {
     assertRunIdentity(sender)
     assertRunIdentity(recipient)
     if (sender.ownerId !== recipient.ownerId || sender.sessionId === recipient.sessionId) throw new Error('会话身份无效')
     const row = { message_id: id, sender_session_id: sender.sessionId, sender_run_id: sender.runId }
-    const { nonce, payload } = codec.encryptContinuation(cipherIdentity(recipient,row), reference, { target: { parent: true }, message })
+    const { nonce, payload } = codec.encryptContinuation(cipherIdentity(recipient,row), reference, { target: { parent: true }, message, ...(files && { files }) })
     const inserted = await sql<{sequence:number}>`INSERT INTO agent_inbox_messages
       (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
       VALUES(${recipient.ownerId},${sender.sessionId},${sender.runId},${recipient.sessionId},${recipient.runId},
@@ -45,10 +47,10 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
   }
   return {
     enqueueSession,
-    async enqueueReport(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, text: string) {
+    async enqueueReport(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, text: string, files?: TransferFile[]) {
       await enqueueSession(tx,sender,recipient,'report:'+id,
         '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n'
-          + formatReceiptFields({ session_id: sender.sessionId, message: text }))
+          + formatReceiptFields({ session_id: sender.sessionId, message: text }), files)
     },
     async enqueueShell(tx: Kysely<Database>, identity: RunIdentity, task: { task_id: string; status: string; exit_code: number | null; termination_reason: string | null; elapsed_ms: number }) {
       assertRunIdentity(identity)
@@ -75,7 +77,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         target: { parent: true },
         message: ('peer' in wake ? '【智能体等待回执】' : '【子任务等待回执】') + '\n' +
           projectToolResult('agent_wait', projectAgentResult('agent_wait', 'peer' in wake ? wake.peer : {
-            childId: wake.childId, status: wake.status, timedOut: wake.timedOut,
+            childId: wake.childId, run_id: wake.runId, status: wake.status, timedOut: wake.timedOut,
           })).text,
       })
       await sql`INSERT INTO agent_inbox_messages
@@ -115,7 +117,7 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         ORDER BY sequence LIMIT ${inboxBatchSize}`.execute(db)
       return rows.map(row => decode({ ...recipient, runId: row.recipient_run_id }, row))
     },
-    async send(sender: RunIdentity, target: AgentInboxTarget, callId: string, message: string, replayOnly = false) {
+    async send(sender: RunIdentity, target: AgentInboxTarget, callId: string, message: string, replayOnly = false, transfer?: TransferDelivery, expectedRunId?: string) {
       assertRunIdentity(sender)
       const from = sql`owner_id=${sender.ownerId} AND sender_session_id=${sender.sessionId} AND sender_run_id=${sender.runId} AND call_id=${callId}`
       const saved = await db.transaction().execute(async tx => {
@@ -125,15 +127,16 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
             FROM agent_inbox_messages WHERE ${from}`.execute(tx)
           if (!row) return null
           const saved = decode({ ownerId: sender.ownerId, sessionId: row.recipient_session_id, runId: row.recipient_run_id }, row)
-          if (saved.message !== message || JSON.stringify(saved.target) !== JSON.stringify(target))
+          if (saved.message !== message || saved.digest !== transfer?.digest || JSON.stringify(saved.target) !== JSON.stringify(target))
             throw new Error('子运行消息回执与请求不匹配')
-          return saved.id
+          return { messageId: saved.id, runId: row.recipient_run_id }
         }
         const prior = await replay()
-        if (prior) return { messageId: prior }
+        if (prior) return prior
         if (replayOnly) return null
         const relation = 'childId' in target
-          ? sql`d.parent_session_id=${sender.sessionId} AND EXISTS (
+          ? sql`d.parent_session_id=${sender.sessionId}
+            ${expectedRunId ? sql`AND d.child_run_id=${expectedRunId}` : sql``} AND EXISTS (
             SELECT 1 FROM agent_subagent_bindings c
             WHERE c.owner_id=d.owner_id AND c.parent_session_id=d.parent_session_id
               AND c.child_id=${target.childId} AND c.current_run_id=d.child_run_id
@@ -152,21 +155,25 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
         const messageId = randomUUID()
         const { nonce, payload } = codec.encryptContinuation(cipherIdentity(recipient, {
           message_id: messageId, sender_session_id: sender.sessionId, sender_run_id: sender.runId,
-        }), reference, { target, message })
+        }), reference, { target, message, ...(transfer && { digest: transfer.digest, files: await transfer.save(tx, recipient) }) })
         const { rows } = await sql`INSERT INTO agent_inbox_messages
           (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
           VALUES(${sender.ownerId},${sender.sessionId},${sender.runId},${recipient.sessionId},${recipient.runId},${callId},${messageId},${nonce},${payload})
           ON CONFLICT(owner_id,sender_session_id,sender_run_id,call_id) DO NOTHING RETURNING message_id`.execute(tx)
         if (rows.length) return { messageId, recipient }
+        if (transfer) throw new Error('并发投递冲突，请核对原回执')
         const existing = await replay()
         if (!existing) throw new Error('子运行消息回执不存在')
-        return { messageId: existing }
+        return existing
       })
       if (saved && 'recipient' in saved && saved.recipient && options.onMessageCommitted) {
         try { await options.onMessageCommitted(saved.recipient) }
         catch { /* 消息已保存，恢复时可再次读取。 */ }
       }
-      return saved ? { messageId: saved.messageId } : null
+      if (!saved) return null
+      return { messageId: saved.messageId, ...('childId' in target && {
+        run_id: 'recipient' in saved ? saved.recipient.runId : saved.runId,
+      }) }
     },
   }
 }

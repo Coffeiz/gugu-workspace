@@ -1,3 +1,11 @@
+import { validateTransferImage } from '@gugu/gateway/media/image'
+import { createCurrentMessageAttachmentReader } from '../../../src/modules/agent/context/attachments.js'
+import { createWebHistoryImageReplayPort } from '../../../src/modules/agent/context/history-images.js'
+import { withHistoryImageReferences } from '@gugu/core/agent'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readTransferFiles, transferSnapshot } from '@gugu/core/host/sessions'
 import { sessionRecipient } from '../../../src/modules/agent/run/session-recipient.js'
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
 
@@ -537,7 +545,9 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
   }
 })
 
-test('跨会话发送原子投递，不设确认门，重放保持一条消息', { skip: !url && '需要隔离 PostgreSQL' }, async () => {
+test('跨会话发送原子投递，不设确认门，重放保持一条消息', { skip: !url && '需要隔离 PostgreSQL' }, async t => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'web-transfer-'))
+  t.after(() => rm(storageRoot, { recursive: true, force: true }))
   const schema = `session_send_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: url })
   await admin.query(`CREATE SCHEMA "${schema}"`)
@@ -566,7 +576,11 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     const ownerId = randomUUID(), sender = { ownerId, sessionId: '1', runId: 'synthetic', roundId: 'round' }
     await pool.query("INSERT INTO agent_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
     let notifications = 0
+    await pool.query(`ALTER TABLE agent_messages ADD COLUMN files jsonb;
+      CREATE TABLE chat_attachments(attach_id text PRIMARY KEY,user_id uuid,message_id int,storage_key text,name text,
+      ext text,mime text,kind text,size bigint,state text,extra jsonb,duration int,img_width int,img_height int,created_at timestamptz,attached_at timestamptz)`)
     const delivery = createPostgresSessionDelivery({
+      storageRoot,
       db, pool, dispatchSecret: 'synthetic', dispatchTtlSeconds: 3600,
       pin: async () => ({ accessVersion: 'a'.repeat(64), modelIdentity: 'gugu-model-v1.a.b', accessScopeHash: 'b'.repeat(64) }),
       async notify(identity) {
@@ -577,9 +591,31 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     })
     const input = { session_id: 2, message: '合成正文' }
     const signal = new AbortController().signal
-    const request = (toolCallId: string) => ({ toolCallId })
+    const files = [transferSnapshot('文档.md', Buffer.from('测试资料')),
+      transferSnapshot('图片.png', Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex'))]
+    const request = (toolCallId: string) => ({ toolCallId, ...(['call', 'second'].includes(toolCallId) && { files }) })
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
     assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"replayed"/)
+    const copies = await pool.query('SELECT files FROM agent_messages WHERE session_id=2')
+    const items = copies.rows[0].files.map(({ attach_id }: { attach_id: string }) => ({ attach_id }))
+    assert.equal((await pool.query('SELECT 1 FROM chat_attachments')).rowCount, 2)
+    const read = (sessionId: string) => readTransferFiles(items, async () => null, signal,
+      { db, root: storageRoot, backend: 'postgres', validateImage: validateTransferImage, identity: { ...sender, sessionId } })
+    await assert.rejects(read('1'))
+    assert.deepEqual(await read('2'), files)
+    const stored = (await pool.query('SELECT * FROM agent_messages WHERE session_id=2')).rows[0]
+    const reader = createCurrentMessageAttachmentReader({ pool, storageRoot })
+    const { currentUser } = await materializeOwnedWebMessage(stored, cards => reader(ownerId, String(stored.id), cards), String(stored.id))
+    const codec = withHistoryImageReferences({
+      async dehydrate(entry) { return entry.message }, async hydrate(entry) { return entry.message },
+    }, createWebHistoryImageReplayPort(pool, storageRoot, { fit: async ({ bytes }) => ({ bytes, mime:'image/png', width:1, height:1 }) }))
+    const hydrated = await codec.hydrate({ message: currentUser!.message } as Parameters<typeof codec.hydrate>[0],
+      { ownerId, sessionId:'2' }, signal)
+    const blocks = renderCanonicalEvents([canonicalizeMessage(hydrated)])[0]!.content
+    assert.ok(Array.isArray(blocks))
+    assert.match(JSON.stringify(blocks[0]), /测试资料/)
+    assert.partialDeepStrictEqual(blocks[1], { type: 'image', source: { data: files[1]!.data } })
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, { toolCallId:'call' }, signal)), /conflict/)
     const { collectSessionEvents, createTrackingCommand } = await import('@gugu/core/agent-sessions')
     const tracking = createTrackingCommand(db,'postgres')
     const subscription = await pool.query('SELECT delivery_id FROM agent_session_tracking')

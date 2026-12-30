@@ -60,6 +60,8 @@ export function nextAgentAction(name: string, row: Row): string {
     return '等待任务回报，无需轮询。'
   }
   if (name === 'agent_read') return row.next_cursor ? '需要更早的记录时将 next_cursor 传给 cursor。' : '根据已有记录核对结果，信息不足时再追问。'
+  if (name === 'agent_send' && row.started && row.type === 'subagent')
+    return '已在原子会话启动新执行。用本次 target 和 run_id 等待对应结果。'
   if (row.target === 'parent') return '已回报父会话，无需重复发送。'
   if (name === 'agent_create') {
     if (Array.isArray(row.items)) return '逐项核对创建及首发回执，勿整批重试。'

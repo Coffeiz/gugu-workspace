@@ -1,3 +1,4 @@
+import { transferTurn } from '@gugu/agent/attachments/transfer'
 import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
 import { parseAgentCommand } from '@gugu/agent/commands/menu'
 import { GOAL_DONE_MARKER } from '@gugu/agent/run/lifecycle'
@@ -144,9 +145,8 @@ export function createSqliteAgentSessionSource(
       if (row.role === 'system') return { extraReminder: '处理本轮收到的子任务等待回执和结果，并在需要时向用户汇报。' }
       const stored = row.content_json === null ? null : json(row.content_json)
       const [meta, body] = Array.isArray(stored) ? stored : []
-      if (meta && typeof meta === 'object' && !Array.isArray(meta) && meta.type === 'agent-message'
-        && body && typeof body === 'object' && !Array.isArray(body) && body.type === 'text' && body.text === row.content)
-        return { currentUser: { persistedMessageId: String(row.id), message: { role: 'user', content: stored } } }
+      const forwarded = meta && typeof meta === 'object' && !Array.isArray(meta) && meta.type === 'agent-message'
+        && body && typeof body === 'object' && !Array.isArray(body) && body.type === 'text' && body.text === row.content
       const cards = row.files === null ? [] : json(row.files)
       if (!Array.isArray(cards)) throw new Error('当前消息附件格式无效')
       const files = cards.map(value => {
@@ -154,6 +154,13 @@ export function createSqliteAgentSessionSource(
         const card = value as Record<string, unknown>
         return { ...card, size: card.size ?? card.size_bytes } as unknown as CurrentTurnAttachment
       })
+      if (forwarded) {
+        const content = files.length ? await transferTurn(meta, row.content, files, attachment => {
+          if (!options.readAttachmentText) throw new Error('会话附件读取未启用')
+          return options.readAttachmentText(identity, attachment)
+        }) : stored
+        return { currentUser: { persistedMessageId: String(row.id), message: { role: 'user', content } } }
+      }
       const context = readAgentSessionContext(row.session_context, 'sqlite')
       const goal = projectAgentSessionGoal(context)
       const command = parseAgentCommand(row.content)

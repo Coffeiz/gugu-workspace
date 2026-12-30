@@ -231,7 +231,10 @@ export function createSqliteAgentRunStore<C>(
           WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}`.execute(tx)
         else if (change.subagentWaitChildId !== undefined) await sql`
           INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id)
-          VALUES(${identity.ownerId},${identity.sessionId},${run},${change.subagentWaitChildId})
+          SELECT owner_id,parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries
+          WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}
+            AND substr(child_id,1,8)=${change.subagentWaitChildId}
+          ORDER BY CASE WHEN status IN ('queued','running') THEN 0 ELSE 1 END, updated_at DESC,child_id DESC LIMIT 1
           ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id`.execute(tx)
         for (const childId of new Set(change.subagentFinalIds ?? []))
           if (!await deliveries.markConsumed(tx, identity, childId, checkpoint.version))

@@ -66,6 +66,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
     const cancellation = mode === '父取消经 Redis 停止子 Run'
     const restart = mode === '进程重启续跑原子 Run'
     let providerFailure: unknown
+    let childPrefix: string | undefined
     let childRequests = 0
     let followupRequests = 0
     let followupReplies = 0
@@ -87,6 +88,16 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         const { stream, tools } = JSON.parse(body) as { stream?: boolean; tools?: Array<{ function?: { name?: string } }> }
         if (stream && body.includes('合成委派专用请求')) {
           const child = body.includes('你是 Searcher')
+          if (child && mode === '跨父运行续聊') {
+            const { messages } = JSON.parse(body)
+            const prefix = JSON.stringify([tools, messages])
+            if (childPrefix) {
+              const [firstTools, firstMessages] = JSON.parse(childPrefix)
+              assert.equal(JSON.stringify(tools), JSON.stringify(firstTools), '续聊工具前缀发生变化')
+              assert.equal(JSON.stringify(messages.slice(0, firstMessages.length)), JSON.stringify(firstMessages), '续聊消息前缀发生变化')
+            }
+            else childPrefix = prefix
+          }
           if (!child) parentRequests++
           const final = '已完成合成 Searcher 结果'
           let choice
@@ -453,7 +464,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p ON p.run_id=d.parent_run_id
           WHERE d.child_run_id=$1 AND p.status='completed' AND d.status='completed'
             AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed')`, [followup.child_run_id])).rowCount,
-        AbortSignal.timeout(12_000), () => '重启后父 Run 未消费续聊 final')
+        AbortSignal.timeout(12_000), () => providerFailure instanceof Error
+          ? providerFailure.message.split('\n')[0]! : '重启后父 Run 未消费续聊 final')
         const deliveries = await pool.query('SELECT child_id,child_run_id FROM agent_subagent_deliveries')
         assert.equal(deliveries.rowCount, 2)
         assert.deepEqual(deliveries.rows.filter(row => row.child_run_id === followup.child_run_id), [

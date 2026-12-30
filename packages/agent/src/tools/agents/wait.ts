@@ -96,6 +96,7 @@ export async function waitForAgents(
   const readAbort = new AbortController()
   const readSignal = AbortSignal.any([signal, readAbort.signal])
   const until = Date.now() + timeout * 1000
+  const pinned = new Map<string, string>()
   const wait_id = globalThis.crypto.randomUUID()
   let timer: ReturnType<typeof setTimeout>
   let abort: () => void
@@ -112,14 +113,16 @@ export async function waitForAgents(
         targets.map(async (w: Watch) => {
           const item = await read(w, readSignal)
           if (!item) return null
-          const mismatch =
+          if (w.target.startsWith('child:') && item.run_id && !pinned.has(w.target)) pinned.set(w.target, item.run_id)
+          const execution = pinned.get(w.target)
+          const mismatch = (execution && execution !== item.run_id) ||
             (w.run_id && w.run_id !== item.run_id) || (w.delivery_id && w.delivery_id !== item.delivery_id)
           const status = mismatch || item.stale ? 'unknown' : item.status
           const code = mismatch ? 'reference_mismatch'
             : item.code === 'delivery_not_found' || item.code === 'target_unavailable' ||
               item.code === 'stale_target' || item.code === 'reference_mismatch' ? item.code : 'outcome_unknown'
           const failure = status === 'failed' && publicRunFailure(item.failure)
-          return { ...w, can_wake: item.can_wake, status, ...(failure && { failure }), ...(status === 'unknown' && { code }) }
+          return { ...w, ...(execution && { run_id: execution }), can_wake: item.can_wake, status, ...(failure && { failure }), ...(status === 'unknown' && { code }) }
         }),
       )])
       signal.throwIfAborted()

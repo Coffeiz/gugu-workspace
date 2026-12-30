@@ -108,3 +108,16 @@ test('受保护路径、非成功状态和第三方回执不因默认放开而�
     assert.doesNotMatch(format({status,results:rows},'send_item'),/id\|title/u)
   assert.match(format({status:'partial',results:rows},'canvas_batch'),/id\|title/u)
 })
+
+test('附件错误在模型回执中只输出一次，保留不同的字段及批内失败序号', () => {
+  const raw = { code:'file_empty', error_code:'file_empty', error:'文件为空', message:'文件为空', next_action:'补写' }
+  const text = formatToolResult('send_item', JSON.stringify(raw), true)
+  assert.equal(text.split('file_empty').length, 2)
+  assert.equal(text.split('文件为空').length, 2)
+  assert.ok(text.includes('[next_action]补写'))
+  const details = formatToolResult('send_item', JSON.stringify({ ...raw, message:'平台限制' }), true)
+  assert.ok(details.includes('平台限制') && details.includes('文件为空'))
+  const partial = format({ success:false, status:'partial', saved_count:1, failed_count:1,
+    failed:[{ index:2, code:'attachment_unavailable', next_action:'核对附件' }] }, 'save_attachment')
+  for (const field of ['partial','[index]2','[code]attachment_unavailable','[next_action]核对附件']) assert.ok(partial.includes(field))
+})

@@ -91,7 +91,7 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
       const sender = { ...source, runId: identity.runId }
       let value: Record<string, unknown>
       try {
-        value = await route('session_send', input, requestKey, signal, sender)
+        value = await route('session_send', request.files ? { ...input, files: request.files } : input, requestKey, signal, sender)
       } catch {
         signal.throwIfAborted()
         // 宿主响应中断时可能已经入队。只按原请求键核对，不重放写入，也不把缺少回执当成未发送。

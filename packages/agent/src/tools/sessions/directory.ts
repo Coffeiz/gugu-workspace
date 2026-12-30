@@ -1,3 +1,4 @@
+import { transferDescription, transferItems, prepareTransfer, type TransferItems, type TransferFile, type ReadTransfer } from '../../attachments/transfer.js'
 import { collaborationText } from '../agents/input.js'
 import {controlRequest,type ControlRequest} from '../agents/directory.js'
 import { createHash, randomUUID } from 'node:crypto'
@@ -140,11 +141,12 @@ export interface SessionDirectoryPort {
 }
 
 export interface SessionSendGatePort {
+  readFiles?: ReadTransfer
   /** 在可信事务内投递，不设确认门。重复调用返回原回执。 */
   commit(
     identity: RunIdentity & { roundId: string },
-    input: { session_id: number; message: string; if_busy?: 'queue' | 'reject' },
-    request: { toolCallId: string },
+    input: { session_id: number; message: string; items?: TransferItems; if_busy?: 'queue' | 'reject' },
+    request: { toolCallId: string; files?: TransferFile[] },
     signal: AbortSignal,
   ): Promise<ToolResult>
 }
@@ -210,6 +212,7 @@ const sessionReadSchema = z
   })
 
 const sessionSendSchema = z.strictObject({
+  items: transferItems.optional(),
   if_busy: z.enum(['reject', 'queue']).optional(),
   session_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   message: collaborationText(4000),
@@ -345,6 +348,7 @@ export function createSessionReadTool(port: SessionDirectoryPort): ToolDefinitio
   }
 }
 
+const { $schema: _draft, ...transferParameters } = z.toJSONSchema(transferItems, { io: 'input' })
 const sessionSendDefinition: PreparedToolDefinition = {
   name: 'session_send',
   schema: {
@@ -352,7 +356,7 @@ const sessionSendDefinition: PreparedToolDefinition = {
     function: {
       name: 'session_send',
       description:
-        '向当前账号另一个已接入的会话发送一条消息；对方收到的是标注来源的「咕咕消息」，之后由对方会话自主处理。支持本账号的普通会话、已绑定的外部智能体和已绑定的 IM 私聊和群聊。会话派发不等于直接在 IM 发布消息。',
+        `向当前账号另一个已接入的会话发送一条消息；对方收到的是标注来源的「咕咕消息」，之后由对方会话自主处理。支持本账号的普通会话、已绑定的外部智能体和已绑定的 IM 私聊和群聊。会话派发不等于直接在 IM 发布消息。${transferDescription}。`,
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -360,6 +364,7 @@ const sessionSendDefinition: PreparedToolDefinition = {
           session_id: { type: 'integer', minimum: 1 },
           if_busy: { type: 'string', enum: ['reject', 'queue'] },
           message: { type: 'string', minLength: 1, maxLength: 4000 },
+          items: JSON.parse(JSON.stringify(transferParameters)),
         },
         required: ['session_id', 'message'],
       },
@@ -377,7 +382,7 @@ export function describeSessionSendTarget(input: unknown, target: SessionSendTar
   const { session_id, message } = parsed.data
   const summary = [...message.replace(/\s+/gu, ' ')].slice(0, 160).join('')
   return {
-    targetsDigest: createHash('sha256').update(JSON.stringify({ session_id, message })).digest('hex'),
+    targetsDigest: createHash('sha256').update(JSON.stringify({ session_id, message, items: parsed.data.items })).digest('hex'),
     versionsDigest: createHash('sha256').update(`${session_id}:${target.title}`).digest('hex'),
     targetRefs: { session_id: [String(session_id)] },
     displaySummary: `向会话 #${session_id}「${target.title}」发送消息：${summary}`,
@@ -425,7 +430,11 @@ export function createSessionSendTool(port: SessionDirectoryPort, delivery: Sess
         }
       }
       const sender = { ...scope.identity, roundId: scope.roundId }
-      return delivery.commit(sender, parsed.data, { toolCallId: call.id }, scope.signal)
+      const items = parsed.data.items
+      if (!items) return delivery.commit(sender, parsed.data, { toolCallId: call.id }, scope.signal)
+      const { files, issue } = await prepareTransfer(delivery.readFiles, sender, items, scope.signal)
+      if (issue) return { kind: 'completed', successful: false, mutated: false, value: issue }
+      return delivery.commit(sender, parsed.data, { toolCallId: call.id, files }, scope.signal)
     },
   }
 }

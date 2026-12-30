@@ -137,7 +137,8 @@ export async function nativeInbox(db: Kysely<Database>, ownerId: string, secret:
       rows: [old],
     } = await sql<Edge>`SELECT r.* FROM agent_inbox_calls c JOIN agent_inbox_deliveries r
       ON c.session_id=r.session_id AND c.target_run_id=r.target_run_id WHERE ${scope}
-      AND c.session_id=${source} AND c.round_id='native' AND c.tool_call_id=${key}`.execute(tx)
+      AND c.session_id=${source} AND c.round_id='native' AND c.tool_call_id=${key}
+      ${input.op === 'receipt' && typeof input.run === 'string' ? sql`AND c.run_id=${input.run}` : sql``}`.execute(tx)
     if (input.op === 'receipt') return old && old.target_session_id === target ? receipt(old, true) : {}
     const { message, run, binding, origin } = input
     if (
@@ -152,7 +153,7 @@ export async function nativeInbox(db: Kysely<Database>, ownerId: string, secret:
       (origin as Frame).sessionNumber !== source
     )
       throw new Error('无效投递')
-    const intent = digest(JSON.stringify([target, run, message]))
+    const intent = digest(JSON.stringify([target, run, message, ...(input.files ? [input.files] : [])]))
     if (old) return old.intent === intent ? receipt(old, true) : conflict
     const sender = { ownerId, sessionId: String(source), runId: run, roundId: 'native' }
     if (source <= offset) {
@@ -181,7 +182,7 @@ export async function nativeInbox(db: Kysely<Database>, ownerId: string, secret:
       sender,
       recipient,
       inbox,
-      JSON.stringify({ origin, message, sourceBinding: input.sourceBinding }),
+      JSON.stringify({ origin, message, files: input.files, sourceBinding: input.sourceBinding }),
     )
     const {
       rows: [saved],

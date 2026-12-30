@@ -1,3 +1,8 @@
+import { validateTransferImage } from '@gugu/gateway/media/image'
+import { DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
+import { readTransferFiles } from '@gugu/core/host/sessions'
+import type { ReadTransfer } from '@gugu/agent/attachments/transfer'
+import { createWorkspaceFileReads } from '../modules/workspaces/files.js'
 import { boundPostgresSession, withSessionDecisions, sessionAutomatic } from '@gugu/core/host/sessions'
 import { createViewedImageCache } from '@gugu/core/agent'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
@@ -509,6 +514,24 @@ export async function createAgentServices(options: AgentDependencies) {
       return snapshot?.facts.userEnabled
         ? shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.') : null
     }
+    const transferStorage = { db: core.db, validateImage: validateTransferImage, root: config.storageLocalPath, backend: 'postgres' as const }
+    const transferReads = createWorkspaceFileReads(pool, config.storageLocalPath)
+    function webTransfers(lease: AgentDispatchLease) {
+      const readFiles: ReadTransfer = async (identity, items, signal) => {
+        const current = () => lease.input.source === 'web' && identity.ownerId === lease.identity.ownerId
+          && identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId && dispatch.isCurrent(lease)
+        if (!await current()) throw new Error('附件来源未授权')
+        const files = await readTransferFiles(items, async path => {
+          if (path.startsWith('/personal/')) return transferReads.open(identity.ownerId, 'personal', path.slice(10))
+          if (!/^\/(project|workspace)\//u.test(path)) return null
+          return createWebMediaReaders({ authorize: async () => current(), mount: () => mountAgentMedia(identity, true) })
+            .openPath(identity, path, signal)
+        }, signal, { ...transferStorage, identity })
+        if (!await current()) throw new Error('附件来源已失效')
+        return files
+      }
+      return { ...transferStorage, readFiles }
+    }
     function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
       authorize?: () => Promise<boolean>) {
       const transportFactory = createNodeProviderTransportFactory(modelNetwork(env))
@@ -639,6 +662,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
       const delivery = createPostgresSessionDelivery({
+        storageRoot: config.storageLocalPath,
         pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
         pin: async identity => providerBinding.pin(identity, ...await sessionModelChoice(pool, identity)),
         diagnose(identity, phase, error) {
@@ -657,6 +681,7 @@ export async function createAgentServices(options: AgentDependencies) {
           }
         },
       })
+      delivery.sessionSend.readFiles = webTransfers(lease).readFiles
       const sessions = createPostgresAgentSessionDirectoryReader(pool, createPostgresAgentExecutionPhaseReader(pool))
       let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
       if ((web || imOwner) && process.platform === 'linux') {
@@ -787,7 +812,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const { imageSearch, deepResearch } = await ownerSearchPorts(lease, binding, authorize)
       const canConfirm = lease.input.im.platform !== 'wechat'
       return {
-        tools: { ...tools, imageSearch, deepResearch, subagentTools: createSubagentServiceTools(subagents) },
+        tools: { ...tools, imageSearch, deepResearch, subagentTools: createSubagentServiceTools(subagents, 'parent', false, webTransfers(lease)) },
         historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
@@ -1201,7 +1226,20 @@ export async function createAgentServices(options: AgentDependencies) {
           value: { error: "当前子任务没有可用的 Shell 执行范围" },
         }), "按父会话权限执行 Shell。", false)
         const tools = createToolRegistry({
-          tools: [...createSubagentServiceTools(subagents, 'child'), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
+          tools: [...createSubagentServiceTools(subagents, 'child', false, {
+            ...transferStorage,
+            async readFiles(candidate, items, abort) {
+              if (!matches(candidate) || parentInput.source !== 'web' || !await workspaceCurrent()) throw new Error('附件来源未授权')
+              const files = await readTransferFiles(items, async path => {
+                if (!confirmation || launch.input.resourceRefs?.length || !await shellAuthorization.authorize(identity, abort)
+                  || path.startsWith('/') && !path.startsWith('/workspace/')) return null
+                return createWebMediaReaders({ authorize: async () => workspaceCurrent(), mount: () => mountAgentMedia(parent, true) })
+                  .openPath(parent, path, abort)
+              }, abort, { ...transferStorage, parent, identity: candidate })
+              if (!await workspaceCurrent()) throw new Error('工作区已变化')
+              return files
+            },
+          }), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
             ...(search.webSearch ? [search.webSearch] : [])],
           confirmationGatedDestructiveTools: [referenceShell ?? shell],
           authorize: async (candidate, name) => matches(candidate) && filterConfiguredAgentTools([name]).length === 1
@@ -1233,6 +1271,8 @@ export async function createAgentServices(options: AgentDependencies) {
           },
         }
         const harness = createDelegatedAgentHarness(searcherPreset, launch, {
+          summary: { provider: connected.provider, maxOutputTokens: selected.config.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS,
+            instruction: readAgentPrompt('compress_conv.md', promptRoot) },
           context: connected.context, executor: noUnisolatedExecution,
           runtime: { ...runtime, tools: tools.tools, provider: connected.provider, store,
             interactions: createPostgresInteractionActivator(pool, interactionActivation),
@@ -1257,7 +1297,7 @@ export async function createAgentServices(options: AgentDependencies) {
       },
       authorizeReasoning: lease => dispatch.isCurrent(lease),
       subagentTools: lease => createToolRegistry({
-        tools: createSubagentServiceTools(subagents, 'parent', true),
+        tools: createSubagentServiceTools(subagents, 'parent', true, webTransfers(lease)),
         authorize: async (candidate) => candidate.ownerId === lease.identity.ownerId
           && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId
           && lease.input.source === 'web' && dispatch.isCurrent(lease),

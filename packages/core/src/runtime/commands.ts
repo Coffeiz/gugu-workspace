@@ -8,7 +8,7 @@ import type { Fields } from '../contracts/index.js'
 import type { DataServices } from '../data/services.js'
 import type { LocalRuntime } from './local.js'
 import { object, onlyFields, safeInteger } from '../shared/values.js'
-import { DESKTOP_METHODS, DESKTOP_MUTATIONS, MAX_FRAME, DESKTOP_ARCHIVE_METHODS, DESKTOP_ARCHIVE_TIMEOUT_MS } from '../contracts/desktop.js'
+import { DESKTOP_METHODS, DESKTOP_MUTATIONS, MAX_FRAME, desktopRequestTimeout } from '../contracts/desktop.js'
 import { desktopProjectFields, getDesktopProject, listDesktopProjects } from '../projects/desktop-board.js'
 import { projectResponse } from '../projects/project-projection.js'
 export { DESKTOP_METHODS, MAX_FRAME } from '../contracts/desktop.js'
@@ -283,7 +283,7 @@ export async function desktopFrame(
             }
           : await runtime.call(request.method, request.params, {
               operationId: request.operation_id,
-              ...(DESKTOP_ARCHIVE_METHODS.includes(request.method) ? { timeoutMs: DESKTOP_ARCHIVE_TIMEOUT_MS } : {}),
+              timeoutMs: desktopRequestTimeout(request.method, request.params),
             })
     return { v: protocol, id, result }
   } catch (error) {

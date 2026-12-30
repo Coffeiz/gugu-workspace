@@ -77,7 +77,7 @@ export async function migrateWebSubagentStartups(db: Kysely<Database>, secret: s
       FROM agent_subagent_deliveries d
       JOIN agent_subagent_executions e USING(child_run_id)
       JOIN agent_subagent_bindings c ON c.owner_id=d.owner_id AND c.parent_session_id=d.parent_session_id
-        AND c.child_id=d.child_id AND c.current_run_id=e.child_run_id AND c.child_session_id=e.child_session_id
+        AND c.child_id=substr(d.child_id,1,8) AND c.current_run_id=e.child_run_id AND c.child_session_id=e.child_session_id
       JOIN agent_sessions s ON s.id=e.child_session_id AND s.user_id::text=d.owner_id
       WHERE d.status IN ('queued','running') AND e.payload IS NOT NULL AND s.source='subagent'
         AND e.child_run_id>${after}

@@ -426,7 +426,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
   })
 
-  it('桌面跨会话发送不设确认门，重复内容只投递一次，目标绑定 IM 也不外发', { timeout: 25_000 }, async () => {
+  it.each([false, true])('桌面跨会话发送不设确认门，重复内容只投递一次，不外发 IM，携带附件 %s', { timeout: 25_000 }, async withFile => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -437,9 +437,13 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     ])
     const privateTarget = { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' } as const
     const connectionId = desktopScheduleImConnection(privateTarget)
-    await sql`UPDATE agent_sessions SET chat_type='c2c' WHERE id=${target.id}`.execute(runtime.db)
-    await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
-      VALUES(${ownerId.replaceAll('-', '')},'qq',${connectionId},${target.id})`.execute(runtime.db)
+    if (withFile) {
+      await writeFile(join(directory, '资料.md'), '合成附件唯一内容')
+    } else {
+      await sql`UPDATE agent_sessions SET chat_type='c2c' WHERE id=${target.id}`.execute(runtime.db)
+      await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
+        VALUES(${ownerId.replaceAll('-', '')},'qq',${connectionId},${target.id})`.execute(runtime.db)
+    }
     const outbound: unknown[] = []
     let sourceRounds = 0
     let waited = false
@@ -455,7 +459,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       const tool = round === 1
         ? { name: 'search_tools', arguments: JSON.stringify({ names: ['agent_send'] }) }
         : (round === 2 || round === 3) ? { name: 'call_tool', arguments: JSON.stringify({
-          tool_name: 'agent_send', arguments: { target:'session:'+target.id, message: '合成跨会话正文' },
+          tool_name: 'agent_send', arguments: { target:'session:'+target.id, message: '合成跨会话正文',
+            ...(withFile ? { items: [{ path: '/personal/资料.md' }] } : {}) },
         }) } : round === 4 ? {name:'call_tool',arguments:JSON.stringify({
           tool_name:'agent_read',arguments:{target:'session:'+target.id},
         })} : round===5 ? {name:'agent_wait',arguments:JSON.stringify({
@@ -475,6 +480,9 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       debug.push(method === 'agent.log.append' ? params.line : method)
+      if (method === 'agent.files.resolve' && withFile && params.path === '/personal/资料.md') {
+        return { root: directory, relativePath: '资料.md', name: '资料.md', text: true, extensionless: false, extension: 'md' }
+      }
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
       if (method === 'agent.schedules.im.deliver' || method === 'agent.im.replyWake') outbound.push(params)
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
@@ -517,12 +525,13 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         WHERE session_id=${target.id} AND origin='agent'`.execute(runtime.db)
       expect(stored.rows).toHaveLength(1)
       expect(JSON.parse(stored.rows[0]!.content_json)).toEqual([
-        { type: 'agent-message', from_session_id: source.id, from_session_title: '合成发送方',
+        { type: 'agent-message', ...(withFile ? { transfer_digest: expect.any(String) } : {}), from_session_id: source.id, from_session_title: '合成发送方',
           from_source: expect.toBeOneOf([null, 'web']), from_message_id: expect.any(Number), sent_at: expect.any(String) },
         { type: 'text', text: '合成跨会话正文' },
       ])
       expect(received).toContain('合成跨会话正文')
       expect(received).toContain('合成发送方')
+      if (withFile) expect(received).toContain('合成附件唯一内容')
       const rows = (await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)).messages
       expect(rows.filter(message => message.agentMessage?.from_session_id === source.id)).toHaveLength(1)
     } finally {
@@ -2167,7 +2176,7 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '同父连续续聊', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
   const groupWake = mode === '群聊外部后台等待'
@@ -2198,6 +2207,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
   const { ownerId } = initial
   let runtime = initial.runtime
   let workerProcess: ChildProcess | undefined
+  let childPrefix: unknown[] | undefined
   let finishSearcher!: () => void
   const allowFinal = new Promise<void>(resolve => { finishSearcher = resolve })
   let parentRequests = 0
@@ -2220,17 +2230,27 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
       const child = JSON.stringify(body.system).includes('你是 Searcher')
       let block: Record<string, unknown>
       const messages = JSON.stringify(body.messages)
+      if (child) {
+        expect(body.model).toBe('synthetic')
+        const names = body.tools.map((tool: { name: string }) => tool.name)
+        expect(names).toContain('shell')
+        for (const forbidden of ['read_file', 'agent_create', 'agent_spawn']) expect(names).not.toContain(forbidden)
+      }
+      if (child && (mode === '跨父运行续聊' || mode === '同父连续续聊')) {
+        const prompt = [body.system, body.tools, ...body.messages]
+        if (childPrefix) expect(JSON.stringify(prompt.slice(0, childPrefix.length))).toBe(JSON.stringify(childPrefix))
+        childPrefix = prompt
+      }
       if (child && messages.includes('继续核对合成结论')) {
         followupRequests++
         expect(messages).toContain('核对合成资料')
-        expect(messages).toContain('合成子任务已经完成')
+        expect(messages.split('合成子任务已经完成')).toHaveLength(2)
         expect(messages).not.toContain('父会话专属追问')
-        block = { type: 'text', text: '子 Agent 沿用自己的历史完成了续聊' }
+        if (followupRequests === 2) expect(messages).toContain('续聊答复一')
+        block = { type: 'text', text: mode === '同父连续续聊' ? followupRequests === 1 ? '续聊答复一' : '续聊答复二'
+          : '子 Agent 沿用自己的历史完成了续聊' }
       } else if (child) {
         childRequests++
-        const toolNames = body.tools.map((tool: { name: string }) => tool.name)
-        expect(toolNames).toContain("shell")
-        expect(toolNames).not.toContain("read_file")
         await allowFinal
         if (hostShell && childRequests === 1) {
           block = { type: 'tool_use', id: 'local-read', name: 'shell', input: { workdir: '.', command: 'cat 合成证据.txt' } }
@@ -2291,6 +2311,12 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
           : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { targets:[{target:'child:'+row.child_id}], ...(timed ? { timeout: 1 } : {}) } }
           : { type: 'text', text: directReply ? '已派单，助手正在处理。' : '' }
+      } else if (mode === '同父连续续聊' && !messages.includes('续聊答复二')) {
+        const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_bindings`.execute(runtime.db)
+        const turn = messages.includes('续聊答复一') ? 2 : 1
+        const id = 'continue-' + turn
+        block = messages.includes(id) ? { type: 'text', text: '' } :
+          { type: 'tool_use', id, name: 'agent_send', input: { target: 'child:' + row!.child_id, message: '继续核对合成结论' + turn } }
       } else if (timed && JSON.stringify(body.messages).includes('[timed_out]true') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
         block = { type: 'text', text: '合成等待已超时，子任务继续运行' }
       } else {
@@ -2587,6 +2613,15 @@ process.stdin.resume()
       }) }))
     }
     expect(childRequests).toBe(fileMode ? 4 : hostShell ? 2 : 1)
+    if (mode === '同父连续续聊') {
+      expect(followupRequests).toBe(2)
+      const deliveries = await sql<{ child_run_id: string; status: string }>`
+        SELECT child_run_id,status FROM agent_subagent_deliveries
+        WHERE parent_run_id=${runId} AND consumed_checkpoint_version IS NOT NULL`.execute(runtime.db)
+      expect(new Set(deliveries.rows.map(row => row.child_run_id)).size).toBe(3)
+      expect(deliveries.rows.every(row => row.status === 'completed')).toBe(true)
+      return
+    }
     expect(parentRequests).toBe(mode === '收件箱等待' ? 4 : 3)
     const consumed = await sql<{ consumed_checkpoint_version: number }>`SELECT consumed_checkpoint_version FROM agent_subagent_deliveries`.execute(runtime.db)
     expect(consumed.rows[0]?.consumed_checkpoint_version).toBeGreaterThan(0)

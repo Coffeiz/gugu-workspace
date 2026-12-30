@@ -196,7 +196,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const { token } = desktopCliSettings({ dev: true, packaged: false, smoke: false }, {})!
   const { desktopExternalAgents } = await import('../src/main/modules/external-agents/index.js')
   const unused = async (): Promise<never> => { throw new Error('禁止模型调用') }
-  const tools = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [])
+  const tools = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [], undefined, root)
   const agents = desktopExternalAgents({
     owner:'owner', directory:root, tools, report:vi.fn(), available:()=>true, publish:vi.fn(),
     resolve:unused, resolveDrop:unused, resolveHistoryFile:unused, calendar:unused, pickClient:unused,
@@ -370,13 +370,60 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(gate).toHaveBeenCalledTimes(2)
   gate.mockClear()
   invokeDriver.mockResolvedValueOnce(detail)
-  const queued = await call('gugu_call_tool',{tool_name:'agent_send',arguments:{target,message:'合成排队',if_busy:'queue'}})
+  const { writeFile: writeTransfer, mkdir, realpath } = await import('node:fs/promises')
+  const { transferRoot } = await import('../../../packages/external-agents/src/server/inbox.js')
+  const transferDir = await realpath(root)
+  const clientRoot = vi.spyOn(store, 'clientRoot').mockReturnValue(transferDir)
+  await writeTransfer(join(root, '资料.md'), '仅供目标读取')
+  const send = (items: unknown[]) => call('gugu_call_tool', { tool_name:'agent_send',
+    arguments:{target,message:'合成排队',if_busy:'queue',items} })
+  for (const item of [{ path: '../越界' }, { path: '/绝对路径' }, { attach_id: 'a'.repeat(32) }, { path: '资料.md', data: '伪造' }])
+    expect((await send([item])).result.isError).toBe(true)
+  gate.mockResolvedValueOnce(false)
+  expect((await send([{ path: '资料.md' }])).result.isError).toBe(true)
+  canSend.mockReturnValueOnce(true).mockReturnValueOnce(false)
+  expect((await send([{ path:'资料.md' }])).result.structuredContent.code).toBe('source_unavailable')
+  canSend.mockReturnValueOnce(false)
+  expect((await send([{ path: '资料.md' }])).result.structuredContent.code).toBe('source_unavailable')
+  await writeTransfer(join(root, '空.md'), '')
+  expect((await send([{ path:'空.md' }])).result.structuredContent).toMatchObject({ code:'file_empty', index:1 })
+  const receivedId = 'b'.repeat(32)
+  const copies = transferRoot(store, store.get(id))!
+  await mkdir(join(copies, receivedId), { recursive: true })
+  await writeTransfer(join(copies, receivedId, '收到.md'), '合成回传')
+  await expect(tools.readFiles!([{ attach_id: receivedId }], root, new AbortController().signal,
+    transferRoot(store, store.get(peer.id)))).rejects.toThrow()
+  const validPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64')
+  const broken = Buffer.from(validPng)
+  broken[41] = 0
+  broken.writeUInt32BE((await import('node:zlib')).crc32(broken.subarray(37,52)),52)
+  await writeTransfer(join(root, '新图.png'), broken)
+  const rejected = await send([{ path: '资料.md' }, { path: '新图.png' }])
+  expect(rejected.result.structuredContent).toMatchObject({ code: 'invalid_image', index: 2 })
+  expect(rejected.result.content[0].text).toContain('[index]2')
+  await writeTransfer(join(root, '新图.png'), validPng)
+  const local = await host.request<{ id:number }>('agent.sessions.create', { title:'合成接收方' })
+  const back = await call('gugu_call_tool', { tool_name: 'agent_send',
+    arguments: { target: 'session:' + local.id, message:'回传', if_busy:'queue', items:[{path:'资料.md'}, {path:'新图.png'}] } })
+  expect(back.result.isError, back.result.content[0].text).toBe(false)
+  const { readFile, readdir } = await import('node:fs/promises')
+  const saved = join(root, '.chat_attachments')
+  const ids = await readdir(saved)
+  const contents = await Promise.all(ids.map(id => readFile(join(saved, id))))
+  expect(contents.some(bytes => bytes.equals(validPng))).toBe(true)
+  expect(contents.some(bytes => bytes.toString() === '仅供目标读取')).toBe(true)
+  expect((await send([{ attach_id:ids[0] }])).result.structuredContent.code).toBe('attachment_unavailable')
+  const queued = await send([{ path: '资料.md' }, { attach_id: receivedId }])
+  clientRoot.mockRestore()
+  expect(JSON.stringify(queued)).not.toContain('仅供目标读取')
   expect(queued.result?.content[0].text).toContain('[dispatch]queued')
   const queuedId=/\[delivery_id\]([a-f0-9-]+)/.exec(queued.result.content[0].text)?.[1]
   expect(queuedId).toBeTruthy()
   expect(await directory.route('session_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'queued'))
     .toMatchObject({snapshot:{status:'queued',delivery_id:queuedId}})
   invokeDriver.mockRestore()
+  expect(gate).toHaveBeenCalled()
+  gate.mockClear()
   const wake = { targets: [{ target, delivery_id: delivery }], background: true, timeout: 30 }
   gate.mockResolvedValueOnce(false)
   await expect(invoke('agent_wait', wake)).resolves.toMatchObject({ code: 'denied' })
@@ -416,7 +463,8 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(image.content[1]).toEqual({ type: 'image', mimeType: 'image/png', data: png })
   expect(image.content[0].text).not.toContain(png)
   await writeFile(join(root, 'invalid.png'), '伪装图片')
-  expect((await media('invalid.png')).result.isError).toBe(true)
+  expect((await media('invalid.png')).result.structuredContent.code).toBe('media_unavailable')
+  expect((await media('missing.png')).result.structuredContent.code).toBe('file_unavailable')
   if (process.platform !== 'win32') {
     await symlink(join(root, 'test.png'), join(root, 'link.png'))
     expect((await media('link.png')).result.isError).toBe(true)
@@ -614,4 +662,110 @@ it.each(['codex','antigravity','workbuddy','dsh'] as const)('%s 向原 IM 会话
   expect(request).toHaveBeenCalledExactlyOnceWith('external.inbox', {
     input: expect.objectContaining({op:'local',target:1,message:'合成回报',run:'source-run'}),
   })
+})
+
+it('真实 Core 管道传递超帧原图，按预算生成预览且原件可完整领取', async ({ onTestFinished }) => {
+  const { mkdtemp, rm, readdir } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const { crc32, deflateSync } = await import('node:zlib')
+  const { CoreHost } = await import('../src/main/core-host.js')
+  const { requestInbox, withTransferTicket } = await import('../src/main/modules/external-agents/transfer-ipc.js')
+  const root = await mkdtemp(join(tmpdir(), 'external-preview-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 5 }))
+  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+    join(root, 'core.db'), undefined, undefined, undefined, undefined,
+    fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url)))
+  onTestFinished(() => host.close())
+  const unused = async (): Promise<never> => { throw new Error('意外调用') }
+  const inbox = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [], undefined, root).inbox!
+  // 合成高熵 RGB 像素，保证图片本身超过 4 MiB，无需网络或用户文件。
+  const chunk = (type: string, data: Buffer) => {
+    const bytes = Buffer.alloc(data.length + 12)
+    bytes.writeUInt32BE(data.length)
+    bytes.write(type, 4)
+    data.copy(bytes, 8)
+    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4)
+    return bytes
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(1400)
+  header.writeUInt32BE(1100, 4)
+  header[8] = 8
+  header[9] = 2
+  const pixels = Buffer.alloc(4201 * 1100)
+  let seed = 71
+  for (let i = 0; i < pixels.length; i++) {
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5
+    pixels[i] = i % 4201 === 0 ? 0 : seed & 255
+  }
+  const raw = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))])
+  expect(raw.length).toBeGreaterThan(4 * 1024 * 1024)
+  const files = [{ name: '样例.png', kind: 'image', mime: 'image/png', data: raw.toString('base64') }]
+  const source = 2147483648, target = source + 1
+  const big = [{ name:'大文件.bin', kind:'file', mime:'application/octet-stream', data:Buffer.alloc(12*1024*1024, 42).toString('base64') }]
+  const tracking = { source, target:target+1, run:'原轮', key:'大文件', binding:'scope', origin:{sessionNumber:source} }
+  const local = await host.request<{id:number}>('agent.sessions.create', { title:'合成会话' })
+  const localOps: unknown[] = []
+  const replay = await requestInbox(root, { ...tracking, op:'local', target:local.id, key:'回传',
+    driver:'Codex', title:'合成来源', message:'回传测试', queue:true, files }, async frame => {
+    localOps.push(frame.op)
+    const result = await host.request<Record<string, unknown>>('external.inbox', { input:frame })
+    if (frame.op === 'local') throw new Error('模拟本地回执超时')
+    return result
+  })
+  expect(localOps).toEqual(['local','local_receipt'])
+  expect(replay).toMatchObject({ dispatch:'replayed', target_session_id:local.id, delivery_id:expect.any(String) })
+  const operations: unknown[] = []
+  const recovered = await requestInbox(root, { ...tracking, op:'stage', message:'测试', files:big }, async frame => {
+    operations.push(frame.op)
+    const result = await host.request<Record<string, unknown>>('external.inbox', { input:frame })
+    if (frame.op === 'stage') throw new Error('模拟提交后回执丢失')
+    return result
+  })
+  expect(operations).toEqual(['stage','receipt'])
+  expect(recovered).toMatchObject({ dispatch:'replayed', original_dispatch:'queued' })
+  expect(await inbox({ ...tracking, op:'receipt', run:'其他轮' })).toEqual({})
+  const batch = await inbox({ op:'claim', target:tracking.target })
+  const originals = batch.messages as { files: typeof big }[]
+  expect(originals).toHaveLength(1)
+  expect(originals[0]!.files[0]!.data === big[0]!.data).toBe(true)
+  const stage = await withTransferTicket(root, files, ticket => inbox({ op: 'stage', files: ticket,
+    source, target, run: 'synthetic', key: 'transfer', message: '测试', binding: 'scope', origin: { sessionNumber: source } }))
+  expect(stage.dispatch).toBe('queued')
+  const claim = await inbox({ op: 'claim', target })
+  const [message] = claim.messages as { files: typeof files }[]
+  expect(message!.files[0]!.data === files[0]!.data).toBe(true)
+  for (const maxBytes of [4194304, 128000]) {
+    const preview = await inbox({ op: 'preview', files: message!.files, maxBytes })
+    expect(preview.mime).toBe('image/jpeg')
+    const bytes = Buffer.from(String(preview.data), 'base64')
+    expect(bytes.readUInt16BE()).toBe(0xffd8)
+    expect(bytes.length).toBeLessThanOrEqual(maxBytes)
+  }
+  expect((await readdir(root)).filter(name => name.startsWith('.transfer-'))).toEqual([])
+})
+
+it('附件票据仅可由当前工作区消费一次，篡改时不执行收件操作', async ({ onTestFinished }) => {
+  const { mkdtemp, rm, readdir, appendFile } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { serveInbox, withTransferTicket } = await import('../src/main/modules/external-agents/transfer-ipc.js')
+  const root = await mkdtemp(join(tmpdir(), 'transfer-owner-'))
+  const other = await mkdtemp(join(tmpdir(), 'transfer-other-'))
+  for (const dir of [root, other]) onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const handle = vi.fn(async () => ({}))
+  await withTransferTicket(root, ['合成附件'], async files => {
+    await expect(serveInbox(other, { files }, handle)).rejects.toThrow()
+    await serveInbox(root, { files }, handle)
+    await expect(serveInbox(root, { files }, handle)).rejects.toThrow()
+  })
+  await withTransferTicket(root, ['合成附件'], async files => {
+    await appendFile(join(root, (await readdir(root))[0]!), 'x')
+    await expect(serveInbox(root, { files }, handle)).rejects.toThrow()
+  })
+  expect(handle).toHaveBeenCalledExactlyOnceWith({ files: ['合成附件'] })
+  expect(await readdir(root)).toEqual([])
 })

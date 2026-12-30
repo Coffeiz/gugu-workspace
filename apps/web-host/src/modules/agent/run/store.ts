@@ -206,15 +206,15 @@ export function createPostgresAgentRunStore<C>(
       validateIdentity(identity)
       const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
         WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND status IN ('queued','running')
-          AND NOT (child_id=ANY($4::text[])) LIMIT 1`,
+          AND NOT (substr(child_id,1,8)=ANY($4::text[])) LIMIT 1`,
       [identity.ownerId, identity.sessionId, identity.runId, excluded])
       return result.rowCount === 1
     },
-    async isSubagentPending(identity, childId) {
+    async isSubagentPending(identity, childId, runId) {
       validateIdentity(identity)
       const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
-        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND child_id=$4 AND status IN ('queued','running')`,
-      [identity.ownerId, identity.sessionId, identity.runId, childId])
+        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND substr(child_id,1,8)=$4 AND ($5::text IS NULL OR child_run_id=$5) AND status IN ('queued','running')`,
+      [identity.ownerId, identity.sessionId, identity.runId, childId, runId ?? null])
       return result.rowCount === 1
     },
     async readAgentInbox(identity) {
@@ -225,11 +225,11 @@ export function createPostgresAgentRunStore<C>(
       } finally { client.release() }
     },
     ...(options.backgroundWaitEnabled ? {
-      async readBackgroundWaitTarget(identity: RunIdentity, childId: string) {
+      async readBackgroundWaitTarget(identity: RunIdentity, childId: string, runId?: string) {
         const client = await pool.connect()
         try {
           return await withBorrowedAgentPostgres(client, db =>
-            createSubagentDeliveryStore(db, secretKey, undefined, 'postgres').readBackgroundWaitTarget(identity, childId))
+            createSubagentDeliveryStore(db, secretKey, undefined, 'postgres').readBackgroundWaitTarget(identity, childId, runId))
         } finally { client.release() }
       },
     } : {}),
@@ -356,7 +356,10 @@ export function createPostgresAgentRunStore<C>(
         if (change.subagentWaitChildId === null) await client.query(`DELETE FROM agent_subagent_waits
           WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
         else if (change.subagentWaitChildId !== undefined) await client.query(`
-          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id,deadline_ms) VALUES($1,$2,$3,$4,$5)
+          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id,deadline_ms)
+          SELECT $1,$2,$3,d.child_id,$5 FROM agent_subagent_deliveries d
+          WHERE d.owner_id=$1 AND d.parent_session_id=$2 AND d.parent_run_id=$3 AND substr(d.child_id,1,8)=$4
+          ORDER BY CASE WHEN d.status IN ('queued','running') THEN 0 ELSE 1 END, d.updated_at DESC, d.child_id DESC LIMIT 1
           ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id, deadline_ms=excluded.deadline_ms`,
         [identity.ownerId, identity.sessionId, identity.runId, change.subagentWaitChildId, change.checkpoint.subagentWaitDeadline ?? null])
         if (options.trackSubagentExecution && current.rows[0].status === 'preparing' && change.checkpoint.status === 'running')
