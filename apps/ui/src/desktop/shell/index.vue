@@ -530,6 +530,7 @@ onMounted(() => perform(async () => {
 .topbar-search :deep(.search-input) { height: 36px; min-height: 36px; }
 
 .desktop-workbench {
+  --page-panel-gap: var(--space-sm);
   /* 工作区外框按与窗口边缘的距离收小圆角。 */
   --desktop-l2-corner: max(0px, calc(var(--desktop-shell-corner, var(--radius-md)) - var(--desktop-workspace-edge)));
   /* L2 的底色和边界独立于 Mono 材质和品牌配色，保留系统底层透出的空间。 */
@@ -576,7 +577,7 @@ onMounted(() => perform(async () => {
 }
 .desktop-mind-page { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; box-sizing: border-box; }
 .desktop-mind-page :deep(.ntp-layout) { box-sizing: border-box; width: 100%; padding: 0; }
-.desktop-calendar-page { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--space-md); min-width: 0; min-height: 0; }
+.desktop-calendar-page { position: relative; display: flex; flex: 1; flex-direction: column; gap: var(--page-panel-gap); min-width: 0; min-height: 0; }
 .desktop-error { padding: var(--space-md) var(--space-lg); background: var(--control-bg); border: 1px solid var(--status-danger); border-radius: 8px; }
 @media (max-width: 760px) {
   .desktop-shell { grid-template-columns: 64px minmax(0,1fr); }

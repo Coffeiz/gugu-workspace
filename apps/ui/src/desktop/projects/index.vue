@@ -21,10 +21,10 @@ const uiStore = useUiStore()
 .desktop-projects-page :deep(.projects-page) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   height: 100%;
 }
-.desktop-projects-page :deep(.kanban) { height: 100%; gap: var(--space-md); }
+.desktop-projects-page :deep(.kanban) { height: 100%; }
 @media (max-width: 760px) {
   .desktop-projects-page { height: auto; }
   .desktop-projects-page :deep(.projects-page) { grid-template-rows: auto auto; height: auto; }

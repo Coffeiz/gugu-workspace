@@ -41,7 +41,7 @@ const slots = useSlots()
 
 .scrollable-card-layout__toolbar {
   justify-content: flex-start;
-  margin-bottom: var(--space-md);
+  margin-bottom: var(--page-panel-gap);
 }
 
 .scrollable-card-layout__panel {

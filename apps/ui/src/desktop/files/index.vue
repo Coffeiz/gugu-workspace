@@ -310,7 +310,7 @@ async function createFolder() {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   position: relative;
 }
 .desktop-file-panel {

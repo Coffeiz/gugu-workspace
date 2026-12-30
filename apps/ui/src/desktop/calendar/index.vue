@@ -733,7 +733,7 @@ onUnmounted(() => {
 </template>
 
 <style>
-.desktop-cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-md); flex: 1; height: auto; min-height: 0; }
+.desktop-cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--page-panel-gap); flex: 1; height: auto; min-height: 0; }
 .desktop-cal-grid,.desktop-cal-info > .cal-sidebar { min-width: 0; min-height: 0; }
 .desktop-cal-grid { display: flex; flex-direction: column; padding: var(--page-content-inset); overflow: hidden; }
 .desktop-cal-grid.is-initial-loading { position: relative; }

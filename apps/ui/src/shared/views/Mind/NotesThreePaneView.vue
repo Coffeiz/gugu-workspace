@@ -858,7 +858,7 @@ onBeforeUnmount(() => {
   --mind-filter-width: calc(var(--notes-list-width) - 2 * (var(--page-content-inset) + var(--notes-list-border-width)));
   display: grid; grid-template-columns: var(--notes-list-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   height: 100%; min-height: 0;
   padding: 0 var(--space-xl) var(--space-xl);
 }
