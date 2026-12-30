@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { sidePreviewLayout, useSidePreview } from '@/composables/shared/useSidePreview'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
@@ -19,13 +20,20 @@ const anchor = ref<HTMLElement | null>(null)
 const chatWindow = computed(() => anchor.value?.closest('.chat-window'))
 const panels = ref<HTMLElement | null>(null)
 const listWidth = ref(240)
-const detailWidth = ref(270)
-const stackDetails = ref(false)
+const layout = ref(sidePreviewLayout(0, 0, 290, 180))
+const previewHost = ref<HTMLElement | null>(null)
 const hovered = ref(false)
 const pinned = ref(false)
 const previewId = ref<string>()
 const lockedId = ref<string>()
 const selectedId = computed(() => lockedId.value ?? previewId.value)
+const hoverPreview = useSidePreview(
+  () => layout.value.side === 'stack' ? undefined : previewHost.value?.getBoundingClientRect(),
+  id => { previewId.value = id },
+)
+function previewRow(event: MouseEvent, id: string) {
+  if (!lockedId.value) hoverPreview.move(event, id, previewId.value)
+}
 const projectedAgents = computed(() => projectSubagentStatuses(props.messages))
 type AgentStatus = keyof typeof subagentStatusKeys
 type Snapshot = {
@@ -136,8 +144,9 @@ function positionPanels() {
   }
   listWidth.value = Math.min(240, Math.max(1, 2 * Math.min(center - windowBounds.left - 8, windowBounds.right - center - 8)))
   const leftSpace = center - listWidth.value / 2 - windowBounds.left - 16
-  stackDetails.value = leftSpace < 180
-  detailWidth.value = Math.min(290, leftSpace)
+  const rightSpace = windowBounds.right - center - listWidth.value / 2 - 16
+  hoverPreview.reset()
+  layout.value = sidePreviewLayout(leftSpace, rightSpace, 290, 180)
 }
 
 // 提升到浏览器顶层，避开聊天窗的合成边界，同时保留原 DOM 的悬停和焦点关系。
@@ -157,6 +166,7 @@ watch(chatWindow, (element, _previous, onCleanup) => {
 })
 
 function close() {
+  hoverPreview.reset()
   hovered.value = false
   pinned.value = false
   previewId.value = undefined
@@ -164,6 +174,7 @@ function close() {
 }
 
 function togglePreview(id: string) {
+  hoverPreview.reset()
   if (lockedId.value === id) {
     lockedId.value = undefined
     previewId.value = undefined
@@ -180,7 +191,7 @@ function onFocusOut(event: FocusEvent) {
 </script>
 
 <template>
-  <div v-if="agents.length" ref="anchor" class="subagent-status" @mouseenter="hovered = true" @mouseleave="hovered = false"
+  <div v-if="agents.length" ref="anchor" class="subagent-status" @mouseenter="hovered = true" @mouseleave="hoverPreview.reset(); hovered = false"
     @focusout="onFocusOut" @keydown.esc.stop="close">
     <button type="button" class="subagent-trigger" :class="{ 'has-active': activeCount > 0 }"
       :aria-label="t('chatUi.subagent')" :aria-expanded="open" :aria-controls="panelId" @click="pinned ? close() : pinned = true">
@@ -188,14 +199,15 @@ function onFocusOut(event: FocusEvent) {
       <span>{{ activeCount || agents.length }}</span>
     </button>
     <div v-if="open" ref="panels" popover="manual" :id="panelId" class="subagent-popovers"
-      :class="{ 'stack-details': stackDetails }" :style="{ width: listWidth + 'px', '--subagent-detail-width': detailWidth + 'px' }">
+      :style="{ width: listWidth + 'px' }">
       <div class="subagent-popover">
         <div class="subagent-heading">{{ t('chatUi.subagent') }}</div>
-        <ul>
+        <ul @mouseleave="hoverPreview.reset()">
           <li v-for="agent in agents" :key="agent.id">
             <button type="button" class="subagent-row" :aria-pressed="lockedId === agent.id"
               :class="{ 'is-previewed': selectedId === agent.id }"
-              @mouseenter="previewId = agent.id" @focus="previewId = agent.id" @click="togglePreview(agent.id)">
+              @mouseenter="previewRow($event, agent.id)" @mousemove="previewRow($event, agent.id)"
+              @focus="hoverPreview.reset(); previewId = agent.id" @click="togglePreview(agent.id)">
               <span class="subagent-name">{{ agent.name || t('chatUi.subagent') }}</span>
               <code>{{ agent.id }}</code>
               <span :class="{ 'is-active': agent.active }">{{ t(agent.labelKey) }}</span>
@@ -203,7 +215,7 @@ function onFocusOut(event: FocusEvent) {
           </li>
         </ul>
       </div>
-      <div v-if="selected" class="subagent-preview-host" data-markdown-table-overlay-host>
+      <div v-if="selected" ref="previewHost" class="subagent-preview-host" :data-side-preview="layout.side" :style="{ width: layout.width }" data-markdown-table-overlay-host>
         <section class="subagent-preview" tabindex="0" :aria-label="selected.id">
           <div class="subagent-heading">{{ selected.name || t('chatUi.subagent') }} <code>{{ selected.id }}</code></div>
           <template v-if="selectedSnapshot?.task">
@@ -244,14 +256,6 @@ function onFocusOut(event: FocusEvent) {
 .subagent-popovers:popover-open {
   position: fixed; inset: auto; margin: 0; padding: 0; border: 0;
   overflow: visible; background: transparent;
-}
-.subagent-preview-host { position: relative; min-inline-size: 0; }
-.subagent-popovers:not(.stack-details) .subagent-preview-host {
-  position: absolute; inset: 0 calc(100% + var(--space-xs)) auto auto;
-  inline-size: var(--subagent-detail-width); box-sizing: border-box;
-}
-.subagent-popovers:not(.stack-details):has(.subagent-preview-host)::before {
-  content: ''; position: absolute; inset: 0 100% 0 auto; inline-size: var(--space-xs);
 }
 .subagent-popover, .subagent-preview {
   padding: var(--space-sm); border: 1px solid var(--popup-surface-border);

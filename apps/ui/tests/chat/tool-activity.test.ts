@@ -963,3 +963,62 @@ it('准备中与思考中等活动状态使用从左向右逐字渐显，完成�
     HTMLElement.prototype.animate = originalAnimate
   }
 })
+
+it.each([
+  [1000, 150, 'right'], [1000, 850, 'left'], [420, 210, 'stack'],
+] as const)('子任务预览按窗口宽度 %i 和锚点 %i 选边并保护斜向移动', async (width, center, side) => {
+  vi.useFakeTimers()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const host = document.createElement('div')
+  host.className = 'chat-window'
+  const messages = ['aaaaaaaa', 'bbbbbbbb', 'cccccccc'].map((childId, i) => message(i + 1, 'tool', {
+    runId: 'parent', toolName: 'agent_read',
+    toolResult: { run: { childId, agentId: 'builtin:searcher', status: 'completed' }, round: { number: 1 } },
+  }))
+  const app = createApp(GuguChatSubagentStatus, { messages })
+  app.use(i18n)
+  document.body.append(host)
+  app.mount(host)
+  try {
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, 600))
+    vi.spyOn(host.querySelector('.subagent-status')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(center - 10, 0, 20, 20))
+    host.querySelector<HTMLButtonElement>('.subagent-trigger')!.click()
+    await nextTick()
+    const rows = host.querySelectorAll('.subagent-row')
+    const enter = (index: number, x: number, y: number) =>
+      rows[index]!.dispatchEvent(new MouseEvent('mouseenter', { clientX: x, clientY: y }))
+    enter(0, center, 80)
+    await nextTick()
+    expect(host.querySelector('.subagent-preview-host')?.getAttribute('data-side-preview')).toBe(side)
+    vi.spyOn(host.querySelector('.subagent-preview-host')!, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(side === 'left' ? center - 414 : center + 124, 20, 290, 300))
+    enter(1, center + (side === 'left' ? -60 : 60), 104)
+    await nextTick()
+    expect(rows[0]!.classList.contains('is-previewed')).toBe(side !== 'stack')
+    rows[1]!.closest('ul')!.dispatchEvent(new MouseEvent('mouseleave'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(rows[0]!.classList.contains('is-previewed')).toBe(side !== 'stack')
+    if (side !== 'stack') {
+      const direction = side === 'left' ? -1 : 1
+      enter(0, center, 80)
+      enter(1, center + direction * 40, 104)
+      await vi.advanceTimersByTimeAsync(150)
+      enter(2, center + direction * 80, 128)
+      await vi.advanceTimersByTimeAsync(70)
+      expect(rows[2]!.classList.contains('is-previewed')).toBe(true)
+      enter(0, center, 80)
+      enter(1, center + direction * 60, 104)
+      rows[1]!.dispatchEvent(new MouseEvent('mousemove', { clientX: center + direction * 50, clientY: 104 }))
+      await nextTick()
+      expect(rows[1]!.classList.contains('is-previewed')).toBe(true)
+    }
+    enter(1, center, 110)
+    await nextTick()
+    expect(rows[1]!.classList.contains('is-previewed')).toBe(true)
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})

@@ -79,6 +79,7 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 - 输入框：`--control-bg` 背景，focus 时 `--input-border-focus` 高亮描边
 - 单选下拉：统一使用 `apps/ui/src/shared/components/common/controls/SelectPopup.vue`；Admin 普通选项通过 `AdminSelect` 使用，Provider 分组等特殊场景在其基础上扩展，不使用页面专用原生 `<select>` 或重复绘制列表弹窗；保存中或不可用时使用公共组件的 `disabled` 状态。
 - 按钮触发的列表弹层统一以触发按钮的水平中心定位，向上或向下展开都遵循同一规则。空间不足时才向视口内平移，保留公共弹层的安全边距。使用 `PopupMenu` 的默认锚点定位。右键菜单沿用点击坐标，子菜单沿用父菜单项的级联定位。
+- 所有悬停联动的侧边弹层（含级联子菜单、列表详情）须同时评估容器左右空间，优先完整展示，必要时翻转，两侧都不足时再上下排列。复用 `sidePreviewLayout` 的选边和宽度计算，详情容器通过 `data-side-preview` 使用公共定位与间隙热区，行切换复用 `useSidePreview` 的三角安全区。鼠标从当前行斜向详情近边移动时，短暂延迟切换途经项，进入详情时取消切换。移出三角区立即切换，停留最长等待 220ms。点击、键盘操作和上下排列不延迟，禁止用遮罩拦截其他行点击。
 - 卡片：`--surface-card-solid` 或静态半透明 tint，圆角 12-16px；常驻内容卡默认不做背景模糊
 - 侧边栏：200px 固定宽度，主站和 Admin 共用 `--sidebar-width`，使用半透明背景、边框与主题 blur
 

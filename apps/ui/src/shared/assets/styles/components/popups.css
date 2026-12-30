@@ -64,3 +64,12 @@
 .popup-menu-dark .popup-close-btn { color: var(--popup-item-fg-muted); }
 .popup-menu-dark .popup-close-btn:hover { background: var(--popup-item-bg-hover); color: var(--popup-item-fg); }
 .popup-menu-dark .popup-menu-shortcut { color: var(--popup-item-fg-muted); }
+
+/* 列表和详情之间的透明桥只覆盖间隙，保留各行的点击区域。 */
+[data-side-preview] { position: relative; min-inline-size: 0; box-sizing: border-box; }
+[data-side-preview="left"] { position: absolute; inset: 0 calc(100% + var(--space-xs)) auto auto; }
+[data-side-preview="right"] { position: absolute; inset: 0 auto auto calc(100% + var(--space-xs)); }
+:is([data-side-preview="left"], [data-side-preview="right"])::before {
+  content: ''; position: absolute; inset: 0 auto 0 100%; inline-size: var(--space-xs);
+}
+[data-side-preview="right"]::before { inset: 0 100% 0 auto; }
