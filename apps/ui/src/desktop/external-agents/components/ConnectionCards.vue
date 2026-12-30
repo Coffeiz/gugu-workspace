@@ -80,8 +80,8 @@ function mcpLabel(conn: ExternalAgentConnection) {
       </div>
       <ActionButton v-else fit variant="secondary" class="ea-connect"
         :title="[CONNECTION_STATE_LABELS[conn.state], label(conn.installHint)].filter(Boolean).join(' · ')"
-        :disabled="refreshing || (manual(conn.driverId) && !!loggingIn)"
-        @click="conn.state !== 'unchecked' && manual(conn.driverId) ? emit('login', conn.driverId) : emit('reconnect', conn.driverId)">
+        :disabled="refreshing || ((manual(conn.driverId) || conn.driverId === 'minimax') && !!loggingIn)"
+        @click="conn.state !== 'unchecked' && (manual(conn.driverId) || conn.driverId === 'minimax') ? emit('login', conn.driverId) : emit('reconnect', conn.driverId)">
         {{ loggingIn === conn.driverId ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}
       </ActionButton>
     </div>

@@ -14,7 +14,8 @@ export const minimax: AcpProvider = {
   requireReplay: false,
   permission: 'once',
   args: () => ['acp'],
-  async identity() {
+  async identity(command, _rpc, login) {
+    if (login) await command(['login'], 180000)
     const root = join(homedir(), '.minimax')
     const info = await stat(root, { bigint: true }).catch(() => null)
     if (!info?.isDirectory()) throw new LoginRequired()

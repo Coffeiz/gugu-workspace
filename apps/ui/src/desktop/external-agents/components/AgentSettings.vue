@@ -146,6 +146,8 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
             <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('switch')">{{ change }}</ActionButton>
             <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('logout')">{{ signOut }}</ActionButton>
           </template>
+          <ActionButton size="sm" v-else-if="id === 'minimax' && (['installed', 'needs_login', 'available'].includes(conn.state) || conn.failureStage === 'login')" fit :variant="conn.state === 'available' ? 'secondary' : 'primary'" :disabled="busy"
+            @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : conn.state === 'available' ? local('重新登录', 'Sign in again', '再ログイン') : loginLabel(conn) }}</ActionButton>
           <ActionButton size="sm" v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
             @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}</ActionButton>
         </div>

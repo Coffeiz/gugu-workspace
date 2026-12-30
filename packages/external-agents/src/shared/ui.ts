@@ -4,28 +4,28 @@ export { displayTurn, splitTurnContext, turnContextSuffix } from './turn-context
 export const nativeProviders = {
   codex: {
     usageInterval: 120_000,
-    name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI 后运行 codex login',
+    name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI（npm i -g @openai/codex）后运行 codex login，完成后点击「重新检测」',
     effort: 'turn', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
   },
   antigravity: {
     usageInterval: 300_000,
-    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'manual', install: '安装 Antigravity CLI，首次使用需 Google 登录',
+    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'manual', install: '安装 Antigravity CLI（agy）后点击「重新检测」，首次使用需 Google 登录',
     effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
   },
   workbuddy: {
     usageInterval: 0,
-    name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版，首次使用需微信登录',
+    name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版后点击「重新检测」，首次使用需微信登录',
     // 原生会话按目录存储，草稿仍可在首次投递前更换目录。
     effort: 'variant', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
   },
   dsh: {
     usageInterval: 180_000,
-    name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness 并配置 ACP 模型',
+    name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness（dsh）并配置 ACP 模型后，点击「重新检测」',
     effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
   },
   minimax: {
     usageInterval: 0,
-    name: 'MiniMax Code', command: 'mcode', protocol: 'acp', activation: 'automatic', install: '安装 MiniMax Code CLI (@minimax-ai/code) 后运行 mcode login',
+    name: 'MiniMax Code', command: 'mcode', protocol: 'acp', activation: 'automatic', install: '安装独立 CLI（npm i -g @minimax-ai/code）后运行 mcode login，完成后点击「重新检测」（桌面版不包含 mcode）',
     effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: false, syncCatalog: false,
   },
 } as const
