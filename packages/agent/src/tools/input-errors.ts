@@ -178,6 +178,10 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
   const properties = object(schema.properties) ? schema.properties : {}
   if (schema.additionalProperties === false && !schema.patternProperties
     && issues.some(item => item.path === '$' && item.rule === 'additionalProperties')) {
+    if (tool.name === 'send_email' && object(input) && Object.hasOwn(input, 'section') && Object.hasOwn(properties, 'sections')) {
+      repair.push('邮件分段字段应使用复数 sections，移除单数 section。每段包含 text 和可选的 heading。')
+      payload.next_action = '保留原邮件内容，修正为 sections 数组后重新请求确认。不要发送测试邮件来探测参数。'
+    }
     const allowed = Object.keys(properties)
     repair.push(allowed.length
       ? `当前工具只接受这些顶层字段：${allowed.join('、')}。请移除列表之外的字段并修正其他报错。`

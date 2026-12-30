@@ -38,8 +38,7 @@ export function projectEmailCompose(context: Record<string, unknown>, resolved: 
   if (context.tool_name !== 'send_email' || initial.enabled !== true) return undefined
   const submission = validateEmailComposeSubmission(resolved.email_submission)
   if (!submission) return initial
-  if (initial.format === 'html' || initial.format === 'template' || initial.templateHtml)
-    return { ...initial, submittedAction: submission.action }
+  const fixedBody = initial.format === 'html' || initial.format === 'template' || initial.templateHtml
   const accounts = Array.isArray(initial.accounts) ? initial.accounts.map(object) : []
   const sender = accounts.find(account => account.id === submission.account)
   return {
@@ -48,7 +47,7 @@ export function projectEmailCompose(context: Record<string, unknown>, resolved: 
     senderName: submission.senderName, recipientName: submission.recipientName,
     recipient: [submission.recipient, ...submission.additionalRecipients ?? []].join(', '),
     cc: submission.cc?.join(', '), bcc: submission.bcc?.join(', '),
-    subject: submission.subject, text: submission.text,
+    subject: submission.subject, text: fixedBody ? initial.text : submission.text,
   }
 }
 

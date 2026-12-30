@@ -36,6 +36,7 @@ type EmailInput = z.infer<typeof schema>
 type PreparedDraft = Omit<EmailInput, 'to' | 'client_id' | 'file_paths' | 'file_refs' | 'html' | 'format' | 'template'> & {
   recipient: string
   emailEdit?: EmailComposeSubmission
+  templateSubject?: string
   filePaths: readonly string[]
   fileRefs: readonly string[]
   html: string | null
@@ -187,21 +188,18 @@ export function createSendEmailTool(port: AgentEmailPort | AutomatedEmailPort): 
       if (!result.value.emailSubmission) return port.send(id, prepared, result.value, signal)
       const edit = port.editableConfirmation && result.value.emailSubmission
       if (!edit || edit.action === 'draft' && !port.saveDraft) return fail('邮件表单无效')
-      const editable = normalized.format === 'plain'
-      if (!editable && edit.action === 'send') return port.send(id, prepared, result.value, signal)
       const edited = await port.prepare(id, {
-        ...inputDraft, ...normalized, recipient,
-        ...(editable ? {
-          ...(edit.account ? { account: edit.account } : {}),
-          emailEdit: edit, subject: edit.subject, body: edit.text, html: edit.html ?? null,
-          format: edit.html ? 'html' : 'plain', recipient: edit.recipient,
-        } : {}),
+        ...inputDraft, ...normalized, recipient: edit.recipient, subject: edit.subject, emailEdit: edit,
+        ...(edit.account ? { account: edit.account } : {}),
+        // 模板和 HTML 只编辑信封，模板正文仍使用确认时的原主题生成。
+        ...(normalized.format === 'plain' ? {
+          body: edit.text, html: edit.html ?? null, format: edit.html ? 'html' : 'plain',
+        } : normalized.format === 'template' ? { templateSubject: normalized.subject } : {}),
         draft: edit.action === 'draft', template: inputDraft.template ?? 'notification', filePaths, fileRefs,
       }, signal)
       if ('error' in edited) return fail(edited.error)
-      if (editable && edit.senderAddress && edited.senderAddress !== edit.senderAddress) return fail('发件邮箱地址已变化，请重新发起邮件')
+      if (edit.senderAddress && edited.senderAddress !== edit.senderAddress) return fail('发件邮箱地址已变化，请重新发起邮件')
       if (edited.attachmentsDigest !== prepared.attachmentsDigest) return fail('邮件附件已变化，请重新发起邮件')
-      if (!editable && edited.senderAccount !== prepared.senderAccount) return fail('发件账号已变化，请重新发起邮件')
       if (edited.senderAccount === prepared.senderAccount && edited.snapshot.versionsDigest !== prepared.snapshot.versionsDigest) return fail('发件账号设置已变化，请重新发起邮件')
       return port.send(id, edited, result.value, signal, prepared)
     },

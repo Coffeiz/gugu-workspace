@@ -49,17 +49,23 @@ it('邮件默认使用可信账号邮箱，确认绑定邮件内容和附件版�
   })
   const call = { name: 'send_email', id: 'call-a', input: { subject: ' 计划 ', body: ' 正文 ', file_paths: ['/personal/示例.txt'] } }
   expect(await registry.tools.dispatch({ ...call, input: { ...call.input, client_id: 9 } }, scope)).toMatchObject({ value: { error: '联系人不存在' } })
-  expect(await registry.tools.dispatch(call, scope)).toMatchObject({ kind: 'waiting' })
+  const sections = [{ heading: '分段标题', text: '分段内容' }]
+  const invalid = await registry.tools.dispatch({ ...call, input: { ...call.input, section: sections } }, scope)
+  expect(invalid).toMatchObject({ successful: false, value: { schema_hints: expect.arrayContaining([expect.stringContaining('sections')]) } })
+  expect(prepare).not.toHaveBeenCalled()
+  const template = { ...call, input: { ...call.input, sections } }
+  expect(await registry.tools.dispatch(template, scope)).toMatchObject({ kind: 'waiting' })
+  expect(prepare.mock.calls[0]?.[1].sections).toEqual(sections)
   expect(prepare.mock.calls[0]?.[1]).toMatchObject({ recipient: 'owner@example.com', subject: '计划', body: '正文', format: 'template', filePaths: ['/personal/示例.txt'] })
   expect(send).not.toHaveBeenCalled()
 
   const resume = { ...scope, resolution: { status: 'confirmed' as const, interactionId: 'interaction-a', receiptId: 'receipt-a', value: null } }
   version = 'v2'
-  expect(await registry.tools.dispatch(call, resume)).toMatchObject({ successful: false })
+  expect(await registry.tools.dispatch(template, resume)).toMatchObject({ successful: false })
   expect(send).not.toHaveBeenCalled()
   version = 'v1'
-  expect(await registry.tools.dispatch(call, resume)).toEqual(accepted)
-  expect(await registry.tools.dispatch(call, resume)).toMatchObject({ successful: true, mutated: false })
+  expect(await registry.tools.dispatch(template, resume)).toEqual(accepted)
+  expect(await registry.tools.dispatch(template, resume)).toMatchObject({ successful: true, mutated: false })
   expect(send).toHaveBeenCalledTimes(1)
 })
 

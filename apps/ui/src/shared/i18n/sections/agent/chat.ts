@@ -5,6 +5,7 @@ export const chatUi = {
 } as const
 
 Object.assign(chatUi['zh-CN'], {
+  mailConfirmationUnverified: '暂时无法确认邮件操作结果。请在连接恢复后查看邮件状态，避免重复发送。',
   waitingForModel: '等待模型响应',
   modelThinking: '思考中',
   contextCompacted: '上下文已压缩',
@@ -55,6 +56,7 @@ Object.assign(chatUi['zh-CN'], {
   playbackMode: { none: '无循环', single: '单曲循环', list: '列表循环', shuffle: '随机播放' },
 })
 Object.assign(chatUi['ja-JP'], {
+  mailConfirmationUnverified: 'メール操作の結果を確認できません。重複送信を避けるため、再接続後にメールの状態を確認してください。',
   waitingForModel: 'モデルの応答待ち',
   modelThinking: '思考中',
   contextCompacted: 'コンテキストを圧縮しました',
@@ -105,6 +107,7 @@ Object.assign(chatUi['ja-JP'], {
   playbackMode: { none: 'リピートなし', single: '1曲リピート', list: '全曲リピート', shuffle: 'シャッフル' },
 })
 Object.assign(chatUi['en-US'], {
+  mailConfirmationUnverified: 'The email action could not be confirmed. Check its status after reconnecting to avoid sending twice.',
   waitingForModel: 'Waiting for the model',
   modelThinking: 'Thinking',
   contextCompacted: 'Context compacted',

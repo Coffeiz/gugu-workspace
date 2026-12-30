@@ -21,6 +21,11 @@ export function useChatInteractionResponses(
     const custom = option.id === CUSTOM_REPLY_OPTION_ID && !option.customAnswer
     if (custom && (!interaction.allowTextInput || interaction.kind === 'confirm')) return
 
+    // 邮件操作的回执可能迟到。保留原卡片，不在会话里追加重复的重试提示。
+    const reportFailure = () => {
+      if (interaction.emailCompose) interaction.responseText = t('chatUi.mailConfirmationUnverified')
+      else _chatTip(t('chatUi.interactionSubmitFailed'))
+    }
     const resumesTool = !custom && Boolean(interaction.toolCallId)
     interaction.submitting = true
     if (!custom) interaction.customInputActive = false
@@ -38,7 +43,7 @@ export function useChatInteractionResponses(
           interaction.submissionRejected = true
           interaction.responseText = result.detail ?? t('chatUi.interactionSubmitFailed')
         } else if (result.status !== 'unauthorized') {
-          _chatTip(t('chatUi.interactionSubmitFailed'))
+          reportFailure()
         }
         return
       }
@@ -62,7 +67,7 @@ export function useChatInteractionResponses(
       if (resumesTool && !interaction.delegated && sessionId.value === currentSessionId)
         void resumeStream(currentSessionId, result.runId ?? message.runId)
     } catch {
-      _chatTip(t('chatUi.interactionSubmitFailed'))
+      reportFailure()
       if (!custom) {
         interaction.resolved = false
         interaction.selectedOptionId = null

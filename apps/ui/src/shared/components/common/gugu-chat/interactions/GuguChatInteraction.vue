@@ -1,6 +1,6 @@
 <template>
   <div class="interaction-bubble" :class="{ 'confirmation-gate-card': isConfirmationGate, 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
-    <div class="interaction-title" :class="{ 'confirmation-gate-title': isConfirmationGate }">
+    <div v-if="!msg.interaction?.emailCompose || !emailLocked" class="interaction-title" :class="{ 'confirmation-gate-title': isConfirmationGate }">
       <span v-if="isChoice" class="interaction-choice-icon"><Icon name="action.list" :size="15" /></span>
       <span v-else-if="isConfirmationGate" class="confirmation-gate-icon" aria-hidden="true">
         <Icon name="status.warning" :size="15" />
@@ -11,7 +11,8 @@
       :key="msg.interaction.promptId" :questions="msg.interaction.questions" :disabled="submitting"
       @submit="submitQuestionBatch" @cancel="cancelQuestionBatch" />
     <GuguChatEmailCompose v-else-if="msg.interaction?.emailCompose" :key="msg.interaction.promptId"
-      :initial="msg.interaction.emailCompose" :email-tool="emailTool" :disabled="resolved || submitting || expired"
+      :initial="msg.interaction.emailCompose" :email-tool="emailTool" :disabled="emailLocked"
+      :submission-error="!submitting && !expired && (!resolved || msg.interaction.submissionRejected) ? msg.interaction.responseText : null"
       @submit="submitEmail" @cancel="cancelEmail" />
     <MarkdownView v-else-if="(isChoice || msg.interaction?.kind === 'question') && msg.interaction?.body"
       class="interaction-body interaction-body-markdown" :text="msg.interaction.body" />
@@ -157,6 +158,7 @@ const initiallyExpired = Boolean(
     && new Date(props.msg.interaction.expiresAt).getTime() <= Date.now()),
 )
 const expired = ref(initiallyExpired)
+const emailLocked = computed(() => resolved.value || submitting.value || expired.value)
 const isConfirmationGate = computed(() =>
   !isChoice.value && !props.msg.interaction?.questions?.length && !props.msg.interaction?.emailCompose,
 )

@@ -1,61 +1,60 @@
 <template>
-  <section class="chat-email-compose">
-    <div v-if="readOnly || disabled" class="email-fields email-summary">
-      <section class="email-field-section">
-        <h3>{{ $t('pageUi.sender') }}</h3>
-        <span class="email-sender-address">{{ draft.senderName ? `${draft.senderName} · ${draft.sender}` : draft.sender }}</span>
-      </section>
-      <section class="email-field-section">
-        <h3>{{ $t('pageUi.recipient') }}</h3>
-        <span class="email-sender-address">{{ draft.recipient }}</span>
-      </section>
-      <section class="email-field-section">
-        <h3>{{ $t('pageUi.subject') }}</h3>
-        <span class="email-sender-address">{{ draft.subject }}</span>
-      </section>
-    </div>
-    <div v-else class="email-fields">
-      <section class="email-field-section">
-        <h3>{{ $t('pageUi.sender') }}</h3>
-        <div class="email-address-row">
-          <SelectPopup v-if="draft.accounts.length" :model-value="draft.account ?? ''"
-            :options="accountOptions" :aria-label="$t('pageUi.senderEmail')" :disabled="disabled" @update:model-value="selectAccount" />
-          <span v-else class="email-sender-address">{{ draft.sender }}</span>
-          <input v-model="draft.senderName" class="form-input" :aria-label="$t('pageUi.senderName')"
-            :placeholder="$t('pageUi.optionalSender')" maxlength="160" :disabled="disabled" />
+  <section class="chat-email-compose" :class="{ 'is-locked': disabled }">
+    <article :class="disabled ? 'email-summary' : 'email-form'">
+      <template v-if="disabled">
+        <header class="email-heading">
+          <strong>{{ draft.subject || $t('pageUi.subject') }}</strong>
+          <div v-if="outcome" class="email-outcome" role="status">
+            <span class="email-outcome-badge" :class="`is-${outcomeTone}`">
+              <component :is="outcomeTone === 'success' ? PhCheckCircle : PhWarningCircle" :size="16" aria-hidden="true" />
+              {{ outcome }}
+            </span>
+            <ActionButton v-if="draftRef" type="button" fit variant="secondary" @click="openDraft">{{ $t('pageUi.openDraft') }}</ActionButton>
+          </div>
+        </header>
+        <dl class="email-meta">
+          <dt>{{ $t('pageUi.sender') }}</dt>
+          <dd>{{ draft.senderName ? `${draft.senderName} · ${senderAddress}` : senderAddress }}</dd>
+          <dt>{{ $t('pageUi.recipient') }}</dt>
+          <dd>{{ draft.recipient }}</dd>
+        </dl>
+      </template>
+      <div v-else class="email-fields">
+        <section class="email-field-section">
+          <h3>{{ $t('pageUi.sender') }}</h3>
+          <div class="email-address-row">
+            <SelectPopup v-if="draft.accounts.length" :model-value="draft.account ?? ''"
+              :options="accountOptions" :aria-label="$t('pageUi.senderEmail')" :disabled="disabled" @update:model-value="selectAccount" />
+            <span class="email-sender-address">{{ draft.sender }}</span>
+            <input v-model="draft.senderName" class="form-input" :aria-label="$t('pageUi.senderName')"
+              :placeholder="$t('pageUi.optionalSender')" maxlength="160" :disabled="disabled" />
+          </div>
+        </section>
+        <section class="email-field-section">
+          <h3>{{ $t('pageUi.recipient') }}</h3>
+          <div class="email-address-row">
+            <input v-model.trim="draft.recipient" class="form-input" :aria-label="$t('pageUi.recipientEmail')"
+              :placeholder="$t('pageUi.commaAddresses')" maxlength="5100" :disabled="disabled" />
+            <input v-model="draft.recipientName" class="form-input" :aria-label="$t('pageUi.firstRecipient')"
+              :placeholder="$t('pageUi.optionalFirstRecipient')" maxlength="160" :disabled="disabled" />
+          </div>
+        </section>
+        <div class="email-field-section">
+          <span class="email-field-title">{{ $t('pageUi.subject') }}</span>
+          <input v-model.trim="draft.subject" class="form-input" :aria-label="$t('pageUi.subject')" maxlength="200" :disabled="disabled" />
         </div>
-      </section>
-      <section class="email-field-section">
-        <h3>{{ $t('pageUi.recipient') }}</h3>
-        <div class="email-address-row">
-          <input v-model.trim="draft.recipient" class="form-input" :aria-label="$t('pageUi.recipientEmail')"
-            :placeholder="$t('pageUi.commaAddresses')" maxlength="5100" :disabled="disabled" />
-          <input v-model="draft.recipientName" class="form-input" :aria-label="$t('pageUi.firstRecipient')"
-            :placeholder="$t('pageUi.optionalFirstRecipient')" maxlength="160" :disabled="disabled" />
-        </div>
-      </section>
-      <div class="email-field-section">
-        <span class="email-field-title">{{ $t('pageUi.subject') }}</span>
-        <input v-model.trim="draft.subject" class="form-input" maxlength="200" :disabled="disabled" />
       </div>
-    </div>
-    <iframe v-if="draft.templateHtml" ref="templateFrame" class="email-template-frame" :title="$t('pageUi.mailBodyPreview')"
-      sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="templateDocument"
-      :style="{ height: templateHeight + 'px' }" @load="observeTemplate" />
-    <section v-else-if="!disabled && !readOnly" class="email-body">
-      <h3>{{ $t('pageUi.body') }}</h3>
-      <MailMessageEditor v-model="draft.text" />
-    </section>
-    <div v-else class="email-text">{{ draft.text }}</div>
+      <iframe v-if="draft.templateHtml" ref="templateFrame" class="email-template-frame" :title="$t('pageUi.mailBodyPreview')"
+        sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="templateDocument"
+        :style="{ height: templateHeight + 'px' }" @load="observeTemplate" />
+      <div v-else-if="disabled || fixedBody" class="email-text">{{ draft.text }}</div>
+      <section v-else class="email-body">
+        <h3>{{ $t('pageUi.body') }}</h3>
+        <MailMessageEditor v-model="draft.text" />
+      </section>
+    </article>
     <p v-if="draft.attachments.length" class="email-attachments">{{ $t('pageUi.attachmentNames', { names: draft.attachments.join(', ') }) }}</p>
-    <div v-if="outcome" class="email-outcome" role="status">
-      <span class="email-outcome-badge" :class="`is-${outcomeTone}`">
-        <component :is="outcomeTone === 'success' ? PhCheckCircle : PhWarningCircle" :size="16" aria-hidden="true" />
-        {{ outcome }}
-      </span>
-      <ActionButton v-if="draftRef" type="button" fit variant="secondary" @click="openDraft">{{ $t('pageUi.openDraft') }}</ActionButton>
-    </div>
-    <p v-if="error" role="alert" class="email-error">{{ error }}</p>
+    <p v-if="error || submissionError" role="alert" class="email-error">{{ error || submissionError }}</p>
     <div v-if="!disabled" class="email-actions">
       <ActionButton type="button" fit variant="secondary" @click="$emit('cancel')">{{ $t('common.actions.cancel') }}</ActionButton>
       <ActionButton v-if="draft.canDraft && draft.account" type="button" fit variant="secondary" @click="submit('draft')">{{ $t('pageUi.saveDraftShort') }}</ActionButton>
@@ -79,10 +78,11 @@ import type { ChatMessage, ChatEmailCompose } from '../chatTypes'
 
 const { t } = useI18n()
 
-const props = defineProps<{ initial: ChatEmailCompose; disabled: boolean; emailTool?: { status: ChatMessage['toolStatus']; result: unknown } }>()
+const props = defineProps<{ initial: ChatEmailCompose; disabled: boolean; submissionError?: string | null; emailTool?: { status: ChatMessage['toolStatus']; result: unknown } }>()
 const emit = defineEmits<{ submit: [payload: string, action: 'send' | 'draft']; cancel: [] }>()
 const draft = reactive({ ...props.initial, recipientName: props.initial.recipientName ?? '' })
-const readOnly = computed(() => draft.format ? draft.format !== 'plain' : Boolean(draft.templateHtml))
+const fixedBody = computed(() => draft.format ? draft.format !== 'plain' : Boolean(draft.templateHtml))
+const senderAddress = computed(() => draft.accounts.find(item => item.id === draft.account)?.email ?? draft.sender)
 const accountOptions = computed(() => [
   ...(!props.initial.account ? [{ value: '', label: props.initial.sender }] : []),
   ...draft.accounts.map(item => ({ value: item.id, label: item.email })),
@@ -151,7 +151,7 @@ function submit(action: 'send' | 'draft') {
   const { account, senderName, recipientName, subject, text } = draft
   const addresses = (value: string) => value.split(/[,，;；]/).map(part => part.trim()).filter(Boolean)
   const [recipient = '', ...additionalRecipients] = addresses(draft.recipient)
-  const html = readOnly.value ? undefined : renderMarkdown(text)
+  const html = fixedBody.value ? undefined : renderMarkdown(text)
   const names = /^[^\p{Cc}\p{Cf}]*$/u
   const validAddress = (address: string) => address.length <= 254 && /^[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+$/u.test(address)
   if (action === 'send' && (!recipient || !subject.trim() || !text.trim())
@@ -172,10 +172,16 @@ function submit(action: 'send' | 'draft') {
 </script>
 
 <style scoped>
-.chat-email-compose, .email-fields, .email-field-section, .email-fields label, .email-body {
+.chat-email-compose, .email-form, .email-fields, .email-field-section, .email-fields label, .email-body {
   display: grid; gap: var(--space-sm); min-width: 0; grid-template-columns: minmax(0, 1fr);
 }
 .chat-email-compose { container-type: inline-size; gap: var(--space-md); margin-block-start: var(--space-md); }
+/* 正文按内容撑开，连同工具栏最多占消息视口的一半。 */
+.email-body .mail-message-editor {
+  min-block-size: 180px;
+  max-block-size: 50cqh;
+}
+.email-body :deep(.ne-body) { flex-basis: auto; }
 .email-field-section + .email-field-section, .email-body {
   border-top: 1px solid var(--content-divider); padding-block-start: var(--space-sm);
 }
@@ -183,19 +189,27 @@ function submit(action: 'send' | 'draft') {
 .email-address-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-sm); }
 .email-fields input { width: 100%; min-width: 0; }
 .email-sender-address { align-self: center; overflow-wrap: anywhere; }
+.email-form { gap: var(--space-md); }
+.chat-email-compose.is-locked { margin-block-start: 0; }
 .email-summary {
-  gap: 0; padding: var(--space-sm) var(--space-md);
+  min-width: 0; padding: var(--space-md); overflow-wrap: anywhere;
   border: 1px solid var(--content-divider); border-radius: var(--radius-sm);
   background: var(--surface-soft);
 }
-.email-summary .email-field-section { gap: var(--space-xs); padding-block: var(--space-sm); }
-.email-summary .email-field-section + .email-field-section { border-top: 1px solid var(--content-divider); }
-.email-summary h3 { color: var(--content-secondary); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
-.email-summary .email-sender-address { color: var(--content-primary); line-height: var(--line-height-ui); }
-.email-summary .email-field-section:last-child .email-sender-address { font-weight: var(--font-weight-medium); }
+.email-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.email-heading strong { font-weight: var(--font-weight-semibold); }
+.email-outcome { margin-inline-start: auto; min-width: 0; }
+.email-meta {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline;
+  gap: var(--space-xs) var(--space-md); margin: var(--space-sm) 0 var(--space-md);
+  padding-block-end: var(--space-md); border-bottom: 1px solid var(--content-divider);
+  line-height: var(--line-height-ui);
+}
+.email-meta dt { color: var(--content-secondary); font-size: var(--font-size-sm); }
+.email-meta dd { margin: 0; }
 @container (max-width: 500px) { .email-address-row { grid-template-columns: minmax(0, 1fr); } }
-.email-template-frame { display: block; width: 100%; min-width: 0; margin-block-start: var(--space-sm); border: 1px solid var(--content-divider); border-radius: var(--radius-xs); }
-.email-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.email-template-frame { display: block; width: 100%; min-width: 0; border: 0; }
+.email-text { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .email-send-icon { display: block; flex: none; }
 .email-actions, .email-outcome { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-sm); }
 .email-attachments, .email-error { margin: 0; overflow-wrap: anywhere; }
