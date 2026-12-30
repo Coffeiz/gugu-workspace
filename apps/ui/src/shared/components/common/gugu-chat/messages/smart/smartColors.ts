@@ -10,6 +10,17 @@ const colors = new Map<string, string>([
 ])
 for (const { key, value } of PROJECT_COLOR_OPTIONS) colors.set(key, extractProjectAccent(value))
 
+// SVG 作为独立图片预览，不能直接继承页面的 CSS 变量。
+const svgTokens = new Map([...colors,
+  ['primary','var(--content-primary)'] as const, ['secondary','var(--content-secondary)'] as const,
+  ['card','var(--surface-card-solid)'] as const, ['soft','var(--surface-soft)'] as const,
+])
+export function smartPaint(key: string, style?: CSSStyleDeclaration) {
+  const value = svgTokens.get(key)
+  if (!style || !value?.startsWith('var(')) return value
+  return style.getPropertyValue(value.slice(4,-1)).trim() || undefined
+}
+
 export const smartColorNames = [...colors.keys()].join(' / ')
 
 export function isSmartColor(value: unknown): value is string {

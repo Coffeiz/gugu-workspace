@@ -101,6 +101,28 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的缩进式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。数据行必须放在对应组件下，例如 `series` 属于 `chart`，`option` 属于 `switch`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
 
+**按需增强**　基础与增强写法共用 [智能视图提示词](../../packages/core/resources/prompts/smart_view.md)。先给摘要，常用信息直接展示，低频明细放在默认关闭的 `collapse label=交付明细` 中。折叠只改变展示，不能用来隐藏敏感数据。普通回答无需围栏。IM 私聊和群聊不注入这份提示词。
+
+- 样式只接受令牌名。背景 `surface=none/soft/card/accent`，描边 `border=none/subtle/strong`，圆角 `radius=none/xs/sm/md/lg/full`。`padding`、`gap` 使用 `none/xs/sm/md/lg`，`align=start/center/end`，`size=xs/sm/md/lg/xl/2xl`，`weight=normal/medium/bold`。`grid` 直接子项可用整数 `span=1–4`，不超过声明列数，窄栏自动缩减。业务引用的展示字段不参与对象读取。
+- `hero` 组合封面与正文，`row` 横排并自动换行，`divider` 分隔。`badge`、`avatar` 使用 `label`，头像取首字符。`icon name=clock` 与 `callout icon=clock` 使用内置图标，提示内容缩进放在 callout 下。常用名称有 clock、calendar-blank、map-pin、trend-up、info、check、warning 和 user。
+- `image src="/personal/封面.png" alt=海岸` 只读授权文件库缩略图，支持 PNG、JPEG、GIF、WebP、AVIF、SVG。图片与业务引用共用 30 项上限。不可用时显示替代文本。禁止外链、HTML、脚本及自定义 CSS。
+- `ring label=进度 value=3 max=4` 与 progress 共用范围检查。`sparkline values=[2,4,3] labels=[甲,乙,丙]` 接受 2–40 个数值，可选等长标签，显示末值。`table columns=[步骤,数量]` 下写 `row values=[打样,2]`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
+
+**即时插画**　需要原创示意图或封面时用 `svg alt=图意`，下一行缩进两个空格放一个完整的静态 SVG，带正宽高的 `viewBox`。XML 内部不占 DSL 层级，不再套围栏。同级组件从原缩进继续。可放在 hero 首项或 collapse 内。单独出图仍可用 svg 围栏。
+
+```gugu-ui
+hero
+  svg alt=日落
+    <svg viewBox="0 0 800 200">
+      <rect width="800" height="200" fill="token:sky"/>
+      <circle cx="480" cy="112" r="56" fill="#ffe5aa"/>
+      <path d="M0 60L360 180L800 80V200H0Z" fill="token:indigo"/>
+    </svg>
+  text 沿海采风 size=lg weight=bold
+```
+
+图片只随消息保存，不写文件、不占业务对象引用。使用共享静态 SVG 白名单，仅允许图内 `url(#id)` 引用，不允许脚本、事件、动画、样式表、外部资源和 foreignObject。`fill`、`stroke`、`color`、`stop-color` 支持 `token:` 加项目色或语义色，另有 primary、secondary、card、soft。预览及导出使用解析后的颜色。错误只替换该插画。参见[共享提示词](../../packages/core/resources/prompts/smart_view.md)。
+
 **诊断与修正**　行号从每个围栏内的第一行开始，空行和注释也计行。客户端在围栏闭合后显示诊断。错误只替换受影响的组件，非法颜色产生警告并保留默认配色。不要把诊断当成工具回执，模型不会自动收到界面提示。
 
 - 只写组件支持的字段。slider 要求 min 小于 max，初值在范围内，步长为正且不大于跨度。progress 的 max 默认为 100，value 介于 0 和 max 之间。

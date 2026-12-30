@@ -119,3 +119,87 @@ it('SVG 放大复用图表工具栏，支持缩放、复位、关闭和卸载清
   }
   expect(document.querySelector('dialog[open]')).toBeNull()
 })
+
+const smartFence = (body:string) => ['```gugu-ui',body,'```'].join('\n')
+
+it('内嵌 SVG 在咕咕和外部回复中使用同一安全图片，XML 内部换行不消耗 DSL 层级', async () => {
+  const text = smartFence(`hero
+  svg alt=日落
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30">
+      <defs><linearGradient id="sky"><stop stop-color="token:teal"/></linearGradient></defs>
+      <g>
+       <rect width="40" height="30" fill="url(#sky)"/>
+      </g>
+    </svg>
+  text 采风计划`)
+  const host = document.createElement('div')
+  const app = createApp(() => h('div', [
+    h(MarkdownView, { chat: true, html: renderChatMd(text) }),
+    h(ExternalReply, { message: { id:'2', role:'assistant', text, createdAt:'' }, hasFollowingMessage:true }),
+  ])).use(i18n).use(createPinia())
+    .use(createRouter({ history:createMemoryHistory(), routes:[{path:'/', component:{render:()=>null}}] }))
+    .provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  try {
+    app.mount(host)
+    await nextTick()
+    const pictures = Array.from(host.querySelectorAll<HTMLImageElement>('img[alt="日落"]'))
+    expect(pictures).toHaveLength(2)
+    for (const img of pictures) {
+      const src = decodeURIComponent(img.src)
+      expect(src).toMatch(/^data:image\/svg\+xml/)
+      expect(src).toContain('url(#sky)')
+      expect(src).toMatch(/stop-color="#[a-f0-9]{6}"/i)
+      expect(img.closest('.chat-smart-view')?.textContent).toContain('采风计划')
+    }
+    expect(host.querySelector('svg linearGradient')).toBeNull()
+    expect(host.querySelector('[data-smart-objects]')).toBeNull()
+  } finally { app.unmount() }
+})
+
+it.each([
+  '<svg/>', '<svg viewBox="0 0 -2 1"/>', '<svg viewBox="0 0 4 4"><g></svg>',
+  ...['<script/>','<style/>','<foreignObject/>','<animate/>','<image href="https://example.com"/>',
+    '<g onclick="bad()"/>','<path style="fill:red"/>','<path fill="url(https://example.com)"/>',
+    '<path fill="token:unknown"/>'].map(tag=>`<svg viewBox="0 0 4 4">${tag}</svg>`),
+])('无效或非静态内嵌图只报当前行错误，保留后续组件 %s', xml => {
+  const host = document.createElement('div')
+  host.innerHTML = renderChatMd(smartFence(`stack
+  svg alt=示例
+    ${xml}
+  text 继续显示`))
+  expect(host.querySelector('[data-smart-error="svgHint"]')).not.toBeNull()
+  expect(host.querySelector('.md-svg-slot,script,img,svg')).toBeNull()
+  expect(host.textContent).toContain('继续显示')
+})
+it('未闭合的内嵌图不提前显示源码或报错，收尾后仅出现一次', () => {
+  const prefix = '```gugu-ui\nsvg alt=示例\n  <svg viewBox="0 0 40 30">\n    <path d="M'
+  expect(renderMdStream(prefix)).not.toMatch(/<path|&lt;path|data-smart-error|md-svg-slot/)
+  const complete = prefix+'0 0"/>\n  </svg>\ntext 后续内容\n```'
+  expect(renderMdStream(complete).match(/md-svg-slot/g)).toHaveLength(1)
+  expect(renderChatMd(complete)).toContain('后续内容')
+})
+
+it('折叠区展开后复制的是可独立解析的静态图，颜色已解析', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard:{ writeText } })
+  const html = renderChatMd(smartFence(`collapse label=路线详情
+  svg alt=示意图
+    <svg viewBox="0 0 10 10">
+      <circle cx="5" cy="5" r="3" fill="token:indigo"/>
+    </svg>`))
+  const host = document.createElement('div')
+  const app = createApp(() => h(MarkdownView, { chat:true, html })).use(i18n)
+  try {
+    app.mount(host)
+    await nextTick()
+    const details = host.querySelector('details')!
+    expect(details.open).toBe(false)
+    details.querySelector('summary')!.click()
+    expect(details.open).toBe(true)
+    details.querySelector<HTMLButtonElement>('[data-chart-action="copy"]')!.click()
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const source = writeText.mock.calls[0]![0]
+    expect(source).not.toContain('token:')
+    expect(parseChatSvg(source)?.querySelector('circle')?.getAttribute('fill')).toMatch(/^#[0-9a-f]{6}$/i)
+  } finally { app.unmount() }
+})

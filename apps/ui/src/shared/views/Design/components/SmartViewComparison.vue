@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import SmartStylePreview from './SmartStylePreview.vue'
+import { PhSun, PhMoon } from '@phosphor-icons/vue'
 import { getCurrentInstance, ref } from 'vue'
 import { PROJECT_COLOR_OPTIONS } from '@/utils/projectColors'
-import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
+import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import coast from '../../../../../references/coast.svg'
 import { chatCalendarEventsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
 import { projectAccessKey, type ProjectAccess } from '@/api/projects'
 import { mindAccessKey, type MindAccess } from '@/services/mindAccess'
@@ -82,7 +85,7 @@ app.provide(pathFileAccessKey, {
   async entries(_: unknown, folder:string) {
     return files.slice(0,3-folders.indexOf(folder)).map((name,i)=>({kind:'file',name,size:[245760,8192,53248][i],relativePath:folder+'/'+name}))
   },
-  thumbnailUrl: () => '/brand/bird-colored.svg',
+  thumbnailUrl: (file: Parameters<PathFileAccess["thumbnailUrl"]>[0]) => file.relativePath === 'coast.svg' ? coast : '/brand/bird-colored.svg',
 } as unknown as PathFileAccess)
 app.provide(mindAccessKey, {
   async canvasNoteLocation(id:number) { return { canvasId:stickies.find(s=>s.id===id)!.canvasId } },
@@ -197,7 +200,8 @@ stack
         item when="2026-12-31" label=动画剪辑交付截止 detail="项目 14 / 日程 21"
         item when="2027-01-01" label=示例一 截止 detail=项目 70
         item when="2027-02-14" label=示例二 分镜脚本 detail="项目 15 / 日程 22"`, '```'].join('\n')
-const messages: ChatMessage[] = [{id:2,role:'ai',text:source,time:'09:41'}]
+const html = renderMd(source)
+const workbench = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const detail = ref<string[]>([])
 function inspect(event: MouseEvent) {
@@ -220,32 +224,22 @@ async function copyRaw() {
   copied.value = true
   setTimeout(() => { copied.value = false }, 1600)
 }
-const noop = () => {}
-const previewProps = {
-  previewOnly: true, textOnly: true, windowStyle: { position: 'relative' }, ownerZ: 1,
-  resizing: false, automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
-  isChatDragging: false, currentSessionWorkspaceName: null,
-  currentSessionGoalActive: false, currentSessionGoalStatus: null,
-  sessionId: null, interactionAnswerMode: 'inline' as const,
-  presenceKind: '', presenceText: '', presenceTitle: '', isGroupSession: false,
-  voicePlayingId: null, voiceBars: [], sessionSettling: false, pendingQueue: [],
-  inputText: '', references: [], pendingAtt: [], attUploading: false, recording: false,
-  voiceInputAvailable: false, recordSecs: 0, vw: 0,
-  onToggleAutomaticMode: noop, onRemoveAtt: noop, onStartRecord: noop, onCancelRecord: noop,
-  onStopRecord: noop, onFilePicked: noop, onPaste: noop, onSend: noop, onToggleVoice: noop,
-  onOpenFile: noop, onDownload: noop, onActionClick: noop, onInteractionSelect: noop,
-  onInteractionTextSubmit: noop, onSecretSubmit: noop, onSecretCancel: noop, onReferenceClick: noop,
-  onPromptConnect: noop, onRenameSession: noop, onRaiseChat: noop,
-  onDragEnter: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop,
-}
 </script>
 <template>
   <main class="compare">
     <header>
-      <h1>智能视图 · 工作台</h1>
-      <button class="switch" @click="raw=!raw">{{ raw ? '查看效果' : '查看 DSL' }}</button>
-      <button class="switch" @click="setTheme(resolved === 'dark' ? 'light' : 'dark')">{{ resolved === 'dark' ? '浅色' : '深色' }}</button>
+      <h1>智能视图 · 样式对比</h1>
+      <button class="switch" @click="workbench?.scrollIntoView()">工作台 ↓</button>
+      <button class="switch" @click="setTheme(resolved === 'dark' ? 'light' : 'dark')">
+        <component :is="resolved === 'dark' ? PhSun : PhMoon" :size="16" />
+        {{ resolved === 'dark' ? '浅色' : '深色' }}
+      </button>
     </header>
+    <SmartStylePreview />
+    <div ref="workbench" class="workbench">
+      <h2>完整工作台</h2>
+      <button class="switch" @click="raw=!raw">{{ raw ? '收起原文' : '查看 DSL' }}</button>
+    </div>
     <p class="prompt">共享聊天组件 · 10 类对象 · 26 条引用 · 示例数据。</p>
     <div v-if="raw" class="chat-host source">
       <div>工作台原文<button class="switch" @click="copyRaw()">{{ copied ? '已复制' : '复制' }}</button></div>
@@ -253,12 +247,7 @@ const previewProps = {
     </div>
     <section id="review">
       <div class="chat-host" @click.capture="inspect">
-        <GuguChatWindow v-bind="previewProps" class="chat-window--embedded" embedded :expanded="false"
-          current-session-title="工作台" :messages="messages" :streaming="false"
-          status-kind="" status-typed="" :copied-id="null" :on-copy="copyRaw"
-          :on-close="noop" :on-enter-expanded="noop" :on-exit-expanded="noop" :on-stop-streaming="noop">
-          <template #composer><span hidden /></template>
-        </GuguChatWindow>
+        <GuguChatCitations :html="html" :text="source" :presenting="false"/>
       </div>
     </section>
     <dialog ref="dialog" @click.self="dialog?.close()">
@@ -270,6 +259,9 @@ const previewProps = {
 <style scoped>
 .compare { height:100dvh; overflow:auto; box-sizing:border-box; background:var(--surface-soft); color:var(--content-primary); padding:clamp(12px, 2vw, 28px); }
 header {display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); position:sticky; top:0; z-index:10; padding-block:var(--space-sm)}
+.compare > header, .workbench, .prompt, .source { max-width:1200px; margin-inline:auto; box-sizing:border-box }
+.workbench { display:flex; align-items:center; justify-content:space-between; scroll-margin-top:72px }
+button.switch { align-items:center; gap:var(--space-xs) }
 header h1 {margin-right:auto}
 .prompt {font-size:var(--font-size-ui); color:var(--content-secondary);margin-block:var(--space-sm) var(--space-lg)}
 #review {max-width:1200px;margin:auto}
@@ -282,11 +274,8 @@ button { background:transparent; color:var(--content-secondary); cursor:pointer;
 button.switch { padding:7px 14px }
 button.switch:hover { color:var(--content-primary); background:var(--surface-soft-hover) }
 .chat-host { flex:1; display:flex; min-height:120px; background:var(--gugu-chat-bg); border:1px solid var(--border-default); border-radius:var(--gugu-chat-radius); overflow:hidden }
-.chat-host :deep(.chat-header) { display:none }
-.chat-host :deep(.chat-window--embedded), .chat-host :deep(.chat-main),
-.chat-host :deep(.chat-message-viewport), .chat-host :deep(.chat-messages) { height:auto; flex-basis:auto }
-.chat-host :deep(.chat-messages) { overflow:visible }
-
+#review .chat-host { padding:var(--space-md) }
+#review :deep(.msg-bubble) { width:100%; min-width:0 }
 .source pre { max-height:480px }
 dialog { margin:auto; max-width:min(92vw,440px); padding:var(--space-xl); border:1px solid var(--border-default); background:var(--surface-card-solid); color:inherit; border-radius:var(--radius-lg) }
 dialog::backdrop { background:rgba(0,0,0,.32) }

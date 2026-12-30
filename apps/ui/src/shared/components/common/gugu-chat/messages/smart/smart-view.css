@@ -267,7 +267,7 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   transition: background-color var(--motion-hover-control), color var(--motion-hover-control);
 }
 :deep(.chat-smart-chart summary::-webkit-details-marker) { display: none; }
-:deep(.chat-smart-chart summary > [data-smart-chart-chevron]) { display: inline-flex; flex-shrink: 0; }
+:deep(.chat-smart-chart summary > [data-smart-chevron]) { display: inline-flex; flex-shrink: 0; }
 :deep(.chat-smart-chart summary:hover) { background: var(--surface-soft); color: var(--content-primary); }
 :deep(.chat-smart-chart summary:focus-visible) { outline: 2px solid var(--border-focus); }
 :deep(.chat-smart-chart details ul) { list-style: none; padding: 0; margin-block: 4px 0; }

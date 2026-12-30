@@ -16,11 +16,14 @@ export type Branches = {
   }[]
   points: { label?: unknown; value?: unknown; color?: unknown }[]
   series: { label?: unknown; values?: unknown; color?: unknown }[]
+  rows: { values?: unknown }[]
   criteria: { id?: unknown; label?: unknown; weight?: unknown }[]
 }
 
 // 同一份定义限制 DSL 子项归属和渲染端可读取的分支。流式输入可能尚未提供子项。
 export const branches = {
+  hero: ['children'], row: ['children'], callout: ['children'], collapse: ['children'], table: ['rows'],
+  svg: [], divider: [], image: [], icon: [], badge: [], avatar: [], ring: [], sparkline: [],
   stack: ['children'], grid: ['children'], section: ['children'], toolbar: ['children'],
   panel: ['header', 'children', 'footer'], split: ['primary', 'secondary'],
   switch: ['options'], wizard: ['steps'], ranking: ['criteria', 'items'],
@@ -31,12 +34,13 @@ export const branches = {
 type Component = keyof typeof branches
 export type SmartStateValue = boolean | string
 type Attributes = Partial<Record<
-  'when' | 'bind' | 'filter' | 'id' | 'icon' | 'label' | 'color' | 'unit' | 'value' | 'variant'
+  'surface' | 'border' | 'radius' | 'gap' | 'padding' | 'align' | 'size' | 'weight' | 'span'
+  | 'src' | 'alt' | 'name' | 'values' | 'when' | 'bind' | 'filter' | 'id' | 'icon' | 'label' | 'color' | 'unit' | 'value' | 'variant'
   | 'text' | 'columns' | 'height' | 'orientation' | 'ratio' | 'fixed' | 'secondaryWhen'
   | 'action' | 'state' | 'default' | 'min' | 'max' | 'step' | 'inputType' | 'labels' | 'kind', unknown>>
 
 export type SmartNode = Attributes & (
-  | { [K in Component]: { type: K } & Partial<Pick<Branches, typeof branches[K][number]>> }[Component]
+  | { [K in Component]: { type: K } & (K extends 'svg' ? { drawing: string } : unknown) & Partial<Pick<Branches, typeof branches[K][number]>> }[Component]
   | { type: 'object' | 'object-list'; kind: ObjectKind }
   | { type: 'invalid'; issue: SmartIssue }
 )

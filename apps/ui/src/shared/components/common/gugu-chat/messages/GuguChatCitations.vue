@@ -35,7 +35,7 @@
     </Transition>
   </Teleport>
   <Teleport v-for="slot in objectSlots" :key="slot.key" :to="slot.target">
-    <SmartObjects :block="slot.block" :pool="pool" />
+    <SmartObjects :cover-alt="slot.target.dataset.smartAlt" :block="slot.block" :pool="pool" />
   </Teleport>
 </template>
 
@@ -53,6 +53,7 @@ import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chat
 
 import { applySmartColors } from './smart/smartColors'
 import { createObjectPool } from './smart/objectData'
+import { PhMapPin, PhTrendUp } from '@phosphor-icons/vue'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
 
@@ -156,14 +157,16 @@ watch(renderedBlocks, (_, __, onCleanup) => {
   const slots = root?.querySelectorAll<HTMLElement>('.chat-smart-layout-view [data-smart-icon]')
   for (const slot of slots ?? []) {
     const icon = smartViewIcons.get(slot.dataset.smartIcon ?? '')
-    if (icon) render(h(Icon, { name: icon, size: 15 }), slot)
+    if (slot.dataset.smartIcon === 'map-pin') render(h(PhMapPin, {size:15}),slot)
+    else if (slot.dataset.smartIcon === 'trend-up') render(h(PhTrendUp, {size:15}),slot)
+    else if (icon) render(h(Icon, { name: icon, size: 15 }), slot)
   }
   onCleanup(() => slots?.forEach(slot => render(null, slot)))
 }, { flush: 'post' })
 
 watch(renderedBlocks, (_, __, onCleanup) => {
   const slots = messageContent.value?.querySelectorAll<HTMLElement>(
-    '.chat-smart-layout-view figure[data-smart-chart] > details > summary > [data-smart-chart-chevron]',
+    '.chat-smart-layout-view :is(figure[data-smart-chart] > details, details.smart-collapse) > summary > [data-smart-chevron]',
   )
   const disposers: (() => void)[] = []
   for (const slot of slots ?? []) {
@@ -354,3 +357,4 @@ onBeforeUnmount(close)
 </style>
 
 <style scoped src="./smart/smart-view.css"></style>
+<style scoped src="./smart/smart-presentation.css"></style>

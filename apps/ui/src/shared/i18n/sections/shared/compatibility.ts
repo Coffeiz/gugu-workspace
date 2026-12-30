@@ -629,6 +629,7 @@ Object.assign(messages['ja-JP'].common, { desktopSearchPlaceholder: 'プロジ�
 Object.assign(messages['en-US'].common, { desktopSearchPlaceholder: 'Search projects, events, notes, files and contacts', desktopSearchFailed: 'Search failed. Try again.', desktopSearchLoadMore: 'Load more', desktopSearchPartial: 'Some results may be missing.', searchComplete: 'Search complete' })
 
 Object.assign(messages['zh-CN'], { smartView: {
+  svgHint: 'svg 下缩进放一个带有效 viewBox 的完整静态 SVG。只用基础图形、内联展示属性和已知颜色令牌，禁止脚本、事件与外链。',
   jsonHint: 'gugu-ui 只接受缩进式 DSL。请将 JSON 改成每行一个组件。',
   fieldHint: '存在不支持的字段。请核对可用字段 {fields}。',
   requiredHint: '缺少必填字段 {field}。',
@@ -638,7 +639,7 @@ Object.assign(messages['zh-CN'], { smartView: {
   sliderBoundsHint: 'slider 的 min 必须小于 max。',
   sliderStepHint: 'slider 的 step 必须大于 0，且不超过 max 与 min 的差值。',
   sliderValueHint: 'slider 的 value 必须在 min 和 max 之间，含两端。',
-  progressHint: 'progress 的 max 必须大于 0，value 必须在 0 到 max 之间。',
+  progressHint: 'progress 和 ring 的 max 必须大于 0，value 必须在 0 到 max 之间。',
   labelsHint: '使用 series 时，chart 必须提供 1–40 个非空文本标签，例如 labels=[甲,乙]。',
   seriesHint: 'series 的 values 必须与 labels 等长，每项为数值或 null。',
   pieHint: '饼图只支持 point，请将 series 改为逐行的 point。',
@@ -664,6 +665,7 @@ Object.assign(messages['zh-CN'], { smartView: {
   idHint: 'id 无效或重复。请用唯一的英文标识符，如 id=rows。',
   timeline_done: '已完成', timeline_current: '当前', timeline_planned: '计划', resetWeights: '恢复默认权重', previousStep: '上一步', nextStep: '下一步', requiredStep: '请填写本步必填项。', stepPosition: '步骤 {current}/{total}', dueIn: '{count} 天后到期', reminder: '提醒', nextTodo: '下一步 · {text}', checks: '已完成 {done}/{total}', nextRun: '下次 {time}', entries: '文件夹 · {count} 项', allDay: '全天', progress: '项目进度', empty: '暂无符合条件的记录', invalidLine: '第 {line} 行的组件或参数无效。', invalidRegion: '此区域的界面数据格式有误，请查看正文摘要。', chartData: '查看图表数据', generating: '正在生成智能界面…', unavailable: '此视图暂无法显示，请查看正文摘要' } })
 Object.assign(messages['ja-JP'], { smartView: {
+  svgHint: 'svg の下に有効な viewBox 付きの静的 SVG をインデントしてください。スクリプト、イベント、外部参照は使えません。',
   jsonHint: 'gugu-ui はインデント式 DSL 専用です。JSON を使わず、1 行に 1 部品を書いてください。',
   fieldHint: '未対応の項目です。使用可能な項目は {fields} です。',
   requiredHint: '必須項目 {field} がありません。',
@@ -673,7 +675,7 @@ Object.assign(messages['ja-JP'], { smartView: {
   sliderBoundsHint: 'slider の min は max 未満にしてください。',
   sliderStepHint: 'slider の step は 0 より大きく、max と min の差以下にしてください。',
   sliderValueHint: 'slider の value は min 以上 max 以下にしてください。',
-  progressHint: 'progress は max を正数にし、value を 0 以上 max 以下にしてください。',
+  progressHint: 'progress と ring は max を正数にし、value を 0 以上 max 以下にしてください。',
   labelsHint: 'series を使う chart には labels=[甲,乙] のように 1～40 個の空でない文字列が必要です。',
   seriesHint: 'series の values は labels と同じ長さで、各値は数値または null です。',
   pieHint: '円グラフには series ではなく point を 1 行ずつ指定してください。',
@@ -699,6 +701,7 @@ Object.assign(messages['ja-JP'], { smartView: {
   idHint: 'id が無効または重複しています。id=rows のような一意の識別子を使います。',
   timeline_done: '完了', timeline_current: '進行中', timeline_planned: '予定', resetWeights: '既定の重みに戻す', previousStep: '前へ', nextStep: '次へ', requiredStep: 'このステップの必須項目を入力してください。', stepPosition: 'ステップ {current}/{total}', dueIn: 'あと {count} 日', reminder: 'リマインダー', nextTodo: '次の作業 · {text}', checks: '完了 {done}/{total}', nextRun: '次回 {time}', entries: 'フォルダー · {count} 件', allDay: '終日', progress: '進捗', empty: '該当する項目がありません', invalidLine: '{line} 行目のコンポーネントまたは引数が無効です。', invalidRegion: 'この領域のデータ形式に問題があります。本文の概要をご覧ください。', chartData: 'グラフのデータを表示', generating: 'スマートビューを生成中…', unavailable: 'ビューを表示できません。本文の概要をご覧ください' } })
 Object.assign(messages['en-US'], { smartView: {
+  svgHint: 'Indent one static SVG with a valid viewBox under svg. Use basic shapes, presentation attributes and known color tokens. No scripts, events or external links.',
   jsonHint: 'Use indented DSL inside gugu-ui. Replace JSON with one component per line.',
   fieldHint: 'Unsupported field. Check the allowed fields {fields}.',
   requiredHint: 'Missing required field {field}.',
@@ -708,7 +711,7 @@ Object.assign(messages['en-US'], { smartView: {
   sliderBoundsHint: 'Set slider min below max.',
   sliderStepHint: 'Set slider step above zero and at most max minus min.',
   sliderValueHint: 'Set slider value between min and max, inclusive.',
-  progressHint: 'Use a positive progress max and a value from 0 through max.',
+  progressHint: 'For progress and ring, use a positive max and a value from 0 through max.',
   labelsHint: 'A chart with series needs 1–40 nonempty text labels, e.g. labels=[A,B].',
   seriesHint: 'Use one number or null per label in series values.',
   pieHint: 'Pie charts require point rows. Replace series with one point per slice.',

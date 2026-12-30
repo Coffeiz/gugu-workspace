@@ -1,5 +1,9 @@
 <template>
-  <FileCardSurface :name="attachmentName(file)" :file-path="file.referenceId ?? file.file_path" :folder="folder" :folder-count="file.folderCount"
+  <template v-if="coverAlt">
+    <img v-if="thumbnail && !failed" :src="thumbnail" :alt="coverAlt" loading="lazy" @error="failed=true"/>
+    <small v-else>{{ coverAlt }} · {{ t('smartView.unavailable') }}</small>
+  </template>
+  <FileCardSurface v-else :name="attachmentName(file)" :file-path="file.referenceId ?? file.file_path" :folder="folder" :folder-count="file.folderCount"
     :thumbnail="thumbnail" :extension="file.ext" :size="file.size_bytes ?? file.size" interactive :can-download="canDownload"
     @open="open" @download="download" />
 </template>
@@ -16,7 +20,7 @@ import type { ChatFile } from '../../chatTypes'
 import { attachmentName, IMG_EXTS } from '../messageDisplay'
 import { useChatFileTargets } from '../useChatFileTargets'
 
-const props = defineProps({ file: { type: Object as PropType<ChatFile>, required: true } })
+const props = defineProps({ coverAlt:String, file: { type: Object as PropType<ChatFile>, required: true } })
 const emit = defineEmits<{ open: [file: ChatFile]; download: [file: ChatFile] }>()
 const { t } = useI18n()
 const files = usePathFileAccess()
@@ -50,6 +54,8 @@ const thumbnail = computed(() => {
   if (libraryFile.value) return files.thumbnailUrl(libraryFile.value)
   if (file.referenceId?.startsWith('drop-')) return files.systemReferenceUrl?.(file.referenceId, true)
 })
+const failed = shallowRef(false)
+watch(thumbnail, () => { failed.value = false })
 const canDownload = computed(() => props.file.referenceId || path.value ? !desktop && !!libraryFile.value : true)
 
 async function open() {

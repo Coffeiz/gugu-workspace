@@ -1,6 +1,7 @@
 import { searchGrantedTools } from '../../agent/src/tools/meta/tools.js'
 import { projectToolResult } from '../../agent/src/providers/tool-result-format.js'
 import { expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { openMcp } from '../src/server/mcp.js'
 import { bridgeInstructions, bridgeTools } from '../src/server/directory.js'
@@ -41,7 +42,7 @@ it('bridgeTools 保持两个元工具，描述低于 1024 字符且覆盖全部�
 })
 
 it('openMcp 在 initialize 响应中返回 instructions', async () => {
-  const example = '```gugu-ui\nproject 12\n```'
+  const example = readFileSync(new URL('../../core/resources/prompts/smart_view.md', import.meta.url), 'utf8').trim()
   const instructions = bridgeInstructions(example)
   expect(instructions).toContain(example)
   const bridge = await openMcp({

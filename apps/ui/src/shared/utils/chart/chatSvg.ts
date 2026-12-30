@@ -50,7 +50,7 @@ function previewPrefix(source: string) {
 }
 
 // 仅重建静态图形和本图内的渐变等引用。排除脚本、样式表、事件、外部资源和嵌套 HTML。
-export function parseChatSvg(source: string, partial = false): SVGSVGElement | null {
+export function parseChatSvg(source: string, partial = false, strict = false): SVGSVGElement | null {
   if (source.length > 1_000_000 || /<!DOCTYPE|<!ENTITY/i.test(source)) return null
   const xml = (partial ? previewPrefix(source) : source).trim()
   if (!xml) return null
@@ -61,9 +61,13 @@ export function parseChatSvg(source: string, partial = false): SVGSVGElement | n
     if (depth > 64 || ++count > 5000 || !tags.has(element.tagName)) return null
     const node = document.createElementNS(namespace, element.tagName)
     for (const { name, value } of element.attributes) {
-      if (!attributes.has(name)) continue
-      if (/[\\/*]|[\u0000-\u0008\u000b\u000e-\u001f]/.test(value)) continue
-      if (/url\s*\(/i.test(value) && !/^url\(#[\w.:-]+\)$/.test(value)) continue
+      // 组合视图须局部报错，避免丢掉外链或事件后仍显示为有效组件。
+      if (name === 'xmlns' && value === namespace) continue
+      if (!attributes.has(name) || /[\\/*]|[\u0000-\u0008\u000b\u000e-\u001f]/.test(value)
+          || (/url\s*\(/i.test(value) && !/^url\(#[\w.:-]+\)$/.test(value))) {
+        if (strict) return null
+        continue
+      }
       node.setAttribute(name, value)
     }
     for (const child of element.childNodes) {

@@ -83,6 +83,17 @@ Follow plan and dispatch from the registry to one invocation.
 
 Gugu, Codex, Antigravity, DSH and WorkBuddy all use the indentation-based DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest each row under its parent, such as `series` under `chart` or `option` under `switch`. Use `@primary` and `@secondary` for splits and `@header` and `@footer` for panels.
 
+**Progressive disclosure** — Start with a self-contained summary. Use the [shared prompt](../../../packages/core/resources/prompts/smart_view.md) for in-app views only. Put secondary information under `collapse label=Details`. Folding is a local display preference and provides no access control. IM conversations omit the view prompt.
+
+- Use token names only. Choose `surface=none/soft/card/accent`, `border=none/subtle/strong`, `radius=none/xs/sm/md/lg/full`, `gap` and `padding` from `none/xs/sm/md/lg`, `align=start/center/end`, `size=xs/sm/md/lg/xl/2xl` and `weight=normal/medium/bold`. A direct grid child can span 1–4 columns within the declared grid width. The client reduces spans on narrow screens.
+- Combine `hero`, wrapping `row`, `divider`, `badge label=Review`, `avatar label=Alex`, `icon name=clock` and `callout icon=info` with indented content. Supported names include clock, calendar-blank, map-pin, trend-up, info, check, warning and user.
+- `image src="/personal/cover.png" alt=Coast` uses an authorized library thumbnail and counts toward the 30-reference limit. Use PNG, JPEG, GIF, WebP, AVIF or SVG. External URLs, HTML, scripts and custom CSS are excluded.
+- `ring label=Done value=3 max=4` follows progress bounds. `sparkline values=[2,4,3]` takes 2–40 numbers and optional matching labels. Under `table columns=[Step,Count]` use `row values=[Print,2]` with exactly one string or number per column. Limit tables to 8 columns and 24 rows.
+
+**Inline illustrations** — For an original cover or diagram, put `svg alt=Sunset` under a hero, a collapse or another layout. Indent a single complete static `<svg viewBox="0 0 800 200">…</svg>` by two more spaces. Do not nest fences. XML nesting does not consume DSL levels. Standalone SVG fences remain available. See the [shared example](../../../packages/core/resources/prompts/smart_view.md).
+
+The illustration stays in the message without creating a file or consuming an object reference. The shared static SVG parser allows local `url(#id)` references and rejects scripts, events, stylesheets, animation, external resources and foreignObject. In fill, stroke, color or stop-color, prefix a palette or semantic color with `token:`. Extra names are primary, secondary, card and soft. Preview and export resolve the theme colors. Invalid drawings produce local diagnostics.
+
 **Diagnostics** start at line 1 inside each fence and count blank lines and comments. The client shows diagnostics after the fence closes. Errors replace the affected component. Invalid colors generate a warning and keep the default palette. Models do not automatically receive these messages.
 
 - Use supported fields only. Sliders require min below max, an initial value within bounds and a positive step no larger than the range. Progress values run from zero through max, which defaults to 100.

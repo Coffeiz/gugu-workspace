@@ -47,6 +47,26 @@ const examples = [
       projects [4,8] density=compact`,
   },
   {
+    key: 'summary', label: '摘要',
+    body: `panel surface=card border=subtle padding=md
+  row
+    badge label=进行中 color=teal
+    text 本周交付 size=lg weight=bold
+  grid 3
+    ring label=完成率 value=75 unit=% color=teal
+    stack span=2
+      row
+        icon name=trend-up
+        text 近七天累计完成
+      sparkline values=[2,5,6,10,11,15,18] color=teal unit=件
+  divider
+  collapse label=查看明细
+    table columns=[类别,已确认,总数]
+      row values=[海报,9,12]
+      row values=[导览页,6,8]
+      row values=[邀请函,3,4]`,
+  },
+  {
     key: 'controls', label: '表单',
     body: `grid 2
   section label=印刷预算

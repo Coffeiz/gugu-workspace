@@ -6,7 +6,7 @@ import { objectKinds, type ObjectKind } from './objectBlock'
 import { branches, type Branches, type SmartNode, type SmartTree } from './smartTree'
 
 type DslFields = Record<string, unknown>
-type Line = { content: string; index: number; children: Line[] }
+type Line = { drawing?: string; content: string; index: number; children: Line[] }
 const slots = ['primary', 'secondary', 'header', 'footer'] as const
 type Slot = typeof slots[number]
 type RowField = Exclude<keyof Branches, Slot | 'children'>
@@ -137,7 +137,9 @@ function parseLines(source: string) {
   if (source.length > 24000) invalidDsl()
   const root: Line[] = []
   const groups = [root]
-  for (const [i, raw] of source.split('\n').entries()) {
+  const records = source.split('\n')
+  for (let i = 0; i < records.length; i++) {
+    const raw = records[i]!
     const content = raw.trim()
     if (!content || content.startsWith('//')) continue
     const indent = raw.length - raw.trimStart().length
@@ -147,6 +149,19 @@ function parseLines(source: string) {
     groups[level]!.push(line)
     groups.length = level + 1
     groups.push(line.children)
+    // SVG 的缩进只界定源码块，内部由 XML 解析器处理，不占用 DSL 层级。
+    if (ok && /^svg(?:\s|$)/u.test(content)) {
+      const start = i + 1
+      while (i + 1 < records.length) {
+        const next = records[i + 1]!
+        if (next.trim() && next.length - next.trimStart().length <= indent) break
+        i++
+      }
+      const block = records.slice(start, i + 1)
+      if (block.every(row => !row.trim() || row.startsWith(' '.repeat(indent + 2)))) {
+        line.drawing = block.map(row => row.slice(indent + 2)).join('\n').trim()
+      }
+    }
   }
   return root
 }
@@ -193,6 +208,10 @@ function compileSmartDsl(source: string): SmartTree {
       delete node.label
     }
     validateFields(name, node, line.index, warningLines)
+    if (name === 'svg') {
+      if (!line.drawing) throw new SmartIssue('svgHint')
+      return { ...node, type:name, drawing:line.drawing }
+    }
     const groups: Partial<Branches> = {}
     const allowed: readonly string[] = branches[name]
     for (const child of line.children) {
@@ -203,7 +222,7 @@ function compileSmartDsl(source: string): SmartTree {
         continue
       }
       const [, row = '', params = ''] = /^(\w+)(?:\s+(.*))?$/u.exec(child.content) ?? []
-      const field = dslRows.get(row) ?? 'children'
+      const field = name === 'table' && row === 'row' ? 'rows' : dslRows.get(row) ?? 'children'
       if (!allowed.includes(field)) throw new SmartIssue('childrenHint', child.index)
       if (field === 'children') {
         const children = groups.children ??= []
@@ -222,6 +241,9 @@ function compileSmartDsl(source: string): SmartTree {
         rows.push(item)
       }
     }
+    // 叶子节点不携带分支，保持判别联合的子项约束。
+    if (name === 'divider' || name === 'badge' || name === 'avatar' || name === 'image' ||
+        name === 'icon' || name === 'ring' || name === 'sparkline') return { ...node, type:name }
     return { ...node, ...groups, type: name }
   }
 

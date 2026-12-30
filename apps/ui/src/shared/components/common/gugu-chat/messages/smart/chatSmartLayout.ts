@@ -1,4 +1,7 @@
-import { checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
+import { svgSlot } from '@/utils/chart/chatSvg'
+import { parseSmartSvg } from './smartSvg'
+import { renderFigure } from './smartFigures'
+import { isPresentationField, presentationAttributes, checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
 import { chartColors, colorAttribute, smartColorNames } from './smartColors'
 import { parseObjectBlock } from './objectBlock'
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -13,6 +16,8 @@ function swatch(color: string) {
 }
 
 export const smartViewIcons = new Map([
+  ['calendar-blank','navigation.calendar'], ['clock','admin.time'], ['info','status.info'],
+  ['check','status.check-circle'], ['warning','status.warning'], ['user','user.default'],
   ['ri-apps-line', 'navigation.apps'],
   ['ri-trello-line', 'navigation.projects'],
   ['ri-calendar-event-line', 'navigation.calendar'],
@@ -26,7 +31,7 @@ export const smartViewIcons = new Map([
 ])
 
 function iconSlot(value: unknown) {
-  return typeof value === 'string' && smartViewIcons.has(value)
+  return typeof value === 'string' && (smartViewIcons.has(value) || value === 'map-pin' || value === 'trend-up')
     ? `<span class="chat-smart-icon" data-smart-icon="${value}" aria-hidden="true"></span>` : ''
 }
 
@@ -135,7 +140,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       const previousDependencies = dependentBlocks.length
       let issue: unknown
       try {
-        const component = render(child, depth + 1)
+        const component = render(child, depth + 1, columns)
         if (component) {
           parts.push(component)
           continue
@@ -154,16 +159,26 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     return html ? `<div class="chat-smart-layout" data-columns="${columns}">${html}</div>` : ''
   }
 
-  function render(component: SmartNode, depth: number): string {
+  function render(component: SmartNode, depth: number, columns = 1): string {
     if (depth > 6 || ++count > 80) throw new SmartIssue('limitHint')
+    const attrs = presentationAttributes(component)
+    let spanAttr = ''
+    const span = component.span
+    if (span !== undefined) {
+      if (!isSmartNumber(span) || !Number.isInteger(span) || span < 1 || span > columns)
+        throw new SmartIssue('enumHint', undefined, { field:'span', options:`1–${columns}` })
+      spanAttr = ` data-ui-span="${span}"`
+    }
     let html = renderComponent(component, depth)
+    if (attrs) html = html.replace(/^<([a-z0-9]+)/, `<$1${attrs}`)
     const warningLines = warnings.get(component)
     if (html && !partial && warningLines?.length) {
       const notice = t('colorWarning', { lines: warningLines.join(', '), colors: smartColorNames })
       html = `<div>${html}<div class="chat-smart-view-notice is-warning" data-smart-warning="color">${notice}</div></div>`
     }
-    const result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
+    let result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
     if (!result) return result
+    if (spanAttr) result = result.replace(/^<([a-z0-9]+)/, `<$1${spanAttr}`)
     const filter = component.filter == null ? null : fields(component.filter)
     const bind = component.bind
     const numeric = (key: unknown) => typeof key === 'string' && (sliders.has(key) || numericInputs.has(key))
@@ -189,14 +204,53 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
 
   function renderComponent(component: SmartNode, depth: number): string {
     switch (component.type) {
+      case 'svg': {
+        if (!parseSmartSvg(component.drawing)) throw new SmartIssue('svgHint')
+        return `<div class="smart-vector" data-smart-alt="${text(component.alt)}">${svgSlot(component.drawing)}</div>`
+      }
+      case 'table':
+      case 'ring':
+      case 'sparkline': return renderFigure(component, lines)
+      case 'badge':
+      case 'avatar': {
+        const label = text(component.label,80)
+        const initial = escapeHtml(Array.from(String(component.label).trim())[0]!)
+        const prefix = component.type === 'avatar' ? `<span aria-hidden="true">${initial}</span>` : ''
+        return `<span class="smart-${component.type}"${colorAttribute(component.color)}>${prefix}${label}</span>`
+      }
+      case 'divider': return '<div class="smart-divider" role="separator"></div>'
+      case 'icon': {
+        const icon = iconSlot(component.name)
+        if (!icon) throw new SmartIssue('typeHint', undefined, { field:'name' })
+        return `<span class="smart-glyph"${colorAttribute(component.color)}>${icon}</span>`
+      }
+      case 'collapse': {
+        const body = renderGroup(component.children,1,depth)
+        return `<details class="smart-collapse"><summary><span data-smart-chevron></span>${text(component.label)}</summary>${body}</details>`
+      }
+      case 'row':
+        return `<div class="smart-inline">${renderGroup(component.children,1,depth,true)}</div>`
+      case 'callout': {
+        const icon = iconSlot(component.icon)
+        if (component.icon && !icon) throw new SmartIssue('typeHint', undefined, {field:'icon'})
+        return `<div class="smart-callout"${colorAttribute(component.color)}>${icon}${renderGroup(component.children,1,depth)}</div>`
+      }
+      case 'hero':
+        return `<section class="smart-hero">${renderGroup(component.children,1,depth)}</section>`
+      case 'image':
       case 'object':
       case 'object-list': {
+        const image = component.type === 'image'
+        const payload = image ? {type:'object',kind:'file',path:component.src}
+          : Object.fromEntries(Object.entries(component).filter(([key])=>!isPresentationField(key)))
+        if (image && !/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(String(component.src))) throw new SmartIssue('referenceHint')
         let block
-        try { block = parseObjectBlock(component) } catch { throw new SmartIssue('referenceHint') }
+        try { block = parseObjectBlock(payload) } catch { throw new SmartIssue('referenceHint') }
         objects += block.refs.length
         if (objects > 30) throw new SmartIssue('limitHint')
+        if (image) return `<div class="smart-cover" data-smart-alt="${text(component.alt)}" data-smart-objects="${escapeHtml(JSON.stringify(payload))}"></div>`
         const layout = component.kind === 'file' || component.kind === 'folder' ? 'files' : block.density
-        return `<div class="chat-smart-objects is-${layout}" data-smart-objects="${escapeHtml(JSON.stringify(component))}"></div>`
+        return `<div class="chat-smart-objects is-${layout}" data-smart-objects="${escapeHtml(JSON.stringify(payload))}"></div>`
       }
       case 'split': {
         const ratio = component.ratio ?? '50:50'
@@ -223,7 +277,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         const body = renderGroup(component.children, 1, depth)
         const footer = component.footer == null ? '' : renderGroup(component.footer, 1, depth)
         const scrollAttrs = height === 'auto' ? '' : ` tabindex="0"${label ? ` role="region"${labelAttrs}` : ''}`
-        return `<section class="chat-smart-panel" data-smart-height="${height}"${labelAttrs}>
+        return `<section class="chat-smart-panel"${colorAttribute(component.color)} data-smart-height="${height}"${labelAttrs}>
           ${title || header ? `<header>${title}${header}</header>` : ''}
           <div class="chat-smart-panel-body"${scrollAttrs}>${body}</div>
           ${footer ? `<footer>${footer}</footer>` : ''}
@@ -434,7 +488,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           <figcaption class="chat-smart-label">${iconSlot(component.icon)}${title}</figcaption>
           <div class="chat-smart-chart-canvas"><canvas aria-hidden="true"></canvas></div>
           ${kind === 'pie' ? '<ul class="chat-smart-pie-legend" data-smart-pie-legend hidden></ul>' : ''}
-          <details><summary><span data-smart-chart-chevron aria-hidden="true"></span>${t('chartData')}</summary><ul>${rows}</ul></details>
+          <details><summary><span data-smart-chevron aria-hidden="true"></span>${t('chartData')}</summary><ul>${rows}</ul></details>
           <p class="chat-smart-view-notice" data-smart-empty hidden>${t('empty')}</p>
         </figure>`
       }

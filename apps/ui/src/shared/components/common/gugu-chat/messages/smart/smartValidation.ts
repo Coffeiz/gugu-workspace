@@ -1,7 +1,7 @@
 import type { branches } from './smartTree'
 import { isSmartColor } from './smartColors'
 
-export type Hint = 'countHint' | 'syntaxHint' | 'indentHint' | 'whenHint' | 'sectionHint' | 'referenceHint' | 'gridHint'
+export type Hint = 'svgHint' | 'countHint' | 'syntaxHint' | 'indentHint' | 'whenHint' | 'sectionHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
   | 'jsonHint' | 'fieldHint' | 'requiredHint' | 'typeHint' | 'enumHint' | 'rowValueHint'
   | 'sliderBoundsHint' | 'sliderStepHint' | 'sliderValueHint' | 'progressHint' | 'labelsHint'
@@ -28,11 +28,22 @@ const link = { ...title, detail: 'text', action: 'group' } as const
 
 // 在简写展开后校验。数值之间的关系、引用和子项数量由对应组件处理。
 const components: Record<keyof typeof branches, Schema> = {
+  hero: { fields: {} }, row: { fields: {} }, divider: { fields: {} },
+  callout: { fields: { color: 'color', icon: 'text' } },
+  collapse: { fields: { label: 'text' }, required: ['label'] },
+  badge: { fields: { label: 'text', color: 'color' }, required: ['label'] },
+  avatar: { fields: { label: 'text', color: 'color' }, required: ['label'] },
+  svg: { fields: { alt:'text' }, required:['alt'] },
+  image: { fields: { src: 'text', alt: 'text' }, required: ['src','alt'] },
+  icon: { fields: { name: 'text', color: 'color' }, required: ['name'] },
+  ring: { fields: { label:'text', value:'number', max:'number', unit:'text', color:'color' }, required:['label','value'] },
+  sparkline: { fields: { values:'custom', labels:'custom', unit:'text', color:'color' }, required:['values'] },
+  table: { fields: { columns:'custom' }, required:['columns'] },
   stack: { fields: {} },
   section: { fields: { ...title, label: 'custom' } },
   grid: { fields: { columns: 'custom' } },
   split: { fields: { ratio: ['50:50','60:40','40:60'], fixed: 'group', secondaryWhen: 'group' } },
-  panel: { fields: { ...title, height: ['auto','compact','regular','tall'] } },
+  panel: { fields: { ...title, color:'color', height: ['auto','compact','regular','tall'] } },
   toolbar: { fields: { label: 'text', orientation: ['horizontal','vertical'] } },
   text: { fields: { text: 'text', icon: 'text', variant: ['body','title','hint'], color: 'color' }, required: ['text'] },
   metric: { fields: { ...measure, value: 'scalar' }, required: ['label'] },
@@ -51,6 +62,7 @@ const components: Record<keyof typeof branches, Schema> = {
   ranking: { fields: { label: 'text' }, required: ['label'] },
 }
 const rows: Record<string, Schema> = {
+  'table.row': { fields: { values:'custom' }, required:['values'] },
   'list.item': { fields: { ...link, value: 'number' }, required: ['label'] },
   'timeline.item': { fields: { ...link, when: 'text', status: ['done','current','planned'] }, required: ['label','when'] },
   'checklist.item': { fields: { label: 'text', detail: 'text', checked: 'boolean', value: 'number' }, required: ['label'] },
@@ -87,6 +99,28 @@ const groups: Record<string, string[]> = {
   bind: ['type','source','numerator','denominator'], filter: ['source','slider','operator'],
 }
 
+const spacing = ['none','xs','sm','md','lg'] as const
+const presentation = {
+  surface:['none','soft','card','accent'], border:['none','subtle','strong'],
+  radius:[...spacing,'full'], padding:spacing, gap:spacing, align:['start','center','end'],
+  size:['xs','sm','md','lg','xl','2xl'], weight:['normal','medium','bold'],
+} as const
+
+// 仅生成固定枚举对应的属性。对象引用也走此校验，展示字段不传给文件和业务数据接口。
+export function presentationAttributes(node: Fields) {
+  let attrs = ''
+  for (const [field, options] of Object.entries(presentation)) {
+    if (!Object.hasOwn(node, field)) continue
+    const value = node[field]
+    if (!matches(options, value)) throw new SmartIssue('enumHint', undefined, { field, options:options.join(' / ') })
+    attrs += ` data-ui-${field}="${value}"`
+  }
+  return attrs
+}
+export function isPresentationField(key: string) {
+  return key === 'span' || Object.hasOwn(presentation, key)
+}
+
 export function validateFields(name: keyof typeof branches, data: Fields, line: number, warnings: number[], parent?: Fields) {
   const row = parent ? String(data.type) : ''
   const schema = parent ? rows[name + '.' + row] : components[name]
@@ -110,11 +144,11 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
     if (!Object.hasOwn(data, field)) throw new SmartIssue('requiredHint', line, { field })
   }
   for (const [field, value] of Object.entries(data)) {
-    if (field === 'type') continue
+    if (field === 'type' || (!parent && isPresentationField(field))) continue
     if (!parent && field === 'when') {
       if (!group(value)) throw new SmartIssue('whenHint', line)
     } else {
-      if (!Object.hasOwn(fields, field)) throw new SmartIssue('fieldHint', line, { fields: Object.keys(fields).join(', ') || 'when' })
+      if (!Object.hasOwn(fields, field)) throw new SmartIssue('fieldHint', line, { fields: (parent ? Object.keys(fields) : [...Object.keys(fields),'when',...Object.keys(presentation),'span']).join(', ') })
       const rule = fields[field]!
       if (!matches(rule, value)) {
         if (rule === 'id') throw new SmartIssue('idHint', line)
@@ -133,7 +167,21 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
     }
   }
   if (parent) return
-  if (name === 'progress') {
+  if (name === 'table') {
+    const cols = data.columns
+    if (!Array.isArray(cols) || !cols.length || cols.length > 8 ||
+        cols.some(v => typeof v !== 'string' || !v.trim() || v.length > 80))
+      throw new SmartIssue('typeHint', line, { field:'columns' })
+  }
+  if (name === 'sparkline') {
+    const values = data.values, labels = data.labels
+    if (!Array.isArray(values) || values.length < 2 || values.length > 40 || !values.every(isSmartNumber))
+      throw new SmartIssue('typeHint', line, { field:'values' })
+    if (labels !== undefined && (!Array.isArray(labels) || labels.length !== values.length ||
+        labels.some(v => typeof v !== 'string' || !v.trim() || v.length > 80)))
+      throw new SmartIssue('typeHint', line, { field:'labels' })
+  }
+  if (name === 'progress' || name === 'ring') {
     const value = data.value ?? 0
     const max = data.max ?? 100
     if (!isSmartNumber(max) || !isSmartNumber(value) || max <= 0 || value < 0 || value > max)

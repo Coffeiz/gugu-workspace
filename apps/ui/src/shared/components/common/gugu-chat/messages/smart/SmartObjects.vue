@@ -10,7 +10,7 @@ import ArtifactFileCard from '../tools/ArtifactFileCard.vue'
 import type { ObjectBlock } from './objectBlock'
 import { type createObjectPool, useObjectReader, type ObjectData } from './objectData'
 
-const props = defineProps<{ block: ObjectBlock; pool: ReturnType<typeof createObjectPool> }>()
+const props = defineProps<{ coverAlt?: string; block: ObjectBlock; pool: ReturnType<typeof createObjectPool> }>()
 const { t, locale } = useI18n()
 const live = useLiveStore()
 const read = useObjectReader(props.pool)
@@ -65,7 +65,11 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
 </script>
 
 <template>
-  <div class="objects" :class="[block.density,{ files: kind === 'file' || kind === 'folder' }]" :aria-busy="rows.includes(undefined)">
+  <div v-if="coverAlt" class="cover">
+    <ArtifactFileCard v-if="rows[0]?.file" :file="rows[0].file" :cover-alt="coverAlt" />
+    <small v-else>{{ t(rows[0] === null ? 'mindUi.referenceMissing' : 'viewerUi.loading') }}</small>
+  </div>
+  <div v-else class="objects" :class="[block.density,{ files: kind === 'file' || kind === 'folder' }]" :aria-busy="rows.includes(undefined)">
     <template v-for="(item, index) in rows" :key="block.refs[index]!.key">
       <small v-if="!item">{{ t(item === null ? 'mindUi.referenceMissing' : 'viewerUi.loading') }}</small>
       <ArtifactFileCard v-else-if="item.file" :file="item.file" />

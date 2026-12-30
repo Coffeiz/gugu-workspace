@@ -911,3 +911,51 @@ it('分区标题错误保留子项，条件错误不展开，重复列表 id 不
   expect(html).not.toContain('乙')
   for (const key of ['sectionHint','whenHint','idHint']) expect(html).toContain(i18n.global.t('smartView.'+key))
 })
+
+it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据', () => {
+  const host = render(`hero surface=card border=subtle padding=sm radius=lg
+  image src="/personal/封面.png" alt=海岸
+  row gap=xs align=center
+    avatar label=小北
+    badge label=待确认 color=amber
+    icon name=calendar-blank
+  divider
+  callout icon=clock color=warning
+    text text="注意 <script>" size=xl weight=bold
+  grid 3
+    ring label=完成率 value=75 unit=%
+    sparkline values=[-2,0,2] labels=[甲,乙,丙] span=2
+  collapse label=明细
+    table columns=[工序,数量]
+      row values=["<img src=x>",3]`)
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  expect(host.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('75')
+  expect(host.querySelector('polyline')?.getAttribute('points')).not.toContain('NaN')
+  expect(host.querySelector('summary')?.textContent).toContain('明细')
+  expect(host.querySelector('td')?.textContent).toBe('<img src=x>')
+  expect(host.querySelector('img,script')).toBeNull()
+  expect(host.querySelector('[data-smart-objects]')?.getAttribute('data-smart-objects')).toContain('/personal/封面.png')
+})
+
+it.each([
+  'text a surface="#fff"', 'text a padding=12px', 'text a weight=999',
+  'text a align=left', 'text a size=9xl', 'text a radius=999', 'text a gap=huge',
+  'text a border=red', 'grid 2\n  text a span=3', 'ring label=a value=110',
+  'sparkline values=[1]', 'sparkline values=[1,2] labels=[甲]',
+  'table columns=[a,b]\n  row values=[1]', 'icon name=unknown',
+  'image src="https://example.com/a.png" alt=a', 'image src="/personal/../x.png" alt=a',
+  'image src="/personal/a.html" alt=a', 'callout icon=bad\n  text a',
+])('局部隔离无效样式、数据和图片来源 %s', input => {
+  const host = render(input + '\ntext 保留后续内容')
+  expect(host.querySelector('[data-smart-error]')).not.toBeNull()
+  expect(host.textContent).toContain('保留后续内容')
+  expect(host.querySelector('img,[data-smart-objects]')).toBeNull()
+})
+
+it('图片和文件合并计数，跨列信息不进入业务引用', () => {
+  const host = render(`grid 2
+  projects [${Array.from({length:30},(_,i)=>i+1)}] span=2
+image src="/personal/封面.png" alt=封面`)
+  expect(host.querySelectorAll('[data-smart-objects]')).toHaveLength(1)
+  expect(host.querySelector('[data-smart-error]')?.getAttribute('data-smart-error')).toBe('limitHint')
+})

@@ -2,7 +2,7 @@
   <div ref="tableHost" class="md-table-host">
     <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" @click="copyCodeBlock" />
     <Teleport v-for="(slot, index) in drawings" :key="index" :to="slot.target">
-      <ChatSvg :source="slot.source" :streaming="streamMotion" />
+      <ChatSvg :source="slot.source" :smart-alt="slot.smartAlt" :streaming="streamMotion" />
     </Teleport>
   </div>
 </template>
@@ -135,12 +135,15 @@ function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
 const updateStreamMotion = createMarkdownStreamMotion()
 let clearStreamMotion: (() => void) | undefined
 
-const drawings = shallowRef<{ target: HTMLElement; source: string }[]>([])
+const drawings = shallowRef<{ target: HTMLElement; source: string; smartAlt?: string }[]>([])
 function syncDrawings(element: HTMLElement) {
   if (!props.chat) return
   const slots = element.querySelectorAll<HTMLElement>('.md-svg-slot > span:last-child')
   if (!slots.length && !drawings.value.length) return
-  drawings.value = Array.from(slots, target => ({ target, source: target.previousElementSibling?.textContent ?? '' }))
+  drawings.value = Array.from(slots, target => ({
+    target, source: target.previousElementSibling?.textContent ?? '',
+    smartAlt: target.closest<HTMLElement>('.smart-vector')?.dataset.smartAlt,
+  }))
 }
 
 const vMarkdownHtml = {
