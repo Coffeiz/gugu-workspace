@@ -59,3 +59,29 @@ it('父组件重渲染传入新的 style 对象引用时不会清掉已计算的
     height.mockRestore()
   }
 })
+
+it('启用 minAnchorWidth 时 auto 定位菜单至少与触发按钮同宽', async () => {
+  const host = document.createElement('div')
+  const anchor = document.createElement('button')
+  document.body.append(host, anchor)
+  const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(140)
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(120)
+  anchor.getBoundingClientRect = () => new DOMRect(100, 200, 320, 36)
+  const app = createApp({
+    render: () => h(PopupMenu, { show: true, anchor, placement: 'auto', horizontalAlign: 'start', minAnchorWidth: true }),
+  })
+  try {
+    app.mount(host)
+    await nextTick()
+    await nextTick()
+    const popup = document.querySelector<HTMLElement>('.popup-menu-host')!
+    expect(popup.style.minWidth).toBe('320px')
+    expect(popup.style.left).toBe('100px')
+  } finally {
+    app.unmount()
+    host.remove()
+    anchor.remove()
+    width.mockRestore()
+    height.mockRestore()
+  }
+})
