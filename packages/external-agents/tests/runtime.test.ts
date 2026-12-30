@@ -971,7 +971,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
       }
       const approval = mode === 'allow'
         ? access.call('gugu_call_tool', {tool_name:'agent_read',arguments:{target:'session:'+(target.number+2147483647)}}, 'read')
-          .then(value => { expect(value).toMatchObject({items:[]}); return true })
+          .then(value => { expect(value).toMatchObject({rounds:[]}); return true })
         : mode === 'cancel' ? service.approveTool(store.get(id), '只允许本次读取', '读取会话 #7 的消息正文', 'history')
         : mode === 'deny' ? service.approveTool(store.get(id), '本次续跑', '等待结束', 'wake')
         : service.approveTool(store.get(id), '本次业务操作', '请核对', 'write')
@@ -3241,20 +3241,20 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 的等待绑定�
   const origin = { driverId: 'gugu' as const, sessionNumber: 5, sessionTitle: '来源' }
   const read = () => directory.route('wait_status', { session_id, delivery_id }, '', () => {}, undefined, origin)
   const timeline = (cursor?: string) => directory.route('session_read', { session_id, view: 'timeline', cursor }, '') as
-    Promise<{ items: { content: string; next_content_cursor?: string; content_tail?: string }[] }>
+    Promise<{ rounds: { messages: { content: string; next_content_cursor?: string; content_tail?: string }[] }[] }>
   try {
     vi.spyOn(service, 'connected').mockReturnValue(true)
     expect(await read()).toBe('running')
     store.advance(delivery_id, 'completed', 2)
     expect(await read()).toBe('completed')
-    const text = '甲'.repeat(1199) + '🌙'.repeat(1300) + '结束标记'
+    const text = '甲'.repeat(3999) + '🌙'.repeat(4200) + '结束标记'
     vi.spyOn(service, 'invoke').mockResolvedValue({ messages: [
       { id: 'long', role: 'assistant', text, createdAt: '2026-01-01T00:00:00Z' },
     ] })
-    const first = (await timeline()).items[0]!
+    const first = (await timeline()).rounds[0]!.messages[0]!
     expect(first.content_tail).toContain('结束标记')
-    const middle = (await timeline(first.next_content_cursor)).items[0]!
-    const last = (await timeline(middle.next_content_cursor)).items[0]!
+    const middle = (await timeline(first.next_content_cursor)).rounds[0]!.messages[0]!
+    const last = (await timeline(middle.next_content_cursor)).rounds[0]!.messages[0]!
     expect(first.content + middle.content + last.content).toBe(text)
     expect(last.next_content_cursor).toBeUndefined()
     expect(await timeline('native:' + 'a'.repeat(24) + ':0')).toMatchObject({ code: 'invalid_cursor' })
@@ -3304,7 +3304,7 @@ it('DSH 已绑定会话在同名账号间往返，失败轮次仍能读取历史
     const detail = await service.invoke({ action:'read', id })
     vi.spyOn(service, 'invoke').mockResolvedValue({ ...detail as object, lastError: '合成内部异常' })
     const result = await directory.route('session_read', { session_id, view: 'timeline' }, 'read')
-    expect(result).toMatchObject({ status: 'failed', run_id: failed, items: [] })
+    expect(result).toMatchObject({ status: 'failed', run_id: failed, rounds: [] })
     expect(JSON.stringify(result)).not.toContain('合成内部异常')
   } finally {
     service.close()

@@ -1924,7 +1924,7 @@ ${b.workspace} → ${target.path}
 
 export function publicNativeToolName(card: import('../shared/ui.js').ExternalToolCard) {
   const key = card.businessToolName ?? card.toolName ?? card.action ?? 'tool'
-  return /^(read|write|edit|search|shell|execute|command|file|web|agent_(list|read|create|wait|send|cancel|set))$/.test(key) ? key : 'tool'
+  return /^(read|write|edit|search|shell|execute|command|file|web|read_file|write_file|edit_file|run_command|agent_(list|read|create|wait|send|cancel|set|respond))$/.test(key) ? key : 'tool'
 }
 
 // 以投递和工具调用为单位合并重复卡片。原生 ID 可能包含用户数据，对外只给稳定指纹。

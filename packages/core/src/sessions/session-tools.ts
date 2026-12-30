@@ -9,7 +9,139 @@ import type {
 } from '@gugu/agent/tools/sessions/directory'
 
 interface SessionRow { chat_type: string | null; workspace_id?: number | string | null; model_id:string|null; reasoning_effort:string|null; id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
-interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
+interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null; run_id?: string | null; round_id?: string | null; display_timeline?: unknown }
+
+interface ToolSummaryItem {
+  id: string
+  name: string
+  status: string
+  elapsed_ms?: number
+  error_code?: string
+  error_excerpt?: string
+}
+
+interface ToolSummary {
+  total: number
+  success: number
+  failed: number
+  cancelled: number
+  active: number
+  unknown: number
+  elapsed_ms?: number
+  wall_ms?: number
+  tools: { name: string; count: number }[]
+  failures: ToolSummaryItem[]
+  tools_truncated: boolean
+}
+
+function parseToolError(raw: unknown): { error_code?: string; error_excerpt?: string } {
+  if (raw == null) return {}
+  let value: unknown = raw
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return {}
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try { value = JSON.parse(trimmed) } catch {
+        return { error_excerpt: Array.from(trimmed).slice(0, 120).join('') }
+      }
+    } else {
+      return { error_excerpt: Array.from(trimmed).slice(0, 120).join('') }
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const record = value as Record<string, unknown>
+  const code = typeof record.code === 'string' && record.code.trim() ? record.code.trim() : undefined
+  const textCandidate = typeof record.error === 'string' ? record.error
+    : typeof record.message === 'string' ? record.message : ''
+  const excerpt = textCandidate.trim() ? Array.from(textCandidate.trim()).slice(0, 120).join('') : undefined
+  return {
+    ...(code ? { error_code: code } : {}),
+    ...(excerpt ? { error_excerpt: excerpt } : {}),
+  }
+}
+
+function buildToolSummary(items: readonly {
+  id: string
+  name: string
+  status: string
+  startedMs: number
+  updatedMs: number
+  elapsedMs?: number
+  error_code?: string
+  error_excerpt?: string
+}[], isTerminal: boolean): ToolSummary | null {
+  if (!items.length) return null
+  let success = 0
+  let failed = 0
+  let cancelled = 0
+  let active = 0
+  let unknown = 0
+  let elapsedSum = 0
+  let hasDuration = false
+  let minStart = Infinity
+  let maxEnd = -Infinity
+  let hasWall = false
+  const counts = new Map<string, number>()
+  const failures: ToolSummaryItem[] = []
+  for (const item of items) {
+    const name = publicActivityToolName(item.name)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+    const rawStatus = item.status
+    const isLive = rawStatus === 'running' || rawStatus === 'waiting' || rawStatus === 'queued'
+    const status = isLive && isTerminal ? 'unknown' : rawStatus
+    const duration = typeof item.elapsedMs === 'number' && Number.isFinite(item.elapsedMs)
+      ? Math.max(0, item.elapsedMs)
+      : Number.isFinite(item.startedMs) && Number.isFinite(item.updatedMs) && item.updatedMs > item.startedMs
+        ? item.updatedMs - item.startedMs
+        : undefined
+    if (duration !== undefined) {
+      elapsedSum += duration
+      hasDuration = true
+    }
+    if (Number.isFinite(item.startedMs) && item.startedMs > 0) {
+      minStart = Math.min(minStart, item.startedMs)
+      if (Number.isFinite(item.updatedMs) && item.updatedMs >= item.startedMs && (item.updatedMs > item.startedMs || duration !== undefined)) {
+        maxEnd = Math.max(maxEnd, item.updatedMs, item.startedMs + (duration ?? 0))
+        hasWall = true
+      } else if (duration !== undefined) {
+        maxEnd = Math.max(maxEnd, item.startedMs + duration)
+        hasWall = true
+      }
+    }
+    if (status === 'success' || status === 'completed') success++
+    else if (status === 'error' || status === 'failed') {
+      failed++
+      failures.push({
+        id: item.id,
+        name,
+        status: 'error',
+        ...(duration !== undefined ? { elapsed_ms: duration } : {}),
+        ...(item.error_code ? { error_code: item.error_code } : {}),
+        ...(item.error_excerpt ? { error_excerpt: item.error_excerpt } : {}),
+      })
+    } else if (status === 'cancelled' || status === 'stopped') cancelled++
+    else if (status === 'running' || status === 'waiting' || status === 'queued') active++
+    else unknown++
+  }
+  const sortedTools = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  const wallMs = hasWall && Number.isFinite(minStart) && Number.isFinite(maxEnd) && maxEnd >= minStart
+    ? maxEnd - minStart
+    : undefined
+  return {
+    total: items.length,
+    success,
+    failed,
+    cancelled,
+    active,
+    unknown,
+    ...(hasDuration ? { elapsed_ms: elapsedSum } : {}),
+    ...(wallMs !== undefined ? { wall_ms: wallMs } : {}),
+    tools: sortedTools.slice(0, 16).map(([name, count]) => ({ name, count })),
+    failures,
+    tools_truncated: sortedTools.length > 16,
+  }
+}
 
 function ownerKey(raw: string, backend: 'postgres' | 'sqlite'): string {
   const owner = dataContext(raw).ownerId
@@ -153,54 +285,161 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
     const scope = 'session:' + session.id
     let before = readHistoryCursor(scope, input.cursor)
     if (input.cursor && !before) return invalidHistoryCursor
-    type TimelineRow = MessageRow & { at_ms: number | string; item_key: string; tool_name: string | null;
-      tool_state: string | null; tool_started: number | string | null; tool_updated: number | string | null }
-    const entries = []
-    const milliseconds = backend === 'postgres'
-      ? sql`CAST(floor(extract(epoch FROM m.created_at)*1000) AS bigint)`
-      : sql`CAST(round(unixepoch(m.created_at,'subsec')*1000) AS integer)`
-    const messageKey = backend === 'postgres' ? sql`lpad(CAST(m.id AS text),16,'0')` : sql`printf('%016d',m.id)`
-    while (entries.length <= input.limit) {
+    const limit = Math.min(20, Math.max(1, input.limit ?? 5))
+    const timelineSize = backend === 'postgres' ? sql`pg_column_size(m.display_timeline)` : sql`length(CAST(m.display_timeline AS TEXT))`
+    const activeRunId = (await sql<{ active_run_id: string | null }>`SELECT active_run_id FROM agent_sessions WHERE id=${session.id} AND user_id=${owner}`.execute(db)).rows[0]?.active_run_id ?? null
+
+    type RoundKeyRow = { round_key: string; run_id: string | null; first_seq: number | string; last_seq: number | string }
+    const selected: Array<{ round_key: string; run_id: string | null; first_seq: number; last_seq: number; messages: MessageRow[] }> = []
+    let beforeSeq = before?.time
+
+    while (selected.length <= limit) {
       signal.throwIfAborted()
-      const { rows } = await sql<TimelineRow>`WITH history AS (
-        SELECT ${milliseconds} AS at_ms,
-          (CASE WHEN m.role='user' THEN '0:' ELSE '2:' END) || ${messageKey} AS item_key,
-          m.id, NULL AS tool_name,NULL AS tool_state,CAST(NULL AS bigint) AS tool_started,CAST(NULL AS bigint) AS tool_updated
-        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+      const keyRows = (await sql<RoundKeyRow>`WITH msg_rounds AS (
+        SELECT COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) AS round_key,
+               m.run_id,
+               MIN(m.message_seq) AS first_seq,
+               MAX(m.message_seq) AS last_seq
+        FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
         WHERE m.session_id=${session.id} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL
-        UNION ALL
-        SELECT t.started,'1:' || t.run_id || ':' || CAST(t.seq AS text),NULL,t.name,t.state,t.started,t.updated
-        FROM agent_activity t JOIN agent_sessions s ON s.id=t.session_id AND s.user_id=${owner}
-        WHERE t.session_id=${session.id} AND t.state IN ('success','error','cancelled')
-      ), page AS (
-        SELECT * FROM history
-        ${before ? sql`WHERE at_ms<${before.time} OR (at_ms=${before.time} AND item_key<${before.key})` : sql``}
-        ORDER BY at_ms DESC,item_key DESC LIMIT ${input.limit + 1}
+        GROUP BY COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)), m.run_id
       )
-      SELECT page.*,m.message_seq,m.role,m.content,CAST(m.content_json AS text) AS content_json,
-        ${stamp('m.created_at')} AS created_at,${stamp('m.sent_at')} AS sent_at
-      FROM page LEFT JOIN agent_messages m ON m.id=page.id
-      ORDER BY page.at_ms DESC,page.item_key DESC`.execute(db)
-      for (const row of rows) {
-        if (!row.tool_name && !usable(row, 'all')) continue
-        const position = { time: Number(row.at_ms), key: row.item_key }
-        const item = row.tool_name ? {
-          type: 'tool', name: publicActivityToolName(row.tool_name), status: row.tool_state,
-          created_at: new Date(Number(row.tool_started)).toISOString(),
-          elapsed_ms: Math.max(0, Number(row.tool_updated) - Number(row.tool_started)),
-        } : historyMessage(row.role, projectSessionMessageContent(row).text, {
-          ...toEntry(row), message_id: String(row.id),
-        })
-        entries.push({ position, item })
-        if (entries.length > input.limit) break
+      SELECT round_key, run_id, first_seq, last_seq FROM msg_rounds
+      ${beforeSeq !== undefined ? sql`WHERE last_seq < ${beforeSeq}` : sql``}
+      ORDER BY last_seq DESC LIMIT ${limit + 1}`.execute(db)).rows
+      if (!keyRows.length) break
+
+      const keys = keyRows.map(r => r.round_key)
+      const msgRows = (await sql<MessageRow & { round_key: string }>`SELECT
+        COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) AS round_key,
+        m.id, m.message_seq, m.role, m.run_id, m.round_id, m.content,
+        CAST(m.content_json AS text) AS content_json,
+        CASE WHEN ${timelineSize} > 1048576 THEN NULL ELSE m.display_timeline END AS display_timeline,
+        ${stamp('m.created_at')} AS created_at, ${stamp('m.sent_at')} AS sent_at
+        FROM agent_messages m
+        WHERE m.session_id=${session.id} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL
+          AND COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) IN (${sql.join(keys)})
+        ORDER BY m.message_seq ASC`.execute(db)).rows
+      const byKey = new Map<string, MessageRow[]>()
+      for (const row of msgRows) {
+        const list = byKey.get(row.round_key) ?? []
+        list.push(row)
+        byKey.set(row.round_key, list)
       }
-      const last = rows.at(-1)
-      if (rows.length <= input.limit || !last) break
-      before = { time: Number(last.at_ms), key: last.item_key }
+      for (const round of keyRows) {
+        const messages = (byKey.get(round.round_key) ?? []).filter(row => usable(row, 'all'))
+        if (!messages.length) continue
+        selected.push({
+          round_key: round.round_key,
+          run_id: round.run_id,
+          first_seq: Number(round.first_seq),
+          last_seq: Number(round.last_seq),
+          messages,
+        })
+        if (selected.length > limit) break
+      }
+      const oldest = keyRows.at(-1)!
+      beforeSeq = Number(oldest.last_seq)
+      if (keyRows.length <= limit) break
     }
-    const page = entries.slice(0, input.limit).reverse()
-    return { items: page.map(row => row.item),
-      next_cursor: entries.length > input.limit ? historyCursor(scope, page[0]!.position) : null }
+
+    const hasMore = selected.length > limit
+    const page = selected.slice(0, limit).reverse()
+    const runIds = [...new Set(page.map(r => r.run_id).filter((id): id is string => typeof id === 'string' && id.length > 0))]
+    const activityByRun = new Map<string, { tool_id: string; name: string; state: string; started: number | string; updated: number | string }[]>()
+    if (runIds.length) {
+      const actRows = (await sql<{ run_id: string; tool_id: string; name: string; state: string; started: number | string; updated: number | string }>`
+        SELECT run_id, tool_id, name, state, started, updated
+        FROM agent_activity
+        WHERE session_id=${session.id} AND run_id IN (${sql.join(runIds)})
+        ORDER BY started ASC, seq ASC, tool_id ASC`.execute(db)).rows
+      for (const act of actRows) {
+        const list = activityByRun.get(act.run_id) ?? []
+        list.push(act)
+        activityByRun.set(act.run_id, list)
+      }
+    }
+
+    const now = Date.now()
+    const rounds = page.map(round => {
+      const isTerminal = !round.run_id || round.run_id !== activeRunId
+      let toolSummary: ToolSummary | null = null
+      const timelineTools: {
+        id: string; name: string; status: string; startedMs: number; updatedMs: number
+        elapsedMs?: number; error_code?: string; error_excerpt?: string
+      }[] = []
+      const seenToolIds = new Set<string>()
+      for (const msg of round.messages) {
+        let rawTimeline = msg.display_timeline
+        if (backend === 'sqlite' && typeof rawTimeline === 'string') {
+          try { rawTimeline = JSON.parse(rawTimeline) } catch { rawTimeline = null }
+        }
+        if (!Array.isArray(rawTimeline)) continue
+        for (const [idx, entry] of rawTimeline.entries()) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+          const ev = entry as Record<string, unknown>
+          if (ev.kind !== 'tool') continue
+          const id = typeof ev.toolCallId === 'string' && ev.toolCallId ? ev.toolCallId
+            : typeof ev.eventId === 'string' && ev.eventId ? ev.eventId : `${msg.id}:${idx}`
+          if (seenToolIds.has(id)) continue
+          seenToolIds.add(id)
+          const status = typeof ev.toolStatus === 'string' ? ev.toolStatus : 'unknown'
+          const startedMs = typeof ev.toolStartedAt === 'string' ? Date.parse(ev.toolStartedAt)
+            : typeof ev.createdAt === 'string' ? Date.parse(ev.createdAt) : NaN
+          const updatedMs = typeof ev.updatedAt === 'string' ? Date.parse(ev.updatedAt) : NaN
+          const elapsedMs = typeof ev.toolDurationMs === 'number' && Number.isFinite(ev.toolDurationMs)
+            ? Math.max(0, ev.toolDurationMs) : undefined
+          const err = status === 'error' || status === 'failed' ? parseToolError(ev.toolResult) : {}
+          timelineTools.push({
+            id,
+            name: typeof ev.toolName === 'string' && ev.toolName ? ev.toolName : 'tool',
+            status,
+            startedMs,
+            updatedMs,
+            elapsedMs,
+            ...err,
+          })
+        }
+      }
+      if (timelineTools.length) {
+        toolSummary = buildToolSummary(timelineTools, isTerminal)
+      } else if (round.run_id) {
+        const activities = activityByRun.get(round.run_id) ?? []
+        if (activities.length) {
+          toolSummary = buildToolSummary(activities.map(act => {
+            const startedMs = Number(act.started)
+            const live = ['running', 'waiting', 'queued'].includes(act.state)
+            const updatedMs = live && !isTerminal ? now : Number(act.updated)
+            return {
+              id: act.tool_id,
+              name: act.name,
+              status: act.state,
+              startedMs,
+              updatedMs,
+            }
+          }), isTerminal)
+        }
+      }
+      const roundId = [...round.messages].reverse().find(m => typeof m.round_id === 'string' && m.round_id)?.round_id ?? null
+      return {
+        run_id: round.run_id ?? null,
+        round_id: roundId,
+        anchor_seq: round.first_seq,
+        messages: round.messages.map(row => historyMessage(
+          row.role,
+          projectSessionMessageContent(row).text,
+          { ...toEntry(row), message_id: String(row.id) },
+          4000,
+        )),
+        ...(toolSummary ? { tool_summary: toolSummary } : {}),
+      }
+    })
+    return {
+      rounds,
+      next_cursor: hasMore && page.length ? historyCursor(scope, { time: page[0]!.first_seq, key: page[0]!.round_key }) : null,
+      has_more: hasMore,
+    }
   }
 
   async function fetchWindow(sessionId: number, options: { before?: number; after?: number; limit: number; role?: 'all' | 'user' | 'assistant' }): Promise<MessageRow[]> {

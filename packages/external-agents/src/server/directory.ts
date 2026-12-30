@@ -606,52 +606,182 @@ ${summary}
         payload: permission ? { optionId: option!.id } : { answer: proposed } }, valid)
       return { status: 'submitted', session_id: id, interaction_id, resumed: false, changed: true }
     }
-    if (name === 'session_read' && args.view === 'timeline' && this.local.historyPage) {
+    if (name === 'session_read' && args.view === 'timeline') {
       const cursor = typeof args.cursor === 'string' ? args.cursor : undefined
       const part = cursor?.match(/^(native:[0-9a-f]{24}):(0|[1-9][0-9]{0,9})$/)
-      const events = d.messages.flatMap((message, index) => {
-        if (message.unsent) return []
-        const created = message.createdAt
-        const time = Date.parse(created) || 0
-        const order = String(index).padStart(12,'0')
-        const items: { time: number; key: string; item: Frame }[] = []
-        if (message.text?.trim() && !message.streaming && (message.role === 'user' || message.role === 'assistant')) {
-          const message_id = 'native:' + hash(JSON.stringify([b.id, b.instance, message.id])).slice(0,24)
-          if (part && part[1] !== message_id) return []
-          const characters = Array.from(message.text)
-          const start = part ? Number(part[2]) : 0
-          if (start >= characters.length) return []
-          const end = start + 1200
-          items.push({ time, key: order + ':2:' + message_id, item: {
-            type:'message', message_id, role:message.role, content:characters.slice(start,end).join(''), created_at:created,
-            ...(part && { content_offset: start }),
-            ...(characters.length > end && {
-              truncated: true, next_content_cursor: message_id + ':' + end,
-              ...(!part && { content_tail: characters.slice(Math.max(end, characters.length - 160)).join('') }),
-            }),
-            ...(message.handoffFrom && { received_from_target:'session:' + message.handoffFrom.sessionNumber,
-              received_from_agent:message.handoffFrom.driverId, received_from_title:message.handoffFrom.sessionTitle }),
-          } })
-        }
-        if (part) return items
-        for (const card of message.tools ?? []) {
-          if (!['completed','failed','cancelled'].includes(card.status)) continue
-          const started = card.startedAt ?? created
-          items.push({ time:Date.parse(started) || time, key:order + ':1:' + hash(JSON.stringify([message.id,card.toolId])),
-            item:{ type:'tool', name:publicNativeToolName(card),
-              status:card.status === 'completed' ? 'success' : card.status === 'failed' ? 'error' : 'cancelled',
-              created_at:started, elapsed_ms:card.durationMs } })
-        }
-        return items
-      })
-      if (part && events.length !== 1)
-        return { code:'invalid_cursor', error:'正文游标无效，请使用当前会话返回的 next_content_cursor' }
-      const page = this.local.historyPage('native:' + b.id, events, Number(args.limit ?? 20), part ? undefined : cursor)
+      const readLimit = Math.min(20, Math.max(1, Number.isFinite(Number(args.limit)) ? Math.floor(Number(args.limit)) : 5))
       const pending = key && permissions && origin?.sessionNumber !== id && b.state === 'waiting' && this.local.pendingInteraction
         ? this.local.pendingInteraction(await this.route('session_interact', { action: 'get', session_id: id }, key, valid, permissions, origin) as Frame)
         : undefined
-      return { ...summary(b,this.service.waitingForInput(b)), revision:runRevision(b), status:b.state, run_id:b.latest,
-        delivery_id:b.latest, ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }), ...page as Frame, ...(pending ? { pending_interaction: pending } : {}) }
+      const meta = {
+        ...summary(b, this.service.waitingForInput(b)),
+        revision: runRevision(b),
+        status: b.state,
+        run_id: b.latest,
+        delivery_id: b.latest,
+        ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }),
+        ...(pending ? { pending_interaction: pending } : {}),
+      }
+      if (part) {
+        const messageId = part[1]!
+        const start = Number(part[2])
+        const found = d.messages.find((message) =>
+          !message.unsent && message.text?.trim() && !message.streaming &&
+          (message.role === 'user' || message.role === 'assistant') &&
+          ('native:' + hash(JSON.stringify([b.id, b.instance, message.id])).slice(0, 24)) === messageId)
+        if (!found) return { code: 'invalid_cursor', error: '正文游标无效，请使用当前会话返回的 next_content_cursor' }
+        const characters = Array.from(found.text)
+        if (start >= characters.length) return { code: 'invalid_cursor', error: '正文游标无效，请使用当前会话返回的 next_content_cursor' }
+        const end = start + 4000
+        return {
+          ...meta,
+          rounds: [{
+            run_id: null,
+            round_id: null,
+            anchor_seq: d.messages.indexOf(found) + 1,
+            messages: [{
+              type: 'message', message_id: messageId, role: found.role,
+              content: characters.slice(start, end).join(''), created_at: found.createdAt,
+              content_offset: start,
+              ...(characters.length > end && { truncated: true, next_content_cursor: messageId + ':' + end }),
+              ...(found.handoffFrom && { received_from_target: 'session:' + found.handoffFrom.sessionNumber,
+                received_from_agent: found.handoffFrom.driverId, received_from_title: found.handoffFrom.sessionTitle }),
+            }],
+          }],
+          has_more: false,
+          next_cursor: null,
+        }
+      }
+
+      const roundScope = 'native-round:' + b.id
+      let beforeIndex: number | undefined
+      if (cursor) {
+        try {
+          const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString())
+          if (Array.isArray(decoded) && decoded[0] === roundScope && Number.isSafeInteger(decoded[1]) && decoded[1] >= 0) {
+            beforeIndex = decoded[1]
+          } else {
+            return { code: 'invalid_cursor', error: '历史游标无效，请从最新一页重新读取' }
+          }
+        } catch {
+          return { code: 'invalid_cursor', error: '历史游标无效，请从最新一页重新读取' }
+        }
+      }
+
+      type NativeRound = {
+        anchor_seq: number
+        anchor_index: number
+        messages: Frame[]
+        tools: NonNullable<typeof d.messages[number]['tools']>[number][]
+        is_latest: boolean
+      }
+      const allRounds: NativeRound[] = []
+      let current: NativeRound | null = null
+      d.messages.forEach((message, index) => {
+        if (message.unsent) return
+        const hasVisibleText = Boolean(message.text?.trim() && !message.streaming && (message.role === 'user' || message.role === 'assistant'))
+        const tools = message.tools ?? []
+        if (!hasVisibleText && !tools.length) return
+        if (message.role === 'user' || !current) {
+          current = { anchor_seq: index + 1, anchor_index: index, messages: [], tools: [], is_latest: false }
+          allRounds.push(current)
+        }
+        if (tools.length) current.tools.push(...tools)
+        if (hasVisibleText) {
+          const message_id = 'native:' + hash(JSON.stringify([b.id, b.instance, message.id])).slice(0, 24)
+          const characters = Array.from(message.text)
+          const end = 4000
+          current.messages.push({
+            type: 'message', message_id, role: message.role,
+            content: characters.slice(0, end).join(''), created_at: message.createdAt,
+            ...(characters.length > end && {
+              truncated: true, next_content_cursor: message_id + ':' + end,
+              content_tail: characters.slice(Math.max(end, characters.length - 160)).join(''),
+            }),
+            ...(message.handoffFrom && { received_from_target: 'session:' + message.handoffFrom.sessionNumber,
+              received_from_agent: message.handoffFrom.driverId, received_from_title: message.handoffFrom.sessionTitle }),
+          })
+        }
+      })
+      if (allRounds.length) allRounds.at(-1)!.is_latest = true
+      const candidates = allRounds.filter(r => r.messages.length > 0 && (beforeIndex === undefined || r.anchor_index < beforeIndex))
+      const page = candidates.slice(-readLimit)
+      const hasMore = candidates.length > readLimit
+      const isSessionTerminal = !['running', 'waiting', 'queued', 'stopping'].includes(b.state)
+      const rounds = page.map(round => {
+        const isTerminal = isSessionTerminal || !round.is_latest
+        let success = 0, failed = 0, cancelled = 0, active = 0, unknown = 0, elapsedSum = 0
+        let hasDuration = false, minStart = Infinity, maxEnd = -Infinity, hasWall = false
+        const counts = new Map<string, number>()
+        const failures: Frame[] = []
+        for (const card of round.tools) {
+          const toolName = publicNativeToolName(card)
+          counts.set(toolName, (counts.get(toolName) ?? 0) + 1)
+          const isLive = card.status === 'running'
+          const status = isLive && isTerminal ? 'unknown'
+            : card.status === 'completed' ? 'success'
+            : card.status === 'failed' ? 'error'
+            : card.status === 'cancelled' ? 'cancelled'
+            : isLive ? 'running' : 'unknown'
+          const startedMs = card.startedAt ? Date.parse(card.startedAt) : NaN
+          const updatedMs = card.updatedAt ? Date.parse(card.updatedAt) : NaN
+          const duration = typeof card.durationMs === 'number' && Number.isFinite(card.durationMs)
+            ? Math.max(0, card.durationMs)
+            : Number.isFinite(startedMs) && Number.isFinite(updatedMs) && updatedMs > startedMs
+              ? updatedMs - startedMs : undefined
+          if (duration !== undefined) {
+            elapsedSum += duration
+            hasDuration = true
+          }
+          if (Number.isFinite(startedMs) && startedMs > 0) {
+            minStart = Math.min(minStart, startedMs)
+            if (Number.isFinite(updatedMs) && updatedMs >= startedMs && (updatedMs > startedMs || duration !== undefined)) {
+              maxEnd = Math.max(maxEnd, updatedMs, startedMs + (duration ?? 0))
+              hasWall = true
+            } else if (duration !== undefined) {
+              maxEnd = Math.max(maxEnd, startedMs + duration)
+              hasWall = true
+            }
+          }
+          if (status === 'success') success++
+          else if (status === 'error') {
+            failed++
+            const excerpt = typeof card.summary === 'string' && card.summary.trim()
+              ? Array.from(card.summary.trim()).slice(0, 120).join('') : undefined
+            failures.push({
+              id: card.toolId,
+              name: toolName,
+              status: 'error',
+              ...(duration !== undefined ? { elapsed_ms: duration } : {}),
+              ...(excerpt ? { error_excerpt: excerpt } : {}),
+            })
+          } else if (status === 'cancelled') cancelled++
+          else if (status === 'running') active++
+          else unknown++
+        }
+        const sortedTools = [...counts.entries()].sort((a, z) => z[1] - a[1] || (a[0] < z[0] ? -1 : a[0] > z[0] ? 1 : 0))
+        const wallMs = hasWall && Number.isFinite(minStart) && Number.isFinite(maxEnd) && maxEnd >= minStart ? maxEnd - minStart : undefined
+        const tool_summary = round.tools.length ? {
+          total: round.tools.length,
+          success, failed, cancelled, active, unknown,
+          ...(hasDuration ? { elapsed_ms: elapsedSum } : {}),
+          ...(wallMs !== undefined ? { wall_ms: wallMs } : {}),
+          tools: sortedTools.slice(0, 16).map(([toolName, count]) => ({ name: toolName, count })),
+          failures,
+          tools_truncated: sortedTools.length > 16,
+        } : undefined
+        return {
+          run_id: round.is_latest ? (b.latest ?? null) : null,
+          round_id: null,
+          anchor_seq: round.anchor_seq,
+          messages: round.messages,
+          ...(tool_summary ? { tool_summary } : {}),
+        }
+      })
+      const next_cursor = hasMore && page.length
+        ? Buffer.from(JSON.stringify([roundScope, page[0]!.anchor_index])).toString('base64url')
+        : null
+      return { ...meta, rounds, has_more: hasMore, next_cursor }
     }
     if (name === 'session_read') {
       const messages = d.messages

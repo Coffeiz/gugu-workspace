@@ -437,7 +437,7 @@ WorkBuddy 的 ACP 有时仅返回通用异常。仅在协议未能分类时，�
 | `list_scheduled_tasks` | `id`、`name`、`when`、`schedule_status` | 只列独立任务，隐藏执行指令 |
 | `list_workspaces` | `workspace_id`、`name` | 可用文件工作区，切换时直接传该编号，不返回路径 |
 | `agent_list` | `observed_at`、`items`、`next_cursor`。条目含 `target`、`driver`、`source`、`title`、`phase`、`status`、`updated_at`，按可用性附工作区、队列、发送能力和失败投递号 | `phase` 描述当前活动，`status` 可保留上轮失败。模型和设置能力用 `agent_set` 单查 |
-| `agent_read` | `status`、`items`、`next_cursor`、`failure` 或 `snapshot` | 用 `limit`、`cursor` 分页读历史，或指定 `delivery_id`、`run_id` 之一核对单轮状态 |
+| `agent_read` | `status`、`rounds`、`has_more`、`next_cursor`、`failure` 或 `snapshot` | 按轮次分页读历史（`limit` 默认 5、上限 20，每轮含 `messages` 与 `tool_summary`；`elapsed_ms`/`wall_ms` 缺测时省略），或指定 `delivery_id`、`run_id` 之一核对单轮状态 |
 | `agent_send` | `target`、`delivery_id`、`run_id`、`dispatch`、`replayed` | `queued` 已排队，`started` 已启动，`reported` 仅为内部回报。复用收据时 `replayed=true`，原派发状态未知时先核对 |
 | `agent_wait` | `state`、`wait_id`、`results`、`pending` | 每次等待传 `targets` 数组。后台等待可能直接 `ready`，仅 `registered` 表示已登记。详见[会话协作契约](../agent/src/tools/sessions/README.md) |
 | `agent_respond` | 当前请求的 `target`、`request_id`、`status` | 从 `agent_read` 取 `pending_interaction.request_id`。提交一种 `response`（`decision: allow_once/deny`、`text` 或 `option_ids`），经主人确认后送回目标。咕咕目标请从咕咕会话处理 |

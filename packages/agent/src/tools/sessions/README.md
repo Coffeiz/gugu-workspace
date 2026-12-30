@@ -43,7 +43,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 | `agent_list` | `{"include_creators":true,"limit":20}` | 持久会话默认每页 10 条，limit 可选 1–50。按 driver、source、query、status 过滤并用 cursor 翻页。只查子任务传 type=subagent，支持 limit（1–50，默认 32）、cursor 和 include_creators |
 | `agent_create` | `{"type":"subagent","agent_id":"builtin:searcher","task":"核对已授权的资料"}` | 子任务的 resource_refs 使用本轮用户附带的文件引用键。持久创建按来源权限决策 |
 | `agent_send` | `{"target":"session:42","message":"核对待办"}` | 持久消息最多 4000 码点。禁止向自身发送，子任务只可用 parent 回报 |
-| `agent_read` | `{"target":"session:42","limit":20}` | 返回会话状态与统一历史，消息和已结束工具摘要各占一项，使用 cursor 向前翻页 |
+| `agent_read` | `{"target":"session:42","limit":5}` | 按轮次返回 `rounds` 与 `tool_summary`，`limit` 计轮次（默认 5、上限 20），使用 `cursor` 向前翻页 |
 | `agent_wait` | `{"targets":[{"target":"session:42","run_id":"example-run"}],"mode":"any","timeout":60,"background":false}` | 1–8 个目标。持久目标逐个指定 run_id 或 delivery_id。超时不取消目标 |
 | `agent_cancel` | `{"target":"session:42","run_id":"example-run"}` | 必填 target。持久会话另传 run_id 或 delivery_id，子 Agent 另传 run_id。宿主复核版本。持久取消必须确认，requested 只表示已请求停止 |
 | `agent_respond` | `{"target":"session:42","request_id":"请求编号","response":{"decision":"deny"}}` | 按来源模式答复普通问题，权限请求须主人确认。choice 只传一个 option_ids 元素，multi_choice 可传多个。 |
@@ -94,7 +94,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 - `retryable` 只表示错误可能暂时存在。重试前检查原投递和已执行的工具，不能据此自动重复发消息、写入数据或重新派发任务。结果未知时先核对，不推断任务已失败。
 - `agent_wait` 返回 `cycle` 表示当前会话等待自身、同一来源重复登记等待，或等待关系成环。请结束已有等待或改用其他目标。回查投向当前会话的消息时也不能等待自身。
 
-- 历史用 agent_read，必填 target，可选 limit（1–50，默认 20）和 cursor，返回 items 与 next_cursor。消息与获准展示的已结束工具摘要共用时间顺序及分页。外部长消息可通过 content_tail 检查结尾，续读时将 next_content_cursor 原样传入 cursor，按顺序拼接每段 content，不拼接预览。完整工具参数与输出在会话详情查看。
+- 历史用 `agent_read`，必填 `target`，可选 `limit`（1–20，默认 5，**计轮次数**）和 `cursor`，返回 `rounds`、`has_more` 与 `next_cursor`。每轮内含正序 `messages`（单条正文上限 4000 字，超出标 `truncated: true`）与可选的轮级 `tool_summary`（含 `total`/`success`/`failed`/`cancelled`/`active`/`unknown`、去重计数的 `tools`（最多 16 项，超出置 `tools_truncated: true`）、以及仅展开失败项的 `failures`（含可选的原始 `error_code` 与脱敏 `error_excerpt` ≤120 字））。`elapsed_ms`（工具累计耗时）和 `wall_ms`（本轮最早开始到最晚结束墙钟差）**仅在存在实测数据时返回，缺失时省略，不以 0 冒充**。外部长消息可通过 `content_tail` 检查结尾，续读时将 `next_content_cursor` 原样传入 `cursor`，按顺序拼接每段 `content`，不拼接预览。子智能体（`child:`）历史仍走 `items` / `next_cursor`。完整工具参数与输出在会话详情查看。
 - 子会话的 `child:…` 仅在原账号、原父会话内有效。`agent_send` 向活动执行追加消息，完成后只需给原目标发增量要求，同一父运行内也能多次续聊。新执行返回独立 `run_id`，重放原调用沿用原回执。续聊重新校验工作区及资源权限。
 - 单个子任务默认等待最新执行。核对某次结果时使用 `agent_wait({"targets":[{"target":"child:0123abcd","run_id":"01234567-abcd-4123-9123-456789abcdef"}]})`。执行编号来自对应派单回执。`agent_read` 查子会话历史只传 target 和可选 limit、cursor。跨父运行查终态无需后台标记，等待仍活跃的执行需原派单允许后台回报。
 - `RUN_NOT_FOUND` 时通过 agent_list 核对原会话及编号。`WAIT_NOT_ALLOWED` 时查看进展，勿重复派单。`SESSION_NOT_RESUMABLE` 表示已失败或取消，先核对原因再决定是否另建任务。

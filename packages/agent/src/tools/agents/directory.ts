@@ -17,6 +17,7 @@ const session = z
   .refine((s) => Number.isSafeInteger(Number(s.slice(8))))
 const child = z.string().regex(/^child:[0-9a-f]{8}$/)
 const limit = z.number().int().min(1).max(50).optional()
+const readLimit = z.number().int().min(1).max(20).optional()
 const model = { model_id: ref.optional(), reasoning_effort: text(40).optional() }
 const workspace_id = z.union([z.number().int().positive(), z.string().regex(/^(personal|desktop:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/)])
 const timeout = z.number().int().min(1).max(600).optional()
@@ -38,7 +39,7 @@ const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 stat
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
   agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。`,
-  agent_read: '分页读取历史、状态和交互。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早记录）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
+  agent_read: '按轮次分页读取历史、状态和交互（limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
   agent_wait: '单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
@@ -136,12 +137,12 @@ add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent')
 }))
 const send = { target: session, items: transferItems.optional(), message: text(4000), if_busy: z.enum(['reject', 'queue']).optional() }
 add('agent_send', 'sendToSession', z.strictObject(send), scoped)
-const historyInput = { limit, cursor: text(1024).optional() }
+const historyInput = { limit: readLimit, cursor: text(1024).optional() }
 add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...historyInput }),
   v => ({ ...scoped(v), view: 'timeline' }))
 // 精确查某次投递只读状态，不把最新一轮的历史拼到旧回执上。
 for (const field of ['delivery_id', 'run_id'] as const)
-  add('agent_read', 'readSessionHistory', z.strictObject({ target: session, [field]: ref, limit }),
+  add('agent_read', 'readSessionHistory', z.strictObject({ target: session, [field]: ref, limit: readLimit }),
     v => ({ ...scoped({ target: v.target, [field]: v[field] }), view: 'status' }))
 add('agent_read', 'readSubagentHistory', z.strictObject({ target: child, ...historyInput }),
   v => ({ childId: childId(v), history: true, limit: v.limit, cursor: v.cursor }))
@@ -540,6 +541,25 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
   }
   if (name === 'agent_wait' && Array.isArray(v.finals)) return { ...v, finals: v.finals.map(agentFields) }
   if (name === 'agent_wait' && v.childId) return project(v)
+  if (name === 'agent_read' && Array.isArray(v.rounds)) {
+    const snapshot = (v.snapshot ?? v) as Row
+    return {
+      target: v.childId ? 'child:' + String(v.childId) : 'session:' + String(v.session_id),
+      type: v.childId ? 'subagent' : 'session',
+      title: v.title,
+      status: snapshot.status ?? v.execution_phase,
+      // 读取本身成功。只返回稳定的运行失败摘要，不转发驱动异常或触发工具失败判定。
+      ...((snapshot.status ?? v.execution_phase) === 'failed' && {
+        failure: publicRunFailure(snapshot.failure) ?? { code: 'run_failed', message: '目标运行失败，请在目标会话中核对详情' },
+      }),
+      ...(typeof snapshot.run_id === 'string' && { run_id: snapshot.run_id }),
+      ...(typeof snapshot.delivery_id === 'string' && { delivery_id: snapshot.delivery_id }),
+      ...(v.pending_interaction ? { pending_interaction: v.pending_interaction } : {}),
+      rounds: v.rounds,
+      has_more: Boolean(v.has_more ?? v.next_cursor),
+      next_cursor: v.next_cursor ?? null,
+    }
+  }
   if (name === 'agent_read' && Array.isArray(v.items)) {
     const snapshot = (v.snapshot ?? v) as Row
     return {

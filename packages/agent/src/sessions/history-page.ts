@@ -48,8 +48,8 @@ export function historyPage<T>(scope: string, rows: readonly HistoryRow<T>[], li
   }
 }
 
-export function historyMessage(role: string, content: string, metadata: Record<string, unknown> = {}) {
+export function historyMessage(role: string, content: string, metadata: Record<string, unknown> = {}, maxLength = 1200) {
   const characters = Array.from(content)
-  return { type: 'message', ...metadata, role, content: characters.slice(0, 1200).join(''),
-    ...(characters.length > 1200 && { truncated: true }) }
+  return { type: 'message', ...metadata, role, content: characters.slice(0, maxLength).join(''),
+    ...(characters.length > maxLength && { truncated: true }) }
 }

@@ -361,13 +361,16 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
     { id:'output', role:'assistant', text:'合成结果', createdAt:date(2) },
   ] }
   const invokeDriver = vi.spyOn(service, 'invoke').mockResolvedValueOnce(detail).mockResolvedValueOnce(detail)
-  const recent = await invoke('agent_read', { target, limit: 1 }) as { items: unknown[]; next_cursor: string }
-  expect(recent.items).toMatchObject([{ type:'message', content:'合成结果' }])
-  const older = await invoke('agent_read', { target, cursor: recent.next_cursor })
-  expect(older).toMatchObject({ items: [{ type:'message', content:'合成提问' },
-    { type:'tool', name:'shell', status:'success' }], next_cursor:null })
-  expect(JSON.stringify(older)).not.toContain('合成不得外露参数')
-  expect(gate).toHaveBeenCalledTimes(2)
+  const recent = await invoke('agent_read', { target, limit: 1 }) as {
+    rounds: { messages: { content: string }[]; tool_summary?: { total: number; success: number; tools: { name: string; count: number }[] } }[]
+    next_cursor: string | null
+  }
+  expect(recent.rounds).toHaveLength(1)
+  expect(recent.rounds[0]!.messages.map(m => m.content)).toEqual(['合成提问', '合成结果'])
+  expect(recent.rounds[0]!.tool_summary).toMatchObject({ total: 1, success: 1, tools: [{ name: 'shell', count: 1 }] })
+  expect(recent.next_cursor).toBeNull()
+  expect(JSON.stringify(recent)).not.toContain('合成不得外露参数')
+  expect(gate).toHaveBeenCalledTimes(1)
   gate.mockClear()
   invokeDriver.mockResolvedValueOnce(detail)
   const { writeFile: writeTransfer, mkdir, realpath } = await import('node:fs/promises')

@@ -197,7 +197,7 @@ const sessionReadSchema = z
     session_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
     query: collaborationText(500).optional(),
     role: z.enum(['all', 'user', 'assistant']).default('all'),
-    limit: z.number().int().min(1).max(50).default(20),
+    limit: z.number().int().min(1).max(20).default(5),
     before_seq: z.number().int().min(1).optional(),
     after_seq: z.number().int().min(1).optional(),
     around_message_id: z.number().int().min(1).max(2147483647).optional(),

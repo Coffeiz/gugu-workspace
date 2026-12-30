@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { RunEvent } from '@gugu/agent/models'
 
+const PUBLIC_TOOL_CATEGORIES = /^(read|write|edit|search|shell|execute|command|file|web|read_file|write_file|edit_file|run_command|agent_(list|read|create|wait|send|cancel|set|respond))$/
+
 export function publicActivityToolName(name: string) {
-  return !name.startsWith('mcp_') && filterConfiguredAgentTools([name]).includes(name) ? name : 'tool'
+  if (!name || name.startsWith('mcp_')) return 'tool'
+  return filterConfiguredAgentTools([name]).includes(name) || PUBLIC_TOOL_CATEGORIES.test(name) ? name : 'tool'
 }
 
 export function activityRecord(event: RunEvent) {
