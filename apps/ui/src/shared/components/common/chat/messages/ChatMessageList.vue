@@ -384,11 +384,14 @@ function isInterruptedOutcome(outcome?: ChatMessage['runOutcome']) {
 const turnPlans = computed(() => {
   const candidates: TurnSummaryCandidate[] = projection.value.rows.map((row, idx) => {
     const msg = row.msg
+    const resolvedConfirm = msg.role === 'interaction'
+      && msg.interaction?.kind === 'confirm'
+      && Boolean(msg.interaction.resolved || msg.interaction.expired)
     const role: TurnSummaryCandidate['role'] = row.tools ? 'tool'
       : msg.role === 'user' ? 'user'
       : msg.agentMessage ? 'member'
       : msg.role === 'ai' ? 'assistant'
-      : msg.role === 'interaction' ? 'interaction'
+      : msg.role === 'interaction' ? (resolvedConfirm ? 'system' : 'interaction')
       : msg.role === 'member' ? 'member'
       : msg.role === 'context_compacted' ? 'context_compacted'
       : 'system'

@@ -120,9 +120,14 @@ html[data-theme][data-family] :is(.menu-pop-leave-active, .dp-pop-leave-active, 
     opacity var(--popup-leave-duration) var(--popup-leave-easing),
     transform var(--popup-leave-duration) var(--popup-leave-easing);
 }
-html[data-theme][data-family] :is(.menu-pop-enter-from, .menu-pop-leave-to, .dp-pop-enter-from, .dp-pop-leave-to) {
+html[data-theme][data-family] :is(.dp-pop-enter-from, .dp-pop-leave-to) {
   opacity: 0;
   transform: scale(.96) translateY(-2px);
+}
+/* 菜单弹层带有 backdrop-filter，缩放过渡结束时会引发 SVG 图标亚像素回弹，改用纯位移保持布局稳定。 */
+html[data-theme][data-family] :is(.menu-pop-enter-from, .menu-pop-leave-to) {
+  opacity: 0;
+  transform: translateY(-2px);
 }
 html[data-theme][data-family] :is(.notif-pop-enter-from, .notif-pop-leave-to) {
   opacity: 0;

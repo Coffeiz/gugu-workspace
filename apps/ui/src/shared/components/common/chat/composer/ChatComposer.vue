@@ -773,7 +773,7 @@ function addToComposer(value: string) {
 type ApprovalChoice = 'auto' | 'confirm' | 'smart' | 'full'
 const approvalCatalog = {
   confirm: { label: 'chatComposer.confirm', icon: 'admin.shield' },
-  smart: { label: 'chatComposer.smart', icon: 'status.check-square' },
+  smart: { label: 'chatComposer.smart', icon: 'admin.shieldStar' },
   full: { label: 'chatComposer.full', icon: 'action.speed-fill' },
   auto: { label: 'chatComposer.auto', icon: 'action.speed-fill' },
 } as const

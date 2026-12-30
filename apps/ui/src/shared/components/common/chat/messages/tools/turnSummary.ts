@@ -147,7 +147,7 @@ export function planTurnWorkSummaries(
     if (!turnStart) continue
 
     if (row.role === 'interaction' || row.role === 'member' || row.keepVisible) {
-      // 白名单：确认卡、智能体间消息以及媒体/文件产物始终保留可见；其前后的内部步骤各自折叠。
+      // 白名单：未完成的确认卡与问答交互（ask_user 等）、智能体间消息以及媒体/文件产物始终保留可见；其前后的内部步骤各自折叠。
       closeSegment()
       continue
     }
