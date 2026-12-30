@@ -1,3 +1,4 @@
+import { stageCompletion } from './stages.js'
 import {
   AddProjectTodoInputSchema,
   ArchiveProjectInputSchema,
@@ -119,7 +120,7 @@ export function createCoreProjectSlicePort(
               deadline: project.deadline ?? null,
               startDate: project.start_date ?? null,
               version: project.version,
-              stagesDone: stages.filter(stage => stage.done).length,
+              stagesDone: stageCompletion(project, stages).filter(Boolean).length,
               stagesTotal: stages.length,
             }
           })
@@ -146,6 +147,7 @@ export function createCoreProjectSlicePort(
         )
         if (!project) return { ok: false, error: { code: 'not_found', message: '项目不存在或不属于当前账号', retryable: false } }
         const stages = parseStages(project.stages_json)
+        const completed = stageCompletion(project, stages)
         const statusParsed = ProjectStatusSchema.safeParse(project.status)
         return {
           ok: true,
@@ -158,12 +160,12 @@ export function createCoreProjectSlicePort(
             deadline: project.deadline ?? null,
             startDate: project.start_date ?? null,
             version: project.version,
-            stagesDone: stages.filter(stage => stage.done).length,
+            stagesDone: completed.filter(Boolean).length,
             stagesTotal: stages.length,
             archived: project.archived,
-            stages: stages.map(stage => ({
+            stages: stages.map((stage, index) => ({
               name: typeof stage.name === 'string' && stage.name.trim() ? stage.name : '未命名阶段',
-              done: Boolean(stage.done),
+              done: completed[index]!,
               todos: (stage.todos ?? []).map(todo => ({
                 ...(typeof todo.id === 'string' && todo.id.trim() ? { id: todo.id } : {}),
                 text: typeof todo.text === 'string' && todo.text.trim() ? todo.text : '待办',

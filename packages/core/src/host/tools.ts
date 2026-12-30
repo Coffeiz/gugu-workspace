@@ -18,7 +18,7 @@ export { createProjectWorkspaceBindingTool } from '../workspaces/agent-tools.js'
 export { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
 export { createOrganizeMailTool } from '../email/agent-organize.js'
 
-export { mergeSessionDirectory, externalToolCatalog, parseExternalOperation, isExternalDetail, detailPrompt, isExternalIndex, type ExternalIndex } from '@gugu/agent/tools/meta/external'
+export { externalIndexPage, mergeSessionDirectory, externalToolCatalog, parseExternalOperation, isExternalDetail, detailPrompt, isExternalIndex, type ExternalIndex } from '@gugu/agent/tools/meta/external'
 
 export {searchGrantedTools} from '@gugu/agent/tools/meta/index'
 

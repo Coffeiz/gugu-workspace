@@ -2,6 +2,22 @@ import type { Fields, ProjectRecord, Stage, Todo } from '../contracts/index.js'
 import { nextProjectStageKey, nextProjectTodoNumber, replaceProjectStages } from './domain.js'
 import { strip } from '../shared/values.js'
 
+/** 仅用于读取。待办优先于旧阶段标记，无待办时按已越过的阶段判断。 */
+export function stageCompletion(project: Pick<ProjectRecord, 'status' | 'current_stage'>, stages: Stage[]) {
+  const current = stages.findIndex(stage => stage.key === project.current_stage)
+  return stages.map((stage, index) => {
+    if (project.status === 'done') return true
+    if (stage.todos?.length) return stage.todos.every(todo => todo.done === true)
+    return stage.done === true || index < current
+  })
+}
+
+export function projectStageStats(project: Pick<ProjectRecord, 'status' | 'current_stage' | 'stages_json'>) {
+  const stages: unknown = JSON.parse(project.stages_json)
+  if (!Array.isArray(stages)) throw new Error('项目阶段无效')
+  return { stagesDone: stageCompletion(project, stages).filter(Boolean).length, stagesTotal: stages.length }
+}
+
 export type ProjectStageOperation =
   | { action:'add_stage'; label:string; position?:number }
   | { action:'remove_stage'; stage:string }

@@ -131,7 +131,8 @@ it('同一笔记按标题可发现，外部索引无法通过正文、通配符�
   const search = (query: string) => readExternalTool(core, owner, { name: 'note_search', args: { query } }, new AbortController().signal)
   await seed(10, owner, 'note', '月报', '正文线索', '正文线索')
   expect(await dispatch('note_search', { query: '正文线索' })).toMatchObject({ value: { matches: [{ node_id: 10 }] } })
-  expect(await search('正文线索')).toEqual({ matches: [] })
+  const end = { has_more: false, next_offset: null }
+  expect(await search('正文线索')).toEqual({ ...end, matches: [] })
   const get = (node_id: number) => readExternalTool(core, owner, { name: 'note_get', args: { node_id } }, scope().signal)
   const detail = await get(10)
   expect(detail).toEqual({ node: { node_id: 10, version: 1, title: '月报', content_md: '正文线索' } })
@@ -139,6 +140,6 @@ it('同一笔记按标题可发现，外部索引无法通过正文、通配符�
   expect(text).toContain('L1:正文线索')
   expect(text.match(/正文线索/g)).toHaveLength(1)
   for (const id of [2, 3, 4, 5, 999]) expect(await get(id)).toEqual({ error: '笔记不存在或不可访问' })
-  expect(await search('%')).toEqual({ matches: [] })
-  expect(await search('重构')).toEqual({ matches: [{ node_id: 1, title: '重构😀' }] })
+  expect(await search('%')).toEqual({ ...end, matches: [] })
+  expect(await search('重构')).toEqual({ ...end, matches: [{ node_id: 1, title: '重构😀' }] })
 })

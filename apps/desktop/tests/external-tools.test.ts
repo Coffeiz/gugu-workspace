@@ -43,13 +43,15 @@ it('按授权目录搜索原名，拒绝额外参数，六类查询按同一契�
     expect(() => tools.parse(name, { owner: 'other' })).toThrow()
     const args = tools.parse(name, { query: ' 月报 ' })
     expect(() => tools.parse(name, { limit: 51 })).toThrow()
+    expect(() => tools.parse(name, { offset: -1 })).toThrow()
+    expect(tools.parse(name, { offset: '50' })).toEqual({ offset: 50 })
     expect(() => tools.parse(name, { include_content: true })).toThrow()
     const schema = catalog.find(t => t.name === name)!.inputSchema
     expect(schema).toMatchObject({ additionalProperties: false, properties: { limit: { maximum: 50 } } })
     const value = await tools.call(name, args, 'test', () => {})
-    if (name === 'list_workspaces') expect(value).toEqual([{
+    if (name === 'list_workspaces') expect(value).toEqual({ total: 1, has_more: false, next_offset: null, items: [{
       workspace_id: 'desktop:11111111-1111-4111-8111-111111111111', name: '月报',
-    }])
+    }] })
     else expect(value).toEqual({ name, args: { query: '月报' } })
   }
 })
@@ -266,6 +268,17 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const table = (await call('gugu_call_tool', input)).result.content[0].text
   expect(table).toContain('[items:3]\nid|name|status|stages_done|stages_total\n')
   expect(table).toContain('|' + page.items[0]!.name + '|active|')
+  const projectPage = async (offset: number) => (await call('gugu_call_tool', {
+    ...input, arguments: { query: '月报', limit: 2, offset },
+  })).result.content[0].text
+  const first = await projectPage(0)
+  expect(first).toContain('[total]3')
+  expect(first).toContain('[has_more]true')
+  expect(first).toContain('[next_offset]2')
+  const last = await projectPage(2)
+  expect(last).toContain('[has_more]false')
+  for (const title of ['月报甲', '月报乙'])
+    expect(Number(first.includes(title)) + Number(last.includes(title))).toBe(1)
   expect(table).not.toMatch(/contact_id|deadline|start_date/)
   for (const tool_name of ['list_events', 'note_search', 'canvas_list', 'list_scheduled_tasks', 'list_workspaces', 'agent_list']) {
     const record = await call('gugu_call_tool', { tool_name, arguments: {} })

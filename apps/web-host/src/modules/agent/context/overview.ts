@@ -1,3 +1,4 @@
+import { projectStageStats } from '@gugu/core/host/context'
 import { readPathDirectoryOverview } from '../../workspaces/files.js'
 import { projectFilePath } from '../../files/paths.js'
 import { personalFileRootPath } from '../../workspaces/roots.js'
@@ -20,7 +21,7 @@ export function createAgentOverviewSources(pool: QueryPool, storageRoot: string,
   return {
     async loadProjects(identity, signal) {
       await owned(pool, identity, kind, signal)
-      const projects = await pool.query(`SELECT id,name,status,priority,start_date,created_at,deadline,done_at,contact_name,summary,stages_json
+      const projects = await pool.query(`SELECT id,name,status,priority,start_date,created_at,deadline,done_at,contact_name,summary,current_stage,stages_json
         FROM projects WHERE user_id=$1 AND deleted_at IS NULL AND archived=false AND status IN ('pending','active','done')`, [identity.ownerId])
       const order = { high: 3, medium: 2, low: 1 } as Record<string, number>
       const groups = ['pending', 'active', 'done'].flatMap(status => projects.rows.filter(row => row.status === status).sort((a,b) => {
@@ -33,9 +34,7 @@ export function createAgentOverviewSources(pool: QueryPool, storageRoot: string,
       return await Promise.all(groups.map(async row => {
         const key = projectFilePath(identity.ownerId, Number(row.id), row.name, row.start_date, row.created_at)
         const overview = await readPathDirectoryOverview(storageRoot, key, signal)
-        const stages = JSON.parse(row.stages_json) as Array<{done?: boolean}>
-        if (!Array.isArray(stages)) throw new Error('项目阶段无效')
-        return { id: row.id, name: row.name, status: row.status, deadline: row.deadline, contact: row.contact_name, summary: row.summary, stagesDone: stages.filter(stage => stage.done).length, stagesTotal: stages.length, roots: overview.folders.map(folder => folder.name), totalFiles: overview.total, rootFiles: overview.rootFiles, totalFolders: overview.totalFolders }
+        return { id: row.id, name: row.name, status: row.status, deadline: row.deadline, contact: row.contact_name, summary: row.summary, ...projectStageStats(row), roots: overview.folders.map(folder => folder.name), totalFiles: overview.total, rootFiles: overview.rootFiles, totalFolders: overview.totalFolders }
       })) as Json
     },
     async loadEvents(identity, timezone, signal) {

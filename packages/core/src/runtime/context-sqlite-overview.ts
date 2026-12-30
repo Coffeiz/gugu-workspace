@@ -1,3 +1,4 @@
+import { projectStageStats } from '../projects/stages.js'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, utc } from '../data/codec.js'
@@ -77,9 +78,9 @@ export async function readSqliteAgentOverviewData(db: Kysely<Database>, identity
     if (!allowed.rows.length) throw new Error('本机会话上下文不存在')
     const projects = await sql<{
       id: number; name: string; status: string; deadline: string | null; contact_name: string | null
-      summary: string | null; stages_json: string
+      summary: string | null; current_stage: string | null; stages_json: string
     }>`
-      SELECT id,name,status,deadline,contact_name,summary,stages_json FROM (
+      SELECT id,name,status,deadline,contact_name,summary,current_stage,stages_json FROM (
         SELECT *, ROW_NUMBER() OVER (PARTITION BY status ORDER BY
           CASE priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC,
           CASE status WHEN 'active' THEN coalesce(deadline,'') WHEN 'pending' THEN coalesce(start_date,'') END,
@@ -98,10 +99,8 @@ export async function readSqliteAgentOverviewData(db: Kysely<Database>, identity
     signal.throwIfAborted()
     return {
       projects: projects.rows.map(row => {
-        const stages: unknown = JSON.parse(row.stages_json)
-        if (!Array.isArray(stages)) throw new Error('项目阶段无效')
         return { id: row.id, name: row.name, status: row.status, deadline: row.deadline, contact: row.contact_name,
-          summary: row.summary, stagesDone: stages.filter(stage => stage?.done === true).length, stagesTotal: stages.length }
+          summary: row.summary, ...projectStageStats(row) }
       }) as Json,
       events: events.rows as Json,
       notes: notes.rows.map(row => ({ title: row.title?.trim() ?? null,

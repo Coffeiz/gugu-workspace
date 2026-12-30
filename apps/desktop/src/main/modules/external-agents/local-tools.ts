@@ -11,7 +11,7 @@ import {
   resolveCallTool,
   parseExternalOperation,
   isExternalIndex, isExternalDetail, detailPrompt, readViewMediaImage,
-  mergeSessionDirectory,listPage,
+  externalIndexPage, mergeSessionDirectory,listPage,
   projectToolResult,
 } from '@gugu/core/host/tools'
 import type { LocalTools } from '@gugu/external-agents/server'
@@ -82,8 +82,9 @@ export function localTools(
         const rows = agentWorkspaceDirectories(await workspaces())
         valid()
         const query = String(args.query ?? '').toLowerCase()
-        return rows.filter(row => row.available !== false && row.name.toLowerCase().includes(query))
-          .slice(0, Number(args.limit ?? 50)).map(row => ({ workspace_id: row.id, name: row.name }))
+        const matches = rows.filter(row => row.available !== false && row.name.toLowerCase().includes(query))
+        const page = externalIndexPage(matches, Number(args.offset ?? 0), Number(args.limit ?? 50))
+        return { ...page, items: page.items.map(row => ({ workspace_id: row.id, name: row.name })) }
       }
       if(name==='session_target'){
         const entry=await host.request('external.read',{name,args:Number(args.session_id)})

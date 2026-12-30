@@ -1,5 +1,5 @@
 import { resolveProject } from '@gugu/agent/tools/projects/selector'
-import { parseExternalDetail, parseExternalIndex, parseExternalOperation } from '@gugu/agent/tools/meta/external'
+import { externalIndexPage, indexPageInfo, parseExternalDetail, parseExternalIndex, parseExternalOperation } from '@gugu/agent/tools/meta/external'
 import type { SessionDirectoryEntry, SessionReadInput, SessionDirectoryPort } from '@gugu/agent/tools/sessions/directory'
 import { CoreError, dataContext } from '../contracts/index.js'
 import type { SqlDataRuntime } from '../data/runtime.js'
@@ -58,34 +58,35 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
         schedule_status, enabled, last_run_at, last_run_failed: row.last_run_failed, execution_mode }
     }
     case 'list_projects': {
-      const { status, query = '', limit = 50 } = parseExternalIndex(name, args)
+      const { status, query = '', offset = 0, limit = 50 } = parseExternalIndex(name, args)
       const rows = await listAgentProjects(core, ownerId, { status, archived: false }, signal)
-      return rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())).slice(0, limit)
-        .map(({ id, name, status, stages_done, stages_total }) => ({ id, name, status, stages_done, stages_total }))
+      const page = externalIndexPage(rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())), offset, limit)
+      return { ...page, items: page.items.map(({ id, name, status, stages_done, stages_total }) => ({ id, name, status, stages_done, stages_total })) }
     }
     case 'note_search': {
-      const { query = '', limit = 50 } = parseExternalIndex(name, args)
-      const rows = await createAgentMindReader(db, backend).titles(ownerId, query, limit, signal)
-      return { matches: rows.map(row => ({ node_id: Number(row.id), title: row.title })) }
+      const { query = '', offset = 0, limit = 50 } = parseExternalIndex(name, args)
+      const rows = await createAgentMindReader(db, backend).titles(ownerId, query, limit + 1, signal, offset)
+      return { ...indexPageInfo(offset, limit, { fetched: rows.length }), matches: rows.slice(0, limit).map(row => ({ node_id: Number(row.id), title: row.title })) }
     }
     case 'list_events': {
-      const { query, limit = 50, from, to, type } = parseExternalIndex(name, args)
+      const { query, offset = 0, limit = 50, from, to, type } = parseExternalIndex(name, args)
       const list = createAgentCalendarReader(createKyselyCalendarAgentReadPort(db, backend))
-      const rows = await list(ownerId, { titleQuery: query, limit, from, to, type }, signal)
-      return rows.map(({ id, title, date, time, end_time }) => ({ id, title, date, time, end_time }))
+      const rows = await list(ownerId, { titleQuery: query, limit: offset + limit + 1, from, to, type, skipReminders: true }, signal)
+      return { ...indexPageInfo(offset, limit, { fetched: rows.length - offset }),
+        items: rows.slice(offset, offset + limit).map(({ id, title, date, time, end_time }) => ({ id, title, date, time, end_time })) }
     }
     case 'canvas_list': {
-      const { query, limit = 50 } = parseExternalIndex(name, args)
-      const page = await createSqlMindCanvasReader(db, backend).listAgentCanvases(ownerId, { query, limit, offset: 0, signal })
-      return { canvases: page.canvases.map(({ canvas_id, title }) => ({ canvas_id, title })) }
+      const { query, offset = 0, limit = 50 } = parseExternalIndex(name, args)
+      const page = await createSqlMindCanvasReader(db, backend).listAgentCanvases(ownerId, { query, limit, offset, signal })
+      return { ...indexPageInfo(offset, limit, { total: page.total }), canvases: page.canvases.map(({ canvas_id, title }) => ({ canvas_id, title })) }
     }
     case 'list_scheduled_tasks': {
-      const { query = '', limit = 50 } = parseExternalIndex(name, args)
+      const { query = '', offset = 0, limit = 50 } = parseExternalIndex(name, args)
       const { queries } = createHostScheduledTaskQueries(core,
         () => ({ workspaceSupported: false, filesystemAuthorizationEnabled: false }))
       const rows = await queries.agent(ownerId, signal)
-      return rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())).slice(0, limit)
-        .map(({ id, name, when, schedule_status }) => ({ id, name, when, schedule_status }))
+      const page = externalIndexPage(rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())), offset, limit)
+      return { ...page, items: page.items.map(({ id, name, when, schedule_status }) => ({ id, name, when, schedule_status })) }
     }
     case 'session_target':
     case 'session_read':

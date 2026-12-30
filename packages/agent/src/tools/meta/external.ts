@@ -10,8 +10,20 @@ const sessionNames = new Set(['session_list', 'session_read', 'session_send', 's
 // 只投影允许外部使用的查询参数。发现与执行必须使用同一份严格校验器。
 const common = {
   query: z.string().trim().max(200).optional(),
+  offset: z.number().int().min(0).max(2147483647).optional(),
   limit: z.number().int().min(1).max(50).optional(),
 }
+// 已知总数时直接计算末页。其他查询多取一条，避免把刚好满页误报为截断。
+export function indexPageInfo(offset: number, limit: number, size: { total: number } | { fetched: number }) {
+  const next = offset + limit
+  const more = 'total' in size ? next < size.total : size.fetched > limit
+  return { ...('total' in size ? size : {}), has_more: more, next_offset: more ? next : null }
+}
+
+export function externalIndexPage<T>(rows: T[], offset: number, limit: number) {
+  return { ...indexPageInfo(offset, limit, { total: rows.length }), items: rows.slice(offset, offset + limit) }
+}
+
 const date = z.iso.date().optional()
 const indexes = {
   list_projects: ['按名称或状态查询活动项目', z.strictObject({
@@ -82,7 +94,7 @@ export function externalToolCatalog(_platforms: string[], externalWake = false) 
     ...sessions,
     ...Object.entries({ ...indexes, ...details }).map(([name, [description, schema]]) => {
       const { $schema, ...inputSchema } = z.toJSONSchema(schema)
-      return { name, description: description + (isExternalDetail(name) ? '，读取遵循发起会话本轮的权限模式' : '，最多返回 50 条，不包含正文'), inputSchema }
+      return { name, description: description + (isExternalDetail(name) ? '，读取遵循发起会话本轮的权限模式' : '，每页最多 50 条，按 next_offset 传入 offset 继续，不包含正文'), inputSchema }
     }),
   ]
 }

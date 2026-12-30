@@ -53,7 +53,7 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
         FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ${title} ORDER BY date, COALESCE(time, ''), id LIMIT ${query.limit}`.execute(tx)).rows
       const events = rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
       const reminders = new Map<number, import('./application/event-update.js').EventUpdateReminderRecord[]>()
-      if (events.length) {
+      if (events.length && !query.skipReminders) {
         signal?.throwIfAborted()
         const stamp = backend === 'postgres' ? sql`to_char(start_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00:00'` : sql`start_at`
         const tasks = (await sql<Record<string, unknown>>`SELECT id,event_id,enabled,name,payload,cron,schedule_kind,${stamp} AS start_at,

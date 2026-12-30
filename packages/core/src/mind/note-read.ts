@@ -149,9 +149,9 @@ export function createAgentMindReader(db:Kysely<Database>,backend:Backend,
     try{return await db.transaction().execute(tx=>work(tx,owner))}finally{signal?.throwIfAborted()}
   }
   return {
-    async titles(raw:string,query:string,limit:number,signal?:AbortSignal){
+    async titles(raw:string,query:string,limit:number,signal?:AbortSignal,offset=0){
       return read(raw,signal,(tx,owner)=>matchingNotes(tx,owner,query?[query]:[],{kind:'note'},limit,'title')
-        .clearSelect().select(['id','title']).execute())
+        .clearSelect().select(['id','title']).offset(offset).execute())
     },
     async search(raw:string,args:AgentMindSearch,signal?:AbortSignal){
       const q=strip(args.query||args.q||''),queries=normalizeGlobalSearchQueries(q,args.queries??[])

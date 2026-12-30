@@ -129,31 +129,37 @@ it('外部索引先按同一账号与条件检索再限制条数，丢弃任务�
   await core.transaction(dataContext(owner), async data => {
     for (let n = 0; n < 55; n++) await data.projects.create({ name: '新增' + n })
   })
-  expect(await read('list_projects', { query: '项目' })).toMatchObject([{ name: '项目乙' }, { name: '项目甲' }])
-  expect(await read('list_projects', { query: '项目', status: 'active' })).toEqual([{
+  const end = { has_more: false, next_offset: null }
+  expect(await read('list_projects', { query: '新增' })).toMatchObject({ total: 55, has_more: true, next_offset: 50 })
+  expect(await read('list_projects', { query: '新增', offset: 50 })).toMatchObject({ ...end, total: 55, items: Array(5).fill(expect.any(Object)) })
+  expect(await read('list_projects', { query: '项目' })).toMatchObject({ ...end, total: 2, items: [{ name: '项目乙' }, { name: '项目甲' }] })
+  expect(await read('list_projects', { query: '项目', status: 'active' })).toEqual({ ...end, total: 1, items: [{
     id: expect.any(Number), name: '项目甲', status: 'active', stages_done: expect.any(Number), stages_total: expect.any(Number),
-  }])
+  }] })
   await expect(read('list_projects', { archived: true })).rejects.toThrow()
   await expect(read('list_projects', { ownerId: other })).rejects.toThrow()
   const range = { from: '2026-11-15', to: '2026-11-16' }
   const events = await read('list_events', range)
-  expect(events).toHaveLength(2)
-  expect(await dispatch('list_events', range)).toMatchObject({ value: events })
-  expect(await read('list_events', { ...range, query: '活动2', limit: 1 })).toEqual([
+  if (!events || !('items' in events)) throw new Error('缺少日程分页')
+  expect(events.items).toHaveLength(2)
+  expect(await dispatch('list_events', range)).toMatchObject({ value: events.items })
+  expect(await read('list_events', { ...range, limit: 1 })).toMatchObject({ has_more: true, next_offset: 1 })
+  expect(await read('list_events', { ...range, limit: 1, offset: 1 })).toMatchObject({ ...end, items: [{ id: 2 }] })
+  expect(await read('list_events', { ...range, query: '活动2', limit: 1 })).toEqual({ ...end, items: [
     { id: 2, title: '活动2', date: '2026-11-16', time: '09:00', end_time: null },
-  ])
+  ] })
   const key = owner.replaceAll('-', '')
   for (const id of [1, 2]) await sql`INSERT INTO mind_maps(id,user_id,title,data_json,created_at,updated_at)
     VALUES(${id},${key},'同名','{"private":true}','2026-11-01 00:00:00.000000','2026-11-01 00:00:00.000000')`.execute(core.db)
-  expect(await read('canvas_list', { query: '同名' })).toEqual({ canvases: [
+  expect(await read('canvas_list', { query: '同名' })).toEqual({ ...end, total: 2, canvases: [
     { canvas_id: 2, title: '同名' }, { canvas_id: 1, title: '同名' },
   ] })
   for (let i = 0; i < 60; i++) await sql`INSERT INTO scheduled_tasks(user_id,name,payload,cron,schedule_kind,channels,enabled,created_at,updated_at)
     VALUES(${key},${i ? '无关' : '目标'},'内部指令','0 0 * * *','cron','web',1,'2026-11-01 00:00:00.000000','2026-11-01 00:00:00.000000')`.execute(core.db)
-  expect(await read('list_scheduled_tasks', { query: '目标' })).toEqual([
+  expect(await read('list_scheduled_tasks', { query: '目标' })).toEqual({ ...end, total: 1, items: [
     { id: expect.any(Number), name: '目标', when: expect.any(String), schedule_status: 'active' },
-  ])
-  expect(await read('list_scheduled_tasks', { query: '提醒' })).toEqual([])
+  ] })
+  expect(await read('list_scheduled_tasks', { query: '提醒' })).toEqual({ ...end, total: 0, items: [] })
   const [task] = await core.db.selectFrom('scheduled_tasks').select('id').where('name', '=', '目标').execute()
   const detail = await read('get_scheduled_task', { task_id: Number(task!.id) })
   expect(detail).toMatchObject({ name: '目标', enabled: true, schedule_status: 'active', cron: '0 0 * * *' })

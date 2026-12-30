@@ -1,3 +1,4 @@
+import { stageCompletion } from './stages.js'
 import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { contactInputs, contactProperties, validContactInput } from '@gugu/agent/tools/clients/reference'
 import { createHash } from 'node:crypto'
@@ -65,7 +66,7 @@ export async function listAgentProjects(core: SqlDataRuntime, ownerId: string, a
       id: project.id, name: project.name, status: project.status,
       color: projectColorKey(project.color), deadline: project.deadline,
       start_date: project.start_date, client: project.client, contact_id: project.contact_id ?? null,
-      stages_done: stages.filter(stage => stage.done).length, stages_total: stages.length,
+      stages_done: stageCompletion(project, stages).filter(Boolean).length, stages_total: stages.length,
     }
   })
 }
@@ -139,13 +140,14 @@ export function createGetProjectTool(options: {
 
 export function agentProjectDetail(project: ProjectRecord) {
   const stages = projectStages(project)
+  const completed = stageCompletion(project, stages)
   return {
     id: project.id, name: project.name, status: project.status, priority: project.priority,
     summary: project.summary,
     start_date: project.start_date,
     deadline: project.deadline, color: projectColorKey(project.color), current_stage: project.current_stage,
-    archived: project.archived, stages: stages.map(stage => ({
-      key: stage.key ?? null, label: stage.label ?? null, done: stage.done === undefined ? false : stage.done,
+    archived: project.archived, stages: stages.map((stage, index) => ({
+      key: stage.key ?? null, label: stage.label ?? null, done: completed[index]!,
       todos: (stage.todos === undefined ? [] : stage.todos).map(todo => ({ id: todo.id ?? null, text: todo.text ?? null, done: todo.done === undefined ? false : todo.done })),
     })),
   }
