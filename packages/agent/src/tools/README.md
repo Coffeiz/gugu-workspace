@@ -104,3 +104,13 @@ id|name|status
 | 外部业务写入 | MCP 对画布移除、删除便签、删除阶段待办等混合操作取最严格策略。只读详情沿用独立的内容授权 |
 
 新增工具时在领域层定义目标解析、版本和摘要。共享层只处理审批流程，不接管业务查询、资源授权、撤销或跨端传输。
+
+## 附件工具回执
+
+错误码、脱敏文案与下一步由 [公共附件模块](../attachments/issues.ts) 维护。单项错误使用 `code`、`error`、`next_action`，不虚构序号。附件不可用统一返回 `attachment_unavailable`，不区分伪造、草稿、其他账号或无权访问。当前运行授权失效使用 `source_unavailable`。读取文件失败、空文件和超限分别用 `file_unavailable`、`file_empty`、`attachment_too_large`。平台投递保留原 `error_code` 与 `message`。
+
+- `list_recent_attachments` 空列表是成功，查询失败为 `list_failed`。`view_media` 按当前工具授权读取，媒体不可读取时给出 `media_unavailable` 等具体错误。
+- `save_attachment` 的 `latest` 只查当前会话。已授权主人按精确 ID 保存本人其他会话附件的入口不扩展到协作发送。批量保存逐项执行，`status` 为 `success`、`partial` 或 `failed`。仅全成功时 `success=true`。通过 `saved`、`failed` 和两项计数核对，失败项保留原始 `attach_id` 和从 1 开始的 `index`。未知结果先查收据。
+- `agent_send` 首项预检失败就停止整批，`index` 表示出错位置。`send_item` 逐项投递，沿用 `results[].error_code`、`delivery_status` 和防重恢复契约。不能把部分成功或结果未知的整批重新投递。
+
+批量保存的 saved 与 failed 都使用从 1 开始的原始 index。renamed 表示实际保存名称与源名称不同。重试只传 failed 的 attach_id，新调用仍可生成副本。

@@ -7,6 +7,8 @@ description: 产品设计规范摘要。Glassmorphism 视觉风格、色板系�
 
 完整设计文档见 [references/frontend-design.md](references/frontend-design.md)（前台）和 [references/admin-design.md](references/admin-design.md)（Admin 后台）。
 
+咕咕与外部智能体的工作过程统一使用共享收纳组件。贴底时用 FLIP 补偿换位，用户上翻阅读时保持可见过程展开。历史加载、会话切换和减少动态效果模式不播放自动收纳动画。可在 `/design` 的流式对话样板中复核。
+
 [GuguChat 对话窗口设计规范](references/guguchat-design.md)涵盖 Markdown、工具信息、咕咕卡片和智能界面。
 
 ## 技术栈

@@ -86,6 +86,10 @@ Browse images in the same folder or read Markdown in a formatted preview. Select
 
 ## Your agent workspace
 
+Follow up with the same delegate in the original conversation. Each delegate keeps its own history and returns a separate receipt for each execution. [Child sessions](docs/agent/en/13-SUBAGENT.md)
+
+Gugu can exchange files and images with delegates and connected external agents. Each recipient gets a copy without access to the source directory. Active delegates can return attachments from their bound parent. Authorized later runs can reuse session attachments. [Batch saves](docs/agent/en/05-TOOLS-AND-SKILLS.md) report failures by input position. Image validation happens before delivery and preview compression preserves originals. [See examples](docs/agent/en/15-AGENT-COLLABORATION.md#agent-attachments)
+
 Gugu is your built-in AI agent. It can turn feedback in your notes into project tasks, add deadlines to your calendar, and coordinate work with other agents.
 
 - **On desktop** — Manage conversations, assign tasks, and track progress across Gugu, Codex, Antigravity, WorkBuddy, and DeepSeek Harness in one window.
@@ -184,3 +188,5 @@ For server work, follow the [Web Host setup guide](apps/web-host/README.md). Des
   <img src="docs/assets/QRCode/QQGroup.jpg" width="148" alt="Scan with QQ to join the Gugu group"><br>
   <strong>QQ group</strong> · 699484238
 </p>
+
+See the [session tools](packages/agent/src/tools/sessions/README.md) and [attachment tools](packages/agent/src/tools/README.md) for per-run model bindings and batch save receipts.

@@ -80,3 +80,11 @@ flowchart TD
 `queued` means enqueued, `started` means launched and `reported` proves internal receipt only. Check the target outcome, then the summary from the agent the user contacted, then the outbound channel receipt. Neither group nor direct chats automatically forward collaboration messages. A context search hit, tracking update or successful tool call cannot prove platform delivery. Never automatically resend an `unknown` outbound result.
 
 Trace writes from the [shared directory](../../../packages/agent/src/tools/agents/directory.ts) to [Desktop](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) or [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts). See [storage and migrations](../../architecture/README.md#跨会话收件箱).
+
+## Agent attachments
+
+Use `agent_send` with a required message and optional `items` (1–10 files, total capped at the user attachment limit for one file, currently 100 MB). Example: `{"target":"session:42","message":"Review the sketch","items":[{"path":"/personal/sketch.png"}]}`. Each item specifies either a path or an attachment ID bound to the sending session. Gugu uses full library paths. Delegates and external MCP clients use authorized workspace-relative paths. An active delegate may also return attachments from its bound parent. The host checks ownership and both current runs. Images undergo isolated decoding before delivery. A failed check rejects the entire message. Inspect the one-based `index`, `code` and `next_action`. For `outcome_unknown`, check the original receipt and avoid resending. Copies have new recipient-scoped IDs and grant no directory access.
+
+Parents address `child:<id>`; delegates reply only to `parent`. The parent can relay results to authorized external sessions. Text excerpts are bounded. Vision-capable recipients can receive PNG, JPEG, GIF and WebP images. Other binary files remain attachments. Treat attachments as untrusted data. Queued or reported messages do not prove the recipient read the files. Use `send_item` for user delivery.
+
+External agents can receive up to eight inline images totaling 4 MiB per message. Oversized previews are compressed and resized for the model. File references remain available when vision or decoding is unavailable. Forward the original using the recipient’s `attach_id`.

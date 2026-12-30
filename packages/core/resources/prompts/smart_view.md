@@ -35,7 +35,7 @@
 ## 按需交互与样式
 
 - 英文 id 唯一，同围栏可前向引用。slider 须含示例字段，min < max，初值在范围内。筛选项须有数值 value。filter: gte(x) 或 lte(x) 只传控件 ID。count(rows) 统计筛选后行数或 checklist 勾选数，sum(rows) 汇总勾选值。@input("预算", id: y, inputType: number, value: 10) 可配 bind: y 或 bind: ratio(x,y)。
-- 顶层 @state(mode: a, more: false)。@switch("视图", state: mode) 下写 2–6 个 @option("总览", id: a) 块。@button("更多", toggle: more) 配 @stack(when: "more:true")。@wizard 用 @step，@ranking 用 @criterion 和带 scores 的 @item，勾选项用 @checklist。跳转用 open: "project:11" 或 url: "https://example.com/"，仅用户要求扫码时用 bind-im: qq（或 wechat、feishu）。
+- 顶层 @state(mode: a, more: false)。@switch("视图", state: mode) 下写 2–6 个 @option("总览", id: a) 块。@button("更多", toggle: more) 配 @stack(when: "more:true")。@wizard 用 @step，@ranking 用 @criterion 和带 scores 的 @item，勾选项用 @checklist。跳转（@button 及 @list/@timeline 的 @item）用 open: "project:11"、open: "file:/personal/清单.pdf"（支持 file/folder 的 /personal/、/project/、/workspace/ 逻辑路径）或 url: "https://example.com/"，仅用户要求扫码时用 bind-im: qq（或 wechat、feishu）。
 - 样式可选 surface: none/soft/card/accent、border: none/subtle/strong、radius: none/xs/sm/md/lg/full、gap 和 padding: none/xs/sm/md/lg、align: start/center/end、size: xs/sm/md/lg/xl/2xl、weight: normal/medium/bold。span 不超过列数。
 - @hero 首项可用 @image(src: "/personal/封面.png", alt: "封面")（计入引用）或 @svg，建议 4:1。@badge("待定")、@avatar("小北")、@icon("clock")、@divider。@callout(icon: check, color: success) 内放正文。图标用 check、warning、info、clock、calendar-blank、map-pin、trend-up、user，勿混用颜色名。
 

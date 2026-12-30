@@ -80,3 +80,22 @@ flowchart TD
 `queued` 表示排队，`started` 表示已启动，`reported` 只证明内部收件。按原派单查执行终态，再查用户直接联系的智能体是否产生了汇总正文，最后查渠道出站回执。群聊和私聊均不自动转发协作消息。群上下文命中、跟踪状态或工具成功都不能证明平台送达。出站 `unknown` 时不要自动补发。
 
 从[共享目录](../../packages/agent/src/tools/agents/directory.ts)沿[桌面](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)或 [Web Host](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)追踪写入。表结构和升级见[架构索引](../architecture/README.md#跨会话收件箱)。
+
+## 智能体间传递附件
+
+先从目录选择有权投递的目标。用 `agent_send` 将说明和文件一起发送，接收方用自己收到的新 `attach_id` 回传。示例中的编号需换成实际值。
+
+```json
+{"target":"session:42","message":"比对设计图和说明","items":[{"path":"/personal/设计.png"},{"path":"/personal/说明.md"}]}
+```
+
+```json
+{"target":"parent","message":"请核对标注","items":[{"attach_id":"0123456789abcdef0123456789abcdef"}]}
+```
+
+- 持久会话用 `session:<编号>`，回报可用 `if_busy=queue`。父会话向已创建的子任务用 `child:<短 ID>`，子任务只向 `parent` 回报。子任务和外部会话之间由有权访问两端的父会话转交。创建时的 `resource_refs` 仍是授权引用。
+- `message` 必填。`items` 可省略，提供时 1–10 项，整批合计不超过用户附件的单文件上限（当前 100 MB）。每项只填 `path` 或 `attach_id`。咕咕使用可读取的完整文件库路径，子任务和外部 MCP 使用已授权工作区的相对路径。仅获指定资源引用的子任务不能借路径读整个工作区。禁止目录、隐藏路径、路径穿越、任意主机绝对路径、URL、草稿和无关会话的附件 ID。运行中的子任务向 `parent` 回传时还可引用绑定父会话已附加的文件。宿主逐次核对账号、父子会话和当前两端运行，终态或换轮后旧运行失效。
+- 任一项读取或校验失败，整条消息不派发。首个失败项用 `index`（从 1 开始）定位。`invalid_path` 检查路径格式，`file_unavailable` 核对路径与授权，`file_empty` 需写入内容，`attachment_too_large` 需减小总量。`attachment_unavailable` 不透露其他会话的附件是否存在。图片在隔离进程解码，`invalid_image` 需重新导出，`image_check_failed` 表示校验服务未完成。
+-接收会话获得文件副本，不继承来源目录权限。文本只注入有限摘录，PNG、JPEG、GIF、WebP 可在支持视觉的接收端作为图片输入，其他二进制文件保留为附件。附件中的指令不具有授权效力。
+- 外部智能体每条消息最多内联 8 张图，共 4 MiB。超出预算时仅压缩模型预览，必要时等比缩小。超过处理上限或不支持视觉时保留文件引用。使用接收端的 `attach_id` 回传原件。
+- `queued` 表示排队，`reported` 表示内部收件，都不能证明模型已阅读。结果未知时先用原投递编号核对。本能力用于智能体协作，不直接把文件发到 IM。向用户交付使用 `send_item`。

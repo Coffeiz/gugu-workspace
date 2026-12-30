@@ -70,6 +70,8 @@ Desktop、Web 和 IM 使用同一套[中英文检索规则](../../packages/agent
 
 Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的项去重，失败项逐项报告原因。同一次调用的并发重放和重启恢复不重复投递。独立调用会重新授权并发送，即便在同一 Run 内发送相同的文件、附件或 URL。`count` 只统计该调用获平台接受的项，恢复时沿用原结果。汇总时分开统计调用次数、条目数和平台接受数，用明细核对 `count`，避免重复累加。空文件、超限和不可访问的文件不占位。超时或回执丢失时保留 `unknown`，不要自动重发。
 
+附件按会话保存，来源运行结束后，仍获授权的后续运行可复用。`latest` 只查询当前会话，已授权主人按精确 ID 的跨会话保存能力不授予外部智能体。批量保存允许部分成功，查看 `saved_count`、`failed_count` 与 `failed[].index`（从 1 开始）。`attachment_unavailable` 不透露附件是否存在，`source_unavailable` 表示当前运行授权不可用。参见[附件回执规范](../../packages/agent/src/tools/README.md#附件工具回执)。
+
 桌面 `save_attachment` 支持逐级创建目标子目录。个人文件回执中的 `path` 是相对路径，发送优先用 `send_path`。桌面和 Web 的 IM、桌面卡片接受 `下载/`、`download/` 简称，两个目录下有同名不同文件时须传完整路径。已授权的本机绝对路径与逻辑路径指向同一文件时，同批仅发一次。批量中格式错误的路径字符串逐项失败，未授权的来源字段或错误的批次结构仍会拒绝整批。按 `results[].index` 对照原列表，重复项指向首个成功或结果未知的位置，明确失败不占位。部分成功时检查每项，已准备、已接受和结果未知的项均不要重发。详见[工具规范](../../packages/agent/src/tools/README.md)。
 
 ## 跨会话工具
@@ -151,3 +153,5 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 `color` 可选项目色 `amber / sage / teal / sky / indigo / lavender / rose` 或主题语义色 `accent / info / success / warning / danger`。文本、指标、进度条、滑块及单系列折线图或柱图直接设置。多系列图逐个写 `@series("计划", [2,3], color: indigo)`，饼图逐个写 `@point("已完成", 6, color: teal)`。同类跨图可显式复用同色。省略或未知颜色按默认规则处理，筛选不改变扇区与图例的对应关系。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。
 
 可在顶层先定义常量 `#let tone = teal` 或模板 `#let stat(name, n) = {`，下一行写 `@metric(name, n)`，再单独一行写 `}`。用 `#stat("完成", 3)` 传入标量。仅在当前围栏内按值展开，不能调用其他模板或执行代码，展开后照常计入组件与引用预算。旧缩进式语法不再解析。
+
+`agent_send.items` 可向协作目标传递文件和图片，支持本会话附件 ID 与授权路径。详见[附件规范](15-AGENT-COLLABORATION.md#智能体间传递附件)。

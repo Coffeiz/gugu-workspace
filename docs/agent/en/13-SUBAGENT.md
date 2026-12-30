@@ -27,6 +27,8 @@ A child belongs to one owner and parent session. Its eight-character lowercase h
 
 ## Permissions and isolation
 
+An active child can return files attached to its own session or its bound parent through `agent_send` to `parent`. The host verifies the owner, binding and current runs for each request. Drafts, unrelated sessions and stale runs are excluded. Shell follows the parent workspace and approval policy. See [collaboration attachments](15-AGENT-COLLABORATION.md#agent-attachments).
+
 | Boundary | Main agent | Searcher |
 | --- | --- | --- |
 | Identity | Host supplies owner and session | Only `builtin:main` can delegate to `builtin:searcher` |
@@ -66,7 +68,7 @@ sequenceDiagram
 | --- | --- |
 | `agent_create` / `agent_send` | Delegate with up to 32 resource references. Send to append instructions or continue a finished conversation in a new execution. |
 | `agent_list` / `agent_read` | List children or page through history and tool summaries without consuming reports. |
-| `agent_wait` | Wait for status. The runtime delivers report text through the session inbox. |
+| `agent_wait` | Wait for the latest execution. For a single child, include its `run_id` alongside `target` to check a specific receipt. |
 | `agent_cancel` | Pass the child target and `run_id` to request cancellation while preserving history. Parent cancellation may cascade. |
 
 ## Waiting and resuming
@@ -84,7 +86,9 @@ flowchart TB
 
 Desktop can enable background waits for main chats and verified IM owners. Web Host enables them through its delegation integration. Registration commits with the parent terminal state. Claiming commits with wake scheduling. Replay preserves the original deadline.
 
-Lookup first checks the current parent Run. Waiting across Runs requires the same parent session and an original launch with `allow_background_report`. The host's background wait capability is checked separately.
+The child target stays stable across executions within the same owner and parent session. A follow-up after completion starts another execution even within the same parent Run. Failed or cancelled tasks require inspection before creating a replacement. An active task requires `allow_background_report` for a different parent Run to wait. Finished receipts remain accessible without that flag. Background waits track the original execution.
+
+Continuation rechecks workspace and resource access. It restores the child's durable context and summaries from its checkpoint and uses the shared compaction budget. Stable instructions, tools and history allow provider prefix reuse. Compaction and permission changes can alter the prefix. Cache hits and pricing depend on the provider.
 
 An optional integer `timeout` accepts 1–600 seconds. The public tool defaults to 60 seconds. If the child is still running after a 30-second wait, a timeout leaves it running. Avoid dispatching a duplicate. A terminal child at background claim time resolves the wait as finished. Check the actual outcome for `completed`, `partial`, `failed` or `cancelled`. For denied requests check the role and references. For lost receipts inspect the original execution.
 

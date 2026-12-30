@@ -86,6 +86,10 @@
 
 ## 你的智能体工作台
 
+在原会话中可以继续追问同一个子智能体。它会沿用自己的对话历史，父会话可按执行编号核对每次结果。[了解子会话](docs/agent/13-SUBAGENT.md)
+
+咕咕可和子任务、已接入的外部智能体双向传递文件和图片。每个接收会话获得独立副本，原目录权限保持不变。运行中的子任务可回传绑定父会话的附件。续聊可继续引用已授权的历史附件。[批量保存](docs/agent/05-TOOLS-AND-SKILLS.md)按原输入序号报告失败项。图片在投递前校验，预览压缩保留原件。[查看协作示例](docs/agent/15-AGENT-COLLABORATION.md#智能体间传递附件)
+
 咕咕是工作空间内置的 AI 智能体。它能把笔记里的修改意见整理成项目待办，将交期写入日历，也能协调其他智能体一起工作。
 
 - **桌面协作** — 在同一个窗口管理咕咕、Codex、Antigravity、WorkBuddy 和 DeepSeek Harness 的会话，分配任务、跟踪进度。
@@ -184,3 +188,5 @@ pnpm --dir apps/desktop dev
   <img src="docs/assets/QRCode/QQGroup.jpg" width="148" alt="使用 QQ 扫码加入咕咕交流群"><br>
   <strong>QQ 交流群</strong> · 699484238
 </p>
+
+子 Agent 各轮模型绑定与批量保存结果的字段约定见[会话工具规范](packages/agent/src/tools/sessions/README.md)和[附件工具规范](packages/agent/src/tools/README.md)。
