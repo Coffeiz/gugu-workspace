@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import delivery from '../../../../../references/delivery.dsl?raw'
 import SmartViewExample from './SmartViewExample.vue'
 import packing from '../../../../../references/packing.dsl?raw'
 import dashboard from '../../../../../references/dashboard.dsl?raw'
@@ -324,6 +325,7 @@ function inspect(event: MouseEvent) {
         {{ resolved === 'dark' ? '浅色' : '深色' }}
       </button>
     </header>
+    <SmartViewExample id="delivery" title="交付检查与跨行补位" :body="delivery" resizable @click.capture="inspect" />
     <SmartViewExample id="packing" title="多列排版与业务对象" :body="packing" resizable @click.capture="inspect" />
     <SmartViewExample id="dashboard" title="项目进度与筛选" :body="dashboard" resizable @click.capture="inspect" />
     <SmartStylePreview />
@@ -363,7 +365,7 @@ header h1 {margin-right:auto}
 #loading { scroll-margin-top:72px; max-width:1200px; margin:0 auto var(--space-xl) }
 .loading-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:var(--space-lg) }
 .loading-pair .workbench { min-height:var(--control-height-md); margin-bottom:var(--space-sm) }
-#packing:not(.narrow) { max-width:850px }
+:is(#delivery,#packing):not(.narrow) { max-width:850px }
 .workbench-host { scroll-margin-top:90px }
 h1 { font-size:var(--font-size-xl); font-weight:var(--font-weight-semibold); margin:0 }
 .switch { display:flex; padding:3px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); background:var(--surface-soft) }

@@ -1,5 +1,5 @@
 import { iconExamples, resolveSmartIcon } from './smartIcons'
-import { arrangeGroup, expandSplit } from './smartAutoLayout'
+import { arrangeGroup, expandSplit, isFlowObject, mergeObjectRows, objectRow } from './smartAutoLayout'
 import { svgSlot } from '@/utils/chart/chatSvg'
 import { parseSmartSvg } from './smartSvg'
 import { renderFigure } from './smartFigures'
@@ -144,6 +144,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       dependentBlocks.length = previousDependencies
       if (!partial) parts.push(failure(child, issue))
     }
+    if (!partial && !inline && parent?.type!=='grid') mergeObjectRows(items,parts,fragments)
     if (!partial && parent) {
       const arranged = arrangeGroup(parent, parts, fragments)
       if (arranged) return arranged
@@ -230,9 +231,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'row': {
         const items = component.children ?? []
         const body = renderGroup(items,1,depth,true)
-        const pack = !partial && items.length>2 && items.every(item =>
-          (item.type==='object' || item.type==='object-list') && item.when==null && item.span==null && fragments.has(item))
-        return `<div class="smart-inline${pack?' smart-object-flow':''}">${body}</div>`
+        const pack = !partial && items.every(item=>isFlowObject(item,fragments))
+        return objectRow(body,pack ? items.length : 0)
       }
       case 'callout': {
         const icon = iconSlot(component.icon)

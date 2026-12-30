@@ -267,3 +267,42 @@ test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
     expect(left===right).toBe(width!==310)
   }
 })
+
+test('交付检查双栏结果对齐，跨行补位和窄窗切换保留控件状态', async ({ page }) => {
+  await page.setViewportSize({width:1100,height:960})
+  await page.goto('/references/smart-compare.html#delivery')
+  const demo = page.locator('#delivery')
+  await expect(demo.locator('.chat-smart-object,.artifact-file')).toHaveCount(15)
+  const checklist = demo.getByRole('group').first()
+  const check = (await checklist.boundingBox())!
+  const chart = (await demo.locator('figure').boundingBox())!
+  expect(chart.width).toBeGreaterThan(check.width*2)
+  const fields = demo.getByRole('spinbutton')
+  const inputs = await fields.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()))
+  expect(inputs[0]!.x).toBeGreaterThan(check.x+check.width)
+  expect(inputs[1]!.y).toBeGreaterThan(inputs[0]!.y)
+  expect(await checklist.evaluate(el=>el.querySelector('legend')!.getBoundingClientRect().top-el.getBoundingClientRect().top)).toBeGreaterThan(0)
+  const tops = await demo.locator('.chat-smart-metric').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top))
+  expect(tops).toHaveLength(3)
+  expect(Math.max(...tops)-Math.min(...tops)).toBeLessThan(1)
+  await expect.poll(()=>demo.locator('.chat-smart-objects').evaluateAll(nodes=>{
+    const boxes = nodes.map(n=>n.getBoundingClientRect())
+    return boxes[5]!.top < Math.max(...boxes.slice(0,5).map(b=>b.bottom))
+  })).toBe(true)
+  await demo.getByRole('checkbox').last().check()
+  await expect(demo.getByText('3分',{exact:true})).toBeVisible()
+  await fields.first().fill('9')
+  await expect(demo.getByText('33.33%',{exact:true})).toBeVisible()
+  for (const width of [390,310,1100]) {
+    await page.setViewportSize({width,height:960})
+    await expect.poll(()=>demo.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(fields.first()).toBeFocused()
+    await expect(fields.first()).toHaveValue('9')
+    await expect(demo.getByRole('checkbox').last()).toBeChecked()
+    await expect.poll(()=>demo.locator('.chat-smart-objects').evaluateAll(nodes=>{
+      const boxes = nodes.map(n=>n.getBoundingClientRect())
+      return boxes.every((b,i)=>boxes.slice(0,i).every(a=>a.bottom<=b.top || b.bottom<=a.top || a.right<=b.left || b.right<=a.left))
+        ? new Set(boxes.map(b=>b.x)).size : 0
+    })).toBe(width===1100?3:1)
+  }
+})

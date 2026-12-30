@@ -276,16 +276,13 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   padding-block: 3px; border-bottom: 1px solid var(--content-divider); overflow-wrap: anywhere;
 }
 :deep(.chat-smart-input) { display:grid; gap:var(--smart-gap); font-size:var(--font-size-sm) }
-:deep(.chat-smart-checklist) { padding-block-start:var(--smart-gap); font-size:var(--font-size-sm) }
+/* 保留原生清单分组，让标题在边框内参与排版。 */
+:deep(.chat-smart-checklist) { font-size:var(--font-size-sm) }
 :deep(.chat-smart-checklist > legend) {
-  max-inline-size:100%; box-sizing:border-box; margin:0; padding-inline:var(--space-xs);
-  background:var(--surface-card-solid); color:var(--content-primary);
-  font-weight:var(--font-weight-medium); overflow-wrap:anywhere;
+  float:inline-start; inline-size:100%; box-sizing:border-box; margin:0 0 var(--smart-gap); padding:0;
+  color:var(--content-primary); font-weight:var(--font-weight-semibold); overflow-wrap:anywhere;
 }
-:deep(.chat-smart-checklist-items) {
-  display: grid; gap: var(--space-sm); padding: var(--space-sm) 10px;
-  border-radius: var(--radius-xs); background: var(--surface-soft);
-}
+:deep(.chat-smart-checklist-items) { clear:both; display:grid; gap:var(--smart-gap) }
 :deep(.chat-smart-input input) {
   padding-inline: 8px;
 }
@@ -485,6 +482,37 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
     grid-area:1/2/3/3; align-self:stretch; display:flex; flex-direction:column;
   }
   :deep(.smart-control-grid:not(.is-tall) > .chat-smart-chart > .chat-smart-chart-canvas) { flex:1 0 198px; min-height:0 }
+}
+/* 图表列至少 320px。仅让单独占末行的图表铺满，三列足够宽时保留并排。 */
+:deep(.chat-smart-layout.smart-chart-grid) { container:smart-charts / inline-size }
+:deep(.chat-smart-layout.smart-chart-grid[data-columns="4"]) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(320px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
+}
+:deep(.smart-chart-grid[data-columns="2"] > .chat-smart-chart:last-child:nth-child(odd)),
+:deep(.smart-chart-grid[data-columns="3"] > .chat-smart-chart:only-child) { grid-column:1/-1 }
+@container smart-charts (648px <= width < 976px) {
+  :deep(.smart-chart-grid > .chat-smart-chart:last-child:nth-child(odd)) { grid-column:1/-1 }
+}
+@container smart-charts (976px <= width < 1304px) {
+  :deep(.smart-chart-grid:not([data-columns="2"]) > .chat-smart-chart:last-child:nth-child(3n+1)) { grid-column:1/-1 }
+}
+@container smart-charts (width >= 1304px) {
+  :deep(.smart-chart-grid[data-columns="3"] > .chat-smart-chart:last-child:nth-child(3n+1)),
+  :deep(.smart-chart-grid[data-columns="4"] > .chat-smart-chart:last-child:nth-child(4n+1)) { grid-column:1/-1 }
+}
+@container smart-charts (width >= 648px) {
+  :deep(.smart-chart-grid > .chat-smart-layout:has(> .chat-smart-checklist:first-child + .smart-field-pair:last-child)),
+  :deep(.smart-chart-grid > .chat-smart-layout:has(> .smart-field-pair:first-child + .chat-smart-metric:last-child)) {
+    align-self:stretch; grid-template-rows:1fr auto;
+  }
+  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair:has(> .chat-smart-input)) {
+    grid-template-columns:1fr; align-self:stretch; border:1px solid var(--border-default);
+    background:var(--surface-card-solid); padding:var(--space-md); border-radius:var(--radius-md);
+  }
+  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair > .chat-smart-input) {
+    display:grid; grid-template-columns:minmax(0,1fr) 40%; align-items:center; padding:0; border:none; background:transparent;
+  }
+  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair > .chat-smart-input input) { text-align:end; min-width:0 }
 }
 :deep(.chat-smart-layout-view .smart-object-flow.is-packed) {
   display:grid; grid-template-columns:repeat(var(--flow-columns),minmax(0,1fr));

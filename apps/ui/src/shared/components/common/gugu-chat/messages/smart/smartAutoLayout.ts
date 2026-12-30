@@ -31,6 +31,35 @@ export function expandSplit(node:Extract<SmartNode,{type:'split'}>) {
     n.children?.some(child=>child.type==='object' || child.type==='object-list')))
 }
 
+export function objectRow(body:string, count:number) {
+  const flow = count >= 3 ? ' smart-object-flow' : ''
+  return `<div class="smart-inline${flow}">${body}</div>`
+}
+
+export function isFlowObject(item:SmartNode, fragments:Fragments) {
+  return (item.type==='object' || item.type==='object-list') && free(item) && fragments.has(item)
+}
+
+// 仅拼接连续且无修饰的纯对象行。保留原索引，后续字段配对仍能对应原节点。
+export function mergeObjectRows(nodes:SmartNode[], parts:string[], fragments:Fragments) {
+  for (let i=0; i<nodes.length; i++) {
+    const start = i
+    const groups:string[] = []
+    while (i<nodes.length) {
+      const row = nodes[i]!
+      if (row.type!=='row' || !fragments.has(row) || !row.children?.length ||
+          Object.keys(row).some(k=>k!=='type' && k!=='children') ||
+          !row.children.every(item=>isFlowObject(item,fragments))) break
+      for (const child of row.children) groups.push(fragments.get(child)!)
+      i++
+    }
+    if (i-start>1) {
+      parts[start]=objectRow(groups.join(''),groups.length)
+      parts.fill('',start+1,i)
+    }
+  }
+}
+
 // 仅把同类短字段成对分组。窄栏用原顺序换回一列，长译文和文本输入保留整行。
 function pairFields(nodes:SmartNode[], parts:string[]) {
   const short = (n:SmartNode) => (n.type==='metric' || (n.type==='input' && n.inputType==='number'))
@@ -61,6 +90,10 @@ export function arrangeGroup(parent:Container, parts:string[], fragments:Fragmen
         stacks[1]!.length && ready(stacks[1]!) && stacks[1]!.every(n=>['input','metric','slider','list','checklist'].includes(n.type))) {
       const tall = stacks[1]!.some(n=>n.type==='list' || n.type==='checklist') || stacks[1]!.length>6
       return `<div class="chat-smart-layout smart-control-grid${tall?' is-tall':''}" data-columns="3">${parts.join('')}</div>`
+    }
+    // 仅在末行落单时跨列，显式条件和跨列不参与。
+    if (plain(parent,'grid') && nodes.at(-1)?.type==='chart') {
+      return `<div class="chat-smart-layout smart-chart-grid" data-columns="${parent.columns ?? 2}">${parts.join('')}</div>`
     }
     if (stacks.some(items=>!items.length || !ready(items))) return
     // 双栏中共享筛选源的图表和列表同行，后续编辑区独立成行。

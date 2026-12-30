@@ -104,7 +104,7 @@ watch([version, () => props.block, accountBoundaryEpoch], ([revision, block, epo
           </span>
           <span class="entry-kind">{{ label }}<Icon v-if="item.action" name="action.chevron-next" :size="13" /></span>
         </span>
-        <span v-else class="identity"><Icon :name="icons[kind]!" :size="15" /><span>{{ item.name }}</span></span>
+        <span v-else class="identity" :title="item.name"><Icon :name="icons[kind]!" :size="15" /><span>{{ item.name }}</span></span>
         <template v-if="item.project">
           <span class="facts">
             <span v-if="block.density === 'compact'">{{ item.project.stage }}</span>
@@ -115,7 +115,7 @@ watch([version, () => props.block, accountBoundaryEpoch], ([revision, block, epo
           <span v-if="block.density === 'detail' && item.lines[1]" class="summary"><Icon name="status.check-square" :size="14" /><span>{{ item.lines[1] }}</span></span>
         </template>
         <template v-else>
-          <span v-if="block.density === 'compact'" class="facts">{{ item.lines[0] }}</span>
+          <span v-if="block.density === 'compact'" class="facts excerpt" :title="item.lines[0]">{{ item.lines[0] }}</span>
           <template v-else>
             <span v-if="item.lines[1]" class="summary"><Icon :name="detailIcons[kind]![0]" :size="14" /><span>{{ item.lines[1] }}</span></span>
             <span v-if="item.lines[2]" class="extra"><Icon :name="detailIcons[kind]![1]" :size="14" /><span>{{ item.lines[2] }}</span></span>
@@ -204,7 +204,7 @@ watch([version, () => props.block, accountBoundaryEpoch], ([revision, block, epo
 .placeholder-meta { inline-size:min(48%, 7em); block-size:8px }
 .placeholder-facts { inline-size:85%; block-size:8px }
 .detail .placeholder.entry { min-block-size:100px; align-content:center; gap:var(--space-md) }
-.detail .entry.placeholder[data-kind="project"] { min-block-size:calc(100px + 1.5em) }
+.detail .entry.placeholder[data-kind="project"] { min-block-size:calc(100px + 2em) }
 .compact .placeholder-head { min-block-size:1.5em; flex:1 }
 .compact .placeholder-icon { inline-size:15px; block-size:15px }
 .compact .placeholder-facts { inline-size:min(48%, 9em); margin-block:5px }
@@ -228,6 +228,10 @@ watch([version, () => props.block, accountBoundaryEpoch], ([revision, block, epo
 .meter progress { --progress-track-height:3px; --progress-track-bg:var(--border-default); flex:1; width:0; min-width:40px; margin:0 }
 .urgent { color:var(--status-warning) }
 .overdue { color:var(--status-danger) }
+.compact .excerpt { display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+@container (width < 370px) {
+  .compact .placeholder.entry { min-block-size:calc(3em + var(--space-lg)) }
+}
 @container (min-width:370px) {
   .compact .entry { display:flex; justify-content:space-between; align-items:center }
   .compact .meter { flex:0 0 90px }

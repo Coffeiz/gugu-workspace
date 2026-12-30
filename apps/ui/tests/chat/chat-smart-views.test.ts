@@ -1215,3 +1215,26 @@ it('装饰图标只映射受控别名，未知图标保留正文和操作，独�
   expect(host.innerHTML).not.toContain('notKnown')
   expect(renderMdStream('```gugu-ui\n'+body+'\n')).not.toContain('data-smart-warning')
 })
+
+it('跨行补位保留对象顺序，不越过标题、条件、显式布局和无效对象', () => {
+  const row = (id:number) => `@row {\n  @project(${id})\n  @note(${id})\n}`
+  const grouped = (body:string) => {
+    const host = render(body)
+    return Array.from(host.querySelectorAll('[data-smart-objects]'), node => node.parentElement)
+  }
+  const joined = grouped([row(1),row(2),row(3)].join('\n'))
+  expect(joined).toHaveLength(6)
+  expect(new Set(joined).size).toBe(1)
+  const html = render([row(1),row(2),row(3)].join('\n'))
+  expect(Array.from(html.querySelectorAll<HTMLElement>('[data-smart-objects]'),
+    el=>JSON.parse(el.dataset.smartObjects!).id)).toEqual([1,1,2,2,3,3])
+  for (const divider of ['@text("分组")','@divider','@row(gap: lg) {\n @note(5)\n}',
+    '@row(when: "more:true") {\n @note(5)\n}', '@row {\n @project(0)\n @note(5)\n}']) {
+    const parts = grouped(['@state(more: false)',row(1),divider,row(2)].join('\n'))
+    expect(parts.length).toBeGreaterThanOrEqual(4)
+    expect(parts[0]).not.toBe(parts.at(-1))
+  }
+  const grid = grouped(`@grid(2) {\n${row(1)}\n${row(2)}\n}`)
+  expect(grid).toHaveLength(4)
+  expect(grid[0]).not.toBe(grid[2])
+})
