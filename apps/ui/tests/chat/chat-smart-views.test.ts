@@ -1238,3 +1238,19 @@ it('跨行补位保留对象顺序，不越过标题、条件、显式布局和�
   expect(grid).toHaveLength(4)
   expect(grid[0]).not.toBe(grid[2])
 })
+
+it('纯指标行等宽分列，保留绑定和次序，混排、显式对齐与条件不强制分列', () => {
+  const row = (items:string[], attrs='') => render([
+    '@state(more: false)', '@slider("门槛", id: x, min: 0, max: 10, value: 3)',
+    '@row'+attrs+' {', ...items, '}',
+  ].join('\n'))
+  const metrics = ['@metric("项目总数", 72)', '@metric("进行中", 7)', '@metric("门槛", bind: x)']
+  const grid = row(metrics).querySelector('[data-columns="3"]')!
+  expect(Array.from(grid.querySelectorAll('.chat-smart-label'), n=>n.textContent)).toEqual(['项目总数','进行中','门槛'])
+  expect(grid.querySelector('[data-smart-bind="x"]')).not.toBeNull()
+  expect(row([...metrics,...metrics]).querySelectorAll('[data-columns="4"] > .chat-smart-metric')).toHaveLength(6)
+  for (const host of [row(metrics,'(align: center)'),row([...metrics,'@text("备注")']),
+    row([...metrics,'@metric("更多", 1, when: "more:true")'])]) {
+    expect(host.querySelector('.smart-inline > .chat-smart-metric')).not.toBeNull()
+  }
+})

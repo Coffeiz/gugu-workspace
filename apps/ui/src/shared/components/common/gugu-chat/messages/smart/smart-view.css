@@ -398,6 +398,11 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 @container (width < 288px) {
   :deep(.chat-smart-layout[data-columns="4"]) { grid-template-columns:minmax(0,1fr) }
 }
+/* 指标行按自身宽度降列，嵌套分栏也给每项保留可读宽度。 */
+:deep(.chat-smart-layout.smart-metric-grid[data-columns="4"]) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(140px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
+}
+:deep(.smart-metric-grid > .chat-smart-metric) { align-self:stretch; align-content:space-between }
 :deep(.chat-smart-layout[data-columns="4"]:has(.chat-smart-objects)) {
   grid-template-columns:repeat(auto-fit,minmax(min(100%,max(260px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
 }

@@ -231,6 +231,11 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'row': {
         const items = component.children ?? []
         const body = renderGroup(items,1,depth,true)
+        // 纯指标行按容器宽度均分，保留显式对齐、条件分支和局部诊断。
+        if (!partial && items.length>1 && component.align==null &&
+            items.every(item=>item.type==='metric' && item.when==null && item.span==null && fragments.has(item))) {
+          return `<div class="chat-smart-layout smart-metric-grid" data-columns="${Math.min(4,items.length)}">${body}</div>`
+        }
         const pack = !partial && items.every(item=>isFlowObject(item,fragments))
         return objectRow(body,pack ? items.length : 0)
       }
