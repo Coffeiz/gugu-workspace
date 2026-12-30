@@ -83,6 +83,12 @@ Follow plan and dispatch from the registry to one invocation.
 
 Gugu, Codex, Antigravity, DSH and WorkBuddy all use the indentation-based DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest each row under its parent, such as `series` under `chart` or `option` under `switch`. Use `@primary` and `@secondary` for splits and `@header` and `@footer` for panels.
 
+**Diagnostics** start at line 1 inside each fence and count blank lines and comments. The client shows diagnostics after the fence closes. Errors replace the affected component. Invalid colors generate a warning and keep the default palette. Models do not automatically receive these messages.
+
+- Use supported fields only. Sliders require min below max, an initial value within bounds and a positive step no larger than the range. Progress values run from zero through max, which defaults to 100.
+- Give every filtered list item a numeric value. A missing value points to the item row. A missing filter source points to the control reference. Forward references work within one fence.
+- Put labels on the chart and supply one value per label in each series. Use point rows for pie charts and avoid negative values. Row errors identify the offending line.
+
 Use `section Heading` or `section label=Project details`. Display text can contain spaces. Quote text containing attribute-like expressions. Use `canvases [1,2]` and `stickies [3,4]`. A condition such as `when=more:true` can be a component attribute or a block with indented children.
 
 `bind=count:rows` counts matching items in `list id=rows filter=lte:x`, where x is a slider and each item supplies a numeric value. Checklist count and sum use checked items. Ratios such as `bind=x/y` accept sliders and numeric inputs. IDs may be declared later in the same view. Missing sources produce a diagnostic.

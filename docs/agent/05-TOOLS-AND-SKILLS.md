@@ -101,6 +101,12 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的缩进式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。数据行必须放在对应组件下，例如 `series` 属于 `chart`，`option` 属于 `switch`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
 
+**诊断与修正**　行号从每个围栏内的第一行开始，空行和注释也计行。客户端在围栏闭合后显示诊断。错误只替换受影响的组件，非法颜色产生警告并保留默认配色。不要把诊断当成工具回执，模型不会自动收到界面提示。
+
+- 只写组件支持的字段。slider 要求 min 小于 max，初值在范围内，步长为正且不大于跨度。progress 的 max 默认为 100，value 介于 0 和 max 之间。
+- 筛选列表的每个 item 都需要数值 value。缺失时检查提示对应的数据行。缺少筛选源时检查控件 id。引用允许前向声明，不能跨围栏。
+- 多系列图在 chart 行声明 labels，每行 series 的 values 与其等长。饼图用 point，负数无效。数据项错误定位到对应行。
+
 分区用 `section 标题` 或 `section label=重点对象 · 详情卡`。label、detail、text 允许空格，包含类似属性的内容时用双引号。画布列表用 `canvases [1,2]`，便签列表用 `stickies [3,4]`。`state more=false` 配合 `button label=更多 toggle=more`，`when=more:true` 可独立成行并缩进子项，也可直接附在组件上。
 
 `metric label=数量 bind=count:rows` 可前向引用同视图的 `list id=rows filter=lte:x`，其中 x 是滑块 id，每个 item 提供数值 value。统计的是当前通过筛选的行数。checklist 的 count 和 sum 统计已勾选项。比例 `bind=x/y` 支持滑块与数字输入，分母为零时显示破折号。缺失引用会提示修正，不按邻近关系推断。
