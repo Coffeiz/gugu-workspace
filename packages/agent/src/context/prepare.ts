@@ -645,6 +645,12 @@ export async function prepareRunCapabilities(input: {
       names = names.filter((name) => name !== 'shell')
     else shellState = state
   }
+  if (names.includes('agent_usage')) {
+    const drivers = ports.usageDrivers ? await ports.usageDrivers(identity, signal) : null
+    signal?.throwIfAborted()
+    if (!drivers || !drivers.length)
+      names = names.filter((name) => name !== 'agent_usage')
+  }
   const selectedTools = input.tools?.filter(tool => names.includes(tool.name)).map(copy)
   const exposed = selectedTools && collaborationDirectory(selectedTools).tools
   const catalog = await ports.catalog(Object.freeze(exposed?.map(t=>t.name) ?? [...names]), identity, exposed, signal, {

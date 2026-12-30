@@ -92,7 +92,7 @@ add(
   ({ driver, type, ...rest }) => ({
     ...rest,
     limit: rest.limit ?? 10,
-    platform: driver ?? 'all',
+    driver: driver ?? 'all',
     unified: true,
     ...(type === 'session' ? { persistent_only: true } : {}),
   }),
@@ -125,17 +125,17 @@ add(
     allowBackgroundReport: v.allow_background_report,
   }),
 )
-add('agent_send', 'sendToSubagent', z.strictObject({ target: child, message: text(12000), items: transferItems.optional() }), (v) => ({
+add('agent_send', 'sendToSubagent', z.strictObject({ target: child, message: text(32000), items: transferItems.optional() }), (v) => ({
   action: 'send',
   childId: childId(v),
   message: v.message,
   ...(v.items ? { items: v.items } : {}),
 }))
-add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent'), message: text(12000), items: transferItems.optional() }), (v) => ({
+add('agent_send', 'reportToParent', z.strictObject({ target: z.literal('parent'), message: text(32000), items: transferItems.optional() }), (v) => ({
   ...v,
   action: 'send',
 }))
-const send = { target: session, items: transferItems.optional(), message: text(4000), if_busy: z.enum(['reject', 'queue']).optional() }
+const send = { target: session, items: transferItems.optional(), message: text(32000), if_busy: z.enum(['reject', 'queue']).optional() }
 add('agent_send', 'sendToSession', z.strictObject(send), scoped)
 const historyInput = { limit: readLimit, cursor: text(1024).optional() }
 add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...historyInput }),
@@ -166,6 +166,11 @@ add('agent_set', 'setSessionModel',
   v => ({ ...scoped(v), action: 'set' }))
 add('agent_set', 'setSessionWorkspace', z.strictObject({ target: session, workspace_id }),
   v => ({ ...scoped(v), action: 'set' }))
+add('agent_set', 'renameSession', z.strictObject({ target: session, title: text(200) }),
+  v => ({ ...scoped(v), action: 'rename' }))
+add('agent_usage', 'getAgentUsage', z.strictObject({
+  driver: z.union([text(64), z.array(text(64)).min(1).max(16)]).optional(),
+}), (v) => v)
 add('agent_cancel', 'cancelSubagent', z.strictObject({ target: child, run_id: ref }), v => ({
   childId: childId(v), runId: v.run_id,
 }))
@@ -184,12 +189,14 @@ add(
   },
 )
 
+export const knownAgentDrivers = ['gugu', 'codex', 'antigravity', 'workbuddy', 'dsh', 'minimax'] as const
+
 export const createRequest = z.strictObject({
   action: z.literal('create'),
-  driver: z.enum(['gugu', 'codex', 'antigravity', 'workbuddy', 'dsh']),
+  driver: z.enum(knownAgentDrivers),
   title: text(120).optional(),
   workspace_id: workspace_id.optional(),
-  task: text(4000).optional(),
+  task: text(32000).optional(),
   ...model,
 })
 export const cancelRequest = z.strictObject({
@@ -253,9 +260,9 @@ function allowsAction(action: Action, grants: readonly string[], external: boole
   const binding = actions[action]
   if (external && !binding.external) return false
   if (action === 'waitForSessions')
-    return grants.includes('session_read') && (external || grants.includes('agent_wait'))
+    return grants.includes('agent_read') && (external || grants.includes('agent_wait'))
   if (action === 'waitForMixedTargets')
-    return ['session_read', 'agent_inspect', 'agent_wait'].every(grant => grants.includes(grant))
+    return ['agent_read', 'agent_inspect', 'agent_wait'].every(grant => grants.includes(grant))
   return grants.includes('grant' in binding ? binding.grant : binding.handler)
 }
 
@@ -267,7 +274,7 @@ function available(grants: readonly string[], external = false) {
         case 'listSessions':
           return external ? { ...r, schema: externalList } : r
         case 'createSession': {
-          const canSend = grants.includes('session_send') && !grants.includes('deny:agent_send')
+          const canSend = grants.includes('agent_send') && !grants.includes('deny:agent_send')
           return { ...r, schema: createSchemas[Number(external)]![Number(canSend)]! }
         }
         case 'waitForSessions':
@@ -282,7 +289,7 @@ export function collaborationDirectory(tools: readonly PreparedToolDefinition[],
     .filter((t) => internal.has(t.name))
     .map((t) => (t.name === 'agent_message' && t.schema.delegationAudience === 'child' ? 'parent' : t.name))
   if (externalWake) grants.push('external_wake')
-  if (tools.some((t) => t.name === 'session_set' && t.schema.collaborationControl === true))
+  if (tools.some((t) => t.name === 'agent_set' && t.schema.collaborationControl === true))
     grants.push('session_control')
   if (!grants.length) return { tools: [...tools], grants }
   const denied = new Set(tools.filter(t => internal.has(t.name)).flatMap(t =>
@@ -312,7 +319,7 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
   return tools
 }
 
-const externalGrants = ['session_list', 'session_read', 'session_send', 'session_control', 'session_set', 'session_interact'] as const
+const externalGrants = ['agent_list', 'agent_read', 'agent_send', 'session_control', 'agent_set', 'session_interact'] as const
 function externalAgentGrants(wake: boolean) {
   return wake ? [...externalGrants, 'external_wake'] : externalGrants
 }
@@ -364,7 +371,7 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
     if (parsed.success) continue
     // 多项等待或会话引用不能匹配单个子任务分支，避免误报只能等待一项。
     const targets = (normalized as Row | null)?.targets
-    if (route.action === 'waitForSubagent' && grants.includes('session_read') && Array.isArray(targets)
+    if (route.action === 'waitForSubagent' && grants.includes('agent_read') && Array.isArray(targets)
       && (targets.length > 1 || targets.some(item => typeof item?.target === 'string' && item.target.startsWith('session:')))) continue
     let score = 0
     for (const issue of parsed.error.issues) {
@@ -480,7 +487,7 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       ...(target && {
         target,
         type: item.childId ? 'subagent' : 'session',
-        driver: item.platform ?? (item.agent as Row | undefined)?.driver ?? item.driver ?? 'gugu',
+        driver: item.driver ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
         ...(typeof runId === 'string' && { run_id: runId }),
       }),
     }
@@ -494,7 +501,7 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
         return {
           ...publicFields(row, ['target', 'type', 'title', 'driver', 'source', 'chat_type', 'is_current',
             'status', 'phase', 'updated_at', 'workspace_id', 'workspace_name', 'queued_count', 'run_id', 'delivery_id']),
-          ...(capabilities && { capabilities: publicFields(capabilities, ['send', 'send_availability', 'queue_supported']) }),
+          ...(capabilities && { capabilities: publicFields(capabilities, ['send', 'send_availability', 'queue_supported', 'rename']) }),
         }
       }),
       ...(v.observed_at ? { observed_at: v.observed_at } : {}),
@@ -533,10 +540,10 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       return project(settings)
     }
     return project({
-      ...publicFields(v, ['session_id', 'platform', 'title', 'source', 'chat_type', 'execution_phase',
+      ...publicFields(v, ['session_id', 'driver', 'title', 'source', 'chat_type', 'execution_phase',
         'status', 'queued_count', 'workspace_id', 'workspace_name', 'model', 'available_models']),
       capabilities: publicFields(v.capabilities as Row,
-        ['change_workspace', 'change_model', 'change_reasoning', 'restriction_reason']),
+        ['change_workspace', 'change_model', 'change_reasoning', 'rename', 'restriction_reason']),
     })
   }
   if (name === 'agent_wait' && Array.isArray(v.finals)) return { ...v, finals: v.finals.map(agentFields) }
@@ -617,7 +624,7 @@ export function collaborationEventName(handler: string, input: unknown) {
     case 'agent_inspect':
       action = args?.childId ? 'readSubagentHistory' : 'listSubagents'
       break
-    case 'session_set':
+    case 'agent_set':
     case 'session_control':
       action = args?.action === 'create' ? 'createSession'
         : args?.action === 'cancel' ? 'cancelSession' : 'getSessionSettings'

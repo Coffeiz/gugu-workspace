@@ -184,6 +184,8 @@ export interface CapabilityPreparationPorts {
   }>
   /** 唯一允许注入的实时权限说明：现有系统范围 Shell 环境说明。 */
   shellState(identity: PreparationIdentity, signal?: AbortSignal): Promise<string | null>
+  /** 返回当前在线且支持额度查询的驱动 ID 列表；null 或空数组时不暴露 agent_usage。 */
+  usageDrivers?(identity: PreparationIdentity, signal?: AbortSignal): Promise<string[] | null>
   appendShellProtocol(system: string): string
   /** 只返回目录元数据，不允许把工具权限范围写进提示词。 */
   catalog(names: readonly string[], identity: PreparationIdentity, tools?: readonly PreparedToolDefinition[], signal?: AbortSignal, context?: {

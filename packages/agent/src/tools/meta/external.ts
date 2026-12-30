@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { parseSessionOperation } from '../sessions/directory.js'
 
 // 外部访问是显式授权的投影。新增内置工具、动态 MCP 或别名均不自动对外开放。
-const sessionNames = new Set(['session_list', 'session_read', 'session_send', 'session_set'])
+const sessionNames = new Set(['agent_list', 'agent_read', 'agent_send', 'agent_set'])
 
 // 只投影允许外部使用的查询参数。发现与执行必须使用同一份严格校验器。
 const common = {
@@ -102,7 +102,7 @@ export function externalToolCatalog(_platforms: string[], externalWake = false) 
 // 两个入口在各自完成可见性检查后合并目录。不要在过滤之前截取最近一页。
 type Entry = {
   session_id: number
-  platform?: string
+  driver?: string
   source: string | null
   queued_count?: number
   status?: string
@@ -113,7 +113,7 @@ type Entry = {
 export function mergeSessionDirectory<T extends Entry>(rows: readonly T[], input: Record<string, unknown>) {
   const query = String(input.query ?? '').toLowerCase()
   return rows.filter(row =>
-    (!input.platform || input.platform === 'all' || row.platform === input.platform) &&
+    (!input.driver || input.driver === 'all' || row.driver === input.driver) &&
     (!input.status || input.status === 'all' || row.execution_phase === input.status || (input.status === 'failed' && row.status === 'failed') || (input.status === 'queued' && !!row.queued_count)) &&
     (!input.source || (row.source ?? 'web') === input.source) &&
     row.title.toLowerCase().includes(query))

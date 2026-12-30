@@ -28,7 +28,7 @@ export function projectAgentInteraction(input: {
       question_answers: resolved.answers } : {}),
     email_compose: projectEmailCompose(context, resolved),
     task_paused: prompt.kind === 'confirm',
-    ...(context.tool_name === 'session_set' && {session_setting:true}),
+    ...(context.tool_name === 'agent_set' && {session_setting:true}),
     options: active ? options : readResolvedChoiceOptions(prompt.kind, schema),
     secret_fields: Array.isArray(schema.secret_fields) ? schema.secret_fields : [],
     allow_text_input: schema.source === 'agent' && Boolean(schema.allow_text_input),
