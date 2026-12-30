@@ -72,55 +72,77 @@ function openPreviewSession(
   })
 }
 
-export function subscribeDesktopAgentRunChanges(listener: (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void): () => void {
+type RunChangeListener = (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void
+let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | undefined
+
+export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
   const native = (window as DesktopWindow).guguDesktop
   if (native) return native.onAgentRunChanged?.(listener) ?? (() => {})
   if (!isDesktopSessionPreview()) return () => {}
 
-  const connection = new AbortController()
-  let retry: ReturnType<typeof setTimeout> | undefined
-  let delay = 1000
-  async function connect() {
-    try {
-      const response = await openPreviewSession({ action: 'watchRuns' }, 'text/event-stream', connection.signal)
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-        await response.body?.cancel()
-        return
-      }
-      const reader = response.body.getReader()
-      const decoder = createAgentChatSseDecoder()
+  // 浏览器预览共享同一条 watchRuns SSE，避免多处订阅耗尽 HTTP/1.1 同源并发连接上限。
+  if (!previewRunStream) {
+    const listeners = new Set<RunChangeListener>()
+    const connection = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let delay = 1000
+    async function connect() {
       try {
-        while (!connection.signal.aborted) {
-          const { done, value } = await reader.read()
-          if (done || connection.signal.aborted) break
-          for (const raw of decoder.push(value)) {
-            const event = JSON.parse(raw) as { type?: string; session_id?: number; interaction_changed?: boolean }
-            if (event.type === 'ready') {
-              delay = 1000
-              listener()
-            }
-            if (event.type === 'run_changed' && typeof event.session_id === 'number'
-              && Number.isSafeInteger(event.session_id) && event.session_id > 0)
-              listener(event.session_id, event.interaction_changed === true ? true : undefined)
-          }
+        const response = await openPreviewSession({ action: 'watchRuns' }, 'text/event-stream', connection.signal)
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+          await response.body?.cancel()
+          return
         }
+        const reader = response.body.getReader()
+        const decoder = createAgentChatSseDecoder()
+        try {
+          while (!connection.signal.aborted) {
+            const { done, value } = await reader.read()
+            if (done || connection.signal.aborted) break
+            for (const raw of decoder.push(value)) {
+              const event = JSON.parse(raw) as { type?: string; session_id?: number; interaction_changed?: boolean }
+              if (event.type === 'ready') {
+                delay = 1000
+                for (const cb of [...listeners]) cb()
+              }
+              if (event.type === 'run_changed' && typeof event.session_id === 'number'
+                && Number.isSafeInteger(event.session_id) && event.session_id > 0) {
+                const changed = event.interaction_changed === true ? true : undefined
+                for (const cb of [...listeners]) cb(event.session_id, changed)
+              }
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
+        }
+      } catch {
+        // 重连成功后会补读持久状态。
       } finally {
-        await reader.cancel().catch(() => {})
-        reader.releaseLock()
-      }
-    } catch {
-      // 重连成功后会补读持久状态。
-    } finally {
-      if (!connection.signal.aborted) {
-        retry = setTimeout(() => void connect(), delay)
-        delay = Math.min(delay * 2, 30_000)
+        if (!connection.signal.aborted) {
+          retry = setTimeout(() => void connect(), delay)
+          delay = Math.min(delay * 2, 30_000)
+        }
       }
     }
+    void connect()
+    previewRunStream = {
+      listeners,
+      stop: () => {
+        connection.abort()
+        clearTimeout(retry)
+      },
+    }
   }
-  void connect()
+
+  const stream = previewRunStream
+  stream.listeners.add(listener)
   return () => {
-    connection.abort()
-    clearTimeout(retry)
+    stream.listeners.delete(listener)
+    if (stream.listeners.size === 0 && previewRunStream === stream) {
+      previewRunStream = undefined
+      stream.stop()
+    }
   }
 }
 
