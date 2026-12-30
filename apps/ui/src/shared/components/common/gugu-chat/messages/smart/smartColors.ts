@@ -10,12 +10,14 @@ const colors = new Map<string, string>([
 ])
 for (const { key, value } of PROJECT_COLOR_OPTIONS) colors.set(key, extractProjectAccent(value))
 
-function known(value: unknown): value is string {
+export const smartColorNames = [...colors.keys()].join(' / ')
+
+export function isSmartColor(value: unknown): value is string {
   return typeof value === 'string' && colors.has(value)
 }
 
 export function colorAttribute(value: unknown) {
-  return known(value) ? ` data-smart-color="${value}"` : ''
+  return isSmartColor(value) ? ` data-smart-color="${value}"` : ''
 }
 
 export function applySmartColors(root: HTMLElement) {
@@ -27,9 +29,9 @@ export function applySmartColors(root: HTMLElement) {
 
 // 按原始数据顺序分色。先保留显式颜色，超过色板容量后才循环。
 export function chartColors(requested: unknown[]) {
-  const reserved = new Set(requested.filter(known))
+  const reserved = new Set(requested.filter(isSmartColor))
   const keys = PROJECT_COLOR_OPTIONS.map(option => option.key)
   const order = [...keys.filter(key => !reserved.has(key)), ...keys.filter(key => reserved.has(key))]
   let index = 0
-  return requested.map(value => known(value) ? value : order[index++ % order.length]!)
+  return requested.map(value => isSmartColor(value) ? value : order[index++ % order.length]!)
 }

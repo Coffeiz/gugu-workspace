@@ -1,3 +1,4 @@
+import { componentId, SmartIssue, validateFields } from './smartValidation'
 import { i18n } from '@/i18n'
 import { escapeHtml } from '@/utils/escapeHtml'
 import { renderSmartLayout } from './chatSmartLayout'
@@ -152,26 +153,31 @@ function parseLines(source: string) {
 
 function compileSmartDsl(source: string): SmartTree {
   const state: SmartTree['state'] = Object.create(null)
-  const lines = new WeakMap<SmartNode, number>()
+  const lines = new WeakMap<object, number>()
+  const warnings = new WeakMap<SmartNode, number[]>()
   function build(line: Line): SmartNode {
     let node: SmartNode
     try {
-      node = parseComponent(line)
-    } catch {
-      node = { type: 'invalid', issue: !line.content ? 'indentHint'
-        : line.content.startsWith('when=') ? 'whenHint' : 'syntaxHint' }
+      const warningLines: number[] = []
+      node = parseComponent(line, warningLines)
+      if (warningLines.length) warnings.set(node, warningLines)
+    } catch (error) {
+      const issue = error instanceof SmartIssue ? error : new SmartIssue(!line.content ? 'indentHint'
+        : line.content.startsWith('when=') ? 'whenHint' : 'syntaxHint')
+      node = { type: 'invalid', issue }
     }
     lines.set(node, line.index)
     return node
   }
 
-  function parseComponent(line: Line): SmartNode {
+  function parseComponent(line: Line, warningLines: number[]): SmartNode {
+    if (/^[{[]/u.test(line.content)) throw new SmartIssue('jsonHint')
     const [, name = '', args = ''] = /^when=[a-z][\w-]*:\S+$/iu.test(line.content)
       ? ['', 'stack', line.content]
       : /^([\w-]+)(?:\s+(.*))?$/u.exec(line.content) ?? invalidDsl()
     const kind = references.get(name)
     if (kind) {
-      if (line.children.length) invalidDsl()
+      if (line.children.length) throw new SmartIssue('childrenHint', line.children[0]!.index)
       const many = name !== kind
       const ref: SmartNode = { type: many ? 'object-list' : 'object', kind }
       readFields(args, ref, (kind === 'file' || kind === 'folder' ? 'path' : 'id') + (many ? 's' : ''))
@@ -186,26 +192,29 @@ function compileSmartDsl(source: string): SmartTree {
       if (name !== 'section' || /(?:^|\s)when\b/u.test(args)) throw error
       delete node.label
     }
+    validateFields(name, node, line.index, warningLines)
     const groups: Partial<Branches> = {}
     const allowed: readonly string[] = branches[name]
     for (const child of line.children) {
       if (child.content.startsWith('@')) {
         const slot = child.content.slice(1)
-        if (!isSlot(slot) || !allowed.includes(slot) || groups[slot]) invalidDsl()
+        if (!isSlot(slot) || !allowed.includes(slot) || groups[slot]) throw new SmartIssue('childrenHint', child.index)
         groups[slot] = child.children.map(build)
         continue
       }
       const [, row = '', params = ''] = /^(\w+)(?:\s+(.*))?$/u.exec(child.content) ?? []
       const field = dslRows.get(row) ?? 'children'
-      if (!allowed.includes(field)) invalidDsl()
+      if (!allowed.includes(field)) throw new SmartIssue('childrenHint', child.index)
       if (field === 'children') {
         const children = groups.children ??= []
         children.push(build(child))
       } else {
         const item: DslFields = { type: row }
-        readFields(params, item)
+        try { readFields(params, item) } catch { throw new SmartIssue('syntaxHint', child.index) }
+        validateFields(name, item, child.index, warningLines, node)
+        lines.set(item, child.index)
         if (child.children.length) {
-          if (row !== 'step' && row !== 'option') invalidDsl()
+          if (row !== 'step' && row !== 'option') throw new SmartIssue('childrenHint', child.children[0]!.index)
           item.children = child.children.map(build)
         }
         delete item.type
@@ -227,18 +236,18 @@ function compileSmartDsl(source: string): SmartTree {
         // 整行通过校验后再写入，避免半条声明影响后续组件。
         const checked: SmartTree['state'] = Object.create(null)
         for (const [key, value] of entries) {
-          if (!/^[a-z][a-z0-9_-]{0,39}$/i.test(key) || Object.hasOwn(state, key) ||
+          if (!componentId.test(key) || Object.hasOwn(state, key) ||
             !(typeof value === 'boolean' || typeof value === 'string' && value.length <= 80)) invalidDsl()
           checked[key] = value
         }
         Object.assign(state, checked)
       } catch {
-        nodes.push(build({ ...line, content: '' }))
+        nodes.push({ type: 'invalid', issue: new SmartIssue('stateHint', line.index) })
       }
     } else nodes.push(build(line))
   }
   if (!nodes.length) invalidDsl()
-  return { state, lines, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
+  return { state, lines, warnings, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
 }
 
 export function renderSmartDsl(source: string, partial = false) {

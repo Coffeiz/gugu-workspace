@@ -1,3 +1,4 @@
+import type { SmartIssue } from './smartValidation'
 import type { ObjectKind } from './objectBlock'
 
 // 解析器负责树结构。模型提供的属性值仍需在渲染时校验，不能直接当作可信数据。
@@ -37,11 +38,12 @@ type Attributes = Partial<Record<
 export type SmartNode = Attributes & (
   | { [K in Component]: { type: K } & Partial<Pick<Branches, typeof branches[K][number]>> }[Component]
   | { type: 'object' | 'object-list'; kind: ObjectKind }
-  | { type: 'invalid'; issue: 'indentHint' | 'whenHint' | 'syntaxHint' }
+  | { type: 'invalid'; issue: SmartIssue }
 )
 
 export type SmartTree = {
   layout: SmartNode
   state: Record<string, SmartStateValue>
-  lines: WeakMap<SmartNode, number>
+  lines: WeakMap<object, number>
+  warnings: WeakMap<SmartNode, number[]>
 }

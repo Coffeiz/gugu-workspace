@@ -1,4 +1,5 @@
-import { chartColors, colorAttribute } from './smartColors'
+import { checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
+import { chartColors, colorAttribute, smartColorNames } from './smartColors'
 import { parseObjectBlock } from './objectBlock'
 import { escapeHtml } from '@/utils/escapeHtml'
 import { refreshSmartRanking } from './chatSmartInteractive'
@@ -7,7 +8,6 @@ import type { SmartNode, SmartTree } from './smartTree'
 type Fields = Record<string, unknown>
 type Translate = (key: string, values?: Record<string, unknown>) => string
 const objectKinds = new Set(['project', 'event', 'canvas', 'note', 'scheduled-task'])
-const componentId = /^[a-z][a-z0-9_-]{0,39}$/i
 function swatch(color: string) {
   return `<span class="chat-smart-swatch" aria-hidden="true"${colorAttribute(color)}></span>`
 }
@@ -41,7 +41,7 @@ function text(value: unknown, limit = 160) {
 }
 
 function number(value: unknown) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1e9) throw new Error()
+  if (!isSmartNumber(value)) throw new Error()
   return value
 }
 
@@ -79,16 +79,17 @@ function actionTarget(value: unknown) {
   return { tag: 'button' as const, attrs: ` type="button" data-smart-kind="${action.kind}" data-smart-id="${action.id}"` }
 }
 
-export function renderSmartLayout({ layout, state: initialState, lines }: SmartTree, t: Translate, partial = false): string {
+export function renderSmartLayout({ layout, state: initialState, lines, warnings }: SmartTree, t: Translate, partial = false): string {
   let count = 0
   let objects = 0
   const state = new Map(Object.entries(initialState))
   function condition(value: unknown) {
     if (value == null) return ''
     const { state: name, equals } = fields(value)
-    const key = id(name)
+    if (typeof name !== 'string') throw new SmartIssue('whenHint')
+    const key = name
     if (!state.has(key) || typeof state.get(key) !== typeof equals
-      || (typeof equals === 'string' && equals.length > 80)) throw new Error()
+      || (typeof equals === 'string' && equals.length > 80)) throw new SmartIssue('whenHint')
     return ` data-smart-when="${key}" data-smart-equals="${escapeHtml(JSON.stringify(equals))}"${state.get(key) !== equals ? ' hidden' : ''}`
   }
   const controlIds = new Set<string>()
@@ -98,8 +99,7 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
   const checklists = new Set<string>()
   const lists = new Map<string, string | null>()
   const dependentBlocks: Array<{ component: SmartNode; html: string; ready: () => boolean }> = []
-  const invalidIds = new WeakSet<SmartNode>()
-  function bindingHint(value: unknown) {
+  function bindingHint(value: unknown): Hint {
     if (value && typeof value === 'object') {
       const { type } = value as Fields
       if (type === 'count') return 'bindingHint'
@@ -107,53 +107,47 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
     }
     return 'sourceHint'
   }
-  function failure(entry: SmartNode, hint?: string) {
-    const line = lines.get(entry)
-    const reason = hint ?? (invalidIds.has(entry) ? 'idHint'
-      : entry.type === 'invalid' && (entry.issue === 'indentHint' || entry.issue === 'whenHint') ? entry.issue
-      : entry.type === 'object' || entry.type === 'object-list' ? 'referenceHint'
-      : entry.type === 'grid' ? 'gridHint' : entry.when != null ? 'whenHint'
-      : entry.type === 'button' ? 'actionHint' : entry.bind != null ? bindingHint(entry.bind)
-      : entry.filter != null ? 'filterHint' : 'syntaxHint')
+  function failure(entry: SmartNode, error?: unknown) {
+    const issue = error instanceof SmartIssue ? error : entry.type === 'invalid' ? entry.issue : undefined
+    const line = issue?.line ?? lines.get(entry)
+    const reason = issue?.hint ?? 'syntaxHint'
     const message = line ? t('invalidLine', { line }) : t('invalidRegion')
-    return `<div class="chat-smart-view-notice">${message} ${t(reason)}</div>`
+    return `<div class="chat-smart-view-notice" data-smart-error="${reason}">${message} ${t(reason, issue?.params)}</div>`
   }
   function registerControl(component: SmartNode) {
     const key = component.id
     if (typeof key !== 'string' || !componentId.test(key) || controlIds.has(key)) {
-      invalidIds.add(component)
-      throw new Error()
+      throw new SmartIssue('idHint')
     }
     controlIds.add(key)
     return key
   }
   function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false) {
     if (partial && children == null) return ''
-    if (!Array.isArray(children)) throw new Error()
+    if (!Array.isArray(children)) throw new SmartIssue('childrenHint')
     const items = children
-    if (!items.length || items.length > 24) throw new Error()
+    if (!items.length || items.length > 24) throw new SmartIssue('limitHint')
     const parts: string[] = []
     for (const child of items) {
       const tracked = [controlIds, sliders, numericInputs, textInputs, checklists]
       const previous = tracked.map(set => new Set(set))
       const previousObjects = objects
       const previousDependencies = dependentBlocks.length
-      let rendered = false
+      let issue: unknown
       try {
         const component = render(child, depth + 1)
         if (component) {
           parts.push(component)
-          rendered = true
+          continue
         }
-      } catch { /* 保留同组其他组件。 */ }
-      if (rendered) continue
+      } catch (error) { issue = error }
       tracked.forEach((set, index) => {
         for (const key of set) if (!previous[index]!.has(key)) set.delete(key)
       })
       for (const key of lists.keys()) if (!controlIds.has(key)) lists.delete(key)
       objects = previousObjects
       dependentBlocks.length = previousDependencies
-      if (!partial) parts.push(failure(child))
+      if (!partial) parts.push(failure(child, issue))
     }
     const html = parts.join('')
     if (inline) return html
@@ -161,8 +155,13 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
   }
 
   function render(component: SmartNode, depth: number): string {
-    if (depth > 6 || ++count > 80) throw new Error()
-    const html = renderComponent(component, depth)
+    if (depth > 6 || ++count > 80) throw new SmartIssue('limitHint')
+    let html = renderComponent(component, depth)
+    const warningLines = warnings.get(component)
+    if (html && !partial && warningLines?.length) {
+      const notice = t('colorWarning', { lines: warningLines.join(', '), colors: smartColorNames })
+      html = `<div>${html}<div class="chat-smart-view-notice is-warning" data-smart-warning="color">${notice}</div></div>`
+    }
     const result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
     if (!result) return result
     const filter = component.filter == null ? null : fields(component.filter)
@@ -192,9 +191,10 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
     switch (component.type) {
       case 'object':
       case 'object-list': {
-        const block = parseObjectBlock(component)
+        let block
+        try { block = parseObjectBlock(component) } catch { throw new SmartIssue('referenceHint') }
         objects += block.refs.length
-        if (objects > 30) throw new Error()
+        if (objects > 30) throw new SmartIssue('limitHint')
         const layout = component.kind === 'file' || component.kind === 'folder' ? 'files' : block.density
         return `<div class="chat-smart-objects is-${layout}" data-smart-objects="${escapeHtml(JSON.stringify(component))}"></div>`
       }
@@ -237,7 +237,7 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
         return children ? `<div class="chat-smart-toolbar" data-smart-orientation="${orientation}"${groupAttrs}>${children}</div>` : ''
       }
       case 'timeline': {
-        if (!Array.isArray(component.items) || !component.items.length || component.items.length > 30) throw new Error()
+        checkCount(component.items, 'item', 1, 30)
         const items = component.items.map(item => {
           const status = item.status
           const state = status === 'done' || status === 'current' || status === 'planned' ? status : ''
@@ -251,17 +251,20 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
         return `<section class="chat-smart-section chat-smart-timeline">${heading}<ol>${items}</ol></section>`
       }
       case 'ranking': {
-        if (!Array.isArray(component.criteria) || component.criteria.length < 2 || component.criteria.length > 8
-          || !Array.isArray(component.items) || !component.items.length || component.items.length > 12) throw new Error()
+        checkCount(component.criteria, 'criterion', 2, 8)
+        checkCount(component.items, 'item', 1, 12)
         const criteria = component.criteria
         const keys = criteria.map(criterion => id(criterion.id))
         const weights = criteria.map(criterion => id(criterion.weight))
-        if (new Set(keys).size !== keys.length || new Set(weights).size !== weights.length) throw new Error()
+        if (new Set(keys).size !== keys.length || new Set(weights).size !== weights.length) throw new SmartIssue('idHint')
         const labels = criteria.map(criterion => text(criterion.label, 80))
         const items = component.items.map((item, index) => {
           const scores = fields(item.scores)
-          const values = keys.map(key => number(scores[key]))
-          if (values.some(score => score < 0 || score > 10)) throw new Error()
+          const values = keys.map(key => {
+            const score = scores[key]
+            if (!isSmartNumber(score) || score < 0 || score > 10) throw new SmartIssue('typeHint', lines.get(item), { field: 'scores' })
+            return score
+          })
           const title = text(item.label)
           const breakdown = values.map((score, position) => `${labels[position]} ${score}`).join(' · ')
           return `<li data-smart-scores="${values.join(' ')}" data-smart-order="${index}">
@@ -272,17 +275,17 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
           <button class="chat-smart-local-button" type="button" data-smart-reset-weights>${t('resetWeights')}</button></section>`
       }
       case 'wizard': {
-        if (!Array.isArray(component.steps) || component.steps.length < 2 || component.steps.length > 6) throw new Error()
+        checkCount(component.steps, 'step', 2, 6)
         const steps = component.steps
         const keys = steps.map(step => id(step.id))
-        if (new Set(keys).size !== keys.length) throw new Error()
+        if (new Set(keys).size !== keys.length) throw new SmartIssue('idHint')
         const title = text(component.label)
         const panels = steps.map((step, index) => {
           if (step.required != null && !Array.isArray(step.required)) throw new Error()
           const required = Array.isArray(step.required) ? step.required.map(id) : []
           const before = new Set(controlIds)
           const content = renderGroup(step.children, 1, depth)
-          if (required.some(key => before.has(key) || !controlIds.has(key))) throw new Error()
+          if (required.some(key => before.has(key) || !controlIds.has(key))) throw new SmartIssue('typeHint', lines.get(step), { field: 'required' })
           const previous = index ? `<button class="chat-smart-local-button" type="button" data-smart-step="previous">${t('previousStep')}</button>` : ''
           const next = index + 1 < steps.length ? `<button class="chat-smart-local-button" type="button" data-smart-step="next">${t('nextStep')}</button>` : ''
           return `<div class="chat-smart-wizard-panel" data-smart-step-panel="${keys[index]}" data-smart-required="${required.join(' ')}"${index ? ' hidden' : ''}>
@@ -293,14 +296,14 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
           <progress value="1" max="${steps.length}" aria-label="${title}"></progress>${panels}<p role="alert" hidden>${t('requiredStep')}</p></section>`
       }
       case 'switch': {
-        if (!Array.isArray(component.options) || component.options.length < 2 || component.options.length > 6) throw new Error()
+        checkCount(component.options, 'option', 2, 6)
         const options = component.options
         const keys = options.map(option => id(option.id))
-        const requestedStateKey = component.state == null ? null : id(component.state)
-        // 未声明共享状态的切换器仍可使用自己的默认选项。
-        const stateKey = requestedStateKey !== null && state.has(requestedStateKey) ? requestedStateKey : null
+        const stateKey = component.state == null ? null : id(component.state)
+        if (stateKey && !state.has(stateKey)) throw new SmartIssue('stateHint')
         const active = stateKey ? state.get(stateKey) : component.default == null ? keys[0] : id(component.default)
-        if (typeof active !== 'string' || new Set(keys).size !== keys.length || !keys.includes(active)) throw new Error()
+        if (new Set(keys).size !== keys.length) throw new SmartIssue('idHint')
+        if (typeof active !== 'string' || !keys.includes(active)) throw new SmartIssue('stateHint')
         const buttons = options.map((option, index) =>
           `<button type="button" data-smart-choice="${keys[index]}" aria-pressed="${keys[index] === active}">${text(option.label, 80)}</button>`).join('')
         const panels = options.map((option, index) =>
@@ -310,15 +313,15 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
       case 'stack':
       case 'section':
       case 'grid': {
-        const columns = component.type === 'grid' ? number(component.columns ?? 2) : 1
-        if (!Number.isInteger(columns) || columns < 1 || columns > 4) throw new Error()
+        const columns = component.type === 'grid' ? component.columns ?? 2 : 1
+        if (!isSmartNumber(columns)) throw new SmartIssue('gridHint')
         const group = renderGroup(component.children, columns, depth)
         if (!group) return ''
         if (component.type !== 'section') return group
         const label = component.label
         const heading = typeof label === 'string' && label.trim() && label.length <= 160
           ? `<h4>${iconSlot(component.icon)}${text(label)}</h4>`
-          : partial ? '' : failure(component, 'sectionHint')
+          : partial ? '' : failure(component, new SmartIssue('sectionHint'))
         return `<section class="chat-smart-section">${heading}${group}</section>`
       }
       case 'text': {
@@ -335,7 +338,6 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
       case 'progress': {
         const binding = bindingAttributes(component.bind)
         const current = number(component.value ?? (binding ? 0 : undefined)), max = number(component.max ?? 100)
-        if (max <= 0 || current < 0 || current > max) throw new Error()
         const caption = text(component.label)
         return `<div class="chat-smart-progress-block"${colorAttribute(component.color)}${binding}><span class="chat-smart-label">${iconSlot(component.icon)}${caption}</span>
           <strong><span>${current}</span><span data-smart-unit>${component.unit == null || component.unit === '' ? ` / ${max}` : text(component.unit, 20)}</span></strong>
@@ -344,7 +346,6 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
       case 'slider': {
         const key = registerControl(component)
         const min = number(component.min), max = number(component.max), step = number(component.step ?? 1), current = number(component.value)
-        if (min >= max || step <= 0 || step > max - min || current < min || current > max) throw new Error()
         sliders.add(key)
         const label = text(component.label)
         return `<label class="chat-smart-slider"${colorAttribute(component.color)}><span class="chat-smart-label">${iconSlot(component.icon)}${label}</span><strong data-smart-value>${current}</strong>
@@ -364,7 +365,7 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
         return `<div class="chat-smart-input"><span class="chat-smart-label">${label}</span><input class="form-input" type="${inputType}" data-smart-input="${key}" value="${initial}" aria-label="${label}" autocomplete="off" ${constraints}></div>`
       }
       case 'checklist': {
-        if (!Array.isArray(component.items) || !component.items.length || component.items.length > 30) throw new Error()
+        checkCount(component.items, 'item', 1, 30)
         const key = registerControl(component)
         checklists.add(key)
         const items = component.items.map(item => {
@@ -389,36 +390,35 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
         if (action?.type === 'set-state' || action?.type === 'toggle-state') {
           const key = typeof action.state === 'string' ? action.state : ''
           const current = state.get(key)
-          if (current === undefined) return ''
-          if (action.type === 'toggle-state' && typeof current !== 'boolean') return ''
+          if (current === undefined) throw new SmartIssue('stateHint')
+          if (action.type === 'toggle-state' && typeof current !== 'boolean') throw new SmartIssue('stateHint')
           if (action.type === 'set-state' && (typeof current !== typeof action.value
-            || (typeof action.value === 'string' && action.value.length > 80))) return ''
+            || (typeof action.value === 'string' && action.value.length > 80))) throw new SmartIssue('stateHint')
           const value = action.type === 'set-state' ? ` data-smart-value="${escapeHtml(JSON.stringify(action.value))}"` : ''
           return buttonMarkup('button', ` type="button" data-smart-set="${key}"${value}`)
         }
         if (action?.type === 'bind-im' && typeof action.platform === 'string' && /^(qq|wechat|feishu)$/.test(action.platform))
           return buttonMarkup('button', ` type="button" data-smart-bind-im="${action.platform}"`)
         const target = actionTarget(component.action)
-        return target ? buttonMarkup(target.tag, target.attrs) : ''
+        if (!target) throw new SmartIssue('actionHint')
+        return buttonMarkup(target.tag, target.attrs)
       }
       case 'chart': {
         const { kind, points, series } = component
         const labels: unknown[] = Array.isArray(component.labels) ? component.labels : []
         if (kind !== 'line' && kind !== 'bar' && kind !== 'pie') throw new Error()
         const multi = series !== undefined
-        if (multi && (kind === 'pie' || component.filter != null || points !== undefined ||
-          !labels.length || labels.length > 40 ||
-          !Array.isArray(series) || !series.length || series.length > 6)) throw new Error()
-        if (!multi && (!Array.isArray(points) || !points.length || points.length > 40)) throw new Error()
+        if (multi && (component.filter != null || points !== undefined || !series.length || series.length > 6))
+          throw new SmartIssue('chartHint')
+        if (!multi && (!points?.length || points.length > 40 || component.labels !== undefined)) throw new SmartIssue('chartHint')
         const title = text(component.label)
         const unit = component.unit == null || component.unit === '' ? '' : text(component.unit, 20)
         const filter = component.filter == null ? null : fields(component.filter)
         const source = filter ? id(filter.source) : null
-        if (filter && filter.operator !== 'lte' && filter.operator !== 'gte') throw new Error()
         const colored = multi ? series : kind === 'pie' ? points : []
         const palette = chartColors((colored ?? []).map(item => item.color))
         const datasets = multi ? series.map(dataset => {
-          if (!Array.isArray(dataset.values) || dataset.values.length !== labels.length) throw new Error()
+          if (!Array.isArray(dataset.values)) throw new SmartIssue('seriesHint', lines.get(dataset))
           return { label: text(dataset.label, 80), values: dataset.values.map(value => value === null ? null : number(value)) }
         }) : []
         const rows = multi ? labels.map((label, index) =>
@@ -428,7 +428,6 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
           }).join('')}</div></li>`,
         ).join('') : points!.map((item, index) => {
           const value = item.value === null ? null : number(item.value)
-          if (kind === 'pie' && value !== null && value < 0) throw new Error()
           return `<li data-smart-point${value === null ? '' : ` data-smart-compare="${value}"`}><span>${kind === 'pie' ? swatch(palette[index]!) : ''}${text(item.label, 80)}</span><strong>${value === null ? '—' : `${value}${unit}`}</strong></li>`
         }).join('')
         return `<figure class="chat-smart-chart" data-smart-chart="${kind}" data-smart-chart-unit="${unit}"${colorAttribute(component.color)}${source ? ` data-smart-filter="${source}" data-smart-operator="${filter?.operator}"` : ''}>
@@ -440,12 +439,11 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
         </figure>`
       }
       case 'list': {
-        if (!Array.isArray(component.items) || component.items.length > 30) throw new Error()
+        checkCount(component.items, 'item', 1, 30)
         const filter = component.filter == null ? null : fields(component.filter)
         const source = filter ? id(filter.slider) : null
         const listId = component.id == null ? null : registerControl(component)
         if (listId) lists.set(listId, source)
-        if (filter && filter.operator !== 'lte' && filter.operator !== 'gte') throw new Error()
         const items = component.items.map(item => {
           const label = text(item.label)
           const detail = item.detail == null ? '' : `<span class="chat-smart-list-detail">${text(item.detail, 320)}</span>`
@@ -467,13 +465,16 @@ export function renderSmartLayout({ layout, state: initialState, lines }: SmartT
     }
   }
   let content = ''
-  try { content = render(layout, 0) } catch { /* 根组件错误也使用同一条脱敏提示。 */ }
+  try { content = render(layout, 0) } catch (error) { return partial ? '' : failure(layout, error) }
   if (!content) return partial ? '' : failure(layout)
   let rootError = ''
   const html = content.replace(/<!--smart-dependency-(\d+)-->/gu, (_, index) => {
     const block = dependentBlocks[Number(index)]!
     if (block.ready()) return block.html
-    const notice = failure(block.component, block.component.bind != null ? bindingHint(block.component.bind) : 'filterHint')
+    const hint: Hint = block.component.bind != null ? bindingHint(block.component.bind) : 'filterHint'
+    const criterion = block.component.type === 'ranking'
+      ? block.component.criteria?.find(row => !sliders.has(String(row.weight))) : undefined
+    const notice = failure(block.component, new SmartIssue(hint, criterion && lines.get(criterion)))
     if (block.component === layout) rootError = notice
     return partial ? '<div hidden></div>' : notice
   })
