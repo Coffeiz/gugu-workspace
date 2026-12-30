@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import ActionButton from '@/components/common/controls/ActionButton.vue'
 import GuguChatQueue from '@/components/common/gugu-chat/queue/GuguChatQueue.vue'
 import type { QueuedMessage } from '@/components/common/gugu-chat/queue/useChatQueue'
 import type { ChatFile } from '@/components/common/gugu-chat/chatTypes'
@@ -122,7 +121,3 @@ async function act(key: number, kind: 'remove' | 'steer' | 'edit') {
     @edit-queued="item => act(item.key, 'edit')" @remove-queued="(_, key) => act(key, 'remove')"
     @steer-queued="(_, key) => act(key, 'steer')" />
 </template>
-
-<style scoped>
-.queue-audio-preview { max-width: 100%; }
-</style>
