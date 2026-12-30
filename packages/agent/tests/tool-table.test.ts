@@ -71,3 +71,40 @@ test('先做白名单投影，Provider 和授权 MCP 共享表格，原始工具
   assert.equal(wire.content, JSON.stringify(data))
   assert.ok(projectToolResult('list_inactive_projects', rows).text.includes('[items:3]'))
 })
+
+test('授权业务写入默认制表，未注册的模型工具名不能自授信', () => {
+  for (const name of ['send_item', 'canvas_batch', 'organize_mail', 'session_read', 'agent_send']) {
+    const result = format({ results: rows }, name)
+    assert.match(result, /\[results:3\]/u)
+    assert.equal(result, projectToolResult(name, {results: rows}).text)
+  }
+  assert.match(projectToolResult('future_operation', rows).text, /\[items:3\]/u)
+  assert.doesNotMatch(format(rows, 'future_operation'), /\[items:3\]/u)
+})
+
+test('部分发送保留序号、重复来源、未知项及独立错误详情，原收据不变', () => {
+  const batch = { delivery_status: 'partial', count: 2, results: [
+    {index:1,status:'sent'}, {index:2,status:'sent'}, {index:3,status:'duplicate',duplicate_of:1},
+    {index:4,status:'failed',message:'发送失败',retryable:false},
+    {index:5,status:'unknown',error:{details:rows}},
+  ], next_action:'核对未知项' }
+  const before = structuredClone(batch)
+  const text = format(batch,'send_item')
+  assert.match(text,/send_item · partial\n\[delivery_status\]partial/u)
+  assert.ok(text.includes('[results:5]\nindex|status|duplicate_of\n1|sent|~\n2|sent|~\n3|duplicate|1\n4|failed|~\n5|unknown|~'))
+  assert.match(text,/\[errors\]\s+\[4\]\s+\[message\]发送失败\s+\[retryable\]false\s+\[5\]\s+\[error\]\s+\[details\]\s+\[1\]/u)
+  assert.ok(text.includes('[next_action]核对未知项'))
+  assert.equal(projectToolResult('send_item',batch).text,text)
+  assert.deepEqual(batch,before)
+  assert.ok(format({...batch,errors:'原有错误'},'send_item').includes('[errors]原有错误'))
+})
+
+test('受保护路径、非成功状态和第三方回执不因默认放开而制表', () => {
+  for (const name of ['use_skill','ask_user','mcp_example_write','shell','group_context_search','list_pins','search_memory'])
+    assert.doesNotMatch(projectToolResult(name,rows).text,/id\|title/u)
+  for (const key of ['errors','rawPayload','approvalOptions','confirmation','body','metadata','stdout','content_md','instructions','messages'])
+    assert.doesNotMatch(format({[key]:{items:rows}},'canvas_batch'),/id\|title/u)
+  for (const status of ['unknown','waiting','cancelled','failed','error','deferred'])
+    assert.doesNotMatch(format({status,results:rows},'send_item'),/id\|title/u)
+  assert.match(format({status:'partial',results:rows},'canvas_batch'),/id\|title/u)
+})

@@ -26,6 +26,8 @@ With `mcp_server`, only authorized tools from that service can match. Only an un
 
 A successful query with no matching tools or skill suggestions returns `results: []`, `status: "no_match"` and `next_action`. Stop rephrasing the same request or increasing the limit. Search again when new information, scope or grants warrant it. Every lookup checks current access.
 
+Authorized business receipts can use compact tables for successful and partially successful operations. Match error details to their original row indices and retain duplicate references and unknown outcomes. The text projection leaves stored results, permissions and retry rules unchanged.
+
 ## Scheduling calls in one round
 
 The [registry](../../../packages/agent/src/tools/registry.ts) classifies each call. The default concurrency cap is 5 per plan. Overrides must be integers from 1 through 128.

@@ -147,6 +147,36 @@ export function formatReceiptFields(fields: Record<string, unknown>): string {
   return lines.join('\n')
 }
 
+// 仅拆分带稳定原序号的批量结果。原有 errors、乱序及复杂行交给普通分段渲染。
+function batchSummary(fields: Fields): string[] | undefined {
+  if (!Array.isArray(fields.results) || fields.results.length < 2 || Object.hasOwn(fields, 'errors')) return
+  const errors: Fields = {}
+  const results: Fields[] = []
+  for (const [i, item] of fields.results.entries()) {
+    const row = object(item)
+    if (!row || row.index !== i + 1 || typeof row.status !== 'string') return
+    if (row.status !== 'failed' && row.status !== 'unknown' && row.status !== 'error') {
+      results.push(row)
+      continue
+    }
+    const summary = { ...row }
+    const detail: Fields = {}
+    for (const key of ['error', 'message', 'failure', 'error_code', 'retryable']) {
+      if (!Object.hasOwn(row, key)) continue
+      detail[key] = row[key]!
+      delete summary[key]
+    }
+    if (Object.keys(detail).length) errors[String(i + 1)] = detail
+    results.push(summary)
+  }
+  if (!Object.keys(errors).length) return
+  const segment = tableSegments(results, '[results]', '')[0]
+  if (segment?.start !== 0 || segment.end !== results.length) return
+  const lines: string[] = []
+  render({ ...fields, results, errors }, '', lines, true)
+  return lines
+}
+
 function projectText(name: string, content: Json, isError: boolean, hostProjected = false, discovered?: Map<string, string>) {
   name = canonicalAgentToolName(name)
   const builtin = !name.startsWith('mcp_') && filterConfiguredAgentTools([name]).length > 0
@@ -172,15 +202,25 @@ function projectText(name: string, content: Json, isError: boolean, hostProjecte
     return { content: JSON.stringify(Array.isArray(results)
       ? { ...fields, results: results.map(discoveryText) } : fields) }
   }
-  const state = builtin && fields?.pending === true ? 'waiting' : fields?.status
+  const state = builtin && fields?.pending === true ? 'waiting'
+    : fields?.status ?? (name === 'send_item' && fields?.delivery_status === 'partial' ? 'partial' : undefined)
   const outcome = typeof state === 'string' && ['partial', 'unknown', 'cancelled', 'waiting', 'deferred'].includes(state)
     ? state : failed ? 'error' : 'success'
   const lines = ['[tool_result]' + name + ' · ' + outcome]
   const payload = !failed && collaborationTools.has(name) && fields?.ok === true && Object.keys(fields).length === 2
     ? object(fields.data) : undefined
   const visible = payload ?? (fields && builtin ? visibleFields(name, fields, failed, outcome) : value)
-  render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines,
-    (builtin || hostProjected) && !name.startsWith('mcp_') && outcome === 'success' && !failed && supportsTables(name))
+  const tables = (builtin || hostProjected) && !failed && supportsTables(name)
+    && state !== 'failed' && state !== 'error' && fields?.success !== false && fields?.ok !== false
+    && fields?.delivery_status !== 'failed' && fields?.delivery_status !== 'unknown'
+    && (outcome === 'success' || outcome === 'partial')
+  render(visible, fields ? '' : Array.isArray(value) ? '[items]' : '[value]', lines, tables)
+  const batch = tables && object(visible)
+  if (batch && outcome === 'partial') {
+    const compact = batchSummary(batch)
+    if (compact && compact.join('\n').length < lines.slice(1).join('\n').length)
+      return { content: [lines[0], ...compact].join('\n') }
+  }
   return { content: lines.join('\n'), ...(failed ? { is_error: true } : {}) }
 }
 

@@ -1,16 +1,17 @@
 import type { Json } from '../models.js'
 
-// 在授权、脱敏、字段投影之后调用。仅开放已登记的查询类及协作类结果。
+// 仅控制已授权、已投影的文本布局，不用于判断工具访问权限。
+const excluded = new Set([
+  'search_tools', 'search_memory', 'group_context_search', 'list_pins', 'ask_user', 'use_skill', 'shell',
+])
 export function supportsTables(name: string): boolean {
-  return name !== 'search_memory' && name !== 'group_context_search' && name !== 'list_pins'
-    && (/^(?:list_|get_|search_)|_(?:list|search|get)$/u.test(name)
-      || ['agent_read', 'agent_wait', 'agent_create', 'background_task', 'canvas_search_placeable'].includes(name))
+  return !name.startsWith('mcp_') && !excluded.has(name)
 }
 
 // 路径中任一层进入交互、授权、正文或原始载荷时，其后代都沿用逐字段格式。
-const protectedField = /(?:^|_)(?:schema|approval|permission|permissions|interaction|interactions|confirmation|options|capabilities|response|request|error|failure|body|payload|metadata|raw|data|stdout|stderr|instructions|content_md|numbered_content)(?:_|$)/iu
+const protectedField = /(?:^|_)(?:schemas?|approvals?|permissions?|interactions?|confirmations?|options?|capabilities|responses?|requests?|errors?|failures?|body|payloads?|metadata|raw|data|stdout|stderr|instructions|content|messages?|prompts?|credentials?|secrets?|tokens?|headers?)(?:_|$)/iu
 export function tableField(key: string): boolean {
-  return /^[a-zA-Z_][a-zA-Z0-9_]*$/u.test(key) && !protectedField.test(key)
+  return /^[a-zA-Z_][a-zA-Z0-9_]*$/u.test(key) && !protectedField.test(key.replace(/([a-z0-9])([A-Z])/gu, '$1_$2'))
 }
 
 function cell(value: Json | undefined): string | undefined {

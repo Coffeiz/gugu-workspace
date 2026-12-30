@@ -349,6 +349,8 @@ MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用�
 
 外部智能体的用途检索先限定当前授权和可选 `module`，再复用[中英文词表与排序](../agent/src/tools/meta/search-tools.ts)。如 `find notes` 与“搜索笔记”可命中同一授权项。没有匹配时允许空列表。按名查询保留外部授权版本的原生参数。此入口不接收宿主的 `mcp_server`，不附带宿主技能或词表。
 
+已授权的内置业务工具按原名使用[共享回执格式](../agent/src/tools/README.md#自适应列表)。成功和部分成功的平坦列表可自动制表，批次错误按原序号查看。原始第三方 MCP 载荷、工具发现与审批信息保留原格式。
+
 用途查询无匹配时，`gugu_search_tools` 的文本与结构化回执均提供 `status: "no_match"` 和 `next_action`。当前范围内应停止无新信息的重试。切换已授权模块或获取新线索后可以再次查询。模块摘要、指南及按名查询沿用原协议。
 
 `gugu_search_tools` 的 `description`（严格控制在 1,024 字符内）直接提供 L0 能力目录：列出 `agent` 全部 8 个协作工具（`agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond`）以及 `project`、`calendar`、`note`、`canvas`、`schedule`、`workspace` 六个工作空间模块。
