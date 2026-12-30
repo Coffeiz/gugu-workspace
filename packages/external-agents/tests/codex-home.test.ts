@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CodexHome, importRollout, RecheckRequired } from '../src/server/codex-home.js'
+import { CodexHome, importRollout, LoginRequired, RecheckRequired } from '../src/server/codex-home.js'
 import { fingerprint } from '../src/server/drivers/native.js'
 import type { Binding } from '../src/server/store.js'
 
@@ -90,4 +90,20 @@ it('拒绝线程、目录或来源路径错配的历史', async () => {
   const stage = join(root, 'stage')
   for (const patch of [{ id: randomUUID() }, { cwd: source }, { path: join(source, 'auth.json') }])
     await expect(importRollout(source, stage, binding, { ...thread, ...patch })).rejects.toThrow()
+})
+
+it('Codex 账号探测只有明确返回空账号才提示登录', async () => {
+  const { homes } = await fixture()
+  const home = homes()
+  try {
+    call.mockImplementation(async (_home, method) => {
+      if (method === 'account/read') return { account: { email: 'test@example.org' } }
+      return {}
+    })
+    await expect(home.prepare('codex')).rejects.not.toBeInstanceOf(LoginRequired)
+    call.mockImplementation(async (_home, method) => method === 'account/read' ? { account: null } : {})
+    await expect(home.prepare('codex')).rejects.toBeInstanceOf(LoginRequired)
+  } finally {
+    home.close()
+  }
 })

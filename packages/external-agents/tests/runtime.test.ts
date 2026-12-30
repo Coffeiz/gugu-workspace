@@ -1739,6 +1739,39 @@ it('Codex 历史保留图片和正文，文件仅展示名称，不请求远程�
   } finally { client.close() }
 })
 
+it('Codex 冷启动账号探测超时后自动退避，沿用原线程并重新读取用量', async () => {
+  const { store, id, binding } = fixture()
+  const notify = vi.fn()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), notify)
+  const proto = NativeDriverClient.prototype
+  const probe = vi.spyOn(proto, 'probe')
+    .mockRejectedValueOnce(new Error('账号探测超时'))
+    .mockRejectedValueOnce(new Error('连接暂不可用'))
+    .mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'probeStage', 'get').mockReturnValue('login')
+  const usage = vi.spyOn(proto, 'readUsage').mockResolvedValue(undefined)
+  const read = vi.spyOn(proto, 'readCodexHistory').mockResolvedValue({ items: [], models: new SessionModels() })
+  const send = vi.spyOn(proto, 'send')
+  vi.useFakeTimers()
+  try {
+    await expect(service.invoke({ action: 'probe', driverId: 'codex' }))
+      .resolves.toMatchObject({ state: 'error', failureStage: 'login' })
+    await vi.advanceTimersByTimeAsync(2001)
+    expect(notify.mock.calls.some(([key]) => key === 'connection:codex')).toBe(true)
+    await expect(service.invoke({ action: 'probe', driverId: 'codex' }))
+      .resolves.toMatchObject({ state: 'available' })
+    await service.invoke({ action: 'read', id })
+    await service.invoke({ action: 'usage', driverId: 'codex' })
+    expect(read).toHaveBeenCalledWith(expect.objectContaining({ nativeSessionId: binding.native }), 'test')
+    expect(usage.mock.contexts).toContain(probe.mock.contexts[2])
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    service.close()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  }
+})
+
 it('后台预连接与页面探测、首次历史并发复用，浏览不同会话不创建执行进程', async () => {
   const { store, id, binding } = fixture()
   const other = store.create({ ...binding, native: 'other' })

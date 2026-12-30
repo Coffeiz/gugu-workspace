@@ -113,10 +113,7 @@ export class CodexHome {
   }
 
   private origin() {
-    return realpath(process.env.CODEX_HOME || join(homedir(), '.codex')).catch(e => {
-      if (object(e).code === 'ENOENT') throw new LoginRequired()
-      throw e
-    })
+    return realpath(process.env.CODEX_HOME || join(homedir(), '.codex'))
   }
 
   prepare(bin: string, refresh = false): Promise<Launch> {
@@ -185,18 +182,20 @@ export class CodexHome {
     try {
       await initializeCodex(rpc)
       const initial = await this.stamp(source)
-      const account = object((await rpc.call('account/read', { refreshToken: refresh })).account)
+      const { account: nativeAccount } = await rpc.call('account/read', { refreshToken: refresh })
+      if (nativeAccount === null) throw new LoginRequired()
+      const account = object(nativeAccount)
       const email = str(account.email)
-      if (!email) throw new LoginRequired()
+      if (!email) throw new Error('Codex 账号探测未返回完整身份')
       const accessToken = str((await rpc.call('getAuthStatus', { includeToken: true, refreshToken: false })).authToken)
-      if (!accessToken) throw new LoginRequired()
+      if (!accessToken) throw new Error('Codex 账号探测未返回完整身份')
       // 账号来自原生 CLI，载荷仅用于填写 Codex 登录协议要求的工作区 ID。
       let claims: Frame
       try {
         claims = object(JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString()))
-      } catch { throw new LoginRequired() }
+      } catch { throw new Error('Codex 账号探测未返回有效身份') }
       const chatgptAccountId = str(object(claims['https://api.openai.com/auth']).chatgpt_account_id)
-      if (!chatgptAccountId) throw new LoginRequired()
+      if (!chatgptAccountId) throw new Error('Codex 账号探测未返回完整身份')
       const login = { accessToken, chatgptAccountId, chatgptPlanType: str(account.planType) || null }
       const scope = JSON.stringify([source, chatgptAccountId])
       const instance = this.discovery.instance('codex', bin, email, scope)

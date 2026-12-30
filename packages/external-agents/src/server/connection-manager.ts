@@ -5,6 +5,10 @@ import { nativeProviders } from '../shared/ui.js'
 import type { ExternalAgentConnection, ExternalProbeFailure, HarnessUsage, NativeDriver } from '../shared/ui.js'
 import { NativeDriverClient, LoginRequired, Missing, NotActivated, Unsupported } from './drivers/native.js'
 
+function codexAccountProbeFailed(status: ExternalAgentConnection | undefined) {
+  return status?.driverId === 'codex' && status.state === 'error' && status.failureStage === 'login'
+}
+
 type Snapshot = { status: ExternalAgentConnection; instance?: string; client?: NativeDriverClient }
 
 export function connectionStatus(id: NativeDriver): ExternalAgentConnection {
@@ -103,10 +107,14 @@ export class ConnectionManager {
     if (!background) this.failures = 0
     this.authorizing = login
     const initialProbe = !force && !background && !login
-    this.pending = this.connect(force, login, background && !!previous?.client).then(snapshot => {
+    this.pending = this.connect(force, login, background && (!!previous?.client || codexAccountProbeFailed(previous?.status))).then(snapshot => {
       const { state, failureStage } = snapshot.status
       const startupFailed = (state === 'error' || state === 'incompatible')
         && (failureStage === 'version' || failureStage === 'startup' || failureStage === 'handshake')
+      if (initialProbe && this.current === snapshot && codexAccountProbeFailed(snapshot.status)) {
+        this.schedule(1000, () => { void this.get(true, true).catch(() => {}) })
+        return snapshot
+      }
       // 初次探测只安排一次补测。主动重新检测或断开连接会取消这次定时任务。
       if (initialProbe && this.current === snapshot && (state === 'not_installed' || startupFailed)) {
         this.schedule(10000, () => { void this.get(true, true).catch(() => {}) })

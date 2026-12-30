@@ -59,3 +59,9 @@ flowchart TD
 [目录核对](../../packages/external-agents/src/server/catalog.ts)按驱动合并并发扫描。上次成功后 59 秒的普通请求跳过扫描，满 60 秒可重扫，强制刷新绕过时间限制。列表缺项或查询失败不能证明会话已删除。升级时先看 [Codex Home](../../packages/external-agents/src/server/codex-home.ts) 或 [ACP 目录](../../packages/external-agents/src/server/drivers/acp/profile.ts)，[迁移器](../../packages/external-agents/src/server/drivers/acp/migration.ts)只迁移匹配的绑定，保留原件。
 
 新增驱动时先声明能力，再接入[协议适配](../../packages/external-agents/src/server/drivers/acp/providers.ts)。按[包内指南](../../packages/external-agents/README.md)补齐身份、历史、撤权和断线恢复[测试](../../packages/external-agents/tests/)，最后同步两版矩阵。
+
+### 短暂断联与会话恢复
+
+- Antigravity 登录状态探测超时或连接中断时，沿用连接管理器的退避重试。CLI 明确报告未登录时才要求 Google 授权。
+- Codex 在应用启动时遇到账号探测异常，或运行中管理连接短暂断开时，使用同一套退避重试。账号探测明确返回无登录账号时才提示登录。
+- 连接恢复后，应用核对账号绑定并重新读取当前原生会话，刷新可用的用量信息。对投递结果未知的消息查询原轮次或回执，避免重复投递。
