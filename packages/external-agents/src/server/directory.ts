@@ -807,15 +807,37 @@ ${summary}
     }
     const externalWake = !!this.local.waitState && this.store.canRegisterWait(b)
     const catalog = this.local.catalog(this.platforms(), externalWake)
+    const smartViewText = this.local.smartView?.trim()
+    const resources = smartViewText
+      ? [
+          ...(this.local.resources ?? []),
+          {
+            uri: 'gugu://skills/smart_view',
+            name: '智能界面指南',
+            description: 'gugu-ui 括号式组合视图语法：卡片、网格、图表、筛选与业务对象引用规范',
+            mimeType: 'text/markdown',
+          },
+        ]
+      : this.local.resources
+    const readResource = smartViewText
+      ? async (uri: string) => uri === 'gugu://skills/smart_view'
+        ? { uri, mimeType: 'text/markdown', text: smartViewText }
+        : this.local.readResource?.(uri)
+      : this.local.readResource
     return {
       tools: bridgeTools(),
-      resources: this.local.resources,
-      readResource: this.local.readResource,
-      instructions: bridgeInstructions(this.local.smartView),
+      resources,
+      readResource,
+      instructions: bridgeInstructions(smartViewText),
       project: this.local.project,
       call: async (name, input, call, signal) => {
         valid()
-        if (name === 'gugu_search_tools') return this.local.search(catalog, input)
+        if (name === 'gugu_search_tools') {
+          if (smartViewText && input.module === 'smart_view' && input.view === 'guide') {
+            return { module: 'smart_view', guide: smartViewText }
+          }
+          return this.local.search(catalog, input)
+        }
         if (
           name !== 'gugu_call_tool' ||
           typeof input.tool_name !== 'string' ||
@@ -941,8 +963,9 @@ export function bridgeInstructions(smartView = '') {
     '调用方式：',
     '- 发现工具用 gugu_search_tools：传 module 看模块工具摘要，query 搜索或 names 取参数定义（均可加 module 限定范围），module+view="guide" 读取该模块操作指南。',
     '- 执行工具用 gugu_call_tool，tool_name 传返回的原名（不加前缀），arguments 按其参数定义填写。',
-    '',
-    smartView.trim(),
+    ...(smartView.trim()
+      ? ['- 需要可视化卡片、看板、图表或交互式组合视图时，先读取 gugu://skills/smart_view（或调 gugu_search_tools({ module: "smart_view", view: "guide" })）获取 gugu-ui 语法；简单问题直接用正文。']
+      : []),
     '',
     '协作与安全规则：',
     '- 等待其他智能体完成优先使用 agent_wait，不要循环调用 agent_read 轮询。',
@@ -983,11 +1006,12 @@ export function bridgeTools() {
         '- canvas：画布、便签与连线',
         '- schedule：桌面定时任务',
         '- workspace：授权工作区与图片查看',
+        '- smart_view（仅指南无执行工具）：传 module="smart_view", view="guide" 读取 gugu-ui 语法',
         '',
         '等待协作结果优先用 agent_wait，勿轮询 agent_read。用 gugu_call_tool 调用返回的原名。',
       ].join('\n'),
       inputSchema: schema({
-        module: { type: 'string', enum: ['project', 'calendar', 'note', 'canvas', 'schedule', 'agent', 'workspace'] },
+        module: { type: 'string', enum: ['project', 'calendar', 'note', 'canvas', 'schedule', 'agent', 'workspace', 'smart_view'] },
         view: { type: 'string', enum: ['summary', 'guide'] },
         query: { type: 'string' },
         names: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 80 } },

@@ -4,7 +4,11 @@ import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { openMcp } from '../src/server/mcp.js'
-import { bridgeInstructions, bridgeTools } from '../src/server/directory.js'
+import { DatabaseSync } from 'node:sqlite'
+import { migrateExternalAgents } from '../../database/src/sqlite/external-agents.js'
+import { ExternalService } from '../src/server/index.js'
+import { Registry } from '../src/server/store.js'
+import { ExternalDirectory, bridgeInstructions, bridgeTools } from '../src/server/directory.js'
 
 function rpc(port: number, key: string, message: Record<string, unknown>) {
   return new Promise<Record<string, unknown>>((resolve, reject) => {
@@ -41,26 +45,40 @@ it('bridgeTools 保持两个元工具，描述低于 1024 字符且覆盖全部�
   expect(bridgeInstructions()).toContain('agent_wait')
 })
 
-it('openMcp 在 initialize 响应中返回 instructions', async () => {
-  const example = readFileSync(new URL('../../core/resources/prompts/smart_view.md', import.meta.url), 'utf8').trim()
-  const instructions = bridgeInstructions(example)
-  expect(instructions).toContain(example)
-  const bridge = await openMcp({
-    tools: bridgeTools(),
-    instructions,
-    project: (_name, value) => ({ text: JSON.stringify(value), isError: false }),
-    call: async () => ({}),
+it('MCP 初始化指引按需发现智能视图，两种入口均返回共享指南全文', async () => {
+  const smartView = readFileSync(new URL('../../core/resources/prompts/smart_view.md', import.meta.url), 'utf8').trim()
+  const db = new DatabaseSync(':memory:')
+  migrateExternalAgents(db, 'apply')
+  const store = new Registry(db, 'owner')
+  store.setMcp('codex', true)
+  const { id } = store.create({ driver:'codex', instance:'test', native:'example', directory:'personal',
+    workspace:'test', identity:'i', title:'测试' })
+  store.advance(store.record(id, 'one', 'digest')!, 'running', 1)
+  const service = new ExternalService(store, async()=>({ path:'test', identity:'i' }), ()=>{})
+  service.connected = ()=>true
+  const directory = new ExternalDirectory(store,service,{
+    smartView, check(){}, catalog:()=>[], merge:()=>[], search:()=>[], parse:(_,input)=>input,
+    resolve:()=>({name:'',args:{}}), call:async()=>{ throw new Error('指南不应调用业务工具') },
+    project:(_,value)=>({ text:JSON.stringify(value), isError:false }),
   })
+  const access = directory.access(id)!
+  const bridge = await openMcp(access)
+  const request = (method:string,params:Record<string,unknown>)=>rpc(Number(bridge.env.GUGU_PORT), bridge.env.GUGU_KEY,
+    {jsonrpc:'2.0',id:1,method,params})
   try {
-    const response = await rpc(Number(bridge.env.GUGU_PORT), bridge.env.GUGU_KEY, {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: '2025-06-18' },
-    })
-    expect((response.result as { instructions?: string }).instructions).toBe(instructions)
+    const uri = 'gugu://skills/smart_view'
+    const init = await request('initialize',{ protocolVersion:'2025-06-18' })
+    expect(init.result).toMatchObject({instructions:access.instructions,capabilities:{resources:{}}})
+    expect(access.instructions).toContain(uri)
+    expect(access.instructions).not.toContain(smartView)
+    const read = await request('resources/read',{uri})
+    expect(read.result).toMatchObject({contents:[{uri,text:smartView}]})
+    await expect(access.call('gugu_search_tools',{module:'smart_view',view:'guide'},'guide'))
+      .resolves.toEqual({module:'smart_view',guide:smartView})
   } finally {
     bridge.close()
+    directory.close()
+    db.close()
   }
 })
 
