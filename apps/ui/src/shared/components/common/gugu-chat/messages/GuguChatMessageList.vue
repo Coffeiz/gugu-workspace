@@ -158,6 +158,7 @@ import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
+import { createBottomFollow } from './bottomFollow'
 import GuguChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './GuguChatScrollToBottom.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
@@ -426,18 +427,16 @@ function onSelectionPointerCancel() {
   pinnedSelectionIds.value = null
 }
 
-// 记录用户实际抵达的底部。虚拟行补测或输入区变高后，旧 scrollTop 不再是新底部。
-let bottomOffset: number | null = null
+const bottom = createBottomFollow()
 function onListScroll() {
   const el = messagesEl.value
-  bottomOffset = el && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 ? el.scrollTop : null
+  if (el) bottom.record(el)
   updateScrollPosition()
 }
 function reconcileBottom() {
   const el = messagesEl.value
   if (!el || props.resizing || props.sessionSettling || switchBuffered.value) return
-  if (bottomOffset !== null && el.scrollTop >= bottomOffset - 1 && el.scrollHeight - el.clientHeight - el.scrollTop > 1)
-    scrollToBottom()
+  if (bottom.needsFollow(el)) scrollToBottom()
   updateScrollPosition()
 }
 function updateScrollPosition() {
@@ -462,7 +461,7 @@ function cancelVirtualScroll() {
 }
 
 function cancelScroll() {
-  bottomOffset = null
+  bottom.release()
   if (!cancelVirtualScroll() && messagesEl.value)
     virtualizer.value.scrollToOffset(messagesEl.value.scrollTop)
 }
@@ -470,7 +469,9 @@ function cancelScroll() {
 function scrollToBottom(behavior: 'auto' | 'smooth' = 'auto') {
   if (!messagesEl.value || !projection.value.rows.length) return
   // 新消息和准备状态测量期间，底部位置仍会变化，由虚拟列表持续校准。
+  if (behavior === 'smooth') bottom.release()
   virtualizer.value.scrollToEnd({ behavior })
+  if (behavior === 'auto') bottom.record(messagesEl.value)
 }
 
 // 消息高度不定长（纯文本/代码块/文件卡片/语音条差异很大），measureElement 首次挂载
@@ -525,7 +526,7 @@ watchEffect(() => {
 })
 const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } = useChatFind(
   messagesEl, () => props.sessionId, () => projection.value.rows,
-  index => virtualizer.value.scrollToIndex(index, { align: 'center', behavior: 'auto' }),
+  index => navigateToRow(index, { align: 'center', behavior: 'auto' }),
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
@@ -570,7 +571,7 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
   })))
 
 watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
-  bottomOffset = null
+  bottom.release()
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
   expandedTurnKeys.value = new Set()
@@ -640,7 +641,7 @@ watch(virtualRows, (rows) => {
     if (m && m.role === 'ai' && !m.streaming && m.html == null) m.html = renderMd(m.text)
   }
 })
-watch(virtualTotalSize, reconcileBottom, { flush: 'post' })
+watch([virtualTotalSize, switchBuffered, () => props.sessionSettling], reconcileBottom, { flush: 'post' })
 watch(messagesEl, (el, _, cleanup) => {
   if (!el) return
   const observer = new ResizeObserver(reconcileBottom)
@@ -675,6 +676,11 @@ function captureScrollAnchor(): SessionScrollAnchor | null | undefined {
   return row && messageKey ? { messageKey, offset: el.scrollTop - row.start } : undefined
 }
 
+function navigateToRow(index: number, opts: Parameters<typeof virtualizer.value.scrollToIndex>[1]) {
+  bottom.release()
+  virtualizer.value.scrollToIndex(index, opts)
+}
+
 function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
   const index = projection.value.rowIndexByMessageIndex[messageIndex]
   if (index === undefined) return false
@@ -682,7 +688,7 @@ function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
   if (!el) return false
   const row = virtualRows.value.find(item => item.index === index)
   if (!row) {
-    virtualizer.value.scrollToIndex(index, { align: 'start' })
+    navigateToRow(index, { align: 'start' })
     return true
   }
   // 消息更新后可能变短，滚动位置仍要留在锚点消息内。
@@ -691,6 +697,7 @@ function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
     Math.max(0, el.scrollHeight - el.clientHeight),
   )
   if (Math.abs(target - el.scrollTop) <= 1) return false
+  bottom.release()
   virtualizer.value.scrollToOffset(target)
   return true
 }
@@ -703,11 +710,12 @@ defineExpose({
   el: computed(() => messagesEl.value),
   scrollToBottom,
   cancelScroll,
+  followingBottom: bottom.isPinned,
   captureScrollAnchor,
   restoreScrollAnchor,
   getVirtualRangeStart: () => projection.value.rows[virtualRows.value[0]?.index ?? 0]?.messageIndex ?? 0,
-  scrollToIndex: (idx: number, opts: Parameters<ReturnType<typeof useVirtualizer>['value']['scrollToIndex']>[1]) =>
-    virtualizer.value.scrollToIndex(projection.value.rowIndexByMessageIndex[idx] ?? idx, opts),
+  scrollToIndex: (idx: number, opts: Parameters<typeof virtualizer.value.scrollToIndex>[1]) =>
+    navigateToRow(projection.value.rowIndexByMessageIndex[idx] ?? idx, opts),
 })
 </script>
 

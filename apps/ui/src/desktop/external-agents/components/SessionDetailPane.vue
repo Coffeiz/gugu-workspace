@@ -793,8 +793,8 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  /* 与咕咕聊天一致，贴底由消息列表接管，避免浏览器另行调整滚动位置。 */
-  overflow-anchor: none;
+  /* 普通流中的历史消息由浏览器锚定，列表只负责跟随最新消息。 */
+  overflow-anchor: auto;
   padding: var(--space-md) var(--page-content-inset) var(--space-xs);
 }
 

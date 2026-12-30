@@ -488,6 +488,8 @@ export function useChatSession(options: {
     // 切换期间的布局纠偏不是用户上翻，也不能触发旧页预取。
     if (sessionSettling.value) return
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    // 消息列表在同一滚动事件中先判断了布局变化，避免把浏览器截短的偏移当成上翻。
+    if (dist > 1 && stick.value && options.messageListRef.value?.followingBottom?.()) return
     if (movingUp && dist > 1) stopFollowingBottom()
     else if (dist <= 1 || stick.value) stick.value = dist < 40
     // 跟随虚拟列表的实际范围预取：首个挂载行进入 overscan 区时开始取上一页，

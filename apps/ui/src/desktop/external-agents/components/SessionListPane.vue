@@ -107,7 +107,7 @@ function onScroll(event: Event) {
           <SessionTitleEdit :title="session.title" :running="session.state === 'running' || session.state === 'recorded'"
             :on-rename="title => emit('rename', session.id, title)" />
           <div class="session-meta-row">
-            <AgentDriverIcon :driver-id="session.driverId" :size="12" class="exp-session-driver-icon" />
+            <AgentDriverIcon :driver-id="session.driverId" :size="11" class="exp-session-driver-icon" />
             <SessionSourceBadge v-if="session.driverId === 'gugu'" :source="session.guguSource" :group="session.guguGroup" />
             <span class="exp-session-time">{{ formatSessionTime(session.updatedAt) }}</span>
             <SessionStateIndicator v-if="props.sessionBadges[session.id] === 'unread'" state="unread" />

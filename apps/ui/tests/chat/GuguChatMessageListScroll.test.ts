@@ -114,7 +114,10 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     el.scrollTo = vi.fn((options: ScrollToOptions) => { el.scrollTop = options.top ?? 0 }) as typeof el.scrollTo
     el.scrollTop = 600
     el.dispatchEvent(new Event('scroll'))
+    // 重排期间内容曾短暂缩小，浏览器在 ResizeObserver 之前已派发滚动。
     height = 340
+    el.scrollTop = 240
+    el.dispatchEvent(new Event('scroll'))
     observers.get(el)!()
     expect(el.scrollTop).toBe(660)
     el.scrollTop = 560

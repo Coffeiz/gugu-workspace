@@ -27,7 +27,13 @@ const ICONS: Record<ExternalAgentDriverId | 'claude', string> = {
   claude: claudeIcon,
 }
 
+// 部分第三方单色 SVG 图形几乎顶满 viewBox，按视觉面积微缩以对齐小鸟等图标的留白。
+const MASK_SCALES: Partial<Record<ExternalAgentDriverId | 'claude', string>> = {
+  antigravity: '86%',
+}
+
 const maskUrl = computed(() => `url("${ICONS[props.driverId] ?? claudeIcon}")`)
+const maskSize = computed(() => MASK_SCALES[props.driverId] ?? 'contain')
 </script>
 
 <template>
@@ -39,6 +45,8 @@ const maskUrl = computed(() => `url("${ICONS[props.driverId] ?? claudeIcon}")`)
       height: `${size}px`,
       maskImage: maskUrl,
       WebkitMaskImage: maskUrl,
+      maskSize,
+      WebkitMaskSize: maskSize,
     }"
     aria-hidden="true"
   />
