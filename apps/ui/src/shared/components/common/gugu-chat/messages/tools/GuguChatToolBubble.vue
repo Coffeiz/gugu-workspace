@@ -339,7 +339,7 @@ function cleanupDetailTransition(element: Element) {
 
 .tool-detail-row { min-width: 0; }
 .tool-event-detail {
-  margin: var(--space-xs) 0 6px; padding: 9px var(--space-md) 10px;
+  margin: var(--space-xs) 0 0; padding: 9px var(--space-md) 10px;
   border: 1px solid color-mix(in srgb, var(--border-document-table) 45%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-soft) 45%, transparent);

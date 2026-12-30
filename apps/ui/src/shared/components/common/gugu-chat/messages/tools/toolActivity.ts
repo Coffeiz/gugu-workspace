@@ -296,3 +296,20 @@ export function toolActivityLabel(
 export function toolActivityIdentity(msg: Pick<ToolActivityRow, 'toolName' | 'toolDisplayName' | 'toolInput'>) {
   return toolDisplayIdentity(msg.toolInput === undefined ? msg.toolDisplayName ?? msg.toolName : msg.toolName, msg.toolInput)
 }
+
+export function toolActivityIcon(msg: Pick<ToolActivityRow, 'toolName' | 'toolDisplayName' | 'toolInput'>): string {
+  const name = (toolActivityIdentity(msg).name ?? '').toLowerCase()
+  if (/^(?:shell|run_command|exec|bash|command|terminal)/.test(name)) return 'admin.terminal'
+  if (/(?:search|grep|find|glob|query|lookup|web_search)/.test(name)) return 'action.search'
+  if (/(?:image|media|photo|picture|vision|view_media|generate_image)/.test(name)) return 'file.image'
+  if (/(?:folder|dir|workspace|delete_item|list_dir)/.test(name)) return 'file.folder'
+  if (/(?:file|read|write|edit|patch|save_attachment|attach)/.test(name)) return 'file.document'
+  if (/(?:code|diff|ast|source|symbol)/.test(name)) return 'action.source'
+  if (/(?:send|email|mail|deliver|report)/.test(name)) return 'action.send'
+  if (/(?:^agent_|subagent|handoff)/.test(name)) return 'admin.robot2'
+  if (/(?:calendar|event|schedule|remind)/.test(name)) return 'navigation.calendar'
+  if (/(?:note|memo|doc|canvas|sticky)/.test(name)) return 'canvas.note'
+  if (/(?:skill)/.test(name)) return 'resource.skill'
+  if (/(?:^mcp_|^gugu_|__)/.test(name)) return 'resource.mcp'
+  return 'admin.wrench'
+}

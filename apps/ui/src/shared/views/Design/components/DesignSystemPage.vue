@@ -103,6 +103,16 @@
         <ImageGenerationPreview />
       </section>
 
+      <section id="tool-icons" class="design-section">
+        <div class="section-heading">
+          <div>
+            <h2>工具调用图标与对齐</h2>
+            <p>直接使用真实的活动行与工具行组件渲染，统一 16px 图标槽和 --space-xs（4px）间距，含全部 12 类图标、admin.wrench 兜底及运行/成功/失败/等待/跳过状态色。</p>
+          </div>
+        </div>
+        <ToolCallIconsPreview />
+      </section>
+
       <section class="design-section">
         <div class="section-heading"><div><span class="section-kicker">02 · FOUNDATIONS</span><h2>颜色、字体与空间</h2><p>六档字号、三档常用字重、五档内容间距。连续选项使用独立的行距令牌。</p></div></div>
         <div class="subsection first-subsection">
@@ -361,6 +371,7 @@ import GuguChatMock from './GuguChatMock.vue'
 import SmartViewGuide from './SmartViewGuide.vue'
 import GuguChatStreamPreview from './GuguChatStreamPreview.vue'
 import ImageGenerationPreview from './ImageGenerationPreview.vue'
+import ToolCallIconsPreview from './ToolCallIconsPreview.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ControlGuide from './ControlGuide.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'

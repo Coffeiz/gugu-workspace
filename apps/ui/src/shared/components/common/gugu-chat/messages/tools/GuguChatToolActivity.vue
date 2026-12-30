@@ -343,7 +343,7 @@ onScopeDispose(() => {
   color: var(--content-secondary);
 }
 .viewed-summary {
-  display: inline-flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-sm);
+  display: inline-flex; align-items: center; gap: var(--space-xs); padding: 0 var(--space-sm);
   min-height: var(--gugu-chat-tool-capsule-min-height); cursor: pointer;
   background: transparent; border: 0; border-radius: var(--radius-sm);
   color: var(--content-secondary); font-size: var(--font-size-xs);
@@ -353,7 +353,7 @@ onScopeDispose(() => {
   display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-xs) 0 6px 14px;
   padding-inline-start: 12px; border-inline-start: 1px solid var(--panel-divider);
 }
-.activity-timeline > .image-generation-status { margin-block-start: 5px; }
+.activity-timeline > .image-generation-status { margin-block-start: var(--space-xs); }
 .activity-meta { font-size: var(--font-size-xs); color: var(--content-secondary); }
 :deep(.tool-event-head) {
   border-radius: var(--radius-sm);
@@ -363,7 +363,7 @@ onScopeDispose(() => {
 /* 统一由 JS height 动画收起到精确 0px，内部间距改用 padding 随裁剪层一起归零。 */
 .activity-reveal { min-block-size: 0; overflow: hidden; }
 .activity-details { min-height: 0; overflow: hidden; }
-.activity-timeline .activity-details { padding-block-start: 5px; }
+.activity-timeline .activity-details { padding-block-start: var(--space-xs); }
 @media (prefers-reduced-motion: reduce) {
   :deep(.tool-event-head), :deep(.flip-chevron) { transition: none; }
 }

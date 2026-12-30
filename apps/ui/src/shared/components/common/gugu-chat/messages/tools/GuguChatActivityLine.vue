@@ -65,7 +65,7 @@ function fadeLabel(element: Element) {
 
 <style scoped>
 .activity-line {
-  display: flex; align-items: center; gap: var(--space-sm);
+  display: flex; align-items: center; gap: var(--space-xs);
   box-sizing: border-box; width: 100%; min-block-size: var(--gugu-chat-tool-capsule-min-height);
   padding: var(--space-xs) 10px; border: 0;
   background: transparent; color: var(--content-secondary); font: inherit; font-size: var(--font-size-sm);
@@ -88,7 +88,7 @@ function fadeLabel(element: Element) {
   animation: activity-pulse 1100ms var(--motion-ease-standard) infinite;
 }
 .activity-text { min-width: 0; overflow-wrap: anywhere; }
-.activity-summary .activity-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+.activity-summary .activity-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs); }
 .activity-summary .activity-label {
   min-width: 0;
   color: var(--content-secondary);

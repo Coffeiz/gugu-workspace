@@ -3,7 +3,9 @@
     :type="expanded === undefined ? undefined : 'button'" :aria-expanded="expanded" :aria-busy="busy || undefined"
     @click="expanded !== undefined && $emit('toggle')">
     <span class="tool-event-state" :class="`is-${noMatches ? 'success' : status}`"
-      :title="compactStatus ? statusText : undefined" aria-hidden="true" />
+      :title="compactStatus ? statusText : undefined" aria-hidden="true">
+      <Icon :name="iconName" :size="14" />
+    </span>
     <span class="tool-event-label" :title="label">{{ label }}</span>
     <span class="tool-event-meta" :class="{ 'is-error': statusError, 'is-visually-hidden': compactStatus }"
       aria-live="polite">{{ statusText }}</span>
@@ -17,7 +19,8 @@
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import { formatToolDuration, toolActivityLabel, toolHasNoMatches, toolStatusKeys, type ToolActivityRow } from './toolActivity'
+import Icon from '@/components/common/icons/Icon.vue'
+import { formatToolDuration, toolActivityIcon, toolActivityLabel, toolHasNoMatches, toolStatusKeys, type ToolActivityRow } from './toolActivity'
 
 const props = defineProps({
   tool: { type: Object as PropType<ToolActivityRow>, required: true },
@@ -31,6 +34,7 @@ const props = defineProps({
 defineEmits<{ toggle: [] }>()
 const { t, te } = useI18n()
 const status = computed(() => props.tool.toolStatus ?? 'running')
+const iconName = computed(() => toolActivityIcon(props.tool))
 const label = computed(() => toolActivityLabel(props.tool, t, te, props.subagentNames))
 const noMatches = computed(() => toolHasNoMatches(props.tool))
 const statusText = computed(() => props.statusText
@@ -43,7 +47,7 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-head {
   /* 让绝对定位的隐藏状态文本随工具行一起裁剪，避免收起时撑大会话滚动范围。 */
   position: relative;
-  display: flex; align-items: center; gap: var(--space-sm);
+  display: flex; align-items: center; gap: var(--space-xs);
   box-sizing: border-box; inline-size: fit-content; max-inline-size: 100%;
   min-block-size: var(--gugu-chat-tool-capsule-min-height); border: 0; padding: var(--space-xs) 10px;
   background: transparent; color: inherit; font: inherit; line-height: var(--line-height-ui); text-align: start;
@@ -51,11 +55,14 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-head:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .tool-event-state, .tool-event-duration, .tool-event-head :deep(.flip-chevron) { flex: none; }
 .tool-event-label, .tool-event-meta { min-inline-size: 0; }
-.tool-event-state { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--content-tertiary); }
-.tool-event-state.is-running { background: var(--action-primary); }
-.tool-event-state.is-success { background: var(--status-success); }
-.tool-event-state.is-error { background: var(--status-danger); }
-.tool-event-state.is-waiting, .tool-event-state.is-skipped { background: var(--status-warning); }
+.tool-event-state {
+  display: grid; place-items: center;
+  width: 16px; height: 16px; color: var(--content-tertiary);
+}
+.tool-event-state.is-running { color: var(--action-primary); }
+.tool-event-state.is-success { color: var(--content-secondary); }
+.tool-event-state.is-error { color: var(--status-danger); }
+.tool-event-state.is-waiting, .tool-event-state.is-skipped { color: var(--status-warning); }
 .tool-event-label { color: var(--content-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; transition: color var(--motion-hover-control) var(--motion-ease-standard); }
 .tool-event-head:hover .tool-event-label,
 .tool-event-head:focus-visible .tool-event-label { color: var(--content-primary); }
