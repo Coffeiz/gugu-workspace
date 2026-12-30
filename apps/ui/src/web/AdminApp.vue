@@ -54,14 +54,4 @@ import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
     box-shadow var(--motion-hover-control, 150ms) var(--motion-ease-standard, ease);
 }
 
-/* 非刷新图标按钮仍由 Admin 全局提供基础尺寸；刷新按钮本身由 RefreshButton 管理旋转与状态。 */
-.icon-btn {
-  width: var(--control-height-md); height: var(--control-height-md); border-radius: 9px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--border-subtle); background: var(--surface-glass);
-  color: var(--content-secondary); cursor: pointer;
-  transition: all var(--motion-fast) var(--motion-ease-standard);
-}
-.icon-btn:hover { background: var(--surface-glass-hover); color: var(--content-primary); }
-.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 </style>

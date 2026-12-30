@@ -85,21 +85,7 @@
         <!-- 分页 -->
         <div class="pagination">
           <span class="page-info">{{ t('adminAudit.count', { count: filtered.length }) }}</span>
-          <div class="page-btns">
-            <button class="page-btn" :disabled="page <= 1" @click="page--">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 3L5 8l5 5"/>
-              </svg>
-            </button>
-            <span class="page-num">{{ page }} / {{ totalPages }}</span>
-            <button class="page-btn" :disabled="page >= totalPages" @click="page++">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 3l5 5-5 5"/>
-              </svg>
-            </button>
-          </div>
+          <AdminPageControls v-model="page" :total-pages="totalPages" />
           <AdminSelect
             :model-value="String(pageSize)"
             :options="pageSizeOptions"
@@ -138,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageControls from '../components/AdminPageControls.vue'
 import { ref, computed, watch, onMounted } from 'vue'
 import AdminDatePicker from '@/components/AdminDatePicker.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
@@ -407,14 +394,4 @@ onMounted(() => { load(); loadSecurity() })
   padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
 .page-info { font-size: var(--font-size-sm); color: var(--content-tertiary); flex: 1; }
-.page-btns { display: flex; align-items: center; gap: var(--space-sm); }
-.page-btn {
-  width: var(--control-height-sm); height: var(--control-height-sm); border-radius: 7px;
-  border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  color: var(--content-secondary); cursor: pointer; display: flex;
-  align-items: center; justify-content: center; transition: all 0.15s;
-}
-.page-btn:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: var(--content-primary); }
-.page-btn:disabled { opacity: 0.25; cursor: default; }
-.page-num { font-size: var(--font-size-ui); color: var(--content-secondary); min-width: 60px; text-align: center; }
 </style>

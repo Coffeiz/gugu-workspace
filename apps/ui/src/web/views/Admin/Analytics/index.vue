@@ -15,7 +15,7 @@
           :aria-label="t('adminAnalytics.range')"
           @update:model-value="setRange"
         />
-        <RefreshButton class="data-header-control" :loading="refreshing" :disabled="loading" @click="load" :title="t('adminAnalytics.refresh')" />
+        <RefreshButton size="sm" :loading="refreshing" :disabled="loading" @click="load" :title="t('adminAnalytics.refresh')" />
       </div>
     </div>
 

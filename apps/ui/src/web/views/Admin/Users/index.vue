@@ -79,15 +79,7 @@
         </div>
 
         <div class="pagination" v-if="items.length > pageSize">
-          <button class="pg-btn" :disabled="page <= 1" @click="page--">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-              stroke-width="1.6" stroke-linecap="round"><path d="M9 11L5 7l4-4"/></svg>
-          </button>
-          <span class="pg-info">{{ page }} / {{ totalPages }}</span>
-          <button class="pg-btn" :disabled="page >= totalPages" @click="page++">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor"
-              stroke-width="1.6" stroke-linecap="round"><path d="M5 11l4-4-4-4"/></svg>
-          </button>
+          <AdminPageControls v-model="page" :total-pages="totalPages" />
         </div>
       </template>
     </div>
@@ -114,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageControls from '../components/AdminPageControls.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useAdminStore } from '@/stores/admin'
 import { useI18n } from 'vue-i18n'
@@ -361,14 +354,6 @@ onMounted(load)
   display: flex; align-items: center; justify-content: center; gap: var(--space-md);
   padding: 14px var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
-.pg-btn {
-  width: var(--control-height-sm); height: var(--control-height-sm); border-radius: 8px; display: flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05);
-  color: var(--content-secondary); cursor: pointer; transition: all 0.15s;
-}
-.pg-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--content-primary); }
-.pg-btn:disabled { opacity: 0.3; cursor: default; }
-.pg-info { font-size: var(--font-size-sm); color: var(--content-tertiary); min-width: 60px; text-align: center; }
 
 /* 弹窗公共 */
 .confirm-mask {

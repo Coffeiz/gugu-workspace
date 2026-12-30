@@ -72,7 +72,7 @@
   min-height: 32px;
   margin-top: var(--space-xs);
 }
-.admin-main :deep(.data-header-control) { height: 32px; box-sizing: border-box; }
+.admin-main :deep(.data-header-control) { height: var(--control-height-sm); box-sizing: border-box; }
 
 .admin-main :deep(.admin-state) {
   margin: 0;

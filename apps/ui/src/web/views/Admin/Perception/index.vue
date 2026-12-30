@@ -16,7 +16,7 @@
           @update:model-value="setRange"
         />
         <button class="dl-btn data-header-control" @click="exportData" :disabled="exporting">{{ exporting ? t('perception.exporting') : t('perception.export') }}</button>
-        <RefreshButton class="data-header-control" :loading="refreshing" :disabled="loading" @click="load" :title="t('perception.refresh')" />
+        <RefreshButton size="sm" :loading="refreshing" :disabled="loading" @click="load" :title="t('perception.refresh')" />
       </div>
     </div>
 

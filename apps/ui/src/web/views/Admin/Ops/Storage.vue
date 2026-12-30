@@ -5,7 +5,7 @@
         <h2 class="page-title">{{ t('adminStorageUi.title') }}</h2>
         <p class="page-desc">{{ t('adminStorageUi.description') }}</p>
       </div>
-      <RefreshButton :loading="refreshing" :disabled="loading" @click="load(true)" :title="t('adminStorageUi.refresh')" />
+      <RefreshButton size="sm" :loading="refreshing" :disabled="loading" @click="load(true)" :title="t('adminStorageUi.refresh')" />
     </div>
 
     <div v-if="err" class="ops-err">{{ err }}</div>
@@ -153,12 +153,4 @@ onMounted(() => load())
 .sec-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading); margin-bottom: var(--space-md); }
 .chart-wrap { height: 180px; }
 
-.icon-btn {
-  width: var(--control-height-sm); height: var(--control-height-sm); border-radius: 9px; border: 1px solid rgba(255,255,255,0.1);
-  background: rgba(255,255,255,0.04); color: var(--content-body);
-  display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s;
-}
-.icon-btn:hover { background: rgba(255,255,255,0.08); color: var(--content-primary); }
-.icon-btn.spinning svg { animation: spin 0.6s linear; }
-@keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 </style>

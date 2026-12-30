@@ -11,12 +11,12 @@
       <AdminSelect v-model="filterSource" :options="sourceOptions" style="width:140px" />
       <AdminSelect v-model="filterLevel"  :options="levelOptions"  style="width:130px" />
       <input v-model="filterText" class="debug-search" :placeholder="t('adminLogs.searchPlaceholder')" />
-      <button class="icon-btn" :class="{ active: autoScroll }" @click="autoScroll = !autoScroll" :title="t('adminLogs.autoScroll')" :aria-label="t('adminLogs.autoScroll')">
+      <ActionButton icon-only variant="glass" class="icon-btn" :class="{ active: autoScroll }" :aria-pressed="autoScroll" @click="autoScroll = !autoScroll" :title="t('adminLogs.autoScroll')" :aria-label="t('adminLogs.autoScroll')">
         <Icon name="action.scroll-down" size="sm" />
-      </button>
-      <button class="icon-btn" @click="clearLines" :title="t('adminLogs.clear')" :aria-label="t('adminLogs.clear')">
+      </ActionButton>
+      <ActionButton icon-only variant="glass" class="icon-btn" @click="clearLines" :title="t('adminLogs.clear')" :aria-label="t('adminLogs.clear')">
         <Icon name="action.clear" size="sm" />
-      </button>
+      </ActionButton>
       <div class="page-nav">
         <button class="page-btn" :disabled="pageLoading || !canGoPrevious" @click="goPrevious">
           {{ t('adminLogs.previousPage') }}
@@ -66,6 +66,7 @@ import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
 import LogMessage from '@/components/common/logs/LogMessage.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { classifyLogLevel } from '@/utils/logLevel'
 import { isUnauthorizedResponse } from '@/services/authSession'
@@ -349,8 +350,7 @@ onUnmounted(() => {
 }
 .debug-search::placeholder { font-family: var(--font-sans); }
 
-/* .icon-btn 基础用 Admin 全局样式（AdminApp.vue）；本页保留 active 变体（实时开关） */
-.icon-btn.active { background: rgba(100,200,160,0.12); border-color: rgba(100,200,160,0.3); color: rgba(100,200,160,0.9); }
+.icon-btn.active { background: var(--status-success-bg); border-color: var(--status-success); color: var(--status-success); }
 .page-nav { display: flex; align-items: center; gap: var(--space-sm); }
 .page-btn { height: var(--control-height-md); padding: 0 10px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.04); color: var(--content-body); font-size: var(--font-size-sm); cursor: pointer; white-space: nowrap; }
 .page-btn:disabled { opacity: 0.4; cursor: default; }

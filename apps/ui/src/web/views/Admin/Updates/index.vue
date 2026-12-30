@@ -5,9 +5,7 @@
         <h2 class="page-title">{{ t('adminUpdateUi.title') }}</h2>
         <p class="page-desc">{{ t('adminUpdateUi.description') }}</p>
       </div>
-      <button class="icon-refresh" :disabled="loading" :title="t('adminUpdateUi.refresh')" @click="loadStatus()">
-        <Icon name="action.refresh" size="sm" />
-      </button>
+      <RefreshButton size="sm" :loading="loading" :title="t('adminUpdateUi.refresh')" @click="loadStatus()" />
     </header>
 
     <PageLoadingState v-if="loading && !status" />
@@ -48,7 +46,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import Icon from '@/components/common/icons/Icon.vue'
+import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import { useAdminUpdates } from './useAdminUpdates'
 
@@ -59,8 +57,6 @@ const { status, release, failed, loading, loadStatus, start } = useAdminUpdates(
 <style scoped>
 .updates-page > .page-header { margin-bottom: calc(var(--admin-page-header-gap) - var(--admin-page-panel-gap)); }
 .updates-page { display: flex; flex-direction: column; gap: var(--admin-page-panel-gap); padding: var(--admin-page-top) var(--admin-page-inset) var(--admin-page-bottom); color: var(--content-primary); }
-.icon-refresh { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); flex: 0 0 var(--control-height-sm); place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
-.icon-refresh:disabled { opacity: .5; cursor: default; }
 .scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.55; }
 .deployment-note { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-xs); }
 .release-notes { white-space: pre-wrap; }
