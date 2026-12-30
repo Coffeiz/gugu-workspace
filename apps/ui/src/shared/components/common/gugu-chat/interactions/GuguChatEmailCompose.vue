@@ -25,7 +25,7 @@
           <div class="email-address-row">
             <SelectPopup v-if="draft.accounts.length" :model-value="draft.account ?? ''"
               :options="accountOptions" :aria-label="$t('pageUi.senderEmail')" :disabled="disabled" @update:model-value="selectAccount" />
-            <span class="email-sender-address">{{ draft.sender }}</span>
+            <span v-else class="email-sender-address">{{ draft.sender }}</span>
             <input v-model="draft.senderName" class="form-input" :aria-label="$t('pageUi.senderName')"
               :placeholder="$t('pageUi.optionalSender')" maxlength="160" :disabled="disabled" />
           </div>

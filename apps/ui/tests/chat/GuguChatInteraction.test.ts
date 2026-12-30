@@ -114,6 +114,20 @@ describe('GuguChatInteraction', () => {
     expect(mounted.host.textContent).not.toContain('已提交全部答案')
   })
 
+  it.each([true, false])('发件地址仅显示一次，可选择账号为 %s', selectable => {
+    const msg = interactionMessage()
+    const sender = 'sender@example.test'
+    msg.interaction!.emailCompose = {
+      enabled: true, canDraft: false, sender, senderName: '',
+      recipient: 'recipient@example.test', subject: '合成邮件', text: '正文', attachments: [],
+      account: selectable ? 'account-a' : undefined,
+      accounts: selectable ? [{ id: 'account-a', email: sender, name: '' }] : [],
+    }
+    mounted = mountInteraction(msg)
+    expect(mounted.host.textContent?.split(sender)).toHaveLength(2)
+    expect([...mounted.host.querySelectorAll('button')].some(button => button.textContent?.includes(sender))).toBe(selectable)
+  })
+
   it('待发送邮件的发送按钮展示图标并保留文字', () => {
     const msg = interactionMessage()
     msg.interaction!.emailCompose = {
