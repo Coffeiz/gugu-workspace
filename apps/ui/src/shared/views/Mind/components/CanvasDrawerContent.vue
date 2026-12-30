@@ -184,7 +184,7 @@ defineExpose({ listRef })
 .canvas-item + .canvas-item { margin-top: var(--option-gap); }
 .ci-select { width: 16px; height: 16px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--action-outline); border-radius: 4px; background: var(--control-bg); color: var(--content-secondary); cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .canvas-item.selected .ci-select { border-color: var(--action-primary); background: var(--action-primary); color: var(--content-on-accent); }
-.canvas-item:hover { background: var(--sidebar-item-hover); }
+.canvas-item:hover { background: var(--surface-soft); }
 .canvas-item.active { background: var(--sidebar-item-active); color: var(--sidebar-item-active-fg); font-weight: 700; box-shadow: var(--elevation-card); }
 .ci-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--line-height-ui); }
 /* global.css 里 .rename-sizer 是 inline-block，宽度随文字内容收缩——在这个 flex 行里

@@ -272,7 +272,7 @@ async function submit() {
 }
 
 .ea-driver-option:hover:not(.active) {
-  background: var(--sidebar-item-hover);
+  background: var(--surface-soft);
   color: var(--content-primary);
 }
 

@@ -659,12 +659,11 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(interactionRefinements).toContain('html[data-theme][data-family] .exp-session-item:hover {')
     const active = cssBlock(chatSidebar, ':deep(.exp-session-item.active) {')
     expect(active).toContain('--gugu-chat-session-hover: transparent;')
-    expect(active).toContain('--sidebar-item-hover: transparent;')
 
     const imOpen = cssBlock(chatIm, '.im-plat-head.open {')
     expect(imOpen).toContain('background:var(--surface-soft);')
     expect(imOpen).not.toContain('border-color:')
-    expect(cssBlock(chatIm, '.im-plat-head:hover {')).toContain('background:var(--sidebar-item-hover);')
+    expect(cssBlock(chatIm, '.im-plat-head:hover {')).toContain('background:var(--surface-soft);')
   })
 
   it('项目年组由箭头尺寸和行内边距计算锚点，并使用共享引导线', () => {

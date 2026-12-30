@@ -223,7 +223,7 @@ watch(() => liveStore.resourceEvent, (event) => {
 .pm-workspace-badge { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-pill); background: var(--workspace-badge-bg); color: var(--workspace-badge-fg); font-size: 11px; }
 .pm-workspace-actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-xs); }
 .pm-workspace-action { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; color: var(--content-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
-.pm-workspace-action:hover:not(:disabled) { background: var(--sidebar-item-hover); color: var(--content-primary); }
+.pm-workspace-action:hover:not(:disabled) { background: var(--surface-soft); color: var(--content-primary); }
 .pm-workspace-action.danger:hover:not(:disabled) { background: var(--danger-button-bg); color: var(--danger-button-fg); }
 .pm-workspace-action:disabled { cursor: wait; opacity: .5; }
 .pm-workspaces-empty { padding: var(--space-xl) 0; color: var(--content-secondary); font-size: 13px; text-align: center; }

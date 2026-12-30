@@ -182,7 +182,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .agent-settings { padding: var(--settings-divider-gap) var(--space-xl); font-size: var(--font-size-sm); color: var(--content-primary); }
 .driver-picker { --pill-radius: var(--radius-sm); display: flex; flex-wrap: wrap; padding: var(--space-xs); gap: var(--option-gap); background: var(--surface-soft); border-radius: var(--radius-md); margin-bottom: 0; }
 .driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }
-.driver-picker button:hover:not([aria-pressed=true]) { background: var(--sidebar-item-hover); }
+.driver-picker button:hover:not([aria-pressed=true]) { background: var(--surface-soft); }
 .driver-picker button[aria-pressed=true] { color: var(--content-primary); font-weight: 600; }
 .setting { display: flex; gap: var(--space-sm); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
 .setting > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }

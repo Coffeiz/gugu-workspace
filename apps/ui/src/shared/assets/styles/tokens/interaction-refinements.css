@@ -193,9 +193,6 @@ html[data-theme][data-family] .exp-session-item:hover {
   color: var(--content-primary);
   background: var(--gugu-chat-session-hover);
 }
-html[data-theme='dark'][data-family] .exp-session-item:hover {
-  background: var(--sidebar-item-hover);
-}
 html[data-theme][data-family] .exp-new-session-btn,
 html[data-theme][data-family] .exp-session-del {
   transition:

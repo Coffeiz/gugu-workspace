@@ -283,7 +283,7 @@ onUnmounted(() => {
 .nav-item::before { content: ""; position: absolute; inset: -1px; z-index: -1; border: 1px solid var(--sidebar-item-active-border); border-radius: inherit; background: var(--sidebar-item-active); box-shadow: var(--sidebar-item-selected-shadow); opacity: 0; pointer-events: none; transition: opacity var(--hover-motion-control); }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--sidebar-item-hover); }
+.nav-item:hover:not(.active) { color: var(--content-primary, var(--text-primary)); background: var(--surface-soft); }
 .nav-item.active { color: var(--sidebar-item-active-fg); font-weight: 650; }
 .nav-item.active::before { opacity: 1; }
 .nav-item.soon-item {

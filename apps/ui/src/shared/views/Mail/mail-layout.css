@@ -33,7 +33,7 @@
   white-space: nowrap;
 }
 .mail-nav-row:disabled { cursor: default; }
-.mail-nav-row:hover:not(:disabled):not([aria-pressed=true]) { background: var(--sidebar-item-hover); }
+.mail-nav-row:hover:not(:disabled):not([aria-pressed=true]) { background: var(--surface-soft); }
 .mail-nav-row[aria-pressed=true] { color: var(--sidebar-item-active-fg); }
 .mail-nav-row[aria-pressed=true]::before { opacity: 1; }
 .mail-nav-row .mail-nav-count {

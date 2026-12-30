@@ -104,7 +104,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
 
 .ea-conn-row:hover,
 .ea-conn-row:has(.ea-conn-name:focus-visible) {
-  background-color: var(--sidebar-item-hover);
+  background-color: var(--surface-soft);
 }
 
 .ea-conn-icon-wrap {
@@ -198,7 +198,7 @@ function mcpLabel(conn: ExternalAgentConnection) {
   cursor: pointer;
   transition: background-color var(--hover-motion-control), color var(--hover-motion-control);
 }
-.ea-conn-mcp:hover:not(:disabled) { background-color: var(--sidebar-item-hover); color: var(--content-primary); }
+.ea-conn-mcp:hover:not(:disabled) { background-color: var(--surface-soft); color: var(--content-primary); }
 .ea-conn-mcp[aria-pressed="true"] { color: var(--status-success); }
 .ea-conn-mcp[aria-pressed="true"]:hover:not(:disabled) { background-color: var(--status-success-bg); }
 .ea-conn-mcp:disabled { cursor: default; opacity: 0.5; }

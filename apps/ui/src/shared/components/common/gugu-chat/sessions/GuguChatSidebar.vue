@@ -229,10 +229,8 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
   transition: opacity var(--hover-motion-control);
 }
 :deep(.exp-session-item.active) {
-  /* interaction-refinements owns hover paint. Remap its hover inputs locally so an active row keeps
-     the selected surface in both light and dark instead of creating a second active:hover selector. */
+  /* 悬浮时保留选中底色，仅覆盖会话行自身的悬浮令牌。 */
   --gugu-chat-session-hover: transparent;
-  --sidebar-item-hover: transparent;
   color: var(--gugu-chat-session-active-fg);
 }
 :deep(.exp-session-item.active::before) {

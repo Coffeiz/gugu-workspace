@@ -181,7 +181,7 @@ li button {
   text-align: start;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
 }
-li button:is(:hover, :focus-visible) { background: var(--sidebar-item-hover); }
+li button:is(:hover, :focus-visible) { background: var(--surface-soft); }
 li span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-body); font-weight: var(--font-weight-medium); line-height: var(--line-height-body); }
 time { color: var(--content-secondary); font-size: var(--font-size-sm); line-height: var(--line-height-body); font-variant-numeric: tabular-nums; }
 </style>

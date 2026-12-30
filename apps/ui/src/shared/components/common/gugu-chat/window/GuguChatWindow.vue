@@ -1296,7 +1296,7 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
 }
 :deep(.chat-smart-chart summary::-webkit-details-marker) { display: none; }
 :deep(.chat-smart-chart summary > [data-smart-chart-chevron]) { display: inline-flex; flex-shrink: 0; }
-:deep(.chat-smart-chart summary:hover) { background: var(--sidebar-item-hover); color: var(--content-primary); }
+:deep(.chat-smart-chart summary:hover) { background: var(--surface-soft); color: var(--content-primary); }
 :deep(.chat-smart-chart summary:focus-visible) { outline: 2px solid var(--border-focus); }
 :deep(.chat-smart-chart details ul) { list-style: none; padding: 0; margin-block: 4px 0; }
 :deep(.chat-smart-chart details li) {
@@ -1349,7 +1349,7 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   transition: background-color var(--motion-hover-control), color var(--motion-hover-control);
 }
 :deep(.chat-smart-switch-options > button[aria-pressed="false"]:hover) {
-  background-color: var(--sidebar-item-hover); color: var(--content-primary);
+  background-color: var(--surface-soft); color: var(--content-primary);
 }
 :deep(.chat-smart-switch-options > button[aria-pressed="true"]) {
   background: var(--segmented-pill-bg); color: var(--content-primary); font-weight: 600;

@@ -1082,7 +1082,7 @@ defineExpose({
   cursor: pointer;
 }
 .chat-command-item + .chat-command-item { margin-block-start: var(--option-gap); }
-.chat-command-item:is(.active, :focus-visible) { background: var(--sidebar-item-hover); }
+.chat-command-item:is(.active, :focus-visible) { background: var(--surface-soft); }
 .chat-command-item code { flex: 0 0 70px; color: var(--selection-fg); font: 11px var(--font-family-mono); }
 .chat-command-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .chat-command-copy strong { font-size: 12px; font-weight: 650; }

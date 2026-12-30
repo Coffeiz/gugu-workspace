@@ -406,7 +406,7 @@ onMounted(() => {
   font: 700 12px var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
   text-align: left; transition: background .12s;
 }
-.project-group-title:hover { background: var(--sidebar-item-hover); }
+.project-group-title:hover { background: var(--surface-soft); }
 .project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: 10px; font-weight: 400; color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
 .project-group-chevron { margin-left: 3px !important; }
 .project-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }

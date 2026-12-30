@@ -48,7 +48,7 @@ function go() {
   border: 1px solid transparent;
 }
 .nav-item:hover {
-  background: var(--sidebar-item-hover);
+  background: var(--surface-soft);
   color: var(--content-primary);
 }
 .nav-item:focus-visible {

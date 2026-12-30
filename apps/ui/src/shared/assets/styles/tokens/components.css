@@ -101,7 +101,6 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --sidebar-highlight: var(--theme-highlight-side);
   --sidebar-label-fg: var(--content-tertiary);
   --sidebar-item-fg: var(--content-body);
-  --sidebar-item-hover: var(--action-soft);
   /* 暗色调色板未单独声明 active-bg 时，回退到 raised surface，避免选中项只剩边框。 */
   --sidebar-item-active: var(--theme-sidebar-active-bg, var(--surface-raised));
   --sidebar-item-active-fg: var(--theme-sidebar-active-fg);
@@ -215,7 +214,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --gugu-chat-shadow: var(--elevation-window);
   --gugu-chat-header-border: color-mix(in srgb,var(--content-primary) 12%,transparent);
   --gugu-chat-sidebar-border: var(--border-subtle);
-  --gugu-chat-session-hover: var(--surface-soft-hover);
+  --gugu-chat-session-hover: var(--surface-soft);
   --gugu-chat-session-active: var(--sidebar-item-active);
   --gugu-chat-session-active-fg: var(--sidebar-item-active-fg);
   --gugu-chat-caption: var(--theme-content-tertiary);

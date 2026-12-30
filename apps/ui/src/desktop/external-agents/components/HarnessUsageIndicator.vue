@@ -174,7 +174,7 @@ onScopeDispose(() => clearTimeout(timer))
   color: var(--content-secondary);
   cursor: pointer;
 }
-.usage-trigger:is(:hover, [aria-expanded="true"]) { background: var(--sidebar-item-hover); color: var(--content-primary); }
+.usage-trigger:is(:hover, [aria-expanded="true"]) { background: var(--surface-soft); color: var(--content-primary); }
 .warning { color: var(--status-warning); }
 .danger { color: var(--status-danger); }
 .usage-detail { width: min(224px, 75vw); padding: var(--space-sm); font-size: var(--font-size-xs); color: var(--content-primary); font-variant-numeric: tabular-nums; }

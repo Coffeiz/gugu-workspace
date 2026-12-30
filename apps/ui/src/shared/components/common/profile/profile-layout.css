@@ -39,7 +39,7 @@
   opacity: 0; pointer-events: none;
   transition: opacity var(--motion-hover-control) var(--motion-ease-standard);
 }
-.pm-nav-item:hover:not(.active) { background: var(--sidebar-item-hover); color: var(--content-primary); }
+.pm-nav-item:hover:not(.active) { background: var(--surface-soft); color: var(--content-primary); }
 .pm-nav-item.active { color: var(--sidebar-item-active-fg); font-weight: 700; }
 .pm-nav-item.active::before { opacity: 1; }
 .pm-logout {

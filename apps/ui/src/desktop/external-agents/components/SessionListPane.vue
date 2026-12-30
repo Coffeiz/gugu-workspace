@@ -196,13 +196,12 @@ function onScroll(event: Event) {
 }
 
 .exp-session-item:hover:not(.active) {
-  background: var(--gugu-chat-session-hover, var(--sidebar-item-hover));
+  background: var(--gugu-chat-session-hover, var(--surface-soft));
   color: var(--content-primary);
 }
 
 .exp-session-item.active {
   --gugu-chat-session-hover: transparent;
-  --sidebar-item-hover: transparent;
   color: var(--gugu-chat-session-active-fg, var(--sidebar-item-active-fg));
 }
 
