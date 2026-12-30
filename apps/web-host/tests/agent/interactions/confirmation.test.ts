@@ -25,7 +25,7 @@ test('IM 群聊仅允许已验证的主人确认 Shell、生图和会话协作�
   assert.ok(make('c2c', 'qq', true).gate)
   assert.throws(() => make('c2c', 'qq', false))
   assert.throws(() => make('group', 'qq', true))
-  for (const name of ['shell', 'generate_image', 'session_set', 'session_interact']) {
+  for (const name of ['shell', 'generate_image', 'agent_set', 'session_interact']) {
     assert.ok(make('group', 'qq', true, name).gate)
     assert.throws(() => make('group', 'qq', false, name))
     assert.throws(() => make('group', 'wechat', true, name))

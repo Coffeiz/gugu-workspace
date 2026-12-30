@@ -61,7 +61,7 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
   assert.equal(await searchPort.resolve(identity,{message_id:7,source_id:1},scope.signal),null)
   assert.equal(await searchPort.resolve(identity,{message_id:4,source_id:2},scope.signal),1)
   assert.equal(await searchPort.resolve(identity,{source_id:'４'},scope.signal),4)
-  const settingsCall={id:'settings',name:'session_set',input:{action:'get',session_id:1}}
+  const settingsCall={id:'settings',name:'agent_set',input:{action:'get',session_id:1}}
   const readSettings=await registry.tools.dispatch(settingsCall,scope)
   assert.equal(readSettings.kind==='completed'&&readSettings.successful,true)
   assert.match(JSON.stringify(readSettings),/reasoning_effort/)
@@ -88,7 +88,7 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
   const switched=await auto({action:'set',session_id:1,workspace_id:'personal'},scope,{...settingsCall,id:'auto-workspace'})
   assert.equal(switched.kind==='completed' && switched.successful,true)
   assert.equal(await readWorkspace(),null)
-  const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
+  const call={id:'read',name:'agent_read',input:{session_id:1,limit:2}}
   const result=await registry.tools.dispatch(call,scope)
   assert.equal(result.kind,'completed')
   if(result.kind==='completed'){
@@ -96,7 +96,7 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
    assert.equal(value.session_id,1);assert.equal(value.title,'原对话')
    assert.deepEqual(value.messages.map(({role,content})=>({role,content})),[{role:'user',content:'最近用户'},{role:'assistant',content:'😀'.repeat(1200)}])
   }
-  const recent=await registry.tools.dispatch({id:'recent',name:'session_list',input:{}},scope)
+  const recent=await registry.tools.dispatch({id:'recent',name:'agent_list',input:{}},scope)
   assert.match(JSON.stringify(recent),/原对话/);assert.doesNotMatch(JSON.stringify(recent),/他人对话/)
   assert.equal(recent.kind,'completed');if(recent.kind==='completed')assert.deepEqual((recent.value as {sessions:Array<{session_id:number}>}).sessions.map(row=>row.session_id),[4,1,3])
   const search=await registry.tools.dispatch({id:'search',name:'session_search',input:{query:'最近'}},scope)

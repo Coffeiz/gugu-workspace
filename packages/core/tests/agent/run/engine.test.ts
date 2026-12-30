@@ -1133,12 +1133,12 @@ it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const call={id:'read-history',name:'agent_read',input:{target:'session:7'}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
- f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['session_read']}})
+ f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['agent_read']}})
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))
  f.ports.tools=createToolRegistry({tools:[createSessionReadTool({read,async list(){return []}})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  const {state}=await collect(f.harness.start(identity))
  expect(state.status).toBe('completed')
- expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:20}),expect.any(AbortSignal))
+ expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:5,view:'timeline',role:'all'}),expect.any(AbortSignal))
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('合成正文')
 })

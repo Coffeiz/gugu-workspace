@@ -38,7 +38,7 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         context: null } as RunCheckpoint<unknown>
       await store.create(checkpoint, lease, [])
       const summaries = new Map<string,string>()
-      const confirm = createSqliteToolConfirmation(db, async () => true, 'session_set',
+      const confirm = createSqliteToolConfirmation(db, async () => true, 'agent_set',
         async (_tx,_identity,_input,snapshot) => summaries.get(snapshot.targetsDigest + snapshot.versionsDigest)!)
       let automatic = true
       const directoryReader = createSqlAgentSessionDirectoryReader(db,'sqlite')
@@ -47,7 +47,7 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         async baseline(){ return automatic }, async submit(){ throw new Error('不应代批') },
       })
       const input = { action:'set', session_id:session.id, approval_mode:'confirm' } as const
-      const call = { id:'decision',name:'session_set',input }
+      const call = { id:'decision',name:'agent_set',input }
       const scope = { identity, roundId:'round-a', resolution:null, signal:new AbortController().signal,
         async execute():Promise<never>{throw new Error('不能跳过确认')} }
       const validate = createSessionInteractTool(port).validate!
@@ -207,7 +207,7 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         async baseline(){ return false }, async desktopSettings(){ return autoSettings },
         async submit(){ throw new Error('错误的目标') },
         async external(name,args) {
-          expect(name).toBe('session_set')
+          expect(name).toBe('agent_set')
           if (!args.expected) return { version, summary:'推理档位 low → high' }
           expect(args.expected).toBe(version)
           applied++
@@ -215,7 +215,7 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         },
       })
       const change = { action:'set',session_id:targetId,reasoning_effort:'high' } as const
-      const edit = { id:'effort',name:'session_set',input:change }
+      const edit = { id:'effort',name:'agent_set',input:change }
       const card = await settingsPort.configure!(change,scope,edit)
       if (card.kind !== 'waiting') throw new Error('调档未进入会话权限卡')
       expect(applied).toBe(0)
@@ -448,7 +448,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       const confirm = createSqliteToolConfirmation(
         db,
         async () => true,
-        'session_set',
+        'agent_set',
         async (_tx, _identity, _input, snapshot) => summaries.get(snapshot.targetsDigest + snapshot.versionsDigest)!,
       )
       const stopped: string[] = []
@@ -546,18 +546,17 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         VALUES (${logSession.id},'history-run','tool','合成私密工具名','success',${toolAt},${toolAt + 10},1)`.execute(db)
       const timeline = { session_id: logSession.id, view: 'timeline' as const, limit: 1 }
       const newest = await port.read(identity,timeline,scope.signal)
-      expect(newest).toMatchObject({ items: [{ type:'message', role:'assistant', content:'合成回答' }] })
+      expect(newest).toMatchObject({ rounds: [{ messages: [{ role:'assistant', content:'合成回答' }] }] })
       if (!newest || !('next_cursor' in newest) || !newest.next_cursor) throw new Error('历史缺少游标')
       const older = await port.read(identity,{ ...timeline, limit:2, cursor:newest.next_cursor },scope.signal)
-      expect(older).toMatchObject({ items: [{ type:'message', role:'user' },
-        { type:'tool', name:'tool', status:'success', elapsed_ms:10 }], next_cursor:null })
+      expect(older).toMatchObject({ rounds: [{ messages: [{ role:'user' }] }], next_cursor:null })
       await expect(port.read(identity,{ ...timeline, session_id:session.id, cursor:newest.next_cursor },scope.signal))
         .resolves.toMatchObject({ error: expect.any(String) })
       expect(resolveAgentAction('agent_read', { view: 'search', queries: ['合成'] }, ['session_search'], true)).toBeNull()
       const tool = createSessionSetTool(port)
       const input = { action: 'create', driver: 'gugu', title: '合成新会话',
         model_id: 'synthetic-model', reasoning_effort: 'high', workspace_id: 'desktop:11111111-2222-4333-8444-555555555555' }
-      const call = { id: 'create', name: 'session_set', input }
+      const call = { id: 'create', name: 'agent_set', input }
       const count = async () =>
         (await sql`SELECT id FROM agent_sessions WHERE title='合成新会话'`.execute(db)).rows.length
       const configuredCreate = { ...input, model_id: '暂未接入的合成模型' }
@@ -655,7 +654,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         run_id: identity.runId,
         revision: String((result as { snapshot: { revision: string } }).snapshot.revision),
       }
-      const stopCall = { id: 'stop', name: 'session_set', input: cancellation }
+      const stopCall = { id: 'stop', name: 'agent_set', input: cancellation }
       const otherScope = { ...scope, identity: parent }
       expect(await tool.execute(cancellation, scope, stopCall)).toMatchObject({ successful: false })
       expect(await tool.execute({ ...cancellation, revision: 'old' }, otherScope, stopCall)).toMatchObject({
@@ -903,7 +902,7 @@ it('原生历史补载改变下标时，翻页仍从原锚点向前且不能跨�
 })
 
 it('协作分页在路由前适配整数字符串，保留范围与类型检查', () => {
-  const grants = ['session_list', 'session_read', 'agent_inspect']
+  const grants = ['agent_list', 'agent_read', 'agent_inspect']
   for (const [name, args] of [
     ['agent_list', { type: 'session' }],
     ['agent_read', { target: 'session:42' }],
@@ -921,7 +920,7 @@ it('协作分页在路由前适配整数字符串，保留范围与类型检查'
 })
 
 it('协作按已授权分支转换整数和布尔值，保留正文和目标引用类型', () => {
-  const grants = ['session_list', 'session_read', 'session_set', 'session_send', 'agent_wait', 'agent_message']
+  const grants = ['agent_list', 'agent_read', 'agent_set', 'agent_send', 'agent_wait', 'agent_message']
   const target = 'session:42'
   const targets = [{ target, run_id:'run' }]
   expect(resolveAgentAction('agent_wait', { targets, timeout:'10' }, grants)?.args.timeout).toBe(10)
@@ -971,10 +970,13 @@ it('单个私聊绑定查询异常只禁用该项，混合目录保留其他会�
 })
 
 it('协作授权按动作裁剪，拒绝旧名、混合分支和伪造身份', () => {
-  const { tools, grants } = collaborationDirectory([{ name: 'session_list', schema: {} }])
+  const { tools, grants } = collaborationDirectory([{ name: 'agent_list', schema: {} }])
   expect(tools.map((t) => t.name)).toEqual(['agent_list'])
   expect(resolveAgentAction('agent_create', { type: 'session', driver: 'gugu' }, grants)).toBeNull()
+  // 旧名不在授权内，必须被拒绝；同名同授权下空参数与越界值也要拒绝。
   expect(resolveAgentAction('session_list', {}, grants)).toBeNull()
+  expect(resolveAgentAction('session_read', { target: 'session:5' }, grants)).toBeNull()
+  expect(resolveAgentAction('session_send', { target: 'session:5', message: 'x' }, grants)).toBeNull()
   for (const input of [{ owner: 'other' }, { limit: 0 }, { limit: '3.5' }, { type: 'subagent' }]) {
     expect(resolveAgentAction('agent_list', input, grants)).toBeNull()
   }
@@ -982,17 +984,17 @@ it('协作授权按动作裁剪，拒绝旧名、混合分支和伪造身份', (
     resolveAgentAction(
       'agent_set',
       { target: 'session:5', action: 'set', revision: 'r', model_id: 'm', workspace_id: 'personal' },
-      ['session_set'],
+      ['agent_set'],
     ),
   ).toBeNull()
   expect(
-    resolveAgentAction('agent_read', { target: 'session:5', view: 'history', run_id: 'a' }, ['session_read']),
+    resolveAgentAction('agent_read', { target: 'session:5', view: 'history', run_id: 'a' }, ['agent_read']),
   ).toBeNull()
   expect(
     resolveAgentAction(
       'agent_wait',
       { targets: [{ target: 'session:5', run_id: 'a' }], background: true },
-      ['session_read'],
+      ['agent_read'],
       true,
     ),
   ).toBeNull()
@@ -1018,7 +1020,7 @@ it('设置查询只公开普通设置，隐藏审批状态和宿主版本', () =
 it('同一外部会话按投递编号分别等待，内置和 MCP 共用判重规则', async () => {
   const target = 'session:2147483650'
   const targets = ['first', 'second'].map(delivery_id => ({ target, delivery_id }))
-  const grants = ['session_read', 'agent_inspect', 'agent_wait']
+  const grants = ['agent_read', 'agent_inspect', 'agent_wait']
   const signal = new AbortController().signal
   const read = async ({ delivery_id }: { delivery_id?: string }) => ({
     delivery_id, status: delivery_id === 'first' ? 'completed' : 'running', can_wake: true,
@@ -1117,6 +1119,7 @@ it('读取阻塞仍能中断、超时并释放同来源的等待', async () => {
 })
 
 it('仅接受统一工具名和明确授权，转发不能绕过校验', () => {
+  // 旧名一律拒绝，call_tool 转发同样不能绕过校验。
   for (const name of ['agent_message', 'agent_inspect', 'session_send', 'session_read', 'session_list', 'session_set']) {
     const call = { id: 'direct', name, input: {} }
     expect(collaborationCall(call)).toBeNull()
@@ -1125,19 +1128,19 @@ it('仅接受统一工具名和明确授权，转发不能绕过校验', () => {
   const target = 'session:2'
   const input = { target, message: '排队验证', if_busy: 'queue' }
   expect(collaborationCall({ name: 'agent_send', id: 'no-grant', input })).toBeNull()
-  expect(resolveAgentAction('agent_send', input, ['session_send'])?.args).toMatchObject({ if_busy: 'queue' })
-  expect(resolveAgentAction('agent_send', input, ['session_send'], true)?.args).toMatchObject({ if_busy: 'queue' })
-  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['session_send'])).toBeNull()
-  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['session_send'])).toBeNull()
-  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['session_send'], true)).toBeNull()
-  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['session_send'], true)).toBeNull()
-  expect(resolveAgentAction('agent_set', { target, approval_mode: 'confirm' }, ['session_set'])).toBeNull()
-  expect(resolveAgentAction('agent_set', { target, workspace_id: 'desktop:' + '-'.repeat(36) }, ['session_set'])).toBeNull()
+  expect(resolveAgentAction('agent_send', input, ['agent_send'])?.args).toMatchObject({ if_busy: 'queue' })
+  expect(resolveAgentAction('agent_send', input, ['agent_send'], true)?.args).toMatchObject({ if_busy: 'queue' })
+  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['agent_send'])).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['agent_send'])).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['interaction']}, ['agent_send'], true)).toBeNull()
+  expect(resolveAgentAction('agent_send', {...input,notify:['completed']}, ['agent_send'], true)).toBeNull()
+  expect(resolveAgentAction('agent_set', { target, approval_mode: 'confirm' }, ['agent_set'])).toBeNull()
+  expect(resolveAgentAction('agent_set', { target, workspace_id: 'desktop:' + '-'.repeat(36) }, ['agent_set'])).toBeNull()
 })
 
 it('公开协作工具的分支拒绝未声明字段与空值', () => {
-  const grants = ['session_list', 'session_read', 'session_send', 'session_search', 'session_interact',
-    'session_set', 'session_control', 'agent_message', 'agent_inspect', 'agent_wait', 'agent_cancel', 'parent']
+  const grants = ['agent_list', 'agent_read', 'agent_send', 'session_search', 'session_interact',
+    'agent_set', 'session_control', 'agent_message', 'agent_inspect', 'agent_wait', 'agent_cancel', 'parent']
   const target = 'session:2'
   const child = 'child:1234abcd'
   const settings = { target }
@@ -1160,7 +1163,7 @@ it('公开协作工具的分支拒绝未声明字段与空值', () => {
   for (const response of [{ decision: 'always_allow' }, { text: '答复', decision: 'deny' }, { option_ids: ['a', 'a'] }]) {
     expect(resolveAgentAction('agent_respond', { ...request, response }, grants)).toBeNull()
   }
-  expect(resolveAgentAction('agent_respond', { ...request, response: { text: '答复' } }, ['session_read'])).toBeNull()
+  expect(resolveAgentAction('agent_respond', { ...request, response: { text: '答复' } }, ['agent_read'])).toBeNull()
   const examples = [
     ['agent_list', { type: 'subagent' }],
     ['agent_list', { type: 'subagent', limit: 6, cursor: 'opaque', include_creators: true }],
@@ -1202,7 +1205,7 @@ it('持久取消和空建按控制能力开放，带首发创建另外核对投�
   const cancel = { target, run_id: 'r' }
   const operation = (name: string, args: unknown, source: string[], external = false) =>
     resolveAgentAction(name, args, source, external)
-  const settings = { name: 'session_set', schema: { collaborationControl: true } }
+  const settings = { name: 'agent_set', schema: { collaborationControl: true } }
   const { tools, grants } = collaborationDirectory([settings])
   expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['agent_create', 'agent_cancel']))
   for (const external of [false, true]) {
@@ -1219,18 +1222,18 @@ it('持久取消和空建按控制能力开放，带首发创建另外核对投�
     expect(operation('agent_create', { ...input, driver: null }, grants, external)).toBeNull()
   }
   expect(collaborationEventName('session_control', { action:'create' })).toBe('agent_create')
-  expect(collaborationEventName('session_set', { action:'cancel' })).toBe('agent_cancel')
+  expect(collaborationEventName('agent_set', { action:'cancel' })).toBe('agent_cancel')
   expect(collaborationEventName('session_interact', { action:'respond' })).toBe('agent_respond')
   expect(collaborationEventName('agent_inspect', { childId:'0123abcd' })).toBe('agent_read')
   expect(operation('agent_cancel', cancel, grants)).not.toBeNull()
-  for (const allowed of [grants, [...grants, 'session_send', 'deny:agent_send']]) {
+  for (const allowed of [grants, [...grants, 'agent_send', 'deny:agent_send']]) {
     for (const external of [false, true]) {
       expect(operation('agent_create', { ...(external ? {} : create), task: '合成任务' }, allowed, external)).toBeNull()
       expect(operation('agent_cancel', cancel, allowed, external)).not.toBeNull()
     }
   }
-  expect(operation('agent_create', { ...create, task: '合成任务' }, [...grants, 'session_send'])).not.toBeNull()
-  expect(operation('agent_cancel', cancel, ['session_set', 'session_send'])).toBeNull()
+  expect(operation('agent_create', { ...create, task: '合成任务' }, [...grants, 'agent_send'])).not.toBeNull()
+  expect(operation('agent_cancel', cancel, ['agent_set', 'agent_send'])).toBeNull()
 })
 
 it('创建权限只继承仍有效的长期选择，临时提权、临时降权和未知来源均收紧', () => {
@@ -1298,7 +1301,7 @@ it.each(['已入队', '无回执', '查证失败', '目标错位', '主动取消
   }, { commit: async () => { throw new Error('不应发起内置投递') } }, async (_, params) => {
     if (params.name === 'platforms') return ['gugu', 'antigravity']
     calls.push(String(params.name))
-    if (params.name === 'session_send') {
+    if (params.name === 'agent_send') {
       key = params.key
       if (scenario === '主动取消') controller.abort()
       throw new Error('模拟响应中断')
@@ -1313,13 +1316,13 @@ it.each(['已入队', '无回执', '查证失败', '目标错位', '主动取消
     {session_id:target, message:'测试任务', if_busy:'queue'}, {toolCallId:'call'}, controller.signal)
   if (scenario === '主动取消') {
     await expect(result).rejects.toMatchObject({ name:'AbortError' })
-    expect(calls).toEqual(['session_send'])
+    expect(calls).toEqual(['agent_send'])
     return
   }
   expect(await result).toMatchObject(scenario === '已入队'
     ? {kind:'completed',successful:true,value:{dispatch:'replayed',delivery_id:'delivery',sameKey:true}}
     : {kind:'completed',successful:false,value:{dispatch:'unknown',code:'outcome_unknown'}})
-  expect(calls).toEqual(['session_send','receipt'])
+  expect(calls).toEqual(['agent_send','receipt'])
 })
 
 it('等待和时间线读取共享失败原因，过滤驱动自报字段且不把错误带给其他投递', async () => {
@@ -1329,10 +1332,10 @@ it('等待和时间线读取共享失败原因，过滤驱动自报字段且不�
   const result = await waitForAgents({targets, mode:'all'},'owner','session:1',new AbortController().signal,
     async ref=>({...ref,status:ref.delivery_id==='first'?'failed':'completed',failure}))
   for (const field of ['delivery_id','run_id']) {
-    expect(resolveAgentAction('agent_read',{target,[field]:'first',limit:50},['session_read'])?.args)
+    expect(resolveAgentAction('agent_read',{target,[field]:'first',limit:20},['agent_read'])?.args)
       .toEqual({session_id:2147483700,view:'status',[field]:'first'})
-    expect(resolveAgentAction('agent_read',{target,[field]:'first',cursor:'page'},['session_read'])).toBeNull()
-    expect(resolveAgentAction('agent_read',{target,[field]:'first'},['session_read'])?.args)
+    expect(resolveAgentAction('agent_read',{target,[field]:'first',cursor:'page'},['agent_read'])).toBeNull()
+    expect(resolveAgentAction('agent_read',{target,[field]:'first'},['agent_read'])?.args)
       .toEqual({session_id:2147483700,view:'status',[field]:'first'})
   }
   const status = projectAgentResult('agent_read',{session_id:2147483700,snapshot:{
@@ -1351,7 +1354,7 @@ it('等待和时间线读取共享失败原因，过滤驱动自报字段且不�
 it('失败筛选保留当前空闲状态，并排除成功或从未运行的会话', async () => {
   const { mergeSessionDirectory } = await import('@gugu/core/host/tools')
   const input = {type:'session',status:'failed',limit:50}
-  const args = resolveAgentAction('agent_list',input,['session_list'])?.args
+  const args = resolveAgentAction('agent_list',input,['agent_list'])?.args
   expect(args).toMatchObject({status:'failed',persistent_only:true})
   const external = {session_id:2147483650,platform:'codex',source:'codex',execution_phase:'idle',title:'测试',updated_at:'',status:'failed'}
   expect(mergeSessionDirectory([external,{...external,session_id:2147483651,status:'completed'}],input)).toEqual([external])
@@ -1380,7 +1383,7 @@ it('失败筛选保留当前空闲状态，并排除成功或从未运行的会�
 })
 
 it('等待字段放错位置时给出可解析的单任务示例，仍拒绝顶层引用', () => {
-  const grants = ['session_read', 'agent_wait', 'agent_inspect']
+  const grants = ['agent_read', 'agent_wait', 'agent_inspect']
   const input = {target:'session:7',run_id:'private-ref',timeout:3}
   expect(resolveAgentAction('agent_wait',input,grants)).toBeNull()
   const result = collaborationInputError({id:'wait',name:'agent_wait',input},grants)
@@ -1392,8 +1395,8 @@ it('等待字段放错位置时给出可解析的单任务示例，仍拒绝顶�
 })
 
 it.each(['codex','antigravity','dsh','workbuddy'])('%s 会话目录保留派单与回查信息，按需披露模型与设置', driver => {
-  expect(resolveAgentAction('agent_list',{driver},['session_list'],true)?.args.limit).toBe(10)
-  expect(resolveAgentAction('agent_list',{driver,limit:50},['session_list'],true)?.args.limit).toBe(50)
+  expect(resolveAgentAction('agent_list',{driver},['agent_list'],true)?.args.limit).toBe(10)
+  expect(resolveAgentAction('agent_list',{driver,limit:50},['agent_list'],true)?.args.limit).toBe(50)
   const session = {
     session_id:42, title:'测试', platform:driver, execution_phase:'idle', status:'failed',
     delivery_id:'receipt', workspace_id:'personal', updated_at:'2026-01-01', queued_count:0,

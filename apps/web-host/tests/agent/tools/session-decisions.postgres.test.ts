@@ -101,7 +101,7 @@ for (const mode of ['auto','confirm'] as const) test(`跨会话切换到 ${mode}
     await pool.query('UPDATE agent_run_dispatch SET cancel_requested=false WHERE run_id=$1', [identity.runId])
     const authority = createWebAgentConfirmationAuthorization({ pool, lease, async accessVersion() { return lease.input.accessVersion } })
     const confirmation = createWebAgentToolConfirmation({
-      pool, lease, action: 'session_set',
+      pool, lease, action: 'agent_set',
       intents: createPostgresTrustedIntentStore(() => 'synthetic-master', 1),
       ...authority,
       async describe(_, snapshot) { return {summary:snapshot.displaySummary!} },
@@ -115,7 +115,7 @@ for (const mode of ['auto','confirm'] as const) test(`跨会话切换到 ${mode}
       async cancelRun() { throw new Error('撤回排队消息不能停止运行') },
       async baseline() { return automatic }, async submit() { throw new Error('不应代答') },
     })
-    const name = 'session_set'
+    const name = 'agent_set'
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       async execute(): Promise<never> { throw new Error('权限修改不调用执行器') } }
     await pool.query(`INSERT INTO agent_sessions(id,user_id,source,chat_type,updated_at) VALUES

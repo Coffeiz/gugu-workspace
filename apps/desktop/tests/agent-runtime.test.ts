@@ -167,7 +167,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.external.sessions') {
-        if (params.name !== 'session_set') return ['gugu']
+        if (params.name !== 'agent_set') return ['gugu']
         const args = params.args as {list_models:boolean; action:string; expected?:string}
         if (args.action === 'set') {
           if (!args.expected) return { version:'v1', summary:'修改合成模型档位' }
@@ -258,7 +258,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
-      if (method === 'agent.external.sessions') return params.name==='session_set'?{session_id:target.id,platform:'gugu',capabilities:{}}:['gugu']
+      if (method === 'agent.external.sessions') return params.name==='agent_set'?{session_id:target.id,platform:'gugu',capabilities:{}}:['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -1312,7 +1312,7 @@ data: [DONE]
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
-        && ['session_set','session_send','agent_inspect','get_current_time'].includes(String(params.name))
+        && ['agent_set','agent_send','agent_inspect','get_current_time'].includes(String(params.name))
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
       if (method.endsWith('.available')) return false
       return null
@@ -2371,7 +2371,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
     if (externalWait && method === 'agent.external.sessions') {
       const args = params.args as Record<string, unknown>
       if (params.name === 'platforms') return Promise.resolve(['gugu', 'codex'])
-      if (params.name === 'session_read') return Promise.resolve({ snapshot: {
+      if (params.name === 'agent_read') return Promise.resolve({ snapshot: {
         delivery_id: args.delivery_id, status: args.delivery_id === 'external-first' ? 'running' : 'queued',
         wake_binding: 'b'.repeat(64), stale: false,
       } })

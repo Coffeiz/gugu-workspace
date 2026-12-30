@@ -142,9 +142,9 @@ test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_acti
       const ac = new AbortController()
 
       // limit 超过 20 应被 schema 拒绝
-      assert.equal(resolveAgentAction('agent_read', { target: 'session:1', limit: 21 }, ['session_read'], true), null)
+      assert.equal(resolveAgentAction('agent_read', { target: 'session:1', limit: 21 }, ['agent_read'], true), null)
 
-      const p1 = await reader.read({ ownerId }, { session_id: 1, view: 'timeline', limit: 2 }, ac.signal) as {
+      const p1 = await reader.read({ ownerId, sessionId: '1', runId: 'r1' }, { session_id: 1, view: 'timeline', limit: 2 }, ac.signal) as unknown as {
         rounds: Array<{ run_id: string | null; messages: Array<{ content: string }>; tool_summary?: Record<string, unknown> }>
         has_more: boolean
         next_cursor: string | null
@@ -163,7 +163,7 @@ test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_acti
       assert.equal(p1.rounds[1]!.tool_summary?.active, 1)
       assert.equal(p1.rounds[1]!.tool_summary?.unknown, 0)
 
-      const p2 = await reader.read({ ownerId }, { session_id: 1, view: 'timeline', limit: 2, cursor: p1.next_cursor! }, ac.signal) as {
+      const p2 = await reader.read({ ownerId, sessionId: '1', runId: 'r1' }, { session_id: 1, view: 'timeline', limit: 2, cursor: p1.next_cursor! }, ac.signal) as unknown as {
         rounds: Array<{ run_id: string | null; messages: Array<{ content: string }>; tool_summary?: { total: number; success: number; failed: number; failures: Array<Record<string, unknown>>; tools: Array<{ name: string; count: number }> } }>
         has_more: boolean
         next_cursor: string | null
@@ -178,7 +178,7 @@ test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_acti
       assert.equal(summary.failures[0]?.error_code, 'invalid_request')
       assert.equal(Array.from(String(summary.failures[0]?.error_excerpt)).length, 120)
 
-      const p3 = await reader.read({ ownerId }, { session_id: 1, view: 'timeline', limit: 2, cursor: p2.next_cursor! }, ac.signal) as {
+      const p3 = await reader.read({ ownerId, sessionId: '1', runId: 'r1' }, { session_id: 1, view: 'timeline', limit: 2, cursor: p2.next_cursor! }, ac.signal) as unknown as {
         rounds: Array<{ run_id: string | null; messages: Array<{ content: string }> }>
         has_more: boolean
         next_cursor: string | null
@@ -224,7 +224,8 @@ test('工具名白名单放行通用分类、拦截 mcp_ 与未知工具；缺�
         VALUES (2,1,2,'assistant','完成','run-wall','round-1',${singleFrameWithDuration},'2026-01-01 00:00:01.000000')`.execute(db)
 
       const reader = createSqlAgentSessionDirectoryReader(db, 'sqlite')
-      const res = await reader.read({ ownerId }, { session_id: 1, view: 'timeline', limit: 5 }, new AbortController().signal) as {
+      const res = await reader.read({ ownerId, sessionId: '1', runId: 'r1' },
+        { session_id: 1, view: 'timeline', limit: 5 }, new AbortController().signal) as unknown as {
         rounds: Array<{ run_id: string; tool_summary?: Record<string, unknown> }>
       }
       const missing = res.rounds.find(r => r.run_id === 'run-missing')!.tool_summary!

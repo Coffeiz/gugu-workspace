@@ -40,7 +40,10 @@ it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、�
   expect(await call('canvas_search',{canvas_id:1,query:'检索',limit:1})).toMatchObject({value:{count:2,matches:[{node_id:2,item_id:2,title:'检索 条件'}],truncated:true}})
   expect(await call('canvas_search',{canvas_id:1,query:'发布计划'})).toMatchObject({value:{matches:[{node_id:1,item_id:1,title:'发布计划'}]}})
   expect(await call('canvas_search',{canvas_id:1,queries:['检索','不存在'],mode:'AND'})).toMatchObject({value:{count:0,matches:[]}})
-  expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({value:{title:'检索 条件',focus_link:'gugu://focus-canvas/1/2'}})
+  // 定位契约已统一为编号返回，不再下发 focus_link 深链。
+  expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({value:{canvas_id:1,item_id:2,node_id:2,title:'检索 条件'}})
+  const focused = await call('canvas_focus_node',{canvas_id:1,item_id:2})
+  if (focused.kind === 'completed') expect(focused.value).not.toHaveProperty('focus_link')
   file.prepare('UPDATE mind_canvas_items SET deleted_at=? WHERE id=2').run(time)
   // search保留未过滤item墓碑的历史行为，get/focus则排除。
   expect(await call('canvas_search',{canvas_id:1})).toMatchObject({value:{count:2}})

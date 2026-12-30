@@ -75,7 +75,7 @@ test('异步正文保留多行和原始字段文本，不重解释为协议', ()
 test('附件随授权的协作目标原样传递，禁止伪造来源、绕过父子关系或混用参数', () => {
   const items = [{ path: '资料.md' }, { attach_id: '1'.repeat(32) }]
   const input = { message: '核对', items }
-  for (const [target, grant] of [['child:1234abcd', 'agent_message'], ['parent', 'parent'], ['session:42', 'session_send']] as const) {
+  for (const [target, grant] of [['child:1234abcd', 'agent_message'], ['parent', 'parent'], ['session:42', 'agent_send']] as const) {
     const args = { ...input, target }
     assert.deepEqual(resolveAgentAction('agent_send', args, [grant])?.args.items, items)
     assert.equal(resolveAgentAction('agent_send', args, []), null)
@@ -87,7 +87,7 @@ test('附件随授权的协作目标原样传递，禁止伪造来源、绕过�
 })
 
 test('子任务读取和列表误传会话筛选条件时，修正示例仍指向子任务', () => {
-  const grants = ['agent_inspect', 'session_read', 'session_list']
+  const grants = ['agent_inspect', 'agent_read', 'agent_list']
   for (const [name, input, extra] of [
     ['agent_read', { target: 'child:1234abcd' }, { run_id: '1234abcd' }],
     ['agent_list', { type: 'subagent' }, { status: 'failed' }],

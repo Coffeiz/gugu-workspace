@@ -80,19 +80,19 @@ test('session_search 经 Host 适配器和真实工具分派查询 owner 限定�
     assert.equal(noMatch.kind === 'completed' && noMatch.successful, true)
     assert.deepEqual(noMatch.kind === 'completed' ? (noMatch.value as { matches: unknown[] }).matches : [], [])
 
-    const recentHistory = await registry.tools.dispatch({ id: 'read-1', name: 'session_read', input: { session_id: 1, limit: 1 } }, scope)
+    const recentHistory = await registry.tools.dispatch({ id: 'read-1', name: 'agent_read', input: { session_id: 1, limit: 1 } }, scope)
     assert.equal(recentHistory.kind === 'completed' && recentHistory.successful, true)
     assert.deepEqual(recentHistory.kind === 'completed' ? (recentHistory.value as { messages: Array<{ role: string; content: string }> }).messages.map(({ role, content }) => ({ role, content })) : [], [
       { role: 'user', content: '😀'.repeat(1200) },
     ], '过滤空正文和非公开内容，再按 Unicode 字符截断')
-    const historyWithTool = await registry.tools.dispatch({ id: 'read-2', name: 'session_read', input: { session_id: 1, limit: 4 } }, scope)
+    const historyWithTool = await registry.tools.dispatch({ id: 'read-2', name: 'agent_read', input: { session_id: 1, limit: 4 } }, scope)
     assert.deepEqual(historyWithTool.kind === 'completed' ? (historyWithTool.value as { messages: Array<{ role: string; content: string }> }).messages.map(({ role, content }) => ({ role, content })) : [], [
       { role: 'user', content: '请准备周五部署发布。' },
       { role: 'user', content: '历史 literal 100%_完成。' },
 
       { role: 'user', content: '😀'.repeat(1200) },
     ])
-    const foreignHistory = await registry.tools.dispatch({ id: 'read-3', name: 'session_read', input: { session_id: 9 } }, scope)
+    const foreignHistory = await registry.tools.dispatch({ id: 'read-3', name: 'agent_read', input: { session_id: 9 } }, scope)
     assert.equal(foreignHistory.kind === 'completed' && foreignHistory.successful, false)
     assert.match(JSON.stringify(foreignHistory), /会话不存在或不属于你/u)
 
@@ -108,7 +108,7 @@ test('session_search 经 Host 适配器和真实工具分派查询 owner 限定�
     assert.doesNotMatch(JSON.stringify(denied), /部署讨论|请准备周五/)
     authorized = true
 
-    const recent = await registry.tools.dispatch({ id: 'recent-1', name: 'session_list', input: {} }, scope)
+    const recent = await registry.tools.dispatch({ id: 'recent-1', name: 'agent_list', input: {} }, scope)
     assert.equal(recent.kind, 'completed')
     assert.deepEqual(recent.kind === 'completed' ? (recent.value as { sessions: Array<{ session_id: number }> }).sessions.map(row => row.session_id) : [], [2, 1])
     const invalid = await registry.tools.dispatch({ id: 'invalid-1', name: 'session_search', input: { query: '部署', queries: ['发布'] } }, scope)

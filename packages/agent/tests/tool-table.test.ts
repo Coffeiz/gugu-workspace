@@ -73,7 +73,7 @@ test('先做白名单投影，Provider 和授权 MCP 共享表格，原始工具
 })
 
 test('授权业务写入默认制表，未注册的模型工具名不能自授信', () => {
-  for (const name of ['send_item', 'canvas_batch', 'organize_mail', 'session_read', 'agent_send']) {
+  for (const name of ['send_item', 'canvas_batch', 'organize_mail', 'agent_read', 'agent_send']) {
     const result = format({ results: rows }, name)
     assert.match(result, /\[results:3\]/u)
     assert.equal(result, projectToolResult(name, {results: rows}).text)

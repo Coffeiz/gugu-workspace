@@ -60,8 +60,8 @@ it('浏览器预览绑定未声明的方法时立即失败', () => {
 
 it('外部发送与创建共用原生连接预算，短查询不延长', () => {
   const timeout = (name: string) => desktopHostTimeoutMs('agent.external.sessions', { name, args: { action: 'create' } })
-  expect(timeout('session_send')).toBe(120_000)
-  expect(timeout('session_send')).toBe(timeout('session_control'))
+  expect(timeout('agent_send')).toBe(120_000)
+  expect(timeout('agent_send')).toBe(timeout('session_control'))
   expect(timeout('receipt')).toBe(15_000)
   expect(timeout('list')).toBe(15_000)
 })

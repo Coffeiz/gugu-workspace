@@ -49,11 +49,11 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({version:2})
     await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({replayed:true,version:2})
     await expect(settings({modelId:'one'})).resolves.toMatchObject({preferences:{one:'high'}})
-    await expect(reader.list(identity,{platform:'gugu',query:'本人',limit:5},signal)).resolves.toMatchObject([{platform:'gugu',model_id:'one',reasoning_effort:'high'}])
+    await expect(reader.list(identity,{driver:'gugu',query:'本人',limit:5},signal)).resolves.toMatchObject([{driver:'gugu',model_id:'one',reasoning_effort:'high'}])
     await expect(settings({modelId:'one',effort:'default'})).resolves.toMatchObject({version:4})
     await expect(settings({modelId:'one',effort:'high',importOnly:true})).resolves.toEqual({modelId:'one',version:4,preferences:{}})
     // 工具执行成功后还要写入严格 JSON 快照，缺省的模型与档位不能携带 undefined。
-    const sessions = await reader.list(identity, { platform: 'gugu', limit: 6 }, signal)
+    const sessions = await reader.list(identity, { driver: 'gugu', limit: 6 }, signal)
     const detail = await reader.read(identity, { session_id: 1, limit: 2 }, signal)
     expect(sessions).toHaveLength(3)
     expect({ sessions, detail }).toStrictEqual(JSON.parse(JSON.stringify({ sessions, detail })))

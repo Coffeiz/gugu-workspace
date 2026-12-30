@@ -221,7 +221,7 @@ test('快照冻结后后续白名单修改不改变本轮权限，下一次解�
 
 test('子 Agent 工具向已验证主人开放（私聊与群聊），普通成员即使显式授权也不可用', () => {
   const delegation = ['agent_message', 'agent_wait', 'agent_cancel', 'agent_inspect', 'agent_list', 'agent_create',
-    'agent_read', 'agent_send', 'agent_set', 'agent_respond', 'session_search', 'session_list', 'session_read', 'session_send', 'session_set', 'session_interact']
+    'agent_read', 'agent_send', 'agent_set', 'agent_respond', 'session_search', 'agent_list', 'agent_read', 'agent_send', 'agent_set', 'session_interact']
   const privateInput = { ...input, chatType: 'c2c' as const, chatId: null }
   const ownerPrivate = resolveImActor(privateInput, resolve)
   const memberPrivate = resolveImActor({ ...privateInput, platformUserId: 'sender-member' }, () => ({

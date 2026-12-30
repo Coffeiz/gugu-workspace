@@ -205,7 +205,7 @@ it('两次压缩后主模型请求按原工具回执填入合成表单，摘要�
   for (const [key, text] of Object.entries(fields))
     expect(receipt!.content).toContain('[question_id]' + key + '\n      [text]' + text)
   expect(body.messages.some(message => message.tool_call_id === oldCall.id)).toBe(false)
-  expect(JSON.stringify(body.messages)).not.toMatch(/session_read|session_search/)
+  expect(JSON.stringify(body.messages)).not.toMatch(/agent_read|session_search/)
   expect(summarize).toHaveBeenCalledTimes(2)
   expect(probes).toEqual([])
   for (const field of [oldAnswer, ...Object.values(fields)]) {

@@ -1218,7 +1218,7 @@ it('写入完成事件时磁盘满，保留已提交的发送结果，未确认�
         const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
         const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, { session_id: session.id, message: '合成消息' })
         const lease = (await leases.acquire(identity))!
-        const call = { id: 'send', name: 'session_send', input: {} }
+        const call = { id: 'send', name: 'agent_send', input: {} }
         await store.create({
           identity, version: 0, sequence: 1, status: 'running', phase: 'tools', round: 2, context: null,
           calls: [call], inflightCall: known ? null : call,
