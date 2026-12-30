@@ -398,7 +398,7 @@ function chatDoc(text: string, references: ChatReference[]): MindDocNode {
   }) }
 }
 
-function insertMessageQuote(text: string, ownMessage: boolean, author?: 'codex' | 'antigravity' | 'dsh' | 'workbuddy' | 'gugu') {
+function insertMessageQuote(text: string, ownMessage: boolean, author?: 'codex' | 'antigravity' | 'dsh' | 'minimax' | 'workbuddy' | 'gugu') {
   const editor = chatEditor.value
   if (!editor || props.previewOnly || props.recording || !text.trim()) return
   const characters = Array.from(text.trim())
@@ -407,6 +407,7 @@ function insertMessageQuote(text: string, ownMessage: boolean, author?: 'codex' 
     : author === 'codex' ? 'chatUi.quotedCodex'
     : author === 'workbuddy' ? 'chatUi.quotedWorkBuddy'
     : author === 'dsh' ? 'chatUi.quotedDsh'
+    : author === 'minimax' ? 'chatUi.quotedMiniMax'
     : author === 'antigravity' ? 'chatUi.quotedAntigravity'
     : 'chatUi.quotedGugu'
   const quote = {

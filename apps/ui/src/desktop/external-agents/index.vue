@@ -51,6 +51,7 @@ const counts = computed<Record<'all' | ExternalAgentDriverId, number>>(() => ({
   gugu: agents.sessions.value.filter(item => item.driverId === 'gugu').length,
   workbuddy: agents.sessions.value.filter(item => item.driverId === 'workbuddy').length,
   dsh: agents.sessions.value.filter(item => item.driverId === 'dsh').length,
+  minimax: agents.sessions.value.filter(item => item.driverId === 'minimax').length,
   codex: agents.sessions.value.filter(item => item.driverId === 'codex').length,
   antigravity: agents.sessions.value.filter(item => item.driverId === 'antigravity').length,
 }))

@@ -2,11 +2,11 @@
 
 接入新驱动先读[外部智能体架构与能力矩阵](../../docs/agent/14-EXTERNAL-AGENTS.md)。本页维护客户端配置、协议差异与接入步骤。排查派单、回报和等待见[多智能体协作](../../docs/agent/15-AGENT-COLLABORATION.md)。
 
-在桌面端的「智能体」中使用本机 Codex、Antigravity、DeepSeek Harness 和 WorkBuddy。内置咕咕继续通过 GuguChat 使用自己的模型、工具和历史。Web 不加载外部驱动或页面。
+在桌面端的「智能体」中使用本机 Codex、Antigravity、DeepSeek Harness、MiniMax Code 和 WorkBuddy。内置咕咕继续通过 GuguChat 使用自己的模型、工具和历史。Web 不加载外部驱动或页面。
 
 ## 使用
 
-1. [Codex CLI](https://developers.openai.com/codex/cli/) 使用本机 `codex login`。安装 [Antigravity CLI](https://antigravity.google/) 后，在咕咕「智能体」页点击「Google 登录」。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。
+1. [Codex CLI](https://developers.openai.com/codex/cli/) 使用本机 `codex login`。安装 [Antigravity CLI](https://antigravity.google/) 后，在咕咕「智能体」页点击「Google 登录」。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。使用 MiniMax Code 时，请安装 `@minimax-ai/code` 并运行 `mcode login`（启动 `mcode acp`）。
 2. 新建会话，选择可用客户端和已授权工作区，Codex 和 Antigravity 立即建立原生会话。DeepSeek Harness 和 WorkBuddy 先保存本地草稿，首次发送时才在最终选定的目录中创建原生会话。创建成功后即使没有发送消息，重启后也能重新打开。文件操作和命令在原生客户端的权限范围内执行，内容可能发送到对应服务。
 3. 点击模型名选择模型和推理强度。首次发送前，可点击顶栏工作区切换目录。原生会话创建后，Codex 和 Antigravity 支持在同一个会话内切换目录，并保留历史和模型偏好，自动批准恢复为「请求确认」。WorkBuddy 和 DeepSeek Harness 已绑定的原生会话只能在原工作区继续，换目录请新建会话。
    WorkBuddy 的预览、创建与草稿恢复优先使用当前账号已加载的原生会话模型目录。没有可用会话目录时，只能预览 CLI 帮助中列出的 ID。确认时区分同名模型的完整 ID，首发前再由目标原生会话核验，禁止改用默认模型或同名付费模型。
@@ -23,6 +23,7 @@
 | Codex | 在原生客户端登录或换号，回到设置点击「重新检测」 | 剩余比例与恢复时间 |
 | Antigravity | 在咕咕中使用 Google 登录。切换账号会先退出当前独立登录，再打开授权页。取消新授权后需重新登录 | 按模型组展示原生额度窗口 |
 | DSH | 在原生配置中更换凭据，再点击「重新检测」 | 按币种展示充值余额和赠金 |
+| MiniMax Code | 运行 `mcode login` 后点击「重新检测」（基于 `~/.minimax` 目录识别本机配置） | 不显示 |
 | WorkBuddy | 点击「微信登录」，授权过期后重新登录。当前客户端未提供可用的 ACP 退出接口 | 不显示 |
 
 「在侧栏显示额度」只控制侧栏的圆环或钱包。停用客户端前请先结束正在运行的任务。确认停用后，咕咕会断开连接并隐藏该客户端和会话，保留原生历史。重新启用并连接原账号即可再次查看。停用或退出独立登录时会撤销该客户端的咕咕 MCP 授权，自动批准恢复为请求确认。

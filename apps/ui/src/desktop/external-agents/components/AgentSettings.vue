@@ -19,7 +19,7 @@ import { CONNECTION_STATE_LABELS } from '../utils/labels'
 import type { NativeDriver } from '../types'
 
 const props = defineProps<{ initialDriver?: NativeDriver }>()
-const drivers: NativeDriver[] = ['codex', 'antigravity', 'dsh', 'workbuddy']
+const drivers: NativeDriver[] = ['codex', 'antigravity', 'dsh', 'minimax', 'workbuddy']
 const id = ref<NativeDriver>(props.initialDriver ?? 'codex')
 const service = createExternalClient()
 const agents = useExternalAgents(service, true)
@@ -199,8 +199,8 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: var(--control-height-sm);
-  padding-inline: var(--space-xs);
+  min-height: 0;
+  padding: 2px var(--space-xs);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -212,7 +212,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .detect-button::before {
   content: '';
   position: absolute;
-  inset: var(--space-xs) 0;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   border-radius: var(--radius-xs);

@@ -4,6 +4,7 @@ import antigravityIcon from '@lobehub/icons-static-svg/icons/antigravity.svg?url
 import claudeIcon from '@lobehub/icons-static-svg/icons/claude.svg?url'
 import codexIcon from '@lobehub/icons-static-svg/icons/codex.svg?url'
 import deepseekIcon from '@lobehub/icons-static-svg/icons/deepseek.svg?url'
+import minimaxIcon from '@lobehub/icons-static-svg/icons/minimax.svg?url'
 import workbuddyIcon from '@lobehub/icons-static-svg/icons/workbuddy.svg?url'
 import type { ExternalAgentDriverId } from '../types'
 
@@ -23,6 +24,7 @@ const ICONS: Record<ExternalAgentDriverId | 'claude', string> = {
   codex: codexIcon,
   antigravity: antigravityIcon,
   dsh: deepseekIcon,
+  minimax: minimaxIcon,
   workbuddy: workbuddyIcon,
   claude: claudeIcon,
 }

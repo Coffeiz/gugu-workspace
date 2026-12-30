@@ -23,6 +23,11 @@ export const nativeProviders = {
     name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness 并配置 ACP 模型',
     effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
   },
+  minimax: {
+    usageInterval: 0,
+    name: 'MiniMax Code', command: 'mcode', protocol: 'acp', activation: 'automatic', install: '安装 MiniMax Code CLI (@minimax-ai/code) 后运行 mcode login',
+    effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: false, syncCatalog: false,
+  },
 } as const
 export const nativeDrivers = Object.keys(nativeProviders) as NativeDriver[]
 export type ExternalAgentDriverId = 'gugu' | keyof typeof nativeProviders

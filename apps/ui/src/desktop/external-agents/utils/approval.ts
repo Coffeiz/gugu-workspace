@@ -21,6 +21,11 @@ export function confirmAutomaticApproval(driver: NativeDriver) {
             'Automatically approve one-time DeepSeek Harness requests for commands, file changes and network access. Sandbox restrictions still apply.',
             'DeepSeek Harness のコマンド、ファイル変更、通信を一回ずつ自動承認します。サンドボックスの制限は維持されます。',
           )
+        : driver === 'minimax' ? local(
+            'MiniMax Code 的工具请求将自动获得单次许可，包括执行命令、修改文件和访问网络。原生权限限制仍然有效。',
+            'Automatically approve one-time MiniMax Code requests for commands, file changes and network access. Native restrictions still apply.',
+            'MiniMax Code のコマンド、ファイル変更、通信を一回ずつ自動承認します。元の制限は維持されます。',
+          )
         : local(
             '此会话中的 Antigravity 将在沙箱内自动批准工具操作。',
             'Antigravity will automatically approve tool actions inside the sandbox for this session.',

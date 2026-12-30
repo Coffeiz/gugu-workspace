@@ -10,7 +10,7 @@ flowchart TD
   D --> M[外部智能体服务查绑定和队列]
   M --> C[Codex App Server]
   M --> A[ACP]
-  A --> P[Antigravity / WorkBuddy / DSH]
+  A --> P[Antigravity / WorkBuddy / DSH / MiniMax Code]
   C --> I[统一消息与交互事件]
   P --> I
   I --> V[桌面时间线与确认界面]
@@ -20,18 +20,18 @@ flowchart TD
 
 下表按[驱动声明](../../packages/external-agents/src/shared/ui.ts)、[连接探测](../../packages/external-agents/src/server/connection-manager.ts)和[原生适配器](../../packages/external-agents/src/server/drivers/native.ts)整理。它描述仓库支持的路径。现场还要核对当前版本握手、登录身份、模型目录和会话授权。
 
-| 能力 | Codex | Antigravity | WorkBuddy | DeepSeek Harness |
-| --- | --- | --- | --- | --- |
-| 协议与命令 | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` |
-| 激活 | 自动检测原生登录 | 主动登录 Google | 主动微信登录 | 自动检测原生配置 |
-| 隔离范围 | 独立 Codex Home，复用原生凭据 | 独立 Home 和登录 | 专用配置，按工作区启动 | 仅隔离会话存储 |
-| 历史与恢复 | 原生线程 | ACP 加载回放 | ACP 加载回放 | 原生历史，支持 ACP 恢复 |
-| 定期核对原生目录 | 支持 | 支持 | 未启用 | 未启用 |
-| 已建会话换工作区 | 支持 | 支持 | 不支持 | 不支持 |
-| 推理设置 | 每轮传入 | 模型变体 | 模型变体 | 配置项 |
-| 持续计时 | 选中 persistent 的运行 | 无 | 无 | 无 |
-| 原生问答能力声明 | 有 | 有 | 无 | 无 |
-| 用量类型与默认刷新间隔 | 额度 120 秒 | 额度 300 秒 | 不轮询 | 余额 180 秒 |
+| 能力 | Codex | Antigravity | WorkBuddy | DeepSeek Harness | MiniMax Code |
+| --- | --- | --- | --- | --- | --- |
+| 协议与命令 | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` | ACP · `mcode` |
+| 激活 | 自动检测原生登录 | 主动登录 Google | 主动微信登录 | 自动检测原生配置 | 自动检测原生配置（`~/.minimax`） |
+| 隔离范围 | 独立 Codex Home，复用原生凭据 | 独立 Home 和登录 | 专用配置，按工作区启动 | 仅隔离会话存储 | 使用本机原生配置 |
+| 历史与恢复 | 原生线程 | ACP 加载回放 | ACP 加载回放 | 原生历史，支持 ACP 恢复 | ACP 加载回放（待实机确认 `session/load`） |
+| 定期核对原生目录 | 支持 | 支持 | 未启用 | 未启用 | 未启用 |
+| 已建会话换工作区 | 支持 | 支持 | 不支持 | 不支持 | 暂不支持（草稿可切） |
+| 推理设置 | 每轮传入 | 模型变体 | 模型变体 | 配置项 | 配置项 |
+| 持续计时 | 选中 persistent 的运行 | 无 | 无 | 无 | 无 |
+| 原生问答能力声明 | 有 | 有 | 无 | 无 | 待握手确认 |
+| 用量类型与默认刷新间隔 | 额度 120 秒 | 额度 300 秒 | 不轮询 | 余额 180 秒 | 不轮询 |
 
 四者均有模型选择、停止、原生删除、审批模式和可选咕咕 MCP 接入。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
 

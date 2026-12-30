@@ -1,0 +1,30 @@
+import { expect, test } from 'vitest'
+import { minimax } from '../../src/server/drivers/acp/minimax/index.js'
+import { acpProviders } from '../../src/server/drivers/acp/providers.js'
+import { products } from '../../src/server/discovery/types.js'
+import { nativeProviders } from '../../src/shared/ui.js'
+
+test('minimax ACP 驱动注册与元数据契约完整', () => {
+  expect(nativeProviders.minimax).toMatchObject({
+    name: 'MiniMax Code',
+    command: 'mcode',
+    protocol: 'acp',
+    activation: 'automatic',
+    effort: 'config',
+    switchWorkspace: false,
+    automatic: true,
+    nativeDelete: false,
+    syncCatalog: false,
+  })
+  expect(products.minimax).toEqual({
+    app: 'MiniMax Code',
+    bundle: 'com.minimax.agent.cn',
+    macEntry: 'mcode',
+    windowsEntry: 'mcode.exe',
+  })
+  expect(acpProviders.minimax).toBe(minimax)
+  expect(minimax.args(false)).toEqual(['acp'])
+  expect(minimax.args(true)).toEqual(['acp'])
+  expect(minimax.permission).toBe('once')
+  expect(minimax.requireReplay).toBe(false)
+})

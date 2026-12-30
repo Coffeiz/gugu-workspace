@@ -1,5 +1,6 @@
 import { antigravity } from './antigravity/index.js'
 import { dsh } from './dsh/index.js'
+import { minimax } from './minimax/index.js'
 import { workbuddy } from './workbuddy/index.js'
 import type { Rpc } from '../../rpc.js'
 import type { AgentMessage } from '../../../shared/ir.js'
@@ -43,4 +44,4 @@ export interface AcpProvider {
   requireReplay: boolean
 }
 
-export const acpProviders: Record<AcpId, AcpProvider> = { antigravity, dsh, workbuddy }
+export const acpProviders: Record<AcpId, AcpProvider> = { antigravity, dsh, minimax, workbuddy }
