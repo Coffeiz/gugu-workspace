@@ -77,7 +77,7 @@ const { t } = useI18n()
 .deep-research-card .btn-ghost { padding:6px 14px; border-radius:9px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.06); color: var(--content-secondary); font-size:var(--font-size-ui); cursor:pointer; transition:all .15s; }
 .deep-research-card .btn-ghost:hover { background:rgba(255,255,255,0.1); color: var(--content-primary); }
 .deep-research-card .btn-ghost:disabled { opacity:.5; cursor:default; }
-.deep-research-card .btn-primary { padding:6px var(--space-lg); border-radius:9px; border:none; background:linear-gradient(135deg,var(--action-primary),var(--action-primary-hover)); color:#fff; font-size:var(--font-size-ui); font-weight:var(--font-weight-medium); cursor:pointer; transition:opacity .15s; }
+.deep-research-card .btn-primary { padding:6px var(--space-lg); border-radius:9px; border:none; background:linear-gradient(135deg,var(--action-primary-fill),var(--action-primary-fill-hover)); color:#fff; font-size:var(--font-size-ui); font-weight:var(--font-weight-medium); cursor:pointer; transition:opacity .15s; }
 .deep-research-card .btn-primary:disabled { opacity:.5; cursor:default; }
 @media (max-width: 760px) {
   .deep-research-card .behavior-item { align-items:flex-start; flex-direction:column; }

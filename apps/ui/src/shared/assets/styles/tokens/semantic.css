@@ -205,13 +205,12 @@
   --surface-sidebar: color-mix(in srgb, var(--theme-sidebar) 96%, #fff 4%);
   --diff-addition-fg: #9bc4a1;
   --diff-deletion-fg: #dca0a4;
-}
-
-/* 文字选区暗色专用值：暗色底色深，半透明叠加明度差太小会与底色融合；
-   改用不透明的饱和中深主色（VS Code 深色选区思路：靠色度差而不是明度差），
-   近白文字在其上仍有足够对比。必须写成顶层规则——嵌套在 :root 里的 & 会被
-   构建管线丢弃（实测 stylesheets 里根本没有这条规则）。 */
-:root[data-theme='dark'] {
+  /* 暗色主填充控件统一使用各配色为白字调校的深色品牌底色，避免浅亮主色配白字对比不足。 */
+  --action-primary-fill: var(--theme-gugu-chat-send-bg, var(--theme-brand-gradient));
+  --action-primary-fill-hover: color-mix(in srgb, var(--action-primary-fill) 88%, #fff);
+  --action-primary-border: color-mix(in srgb, var(--action-primary-fill) 78%, #000);
+  --action-primary-border-hover: color-mix(in srgb, var(--action-primary-fill) 66%, #000);
+  /* 文字选区暗色专用值：改用不透明的饱和中深主色，保证近白文字对比。 */
   --syntax-keyword: #d5b7ff;
   --syntax-string: #a8eac0;
   --syntax-property: #ffd28d;

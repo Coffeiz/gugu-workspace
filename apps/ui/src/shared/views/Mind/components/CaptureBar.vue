@@ -245,7 +245,7 @@ async function save() {
 .cb-save {
   flex-shrink: 0;
   padding: 6px var(--space-lg); border: none; border-radius: var(--radius-xs);
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   color: rgba(255,255,255,0.95);
   font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); cursor: pointer;
   font-family: var(--font-sans);

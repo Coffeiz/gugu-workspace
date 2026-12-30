@@ -45,8 +45,9 @@
 }
 :deep(.msg:is(.ai, .member) .msg-bubble),
 :deep(.md-view .chat-smart-view) {
+  color: var(--content-primary);
   background: var(--gugu-chat-assistant-bg); border: 1px solid var(--gugu-chat-assistant-border);
-  box-shadow: inset 0 1px 0 var(--gugu-chat-assistant-highlight);
+  box-shadow: inset 0 1px 0 var(--gugu-chat-assistant-highlight), var(--elevation-card);
 }
 :deep(.msg:is(.ai, .member) .msg-bubble) { border-bottom-left-radius: 4px; }
 :deep(.msg.user .msg-bubble) {

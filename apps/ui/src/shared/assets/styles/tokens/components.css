@@ -110,7 +110,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --sidebar-user-bg: color-mix(in srgb,var(--surface-glass) 78%,transparent);
   --sidebar-user-bg-hover: var(--surface-glass);
   --sidebar-user-border: var(--border-strong);
-  --avatar-fallback-bg: var(--action-primary);
+  --avatar-fallback-bg: var(--action-primary-fill);
 
   /* Topbar uses its own static tint; no separately composited glass background layer. */
   --topbar-bg: var(--theme-topbar-bg);
@@ -221,7 +221,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --gugu-chat-header-height: 50px;
   --gugu-chat-composer-height: 50px;
   --gugu-chat-tool-capsule-min-height: 26px;
-  --gugu-chat-user-bg: var(--action-primary);
+  --gugu-chat-user-bg: color-mix(in srgb,var(--action-primary-fill) 85%,#000);
   --gugu-chat-composer-bg: color-mix(in srgb,var(--surface-raised) 90%,transparent);
   --gugu-chat-drop-bg: color-mix(in srgb,var(--action-primary) 16%,transparent);
   --gugu-chat-drop-border: color-mix(in srgb,var(--action-primary) 60%,transparent);
@@ -240,8 +240,6 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
 }
 
 html[data-theme='dark'][data-family] {
-  /* 默认头像保留配色色相，使用实色底与深色容器拉开层次。 */
-  --avatar-fallback-bg: color-mix(in srgb, var(--action-primary) 48%, rgb(from var(--surface-card-solid) r g b));
   --sidebar-bg: color-mix(in srgb, var(--palette-surface) 42%, var(--palette-page-end));
   /* 给大块面板保留中性灰层次，用柔和的外框避免亮边抢眼。 */
   --glass-card-background: color-mix(in srgb, var(--palette-surface) 60%, var(--palette-page-end));
