@@ -43,7 +43,7 @@ export function formatTurnWorkedLabel(elapsedMs?: number): string {
 
 /**
  * 白名单不收纳策略：
- * - 回合内始终保持可见：`user`（触发消息）、已确认的最终 `assistant` 回复、`member`（智能体间消息）、`interaction`（确认/审批卡），以及 `keepVisible`（生成的图片、查看的图片、发送的文件附件）。
+ * - 回合内始终保持可见：`user`（触发消息）、末尾连续的已确认 `assistant` 正文回复（含后台任务收尾确认或分段回复）、`member`（智能体间消息）、`interaction`（确认/审批卡），以及 `keepVisible`（生成的图片、查看的图片、发送的文件附件）。
  * - 其余内容（普通工具组、中间助手文本、上下文压缩提示、系统过程提示及未来新增的内部步骤）在回合有已确认最终回复时统一收纳进「工作了 xx」。
  * - 若该轮仍在执行、流式输出中、存在待确认（waiting）或没有已确认最终回复，保持原始展开布局。
  */
@@ -101,22 +101,30 @@ export function planTurnWorkSummaries(
       if (!finalRow || finalRow.role !== 'assistant' || !finalRow.hasText || finalRow.streaming || finalRow.interrupted) {
         return
       }
+      // 末尾连续的已确认助手正文全部保留可见（例如后台任务收尾确认或分段回复）。
+      let firstFinalPos = segmentIndices.length - 1
+      while (firstFinalPos > 0) {
+        const prev = rows[segmentIndices[firstFinalPos - 1]!]
+        if (!prev || prev.role !== 'assistant' || !prev.hasText || prev.streaming || prev.interrupted) break
+        firstFinalPos -= 1
+      }
+      const firstFinalIdx = segmentIndices[firstFinalPos]!
       const elapsedMs = computeTurnElapsedMs(turnStart.timestamp, finalRow.endTimestamp ?? finalRow.timestamp)
       // 前序分段（确认卡之前）全部折叠
       const allSegs: Array<{ startIndex: number; endIndex: number }> = []
       for (const seg of segments) {
         allSegs.push({ startIndex: seg.startIndex, endIndex: seg.endIndex })
       }
-      // 最终回复之前的中间步骤也折叠
-      if (segmentIndices.length >= 2) {
-        allSegs.push({ startIndex: segmentStart!, endIndex: segmentIndices[segmentIndices.length - 2]! })
+      // 末尾连续回复之前的中间步骤也折叠
+      if (firstFinalPos >= 1) {
+        allSegs.push({ startIndex: segmentStart!, endIndex: segmentIndices[firstFinalPos - 1]! })
       }
       for (const [idx, seg] of allSegs.entries()) {
         plans.push({
           key: idx === 0 ? turnStart.key : `${turnStart.key}:${idx}`,
           startIndex: seg.startIndex,
           endIndex: seg.endIndex,
-          finalIndex: lastIdx,
+          finalIndex: firstFinalIdx,
           elapsedMs,
         })
       }

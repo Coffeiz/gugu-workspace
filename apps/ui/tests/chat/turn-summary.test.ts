@@ -63,6 +63,38 @@ describe('整轮工作过程折叠计划', () => {
     ])).toEqual([])
   })
 
+  it('末尾连续多条已确认助手正文（如后台任务收尾确认或分段回复）全部保留可见', () => {
+    // 工具后连续 3 条助手消息：仅折叠工具，3 条正文全部可见，finalIndex 指向首条可见正文
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 't2', role: 'tool', hasTools: true },
+      { key: 'a1', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:10Z' },
+      { key: 'a2', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:25Z' },
+      { key: 'a3', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:30Z' },
+    ])).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: 30_000 },
+    ])
+
+    // 中间夹了工具的助手过渡语仍随工具折叠，仅末尾连续 2 条正文保留
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true, timestamp: '2026-12-29T10:00:00Z' },
+      { key: 'a0', role: 'assistant', hasText: true },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'a1', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:12Z' },
+      { key: 'a2', role: 'assistant', hasText: true, timestamp: '2026-12-29T10:00:20Z' },
+    ])).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: 20_000 },
+    ])
+
+    // 无工具且全部为连续助手消息时，不生成摘要
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true },
+      { key: 'a1', role: 'assistant', hasText: true },
+      { key: 'a2', role: 'assistant', hasText: true },
+    ])).toEqual([])
+  })
+
   it('来自咕咕或其他智能体的派单消息（isHandoff）同样作为回合起点折叠中间步骤', () => {
     const plans = planTurnWorkSummaries([
       { key: 'h1', role: 'user', isHandoff: true, hasText: true, timestamp: '2026-12-29T12:57:00Z' },
