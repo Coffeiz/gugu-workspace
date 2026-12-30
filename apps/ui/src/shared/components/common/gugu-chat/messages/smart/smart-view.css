@@ -42,9 +42,9 @@
 }
 :deep(.chat-smart-section) {
   display:grid; align-content:start; gap:var(--smart-gap);
-  padding-block-start:var(--smart-gap); border-top:1px solid var(--content-divider);
 }
-:deep(.chat-smart-section > .chat-smart-layout > .chat-smart-timeline) { border-block-start: 0; padding-block-start: 0; }
+/* 相邻分区用留白区分，双栏首项直接对齐。需要横线时由 divider 指定。 */
+:deep(.chat-smart-layout[data-columns="1"] > * + :is(.chat-smart-section,.chat-smart-split:has(.chat-smart-section))) { margin-block-start:var(--smart-gap) }
 :deep(.msg-bubble.md-body .md-view .chat-smart-layout-view h4) { margin: 0; font-size: var(--font-size-sm); }
 :deep(.md-view .chat-smart-layout-view .chat-smart-row) {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs);
@@ -380,6 +380,9 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 }
 /* 三列降为两列时，最后一个落单的对象栈占满一行。 */
 @container smart-mixed (528px <= width < 796px) {
+  :deep(.chat-smart-layout[data-columns="3"] > .chat-smart-layout:nth-child(odd):last-child:has(> .is-detail + .chat-smart-progress-block)) {
+    grid-column:1/-1;
+  }
   :deep(.chat-smart-layout[data-columns="3"] > .chat-smart-layout[data-columns="1"]:nth-child(odd):last-child:not(:has(> :not(.chat-smart-objects)))) {
     grid-column:1/-1;
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -455,4 +458,37 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 }
 :deep(.chat-smart-layout[data-columns="1"]:not(:has(> :not(.chat-smart-objects.is-files))) :is(.is-files,.objects.files)) {
   display:contents;
+}
+
+:deep(.smart-analysis) {
+  padding:var(--space-md);
+  border:1px solid var(--border-default);
+  border-radius:var(--card-radius);
+  background:var(--surface-card);
+}
+:deep(.chat-smart-layout[data-columns="3"]:has(> .is-files)) { --smart-floor:220px }
+:deep(.chat-smart-layout:not([data-columns="1"]) > .chat-smart-layout:has(> .is-detail:first-child + .chat-smart-progress-block:last-child)) {
+  align-self:stretch;
+  grid-template-rows:1fr auto;
+}
+
+/* 字段按自身可用宽度换行，避免在分栏和悬浮窗里挤压输入框。 */
+:deep(.smart-field-pair) {
+  display:grid; gap:var(--smart-gap); min-width:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr));
+}
+:deep(.smart-field-pair > *) { min-width:0; overflow-wrap:anywhere }
+:deep(.chat-smart-layout.smart-control-grid) { container:smart-controls / inline-size }
+@container smart-controls (648px <= width < 976px) {
+  :deep(.smart-control-grid.is-tall > .chat-smart-layout) { grid-area:1/2/3/3 }
+  :deep(.smart-control-grid:not(.is-tall) > .chat-smart-chart) {
+    grid-area:1/2/3/3; align-self:stretch; display:flex; flex-direction:column;
+  }
+  :deep(.smart-control-grid:not(.is-tall) > .chat-smart-chart > .chat-smart-chart-canvas) { flex:1 0 198px; min-height:0 }
+}
+:deep(.chat-smart-layout-view .smart-object-flow.is-packed) {
+  display:grid; grid-template-columns:repeat(var(--flow-columns),minmax(0,1fr));
+}
+:deep(.smart-object-flow.is-packed > .chat-smart-objects) {
+  grid-row:1; grid-column:var(--flow-column); margin-block-start:var(--flow-start);
 }

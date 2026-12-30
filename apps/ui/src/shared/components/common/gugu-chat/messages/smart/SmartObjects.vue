@@ -5,6 +5,8 @@ import { calendarSignal, uploadSignal } from '@/services/cache'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
 import { useLiveStore } from '@/stores/live'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
+import SkeletonBlock from '@/components/common/feedback/skeleton/SkeletonBlock.vue'
+import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import Icon from '@/components/common/icons/Icon.vue'
 import ArtifactFileCard from '../tools/ArtifactFileCard.vue'
 import type { ObjectBlock } from './objectBlock'
@@ -16,6 +18,9 @@ const live = useLiveStore()
 const read = useObjectReader(props.pool)
 const rows = shallowRef<Array<ObjectData | null | undefined>>([])
 const kind = computed(() => props.block.refs[0]!.kind)
+const isFile = computed(() => kind.value === 'file' || kind.value === 'folder')
+const busy = computed(() => rows.value.includes(undefined))
+const showSkeleton = useDelayedSkeleton(() => busy.value)
 const label = computed(() => t('chatUi.objectCardTypes.' + kind.value))
 const icons: Record<string, string> = {
   project: 'navigation.projects', event: 'navigation.calendar', note: 'canvas.note', canvas: 'canvas.graph',
@@ -50,10 +55,11 @@ const version = computed(() => {
   return [accountBoundaryEpoch.value, locale.value, local, refreshed.value,
     ...resources[kind.value].map(k => k + live.rev[k])].join(':')
 })
-watch([version, () => props.block], ([revision, block], _, cleanup) => {
+watch([version, () => props.block, accountBoundaryEpoch], ([revision, block, epoch], [, previous, previousEpoch], cleanup) => {
   let active = true
   cleanup(() => { active = false })
-  rows.value = block.refs.map(() => undefined)
+  // 同一账号后台刷新时保留已读内容，切换对象或账号时立即清空。
+  if (block !== previous || epoch !== previousEpoch) rows.value = block.refs.map(() => undefined)
   block.refs.forEach(async (ref, index) => {
     const data = await read(ref, revision).catch(() => null)
     if (!active) return
@@ -65,13 +71,25 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
 </script>
 
 <template>
-  <div v-if="coverAlt" class="cover">
+  <div v-if="coverAlt" class="cover" :aria-busy="busy">
     <ArtifactFileCard v-if="rows[0]?.file" :file="rows[0].file" :cover-alt="coverAlt" />
-    <small v-else>{{ t(rows[0] === null ? 'mindUi.referenceMissing' : 'viewerUi.loading') }}</small>
+    <small v-else-if="rows[0] === null">{{ t('mindUi.referenceMissing') }}</small>
+    <SkeletonBlock v-else class="cover-placeholder" :class="{ waiting: !showSkeleton }" />
   </div>
-  <div v-else class="objects" :class="[block.density,{ files: kind === 'file' || kind === 'folder' }]" :aria-busy="rows.includes(undefined)">
+  <div v-else class="objects" :class="[block.density,{ files: isFile }]" :aria-busy="busy">
     <template v-for="(item, index) in rows" :key="block.refs[index]!.key">
-      <small v-if="!item">{{ t(item === null ? 'mindUi.referenceMissing' : 'viewerUi.loading') }}</small>
+      <div v-if="item === undefined" class="placeholder" :data-kind="kind" :class="{ waiting: !showSkeleton, entry: !isFile }" aria-hidden="true">
+        <span class="placeholder-head">
+          <SkeletonBlock class="placeholder-icon" />
+          <span class="placeholder-lines">
+            <SkeletonBlock class="placeholder-title" />
+            <SkeletonBlock v-if="isFile || block.density === 'detail'" class="placeholder-meta" />
+          </span>
+        </span>
+        <SkeletonBlock v-if="!isFile" class="placeholder-facts" />
+        <SkeletonBlock v-if="!isFile && block.density === 'detail' && kind === 'project'" class="placeholder-meta" />
+      </div>
+      <small v-else-if="item === null">{{ t('mindUi.referenceMissing') }}</small>
       <ArtifactFileCard v-else-if="item.file" :file="item.file" />
       <component v-else :is="item.action ? 'button' : 'div'" class="entry chat-smart-object" :type="item.action ? 'button' : undefined"
         :data-smart-kind="item.action?.kind" :data-smart-id="item.action?.id" :data-smart-canvas="item.action?.canvasId">
@@ -175,7 +193,25 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
   background:var(--settings-popup-hover-bg,var(--surface-soft));
   opacity:0; transition:opacity var(--hover-motion-control);
 }
-.files .artifact-file { flex:1 1 196px; inline-size:auto }
+.waiting { visibility:hidden }
+.cover-placeholder { block-size:auto; aspect-ratio:30/7; min-block-size:96px }
+
+.placeholder { --skeleton-height:10px; box-sizing:border-box }
+.placeholder-head { display:flex; align-items:center; gap:var(--space-sm); min-width:0 }
+.placeholder-icon { flex:none; inline-size:36px; block-size:36px; border-radius:var(--radius-xs) }
+.placeholder-lines { flex:1; display:grid; gap:var(--space-sm) }
+.placeholder-title { inline-size:min(70%, 10em) }
+.placeholder-meta { inline-size:min(48%, 7em); block-size:8px }
+.placeholder-facts { inline-size:85%; block-size:8px }
+.detail .placeholder.entry { min-block-size:100px; align-content:center; gap:var(--space-md) }
+.detail .entry.placeholder[data-kind="project"] { min-block-size:calc(100px + 1.5em) }
+.compact .placeholder-head { min-block-size:1.5em; flex:1 }
+.compact .placeholder-icon { inline-size:15px; block-size:15px }
+.compact .placeholder-facts { inline-size:min(48%, 9em); margin-block:5px }
+.files .placeholder { padding:var(--space-sm); min-width:0; border:1px solid var(--border-default); border-radius:var(--radius-sm); background:var(--surface-card-solid) }
+.files .placeholder-lines { min-block-size:calc(1.5 * (var(--font-size-md) + var(--font-size-sm)) + var(--space-xs)); align-content:center }
+.files .placeholder-icon { inline-size:40px; block-size:40px }
+.files .artifact-file, .files .placeholder { flex:1 1 196px; inline-size:auto }
 @media (hover:hover) {
   .entry:hover::before, .entry:hover + .entry::before { opacity:0 }
   .compact button.entry:hover::after { opacity:1 }

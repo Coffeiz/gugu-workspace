@@ -57,7 +57,7 @@ it.each(['main', 'chat'] as const)('%s 窗口通过实际预加载桥加载引�
   })
   const app = createApp({
     setup() {
-      const text = ['```gugu-ui','scheduled-task 6','project 3','note 1','canvas 5','skill demo','```'].join('\n')
+      const text = ['```gugu-ui','@scheduled-task(6)','@project(3)','@note(1)','@canvas(5)','@skill(demo)','```'].join('\n')
       return () => h(Citations,{text, html:renderMd(text), presenting:false})
     },
   })

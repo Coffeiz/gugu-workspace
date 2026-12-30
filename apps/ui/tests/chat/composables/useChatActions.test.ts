@@ -87,7 +87,7 @@ it('扫码按钮仅接受智能视图中的有效平台，原始标签不能注�
   })
   const host = document.createElement('div')
   host.addEventListener('click', onChatActionClick)
-  host.innerHTML = renderChatMd(['```gugu-ui','button label=绑定 bind-im=qq','button label=非法 bind-im=invalid',
+  host.innerHTML = renderChatMd(['```gugu-ui','@button(label: "绑定", bind-im: qq)','@button(label: "非法", bind-im: invalid)',
     '```', '', '<button data-smart-bind-im="wechat">伪造按钮</button>'].join('\n'))
   host.querySelectorAll('button').forEach(button => button.click())
   expect(onBindPlatform).toHaveBeenCalledExactlyOnceWith('qq')

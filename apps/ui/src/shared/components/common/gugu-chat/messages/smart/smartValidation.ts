@@ -1,7 +1,9 @@
+import { resolveSmartIcon } from './smartIcons'
 import type { branches } from './smartTree'
 import { isSmartColor } from './smartColors'
 
-export type Hint = 'svgHint' | 'countHint' | 'syntaxHint' | 'indentHint' | 'whenHint' | 'sectionHint' | 'referenceHint' | 'gridHint'
+export type SmartWarning = { kind: 'icon' | 'color'; line: number }
+export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'sectionHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
   | 'jsonHint' | 'fieldHint' | 'requiredHint' | 'typeHint' | 'enumHint' | 'rowValueHint'
   | 'sliderBoundsHint' | 'sliderStepHint' | 'sliderValueHint' | 'progressHint' | 'labelsHint'
@@ -121,12 +123,12 @@ export function isPresentationField(key: string) {
   return key === 'span' || Object.hasOwn(presentation, key)
 }
 
-export function validateFields(name: keyof typeof branches, data: Fields, line: number, warnings: number[], parent?: Fields) {
+export function validateFields(name: keyof typeof branches, data: Fields, line: number, warnings: SmartWarning[], parent?: Fields) {
   const row = parent ? String(data.type) : ''
   const schema = parent ? rows[name + '.' + row] : components[name]
   if (!schema) throw new SmartIssue('childrenHint', line)
   const { fields, required } = schema
-  if (name === 'list' && row && parent?.filter != null && !isSmartNumber(data.value)) {
+  if (name === 'list' && row && (parent?.filter != null || data.value !== undefined) && !isSmartNumber(data.value)) {
     throw new SmartIssue('rowValueHint', line)
   }
   if (row === 'series') {
@@ -150,12 +152,17 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
     } else {
       if (!Object.hasOwn(fields, field)) throw new SmartIssue('fieldHint', line, { fields: (parent ? Object.keys(fields) : [...Object.keys(fields),'when',...Object.keys(presentation),'span']).join(', ') })
       const rule = fields[field]!
+      if (field === 'icon' && !resolveSmartIcon(value)) {
+        warnings.push({kind: 'icon', line})
+        delete data.icon
+        continue
+      }
       if (!matches(rule, value)) {
         if (rule === 'id') throw new SmartIssue('idHint', line)
         if (Array.isArray(rule)) throw new SmartIssue('enumHint', line, { field, options: rule.join(' / ') })
         throw new SmartIssue('typeHint', line, { field })
       }
-      if (rule === 'color' && !isSmartColor(value)) warnings.push(line)
+      if (rule === 'color' && !isSmartColor(value)) warnings.push({kind: 'color', line})
       if (row && typeof value === 'string') {
         const limit = field === 'detail' ? 320 : field === 'when' ? 80 :
           field === 'label' ? (['option','series','point','criterion'].includes(row) ? 80 : 160) : undefined

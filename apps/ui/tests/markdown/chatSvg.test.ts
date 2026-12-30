@@ -123,15 +123,17 @@ it('SVG 放大复用图表工具栏，支持缩放、复位、关闭和卸载清
 const smartFence = (body:string) => ['```gugu-ui',body,'```'].join('\n')
 
 it('内嵌 SVG 在咕咕和外部回复中使用同一安全图片，XML 内部换行不消耗 DSL 层级', async () => {
-  const text = smartFence(`hero
-  svg alt=日落
+  const text = smartFence(`@hero {
+  @svg(alt: "日落") {
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30">
       <defs><linearGradient id="sky"><stop stop-color="token:teal"/></linearGradient></defs>
       <g>
        <rect width="40" height="30" fill="url(#sky)"/>
       </g>
     </svg>
-  text 采风计划`)
+  }
+  @text("采风计划")
+}`)
   const host = document.createElement('div')
   const app = createApp(() => h('div', [
     h(MarkdownView, { chat: true, html: renderChatMd(text) }),
@@ -163,18 +165,20 @@ it.each([
     '<path fill="token:unknown"/>'].map(tag=>`<svg viewBox="0 0 4 4">${tag}</svg>`),
 ])('无效或非静态内嵌图只报当前行错误，保留后续组件 %s', xml => {
   const host = document.createElement('div')
-  host.innerHTML = renderChatMd(smartFence(`stack
-  svg alt=示例
+  host.innerHTML = renderChatMd(smartFence(`@stack {
+  @svg(alt: "示例") {
     ${xml}
-  text 继续显示`))
+  }
+  @text("继续显示")
+}`))
   expect(host.querySelector('[data-smart-error="svgHint"]')).not.toBeNull()
   expect(host.querySelector('.md-svg-slot,script,img,svg')).toBeNull()
   expect(host.textContent).toContain('继续显示')
 })
 it('未闭合的内嵌图不提前显示源码或报错，收尾后仅出现一次', () => {
-  const prefix = '```gugu-ui\nsvg alt=示例\n  <svg viewBox="0 0 40 30">\n    <path d="M'
+  const prefix = '```gugu-ui\n@svg("示例") {\n  <svg viewBox="0 0 40 30">\n    <path d="M'
   expect(renderMdStream(prefix)).not.toMatch(/<path|&lt;path|data-smart-error|md-svg-slot/)
-  const complete = prefix+'0 0"/>\n  </svg>\ntext 后续内容\n```'
+  const complete = prefix+'0 0"/>\n  </svg>\n}\n@text("后续内容")\n```'
   expect(renderMdStream(complete).match(/md-svg-slot/g)).toHaveLength(1)
   expect(renderChatMd(complete)).toContain('后续内容')
 })
@@ -182,11 +186,13 @@ it('未闭合的内嵌图不提前显示源码或报错，收尾后仅出现一�
 it('折叠区展开后复制的是可独立解析的静态图，颜色已解析', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard:{ writeText } })
-  const html = renderChatMd(smartFence(`collapse label=路线详情
-  svg alt=示意图
+  const html = renderChatMd(smartFence(`@collapse(label: "路线详情") {
+  @svg(alt: "示意图") {
     <svg viewBox="0 0 10 10">
       <circle cx="5" cy="5" r="3" fill="token:indigo"/>
-    </svg>`))
+    </svg>
+  }
+}`))
   const host = document.createElement('div')
   const app = createApp(() => h(MarkdownView, { chat:true, html })).use(i18n)
   try {

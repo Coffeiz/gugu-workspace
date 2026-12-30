@@ -48,12 +48,14 @@ import { decorateChatSources, type ChatSource } from '../sessions/chatSources'
 import { useCitationSiteNames } from './useCitationSiteNames'
 import Icon from '@/components/common/icons/Icon.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import { smartViewIcons, updateListCount, updateSmartViewControl } from './smart/chatSmartLayout'
+import { smartViewIcons } from './smart/smartIcons'
+import { updateListCount, updateSmartViewControl } from './smart/chatSmartLayout'
 import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chatSmartInteractive'
 
 import { applySmartColors } from './smart/smartColors'
 import { createObjectPool } from './smart/objectData'
 import { PhMapPin, PhTrendUp } from '@phosphor-icons/vue'
+import { observeObjectFlow } from './smart/smartObjectFlow'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
 
@@ -115,7 +117,7 @@ type ObjectSlot = { key: number; target: HTMLElement; block: ObjectBlock }
 const objectSlots = shallowRef<ObjectSlot[]>([])
 let sequence = 0
 // MarkdownView 保留未变化的 DOM，流式追加时按挂载点复用组件。
-watch(renderedBlocks, () => {
+watch(renderedBlocks, (_, __, onCleanup) => {
   const old = new Map(objectSlots.value.map(slot => [slot.target, slot]))
   const next: ObjectSlot[] = []
   let count = 0
@@ -128,6 +130,7 @@ watch(renderedBlocks, () => {
     } catch { target.textContent = t('smartView.unavailable') }
   }
   if (old.size || next.length) objectSlots.value = next
+  if (next.length && messageContent.value) onCleanup(observeObjectFlow(messageContent.value))
 }, { flush: 'post' })
 const chartSlots = new Map<HTMLElement, () => void>()
 watch(renderedBlocks, async (_, __, onCleanup) => {

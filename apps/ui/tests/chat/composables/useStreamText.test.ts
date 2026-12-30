@@ -69,12 +69,12 @@ describe('流式正文展示', () => {
 
   it('跳过智能界面数据的逐字播放，闭合后继续逐字显示正文', async () => {
     const { message, displayed } = mount()
-    const pending = '摘要\n\n```gugu-ui\ntext "' + '示例'.repeat(1500)
+    const pending = '摘要\n\n```gugu-ui\n@text("' + '示例'.repeat(1500)
     message.text = pending
     await nextTick()
     vi.advanceTimersByTime(25)
     expect(displayed.value).toBe(pending)
-    const closed = pending + '"\n```'
+    const closed = pending + '")\n```'
     message.text = closed + '\n\n后续正文'
     await nextTick()
     vi.advanceTimersByTime(25)

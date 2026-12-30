@@ -1,4 +1,4 @@
-import type { SmartIssue } from './smartValidation'
+import type { SmartIssue, SmartWarning } from './smartValidation'
 import type { ObjectKind } from './objectBlock'
 
 // 解析器负责树结构。模型提供的属性值仍需在渲染时校验，不能直接当作可信数据。
@@ -49,5 +49,5 @@ export type SmartTree = {
   layout: SmartNode
   state: Record<string, SmartStateValue>
   lines: WeakMap<object, number>
-  warnings: WeakMap<SmartNode, number[]>
+  warnings: WeakMap<SmartNode, SmartWarning[]>
 }

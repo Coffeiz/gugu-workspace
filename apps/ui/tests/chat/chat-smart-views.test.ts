@@ -19,19 +19,19 @@ function render(body: string) {
   return host
 }
 
-const objectView = 'projects [3,2]'
+const objectView = '@projects([3,2])'
 it('对象块经过 Markdown 清洗后保留顺序，拒绝伪造业务数据及路径越界', async () => {
   const { parseObjectBlock } = await import('@/components/common/gugu-chat/messages/smart/objectBlock')
   const slot = render(objectView).querySelector<HTMLElement>('[data-smart-objects]')!
   expect(parseObjectBlock(JSON.parse(slot.dataset.smartObjects!))).toEqual({density:'compact',refs:[{kind:'project',key:3},{kind:'project',key:2}]})
-  const file = render('file "/personal/图纸.pdf"').querySelector<HTMLElement>('[data-smart-objects]')!
+  const file = render('@file("/personal/图纸.pdf")').querySelector<HTMLElement>('[data-smart-objects]')!
   expect(parseObjectBlock(JSON.parse(file.dataset.smartObjects!)).density).toBe('detail')
   for (const body of [
-    'project 1 name=伪造',
-    'projects [1,1]',
-    'file id=1',
-    'file "/personal/../secret"',
-    'file "/etc/example"',
+    '@project(1, name: 伪造)',
+    '@projects([1,1])',
+    '@file(id: 1)',
+    '@file("/personal/../secret")',
+    '@file("/etc/example")',
   ]) expect(render(body).querySelector('[data-smart-objects]')).toBeNull()
 })
 
@@ -39,7 +39,7 @@ it('未知组件与未闭合围栏保留正文，闭合后加载对象', () => {
   const unknown = render('unknown')
   expect(unknown.querySelector('.chat-smart-view')).toBeNull()
   expect(unknown.textContent).toContain('摘要')
-  const streaming = renderMdStream('摘要\n\n```gugu-ui\nproject 1')
+  const streaming = renderMdStream('摘要\n\n```gugu-ui\n@project(1)')
   expect(streaming).toContain('摘要')
   expect(streaming).toContain(i18n.global.t('smartView.generating'))
   expect(streaming).not.toContain('layout')
@@ -51,31 +51,41 @@ it('未知组件与未闭合围栏保留正文，闭合后加载对象', () => {
 it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛选列表', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence(`stack
-  grid 2
-    metric label=进行中 value=2 icon=ri-trello-line
-    progress label=项目进度 value=62 unit=% icon=unregistered
-    input label=未知控件
-  button label=无效按钮 action.type=submit action.id=12
-  switch label=比较口径 default=deadline
-    option id=deadline label=按截止日
-      text 甲项目先到期
-    option id=effort label=按工作量
-      grid 2
-        section 乙项目更快收尾
-          grid 4
-            stack
-              button label=查看乙项目 open=project:24
-  metric label=筛选上限 bind=threshold unit=%
-  progress label=筛选进度 bind=threshold max=80 unit=点
-  slider id=threshold label=进度上限 min=0 max=100 value=65
-  slider id=total label=总量 min=0 max=200 value=100
-  progress label=使用比例 bind=threshold/total unit=%
-  metric label=使用比例 bind=threshold/total unit=%
-  list filter=lte:threshold
-    item label=项目甲 value=62 open=project:12
-    item label=项目乙 value=90 open=file:34
-  button label=打开项目 open=project:12`) + '\n\n后续说明'
+  const source = fence(`@stack {
+  @grid(2) {
+    @metric(label: "进行中", value: 2, icon: ri-trello-line)
+    @progress(label: "项目进度", value: 62, unit: "%", icon: unregistered)
+    @input(label: "未知控件")
+  }
+  @button(label: "无效按钮", action.type: submit, action.id: 12)
+  @switch(label: "比较口径", default: deadline) {
+    @option(id: deadline, label: "按截止日") {
+      @text("甲项目先到期")
+    }
+    @option(id: effort, label: "按工作量") {
+      @grid(2) {
+        @section(乙项目更快收尾) {
+          @grid(4) {
+            @stack {
+              @button(label: "查看乙项目", open: "project:24")
+            }
+          }
+        }
+      }
+    }
+  }
+  @metric(label: "筛选上限", bind: threshold, unit: "%")
+  @progress(label: "筛选进度", bind: threshold, max: 80, unit: "点")
+  @slider(id: threshold, label: "进度上限", min: 0, max: 100, value: 65)
+  @slider(id: total, label: "总量", min: 0, max: 200, value: 100)
+  @progress(label: "使用比例", bind: ratio(threshold, total), unit: "%")
+  @metric(label: "使用比例", bind: ratio(threshold, total), unit: "%")
+  @list(filter: lte(threshold)) {
+    @item(label: "项目甲", value: 62, open: "project:12")
+    @item(label: "项目乙", value: 90, open: "file:34")
+  }
+  @button(label: "打开项目", open: "project:12")
+}`) + '\n\n后续说明'
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -159,17 +169,19 @@ it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛�
 it('多选实时计数和求和，数字与文字输入更新绑定目标', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence(`stack
-  checklist id=tasks label=今日待办
-    item label=整理资料 value=1.5 checked=true
-    item label=核对清单 value=2
-  metric label=已选 bind=count:tasks unit=项
-  metric label=合计 bind=sum:tasks unit=小时
-  progress label=工时占用 max=4 bind=sum:tasks
-  input id=budget label=预算 inputType=number value=2.5
-  progress label=预算占用 bind=budget max=4
-  input id=title label=标题 inputType=text value="<b>试排</b>"
-  metric label=预览 bind=title`)
+  const source = fence(`@stack {
+  @checklist(id: tasks, label: "今日待办") {
+    @item(label: "整理资料", value: 1.5, checked: true)
+    @item(label: "核对清单", value: 2)
+  }
+  @metric(label: "已选", bind: count(tasks), unit: "项")
+  @metric(label: "合计", bind: sum(tasks), unit: "小时")
+  @progress(label: "工时占用", max: 4, bind: sum(tasks))
+  @input(id: budget, label: "预算", inputType: number, value: 2.5)
+  @progress(label: "预算占用", bind: budget, max: 4)
+  @input(id: title, label: "标题", inputType: text, value: "<b>试排</b>")
+  @metric(label: "预览", bind: title)
+}`)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
@@ -211,9 +223,10 @@ it('多选实时计数和求和，数字与文字输入更新绑定目标', asyn
 })
 
 it.each(['line', 'bar'])('多系列 %s 图表按共用横轴显示各组数值并保留缺测', kind => {
-  const host = render(`chart kind=${kind} label=气温 unit="°C" labels=[周一,周二]
-  series label=最高 values=[12,14]
-  series label=最低 values=[4,null]`)
+  const host = render(`@chart(kind: ${kind}, label: "气温", unit: "°C", labels: [周一,周二]) {
+  @series(label: "最高", values: [12,14])
+  @series(label: "最低", values: [4,null])
+}`)
   const rows = [...host.querySelectorAll('[data-smart-point]')]
   expect(rows).toHaveLength(2)
   expect(rows.map(row => row.firstElementChild?.textContent)).toEqual(['周一', '周二'])
@@ -222,14 +235,19 @@ it.each(['line', 'bar'])('多系列 %s 图表按共用横轴显示各组数值�
 })
 
 it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
-  const host = render(`switch label=气温
-  option id=overview label=总览
-    chart kind=bar label=最高温 labels=[周一,周二]
-      series label=最高 values=[12,14]
-  option id=comparison label=对比
-    chart kind=line label=温差 labels=[周一,周二]
-      series label=最高 values=[12,14]
-      series label=最低 values=[4,6]`)
+  const host = render(`@switch(label: "气温") {
+  @option(id: overview, label: "总览") {
+    @chart(kind: bar, label: "最高温", labels: [周一,周二]) {
+      @series(label: "最高", values: [12,14])
+    }
+  }
+  @option(id: comparison, label: "对比") {
+    @chart(kind: line, label: "温差", labels: [周一,周二]) {
+      @series(label: "最高", values: [12,14])
+      @series(label: "最低", values: [4,6])
+    }
+  }
+}`)
   const values = (kind: string) => [...host.querySelectorAll(
     `[data-smart-chart="${kind}"] [data-smart-point]:first-child [data-smart-series-label]`,
   )].map(value => value.textContent)
@@ -239,17 +257,20 @@ it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
 
 it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', async () => {
   const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
-  const host = render(`stack
-  slider id=ceiling label=上限 min=0 max=10 value=5
-  input id=floor label=下限 inputType=number value=5
-  chart kind=line label=趋势 filter=lte:ceiling
-    point label=一月 value=3
-    point label=二月 value=null
-    point label=三月 value=7
-  chart kind=bar label=分布 filter=gte:floor
-    point label=一月 value=3
-    point label=二月 value=null
-    point label=三月 value=7`)
+  const host = render(`@stack {
+  @slider(id: ceiling, label: "上限", min: 0, max: 10, value: 5)
+  @input(id: floor, label: "下限", inputType: number, value: 5)
+  @chart(kind: line, label: "趋势", filter: lte(ceiling)) {
+    @point(label: "一月", value: 3)
+    @point(label: "二月", value: null)
+    @point(label: "三月", value: 7)
+  }
+  @chart(kind: bar, label: "分布", filter: gte(floor)) {
+    @point(label: "一月", value: 3)
+    @point(label: "二月", value: null)
+    @point(label: "三月", value: 7)
+  }
+}`)
   const range = host.querySelector<HTMLInputElement>('input[type="range"]')!
   const floor = host.querySelector<HTMLInputElement>('input[type="number"]')!
   const line = host.querySelector('[data-smart-chart="line"]')!
@@ -281,10 +302,15 @@ it('项目色板覆盖滑块和单系列图，混合指定颜色时保留显式�
   expect(chartColors(Array(keys.length + 1).fill(null))).toEqual([...keys,keys[0]])
   const host = document.createElement('div')
   host.innerHTML = dsl([
-    ...keys.map((key,index) => `slider id=s${index} label=阈值 min=0 max=10 value=5 color=${key}`),
-    'chart kind=line label=趋势 color=sky','  point label=周一 value=2',
-    'chart kind=pie label=分类','  point label=甲 value=1 color="url(test)"',
-    '  point label=乙 value=2 color=amber','  point label=丙 value=3 color=info',
+    ...keys.map((key,index) => `@slider(id: s${index}, label: "阈值", min: 0, max: 10, value: 5, color: ${key})`),
+    `@chart(kind: line, label: "趋势", color: sky) {
+  @point(label: "周一", value: 2)
+}`,
+    `@chart(kind: pie, label: "分类") {
+  @point(label: "甲", value: 1, color: "url(test)")
+  @point(label: "乙", value: 2, color: amber)
+  @point(label: "丙", value: 3, color: info)
+}`,
   ].join('\n'))
   expect(host.innerHTML).not.toContain('url(test)')
   expect(host.querySelector('figure')?.dataset.smartColor).toBe('sky')
@@ -296,12 +322,13 @@ it('项目色板覆盖滑块和单系列图，混合指定颜色时保留显式�
 })
 
 it('智能界面保留允许的颜色，警告未知颜色并继续展示组件', () => {
-  const host = render(`stack
-  text 需关注 color=warning
-  metric label=已完成 value=2 color=success
-  progress label=项目进度 value=62 color=info
-  slider id=threshold label=进度上限 min=0 max=100 value=65 color=accent
-  text 默认颜色 color="danger\\" style=\\"color:red"`)
+  const host = render(`@stack {
+  @text("需关注", color: warning)
+  @metric(label: "已完成", value: 2, color: success)
+  @progress(label: "项目进度", value: 62, color: info)
+  @slider(id: threshold, label: "进度上限", min: 0, max: 100, value: 65, color: accent)
+  @text("默认颜色", color: "danger\\" style=\\"color:red")
+}`)
   const view = host.querySelector('.chat-smart-layout-view')!
   expect([...view.querySelectorAll<HTMLElement>('[data-smart-color]')]
     .map(element => element.dataset.smartColor)).toEqual(['warning', 'success', 'info', 'accent'])
@@ -314,22 +341,28 @@ it('智能界面保留允许的颜色，警告未知颜色并继续展示组件'
 it('时间轴保留顺序，排名随权重改变，向导校验并保留输入', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence(`stack
-  timeline label=进展
-    item when="11-20" label=完成初稿 status=done
-    item when=后续 label=交付终稿 status=planned open=project:12
-  slider id=speed label=速度 min=0 max=10 value=10
-  slider id=size label=大小 min=0 max=10 value=0
-  ranking label=排序
-    criterion id=speed label=速度 weight=speed
-    criterion id=size label=大小 weight=size
-    item label=甲 scores.speed=9 scores.size=3
-    item label=乙 scores.speed=6 scores.size=9
-  wizard label=制定计划
-    step id=entry label=输入工时 required=[hours]
-      input id=hours label=工时 inputType=number
-    step id=preview label=预览
-      metric label=可用工时 bind=hours`)
+  const source = fence(`@stack {
+  @timeline(label: "进展") {
+    @item(when: "11-20", label: "完成初稿", status: done)
+    @item(when: 后续, label: "交付终稿", status: planned, open: "project:12")
+  }
+  @slider(id: speed, label: "速度", min: 0, max: 10, value: 10)
+  @slider(id: size, label: "大小", min: 0, max: 10, value: 0)
+  @ranking(label: "排序") {
+    @criterion(id: speed, label: "速度", weight: speed)
+    @criterion(id: size, label: "大小", weight: size)
+    @item(label: "甲", scores.speed: 9, scores.size: 3)
+    @item(label: "乙", scores.speed: 6, scores.size: 9)
+  }
+  @wizard(label: "制定计划") {
+    @step(id: entry, label: "输入工时", required: [hours]) {
+      @input(id: hours, label: "工时", inputType: number)
+    }
+    @step(id: preview, label: "预览") {
+      @metric(label: "可用工时", bind: hours)
+    }
+  }
+}`)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -370,26 +403,37 @@ it('时间轴保留顺序，排名随权重改变，向导校验并保留输入'
 it('共享状态控制双栏与会话切换，收起后保留选择且不影响另一张卡', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence(`state panelOpen=true session=main mode=tabs
-stack
-  button label=切换布局 set=mode:drawer
-  text 抽屉布局 when=mode:drawer
-  split fixed=primary:rail secondaryWhen=panelOpen:true
-    @primary
-      toolbar label=工具栏 orientation=vertical
-        button label=切换右栏 icon=ri-apps-line variant=icon toggle=panelOpen
-    @secondary
-      panel label=会话区 height=regular
-        @header
-          switch label=会话 state=session
-            option id=main label=主助手
-              text 主会话消息
-            option id=art label=设计
-              text 设计会话消息
-        text 模拟消息区域
-        @footer
-          input id=draft label=模拟输入 inputType=text
-  text 当前为设计会话 when=session:art`)
+  const source = fence(`@state(panelOpen: true, session: main, mode: tabs)
+@stack {
+  @button(label: "切换布局", set: "mode:drawer")
+  @text("抽屉布局", when: "mode:drawer")
+  @split(fixed: "primary:rail", secondaryWhen: "panelOpen:true") {
+    @primary {
+      @toolbar(label: "工具栏", orientation: vertical) {
+        @button(label: "切换右栏", icon: ri-apps-line, variant: icon, toggle: panelOpen)
+      }
+    }
+    @secondary {
+      @panel(label: "会话区", height: regular) {
+        @header {
+          @switch(label: "会话", state: session) {
+            @option(id: main, label: "主助手") {
+              @text("主会话消息")
+            }
+            @option(id: art, label: "设计") {
+              @text("设计会话消息")
+            }
+          }
+        }
+        @text("模拟消息区域")
+        @footer {
+          @input(id: draft, label: "模拟输入", inputType: text)
+        }
+      }
+    }
+  }
+  @text("当前为设计会话", when: "session:art")
+}`)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source + '\n\n' + source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -424,9 +468,9 @@ stack
 })
 
 // 工作台黑盒验收 0–16。断言用户看到的行号、修正方向和可继续使用的组件。
-const threshold = 'slider id=x label=阈值 min=0 max=10 value=5'
+const threshold = '@slider(id: x, label: "阈值", min: 0, max: 10, value: 5)'
 it('0 和 12：正常指标与非法颜色均显示数值，只有非法颜色产生警告', () => {
-  const host = render('metric label=对照 value=42\nmetric label=指标 value=5 color=cyan')
+  const host = render('@metric(label: "对照", value: 42)\n@metric(label: "指标", value: 5, color: cyan)')
   expect([...host.querySelectorAll('.chat-smart-metric strong')].map(el => el.textContent)).toEqual(['42','5'])
   expect(host.querySelector('[data-smart-error]')).toBeNull()
   const warnings = host.querySelectorAll('[data-smart-warning]')
@@ -437,26 +481,26 @@ it('0 和 12：正常指标与非法颜色均显示数值，只有非法颜色�
 })
 
 it.each([
-  [1, 'panel label=保留标题\n   text 错误缩进', 2, 'indentHint'],
-  [2, threshold + '\nlist filter=lte:missing\n  item label=甲 value=3', 2, 'filterHint'],
-  [3, 'metric label=指标 bind=missing', 1, 'sourceHint'],
-  [4, 'text 内容 when=missing:true', 1, 'whenHint'],
-  [5, 'grid 7\n  text 内容', 1, 'gridHint'],
-  [6, 'slider id=x label=上限 min=5 max=5 value=5', 1, 'sliderBoundsHint'],
-  [7, 'progress label=进度 value=3 max=2', 1, 'progressHint'],
-  [8, 'project 1 name=伪造', 1, 'referenceHint'],
-  [9, 'chart kind=line label=趋势\n  series label=甲 values=[1,2]', 1, 'labelsHint'],
-  [10, 'chart kind=pie label=占比\n  series label=甲 values=[1]', 2, 'pieHint'],
+  [1, '@panel(label: "保留标题") {\n   @text("缺少逗号" size: lg)\n}', 2, 'syntaxHint'],
+  [2, threshold + '\n@list(filter: lte(missing)) {\n  @item(label: "甲", value: 3)\n}', 2, 'filterHint'],
+  [3, '@metric(label: "指标", bind: missing)', 1, 'sourceHint'],
+  [4, '@text("内容", when: "missing:true")', 1, 'whenHint'],
+  [5, '@grid(7) {\n  @text("内容")\n}', 1, 'gridHint'],
+  [6, '@slider(id: x, label: "上限", min: 5, max: 5, value: 5)', 1, 'sliderBoundsHint'],
+  [7, '@progress(label: "进度", value: 3, max: 2)', 1, 'progressHint'],
+  [8, '@project(1, name: 伪造)', 1, 'referenceHint'],
+  [9, '@chart(kind: line, label: "趋势") {\n  @series(label: "甲", values: [1,2])\n}', 1, 'labelsHint'],
+  [10, '@chart(kind: pie, label: "占比") {\n  @series(label: "甲", values: [1])\n}', 2, 'pieHint'],
   [11, threshold + '\n' + threshold, 2, 'idHint'],
-  [13, threshold + '\nlist filter=lte:x\n  item label=甲 value=1\n  item label=乙', 4, 'rowValueHint'],
+  [13, threshold + '\n@list(filter: lte(x)) {\n  @item(label: "甲", value: 1)\n  @item(label: "乙")\n}', 4, 'rowValueHint'],
   [16, '{"type":"metric","value":42}', 1, 'jsonHint'],
-  ['步长', threshold + ' step=0', 1, 'sliderStepHint'],
-  ['初始值', threshold.replace('value=5','value=11'), 1, 'sliderValueHint'],
-  ['数列长度', 'chart kind=bar label=趋势 labels=[甲,乙]\n  series label=甲 values=[1]', 2, 'seriesHint'],
-  ['未声明的切换状态', 'switch label=切换 state=missing\n  option id=a label=甲\n    text 甲\n  option id=b label=乙\n    text 乙', 1, 'stateHint'],
-  ['负扇区', 'chart kind=pie label=占比\n  point label=甲 value=-1', 2, 'pointHint'],
+  ['步长', threshold.slice(0,-1) + ', step: 0)', 1, 'sliderStepHint'],
+  ['初始值', threshold.replace('value: 5','value: 11'), 1, 'sliderValueHint'],
+  ['数列长度', '@chart(kind: bar, label: "趋势", labels: [甲,乙]) {\n  @series(label: "甲", values: [1])\n}', 2, 'seriesHint'],
+  ['未声明的切换状态', '@switch(label: "切换", state: missing) {\n  @option(id: a, label: "甲") {\n    @text("甲")\n  }\n  @option(id: b, label: "乙") {\n    @text("乙")\n  }\n}', 1, 'stateHint'],
+  ['负扇区', '@chart(kind: pie, label: "占比") {\n  @point(label: "甲", value: -1)\n}', 2, 'pointHint'],
 ] as const)('诊断 %s 能定位到围栏内的具体错误行', (key, body, line, hint) => {
-  const host = render(body + '\ntext 邻项保留')
+  const host = render(body + '\n@text("邻项保留")')
   const notices = host.querySelectorAll('[data-smart-error]')
   expect(notices).toHaveLength(1)
   expect(notices[0]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
@@ -469,22 +513,22 @@ it.each([
 it('14 和 15：列表计数可前向或后向引用，围栏间独立计行', async () => {
   const { updateListCount } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
   const host = document.createElement('div')
-  const metric = 'metric label=计数 bind=count:rows'
-  const list = 'list id=rows\n  item label=甲'
-  host.innerHTML = sanitizeChatHtml(renderMd(fence(metric + '\n' + list + '\ngrid 7') + '\n\n' +
-    fence('grid 7\n' + list + '\n  item label=乙\n' + metric)))
+  const metric = '@metric(label: "计数", bind: count(rows))'
+  const list = '@list(id: rows) {\n  @item(label: "甲")\n}'
+  host.innerHTML = sanitizeChatHtml(renderMd(fence(metric + '\n' + list + '\n@grid(7)') + '\n\n' +
+    fence('@grid(7)\n' + list.slice(0,-1) + '  @item(label: "乙")\n}\n' + metric)))
   host.querySelectorAll<HTMLElement>('[data-smart-list]').forEach(updateListCount)
   expect([...host.querySelectorAll('[data-smart-aggregate] strong')].map(el => el.textContent)).toEqual(['1','2'])
   const errors = host.querySelectorAll('[data-smart-error]')
   expect(errors).toHaveLength(2)
-  for (const [i, line] of [4,1].entries()) expect(errors[i]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
+  for (const [i, line] of [5,1].entries()) expect(errors[i]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
 })
 
 it('字段表区分未知字段、缺值、类型和枚举，错误不会泄露输入或污染控件注册', () => {
   const host = render([
-    'slider id=x label=甲 min=0 max=2 value=1 privateField=privateText',
-    'metric lable=乙 value=9', 'slider id=y label=丙 min=0 max=2 value="1"',
-    'chart kind=unknown label=丁', threshold, 'metric label=结果 bind=x',
+    '@slider(id: x, label: "甲", min: 0, max: 2, value: 1, privateField: privateText)',
+    '@metric(lable: 乙, value: 9)', '@slider(id: y, label: "丙", min: 0, max: 2, value: "1")',
+    '@chart(kind: unknown, label: "丁")', threshold, '@metric(label: "结果", bind: x)',
   ].join('\n'))
   expect([...host.querySelectorAll('[data-smart-error]')].map(el => el.getAttribute('data-smart-error')))
     .toEqual(['fieldHint','requiredHint','typeHint','enumHint'])
@@ -494,14 +538,14 @@ it('字段表区分未知字段、缺值、类型和枚举，错误不会泄露�
 })
 
 it('选项数量与多系列颜色警告按行定位，保留图表数据', () => {
-  const host = render('switch label=选项\n  option id=a label=甲\n    text 内容\nchart kind=line label=趋势 labels=[甲]\n  series label=样本 values=[5] color=cyan')
+  const host = render('@switch(label: "选项") {\n  @option(id: a, label: "甲") {\n    @text("内容")\n  }\n}\n@chart(kind: line, label: "趋势", labels: [甲]) {\n  @series(label: "样本", values: [5], color: cyan)\n}')
   expect(host.querySelector('[data-smart-error]')?.textContent).toContain(i18n.global.t('smartView.countHint', { field: 'option', min: 2, max: 6 }))
-  expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('5')
+  expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('7')
   expect(host.querySelector('[data-smart-point]')?.textContent).toContain('样本')
 })
 
 it('饼图颜色警告定位到 point，保留筛选，流式中间帧不闪出诊断', async () => {
-  const body = threshold + '\nchart kind=pie label=占比 filter=gte:x\n  point label=甲 value=1 color=cyan\n  point label=乙 value=8 color=rose'
+  const body = threshold + '\n@chart(kind: pie, label: "占比", filter: gte(x)) {\n  @point(label: "甲", value: 1, color: cyan)\n  @point(label: "乙", value: 8, color: rose)\n}'
   expect(renderMdStream('```gugu-ui\n' + body + '\n')).not.toContain('data-smart-warning')
   const host = render(body)
   expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('3')
@@ -512,33 +556,33 @@ it('饼图颜色警告定位到 point，保留筛选，流式中间帧不闪出�
   expect(points[1]!.querySelector('[data-smart-color]')?.getAttribute('data-smart-color')).toBe('rose')
 })
 
-it('只识别缩进 DSL，旧围栏、嵌套 JSON、非法路径和重复字段不生成操作', () => {
+it('只识别括号式 DSL，旧围栏、嵌套 JSON、非法路径和重复字段不生成操作', () => {
   const legacy = dsl('{"version":1,"layout":{"type":"object","kind":"project","id":1}}')
   expect(legacy).toContain('chat-smart-view-notice')
   expect(legacy).not.toContain('data-smart-objects')
   for (const lang of ['gugu-ui-dsl', 'gugu-ui-stream']) {
-    const source = '```' + lang + '\nproject 1\n'
+    const source = '```' + lang + '\n@project(1)\n'
     for (const html of [renderMd(source + '```'), renderMdStream(source)]) {
       expect(html).not.toContain('data-smart-objects')
       expect(html).toContain('<pre')
     }
   }
-  for (const body of ['file "/personal/../a"', 'project 1 id=2','project 1 name=伪造',
-    'button label=执行 action={"type":"open-object"}','stack {\n  project 1\n}',
-    'project 1 constructor.x=2','project 1 __proto__.admin=true','text "'+'a'.repeat(24001)+'"']) {
+  for (const body of ['@file("/personal/../a")', '@project(1, id: 2)','@project(1, name: 伪造)',
+    '@button(label: "执行", action: "{\"type\":\"open-object\"}")','stack {\n  project 1\n}',
+    '@project(1, constructor.x: 2)','@project(1, __proto__.admin: true)','text "'+'a'.repeat(24001)+'"']) {
     expect(dsl(body)).not.toMatch(/data-smart-objects|data-smart-kind/)
   }
 })
 
 it.each([
-  'list\n  point label=错位 value=1',
-  'chart kind=bar label=错位\n  item label=甲 value=1',
-  'panel\n  @primary\n    button label=错位 open=project:1',
-  'panel\n  @header\n    text 甲\n  @header\n    text 乙\n  text 错位',
-  'project 1\n  text 错位',
+  '@list {\n  @point(label: "错位", value: 1)\n}',
+  '@chart(kind: bar, label: "错位") {\n  @item(label: "甲", value: 1)\n}',
+  '@panel {\n  @primary {\n    @button(label: "错位", open: "project:1")\n  }\n}',
+  '@panel {\n  @header {\n    @text("甲")\n  }\n  @header {\n    @text("乙")\n  }\n  @text("错位")\n}',
+  '@project(1) {\n  @text("错位")\n}',
 ])('非法子项仅使所属组件失效，保留相邻正文和操作 %s', body => {
-  const host = render(body + '\ntext 正常内容\nbutton label=正常操作 open=project:2')
-  const line = body.includes('@header') ? 4 : 2
+  const host = render(body + '\n@text("正常内容")\n@button(label: "正常操作", open: "project:2")')
+  const line = body.includes('@header') ? 5 : 2
   expect(host.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
   expect(host.textContent).toContain('正常内容')
   expect(host.textContent).not.toContain('错位')
@@ -546,16 +590,32 @@ it.each([
 })
 
 it('状态声明错误不污染其他行，时间轴的时间与条件表达式独立', () => {
-  const html = dsl('state active=3\ntimeline\n  item when="10:30" label=开始\nfile "/personal/目录/带 空格,逗号.pdf"')
+  const html = dsl('@state(active: 3)\n@timeline {\n  @item(when: "10:30", label: "开始")\n}\n@file("/personal/目录/带 空格,逗号.pdf")')
   expect(html).toContain('10:30')
   expect(html).toContain('data-smart-objects')
   expect(html).toContain(i18n.global.t('smartView.invalidLine',{line:1}))
 })
 
 it('网格内逐行隔离错误，保留其他分组和页脚，行号不回显内容', () => {
-  const html = dsl(['panel label=看板','  @header','    text 今日','  grid 2','    section 项目',
-    '      projects [11,22]','    section 资料','      file "未闭合','      note 3','  @footer','    text 完成'].join('\n'))
-  expect(html).toContain(i18n.global.t('smartView.invalidLine',{line:8}))
+  const html = dsl(`@panel(label: "看板") {
+  @header {
+    @text("今日")
+  }
+  @grid(2) {
+    @section(项目) {
+      @projects([11,22])
+    }
+    @section(资料) {
+      @file("未闭合)
+      @note(3)
+    }
+  }
+  @footer {
+    @text("完成")
+  }
+}
+`)
+  expect(html).toContain(i18n.global.t('smartView.invalidLine',{line:10}))
   expect(html).not.toContain('未闭合')
   expect(html.match(/data-smart-objects/g)).toHaveLength(2)
   expect(html).toContain('今日')
@@ -563,11 +623,22 @@ it('网格内逐行隔离错误，保留其他分组和页脚，行号不回显�
 })
 
 it('简写支持状态、具名双栏、绑定、筛选和受限动作', () => {
-  const html = dsl(['state more=true mode=a','split 60:40 fixed=primary:rail secondaryWhen=more:true',
-    '  @primary','    button label=详情 toggle=more','    button label=进入 open=project:2',
-    '    button label=切换 set=mode:b','    slider id=x label=值 min=1 max=10 value=5',
-    '  @secondary','    metric label=数据 bind=x when=mode:a','    list filter=lte:x',
-    '      item label=记录 value=1 url="https://example.com/"'].join('\n'))
+  const html = dsl(`@state(more: true, mode: a)
+@split("60:40", fixed: "primary:rail", secondaryWhen: "more:true") {
+  @primary {
+    @button(label: "详情", toggle: more)
+    @button(label: "进入", open: "project:2")
+    @button(label: "切换", set: "mode:b")
+    @slider(id: x, label: "值", min: 1, max: 10, value: 5)
+  }
+  @secondary {
+    @metric(label: "数据", bind: x, when: "mode:a")
+    @list(filter: lte(x)) {
+      @item(label: "记录", value: 1, url: "https://example.com/")
+    }
+  }
+}
+`)
   for (const key of ['data-smart-fixed','data-smart-set','data-smart-kind','data-smart-when','data-smart-bind','https://example.com/']) expect(html).toContain(key)
   const host = document.createElement('div')
   host.innerHTML = html
@@ -575,21 +646,23 @@ it('简写支持状态、具名双栏、绑定、筛选和受限动作', () => {
 })
 
 it('流式只提交换行后的完整编号，坏行不阻断下文', () => {
-  const start = '~~~gugu-ui\nstack\n  project 1'
+  const start = '~~~gugu-ui\n@stack {\n  @project(1'
   expect(renderMdStream(start)).not.toContain('data-smart-objects')
-  const next = renderMdStream(start+'2\n  file "未闭合\n  text 追加内容\n')
+  const next = renderMdStream(start+'2)\n  @file("未闭合\n  @text("追加内容")\n')
   expect(next).toContain('data-smart-objects')
   expect(next).toContain('追加内容')
   expect(next).not.toContain('chat-smart-view-notice')
 })
 
 it('网页动作沿用聊天外链行为，无效地址不生成导航入口', () => {
-  const host = render(`stack
-  button label=打开网页 url="https://example.com/?a=1&b=2"
-  button label=无效地址 url="javascript:alert(1)"
-  list
-    item label=公开资料 url=http://example.com/docs
-    item label=普通记录 url="https://user@example.com/"`)
+  const host = render(`@stack {
+  @button(label: "打开网页", url: "https://example.com/?a=1&b=2")
+  @button(label: "无效地址", url: "javascript:alert(1)")
+  @list {
+    @item(label: "公开资料", url: "http://example.com/docs")
+    @item(label: "普通记录", url: "https://user@example.com/")
+  }
+}`)
   const links = [...host.querySelectorAll<HTMLAnchorElement>('.chat-smart-view a')]
   expect(links.map(link => link.getAttribute('href'))).toEqual(['https://example.com/?a=1&b=2', 'http://example.com/docs'])
   expect(links.every(link => link.target === '_blank' && link.relList.contains('noopener') && link.relList.contains('noreferrer'))).toBe(true)
@@ -601,8 +674,9 @@ it('智能视图中的链接保留完整标题和详情，同一来源在正文�
   const url = 'https://example.com/news'
   const label = '这是一条应当在智能视图的列表中完整展示的长标题'
   const detail = '列表中的附加说明应随标题一起保留'
-  const source = fence(`list
-  item label=${label} detail=${detail} url=${url}`) + `\n\n来源：[示例新闻](${url})`
+  const source = fence(`@list {
+  @item(label: "${label}", detail: "${detail}", url: "${url}")
+}`) + `\n\n来源：[示例新闻](${url})`
   const decorated = decorateChatSources(renderMd(source), [
     { url, title: '来源标题', site: '示例站点', summary: '', date: '' },
   ])
@@ -621,9 +695,9 @@ it('智能视图中的链接保留完整标题和详情，同一来源在正文�
 
 it('无效布局和未注册动作不生成控件', () => {
   for (const body of [
-    'button label=执行 action.type=submit action.id=12',
-    'button label=执行 open=file:12',
-    'list filter=lte:missing',
+    '@button(label: "执行", action.type: submit, action.id: 12)',
+    '@button(label: "执行", open: "file:12")',
+    '@list(filter: lte(missing))',
   ]) {
     const host = render(body)
     expect(host.querySelector('.chat-smart-layout-view')).toBeNull()
@@ -631,10 +705,10 @@ it('无效布局和未注册动作不生成控件', () => {
   }
 })
 
-it.each(['','stack\n  '])('增量追加组件和收尾时保留已经编辑的输入框 %s', async prefix => {
+it.each(['','@stack {\n'])('增量追加组件和收尾时保留已经编辑的输入框 %s', async prefix => {
   const { createApp, h, nextTick, ref } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = ref('~~~gugu-ui\n' + prefix + 'input inputType=text id=draft label=草稿\n')
+  const source = ref('~~~gugu-ui\n' + prefix + '@input(inputType: text, id: draft, label: "草稿")\n')
   const presenting = ref(true)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, {
@@ -645,11 +719,11 @@ it.each(['','stack\n  '])('增量追加组件和收尾时保留已经编辑的�
   try {
     const input = host.querySelector('input')!
     input.value = '已输入'
-    source.value += (prefix ? '  ' : '') + 'text 追加内容\n'
+    source.value += (prefix ? '  ' : '') + '@text("追加内容")\n'
     await nextTick()
     expect(host.querySelector('input')).toBe(input)
     expect(host.textContent).toContain('追加内容')
-    source.value += '~~~'
+    source.value += (prefix ? '}\n' : '') + '~~~'
     presenting.value = false
     await nextTick()
     expect(host.querySelector('input')).toBe(input)
@@ -664,8 +738,8 @@ it('流式末帧新增双栏对象后无需下一条消息即可显示详情和�
   const { createPinia } = await import('pinia')
   const { projectAccessKey } = await import('@/api/projects')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const prefix = '摘要\n\n```gugu-ui\npanel label=工作台\n  metric label=进行中 value=2\n'
-  const text = ref(prefix + '```')
+  const prefix = '摘要\n\n```gugu-ui\n@panel("工作台") {\n  @metric("进行中", 2)\n'
+  const text = ref(prefix + '}\n```')
   const host = document.createElement('div')
   const get = vi.fn(async (id:number) => ({id,name:'项目'+id,status:'active',stages:[]}))
   const app = createApp(() => h(Citations, {html:renderMd(text.value),text:text.value,presenting:false}))
@@ -673,10 +747,19 @@ it('流式末帧新增双栏对象后无需下一条消息即可显示详情和�
   app.mount(host)
   try {
     await nextTick()
-    text.value = prefix + [
-      '  split 60:40','    @primary','      section 详情','        project 11',
-      '    @secondary','      section 列表','        projects [12,13]','```',
-    ].join('\n')
+    text.value = prefix + `  @split("60:40") {
+    @primary {
+      @section(详情) {
+        @project(11)
+      }
+    }
+    @secondary {
+      @section(列表) {
+        @projects([12,13])
+      }
+    }
+  }
+}` + '\n```'
     await vi.waitFor(() => expect(host.querySelectorAll('button[data-smart-kind="project"]')).toHaveLength(3))
     expect(host.textContent).toContain('项目13')
     expect(get).toHaveBeenCalledTimes(3)
@@ -690,10 +773,11 @@ it('同一消息流式追加和重复引用合并读取，资源更新和账号�
   const { projectAccessKey } = await import('@/api/projects')
   const { accountBoundaryEpoch } = await import('@/utils/accountBoundary')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const text = ref(fence(`stack
-  project 11
-  project 11
-  project 99`))
+  const text = ref(fence(`@stack {
+  @project(11)
+  @project(11)
+  @project(99)
+}`))
   const host = document.createElement('div')
   const pinia = createPinia()
   const record = (name:string) => ({id:11,name,status:'active',currentStage:'s',stages:[
@@ -745,93 +829,125 @@ it('提示词中的对象示例能直接通过正式渲染器且不会退化为�
   expect(kinds).toEqual(expect.arrayContaining(['event','project','file']))
 })
 
-// 复现工作台回复的原始缩进和未声明的计数引用。业务数据和路径使用合成值。
-const dashboard = `state more=false mode=a
-stack
-  panel label=工作台
-    @header
-      text text="示例 · 工作台总览"
-    grid 4
-      metric label=项目总数 value=72 unit=个
-      metric label=进行中 value=7 unit=个
-      metric label="120 天内到期" value=10 unit=项
-      metric label=启用定时任务 value=6 unit=个
-  split 60:40
-    @primary
-      section label=重点对象 · 详情卡
-        grid 2
-          project 65
-          project 74
-          event 107
-          event 108
-    @secondary
-      section label=次要对象 · 紧凑列表
-        projects [17] density=compact
-        notes [595] density=compact
-        canvases [19] density=compact
-  section label=多项目进度概览
-    grid 2
-      project 78
-      project 79
-      project 87
-      project 76
-  section label=跨类型业务组合
-    grid 3
-      stack
-        note 673
-        sticky 691
-        canvas 32
-      stack
-        scheduled-task 30
-        scheduled-task 29
-      stack
-        client 4
-        clients [3] density=compact
-        skill "skill-00000000-0000-4000-8000-000000000001"
-        skills ["S12","u11"] density=compact
-  section label=文件与文件夹
-    grid 2
-      stack
-        file "/personal/a.png"
-        files ["/personal/b.pdf","/personal/c.md"] density=compact
-      stack
-        folder "/personal/d"
-        folders ["/personal/e"] density=compact
-  section label=交互看板
-    switch label=视图 state=mode
-      option id=a label=总览
-        grid 2
-          progress label=编程数学第0段 value=12 max=24 unit=条 color=info
-          chart kind=bar label=车队积分 unit=分
-            point label=Mercedes value=43
-            point label=McLaren value=25
-      option id=b label=明细
-        slider id=ptsW label=积分权重 min=0 max=10 value=5
-        metric label=当前权重 value=5 unit=分 bind=ptsW
-        input id=budget label=顾客预算元 inputType=number value=200
-        input id=minPrice label=最低档价元 inputType=number value=450
-        metric label=预算占最低档比 unit=% bind=budget/minPrice
-        checklist id=reqFields label=头像类必填字段
-          item label=尺寸
-          item label=用途
-          item label=是否商用
-        metric label=已确认必填项 value=0 unit=项 bind=count:reqFields
-    slider id=lapGate label=最快圈门槛 min=85 max=90 value=87
-    metric label=门槛内车手 value=5 unit=位 bind=count:gateList
-    list label=门槛内最快圈 filter=lte:lapGate
-      item label=Ari NORTH detail=Mercedes value=85.407
-      item label=Bo SOUTH detail=Red Bull Racing value=86.142
-      item label=Lin WEST detail=McLaren value=86.171
-      item label=Lee EAST detail=Mercedes value=86.444
-  section label=更多
-    button label=展开更多 toggle=more
-    when=more:true
-      timeline label=到期时间轴
-        item when="2026-12-31" label=动画剪辑交付截止 detail="项目 78 / 日程 107"
-        item when="2027-01-01" label=示例一 截止 detail=项目 70
-        item when="2027-02-14" label=示例二 分镜脚本 detail="项目 79 / 日程 108"`
+// 复现工作台回复的布局和未声明的计数引用。业务数据和路径使用合成值。
+const dashboard = `@state(more: false, mode: a)
+@stack {
+  @panel(label: "工作台") {
+    @header {
+      @text(text: "示例 · 工作台总览")
+    }
+    @grid(4) {
+      @metric(label: "项目总数", value: 72, unit: "个")
+      @metric(label: "进行中", value: 7, unit: "个")
+      @metric(label: "120 天内到期", value: 10, unit: "项")
+      @metric(label: "启用定时任务", value: 6, unit: "个")
+    }
+  }
+  @split("60:40") {
+    @primary {
+      @section(label: "重点对象 · 详情卡") {
+        @grid(2) {
+          @project(65)
+          @project(74)
+          @event(107)
+          @event(108)
+        }
+      }
+    }
+    @secondary {
+      @section(label: "次要对象 · 紧凑列表") {
+        @projects([17], density: compact)
+        @notes([595], density: compact)
+        @canvases([19], density: compact)
+      }
+    }
+  }
+  @section(label: "多项目进度概览") {
+    @grid(2) {
+      @project(78)
+      @project(79)
+      @project(87)
+      @project(76)
+    }
+  }
+  @section(label: "跨类型业务组合") {
+    @grid(3) {
+      @stack {
+        @note(673)
+        @sticky(691)
+        @canvas(32)
+      }
+      @stack {
+        @scheduled-task(30)
+        @scheduled-task(29)
+      }
+      @stack {
+        @client(4)
+        @clients([3], density: compact)
+        @skill("skill-00000000-0000-4000-8000-000000000001")
+        @skills(["S12","u11"], density: compact)
+      }
+    }
+  }
+  @section(label: "文件与文件夹") {
+    @grid(2) {
+      @stack {
+        @file("/personal/a.png")
+        @files(["/personal/b.pdf","/personal/c.md"], density: compact)
+      }
+      @stack {
+        @folder("/personal/d")
+        @folders(["/personal/e"], density: compact)
+      }
+    }
+  }
+  @section(label: "交互看板") {
+    @switch(label: "视图", state: mode) {
+      @option(id: a, label: "总览") {
+        @grid(2) {
+          @progress(label: "编程数学第0段", value: 12, max: 24, unit: "条", color: info)
+          @chart(kind: bar, label: "车队积分", unit: "分") {
+            @point(label: "Mercedes", value: 43)
+            @point(label: "McLaren", value: 25)
+          }
+        }
+      }
+      @option(id: b, label: "明细") {
+        @slider(id: ptsW, label: "积分权重", min: 0, max: 10, value: 5)
+        @metric(label: "当前权重", value: 5, unit: "分", bind: ptsW)
+        @input(id: budget, label: "顾客预算元", inputType: number, value: 200)
+        @input(id: minPrice, label: "最低档价元", inputType: number, value: 450)
+        @metric(label: "预算占最低档比", unit: "%", bind: ratio(budget, minPrice))
+        @checklist(id: reqFields, label: "头像类必填字段") {
+          @item(label: "尺寸")
+          @item(label: "用途")
+          @item(label: "是否商用")
+        }
+        @metric(label: "已确认必填项", value: 0, unit: "项", bind: count(reqFields))
+      }
+    }
+    @slider(id: lapGate, label: "最快圈门槛", min: 85, max: 90, value: 87)
+    @metric(label: "门槛内车手", value: 5, unit: "位", bind: count(gateList))
+    @list(label: "门槛内最快圈", filter: lte(lapGate)) {
+      @item(label: "Ari NORTH", detail: "Mercedes", value: 85.407)
+      @item(label: "Bo SOUTH", detail: "Red Bull Racing", value: 86.142)
+      @item(label: "Lin WEST", detail: "McLaren", value: 86.171)
+      @item(label: "Lee EAST", detail: "Mercedes", value: 86.444)
+    }
+  }
+  @section(label: "更多") {
+    @button(label: "展开更多", toggle: more)
+    @stack(when: "more:true") {
+      @timeline(label: "到期时间轴") {
+        @item(when: "2026-12-31", label: "动画剪辑交付截止", detail: "项目 78 / 日程 107")
+        @item(when: "2027-01-01", label: "示例一 截止", detail: "项目 70")
+        @item(when: "2027-02-14", label: "示例二 分镜脚本", detail: "项目 79 / 日程 108")
+      }
+    }
+  }
+}`
 
-it('工作台的 84 行布局只报告缺失的列表 ID，十种对象和其他交互不受影响', async () => {
+it('工作台的 多层布局只报告缺失的列表 ID，十种对象和其他交互不受影响', async () => {
   const { parseObjectBlock } = await import('@/components/common/gugu-chat/messages/smart/objectBlock')
   const host = document.createElement('div')
   host.innerHTML = dsl(dashboard)
@@ -853,9 +969,9 @@ it('补上列表 id 后计数、比例、切换、清单、条件块均随用户
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   // 对象授权读取单独验证，交互挂载时不访问业务接口。
-  const source = dashboard.replace('list label=门槛', 'list id=gateList label=门槛')
-  const body = source.slice(source.indexOf('  section label=交互看板'))
-  const text = '```gugu-ui\nstate more=false mode=a\nstack\n' + body + '\n```'
+  const source = dashboard.replace('@list(label: "门槛', '@list(id: gateList, label: "门槛')
+  const body = source.slice(source.indexOf('  @section(label: "交互看板"'))
+  const text = '```gugu-ui\n@state(more: false, mode: a)\n@stack {\n' + body + '\n```'
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(Citations, { text, html: renderMd(text), presenting:false }) }).use(i18n)
@@ -895,8 +1011,14 @@ it('补上列表 id 后计数、比例、切换、清单、条件块均随用户
 it('列表计数允许前向引用，拒绝向普通列表求和或使用不存在的数字源', async () => {
   const { updateListCount } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
   const host = document.createElement('div')
-  host.innerHTML = dsl(['metric label=总数 bind=count:rows','metric label=合计 bind=sum:rows',
-    'metric label=比例 bind=x/y','list id=rows','  item label=甲','  item label=乙'].join('\n'))
+  host.innerHTML = dsl(`@metric(label: "总数", bind: count(rows))
+@metric(label: "合计", bind: sum(rows))
+@metric(label: "比例", bind: ratio(x, y))
+@list(id: rows) {
+  @item(label: "甲")
+  @item(label: "乙")
+}
+`)
   updateListCount(host.querySelector<HTMLElement>('[data-smart-list]')!)
   expect(host.querySelector('strong span')?.textContent).toBe('2')
   expect(host.textContent).toContain(i18n.global.t('smartView.sumHint'))
@@ -904,7 +1026,7 @@ it('列表计数允许前向引用，拒绝向普通列表求和或使用不存�
 })
 
 it('分区标题错误保留子项，条件错误不展开，重复列表 id 不覆盖首个来源', () => {
-  const html = dsl('section label="未闭合\n  text 完好\nwhen=bad:true\n  text 不可见\nlist id=rows\n  item label=甲\nlist id=rows\n  item label=乙')
+  const html = dsl('@section(label: "未闭合) {\n  @text("完好")\n}\n@stack(when: "bad:true") {\n  @text("不可见")\n}\n@list(id: rows) {\n  @item(label: "甲")\n}\n@list(id: rows) {\n  @item(label: "乙")\n}')
   expect(html).toContain('完好')
   expect(html).not.toContain('不可见')
   expect(html).toContain('甲')
@@ -913,21 +1035,27 @@ it('分区标题错误保留子项，条件错误不展开，重复列表 id 不
 })
 
 it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据', () => {
-  const host = render(`hero surface=card border=subtle padding=sm radius=lg
-  image src="/personal/封面.png" alt=海岸
-  row gap=xs align=center
-    avatar label=小北
-    badge label=待确认 color=amber
-    icon name=calendar-blank
-  divider
-  callout icon=clock color=warning
-    text text="注意 <script>" size=xl weight=bold
-  grid 3
-    ring label=完成率 value=75 unit=%
-    sparkline values=[-2,0,2] labels=[甲,乙,丙] span=2
-  collapse label=明细
-    table columns=[工序,数量]
-      row values=["<img src=x>",3]`)
+  const host = render(`@hero(surface: card, border: subtle, padding: sm, radius: lg) {
+  @image(src: "/personal/封面.png", alt: "海岸")
+  @row(gap: xs, align: center) {
+    @avatar(label: "小北")
+    @badge(label: "待确认", color: amber)
+    @icon(name: calendar-blank)
+  }
+  @divider
+  @callout(icon: clock, color: warning) {
+    @text(text: "注意 <script>", size: xl, weight: bold)
+  }
+  @grid(3) {
+    @ring(label: "完成率", value: 75, unit: "%")
+    @sparkline(values: [-2,0,2], labels: [甲,乙,丙], span: 2)
+  }
+  @collapse(label: "明细") {
+    @table(columns: [工序,数量]) {
+      @row(values: ["<img src=x>",3])
+    }
+  }
+}`)
   expect(host.querySelector('[data-smart-error]')).toBeNull()
   expect(host.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('75')
   expect(host.querySelector('polyline')?.getAttribute('points')).not.toContain('NaN')
@@ -938,24 +1066,152 @@ it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据
 })
 
 it.each([
-  'text a surface="#fff"', 'text a padding=12px', 'text a weight=999',
-  'text a align=left', 'text a size=9xl', 'text a radius=999', 'text a gap=huge',
-  'text a border=red', 'grid 2\n  text a span=3', 'ring label=a value=110',
-  'sparkline values=[1]', 'sparkline values=[1,2] labels=[甲]',
-  'table columns=[a,b]\n  row values=[1]', 'icon name=unknown',
-  'image src="https://example.com/a.png" alt=a', 'image src="/personal/../x.png" alt=a',
-  'image src="/personal/a.html" alt=a', 'callout icon=bad\n  text a',
+  '@text("a", surface: "#fff")', '@text("a", padding: 12px)', '@text("a", weight: 999)',
+  '@text("a", align: left)', '@text("a", size: 9xl)', '@text("a", radius: 999)', '@text("a", gap: huge)',
+  '@text("a", border: red)', '@grid(2) {\n  @text("a", span: 3)\n}', '@ring(label: "a", value: 110)',
+  '@sparkline(values: [1])', '@sparkline(values: [1,2], labels: [甲])',
+  '@table(columns: [a,b]) {\n  @row(values: [1])\n}', '@icon(name: unknown)',
+  '@image(src: "https://example.com/a.png", alt: "a")', '@image(src: "/personal/../x.png", alt: "a")',
+  '@image(src: "/personal/a.html", alt: "a")',
 ])('局部隔离无效样式、数据和图片来源 %s', input => {
-  const host = render(input + '\ntext 保留后续内容')
+  const host = render(input + '\n@text("保留后续内容")')
   expect(host.querySelector('[data-smart-error]')).not.toBeNull()
   expect(host.textContent).toContain('保留后续内容')
   expect(host.querySelector('img,[data-smart-objects]')).toBeNull()
 })
 
 it('图片和文件合并计数，跨列信息不进入业务引用', () => {
-  const host = render(`grid 2
-  projects [${Array.from({length:30},(_,i)=>i+1)}] span=2
-image src="/personal/封面.png" alt=封面`)
+  const host = render(`@grid(2) {
+  @projects([${Array.from({length:30},(_,i)=>i+1)}], span: 2)
+}
+@image(src: "/personal/封面.png", alt: "封面")`)
   expect(host.querySelectorAll('[data-smart-objects]')).toHaveLength(1)
   expect(host.querySelector('[data-smart-error]')?.getAttribute('data-smart-error')).toBe('limitHint')
+})
+
+it('自动排版按原顺序配对等量卡片和进度，不跨条件或显式跨列重组', () => {
+  const sample = (extra='', count=3)=>[
+    '@state(show: true)','@stack {','  @grid(2) {',`    @note(10${extra})`,'    @note(11)','    @note(12)','  }',
+    ...Array.from({length:count},(_,i)=>`  @progress(label: "批次${i}", value: ${i+1})`),'}',
+  ].join('\n')
+  const host = render(sample())
+  const cards = [...host.querySelectorAll<HTMLElement>('[data-smart-objects]')]
+  expect(cards).toHaveLength(3)
+  cards.forEach((card,i)=>{
+    expect(card.nextElementSibling?.textContent).toContain(`批次${i}`)
+  })
+  for (const body of [sample(', when: "show:true"'),sample(', span: 2'),sample('',2)]) {
+    const view=render(body)
+    expect(view.querySelector('[data-smart-error]')).toBeNull()
+    expect(view.querySelectorAll('[data-smart-objects] + .chat-smart-progress-block')).toHaveLength(0)
+  }
+})
+
+it('统计与对象分区自动分行，固定或受状态控制的侧栏仍独立，显式折叠保持关闭', () => {
+  const sample=(extra:string)=>`@state(open: false)
+@split("40:60"${extra}) {
+  @primary {
+    @section(数据) {
+      @chart(kind: bar, label: "分数") {
+        @point(label: "甲", value: 3)
+      }
+      @ring(label: "完成", value: 25)
+    }
+  }
+  @secondary {
+    @section(资料) {
+      @grid(2) {
+        @note(11)
+        @note(12)
+      }
+      @collapse(label: "补充") {
+        @text("详情")
+      }
+    }
+  }
+}`
+  for (const extra of ['', ', fixed: "primary:rail"',', secondaryWhen: "open:true"']) {
+    const view=render(sample(extra))
+    expect(view.querySelector('[data-smart-error]')).toBeNull()
+    expect(view.querySelectorAll('[data-smart-objects]')).toHaveLength(2)
+    expect(!!view.querySelector('.chat-smart-split')).toBe(!!extra)
+    expect(view.querySelector<HTMLDetailsElement>('details.smart-collapse')?.open).toBe(false)
+    if (extra.includes('secondaryWhen')) expect(view.querySelector('[hidden] [data-smart-objects]')).not.toBeNull()
+  }
+})
+
+it('括号和花括号决定分组，模板按值展开，常量与参数不跨围栏', () => {
+  const host = render(`#let tone = teal
+#let stat(name, n) = {
+  @metric(name, n, color: tone)
+}
+@grid(2)
+{
+#stat("甲, (已完成)", 3)
+    #stat("乙", 5)
+}`)
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  expect(host.querySelectorAll('[data-smart-color="teal"]')).toHaveLength(2)
+  expect(host.textContent).toContain('甲, (已完成)')
+  expect(host.textContent).toContain('5')
+  expect(render('#stat("甲", 1)').querySelector('[data-smart-error]')).not.toBeNull()
+})
+
+it('模板不执行文本、不允许递归，不绕过对象权限和引用上限', () => {
+  const host = render(String.raw`#let caption(name) = {
+  @text(name)
+}
+#caption("标题\n@project(42)")
+#let loop(x) = {
+  #loop(x)
+}
+#loop(2)
+#let ref(path) = {
+  @file(path)
+}
+#ref("/personal/../secret")
+@text("保留下一项")`)
+  expect(host.querySelectorAll('[data-smart-error]')).toHaveLength(2)
+  expect(host.querySelector('[data-smart-objects]')).toBeNull()
+  expect(host.textContent).toContain('保留下一项')
+  const overflow = render(`#let batch() = {
+  @projects([${Array.from({length:16},(_,i)=>i+1)}])
+}
+#batch()
+#batch()`)
+  expect(overflow.querySelector('[data-smart-error="limitHint"]')).not.toBeNull()
+})
+
+it('不接受缩进协议、未配对的块和未授权调用，文本误写到列表数值时提示修法', () => {
+  for (const input of ['stack\n  project 1','@panel {\n@project(1)', '@metric("统计", bind: run(x))',
+    '@list(filter: gte(value, x)) {\n@item("甲", value: 1)\n}', '@project(1, id: 2)']) {
+    const host = render(input)
+    expect(host.querySelector('[data-smart-error]')).not.toBeNull()
+    expect(host.querySelector('[data-smart-objects]')).toBeNull()
+  }
+  const list = render('@list {\n@item("邮件", value: "已提交")\n}')
+  expect(list.querySelector('[data-smart-error="rowValueHint"]')?.textContent).toContain('detail')
+})
+
+it('装饰图标只映射受控别名，未知图标保留正文和操作，独立图标给出修正建议', () => {
+  const body = `@callout(icon: success, color: success) {
+  @text("SMTP 已提交")
+}
+@icon("error")
+@callout(icon: notKnown, color: cyan) {
+  @text("收件箱未确认")
+}
+@button("打开", icon: bad, variant: icon, open: "project:11")
+@icon("notKnown")`
+  const host = render(body)
+  expect(host.querySelector('.smart-callout [data-smart-icon="check"]')).not.toBeNull()
+  expect(host.querySelector('[data-smart-icon="warning"]')).not.toBeNull()
+  expect(host.textContent).toContain('SMTP 已提交')
+  expect(host.textContent).toContain('收件箱未确认')
+  expect(host.querySelector('[data-smart-id="11"]')?.textContent).toContain('打开')
+  expect(host.querySelectorAll('[data-smart-warning="icon"]')).toHaveLength(2)
+  expect(host.querySelector('[data-smart-warning="color"]')).not.toBeNull()
+  expect(host.querySelector('[data-smart-error="iconHint"]')?.textContent).toContain('check')
+  expect(host.innerHTML).not.toContain('notKnown')
+  expect(renderMdStream('```gugu-ui\n'+body+'\n')).not.toContain('data-smart-warning')
 })
