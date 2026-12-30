@@ -16,7 +16,7 @@ describe('IM发送文件最小已授权来源',()=>{
   const registry=createToolRegistry({authorize:async()=>true,tools:[createImSendFileTool(port)]})
   const result=await registry.tools.dispatch({id:'call',name:'send_item',input:{attach_id:'7'}},{identity,roundId:'round',signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}})
   expect(calls).toEqual([{identity,roundId:'round',toolCallId:'call',attachId:'7',signal}])
-  expect(result).toMatchObject({kind:'completed',successful:true,mutated:true,value:{delivery_status:'sent'}})
+  expect(result).toMatchObject({kind:'completed',successful:true,mutated:true,value:{delivery_status:'sent',count:1}})
   expect(result).not.toHaveProperty('artifact')
  })
  it('未知外部结果保持unknown；reconcile只读收据，不调用发送',async()=>{
@@ -36,6 +36,6 @@ describe('IM发送文件最小已授权来源',()=>{
   const tool=createImSendFileTool({allowFilePath:true,allowHostAbsolutePath:true,async send(){return {status:'failed',message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}},async recover(){return 'unknown'}})
   const scope={identity,roundId:'round',signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}}
   const result=await tool.execute({path:'/tmp/demo.txt'},scope,{id:'call',name:'send_item',input:{path:'/tmp/demo.txt'}})
-  expect(result).toEqual({kind:'completed',successful:false,mutated:false,value:{delivery_status:'failed',message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}})
+  expect(result).toEqual({kind:'completed',successful:false,mutated:false,value:{delivery_status:'failed',count:0,message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}})
  })
 })

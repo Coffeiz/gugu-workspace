@@ -1,3 +1,4 @@
+import { checkDeliveryFile, imFailure, type DeliveryFile } from './delivery-file.js'
 import { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
 export { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
 import { z } from 'zod'
@@ -84,28 +85,25 @@ export interface ImSendFileInput { identity: RunIdentity; roundId: string; toolC
 export type ImSendFileStatus = 'sent' | 'failed' | 'unknown'
 export type ImSendFileOutcome =
   | ImSendFileStatus
-  | { status: 'failed'; message: string }
+  | { status: 'failed'; message: string; error_code?: string }
   | Extract<ToolResult, { kind: 'waiting' }>
-/** 仅在宿主已核验归属、查到确定失败的持久收据时使用。 */
-export function previousImFailure(previousFailure?: string): ImSendFileOutcome {
-  return { status: 'failed', message: previousFailure ?? '本轮已有该来源的失败记录，请核对来源和平台限制。' }
-}
-
 /** 在投递占位前检查已授权路径。文件后来被移走也不能把已接受或未决投递降为可重试失败。 */
-export async function preflightImPath(signal: AbortSignal, available: () => Promise<boolean>,
-  receipt: () => Promise<ImSendFileStatus | null>): Promise<ImSendFileOutcome | undefined> {
+export async function preflightImPath(signal: AbortSignal, maxBytes: number, inspect: () => Promise<DeliveryFile | undefined>,
+  receipt: () => Promise<ImSendFileStatus | null>): Promise<{ file: DeliveryFile } | { result: ImSendFileOutcome }> {
   signal.throwIfAborted()
   try {
-    const readable = await available()
+    const file = await inspect()
     signal.throwIfAborted()
-    if (readable) return
+    if (file) {
+      const invalid = checkDeliveryFile(file, maxBytes)
+      return invalid ? { result: invalid } : { file }
+    }
     const prior = await receipt()
     signal.throwIfAborted()
-    if (prior === 'sent' || prior === 'unknown') return prior
-    return { status: 'failed', message: '文件不存在或不可访问，请核对完整路径和访问权限。' }
+    return { result: prior === 'sent' || prior === 'unknown' ? prior : imFailure('file_unavailable') }
   } catch {
     signal.throwIfAborted()
-    return 'unknown'
+    return { result: 'unknown' }
   }
 }
 
@@ -122,7 +120,7 @@ export interface ImSendFilePort {
 const output = (result: ImSendFileOutcome): ToolResult => {
   if (typeof result === 'object') {
     if ('kind' in result) return result
-    return { kind: 'completed', successful: false, mutated: false, value: { delivery_status: 'failed', message: result.message } }
+    return { kind: 'completed', successful: false, mutated: false, value: { delivery_status: 'failed', count: 0, message: result.message, ...(result.error_code ? { error_code: result.error_code } : {}) } }
   }
   return result === 'unknown'
     ? { kind: 'unknown' }
@@ -130,7 +128,7 @@ const output = (result: ImSendFileOutcome): ToolResult => {
       kind: 'completed',
       successful: result === 'sent',
       mutated: result === 'sent',
-      value: { delivery_status: result, message: result === 'sent' ? '平台已接受文件发送' : '文件未能发送' },
+      value: { delivery_status: result, count: result === 'sent' ? 1 : 0, message: result === 'sent' ? '平台已接受文件发送' : '文件未能发送' },
     }
 }
 
@@ -162,7 +160,7 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   }
   const keys = Object.keys(properties)
   const single: SendTool = { definition: { name: 'send_item', schema: { type: 'function', function: {
-    name: 'send_item', description: '仅在用户明确要求时发送已授权内容；平台结果不明确时不会重发。'
+    name: 'send_item', description: '仅在用户明确要求时发送已授权内容。每次新调用都会独立投递，结果未知时不要自行重发。'
       + (port.allowFilePath ? '本地文件路径填 path。' : '当前会话不接受直接读取文件库路径，请使用本群已授权的附件 ID。'),
     parameters: { type: 'object', properties, additionalProperties: false,
       ...(keys.length > 1 ? { oneOf: keys.map(key => ({ required: [key] })) } : { required: keys }) },

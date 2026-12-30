@@ -1,4 +1,6 @@
-import { preflightImPath, previousImFailure } from '@gugu/agent/tools/files/send-file'
+import { imFailure, parseDeliveryFile, type DeliveryFile } from '@gugu/agent/tools/files/delivery-file'
+import { imOutboundMediaLimits } from '@gugu/gateway'
+import { preflightImPath } from '@gugu/agent/tools/files/send-file'
 import { personalLibraryPath } from '@gugu/agent/shared/library-paths'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
@@ -21,6 +23,7 @@ type AttachmentScope = 'turn' | 'session' | 'owner'
 
 export function createDesktopAttachmentTools(options: {
   db: SqlDataRuntime['db']
+  imPlatform?: keyof typeof imOutboundMediaLimits
   interactive: boolean
   allowFilePath: boolean
   groupChat: boolean
@@ -29,7 +32,7 @@ export function createDesktopAttachmentTools(options: {
   prepareBatch: NonNullable<ImSendFilePort['prepareBatch']>
   isHostFilePath?: (path: string) => boolean
   authorizeHostFile?: (path: string, selector: unknown, scope: ToolScope, call: ToolCall, confirmation: ReturnType<typeof createSqliteToolConfirmation>) => Promise<
-    { target: { path: string; identity: string } } | { error: string } | Extract<ToolResult, { kind: 'waiting' }>
+    { target: { path: string; identity: string; file?: DeliveryFile } } | { error: string } | Extract<ToolResult, { kind: 'waiting' }>
   >
   sendItemConfirmation?: ReturnType<typeof createSqliteToolConfirmation>
   workspaceBinding: { directory_id?: unknown } | null
@@ -57,12 +60,12 @@ export function createDesktopAttachmentTools(options: {
     }),
     allowHostAbsolutePath: true,
     allowRemoteImage: true,
-    async send({ identity, attachId, filePath, url, signal }, context) {
+    async send({ identity, roundId, toolCallId, attachId, filePath, url, signal }, context) {
       const source = attachId ?? filePath ?? url
       if (!source || !await authorize(identity)) return { status: 'failed', message: '当前会话授权已失效，无法发送文件' }
       if (filePath && groupChat && !await options.authorizeGroupImTool(identity, imFilePathPermission, signal))
         return { status: 'failed', message: '当前群聊身份没有本地文件发送权限' }
-      let hostTarget: { path: string; identity: string } | undefined
+      let hostTarget: { path: string; identity: string; file?: DeliveryFile } | undefined
       if (filePath) {
         const pathKind = classifyHostFilePath(filePath)
         if (pathKind === 'invalid') return { status: 'failed', message: '文件路径无效' }
@@ -84,41 +87,47 @@ export function createDesktopAttachmentTools(options: {
         }
       }
       signal.throwIfAborted()
-      if (filePath && !hostTarget && !context?.pathVerified) {
-        const failure = await preflightImPath(signal, async () => {
-          // 批次已经逐项解析过，只有单发完整路径需要单独查验。
-          if (context?.pathVerified === false) return false
+      let file: DeliveryFile | undefined
+      if (filePath) {
+        const maxBytes = options.imPlatform ? imOutboundMediaLimits[options.imPlatform] : MAX_DESKTOP_ATTACHMENT_BYTES
+        const checked = await preflightImPath(signal, maxBytes, async () => {
+          if (hostTarget) return hostTarget.file
+          if (context?.file || context?.pathVerified === false) return context.file
           const result = await hostRequest('agent.files.sendIdentity', { path: filePath }, signal)
-          return !!result && typeof result === 'object' && 'identity' in result && typeof result.identity === 'string'
-            && 'path' in result && result.path === filePath
+          if (result && typeof result === 'object' && 'path' in result && result.path === filePath && 'file' in result)
+            return parseDeliveryFile(result.file)
         }, async () => {
-          const prior = await desktopImAttachmentDelivery(db, identity, source, 'read')
+          const prior = await desktopImAttachmentDelivery(db, identity, source, 'read', { roundId, toolCallId })
           return !prior ? null : prior.state === 'accepted' ? 'sent' : prior.state === 'rejected' ? 'failed' : 'unknown'
         })
-        if (failure) return failure
+        if ('result' in checked) return checked.result
+        file = checked.file
       }
-      const attempt = await desktopImAttachmentDelivery(db, identity, source, 'begin')
+      const invocation = { roundId, toolCallId }
+      const attempt = await desktopImAttachmentDelivery(db, identity, source, 'begin', invocation)
       if (!attempt) return { status: 'failed', message: attachId
         ? '附件不可投递，请使用当前会话已绑定消息的附件（attached），草稿（draft）不可发送'
         : '无法创建文件投递记录' }
-      if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? previousImFailure(context?.previousFailure) : 'unknown'
+      if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? 'failed' : 'unknown'
       let outcome: 'accepted' | 'rejected' | 'unknown' = 'unknown'
+      let reason = imFailure('platform_rejected')
       try {
         const payload = hostTarget ? { ...attempt, filePath: hostTarget.path, hostIdentity: hostTarget.identity } : attempt
-        const result = await hostRequest('agent.im.sendAttachment', payload, signal)
+        const result = await hostRequest('agent.im.sendAttachment', file ? { ...payload, fileRevision: file.revision } : payload, signal)
+        if (result === 'file_changed' || result === 'delivery_failed') { reason = imFailure(result); outcome = 'rejected' }
         if (result === 'accepted' || result === 'rejected') outcome = result
       } catch { /* 已占位的请求失去结果时保留未知。 */ }
       // 回执落库中断时保留 sending 占位，单发与批量都必须报告未知。
-      const receipt = await desktopImAttachmentDelivery(db, identity, source, outcome).catch(() => null)
+      const receipt = await desktopImAttachmentDelivery(db, identity, source, outcome, invocation).catch(() => null)
       return receipt?.state === 'accepted' ? 'sent'
-        : receipt?.state === 'rejected' ? { status: 'failed', message: '文件无法读取、超过大小限制或被平台拒绝发送' }
+        : receipt?.state === 'rejected' ? reason
         : 'unknown'
     },
-    async recover({ identity, attachId, filePath, url }) {
+    async recover({ identity, roundId, toolCallId, attachId, filePath, url }) {
       const source = attachId ?? filePath ?? url
       if (!source || !await authorize(identity)) return 'unknown'
       if (filePath && groupChat && !await options.authorizeGroupImTool(identity, imFilePathPermission)) return 'unknown'
-      const receipt = await desktopImAttachmentDelivery(db, identity, source, 'read')
+      const receipt = await desktopImAttachmentDelivery(db, identity, source, 'read', { roundId, toolCallId })
       return receipt?.state === 'accepted' ? 'sent' : receipt?.state === 'rejected' ? 'failed' : 'unknown'
     },
   }

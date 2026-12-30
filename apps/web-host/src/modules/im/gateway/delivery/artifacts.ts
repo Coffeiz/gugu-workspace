@@ -3,7 +3,7 @@ import { sendImMedia, validateImOutboundFile } from '@gugu/gateway'
 import type { FileHandle } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { Pool } from 'pg'
-import { openLocalFile } from '@gugu/fs/node'
+import { localFileRevision, openLocalFile } from '@gugu/fs/node'
 import { normalizePersistentArtifact, type RunIdentity } from '@gugu/core/agent'
 import { type ImActor } from '@gugu/core/im/access'
 import { imCanUseTool, imOwnerPrivate, isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
@@ -26,12 +26,14 @@ class Rejected extends Error { constructor() { super('IM 制品投递未完成')
 export function createImRunArtifactSender(options: {
   pool: Pick<Pool, 'query'>; secretKey: string; storageRoot: string; identity: RunIdentity; actor: ImActor
   scope: ImAttachmentScope; messageIds: readonly string[]; payload: Readonly<Record<string, unknown>>
+  pathFiles?: Pick<ReturnType<typeof createWorkspaceFileReads>, 'openSandboxPath'>
   sender(binding: NodeImBotBinding): GatewayPlatformSender | null
   /** 实时校验Bot、actor及冻结出站权限版本；不要求已终态Run仍持有活动执行租约。 */
   authorize(): Promise<boolean>
-}): (input: Parameters<ImRunDeliveryPorts<unknown>['sender']['artifact']>[0], signal?: AbortSignal, image?: RemoteImage) => ReturnType<ImRunDeliveryPorts<unknown>['sender']['artifact']> {
+}): (input: Parameters<ImRunDeliveryPorts<unknown>['sender']['artifact']>[0], signal?: AbortSignal, image?: RemoteImage,
+  guardFile?: { revision: string; fail(code: 'file_changed' | 'platform_rejected'): void }) => ReturnType<ImRunDeliveryPorts<unknown>['sender']['artifact']> {
   const proof = createImRunScope(options), { identity, actor, scope, payload, binding } = proof
-  const pathFiles = createWorkspaceFileReads(options.pool, options.storageRoot)
+  const pathFiles = options.pathFiles ?? createWorkspaceFileReads(options.pool, options.storageRoot)
   const scopeKey = imAttachmentScopeKey(scope)
   let source: ImAcceptedSource | undefined
   async function authorized() {
@@ -75,7 +77,12 @@ export function createImRunArtifactSender(options: {
       return data.subarray(0, offset)
     } finally { await handle.close() }
   }
-  return async (input, signal, image) => {
+  return async (input, signal, image, guardFile) => {
+    async function unchanged(handle: FileHandle) {
+      if (!guardFile || localFileRevision(await handle.stat({ bigint: true })) === guardFile.revision) return true
+      guardFile.fail('file_changed')
+      return false
+    }
     let started = false
     try {
       if (!same(input.identity, identity) || !input.deliveryId) throw new Rejected()
@@ -102,14 +109,17 @@ export function createImRunArtifactSender(options: {
         if (!isVerifiedImOwner(actor)) throw new Rejected()
         const opened = await pathFiles.openSandboxPath(identity.ownerId, filePath as string)
         const suffix = extname(opened.fileName).slice(1)
-        resolved = { ...metadata(suffix ? opened.fileName.slice(0, -suffix.length - 1) : opened.fileName,
-          suffix, opened.mimeType, opened.size), identity: opened.identity }
+        try {
+          if (!await unchanged(opened.handle)) throw new Rejected()
+          resolved = { ...metadata(suffix ? opened.fileName.slice(0, -suffix.length - 1) : opened.fileName,
+            suffix, opened.mimeType, opened.size), identity: opened.identity }
+        } catch (error) { await opened.handle.close(); throw error }
         data = await bytes(opened.handle, resolved, signal)
         readAllowed = async () => {
           await authorized()
           const current = await pathFiles.openSandboxPath(identity.ownerId, filePath as string).catch(() => null)
           if (!current) return false
-          try { return current.identity === resolved.identity && current.size === resolved.size }
+          try { return await unchanged(current.handle) && current.identity === resolved.identity && current.size === resolved.size }
           finally { await current.handle.close() }
         }
       }
@@ -122,6 +132,7 @@ export function createImRunArtifactSender(options: {
       const result = await sendImMedia({ platform: sender, scope, file: resolved, bytes: data,
         qqReplyMessageId: scope.platform === 'qq' && typeof payload.message_id === 'string' ? payload.message_id : undefined,
         feishuChatId: object(last) ? last.chat_id : null, wechatContextToken: payload.context_token, signal, authorize: guard })
+      if (result?.receipt.outcome === 'rejected') guardFile?.fail('platform_rejected')
       if (!result) throw new Rejected()
       return imAcceptedEvidence({ scope, source: source!, ...result, kind: 'artifact', bytes: data })
     } catch (error) { return error instanceof Rejected ? 'rejected' : started ? 'unknown' : 'rejected' }

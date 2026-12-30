@@ -1538,6 +1538,19 @@ it('桌面 IM 仅在授权后合并绝对路径、完整路径和下载简称，
     input: typeof paths === 'string' ? { path: paths } : { items: paths.map(path => ({ path })) } }, scope)
   const logical = '/personal/下载/' + name
   const aliases = ['下载/' + name, 'download/' + name]
+  const version = async (path: string) => {
+    const resolved = await files.agentSendIdentity({ path }, scope.signal)
+    if (!resolved || !('file' in resolved) || !resolved.file) throw Error('缺少文件版本')
+    return resolved.file.revision
+  }
+  const original = await version(logical)
+  expect(await version(absolute)).toBe(original)
+  const before = await files.agentReadSendFile(logical, scope.signal, undefined, { expectedRevision: original })
+  await writeFile(absolute, '乙')
+  expect(await version(logical)).not.toBe(original)
+  expect(await before?.authorize()).toBe(false)
+  expect(await files.agentReadSendFile(absolute, scope.signal, undefined, { expectedRevision: original })).toBeNull()
+  await writeFile(absolute, '甲')
   for (const alias of aliases) expect(await dispatch(alias)).toMatchObject({ successful: true })
   for (const paths of [[logical, absolute, ...aliases], [absolute, ...aliases, logical]]) {
     expect(await dispatch(paths)).toMatchObject({ value: { count: 1, results: [

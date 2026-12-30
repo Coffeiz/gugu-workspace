@@ -1,3 +1,4 @@
+import { deliveryFile, parseDeliveryFile } from '@gugu/agent/tools/files/delivery-file'
 import { downloadCandidates } from '@gugu/agent/shared/library-paths'
 import type { PrepareSendBatch, ResolveSendPath } from '@gugu/agent/tools/files/send-file'
 import { confirmBatch } from '@gugu/core/agent'
@@ -137,14 +138,14 @@ export async function createDesktopFileTools(options: {
     if (!grant) return { error: '当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）' } as const
     const target = await hostTarget(path)
     if (!target) return { error: '本机文件不存在或不可访问' }
-    const result = await authorizeTargets(access, grant, target, selector, scope, call, confirmation, existingGrantOnly)
+    const result = await authorizeTargets(access, grant, { path: target.path, identity: target.identity }, selector, scope, call, confirmation, existingGrantOnly)
     return result ?? { target }
   }
   async function hostTarget(path: string) {
     const actual = await realpath(path).catch(() => null)
     const info = actual && await stat(actual, { bigint: true }).catch(() => null)
     return actual && info && info.isFile()
-      ? { path: actual, identity: [info.dev, info.ino, info.birthtimeNs].join('.') } : null
+      ? { path: actual, file: deliveryFile(info), identity: [info.dev, info.ino, info.birthtimeNs].join('.') } : null
   }
   async function authorizeTargets(access: NonNullable<Awaited<ReturnType<typeof readHostAccess>>>,
     grant: NonNullable<ReturnType<typeof desktopHostAuthorization>>, target: unknown, selector: unknown,
@@ -169,7 +170,7 @@ export async function createDesktopFileTools(options: {
     const aliases = downloadCandidates(path)
     if (access && isHostFilePath(path)) {
       const checked = await access.check(path)
-      if (checked) return 'error' in checked ? checked : { path, identity: checked.target.identity }
+      if (checked) return 'error' in checked ? checked : { ...checked.target, path }
     }
     const value = await hostRequest('agent.files.sendIdentity', { path }, signal)
     signal.throwIfAborted()
@@ -177,7 +178,7 @@ export async function createDesktopFileTools(options: {
       if ('ambiguous' in value) return { error: '两个下载目录有同名文件，请使用保存回执的 send_path 或完整文件库路径' }
       if ('identity' in value && typeof value.identity === 'string' && 'path' in value && typeof value.path === 'string'
         && (aliases.length ? aliases.includes(value.path) : value.path === path))
-        return { path: value.path, identity: value.identity }
+        return { path: value.path, identity: value.identity, file: parseDeliveryFile('file' in value && value.file) }
     }
     if (aliases.length) return { error: '未找到下载目录中的文件，请使用保存回执的 send_path 或完整文件库路径' }
     // 文件夹仍由卡片端口核验，恢复阶段不读取库外文件。
@@ -203,7 +204,9 @@ export async function createDesktopFileTools(options: {
     }
     // 恢复时即使所有文件都已变成库内对象，也不能绕过原确认凭据。
     if (targets.size && access && grant) {
-      const result = await authorizeTargets(access, grant, [...targets], call.input, scope, call, sendItemConfirmation)
+      // 授权绑定路径和文件身份。投递版本另行比对，移回原文件不应使已有确认失效。
+      const identities = [...targets].map(([path, target]) => [path, { path: target.path, identity: target.identity }])
+      const result = await authorizeTargets(access, grant, identities, call.input, scope, call, sendItemConfirmation)
       if (result) return 'error' in result ? fail(result.error) : result
     } else if (scope.resolution) return fail('文件目标或授权已变化，请重新发起操作')
     return { async check(path) {

@@ -1,3 +1,4 @@
+import type { DeliveryFile } from './delivery-file.js'
 import { z } from 'zod'
 import { downloadCandidates } from '../../shared/library-paths.js'
 import type { RunIdentity, ToolCall, Json, ToolResult } from '../../models.js'
@@ -24,12 +25,12 @@ export function validSendPath(path: string) {
 
 // 预检结果只在本次执行内传递，不进入工具参数、历史或恢复回执。
 export type ResolveSendPath = (path: string, identity: RunIdentity, signal: AbortSignal, access?: SendBatchAccess) =>
-  Promise<{ path: string; identity?: string } | { error: string }>
+  Promise<{ path: string; identity?: string; file?: DeliveryFile } | { error: string }>
 export interface SendBatchAccess {
-  check(path: string): Promise<{ target: { path: string; identity: string } } | { error: string } | undefined>
+  check(path: string): Promise<{ target: { path: string; identity: string; file?: DeliveryFile } } | { error: string } | undefined>
 }
 export type PrepareSendBatch = (paths: string[], scope: ToolScope, call: ToolCall) => Promise<SendBatchAccess | ToolResult>
-export type SendItemContext = { pathVerified?: boolean; previousFailure?: string }
+export type SendItemContext = { pathVerified?: boolean; file?: DeliveryFile }
 export type SendTool = Omit<ToolDefinition, 'execute'> & {
   execute(input: unknown, scope: ToolScope, call: ToolCall, access?: SendBatchAccess, item?: SendItemContext): Promise<ToolResult>
 }
@@ -58,10 +59,10 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
   async function run(entries: Item[], invoke: (item: Item, context: SendItemContext) => Promise<ToolResult>, identity: RunIdentity,
     scope?: ToolScope, access?: SendBatchAccess): Promise<ToolResult> {
     const signal = scope?.signal ?? AbortSignal.timeout(10_000)
-    const results: { index: number; status: string; duplicate_of?: number; message?: string }[] = []
+    const results: { index: number; status: string; duplicate_of?: number; message?: string; error_code?: string }[] = []
     const seen = new Map<string, number>()
     // 同批失败原因仅供宿主确认命中旧失败收据时展示，绝不用于跳过授权或阻止下一项。
-    const failures = new Map<string, string>()
+    const failures = new Map<string, { message: string; error_code?: string }>()
     const files: unknown[] = []
     const cards = new Map<string, unknown>()
     let mutated = false
@@ -96,10 +97,16 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
         continue
       }
       signal.throwIfAborted()
+      // 同一来源保留首次失败原因。只有平台明确拒绝时才跨别名复用失败，预检失败不影响其他路径。
       const sourceKey = JSON.stringify([key, raw])
+      const failure = failures.get(sourceKey) ?? failures.get(fingerprint)
+      if (failure) {
+        results.push({ index, status: 'failed', ...failure })
+        continue
+      }
       let result: ToolResult
       try {
-        result = await invoke(source, { pathVerified: resolved && !!resolved.identity, previousFailure: failures.get(sourceKey) })
+        result = await invoke(source, { pathVerified: resolved && !!resolved.identity, file: resolved?.file })
       } catch {
         scope?.signal.throwIfAborted()
         // 发送端异常时可能已被平台接受，不能标成可安全重试。
@@ -117,8 +124,10 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
       mutated ||= result.mutated
       if (!result.successful) {
         const detail = object(result.value) ? result.value.message ?? result.value.error : undefined
-        if (mode === 'im' && typeof detail === 'string') failures.set(sourceKey, detail)
-        results.push({ index, status: 'failed', ...(typeof detail === 'string' ? { message: detail } : {}) })
+        const code = object(result.value) ? result.value.error_code : undefined
+        const failure = typeof detail === 'string' ? { message: detail, ...(typeof code === 'string' ? { error_code: code } : {}) } : undefined
+        if (mode === 'im' && failure) failures.set(code === 'platform_rejected' ? fingerprint : sourceKey, failure)
+        results.push({ index, status: 'failed', ...failure })
         continue
       }
       if (mode === 'scheduled') files.push(result.artifact)
@@ -140,7 +149,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
 
   return { ...single, strictArrayFields: ['items'],
     definition: { ...single.definition, schema: { ...single.definition.schema, function: { ...fn, parameters,
-      description: String(fn.description) + ' 多项用 items 按序发送（1 至 10 项），每项仅一个来源，不混用顶层字段。' } } },
+      description: String(fn.description) + ' 多项用 items（1 至 10 项），每项一个来源，不混用顶层字段。按序处理，同批仅对已成功或结果未知的项去重，失败项逐项报错。' } } },
     validate: input => batch(input) ? schema.safeParse(input) : single.validate(input),
     ...(single.effectForInput ? { effectForInput: (input: unknown) => batch(input)
       ? input.items.some(item => !invalidPath(item) && single.effectForInput!(item) === 'write') ? 'write' : 'read'
@@ -152,8 +161,8 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
         && downloadCandidates(input.path).length && single.validate(input).success) {
         const target = await resolvePath(input.path, scope.identity, scope.signal)
         if ('error' in target) return { kind: 'completed', successful: false, mutated: false,
-          value: { delivery_status: 'failed', message: target.error } }
-        return single.execute({ ...input, path: target.path }, scope, call, undefined, { pathVerified: !!target.identity })
+          value: { delivery_status: 'failed', count: 0, message: target.error } }
+        return single.execute({ ...input, path: target.path }, scope, call, undefined, { pathVerified: !!target.identity, file: target.file })
       }
       const paths = entries ? entries.flatMap(item => item.path && !invalidPath(item) ? [item.path] : [])
         : mode === 'cards' && object(input) && Array.isArray(input.path) && single.validate(input).success

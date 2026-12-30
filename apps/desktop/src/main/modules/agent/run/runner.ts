@@ -885,6 +885,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         core, ownerId, databasePath, interactive, authorizeWrite, resolveProxy, getRuntime: () => mcpRuntime,
       })
     const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
+      imPlatform: desktopScheduleImPlatforms.find(value => value === imSession?.platform),
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
       authorizeGroupImTool, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, sendItemConfirmation,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,

@@ -321,21 +321,21 @@ it('桌面收件与附件暂存原子提交，重复收件不创建附件', asyn
         VALUES (${prepared.sessionId},0,'user','测试历史附件',CURRENT_TIMESTAMP) RETURNING id`.execute(runtime.db)
       await sql`UPDATE chat_attachments SET message_id=${previous!.id} WHERE attach_id=${attachment.attachId}`.execute(runtime.db)
       const delivery = (action: Parameters<typeof desktopImAttachmentDelivery>[3]) =>
-        desktopImAttachmentDelivery(runtime.db, identity, attachment.attachId, action)
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, 'b'.repeat(32), 'begin')).toBeNull()
-      expect(await desktopImAttachmentDelivery(runtime.db, { ...identity, runId: 'other' }, attachment.attachId, 'begin')).toBeNull()
+        desktopImAttachmentDelivery(runtime.db, identity, attachment.attachId, action, { roundId: 'round', toolCallId: 'send' })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, 'b'.repeat(32), 'begin', { roundId: 'round', toolCallId: 'send' })).toBeNull()
+      expect(await desktopImAttachmentDelivery(runtime.db, { ...identity, runId: 'other' }, attachment.attachId, 'begin', { roundId: 'round', toolCallId: 'send' })).toBeNull()
       expect(await delivery('begin')).toMatchObject({ state: 'new', ...connection, eventKey: event.eventKey })
       expect(await delivery('begin')).toEqual({ state: 'unknown' })
       const reopened = await openSqliteRuntime(path)
       try {
-        expect(await desktopImAttachmentDelivery(reopened.runtime.db, identity, attachment.attachId, 'begin')).toEqual({ state: 'unknown' })
+        expect(await desktopImAttachmentDelivery(reopened.runtime.db, identity, attachment.attachId, 'begin', { roundId: 'round', toolCallId: 'send' })).toEqual({ state: 'unknown' })
       } finally { await reopened.runtime.close() }
       expect(await delivery('accepted')).toEqual({ state: 'accepted' })
       expect(await delivery('unknown')).toEqual({ state: 'accepted' })
       expect(await delivery('begin')).toEqual({ state: 'accepted' })
       const filePath = '/personal/示例.txt'
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin')).toMatchObject({ state: 'new', filePath, ...connection })
-      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin')).toEqual({ state: 'unknown' })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin', { roundId: 'round', toolCallId: 'send' })).toMatchObject({ state: 'new', filePath, ...connection })
+      expect(await desktopImAttachmentDelivery(runtime.db, identity, filePath, 'begin', { roundId: 'round', toolCallId: 'send' })).toEqual({ state: 'unknown' })
 
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -365,7 +365,7 @@ it('QQ群文字请求可以发送同群历史附件，拒绝其他群的附件',
         session_id: prepared.sessionId, message: '重新发送刚才的图片', client_message_id: prepared.clientId,
       })
       const delivery = (source: string, action: Parameters<typeof desktopImAttachmentDelivery>[3]) =>
-        desktopImAttachmentDelivery(runtime.db, identity, source, action)
+        desktopImAttachmentDelivery(runtime.db, identity, source, action, { roundId: 'round', toolCallId: 'send' })
       expect(await delivery(attachId, 'begin')).toMatchObject({ state: 'new', ...connection, eventKey: event.eventKey })
       expect(await delivery(attachId, 'accepted')).toEqual({ state: 'accepted' })
       expect(await delivery(otherAttachId, 'begin')).toBeNull()

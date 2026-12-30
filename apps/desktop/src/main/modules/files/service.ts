@@ -1,3 +1,4 @@
+import { deliveryFile, type DeliveryFile } from '@gugu/agent/tools/files/delivery-file'
 import { downloadCandidates, downloadDirectory } from '@gugu/agent/shared/library-paths'
 import { validSendPath } from '@gugu/agent/tools/files/send-file'
 import { fileURLToPath } from 'node:url'
@@ -58,6 +59,7 @@ function segments(path: unknown, allowEmpty = false): string[] {
 type FileMoveHistory = {
   from: string; to: string; identity: string; fromParent: string; toParent: string; previousIdentity?: string
 }
+const sendVersion = Symbol('sendVersion')
 const identityOf = (info: { dev: bigint; ino: bigint; birthtimeNs: bigint }) => `${info.dev}.${info.ino}.${info.birthtimeNs}`
 function assertInside(root: string, candidate: string) {
   const path = relative(root, candidate)
@@ -340,6 +342,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     if (!info.isFile()) throw new DesktopError('invalid_request', '请选择普通文件')
     if (identity !== undefined && identity !== identityOf(info)) throw new DesktopError('not_found', '文件已移动或替换')
     return {
+      [sendVersion]: deliveryFile(info),
       workspaceFile: { directoryId, relativePath: parts.join('/'), identity: identityOf(info) },
       displayName: basename(actual), ext: extname(actual).slice(1).toLowerCase(),
       mimeType: mime(actual), sizeBytes: Number(info.size),
@@ -1985,7 +1988,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         return project ? project.locate([]) : null
       })
     },
-    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string }) {
+    async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload, options?: { hostIdentity?: string; expectedRevision?: string }) {
       signal.throwIfAborted()
       const hostIdentity = options?.hostIdentity
       if (hostIdentity !== undefined) {
@@ -2010,6 +2013,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (!handle) return null
         try {
           const before = await handle.stat({ bigint: true })
+          const revision = deliveryFile(before).revision
+          if (options?.expectedRevision && revision !== options.expectedRevision) return null
           if (!before.isFile() || identityOf(before) !== hostIdentity) return null
           const size = Number(before.size)
           if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
@@ -2022,7 +2027,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             offset += bytesRead
           }
           const after = await handle.stat({ bigint: true })
-          if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs) return null
+          if (offset !== size || deliveryFile(after).revision !== revision) return null
           const name = basename(actual)
           const extension = extname(name)
           return {
@@ -2038,7 +2043,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
                 const currentInfo = await lstat(currentPath, { bigint: true }).catch(() => null)
                 return !signal.aborted && !!currentInfo?.isFile()
                   && identityOf(currentInfo) === hostIdentity
-                  && Number(currentInfo.size) === size
+                  && deliveryFile(currentInfo).revision === revision
               } catch {
                 return false
               }
@@ -2054,6 +2059,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       try {
         if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
         const before = await handle.stat({ bigint: true })
+        const revision = deliveryFile(before).revision
+        if (options?.expectedRevision && revision !== options.expectedRevision) return null
         const bytes = Buffer.alloc(size + 1)
         let offset = 0
         while (offset < bytes.length) {
@@ -2063,7 +2070,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           offset += bytesRead
         }
         const after = await handle.stat({ bigint: true })
-        if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs) return null
+        if (offset !== size || deliveryFile(after).revision !== revision) return null
         const extension = extname(name)
         return {
           name: extension ? name.slice(0, -extension.length) : name,
@@ -2075,7 +2082,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
               return !signal.aborted && current?.workspaceFile.directoryId === source.directoryId
                 && current.workspaceFile.relativePath === source.relativePath
                 && current.workspaceFile.identity === source.identity
-                && current.sizeBytes === size
+                && current[sendVersion].revision === revision
                 && await (await scope(source.directoryId))?.locate([]) === root
                 && !signal.aborted
             } catch (error) {
@@ -2092,7 +2099,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       if (Object.keys(params).length !== 1 || typeof path !== 'string' || path.length > 4096 || !validSendPath(path))
         throw new DesktopError('invalid_request', '文件路径无效')
       const candidates = downloadCandidates(path)
-      let match: { path: string; identity: string } | undefined
+      let match: { path: string; identity: string; file: DeliveryFile } | undefined
       for (const candidate of candidates.length ? candidates : [path]) {
         signal.throwIfAborted()
         const preview = isLibraryLogicalPath(candidate)
@@ -2101,7 +2108,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (!preview) continue
         const identity = preview.workspaceFile.identity
         if (match && match.identity !== identity) return { ambiguous: true }
-        match = { path: candidate, identity }
+        match = { path: candidate, identity, file: preview[sendVersion] }
       }
       signal.throwIfAborted()
       return match ?? null

@@ -112,25 +112,26 @@ export function createDesktopImAttachmentSender(directory: string,
     },
     async send(params: Record<string, unknown>, signal?: AbortSignal, readFile?: ReturnType<typeof createDesktopFileService>['agentReadSendFile'],
       openImage?: Parameters<typeof downloadSendFileImage>[1], authorizeRemoteGroup?: (signal: AbortSignal) => Promise<boolean>) {
+      const unavailable = params.fileRevision ? 'delivery_failed' as const : 'rejected' as const
       const { platform, connectionId, eventKey, sealedEvent, attachId, attachment, filePath, hostIdentity, url } = params
       if (typeof platform !== 'string' || typeof connectionId !== 'string' || typeof eventKey !== 'string'
         || typeof sealedEvent !== 'string' || sealedEvent.length > 48_000
         || (url !== undefined && (typeof url !== 'string' || url.length > 4096 || attachId !== undefined || filePath !== undefined || !openImage))
         || (url === undefined && filePath === undefined && (typeof attachId !== 'string' || !/^[0-9a-f]{32}$/.test(attachId)))
         || (filePath !== undefined && (typeof filePath !== 'string' || attachId !== undefined || !readFile))
-        || (hostIdentity !== undefined && typeof hostIdentity !== 'string')) return 'rejected'
+        || (hostIdentity !== undefined && typeof hostIdentity !== 'string')) return unavailable
       const id = key(platform, connectionId)
       const route = routes.get(id)
-      if (!route?.media) return 'rejected'
+      if (!route?.media) return unavailable
       const active = AbortSignal.any([route.signal, ...(signal ? [signal] : [])])
       const authorize = async () => !active.aborted && routes.get(id) === route && await route.authorize() && !active.aborted && routes.get(id) === route
       let started = false
       try {
-        if (!await authorize()) return 'rejected'
+        if (!await authorize()) return unavailable
         const sealed = await encryption.decryptStringAsync(Buffer.from(sealedEvent, 'base64'))
         const envelope = JSON.parse(sealed.result) as { event: unknown; replyContext?: unknown }
         const event = parseImReceivedMessage(route.connection, envelope.event)
-        if (desktopImEventKey(event) !== eventKey) return 'rejected'
+        if (desktopImEventKey(event) !== eventKey) return unavailable
         const group = route.group
         const authorizeGroupFile = async () => {
           if (!group) return true
@@ -140,19 +141,23 @@ export function createDesktopImAttachmentSender(directory: string,
           if (typeof filePath === 'string') return owner && await authorizeRemoteGroup?.(active) === true
           return owner && await group.authorizeFile(event)
         }
-        if (!group && (event.scope.chatType !== 'c2c' || event.scope.platformUserId !== route.userId)) return 'rejected'
+        if (!group && (event.scope.chatType !== 'c2c' || event.scope.platformUserId !== route.userId)) return unavailable
         const authorizeEvent = async () => await authorize() && await authorizeGroupFile()
-        if (!await authorizeEvent()) return 'rejected'
+        if (!await authorizeEvent()) return unavailable
         const maxBytes = imOutboundMediaLimits[route.connection.platform]
         let file: { name: string; ext: string; mime: string; data: Uint8Array; authorize?(): Promise<boolean> } | null
         if (typeof url === 'string' && openImage) {
           const image = await downloadSendFileImage(url, openImage, active)
-          if ('error' in image || image.bytes.byteLength > maxBytes) return 'rejected'
+          if ('error' in image || image.bytes.byteLength > maxBytes) return unavailable
           file = { name: '图片', ext: image.ext, mime: image.mime, data: image.bytes }
         } else if (typeof filePath === 'string' && readFile) {
-          file = await readFile(filePath, active, maxBytes, typeof hostIdentity === 'string' ? { hostIdentity } : undefined)
+          file = await readFile(filePath, active, maxBytes, {
+            ...(typeof hostIdentity === 'string' ? { hostIdentity } : {}),
+            ...(typeof params.fileRevision === 'string' ? { expectedRevision: params.fileRevision } : {}),
+          })
+          if (!file && params.fileRevision) return 'file_changed'
         } else {
-          if (typeof attachId !== 'string' || !attachment || typeof attachment !== 'object') return 'rejected'
+          if (typeof attachId !== 'string' || !attachment || typeof attachment !== 'object') return unavailable
           // Core 已校验附件归属当前会话，群聊发送者权限由 authorizeGroupFile 复核。
           const received = await readDesktopAgentAttachmentContent(directory, attachId, attachment as Parameters<typeof readDesktopAgentAttachmentContent>[2], maxBytes)
           file = { ...received, name: received.displayName }
@@ -161,14 +166,14 @@ export function createDesktopImAttachmentSender(directory: string,
           try { return await authorizeEvent() && (!file?.authorize || await file.authorize()) && await authorizeEvent() }
           catch { return false }
         }
-        if (!file?.data.byteLength || !await canSend()) return 'rejected'
+        if (!file?.data.byteLength || !await canSend()) return unavailable
         started = true
         const sent = await sendImMedia({ platform: route.media, scope: event.scope, file, bytes: file.data,
           qqReplyMessageId: event.scope.platform === 'qq' ? event.eventId : undefined,
           wechatContextToken: envelope.replyContext, feishuChatId: envelope.replyContext, signal: active, authorize: canSend, onQqUploadFailure, onQqMessageFailure })
-        return sent?.receipt.outcome ?? 'rejected'
+        return sent?.receipt.outcome ?? unavailable
       } catch {
-        return started ? 'unknown' : 'rejected'
+        return started ? 'unknown' : unavailable
       }
     },
   }

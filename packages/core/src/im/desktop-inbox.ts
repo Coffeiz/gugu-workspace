@@ -1,3 +1,4 @@
+import { deliveryCallKey, type DeliveryInvocation } from '@gugu/agent/tools/files/delivery-file'
 import { canAcceptInteractionText } from '@gugu/agent/interactions/consume-text'
 import { createSqliteInboundStore } from './desktop-inbox-store.js'
 import { claimDesktopChatAttachments, stageDesktopChatAttachment, type DesktopChatAttachmentInput } from '../attachments/desktop-store.js'
@@ -856,6 +857,7 @@ export function nextDesktopQqSequence(db: Kysely<Database>, ownerId: string, fie
 export async function desktopImAttachmentDelivery(
   db: Kysely<Database>, identity: RunIdentity, source: string,
   action: 'read' | 'begin' | 'accepted' | 'rejected' | 'unknown',
+  invocation: DeliveryInvocation,
 ) {
   const owner = identity.ownerId.toLowerCase().replaceAll('-', '')
   const session = Number(identity.sessionId)
@@ -863,7 +865,9 @@ export async function desktopImAttachmentDelivery(
   const filePath = source.length <= 2048 && /^(?:\/|[a-z]:[\\/])[^\x00-\x1f\x7f]+$/iu.test(source) ? source : null
   const url = source.length <= 4096 && /^https?:\/\//iu.test(source) ? source : null
   if (!Number.isSafeInteger(session) || session <= 0 || (!attachId && !filePath && !url)) return null
-  const noticeKey = createHash('sha256').update(JSON.stringify(['im-attachment', identity.runId, source])).digest('hex')
+  const noticeKey = createHash('sha256').update(JSON.stringify([
+    'im-attachment', identity.runId, deliveryCallKey(source, invocation),
+  ])).digest('hex')
 
   return db.transaction().execute(async tx => {
     const { rows } = await sql<{
@@ -888,7 +892,7 @@ export async function desktopImAttachmentDelivery(
     if (!event || imClientId(event.platform, event.connection_id, event.event_key) !== event.client_message_id) return null
 
     const scope = sql`owner_id=${owner} AND platform=${event.platform} AND connection_id=${event.connection_id}
-      AND event_key=${event.event_key} AND notice_key=${noticeKey}`
+      AND event_key=${event.event_key}`
     if (action === 'begin') {
       const inserted = await sql`INSERT INTO desktop_im_notices (owner_id,platform,connection_id,event_key,notice_key,state)
         VALUES (${owner},${event.platform},${event.connection_id},${event.event_key},${noticeKey},'sending')
@@ -900,9 +904,10 @@ export async function desktopImAttachmentDelivery(
           attachment: { name: event.name, ext: event.ext, mime: event.mime, size: event.size, storageKey: event.storage_key } }),
       }
     } else if (action !== 'read') {
-      await sql`UPDATE desktop_im_notices SET state=${action} WHERE ${scope} AND state='sending'`.execute(tx)
+      await sql`UPDATE desktop_im_notices SET state=${action} WHERE ${scope}
+        AND notice_key=${noticeKey} AND state='sending'`.execute(tx)
     }
-    const receipt = (await sql<{ state: string }>`SELECT state FROM desktop_im_notices WHERE ${scope}`.execute(tx)).rows[0]
+    const receipt = (await sql<{ state: string }>`SELECT state FROM desktop_im_notices WHERE ${scope} AND notice_key=${noticeKey}`.execute(tx)).rows[0]
     if (!receipt) return null
     return { state: receipt.state === 'accepted' ? 'accepted' as const : receipt.state === 'rejected' ? 'rejected' as const : 'unknown' as const }
   })
