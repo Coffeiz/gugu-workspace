@@ -14,8 +14,8 @@ Web Host 与桌面共享内置 Agent 和协作契约。桌面另装配原生客�
 
 | 定位目标 | 共享实现 |
 | --- | --- |
-| 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) 管理列表与切换 |
-| 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/gugu-chat/messages/) |
+| 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/chat/sessions/useChatSessions.ts) 管理列表与切换 |
+| 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/chat/messages/) |
 | 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/agent/src/tools/sessions/directory.ts) 适配持久目标的目录、读取和投递 |
 | 历史消息与搜索 | [SessionSearchPort](../../packages/agent/src/tools/sessions/index.ts) 提供内部检索，公开历史读取使用 `agent_read`。[协作目录](../../packages/agent/src/tools/agents/directory.ts)校验目标和分页参数，[检索适配器](../../packages/agent/src/rag/adapters/sessions.ts) 生成索引文档 |
 
@@ -55,9 +55,9 @@ flowchart TD
 
 [共享运行层](../../packages/agent/src/runner/loop.ts)将工具返回且已校验的文件、文件夹引用写入助手展示事件的 `files`。每项带有类型、名称、引用和来源工具调用编号。它们只用于展示，不进入待投递附件队列。实时事件与恢复后的时间线使用相同结构。
 
-[共享产物提取](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
+[共享产物提取](../../apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
 
-咕咕与桌面 Codex、Antigravity、DeepSeek Harness、WorkBuddy 复用[文件卡](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/FileCardSurface.vue)。仅有原生标签时不从名称推断本机路径或投递成功。打开与下载沿用宿主文件访问和权限检查。
+咕咕与桌面 Codex、Antigravity、DeepSeek Harness、WorkBuddy 复用[文件卡](../../apps/ui/src/shared/components/common/chat/messages/tools/FileCardSurface.vue)。仅有原生标签时不从名称推断本机路径或投递成功。打开与下载沿用宿主文件访问和权限检查。
 
 ## 例子：同一项目在两端都可见，文件却打不开
 

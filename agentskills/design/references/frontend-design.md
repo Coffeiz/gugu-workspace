@@ -564,6 +564,6 @@ function darkenHex(hex, amount = 0.60) {
 
 ### 会话顶部浮动控件
 
-咕咕与外部智能体复用 `gugu-chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
+咕咕与外部智能体复用 `chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
 
 胶囊仅展示 ∞ 和等宽时间。用鸢尾色渐变区分图标与数字，胶囊采用均匀的浅鸢尾色混合浮层底色，不使用背景渐变。柔光沿 ∞ 路径循环，数字不动，暂停、到期、减少动态效果时静止。悬停与读屏说明倒计时或已运行时间。会话查找仅通过 Cmd/Ctrl+F 唤起共享文档查找面板，不显示常驻放大镜按钮，面板置于浮动控件上方。

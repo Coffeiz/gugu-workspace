@@ -311,7 +311,7 @@ apps/
 │   └── tests/                                   【修改】窗口、恢复与投递
 ├── ui/
 │   ├── src/desktop/external-agents/composables/  【修改】可见性和按需探测
-│   ├── src/shared/components/common/gugu-chat/   【条件】视图释放与恢复
+│   ├── src/shared/components/common/chat/   【条件】视图释放与恢复
 │   └── tests/                                   【条件】界面状态验收
 └── web-host/                                    【不改】不装配桌面进程池
 docs/

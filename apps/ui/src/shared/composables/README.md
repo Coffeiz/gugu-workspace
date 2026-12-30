@@ -16,7 +16,7 @@ composables/
 └── onboarding/   # 新手引导相关
 ```
 
-GuguChat 专属 composable 与组件强绑定时，继续放在 `components/common/gugu-chat/composables/`，不要为了形式统一搬到本目录。页面领域 composable 统一放在本目录对应领域下；只有明确只服务某个组件、且不具备领域复用价值的极小逻辑，才允许与组件共置。
+GuguChat 专属 composable 与组件强绑定时，继续放在 `components/common/chat/composables/`，不要为了形式统一搬到本目录。页面领域 composable 统一放在本目录对应领域下；只有明确只服务某个组件、且不具备领域复用价值的极小逻辑，才允许与组件共置。
 
 ## 归类规则
 
