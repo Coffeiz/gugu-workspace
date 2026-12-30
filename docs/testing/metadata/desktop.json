@@ -1,4 +1,12 @@
 {
+  "apps/desktop/tests/memory-pressure.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L1",
+    "owner": "apps/desktop/src/main/platform",
+    "productionEntry": "apps/desktop/src/main/platform/memory-pressure.ts",
+    "keyBehavior": "监听系统内存压力事件并按防抖策略触发空闲资源回收",
+    "ci": "desktop-node"
+  },
   "apps/desktop/tests/external-tools.test.ts": {
     "domain": "desktop-agent",
     "layer": "L2",

@@ -1,4 +1,20 @@
 {
+  "packages/external-agents/tests/acp/minimax.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/minimax/index.ts",
+    "keyBehavior": "校验 MiniMax Code ACP 驱动注册与元数据契约",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/approval-mode.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/shared/ui.ts",
+    "keyBehavior": "校验三档审批 IR 驱动声明、合法性校验与旧版 auto 迁移",
+    "ci": "manual"
+  },
   "packages/external-agents/tests/acp/dsh-rename.test.ts": {
     "domain": "external-agents",
     "layer": "L2",
