@@ -13,7 +13,8 @@ import { migrateBindings } from '../../src/server/drivers/acp/migration.js'
 import { authorizeAgy } from '../../src/server/drivers/acp/antigravity/index.js'
 
 it('未激活不启动登录，授权后重查身份，已有身份不重复打开浏览器', async () => {
-  const command = vi.fn().mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error())
+  const signedOut = { stdout: '', stderr: 'Error: not signed in', code: 1 }
+  const command = vi.fn().mockRejectedValueOnce(signedOut).mockRejectedValueOnce(signedOut)
     .mockResolvedValueOnce({ stdout: '', stderr: '' }).mockResolvedValue({ stdout: 'Signed in as sample', stderr: '' })
   await expect(authorizeAgy(command, false)).rejects.toThrow()
   expect(command).toHaveBeenCalledTimes(1)
@@ -22,6 +23,17 @@ it('未激活不启动登录，授权后重查身份，已有身份不重复打�
   expect(command.mock.calls.map(([args]) => args.join(' '))).toEqual([
     'login --status', 'login --status', 'login', 'login --status', 'login --status',
   ])
+})
+
+it.each([
+  Object.assign(new Error('timeout'), { killed: true, signal: 'SIGTERM', stderr: 'Not signed in' }),
+  Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }),
+])('登录探测中断保留原错误且不启动授权，后续可恢复身份', async failure => {
+  const command = vi.fn().mockRejectedValueOnce(failure)
+    .mockResolvedValueOnce({ stdout: 'Signed in as sample', stderr: '' })
+  await expect(authorizeAgy(command, true)).rejects.toBe(failure)
+  await authorizeAgy(command, false)
+  expect(command.mock.calls).toEqual([[['login', '--status']], [['login', '--status']]])
 })
 
 it('DSH 保留插件配置，最后覆盖会话路径，失败也回收临时配置', async () => {

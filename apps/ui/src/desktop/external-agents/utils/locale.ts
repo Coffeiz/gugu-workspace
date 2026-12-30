@@ -22,6 +22,10 @@ const labels: Record<string, readonly [string, string]> = {
     'WorkBuddy returned no history for this existing session. Check the workspace and reload.',
     'WorkBuddy が現在のワークスペースで既存の履歴を返しませんでした。ディレクトリを確認して再読み込みしてください。',
   ],
+  'Antigravity 暂未能读取原会话。连接恢复后会重新加载，也可以手动刷新。': [
+    'Antigravity could not load this session. It will reload after reconnecting, or you can refresh manually.',
+    'Antigravity のセッションを読み込めませんでした。再接続後に読み込むか、手動で更新してください。',
+  ],
   '原生历史暂不可用，请检查登录账号和工作区后刷新。': [
     'Check your account and workspace, then reload history.',
     'アカウントとワークスペースを確認して履歴を再読み込みしてください。',

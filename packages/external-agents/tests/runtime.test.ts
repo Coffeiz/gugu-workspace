@@ -1350,15 +1350,16 @@ it('Codex 区分消息毫秒与轮次秒，ACP 缺少消息时间时不使用会
   expect(historyMessageTime({ updatedAt: '2026-01-01T00:00:00Z', messageId: 'one' })).toBeUndefined()
 })
 
-it('并发探测合并，管理连接意外退出自动重连，手动重连和退出工作区释放旧客户端', async () => {
-  const { store, binding } = fixture()
+it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接意外退出自动重连，手动重连和退出工作区释放旧客户端', async driver => {
+  const { store, binding: original } = fixture()
+  const binding = driver === 'codex' ? original : store.create({ ...original, driver, native: 'original' })
   const notify = vi.fn()
   const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), notify)
   const proto = NativeDriverClient.prototype
   const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
   const health = vi.spyOn(proto, 'checkHealth').mockResolvedValue()
   vi.useFakeTimers()
-  const get = (force = false) => service.invoke({ action: 'probe', driverId: 'codex', force })
+  const get = (force = false) => service.invoke({ action: 'probe', driverId: driver, force })
   try {
     await Promise.all([get(), get(), get()])
     expect(probe).toHaveBeenCalledTimes(2)
@@ -1368,14 +1369,17 @@ it('并发探测合并，管理连接意外退出自动重连，手动重连和�
     expect(manager!.usable).toBe(true)
     // 预热连接采用 30 分钟空闲期限，管理连接失效时则立即释放。
     expect(standby!.usable).toBe(true)
+    probe.mockRejectedValueOnce(new Error('临时连接超时'))
     manager!.onDisconnect!()
     expect(standby!.usable).toBe(false)
     expect(manager!.usable).toBe(false)
     expect(service.connected(binding)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1001)
     expect(await get()).toMatchObject({ state: 'available' })
     expect(service.connected(binding)).toBe(true)
-    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:codex'])
-    const recovered = probe.mock.contexts[2] as NativeDriverClient
+    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver])
+    if (driver === 'antigravity') expect(store.get(binding.id).native).toBe(binding.native)
+    const recovered = probe.mock.contexts[3] as NativeDriverClient
     expect(recovered.usable).toBe(true)
     await get(true)
     expect(recovered.usable).toBe(false)

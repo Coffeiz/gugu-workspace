@@ -6,7 +6,7 @@ import { isExternalRunActive, nativeDrivers, nativeProviders } from '../shared/u
 import { Discovery } from './discovery/index.js'
 import { DiscoveryCache } from './discovery/cache.js'
 import { ConnectionManager, connectionStatus } from './connection-manager.js'
-import { CodexHome } from './codex-home.js'
+import { CodexHome, LoginRequired } from './codex-home.js'
 import { SessionPool, type WarmSessionScope } from './session-pool.js'
 import { agentMessagePolicy, formatAgentMessageText, unwrapDeliveredText } from '@gugu/model-gateway/projection'
 import { SessionCatalog, validNativeId } from './catalog.js'
@@ -683,7 +683,9 @@ export class ExternalService {
             error instanceof WriterBusy ? writerBusy :
             error instanceof MissingHistory
               ? nativeProviders[b.driver].name + ' 未找到原生会话。咕咕会在核实后自动清理记录。'
-              : '原生历史暂不可用，请检查登录账号和工作区后刷新。',
+              : b.driver === 'antigravity' && !(error instanceof LoginRequired)
+                ? 'Antigravity 暂未能读取原会话。连接恢复后会重新加载，也可以手动刷新。'
+                : '原生历史暂不可用，请检查登录账号和工作区后刷新。',
         })
     } finally {
       if (dedicated) this.release(dedicated)

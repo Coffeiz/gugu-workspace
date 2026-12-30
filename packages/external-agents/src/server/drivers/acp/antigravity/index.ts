@@ -29,19 +29,30 @@ export const antigravity: AcpProvider = {
   identity: readAccount,
 }
 
+function signedOut(output: string) {
+  return /^(?:Error:\s*)?(?:not signed in|not logged in|signed out)\b/im.test(output)
+}
+
 async function readAccount(command: Command) {
-  const login = await command(['login', '--status']).catch(() => { throw new LoginRequired() })
-  const account = (login.stdout + login.stderr).match(/signed in as\s+(\S+)/i)?.[1]
-  if (!account) throw new LoginRequired()
-  return account
+  const login = await command(['login', '--status']).catch((error: unknown) => {
+    const failure = object(error)
+    if (typeof failure.code === 'number' && !failure.signal && !failure.killed &&
+        signedOut([failure.stdout, failure.stderr].join('\n'))) throw new LoginRequired()
+    throw error
+  })
+  const output = login.stdout + '\n' + login.stderr
+  const account = output.match(/^signed in as\s+(\S+)/im)?.[1]
+  if (account) return account
+  if (signedOut(output)) throw new LoginRequired()
+  throw new Error('无法识别 Antigravity 登录状态')
 }
 
 // 未登录时 ACP 可能无法完成握手。只有用户主动点击时才启动原生浏览器授权。
 export async function authorizeAgy(command: Command, login: boolean) {
   try { await readAccount(command) }
   catch (error) {
-    if (!login) throw error
-    await command(['login'], 180000).catch(() => { throw new LoginRequired() })
+    if (!login || !(error instanceof LoginRequired)) throw error
+    await command(['login'], 180000)
     await readAccount(command)
   }
 }
