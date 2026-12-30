@@ -128,7 +128,7 @@ export class Registry {
       .run(owner)
     this.revoke()
   }
-  clientRoot(kind: 'codex' | 'discovery' | 'acp') {
+  clientRoot(kind: 'codex' | 'discovery' | 'acp' | 'transfers') {
     const db = this.db.location()
     return db ? join(dirname(realpathSync(db)), kind, createHash('sha256').update(this.owner).digest('hex')) : undefined
   }

@@ -15,7 +15,7 @@ import { mergeTool, settleTool } from './drivers/tools.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { displayTurn, splitTurnContext, turnContextSuffix } from '../shared/turn-context.js'
-import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, historyText, referenceLabel } from './input.js'
+import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, handoffDisplay, historyText, referenceLabel } from './input.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
 import type { ExternalSessionRef } from '../shared/contracts.js'
 import type {
@@ -396,6 +396,10 @@ export class ExternalService {
   connected(b: Binding) {
     return !this.closed && this.enabled(b.driver) && this.identities.get(b.driver) === b.instance
   }
+  async acceptsImages(b: Binding) {
+    const detail = await this.read(b)
+    return !!detail.models?.find(model => model.id === detail.selectedModelId)?.image
+  }
   async root(b: Binding) {
     const dir = await this.directory(b.directory)
     if (this.closed || dir.path !== b.workspace || dir.identity !== b.identity) throw new Error()
@@ -562,7 +566,8 @@ export class ExternalService {
         role: m.role === 'user' ? 'user' : 'assistant',
         createdAt: m.createdAt || fallbackTime || '',
         tools: m.tools?.map((t) => settleTool(t)),
-        ...(m.role === 'user' ? historyText(handoffFrom ? unwrapDeliveredText(text) : wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text, this.historyLocations, targets.get(digest)) : { text }),
+        ...(handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
+          : m.role === 'user' ? historyText(wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text, this.historyLocations, targets.get(digest)) : { text }),
       }
     })
   }
@@ -1152,6 +1157,14 @@ ${b.workspace} → ${target.path}
         const matched = this.cache.get(b.id)?.messages.some(message =>
           message.tools?.some(tool => {
             if (tool.status !== 'completed') return false
+            const isGenAction = (tool.serverName === 'gugu' && tool.businessToolName === 'generate_image')
+              || (!tool.serverName && (tool.action === 'generate_image' || tool.title === 'imageGeneration'))
+            if (isGenAction) {
+              const summary = tool.summary?.trim() ?? ''
+              const tagged = /^\[value\](.+)$/mu.exec(summary)?.[1]?.trim()
+              const out = (tagged ?? summary).replace(/^(['"])(.*)\1$/u, '$2').trim()
+              return out === requested
+            }
             const isImageAction = tool.action === 'image' || tool.title === 'imageView'
             const isReadAction = tool.action === 'read' || (tool.toolName ?? tool.title) === 'read_file' || tool.toolName === 'read'
             if (!isImageAction && !isReadAction) return false
@@ -1519,7 +1532,8 @@ ${b.workspace} → ${target.path}
           id: randomUUID(),
           role: 'user',
           ...displayContent(displayInput),
-          ...displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) }))),
+          ...(origin ? handoffDisplay(c.text)
+            : displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) })))),
           createdAt: sentAt,
           handoffFrom: origin,
         },

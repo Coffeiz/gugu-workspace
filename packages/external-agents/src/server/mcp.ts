@@ -164,6 +164,8 @@ async function callTool(access: McpAccess, f: Frame, signal: AbortSignal, p: Fra
   const { text, isError } = access.project(discovery ? 'search_tools' : str(input.tool_name), projected)
   // 发现结果与校验提示由共享目录生成。业务错误只复用已投影的文本，避免绕过字段过滤。
   const structuredContent = discovery || invalid ? projected : isError
-    ? { code: str(fields.code) || 'tool_execution_failed', message: text } : undefined
+    ? { code: str(fields.code) || 'tool_execution_failed', message: text,
+        ...(input.tool_name === 'agent_send' && typeof fields.index === 'number' && Number.isInteger(fields.index)
+          && fields.index >= 1 && fields.index <= 10 ? { index: fields.index } : {}) } : undefined
   return { content: [{ type: 'text', text }], isError, structuredContent }
 }

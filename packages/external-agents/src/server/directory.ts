@@ -1,4 +1,4 @@
-import { NativeDispatch, type InboxPort } from './inbox.js'
+import { NativeDispatch, transferRoot, type InboxPort } from './inbox.js'
 import { nativeProviders, dispatchReceipt, preferenceReceipt } from '../shared/ui.js'
 import { createHash } from 'node:crypto'
 import { PeerCreationNotStarted, expiredInteraction, publicNativeToolName, type ExternalService } from './index.js'
@@ -21,6 +21,9 @@ type McpPermissions = {
 }
 type ConfirmChange = (summary: string, version: unknown) => Promise<boolean>
 export interface LocalTools {
+  attachmentIssue?(code: 'source_unavailable'): Frame
+  transferIssue?(error: unknown): Frame
+  readFiles?(items: unknown, root: string, signal: AbortSignal, copies?: string): Promise<import('./inbox.js').NativeFile[]>
   smartView?: string
   inbox?: InboxPort
   inheritedApproval?(effective: 'auto' | 'confirm' | null, persistent?: 'auto' | 'confirm'): 'auto' | 'confirm'
@@ -498,7 +501,7 @@ export class ExternalDirectory {
       if (name === 'receipt') {
         if(!this.local.inbox || !key) return null
         if(!origin) return null
-        const found=await this.local.inbox({op:'receipt',target:id,key:hash(key),source:origin.sessionNumber})
+        const found=await this.local.inbox({op:'receipt',target:id,key:hash(key),source:origin.sessionNumber,run:selfRun})
         return found.delivery_id ? found : null
       }
     }
@@ -667,6 +670,7 @@ ${summary}
       return { ...summary(b,this.service.waitingForInput(b)), ...windowMessages(messages, args), ...(b.state === 'failed' && { failure: deliveryFailure(b.failure_code) }), permission_stats }
     }
     if (name === 'session_send') {
+      if (args.items && (!origin || !args.files)) return { code: 'attachment_unavailable', error: '附件来源未授权' }
       if(origin && selfRun && this.dispatch) {
         if(d.state==='unknown') return {code:'unavailable',error:'目标状态待核对'}
         permissions?.validateSend()
@@ -899,9 +903,12 @@ ${summary}
           }
         }
         const key = JSON.stringify([id, this.store.get(id).latest, call])
-        const validateSend = () => {
+        const canSend = () => {
           valid()
-          if (!this.service.canSendFromTool(b)) throw new Error()
+          return this.service.canSendFromTool(b)
+        }
+        const validateSend = () => {
+          if (!canSend()) throw new Error()
         }
         if ((action === 'sendToSession' || !translated && op === 'session_send') && Number(args.session_id) === b.number + offset) throw new Error()
         if (op === 'session_set' && args.session_id === undefined) args.session_id = b.number + offset
@@ -938,6 +945,25 @@ ${summary}
           if(!await this.service.approveTool(b,'内容将发送给当前智能体的模型服务商，仅允许本次读取。','读取会话 #'+target+' 的消息正文','history'))
             return {code:'denied',error:'未授权读取会话正文'}
           valid()
+        }
+        if (op === 'session_send' && args.items) {
+          const stale = this.local.attachmentIssue?.('source_unavailable') ?? { code:'source_unavailable', error:'来源运行已失效，附件未发送。' }
+          if (!canSend()) return stale
+          if (Array.isArray(args.items) && args.items.some(item => item.path) &&
+            !await this.service.approveTool(b, '读取工作区文件并发送给目标智能体。', JSON.stringify({
+              session_id: args.session_id, paths: args.items.map(item => item.path).filter(Boolean),
+            }), 'detail')) return { code: 'denied', error: '未授权读取工作区文件' }
+          if (!canSend()) return stale
+          try {
+            const root = await this.service.root(b)
+            const files = await this.local.readFiles?.(args.items, root, signal ?? AbortSignal.timeout(15000), transferRoot(this.store, b))
+            if (!files?.length || await this.service.root(b) !== root) throw new Error()
+            args = { ...args, files }
+          } catch (error) {
+            signal?.throwIfAborted()
+            return this.local.transferIssue?.(error) ?? { code: 'attachment_unavailable', error: '附件不可用，请检查当前工作区相对路径、格式和总大小（合计不得超过用户单文件上限）。' }
+          }
+          if (!canSend()) return stale
         }
         const value = await this.route(op, args, key, valid, {
           validateSend,
@@ -993,7 +1019,7 @@ export function bridgeTools() {
         '- agent_list：列目标与可创建类型',
         '- agent_create：新建会话并可选发首条任务',
         '- agent_read：读状态、历史、轮次与实时工具',
-        '- agent_send：发消息或派发任务',
+        '- agent_send：发消息或派发任务。回传新文件时 items 用当前授权工作区相对路径，回传原附件用本会话收到的 attach_id。整批预检失败按 index 修正，投递结果未知时核对原回执，勿重发。',
         '- agent_respond：经主人确认后答复外部会话交互',
         '- agent_wait：等待单个或多个任务完成',
         '- agent_cancel：必填 target，另传 run_id 停止运行或 delivery_id 撤回排队项',

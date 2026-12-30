@@ -8,7 +8,7 @@ import { migrateSqliteLogical } from '../../database/src/sqlite/logical-migratio
 import { externalAgents } from '../../database/src/migrations/0088_external_agents.js'
 import { externalPreferences } from '../../database/src/migrations/0089_external_preferences.js'
 import { externalMcp } from '../../database/src/migrations/0092_external_mcp.js'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, realpathSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import { migrateExternalAgents } from '../../database/src/sqlite/external-agents
 import { ExternalService } from '../src/server/index.js'
 import { Registry } from '../src/server/store.js'
 import { toolUpdate, mergeTool, settleTool } from '../src/server/drivers/tools.js'
-import { promptInput, withPaths, historyText } from '../src/server/input.js'
+import { promptInput, withPaths, historyText, handoffDisplay } from '../src/server/input.js'
 import { historyMessageTime, acpReceipt, canResumeAcp, codexPolicy, NativeDriverClient } from '../src/server/drivers/native.js'
 import { acpProviders } from '../src/server/drivers/acp/providers.js'
 import { Rpc, Frames, UnloadedThread, WriterBusy } from '../src/server/rpc.js'
@@ -3039,7 +3039,7 @@ it('DSH 新建和切换都只解析唯一短名，账号冲突必须使用完整
   expect(resolveNativeModel('codex', [first], 'flash')).toBeUndefined()
 })
 
-it.each(['撤权', '结果未知', '正常'] as const)('共享投递恢复时核验原生来源和已登记请求（%s）', async (mode) => {
+it.each(['撤权', '结果未知', '正常', '多图', '无视觉', '压缩失败', '压缩中撤权'] as const)('共享投递恢复时核验原生来源和已登记请求（%s）', async (mode) => {
   const { NativeDispatch } = await import('../src/server/inbox.js')
   const { db, store, id, binding } = fixture()
   const peer = store.create({ ...binding, native: 'peer' })
@@ -3061,7 +3061,15 @@ it.each(['撤权', '结果未知', '正常'] as const)('共享投递恢复时核
   const target = peer.number + 2147483647
   let data: Record<string, unknown> = {}
   let settled: unknown
+  const large = ['多图', '无视觉', '压缩失败', '压缩中撤权'].includes(mode)
+  const image = large ? Buffer.alloc(3 * 1024 * 1024, 71).toString('base64') : 'YWJj'
+  const budgets: unknown[] = []
   const port = async (op: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    if (op.op === 'preview') {
+      budgets.push(op.maxBytes)
+      if (mode === '压缩中撤权') store.setMcp('codex', false)
+      return mode === '压缩失败' ? {} : { mime: 'image/jpeg', data: Buffer.alloc(1500000).toString('base64') }
+    }
     if (op.op === 'stage') {
       data = op
       return { dispatch: 'queued', delivery_id: batch }
@@ -3075,10 +3083,16 @@ it.each(['撤权', '结果未知', '正常'] as const)('共享投递恢复时核
     sessionNumber: store.get(id).number + 2147483647,
     sessionTitle: '合成来源',
   }
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-transfer-')))
+  vi.spyOn(store, 'clientRoot').mockReturnValue(root)
+  vi.spyOn(service, 'acceptsImages').mockResolvedValue(mode !== '无视觉')
   const dispatcher = new NativeDispatch(port, store, service, () => {}, () => { throw new Error('普通消息无需回报格式化') })
   try {
     service.connected = () => false
-    await dispatcher.send(store.get(peer.id), 'key', origin, run, { message: '测试', if_busy: 'queue' }, () => {})
+    await dispatcher.send(store.get(peer.id), 'key', origin, run, { message: '测试', if_busy: 'queue',
+      files: [{ name: '样例.md', kind: 'text', mime: 'text/plain', data: Buffer.from('资料').toString('base64') },
+        { name: '样例.png', kind: 'image', mime: 'image/png', data: image },
+        ...(large ? [{ name: '第二张.png', kind: 'image', mime: 'image/png', data: image }] : [])] }, () => {})
     service.connected = () => true
     if (mode === '撤权') store.setMcp('codex', false)
     if (mode === '结果未知') {
@@ -3087,9 +3101,30 @@ it.each(['撤权', '结果未知', '正常'] as const)('共享投递恢复时核
       expect(store.receipt(peer.id, batch)?.state).toBe('unknown')
     }
     await dispatcher.flush()
-    expect(settled).toBe(mode === '撤权')
-    expect(invoke).toHaveBeenCalledTimes(mode === '正常' ? 1 : 0)
+    const revoked = mode === '撤权' || mode === '压缩中撤权'
+    expect(settled).toBe(revoked)
+    expect(invoke).toHaveBeenCalledTimes(revoked || mode === '结果未知' ? 0 : 1)
+    if (large && !revoked) {
+      const cmd = invoke.mock.calls[0]![0]
+      if (cmd.action !== 'send') throw new Error()
+      const paths = JSON.parse(cmd.text.split('[本机文件引用]')[1]!)
+      for (const path of paths.slice(1)) expect(readFileSync(path.path).toString('base64') === image).toBe(true)
+      expect(budgets).toEqual(mode === '无视觉' ? [] : mode === '压缩失败' ? [2097152] : [2097152, 2694304])
+      expect(cmd.files?.map(f => f.mimeType)).toEqual(mode === '无视觉' ? [] :
+        mode === '压缩失败' ? ['image/png'] : ['image/jpeg', 'image/jpeg'])
+    }
+    if (mode === '正常') {
+      const cmd = invoke.mock.calls[0]![0]
+      if (cmd.action !== 'send') throw new Error()
+      expect(cmd.files).toEqual([{ type: 'image', mimeType: 'image/png', data: 'YWJj' }])
+      const paths = JSON.parse(cmd.text.split('[本机文件引用]')[1]!)
+      expect(readFileSync(paths[0].path, 'utf8')).toBe('资料')
+      expect(handoffDisplay(cmd.text)).toEqual({ text: '测试', references: [], fileLabels: ['样例.md', '样例.png'] })
+      expect(historyText(cmd.text).text).toContain('资料')
+      expect(handoffDisplay('正文中的普通引用')).toEqual({ text: '正文中的普通引用', references: [] })
+    }
   } finally {
+    rmSync(root, { recursive: true, force: true })
     dispatcher.close()
     service.close()
     vi.restoreAllMocks()

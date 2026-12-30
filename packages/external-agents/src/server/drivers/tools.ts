@@ -113,7 +113,11 @@ export function toolUpdate(method: string, p: Frame, driver?: NativeDriver): Upd
     str(raw.toolSummary) ||
     (t.sessionUpdate === 'tool_call_update' ? '' : str(t.title))
   const result = object(t.result)
+  const imageSavedPath = (t.type === 'imageGeneration')
+    ? str(t.savedPath) || str(t.outputPath) || str(t.filePath) || str(result.savedPath) || str(result.path)
+    : ''
   const output =
+    imageSavedPath ||
     str(t.aggregatedOutput) ||
     str(t.rawOutput) ||
     str(object(t.rawOutput).Output) ||

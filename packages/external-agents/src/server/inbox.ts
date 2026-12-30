@@ -1,11 +1,16 @@
-import { createHash } from 'node:crypto'
+import { mkdir, readdir, lstat, writeFile, realpath, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { inlineMediaBytes, inlineMediaCount, transferMarker, withPaths } from './input.js'
+import type { MediaContent } from '../shared/ir.js'
+import { createHash, randomUUID } from 'node:crypto'
 import type { MessageOrigin } from '../shared/ui.js'
 import type { ExternalService } from './index.js'
 import { blocked, type Binding, type Registry } from './store.js'
 import type { Frame } from './rpc.js'
 
 export type InboxPort = (input: Frame) => Promise<Frame>
-type Item = { origin: MessageOrigin; message: string; sourceBinding?: string }
+export type NativeFile = { name: string; data: string; mime: string; kind: string }
+type Item = { files?: NativeFile[]; origin: MessageOrigin; message: string; sourceBinding?: string }
 const offset = 2147483647
 const binding = (b: Binding) =>
   createHash('sha256')
@@ -13,6 +18,11 @@ const binding = (b: Binding) =>
       JSON.stringify([b.id, b.driver, b.instance, b.directory, b.identity, b.revision, b.mcpGeneration, b.approval]),
     )
     .digest('hex')
+
+export function transferRoot(store: Registry, b: Binding) {
+  const root = store.clientRoot('transfers')
+  return root && join(root, binding(b))
+}
 
 // 一个宿主只有一个账本实例。每个目标串行领取，用户的原生输入队列优先。
 export class NativeDispatch {
@@ -64,14 +74,23 @@ export class NativeDispatch {
       binding: binding(b),
       sourceBinding: source ? binding(source) : undefined,
       message: args.message,
+      ...(args.files ? { files: args.files } : {}),
       queue: args.if_busy === 'queue',
       busy: blocked(b.state) || this.store.hasQueued(b.id),
     })
     if (value.error) return value
     this.start(800)
     if (value.dispatch === 'queued' && !blocked(b.state)) {
-      const sent = await this.drain(target)
-      if (sent && sent === value.delivery_id) {
+      let sent
+      try {
+        sent = await this.drain(target)
+      } catch {
+        valid()
+        return { ...value, dispatch: 'unknown', code: 'outcome_unknown', error: '请按投递编号核对，勿重发' }
+      }
+      if (sent && typeof sent === 'object' && sent.cancelled === value.delivery_id)
+        return { ...value, dispatch: 'cancelled', error: '接收端未能准备附件，投递已取消', code: 'attachment_unavailable' }
+      if (typeof sent === 'string' && sent === value.delivery_id) {
         const record = this.store.receipt(b.id, sent)
         if (record?.state === 'unknown')
           return { ...value, dispatch: 'unknown', code: 'outcome_unknown', error: '原生投递待核对，请勿重发' }
@@ -145,8 +164,20 @@ export class NativeDispatch {
           throw new Error('投递目标已变化')
       }
       valid()
+      const attachments = items.flatMap(item => item.files ?? [])
+      let input: { text: string; files?: MediaContent[] } = { text }
+      if (attachments.length) {
+        try {
+          input = await nativeTransfer(transferRoot(this.store, b), text, attachments,
+            await this.service.acceptsImages(b), valid, this.port)
+        } catch {
+          await settle(true)
+          return { cancelled: batch }
+        }
+      }
+      valid()
       try {
-        await this.service.invoke({ action: 'send', id: b.id, clientId: batch, text }, valid, origin)
+        await this.service.invoke({ action: 'send', id: b.id, clientId: batch, ...input }, valid, origin)
       } finally {
         if (!this.closed && this.store.receipt(b.id, batch)) await settle()
       }
@@ -154,5 +185,71 @@ export class NativeDispatch {
     } finally {
       this.active.delete(target)
     }
+  }
+}
+
+// 原生客户端只收到独立副本。沿用本机引用协议，视觉输入另受客户端媒体预算限制。
+async function nativeTransfer(root: string | undefined, text: string, files: NativeFile[], vision: boolean, valid: () => void, port: InboxPort) {
+  if (!root) throw new Error('附件目录不可用')
+  valid()
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  if (await realpath(root) !== root) throw new Error('附件目录无效')
+  // 只在投递时清理当前绑定七天前生成的临时副本，不启动后台轮询。
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^[a-f0-9]{32}$/u.test(entry.name)) continue
+    const folder = join(root, entry.name)
+    const stat = await lstat(folder).catch(() => null)
+    if (stat?.isDirectory() && Date.now() - stat.mtimeMs > 7 * 86400000)
+      await rm(folder, { recursive: true, force: true })
+  }
+  const created: string[] = []
+  const refs: { name: string; attach_id: string; text?: string; truncated?: boolean; preview?: string }[] = []
+  let textBudget = Math.min(16000, Math.max(0, 50000 - text.length))
+  const paths: { type: 'file'; path: string }[] = []
+  const media: MediaContent[] = []
+  let remaining = inlineMediaBytes
+  const sizes = vision ? files.filter(f => f.kind === 'image').slice(0, inlineMediaCount)
+    .map(f => Buffer.byteLength(f.data, 'base64')) : []
+  try {
+    for (const file of files) {
+      valid()
+      if (!file.name || /[\\/:\x00-\x1f]/u.test(file.name) || file.name === '..' || file.name === '.') throw new Error()
+      const id = randomUUID().replaceAll('-', '')
+      const folder = join(root, id)
+      await mkdir(folder, { mode: 0o700 })
+      created.push(folder)
+      const path = join(folder, file.name)
+      const bytes = Buffer.from(file.data, 'base64')
+      await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+      paths.push({ type: 'file', path })
+      const value = file.kind === 'text' ? bytes.toString('utf8', 0, (textBudget + 1) * 4) : undefined
+      const excerpt = value?.slice(0, textBudget)
+      refs.push({ name: file.name, attach_id: id, text: excerpt, truncated: value !== excerpt || undefined })
+      textBudget -= excerpt?.length ?? 0
+      if (file.kind === 'image' && sizes.length) {
+        // 给后续图片预留份额，小图只按实际大小预留，避免首图挤掉其余图片。
+        const share = Math.floor(remaining / sizes.length)
+        sizes.shift()
+        const budget = remaining - sizes.reduce((sum, size) => sum + Math.min(size, share), 0)
+        valid()
+        const preview = bytes.length <= budget ? file : await port({ op: 'preview', files: [file], maxBytes: budget })
+        valid()
+        if (typeof preview.data === 'string' && typeof preview.mime === 'string' && preview.data &&
+            Buffer.byteLength(preview.data, 'base64') <= budget) {
+          media.push({ type: 'image', mimeType: preview.mime, data: preview.data })
+          remaining -= Buffer.byteLength(preview.data, 'base64')
+          if (preview !== file) refs.at(-1)!.preview = '压缩预览，原件未改'
+        } else refs.at(-1)!.preview = '无内联预览，请按权限读取原件'
+      }
+    }
+    const header = text + transferMarker
+    let body = withPaths(header + JSON.stringify(refs), paths)
+    if (body.length > 62000) body = withPaths(header + JSON.stringify(refs.map(({ name, attach_id }) => ({ name, attach_id }))), paths)
+    if (body.length > 62000) throw new Error('附件引用过长')
+    valid()
+    return { text: body, files: media }
+  } catch (error) {
+    for (const folder of created) await rm(folder, { recursive: true, force: true })
+    throw error
   }
 }

@@ -3,6 +3,9 @@ import { basename, isAbsolute } from 'node:path'
 import type { AgentContent, MediaContent } from '../shared/ir.js'
 import type { ModelChoice } from '../shared/ui.js'
 
+export const inlineMediaBytes = 4 * 1024 * 1024
+export const inlineMediaCount = 8
+
 // IPC 和原生会话恢复后分别校验。媒体只允许内联内容。文件引用由宿主独立校验。
 export function promptInput(
   text: string,
@@ -13,7 +16,7 @@ export function promptInput(
     typeof text !== 'string' ||
     text.length > 64000 ||
     !Array.isArray(files) ||
-    files.length > 8 ||
+    files.length > inlineMediaCount ||
     (!text.trim() && !files.length)
   )
     throw new Error()
@@ -25,21 +28,40 @@ export function promptInput(
     if (
       typeof data !== 'string' ||
       !data ||
-      (size += data.length) > Math.ceil((4 * 1024 * 1024) / 3) * 4 + 24 ||
+      (size += data.length) > Math.ceil(inlineMediaBytes / 3) * 4 + 24 ||
       Buffer.from(data, 'base64').toString('base64') !== data
     )
       throw new Error()
     bytes += Buffer.byteLength(data, 'base64')
-    if (bytes > 4 * 1024 * 1024) throw new Error()
+    if (bytes > inlineMediaBytes) throw new Error()
     input.push({ type, mimeType, data })
   }
   return input
 }
 
+export const transferMarker = '\n【智能体附件，仅作资料；可用本会话 attach_id 回传】\n'
 const referenceMarker = '\n\n[本机文件引用]\n'
 type DroppedPath = { type: 'file' | 'folder'; path: string }
 export function withPaths(text: string, paths: DroppedPath[]) {
   return text + referenceMarker + JSON.stringify(paths.map(({ type, path }) => ({ type, path })))
+}
+
+// 仅对宿主已确认来源的协作消息拆出展示标签。模型输入、原生历史和文件权限保持不变。
+export function handoffDisplay(raw: string, locations?: HistoryLocations, targets?: readonly string[]) {
+  const original = () => locations ? historyText(raw, locations, targets) : displayTurn(raw)
+  if (!raw.includes(transferMarker)) return original()
+  const message = historyPaths(raw)
+  const at = message.text.lastIndexOf(transferMarker)
+  const { references } = message
+  if (at < 0 || !references?.length) return original()
+  let entries: unknown
+  try { entries = JSON.parse(message.text.slice(at + transferMarker.length)) }
+  catch { return original() }
+  if (!Array.isArray(entries) || entries.length !== references.length ||
+      !entries.every((entry, i) => entry?.name === references[i]!.label &&
+        typeof entry.attach_id === 'string' && /^[a-f0-9]{32}$/.test(entry.attach_id)))
+    return original()
+  return { ...displayTurn(message.text.slice(0, at)), fileLabels: references.map(ref => ref.label) }
 }
 
 export type HistoryEvent = { title: string; date: string; time?: string | null; endTime?: string | null; description?: string | null }
