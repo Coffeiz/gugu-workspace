@@ -665,16 +665,18 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         title: displayName + ' · ' + local('咕咕 MCP', 'Gugu MCP', 'Gugu MCP'),
         message: enabled
           ? local(
-              '从下一轮起，此客户端在当前账号下的所有新旧会话均可读取非 IM 会话、向同账号会话直接发送消息、查询模型和工作区信息，并申请修改模型或切换会话工作区。可读写项目、日历、笔记、画布和独立定时任务。自动批准会直接执行普通修改，请求确认会逐次询问，删除仍需确认。内容可能发送给模型服务商。',
-              'From the next turn, all existing and new sessions of this client on this account can read non-IM chats, send messages directly to chats on this account, query models and workspace information, and request model or session workspace changes. Projects, events, notes, canvases and standalone tasks can be read and edited. Auto allows ordinary edits, Confirm asks each time. Deletion requires confirmation. Content may be sent to the model provider.',
-              '次のターンから、このアカウントの同じクライアントの全会話で、IM 以外の会話の閲覧、同じアカウントの会話への直接送信、モデルと作業領域の照会、モデル変更や会話の作業領域の切り替え申請が可能になります。プロジェクト、予定、ノート、キャンバス、独立した定期タスクを読み書きできます。自動承認では通常の変更を直接実行し、確認モードでは毎回確認します。削除には常に確認が必要です。内容はモデル提供元に送信される場合があります。',
+              '从下一轮起，此客户端可读写当前账号的项目、日历、笔记、画布与会话。删除仍需确认，内容可能发送给模型服务商。',
+              'From the next turn, this client can read and edit your projects, calendar, notes, canvases and chats. Deletion still requires confirmation; content may be sent to the model provider.',
+              '次のターンから、このクライアントはプロジェクト、予定、ノート、キャンバス、会話を読み書きできます。削除は確認あり。内容はモデル提供元に送信される場合があります。',
             )
-          : local('立即撤销此客户端在当前账号下所有会话的咕咕 MCP 权限？',
-              'Revoke Gugu MCP access immediately for all sessions of this client on this account?',
-              'このアカウントでこのクライアントの全会話の Gugu MCP 権限を直ちに取り消しますか？'),
+          : local(
+              '立即停用此客户端所有会话的咕咕 MCP 权限？',
+              'Revoke Gugu MCP access for all sessions of this client?',
+              'このクライアントの全会話の Gugu MCP 権限を直ちに取り消しますか？',
+            ),
         confirmText: action,
         cancelText: label('取消'),
-        tone: 'danger',
+        tone: enabled ? 'neutral' : 'danger',
       })
       if (!confirmed || disposed || !connections.value.includes(conn)) return
       const mcpEnabled = await service.setMcp(driverId, enabled)

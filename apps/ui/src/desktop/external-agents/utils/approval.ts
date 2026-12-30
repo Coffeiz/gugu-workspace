@@ -20,6 +20,6 @@ export function confirmAutomaticApproval(driver: NativeDriver, _mode: Exclude<Ap
     ),
     confirmText: local('完全授权', 'Full access', 'フルアクセス'),
     cancelText: label('取消'),
-    tone: 'danger',
+    tone: 'neutral',
   })
 }
