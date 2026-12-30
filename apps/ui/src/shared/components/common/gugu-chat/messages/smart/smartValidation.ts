@@ -5,6 +5,7 @@ import { isSmartColor } from './smartColors'
 export type SmartWarning = { kind: 'icon' | 'color'; line: number }
 export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'sectionHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
+  | 'rowParentHint' | 'rowRootHint' | 'itemOwnerHint' | 'itemLeafHint'
   | 'jsonHint' | 'fieldHint' | 'requiredHint' | 'typeHint' | 'enumHint' | 'rowValueHint'
   | 'sliderBoundsHint' | 'sliderStepHint' | 'sliderValueHint' | 'progressHint' | 'labelsHint'
   | 'seriesHint' | 'pieHint' | 'pointHint' | 'chartHint' | 'childrenHint' | 'limitHint' | 'filterFormatHint'
@@ -128,6 +129,11 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
   const schema = parent ? rows[name + '.' + row] : components[name]
   if (!schema) throw new SmartIssue('childrenHint', line)
   const { fields, required } = schema
+  if (name === 'list' && row === 'item') {
+    for (const [field,target] of [['checked','@checklist'],['when','@timeline'],['status','@timeline'],['scores','@ranking']] as const) {
+      if (Object.hasOwn(data,field)) throw new SmartIssue('itemOwnerHint',line,{field,target})
+    }
+  }
   if (name === 'list' && row && (parent?.filter != null || data.value !== undefined) && !isSmartNumber(data.value)) {
     throw new SmartIssue('rowValueHint', line)
   }

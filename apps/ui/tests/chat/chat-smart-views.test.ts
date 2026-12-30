@@ -1254,3 +1254,82 @@ it('纯指标行等宽分列，保留绑定和次序，混排、显式对齐与�
     expect(host.querySelector('.smart-inline > .chat-smart-metric')).not.toBeNull()
   }
 })
+
+it.each([
+  [`@grid(2) {
+  @section("重判") {
+    @item("范围", value: 1, detail: "与约定一致")
+    @item("资源", value: 1, detail: "需要核对")
+  }
+  @section("实测结论") {
+    @item("样本甲", value: 1, detail: "已验证")
+    @item("样本乙", value: 1, detail: "待确认")
+  }
+}`, [2,2], 0],
+  [`@grid(3) {
+  @metric("达标", 8, unit: "项")
+  @metric("待核对", 2, unit: "项")
+  @metric("新增", 1, unit: "个")
+}
+@section("已验证达标") {
+  @item("续聊", value: 1, detail: "标识不变")
+  @item("历史", value: 1, detail: "保留上轮结果")
+  @item("追问", value: 1, detail: "已处理")
+}
+@section("未达标") {
+  @item("场景甲", value: 1, detail: "待核对")
+  @item("场景乙", value: 1, detail: "待复查")
+}`, [3,2], 3],
+] as const)('两条分区回写样例保留全部标题、指标和明细 %#', (body,counts,metrics)=>{
+  const host = render(body)
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  expect(host.querySelectorAll('.chat-smart-metric')).toHaveLength(metrics)
+  expect(Array.from(host.querySelectorAll('section h4'), h=>h.textContent)).toEqual(
+    Array.from(body.matchAll(/@section\("([^"]+)"\)/g), m=>m[1]))
+  expect(Array.from(host.querySelectorAll('ul'), ul=>ul.children.length)).toEqual(counts)
+  expect(Array.from(host.querySelectorAll('li'), li=>li.textContent)).toEqual(
+    Array.from(body.matchAll(/@item\("([^"]+)", value: 1, detail: "([^"]+)"\)/g), m=>m[1]!+m[2]!))
+})
+
+it('顶层与堆栈分段合并普通条目，保留显式列表、控件、转义和警告', ()=>{
+  const body = `@item("甲", open: "project:2")
+@item("乙", detail: "<script>示例</script>", icon: bogus)
+@text("中间")
+@stack {
+  @item("丙")
+  @list("显式") {
+    @item("丁")
+  }
+  @item("戊")
+  @item("己")
+}`
+  const host = render(body)
+  expect(Array.from(host.querySelectorAll('ul'), ul=>ul.children.length)).toEqual([2,1,1,2])
+  expect(host.querySelector('script')).toBeNull()
+  expect(host.querySelector('[data-smart-id="2"]')?.textContent).toBe('甲')
+  expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('2')
+  expect(host.textContent).toContain('中间')
+  expect(renderMdStream('```gugu-ui\n'+body+'\n')).not.toContain('data-smart-error')
+  expect(render(Array.from({length:31},()=> '@item("超限")').join('\n')).querySelector('[data-smart-error="countHint"]')).not.toBeNull()
+})
+
+it.each([
+  ['@item("时间", when: "明日")','@timeline'], ['@item("阶段", status: done)','@timeline'],
+  ['@item("勾选", checked: false)','@checklist'], ['@item("评分", scores.a: 1)','@ranking'],
+  ['@item("误用", value: "说明")','detail'], ['@item("嵌套") {\n@text("隐藏")\n}','detail'],
+  ['@point("甲", 1)','@chart'], ['@series("线", [1,2])','@chart'], ['@option("甲", id: a)','@switch'],
+  ['@step("甲", id: a)','@wizard'], ['@criterion("甲", id: a)','@ranking'], ['@row(values: ["甲"])','@table'],
+])('错误条目定位原行并提示修法，保留同一分区的正常兄弟 %s',(bad,target)=>{
+  const host = render(`@section("测试") {\n@item("之前")\n${bad}\n@item("之后")\n}`)
+  const error = host.querySelector('[data-smart-error]')!
+  expect(error.textContent).toContain(i18n.global.t('smartView.invalidLine',{ line:3 }))
+  expect(error.textContent).toContain(target)
+  expect(Array.from(host.querySelectorAll('li'),li=>li.textContent)).toEqual(['之前','之后'])
+})
+it('网格不猜测列表分组，错误指向列表容器，保留其他单元',()=>{
+  const host = render('@grid(2) {\n@item("错误")\n@metric("正确", 9)\n}')
+  const message = host.querySelector('[data-smart-error]')!.textContent
+  for (const hint of ['@grid','@item','@list']) expect(message).toContain(hint)
+  expect(host.textContent).toContain('正确')
+  expect(render('@point("甲", 1)').textContent).toContain('@chart')
+})

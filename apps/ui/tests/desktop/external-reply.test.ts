@@ -673,13 +673,15 @@ it('历史加载报错时仍展示本轮错误，成功的新一轮不残留上�
   } finally { app.unmount(); vi.unstubAllGlobals() }
 })
 
-it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合视图内的授权项目与文件夹',async driver=>{
+it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染隐式列表、授权项目与文件夹',async driver=>{
   const { pathFileAccessKey } = await import('@/services/pathFileAccess')
   const { desktopPathFileAccess } = await import('@desktop/files/pathFileAccess')
   const text = ['摘要','','```gugu-ui',`@state(more: false)
 @section(label: "评审 · 资料") {
   @project(2)
   @folder("/personal/review")
+  @item("检查项甲", detail: "已通过")
+  @item("检查项乙", value: 1, detail: "待确认")
 }
 @button(label: "更多", toggle: more)
 @stack(when: "more:true") {
@@ -716,6 +718,8 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合�
     expect(host.querySelector('button[data-smart-kind="project"]')?.textContent).toContain('春季展览')
     expect(resolveLibraryLink).toHaveBeenCalledExactlyOnceWith('/personal/review')
     expect(host.textContent).toContain('评审 · 资料')
+    expect(Array.from(host.querySelectorAll('.chat-smart-section li'),
+      li=>li.textContent)).toEqual(['检查项甲已通过','检查项乙待确认'])
     expect(host.querySelector('[data-smart-error]')?.textContent).toContain(i18n.global.t('smartView.rowValueHint'))
     expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('teal')
     expect(host.textContent).toContain('总量')

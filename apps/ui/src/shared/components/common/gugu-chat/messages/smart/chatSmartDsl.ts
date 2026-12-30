@@ -13,6 +13,19 @@ type RowField = Exclude<keyof Branches, Slot | 'children'>
 const dslRows = new Map(Object.entries({
   item: 'items', option: 'options', step: 'steps', point: 'points', series: 'series', criterion: 'criteria',
 } satisfies Record<string, RowField>))
+// 诊断只使用已知组件名，不回显用户输入。
+const rowParents = new Map(Object.entries({
+  item: '@list', point: '@chart', series: '@chart', option: '@switch',
+  step: '@wizard', criterion: '@ranking', row: '@table',
+}))
+
+function rowIssue(line:Line, parent?:string) {
+  const target = rowParents.get(line.content)
+  if (!target) return new SmartIssue('childrenHint',line.index)
+  const params = { child:'@'+line.content, target, parent:parent ? '@'+parent : '' }
+  return new SmartIssue(parent ? 'rowParentHint' : 'rowRootHint',line.index,params)
+}
+
 const plurals = {
   project: 'projects', event: 'events', note: 'notes', canvas: 'canvases', sticky: 'stickies',
   client: 'clients', 'scheduled-task': 'scheduled-tasks', skill: 'skills', file: 'files', folder: 'folders',
@@ -89,10 +102,13 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
   const state: SmartTree['state'] = Object.create(null)
   const lines = new WeakMap<object, number>()
   const warnings = new WeakMap<SmartNode, SmartWarning[]>()
-  function build(line: Line): SmartNode {
+  function build(line: Line, parent?: string): SmartNode {
     let node: SmartNode
     try {
       const notices: SmartWarning[] = []
+      if (dslRows.has(line.content) || (line.content==='row' && line.args.some(a=>a.key==='values' || (!a.key && Array.isArray(a.value))))) {
+        throw rowIssue(line,parent)
+      }
       node = parseComponent(line, notices)
       if (notices.length) warnings.set(node, notices)
     } catch (error) {
@@ -108,7 +124,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     const name = line.content
     const kind = references.get(name)
     if (kind) {
-      if (line.children.length) throw new SmartIssue('childrenHint', line.children[0]!.index)
+      if (line.children.length) throw rowIssue(line.children[0]!,name)
       const many = name !== kind
       const ref: SmartNode = { type: many ? 'object-list' : 'object', kind }
       readFields(line, ref, (kind === 'file' || kind === 'folder' ? 'path' : 'id') + (many ? 's' : ''))
@@ -122,29 +138,33 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
       if (!line.drawing) throw new SmartIssue('svgHint')
       return { ...node, type:name, drawing:line.drawing }
     }
+    if (name === 'stack' || name === 'section') {
+      return { ...node, type:name, children:sequence(line.children,name) }
+    }
     const groups: Partial<Branches> = {}
     const allowed: readonly string[] = branches[name]
     for (const child of line.children) {
       if (isSlot(child.content)) {
         const slot = child.content
         if (child.args.length || !allowed.includes(slot) || groups[slot]) throw new SmartIssue('childrenHint', child.index)
-        groups[slot] = child.children.map(build)
+        groups[slot] = child.children.map(c=>build(c,slot))
         continue
       }
       const row = child.content
       const field = name === 'table' && row === 'row' ? 'rows' : dslRows.get(row) ?? 'children'
-      if (!allowed.includes(field)) throw new SmartIssue('childrenHint', child.index)
-      if (field === 'children') {
+      if (allowed.includes('children')) {
         const children = groups.children ??= []
-        children.push(build(child))
+        children.push(build(child,name))
       } else {
+        if (!allowed.includes(field)) throw rowIssue(child,name)
         const item: DslFields = { type: row }
         try { readFields(child, item) } catch { throw new SmartIssue('syntaxHint', child.index) }
         validateFields(name, item, child.index, notices, node)
         lines.set(item, child.index)
         if (child.children.length) {
+          if (row === 'item') throw new SmartIssue('itemLeafHint', child.index)
           if (row !== 'step' && row !== 'option') throw new SmartIssue('childrenHint', child.children[0]!.index)
-          item.children = child.children.map(build)
+          item.children = child.children.map(c=>build(c,row))
         }
         delete item.type
         const rows = groups[field] ??= []
@@ -157,9 +177,29 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     return { ...node, ...groups, type: name }
   }
 
-  const nodes: SmartNode[] = []
-  for (const line of parseLines(source, partial)) {
-    if (line.content === 'state' && !line.children.length) {
+  // 隐式条目逐条走显式 list 的字段、操作和警告校验。仅合并相邻的成功结果，
+  // 错行独立显示，不能吞掉同一分区的其他内容，也不能并入带筛选的显式列表。
+  function sequence(input:Line[], parent?:'stack'|'section') {
+    const nodes:SmartNode[] = []
+    let pending:Extract<SmartNode,{type:'list'}> | undefined
+    for (const line of input) {
+      if (line.content==='item') {
+        const list = build({ content:'list', args:[], index:line.index, children:[line] })
+        if (list.type==='list' && list.items && pending?.items) {
+          pending.items.push(...list.items)
+          const notices = warnings.get(list)
+          if (notices) warnings.set(pending,[...(warnings.get(pending) ?? []),...notices])
+        } else {
+          nodes.push(list)
+          pending = list.type==='list' ? list : undefined
+        }
+        continue
+      }
+      pending = undefined
+      if (parent || line.content!=='state' || line.children.length) {
+        nodes.push(build(line,parent))
+        continue
+      }
       try {
         const additions: DslFields = Object.create(null)
         readFields(line, additions)
@@ -176,8 +216,11 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
       } catch {
         nodes.push({ type: 'invalid', issue: new SmartIssue('stateHint', line.index) })
       }
-    } else nodes.push(build(line))
+    }
+    return nodes
   }
+
+  const nodes = sequence(parseLines(source, partial))
   if (!nodes.length) invalidDsl()
   return { state, lines, warnings, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
 }
