@@ -45,7 +45,7 @@ import { realpathSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ApprovalMode } from '../shared/ir.js'
-import { isExternalRunActive, nativeProviders, type ExternalDeliveryState, type NativeDriver } from '../shared/ui.js'
+import { isExternalRunActive, nativeProviders, normalizeApprovalMode, type ExternalDeliveryState, type NativeDriver } from '../shared/ui.js'
 
 export interface WorkspaceChange {
   before: Binding
@@ -84,10 +84,11 @@ export const draftSession = (b: Binding) => b.native === 'draft:' + b.id
 export const blocked = (state: ExternalDeliveryState) => isExternalRunActive(state) || state === 'unknown'
 const active = "('recorded','running','waiting','stopping')"
 const select =
-  "SELECT s.*,(SELECT count(*) FROM external_queue q WHERE q.session=s.id) AS queuedCount,CASE WHEN p.approval='auto' THEN 'auto' ELSE 'confirm' END AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.failure_code,d.run,d.generation AS deliveryGeneration FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
+  "SELECT s.*,(SELECT count(*) FROM external_queue q WHERE q.session=s.id) AS queuedCount,p.approval AS approval,p.number,p.intent,m.generation AS mcpGeneration,p.revision,e.effort,coalesce(d.state,'idle') state,d.failure_code,d.run,d.generation AS deliveryGeneration FROM external_sessions s JOIN external_preferences p ON p.session=s.id LEFT JOIN external_mcp m ON m.owner=s.owner AND m.driver=s.driver LEFT JOIN external_efforts e ON e.session=s.id AND e.model=s.model LEFT JOIN external_deliveries d ON d.id=s.latest WHERE s.owner=?"
 
 // 空标题表示尚未命名。展示名只在读取时生成，用户手动输入相同文字也能保留。
 function displayBinding(row: Binding) {
+  row.approval = normalizeApprovalMode(row.driver, row.approval)
   if (row.title) return row
   row.unnamed = true
   row.title = nativeProviders[row.driver].name + ' · ' + (row.workspace.split(/[\\/]/).pop() || '新会话')
@@ -227,6 +228,14 @@ export class Registry {
     if (changed.changes !== 1) throw new Error('会话已变化')
     return this.get(b.id)
   }
+  rebindEmptyNative(b: Binding, native: string) {
+    if (b.driver !== 'minimax' || !native || native.startsWith('draft:') || this.hasCompletedDelivery(b.id)) throw new Error()
+    const changed = this.db.prepare(`UPDATE external_sessions SET native=?
+      WHERE id=? AND owner=? AND native=? AND latest=? AND instance=? AND workspace=?`)
+      .run(native, b.id, this.owner, b.native, b.latest, b.instance, b.workspace)
+    if (changed.changes !== 1) throw new Error('会话已变化')
+    return this.get(b.id)
+  }
   applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
     this.transaction(() => {
       const current = this.get(b.id)
@@ -263,7 +272,7 @@ export class Registry {
   }
   resetApprovals(driver?: NativeDriver, instance?: string) {
     this.db.prepare(`UPDATE external_preferences SET approval='confirm', revision=revision+1
-      WHERE approval='auto' AND session IN (SELECT id FROM external_sessions
+      WHERE approval<>'confirm' AND session IN (SELECT id FROM external_sessions
         WHERE owner=? AND (? IS NULL OR driver=?) AND (? IS NULL OR instance<>?))`)
       .run(this.owner, driver ?? null, driver ?? null, instance ?? null, instance ?? null)
   }

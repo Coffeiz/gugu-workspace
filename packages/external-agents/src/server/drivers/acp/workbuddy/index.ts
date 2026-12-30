@@ -40,7 +40,7 @@ export const workbuddy: AcpProvider = {
   deferCreation: true,
   // 内置程序的终端继承进程目录，仅传 session/load.cwd 不会切换实际执行目录。
   workspaceProcess: true,
-  permission: { confirm: 'default', auto: 'auto' },
+  permission: { confirm: 'default', smart: 'auto' },
   profile,
   async listModels(command) {
     // 轻量版帮助列出客户端支持的 ID。创建后仍由实际会话目录校验账号权限。

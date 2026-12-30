@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nativeProviders } from '@gugu/external-agents/contracts'
+import { nativeProviders, normalizeApprovalMode, type ApprovalMode } from '@gugu/external-agents/contracts'
 import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
@@ -34,7 +34,7 @@ const emit = defineEmits<{
   draft: [text: string]
   files: [pending: boolean]
   model: [id: string, effort?: string]
-  toggle: []
+  toggle: [mode?: ApprovalMode]
   cancel: []
 }>()
 const { t } = useI18n()
@@ -465,13 +465,17 @@ onBeforeUnmount(() => {
     :on-start-record="startRecord"
     :on-stop-record="stopRecord"
     :on-cancel-record="cancelRecord"
-    :approval-title="detail.approval === 'auto'
-      ? local('自动批准按客户端策略执行，咕咕 MCP 自动批准可授权操作。切换从下一轮生效。', 'Auto approval follows client policy. Gugu MCP approves eligible actions automatically. Changes apply next turn.', '自動承認はクライアントの設定に従い、咕咕 MCP は許可可能な操作を自動承認します。変更は次のターンから有効です。')
-      : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
-    :automatic-mode-available="!!provider?.automatic"
-    :automatic-mode-enabled="detail.approval === 'auto'"
+    :approval-title="detail.approval === 'smart'
+      ? local('智能授权由客户端按原生策略自动判断，部分操作仍可能询问。咕咕 MCP 单独审批。切换从下一轮生效。', 'Smart approval follows native client policy; some operations may still prompt you. Gugu MCP approvals are separate. Changes apply next turn.', 'スマート承認はクライアントのポリシーに従って自動判断します。一部の操作は確認が必要です。咕咕 MCP は別途承認します。変更は次のターンから有効です。')
+      : detail.approval === 'full'
+        ? local('完全授权按客户端策略自动放行，咕咕 MCP 可授权操作自动执行。切换从下一轮生效。', 'Full access approves eligible actions according to client policy and Gugu MCP rules. Changes apply next turn.', 'フルアクセスはクライアント設定と咕咕 MCP ルールに従い自動承認します。変更は次のターンから有効です。')
+        : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
+    :approval-mode="detail.approval"
+    :approval-modes="provider?.approvals"
+    :automatic-mode-available="(provider?.approvals?.length ?? 0) > 1"
+    :automatic-mode-enabled="detail.approval !== 'confirm'"
     :automatic-mode-saving="Boolean(savingPreference)"
-    :on-toggle-automatic-mode="() => emit('toggle')"
+    :on-toggle-automatic-mode="mode => emit('toggle', mode === 'auto' ? (detail.driverId === 'gugu' ? 'full' : normalizeApprovalMode(detail.driverId, 'auto')) : mode)"
     :streaming="busy"
     :send-disabled="disabled"
     :on-send="submit"

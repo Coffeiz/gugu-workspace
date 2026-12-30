@@ -12,7 +12,7 @@ test('minimax ACP 驱动注册与元数据契约完整', () => {
     activation: 'automatic',
     effort: 'config',
     switchWorkspace: false,
-    automatic: true,
+    approvals: ['confirm', 'full'],
     nativeDelete: false,
     syncCatalog: false,
   })
@@ -23,8 +23,8 @@ test('minimax ACP 驱动注册与元数据契约完整', () => {
     windowsEntry: 'mcode.exe',
   })
   expect(acpProviders.minimax).toBe(minimax)
-  expect(minimax.args(false)).toEqual(['acp'])
-  expect(minimax.args(true)).toEqual(['acp'])
+  expect(minimax.args('confirm')).toEqual(['acp', '--profile', 'gugu'])
+  expect(minimax.args('full')).toEqual(['acp', '--profile', 'gugu'])
   expect(minimax.permission).toBe('once')
   expect(minimax.requireReplay).toBe(false)
 })

@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { NativeDriver } from '../../shared/ui.js'
+import type { ApprovalMode } from '../../shared/ir.js'
+import { normalizeApprovalMode, type NativeDriver } from '../../shared/ui.js'
 
 const hash = (parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 type RecordState = {
   enabled?: boolean
   showUsage?: boolean
-  lastApproval?: 'auto' | 'confirm'
+  lastApproval?: ApprovalMode
   signedOut?: boolean
   instance?: string
   preferred?: string
@@ -31,7 +32,8 @@ export class DiscoveryCache {
             Object.entries(data.aliases).some(([key, value]) => !/^[a-f0-9]{64}$/.test(key) || typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) ||
             [data.enabled, data.showUsage, data.signedOut].some(v => v !== undefined && typeof v !== 'boolean') ||
             [data.last, data.preferred, data.instance].some(p => p !== undefined && typeof p !== 'string')) throw new Error('客户端定位记录无效')
-        if (data.lastApproval !== 'auto' && data.lastApproval !== 'confirm') delete data.lastApproval
+        if (data.lastApproval === 'auto') data.lastApproval = normalizeApprovalMode(id, 'auto')
+        else if (data.lastApproval !== 'smart' && data.lastApproval !== 'full' && data.lastApproval !== 'confirm') delete data.lastApproval
         state = data
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e

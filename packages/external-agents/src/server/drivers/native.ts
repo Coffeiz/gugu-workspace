@@ -126,9 +126,9 @@ class Stream {
 }
 
 export function codexPolicy(mode: ApprovalMode) {
-  return mode === 'auto'
-    ? { approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' }
-    : { approvalPolicy: 'on-request', sandbox: 'workspace-write', approvalsReviewer: 'user' }
+  if (mode === 'full') return { approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' }
+  if (mode === 'smart') return { approvalPolicy: 'on-request', sandbox: 'workspace-write', approvalsReviewer: 'auto_review' }
+  return { approvalPolicy: 'on-request', sandbox: 'workspace-write', approvalsReviewer: 'user' }
 }
 
 // macOS 临时目录可同时以 /var 和 /private/var 出现。不同路径必须解析到同一目录。
@@ -415,7 +415,7 @@ export class NativeDriverClient implements AgentDriver {
       }
     }
     if (provider) {
-      const args = provider.args(this.mode === 'auto')
+      const args = provider.args(this.mode)
       if (this.driver === 'dsh') await this.discovery.profiles.withStorage(args, start)
       else await start(args)
     } else {
@@ -480,10 +480,11 @@ export class NativeDriverClient implements AgentDriver {
               },
             ],
       })
+      const policy = codexPolicy(this.mode)
       if (
-        data.approvalsReviewer !== 'user' ||
-        data.approvalPolicy !== codexPolicy(this.mode).approvalPolicy ||
-        object(data.sandbox).type !== (this.mode === 'auto' ? 'dangerFullAccess' : 'workspaceWrite')
+        data.approvalsReviewer !== policy.approvalsReviewer ||
+        data.approvalPolicy !== policy.approvalPolicy ||
+        object(data.sandbox).type !== (this.mode === 'full' ? 'dangerFullAccess' : 'workspaceWrite')
       )
         throw new Unsupported()
       const thread = object(data.thread)
@@ -967,7 +968,7 @@ export class NativeDriverClient implements AgentDriver {
       if (this.pending) return this.reject(frame)
       // DSH 的 ACP 只支持逐次决策，自动模式仍只选当前请求声明的单次许可。
       const delegated = this.bridge && bridgePermission(this.driver, method, p)
-      const automatic = this.provider?.permission === 'once' && this.mode === 'auto' && method === 'session/request_permission'
+      const automatic = this.provider?.permission === 'once' && this.mode === 'full' && method === 'session/request_permission'
       if ((delegated || automatic) && request.prompt.options?.some(o => o.kind === 'allow_once')) {
         this.rpc.write({ id: frame.id, result: request.reply({ optionId: 'allow' }) })
         this.permissions.native.finish('auto_allowed')

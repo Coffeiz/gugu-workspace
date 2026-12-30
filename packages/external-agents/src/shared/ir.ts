@@ -1,4 +1,4 @@
-export type ApprovalMode = 'confirm' | 'auto'
+export type ApprovalMode = 'confirm' | 'smart' | 'full'
 export type MediaContent = { type: 'image' | 'audio'; mimeType: string; data: string }
 /** 历史消息可带回无法归一化的内容块，宿主按需展示。 */
 export type AgentContent =

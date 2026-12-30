@@ -1,5 +1,5 @@
 import { NativeDispatch, transferRoot, type InboxPort } from './inbox.js'
-import { nativeProviders, dispatchReceipt, preferenceReceipt } from '../shared/ui.js'
+import { nativeProviders, dispatchReceipt, preferenceReceipt, supportsApprovalMode, normalizeApprovalMode } from '../shared/ui.js'
 import { createHash } from 'node:crypto'
 import { PeerCreationNotStarted, expiredInteraction, publicNativeToolName, type ExternalService } from './index.js'
 import { blocked, deliveryFailure, executionStatus, draftSession, waitBinding, type Registry, type Binding, type WaitRef } from './store.js'
@@ -75,8 +75,8 @@ function summary(b: Binding, question = false) {
     chat_type: null,
     capabilities: {
       read: true, send: true, get_settings: true,
-      change_approval_mode: Boolean(nativeProviders[b.driver].automatic),
-      approval_scopes: nativeProviders[b.driver].automatic ? ['session'] : [],
+      change_approval_mode: nativeProviders[b.driver].approvals.length > 1,
+      approval_scopes: nativeProviders[b.driver].approvals.length > 1 ? ['session'] : [],
     },
     updated_at: b.updated,
     execution_phase: question ? 'waiting_input' : phase(b),
@@ -263,8 +263,10 @@ export class ExternalDirectory {
       if((!origin && !permissions?.cli)||!key||!Object.hasOwn(nativeProviders,str(args.driver))||!/^(personal|desktop:[a-f0-9-]{36})$/.test(str(args.workspace_id??'personal')))
         return { created:false, changed:false, code:'invalid_request', error:'需要已授权的桌面工作区和可用驱动' }
       // 只信任宿主计算的模式。MCP 参数和 CLI 不能自行声明权限。
-      const approval = permissions ? permissions.inheritedApproval ?? 'confirm'
+      const requested = permissions ? permissions.inheritedApproval ?? 'confirm'
         : origin?.driverId === 'gugu' && args.inheritedApproval === 'auto' ? 'auto' as const : 'confirm' as const
+      // 咕咕宿主只有确认/自动两档；按目标驱动声明的档位映射，不支持时保持确认。
+      const approval = normalizeApprovalMode(str(args.driver) as keyof typeof nativeProviders, requested)
       const input={approval,driverId:str(args.driver) as keyof typeof nativeProviders,workspace:str(args.workspace_id??'personal'),title:str(args.title)||'新会话'}
       const modelId = args.model_id === undefined ? undefined : str(args.model_id)
       const effort = args.reasoning_effort === undefined ? undefined : str(args.reasoning_effort)
@@ -308,7 +310,7 @@ export class ExternalDirectory {
         const model = selection?.expected
         const label = model && model.label !== model.model ? model.label + ' (' + model.model + ')' : model?.label
         const summary='新建 '+input.driverId+' 会话「'+input.title+'」 · '+input.workspace+' · '+(label ?? '默认模型')+
-          (model?.displayEffort ? ' / '+model.displayEffort : '')+(approval==='auto'?' · 自动批准':' · 请求确认')+(args.task?'，立即发送任务并产生模型费用':'，不启动任务')
+          (model?.displayEffort ? ' / '+model.displayEffort : '')+(approval==='full'?' · 完全授权':approval==='smart'?' · 智能授权':' · 请求确认')+(args.task?'，立即发送任务并产生模型费用':'，不启动任务')
         // intent 已覆盖驱动、工作区、标题、权限、请求模型、档位和任务。另绑定解析后的真实选择，
         // 不将可能在静态目录与 ACP 目录间变化的显示名或摘要文案作为授权依据。
         const version = hash(JSON.stringify(['create', key, origin?.sessionNumber, selfRun, intent,
@@ -545,14 +547,13 @@ export class ExternalDirectory {
       const target = `会话 #${origin.sessionNumber} → ${b.driver} #${id} · 工作区 ${b.directory}`
       if (name === 'session_approval') {
         const mode = args.approval_mode
-        if (!nativeProviders[b.driver].automatic || args.approval_scope !== 'session' ||
-            (mode !== 'auto' && mode !== 'confirm') || args.delivery_id !== undefined)
+        if (args.approval_scope !== 'session' || !supportsApprovalMode(b.driver, mode) || args.delivery_id !== undefined)
           return { error: '目标不支持该权限范围，请明确指定 session', code: 'unsupported_scope' }
         const result = { status: 'applied', previous: b.approval, current: mode, scope: 'session',
           changed: mode !== b.approval, effective_from: 'next_run', pending_operation_approved: false }
         if (!result.changed) return { ...result, status: 'unchanged' }
         if (!args.expected) return { version, summary: `${target}
-会话权限 ${b.approval} → ${mode}，从下一次运行持续生效。自动模式会自动批准驱动允许的操作，可能修改文件或执行命令。${b.driver === 'codex' ? '可能访问工作区以外的文件和网络。' : '实际权限受原生客户端及沙箱约束，客户端仍可能询问。'}可在目标会话切回确认模式。本次待批操作不受影响。` }
+会话权限 ${b.approval} → ${mode}，从下一次运行持续生效。${mode === 'smart' ? '智能授权由客户端按原生策略自动判断，部分操作仍可能询问。' : mode === 'full' ? '完全授权会自动批准驱动允许的操作，可能修改文件或执行命令。' : '切回请求确认后，后续操作将按原生策略询问。'}${b.driver === 'codex' && mode === 'full' ? '可能访问工作区以外的文件和网络。' : mode !== 'confirm' ? '实际权限受原生客户端及沙箱约束，客户端仍可能询问。' : ''}可在目标会话切回确认模式。本次待批操作不受影响。` }
         if (args.expected !== version) return { error: '权限确认已过期' }
         valid()
         this.service.applySessionApproval(b, mode, request, JSON.stringify({ ...result,
@@ -719,8 +720,8 @@ ${summary}
         ...summary(b,this.service.waitingForInput(b)),
         workspace_name: workspaceName,
         default_mode: null, session_mode: b.approval, run_mode, effective_mode,
-        approval_policy: effective_mode === 'confirm' ? 'native_on_request' : b.driver === 'dsh' ? 'allow_once_if_scoped' : 'native_auto',
-        approval_enforcement: b.driver === 'dsh' && effective_mode === 'auto' ? 'native_with_single_approval' : 'native',
+        approval_policy: effective_mode === 'confirm' ? 'native_on_request' : b.driver === 'dsh' ? 'allow_once_if_scoped' : effective_mode === 'smart' ? 'native_smart' : 'native_auto',
+        approval_enforcement: b.driver === 'dsh' && effective_mode === 'full' ? 'native_with_single_approval' : 'native',
         guarantees_per_command_confirmation: false,
         supports_remote_interaction: !permissions && !this.service.requiresLocalApproval(b.id, !permissions && origin?.driverId === 'gugu'),
         permission_stats,
@@ -735,9 +736,9 @@ ${summary}
         },
         capabilities: {
           can_interact: !permissions, interaction_kinds: permissions?[]:['permission', 'text'],
-          change_approval_mode: !permissions && Boolean(nativeProviders[b.driver].automatic),
-          approval_modes: !permissions && nativeProviders[b.driver].automatic ? ['confirm', 'auto'] : [],
-          approval_scopes: !permissions && nativeProviders[b.driver].automatic ? ['session'] : [],
+          change_approval_mode: !permissions && nativeProviders[b.driver].approvals.length > 1,
+          approval_modes: !permissions && nativeProviders[b.driver].approvals.length > 1 ? [...nativeProviders[b.driver].approvals] : [],
+          approval_scopes: !permissions && nativeProviders[b.driver].approvals.length > 1 ? ['session'] : [],
           change_workspace: (draftSession(b) || nativeProviders[b.driver].switchWorkspace) && (!blocked(b.state) || (self && b.state === 'running')),
           change_model: !blocked(b.state),
           change_reasoning: !blocked(b.state) && !!(model?.variant || model?.efforts?.length),
@@ -935,7 +936,7 @@ ${summary}
             }), { ...args, limit })
           }
           if(args.unified&&this.local.listPage)return project(await this.local.listPage(args,JSON.stringify([id,b.instance,b.mcpGeneration]),this.platforms(),readPage,
-            this.service.runMode(b) === 'auto' ? 'allow' : 'confirm'))
+            this.service.runMode(b) && this.service.runMode(b) !== 'confirm' ? 'allow' : 'confirm'))
           return project({sessions:await readPage(Number(args.limit))})
         }
         if(action==='readSessionHistory'){
@@ -968,7 +969,7 @@ ${summary}
         const value = await this.route(op, args, key, valid, {
           validateSend,
           inheritedApproval: op === 'session_control' && args.action === 'create'
-            ? this.local.inheritedApproval?.(this.service.runMode(b), this.store.get(id).approval) ?? 'confirm'
+            ? this.local.inheritedApproval?.(this.service.runMode(b) ? (this.service.runMode(b) === 'confirm' ? 'confirm' : 'auto') : null, this.store.get(id).approval === 'confirm' ? 'confirm' : 'auto') ?? 'confirm'
             : undefined,
           settings: message => this.service.approveTool(b, '修改会话设置，可能改变费用或数据接收方。', message, 'settings'),
           write: (summary, force) => this.service.approveTool(b, '仅允许本次业务操作，请核对目标与内容。', summary, 'write', force),

@@ -57,7 +57,7 @@ it('持续对话 takeSession 取消旧定时器，重新 parkSession 会重置 1
 it('权限、工作区、MCP 代次或实例变化时立即回收，不跨范围复用', () => {
   const pool = new SessionPool()
   for (const patch of [
-    { approval: 'auto' as const },
+    { approval: 'full' as const },
     { mcpEnabled: false },
     { mcpGeneration: 'gen-2' },
     { workspace: 'ws-2' },

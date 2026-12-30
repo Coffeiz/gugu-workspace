@@ -53,19 +53,17 @@ const choices = ref<readonly ModelChoice[]>([])
 const model = ref('')
 const loadingModels = ref(false)
 const busy = ref(false)
-const created = ref<ExternalSessionDetail | null>(null)
 const failed = ref(false)
 const modelGroups = computed(() => groupModelOptions([
   { value: '', label: local('使用默认模型', 'Use default model', '既定のモデルを使用') },
   ...modelChoices(choices.value).map(m => ({ ...m, value: m.id })),
 ]))
-const pickAfterCreate = computed(() => isExternal.value && !choices.value.length && !loadingModels.value)
+const noPreloadedModels = computed(() => isExternal.value && !choices.value.length && !loadingModels.value)
 
 watch([() => props.show, driverId], async ([open, driver], _, onCleanup) => {
   let stale = false
   onCleanup(() => { stale = true })
   model.value = ''
-  created.value = null
   choices.value = []
   failed.value = false
   if (!open) return
@@ -83,7 +81,7 @@ watch([() => props.show, driverId], async ([open, driver], _, onCleanup) => {
   }
 }, { immediate: true })
 
-const approval = ref<'confirm' | 'auto'>('confirm')
+const approval = ref<import('@gugu/external-agents/contracts').ApprovalMode>('confirm')
 const readingApproval = ref(false)
 let generation = 0
 watch([() => props.show, driverId], async ([open, driver]) => {
@@ -98,7 +96,7 @@ watch([() => props.show, driverId], async ([open, driver]) => {
   readingApproval.value = true
   try {
     const result = await requestDesktopAgentSessions({ action: 'approval', id: 0, command: { action: 'read' } })
-    if (current === generation) approval.value = result.effective_mode
+    if (current === generation) approval.value = result.effective_mode === 'auto' ? 'full' : 'confirm'
   } catch (error) {
     if (current === generation) showAppError(errorMessage(error))
   } finally {
@@ -117,36 +115,14 @@ function close() {
 
 async function submit() {
   if (!canSubmit.value) return
-  if (!created.value && !pickAfterCreate.value) {
-    // 非「创建后选模型」路径已由 useExternalAgents 的乐观占位与错误重试接管，立即关弹窗避免干等。
-    const createPromise = props.create({ driverId: driverId.value, workspace: selectedDir.value, approval: approval.value }, model.value || undefined)
-    emit('close')
-    try {
-      await createPromise
-    } catch (error) {
-      showAppError(errorMessage(error))
-    }
-    return
-  }
-  busy.value = true
+  // 所有智能体统一走单步创建：立即关弹窗并由 useExternalAgents 的乐观占位与错误重试接管。
+  // 建连后才下发模型列表的 ACP 智能体，进入会话后直接在底部模型选择器切换。
+  const createPromise = props.create({ driverId: driverId.value, workspace: selectedDir.value, approval: approval.value }, model.value || undefined)
+  emit('close')
   try {
-    if (created.value) {
-      if (model.value && model.value !== created.value.selectedModelId) await props.applyModel(created.value, model.value)
-    } else {
-      const detail = await props.create({ driverId: driverId.value, workspace: selectedDir.value, approval: approval.value }, model.value || undefined)
-      if (pickAfterCreate.value && detail?.models?.length) {
-        created.value = detail
-        choices.value = detail.models
-        model.value = ''
-        failed.value = false
-        return
-      }
-    }
-    emit('close')
+    await createPromise
   } catch (error) {
     showAppError(errorMessage(error))
-  } finally {
-    busy.value = false
   }
 }
 </script>
@@ -166,7 +142,7 @@ async function submit() {
             type="button"
             role="radio"
             class="ea-driver-option"
-            :disabled="busy || !!created"
+            :disabled="busy"
             :class="{ active: driverId === conn.driverId }"
             :aria-checked="driverId === conn.driverId"
             @click="driverId = conn.driverId"
@@ -183,7 +159,7 @@ async function submit() {
           v-model="selectedDir"
           :options="options"
           :selected-label="selectedOption.label"
-          :disabled="loadingDirs || busy || !!created"
+          :disabled="loadingDirs || busy"
           :busy="loadingDirs"
           horizontal-align="start"
           trigger-class="ea-dir-trigger"
@@ -199,16 +175,16 @@ async function submit() {
           :aria-label="local('选择模型', 'Select model', 'モデルを選択')"
           :disabled="busy || loadingModels || !choices.length"
           :selected-label="loadingModels ? local('正在读取模型…', 'Loading models…', 'モデルを取得中…')
-            : pickAfterCreate ? local('创建后选择模型', 'Choose after creation', '作成後にモデルを選択') : ''" />
+            : noPreloadedModels ? local('创建后可在会话内切换', 'Switch model inside the session', '会話作成後に切り替え可能') : ''" />
         <small v-if="failed" class="ea-field-label">
           {{ local('暂时无法获取模型列表', 'Model list unavailable', 'モデル一覧を取得できません') }}
         </small>
       </div>
 
       <div class="ea-modal-footer">
-        <ActionButton v-if="!created" fit variant="secondary" :disabled="busy" @click="close">{{ label('取消') }}</ActionButton>
+        <ActionButton fit variant="secondary" :disabled="busy" @click="close">{{ label('取消') }}</ActionButton>
         <ActionButton fit variant="primary" :disabled="!canSubmit" @click="submit" :aria-busy="busy">
-          {{ busy ? local('处理中…', 'Working…', '処理中…') : created ? local('完成', 'Done', '完了') : label('创建') }}
+          {{ busy ? local('处理中…', 'Working…', '処理中…') : label('创建') }}
         </ActionButton>
       </div>
     </div>

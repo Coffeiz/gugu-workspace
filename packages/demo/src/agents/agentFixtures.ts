@@ -149,7 +149,7 @@ export function useExternalAgents() {
         hasPendingInteraction: false,
         lastPreview: '',
         directoryId: 'coffee',
-        approval: 'auto',
+        approval: 'full',
         pendingInteraction: null,
         selectedModelId: models[i],
         models: [{ id: models[i]!, label: models[i]! }],

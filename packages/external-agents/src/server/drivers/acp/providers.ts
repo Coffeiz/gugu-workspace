@@ -3,7 +3,7 @@ import { dsh } from './dsh/index.js'
 import { minimax } from './minimax/index.js'
 import { workbuddy } from './workbuddy/index.js'
 import type { Rpc } from '../../rpc.js'
-import type { AgentMessage } from '../../../shared/ir.js'
+import type { AgentMessage, ApprovalMode } from '../../../shared/ir.js'
 import type { Presence } from '../../catalog.js'
 import type { HarnessUsage, ModelChoice, nativeProviders } from '../../../shared/ui.js'
 
@@ -22,7 +22,7 @@ export interface AcpProvider {
   removeSession?(sessionId: string, workspace: string, command: Command): Promise<void>
   deferCreation?: boolean
   workspaceProcess?: boolean
-  permission?: 'once' | { confirm: string; auto: string }
+  permission?: 'once' | Partial<Record<ApprovalMode, string>>
   listModels?(command: Command): Promise<ModelChoice[]>
   usage?(version: string, command: Command): Promise<HarnessUsage | undefined>
   history?(sessionId: string, workspace: string, command: Command): Promise<AgentMessage[]>
@@ -39,7 +39,7 @@ export interface AcpProvider {
     ready(): Promise<boolean>
     remember(enabled: boolean): Promise<void>
   }
-  args(automatic: boolean): string[]
+  args(mode: ApprovalMode): string[]
   identity(command: Command, rpc: Pick<Rpc, 'call'>, login?: boolean): Promise<string>
   requireReplay: boolean
 }

@@ -108,18 +108,18 @@
             <div v-if="!composerSkills.length" class="chat-model-section" role="status">{{ t(skillLoading ? 'common.status.processing' : skillError ? 'chatComposer.skillsUnavailable' : 'chatComposer.noSkills') }}</div>
           </template>
         </SelectPopup>
-        <SelectPopup v-if="automaticModeAvailable" :model-value="automaticModeEnabled ? 'auto' : 'confirm'"
+        <SelectPopup v-if="automaticModeAvailable" :model-value="approvalValue"
           :options="approvalOptions" popup-class="chat-approval-menu" preferred-placement="top" :aria-label="t('chat.automaticMode')"
-          :title="approvalTitle || t(automaticModeEnabled ? 'chatComposer.auto' : 'chatComposer.confirm')" :disabled="automaticModeSaving"
-          @update:model-value="value => { if (value === 'auto' || value === 'confirm') onToggleAutomaticMode(value) }">
+          :title="approvalTitle || approvalOptions.find(option => option.value === approvalValue)?.label" :disabled="automaticModeSaving"
+          @update:model-value="value => { if (approvalOptions.some(option => option.value === value)) onToggleAutomaticMode(value as ApprovalChoice) }">
           <template #trigger="{ label }">
-            <Icon :name="automaticModeEnabled ? 'action.speed-fill' : 'admin.shield'" :size="15" />
+            <Icon :name="approvalOptions.find(option => option.value === approvalValue)?.icon ?? 'admin.shield'" :size="15" />
             <span v-if="expanded" class="chat-composer-label chat-composer-approval-label">{{ label }}</span>
             <span v-if="approvalTemporary" class="chat-composer-label">{{ t('chat.approvalShort') }}</span>
           </template>
           <template #options="{ select }">
             <button v-for="option in approvalOptions" :key="option.value" type="button" class="popup-menu-item chat-composer-option"
-              :class="{ active: (option.value === 'auto') === automaticModeEnabled }" @click="select(option.value)">
+              :class="{ active: option.value === approvalValue }" @click="select(option.value)">
               <Icon :name="option.icon" :size="15" />
               <span>{{ option.label }}</span>
             </button>
@@ -232,7 +232,10 @@ const props = defineProps<{
   automaticModeSaving: boolean
   approvalTitle?: string
   approvalTemporary?: boolean
-  onToggleAutomaticMode: (mode: 'auto' | 'confirm') => void
+  onToggleAutomaticMode(mode: ApprovalChoice): void
+  /** 外部智能体按驱动声明传入当前档位与可用档位；缺省时保持确认/自动两档。 */
+  approvalMode?: ApprovalChoice
+  approvalModes?: readonly ApprovalChoice[]
   vw: number
   onRemoveAtt: (a: ChatFile) => void
   onStartRecord: () => void
@@ -767,10 +770,17 @@ function addToComposer(value: string) {
   }
 }
 
-const approvalOptions = computed(() => [
-  { value: 'confirm', label: t('chatComposer.confirm'), icon: 'admin.shield' as const },
-  { value: 'auto', label: t('chatComposer.auto'), icon: 'action.speed-fill' as const },
-])
+type ApprovalChoice = 'auto' | 'confirm' | 'smart' | 'full'
+const approvalCatalog = {
+  confirm: { label: 'chatComposer.confirm', icon: 'admin.shield' },
+  smart: { label: 'chatComposer.smart', icon: 'status.check-square' },
+  full: { label: 'chatComposer.full', icon: 'action.speed-fill' },
+  auto: { label: 'chatComposer.auto', icon: 'action.speed-fill' },
+} as const
+const approvalValue = computed<ApprovalChoice>(() => props.approvalMode ?? (props.automaticModeEnabled ? 'auto' : 'confirm'))
+const approvalOptions = computed(() => (props.approvalModes ?? ['confirm', 'auto'] as const).map(value => ({
+  value, label: t(approvalCatalog[value].label), icon: approvalCatalog[value].icon,
+})))
 const modelPopup = ref<InstanceType<typeof ChatModelPicker> | null>(null)
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)

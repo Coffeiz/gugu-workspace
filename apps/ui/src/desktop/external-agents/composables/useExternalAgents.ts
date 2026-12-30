@@ -1,3 +1,4 @@
+import { supportsApprovalMode, type ApprovalMode } from '@gugu/external-agents/contracts'
 import { confirmAutomaticApproval } from '../utils/approval'
 import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
 import { useExternalDrafts } from './useExternalDrafts'
@@ -565,7 +566,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     return service.detail({ action: 'model', id: detail.id, model })
   }
 
-  function rememberApproval(driver: ExternalAgentConnection['driverId'], mode: 'auto' | 'confirm') {
+  function rememberApproval(driver: ExternalAgentConnection['driverId'], mode: ApprovalMode) {
     connections.value = connections.value.map(c => c.driverId === driver ? { ...c, lastApproval: mode } : c)
   }
 
@@ -595,7 +596,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       }
       let created = native
         ? await service.detail({action: 'create', id, input})
-        : await createRealGuguSession(input.title, input.approval)
+        : await createRealGuguSession(input.title, input.approval ? (input.approval === 'confirm' ? 'confirm' : 'auto') : undefined)
       if (disposed) return null
       if (native && input.approval) rememberApproval(input.driverId, input.approval)
       if (model) {
@@ -690,14 +691,16 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       showAppSuccess(local('设置将在下一轮生效', 'Settings apply next turn', '次のターンから適用されます'))
   }
 
-  async function toggleApproval() {
+  async function toggleApproval(targetMode?: ApprovalMode) {
     const detail = selectedDetail.value
-    if (!detail || detail.driverId === 'gugu' || !nativeProviders[detail.driverId].automatic || detail.revision === undefined || savingPreference.value || !canConfigureSelected.value) return
+    if (!detail || detail.driverId === 'gugu' || detail.revision === undefined || savingPreference.value || !canConfigureSelected.value) return
+    const supported = nativeProviders[detail.driverId].approvals
+    const mode = targetMode ?? (detail.approval === 'confirm' ? supported.find(item => item !== 'confirm') ?? 'confirm' : 'confirm')
+    if (mode === detail.approval || !supportsApprovalMode(detail.driverId, mode)) return
     const revision = detail.revision
     savingPreference.value = true
     try {
-      const mode = detail.approval === 'auto' ? 'confirm' : 'auto'
-      if (mode === 'auto' && !(await confirmAutomaticApproval(detail.driverId))) return
+      if (mode !== 'confirm' && !(await confirmAutomaticApproval(detail.driverId, mode))) return
       if (selectedSessionId.value !== detail.id || selectedDetail.value?.revision !== revision || !canConfigureSelected.value) return
       applySavedPreference(await service.detail({ action: 'approval', id: detail.id, mode, revision }))
       rememberApproval(detail.driverId, mode)

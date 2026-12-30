@@ -2,7 +2,7 @@ import { classifyRunFailure, publicRunFailure, type RunFailure } from '@gugu/mod
 import { CreationDiagnostics, type CreationFailure } from './creation-diagnostics.js'
 import type { QueuedSend } from './queue.js'
 import { AcpProfiles } from './drivers/acp/profile.js'
-import { isExternalRunActive, nativeDrivers, nativeProviders } from '../shared/ui.js'
+import { isExternalRunActive, nativeDrivers, nativeProviders, supportsApprovalMode } from '../shared/ui.js'
 import { Discovery } from './discovery/index.js'
 import { DiscoveryCache } from './discovery/cache.js'
 import { ConnectionManager, connectionStatus } from './connection-manager.js'
@@ -901,7 +901,7 @@ ${b.workspace} → ${target.path}
     const { driverId, workspace, title, approval = 'confirm' } = c.input
     if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200)) throw new Error()
     const id = driver(driverId)
-    if (approval !== 'confirm' && (approval !== 'auto' || !nativeProviders[id].automatic)) throw new Error('无效的会话权限')
+    if (!supportsApprovalMode(id, approval)) throw new Error('无效的会话权限')
     if (this.closed || !this.enabled(id) || this.deleting.has(c.id) || this.configuring.has(c.id)) throw new Error()
     if (!str(workspace).trim() || !/^[a-f0-9-]{36}$/.test(str(c.id)) ||
         this.starting.has(c.id) || this.store.has(c.id)) throw new Error()
@@ -1033,7 +1033,7 @@ ${b.workspace} → ${target.path}
     const { live, view } = run
     const counter = live.client.permissions.mcp
     counter.requests++
-    if (!force && live.approval === 'auto') {
+    if (!force && live.approval !== 'confirm') {
       counter.finish('auto_allowed')
       return true
     }
@@ -1117,7 +1117,7 @@ ${b.workspace} → ${target.path}
   }
   applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
     if (this.closed || this.deleting.has(b.id) || this.configuring.has(b.id) ||
-        !this.connected(b) || !nativeProviders[b.driver].automatic) throw new Error()
+        !this.connected(b) || !supportsApprovalMode(b.driver, mode)) throw new Error()
     const live = this.preferenceRun(b)
     this.store.applySessionApproval(b, mode, request, value)
     if (live) live.preferenceRevision = b.revision + 1
@@ -1198,7 +1198,7 @@ ${b.workspace} → ${target.path}
         const prefs = this.discovery.cache.read(id)
         const options = { enabled: prefs.enabled !== false, showUsage: prefs.showUsage !== false }
         if (!options.enabled) return { ...connectionStatus(id), ...options, state: 'installed' }
-        const login = nativeProviders[id].activation === 'manual' && c.login === true
+        const login = (nativeProviders[id].activation === 'manual' || id === 'minimax') && c.login === true
         const { status, instance } = await this.manager(id).get(login || c.force === true, false, login)
         if (!this.closed && c.force && instance && status.version) this.pool.warm(id, instance, status.version)
         return { ...status, ...options, lastApproval: this.discovery.cache.read(id).lastApproval, customLocation: !!this.discovery.cache.read(id).preferred, usageState: this.manager(id).usageState, mcpEnabled: this.store.mcpEnabled(id) }
@@ -1298,8 +1298,7 @@ ${b.workspace} → ${target.path}
         const detail = this.cache.get(b.id)
         revalidate?.()
         if (c.action === 'approval') {
-          if (!nativeProviders[b.driver].automatic || c.revision !== b.revision ||
-              !['auto', 'confirm'].includes(c.mode)) throw new Error()
+          if (c.revision !== b.revision || !supportsApprovalMode(b.driver, c.mode)) throw new Error()
           this.store.setApproval(b.id, c.mode, c.revision)
           this.discovery.cache.save(b.driver, { lastApproval: c.mode })
         } else {
@@ -1698,6 +1697,14 @@ ${b.workspace} → ${target.path}
             await client.resume(ref(b), path)
             break
           } catch (error) {
+            if (b.driver === 'minimax' && error instanceof MissingHistory && !this.store.hasCompletedDelivery(b.id)) {
+              // MiniMax Code 在首轮消息发出前不会跨进程持久化空会话；重新创建并原地重绑。
+              const { session } = await client.create(path)
+              if (this.closed || this.active.get(b.id) !== live) return
+              b = this.store.rebindEmptyNative(b, session.ref.nativeSessionId)
+              if (!b.unnamed) live.syncTitle = true
+              break
+            }
             const delay = delays.shift()
             if (!(error instanceof WriterBusy) || b.driver !== 'codex' || !delay) throw error
             await new Promise(resolve => setTimeout(resolve, delay))
@@ -1765,6 +1772,8 @@ ${b.workspace} → ${target.path}
       const state = live.sent && !(e instanceof Rejected) ? 'unknown' : 'failed'
       const failure = e instanceof Rejected ? e.failure : classifyRunFailure(e)
       const known = state === 'failed' && failure.code !== 'internal_error' ? failure : undefined
+      if (view && !view.lastError && e instanceof MissingHistory)
+        view.lastError = '原生会话不存在或已被移除，请新建会话后继续。'
       if (view && !view.lastError && !known) view.lastError = '请求未能执行，请检查原生账号、目录授权及客户端版本。'
       this.commit(b, live, state, undefined, undefined, known)
     } finally {

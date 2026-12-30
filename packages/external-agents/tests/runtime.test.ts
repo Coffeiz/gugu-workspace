@@ -65,7 +65,7 @@ describe('本机投递与授权', () => {
     try {
       const list = await service.invoke({ action: 'list' })
       expect(list).toMatchObject([{ id, state: 'idle', approval: 'confirm', directoryId: 'personal' }])
-      await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })).rejects.toThrow()
+      await expect(service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })).rejects.toThrow()
       expect(list).not.toMatchObject([{ native: 'native' }])
       await expect(
         service.invoke({
@@ -331,11 +331,16 @@ describe('原生输入和会话权限', () => {
       sandbox: 'workspace-write',
       approvalsReviewer: 'user',
     })
-    expect(codexPolicy('auto')).toMatchObject({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
-    expect(acpProviders.dsh.args(false)).toEqual(['--profile', 'acp'])
-    expect(acpProviders.dsh.args(true)).toEqual(['--profile', 'acp'])
-    expect(acpProviders.antigravity.args(false)).toEqual(['acp', '--sandbox'])
-    expect(acpProviders.antigravity.args(true)).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions'])
+    expect(codexPolicy('smart')).toEqual({
+      approvalPolicy: 'on-request',
+      sandbox: 'workspace-write',
+      approvalsReviewer: 'auto_review',
+    })
+    expect(codexPolicy('full')).toMatchObject({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
+    expect(acpProviders.dsh.args('confirm')).toEqual(['--profile', 'acp'])
+    expect(acpProviders.dsh.args('full')).toEqual(['--profile', 'acp'])
+    expect(acpProviders.antigravity.args('confirm')).toEqual(['acp', '--sandbox'])
+    expect(acpProviders.antigravity.args('full')).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions'])
   })
   it('按当前模型能力接收纯附件，拒绝越界、伪造媒体类型和远程地址', () => {
     const model = { id: 'test', label: '测试', image: true }
@@ -923,17 +928,17 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
     try {
       await service.invoke({ action: 'read', id })
       await service.invoke({ action: 'mcp', driverId: 'codex', enabled: true })
-      if (mode === 'auto') await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+      if (mode === 'auto') await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
       await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
       await vi.advanceTimersByTimeAsync(1)
       const access = directory.access(id)!
       // 已签发的 MCP 连接继续沿用本轮权限，下一轮偏好不应撤销连接或提升本轮权限。
       if (mode === 'allow' || mode === 'auto') {
         await service.invoke({ action: 'model', id, model: 'example', effort: 'high' })
-        const next = mode === 'auto' ? 'confirm' : 'auto'
+        const next = mode === 'auto' ? 'confirm' : 'full'
         const revision = store.get(id).revision
         await service.invoke({ action: 'approval', id, mode: next, revision })
-        await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision })).rejects.toThrow()
+        await expect(service.invoke({ action: 'approval', id, mode: 'full', revision })).rejects.toThrow()
         expect(store.get(id)).toMatchObject({ approval: next, effort: 'high', state: 'running' })
       }
       // 两个方向都切换了下一轮偏好，详情和业务操作仍应使用本轮权限。
@@ -1019,7 +1024,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
       if (mode === 'allow' || mode === 'auto') {
         const session_id = store.get(id).number + 2147483647
         await expect(directory.route('session_set', { session_id, action: 'get' }, '', () => {})).resolves.toMatchObject({
-          effective_mode: mode === 'auto' ? 'auto' : 'confirm', session_mode: mode === 'auto' ? 'confirm' : 'auto',
+          effective_mode: mode === 'auto' ? 'full' : 'confirm', session_mode: mode === 'auto' ? 'confirm' : 'full',
           guarantees_per_command_confirmation: false, supports_remote_interaction: true, permission_stats: stats,
         })
         await expect(directory.route('session_read', { session_id }, '', () => {})).resolves.toMatchObject({ permission_stats: stats })
@@ -1421,7 +1426,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
   })
   try {
     await service.invoke({ action: 'read', id })
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
     const original = store.get(id)
     const command = { action: 'workspace', id, workspace: 'second', revision: original.revision } as const
     resume.mockRejectedValueOnce(new Error())
@@ -1430,7 +1435,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
     resume.mockImplementationOnce(async () => { identity = 'replaced' })
     await expect(service.invoke(command)).rejects.toThrow()
     expect(store.get(id)).toEqual(original)
-    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'auto', directoryId: 'personal' })
+    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'full', directoryId: 'personal' })
     const pending = service.invoke(command)
     await Promise.all([
       expect(service.invoke(command)).rejects.toThrow(),
@@ -1445,7 +1450,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
       native: original.native, number: original.number, workspace: 'target', identity,
       mcpGeneration: original.mcpGeneration, latest: null,
     })
-    await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision: original.revision })).rejects.toThrow()
+    await expect(service.invoke({ action: 'approval', id, mode: 'full', revision: original.revision })).rejects.toThrow()
     expect(store.get(id).approval).toBe('confirm')
     await expect(service.invoke({ ...command, workspace: 'personal' })).rejects.toThrow()
     await service.invoke({ action: 'reconcile', id })
@@ -1626,7 +1631,7 @@ it.each([
   try {
     await service.invoke({ action: 'read', id })
     await service.invoke({ action: 'mcp', driverId: driver, enabled: true })
-    if (automatic) await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    if (automatic) await service.invoke({ action: 'approval', id, mode: driver === 'workbuddy' ? 'smart' : 'full', revision: store.get(id).revision })
     await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
     await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
     const access = directory.access(id)!
@@ -1861,27 +1866,28 @@ it.each(['codex', 'antigravity'] as const)('%s 重启保留单个会话授权，
     this.models.options = [{ id: 'example', label: '示例' }]
     this.models.current = 'example'
   })
-  const change = (mode: 'auto' | 'confirm') =>
+  const elevated = driver === 'workbuddy' ? 'smart' : 'full'
+  const change = (mode: 'confirm' | 'smart' | 'full') =>
     service.invoke({ action: 'approval', id, mode, revision: store.get(id).revision })
   try {
     await service.invoke({ action: 'read', id })
-    await change('auto')
+    await change(elevated)
     service.close()
     ;({ service, store } = open())
-    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'auto' })
+    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: elevated })
     expect(store.get(sibling.id).approval).toBe('confirm')
     await change('confirm')
     service.close()
     ;({ service, store } = open())
     expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'confirm' })
-    await change('auto')
+    await change(elevated)
     probe.mockResolvedValue({ instance: 'two', version: '1' })
     await service.invoke({ action: 'probe', driverId: driver, force: true })
     expect(store.get(id).approval).toBe('confirm')
     probe.mockResolvedValue({ instance: 'one', version: '1' })
     await service.invoke({ action: 'probe', driverId: driver, force: true })
     await service.invoke({ action: 'read', id })
-    await change('auto')
+    await change(elevated)
     service.resetApprovals()
     expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'confirm' })
   } finally {
@@ -1931,8 +1937,8 @@ it('DSH 原生会话锁定目录，自动批准和删除均要求显式授权，
       expect(await service.requestWorkspace(b, 'another', self, 'req', () => {}, confirm)).toHaveProperty('error')
     expect(confirm).not.toHaveBeenCalled()
     await expect(service.invoke({ action: 'workspace', id: b.id, workspace: 'another', revision: b.revision })).rejects.toThrow()
-    await service.invoke({ action: 'approval', id: b.id, mode: 'auto', revision: b.revision })
-    expect(store.get(b.id)).toMatchObject({ directory: 'personal', approval: 'auto' })
+    await service.invoke({ action: 'approval', id: b.id, mode: 'full', revision: b.revision })
+    expect(store.get(b.id)).toMatchObject({ directory: 'personal', approval: 'full' })
     expect(remove).not.toHaveBeenCalled()
     remove.mockRejectedValueOnce(new Error())
     await expect(service.invoke({ action: 'delete', id: b.id, confirmed: true })).rejects.toThrow()
@@ -2315,8 +2321,8 @@ it('原生空建先核对初始模型，确认后持久化选项，同键重放�
     const inherited = await directory.route('session_control', {
       action: 'create', driver: 'workbuddy', title: '自动目标',
     }, 'auto-create', () => {}, { ...permissions, inheritedApproval: 'auto' }, origin) as {session_id:number}
-    expect(store.list().find(row => row.number + 2147483647 === inherited.session_id)?.approval).toBe('auto')
-    expect(await service.invoke({ action: 'probe', driverId: 'workbuddy' })).not.toMatchObject({ lastApproval: 'auto' })
+    expect(store.list().find(row => row.number + 2147483647 === inherited.session_id)?.approval).toBe('smart')
+    expect(await service.invoke({ action: 'probe', driverId: 'workbuddy' })).not.toMatchObject({ lastApproval: 'smart' })
     expect(create).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
   } finally {
@@ -2338,12 +2344,13 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 新建权限按�
   const id = crypto.randomUUID()
   try {
     await service.invoke({ action: 'probe', driverId })
-    await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first', approval: 'auto' } })
-    expect(store.get(id).approval).toBe('auto')
-    expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: 'auto' })
+    const elevated = driverId === 'workbuddy' ? 'smart' : 'full'
+    await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first', approval: elevated } })
+    expect(store.get(id).approval).toBe(elevated)
+    expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: elevated })
     const next = crypto.randomUUID()
     await service.invoke({ action: 'create', id: next, input: { driverId, workspace: 'first', approval: 'confirm' } })
-    expect(store.get(id).approval).toBe('auto')
+    expect(store.get(id).approval).toBe(elevated)
     expect(store.get(next).approval).toBe('confirm')
     expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: 'confirm' })
   } finally {
@@ -2376,7 +2383,7 @@ it.each(['workbuddy', 'dsh'] as const)('%s 草稿切目录后首发只创建一�
     await service.invoke({ action: 'probe', driverId })
     await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first' } })
     const { number, revision } = store.get(id)
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision })
+    await service.invoke({ action: 'approval', id, mode: driverId === 'workbuddy' ? 'smart' : 'full', revision })
     await service.invoke({ action: 'workspace', id, workspace: 'second', revision: store.get(id).revision })
     expect(store.get(id)).toMatchObject({ approval: 'confirm', number, directory: 'second' })
     expect(await service.invoke({ action: 'rename', id, title: '项目周报' })).toMatchObject({ titleSync: 'pending' })
@@ -2503,7 +2510,7 @@ it('DSH 删除先锁定根会话，拒绝目录错配和级联，成功后复核
 })
 
 it('DSH 自动模式按同一工具编号补全范围，仅选单次许可，未知操作仍交由用户处理', async () => {
-  const client = new NativeDriverClient('dsh', 'auto')
+  const client = new NativeDriverClient('dsh', 'full')
   const write = vi.fn()
   const prompt = Promise.withResolvers<{ stopReason: string }>()
   Object.assign(client, { native: 'session', instance: 'test', rpc: { write, close() {} }, protocol: { prompt: () => prompt.promise } })
@@ -2744,9 +2751,9 @@ it.each([undefined, 'persistent'])('运行中修改模型、推理和权限只�
     await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
     await expect(service.invoke({ action: 'model', id, model: 'next', effort: 'invalid' })).rejects.toThrow()
     await service.invoke({ action: 'model', id, model: 'next', effort: 'high' })
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
     expect(await service.invoke({ action: 'read', id })).toMatchObject({
-      persistentRun: effort === 'persistent', ...(effort === 'persistent' && { persistentStartedAt: expect.any(Number) }), selectedModelId: 'next', effort: 'high', approval: 'auto', state: 'running',
+      persistentRun: effort === 'persistent', ...(effort === 'persistent' && { persistentStartedAt: expect.any(Number) }), selectedModelId: 'next', effort: 'high', approval: 'full', state: 'running',
     })
     await expect(start()).rejects.toThrow()
     expect(send).toHaveBeenCalledOnce()
@@ -2806,7 +2813,7 @@ it.each((['codex','antigravity','workbuddy','dsh'] as const).flatMap(driver =>
   try {
     await service.invoke({action:'read',id})
     await service.invoke({action:'mcp',driverId:driver,enabled:true})
-    if (mode === 'auto') await service.invoke({action:'approval',id,mode,revision:store.get(id).revision})
+    if (mode === 'auto') await service.invoke({action:'approval',id,mode:driver === 'workbuddy' ? 'smart' : 'full',revision:store.get(id).revision})
     const origin = {driverId:'gugu' as const,sessionNumber:17,sessionTitle:'合成来源'}
     await service.invoke({action:'send',id,text:'合成请求',clientId:crypto.randomUUID()},()=>{},origin)
     await vi.advanceTimersByTimeAsync(1)
@@ -2971,7 +2978,7 @@ it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普�
       const { id } = store.create({ ...binding, driver, native: mode })
       await service.invoke({ action: 'read', id })
       if (mode === 'confirm') await service.invoke({ action: 'mcp', driverId: driver, enabled: true })
-      else await service.invoke({ action: 'approval', id, mode, revision: store.get(id).revision })
+      else await service.invoke({ action: 'approval', id, mode: driver === 'workbuddy' ? 'smart' : 'full', revision: store.get(id).revision })
       await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
       await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
       const access = directory.access(id)!

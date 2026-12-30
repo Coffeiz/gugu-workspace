@@ -25,7 +25,8 @@ export const antigravity: AcpProvider = {
   async usage(_, command) {
     return agyUsage(object(JSON.parse((await command(['usage', '--json'], 20000)).stdout)))
   },
-  args: automatic => automatic ? ['acp', '--sandbox', '--dangerously-skip-permissions'] : ['acp', '--sandbox'],
+  permission: { confirm: 'default', smart: 'auto' },
+  args: mode => mode === 'full' ? ['acp', '--sandbox', '--dangerously-skip-permissions'] : ['acp', '--sandbox'],
   identity: readAccount,
 }
 

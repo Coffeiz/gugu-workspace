@@ -15,6 +15,7 @@ import { useChatActions } from '@/components/common/chat/messages/useChatActions
 import ExternalQueue from './ExternalQueue.vue'
 import type { QueueChange } from '../types'
 import PersistentRunIndicator from '@/components/common/chat/common/PersistentRunIndicator.vue'
+import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import ExternalComposer from './ExternalComposer.vue'
 import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
@@ -39,7 +40,7 @@ import { externalChatMessages, externalViewedImagePaths } from '../utils/externa
 import InteractionPromptCard from './InteractionPromptCard.vue'
 import { desktopAgentBrand } from '../agentBrand'
 import { driverLabel } from '../utils/labels'
-import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail } from '../types'
+import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail, ExternalSessionSummary } from '../types'
 
 provide(chatAgentBrandKey, desktopAgentBrand)
 
@@ -74,6 +75,10 @@ async function openFile({ path, absolute, sourceLines }: LocalFileLink) {
 const props = defineProps({
   detail: {
     type: Object as PropType<ExternalSessionDetail | null>,
+    default: null,
+  },
+  summary: {
+    type: Object as PropType<ExternalSessionSummary | null>,
     default: null,
   },
   detailFromCache: Boolean,
@@ -112,7 +117,7 @@ const emit = defineEmits<{
   back: []
   rename: [id: string, title: string]
   workspace: [directoryId: string]
-  toggleApproval: []
+  toggleApproval: [mode?: import('@gugu/external-agents/contracts').ApprovalMode]
   cancel: []
   selectModel: [id: string, effort?: string]
   reconcile: []
@@ -346,7 +351,60 @@ const projected = computed(() =>
     data-overlay-scrollbar-owner
     :aria-label="label('外部智能体会话详情')"
   >
-    <div v-if="!detail && loading" class="ea-empty-wrap"><PageLoadingState /></div>
+    <template v-if="!detail && loading">
+      <header class="mail-pane-toolbar chat-header ea-detail-head">
+        <ActionButton class="ea-back-btn" fit variant="secondary" @click="emit('back')">
+          <Icon name="action.back" size="sm" />
+          <span>{{ label('返回列表') }}</span>
+        </ActionButton>
+        <div class="ea-head-identity">
+          <h2>{{ summary?.title || label('加载中…') }}</h2>
+          <WorkspaceSelectPopup
+            v-if="summary?.workspace"
+            class="chat-workspace-picker"
+            :options="[]"
+            :model-value="null"
+            :selected-label="summary.workspace.split(/[\\/]+/).filter(Boolean).pop() || summary.workspace"
+            disabled
+            :show-chevron="false"
+            auto-flip
+            horizontal-align="center"
+            :aria-label="label('选择工作区')"
+          />
+        </div>
+      </header>
+      <div class="ea-message-viewport">
+        <PageLoadingState :label="label('正在读取会话…')" />
+      </div>
+      <ChatComposer
+        :model-value="draftText"
+        :references="[]"
+        :pending-att="[]"
+        :att-uploading="false"
+        :recording="false"
+        :voice-input-available="false"
+        :record-secs="0"
+        :expanded="false"
+        :owner-z="0"
+        :vw="0"
+        :streaming="false"
+        :automatic-mode-enabled="false"
+        :automatic-mode-available="false"
+        :automatic-mode-saving="false"
+        send-disabled
+        :on-toggle-automatic-mode="() => {}"
+        :on-remove-att="() => {}"
+        :on-start-record="() => {}"
+        :on-cancel-record="() => {}"
+        :on-stop-record="() => {}"
+        :on-file-picked="() => {}"
+        :on-paste="() => {}"
+        :on-reference-click="() => {}"
+        :on-send="() => {}"
+        :on-stop-streaming="() => {}"
+        @update:model-value="emit('update:draftText', $event)"
+      />
+    </template>
     <div v-else-if="!detail" class="ea-empty-wrap empty-state-viewport">
       <FirstUseEmptyState
         :title="label('选择一个会话')"
@@ -497,7 +555,7 @@ const projected = computed(() =>
         :send="send"
         @draft="emit('update:draftText', $event)"
         @model="(id, effort) => emit('selectModel', id, effort)"
-        @toggle="emit('toggleApproval')"
+        @toggle="emit('toggleApproval', $event)"
         @cancel="emit('cancel')"
       />
     </template>
@@ -615,9 +673,11 @@ const projected = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.45;
-  padding-block: 1px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.2;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
 }
 
 .ea-unknown-banner {
