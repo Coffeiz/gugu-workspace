@@ -66,7 +66,7 @@ export function renderCanonicalEvents(messages: readonly CanonicalMessage[]): Ca
       const text = typeof agentMeta.text === 'string' && agentMeta.text
         ? agentMeta.text
         : source.filter(block => block.type === 'text').map(block => String(block.text ?? '')).join('')
-      return { ...copy(message), content: [{ type: 'text', text: formatAgentMessageText({ ...agentMeta, text }) }] }
+      return { ...copy(message), content: [{ type: 'text', text: formatAgentMessageText({ ...agentMeta, text }) }, ...copy(source.filter(block => block.type === 'image'))] }
     }
     const content = source.map(block => {
       const cleaned = Object.fromEntries(Object.entries(block).filter(([, value]) => value != null)) as Block

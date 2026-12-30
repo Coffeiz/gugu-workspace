@@ -16,7 +16,7 @@ import { createSaveAttachmentTool } from '@gugu/core/tools'
 import { desktopImAttachmentDelivery } from '@gugu/core/host/im'
 import { imFilePathPermission } from '@gugu/agent/scenes/im/index'
 import { classifyHostFilePath } from '@gugu/core/host/tools'
-import { ATTACHMENT_MAX_LABEL } from '@gugu/agent/attachments/limits'
+import { saveBatch, saveFailure, saveSizeIssue } from '@gugu/agent/attachments/issues'
 import { MAX_DESKTOP_ATTACHMENT_BYTES } from '../attachments.js'
 
 type AttachmentScope = 'turn' | 'session' | 'owner'
@@ -105,7 +105,7 @@ export function createDesktopAttachmentTools(options: {
       }
       const invocation = { roundId, toolCallId }
       const attempt = await desktopImAttachmentDelivery(db, identity, source, 'begin', invocation)
-      if (!attempt) return { status: 'failed', message: attachId
+      if (!attempt) return { status: 'failed', error_code: attachId ? 'attachment_unavailable' : 'delivery_failed', message: attachId
         ? '附件不可投递，请使用当前会话已绑定消息的附件（attached），草稿（draft）不可发送'
         : '无法创建文件投递记录' }
       if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? 'failed' : 'unknown'
@@ -136,13 +136,13 @@ export function createDesktopAttachmentTools(options: {
   const saveAttachment = interactive ? createSaveAttachmentTool({
     async save(identity, input, roundId, call, signal) {
       signal.throwIfAborted()
-      if (!await authorize(identity)) return { kind: 'failed', error: '附件保存授权已失效' }
+      if (!await authorize(identity)) return saveFailure('source_unavailable')
       if (groupChat && input.space === 'workspace' && !await options.authorizeGroupImTool(identity, imFilePathPermission, signal))
-        return { kind: 'failed', error: '当前群聊身份没有工作区文件访问权限' }
+        return saveFailure('target_unavailable')
       const workspaceDirectoryId = input.space === 'workspace' && workspaceBinding
         && typeof workspaceBinding.directory_id === 'string' ? workspaceBinding.directory_id : undefined
       if (input.space === 'workspace' && !workspaceDirectoryId)
-        return { kind: 'failed', error: '当前会话没有绑定可写入的工作区，请先绑定工作区或保存到个人/项目文件' }
+        return saveFailure('target_unavailable')
       const ids = input.source === 'latest'
         ? (await sql<{ attach_id: string }>`SELECT a.attach_id FROM chat_attachments a
             JOIN agent_messages m ON m.id=a.message_id
@@ -151,33 +151,31 @@ export function createDesktopAttachmentTools(options: {
               AND s.id=${Number(identity.sessionId)} AND a.state='attached' AND (a.extra->>'viewMedia') IS NULL
             ORDER BY a.created_at DESC,a.attach_id DESC LIMIT 1`.execute(db)).rows.map(row => row.attach_id)
         : input.source === 'attach_ids' ? [...(input.attach_ids ?? [])] : [input.attach_id ?? '']
-      if (input.source === 'latest' && ids.length === 0)
-        return { kind: 'failed', error: '当前对话中没有可保存的近期附件' }
-      const saved: Array<Record<string, unknown>> = []
-      const failed: Array<{ attach_id: string; error: string }> = []
-      const sourceScope = input.source === 'latest' ? 'session' : await attachmentScope(identity, signal)
+      if (!ids.length) return saveFailure('attachment_unavailable', '当前对话中没有可保存的近期附件')
+      const batch = saveBatch(ids)
+      let mutated = false
       for (const attachId of ids) {
         signal.throwIfAborted()
+        if (!await authorize(identity)) { batch.fail(attachId, 'source_unavailable'); continue }
+        const sourceScope = input.source === 'latest' ? 'session' : await attachmentScope(identity, signal)
         const attachment = await resolveOwnedAttachment(identity, attachId, signal, sourceScope)
         if (!attachment) {
-          failed.push({ attach_id: attachId, error: '附件不存在或已过期' })
+          batch.fail(attachId, 'attachment_unavailable')
           continue
         }
-        if (attachment.size_bytes > MAX_DESKTOP_ATTACHMENT_BYTES) {
-          failed.push({ attach_id: attachId, error: `附件超过桌面文件库支持的 ${ATTACHMENT_MAX_LABEL} 上限` })
-          continue
-        }
+        const sizeIssue = saveSizeIssue(attachment.size_bytes, MAX_DESKTOP_ATTACHMENT_BYTES)
+        if (sizeIssue) { batch.fail(attachId, sizeIssue.code, sizeIssue.error); continue }
         const opened = await openLocalFile(attachment.root, attachment.relativePath)
         if (!opened || opened.size !== attachment.size_bytes) {
           await opened?.handle.close()
-          failed.push({ attach_id: attachId, error: '附件已过期或文件丢失' })
+          batch.fail(attachId, 'file_unavailable')
           continue
         }
         let bytes: Buffer
         try {
           bytes = await opened.handle.readFile()
           if (bytes.length !== attachment.size_bytes) {
-            failed.push({ attach_id: attachId, error: '附件内容已变化' })
+            batch.fail(attachId, 'file_changed')
             continue
           }
         } finally { await opened.handle.close() }
@@ -188,6 +186,7 @@ export function createDesktopAttachmentTools(options: {
         const fingerprint = digest([attachId, input.space, projectId ?? null, workspaceDirectoryId ?? null, input.folder_path ?? null,
           attachment.name, attachment.size_bytes, expectedDigest])
         try {
+          if (!await authorize(identity)) { batch.fail(attachId, 'source_unavailable'); continue }
           const result: unknown = await hostRequest('agent.files.saveAttachment', {
             operationId, fingerprint, attachId, expectedSize: attachment.size_bytes, expectedDigest,
             name: attachment.name, space: input.space, ...(projectId === undefined ? {} : { projectId }),
@@ -199,28 +198,21 @@ export function createDesktopAttachmentTools(options: {
             || typeof (result as Record<string, unknown>).name !== 'string'
             || typeof (result as Record<string, unknown>).path !== 'string'
             || (result as Record<string, unknown>).size_bytes !== attachment.size_bytes) {
-            failed.push({ attach_id: attachId, error: '文件保存返回无效结果' })
+            batch.fail(attachId, 'save_failed')
             continue
           }
-          const savedFile = result as Record<string, unknown>
-          saved.push({ attach_id: attachId, ...savedFile,
-            ...(input.space === 'personal' ? { send_path: personalLibraryPath(String(savedFile.path)) } : {}) })
+          const { replayed, ...file } = result as Record<string, unknown>
+          mutated ||= replayed !== true
+          const value = { ...file, ...(input.space === 'personal' ? { send_path: personalLibraryPath(String(file.path)) } : {}) }
+          batch.save(attachId, input.source === 'attach_ids' ? value
+            : { ...value, size: file.size_bytes, ...(replayed !== undefined ? { replayed } : {}),
+              ...(input.project_id ? { project_id: input.project_id } : {}) })
         } catch {
           signal.throwIfAborted()
-          failed.push({ attach_id: attachId, error: '附件保存失败，请确认目标目录仍可用' })
+          batch.fail(attachId, 'save_failed')
         }
       }
-      if (input.source !== 'attach_ids') {
-        const item = saved[0]
-        if (!item) return { kind: 'failed', error: failed[0]?.error ?? '附件不存在或已过期' }
-        const { attach_id: _attachId, size_bytes, ...value } = item
-        return { kind: 'saved', mutated: item.replayed !== true, value: { ...value, size: size_bytes,
-          ...(input.project_id ? { project_id: input.project_id } : {}) } }
-      }
-      return { kind: 'saved', mutated: saved.some(item => item.replayed !== true), value: {
-        success: failed.length === 0, saved_count: saved.length, failed_count: failed.length,
-        saved: saved.map(({ replayed: _replayed, ...item }) => item), failed,
-      } }
+      return batch.finish(input.source === 'attach_ids', mutated)
     },
   }) : undefined
   return { sendFile, memberSendFile, saveAttachment, sendImAttachment: sendPort.send }

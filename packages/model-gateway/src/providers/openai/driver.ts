@@ -81,7 +81,11 @@ function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies
           content.push({ type: 'text', text: MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER })
         continue
       }
-      content.push(raw)
+      // 检查点可能重排文本块的键，统一新消息与恢复消息的请求前缀，保留缓存标记等字段。
+      if (part.type === 'text' && typeof part.text === 'string') {
+        changed = true
+        content.push({ type: 'text', text: part.text, ...raw as JsonObject })
+      } else content.push(raw)
     }
     return changed ? { ...row, content } : row
   })

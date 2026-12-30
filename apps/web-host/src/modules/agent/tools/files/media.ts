@@ -17,11 +17,10 @@ export function createViewMediaTool(options: Omit<Parameters<typeof createCoreVi
   return createCoreViewMediaTool({ ...options, ...createWebMediaReaders(options) })
 }
 
-export function createWebMediaReaders(options: Pick<Parameters<typeof createViewMediaTool>[0], 'mount' | 'attachments' | 'authorize'> & { currentSessionOnly?: boolean }):
-  Pick<Parameters<typeof createCoreViewMediaTool>[0], 'openPath' | 'openAttachment'> {
+export function createWebMediaReaders(options: Pick<Parameters<typeof createViewMediaTool>[0], 'mount' | 'attachments' | 'authorize'> & { currentSessionOnly?: boolean }) {
   const { attachments, mount } = options
   return {
-    async openPath(identity, requested, signal) {
+    async openPath(identity, requested, signal): Promise<{ handle: FileHandle; size: number; previewPath?: string; name?: string } | null> {
       if (requested.includes('\\') || requested.includes('\0') || requested.split('/').includes('..')) return null
       const plan = await mount(identity, signal)
       if (!plan) return null
@@ -53,5 +52,5 @@ export function createWebMediaReaders(options: Pick<Parameters<typeof createView
       await handle.close()
       return null
     } } : {}),
-  }
+  } satisfies Pick<Parameters<typeof createCoreViewMediaTool>[0], 'openPath' | 'openAttachment'>
 }

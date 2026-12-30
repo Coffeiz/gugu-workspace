@@ -1,3 +1,8 @@
+import { attachmentIssue } from '@gugu/agent/attachments/issues'
+import { requestInbox } from './transfer-ipc.js'
+import { readdir, lstat, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readTransferFiles, transferIssue } from '@gugu/core/host/sessions'
 import { openLocalFile } from '@gugu/fs/node'
 import { dispatchReceipt, nativeProviders, preferenceReceipt } from '@gugu/external-agents/contracts'
 import { agentWorkspaceDirectories } from '../agent/workspace-queries.js'
@@ -24,9 +29,34 @@ export function localTools(
   models: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModelSelection' | 'listForChat'>,
   workspaces: () => Promise<readonly { id: string; name: string; available?: boolean }[]>,
   actions?: Pick<ExternalBusinessHost, 'projectLifecycle' | 'runTask'>,
+  transferRoot?: string,
 ): Omit<LocalTools, 'check'> {
+  const request = (input: Row) => host.request<Row>('external.inbox', { input })
+  const inbox = (input: Row) => transferRoot ? requestInbox(transferRoot, input, request) : request(input)
   return {
-    inbox: input=>host.request<Row>('external.inbox',{input}),
+    attachmentIssue, transferIssue,
+    readFiles: (items, root, signal, copies) => readTransferFiles(items,
+      async path => path.startsWith('/') ? null : openLocalFile(root, path), signal, {
+        async validateImage(bytes, abort) {
+          abort.throwIfAborted()
+          const result = await inbox({ op: 'validate_image', files: [{ kind: 'image', data: bytes.toString('base64') }] })
+          abort.throwIfAborted()
+          if (typeof result.valid !== 'boolean') throw new Error('图片校验未完成')
+          return result.valid
+        },
+        async received(id) {
+          if (!copies || await realpath(copies) !== copies) return null
+          const folder = join(copies, id)
+          const info = await lstat(folder)
+          if (!info.isDirectory() || Date.now() - info.mtimeMs > 7 * 86400000) return null
+          const entries = await readdir(folder)
+          const name = entries[0]
+          if (!name || entries.length !== 1) return null
+          const file = await openLocalFile(copies, id + '/' + name)
+          return file && { ...file, name }
+        },
+      }),
+    inbox,
     inheritedApproval: inheritedSessionApproval,
     ordinaryQuestion: isOrdinarySessionQuestion,
     merge: mergeSessionDirectory,listPage,
@@ -64,14 +94,15 @@ export function localTools(
             const root = await permissions.root()
             valid()
             const file = await openLocalFile(root, path)
-            if (!file) return { error: '图片不存在或不可访问' }
+            if (!file) return attachmentIssue('file_unavailable')
             const image = await readViewMediaImage({ ...file, name: path }, AbortSignal.timeout(15000))
-            if (!image || await permissions.root() !== root) return { error: '图片不可读取或超出限制' }
+            if (await permissions.root() !== root) return attachmentIssue('source_unavailable')
+            if (!image) return attachmentIssue('media_unavailable')
             valid()
             return { image: { mimeType: image.mime, data: Buffer.from(image.bytes).toString('base64') } }
           } catch {
             valid()
-            return { error: '图片不存在、格式不支持或工作区已变化' }
+            return attachmentIssue('media_unavailable')
           }
         }
         const value = await host.request('external.read', { name, args: input })
@@ -163,8 +194,8 @@ export function localTools(
         if(!selfRun) return {code:'source_unavailable',error:'来源运行已失效'}
         permissions.validateSend()
         const input = { op:'local', source:origin.sessionNumber, target:id, run:selfRun, key:requestId,
-          message:args.message, queue:args.if_busy==='queue', driver:nativeProviders[origin.driverId].name, title:origin.sessionTitle }
-        return host.request('external.inbox', { input })
+          message:args.message, files:args.files, queue:args.if_busy==='queue', driver:nativeProviders[origin.driverId].name, title:origin.sessionTitle }
+        return inbox(input)
       }
       type Target = { session_id: number; title: string; execution_phase: string; workspace_id?: string | number | null }
       const readTarget = () => host.request<Target | null>('external.read', { name: 'session_target', args: id })

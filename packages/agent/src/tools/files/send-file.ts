@@ -1,3 +1,4 @@
+import { attachmentIssue } from '../../attachments/issues.js'
 import { checkDeliveryFile, imFailure, type DeliveryFile } from './delivery-file.js'
 import { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
 export { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
@@ -46,7 +47,7 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
       const folder = folderInput.safeParse(args)
       if (archiveFolder && folder.success) {
         const artifact = await archiveFolder(scope.identity, folder.data.path, scope.signal)
-        if ('error' in artifact) return { kind: 'completed', successful: false, mutated: false, value: artifact }
+        if ('error' in artifact) return { kind: 'completed', successful: false, mutated: false, value: { ...artifact, ...attachmentIssue('file_unavailable', artifact.error) } }
         return { kind: 'completed', successful: true, mutated: true,
           value: { ok: true, message: '已将文件夹打包为 ZIP，附件随本轮结果投递。' }, artifact }
       }
@@ -55,10 +56,10 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
       const value = { ok: true, message: '已准备好附件，将随本轮结果尝试投递，是否送达以后续回执为准。' }
       if (url !== undefined) {
         const image = await downloadSendFileImage(url, remote.open, scope.signal)
-        if ('error' in image) return { kind: 'completed', successful: false, mutated: false, value: image }
+        if ('error' in image) return { kind: 'completed', successful: false, mutated: false, value: attachmentIssue('media_unavailable', image.error) }
         const name = label || '图片'
         const staged = await remote.stage(scope.identity.ownerId, image, name, scope.signal)
-        if ('error' in staged) return { kind: 'completed', successful: false, mutated: false, value: staged }
+        if ('error' in staged) return { kind: 'completed', successful: false, mutated: false, value: attachmentIssue('media_unavailable', staged.error) }
         const { attach_id: attachId, img_width: width, img_height: height } = staged
         return { kind: 'completed', successful: true, mutated: true, value, artifact: {
           attach_id: attachId, name, ext: image.ext, size_bytes: image.bytes.length, kind: 'image',
@@ -68,7 +69,7 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
       const source: Source = path !== undefined ? { key: 'path', value: path } : { key: 'attach_id', value: attach_id! }
       const artifact = await resolve(scope.identity, source, scope.signal)
       scope.signal.throwIfAborted()
-      if ('error' in artifact) return { kind: 'completed', successful: false, mutated: false, value: artifact }
+      if ('error' in artifact) return { kind: 'completed', successful: false, mutated: false, value: { ...artifact, ...attachmentIssue(attach_id ? 'attachment_unavailable' : 'file_unavailable', artifact.error) } }
       const suffix = artifact.ext ? `.${artifact.ext}` : ''
       const name = suffix && label.toLowerCase().endsWith(suffix.toLowerCase()) ? label.slice(0, -suffix.length).trimEnd() : label
       return { kind: 'completed', successful: true, mutated: false, artifact: { ...artifact, name: name || artifact.name },
@@ -120,16 +121,16 @@ export interface ImSendFilePort {
 const output = (result: ImSendFileOutcome): ToolResult => {
   if (typeof result === 'object') {
     if ('kind' in result) return result
-    return { kind: 'completed', successful: false, mutated: false, value: { delivery_status: 'failed', count: 0, message: result.message, ...(result.error_code ? { error_code: result.error_code } : {}) } }
+    const code = result.error_code ?? 'delivery_failed'
+    return { kind: 'completed', successful: false, mutated: false, value: {
+      delivery_status: 'failed', count: 0, message: result.message, error_code: code, code, error: result.message,
+      next_action: '请核对来源和投递限制，修正原因后再发送。',
+    } }
   }
-  return result === 'unknown'
-    ? { kind: 'unknown' }
-    : {
-      kind: 'completed',
-      successful: result === 'sent',
-      mutated: result === 'sent',
-      value: { delivery_status: result, count: result === 'sent' ? 1 : 0, message: result === 'sent' ? '平台已接受文件发送' : '文件未能发送' },
-    }
+  if (result === 'failed') return output({ status:'failed', message:'文件未能发送' })
+  return result === 'unknown' ? { kind: 'unknown' }
+    : { kind: 'completed', successful: true, mutated: true,
+      value: { delivery_status: 'sent', count: 1, message: '平台已接受文件发送' } }
 }
 
 /** 由宿主声明可投递的来源，并在实际发送前再次校验。 */

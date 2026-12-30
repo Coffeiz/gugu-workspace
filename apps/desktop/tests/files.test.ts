@@ -525,6 +525,37 @@ it('agentReadSendFile 仅在提供匹配 hostIdentity 时允许读取库外宿�
   expect(allowedEnv).toMatchObject({ name: '.env', ext: '', data: Buffer.from('SECRET=1') })
 })
 
+it('附件保存保留原始序号，整批失败、部分失败和保存中撤权分别反馈', async () => {
+  const root = join(directory, 'app', '.chat_attachments')
+  await mkdir(root)
+  await writeFile(join(root, 'ok'), 'abc')
+  const scope = { identity: { ownerId: 'owner', sessionId: '1', runId: 'r' }, roundId: 'round',
+    signal: AbortSignal.timeout(5000), resolution: null, async execute(): Promise<never> { throw Error() } }
+  let active = true, writes = 0
+  const { saveAttachment } = createDesktopAttachmentTools({
+    db: {} as never, interactive: true, allowFilePath: true, groupChat: false, workspaceBinding: null,
+    authorize: async () => active, attachmentScope: async () => 'session', authorizeGroupImTool: async () => false,
+    prepareBatch: async () => { throw Error() }, digest: () => '合成',
+    resolveOwnedAttachment: async (_, id) => {
+      if (id === 'revoked') active = false
+      if (['foreign','draft','missing'].includes(id)) return null
+      return { root, relativePath:'ok', name:'示例.md', size_bytes:id === 'empty' ? 0 : id === 'large' ? 110 * 1024 ** 2 : 3 }
+    },
+    hostRequest: async () => { writes++; return { name:'示例 (2).md', path:'download/示例 (2).md', size_bytes:3, renamed:true } },
+  })
+  const run = (input: Record<string, unknown>) => saveAttachment!.execute(input, scope, { name:'save_attachment', id:'s', input })
+  const denied = await run({ attach_id:'foreign' })
+  expect(denied).toMatchObject({ successful:false, value:{ code:'attachment_unavailable', next_action:expect.any(String) } })
+  expect(await run({ attach_id:'draft' })).toEqual(denied)
+  expect(await run({ attach_id:'missing' })).toEqual(denied)
+  expect(await run({ attach_ids:['empty','large'] })).toMatchObject({ successful:false, mutated:false,
+    value:{ status:'failed', success:false, saved_count:0, failed:[{ index:1, code:'file_empty' },{ index:2, code:'attachment_too_large' }] } })
+  expect(await run({ attach_ids:['missing','ok','revoked'] })).toMatchObject({ successful:true, mutated:true,
+    value:{ status:'partial', success:false, saved_count:1, failed_count:2, saved:[{ attach_id:'ok', index:2, name:'示例 (2).md', renamed:true }],
+      failed:[{ index:1, code:'attachment_unavailable' },{ index:3, code:'source_unavailable' }] } })
+  expect(writes).toBe(1)
+})
+
 it('桌面保存回执中的相对路径、发送路径和下载简称都能读回同一文件', async () => {
   const root = join(directory, 'app', '.chat_attachments')
   const id = 'b'.repeat(32)

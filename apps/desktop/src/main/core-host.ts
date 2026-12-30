@@ -8,8 +8,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   DESKTOP_METHODS,
-  DESKTOP_ARCHIVE_TIMEOUT_MS,
-  DESKTOP_ARCHIVE_METHODS,
+  desktopRequestTimeout,
   DESKTOP_MUTATIONS,
   MAX_FRAME,
   MAX_AGENT_RESPONSE,
@@ -534,7 +533,8 @@ export class CoreHost {
           throw new DesktopError('invalid_request', '桌面请求超出长度限制')
         let response: Record<string, unknown>
         try {
-          const timeout = DESKTOP_ARCHIVE_METHODS.includes(method) ? DESKTOP_ARCHIVE_TIMEOUT_MS + 5_000 : undefined
+          const budget = desktopRequestTimeout(method, snapshot)
+          const timeout = budget && budget + 5_000
           const pending = this.frame(acceptChunks ? id : undefined, timeout)
           this.child.stdin.write(request)
           response = await pending

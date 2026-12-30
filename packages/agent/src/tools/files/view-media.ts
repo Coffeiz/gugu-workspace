@@ -1,3 +1,4 @@
+import { attachmentIssue, type AttachmentCode } from '../../attachments/issues.js'
 import { imagePreviewSource } from '../../sessions/image-preview.js'
 import { bindMediaSource, type MediaReaders } from './media-source.js'
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
@@ -58,6 +59,7 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
 ): ContextReferenceCodec {
   let replayScope: string | undefined
   let verified = new WeakSet<MediaEntry>()
+  let verifiedIds = new Map<string, string>()
   let pending = new WeakMap<MediaEntry, Map<AbortSignal | undefined, Promise<boolean>>>()
 
   async function verifyImage(entry: MediaEntry, source: NonNullable<MediaEntry['image']>['source'], identity: RunIdentity, signal?: AbortSignal) {
@@ -91,9 +93,11 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
         if (replayScope !== scope) {
           replayScope = scope
           verified = new WeakSet()
+          verifiedIds = new Map()
           pending = new WeakMap()
         }
         const runVerified = verified
+        const runVerifiedIds = verifiedIds
         if (runVerified.has(entry)) return entry.block
         const reads = pending.get(entry) ?? new Map()
         pending.set(entry, reads)
@@ -106,6 +110,7 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
         signal?.throwIfAborted()
         if (valid && entry.expires > Date.now() && media.get(value.id) === entry) {
           runVerified.add(entry)
+          runVerifiedIds.set(entry.digest, value.id)
           return entry.block
         }
       }
@@ -128,6 +133,9 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
       for (const [id, item] of media)
         if (item.scope === scope && item.digest === digest)
           return { type: 'view-media-ref', id }
+      const verifiedId = replayScope === scope ? verifiedIds.get(digest) : undefined
+      if (verifiedId)
+        return { type: 'view-media-ref', id: verifiedId }
     }
     if (value.type === 'tool-schema') return value
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, convert(item, scope, hydrate)]))
@@ -214,8 +222,8 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
   /** 未预期失败只进宿主诊断日志，不暴露给模型；缺省时保持静默。 */
   report?(error: unknown, identity: RunIdentity): void
 }): ToolDefinition {
-  const error = (message: string) => ({
-    kind: 'completed' as const, successful: false, mutated: false, executed: false, value: { error: message },
+  const error = (message?: string, code: AttachmentCode = 'media_unavailable') => ({
+    kind: 'completed' as const, successful: false, mutated: false, executed: false, value: attachmentIssue(code, message),
   })
   const openSource = bindMediaSource(options)
   const supportsAttachments = !!options.openAttachment
@@ -243,10 +251,10 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
     async execute(value, scope, call) {
       const { identity, signal } = scope
       const authorized = () => options.authorize(identity, signal)
-      if (!await authorized()) return error('当前会话无权查看媒体')
+      if (!await authorized()) return error('当前会话无权查看媒体', 'source_unavailable')
       try {
         const input = value as z.infer<typeof schema>
-        if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作')
+        if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作', 'source_unavailable')
         let preview: { previewAttachId?: string; previewReference?: string; previewPath?: string } | undefined
         const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
           kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions, ...(dimensions && preview) },
@@ -269,7 +277,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
               return deps.transport.request(request, requestSignal)
             } },
           }, signal))
-          if (!await authorized()) return error('媒体查看权限已变化')
+          if (!await authorized()) return error('媒体查看权限已变化', 'source_unavailable')
           return success(source.mime, '视频已读取', block)
         }
         async function streamLocalVideo(file: OpenedMediaFile, name: string) {
@@ -298,19 +306,23 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
         if ('attach_id' in input || 'path' in input) {
           if ('path' in input && options.groupImagesOnly) return error('群聊只支持图片附件和公网图片链接')
           const file = await openSource(input, scope, call)
-          if (!file) return error('attach_id' in input ? '没有找到可访问的媒体附件' : input.path.startsWith('/references/')
+          if (!file) return 'attach_id' in input ? error(undefined, 'attachment_unavailable') : error(input.path.startsWith('/references/')
             ? '找不到这个媒体引用，请重新拖入原文件后再试'
-            : '无法从会话工作区读取该媒体文件，请检查路径，或重新添加文件引用')
+            : '无法从会话工作区读取该媒体文件，请检查路径，或重新添加文件引用', 'file_unavailable')
           if ('kind' in file) return file
           if ('error' in file) return error(file.error)
           if ('path' in input) {
             if (file.previewReference) preview = { previewReference: file.previewReference }
             else if (file.previewPath && file.previewPath !== input.path) preview = { previewPath: file.previewPath }
           }
+          if (!file.size) {
+            await file.handle.close()
+            return error(undefined, 'file_empty')
+          }
           name = file.name ?? ('path' in input ? input.path : '')
           if (options.groupImagesOnly && file.size > maxBytes) {
             await file.handle.close()
-            return error('图片超过查看工具的大小限制')
+            return error('图片超过查看工具的大小限制', 'attachment_too_large')
           }
           const streamed = options.groupImagesOnly ? null : await streamLocalVideo(file, name)
           if (streamed) return streamed
@@ -323,7 +335,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
           bytes = response.bytes
           mimeHint = response.mime
         }
-        if (!await authorized()) return error('媒体查看权限已变化')
+        if (!await authorized()) return error('媒体查看权限已变化', 'source_unavailable')
         const ext = extensionOf(name)
         const signature = bytes.toString('ascii', 0, 4)
         const detected = signature === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WAVE' ? 'audio/wav'
@@ -337,7 +349,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
           return await prepareVideo(config, { name: `media.${ext || 'mp4'}`, mime: declared, size: bytes.length, bytes })
         }
         if (!options.groupImagesOnly && declared?.startsWith('audio/')) {
-          if (bytes.length > maxAudioBytes) return error('音频超过查看工具的大小限制')
+          if (bytes.length > maxAudioBytes) return error('音频超过查看工具的大小限制', 'attachment_too_large')
           const config = await options.model?.(identity, signal)
           const policy = config && adapterFor(config)
           const protocol = config && policy && policy.protocol(config)
@@ -348,7 +360,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
             (config.capability_overrides?.audio ?? config.audio) === true &&
             (config.capability_overrides?.audio ?? policy.capabilities(config).audio) === true &&
             allowedFormats.includes(format)) {
-            if (!await authorized()) return error('媒体查看权限已变化')
+            if (!await authorized()) return error('媒体查看权限已变化', 'source_unavailable')
             return success(declared, '音频已读取', { type: 'input_audio', input_audio: {
               format, data: `data:${declared};base64,${bytes.toString('base64')}`,
             } })
@@ -366,19 +378,19 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
               ? `音频转写失败：${detail}`
               : '音频转写失败，请检查语音转写模型配置和音频格式')
           }
-          if (!await authorized()) return error('媒体查看权限已变化')
+          if (!await authorized()) return error('媒体查看权限已变化', 'source_unavailable')
           if (!transcript?.trim()) return error('音频转写未返回文本，请检查语音转写模型配置和音频格式')
           return success(declared, `音频转写：${transcript}`)
         }
         if (!await options.supportsImage(identity, signal)) return error('当前模型不支持图片输入')
         if (bytes.length > maxBytes) {
           const mb = (value: number) => `${(value / (1024 * 1024)).toFixed(1)} MB`
-          return error(`图片超过查看工具的 ${mb(maxBytes)} 大小上限（当前 ${mb(bytes.length)}），请压缩或缩放后再查看`)
+          return error(`图片超过查看工具的 ${mb(maxBytes)} 大小上限（当前 ${mb(bytes.length)}），请压缩或缩放后再查看`, 'attachment_too_large')
         }
         const { type, width, height } = imageSize(bytes)
         const mime = type && mediaTypes.get(type)
-        if (!mime || !width || !height || width * height > maxPixels) return error('图片格式或尺寸不受支持')
-        if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化')
+        if (!mime || !width || !height || width * height > maxPixels) return error('图片格式或尺寸不受支持', 'invalid_image')
+        if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化', 'source_unavailable')
         signal.throwIfAborted()
         if (options.cachePreview && !imagePreviewSource(input, preview ?? {})) {
           try {
@@ -388,7 +400,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
             try { options.report?.(failure, identity) } catch { /* 预览和诊断不影响已读取的图片。 */ }
           }
           signal.throwIfAborted()
-          if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化')
+          if (!await options.authorize(identity, signal)) return error('媒体查看权限已变化', 'source_unavailable')
         }
         return success(mime, `图片尺寸：${width} × ${height}`, {
           type: 'image', source: { type: 'base64', media_type: mime, data: bytes.toString('base64') },
@@ -396,7 +408,7 @@ export function createViewMediaTool(options: ViewMediaPorts & MediaReaders<Opene
       } catch (failure) {
         signal.throwIfAborted()
         if (failure instanceof ProviderError && failure.code === 'input_rejected') return error('媒体地址或请求未通过网络访问校验，请使用可访问的直链、已授权文件或附件')
-        if (failure instanceof MediaFileSizeError) return error(`${failure.message}，请压缩或缩放后再查看`)
+        if (failure instanceof MediaFileSizeError) return error(`${failure.message}，请压缩或缩放后再查看`, 'attachment_too_large')
         if (failure instanceof VideoMediaError) return error(failure.message)
         try { options.report?.(failure, identity) } catch { /* 诊断不影响工具结果。 */ }
         const status = (failure as { httpStatus?: number } | null)?.httpStatus

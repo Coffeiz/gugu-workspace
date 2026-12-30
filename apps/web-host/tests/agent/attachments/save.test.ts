@@ -12,8 +12,8 @@ import { createAgentToolRegistry } from '../../../src/modules/agent/tools/regist
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可跨会话，拒绝其他 owner 和失效授权', {
-  skip: !url || process.platform !== 'linux',
-}, async () => {
+  skip: !url,
+}, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-attachment-path-'))
   const schema = 'gugu_save_path_' + randomUUID().replaceAll('-', '')
   const admin = new Pool({ connectionString: url })
@@ -61,37 +61,50 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
     const dispatch = (id: string, input: Record<string, unknown>) =>
       registry.tools.dispatch({ id, name: 'save_attachment', input }, scope)
     const target = { source: 'latest', folder_path: '资料' }
-    const first = await dispatch('save', target)
-    assert.equal(first.kind, 'completed')
-    if (first.kind !== 'completed') throw new Error('保存未完成')
-    assert.equal(first.successful, true, JSON.stringify(first))
-    const value = first.value as { name: string; path: string }
-    assert.match(value.path, /^\/personal\/资料\//u)
-    assert.ok(!('link' in value))
-    assert.equal(await readFile(join(path, value.name), 'utf8'), '附件正文')
-    const replay = await dispatch('save', target)
-    assert.deepEqual(replay, { ...first, mutated: false })
-    assert.deepEqual(await readdir(path), [value.name])
-    assert.deepEqual(downloads, ['attachment-1'])
-    const historical = await dispatch('history', { attach_id: 'history', folder_path: '资料' })
-    assert.equal(historical.kind === 'completed' && historical.successful, true)
-    if (historical.kind === 'completed')
-      assert.match((historical.value as { name: string }).name, /^归档-[a-f0-9]{16}\.tar\.gz$/u)
-    for (const [id, input] of [
-      ['other-owner', { attach_id: 'foreign' }],
-      ['missing', { ...target, folder_path: '不存在' }], ['traversal', { ...target, folder_path: '../资料' }],
-    ] as const) {
-      const failed = await dispatch(id, input)
-      assert.equal(failed.kind === 'completed' && failed.successful, false)
-    }
-    const defaultSave = await dispatch('default-download', { attach_id: 'history' })
-    assert.equal(defaultSave.kind === 'completed' && defaultSave.successful, true)
-    if (defaultSave.kind !== 'completed') throw new Error('保存未完成')
-    assert.match((defaultSave.value as { path: string }).path, /^\/personal\/download\//u)
+    await writeFile(source, '')
+    const empty = await dispatch('empty', { attach_id:'history' })
+    assert.ok(empty.kind === 'completed' && !empty.successful)
+    assert.equal((empty.value as {code:string}).code, 'file_empty')
+    assert.deepEqual(downloads.splice(0), ['history'])
+    await writeFile(source, '附件正文')
+    const inaccessible = await dispatch('inaccessible', { attach_ids:['foreign','missing'] })
+    assert.ok(inaccessible.kind === 'completed' && !inaccessible.successful && !inaccessible.mutated)
+    assert.deepEqual((inaccessible.value as {failed:{index:number;code:string}[]}).failed.map(row => [row.index,row.code]),
+      [[1,'attachment_unavailable'],[2,'attachment_unavailable']])
+    await t.test('Linux 锚定目录写入、重放与跨会话精确保存', { skip:process.platform !== 'linux' }, async () => {
+      const first = await dispatch('save', target)
+      assert.equal(first.kind, 'completed')
+      if (first.kind !== 'completed') throw new Error('保存未完成')
+      assert.equal(first.successful, true, JSON.stringify(first))
+      const value = first.value as { name: string; path: string }
+      assert.match(value.path, /^\/personal\/资料\//u)
+      assert.ok(!('link' in value))
+      assert.equal(await readFile(join(path, value.name), 'utf8'), '附件正文')
+      const replay = await dispatch('save', target)
+      assert.deepEqual(replay, { ...first, mutated: false })
+      assert.deepEqual(await readdir(path), [value.name])
+      assert.deepEqual(downloads, ['attachment-1'])
+      const historical = await dispatch('history', { attach_id: 'history', folder_path: '资料' })
+      assert.equal(historical.kind === 'completed' && historical.successful, true)
+      if (historical.kind === 'completed')
+        assert.match((historical.value as { name: string }).name, /^归档-[a-f0-9]{16}\.tar\.gz$/u)
+      for (const [id, input] of [
+        ['other-owner', { attach_id: 'foreign' }],
+        ['missing', { ...target, folder_path: '不存在' }], ['traversal', { ...target, folder_path: '../资料' }],
+      ] as const) {
+        const failed = await dispatch(id, input)
+        assert.equal(failed.kind === 'completed' && failed.successful, false)
+      }
+      const defaultSave = await dispatch('default-download', { attach_id: 'history' })
+      assert.equal(defaultSave.kind === 'completed' && defaultSave.successful, true)
+      if (defaultSave.kind !== 'completed') throw new Error('保存未完成')
+      assert.match((defaultSave.value as { path: string }).path, /^\/personal\/download\//u)
+      assert.deepEqual(downloads, ['attachment-1', 'history', 'history'])
+    })
     active = false
     const denied = await dispatch('denied', target)
-    assert.equal(denied.kind === 'completed' && denied.successful, false)
-    assert.deepEqual(downloads, ['attachment-1', 'history', 'history'])
+    assert.ok(denied.kind === 'completed' && !denied.successful)
+    assert.equal((denied.value as {code:string}).code, 'source_unavailable')
   } finally {
     await core.close()
     await pool.end()

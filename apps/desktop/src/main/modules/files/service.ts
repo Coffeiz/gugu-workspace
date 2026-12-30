@@ -1714,7 +1714,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         try {
           const existingBytes = await existing.handle.readFile()
           if (createHash('sha256').update(existingBytes).digest('hex') === expectedDigest) {
-            const result = { name: basename(relativePath), path: relativePath, size_bytes: expectedSize,
+            const result = { name: basename(relativePath), path: relativePath, size_bytes: expectedSize, renamed: basename(relativePath) !== params.name,
               space, ...(space === 'project' ? { project_id: projectId } : {}) }
             await persist({ status: 'completed', fingerprint, result })
             return { ...result, replayed: true }
@@ -1748,7 +1748,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           || (error instanceof DesktopError && error.code === 'conflict')) continue
         throw error
       }
-      const result = { name: candidate, path: relativePath, size_bytes: expectedSize,
+      const result = { name: candidate, path: relativePath, size_bytes: expectedSize, renamed: candidate !== params.name,
         space, ...(space === 'project' ? { project_id: projectId } : {}) }
       await persist({ status: 'completed', fingerprint, result })
       return { ...result, replayed: false }

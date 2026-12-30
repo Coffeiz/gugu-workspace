@@ -40,13 +40,15 @@ export const IM_IMAGE_MAX_INPUT_BYTES = 30 * 1024 * 1024
 /** 只生成Provider输入副本；不会重写原附件、稳定ref、ID或文件元数据。 */
 export function createImImageProcessor(options:{ffmpegPath?:string;temporaryRoot?:string;maxInputBytes?:number;maxOutputBytes?:number;
  maxPixels?:number;timeoutMs?:number;maxConcurrent?:number}={}){
- const inputLimit=options.maxInputBytes??IM_IMAGE_MAX_INPUT_BYTES,outputLimit=options.maxOutputBytes??32*1024*1024
+ const inputLimit=options.maxInputBytes??IM_IMAGE_MAX_INPUT_BYTES,outputCeiling=options.maxOutputBytes??32*1024*1024
  const pixels=options.maxPixels??32_000_000,timeout=options.timeoutMs??30_000,concurrency=options.maxConcurrent??2
- if(![inputLimit,outputLimit,pixels,timeout,concurrency].every(Number.isSafeInteger)||inputLimit<1||inputLimit>64*1024*1024
-  ||outputLimit<1||outputLimit>64*1024*1024||pixels<1||pixels>64_000_000||timeout<1||timeout>60_000||concurrency<1||concurrency>16)throw new TypeError('IM 图片处理配置无效')
+ if(![inputLimit,outputCeiling,pixels,timeout,concurrency].every(Number.isSafeInteger)||inputLimit<1||inputLimit>64*1024*1024
+  ||outputCeiling<1||outputCeiling>64*1024*1024||pixels<1||pixels>64_000_000||timeout<1||timeout>60_000||concurrency<1||concurrency>16)throw new TypeError('IM 图片处理配置无效')
  let active=0
- return {async fit(input:ImImageInput,limits:MediaLimits,signal:AbortSignal):Promise<ImProcessedImage|null>{
+ return {async fit(input:ImImageInput,limits:MediaLimits,signal:AbortSignal,previewBudget?:number):Promise<ImProcessedImage|null>{
   check(signal)
+  const outputLimit=Math.min(outputCeiling,previewBudget??outputCeiling)
+  if(!Number.isSafeInteger(outputLimit)||outputLimit<1)return null
   if(!(input.bytes instanceof Uint8Array)||!input.bytes.byteLength||input.bytes.byteLength>inputLimit||active>=concurrency
    ||typeof input.ext!=='string'||!aliases[input.ext.toLowerCase()])return null
   const original=Buffer.from(input.bytes),extension=input.ext.toLowerCase(),format=aliases[extension]!
@@ -82,13 +84,8 @@ export function createImImageProcessor(options:{ffmpegPath?:string;temporaryRoot
     if(!png)return null
     decoded=png
    }
-   const worker=fileURLToPath(new URL(import.meta.url.endsWith('.ts')?'./image-worker.ts':'./image-worker.js',import.meta.url))
-   const imageOptions=JSON.stringify({original:passthrough,maxPixels:pixels,maxOutputBytes:outputLimit})
-   const args=process.platform==='win32'&&/[\\/]gugu-core\.exe$/i.test(process.execPath)
-    ? ['--node-options=--max-old-space-size=64','--image-worker',imageOptions]
-    : ['--max-old-space-size=64',worker,imageOptions]
-   const result=await runImMediaProcess({binary:process.execPath,args,
-    directory,maxOutputBytes:outputLimit+4096,timeoutMs:timeout,signal,input:decoded,cancelled})
+   const result=await runImageWorker(decoded,directory,signal,timeout,
+    {original:passthrough,maxPixels:pixels,maxOutputBytes:outputLimit,resizeToFit:previewBudget!==undefined})
    if(!result)return null
    const newline=result.indexOf(10)
    if(newline<1||newline>4096)return null
@@ -106,4 +103,34 @@ export function createImImageProcessor(options:{ffmpegPath?:string;temporaryRoot
   }catch{check(signal);return null}
   finally{active--;if(directory)try{await rm(directory,{recursive:true,force:true,maxRetries:2,retryDelay:10})}catch{throw new ImImageCleanupError()}}
  }}
+}
+
+function runImageWorker(decoded: Buffer, directory: string, signal: AbortSignal, timeout: number,
+  settings: {original:boolean;maxPixels:number;maxOutputBytes:number;resizeToFit?:boolean;verify?:boolean}) {
+   const worker=fileURLToPath(new URL(import.meta.url.endsWith('.ts')?'./image-worker.ts':'./image-worker.js',import.meta.url))
+   const imageOptions=JSON.stringify(settings)
+   const args=process.platform==='win32'&&/[\\/]gugu-core\.exe$/i.test(process.execPath)
+    ? ['--node-options=--max-old-space-size=64','--image-worker',imageOptions]
+    : ['--max-old-space-size=64',worker,imageOptions]
+   return runImMediaProcess({binary:process.execPath,args,
+    directory,maxOutputBytes:settings.maxOutputBytes+4096,timeoutMs:timeout,signal,input:decoded,cancelled})
+}
+
+let activeChecks = 0
+// 与预览共用受限解码进程。只返回校验结果，不重编码投递原件。
+export async function validateTransferImage(bytes: Buffer, signal: AbortSignal): Promise<boolean> {
+  check(signal)
+  if (activeChecks >= 2) throw new Error('图片校验繁忙')
+  activeChecks++
+  let directory: string | undefined
+  try {
+    directory = await mkdtemp(join(tmpdir(), 'gugu-transfer-image-'))
+    const result = await runImageWorker(bytes, directory, signal, 30_000,
+      { original: true, verify: true, maxPixels: 40_000_000, maxOutputBytes: 1 })
+    if (!result) throw new Error('图片校验进程不可用')
+    return JSON.parse(result.toString()).valid === true
+  } finally {
+    activeChecks--
+    if (directory) await rm(directory, { recursive:true, force:true, maxRetries:2 })
+  }
 }

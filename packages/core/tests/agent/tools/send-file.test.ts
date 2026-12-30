@@ -36,6 +36,6 @@ describe('IM发送文件最小已授权来源',()=>{
   const tool=createImSendFileTool({allowFilePath:true,allowHostAbsolutePath:true,async send(){return {status:'failed',message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}},async recover(){return 'unknown'}})
   const scope={identity,roundId:'round',signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}}
   const result=await tool.execute({path:'/tmp/demo.txt'},scope,{id:'call',name:'send_item',input:{path:'/tmp/demo.txt'}})
-  expect(result).toEqual({kind:'completed',successful:false,mutated:false,value:{delivery_status:'failed',count:0,message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}})
+  expect(result).toMatchObject({kind:'completed',successful:false,mutated:false,value:{delivery_status:'failed',code:'delivery_failed',next_action:expect.any(String),count:0,message:'当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）'}})
  })
 })

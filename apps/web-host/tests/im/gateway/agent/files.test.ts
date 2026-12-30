@@ -38,7 +38,7 @@ async function fixture(work:(f:{pool:import('pg').Pool;root:string;c:ReturnType<
   }finally{await pool.end();await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.end()}
  })
 }
-test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器人、未来和已失效的附件', {skip:!url&&'需要显式隔离PG'},async()=>fixture(async ({pool,root,c})=>{
+test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器人、未来和已失效的附件', {skip:!url&&'需要显式隔离PG'},async t=>fixture(async ({pool,root,c})=>{
  const current = { ...c, identity: { ...c.identity, runId: 'next-run' },
    payload: { ...c.payload, message_id: '32', platform_message_id: '32' } }
  const r = receipt(current)
@@ -49,11 +49,14 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
  const registry = createToolRegistry({ authorize:async()=>true, tools:[tool] })
  const scope = { identity:current.identity, roundId:'round', signal:new AbortController().signal, resolution:null, execute:async()=>{throw Error('不能执行Shell')} }
  const save = (id:string) => registry.tools.dispatch({id,name:'save_attachment',input:{attach_id:'attachment'}},scope)
- const saved = await save('same-chat')
- assert.ok(saved.kind==='completed' && saved.successful)
- const {name,path} = saved.value as {name:string;path:string}
- assert.equal(path,`/personal/download/${name}`)
- assert.deepEqual(await readFile(join(root,personalFileRootPath(owner),'download',name)),data)
+ // 仅物理保存依赖 Linux 的目录句柄锚定，其他平台仍跑真实 PostgreSQL 权限检查。
+ await t.test('通过目录句柄写入文件库', { skip: process.platform !== 'linux' }, async () => {
+   const saved = await save('same-chat')
+   assert.ok(saved.kind==='completed' && saved.successful)
+   const {name,path} = saved.value as {name:string;path:string}
+   assert.equal(path,`/personal/download/${name}`)
+   assert.deepEqual(await readFile(join(root,personalFileRootPath(owner),'download',name)),data)
+ })
  for (const [id,change,restore] of [
    ['another-chat',"UPDATE agent_messages SET session_id=92 WHERE id=11","UPDATE agent_messages SET session_id=91 WHERE id=11"],
    ['another-bot',"UPDATE gugu_im_inbound_receipts SET bot_id='92' WHERE message_id=11","UPDATE gugu_im_inbound_receipts SET bot_id='91' WHERE message_id=11"],
@@ -63,6 +66,7 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
    await pool.query(change!)
    const result = await save(id!)
    assert.ok(result.kind==='completed' && !result.successful && !result.mutated,id)
+   assert.equal((result.value as {code:string}).code,'attachment_unavailable')
    await pool.query(restore!)
  }
  await pool.query('UPDATE agent_messages SET session_id=92 WHERE id=11')

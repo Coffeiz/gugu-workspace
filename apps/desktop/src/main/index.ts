@@ -1169,7 +1169,7 @@ else {
                 : host.request('projects.board.restore', { id })
             }, readLifecycleProject),
             runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
-          }),
+          }, dataDirectory),
         },
         calendar: () => host.request('calendar.list'),
         resolveHistoryFile: files.referenceLibraryPath,

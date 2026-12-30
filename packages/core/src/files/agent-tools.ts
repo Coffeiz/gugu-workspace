@@ -1,3 +1,4 @@
+import { attachmentIssue, type saveFailure } from '@gugu/agent/attachments/issues'
 import { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type SendTool, type PrepareSendBatch, type SendBatchAccess } from '@gugu/agent/tools/files/send-file'
 import { numberedContent, physicalLines } from '../shared/physical-lines.js'
 import type { ResolvedObjectPath } from '@gugu/agent/sessions/reference-context'
@@ -82,7 +83,7 @@ export interface SaveAttachmentPort {
     folder_path?: string
   }, roundId: string, call: ToolCall, signal: AbortSignal): Promise<
     | { kind: 'saved'; value: Record<string, unknown>; mutated: boolean }
-    | { kind: 'failed'; error: string }
+    | ReturnType<typeof saveFailure>
   >
 }
 
@@ -108,7 +109,7 @@ export function createSaveAttachmentTool(port: SaveAttachmentPort): ToolDefiniti
   return {
     definition: { name: 'save_attachment', schema: { type: 'function', function: {
       name: 'save_attachment',
-      description: '把已授权的聊天附件保存到个人、指定项目文件夹或当前会话工作区。已授权的 owner 可以按精确 ID 保存其他会话的附件；latest 只查当前会话。个人文件未指定 folder_path 时保存到 /personal/download；使用 folder_path 指定目标根内的相对目录。工作区目录由会话绑定确定；可精确保存一个或一组 attach_id，也可选择最近的附件；不会覆盖已有文件。',
+      description: '把已授权的聊天附件保存到个人、指定项目文件夹或当前会话工作区。已授权的 owner 可以按精确 ID 保存其他会话的附件；latest 只查当前会话。个人文件未指定 folder_path 时保存到 /personal/download；使用 folder_path 指定目标根内的相对目录。工作区目录由会话绑定确定；可精确保存一个或一组 attach_id，也可选择最近的附件；不会覆盖已有文件。批量按 failed 中从 1 开始的 index 核对错误，不重复保存成功项。',
       parameters: {
         type: 'object', additionalProperties: false,
         properties: {
@@ -144,9 +145,13 @@ export function createSaveAttachmentTool(port: SaveAttachmentPort): ToolDefiniti
       scope.signal.throwIfAborted()
       try {
         const outcome = await port.save(scope.identity, { ...args, source }, scope.roundId, call, scope.signal)
-        if (outcome.kind === 'failed') return failure(outcome.error)
-        return { kind: 'completed', successful: true, mutated: outcome.mutated, value: outcome.value }
+        if (outcome.kind === 'failed') {
+          const { kind: _, ...value } = outcome
+          return { kind: 'completed', successful: false, mutated: false, value }
+        }
+        return { kind: 'completed', successful: outcome.value.status !== 'failed', mutated: outcome.mutated, value: outcome.value }
       } catch {
+        scope.signal.throwIfAborted()
         return { kind: 'unknown' }
       }
     },
@@ -235,7 +240,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
             }
             scope.signal.throwIfAborted()
             if ('kind' in resolved) return resolved
-            if ('error' in resolved) return failure(resolved.error)
+            if ('error' in resolved) return { kind: 'completed', successful:false, mutated:false, value:attachmentIssue('file_unavailable', resolved.error) }
             const { file } = resolved
             const pattern = kind === 'folder' ? fileReferenceIdPattern : { test: (value: string) => fileReferenceIdPattern.test(value) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(value) }
             if (!file.referenceId || !pattern.test(file.referenceId)) return failure('无法生成文件库卡片')
@@ -292,7 +297,7 @@ export function createListRecentAttachmentsTool(port: RecentAttachmentsPort): To
           : { count: 0, items: [], note: '暂存区和当前会话中都没有近期附件' } }
       } catch {
         scope.signal.throwIfAborted()
-        return failure('近期附件读取失败')
+        return { kind: 'completed', successful: false, mutated: false, value: attachmentIssue('list_failed') }
       }
     },
   }

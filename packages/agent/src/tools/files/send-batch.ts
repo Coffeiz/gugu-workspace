@@ -1,3 +1,4 @@
+import { attachmentIssue } from '../../attachments/issues.js'
 import type { DeliveryFile } from './delivery-file.js'
 import { z } from 'zod'
 import { downloadCandidates } from '../../shared/library-paths.js'
@@ -70,7 +71,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
       scope?.signal.throwIfAborted()
       const index = offset + 1
       if (invalidPath(item)) {
-        results.push({ index, status: 'failed', message: '文件路径格式无效，请使用完整文件库路径，例如 /personal/download/示例.pdf' })
+        results.push({ index, status: 'failed', error_code:'invalid_path', message: '文件路径格式无效，请使用完整文件库路径，例如 /personal/download/示例.pdf' })
         continue
       }
       await scope?.assertCurrentRun?.()
@@ -84,7 +85,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
         }
       }
       if (resolved && 'error' in resolved) {
-        results.push({ index, status: scope ? 'failed' : 'unknown', message: resolved.error })
+        results.push({ index, status: scope ? 'failed' : 'unknown', ...(scope ? { error_code:'file_unavailable' } : {}), message: resolved.error })
         continue
       }
       const source = resolved ? { path: resolved.path } : item
@@ -124,7 +125,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
       mutated ||= result.mutated
       if (!result.successful) {
         const detail = object(result.value) ? result.value.message ?? result.value.error : undefined
-        const code = object(result.value) ? result.value.error_code : undefined
+        const code = object(result.value) ? result.value.error_code ?? result.value.code : undefined
         const failure = typeof detail === 'string' ? { message: detail, ...(typeof code === 'string' ? { error_code: code } : {}) } : undefined
         if (mode === 'im' && failure) failures.set(code === 'platform_rejected' ? fingerprint : sourceKey, failure)
         results.push({ index, status: 'failed', ...failure })
@@ -162,7 +163,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
         && downloadCandidates(input.path).length && single.validate(input).success) {
         const target = await resolvePath(input.path, scope.identity, scope.signal)
         if ('error' in target) return { kind: 'completed', successful: false, mutated: false,
-          value: { delivery_status: 'failed', count: 0, message: target.error } }
+          value: { delivery_status: 'failed', count: 0, ...attachmentIssue('file_unavailable', target.error), error_code:'file_unavailable', message: target.error } }
         return single.execute({ ...input, path: target.path }, scope, call, undefined, { pathVerified: !!target.identity, file: target.file })
       }
       const paths = entries ? entries.flatMap(item => item.path && !invalidPath(item) ? [item.path] : [])
@@ -175,7 +176,7 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
         const unique = new Map<string, string>()
         for (const path of paths) {
           const target = await resolvePath(path, scope.identity, scope.signal, access)
-          if ('error' in target) return { kind: 'completed', successful: false, mutated: false, value: { error: target.error } }
+          if ('error' in target) return { kind: 'completed', successful: false, mutated: false, value: attachmentIssue('file_unavailable', target.error) }
           const key = target.identity ? 'file:' + target.identity : 'path:' + target.path
           if (!unique.has(key)) unique.set(key, target.path)
         }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createToolRegistry } from '@gugu/core/tools'
-import { createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
+import { assertDurableCanonical, createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
 import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import { adapterFor } from '@gugu/model-gateway/providers'
@@ -103,6 +103,16 @@ test('跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件
     assert.equal(prefix(deduped[0]!), prefix(original))
     assert.deepEqual(deduped.map(prefix), baseline.map(prefix))
     assert.ok(prefix(original).includes(png.toString('base64')))
+    const redehydrated = await codec.dehydrate({ ...entry, message: deduped[0]! }, next)
+    assert.match(stableJson(redehydrated), /view-media-ref/u)
+    assert.doesNotMatch(stableJson(redehydrated), /"type":"image"/u)
+    assertDurableCanonical(redehydrated)
+    if (codec.dehydrateBatch) {
+      const [batchDehydrated] = await codec.dehydrateBatch([{ ...entry, message: deduped[0]! }], next)
+      assert.match(stableJson(batchDehydrated), /view-media-ref/u)
+      assert.doesNotMatch(stableJson(batchDehydrated), /"type":"image"/u)
+      assertDurableCanonical(batchDehydrated!)
+    }
     const cancelled = AbortSignal.abort()
     await assert.rejects(codec.hydrate(entry, next, cancelled), { name: 'AbortError' })
     for (const other of [{ ...next, ownerId: 'other' }, { ...next, sessionId: '2' }])
