@@ -255,7 +255,10 @@ it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，�
     content.value = document.createElement('div')
     await nextTick()
     expect(top).toBe(500)
+    // 热更新或 Markdown 重绘先截短列表，再于同帧撑开。
     height += 240
+    el.scrollTop = 120
+    el.dispatchEvent(new Event('scroll'))
     callbacks.get(content.value)!()
     expect(top).toBe(740)
     size -= 30
@@ -682,7 +685,7 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合�
   const { desktopPathFileAccess } = await import('@desktop/files/pathFileAccess')
   const text = ['摘要', '', '```gugu-ui', 'state more=false', 'section label=评审 · 资料',
     '  project 2', '  folder "/personal/review"', 'button label=更多 toggle=more', 'when=more:true',
-    '  slider id=x label=上限 min=0 max=4 value=2', '  metric label=已选 bind=count:rows',
+    '  slider id=x label=上限 min=0 max=4 value=2 color=teal', '  metric label=已选 bind=count:rows',
     '  list id=rows filter=lte:x', '    item label=方案 A value=1', '    item label=方案 B value=3', '```'].join('\n')
   const message: ExternalMessage = {id:driver,role:'assistant',text,createdAt:''}
   const resolveLibraryLink = vi.fn(async ()=>({id:'personal/review',kind:'folder' as const}))
@@ -713,6 +716,9 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合�
     const count = () => panel.querySelector('[data-smart-aggregate="rows"] strong')?.textContent
     expect(count()).toBe('1')
     const slider = panel.querySelector<HTMLInputElement>('input[type="range"]')!
+    const { PROJECT_COLOR_OPTIONS, extractProjectAccent } = await import('@/utils/projectColors')
+    const teal = PROJECT_COLOR_OPTIONS.find(option => option.key === 'teal')!
+    expect(slider.closest('label')?.style.getPropertyValue('--smart-view-color')).toBe(extractProjectAccent(teal.value))
     slider.value = '4'
     slider.dispatchEvent(new Event('input', { bubbles: true }))
     expect(count()).toBe('2')

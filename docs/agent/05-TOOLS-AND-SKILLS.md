@@ -99,8 +99,12 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 ### 业务对象展示
 
+咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的缩进式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。数据行必须放在对应组件下，例如 `series` 属于 `chart`，`option` 属于 `switch`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
+
 分区用 `section 标题` 或 `section label=重点对象 · 详情卡`。label、detail、text 允许空格，包含类似属性的内容时用双引号。画布列表用 `canvases [1,2]`，便签列表用 `stickies [3,4]`。`state more=false` 配合 `button label=更多 toggle=more`，`when=more:true` 可独立成行并缩进子项，也可直接附在组件上。
 
 `metric label=数量 bind=count:rows` 可前向引用同视图的 `list id=rows filter=lte:x`，其中 x 是滑块 id，每个 item 提供数值 value。统计的是当前通过筛选的行数。checklist 的 count 和 sum 统计已勾选项。比例 `bind=x/y` 支持滑块与数字输入，分母为零时显示破折号。缺失引用会提示修正，不按邻近关系推断。
 
-先写摘要，随后用 `gugu-ui` 围栏。每行一个组件，每级缩进两个空格。多根纵排，主对象用 `project 11`，同类列表用 `projects [11,12]`，可加 `density=detail`。`grid 2` 下缩进放多个 `section 标题`，窄窗自动降列。文件用 `file "/personal/评审/清单.pdf"`，文件夹列表用 `folders ["/personal/评审"]`。跳转用 `button label=查看 open=project:11`，扫码用 `bind-im=qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。
+先写摘要，随后用 `gugu-ui` 围栏。每行一个组件，每级缩进两个空格。多根纵排，主对象用 `project 11`，同类列表用 `projects [11,12]`，可加 `density=detail`。`grid 2` 下缩进放多个 `section 标题`，列数为上限，窄窗自动降列。相近的详情卡并排，长短不同的分组各用一个 `stack`。文件和文件夹分组换行。短指标可用 `grid 4`，进度条与图表上下排。`switch` 使用 2–6 个短标题选项。文件用 `file "/personal/评审/清单.pdf"`，文件夹列表用 `folders ["/personal/评审"]`。跳转用 `button label=查看 open=project:11`，扫码用 `bind-im=qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。
+
+`color` 可选项目色 `amber / sage / teal / sky / indigo / lavender / rose` 或主题语义色 `accent / info / success / warning / danger`。文本、指标、进度条、滑块及单系列折线图或柱图直接设置。多系列图逐个写 `series label=计划 values=[2,3] color=indigo`，饼图逐个写 `point label=已完成 value=6 color=teal`。同类跨图可显式复用同色。省略或未知颜色按默认规则处理，筛选不改变扇区与图例的对应关系。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。

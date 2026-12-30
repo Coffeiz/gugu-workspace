@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { serializeSmartDsl } from '@/components/common/gugu-chat/messages/smart/serializeSmartDsl'
-
-import { computed, getCurrentInstance, ref, onMounted } from 'vue'
+import { getCurrentInstance, ref } from 'vue'
 import { PROJECT_COLOR_OPTIONS } from '@/utils/projectColors'
 import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
@@ -16,8 +14,8 @@ import type { userSkillsApi } from '@/services/api'
 import { useTheme } from '@/composables/core/useTheme'
 
 const { resolved, setTheme } = useTheme(async () => {})
-const raw = ref<boolean[]>([])
-const copied = ref(-1)
+const raw = ref(false)
+const copied = ref(false)
 const date = (offset: number) => {
   const d = new Date()
   d.setDate(d.getDate() + offset)
@@ -25,17 +23,21 @@ const date = (offset: number) => {
 }
 const projects = [
   { id: 11, color: PROJECT_COLOR_OPTIONS[2].value, name: '海岸线摄影展', stage: '展陈设计', progress: 75, due_date: date(2), next: '确认入口主视觉' },
-  { id: 12, color: PROJECT_COLOR_OPTIONS[4].value, name: '城市漫游手册', stage: '内容校对', progress: 50, due_date: date(5), next: '校对地图标注' },
+  { id: 12, color: PROJECT_COLOR_OPTIONS[4].value, name: '城市漫游手册', stage: '内容校对', progress: 50, due_date: date(5), next: '复核沿海步道的地图标注、交通接驳点与志愿者集合地点，发给印刷组确认。' },
   { id: 13, color: PROJECT_COLOR_OPTIONS[0].value, name: '夏日明信片', stage: '印刷打样', progress: 25, due_date: date(-2), next: '核对纸张与色样' },
+  { id:14, color:PROJECT_COLOR_OPTIONS[3].value, name:'开场动画', stage:'素材确认', progress:25, due_date:date(1), next:'' },
+  { id:15, color:PROJECT_COLOR_OPTIONS[4].value, name:'春季摄影小样', stage:'选片', progress:50, due_date:date(45), next:'' },
+  { id:16, color:PROJECT_COLOR_OPTIONS[2].value, name:'沿海口述史与影像采集计划', stage:'前期调研', progress:0, due_date:date(31), next:'整理三位受访者的口述资料和拍摄许可，核对录音时间与字幕中的地名。' },
+  { id:17, color:PROJECT_COLOR_OPTIONS[0].value, name:'展览预约系统', stage:'原型设计', progress:25, due_date:date(31), next:'确认预约表单字段' },
 ]
 const meetings = [
-  { id:21, title:'展陈方案评审', date:date(1), time:'14:00', endTime:'15:00', description:'滨海展厅 · 二楼会议室' },
+  { id:21, title:'展陈方案评审', date:date(1), time:'14:00', endTime:'15:00', description:'滨海展厅 · 二楼会议室。请携带打样文件与展签校对清单，现场确认灯光方案。' },
   { id:22, title:'灯光测试', date:date(2), time:'09:30', endTime:'10:30', description:'主展墙 · 带上测光表' },
   { id:23, title:'开幕导览彩排', date:date(3), time:'16:00', endTime:'17:00', description:'入口集合 · 核对导览顺序' },
 ]
 const notes = [
   { id:31, title:'布展检查清单', body:'核对入口主视觉、展签字号和灯光色温。' },
-  { id:32, title:'印刷打样记录', body:'保留海面暗部层次。第二版样张与原片并排比对，确认后送印。' },
+  { id:32, title:'海岸线摄影展第二轮印刷打样与装裱交接记录', body:'保留海面暗部层次。第二版样张与原片并排比对，确认后送印。入口主视觉改为哑光纸，请在自然光与展厅灯光下分别检查高光、人物肤色和天空渐变，拍照记录两组色样的差异。' },
   { id:33, title:'志愿者交接', body:'入口备好导览手册，闭馆前清点借出的耳机。' },
 ]
 const contacts = [
@@ -45,13 +47,13 @@ const contacts = [
 ]
 const boards = ['展厅动线图','海报灵感板','导览脚本'].map((title,i)=>({id:41+i,title,updatedAt:date(-i)}))
 const stickies = [
-  ['入口照明','主灯向展墙偏转 15°，避开玻璃反光。','主展墙'],
+  ['入口照明','主灯向展墙偏转 15°，避开玻璃反光。入口换用柔光片，保留右侧的侧逆光。观众动线从序厅开始，请在入口和转角复测灯光，拍下现场照片作为最终布展参考。','主展墙'],
   ['海面配色','取清晨的灰蓝与沙色，海报标题留白。','标题字样'],
   ['开场白','先请观众听一段潮声，再介绍拍摄地点。','海岸录音'],
 ].map(([title,body,other],i)=>({id:81+i,title:title!,body:body!,other,canvasId:41+i}))
 const tasks = [
-  {id:51,name:'每日布展提醒',enabled:true,cron:'0 9 * * *',payload:'核对今日布展进度和待办。'},
-  {id:52,name:'周报汇总',enabled:true,cron:'0 17 * * 5',payload:'汇总本周完成项、逾期任务和下周计划。'},
+  {id:51,name:'每日布展巡检与跨组进度同步提醒',enabled:true,cron:'0 9 * * *',payload:'核对今日布展进度和待办。重点确认摄影作品的到场数量、灯光调试情况、展签打样和入口导览安排。逐项标出负责人，整理需要现场协调的事项，在晨会前发送给各组。'},
+  {id:52,name:'周报汇总',enabled:true,cron:'0 17 * * 5',payload:'汇总本周完成项、逾期任务和下周计划。按展厅归类现场记录，列出待确认的样张及负责人。开幕前一周增加安全通道复查与导览彩排的时间，附上每个任务的预计完成日期。'},
   {id:53,name:'闭馆检查',enabled:false,cron:'30 18 * * *',payload:'提醒值班人员断电、关窗，核对展品数量。'},
 ]
 const skills = [
@@ -60,7 +62,7 @@ const skills = [
   {id:'U73',enabled:false,name:'预算复核',description_short:'比对报价单与预算表。',description_long:'标出超支项目和差额。'},
 ]
 const folders = ['布展资料','印刷样张','现场照片']
-const files = ['branding-guide.pdf','展览标识.svg','预算表.xlsx']
+const files = ['branding-guide.pdf','展览标识.svg','布展检查清单.md']
 const app = getCurrentInstance()!.appContext.app
 app.provide(chatCalendarEventsKey, async () => meetings)
 app.provide(projectAccessKey, {
@@ -97,58 +99,105 @@ app.provide(mindAccessKey, {
   },
 } as unknown as MindAccess)
 
-type Sample = { id: number|string; name:string; info:string }
-const sample = (id: number|string,name:string,info:string):Sample=>({id,name,info})
-function group(kind:string,title:string,prompt:string,labels:string[],items:Sample[]) {
-  const path = kind==='file'||kind==='folder'
-  const block = (item:Sample,density='detail')=>({type:'object',kind,density,[path?'path':'id']:item.id})
-  const list = {type:'object-list',kind,density:'detail',[path?'paths':'ids']:items.map(item=>item.id)}
-  return {kind,title,prompt,items,list,blocks:items.map(item=>block(item)),
-    sections:labels.map((label,i)=>({type:'section',label,children:[block(items[i]!,i===0?'detail':'compact')]}))}
-}
-const groups = [
-  group('project','项目','手头的三个项目，哪个最需要我跟进？',['已逾期','两天后到期','五天后到期'],
-    [projects[2]!,projects[0]!,projects[1]!].map(p=>sample(p.id,p.name,p.stage+' · '+p.progress+'% · '+p.next))),
-  group('event','日程','接下来三天有什么安排？',['明天','后天','第三天'],meetings.map(e=>sample(e.id,e.title,e.date+' '+e.time+' · '+e.description))),
-  group('note','笔记','布展前需要看哪些笔记？',['现场核对','送印前','交接时'],notes.map(n=>sample(n.id,n.title,n.body))),
-  group('canvas','画布','找出展览筹备的三个画布。',['空间','视觉','讲解'],boards.map((c,i)=>sample(c.id,c.title,stickies[i]!.title+' · '+stickies[i]!.other))),
-  group('sticky','画布便签','各画布里有哪些关键细节？',['灯光','配色','声音'],stickies.map(s=>sample(s.id,s.title,s.body))),
-  group('scheduled-task','定时任务','哪些提醒正在运行，哪些暂停了？',['每天','每周','已暂停'],tasks.map(t=>sample(t.id,t.name,t.payload))),
-  group('client','联系人','这次布展各环节分别找谁？',['现场协调','灯光设计','印刷打样'],contacts.map(c=>sample(c.id,c.name,c.email+' · '+c.notes))),
-  group('skill','技能','哪些技能可以帮我准备展览？',['检查文案','准备讲解','核算费用'],skills.map(s=>sample(s.id,s.name,s.description_short))),
-  group('file','文件','整理一下评审要用的三个文件。',['品牌规范','视觉素材','费用明细'],files.map(name=>sample('/personal/布展资料/'+name,name,'个人文件 / 布展资料'))),
-  group('folder','文件夹','布展材料和照片分别放在哪？',['会前资料','印刷交付','现场记录'],folders.map(name=>sample('/personal/'+name,name,'个人文件 / '+name))),
-]
-const review = [groups[1]!.blocks[0]!,groups[0]!.blocks[1]!,groups[2]!.blocks[0]!]
-const layouts = ['单列','自适应多列','咕咕自由组合']
-const grid = (children:object[],columns=2)=>({type:'grid',columns,children})
-const stack = (children:object[])=>({type:'stack',children})
-const scenes = [
-  {kind:'review',title:'评审准备',prompt:'明天评审前，我需要看哪些资料？',layouts:[
-    stack(review),stack(review),stack([review[0]!,grid(review.slice(1).map((block,i)=>({type:'section',label:i?'现场核对':'项目进度',children:[block]})))]),
-  ]},
-  ...groups.map(g=>({kind:g.kind,title:g.title,prompt:g.prompt,layouts:[
-    stack([g.list]), stack([g.list]),
-    g.kind === 'project' ? stack([
-      grid([{type:'metric',label:'已逾期',value:1,unit:'个',color:'danger'},
-        {type:'metric',label:'七天内到期',value:2,unit:'个'}]),
-      g.blocks[0]!, {type:'object-list',kind:'project',ids:[11,12],density:'compact'},
-    ]) : stack([g.sections[0]!,grid(g.sections.slice(1))]),
-  ]})),
-]
-const comparisons = scenes.map((scene,i)=>({
-  id:scene.kind,title:scene.title,prompt:scene.prompt,
-  panes:layouts.map((title,side)=>{
-    const text = ['```gugu-ui',serializeSmartDsl({ layout:scene.layouts[side] }),'```'].join('\n')
-    return {title,side,index:i*layouts.length+side,source:()=>text,
-      messages:[{id:2,role:'ai',text,time:'09:41'}] as ChatMessage[]}
-  }),
-}))
-onMounted(()=>requestAnimationFrame(()=>document.getElementById(location.hash.slice(1) || 'top')?.scrollIntoView()))
-const showingRaw = computed(() => comparisons.every(row => row.panes.every(p => raw.value[p.index])))
-function toggleRaw() {
-  raw.value = Array<boolean>(comparisons.length * layouts.length).fill(!showingRaw.value)
-}
+const source = ['```gugu-ui', `state more=false mode=a
+stack
+  panel label=工作台
+    @header
+      text text="咕咕 · 工作台总览"
+    grid 4
+      metric label=项目总数 value=72 unit=个
+      metric label=进行中 value=7 unit=个
+      metric label="120 天内到期" value=10 unit=项
+      metric label=启用定时任务 value=6 unit=个
+  split 60:40
+    @primary
+      section label=重点对象 · 详情卡
+        grid 2
+          project 11
+          project 12
+          event 21
+          event 22
+    @secondary
+      section label=次要对象 · 紧凑列表
+        projects [13] density=compact
+        notes [31] density=compact
+        canvases [41] density=compact
+  section label=多项目进度概览
+    grid 2
+      project 14
+      project 15
+      project 16
+      project 17
+  section label=跨类型业务组合
+    grid 3
+      stack
+        note 32
+        sticky 81
+        canvas 42
+      stack
+        scheduled-task 51
+        scheduled-task 52
+      stack
+        client 61
+        clients [62] density=compact
+        skill "U71"
+        skills ["U72","U73"] density=compact
+  section label=文件与文件夹
+    grid 2
+      stack
+        file "/personal/布展资料/展览标识.svg"
+        files ["/personal/布展资料/branding-guide.pdf","/personal/布展资料/布展检查清单.md"] density=compact
+      stack
+        folder "/personal/印刷样张"
+        folders ["/personal/现场照片"] density=compact
+  section label=交互看板
+    switch label=视图 state=mode
+      option id=a label=总览
+        grid 2
+          progress label=编程数学第0段 value=12 max=24 unit=条 color=info
+          chart kind=bar label=车队积分 unit=分 color=sky
+            point label=Mercedes value=43
+            point label=McLaren value=25
+      option id=b label=明细
+        slider id=ptsW label=积分权重 min=0 max=10 value=5
+        metric label=当前权重 value=5 unit=分 bind=ptsW
+        input id=budget label=顾客预算元 inputType=number value=200
+        input id=minPrice label=最低档价元 inputType=number value=450
+        metric label=预算占最低档比 unit=% bind=budget/minPrice
+        checklist id=reqFields label=头像类必填字段
+          item label=尺寸
+          item label=用途
+          item label=是否商用
+        metric label=已确认必填项 value=0 unit=项 bind=count:reqFields
+    slider id=lapGate label=最快圈门槛 min=85 max=90 value=87 color=teal
+    metric label=门槛内车手 value=5 unit=位 bind=count:gateList
+    list id=gateList label=门槛内最快圈 filter=lte:lapGate
+      item label=Ari NORTH detail=Mercedes value=85.407
+      item label=Bo SOUTH detail=Red Bull Racing value=86.142
+      item label=Lin WEST detail=McLaren value=86.171
+      item label=Lee EAST detail=Mercedes value=86.444
+  section 图表配色
+    grid 2
+      chart kind=line label=每周进度 labels=[周一,周二,周三]
+        series label=计划 values=[8,12,16] color=indigo
+        series label=实际 values=[6,11,15] color=amber
+      chart kind=bar label=印刷数量 labels=[首批,加印]
+        series label=手册 values=[80,40] color=teal
+        series label=海报 values=[50,30] color=rose
+    slider id=pieces label=最少件数 min=0 max=6 value=0 color=lavender
+    chart kind=pie label=交付构成 filter=gte:pieces
+      point label=样张 value=2 color=rose
+      point label=手册 value=6 color=teal
+      point label=海报 value=5 color=info
+      point label=展签 value=4
+  section label=更多
+    button label=展开更多 toggle=more
+    when=more:true
+      timeline label=到期时间轴
+        item when="2026-12-31" label=动画剪辑交付截止 detail="项目 14 / 日程 21"
+        item when="2027-01-01" label=示例一 截止 detail=项目 70
+        item when="2027-02-14" label=示例二 分镜脚本 detail="项目 15 / 日程 22"`, '```'].join('\n')
+const messages: ChatMessage[] = [{id:2,role:'ai',text:source,time:'09:41'}]
 const dialog = ref<HTMLDialogElement>()
 const detail = ref<string[]>([])
 function inspect(event: MouseEvent) {
@@ -156,21 +205,20 @@ function inspect(event: MouseEvent) {
   if (!target) return
   event.preventDefault()
   event.stopPropagation()
-  const { smartKind, smartId } = target.dataset
+  const { smartKind } = target.dataset
   const filename = target.closest('.artifact-file')?.querySelector('.file-open')?.getAttribute('title')
-  for (const g of groups) {
-    const item = g.items.find(o=>filename ? o.name===filename : g.kind===smartKind && String(o.id)===smartId)
-    if (item) {
-      detail.value = [item.name, g.title, item.info]
-      dialog.value?.showModal()
-      return
-    }
-  }
+  const entry = target.closest('.entry')
+  detail.value = filename ? [filename,'示例文件'] : [
+    entry?.querySelector('strong,.identity')?.textContent || smartKind || '',
+    entry?.querySelector('.facts,.entry-heading > span')?.textContent || '',
+    entry?.querySelector('.summary')?.textContent || '',
+  ]
+  dialog.value?.showModal()
 }
-async function copyRaw(text: string, index: number) {
-  await navigator.clipboard.writeText(text)
-  copied.value = index
-  setTimeout(() => { if (copied.value === index) copied.value = -1 }, 1600)
+async function copyRaw() {
+  await navigator.clipboard.writeText(source)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 1600)
 }
 const noop = () => {}
 const previewProps = {
@@ -194,37 +242,23 @@ const previewProps = {
 <template>
   <main class="compare">
     <header>
-      <h1>智能视图 · 三种排版</h1>
-      <button class="switch" @click="toggleRaw">{{ showingRaw ? '显示效果' : '对照原文' }}</button>
+      <h1>智能视图 · 工作台</h1>
+      <button class="switch" @click="raw=!raw">{{ raw ? '查看效果' : '查看 DSL' }}</button>
       <button class="switch" @click="setTheme(resolved === 'dark' ? 'light' : 'dark')">{{ resolved === 'dark' ? '浅色' : '深色' }}</button>
     </header>
-    <p class="prompt intro">同一组示例数据，10 类对象。A 和 B 使用相同原文，B 在本页按可用宽度自动分列。C 由咕咕用分组和网格安排主次。</p>
-    <nav aria-label="跳转到对比场景">
-      <a v-for="row in comparisons" :key="row.id" :href="'#' + row.id">{{ row.title }}</a>
-    </nav>
-    <section v-for="row in comparisons" :id="row.id" :key="row.id">
-      <h2>{{ row.title }}</h2>
-      <p class="prompt">{{ row.prompt }}</p>
-      <div class="panes">
-        <article v-for="pane in row.panes" :key="pane.index" :class="['single','auto-grid','composed'][pane.side]">
-          <h3><b>{{ 'ABC'[pane.side] }}</b>{{ pane.title }}
-            <button class="switch" @click="raw[pane.index] = !raw[pane.index]">{{ raw[pane.index] ? '查看效果' : '查看原文' }}</button>
-          </h3>
-          <div v-if="raw[pane.index]" class="chat-host source">
-            <div><strong>咕咕回复 · Markdown</strong>
-              <button class="switch" @click="copyRaw(pane.source(), pane.index)">{{ copied === pane.index ? '已复制' : '复制原文' }}</button>
-            </div>
-            <pre>{{ pane.source() }}</pre>
-          </div>
-          <div v-else class="chat-host" @click.capture="inspect">
-            <GuguChatWindow v-bind="previewProps" class="chat-window--embedded" embedded :expanded="false"
-              :current-session-title="row.title!" :messages="pane.messages" :streaming="false"
-              status-kind="" status-typed="" :copied-id="null" :on-copy="() => copyRaw(pane.source(), pane.index)"
-              :on-close="noop" :on-enter-expanded="noop" :on-exit-expanded="noop" :on-stop-streaming="noop">
-              <template #composer><span hidden /></template>
-            </GuguChatWindow>
-         </div>
-        </article>
+    <p class="prompt">共享聊天组件 · 10 类对象 · 26 条引用 · 示例数据。</p>
+    <div v-if="raw" class="chat-host source">
+      <div>工作台原文<button class="switch" @click="copyRaw()">{{ copied ? '已复制' : '复制' }}</button></div>
+      <pre>{{ source }}</pre>
+    </div>
+    <section id="review">
+      <div class="chat-host" @click.capture="inspect">
+        <GuguChatWindow v-bind="previewProps" class="chat-window--embedded" embedded :expanded="false"
+          current-session-title="工作台" :messages="messages" :streaming="false"
+          status-kind="" status-typed="" :copied-id="null" :on-copy="copyRaw"
+          :on-close="noop" :on-enter-expanded="noop" :on-exit-expanded="noop" :on-stop-streaming="noop">
+          <template #composer><span hidden /></template>
+        </GuguChatWindow>
       </div>
     </section>
     <dialog ref="dialog" @click.self="dialog?.close()">
@@ -235,55 +269,30 @@ const previewProps = {
 </template>
 <style scoped>
 .compare { height:100dvh; overflow:auto; box-sizing:border-box; background:var(--surface-soft); color:var(--content-primary); padding:clamp(12px, 2vw, 28px); }
-header,nav,section { max-width:1320px; margin:auto }
-header,nav { display:flex; gap:var(--space-md); align-items:center }
-header h1 { margin-right:auto }
-section { padding-block:var(--space-xl); border-top:1px solid var(--content-divider) }
-.prompt,small { font-size:var(--font-size-ui); font-weight:var(--font-weight-regular); color:var(--content-secondary) }
-.prompt { margin:0 0 var(--space-lg) }
-.intro { margin:var(--space-sm) 0 }
-.panes { display:grid; grid-template-columns:minmax(300px, 1fr) minmax(0, 2fr); align-items:start; gap:var(--space-lg) }
-.single { grid-row:span 2 }
-.single :deep(.objects.files) { flex-direction:column }
-.single :deep(.objects.files .artifact-file) { flex:none }
-.auto-grid :deep(.objects.detail:not(.files)), #review .auto-grid :deep(.chat-smart-layout) {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,234px),1fr));
-  gap:var(--space-sm);
-}
-#review .auto-grid :deep(.objects.detail) { height:100% }
-.auto-grid :deep(.entry), .composed :deep(.entry) { align-content:start }
-.auto-grid :deep(.entry-heading),.composed :deep(.entry-heading) { overflow-wrap:anywhere }
-nav { position:sticky; top:0; z-index:5; padding-block:var(--space-xs); background:var(--surface-card-solid); border-radius:var(--radius-md) }
-section { scroll-margin-top:64px }
-
-@media(max-width:910px){.panes { grid-template-columns: minmax(0,1fr) }.single { grid-row:auto } section { scroll-margin-top:112px }}
+header {display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); position:sticky; top:0; z-index:10; padding-block:var(--space-sm)}
+header h1 {margin-right:auto}
+.prompt {font-size:var(--font-size-ui); color:var(--content-secondary);margin-block:var(--space-sm) var(--space-lg)}
+#review {max-width:1200px;margin:auto}
 h1 { font-size:var(--font-size-xl); font-weight:var(--font-weight-semibold); margin:0 }
-nav { margin-block:14px; gap:var(--space-xs); flex-wrap:wrap }
-nav a { padding:5px 9px; border-radius:var(--radius-sm); color:var(--content-secondary); text-decoration:none; font-size:var(--font-size-ui) }
-nav a:hover,nav a:focus-visible { background:var(--action-soft); color:var(--action-primary) }
-h3 .switch { margin-left:auto; font-weight:var(--font-weight-regular) }
 .chat-host.source { flex-direction:column; padding:var(--space-lg); box-sizing:border-box; gap:var(--space-sm); font-size:var(--font-size-md) }
 .source > div { display:flex; align-items:center; justify-content:space-between; gap:var(--space-xs) }
 .source pre { margin:0; padding:var(--space-md); border-radius:var(--radius-md); background:var(--surface-soft); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-size-ui)/1.65 monospace; user-select:text }
-.source p { margin:0 0 var(--space-sm); user-select:text }
 .switch { display:flex; padding:3px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); background:var(--surface-soft) }
 button { background:transparent; color:var(--content-secondary); cursor:pointer; border:0; font:inherit; font-size:var(--font-size-ui); padding:7px 12px; border-radius:var(--radius-sm) }
 button.switch { padding:7px 14px }
 button.switch:hover { color:var(--content-primary); background:var(--surface-soft-hover) }
-article { min-width:0; flex:1; display:flex; flex-direction:column }
-h2,h3 { display:flex; align-items:center; gap:var(--space-sm); font-size:var(--font-size-lg); font-weight:var(--font-weight-semibold); margin:0 0 var(--space-md) }
-b { display:grid; place-items:center; width:24px; height:24px; background:var(--action-soft); color:var(--action-primary); border-radius:var(--radius-sm); font-size:var(--font-size-sm) }
 .chat-host { flex:1; display:flex; min-height:120px; background:var(--gugu-chat-bg); border:1px solid var(--border-default); border-radius:var(--gugu-chat-radius); overflow:hidden }
 .chat-host :deep(.chat-header) { display:none }
 .chat-host :deep(.chat-window--embedded), .chat-host :deep(.chat-main),
 .chat-host :deep(.chat-message-viewport), .chat-host :deep(.chat-messages) { height:auto; flex-basis:auto }
 .chat-host :deep(.chat-messages) { overflow:visible }
-h3 { flex-wrap:wrap }
+
 .source pre { max-height:480px }
 dialog { margin:auto; max-width:min(92vw,440px); padding:var(--space-xl); border:1px solid var(--border-default); background:var(--surface-card-solid); color:inherit; border-radius:var(--radius-lg) }
 dialog::backdrop { background:rgba(0,0,0,.32) }
 dialog p { margin:var(--space-md) 0 }
 h2 { font-size:var(--font-size-lg); margin-bottom:5px; flex-wrap:wrap }
-@media(max-width:760px){.panes {display:block}article+article{margin-top:var(--space-xl)}header{gap:var(--space-xs)}h1{font-size:var(--font-size-lg)}button.switch{padding:6px 9px}}
+@media(max-width:760px){header{gap:var(--space-xs)}h1{font-size:var(--font-size-md)}button.switch{padding:6px 9px}}
+.compare {padding-block-start:0}
+.compare > header {background:var(--surface-card-solid);padding-inline:var(--space-md);border-radius:0 0 var(--radius-md) var(--radius-md)}
 </style>

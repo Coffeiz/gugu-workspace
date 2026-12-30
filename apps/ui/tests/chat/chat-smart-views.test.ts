@@ -7,32 +7,36 @@ import { sanitizeChatHtml } from '@/utils/markdown'
 import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
 import { decorateChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
 
-import { serializeSmartDsl } from '@/components/common/gugu-chat/messages/smart/serializeSmartDsl'
-const fence = (data: object) => ['摘要', '', '```gugu-ui', serializeSmartDsl(data), '```'].join('\n')
+const fence = (body: string) => ['摘要', '', '```gugu-ui', body, '```'].join('\n')
 
-function render(data: object) {
+function dsl(body: string) {
+  return sanitizeChatHtml(renderMd(fence(body)))
+}
+
+function render(body: string) {
   const host = document.createElement('div')
-  host.innerHTML = sanitizeChatHtml(renderMd(fence(data)))
+  host.innerHTML = dsl(body)
   return host
 }
 
-const objectView = { layout:{ type:'stack', children:[{type:'object-list',kind:'project',ids:[3,2]}] } }
+const objectView = 'projects [3,2]'
 it('对象块经过 Markdown 清洗后保留顺序，拒绝伪造业务数据及路径越界', async () => {
   const { parseObjectBlock } = await import('@/components/common/gugu-chat/messages/smart/objectBlock')
   const slot = render(objectView).querySelector<HTMLElement>('[data-smart-objects]')!
   expect(parseObjectBlock(JSON.parse(slot.dataset.smartObjects!))).toEqual({density:'compact',refs:[{kind:'project',key:3},{kind:'project',key:2}]})
-  expect(parseObjectBlock({type:'object',kind:'file',path:'/personal/图纸.pdf'}).density).toBe('detail')
-  for (const block of [
-    {type:'object',kind:'project',id:1,name:'伪造'},
-    {type:'object-list',kind:'project',ids:[1,1]},
-    {type:'object',kind:'file',id:1},
-    {type:'object',kind:'file',path:'/personal/../secret'},
-    {type:'object',kind:'file',path:'/etc/example'},
-  ]) expect(render({layout:{type:'stack',children:[block]}}).querySelector('[data-smart-objects]')).toBeNull()
+  const file = render('file "/personal/图纸.pdf"').querySelector<HTMLElement>('[data-smart-objects]')!
+  expect(parseObjectBlock(JSON.parse(file.dataset.smartObjects!)).density).toBe('detail')
+  for (const body of [
+    'project 1 name=伪造',
+    'projects [1,1]',
+    'file id=1',
+    'file "/personal/../secret"',
+    'file "/etc/example"',
+  ]) expect(render(body).querySelector('[data-smart-objects]')).toBeNull()
 })
 
 it('未知组件与未闭合围栏保留正文，闭合后加载对象', () => {
-  const unknown = render({ layout: {type:'unknown'} })
+  const unknown = render('unknown')
   expect(unknown.querySelector('.chat-smart-view')).toBeNull()
   expect(unknown.textContent).toContain('摘要')
   const streaming = renderMdStream('摘要\n\n```gugu-ui\nproject 1')
@@ -47,39 +51,31 @@ it('未知组件与未闭合围栏保留正文，闭合后加载对象', () => {
 it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛选列表', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence({ layout: { type: 'stack', children: [
-    { type: 'grid', columns: 2, children: [
-      { type: 'metric', label: '进行中', value: 2, icon: 'ri-trello-line' },
-      { type: 'progress', label: '项目进度', value: 62, unit: '%', icon: 'unregistered' },
-      { type: 'input', label: '未知控件' },
-    ] },
-    { type: 'button', label: '无效按钮', action: { type: 'submit', id: 12 } },
-    { type: 'switch', label: '比较口径', default: 'deadline', options: [
-      { id: 'deadline', label: '按截止日', children: [{ type: 'text', text: '甲项目先到期' }] },
-      { id: 'effort', label: '按工作量', children: [
-        { type: 'grid', columns: 2, children: [
-          { type: 'section', label: '乙项目更快收尾', children: [
-            { type: 'grid', columns: 4, children: [
-              { type: 'stack', children: [
-                { type: 'button', label: '查看乙项目', action: { type: 'open-object', kind: 'project', id: 24 } },
-              ] },
-            ] },
-          ] },
-        ] },
-      ] },
-    ] },
-    { type: 'metric', label: '筛选上限', bind: 'threshold', unit: '%' },
-    { type: 'progress', label: '筛选进度', bind: 'threshold', max: 80, unit: '点' },
-    { type: 'slider', id: 'threshold', label: '进度上限', min: 0, max: 100, value: 65 },
-    { type: 'slider', id: 'total', label: '总量', min: 0, max: 200, value: 100 },
-    { type: 'progress', label: '使用比例', bind: { type: 'ratio', numerator: 'threshold', denominator: 'total' }, unit: '%' },
-    { type: 'metric', label: '使用比例', bind: { type: 'ratio', numerator: 'threshold', denominator: 'total' }, unit: '%' },
-    { type: 'list', filter: { slider: 'threshold', operator: 'lte' }, items: [
-      { label: '项目甲', value: 62, action: { type: 'open-object', kind: 'project', id: 12 } },
-      { label: '项目乙', value: 90, action: { type: 'open-object', kind: 'file', id: 34 } },
-    ] },
-    { type: 'button', label: '打开项目', action: { type: 'open-object', kind: 'project', id: 12 } },
-  ] } }) + '\n\n后续说明'
+  const source = fence(`stack
+  grid 2
+    metric label=进行中 value=2 icon=ri-trello-line
+    progress label=项目进度 value=62 unit=% icon=unregistered
+    input label=未知控件
+  button label=无效按钮 action.type=submit action.id=12
+  switch label=比较口径 default=deadline
+    option id=deadline label=按截止日
+      text 甲项目先到期
+    option id=effort label=按工作量
+      grid 2
+        section 乙项目更快收尾
+          grid 4
+            stack
+              button label=查看乙项目 open=project:24
+  metric label=筛选上限 bind=threshold unit=%
+  progress label=筛选进度 bind=threshold max=80 unit=点
+  slider id=threshold label=进度上限 min=0 max=100 value=65
+  slider id=total label=总量 min=0 max=200 value=100
+  progress label=使用比例 bind=threshold/total unit=%
+  metric label=使用比例 bind=threshold/total unit=%
+  list filter=lte:threshold
+    item label=项目甲 value=62 open=project:12
+    item label=项目乙 value=90 open=file:34
+  button label=打开项目 open=project:12`) + '\n\n后续说明'
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -163,18 +159,17 @@ it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛�
 it('多选实时计数和求和，数字与文字输入更新绑定目标', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence({ layout: { type: 'stack', children: [
-    { type: 'checklist', id: 'tasks', label: '今日待办', items: [
-      { label: '整理资料', value: 1.5, checked: true }, { label: '核对清单', value: 2 },
-    ] },
-    { type: 'metric', label: '已选', bind: { type: 'count', source: 'tasks' }, unit: '项' },
-    { type: 'metric', label: '合计', bind: { type: 'sum', source: 'tasks' }, unit: '小时' },
-    { type: 'progress', label: '工时占用', max: 4, bind: { type: 'sum', source: 'tasks' } },
-    { type: 'input', id: 'budget', label: '预算', inputType: 'number', value: 2.5 },
-    { type: 'progress', label: '预算占用', bind: 'budget', max: 4 },
-    { type: 'input', id: 'title', label: '标题', inputType: 'text', value: '<b>试排</b>' },
-    { type: 'metric', label: '预览', bind: 'title' },
-  ] } })
+  const source = fence(`stack
+  checklist id=tasks label=今日待办
+    item label=整理资料 value=1.5 checked=true
+    item label=核对清单 value=2
+  metric label=已选 bind=count:tasks unit=项
+  metric label=合计 bind=sum:tasks unit=小时
+  progress label=工时占用 max=4 bind=sum:tasks
+  input id=budget label=预算 inputType=number value=2.5
+  progress label=预算占用 bind=budget max=4
+  input id=title label=标题 inputType=text value="<b>试排</b>"
+  metric label=预览 bind=title`)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
@@ -216,10 +211,9 @@ it('多选实时计数和求和，数字与文字输入更新绑定目标', asyn
 })
 
 it.each(['line', 'bar'])('多系列 %s 图表按共用横轴显示各组数值并保留缺测', kind => {
-  const host = render({ layout: {
-    type: 'chart', kind, label: '气温', unit: '°C', labels: ['周一', '周二'],
-    series: [{ label: '最高', values: [12, 14] }, { label: '最低', values: [4, null] }],
-  } })
+  const host = render(`chart kind=${kind} label=气温 unit="°C" labels=[周一,周二]
+  series label=最高 values=[12,14]
+  series label=最低 values=[4,null]`)
   const rows = [...host.querySelectorAll('[data-smart-point]')]
   expect(rows).toHaveLength(2)
   expect(rows.map(row => row.firstElementChild?.textContent)).toEqual(['周一', '周二'])
@@ -228,19 +222,14 @@ it.each(['line', 'bar'])('多系列 %s 图表按共用横轴显示各组数值�
 })
 
 it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
-  const labels = ['周一', '周二']
-  const highest = { label: '最高', values: [12, 14] }
-  const host = render({ layout: {
-    type: 'switch', label: '气温', options: [
-      { id: 'overview', label: '总览', children: [
-        { type: 'chart', kind: 'bar', label: '最高温', labels, series: [highest] },
-      ] },
-      { id: 'comparison', label: '对比', children: [
-        { type: 'chart', kind: 'line', label: '温差', labels,
-          series: [highest, { label: '最低', values: [4, 6] }] },
-      ] },
-    ],
-  } })
+  const host = render(`switch label=气温
+  option id=overview label=总览
+    chart kind=bar label=最高温 labels=[周一,周二]
+      series label=最高 values=[12,14]
+  option id=comparison label=对比
+    chart kind=line label=温差 labels=[周一,周二]
+      series label=最高 values=[12,14]
+      series label=最低 values=[4,6]`)
   const values = (kind: string) => [...host.querySelectorAll(
     `[data-smart-chart="${kind}"] [data-smart-point]:first-child [data-smart-series-label]`,
   )].map(value => value.textContent)
@@ -250,13 +239,17 @@ it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
 
 it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', async () => {
   const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
-  const points = [{ label: '一月', value: 3 }, { label: '二月', value: null }, { label: '三月', value: 7 }]
-  const host = render({ layout: { type: 'stack', children: [
-    { type: 'slider', id: 'ceiling', label: '上限', min: 0, max: 10, value: 5 },
-    { type: 'input', id: 'floor', label: '下限', inputType: 'number', value: 5 },
-    { type: 'chart', kind: 'line', label: '趋势', points, filter: { source: 'ceiling', operator: 'lte' } },
-    { type: 'chart', kind: 'bar', label: '分布', points, filter: { source: 'floor', operator: 'gte' } },
-  ] } })
+  const host = render(`stack
+  slider id=ceiling label=上限 min=0 max=10 value=5
+  input id=floor label=下限 inputType=number value=5
+  chart kind=line label=趋势 filter=lte:ceiling
+    point label=一月 value=3
+    point label=二月 value=null
+    point label=三月 value=7
+  chart kind=bar label=分布 filter=gte:floor
+    point label=一月 value=3
+    point label=二月 value=null
+    point label=三月 value=7`)
   const range = host.querySelector<HTMLInputElement>('input[type="range"]')!
   const floor = host.querySelector<HTMLInputElement>('input[type="number"]')!
   const line = host.querySelector('[data-smart-chart="line"]')!
@@ -278,14 +271,37 @@ it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', asyn
   expect(visibleValues(line)).toEqual(['3'])
 })
 
+it('项目色板覆盖滑块和单系列图，混合指定颜色时保留显式颜色并忽略任意样式', async () => {
+  const { PROJECT_COLOR_OPTIONS, extractProjectAccent } = await import('@/utils/projectColors')
+  const { applySmartColors, chartColors } = await import('@/components/common/gugu-chat/messages/smart/smartColors')
+  const keys = PROJECT_COLOR_OPTIONS.map(option => option.key)
+  const automatic = chartColors([undefined, keys[0], 'unknown', ...keys.slice(2), undefined])
+  expect(automatic[0]).toBe(keys[1])
+  expect(automatic[1]).toBe(keys[0])
+  expect(chartColors(Array(keys.length + 1).fill(null))).toEqual([...keys,keys[0]])
+  const host = document.createElement('div')
+  host.innerHTML = dsl([
+    ...keys.map((key,index) => `slider id=s${index} label=阈值 min=0 max=10 value=5 color=${key}`),
+    'chart kind=line label=趋势 color=sky','  point label=周一 value=2',
+    'chart kind=pie label=分类','  point label=甲 value=1 color="url(test)"',
+    '  point label=乙 value=2 color=amber','  point label=丙 value=3 color=info',
+  ].join('\n'))
+  expect(host.innerHTML).not.toContain('url(test)')
+  expect(host.querySelector('figure')?.dataset.smartColor).toBe('sky')
+  expect([...host.querySelectorAll<HTMLElement>('.chat-smart-swatch')].map(s => s.dataset.smartColor))
+    .toEqual(['sage','amber','info'])
+  applySmartColors(host)
+  expect([...host.querySelectorAll<HTMLElement>('label.chat-smart-slider')].map(el => el.style.getPropertyValue('--smart-view-color')))
+    .toEqual(PROJECT_COLOR_OPTIONS.map(option => extractProjectAccent(option.value)))
+})
+
 it('智能界面保留允许的颜色，忽略未知颜色并继续展示组件', () => {
-  const host = render({ layout: { type: 'stack', children: [
-    { type: 'text', text: '需关注', color: 'warning' },
-    { type: 'metric', label: '已完成', value: 2, color: 'success' },
-    { type: 'progress', label: '项目进度', value: 62, color: 'info' },
-    { type: 'slider', id: 'threshold', label: '进度上限', min: 0, max: 100, value: 65, color: 'accent' },
-    { type: 'text', text: '默认颜色', color: 'danger" style="color:red' },
-  ] } })
+  const host = render(`stack
+  text 需关注 color=warning
+  metric label=已完成 value=2 color=success
+  progress label=项目进度 value=62 color=info
+  slider id=threshold label=进度上限 min=0 max=100 value=65 color=accent
+  text 默认颜色 color="danger\\" style=\\"color:red"`)
   const view = host.querySelector('.chat-smart-layout-view')!
   expect([...view.querySelectorAll<HTMLElement>('[data-smart-color]')]
     .map(element => element.dataset.smartColor)).toEqual(['warning', 'success', 'info', 'accent'])
@@ -296,25 +312,22 @@ it('智能界面保留允许的颜色，忽略未知颜色并继续展示组件'
 it('时间轴保留顺序，排名随权重改变，向导校验并保留输入', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence({ layout: { type: 'stack', children: [
-    { type: 'timeline', label: '进展', items: [
-      { when: '11-20', label: '完成初稿', status: 'done' },
-      { when: '后续', label: '交付终稿', status: 'planned', action: { type: 'open-object', kind: 'project', id: 12 } },
-    ] },
-    { type: 'slider', id: 'speed', label: '速度', min: 0, max: 10, value: 10 },
-    { type: 'slider', id: 'size', label: '大小', min: 0, max: 10, value: 0 },
-    { type: 'ranking', label: '排序', criteria: [
-      { id: 'speed', label: '速度', weight: 'speed' }, { id: 'size', label: '大小', weight: 'size' },
-    ], items: [
-      { label: '甲', scores: { speed: 9, size: 3 } }, { label: '乙', scores: { speed: 6, size: 9 } },
-    ] },
-    { type: 'wizard', label: '制定计划', steps: [
-      { id: 'entry', label: '输入工时', required: ['hours'], children: [
-        { type: 'input', id: 'hours', label: '工时', inputType: 'number' },
-      ] },
-      { id: 'preview', label: '预览', children: [{ type: 'metric', label: '可用工时', bind: 'hours' }] },
-    ] },
-  ] } })
+  const source = fence(`stack
+  timeline label=进展
+    item when="11-20" label=完成初稿 status=done
+    item when=后续 label=交付终稿 status=planned open=project:12
+  slider id=speed label=速度 min=0 max=10 value=10
+  slider id=size label=大小 min=0 max=10 value=0
+  ranking label=排序
+    criterion id=speed label=速度 weight=speed
+    criterion id=size label=大小 weight=size
+    item label=甲 scores.speed=9 scores.size=3
+    item label=乙 scores.speed=6 scores.size=9
+  wizard label=制定计划
+    step id=entry label=输入工时 required=[hours]
+      input id=hours label=工时 inputType=number
+    step id=preview label=预览
+      metric label=可用工时 bind=hours`)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -355,26 +368,26 @@ it('时间轴保留顺序，排名随权重改变，向导校验并保留输入'
 it('共享状态控制双栏与会话切换，收起后保留选择且不影响另一张卡', async () => {
   const { createApp, h, nextTick } = await import('vue')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const source = fence({ state: { panelOpen: true, session: 'main', mode: 'tabs' }, layout: {
-    type: 'stack', children: [
-      { type: 'button', label: '切换布局', action: { type: 'set-state', state: 'mode', value: 'drawer' } },
-      { type: 'text', text: '抽屉布局', when: { state: 'mode', equals: 'drawer' } },
-      { type: 'split', fixed: { side: 'primary', width: 'rail' }, secondaryWhen: { state: 'panelOpen', equals: true },
-        primary: [{ type: 'toolbar', label: '工具栏', orientation: 'vertical', children: [
-          { type: 'button', label: '切换右栏', icon: 'ri-apps-line', variant: 'icon', action: { type: 'toggle-state', state: 'panelOpen' } },
-        ] }],
-        secondary: [{ type: 'panel', label: '会话区', height: 'regular',
-          header: [{ type: 'switch', label: '会话', state: 'session', options: [
-            { id: 'main', label: '主助手', children: [{ type: 'text', text: '主会话消息' }] },
-            { id: 'art', label: '设计', children: [{ type: 'text', text: '设计会话消息' }] },
-          ] }],
-          children: [{ type: 'text', text: '模拟消息区域' }],
-          footer: [{ type: 'input', id: 'draft', label: '模拟输入', inputType: 'text' }],
-        }],
-      },
-      { type: 'text', text: '当前为设计会话', when: { state: 'session', equals: 'art' } },
-    ],
-  } })
+  const source = fence(`state panelOpen=true session=main mode=tabs
+stack
+  button label=切换布局 set=mode:drawer
+  text 抽屉布局 when=mode:drawer
+  split fixed=primary:rail secondaryWhen=panelOpen:true
+    @primary
+      toolbar label=工具栏 orientation=vertical
+        button label=切换右栏 icon=ri-apps-line variant=icon toggle=panelOpen
+    @secondary
+      panel label=会话区 height=regular
+        @header
+          switch label=会话 state=session
+            option id=main label=主助手
+              text 主会话消息
+            option id=art label=设计
+              text 设计会话消息
+        text 模拟消息区域
+        @footer
+          input id=draft label=模拟输入 inputType=text
+  text 当前为设计会话 when=session:art`)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(Citations, { html: renderMd(source + '\n\n' + source), text: source, presenting: false }) }).use(i18n)
   app.mount(host)
@@ -408,11 +421,6 @@ it('共享状态控制双栏与会话切换，收起后保留选择且不影响�
   }
 })
 
-
-function dsl(body: string) {
-  return sanitizeChatHtml(renderMd('摘要\n\n```gugu-ui\n' + body + '\n```'))
-}
-
 it('只识别缩进 DSL，旧围栏、嵌套 JSON、非法路径和重复字段不生成操作', () => {
   const legacy = dsl('{"version":1,"layout":{"type":"object","kind":"project","id":1}}')
   expect(legacy).toContain('chat-smart-view-notice')
@@ -429,6 +437,20 @@ it('只识别缩进 DSL，旧围栏、嵌套 JSON、非法路径和重复字段�
     'project 1 constructor.x=2','project 1 __proto__.admin=true','text "'+'a'.repeat(24001)+'"']) {
     expect(dsl(body)).not.toMatch(/data-smart-objects|data-smart-kind/)
   }
+})
+
+it.each([
+  'list\n  point label=错位 value=1',
+  'chart kind=bar label=错位\n  item label=甲 value=1',
+  'panel\n  @primary\n    button label=错位 open=project:1',
+  'panel\n  @header\n    text 甲\n  @header\n    text 乙\n  text 错位',
+  'project 1\n  text 错位',
+])('非法子项仅使所属组件失效，保留相邻正文和操作 %s', body => {
+  const host = render(body + '\ntext 正常内容\nbutton label=正常操作 open=project:2')
+  expect(host.textContent).toContain(i18n.global.t('smartView.invalidLine', { line: 1 }))
+  expect(host.textContent).toContain('正常内容')
+  expect(host.textContent).not.toContain('错位')
+  expect([...host.querySelectorAll('[data-smart-id]')].map(el => el.getAttribute('data-smart-id'))).toEqual(['2'])
 })
 
 it('状态声明错误不污染其他行，时间轴的时间与条件表达式独立', () => {
@@ -470,14 +492,12 @@ it('流式只提交换行后的完整编号，坏行不阻断下文', () => {
 })
 
 it('网页动作沿用聊天外链行为，无效地址不生成导航入口', () => {
-  const host = render({ layout: { type: 'stack', children: [
-    { type: 'button', label: '打开网页', action: { type: 'open-url', url: 'https://example.com/?a=1&b=2' } },
-    { type: 'button', label: '无效地址', action: { type: 'open-url', url: 'javascript:alert(1)' } },
-    { type: 'list', items: [
-      { label: '公开资料', action: { type: 'open-url', url: 'http://example.com/docs' } },
-      { label: '普通记录', action: { type: 'open-url', url: 'https://user@example.com/' } },
-    ] },
-  ] } })
+  const host = render(`stack
+  button label=打开网页 url="https://example.com/?a=1&b=2"
+  button label=无效地址 url="javascript:alert(1)"
+  list
+    item label=公开资料 url=http://example.com/docs
+    item label=普通记录 url="https://user@example.com/"`)
   const links = [...host.querySelectorAll<HTMLAnchorElement>('.chat-smart-view a')]
   expect(links.map(link => link.getAttribute('href'))).toEqual(['https://example.com/?a=1&b=2', 'http://example.com/docs'])
   expect(links.every(link => link.target === '_blank' && link.relList.contains('noopener') && link.relList.contains('noreferrer'))).toBe(true)
@@ -489,9 +509,8 @@ it('智能视图中的链接保留完整标题和详情，同一来源在正文�
   const url = 'https://example.com/news'
   const label = '这是一条应当在智能视图的列表中完整展示的长标题'
   const detail = '列表中的附加说明应随标题一起保留'
-  const source = fence({ layout: { type: 'list', items: [
-    { label, detail, action: { type: 'open-url', url } },
-  ] } }) + `\n\n来源：[示例新闻](${url})`
+  const source = fence(`list
+  item label=${label} detail=${detail} url=${url}`) + `\n\n来源：[示例新闻](${url})`
   const decorated = decorateChatSources(renderMd(source), [
     { url, title: '来源标题', site: '示例站点', summary: '', date: '' },
   ])
@@ -509,12 +528,12 @@ it('智能视图中的链接保留完整标题和详情，同一来源在正文�
 })
 
 it('无效布局和未注册动作不生成控件', () => {
-  for (const layout of [
-    { type: 'button', label: '执行', action: { type: 'submit', id: 12 } },
-    { type: 'button', label: '执行', action: { type: 'open-object', kind: 'file', id: 12 } },
-    { type: 'list', filter: { slider: 'missing', operator: 'lte' }, items: [] },
+  for (const body of [
+    'button label=执行 action.type=submit action.id=12',
+    'button label=执行 open=file:12',
+    'list filter=lte:missing',
   ]) {
-    const host = render({ layout })
+    const host = render(body)
     expect(host.querySelector('.chat-smart-layout-view')).toBeNull()
     expect(host.textContent).toContain(i18n.global.t('smartView.invalidLine',{line:1}))
   }
@@ -548,6 +567,30 @@ it.each(['','stack\n  '])('增量追加组件和收尾时保留已经编辑的�
   }
 })
 
+it('流式末帧新增双栏对象后无需下一条消息即可显示详情和紧凑行', async () => {
+  const { createApp, h, ref, nextTick } = await import('vue')
+  const { createPinia } = await import('pinia')
+  const { projectAccessKey } = await import('@/api/projects')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const prefix = '摘要\n\n```gugu-ui\npanel label=工作台\n  metric label=进行中 value=2\n'
+  const text = ref(prefix + '```')
+  const host = document.createElement('div')
+  const get = vi.fn(async (id:number) => ({id,name:'项目'+id,status:'active',stages:[]}))
+  const app = createApp(() => h(Citations, {html:renderMd(text.value),text:text.value,presenting:false}))
+    .use(createPinia()).use(i18n).provide(projectAccessKey,{get} as any)
+  app.mount(host)
+  try {
+    await nextTick()
+    text.value = prefix + [
+      '  split 60:40','    @primary','      section 详情','        project 11',
+      '    @secondary','      section 列表','        projects [12,13]','```',
+    ].join('\n')
+    await vi.waitFor(() => expect(host.querySelectorAll('button[data-smart-kind="project"]')).toHaveLength(3))
+    expect(host.textContent).toContain('项目13')
+    expect(get).toHaveBeenCalledTimes(3)
+  } finally { app.unmount() }
+})
+
 it('同一消息流式追加和重复引用合并读取，资源更新和账号切换隔离旧结果', async () => {
   const { createApp, h, ref, nextTick } = await import('vue')
   const { createPinia } = await import('pinia')
@@ -555,8 +598,10 @@ it('同一消息流式追加和重复引用合并读取，资源更新和账号�
   const { projectAccessKey } = await import('@/api/projects')
   const { accountBoundaryEpoch } = await import('@/utils/accountBoundary')
   const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
-  const project = { type:'object', kind:'project', id:11 }
-  const text = ref(fence({layout:{type:'stack',children:[project,project,{...project,id:99}]}}))
+  const text = ref(fence(`stack
+  project 11
+  project 11
+  project 99`))
   const host = document.createElement('div')
   const pinia = createPinia()
   const record = (name:string) => ({id:11,name,status:'active',currentStage:'s',stages:[

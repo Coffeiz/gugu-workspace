@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, nextTick, onBeforeUnmount, ref, render, shallowRef, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, render, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
@@ -51,6 +51,7 @@ import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import { smartViewIcons, updateListCount, updateSmartViewControl } from './smart/chatSmartLayout'
 import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chatSmartInteractive'
 
+import { applySmartColors } from './smart/smartColors'
 import { createObjectPool } from './smart/objectData'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
@@ -101,12 +102,19 @@ const blocks = computed(() => {
 })
 
 const messageContent = ref<HTMLElement>()
+// MarkdownView 在子组件的指令钩子中写入 HTML。父级 post watcher 可能先于指令执行，
+// 因此等子树完成更新后再发布本轮挂载点；Teleport 自身更新不会改变 blocks。
+const renderedBlocks = shallowRef<typeof blocks.value>()
+function publishMarkup() { renderedBlocks.value = blocks.value }
+onMounted(publishMarkup)
+onUpdated(publishMarkup)
+
 const pool = createObjectPool()
 type ObjectSlot = { key: number; target: HTMLElement; block: ObjectBlock }
 const objectSlots = shallowRef<ObjectSlot[]>([])
 let sequence = 0
 // MarkdownView 保留未变化的 DOM，流式追加时按挂载点复用组件。
-watch([messageContent, blocks], () => {
+watch(renderedBlocks, () => {
   const old = new Map(objectSlots.value.map(slot => [slot.target, slot]))
   const next: ObjectSlot[] = []
   let count = 0
@@ -121,7 +129,8 @@ watch([messageContent, blocks], () => {
   if (old.size || next.length) objectSlots.value = next
 }, { flush: 'post' })
 const chartSlots = new Map<HTMLElement, () => void>()
-watch([messageContent, blocks], async (_, __, onCleanup) => {
+watch(renderedBlocks, async (_, __, onCleanup) => {
+  if (messageContent.value) applySmartColors(messageContent.value)
   const slots = new Set(messageContent.value?.querySelectorAll<HTMLElement>('.chat-smart-layout-view figure[data-smart-chart]'))
   for (const [slot, dispose] of chartSlots) {
     if (slots.has(slot)) continue
@@ -139,7 +148,7 @@ watch([messageContent, blocks], async (_, __, onCleanup) => {
 }, { flush: 'post' })
 onBeforeUnmount(() => chartSlots.forEach(dispose => dispose()))
 
-watch([messageContent, blocks], (_, __, onCleanup) => {
+watch(renderedBlocks, (_, __, onCleanup) => {
   const root = messageContent.value
   root?.querySelectorAll<HTMLInputElement>('input:is([data-smart-slider], [data-smart-input], [data-smart-checklist])')
     .forEach(updateSmartViewControl)
@@ -152,7 +161,7 @@ watch([messageContent, blocks], (_, __, onCleanup) => {
   onCleanup(() => slots?.forEach(slot => render(null, slot)))
 }, { flush: 'post' })
 
-watch([messageContent, blocks], (_, __, onCleanup) => {
+watch(renderedBlocks, (_, __, onCleanup) => {
   const slots = messageContent.value?.querySelectorAll<HTMLElement>(
     '.chat-smart-layout-view figure[data-smart-chart] > details > summary > [data-smart-chart-chevron]',
   )

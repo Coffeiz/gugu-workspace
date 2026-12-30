@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { computed, provide, ref } from 'vue'
+import { BRAND_PROJECT_ID, createProjectFixture } from '@gugu/demo/projectFixtures'
+import { createCalendarFixture, mindAccess } from '@gugu/demo/workspaceFixtures'
+import { projectAccessKey } from '@/api/projects'
+import { mindAccessKey } from '@/services/mindAccess'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
+import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
+import { chatCalendarEventsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+
+// 只在本样板内解析示例引用，避免同页的其他组件读取演示数据。
+const calendar = createCalendarFixture()
+provide(chatCalendarEventsKey, async () => calendar.events)
+provide(projectAccessKey, createProjectFixture().access)
+provide(mindAccessKey, mindAccess)
+
+const examples = [
+  {
+    key: 'dashboard', label: '看板',
+    body: `stack
+  grid 3
+    metric label=交付总数 value=24 unit=件
+    metric label=已确认 value=18 unit=件
+    metric label=待确认 value=6 unit=件
+  grid 2
+    chart kind=bar label=各类交付物 unit=件
+      point label=海报 value=12
+      point label=导览页 value=8
+      point label=邀请函 value=4
+    section label=确认进度
+      progress label=海报 value=10 max=12 color=success
+      progress label=导览页 value=5 max=8 color=info
+      progress label=邀请函 value=3 max=4`,
+  },
+  {
+    key: 'objects', label: '卡片',
+    body: `stack
+  grid 2
+    project ${BRAND_PROJECT_ID}
+    event 2
+  grid 2
+    section label=相关笔记
+      notes [1,2] density=compact
+    section label=相关项目
+      projects [4,8] density=compact`,
+  },
+  {
+    key: 'controls', label: '表单',
+    body: `grid 2
+  section label=印刷预算
+    slider id=cost label=预计支出 min=0 max=5000 value=3000
+    input id=budget label=预算上限（元） inputType=number value=5000
+    metric label=预算使用率 unit=% bind=cost/budget
+  section label=送印检查
+    checklist id=proof label=确认以下项目
+      item label=核对成品尺寸
+      item label=检查出血范围
+      item label=确认印刷色样
+    progress label=已确认 max=3 bind=count:proof`,
+  },
+]
+const selected = ref(examples[0]!.key)
+const showSource = ref(false)
+const text = computed(() => ['```gugu-ui', examples.find(item => item.key === selected.value)!.body, '```'].join('\n'))
+const html = computed(() => renderMd(text.value))
+</script>
+
+<template>
+  <div class="guide-toolbar">
+    <SegmentedTabs v-model="selected" :tabs="examples" size="compact" aria-label="智能视图示例" />
+    <ActionButton fit size="sm" variant="secondary" :aria-pressed="showSource" @click="showSource = !showSource">
+      {{ showSource ? '返回预览' : '查看源码' }}
+    </ActionButton>
+  </div>
+  <div v-show="!showSource" class="preview" :inert="selected === 'objects'">
+    <GuguChatCitations :key="selected" :text="text" :html="html" :presenting="false" />
+  </div>
+  <pre v-if="showSource" class="source"><code>{{ text }}</code></pre>
+</template>
+
+<style scoped>
+.guide-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.preview, .source {
+  padding: var(--space-lg);
+  background: var(--surface-card-solid);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.preview :deep(.msg-bubble) { width: 100%; min-width: 0; }
+.source {
+  margin: 0;
+  overflow: auto;
+  font: var(--font-size-sm)/var(--line-height-body) var(--font-mono);
+  color: var(--content-primary);
+}
+</style>

@@ -83,6 +83,16 @@
         <GuguChatStreamPreview />
       </section>
 
+      <section id="gugu-ui" class="design-section smart-section">
+        <div class="section-heading">
+          <div>
+            <h2>gugu-ui 智能视图</h2>
+            <p>使用咕咕聊天的实际样式渲染。切换示例查看布局，拖动滑块或勾选清单可实时更新结果。</p>
+          </div>
+        </div>
+        <SmartViewGuide />
+      </section>
+
       <section id="image-generation" class="design-section">
         <div class="section-heading">
           <div>
@@ -338,7 +348,7 @@
 import TypeSpacingGuide from './TypeSpacingGuide.vue'
 import SidebarTabsMock from './SidebarTabsMock.vue'
 import { NOTE_COLOR_OPTIONS } from '@/utils/projectColors'
-import { h, onUnmounted, ref } from 'vue'
+import { h, onMounted, onUnmounted, ref } from 'vue'
 import { feedbackTiming } from '@/config/feedbackTiming'
 import { PhBrowser, PhSidebarSimple, PhStack, PhTrash } from '@phosphor-icons/vue'
 import { useTheme, type ThemePalette } from '@/composables/core/useTheme'
@@ -348,6 +358,7 @@ import ThemeSwitcher from './ThemeSwitcher.vue'
 import RealApp from '@gugu/demo/RealApp'
 import GuguChatFab from '@/components/common/gugu-chat/window/GuguChatFab.vue'
 import GuguChatMock from './GuguChatMock.vue'
+import SmartViewGuide from './SmartViewGuide.vue'
 import GuguChatStreamPreview from './GuguChatStreamPreview.vue'
 import ImageGenerationPreview from './ImageGenerationPreview.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
@@ -355,6 +366,11 @@ import ControlGuide from './ControlGuide.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
 const { preference, resolved, palette, setTheme, setPalette } = useTheme(async () => {})
+onMounted(() => {
+  // 设计页异步挂载时，浏览器首次查找锚点可能早于示例渲染。
+  const section = document.getElementById(location.hash.slice(1))
+  if (section?.matches('.design-page .design-section')) section.scrollIntoView()
+})
 const narrowScreen = window.matchMedia('(max-width: 760px)')
 const narrowPreview = ref(narrowScreen.matches)
 function updatePreviewSize() { narrowPreview.value = narrowScreen.matches }
@@ -502,6 +518,7 @@ const notes = NOTE_COLOR_OPTIONS.map(option => ({
 .product-section{padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 :global(html[data-family='mono']) .design-section:not(.product-section){background:var(--surface-base);border-color:var(--border-subtle);box-shadow:var(--elevation-card);backdrop-filter:none;-webkit-backdrop-filter:none}
 .section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-xl);margin-bottom:var(--space-lg)}.section-heading h2{color:var(--content-heading);margin-top:var(--space-xs);font-size:var(--font-size-lg);font-weight:var(--font-weight-semibold)}.section-heading p{max-width:820px;margin-top:var(--space-xs);color:var(--content-secondary);font-size:var(--font-size-sm);line-height:var(--line-height-body)}.state-badge{padding:var(--space-xs) var(--space-sm);border:1px solid var(--border-subtle);border-radius:var(--radius-pill);color:var(--selection-fg);background:var(--selection-bg);font-size:var(--font-size-xs);font-weight:var(--font-weight-medium)}
+.smart-section { scroll-margin-top: 84px; }
 .product-frame{position:relative;isolation:isolate;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--border-default);border-radius:var(--radius-md);background:var(--surface-card-solid);box-shadow:var(--elevation-popup)}
 .product-frame :deep(.ai-fab-shell){position:absolute}
 .subsection{margin-top:var(--space-xl)}.first-subsection{margin-top:0}.subheading,.radius-title{display:flex;align-items:baseline;gap:var(--space-md);margin-bottom:var(--space-md)}.subheading h3,.radius-title h3{font-size:var(--font-size-md);line-height:var(--line-height-ui)}.subheading p,.radius-title p{font-size:var(--font-size-xs);line-height:var(--line-height-body);color:var(--content-tertiary)}.token-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--design-grid-gap)}.token-card{min-width:0;border:1px solid var(--design-card-border);border-radius:var(--design-card-radius);background:var(--design-card-bg);box-shadow:var(--elevation-card)}.color-card{overflow:hidden}.color-swatch{height:76px;border-bottom:1px solid var(--content-divider)}.compact-colors .color-swatch{height:56px}.token-meta{padding:var(--space-md);display:flex;flex-direction:column;gap:var(--space-xs)}.token-meta strong,.case-meta strong{font-size:var(--font-size-sm);line-height:var(--line-height-ui)}.token-meta code,.case-meta code,.type-meta code,.token-meta span,.case-meta span{color:var(--content-tertiary);font-size:var(--font-size-xs);line-height:var(--line-height-body)}

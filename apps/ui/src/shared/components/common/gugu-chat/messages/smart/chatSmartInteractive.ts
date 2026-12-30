@@ -1,3 +1,5 @@
+import type { SmartStateValue } from './smartTree'
+
 function rankingSliders(ranking: HTMLElement) {
   const inputs = ranking.closest('.chat-smart-layout-view')?.querySelectorAll<HTMLInputElement>('input[type="range"][data-smart-slider]') ?? []
   const byKey = new Map([...inputs].map(input => [input.dataset.smartSlider, input]))
@@ -82,7 +84,6 @@ function validateStep(panel: HTMLElement) {
   }
   return true
 }
-type SmartStateValue = string | boolean
 const cardStates = new WeakMap<Element, Map<string, SmartStateValue>>()
 
 function selectPanel(group: Element, selected: string) {

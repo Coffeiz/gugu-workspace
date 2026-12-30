@@ -66,11 +66,6 @@ Chart.register(SmartPieArc, ArcElement, BarController, BarElement, CategoryScale
 
 type SmartChartKind = 'line' | 'bar' | 'smartPie'
 
-const piePalette = [
-  '#7487C4', '#68A69F', '#DAAC74', '#AC8ABF', '#D194A2', '#79A8C3',
-  '#99A978', '#B68C78', '#828AB1', '#65A6B2', '#C598B5', '#C4A26A',
-] as const
-
 const barValueLabels: Plugin<SmartChartKind> = {
   id: 'smart-view-bar-values',
   afterDatasetsDraw(chart) {
@@ -127,10 +122,13 @@ export function mountSmartChart(root: HTMLElement) {
   const unit = root.dataset.smartChartUnit ?? ''
   const legend = root.querySelector<HTMLElement>('[data-smart-pie-legend]')
   const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
-  const color = () => {
-    const computed = getComputedStyle(canvas).color
-    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(computed)
-    return srgb ? `rgb(${srgb.slice(1).map(channel => Math.round(Number(channel) * 255)).join(', ')})` : computed
+  const color = (element: Element = canvas) => {
+    const computed = getComputedStyle(element).color
+    // 主题混色可能带透明度，Chart.js 的悬停计算需要传统 RGB 格式。
+    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(computed)
+    if (!srgb) return computed
+    const rgb = srgb.slice(1, 4).map(channel => Math.round(Number(channel) * 255)).join(', ')
+    return `rgba(${rgb}, ${srgb[4] ?? '1'})`
   }
   const multi = Boolean(root.querySelector('[data-smart-series-label]'))
   const options = () => {
@@ -210,12 +208,13 @@ export function mountSmartChart(root: HTMLElement) {
     if (multi) {
       const cells = points.map(row => [...row.querySelectorAll<HTMLElement>('[data-smart-series-label]')])
       chart.data.labels = points.map(row => row.firstElementChild?.textContent ?? '')
+      const colors = Array.from(points[0]?.querySelectorAll('.chat-smart-swatch') ?? [], colorNode => color(colorNode))
       chart.data.datasets = (cells[0] ?? []).map((cell, index) => ({
         type: kind,
         label: cell.dataset.smartSeriesLabel,
         data: cells.map(row => row[index]?.dataset.smartValue === undefined ? null : Number(row[index].dataset.smartValue)),
-        borderColor: piePalette[index],
-        backgroundColor: piePalette[index],
+        borderColor: colors[index],
+        backgroundColor: colors[index],
         ...(kind === 'line' ? { borderWidth: 2, pointRadius: 3, spanGaps: false } : { borderRadius: 6, grouped: true }),
       }))
       frame.hidden = !chart.data.datasets.some(series => series.data.some(value => value !== null))
@@ -231,7 +230,7 @@ export function mountSmartChart(root: HTMLElement) {
     dataset.data = points.map(row => row.hidden || row.dataset.smartCompare === undefined ? null : Number(row.dataset.smartCompare))
     dataset.borderColor = seriesColor
     dataset.backgroundColor = kind === 'smartPie'
-      ? points.map(row => piePalette[rows.indexOf(row) % piePalette.length])
+      ? points.map(row => color(row.querySelector('.chat-smart-swatch') ?? canvas))
       : seriesColor
     if (dataset.type === 'line') {
       dataset.pointBackgroundColor = seriesColor
@@ -267,10 +266,15 @@ export function mountSmartChart(root: HTMLElement) {
     chart.update('none')
   }
   refresh()
+  // 流式补齐数据行时 Markdown 会复用图表。只跟踪数据区，避免图例重绘触发自身。
+  const data = root.querySelector(':scope > details > ul')
+  const updates = new MutationObserver(refresh)
+  if (data) updates.observe(data, { childList: true, characterData: true, subtree: true })
   root.addEventListener('smart-chart-update', refresh)
   const stop = watch(chartThemeKey, refresh, { flush: 'post' })
   return () => {
     stop()
+    updates.disconnect()
     root.removeEventListener('smart-chart-update', refresh)
     chart.destroy()
   }

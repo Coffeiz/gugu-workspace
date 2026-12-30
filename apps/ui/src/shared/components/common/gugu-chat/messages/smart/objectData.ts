@@ -32,7 +32,9 @@ export interface ObjectData {
 function join(...parts: unknown[]) { return parts.filter(v => typeof v === 'string' && v.trim()).join(' · ') }
 function excerpt(value: unknown) {
   if (typeof value !== 'string') return ''
-  const text = value.trim().replace(/\s+/gu,' ')
+  const text = mindPreviewText(value
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/gu, '$1')
+    .replace(/(?:https?|gugu):\/\/[^\s<>，。；]+/giu, ' '))
   return text.length > 160 ? text.slice(0,159) + '…' : text
 }
 
@@ -153,7 +155,7 @@ export function useObjectReader({cache:pool, limit}: ReturnType<typeof createObj
           const progress = todos?.length ? t('smartView.checks',{done:todos.filter(x=>/\[x\]/i.test(x)).length,total:todos.length}) : ''
           return { name:mindPreviewText(titleMarkdown) || note.title || t('mindUi.untitled'),
             action: canvasId ? { ...action, canvasId } : action,
-            lines:[join(canvas?.title,format(note.updatedAt)),excerpt(mindPreviewText(body)),progress] }
+            lines:[join(canvas?.title,format(note.updatedAt)),excerpt(body),progress] }
         }
         case 'scheduled-task': {
           if (!schedules) return

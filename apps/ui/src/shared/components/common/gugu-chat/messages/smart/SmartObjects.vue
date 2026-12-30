@@ -82,7 +82,7 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
           </span>
           <span class="entry-kind">{{ label }}<Icon v-if="item.action" name="action.chevron-next" :size="13" /></span>
         </span>
-        <span v-else class="identity"><Icon :name="icons[kind]!" :size="15" />{{ item.name }}</span>
+        <span v-else class="identity"><Icon :name="icons[kind]!" :size="15" /><span>{{ item.name }}</span></span>
         <template v-if="item.project">
           <span class="facts">
             <span v-if="block.density === 'compact'">{{ item.project.stage }}</span>
@@ -90,13 +90,13 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
               :style="{ '--progress-fill-bg': item.project.color }" />{{ item.project.progress }}%</span>
             <span :title="item.project.deadline ?? undefined" :class="{ overdue: item.project.due.overdue, urgent: item.project.due.urgent }">{{ item.project.due.label }}</span>
           </span>
-          <span v-if="block.density === 'detail' && item.lines[1]" class="summary"><Icon name="status.check-square" :size="14" />{{ item.lines[1] }}</span>
+          <span v-if="block.density === 'detail' && item.lines[1]" class="summary"><Icon name="status.check-square" :size="14" /><span>{{ item.lines[1] }}</span></span>
         </template>
         <template v-else>
           <span v-if="block.density === 'compact'" class="facts">{{ item.lines[0] }}</span>
           <template v-else>
-            <span v-if="item.lines[1]" class="summary"><Icon :name="detailIcons[kind]![0]" :size="14" />{{ item.lines[1] }}</span>
-            <span v-if="item.lines[2]" class="extra"><Icon :name="detailIcons[kind]![1]" :size="14" />{{ item.lines[2] }}</span>
+            <span v-if="item.lines[1]" class="summary"><Icon :name="detailIcons[kind]![0]" :size="14" /><span>{{ item.lines[1] }}</span></span>
+            <span v-if="item.lines[2]" class="extra"><Icon :name="detailIcons[kind]![1]" :size="14" /><span>{{ item.lines[2] }}</span></span>
           </template>
         </template>
       </component>
@@ -110,11 +110,11 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
 .objects .entry {
   position:relative;
   min-inline-size:0;
-  border-radius:var(--radius-xs);
   transition:background-color var(--hover-motion-control);
 }
 .detail { gap:var(--space-sm) }
 .detail .entry {
+  align-content:start;
   padding:var(--space-md);
   gap:var(--space-sm);
   border:1px solid var(--border-default);
@@ -133,6 +133,13 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
 }
 .entry-icon.avatar { border-radius:50% }
 .entry-heading { display:grid; min-width:0; gap:var(--space-xs) }
+.entry-heading strong,.summary > span {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+}
+.entry:not([data-smart-kind="project"]) .summary > span { -webkit-line-clamp:3 }
+.entry-heading > span,.identity > span,.extra > span {
+  min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
 .entry-heading strong { font-size:var(--font-size-md); font-weight:var(--font-weight-semibold) }
 .entry-heading > span,.entry-kind { font-size:var(--font-size-xs); color:var(--content-secondary) }
 .entry-kind { margin-inline-start:auto; flex:none }
@@ -157,15 +164,23 @@ watch([version, () => props.block], ([revision, block], _, cleanup) => {
 .objects.files { display:flex; flex-wrap:wrap; gap:var(--space-sm) }
 .detail .entry { border-radius:var(--radius-sm); background-color:var(--surface-card-solid) }
 .objects button.entry { appearance:none; cursor:pointer; width:100%; font-family:inherit }
+.compact .entry { isolation:isolate; padding-inline:var(--space-md); border-radius:0 }
 .compact button.entry { background:transparent; border:0 }
+.compact button.entry::after {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:var(--settings-popup-hover-bg,var(--surface-soft));
+  opacity:0; transition:opacity var(--hover-motion-control);
+}
+.files .artifact-file { flex:1 1 196px; inline-size:auto }
 @media (hover:hover) {
   .entry:hover::before, .entry:hover + .entry::before { opacity:0 }
-  .objects button.entry:hover {
+  .compact button.entry:hover::after { opacity:1 }
+  .detail button.entry:hover {
     background-color:var(--surface-soft);
   }
 }
 .identity,.facts,.meter { display:flex; align-items:center; gap:var(--space-sm) }
-.identity { font-weight:var(--font-weight-medium) }
+.identity { min-width:0; font-weight:var(--font-weight-medium) }
 .identity :deep(svg) { color:var(--action-primary) }
 .facts,.extra { color:var(--content-secondary); font-size:var(--font-size-xs); font-variant-numeric:tabular-nums }
 .facts { flex-wrap:wrap; gap:var(--space-xs) var(--space-md) }
