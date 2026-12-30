@@ -92,7 +92,7 @@ Gugu can exchange files and images with delegates and connected external agents.
 
 Gugu is your built-in AI agent. It can turn feedback in your notes into project tasks, add deadlines to your calendar, and coordinate work with other agents.
 
-- **On desktop** — Manage conversations, assign tasks, and track progress across Gugu, Codex, Antigravity, WorkBuddy, and DeepSeek Harness in one window.
+- **On desktop** — Manage conversations, assign tasks, and track progress across Gugu, Codex, Antigravity, WorkBuddy, DeepSeek Harness, and MiniMax Code in one window.
 - **Messaging** — Gugu is the only agent you can message directly on WeChat, QQ, Feishu, or Telegram. It can coordinate with other agents and send a summary back to the same chat.
 
 <p align="center">

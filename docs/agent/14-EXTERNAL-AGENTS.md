@@ -23,8 +23,9 @@ flowchart TD
 | 能力 | Codex | Antigravity | WorkBuddy | DeepSeek Harness | MiniMax Code |
 | --- | --- | --- | --- | --- | --- |
 | 协议与命令 | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` | ACP · `mcode` |
-| 激活 | 自动检测原生登录 | 主动登录 Google | 主动微信登录 | 自动检测原生配置 | 自动检测原生配置（`~/.minimax`） |
-| 隔离范围 | 独立 Codex Home，复用原生凭据 | 独立 Home 和登录 | 专用配置，按工作区启动 | 仅隔离会话存储 | 使用本机原生配置 |
+| 激活 | 自动检测原生登录 | 主动登录 Google | 主动微信登录 | 自动检测原生配置 | 独立 profile（`mcode login --profile gugu`） |
+| 隔离范围 | 独立 Codex Home，复用原生凭据 | 独立 Home 和登录 | 专用配置，按工作区启动 | 仅隔离会话存储 | 独立 profile（`~/.minimax-gugu`） |
+| 审批模式（三档 IR） | `confirm` / `smart`（`auto_review`） / `full` | `confirm` / `smart`（`session/set_mode('auto')`） / `full` | `confirm` / `smart`（`--permission-mode auto`） | `confirm` / `full`（`allow_once`） | `confirm` / `smart` / `full`（`permissionMode` 配置项） |
 | 历史与恢复 | 原生线程 | ACP 加载回放 | ACP 加载回放 | 原生历史，支持 ACP 恢复 | ACP 加载回放（待实机确认 `session/load`） |
 | 定期核对原生目录 | 支持 | 支持 | 未启用 | 未启用 | 未启用 |
 | 已建会话换工作区 | 支持 | 支持 | 不支持 | 不支持 | 暂不支持（草稿可切） |
@@ -33,7 +34,7 @@ flowchart TD
 | 原生问答能力声明 | 有 | 有 | 无 | 无 | 待握手确认 |
 | 用量类型与默认刷新间隔 | 额度 120 秒 | 额度 300 秒 | 不轮询 | 余额 180 秒 | 不轮询 |
 
-四者均有模型选择、停止、原生删除、审批模式和可选咕咕 MCP 接入。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
+五者均有模型选择、停止、审批模式和可选咕咕 MCP 接入（Codex、Antigravity、WorkBuddy 和 DSH 支持原生删除，MiniMax Code 暂不启用）。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
 
 ## 跟踪一次发送
 

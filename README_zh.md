@@ -92,7 +92,7 @@
 
 咕咕是工作空间内置的 AI 智能体。它能把笔记里的修改意见整理成项目待办，将交期写入日历，也能协调其他智能体一起工作。
 
-- **桌面协作** — 在同一个窗口管理咕咕、Codex、Antigravity、WorkBuddy 和 DeepSeek Harness 的会话，分配任务、跟踪进度。
+- **桌面协作** — 在同一个窗口管理咕咕、Codex、Antigravity、WorkBuddy、DeepSeek Harness 和 MiniMax Code 的会话，分配任务、跟踪进度。
 - **即时通讯** — 通过微信、QQ、飞书或 Telegram，你目前只能直接联系咕咕。咕咕可以与其他智能体沟通，再把汇总结果发回原聊天。
 
 <p align="center">

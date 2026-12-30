@@ -10,7 +10,7 @@ flowchart TD
   D --> M[External agent service checks bindings and queue]
   M --> C[Codex App Server]
   M --> A[ACP]
-  A --> P[Antigravity / WorkBuddy / DSH]
+  A --> P[Antigravity / WorkBuddy / DSH / MiniMax Code]
   C --> I[Shared message and interaction events]
   P --> I
   I --> V[Desktop timeline and approval UI]
@@ -20,20 +20,21 @@ flowchart TD
 
 The matrix describes the paths implemented by the [driver registry](../../../packages/external-agents/src/shared/ui.ts), [connection probes](../../../packages/external-agents/src/server/connection-manager.ts) and [native adapter](../../../packages/external-agents/src/server/drivers/native.ts). Check the installed version’s handshake, active identity, model catalog and session grants before relying on a feature.
 
-| Capability | Codex | Antigravity | WorkBuddy | DeepSeek Harness |
-| --- | --- | --- | --- | --- |
-| Protocol and command | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` |
-| Activation | Detect native login | User starts Google login | User starts WeChat login | Detect native config |
-| Isolation | Separate Codex Home, native credentials | Separate Home and login | Dedicated profile, process per workspace | Separate session store only |
-| History and resume | Native thread | ACP load with replay | ACP load with replay | Native history and ACP resume |
-| Native catalog sync | Yes | Yes | Disabled | Disabled |
-| Switch an existing workspace | Yes | Yes | No | No |
-| Reasoning selection | Per turn | Model variant | Model variant | Config option |
-| Persistent timer | Runs with persistent effort | No | No | No |
-| Native question capability | Yes | Yes | No | No |
-| Usage and default refresh interval | Quota, 120 s | Quota, 300 s | No polling | Balance, 180 s |
+| Capability | Codex | Antigravity | WorkBuddy | DeepSeek Harness | MiniMax Code |
+| --- | --- | --- | --- | --- | --- |
+| Protocol and command | App Server · `codex` | ACP · `agy` | ACP · `WorkBuddy` | ACP · `dsh` | ACP · `mcode` |
+| Activation | Detect native login | User starts Google login | User starts WeChat login | Detect native config | Dedicated profile (`mcode login --profile gugu`) |
+| Isolation | Separate Codex Home, native credentials | Separate Home and login | Dedicated profile, process per workspace | Separate session store only | Dedicated profile (`~/.minimax-gugu`) |
+| Approval modes (3-tier IR) | `confirm` / `smart` (`auto_review`) / `full` | `confirm` / `smart` (`session/set_mode('auto')`) / `full` | `confirm` / `smart` (`--permission-mode auto`) | `confirm` / `full` (`allow_once`) | `confirm` / `smart` / `full` (`permissionMode` config option) |
+| History and resume | Native thread | ACP load with replay | ACP load with replay | Native history and ACP resume | ACP load with replay |
+| Native catalog sync | Yes | Yes | Disabled | Disabled | Disabled |
+| Switch an existing workspace | Yes | Yes | No | No | Draft only |
+| Reasoning selection | Per turn | Model variant | Model variant | Config option | Config option |
+| Persistent timer | Runs with persistent effort | No | No | No | No |
+| Native question capability | Yes | Yes | No | No | Pending handshake verification |
+| Usage and default refresh interval | Quota, 120 s | Quota, 300 s | No polling | Balance, 180 s | No polling (session-only `usage_update`) |
 
-All four implement model selection, cancellation, native deletion, approval modes and optional Gugu MCP access. Questions and permission requests are separate. Verify native identity and outcome when deleting. Choosing a draft folder differs from moving an existing session. Check media support against the connection and model. ACP reads `promptCapabilities` during the handshake.
+All five implement model selection, cancellation, approval modes and optional Gugu MCP access (Codex, Antigravity, WorkBuddy and DSH support native deletion; MiniMax Code does not yet). Questions and permission requests are separate. Verify native identity and outcome when deleting. Choosing a draft folder differs from moving an existing session. Check media support against the connection and model. ACP reads `promptCapabilities` during the handshake.
 
 ## Trace a turn
 
