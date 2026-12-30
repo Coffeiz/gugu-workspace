@@ -36,14 +36,15 @@ export function decorateLocalLinks(html: string) {
     const link = localFileLink(a.getAttribute('href')!)
     if (!link || a.querySelector('img')) continue
     const { path, sourceLines } = link
-    const name = path.split('/').pop() || path
-    const label = a.textContent?.trim() || name
+    const base = path.replace(/\/+$/, '').split('/').pop() || path
+    const label = a.textContent?.trim() || base
     const title = sourceLines ? label.replace(suffix, '').trimEnd() : label
     const range = sourceLines ? ' L' + sourceLines.start + (sourceLines.end === sourceLines.start ? '' : '-L' + sourceLines.end) : ''
     a.classList.add(chatInlineLinkClass)
     a.setAttribute('title', path + range)
     a.innerHTML = chatInlineFileIcon(path)
-    a.append((title.replaceAll('\\', '/').endsWith('/' + name) ? name : title || name) + range)
+    const shortened = title.replaceAll('\\', '/').replace(/\/+$/, '') === base || title.replaceAll('\\', '/').replace(/\/+$/, '').endsWith('/' + base)
+    a.append((shortened ? base : title || base) + range)
   }
   return template.innerHTML
 }

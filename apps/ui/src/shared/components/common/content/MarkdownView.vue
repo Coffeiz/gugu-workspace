@@ -234,6 +234,8 @@ onBeforeUnmount(() => {
   margin: 7px 0; padding: 2px 0 2px 10px;
   border-left: 2.5px solid var(--color-primary); color: var(--text-secondary);
 }
+.md-view :deep(blockquote > :first-child) { margin-top: 0; }
+.md-view :deep(blockquote > :last-child) { margin-bottom: 0; }
 .md-view :deep(hr) { border: none; border-top: 1px solid var(--content-divider); margin: 9px 0; }
 
 .md-view :deep(table) { margin: 7px 0; }

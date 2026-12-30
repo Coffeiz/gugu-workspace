@@ -15,20 +15,62 @@ import { renderSmartDsl } from './smart/chatSmartDsl'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, prepareLatexCodeForMath } from '@/utils/chart/math'
 
+type ParsedLocalPath = { path: string; url: string; label: string; title: string; isFolder: boolean }
+
+function parseLocalPath(raw: string): ParsedLocalPath | undefined {
+  const path = raw.trim()
+  if (!path || path.length > 4096 || /[\u0000-\u001f<>"|?*`]/u.test(path)) return
+  const windows = /^[a-z]:[\\/]/i.test(path)
+  if (!windows && !/^\/(?:Users|home)\//u.test(path)) return
+  const normalized = windows ? path.replaceAll('\\', '/') : path
+  const explicitDir = normalized.endsWith('/')
+  const body = (windows ? normalized.slice(3) : normalized.slice(1)).replace(/\/+$/, '')
+  if (!body) return
+  const parts = body.split('/')
+  if (parts.some(part => !part || part === '.' || part === '..')) return
+  const minParts = windows ? 2 : 3
+  if (parts.length < minParts) return
+  const last = parts.at(-1)!
+  const isFolder = explicitDir || !/\.[\p{L}\d]{1,16}$/u.test(last)
+  const url = `file:///${windows ? normalized.slice(0, 2) + '/' : ''}${parts.map(part => encodeURIComponent(part)).join('/')}${isFolder ? '/' : ''}`
+  const title = isFolder && !explicitDir ? path + '/' : path
+  return { path, url, label: last, title, isFolder }
+}
+
+function renderLocalPathLink(parsed: ParsedLocalPath): string {
+  const href = 'gugu://resolve-library-link/' + encodeURIComponent(parsed.url)
+  return renderChatInlineLink(`<a href="${href}">${escapeHtml(parsed.label)}</a>`, href, parsed.title)
+}
+
 function renderLocalPathLine(tokens: Tokens.Paragraph['tokens']): string | undefined {
   if (tokens.some(token => token.type !== 'text' && token.type !== 'escape')) return
-  const path = tokens.map(token => (token as Tokens.Text | Tokens.Escape).text).join('').trim()
-  if (path.length > 4096 || /[\u0000-\u001f<>"|?*`]/u.test(path)) return
-  const windows = /^[a-z]:[\\/]/i.test(path)
-  if (!windows && !path.startsWith('/Users/')) return
-  const normalized = windows ? path.replaceAll('\\', '/') : path
-  const parts = (windows ? normalized.slice(3) : normalized.slice(1)).split('/')
-  if (parts.some(part => !part || part === '.' || part === '..')) return
-  const filename = parts.at(-1)!
-  if (!/\.[\p{L}\d]{1,16}$/u.test(filename)) return
-  const url = `file:///${windows ? normalized.slice(0, 2) + '/' : ''}${parts.map(part => encodeURIComponent(part)).join('/')}`
-  const href = 'gugu://resolve-library-link/' + encodeURIComponent(url)
-  return renderChatInlineLink(`<a href="${href}">${escapeHtml(filename)}</a>`, href, path)
+  const parsed = parseLocalPath(tokens.map(token => (token as Tokens.Text | Tokens.Escape).text).join(''))
+  return parsed ? renderLocalPathLink(parsed) : undefined
+}
+
+const INLINE_LOCAL_PATH_RE = /(?<![A-Za-z0-9_:/\\])((?:[A-Za-z]:[\\/]|\/(?:Users|home)\/)[^\s<>"'|?*`\u0000-\u001f）)」】\],，。；：、]+)/gu
+
+function renderInlineLocalPaths(raw: string): string {
+  if (!/(?:\/(?:Users|home)\/|[A-Za-z]:[\\/])/u.test(raw)) return escapeHtml(raw)
+  let out = ''
+  let lastIndex = 0
+  INLINE_LOCAL_PATH_RE.lastIndex = 0
+  for (const match of raw.matchAll(INLINE_LOCAL_PATH_RE)) {
+    const start = match.index ?? 0
+    let candidate = match[1]!
+    let trailing = ''
+    while (candidate && /[.,;:!?)]$/u.test(candidate)) {
+      trailing = candidate.at(-1)! + trailing
+      candidate = candidate.slice(0, -1)
+    }
+    const parsed = parseLocalPath(candidate)
+    if (!parsed) continue
+    out += escapeHtml(raw.slice(lastIndex, start))
+    out += renderLocalPathLink(parsed)
+    out += escapeHtml(trailing)
+    lastIndex = start + match[1]!.length
+  }
+  return out + escapeHtml(raw.slice(lastIndex))
 }
 
 marked.use({
@@ -37,29 +79,49 @@ marked.use({
   renderer: (() => {
     const r = new marked.Renderer()
     const renderLink = r.link
+    let inLinkDepth = 0
     r.link = function (token: Tokens.Link) {
-      const { href } = token
-      if (/^file:\/\/\/(?!\/)/i.test(href) && href.length <= 16384) {
-        const wrapped = 'gugu://resolve-library-link/' + encodeURIComponent(href)
-        return renderChatInlineLink(renderLink.call(this, { ...token, href: wrapped }), wrapped, chatFileDestination(href))
+      inLinkDepth++
+      try {
+        const { href } = token
+        if (/^file:\/\/\/(?!\/)/i.test(href) && href.length <= 16384) {
+          const wrapped = 'gugu://resolve-library-link/' + encodeURIComponent(href)
+          return renderChatInlineLink(renderLink.call(this, { ...token, href: wrapped }), wrapped, chatFileDestination(href))
+        }
+        const html = renderLink.call(this, token)
+        const file = /^gugu:\/\/open-object\/file\/(.+)$/.exec(href)
+        const folder = folderLinkReference(href)
+        if (file) return renderChatInlineLink(html, href, decodeMindFileReference(file[1]!)?.relativePath ?? '')
+        if (folder) {
+          const path = decodeMindFileReference(folder)?.relativePath
+          return renderChatInlineLink(html, href, path ? path + '/' : href)
+        }
+        const library = libraryLinkPattern.exec(href)
+        if (library) {
+          let target = href
+          try { target = chatFileDestination(decodeURIComponent(library[1]!)) } catch { /* 保留原始目标 */ }
+          return renderChatInlineLink(html, href, target)
+        }
+        if (/^https?:\/\//i.test(href)) return renderChatInlineLink(html, href)
+        const icon = renderObjectLinkIcon(token.href)
+        return icon ? html.replace(/^<a[^>]*>/, tag => tag + icon) : html
+      } finally {
+        inLinkDepth--
       }
-      const html = renderLink.call(this, token)
-      const file = /^gugu:\/\/open-object\/file\/(.+)$/.exec(href)
-      const folder = folderLinkReference(href)
-      if (file) return renderChatInlineLink(html, href, decodeMindFileReference(file[1]!)?.relativePath ?? '')
-      if (folder) {
-        const path = decodeMindFileReference(folder)?.relativePath
-        return renderChatInlineLink(html, href, path ? path + '/' : href)
+    }
+    const renderCodespan = r.codespan
+    r.codespan = function (token: Tokens.Codespan) {
+      if (inLinkDepth === 0) {
+        const parsed = parseLocalPath(token.text)
+        if (parsed) return renderLocalPathLink(parsed)
       }
-      const library = libraryLinkPattern.exec(href)
-      if (library) {
-        let target = href
-        try { target = chatFileDestination(decodeURIComponent(library[1]!)) } catch { /* 保留原始目标 */ }
-        return renderChatInlineLink(html, href, target)
-      }
-      if (/^https?:\/\//i.test(href)) return renderChatInlineLink(html, href)
-      const icon = renderObjectLinkIcon(token.href)
-      return icon ? html.replace(/^<a[^>]*>/, tag => tag + icon) : html
+      return renderCodespan.call(this, token)
+    }
+    const renderText = r.text
+    r.text = function (token: Tokens.Text | Tokens.Escape) {
+      if ('tokens' in token && token.tokens) return this.parser.parseInline(token.tokens)
+      if (inLinkDepth === 0 && token.type === 'text') return renderInlineLocalPaths(token.text)
+      return renderText.call(this, token)
     }
     const renderParagraph = r.paragraph
     r.paragraph = function (token: Tokens.Paragraph) {
