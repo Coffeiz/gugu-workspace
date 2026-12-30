@@ -21,11 +21,18 @@
   transition: background 0.12s, color 0.12s;
 }
 .popup-close-btn:hover { background: var(--popup-item-bg-hover); color: var(--popup-item-fg); }
-.popup-menu-item {
+/* 普通浮层由相邻项留间距，纵向菜单已使用 gap，避免重复计入。 */
+.popup-menu-host:not(.popup-menu, .popup-menu-dark) > .popup-menu-item + .popup-menu-item {
+  margin-block-start: var(--option-gap);
+}
+.popup-menu-item, .settings-popup .settings-menu-item {
   display: flex; align-items: center; gap: var(--space-sm);
-  width: 100%; min-height: var(--control-height-sm); box-sizing: border-box; padding: var(--popup-item-padding); border: none; background: none;
-  border-radius: 7px; font: var(--font-weight-regular) var(--font-size-ui)/var(--line-height-ui) var(--font-sans);
-  color: var(--popup-item-fg); cursor: pointer; text-align: left; white-space: nowrap;
+  width: 100%; min-height: var(--control-height-sm); box-sizing: border-box; padding: var(--popup-item-padding);
+  font: var(--font-weight-regular) var(--font-size-ui)/var(--line-height-ui) var(--font-sans);
+  cursor: pointer; text-align: left; white-space: nowrap;
+}
+.popup-menu-item {
+  border: none; background: none; border-radius: 7px; color: var(--popup-item-fg);
   transition: background 0.12s;
 }
 .popup-menu-item:hover:not(:disabled) { background: var(--popup-item-bg-hover); }
