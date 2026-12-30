@@ -4,6 +4,10 @@
 <body><div id="app"></div>
 <script type="module">
 import { createApp, h } from 'vue'
+import WebLogin from '/src/web/views/Login.vue'
+import AdminLogin from '/src/web/views/Admin/Login.vue'
+import ConfigField from '/src/web/views/Admin/Config/components/ConfigField.vue'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia } from 'pinia'
 import { i18n } from '/src/shared/i18n'
 import '/src/shared/assets/styles/global.css'
@@ -22,6 +26,10 @@ import Account from '/src/desktop/account/index.vue'
 import McpForm from '/src/shared/views/Mcp/components/McpServerFormModal.vue'
 import Logs from '/src/desktop/account/DesktopLogs.vue'
 import Email from '/src/web/views/Admin/Email/index.vue'
+import SortMenu from '/src/shared/components/common/controls/SortMenu.vue'
+import AdminSelect from '/src/shared/components/AdminSelect.vue'
+import ModelPicker from '/src/shared/components/common/models/ModelPicker.vue'
+import AccountPopup from '/src/shared/components/common/layout/AccountPopup.vue'
 import ContextMenu from '/src/shared/components/common/overlays/ContextMenu.vue'
 import Guide from '/src/shared/views/Design/components/ControlGuide.vue'
 
@@ -40,12 +48,25 @@ window.guguExternalAgents = {
 }
 const pinia = createPinia()
 useAdminStore(pinia).authFetch = async () => Response.json({ count: 0, html: '' })
-createApp({
-  render: () => location.search === '?project-actions' ? [h(ProjectToolbar), h(ProjectActions)] : location.search === '?login' ? h(Login) : location.search === '?settings' ? [
+const app = createApp({
+  render: () => location.search === '?web-login' ? h(WebLogin)
+    : location.search === '?admin-login' ? h(AdminLogin)
+    : location.search === '?config' ? h('main', { class: 'admin-main' }, [h(ConfigField, { label: '示例', type: 'number', modelValue: 3 })])
+    : location.search === '?project-actions' ? [h(ProjectToolbar), h(ProjectActions)] : location.search === '?login' ? h(Login) : location.search === '?settings' ? [
     h('div', { class: 'pm-content-body', style: { height: '180px' } }, [h(Account)]),
     h('div', { class: 'pm-content-body' }, [h(Password, { passwordOnly: true })]),
     h('div', { class: 'pm-content-body' }, [h(FileOpen)]),
-  ] : location.search === '?menus' ? [
+  ] : location.search === '?sort' ? h(SortMenu, {
+    options: ['name', 'type', 'size', 'modifiedAt'].map(key => ({ key })), sortKey: 'name', sortDir: 'asc',
+  }) : location.search === '?admin-options' ? h(AdminSelect, {
+    modelValue: 'a', options: [{ value: 'a', label: '选项一' }, { value: 'b', label: '选项二' }],
+  }) : location.search === '?models' ? h(ModelPicker, { open: true, models: ['model-a', 'model-b'] })
+    : location.search === '?account-options' ? h('div', { style: { paddingTop: '180px' } }, [
+      h(AccountPopup, { label: '账号', actions: [
+        { key: 'profile', label: '设置', icon: 'user.default' },
+        { key: 'logout', label: '退出', icon: 'user.sign-out', danger: true },
+      ] }, () => '账号'),
+    ]) : location.search === '?menus' ? [
     h(ContextMenu, { show: true, x: 8, y: 8 }, () => [
       h('button', { class: 'popup-menu-item' }, '查看'),
       h('button', { class: 'popup-menu-item active' }, '复制'),
@@ -59,7 +80,11 @@ createApp({
     h('main', { class: 'admin-main' }, [h(Email)]),
   ],
 }).provide(projectAccessKey, { listContacts: async () => [{ id: 1, name: '示例联系人' }] })
-  .use(pinia).use(i18n).mount('#app')
+  .use(pinia).use(i18n)
+if (location.search.endsWith('-login')) {
+  app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)', component: WebLogin }] }))
+}
+app.mount('#app')
 </script>
 </body>
 </html>

@@ -139,3 +139,58 @@ test('项目悬浮操作没有泛光，归档与删除沿用项目工具栏配�
     }
   }
 })
+
+test('桌面、Web 和管理端的上置标题与单行输入复用同一排版', async ({ page }) => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({ json: {} }))
+  for (const [query, group] of [
+    ['web-login', '.auth-page .field'],
+    ['admin-login', '.admin-login .field'],
+    ['config', '.config-field'],
+    ['settings', '.account-login-field'],
+    ['mcp', '.form-field'],
+    ['', '.admin-main .field-control:has(input)'],
+  ]) {
+    await page.goto('/e2e/fixtures/control-layout.html?' + query)
+    const field = page.locator(group).first()
+    const label = field.locator('label, span').first()
+    const input = field.locator('input').first()
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+      await expect(label).toHaveCSS('font-size', '12px')
+      await expect(label).toHaveCSS('font-weight', '600')
+      const heading = await label.evaluate(el => {
+        const sample = document.createElement('span')
+        sample.style.color = 'var(--content-heading)'
+        el.append(sample)
+        const color = getComputedStyle(sample).color
+        sample.remove()
+        return color
+      })
+      await expect(label).toHaveCSS('color', heading)
+      const [top, bottom] = await Promise.all([label.boundingBox(), input.boundingBox()])
+      expect(bottom!.y - top!.y - top!.height).toBeCloseTo(4, 0)
+      await expect(input).toHaveCSS('height', '36px')
+      await expect(input).toHaveCSS('font-size', '13px')
+      await expect(input).toHaveCSS('font-weight', '400')
+    }
+  }
+})
+
+test('单行菜单高度 30px，相邻行只留一份 1px 间距或分隔线', async ({ page }) => {
+  for (const [query, trigger, selector] of [
+    ['sort', '.sort-selector button', '.sort-menu-item'],
+    ['admin-options', '.select-popup-trigger', '.asel-popup .popup-menu-item'],
+    ['models', '', '[role=option]'],
+    ['account-options', 'button[aria-label="账号"]', '.settings-menu-item'],
+    ['menus', '', '.ctx-menu .popup-menu-item'],
+  ]) {
+    await page.goto('/e2e/fixtures/control-layout.html?' + query)
+    if (trigger) await page.locator(trigger).click()
+    const options = page.locator(selector)
+    await expect(options.nth(1)).toBeVisible()
+    await expect.poll(async () => options.evaluateAll(items => {
+      const [first, second] = items.map(el => el.getBoundingClientRect())
+      return [first.height, second.height, second.top - first.bottom]
+    }), { message: query }).toEqual([30, 30, 1])
+  }
+})
