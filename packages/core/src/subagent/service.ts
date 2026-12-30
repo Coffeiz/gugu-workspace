@@ -1,7 +1,7 @@
 import type { TransferDelivery } from '../attachments/transfer.js'
-import { historyMessage, historyPage } from '@gugu/agent/sessions/history-page'
+import { historyCursor, historyMessage, invalidHistoryCursor, readHistoryCursor } from '@gugu/agent/sessions/history-page'
 import { createHash } from 'node:crypto'
-import { publicActivityToolName } from '../sessions/activity.js'
+import { buildToolSummary, parseToolError, publicActivityToolName } from '../sessions/activity.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { RunStore } from '@gugu/agent/ports'
 import type { createAgentInbox } from './inbox.js'
@@ -166,10 +166,22 @@ export function createSubagentService(ports: {
     async history(parent: RunIdentity, childId: string, limit: number, cursor?: string) {
       await binding(parent)
       const { parent: origin, delivery } = await inspectionTarget(parent, childId)
+      const scope = 'child-round:' + parent.sessionId + ':' + childId
+      const before = readHistoryCursor(scope, cursor)
+      if (cursor && !before) return invalidHistoryCursor
+      const readLimit = Math.min(20, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 5))
       const runs = await ports.deliveries.listChildRuns(origin, childId, delivery.runId)
       let latestModel: { id: string; binding_id?: string; selection: 'inherited' } | undefined
-      const events: { time: number; key: string; item: Record<string, unknown> }[] = []
-      for (const run of runs) {
+      const allRounds: Array<{
+        run_id: string
+        round_id: null
+        anchor_seq: number
+        anchor_index: number
+        model?: { id: string; binding_id?: string; selection: 'inherited' }
+        messages: Record<string, unknown>[]
+        tool_summary?: ReturnType<typeof buildToolSummary>
+      }> = []
+      for (const [index, run] of runs.entries()) {
         const checkpoint = await childCheckpoint(run.parent, run.runId)
         const launch = await ports.deliveries.readLaunch(run.parent, run.runId, true)
         const model = launch ? {
@@ -178,30 +190,70 @@ export function createSubagentService(ports: {
           selection: 'inherited' as const,
         } : undefined
         if (run.runId === delivery.runId) latestModel = model
-        const round = { run_id: run.runId, ...(model ? { model } : {}) }
         const display = checkpoint?.displayTimeline ?? []
-        const start = Date.parse(display[0]?.createdAt ?? run.updatedAt) || 0
-        if (launch?.input.task) events.push({ time:start, key:'0:' + run.runId,
-          item:historyMessage('user',launch.input.task,round) })
+        const saved = run.runId === delivery.runId ? delivery : await ports.deliveries.read(run.parent, childId, run.runId)
+        const isTerminal = !['queued', 'running', 'waiting', 'stopping'].includes(saved?.status ?? '')
+        const messages: Record<string, unknown>[] = []
+        if (launch?.input.task) {
+          messages.push(historyMessage('user', launch.input.task, { run_id: run.runId, ...(model ? { model } : {}) }, 4000))
+        }
+        const toolItems: {
+          id: string; name: string; status: string; startedMs: number; updatedMs: number
+          elapsedMs?: number; error_code?: string; error_excerpt?: string
+        }[] = []
         for (const item of display) {
-          const time = Date.parse(item.toolStartedAt ?? item.createdAt) || start
-          const key = '1:' + run.runId + ':' + String(item.sequence).padStart(16,'0') + ':' + createHash('sha256').update(item.eventId).digest('hex')
           if (item.kind === 'assistant' && item.text?.trim()) {
-            events.push({ time, key, item:historyMessage('assistant',item.text,{ ...round, created_at:item.createdAt }) })
-          } else if (item.kind === 'tool' && ['success','error','cancelled'].includes(item.toolStatus ?? '')) {
-            events.push({ time, key, item:{ ...round, type:'tool', name:publicActivityToolName(item.toolName ?? ''),
-              status:item.toolStatus, created_at:item.toolStartedAt ?? item.createdAt, elapsed_ms:item.toolDurationMs } })
+            messages.push(historyMessage('assistant', item.text, { run_id: run.runId, ...(model ? { model } : {}), created_at: item.createdAt }, 4000))
+          } else if (item.kind === 'tool') {
+            const status = typeof item.toolStatus === 'string' ? item.toolStatus : 'unknown'
+            const startedMs = Date.parse(item.toolStartedAt ?? item.createdAt)
+            const updatedMs = Date.parse(item.updatedAt)
+            const elapsedMs = typeof item.toolDurationMs === 'number' && Number.isFinite(item.toolDurationMs)
+              ? Math.max(0, item.toolDurationMs) : undefined
+            const err = status === 'error' || status === 'failed' ? parseToolError(item.toolResult) : {}
+            toolItems.push({
+              id: item.toolCallId || item.eventId,
+              name: item.toolName ?? 'tool',
+              status,
+              startedMs,
+              updatedMs,
+              elapsedMs,
+              ...err,
+            })
           }
         }
-        const saved = run.runId === delivery.runId ? delivery : await ports.deliveries.read(run.parent, childId, run.runId)
         const outcome = saved?.outcome
         const final = outcome && 'finalMessage' in outcome ? outcome.finalMessage?.trim() : undefined
-        if (final && !display.some(item => item.kind === 'assistant' && item.text?.trim() === final))
-          events.push({ time:Date.parse(run.updatedAt) || start, key:'2:' + run.runId, item:historyMessage('assistant',final,round) })
+        if (final && !display.some(item => item.kind === 'assistant' && item.text?.trim() === final)) {
+          messages.push(historyMessage('assistant', final, { run_id: run.runId, ...(model ? { model } : {}) }, 4000))
+        }
+        if (!messages.length && !toolItems.length) continue
+        const toolSummary = buildToolSummary(toolItems, isTerminal)
+        allRounds.push({
+          run_id: run.runId,
+          round_id: null,
+          anchor_seq: index + 1,
+          anchor_index: index,
+          ...(model ? { model } : {}),
+          messages,
+          ...(toolSummary ? { tool_summary: toolSummary } : {}),
+        })
       }
+      const candidates = allRounds.filter(r => !before || r.anchor_index < before.time)
+      const page = candidates.slice(-readLimit)
+      const hasMore = candidates.length > readLimit
       const checkpoint = await childCheckpoint(origin, delivery.runId)
-      return { childId, run_id:delivery.runId, title:searcherDefinition.id, status:inspectStatus(delivery.status, checkpoint, delivery.outcome ?? undefined),
-        revision:String(delivery.updatedAt), ...(latestModel ? { model: latestModel } : {}), ...historyPage('child:' + parent.sessionId + ':' + childId, events, limit, cursor) }
+      return {
+        childId,
+        run_id: delivery.runId,
+        title: searcherDefinition.id,
+        status: inspectStatus(delivery.status, checkpoint, delivery.outcome ?? undefined),
+        revision: String(delivery.updatedAt),
+        ...(latestModel ? { model: latestModel } : {}),
+        rounds: page.map(({ anchor_index: _anchorIndex, ...round }) => round),
+        has_more: hasMore,
+        next_cursor: hasMore && page.length ? historyCursor(scope, { time: page[0]!.anchor_index, key: page[0]!.run_id }) : null,
+      }
     },
     async list(parent: RunIdentity, limit = 32, cursor?: string, includeCreators = false) {
       await binding(parent)

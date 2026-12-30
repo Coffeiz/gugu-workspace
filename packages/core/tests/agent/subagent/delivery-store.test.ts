@@ -561,9 +561,9 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
         },
       })
       await expect(service.history(first, b.childId, 20))
-        .resolves.toMatchObject({ items:[{ type:'message', role:'user', content:'合成任务甲' }], next_cursor:null })
+        .resolves.toMatchObject({ rounds:[{ messages:[{ type:'message', role:'user', content:'合成任务甲' }], tool_summary: { total: 2, active: 2, unknown: 0, tools: [{ name: 'shell', count: 1 }, { name: 'tool', count: 1 }] } }], has_more: false, next_cursor: null })
       await expect(service.history(second, b.childId, 20))
-        .resolves.toMatchObject({ items:[{ type:'message', role:'user', content:'合成任务乙' }], next_cursor:null })
+        .resolves.toMatchObject({ rounds:[{ messages:[{ type:'message', role:'user', content:'合成任务乙' }], tool_summary: { total: 2, active: 2, unknown: 0, tools: [{ name: 'shell', count: 1 }, { name: 'tool', count: 1 }] } }], has_more: false, next_cursor: null })
       const one = await service.inspectStatus(first, b.childId)
       expect(one).toMatchObject({ snapshot: {
         round: 3, status: 'waiting_input', phase: 'waiting', active_count: 2,
@@ -732,16 +732,16 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     expect(await service.wait(later, id, signal)).toMatchObject({ run_id: third.run_id, reasonCode: 'input_rejected' })
     await expect(send('第四问')).rejects.toMatchObject({ code: 'SESSION_NOT_RESUMABLE' })
     const page = await service.history(parent, id, 20)
-    if (!('items' in page)) throw new Error('缺少历史列表')
+    if (!('rounds' in page)) throw new Error('缺少历史轮次')
     expect(page.model).toEqual({ id: '合成模型乙', selection: 'inherited' })
-    expect(page.items).toEqual(expect.arrayContaining([
+    expect(page.rounds).toEqual(expect.arrayContaining([
       expect.objectContaining({ run_id: second.run_id, model: { id: '合成模型甲', selection: 'inherited' } }),
       expect.objectContaining({ run_id: third.run_id, model: { id: '合成模型乙', selection: 'inherited' } }),
     ]))
     expect((await service.list(parent)).runs).toEqual(expect.arrayContaining([
       expect.objectContaining({ runId: third.run_id, model: { id: '合成模型乙', selection: 'inherited' } }),
     ]))
-    const history = JSON.stringify(page.items)
+    const history = JSON.stringify(page.rounds)
     for (const answer of ['第一答', '第二答']) expect(history.split(answer)).toHaveLength(2)
   } finally {
     await runtime.close()
