@@ -5,7 +5,7 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { agentApi } from '@/services/api'
 import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import type { ChatMessage, ChatSession, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
-import type GuguChatComposer from '../composer/GuguChatComposer.vue'
+import type ChatComposer from '../composer/ChatComposer.vue'
 import { createSessionMessageSynchronizer, mapSessionMessageDelta, mergeSessionMessageDelta } from './sessionMessageSync'
 import { setSidebarPhase, type SessionScrollAnchor } from './sessionLifecycle'
 
@@ -67,7 +67,7 @@ export function useChatSessions(options: {
   ) => { role: string; speakerLabel?: string }
   bumpViewGeneration: () => number
   getViewGeneration: () => number
-  composerRef: Ref<InstanceType<typeof GuguChatComposer> | null>
+  composerRef: Ref<InstanceType<typeof ChatComposer> | null>
   abortCtrl: Ref<AbortController | null>
   streaming: Ref<boolean>
   resumeStream: (id: number) => Promise<void>

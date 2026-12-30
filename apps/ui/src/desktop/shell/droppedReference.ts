@@ -3,7 +3,7 @@ import { DesktopBridgeError } from '@desktop/bridge/bridge'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { i18n } from '@/i18n'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 
 export function fileBridge() {
   return (window as Window & { guguDesktop?: DesktopBridge }).guguDesktop

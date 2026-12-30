@@ -14,7 +14,7 @@ import { chatHttpStream, type ChatHttpStreamAccess } from './chatHttpStream'
 import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from '../messages/useChatActions'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
 import { isMindFileReference, isWorkspaceFileReference } from '@/composables/mind/fileReference'
-import type GuguChatComposer from '../composer/GuguChatComposer.vue'
+import type ChatComposer from '../composer/ChatComposer.vue'
 import { useChatQueue, type ChatQueueAccess } from '../queue/useChatQueue'
 export type { ChatQueueAccess, QueuedMessage } from '../queue/useChatQueue'
 import type { ChatSessionHistory } from '../sessions/useChatSessions'
@@ -103,7 +103,7 @@ export function useChatStream(options: {
   // 不能走普通 watcher 的「存旧还原新」语义，那会清掉正在输入的文字）
   bindNewSessionId: (id: number) => void
   pendingAtt: Ref<ChatFile[]>
-  composerRef: Ref<InstanceType<typeof GuguChatComposer> | null>
+  composerRef: Ref<InstanceType<typeof ChatComposer> | null>
   setStatus: (item: ChatStatusItem) => void
   clearStatus: () => void
   thinkingItem: () => ChatStatusItem

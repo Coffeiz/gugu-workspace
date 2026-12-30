@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { sanitizeChatHtml } from '@/utils/markdown'
-import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
-import { decorateChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
+import { renderMd, renderMdStream } from '@/components/common/chat/messages/markdown'
+import { decorateChatSources } from '@/components/common/chat/sessions/chatSources'
 
 const fence = (body: string) => ['摘要', '', '```gugu-ui', body, '```'].join('\n')
 
@@ -21,7 +21,7 @@ function render(body: string) {
 
 const objectView = '@projects([3,2])'
 it('对象块经过 Markdown 清洗后保留顺序，拒绝伪造业务数据及路径越界', async () => {
-  const { parseObjectBlock } = await import('@/components/common/gugu-chat/messages/smart/objectBlock')
+  const { parseObjectBlock } = await import('@/components/common/chat/messages/smart/objectBlock')
   const slot = render(objectView).querySelector<HTMLElement>('[data-smart-objects]')!
   expect(parseObjectBlock(JSON.parse(slot.dataset.smartObjects!))).toEqual({density:'compact',refs:[{kind:'project',key:3},{kind:'project',key:2}]})
   const file = render('@file("/personal/图纸.pdf")').querySelector<HTMLElement>('[data-smart-objects]')!
@@ -50,7 +50,7 @@ it('未知组件与未闭合围栏保留正文，闭合后加载对象', () => {
 
 it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛选列表', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = fence(`@stack {
   @grid(2) {
     @metric(label: "进行中", value: 2, icon: ri-trello-line)
@@ -168,7 +168,7 @@ it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛�
 
 it('多选实时计数和求和，数字与文字输入更新绑定目标', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = fence(`@stack {
   @checklist(id: tasks, label: "今日待办") {
     @item(label: "整理资料", value: 1.5, checked: true)
@@ -256,7 +256,7 @@ it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
 })
 
 it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', async () => {
-  const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  const { updateSmartViewControl } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
   const host = render(`@stack {
   @slider(id: ceiling, label: "上限", min: 0, max: 10, value: 5)
   @input(id: floor, label: "下限", inputType: number, value: 5)
@@ -294,7 +294,7 @@ it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', asyn
 
 it('项目色板覆盖滑块和单系列图，混合指定颜色时保留显式颜色并忽略任意样式', async () => {
   const { PROJECT_COLOR_OPTIONS, extractProjectAccent } = await import('@/utils/projectColors')
-  const { applySmartColors, chartColors } = await import('@/components/common/gugu-chat/messages/smart/smartColors')
+  const { applySmartColors, chartColors } = await import('@/components/common/chat/messages/smart/smartColors')
   const keys = PROJECT_COLOR_OPTIONS.map(option => option.key)
   const automatic = chartColors([undefined, keys[0], 'unknown', ...keys.slice(2), undefined])
   expect(automatic[0]).toBe(keys[1])
@@ -340,7 +340,7 @@ it('智能界面保留允许的颜色，警告未知颜色并继续展示组件'
 
 it('时间轴保留顺序，排名随权重改变，向导校验并保留输入', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = fence(`@stack {
   @timeline(label: "进展") {
     @item(when: "11-20", label: "完成初稿", status: done)
@@ -402,7 +402,7 @@ it('时间轴保留顺序，排名随权重改变，向导校验并保留输入'
 
 it('共享状态控制双栏与会话切换，收起后保留选择且不影响另一张卡', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = fence(`@state(panelOpen: true, session: main, mode: tabs)
 @stack {
   @button(label: "切换布局", set: "mode:drawer")
@@ -511,7 +511,7 @@ it.each([
 })
 
 it('14 和 15：列表计数可前向或后向引用，围栏间独立计行', async () => {
-  const { updateListCount } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  const { updateListCount } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
   const host = document.createElement('div')
   const metric = '@metric(label: "计数", bind: count(rows))'
   const list = '@list(id: rows) {\n  @item(label: "甲")\n}'
@@ -549,7 +549,7 @@ it('饼图颜色警告定位到 point，保留筛选，流式中间帧不闪出�
   expect(renderMdStream('```gugu-ui\n' + body + '\n')).not.toContain('data-smart-warning')
   const host = render(body)
   expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('3')
-  const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  const { updateSmartViewControl } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
   updateSmartViewControl(host.querySelector('input')!)
   const points = host.querySelectorAll<HTMLElement>('[data-smart-point]')
   expect([...points].map(row => row.hidden)).toEqual([true,false])
@@ -707,7 +707,7 @@ it('无效布局和未注册动作不生成控件', () => {
 
 it.each(['','@stack {\n'])('增量追加组件和收尾时保留已经编辑的输入框 %s', async prefix => {
   const { createApp, h, nextTick, ref } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = ref('~~~gugu-ui\n' + prefix + '@input(inputType: text, id: draft, label: "草稿")\n')
   const presenting = ref(true)
   const host = document.createElement('div')
@@ -737,7 +737,7 @@ it('流式末帧新增双栏对象后无需下一条消息即可显示详情和�
   const { createApp, h, ref, nextTick } = await import('vue')
   const { createPinia } = await import('pinia')
   const { projectAccessKey } = await import('@/api/projects')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const prefix = '摘要\n\n```gugu-ui\n@panel("工作台") {\n  @metric("进行中", 2)\n'
   const text = ref(prefix + '}\n```')
   const host = document.createElement('div')
@@ -772,7 +772,7 @@ it('同一消息流式追加和重复引用合并读取，资源更新和账号�
   const { useLiveStore } = await import('@/stores/live')
   const { projectAccessKey } = await import('@/api/projects')
   const { accountBoundaryEpoch } = await import('@/utils/accountBoundary')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const text = ref(fence(`@stack {
   @project(11)
   @project(11)
@@ -948,7 +948,7 @@ const dashboard = `@state(more: false, mode: a)
 }`
 
 it('工作台的 多层布局只报告缺失的列表 ID，十种对象和其他交互不受影响', async () => {
-  const { parseObjectBlock } = await import('@/components/common/gugu-chat/messages/smart/objectBlock')
+  const { parseObjectBlock } = await import('@/components/common/chat/messages/smart/objectBlock')
   const host = document.createElement('div')
   host.innerHTML = dsl(dashboard)
   const notices = host.querySelectorAll('.chat-smart-view-notice:not([hidden])')
@@ -967,7 +967,7 @@ it('工作台的 多层布局只报告缺失的列表 ID，十种对象和其他
 
 it('补上列表 id 后计数、比例、切换、清单、条件块均随用户操作更新', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   // 对象授权读取单独验证，交互挂载时不访问业务接口。
   const source = dashboard.replace('@list(label: "门槛', '@list(id: gateList, label: "门槛')
   const body = source.slice(source.indexOf('  @section(label: "交互看板"'))
@@ -1009,7 +1009,7 @@ it('补上列表 id 后计数、比例、切换、清单、条件块均随用户
 })
 
 it('列表计数允许前向引用，拒绝向普通列表求和或使用不存在的数字源', async () => {
-  const { updateListCount } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  const { updateListCount } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
   const host = document.createElement('div')
   host.innerHTML = dsl(`@metric(label: "总数", bind: count(rows))
 @metric(label: "合计", bind: sum(rows))

@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
 import { showAppError } from '@/composables/core/useAppToast'
-import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
+import { copyTextToClipboard } from '../chat/messages/copyTextToClipboard'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'

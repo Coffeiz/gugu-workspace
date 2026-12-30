@@ -8,15 +8,15 @@ import { projectAccessKey } from '@/api/projects'
 import { webProjectAccess } from '@web/projects/access'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
-import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
-import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
+import { backgroundRequest } from '@/components/common/chat/messages/tools/background'
+import GuguChatWindow from '@/components/common/chat/window/GuguChatWindow.vue'
 import type { SessionPin } from '@gugu/core/agent-sessions'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key }),
 }))
-vi.mock('@/components/common/gugu-chat/messages/GuguChatMessageList.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/chat/messages/ChatMessageList.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/content/MarkdownView.vue', () => ({ default: { render: () => null } }))
 
 it('置顶和后台任务入口常驻，切换面板时恢复置顶滚动位置', async () => {

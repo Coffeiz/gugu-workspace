@@ -78,7 +78,7 @@ function submitAnswer() {
   </section>
 </template>
 
-<style scoped src="@/components/common/gugu-chat/interactions/confirmation-gate.css"></style>
+<style scoped src="@/components/common/chat/interactions/confirmation-gate.css"></style>
 <style scoped>
 .ea-interaction-title {
   min-width: 0;

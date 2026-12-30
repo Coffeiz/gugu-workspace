@@ -2,7 +2,7 @@
   <div v-if="artifacts.length" class="turn-artifacts" role="region" :aria-label="t('chatUi.turnArtifacts')">
     <div v-if="mediaItems.length" class="turn-artifacts-media">
       <template v-for="item in mediaItems" :key="item.key">
-        <GuguChatGeneratedImage
+        <ChatGeneratedImage
           v-if="item.kind === 'generated'"
           class="turn-artifact-image"
           :file="item.file"
@@ -37,7 +37,7 @@
       >
         <div v-if="viewedOpen" class="viewed-reveal">
           <div class="viewed-strip">
-            <GuguChatViewedImage
+            <ChatViewedImage
               v-for="(item, index) in viewedItems"
               :key="item.key"
               :file="item.file"
@@ -62,11 +62,11 @@ import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatFile, ChatReference } from '../../chatTypes'
-import GuguChatGeneratedImage from '../GuguChatGeneratedImage.vue'
+import ChatGeneratedImage from '../ChatGeneratedImage.vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import ArtifactFileCard from './ArtifactFileCard.vue'
 import type { TurnArtifactItem } from './turnArtifacts'
-import GuguChatViewedImage from './GuguChatViewedImage.vue'
+import ChatViewedImage from './ChatViewedImage.vue'
 import { useCollapseReveal } from './useCollapseReveal'
 
 const props = defineProps<{ artifacts: TurnArtifactItem[] }>()

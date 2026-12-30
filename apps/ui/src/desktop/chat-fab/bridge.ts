@@ -1,5 +1,5 @@
 import type { SelectionDraft } from '@/components/common/selection/selectionDraft'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 import type { DesktopReply } from '@gugu/core/desktop'
 
 export type DroppedReferenceReply = DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>

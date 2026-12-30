@@ -5,7 +5,7 @@ import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import { agentApi } from '@/services/api'
 import { webChatSessionAccess } from '@web/chat/sessionAccess'
 import { useLiveStore } from '@/stores/live'
-import { useChatSession } from '@/components/common/gugu-chat/sessions/useChatSession'
+import { useChatSession } from '@/components/common/chat/sessions/useChatSession'
 
 it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息', async () => {
   let notify: ((id?: number) => void) | undefined
@@ -250,7 +250,7 @@ it('上翻立即取消待执行的贴底，回到底部后恢复跟随', async (
 
 
 it('切换会话时隔离附件草稿，迟到的上传归回原会话', () => {
-  const pendingAtt = ref<import('@/components/common/gugu-chat/chatTypes').ChatFile[]>([])
+  const pendingAtt = ref<import('@/components/common/chat/chatTypes').ChatFile[]>([])
   let chat!: ReturnType<typeof useChatSession>
   const app = createApp({
     setup() {

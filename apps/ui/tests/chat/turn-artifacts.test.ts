@@ -3,12 +3,12 @@ import { createApp, h, nextTick } from 'vue'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { pathFilesApi } from '@/services/api'
 import { i18n } from '@/i18n'
-import TurnArtifacts from '@/components/common/gugu-chat/messages/tools/TurnArtifacts.vue'
-import FileCardSurface from '@/components/common/gugu-chat/messages/tools/FileCardSurface.vue'
+import TurnArtifacts from '@/components/common/chat/messages/tools/TurnArtifacts.vue'
+import FileCardSurface from '@/components/common/chat/messages/tools/FileCardSurface.vue'
 import { describe, expect, it, vi } from 'vitest'
-import { extractTurnArtifacts, needsSentFileDetails } from '@/components/common/gugu-chat/messages/tools/turnArtifacts'
+import { extractTurnArtifacts, needsSentFileDetails } from '@/components/common/chat/messages/tools/turnArtifacts'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
 const { openMindRef } = vi.hoisted(() => ({ openMindRef: vi.fn().mockResolvedValue(true) }))
 vi.mock('@/composables/mind/useMindRefActions', () => ({ useMindRefActions: () => ({ openMindRef }) }))

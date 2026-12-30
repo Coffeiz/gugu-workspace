@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import SessionStateIndicator from '@/components/common/gugu-chat/sessions/SessionStateIndicator.vue'
-import SessionSourceBadge from '@/components/common/gugu-chat/sessions/SessionSourceBadge.vue'
-import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
-import type { ChatSessionBadge } from '@/components/common/gugu-chat/chatTypes'
+import SessionStateIndicator from '@/components/common/chat/sessions/SessionStateIndicator.vue'
+import SessionSourceBadge from '@/components/common/chat/sessions/SessionSourceBadge.vue'
+import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
+import type { ChatSessionBadge } from '@/components/common/chat/chatTypes'
 import { label } from '../utils/locale'
 import { computed, onMounted, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +10,7 @@ import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vu
 import SearchInput from '@/components/common/controls/SearchInput.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
-import { createSessionTimeFormatters, formatSessionTime as formatSharedSessionTime } from '@/components/common/gugu-chat/sessions/sessionTime'
+import { createSessionTimeFormatters, formatSessionTime as formatSharedSessionTime } from '@/components/common/chat/sessions/sessionTime'
 import { SESSION_LIST_STATE_LABELS } from '../utils/labels'
 import type { ExternalSessionSummary } from '../types'
 

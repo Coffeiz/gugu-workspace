@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { agentApi } from '@/services/api'
-import { createSessionMessageSynchronizer, ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, mergeSessionMessageDelta, replaceRunHistory, sortSessionTimelineMessages } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
+import { createSessionMessageSynchronizer, ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, mergeSessionMessageDelta, replaceRunHistory, sortSessionTimelineMessages } from '@/components/common/chat/sessions/sessionMessageSync'
 
 vi.mock('@/services/api', () => ({ agentApi: { getMessages: vi.fn() } }))
 

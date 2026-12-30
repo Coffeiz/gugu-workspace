@@ -1,10 +1,10 @@
 import { effectScope, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/gugu-chat/sessions/useChatSessions'
+import { useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/chat/sessions/useChatSessions'
 import { agentApi } from '@/services/api'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
-import type { SessionScrollAnchor } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
-import type { ChatMessage, ChatSession } from '@/components/common/gugu-chat/chatTypes'
+import type { SessionScrollAnchor } from '@/components/common/chat/sessions/sessionLifecycle'
+import type { ChatMessage, ChatSession } from '@/components/common/chat/chatTypes'
 
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: vi.fn() }))
 

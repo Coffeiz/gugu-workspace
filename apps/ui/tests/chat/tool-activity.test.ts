@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { backgroundRequest, provideShellTasks, shellTasks } from '@/components/common/gugu-chat/messages/tools/background'
-import BackgroundTasks from '@/components/common/gugu-chat/messages/tools/BackgroundTasks.vue'
+import { backgroundRequest, provideShellTasks, shellTasks } from '@/components/common/chat/messages/tools/background'
+import BackgroundTasks from '@/components/common/chat/messages/tools/BackgroundTasks.vue'
 import { expect, it, vi } from 'vitest'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
@@ -10,18 +10,18 @@ import { i18n } from '@/i18n'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { pathFilesApi } from '@/services/api'
 import { desktopPathFileAccess } from '@desktop/files/pathFileAccess'
-import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
-import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
-import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
-import GuguChatSubagentStatus from '@/components/common/gugu-chat/messages/tools/GuguChatSubagentStatus.vue'
-import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
-import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
-import GuguChatGeneratedImage from '@/components/common/gugu-chat/messages/GuguChatGeneratedImage.vue'
-import { queueGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
-import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import { formatToolDuration, imageGenerationCallKey, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { localizedToolStatusLabel } from '@/components/common/chat/messages/messageDisplay'
+import ChatToolActivity from '@/components/common/chat/messages/tools/ChatToolActivity.vue'
+import ChatActivityLine from '@/components/common/chat/messages/tools/ChatActivityLine.vue'
+import GuguChatSubagentStatus from '@/components/common/chat/messages/tools/GuguChatSubagentStatus.vue'
+import ChatToolBubble from '@/components/common/chat/messages/tools/ChatToolBubble.vue'
+import ChatMessageList from '@/components/common/chat/messages/ChatMessageList.vue'
+import ChatGeneratedImage from '@/components/common/chat/messages/ChatGeneratedImage.vue'
+import { queueGeneratedImageMotion } from '@/components/common/chat/messages/generatedImageMotion'
+import { mapSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
+import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { formatToolDuration, imageGenerationCallKey, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/chat/messages/tools/toolActivity'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
 function message(id: number, role: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return { id, role, text: '', time: '', ...extra }
@@ -30,7 +30,7 @@ function message(id: number, role: string, extra: Partial<ChatMessage> = {}): Ch
 it('暂缓的 Shell 在标题和详情都显示本地化状态，不误报成功', () => {
   const msg = message(1, 'tool', { toolName: 'shell', toolStatus: 'deferred', toolResult: { status: 'deferred' } })
   const host = document.createElement('div')
-  const app = createApp({ render: () => h(GuguChatToolBubble, { msg, sessionId: 1, expanded: true }) })
+  const app = createApp({ render: () => h(ChatToolBubble, { msg, sessionId: 1, expanded: true }) })
   app.use(i18n).mount(host)
   try {
     const label = i18n.global.t('chatUi.toolDeferred')
@@ -46,7 +46,7 @@ it('生图占位层在折叠的工具组中仍可见，成功后移除，失败�
   const tool = tools[0]!
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, {
+    render: () => h(ChatToolActivity, {
       tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
     }),
   })
@@ -92,7 +92,7 @@ it('展开工具组时，每张生图状态卡紧随对应调用，折叠时保�
     message(4, 'tool', { toolName: 'search_tools', toolStatus: 'success' }),
     message(5, 'tool', { toolName: 'generate_image', toolStatus: 'unknown' }),
   ]
-  const app = createApp({ render: () => h(GuguChatToolActivity, {
+  const app = createApp({ render: () => h(ChatToolActivity, {
     tools, expanded: expanded.value, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
   }) })
   app.use(i18n).mount(host)
@@ -122,7 +122,7 @@ it('生图成功事件先到时保持同一个渐变占位，匹配的附件到�
   const messages = ref([tool])
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, {
+    render: () => h(ChatToolActivity, {
       tools: [messages.value[0]!], expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: true,
       imageResultKeys: projectChatRows(messages.value).imageResultKeys,
     }),
@@ -149,7 +149,7 @@ it('生图成功事件先到时保持同一个渐变占位，匹配的附件到�
 it('未指定比例时成图先保留正方形覆盖层，加载后调整到目标画幅', async () => {
   const host = document.createElement('div')
   const file = { attach_id: 'synthetic-image', _thumbUrl: '/test-image.png' }
-  const app = createApp({ render: () => h(GuguChatGeneratedImage, { file }) })
+  const app = createApp({ render: () => h(ChatGeneratedImage, { file }) })
   app.use(i18n).mount(host)
   try {
     const frame = host.querySelector('button')!
@@ -171,7 +171,7 @@ it('实时成图从生成画幅过渡到实际尺寸，重新挂载后不重播'
   const file = { attach_id: 'live-image', _thumbUrl: '/live-test.png', img_width: 1536, img_height: 1024 }
   const visible = ref(true)
   queueGeneratedImageMotion([file])
-  const app = createApp({ render: () => visible.value && h(GuguChatGeneratedImage, { file, initialAspectRatio: 1 }) })
+  const app = createApp({ render: () => visible.value && h(ChatGeneratedImage, { file, initialAspectRatio: 1 }) })
   app.use(i18n).mount(host)
   try {
     const frame = host.querySelector('button')!
@@ -202,7 +202,7 @@ it('冷启动和虚拟行重新挂载时直接加载成图，保持已知画幅�
   const host = document.createElement('div')
   const attachments = vi.fn(async () => new Blob(['synthetic'], { type: 'image/png' }))
   const visible = ref(true)
-  const app = createApp({ render: () => visible.value && h(GuguChatGeneratedImage, {
+  const app = createApp({ render: () => visible.value && h(ChatGeneratedImage, {
     file: { attach_id: 'restored-image', img_width: 1536, img_height: 1024 },
   }) })
   app.provide(chatAttachmentImageKey, attachments).use(i18n).mount(host)
@@ -242,7 +242,7 @@ it.each(['web', 'desktop'] as const)('生成图片在 %s 复用文件右键菜�
   const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/files'].map(path => ({ path, component: { render: () => null } })) })
   await router.push('/')
   const open = vi.fn()
-  const app = createApp({ render: () => h(GuguChatMessageList, {
+  const app = createApp({ render: () => h(ChatMessageList, {
     messages: [message(1, 'ai', { generatedImageToolCallId: 'test',
       files: [{ file_path: filePath, name: '生成图片', ext: 'png' }] })],
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
@@ -357,7 +357,7 @@ it('工具活动只在展开详情中显示单项失败状态', async () => {
   const expanded = ref(false)
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, { tools, expanded: expanded.value, expandedTools: new Set<string>(),
+    render: () => h(ChatToolActivity, { tools, expanded: expanded.value, expandedTools: new Set<string>(),
       sessionId: 10, awaitingReply: false, onToggle: () => { expanded.value = !expanded.value } }),
   })
   app.use(i18n).mount(host)
@@ -386,7 +386,7 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
   const readDetails = vi.fn(async () => ({ toolInput: '合成查询', toolResult: '合成结果' }))
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, { tools, expanded: expanded.value, expandedTools,
+    render: () => h(ChatToolActivity, { tools, expanded: expanded.value, expandedTools,
       sessionId: 10, awaitingReply: false, elapsedMs: 5400, onToggle: () => { expanded.value = !expanded.value },
       onDetail: (id, value) => value ? expandedTools.add(String(id)) : expandedTools.delete(String(id)) }),
   })
@@ -419,7 +419,7 @@ it('并行工具陆续完成时始终保留同一个组摘要，下一批串行�
   const tools = reactive([message(1, 'tool', { toolLabel: '检索甲', toolStatus: 'running' })])
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
+    render: () => h(ChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
       sessionId: 10, awaitingReply: true }),
   }).use(i18n)
   app.mount(host)
@@ -457,7 +457,7 @@ it('工具之间的短空档不闪状态，长空档显示处理中，确认和�
   const awaitingReply = ref(true)
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
+    render: () => h(ChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
       sessionId: 10, awaitingReply: awaitingReply.value }),
   })
   app.use(i18n).mount(host)
@@ -511,7 +511,7 @@ it('工具组完成后显示模型响应阶段，退出生成态后恢复工具�
   const replyStatus = ref(i18n.global.t('chatUi.waitingForModel'))
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
+    render: () => h(ChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
       sessionId: 10, awaitingReply: awaitingReply.value, replyStatus: replyStatus.value }),
   })
   app.use(i18n).mount(host)
@@ -539,7 +539,7 @@ it('独立的模型等待和思考状态都会显示三点，收到正文后收�
   const messages = ref([message(1, 'user', { text: '测试消息' })])
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatMessageList, {
+    render: () => h(ChatMessageList, {
       messages: messages.value, sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer',
       copiedId: null, voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: true,
       statusKind: statusKind.value, statusTyped: statusTyped.value, sessionSettling: false,
@@ -617,7 +617,7 @@ it('终端运行状态使用描述，历史调用使用默认名', () => {
 it('折叠的单条终端工具在完成后仍显示操作说明', () => {
   const host = document.createElement('div')
   const tool = message(1, 'tool', { toolName: 'shell', toolStatus: 'success', toolInput: { command: 'git diff', description: '查看代码差异' } })
-  const app = createApp({ render: () => h(GuguChatToolActivity, {
+  const app = createApp({ render: () => h(ChatToolActivity, {
     tools: [tool], expanded: false, expandedTools: new Set<string>(), sessionId: 10,
   }) })
   app.use(i18n).mount(host)
@@ -668,7 +668,7 @@ it('子 Agent 的历史回执和实时快照复用主 Agent 的工具名称、�
   const host = document.createElement('div')
   const app = createApp({ render: () => h('div', [
     h(GuguChatSubagentStatus, { sessionId: 12, messages: [history] }),
-    h(GuguChatToolBubble, { msg: message(2, 'tool', {
+    h(ChatToolBubble, { msg: message(2, 'tool', {
       toolName: 'call_tool', toolDisplayName: 'shell', shellDescription: '检查合成目录', toolStatus: 'success', toolDurationMs: 180,
     }), sessionId: 12, expanded: false }),
   ]) })
@@ -743,7 +743,7 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
   const host = document.createElement('div')
   const onOpenFile = vi.fn(), onReferenceClick = vi.fn()
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
-  const app = createApp({ render: () => h(GuguChatToolActivity, {
+  const app = createApp({ render: () => h(ChatToolActivity, {
     tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
     onOpenFile, onReferenceClick,
   }) })
@@ -795,7 +795,7 @@ it('后台任务仅在运行时显示入口，完成后在原工具行回看对�
   const expanded = ref(false)
   const app = createApp({ render: () => [
     h(BackgroundTasks, { sessionId: 10, confirmStop: async () => false }),
-    h(GuguChatToolBubble, { msg: tool, sessionId: 10, expanded: expanded.value,
+    h(ChatToolBubble, { msg: tool, sessionId: 10, expanded: expanded.value,
       'onUpdate:expanded': value => { expanded.value = value } }),
   ] })
   app.provide(shellTasks, { items, elapsed: row => row.elapsed_ms, request, refresh: vi.fn() })
@@ -843,7 +843,7 @@ it('展开历史 Shell 时等末页到齐再展示详情，收起后丢弃迟到
     : new Promise(resolve => pending.push(resolve)))
   const host = document.createElement('div')
   const expanded = ref(false)
-  const app = createApp({ render: () => h(GuguChatToolBubble, {
+  const app = createApp({ render: () => h(ChatToolBubble, {
     msg: tool, sessionId: 10, expanded: expanded.value, 'onUpdate:expanded': value => { expanded.value = value },
   }) })
   app.provide(shellTasks, { items, elapsed: row => row.elapsed_ms, request, refresh: vi.fn() })
@@ -904,7 +904,7 @@ it('缓存预览过期保留格式与尺寸，不再打开失效附件', async (
     observe() { queueMicrotask(() => this.callback([{ isIntersecting: true }])) }
     disconnect() {}
   })
-  const app = createApp({ render: () => h(GuguChatToolActivity, {
+  const app = createApp({ render: () => h(ChatToolActivity, {
     tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
   }) })
   app.provide(pathFileAccessKey, desktopPathFileAccess)
@@ -930,7 +930,7 @@ it('准备中与思考中等活动状态使用从左向右逐字渐显，完成�
     return {} as Animation
   }
   const host = document.createElement('div')
-  const app = createApp({ render: () => h(GuguChatActivityLine, { label: '思考中', indicator: 'dots' }) })
+  const app = createApp({ render: () => h(ChatActivityLine, { label: '思考中', indicator: 'dots' }) })
   try {
     app.mount(host)
     await nextTick()
@@ -942,7 +942,7 @@ it('准备中与思考中等活动状态使用从左向右逐字渐显，完成�
     calls.length = 0
     app.unmount()
 
-    const done = createApp({ render: () => h(GuguChatActivityLine, { label: '调用了 2 个工具', indicator: 'arrow' }) })
+    const done = createApp({ render: () => h(ChatActivityLine, { label: '调用了 2 个工具', indicator: 'arrow' }) })
     done.mount(host)
     await nextTick()
     expect(calls).toEqual([])
@@ -951,7 +951,7 @@ it('准备中与思考中等活动状态使用从左向右逐字渐显，完成�
     const originalMatchMedia = window.matchMedia
     window.matchMedia = vi.fn().mockReturnValue({ matches: true })
     try {
-      const reduced = createApp({ render: () => h(GuguChatActivityLine, { label: '思考中', indicator: 'dots' }) })
+      const reduced = createApp({ render: () => h(ChatActivityLine, { label: '思考中', indicator: 'dots' }) })
       reduced.mount(host)
       await nextTick()
       expect(calls).toEqual([])
@@ -974,7 +974,7 @@ it('工具组实时完成时逐字显示摘要，展开历史记录时不重复�
   const host = document.createElement('div')
   const tools = reactive([1, 2].map(id => message(id, 'tool', { toolName: 'get_project', toolStatus: 'running' })))
   const mount = () => {
-    const app = createApp({ render: () => h(GuguChatToolActivity, {
+    const app = createApp({ render: () => h(ChatToolActivity, {
       tools, expanded: false, expandedTools: new Set<string>(), sessionId: 1, awaitingReply: false,
     }) })
     app.use(i18n).mount(host)

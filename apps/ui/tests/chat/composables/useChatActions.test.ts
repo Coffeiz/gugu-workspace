@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
 
 const fetchProjects = vi.fn()
 const fetchUpcomingCalEvents = vi.fn()
@@ -38,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
+import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 
 it('智能视图点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
   const push = vi.fn()
@@ -50,7 +50,7 @@ it('智能视图点击走应用内项目和画布导航，外站链接保留浏�
     { id: 'external', label: '外部网站', url: 'https://example.test/' },
   ]
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'ai', text: '', time: '', linkButtons: { message: '入口', buttons } },
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onActionClick: onChatActionClick,
@@ -97,7 +97,7 @@ it('群聊图片使用直接预览，点击图片不触发下载', () => {
   const file = { attach_id: 'synthetic', name: '示例长文件名.jpg', ext: 'jpg', size_bytes: 1024, _thumbUrl: '/thumbnail.jpg' }
   const onOpenFile = vi.fn(), onDownload = vi.fn()
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'member', text: '', time: '', files: [file] },
     sessionId: 1, isGroupSession: true, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onOpenFile, onDownload,

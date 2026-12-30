@@ -96,7 +96,7 @@ const { t } = useI18n()
 .language-preview-tool-result { display: flex; align-items: center; gap: var(--space-xs); margin-top: 6px; padding: 5px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-soft); color: var(--content-secondary); }
 .language-preview-tool-result span { color: var(--status-success); }
 .language-preview-tool-result strong { margin: 0; font-size: 8px; }
-.language-preview-composer { min-height: 38px; margin: 0; padding: 7px 9px; border: 0; border-top: 1px solid var(--gugu-chat-header-border, var(--panel-divider)); border-radius: 0; background: var(--gugu-chat-composer-bg, var(--surface-soft)); box-shadow: inset 0 1px 0 var(--border-highlight); }
+.language-preview-composer { min-height: 38px; margin: 0; padding: 7px 9px; border: 0; border-top: 1px solid var(--gugu-chat-header-border, var(--panel-divider)); border-radius: 0; background: var(--chat-composer-bg, var(--surface-soft)); box-shadow: inset 0 1px 0 var(--border-highlight); }
 .language-preview-composer .send { margin-left: auto; }
 .language-preview-composer svg { width: 16px; height: 16px; }
 </style>

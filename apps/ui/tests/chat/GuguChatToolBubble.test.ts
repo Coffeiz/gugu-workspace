@@ -3,11 +3,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useUiStore } from '@/stores/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
-import { chatToolDetailsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { chatToolDetailsKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { readDesktopChatToolDetails } from '../../src/desktop/shell/agent-chat'
-import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
-import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import ChatMessageSource from '@/components/common/chat/messages/ChatMessageSource.vue'
+import ChatToolBubble from '@/components/common/chat/messages/tools/ChatToolBubble.vue'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { agentApi } from '@/services/api'
 
 vi.mock('@/services/api', () => ({ agentApi: { tracking: vi.fn(), getToolEventDetails: vi.fn() } }))
@@ -24,7 +24,7 @@ function mountBubble(overrides: Partial<ChatMessage> = {}, readDetails?: typeof 
   const changes = vi.fn((value: boolean) => { expanded.value = value })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatToolBubble, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatToolBubble, {
     msg, sessionId: 7, expanded: expanded.value, 'onUpdate:expanded': changes,
   }) }))
   if (openExternal) app.provide('agentSessionLink', (id: number) => () => openExternal(id))
@@ -175,7 +175,7 @@ it('已展开卡片接管到历史投影时自动加载详情并避免空白', a
   })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatToolBubble, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatToolBubble, {
     msg: current.value, sessionId: 7, expanded: true,
   }) }))
   app.mount(host)
@@ -298,7 +298,7 @@ it('外部空建收据打开实际外部会话', () => {
 
 it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
   const host = document.createElement('div')
-  const app = createApp(GuguChatAgentMessageSource, {
+  const app = createApp(ChatMessageSource, {
     source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
   })
   app.use(createPinia())
@@ -314,7 +314,7 @@ it('智能体页内点击带消息编号的咕咕消息来源优先在当前页�
   setActivePinia(createPinia())
   const open = vi.fn()
   const host = document.createElement('div')
-  const app = createApp(GuguChatAgentMessageSource, {
+  const app = createApp(ChatMessageSource, {
     source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
   })
   app.provide('agentSessionLink', (id: number, message?: number | null) => () => open(id, message))

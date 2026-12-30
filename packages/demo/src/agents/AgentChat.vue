@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useStory, time } from './agentFixtures'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import {
   chatApprovalAccess,
   provideDemoChat,

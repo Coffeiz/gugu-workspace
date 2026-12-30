@@ -13,7 +13,7 @@
   --gugu-chat-assistant-bg: color-mix(in srgb,var(--surface-raised) 82%,transparent);
   --gugu-chat-assistant-border: var(--border-subtle);
   /* 工具卡片 hover：亮色沿用主题玻璃 hover（白系提亮）；暗色在 dark[data-family] 段覆盖。 */
-  --gugu-chat-tool-bubble-hover: var(--surface-glass-hover);
+  --chat-tool-bubble-hover: var(--surface-glass-hover);
   /* 引用条内非图片文件 chip：从引用条边框色派生叠色（≈13.6% 实际覆盖，
      与原蓝灰 12% 观感一致）；暗色覆盖见下方 dark[data-family] 段。 */
   --gugu-chat-quoted-chip-bg: color-mix(in srgb, var(--action-outline) 40%, transparent);
@@ -307,7 +307,7 @@ html[data-theme='dark'][data-family] {
   --gugu-chat-assistant-border: var(--border-default);
   /* 暗色玻璃 hover 的通用值是透明白叠层，透出页面暗底比不透明气泡更暗；
      从气泡底色向白偏移 5%（7% 用户实测仍偏亮）。 */
-  --gugu-chat-tool-bubble-hover: color-mix(in srgb, var(--gugu-chat-assistant-bg) 95%, #fff);
+  --chat-tool-bubble-hover: color-mix(in srgb, var(--gugu-chat-assistant-bg) 95%, #fff);
   --subpanel-border: var(--border-subtle);
 
   --file-dialog-panel-bg: var(--panel-content-bg);

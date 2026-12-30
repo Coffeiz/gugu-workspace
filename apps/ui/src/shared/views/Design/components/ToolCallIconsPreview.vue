@@ -2,12 +2,12 @@
   <div class="tool-icons-preview">
     <div class="preview-column">
       <div class="column-title">对齐 &amp; 全部分类图标</div>
-      <GuguChatActivityLine indicator="arrow" label="工作了 12s" button />
-      <GuguChatActivityLine indicator="arrow" :label="`调用了 ${samples.length} 个工具`" button />
-      <GuguChatActivityLine indicator="dots" label="思考中" />
+      <ChatActivityLine indicator="arrow" label="工作了 12s" button />
+      <ChatActivityLine indicator="arrow" :label="`调用了 ${samples.length} 个工具`" button />
+      <ChatActivityLine indicator="dots" label="思考中" />
       <div class="tool-sample-list">
         <div v-for="item in samples" :key="item.name" class="tool-sample-row">
-          <GuguChatToolRow :tool="item.tool" :expanded="false" />
+          <ChatToolRow :tool="item.tool" :expanded="false" />
           <code class="tool-icon-token">{{ toolActivityIcon(item.tool) }}</code>
         </div>
       </div>
@@ -17,7 +17,7 @@
       <div class="column-title">状态着色</div>
       <div class="tool-sample-list">
         <div v-for="item in statusSamples" :key="item.label" class="tool-sample-row">
-          <GuguChatToolRow :tool="item.tool" :expanded="false" />
+          <ChatToolRow :tool="item.tool" :expanded="false" />
           <code class="tool-icon-token">{{ item.label }}</code>
         </div>
       </div>
@@ -26,9 +26,9 @@
 </template>
 
 <script setup lang="ts">
-import GuguChatActivityLine from '@/components/common/gugu-chat/messages/tools/GuguChatActivityLine.vue'
-import GuguChatToolRow from '@/components/common/gugu-chat/messages/tools/GuguChatToolRow.vue'
-import { toolActivityIcon, type ToolActivityRow } from '@/components/common/gugu-chat/messages/tools/toolActivity'
+import ChatActivityLine from '@/components/common/chat/messages/tools/ChatActivityLine.vue'
+import ChatToolRow from '@/components/common/chat/messages/tools/ChatToolRow.vue'
+import { toolActivityIcon, type ToolActivityRow } from '@/components/common/chat/messages/tools/toolActivity'
 
 function makeTool(name: string, label: string, status: ToolActivityRow['toolStatus'] = 'success', durationMs?: number): ToolActivityRow {
   return { toolName: name, toolLabelOverride: label, toolStatus: status, toolDurationMs: durationMs }

@@ -8,8 +8,8 @@ import { createI18n } from 'vue-i18n'
 import '/src/shared/assets/styles/global.css'
 import { installOverlayScrollbars } from '/src/shared/utils/overlayScrollbars.ts'
 import { onMounted, ref } from 'vue'
-import { createBottomFollow } from '/src/shared/components/common/gugu-chat/messages/bottomFollow.ts'
-import Activity from '/src/shared/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import { createBottomFollow } from '/src/shared/components/common/chat/messages/bottomFollow.ts'
+import Activity from '/src/shared/components/common/chat/messages/tools/ChatToolActivity.vue'
 
 const tools = [1, 2].map(id => ({ id, role: 'assistant', toolName: 'read_file', toolStatus: 'success' }))
 createApp({

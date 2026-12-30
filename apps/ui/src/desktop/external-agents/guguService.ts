@@ -16,7 +16,7 @@ import type {
   ExternalToolCard,
 } from './types'
 
-import { sidebarPhase, type SidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { sidebarPhase, type SidebarPhase } from '@/components/common/chat/sessions/sessionLifecycle'
 
 export function guguListState(phase: SidebarPhase): ExternalDeliveryState {
   if (phase === 'waiting_confirmation') return 'waiting'

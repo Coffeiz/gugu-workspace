@@ -1,7 +1,7 @@
 <template>
   <div class="tool-detail-row">
     <div class="tool-heading">
-    <GuguChatToolRow :tool="displayTool" :expanded="expanded" :subagent-names="subagentNames"
+    <ChatToolRow :tool="displayTool" :expanded="expanded" :subagent-names="subagentNames"
       :status-text="statusOverride" :status-error="detailsError" :busy="waitingForOutput || (detailsLoading && expandRequested)"
       :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
     <button v-if="sendReceipt && openSendReceipt" type="button" class="session-send-receipt"
@@ -60,7 +60,7 @@ import { useI18n } from 'vue-i18n'
 import { formatToolResult } from '@gugu/agent/providers/tool-result-format'
 import { useTracking } from './tracking'
 import { shellTasks, active, readShellOutput } from './background'
-import GuguChatToolRow from './GuguChatToolRow.vue'
+import ChatToolRow from './ChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
 import { agentApi } from '@/services/api'

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { decorateLocalLinks, localFileLink, type LocalFileLink } from '../utils/localFileLinks'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { useChatObjectNavigation } from '@/components/common/gugu-chat/messages/useChatObjectNavigation'
-import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { useChatObjectNavigation } from '@/components/common/chat/messages/useChatObjectNavigation'
+import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 import { useRouter } from 'vue-router'
 import { showAppNotice } from '@/composables/core/useAppToast'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
-import { useAssistantMarkdown } from '@/components/common/gugu-chat/run/useStreamText'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
+import { useAssistantMarkdown } from '@/components/common/chat/run/useStreamText'
 import type { ExternalMessage } from '../types'
 
 const props = defineProps<{ message: ExternalMessage; hasFollowingMessage: boolean; revealOnArrival?: boolean }>()

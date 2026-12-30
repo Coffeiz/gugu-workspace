@@ -1,7 +1,7 @@
 import { validReference } from '../utils/turnReferences'
 import { computed, shallowReactive, watch, type InjectionKey, type Ref } from 'vue'
 import { isGuguSessionId } from '../guguService'
-import type { ChatFile, ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatFile, ChatReference } from '@/components/common/chat/chatTypes'
 import { deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 
 type Draft = { text: string; attachments: ChatFile[]; references: ChatReference[]; updatedAt?: string }

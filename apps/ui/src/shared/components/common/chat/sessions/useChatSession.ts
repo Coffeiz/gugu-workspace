@@ -16,8 +16,8 @@ import {
 import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
 import { useChatSessions, type ChatSessionHistoryAccess } from './useChatSessions'
 import { useChatHistoryPagination } from './useChatHistoryPagination'
-import type GuguChatComposer from '../composer/GuguChatComposer.vue'
-import type GuguChatMessageList from '../messages/GuguChatMessageList.vue'
+import type ChatComposer from '../composer/ChatComposer.vue'
+import type ChatMessageList from '../messages/ChatMessageList.vue'
 
 
 /**
@@ -59,8 +59,8 @@ export function useChatSession(options: {
   httpStream?: ChatHttpStreamAccess
   cancelSession?: (id: number) => Promise<{ outcome: string }>
   readHistoryThroughMessage?: ReadHistoryThroughMessage
-  composerRef: Ref<InstanceType<typeof GuguChatComposer> | null>
-  messageListRef: Ref<InstanceType<typeof GuguChatMessageList> | null>
+  composerRef: Ref<InstanceType<typeof ChatComposer> | null>
+  messageListRef: Ref<InstanceType<typeof ChatMessageList> | null>
   pendingAtt: Ref<ChatFile[]>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
   playIncomingMessageSfx: (id: number, runId: string) => void

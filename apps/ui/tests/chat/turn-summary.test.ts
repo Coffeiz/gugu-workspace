@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, watch } from 'vue'
-import { useTurnCollapse } from '@/components/common/gugu-chat/messages/tools/useTurnCollapse'
-import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries } from '@/components/common/gugu-chat/messages/tools/turnSummary'
+import { useTurnCollapse } from '@/components/common/chat/messages/tools/useTurnCollapse'
+import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries } from '@/components/common/chat/messages/tools/turnSummary'
 
 describe('整轮工作过程折叠计划', () => {
   it('有已确认的最终回复且存在中间过程时折叠，并按用户发消息到最终回复计算耗时', () => {

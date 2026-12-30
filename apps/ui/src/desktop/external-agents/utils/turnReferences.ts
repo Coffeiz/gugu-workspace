@@ -1,5 +1,5 @@
 import { turnContextSuffix } from '@gugu/external-agents/contracts'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 import { isMindFileReference } from '@/composables/mind/fileReference'
 import type { MindRefSuggestItem } from '@/services/api'
 import { desktopData } from '../../bridge/bridge'

@@ -10,7 +10,7 @@ export type DraftAttachmentTarget = { isCurrent: () => boolean; append: (file: C
 /**
  * 附件（选择/拖拽/粘贴/暂存上传）+ 语音录制的唯一状态所有权。
  *
- * 由 GuguChat.vue 单次实例化并把结果透传给 GuguChatComposer.vue——不是让
+ * 由 GuguChat.vue 单次实例化并把结果透传给 ChatComposer.vue——不是让
  * Composer 自己调用这个 composable，因为 send() 仍在主组件（Phase 4 前），
  * 需要直接读 pendingAtt 来拼发送 payload；同一个 composable 调两次会拿到
  * 两份互不相干的状态，不是共享同一份。

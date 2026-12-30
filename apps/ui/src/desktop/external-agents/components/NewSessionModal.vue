@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { requestDesktopAgentSessions } from '../../shell/agent-session-transport'
 import { useI18n } from 'vue-i18n'
-import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
+import ChatModelPicker from '@/components/common/chat/composer/ChatModelPicker.vue'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
 import { requestDesktopAgentModel } from '../../account/agent-model-transport'
 import { local, label } from '../utils/locale'

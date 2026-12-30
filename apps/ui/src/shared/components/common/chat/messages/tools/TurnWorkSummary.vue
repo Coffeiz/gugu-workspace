@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import GuguChatActivityLine from './GuguChatActivityLine.vue'
+import ChatActivityLine from './ChatActivityLine.vue'
 import { formatToolDuration } from './toolActivity'
 import { useCollapseReveal } from './useCollapseReveal'
 
@@ -44,7 +44,7 @@ function beginCollapse(element: Element) {
 
 <template>
   <section class="turn-work-summary">
-    <GuguChatActivityLine
+    <ChatActivityLine
       button
       :aria-expanded="expanded"
       :label="summaryLabel"
@@ -53,7 +53,7 @@ function beginCollapse(element: Element) {
       @click="$emit('toggle')"
     >
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
-    </GuguChatActivityLine>
+    </ChatActivityLine>
     <Transition
       v-if="collapsibleContent"
       :css="false"

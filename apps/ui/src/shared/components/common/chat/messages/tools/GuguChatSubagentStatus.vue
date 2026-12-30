@@ -8,7 +8,7 @@ import type { ChatMessage } from '../../chatTypes'
 import { pLimit } from '@/utils/concurrency'
 import { agentApi } from '@/services/api'
 import { projectSubagentRound, projectSubagentStatuses, subagentStatusKeys } from './toolActivity'
-import GuguChatToolRow from './GuguChatToolRow.vue'
+import ChatToolRow from './ChatToolRow.vue'
 import { chatSubagentSnapshotKey } from '../../messages/chatPresentationAccess'
 
 const props = defineProps<{ messages: readonly ChatMessage[]; sessionId?: number | null }>()
@@ -226,7 +226,7 @@ function onFocusOut(event: FocusEvent) {
             <strong>{{ t('chatUi.subagentRound', { number: displayedRound.number }) }}</strong>
             <MarkdownView v-for="(text, index) in displayedRound.messages" :key="index" :text="text" render-math />
             <ul v-if="displayedRound.tools.length" class="subagent-tools">
-              <li v-for="(tool, index) in displayedRound.tools" :key="index"><GuguChatToolRow :tool="tool" /></li>
+              <li v-for="(tool, index) in displayedRound.tools" :key="index"><ChatToolRow :tool="tool" /></li>
             </ul>
           </div>
           <template v-if="finalMessage">

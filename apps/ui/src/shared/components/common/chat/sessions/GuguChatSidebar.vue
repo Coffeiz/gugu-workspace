@@ -161,7 +161,7 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
 .exp-group-divider { margin: var(--space-sm) var(--space-xs); }
 
 .exp-new-session-wrap {
-  height: var(--gugu-chat-composer-height);
+  height: var(--chat-composer-height);
   box-sizing: border-box;
   padding: 7px var(--space-sm);
   flex-shrink: 0;

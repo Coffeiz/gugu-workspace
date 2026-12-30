@@ -3,7 +3,7 @@
 
 .chat-input-row {
   container-type: inline-size;
-  min-height: var(--gugu-chat-composer-height);
+  min-height: var(--chat-composer-height);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -12,7 +12,7 @@
   position: relative;
   padding: 10px 13px;
   border-top: 1px solid var(--gugu-chat-header-border);
-  background: var(--gugu-chat-composer-bg);
+  background: var(--chat-composer-bg);
   flex-shrink: 0;
 }
 

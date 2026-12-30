@@ -3,10 +3,10 @@ import { ref, watch } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
-import { useChatStream } from '@/components/common/gugu-chat/run/useChatStream'
-import { takeGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
-import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { useChatStream } from '@/components/common/chat/run/useChatStream'
+import { takeGeneratedImageMotion } from '@/components/common/chat/messages/generatedImageMotion'
+import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
 vi.mock('@/services/sfx', () => ({ playGuguSfx: vi.fn() }))
 

@@ -1,5 +1,5 @@
 import { usePreferencesStore } from '@/stores/preferences'
-import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
+import { backgroundRequest } from '@/components/common/chat/messages/tools/background'
 import { computed, createApp, watch, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'

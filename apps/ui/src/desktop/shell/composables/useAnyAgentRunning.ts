@@ -1,6 +1,6 @@
 import { isExternalRunActive } from '@gugu/external-agents/contracts'
 import { computed, onScopeDispose, ref } from 'vue'
-import { sidebarPhase, useSessionListRefresh } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { sidebarPhase, useSessionListRefresh } from '@/components/common/chat/sessions/sessionLifecycle'
 import { createExternalClient } from '../../external-agents/client'
 import { listDesktopChatSessions } from '../agent-chat'
 import { subscribeDesktopAgentRunChanges } from '../agent-session-transport'

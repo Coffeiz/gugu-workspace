@@ -1,6 +1,6 @@
 /* ── 消息气泡 ──
-   .msg 本体在 GuguChatMessageList.vue 渲染，.msg-bubble/.msg-files/.msg-footer 等
-   在 GuguChatMessageRow.vue 渲染——都是子组件，没有本文件的 data-v-GuguChat 属性，
+   .msg 本体在 ChatMessageList.vue 渲染，.msg-bubble/.msg-files/.msg-footer 等
+   在 ChatMessageRow.vue 渲染——都是子组件，没有本文件的 data-v-GuguChat 属性，
    整条选择器必须用 :deep() 才能跨组件边界匹配，否则样式全部失效（只剩默认 HTML 样式）。 */
 :deep(.msg) { display: flex; flex-direction: column; min-width: 0; }
 :deep(.msg.user) { align-items: flex-end; }

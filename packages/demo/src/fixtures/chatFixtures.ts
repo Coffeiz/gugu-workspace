@@ -2,10 +2,10 @@ import { provide } from 'vue'
 import {
   chatAttachmentImageKey, chatBillingUrlKey, chatCalendarEventsKey, chatCitationSiteKey, chatCommandCatalogKey,
   chatModelCatalogKey, chatSubagentSnapshotKey, chatToolDetailsKey,
-} from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import type { ApprovalAccess } from '@/components/common/gugu-chat/sessions/useSessionApproval'
-import type { ChatSessionAccess, ChatGreetingAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
-import type { ChatImAccess } from '@/components/common/gugu-chat/im/useChatImConnect'
+} from '@/components/common/chat/messages/chatPresentationAccess'
+import type { ApprovalAccess } from '@/components/common/chat/sessions/useSessionApproval'
+import type { ChatSessionAccess, ChatGreetingAccess } from '@/components/common/chat/sessions/useChatSession'
+import type { ChatImAccess } from '@/components/common/chat/im/useChatImConnect'
 import { getDemoLocale, previewText, demoI18n } from '../i18n'
 import { demoEventDate } from './workspaceFixtures'
 import { workflowPace } from '../motion/pace'

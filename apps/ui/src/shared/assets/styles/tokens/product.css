@@ -123,7 +123,7 @@ html[data-theme][data-family] .chat-window .exp-sidebar {
 }
 html[data-theme][data-family] .chat-window .chat-input-row {
   border-top-color: var(--gugu-chat-header-border);
-  background: var(--gugu-chat-composer-bg);
+  background: var(--chat-composer-bg);
   box-shadow: none;
 }
 html[data-theme][data-family] .chat-window .chat-drop-overlay {

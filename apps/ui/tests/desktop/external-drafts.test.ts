@@ -89,7 +89,7 @@ const transport = vi.hoisted(() => ({
   hasDesktopAgentAttachmentBridge: () => false,
 }))
 vi.mock('@desktop/shell/agent-attachment-transport', () => transport)
-vi.mock('@/components/common/gugu-chat/composer/GuguChatComposer.vue', () => ({
+vi.mock('@/components/common/chat/composer/ChatComposer.vue', () => ({
   default: {
     props: ['pendingAtt', 'references', 'onFilePicked', 'onSend', 'attUploading'],
     emits: ['update:references'],

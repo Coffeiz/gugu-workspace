@@ -6,9 +6,9 @@ import { projectAccessKey } from '@/api/projects'
 import { mindAccessKey } from '@/services/mindAccess'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { chatCalendarEventsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { chatCalendarEventsKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { renderMd } from '@/components/common/chat/messages/markdown'
 
 // 只在本样板内解析示例引用，避免同页的其他组件读取演示数据。
 const calendar = createCalendarFixture()

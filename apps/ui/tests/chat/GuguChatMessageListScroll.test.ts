@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
+import ChatMessageList from '@/components/common/chat/messages/ChatMessageList.vue'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
@@ -12,10 +12,10 @@ beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve(
 afterEach(() => vi.unstubAllGlobals())
 
 it('消息列表可以滚到底并取消旧会话滚动', async () => {
-  const list = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
+  const list = ref<InstanceType<typeof ChatMessageList> | null>(null)
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(defineComponent({ setup: () => () => h(GuguChatMessageList, {
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
     ref: list, messages: [{ id: 1, role: 'user', text: '测试消息', time: '12:00' }],
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
     voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
@@ -44,7 +44,7 @@ it.each(['ctrlKey', 'metaKey'])('%s+F 在聊天内查找未挂载消息并循环
   const mount = document.createElement('div')
   host.append(mount)
   const session = ref(1)
-  const app = createApp({ render: () => h(GuguChatMessageList, {
+  const app = createApp({ render: () => h(ChatMessageList, {
     messages: [{ id: 1, role: 'user', text: '目标 目标', time: '12:00' },
       { id: 2, role: 'ai', text: '目**标**', time: '12:01' }],
     sessionId: session.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
@@ -99,7 +99,7 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     disconnect() {}
   })
   const host = document.createElement('div')
-  const app = createApp({ render: () => h(GuguChatMessageList, {
+  const app = createApp({ render: () => h(ChatMessageList, {
     messages: [{ id: 1, role: 'user', text: '合成消息', time: '12:00' }],
     sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
     voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: true,

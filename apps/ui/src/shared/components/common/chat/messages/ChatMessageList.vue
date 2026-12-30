@@ -32,7 +32,7 @@
             <template v-for="(sub, index) in entry.rows.slice(turnCollapse.get(entry.key)?.skip)" :key="String(sub.msg.id)">
               <template v-if="!entry.artifactCardIds.has(String(sub.msg.id))">
                 <div v-if="sub.tools" :data-turn-source="sourceIndex(entry, index)">
-                  <GuguChatToolActivity
+                  <ChatToolActivity
                     class="msg tool" :data-db-id="sub.msg.dbId || ''" :tools="sub.tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
                     :expanded="expandedActivityIds.has(sub.msg.id)" :expanded-tools="expandedToolMessageIds"
                     :awaiting-reply="false" :elapsed-ms="sub.elapsedMs"
@@ -50,7 +50,7 @@
                   {{ sub.msg.text }}
                 </div>
                 <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-turn-source="sourceIndex(entry, index)" :data-db-id="sub.msg.dbId || ''" :data-subagent-id="sub.msg.subagentChildId || undefined">
-                  <GuguChatMessageRow
+                  <ChatMessageRow
                     :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
                     :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
                     :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId" :scope-key="effectiveScopeKey"
@@ -79,7 +79,7 @@
           />
         </template>
         <div v-else-if="tools">
-          <GuguChatToolActivity
+          <ChatToolActivity
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
             :expanded="expandedActivityIds.has(msg.id)" :expanded-tools="expandedToolMessageIds"
             :awaiting-reply="streaming && statusKind !== 'compaction' && entry.projectedIndex === projection.openGroupIndex" :elapsed-ms="elapsedMs"
@@ -97,7 +97,7 @@
         </div>
         <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''" :data-subagent-id="msg.subagentChildId || undefined"
            v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, msg._revealOnArrival, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
-          <GuguChatMessageRow
+          <ChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
             :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :scope-key="effectiveScopeKey" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
             :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
@@ -115,7 +115,7 @@
       </div>
     </div>
     <div v-if="statusKind && (statusKind === 'compaction' || !(streaming && projection.openGroupIndex !== undefined))" ref="statusEl" class="chat-generation-status">
-      <GuguChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
+      <ChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
         :indicator="statusKind === 'dots' || statusKind === 'model' ? 'dots' : 'running'" />
     </div>
     <slot name="after-messages" />
@@ -135,7 +135,7 @@
         <span class="chat-empty-gugu-mark" />
       </template>
     </ChatEmptyHero>
-    <GuguChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom" />
+    <ChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom" />
   </div>
 </template>
 
@@ -156,8 +156,8 @@ import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
 import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
-import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
-import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
+import ChatActivityLine from './tools/ChatActivityLine.vue'
+import ChatToolActivity from './tools/ChatToolActivity.vue'
 import TurnArtifacts from './tools/TurnArtifacts.vue'
 import { type TurnArtifactItem, extractTurnArtifacts, needsSentFileDetails } from './tools/turnArtifacts'
 import { useTurnCollapse } from './tools/useTurnCollapse'
@@ -169,10 +169,10 @@ import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
 import { chatSubagentLinkKey, chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
-import GuguChatMessageRow from './GuguChatMessageRow.vue'
+import ChatMessageRow from './ChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
 import { createBottomFollow } from './bottomFollow'
-import GuguChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './GuguChatScrollToBottom.vue'
+import ChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './ChatScrollToBottom.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
 import DocumentFindBar from '../../viewers/DocumentFindBar.vue'

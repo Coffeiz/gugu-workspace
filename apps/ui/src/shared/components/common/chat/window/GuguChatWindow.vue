@@ -12,10 +12,10 @@
     <ConfirmDialog :scope="chatConfirm" />
 
     <Transition name="chat-drop-fade">
-      <GuguChatDropOverlay v-if="isChatDragging && !dropFilesAsReferences" kind="attachment" />
+      <ChatDropOverlay v-if="isChatDragging && !dropFilesAsReferences" kind="attachment" />
     </Transition>
     <Transition name="chat-drop-fade">
-      <GuguChatDropOverlay v-if="refDropHover || (isChatDragging && dropFilesAsReferences)" kind="reference" />
+      <ChatDropOverlay v-if="refDropHover || (isChatDragging && dropFilesAsReferences)" kind="reference" />
     </Transition>
 
     <!-- 扫码绑定 IM 弹窗 / 侧边栏：由父组件通过插槽填充 -->
@@ -108,7 +108,7 @@
         </Transition>
       </div>
       </div>
-      <GuguChatMessageList
+      <ChatMessageList
         ref="messageListRef"
         :messages="messages" :session-id="sessionId" :is-group-session="isGroupSession"
         :interaction-answer-mode="interactionAnswerMode"
@@ -123,7 +123,7 @@
         @secret-submit="onSecretSubmit" @secret-cancel="onSecretCancel" @reference-click="onReferenceClick"
       />
 
-      <GuguChatQueue :pending-queue="pendingQueue" :messages="messages" :session-id="sessionId"
+      <ChatQueue :pending-queue="pendingQueue" :messages="messages" :session-id="sessionId"
         :streaming="streaming" :expanded="expanded" :on-change-queued="onChangeQueued" :on-open-file="onOpenFile"
         :editing="queueDraftLoading" :editable="!$slots.composer && !recording && !attUploading && !previewOnly"
         @edit-queued="emit('editQueued', $event)"
@@ -135,7 +135,7 @@
 
       <!-- 输入框 -->
       <slot name="composer">
-        <GuguChatComposer
+        <ChatComposer
           ref="composerRef"
           v-model="inputTextModel"
           :owner-z="props.ownerZ" :session-id="sessionId"
@@ -169,7 +169,7 @@ import { createConfirmDialogScope } from '@/composables/core/useConfirmDialog'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 const chatConfirm = createConfirmDialogScope()
 import PersistentRunIndicator from '../common/PersistentRunIndicator.vue'
-import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
+import ChatDropOverlay from './ChatDropOverlay.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -180,16 +180,16 @@ import Icon from '@/components/common/icons/Icon.vue'
  * 不拥有任何业务状态——messages / inputText / 附件 / 录音 / 流式 / 会话全部由父组件
  * 传入（props）或通过回调（onXxx）通知父组件。
  *
- * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供窗口位形动画测量）、messageListRef（GuguChatMessageList 实例，暴露 el/scrollToIndex）、
- * composerRef（GuguChatComposer 实例，暴露 focus 等编辑器方法）。通过
+ * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供窗口位形动画测量）、messageListRef（ChatMessageList 实例，暴露 el/scrollToIndex）、
+ * composerRef（ChatComposer 实例，暴露 focus 等编辑器方法）。通过
  * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatSession。
  */
 import BackgroundTasks from '../messages/tools/BackgroundTasks.vue'
 import { provideShellTasks } from '../messages/tools/background'
 import GuguChatSubagentStatus from '../messages/tools/GuguChatSubagentStatus.vue'
-import GuguChatMessageList from '../messages/GuguChatMessageList.vue'
-import GuguChatComposer from '../composer/GuguChatComposer.vue'
-import GuguChatQueue from '../queue/GuguChatQueue.vue'
+import ChatMessageList from '../messages/ChatMessageList.vue'
+import ChatComposer from '../composer/ChatComposer.vue'
+import ChatQueue from '../queue/ChatQueue.vue'
 import GuguChatWorkspace from '../sessions/GuguChatWorkspace.vue'
 import SessionTitleEdit from '../sessions/SessionTitleEdit.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
@@ -306,7 +306,7 @@ const windowEl = ref<HTMLElement | null>(null)
 const chatRefTargetEl = ref<HTMLElement | null>(null)
 
 // ── 拖文件卡进聊天 = @ 引用（Runtime 投放目标：整个窗口都是判定区）──
-// 消费动作在 GuguChatComposer（插 chip），这里只负责目标注册与悬停遮罩。
+// 消费动作在 ChatComposer（插 chip），这里只负责目标注册与悬停遮罩。
 // 投放代理是 pointer-events:none，拖拽悬停时窗口能收到 pointer 事件；
 // 主键按下才视为拖拽悬停，普通划过不亮遮罩。松手（window pointerup）即清除，
 // 不然松开文件后指针仍在窗口里，遮罩会一直挂着。
@@ -345,9 +345,9 @@ function onRefPointerOver(event: PointerEvent) {
 function onRefPointerUp() { refDropHover.value = false }
 window.addEventListener('pointerup', onRefPointerUp, true)
 window.addEventListener('pointerup', onRefPointerUp)
-const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
+const messageListRef = ref<InstanceType<typeof ChatMessageList> | null>(null)
 provideShellTasks(props)
-const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
+const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 
 
 const pins = ref<SessionPin[]>([])
@@ -678,7 +678,7 @@ defineExpose({
 }
 
 .popup-icon-btn.chat-close-btn:hover:not(:disabled) { background: var(--close-button-danger-bg); color: var(--close-button-danger-fg); }
-/* 消息列表容器与内部结构渲染于 GuguChatMessageList.vue，需要 :deep() 穿透 */
+/* 消息列表容器与内部结构渲染于 ChatMessageList.vue，需要 :deep() 穿透 */
 :deep(.chat-messages) {
   flex: 1; overflow-y: auto; overflow-x: hidden; position: relative;
 }

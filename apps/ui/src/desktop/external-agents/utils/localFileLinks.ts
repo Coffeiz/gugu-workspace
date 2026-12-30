@@ -1,5 +1,5 @@
-import { libraryLinkPattern } from '@/components/common/gugu-chat/messages/useChatFileTargets'
-import { chatInlineFileIcon, chatInlineLinkClass } from '@/components/common/gugu-chat/messages/chatInlineLinks'
+import { libraryLinkPattern } from '@/components/common/chat/messages/useChatFileTargets'
+import { chatInlineFileIcon, chatInlineLinkClass } from '@/components/common/chat/messages/chatInlineLinks'
 
 const suffix = /(?:#L(\d+)(?:C\d+)?(?:-L?(\d+)(?:C\d+)?)?|:(\d+)(?::\d+)?)$/i
 

@@ -3,22 +3,22 @@ import { nativeProviders } from '@gugu/external-agents/contracts'
 import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
-import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
-import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
-import { useVoiceAvailability } from '@/components/common/gugu-chat/composer/useVoiceAvailability'
-import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
+import ChatModelPicker from '@/components/common/chat/composer/ChatModelPicker.vue'
+import { useVoiceAvailability } from '@/components/common/chat/composer/useVoiceAvailability'
+import { useChatAttachments } from '@/components/common/chat/composer/useChatAttachments'
 import { buildThinkingOptions } from '@/utils/llmThinkingOptions'
 import { showAppError } from '@/composables/core/useAppToast'
 import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/voice-input'
 import { externalDraftKey } from '../composables/useExternalDrafts'
 import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 import { useDesktopReference, referenceDroppedFile } from '../../shell/droppedReference'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
 import { local, label } from '../utils/locale'
-import type { ChatFile } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatFile } from '@/components/common/chat/chatTypes'
 import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
 
 const props = defineProps<{
@@ -123,7 +123,7 @@ let disposed = false
 const sending = ref(false)
 const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(readVoiceAvailability)
 void loadVoiceAvailability()
-const composer = ref<InstanceType<typeof GuguChatComposer>>()
+const composer = ref<InstanceType<typeof ChatComposer>>()
 const openReference = useDesktopReference()
 const drafts = inject(externalDraftKey, null)
 const sessionId = props.detail.id
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <GuguChatComposer
+  <ChatComposer
     text-only
     :suggest-objects="suggestReferences"
     :command-options="commands"
@@ -484,5 +484,5 @@ onBeforeUnmount(() => {
         :persistent="supportsPersistent ? persistent : undefined" @toggle-persistent="togglePersistent"
         @update:effort-index="changeLevel" @reselect-effort="persistent && changeLevel($event)" />
     </template>
-  </GuguChatComposer>
+  </ChatComposer>
 </template>

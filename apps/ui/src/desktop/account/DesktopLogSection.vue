@@ -7,7 +7,7 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import LogMessage from '@/components/common/logs/LogMessage.vue'
-import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
+import { copyTextToClipboard } from '@/components/common/chat/messages/copyTextToClipboard'
 import { showAppError } from '@/composables/core/useAppToast'
 
 const props = defineProps<{

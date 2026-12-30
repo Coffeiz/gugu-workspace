@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import Citations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import Citations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { renderMd } from '@/components/common/chat/messages/markdown'
 import { createApp, h, inject } from 'vue'
 import { createPinia } from 'pinia'
 import { DESKTOP_CHANNELS as c } from '@gugu/core/desktop'
@@ -14,7 +14,7 @@ import { projectAccessKey } from '@/api/projects'
 import { subscribeDesktopAgentRunChanges } from '@desktop/shell/agent-session-transport'
 import { downloadDesktopAgentAttachment } from '@desktop/shell/agent-attachment-transport'
 import { requestDesktopAgentModel } from '@desktop/account/agent-model-transport'
-import { chatCitationSiteKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { chatCitationSiteKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { i18n } from '@/i18n'
 
 const invoke = vi.fn()

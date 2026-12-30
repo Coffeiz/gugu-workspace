@@ -14,14 +14,14 @@
     <span v-if="msg.subagentElapsedMs !== undefined" class="msg-speaker-subagent-duration" aria-hidden="true">{{ formatToolDuration(msg.subagentElapsedMs) }}</span>
     <FlipChevron :open="subagentExpanded" aria-hidden="true" />
   </button>
-  <GuguChatAgentMessageSource v-else-if="msg.agentMessage" :source="msg.agentMessage"
+  <ChatMessageSource v-else-if="msg.agentMessage" :source="msg.agentMessage"
     :label="agentBrand?.name || msg.agentMessage.from_agent || t('chatUi.agentMessage')">
     <template #icon="{ size }">
       <component v-if="agentBrand" :is="agentBrand.icon" :driver-id="agentBrand.driverId" :size="size" />
       <span v-else-if="!msg.agentMessage.from_agent" class="msg-speaker-bird" aria-hidden="true"
         :style="{ width: size + 'px', height: size + 'px' }" />
     </template>
-  </GuguChatAgentMessageSource>
+  </ChatMessageSource>
   <div v-else-if="memberSpeaker" class="msg-speaker">{{ memberSpeaker }}</div>
   <div v-for="(quote, index) in userMessage.quotes" :key="`message-quote:${index}`" class="msg-quoted" :title="quote">
     {{ displayQQFaces(quote) }}
@@ -68,7 +68,7 @@
     <div v-if="f.transcript && isTranscriptOpen(f)" class="msg-voice-transcript">{{ f.transcript }}</div>
     <div v-else-if="f.transcript_status === 'empty' && isTranscriptOpen(f)" class="msg-voice-transcript">{{ t('chat.transcriptionEmpty') }}</div>
     </template>
-    <GuguChatGeneratedImage v-else-if="msg.generatedImageToolCallId && isImageFile(f)" :file="f"
+    <ChatGeneratedImage v-else-if="msg.generatedImageToolCallId && isImageFile(f)" :file="f"
       :initial-aspect-ratio="generatedImageRatio" :seed="imageGenerationCallKey(msg, msg.generatedImageToolCallId)"
       @open="$emit('openFile', $event)" />
     <button v-else-if="f.qq_face || isImageFile(f)" type="button" class="msg-image-attachment"
@@ -151,7 +151,7 @@
       </ActionButton>
     </div>
   </div>
-  <GuguChatMessageFooter
+  <ChatMessageFooter
     v-if="!msg.files?.some(file => file.referenceId) || msg.text?.trim()"
     :timestamp="visibleTimestamp" :copied="copiedId === msg.id" :show-copy="showCopy"
     :can-quote="canQuoteMessage" :can-pin="canPin" :pinned="pinned"
@@ -160,7 +160,7 @@
 </template>
 
 <script setup lang="ts">
-import GuguChatMessageFooter from './GuguChatMessageFooter.vue'
+import ChatMessageFooter from './ChatMessageFooter.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -177,9 +177,9 @@ import { translateAgentError } from '@/i18n'
  */
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import GuguChatCitations from './GuguChatCitations.vue'
-import GuguChatAgentMessageSource from './GuguChatAgentMessageSource.vue'
+import ChatMessageSource from './ChatMessageSource.vue'
 import ArtifactFileCard from './tools/ArtifactFileCard.vue'
-import GuguChatGeneratedImage from './GuguChatGeneratedImage.vue'
+import ChatGeneratedImage from './ChatGeneratedImage.vue'
 import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
 import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatReference, type InteractionAnswerMode } from '../chatTypes'

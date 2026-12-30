@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useWindowTitle } from '@desktop/useWindowTitle'
 import { onUnmounted, ref } from 'vue'
-import GuguChatFab from '@/components/common/gugu-chat/window/GuguChatFab.vue'
+import GuguChatFab from '@/components/common/chat/window/GuguChatFab.vue'
 import { chatFab } from './bridge'
 
 useWindowTitle('Ball')

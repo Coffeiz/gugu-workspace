@@ -7,20 +7,20 @@ import { useRouter } from 'vue-router'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
-import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
-import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
-import { chatAgentBrandKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import { useChatObjectNavigation } from '@/components/common/gugu-chat/messages/useChatObjectNavigation'
-import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
+import ChatMessageList from '@/components/common/chat/messages/ChatMessageList.vue'
+import { useChatMessageCopy } from '@/components/common/chat/messages/useChatMessageActions'
+import { chatAgentBrandKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { useChatObjectNavigation } from '@/components/common/chat/messages/useChatObjectNavigation'
+import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 import ExternalQueue from './ExternalQueue.vue'
 import type { QueueChange } from '../types'
-import PersistentRunIndicator from '@/components/common/gugu-chat/common/PersistentRunIndicator.vue'
+import PersistentRunIndicator from '@/components/common/chat/common/PersistentRunIndicator.vue'
 import ExternalComposer from './ExternalComposer.vue'
-import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
+import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
 import { useExternalWorkspaces } from '../composables/useExternalWorkspaces'
 import { i18n } from '@/i18n'
-import { useChatFileTargets } from '@/components/common/gugu-chat/messages/useChatFileTargets'
+import { useChatFileTargets } from '@/components/common/chat/messages/useChatFileTargets'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { usePathFileAccess } from '@/services/pathFileAccess'
@@ -31,10 +31,10 @@ import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import { createExternalClient } from '../client'
 import { useDesktopReference } from '../../shell/droppedReference'
-import { type ChatFile, type ChatMessage, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import { type ChatFile, type ChatMessage, type ChatReference } from '@/components/common/chat/chatTypes'
 import { decodeMindFileReference } from '@/composables/mind/fileReference'
 import { openPreviewLightbox, closePreviewLightbox } from '@/composables/shared/usePreviewLightbox'
-import GuguChatDropOverlay from '@/components/common/gugu-chat/window/GuguChatDropOverlay.vue'
+import ChatDropOverlay from '@/components/common/chat/window/ChatDropOverlay.vue'
 import { externalChatMessages, externalViewedImagePaths } from '../utils/externalChatRows'
 import InteractionPromptCard from './InteractionPromptCard.vue'
 import { desktopAgentBrand } from '../agentBrand'
@@ -134,7 +134,7 @@ function switchWorkspace(workspace: string) {
   emit('workspace', workspace)
 }
 const composer = ref<InstanceType<typeof ExternalComposer>>()
-const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
+const messageListRef = ref<InstanceType<typeof ChatMessageList> | null>(null)
 const { copiedId, copyMsg } = useChatMessageCopy<number>()
 
 function quoteMessage(msg: ExternalMessage) {
@@ -358,7 +358,7 @@ const projected = computed(() =>
 
     <template v-else>
       <!-- 顶栏沿用 GuguChat 单行结构：标题 + 真实工作区（删除已在列表行 hover 提供） -->
-      <GuguChatDropOverlay v-if="composer?.isChatDragging" kind="reference" />
+      <ChatDropOverlay v-if="composer?.isChatDragging" kind="reference" />
       <header class="mail-pane-toolbar chat-header ea-detail-head">
         <ActionButton class="ea-back-btn" fit variant="secondary" @click="emit('back')">
           <Icon name="action.back" size="sm" />
@@ -406,7 +406,7 @@ const projected = computed(() =>
         <div v-if="isBusy && detail.persistentRun" class="chat-pin-float">
           <PersistentRunIndicator :started-at="detail.persistentStartedAt" />
         </div>
-        <GuguChatMessageList
+        <ChatMessageList
           ref="messageListRef"
           class="ea-message-list"
           :messages="projected.messages"
@@ -476,10 +476,10 @@ const projected = computed(() =>
               @respond="emit('respond', $event)"
             />
           </template>
-        </GuguChatMessageList>
+        </ChatMessageList>
       </div>
 
-      <!-- 直接对齐 GuguChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
+      <!-- 直接对齐 ChatComposer：通栏底栏（border-top）+ 40px 编辑区 + 28px 圆角方形发送按钮 + 11px 工具栏 -->
       <ExternalQueue v-if="detail.queue?.length && changeQueue" :key="'queue-' + detail.id"
         :detail="detail" :change="changeQueue"
         :has-draft="() => Boolean(composer?.hasComposerDraft())"
@@ -503,10 +503,10 @@ const projected = computed(() =>
   </section>
 </template>
 
-<style scoped src="@/components/common/gugu-chat/messages/chat-bubbles.css"></style>
+<style scoped src="@/components/common/chat/messages/chat-bubbles.css"></style>
 <style scoped src="@/views/Mail/mail-layout.css"></style>
-<style scoped src="@/components/common/gugu-chat/sessions/workspace-picker.css"></style>
-<style scoped src="@/components/common/gugu-chat/window/chatFloat.css"></style>
+<style scoped src="@/components/common/chat/sessions/workspace-picker.css"></style>
+<style scoped src="@/components/common/chat/window/chatFloat.css"></style>
 <style scoped>
 .ea-empty-wrap {
   display: flex;

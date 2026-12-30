@@ -9,7 +9,7 @@ import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
 export function requestDesktopAgentSessions(command: { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }): Promise<{ mode: 'local' | 'isolated' }>
-export function requestDesktopAgentSessions(command: { action: 'model'; id:number;full:true; modelId?:string;version?:number;effort?:string;importOnly?:boolean }): Promise<import('@/components/common/gugu-chat/messages/chatPresentationAccess').ChatPreferences>
+export function requestDesktopAgentSessions(command: { action: 'model'; id:number;full:true; modelId?:string;version?:number;effort?:string;importOnly?:boolean }): Promise<import('@/components/common/chat/messages/chatPresentationAccess').ChatPreferences>
 export function requestDesktopAgentSessions(command: { action: 'model'; id: number; modelId?: string }): Promise<string | null>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'pins' }>): Promise<{ items: import('@gugu/core/agent-sessions').SessionPin[] }>
 export function requestDesktopAgentSessions(command: { action: 'forgetMemory'; query: string; revision?: string }): Promise<{ count: number; revision: string }>

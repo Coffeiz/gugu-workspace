@@ -2,8 +2,8 @@
 import { createApp, h, nextTick, reactive } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
-import PersistentRunIndicator from '@/components/common/gugu-chat/common/PersistentRunIndicator.vue'
-import type { PersistentTiming } from '@/components/common/gugu-chat/composables/usePersistentTimer'
+import PersistentRunIndicator from '@/components/common/chat/common/PersistentRunIndicator.vue'
+import type { PersistentTiming } from '@/components/common/chat/composables/usePersistentTimer'
 
 it('初始等待、计时来源切换、分钟进位、到期与续期遵循同一时钟', async () => {
   vi.useFakeTimers()

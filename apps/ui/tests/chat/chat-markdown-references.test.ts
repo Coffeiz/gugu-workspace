@@ -8,17 +8,17 @@ import { skillAccessKey } from '@/services/resourceAccess'
 import { webMindAccess } from '@web/mind/access'
 import { projectAccessKey } from '@/api/projects'
 import { webProjectAccess } from '@web/projects/access'
-import { splitChatMessageQuotes } from '@/components/common/gugu-chat/messages/cards/chatDocText'
-import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import { splitChatMessageQuotes } from '@/components/common/chat/messages/cards/chatDocText'
+import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import { createWebChatModelCatalog } from '@web/chat/modelCatalog'
-import { chatAttachmentImageKey, chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { decorateChatSources, readChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
-import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { findClickedChatReference, type ChatMessage, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
-import { useChatSources } from '@/components/common/gugu-chat/sessions/useChatSources'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
+import { chatAttachmentImageKey, chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/chat/messages/chatPresentationAccess'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { decorateChatSources, readChatSources } from '@/components/common/chat/sessions/chatSources'
+import { mapSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
+import { findClickedChatReference, type ChatMessage, type ChatReference } from '@/components/common/chat/chatTypes'
+import { useChatSources } from '@/components/common/chat/sessions/useChatSources'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { projectDeadlinePresentation } from '@/composables/shared/useProjectCardBasics'
 import { runtime } from '@/interaction/runtime'
@@ -57,7 +57,7 @@ it('文件和网页链接使用共用图标样式，保留点击目标及图片�
 })
 
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
-  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
+  overrides: Partial<InstanceType<typeof ChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -70,11 +70,11 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
     onToggleAutomaticMode: noop, onRemoveAtt: noop, onOpenFile: noop, onStartRecord: noop, onCancelRecord: noop,
     onStopRecord: noop, onFilePicked: noop, onPaste: noop, onReferenceClick, onSend: noop, onStopStreaming: noop,
   }
-  const composer = shallowRef<InstanceType<typeof GuguChatComposer>>()
+  const composer = shallowRef<InstanceType<typeof ChatComposer>>()
   const app = createApp({
     setup() {
       provideRuntime(runtime)
-      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer })
+      return () => h(ChatComposer, { ...props, ...overrides, ref: composer })
     },
   }).use(createPinia()).use(i18n)
   app.provide(mindAccessKey, webMindAccess)
@@ -415,7 +415,7 @@ it('从历史响应恢复只含引用的消息后，可从消息行打开引用'
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: msg!, sessionId: 17, isGroupSession: false, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onReferenceClick,
   }).use(i18n)
@@ -671,7 +671,7 @@ it('单图附件按原始比例预留高度，旧附件重新挂载时复用已�
   const readImage = vi.fn(async () => new Blob())
   const mountImage = (attachment: typeof file & { _thumbUrl?: string; img_width?: number; img_height?: number }) => {
     const host = document.createElement('div')
-    const app = createApp(GuguChatMessageRow, {
+    const app = createApp(ChatMessageRow, {
       msg: { id: 1, role: 'user', time: '', text: '', files: [attachment] },
       sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer',
       copiedId: null, voicePlayingId: null, voiceBars: [],

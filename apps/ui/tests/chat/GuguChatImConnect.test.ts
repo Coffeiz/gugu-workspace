@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, ref } from 'vue'
-import GuguChatImConnect from '@/components/common/gugu-chat/im/GuguChatImConnect.vue'
+import GuguChatImConnect from '@/components/common/chat/im/GuguChatImConnect.vue'
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
@@ -11,7 +11,7 @@ vi.mock('@/components/common/icons/Icon.vue', async () => {
   const { h } = await import('vue')
   return { default: { render: () => h('span') } }
 })
-vi.mock('@/components/common/gugu-chat/sessions/SessionTitleEdit.vue', async () => {
+vi.mock('@/components/common/chat/sessions/SessionTitleEdit.vue', async () => {
   const { h } = await import('vue')
   return { default: { props: ['title'], render() { return h('span', { class: 'test-session-title' }, this.title) } } }
 })

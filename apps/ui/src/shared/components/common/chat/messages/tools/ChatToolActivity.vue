@@ -1,6 +1,6 @@
 <template>
   <section class="tool-activity">
-    <GuguChatActivityLine button :aria-expanded="expanded" :label="displayedLabel"
+    <ChatActivityLine button :aria-expanded="expanded" :label="displayedLabel"
       :indicator="displayedPhase === 'running' || displayedPhase === 'parallel' ? 'running' : displayedPhase === 'processing' ? 'dots' : 'arrow'"
       :typing="typing" :motion-key="displayedPhase === 'complete' && !revealCompletion ? undefined : displayedKey"
       :reveal="displayedPhase === 'complete' ? revealCompletion : !primaryTool?._replayedTool"
@@ -12,7 +12,7 @@
         </template>
       </template>
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
-    </GuguChatActivityLine>
+    </ChatActivityLine>
     <div class="activity-timeline">
       <template v-for="{ tool, image } in timeline" :key="tool.id">
         <Transition
@@ -28,7 +28,7 @@
         >
           <div v-if="expanded" class="activity-reveal">
             <div class="activity-details">
-              <GuguChatToolBubble
+              <ChatToolBubble
                 :msg="tool" :session-id="sessionId"
                 :subagent-names="subagentNames" :expanded="expandedTools.has(String(tool.id))"
                 @update:expanded="value => $emit('detail', tool.id, value)"
@@ -59,7 +59,7 @@
         <div v-if="imagesOpen" class="activity-reveal">
           <div class="activity-details">
             <div class="viewed-strip">
-              <GuguChatViewedImage v-for="({ id, file }, index) in images" :key="id" :file="file" :index="index + 1"
+              <ChatViewedImage v-for="({ id, file }, index) in images" :key="id" :file="file" :index="index + 1"
                 @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)" />
             </div>
           </div>
@@ -73,11 +73,11 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import GuguChatActivityLine from './GuguChatActivityLine.vue'
-import GuguChatToolBubble from './GuguChatToolBubble.vue'
+import ChatActivityLine from './ChatActivityLine.vue'
+import ChatToolBubble from './ChatToolBubble.vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import GuguChatViewedImage from './GuguChatViewedImage.vue'
+import ChatViewedImage from './ChatViewedImage.vue'
 import { viewedImage } from '@gugu/agent/sessions/tool-labels'
 import type { ChatMessage, ChatFile, ChatReference } from '../../chatTypes'
 import { imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'

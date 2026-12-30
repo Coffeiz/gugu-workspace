@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { renderMd } from '@/components/common/chat/messages/markdown'
 
 const props = defineProps<{ title:string; body:string; resizable?:boolean }>()
 const text = computed(()=>['```gugu-ui',props.body.trim(),'```'].join('\n'))

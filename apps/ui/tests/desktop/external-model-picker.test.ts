@@ -10,7 +10,7 @@ import { i18n } from '@/i18n'
 import ExternalComposer from '@desktop/external-agents/components/ExternalComposer.vue'
 import type { ExternalSessionDetail } from '@desktop/external-agents/types'
 
-vi.mock('@/components/common/gugu-chat/composer/GuguChatComposer.vue', () => ({
+vi.mock('@/components/common/chat/composer/ChatComposer.vue', () => ({
   default: { template: '<slot name="models" />' },
 }))
 

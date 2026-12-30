@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, nextTick, ref } from 'vue'
-import { useChatWindow } from '@/components/common/gugu-chat/window/useChatWindow'
-import { LAST_WINDOW_MODE_KEY } from '@/components/common/gugu-chat/chatConstants'
+import { useChatWindow } from '@/components/common/chat/window/useChatWindow'
+import { LAST_WINDOW_MODE_KEY } from '@/components/common/chat/chatConstants'
 
 vi.mock('@/stores/audio', () => ({ audioTrackKey: () => null, useAudioStore: () => ({ file: null }) }))
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({}) }))

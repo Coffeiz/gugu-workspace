@@ -10,9 +10,9 @@ import { expect, it, vi } from 'vitest'
 import { toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
 import { getLocale, i18n } from '@/i18n'
 import { installEnterDirective } from '@/directives/enter'
-import { toolActivityLabel } from '@/components/common/gugu-chat/messages/tools/toolActivity'
+import { toolActivityLabel } from '@/components/common/chat/messages/tools/toolActivity'
 import { externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
-import { createBottomFollow } from '@/components/common/gugu-chat/messages/bottomFollow'
+import { createBottomFollow } from '@/components/common/chat/messages/bottomFollow'
 import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
 import type { ExternalMessage } from '@desktop/external-agents/types'
 
@@ -419,7 +419,7 @@ it('会话中的绝对路径先解析授权引用，相对路径跟随会话工�
 it('外部消息中的活动、笔记、画布便签、目录和拖入文件通过桌面入口定位', async () => {
   const { createPinia } = await import('pinia')
   const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
-  const { chatCalendarEventsKey } = await import('@/components/common/gugu-chat/messages/chatPresentationAccess')
+  const { chatCalendarEventsKey } = await import('@/components/common/chat/messages/chatPresentationAccess')
   const { fileOpenAccessKey } = await import('@/services/fileOpenAccess')
   const { pathFileAccessKey } = await import('@/services/pathFileAccess')
   const { pathFilesApi } = await import('@/services/api')
@@ -480,7 +480,7 @@ it('本地文件识别拒绝远程地址、越界路径和无效行号，保留�
 
 it('原生历史中的文件引用只显示一次，独立附件和额外的同名标签仍保留', async () => {
   const { default: ExternalAttachments } = await import('@desktop/external-agents/components/ExternalAttachments.vue')
-  const { renderChatMd } = await import('@/components/common/gugu-chat/messages/markdown')
+  const { renderChatMd } = await import('@/components/common/chat/messages/markdown')
   const message = reactive<ExternalMessage>({
     id: 'sample', role: 'user', createdAt: '', text: '我@的是什么',
     references: [{ id: 'history-0', type: 'file', label: 'README.md' }],
