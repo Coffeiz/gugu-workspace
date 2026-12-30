@@ -28,6 +28,7 @@ export const nativeDrivers = Object.keys(nativeProviders) as NativeDriver[]
 export type ExternalAgentDriverId = 'gugu' | keyof typeof nativeProviders
 
 export type ExternalAgentConnectionState =
+  | 'unchecked'
   | 'not_installed'
   | 'incompatible'
   | 'installed'
@@ -262,7 +263,7 @@ export type Command =
   | { action: 'usage'; driverId: NativeDriver; force?: boolean }
   | { action: 'locate' | 'installations'; driverId: NativeDriver }
   | { action: 'selectInstallation'; driverId: NativeDriver; key: string }
-  | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean }
+  | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean; cached?: boolean }
   | { action: 'create'; id: string; input: CreateExternalSessionInput }
   | { action: 'list' }
   | { action: 'catalog'; driverId: NativeDriver; force?: boolean }

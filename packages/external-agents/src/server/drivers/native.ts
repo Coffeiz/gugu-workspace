@@ -495,16 +495,24 @@ export class NativeDriverClient implements AgentDriver {
     if (!this.native || (id && this.native !== id)) throw new Error()
   }
   private catalogPage?: Promise<Frame>
+  private catalogPageCache?: { value: Frame; expiresAt: number }
+  private static readonly CATALOG_CACHE_TTL_MS = 5 * 60 * 1000
   private codexCatalogPage() {
+    if (this.catalogPageCache && Date.now() < this.catalogPageCache.expiresAt) {
+      return Promise.resolve(this.catalogPageCache.value)
+    }
     return this.catalogPage ??= this.rpc.call('model/list', { includeHidden: false })
+      .then(page => {
+        this.catalogPageCache = { value: page, expiresAt: Date.now() + NativeDriverClient.CATALOG_CACHE_TTL_MS }
+        return page
+      })
       .finally(() => { this.catalogPage = undefined })
   }
   // 常规历史查询不加载写入会话。
   async readCodexHistory(ref: ExternalSessionRef, workspace: string) {
     this.check(ref)
     if (this.acp || this.native) throw new Error()
-    await this.verify(ref.driverInstanceId)
-    // 只合并同一连接上的在途目录请求。各线程独立投影选中模型和消息。
+    // 合并同一连接上的模型目录请求并复用短 TTL 缓存；保留读后 verify 校验账号未切换。
     const [result, page] = await Promise.all([
       this.rpc.call('thread/read', { threadId: ref.nativeSessionId, includeTurns: true }),
       this.codexCatalogPage(),

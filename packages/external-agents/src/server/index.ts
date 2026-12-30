@@ -7,7 +7,9 @@ import { Discovery } from './discovery/index.js'
 import { DiscoveryCache } from './discovery/cache.js'
 import { ConnectionManager, connectionStatus } from './connection-manager.js'
 import { CodexHome, LoginRequired } from './codex-home.js'
-import { SessionPool, type WarmSessionScope } from './session-pool.js'
+import { SessionCache } from './session-cache.js'
+import { IdleResources } from './idle-resources.js'
+import { SESSION_IDLE_TTL_MS, SessionPool, type WarmSessionScope } from './session-pool.js'
 import { agentMessagePolicy, formatAgentMessageText, unwrapDeliveredText } from '@gugu/model-gateway/projection'
 import { SessionCatalog, validNativeId } from './catalog.js'
 import { PartialSelection, resolveInitialNativeModel } from './drivers/models.js'
@@ -108,7 +110,6 @@ export class ExternalService {
     const snapshot = this.managers.get(id)?.snapshot
     if (!snapshot?.instance || !snapshot.status.version || snapshot.instance !== this.identities.get(id)) return
     const client = this.pool.take(id)
-    this.pool.warm(id, snapshot.instance, snapshot.status.version)
     if (client) this.clients.add(client)
     return client
   }
@@ -134,7 +135,38 @@ export class ExternalService {
   }
   private clients = new Set<NativeDriverClient>()
   private historyLocations: HistoryLocations = new WeakMap()
-  private cache = new Map<string, ExternalSessionDetail>()
+  private pressure = 0
+  private readonly uses = new Map<string, number>()
+  private readonly cache = new SessionCache(key =>
+    this.uses.has(key) || this.active.has(key) || this.starting.has(key) || this.restoring.has(key) ||
+    this.configuring.has(key) || this.deleting.has(key) || this.draining.has(key) || this.steering.has(key))
+
+  private parkDetail(key: string) {
+    if (!this.closed) this.cache.park(key, this.pressure >= 2)
+  }
+
+  private readonly idleManagers = new IdleResources<NativeDriver, NativeDriver>(nativeDrivers.length, SESSION_IDLE_TTL_MS, id => {
+    const manager = this.managers.get(id)
+    if (!manager || this.closed || this.uses.has(id)) return
+    // 正常内存压力下保留轻量管理连接，避免 Codex 等驱动切换时反复冷启动；仅压力升高或退出时回收。
+    if (this.pressure < 2 || manager.busy || manager.usageState?.refreshing || this.changing.has(id) ||
+        [...this.active.keys()].some(key => this.cache.get(key)?.driverId === id)) {
+      this.idleManagers.park(id, id)
+      return
+    }
+    this.managers.delete(id)
+    manager.close()
+    this.changed('idle:' + id, randomUUID(), 1, this.store.generation)
+  })
+
+  setMemoryPressure(level: number) {
+    this.pressure = level
+    this.pool.setPressure(level)
+    if (level >= 2) {
+      this.cache.trim()
+      this.idleManagers.clear()
+    }
+  }
   private identities = new Map<string, string>()
   private closed = false
   private deleting = new Set<string>()
@@ -240,6 +272,7 @@ export class ExternalService {
     this.clients.clear()
     this.checked.clear()
     this.cache.clear()
+    this.idleManagers.clear()
     this.store.close()
   }
   private readonly catalog = new SessionCatalog()
@@ -330,7 +363,7 @@ export class ExternalService {
     this.identities.delete(id)
   }
 
-  // 主窗口就绪后仅启动管理连接，执行进程等进入智能体页面再预热。
+  // 主窗口就绪后仅预热轻量管理连接（不预热执行进程），避免首次切入外部 Agent 时冷启动卡顿。
   async preconnect() {
     if (this.closed) return
     await Promise.all(nativeDrivers.map(async id => {
@@ -340,6 +373,13 @@ export class ExternalService {
       if (!this.closed && manager.snapshot === snapshot) manager.usage()
     }))
   }
+
+  sweepIdleProcesses() {
+    this.pool.sweep()
+    this.idleManagers.sweep()
+    this.cache.sweep()
+  }
+
   resetApprovals() {
     for (const id of nativeDrivers) if (this.discovery.cache.read(id).lastApproval)
       this.discovery.cache.save(id, { lastApproval: undefined })
@@ -377,6 +417,7 @@ export class ExternalService {
       this.pool.discard(id)
     }, this.reportProbeFailure)
     this.managers.set(id, manager)
+    if (!this.uses.has(id)) this.idleManagers.park(id, id)
     return manager
   }
   private invalidateAccount(id: NativeDriver) {
@@ -416,6 +457,7 @@ export class ExternalService {
   }
   private view(b: Binding, summaryOnly = false): ExternalSessionDetail {
     const cached = this.cache.get(b.id)
+    const preview = this.cache.preview(b.id)
     const persistentStartedAt = summaryOnly ? undefined : this.active.get(b.id)?.persistentStartedAt
     return {
       id: b.id,
@@ -424,23 +466,23 @@ export class ExternalService {
       persistentRun: persistentStartedAt !== undefined, persistentStartedAt,
       steerDelivery: !summaryOnly && b.driver === 'codex' && b.state === 'running' && b.run &&
         this.active.get(b.id)?.delivery === b.latest ? b.latest ?? undefined : undefined,
-      titleSync: cached?.titleSync,
+      titleSync: cached?.titleSync ?? preview?.titleSync,
       draftSession: draftSession(b),
       sessionNumber: b.number + 2147483647,
       driverId: b.driver,
       workspace: b.workspace,
       directoryId: b.directory,
       approval: b.approval,
-      effort: b.effort ?? (nativeProviders[b.driver].effort === 'config' ? cached?.effort : undefined),
+      effort: b.effort ?? (nativeProviders[b.driver].effort === 'config' ? cached?.effort ?? preview?.effort : undefined),
       revision: b.revision,
       updatedAt: b.updated,
       state: b.state,
-      messageCount: cached?.messages.length ?? 0,
+      messageCount: cached?.messages.length ?? preview?.messageCount ?? 0,
       hasPendingInteraction: b.state === 'waiting',
-      lastPreview: cached?.messages.at(-1)?.text.slice(0, 80) ?? '',
-      selectedModelId: b.model ?? cached?.selectedModelId,
+      lastPreview: cached ? cached.messages.at(-1)?.text.slice(0, 80) ?? '' : preview?.lastPreview ?? '',
+      selectedModelId: b.model ?? cached?.selectedModelId ?? preview?.selectedModelId,
       commands: summaryOnly ? undefined : cached?.commands,
-      models: cached?.models,
+      models: summaryOnly ? undefined : cached?.models,
       messages: cached?.messages ?? [],
       pendingInteraction: cached?.pendingInteraction ?? null,
       lastError: b.intent ? '模型修改结果待核对' : cached?.lastError,
@@ -579,7 +621,7 @@ export class ExternalService {
     const reconcile = check && b.driver === 'codex' && b.state === 'unknown' ? b.run : null
     const shared = b.driver === 'codex' && !reconcile
     let dedicated: NativeDriverClient | undefined
-    let historyLoaded = false
+    let canWarmWorkspace = false
     try {
       const path = await this.root(b)
       if (this.closed) return
@@ -666,6 +708,7 @@ export class ExternalService {
           current = this.store.get(b.id)
         }
       }
+      this.cache.setReplayable(b.id, client.readHistory)
       const messages = !client.readHistory
         ? this.cache.get(b.id)?.messages ?? [] : this.historyMessages(b, history.items)
       this.cache.set(b.id, {
@@ -677,7 +720,7 @@ export class ExternalService {
         selectedModelId: current.model ?? history.models.current,
         lastError: undefined,
       })
-      historyLoaded = true
+      canWarmWorkspace = !warm
     } catch (error) {
       if (!this.closed && error instanceof MissingHistory && validNativeId(b.native))
         void this.syncCatalog(b.driver, true).catch(() => {})
@@ -696,7 +739,7 @@ export class ExternalService {
       if (dedicated) this.release(dedicated)
       // 读取完成后再补位，避免后台启动与前台的历史插件争用资源。
       const snapshot = this.managers.get(b.driver)?.snapshot
-      if (dedicated && historyLoaded && this.connected(b) && snapshot?.instance === b.instance && snapshot.status.version)
+      if (dedicated && canWarmWorkspace && this.connected(b) && snapshot?.instance === b.instance && snapshot.status.version)
         this.pool.warmAfterHistory(b, snapshot.status.version)
     }
   }
@@ -842,7 +885,7 @@ ${b.workspace} → ${target.path}
   }
   async peerVersion(id: keyof typeof nativeProviders, workspace: string) {
     if (!this.enabled(id) || this.closed) return null
-    if (!this.identities.has(id)) await this.manager(id).get(false, false, false)
+    if (!this.managers.has(id) || !this.identities.has(id)) await this.manager(id).get(false, false, false)
     const instance = this.identities.get(id)
     if (!instance || !this.enabled(id) || this.closed) return null
     const dir = await this.directory(workspace)
@@ -947,6 +990,7 @@ ${b.workspace} → ${target.path}
     } finally {
       if (client) this.release(client)
       this.starting.delete(c.id)
+      this.parkDetail(c.id)
     }
   }
   // 同轮只有输入栏写入的下一轮偏好可以推进版本，撤权和身份变化仍会使旧授权失效。
@@ -1085,6 +1129,49 @@ ${b.workspace} → ${target.path}
     if ('id' in c && this.configuring.has(c.id) && c.action !== 'read') throw new Error()
     if ('id' in c && c.action !== 'create' && !this.visible(this.store.get(c.id)))
       throw new Error('会话已归档')
+    if (c.action === 'probe' && c.cached) {
+      const id = driver(c.driverId)
+      this.idleManagers.peek(id)
+      const prefs = this.discovery.cache.read(id)
+      const manager = this.managers.get(id)
+      return { ...(manager?.snapshot?.status ?? { ...connectionStatus(id), state: 'unchecked' }),
+        enabled: prefs.enabled !== false, showUsage: prefs.showUsage !== false, lastApproval: prefs.lastApproval,
+        customLocation: !!prefs.preferred, usageState: manager?.usageState, mcpEnabled: this.store.mcpEnabled(id) }
+    }
+    if (c.action === 'usage' && !c.force) {
+      this.idleManagers.peek(c.driverId)
+      return this.managers.get(driver(c.driverId))?.usage(false)
+    }
+    const key = 'id' in c ? c.id : undefined
+    const id = c.action === 'create' ? driver(c.input.driverId) : 'driverId' in c ? driver(c.driverId) :
+      key ? this.store.get(key).driver : undefined
+    if (!id) return this.executeCommand(c, revalidate, origin)
+    this.idleManagers.take(id)
+    if (key) this.cache.acquire(key)
+    const keys = key ? [id, key] : [id]
+    for (const name of keys) this.uses.set(name, (this.uses.get(name) ?? 0) + 1)
+    try {
+      if (key && !this.cache.has(key) && this.cache.preview(key) &&
+          ['model', 'approval', 'historyReference', 'viewedImage', 'workspace'].includes(c.action)) {
+        await this.read(this.store.get(key))
+        revalidate?.()
+      }
+      return await this.executeCommand(c, revalidate, origin)
+    } finally {
+      for (const name of keys) {
+        const count = this.uses.get(name)! - 1
+        if (count) this.uses.set(name, count)
+        else this.uses.delete(name)
+      }
+      if (key) this.parkDetail(key)
+      if (!this.closed && !this.uses.has(id) && this.managers.has(id)) {
+        this.idleManagers.park(id, id)
+        if (this.pressure >= 2) this.idleManagers.discard(id)
+      }
+    }
+  }
+
+  private async executeCommand(c: Command, revalidate?: () => void, origin?: MessageOrigin) {
     switch (c.action) {
       case 'configure':
       case 'signOut':
@@ -1094,15 +1181,18 @@ ${b.workspace} → ${target.path}
         const manager = this.manager(id)
         const cached = this.sessionModels(id)
         if (cached) return cached
-        const snapshot = id === 'codex' ? await manager.get() : manager.snapshot
+        const snapshot = await manager.get()
         if (!snapshot?.client) throw new Error()
         const choices = await snapshot.client.listModels()
         revalidate?.()
         if (this.closed || manager.snapshot !== snapshot) throw new Error()
         return choices
       }
-      case 'usage':
-        return this.manager(driver(c.driverId)).usage(c.force === true)
+      case 'usage': {
+        const manager = this.manager(driver(c.driverId))
+        await manager.get()
+        return manager.usage(true)
+      }
       case 'probe': {
         const id = driver(c.driverId)
         const prefs = this.discovery.cache.read(id)
@@ -1110,7 +1200,7 @@ ${b.workspace} → ${target.path}
         if (!options.enabled) return { ...connectionStatus(id), ...options, state: 'installed' }
         const login = nativeProviders[id].activation === 'manual' && c.login === true
         const { status, instance } = await this.manager(id).get(login || c.force === true, false, login)
-        if (!this.closed && instance && status.version) this.pool.warm(id, instance, status.version)
+        if (!this.closed && c.force && instance && status.version) this.pool.warm(id, instance, status.version)
         return { ...status, ...options, lastApproval: this.discovery.cache.read(id).lastApproval, customLocation: !!this.discovery.cache.read(id).preferred, usageState: this.manager(id).usageState, mcpEnabled: this.store.mcpEnabled(id) }
       }
       case 'catalog':
@@ -1397,6 +1487,7 @@ ${b.workspace} → ${target.path}
       }
     } finally {
       this.draining.delete(id)
+      this.parkDetail(id)
     }
   }
   private async steer(id: string, change: Extract<QueueChange, { kind: 'steer' }>, validate?: () => void) {
@@ -1678,9 +1769,10 @@ ${b.workspace} → ${target.path}
       this.commit(b, live, state, undefined, undefined, known)
     } finally {
       if (this.active.get(b.id) === live) this.active.delete(b.id)
-      // 回合结束立即撤销本轮 MCP 代理权限；仅在正常完成且绑定仍有效时按 30 分钟空闲 TTL 保活进程。
+      // 回合结束立即撤销本轮 MCP 代理权限；仅在正常完成且绑定仍有效时按空闲回收策略保活进程。
       client.setAccess(undefined)
       const latest = !this.closed && this.store.has(b.id) ? this.store.get(b.id) : undefined
+      if (latest && !client.readHistory) this.cache.setReplayable(b.id, false)
       const state = this.cache.get(b.id)?.state
       if (
         latest &&
@@ -1714,6 +1806,7 @@ ${b.workspace} → ${target.path}
           }
         }
       }
+      this.parkDetail(b.id)
       if (!this.closed && this.store.has(b.id) && ['completed', 'cancelled'].includes(this.store.get(b.id).state))
         void this.drain(b.id)
       // 等待断开的客户端释放写锁。仅为本次断线补查一次，不重新投递。

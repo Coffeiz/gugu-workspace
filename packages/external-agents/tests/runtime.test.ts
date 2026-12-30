@@ -1157,13 +1157,13 @@ it('事件流无终态结束后，无需再次打开页面也会补查一次原�
   const { store, binding, id } = fixture()
   const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
   const proto = NativeDriverClient.prototype
-  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
   vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
     this.models.options = [{ id: 'example', label: '示例' }]
     this.models.current = 'example'
   })
   vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
-  const verify = vi.spyOn(proto, 'verify').mockResolvedValue(undefined)
+  vi.spyOn(proto, 'verify').mockResolvedValue(undefined)
   mockCodexHistory(proto)
   const check = vi.spyOn(proto, 'reconcile').mockResolvedValue('cancelled')
   const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
@@ -1180,7 +1180,7 @@ it('事件流无终态结束后，无需再次打开页面也会补查一次原�
     expect(store.get(id).state).toBe('unknown')
     await vi.advanceTimersByTimeAsync(30000)
     expect(store.get(id).state).toBe('cancelled')
-    expect(verify).toHaveBeenCalledWith(binding.instance)
+    expect(probe.mock.contexts).toContain(check.mock.contexts[0])
     expect(check).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'original')
     expect(send).toHaveBeenCalledTimes(1)
   } finally {
@@ -1362,12 +1362,13 @@ it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接
   const get = (force = false) => service.invoke({ action: 'probe', driverId: driver, force })
   try {
     await Promise.all([get(), get(), get()])
-    expect(probe).toHaveBeenCalledTimes(2)
-    const [manager, standby] = probe.mock.contexts as NativeDriverClient[]
-    await vi.advanceTimersByTimeAsync(600001)
-    expect(health).toHaveBeenCalledTimes(5)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await get(true)
+    expect(probe).toHaveBeenCalledTimes(3)
+    const [manager, standby] = probe.mock.contexts.slice(1) as NativeDriverClient[]
+    await vi.advanceTimersByTimeAsync(599999)
+    expect(health).toHaveBeenCalledTimes(4)
     expect(manager!.usable).toBe(true)
-    // 预热连接采用 30 分钟空闲期限，管理连接失效时则立即释放。
     expect(standby!.usable).toBe(true)
     probe.mockRejectedValueOnce(new Error('临时连接超时'))
     manager!.onDisconnect!()
@@ -1377,7 +1378,7 @@ it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接
     await vi.advanceTimersByTimeAsync(1001)
     expect(await get()).toMatchObject({ state: 'available' })
     expect(service.connected(binding)).toBe(true)
-    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver])
+    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver, 'connection:' + driver])
     if (driver === 'antigravity') expect(store.get(binding.id).native).toBe(binding.native)
     const recovered = probe.mock.contexts[3] as NativeDriverClient
     expect(recovered.usable).toBe(true)
@@ -1787,21 +1788,20 @@ it('后台预连接与页面探测、首次历史并发复用，浏览不同会�
     models: new SessionModels(),
   }))
   try {
-    const quota = vi.spyOn(proto, 'readUsage').mockResolvedValue(undefined)
-    const boot = service.preconnect()
+    expect(await service.invoke({ action: 'list' })).toHaveLength(2)
+    expect(probe).not.toHaveBeenCalled()
     const page = service.invoke({ action: 'probe', driverId: 'codex' })
     const first = service.invoke({ action: 'read', id })
     const duplicate = service.invoke({ action: 'read', id })
     expect(await service.invoke({ action: 'list' })).toHaveLength(2)
     expect(read).not.toHaveBeenCalled()
-    expect(probe.mock.contexts.map(c => c.driver).sort()).toEqual(['antigravity', 'codex', 'dsh', 'workbuddy'])
-    await vi.waitFor(() => expect(quota.mock.contexts.map(c => c.driver).sort()).toEqual(['antigravity', 'dsh']))
+    expect(probe.mock.contexts.map(c => c.driver)).toEqual(['codex'])
     ready.resolve()
-    await Promise.all([boot, page, first, duplicate])
+    await Promise.all([page, first, duplicate])
     expect(read).toHaveBeenCalledTimes(1)
     await service.invoke({ action: 'read', id: other.id })
     expect(read.mock.contexts).toEqual([probe.mock.contexts[0], probe.mock.contexts[0]])
-    expect(probe).toHaveBeenCalledTimes(5)
+    expect(probe).toHaveBeenCalledTimes(1)
   } finally { ready.resolve(); service.close(); vi.restoreAllMocks() }
 })
 
@@ -2439,7 +2439,7 @@ it.each(['antigravity', 'dsh'] as const)('%s 读取历史复用正在预热的�
     { id: '1', role: 'assistant', content: [{ type: 'text', text: '历史回复' }] },
   ] })
   try {
-    await service.invoke({ action: 'probe', driverId: driver })
+    await service.invoke({ action: 'probe', driverId: driver, force: true })
     const read = service.invoke({ action: 'read', id: first.id })
     await new Promise(resolve => setImmediate(resolve))
     expect(probe).toHaveBeenCalledTimes(2)
@@ -2448,6 +2448,8 @@ it.each(['antigravity', 'dsh'] as const)('%s 读取历史复用正在预热的�
     await expect(read).resolves.toMatchObject({ messages: [{ text: '历史回复' }] })
     expect(verify.mock.contexts[0]).toBe(probe.mock.contexts[1])
     expect(resume.mock.contexts[0]).toBe(probe.mock.contexts[1])
+    expect(probe).toHaveBeenCalledTimes(2)
+    await service.invoke({ action: 'probe', driverId: driver, force: true })
     await expect(service.invoke({ action: 'read', id: second.id })).resolves.toMatchObject({
       lastError: expect.any(String), messages: [],
     })
@@ -3555,4 +3557,110 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 的失败摘要�
     await expect(directory.route('session_read',{session_id,view:'status'},'')).resolves.toMatchObject({snapshot:{status:'completed'}})
     expect(store.deliveryError(id,retry)).toBeUndefined()
   } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('冷启动后查询外部模型只连接指定驱动', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(NativeDriverClient.prototype, 'listModels').mockResolvedValue([{ id: 'example', label: '示例模型' }])
+  try {
+    await expect(service.invoke({ action: 'models', driverId: 'dsh' })).resolves.toMatchObject([{ id: 'example' }])
+    expect(probe.mock.contexts.map(client => (client as NativeDriverClient).driver)).toEqual(['dsh'])
+  } finally {
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('只读目录不启动驱动，健康检查和自动额度读取不延长空闲连接，回收后仅主动探测重建', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const proto = NativeDriverClient.prototype
+  const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'checkHealth').mockResolvedValue()
+  vi.spyOn(proto, 'readUsage').mockRejectedValue(new Error())
+  vi.useFakeTimers()
+  const status = (cached = false) => service.invoke({ action: 'probe', driverId: 'codex', cached })
+  try {
+    expect(await status(true)).toMatchObject({ state: 'unchecked' })
+    expect(probe).not.toHaveBeenCalled()
+    await status()
+    await vi.advanceTimersByTimeAsync(599999)
+    expect(await status(true)).toMatchObject({ state: 'available' })
+    await service.invoke({ action: 'usage', driverId: 'codex' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await status(true)).toMatchObject({ state: 'available' })
+    service.setMemoryPressure(2)
+    expect(await status(true)).toMatchObject({ state: 'unchecked' })
+    await service.invoke({ action: 'usage', driverId: 'codex' })
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await status()
+    expect(probe).toHaveBeenCalledTimes(2)
+  } finally {
+    service.close()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  }
+})
+
+it('三轮切换三十份历史，目录不挤占缓存，压力回收后摘要保留且按需重读', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  const history = vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function(this: NativeDriverClient) {
+    return { items: [{ id: 'msg', role: 'assistant', content: [{ type: 'text', text: '历史'.repeat(5000) }] }], models: this.models, idle: true } as Awaited<ReturnType<typeof proto.readCodexHistory>>
+  })
+  const ids = Array.from({ length: 30 }, (_, i) => store.create({ ...binding, native: 'example-' + i }).id)
+  const read = (id: string) => service.invoke({ action: 'read', id })
+  try {
+    await service.invoke({ action: 'probe', driverId: 'codex' })
+    for (let round = 0; round < 3; round++) for (const id of ids) await read(id)
+    expect(history).toHaveBeenCalledTimes(90)
+    for (const id of ids.slice(-3)) await read(id)
+    expect(history).toHaveBeenCalledTimes(90)
+    service.setMemoryPressure(2)
+    service.setMemoryPressure(0)
+    expect(await service.invoke({ action: 'list' })).toContainEqual(expect.objectContaining({
+      id: ids[0], messageCount: 1, lastPreview: '历史'.repeat(40),
+    }))
+    await read(ids.at(-1)!)
+    expect(history).toHaveBeenCalledTimes(91)
+  } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('DSH 释放管理连接和历史后能在同一服务继续原会话，不重复投递', async () => {
+  const { store, binding } = fixture()
+  const id = store.create({ ...binding, driver: 'dsh' }).id
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+  const proto = NativeDriverClient.prototype
+  const model = JSON.stringify(['account', 'flash'])
+  vi.spyOn(proto, 'probe').mockImplementation(async function(this: NativeDriverClient) {
+    this.models.current = model
+    this.models.options = [{ id: model, label: '示例' }]
+    return { instance: binding.instance, version: '1' }
+  })
+  vi.spyOn(proto, 'verify').mockResolvedValue()
+  vi.spyOn(proto, 'restoreHistory').mockResolvedValue({ items: [] })
+  const resume = vi.spyOn(proto, 'resume').mockResolvedValue()
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () { yield { type: 'run.completed' as const } })(),
+  }))
+  vi.useFakeTimers()
+  try {
+    for (const text of ['第一轮', '第二轮']) {
+      await service.invoke({ action: 'probe', driverId: 'dsh' })
+      expect(await service.invoke({ action: 'read', id })).toMatchObject({ selectedModelId: model })
+      await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.get(id)).toMatchObject({ state: 'completed', native: binding.native })
+      service.setMemoryPressure(2)
+      service.setMemoryPressure(0)
+    }
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenCalledTimes(2)
+  } finally { service.close(); vi.useRealTimers(); vi.restoreAllMocks() }
 })
