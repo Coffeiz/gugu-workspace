@@ -15,7 +15,6 @@ import { useChatActions } from '@/components/common/chat/messages/useChatActions
 import ExternalQueue from './ExternalQueue.vue'
 import type { QueueChange } from '../types'
 import PersistentRunIndicator from '@/components/common/chat/common/PersistentRunIndicator.vue'
-import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import ExternalComposer from './ExternalComposer.vue'
 import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
@@ -172,6 +171,18 @@ function handleActionClick(event: MouseEvent) {
 
 const navigateReference = useDesktopReference()
 const viewedImageRefIds = computed(() => new Set(currentViewedImageRefs.value.values()))
+const composerDetail = computed<ExternalSessionDetail | null>(() => {
+  if (props.detail) return props.detail
+  if (props.loading && props.summary) {
+    return {
+      ...props.summary,
+      approval: 'confirm',
+      messages: [],
+      pendingInteraction: null,
+    }
+  }
+  return null
+})
 function handleReferenceClick(reference: ChatReference, msg?: ChatMessage) {
   if (reference.type === 'file' && typeof reference.id === 'string' && viewedImageRefIds.value.has(reference.id) && openViewedImage(reference)) return
   const session = props.detail?.id
@@ -385,34 +396,6 @@ const projected = computed(() =>
       <div class="ea-message-viewport">
         <PageLoadingState :label="label('正在读取会话…')" />
       </div>
-      <ChatComposer
-        :model-value="draftText"
-        :references="[]"
-        :pending-att="[]"
-        :att-uploading="false"
-        :recording="false"
-        :voice-input-available="false"
-        :record-secs="0"
-        :expanded="false"
-        :owner-z="0"
-        :vw="0"
-        :streaming="false"
-        :automatic-mode-enabled="false"
-        :automatic-mode-available="false"
-        :automatic-mode-saving="false"
-        send-disabled
-        :on-toggle-automatic-mode="() => {}"
-        :on-remove-att="() => {}"
-        :on-start-record="() => {}"
-        :on-cancel-record="() => {}"
-        :on-stop-record="() => {}"
-        :on-file-picked="() => {}"
-        :on-paste="() => {}"
-        :on-reference-click="() => {}"
-        :on-send="() => {}"
-        :on-stop-streaming="() => {}"
-        @update:model-value="emit('update:draftText', $event)"
-      />
     </template>
     <div v-else-if="!detail" class="ea-empty-wrap empty-state-viewport">
       <FirstUseEmptyState
@@ -552,22 +535,23 @@ const projected = computed(() =>
         :detail="detail" :change="changeQueue"
         :has-draft="() => Boolean(composer?.hasComposerDraft())"
         @edit-to-composer="taken => void composer?.restoreQueuedDraft(taken)" />
-      <ExternalComposer
-        ref="composer"
-        :key="detail.id"
-        :detail="detail"
-        :draft="draftText"
-        :busy="isBusy"
-        :saving-preference="savingPreference && canConfigure && !creating"
-        :can-configure="canConfigure && !creating && !savingPreference"
-        :can-send="canSend && !creating && !savingPreference"
-        :send="send"
-        @draft="emit('update:draftText', $event)"
-        @model="(id, effort) => emit('selectModel', id, effort)"
-        @toggle="emit('toggleApproval', $event)"
-        @cancel="emit('cancel')"
-      />
     </template>
+    <ExternalComposer
+      v-if="composerDetail"
+      ref="composer"
+      :key="composerDetail.id"
+      :detail="composerDetail"
+      :draft="draftText"
+      :busy="Boolean(detail) && isBusy"
+      :saving-preference="Boolean(detail) && savingPreference && canConfigure && !creating"
+      :can-configure="Boolean(detail) && canConfigure && !creating && !savingPreference"
+      :can-send="Boolean(detail) && canSend && !creating && !savingPreference"
+      :send="send"
+      @draft="emit('update:draftText', $event)"
+      @model="(id, effort) => emit('selectModel', id, effort)"
+      @toggle="emit('toggleApproval', $event)"
+      @cancel="emit('cancel')"
+    />
   </section>
 </template>
 

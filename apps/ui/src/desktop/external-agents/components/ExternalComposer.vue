@@ -101,7 +101,8 @@ const accept = computed(() =>
     '.md',
     '.csv',
     '.json',
-    ...(selected.value?.image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : []),
+    // 会话详情加载中尚未拿到模型目录时允许先粘贴/添加图片，发送前仍由模型能力校验。
+    ...(!models.value.length || selected.value?.image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : []),
     ...(selected.value?.audio
       ? [
           'audio/mp4',
@@ -324,7 +325,10 @@ async function restoreQueuedDraft(taken: { text: string; files: MediaContent[]; 
 function insertMessageQuote(text: string, author: ExternalSessionDetail['driverId'] | 'self') {
   composer.value?.insertMessageQuote(text, author === 'self', author === 'self' ? undefined : author)
 }
-defineExpose({ insertMessageQuote, restoreQueuedDraft, hasComposerDraft, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
+function focus() {
+  composer.value?.focus?.()
+}
+defineExpose({ focus, insertMessageQuote, restoreQueuedDraft, hasComposerDraft, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
 const hasFiles = computed(() => !!pendingAtt.value.length || !!references.value.length || attUploading.value || recording.value || voicePending.value)
 watch(hasFiles, (value) => emit('files', value), { immediate: true })
 const disabled = computed(
@@ -466,10 +470,10 @@ onBeforeUnmount(() => {
     :on-stop-record="stopRecord"
     :on-cancel-record="cancelRecord"
     :approval-title="detail.approval === 'smart'
-      ? local('智能授权由客户端按原生策略自动判断，部分操作仍可能询问。咕咕 MCP 单独审批。切换从下一轮生效。', 'Smart approval follows native client policy; some operations may still prompt you. Gugu MCP approvals are separate. Changes apply next turn.', 'スマート承認はクライアントのポリシーに従って自動判断します。一部の操作は確認が必要です。咕咕 MCP は別途承認します。変更は次のターンから有効です。')
+      ? local('自动判断风险，低风险放行（下一轮生效）', 'Auto-reviews risk; low-risk actions run automatically (next turn)', 'リスクを自動判定し、安全な操作を承認（次のターンから）')
       : detail.approval === 'full'
-        ? local('完全授权按客户端策略自动放行，咕咕 MCP 可授权操作自动执行。切换从下一轮生效。', 'Full access approves eligible actions according to client policy and Gugu MCP rules. Changes apply next turn.', 'フルアクセスはクライアント設定と咕咕 MCP ルールに従い自動承認します。変更は次のターンから有効です。')
-        : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
+        ? local('不再逐项确认，MCP 删除仍需确认（下一轮生效）', 'Skips confirmations; MCP deletes still ask (next turn)', '確認なしで実行。MCP 削除は確認あり（次のターンから）')
+        : local('操作前询问确认（下一轮生效）', 'Asks before running actions (next turn)', '操作前に確認（次のターンから）')"
     :approval-mode="detail.approval"
     :approval-modes="provider?.approvals"
     :automatic-mode-available="(provider?.approvals?.length ?? 0) > 1"

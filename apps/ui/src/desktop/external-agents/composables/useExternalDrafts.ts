@@ -13,6 +13,7 @@ const maxDrafts = 30
 // 外部会话使用咕咕分配的绑定 ID，不能使用可能重复的标题或原生会话 ID。
 export function useExternalDrafts(selected: Ref<string | null>) {
   const drafts = shallowReactive(new Map<string, Draft>())
+  const editedTimes = shallowReactive(new Map<string, string>())
   let last: string | null = null
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
@@ -25,16 +26,25 @@ export function useExternalDrafts(selected: Ref<string | null>) {
           || !value.attachments.every((f: ChatFile) => typeof f?.attach_id === 'string' && typeof f.name === 'string')
           || !value.references.every(validReference)) continue
         drafts.set(row[0], value)
+        if (typeof value.updatedAt === 'string') editedTimes.set(row[0], value.updatedAt)
       }
       if (drafts.has(saved.last)) last = saved.last
+    }
+    if (Array.isArray(saved?.editedTimes)) {
+      for (const row of saved.editedTimes.slice(-maxDrafts)) {
+        if (Array.isArray(row) && typeof row[0] === 'string' && typeof row[1] === 'string') {
+          editedTimes.set(row[0], row[1])
+        }
+      }
     }
   } catch { /* 存储不可用时仍允许在当前页面切换会话。 */ }
 
   function persist() {
     last = selected.value && drafts.has(selected.value) ? selected.value : null
     try {
-      if (drafts.size) localStorage.setItem(storageKey, JSON.stringify({ last, drafts: [...drafts] }))
-      else localStorage.removeItem(storageKey)
+      if (drafts.size || editedTimes.size) {
+        localStorage.setItem(storageKey, JSON.stringify({ last, drafts: [...drafts], editedTimes: [...editedTimes] }))
+      } else localStorage.removeItem(storageKey)
     } catch { /* 保留当前页面的内存草稿。 */ }
   }
   watch(selected, id => {
@@ -56,9 +66,13 @@ export function useExternalDrafts(selected: Ref<string | null>) {
     const current = read(id)
     if (changes.text !== undefined && (current?.text ?? '') === changes.text && !changes.attachments && !changes.references) return
     const next = { text: '', attachments: [], references: [], ...current, ...changes }
+    const timestamp = changes.updatedAt ?? new Date().toISOString()
+    editedTimes.delete(id)
+    editedTimes.set(id, timestamp)
+    while (editedTimes.size > maxDrafts) editedTimes.delete(editedTimes.keys().next().value!)
     drafts.delete(id)
     if (next.text.trim() || next.attachments.length || next.references.length) {
-      next.updatedAt = changes.updatedAt ?? new Date().toISOString()
+      next.updatedAt = timestamp
       drafts.set(id, next)
     }
     if (drafts.size > maxDrafts) discard(drafts.keys().next().value!)
@@ -68,8 +82,8 @@ export function useExternalDrafts(selected: Ref<string | null>) {
   const draftIds = computed(() => new Set(drafts.keys()))
   const draftTimes = computed(() => {
     const times: Record<string, string> = {}
-    for (const [id, draft] of drafts) {
-      if (draft.updatedAt) times[id] = draft.updatedAt
+    for (const [id, time] of editedTimes) {
+      times[id] = time
     }
     return times
   })

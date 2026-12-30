@@ -700,7 +700,8 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     const revision = detail.revision
     savingPreference.value = true
     try {
-      if (mode !== 'confirm' && !(await confirmAutomaticApproval(detail.driverId, mode))) return
+      // 智能授权交给客户端原生风险判断，直接切换；仅完全授权弹出高危确认。
+      if (mode === 'full' && !(await confirmAutomaticApproval(detail.driverId, mode))) return
       if (selectedSessionId.value !== detail.id || selectedDetail.value?.revision !== revision || !canConfigureSelected.value) return
       applySavedPreference(await service.detail({ action: 'approval', id: detail.id, mode, revision }))
       rememberApproval(detail.driverId, mode)
