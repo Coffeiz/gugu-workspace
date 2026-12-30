@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import multipart from '@fastify/multipart'
 import { CoreError } from '@gugu/core'
 import { imageSizeFromFile } from 'image-size/fromFile'
@@ -302,13 +303,13 @@ async function resolveTarget(client: PoolClient, userId: string, input: FileUplo
 function keyFor(userId: string, input: FileUploadInput, target: Target, displayName: string, ext: string): string {
   const filename = `${safeSegment(displayName)}${ext ? `.${ext}` : ''}`
   if (input.space === 'project')
-    return [userId, '项目文件', target.project!.year, target.project!.month,
+    return [userId, webLibraryRoots.project, target.project!.year, target.project!.month,
       `${safeSegment(target.project!.name)} #${target.project!.id}`, filename].filter(Boolean).join('/')
   if (input.space === 'workspace')
     return [userId, 'workspace', safeSegment(target.workspaceName!), filename].filter(Boolean).join('/')
   if (input.space === 'mind') return [userId, '思维', `${safeSegment(target.mindMap!.title)} #${target.mindMap!.id}`, filename].join('/')
   if (input.space === 'asset') return [userId, '素材板', filename].join('/')
-  return [userId, '个人文件', filename].filter(Boolean).join('/')
+  return [userId, webLibraryRoots.personal, filename].filter(Boolean).join('/')
 }
 
 function fileResponse(row: FileRow, target: Target) {

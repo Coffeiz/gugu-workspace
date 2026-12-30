@@ -34,9 +34,18 @@ import { partitionToolPlan } from './tool-plan.js'
 const TOKEN_FLUSH_CHARS = 256
 const TOKEN_FLUSH_MS = 200
 
-function generatedImageFiles(artifact: ReturnType<typeof portableSnapshot>) {
+// 同一运行可能先单发再批量准备，定时结果渠道按稳定引用只投递一次。
+function fileKey(file: unknown) {
+  if (file && typeof file === 'object') {
+    if ('attach_id' in file && typeof file.attach_id === 'string') return 'attachment:' + file.attach_id
+    if ('file_path' in file && typeof file.file_path === 'string') return 'path:' + file.file_path
+  }
+  return null
+}
+
+function artifactFiles(artifact: ReturnType<typeof portableSnapshot>) {
   if (artifact && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact
-    && artifact.kind === 'generated_images' && 'files' in artifact && Array.isArray(artifact.files))
+    && (artifact.kind === 'generated_images' || artifact.kind === 'prepared_files') && 'files' in artifact && Array.isArray(artifact.files))
     return artifact.files
   return null
 }
@@ -170,10 +179,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const label = Array.from(String(card.name)).map(ch => /[\p{P}\p{S}\s]/u.test(ch) ? `&#${ch.codePointAt(0)};` : ch).join('')
           return [`[${label || '文件库卡片'}](${card.link})`]
         }).join('\n\n') ?? ''
-        const generatedFiles = generatedImageFiles(artifact)
+        const displayFiles = artifactFiles(artifact)
         displayTimeline = updateDisplayItem(displayTimeline, { kind: 'assistant', runId: identity.runId, roundId, text,
-          ...(cards ? {} : buttons ? { linkButtons: artifact } : { files: generatedFiles ?? [artifact] }),
-          ...(generatedFiles && typeof payload.toolCallId === 'string' ? { generatedImageToolCallId: payload.toolCallId } : {}),
+          ...(cards ? {} : buttons ? { linkButtons: artifact } : { files: displayFiles ?? [artifact] }),
+          ...(displayFiles && artifact && typeof artifact === 'object' && 'kind' in artifact && artifact.kind === 'generated_images' && typeof payload.toolCallId === 'string' ? { generatedImageToolCallId: payload.toolCallId } : {}),
         }, { anchorMessageId: state.anchorMessageId, now })
         artifactDisplay = displayTimeline.at(-1)
       }
@@ -384,6 +393,16 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
       } : null
       const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
+      const additions = artifact === undefined || isDisplayOnlyArtifact ? [] : artifactFiles(artifact) ?? [artifact]
+      const seen = call.name === 'send_item' && additions.length ? new Set(state.files.map(fileKey)) : null
+      const files = additions.filter(file => {
+        if (!seen) return true
+        const key = fileKey(file)
+        if (!key) return true
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
       return (await commit({
         context,
         ...(backgroundWait ? { backgroundWaits: [...(state.backgroundWaits ?? []), backgroundWait] } : {}),
@@ -397,7 +416,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         resolution: null,
         completedToolCount: state.completedToolCount + (result.executed === false || resultStatus === 'cancelled' || resultStatus === 'deferred' ? 0 : 1),
         mutated: state.mutated || result.mutated,
-        files: artifact === undefined || isDisplayOnlyArtifact ? state.files : [...state.files, ...(generatedImageFiles(artifact) ?? [artifact])],
+        files: files.length ? [...state.files, ...files] : state.files,
         emptyRetries: result.successful ? 0 : state.emptyRetries,
         replyState: toolReplyProgress(state.replyState, result.successful),
       }, 'tool_done', { toolCallId: call.id, name: call.name, status: resultStatus, result: presented, ...(artifact === undefined ? {} : { artifact }) }))!

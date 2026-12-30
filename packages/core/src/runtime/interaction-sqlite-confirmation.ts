@@ -1,3 +1,5 @@
+import { downloadCandidates } from '@gugu/agent/shared/library-paths'
+import { normalizeSendPath, validSendPath } from '@gugu/agent/tools/files/send-file'
 import { parseDesktopTrashCommand } from './desktop-shell-trash.js'
 import { shellOperationDescription } from '@gugu/agent/shell-activity'
 import { toolNames } from '@gugu/agent/sessions/tool-labels'
@@ -148,6 +150,30 @@ export function createSqliteToolConfirmation(
         if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string' || !isAbsolute(input.path))
           throw new CoreError('invalid_request', '本机媒体路径无效')
         summary = `读取本机媒体并用于当前任务：${input.path}\n允许此会话在未来 30 分钟访问宿主机文件。`
+      } else if (action === 'send_item' && input && typeof input === 'object'
+        && ('items' in input || ('path' in input && Array.isArray(input.path)))) {
+        let items: unknown = 'items' in input ? input.items : input.path
+        if (typeof items === 'string') {
+          try { items = JSON.parse(items) } catch { throw new CoreError('invalid_request', '发送清单无效') }
+        }
+        if (!Array.isArray(items) || !items.length || items.length > 10)
+          throw new CoreError('invalid_request', '发送清单无效')
+        const lines = items.map((item: unknown, index) => {
+          const path = typeof item === 'string' ? item
+            : item && typeof item === 'object' && 'path' in item ? item.path : undefined
+          if (typeof path === 'string') {
+            const normalized = normalizeSendPath(path)
+            const candidates = downloadCandidates(path)
+            const display = candidates.length ? candidates.map(value => JSON.stringify(value)).join(' 或 ') + '（同名不同文件时跳过）' : JSON.stringify(path)
+            return `${index + 1}. ${(isAbsolute(normalized) || normalized.startsWith('/')) && validSendPath(normalized)
+              ? display : '路径无效，跳过'}`
+          }
+          if (item && typeof item === 'object' && ('attach_id' in item || 'url' in item))
+            return `${index + 1}. ${'attach_id' in item ? '会话附件' : '公网图片'}`
+          throw new CoreError('invalid_request', '发送清单无效')
+        })
+        // 客户端保留完整清单，群聊投递由网关统一生成脱敏摘要。
+        summary = `批量发送 ${lines.length} 项：\n${lines.join('\n')}\n允许此会话在未来 30 分钟访问宿主机文件。`
       } else if (action === 'open_item' || action === 'send_item') {
         const target = input && typeof input === 'object'
           ? ('item' in input ? input.item : 'path' in input ? input.path : undefined) : undefined

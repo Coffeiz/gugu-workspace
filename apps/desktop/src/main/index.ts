@@ -784,6 +784,7 @@ else {
           return files.agentResolveFile(params.path)
         },
         'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+        'agent.files.sendIdentity': (params, signal) => files.agentSendIdentity(params, signal),
         'agent.files.present': async (params, signal) => {
           if (params.referenceOnly === true && params.hostIdentity === undefined) {
             return files.agentPresentFileReference(params, signal)

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { createPresentFileTool, createToolRegistry } from '@gugu/core/tools'
 import { createWebAgentFilePresentPort } from '../../../../src/modules/agent/tools/files/present.js'
 import { createMindFileReferenceResolver } from '../../../../src/modules/mind/file-references.js'
 import { projectFilePath } from '../../../../src/modules/files/paths.js'
-import { personalFileRootPath } from '../../../../src/modules/workspaces/roots.js'
+import { personalFileRootPath, sandboxTarget } from '../../../../src/modules/workspaces/roots.js'
 
 test('Web 只为当前用户的真实路径签发文件链接，校验身份并拒绝数字文件 ID', { skip: process.platform !== 'linux' }, async () => {
   const ownerId = '00000000-0000-4000-8000-000000000001'
@@ -83,4 +84,16 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('个人和项目存储键按账号隔离，沙箱路径不包含账号或目录显示名', () => {
+  const owner = randomUUID()
+  const personal = personalFileRootPath(owner)
+  assert.notEqual(personal, personalFileRootPath(randomUUID()))
+  assert.equal(sandboxTarget(personal + '/download/a.md'), '/personal/download/a.md')
+  const project = projectFilePath(owner, 3, '方案/图', null, new Date('2025-05-12T00:00:00Z'))
+  assert.equal(project, owner + '/项目文件/2025/05/方案_图 #3')
+  assert.equal(sandboxTarget(project), '/project/2025/05/方案_图 #3')
+  assert.throws(() => sandboxTarget(owner + '/其他/a.md'))
+  assert.throws(() => projectFilePath(owner, 3, '..', null, null))
 })

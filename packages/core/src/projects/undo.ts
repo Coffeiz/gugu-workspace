@@ -1,3 +1,4 @@
+import { projectFileDirectory } from './file-paths.js'
 import type { ProjectRecord } from '../contracts/index.js'
 import { UndoAdapterConflict, UndoAdapterUnsupported } from '../undo/state-machine.js'
 import type { ProjectTrashFile, ProjectTrashStorage } from './project-trash.js'
@@ -95,7 +96,7 @@ export async function applyProjectUndo(tx: ProjectUndoTransaction, owner: string
         if (oldName !== newName) {
           const value = row.start_date ?? row.created_at
           const date = (value instanceof Date ? value.toISOString() : String(value)).slice(0, 10)
-          const prefix = (name: string) => `${owner}/项目文件/${date.slice(0, 4)}/${date.slice(5, 7)}/${name.replace(/[\\/:*?"<>|]/g, '_')} #${id}`
+          const prefix = (name: string) => `${owner}/${projectFileDirectory(name, id, date)}`
           const oldKey = prefix(oldName), newKey = prefix(newName)
           await storage.renameDirectory(owner, oldKey, newKey, beforeMove)
           rollback.push(() => storage.renameDirectory(owner, newKey, oldKey))

@@ -1,3 +1,4 @@
+import { projectFileDirectory } from '@gugu/core/project-file-paths'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
@@ -85,7 +86,7 @@ async function projectSegments(
   const date = rawDate instanceof Date ? rawDate.toISOString().slice(0, 10) : String(rawDate).slice(0, 10)
   const match = /^(\d{4})-(\d{2})/.exec(date)
   if (!match) return null
-  return ['项目文件', match[1]!, match[2]!, `${pathName(project.name)} #${Number(projectId)}`]
+  return projectFileDirectory(pathName(project.name), Number(projectId), date).split('/')
 }
 
 async function workspaceSegments(

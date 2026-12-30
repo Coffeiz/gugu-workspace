@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import { createWorkspaceShellDirectoryReader, createWorkspaceShellTargetReader } from '@gugu/core/workspaces/shell-target'
@@ -82,7 +83,7 @@ export function createTerminalWorkspaceMounts<DB>(pool: Pick<Pool, 'connect' | '
     if (!resolved) throw new Error('当前工作区挂载无法安全解析')
     const { selected, primary } = resolved
     const writable = selected ? [primary] : []
-    const libraryRoots = [personalFileRootPath(owner), `${owner}/项目文件`]
+    const libraryRoots = [personalFileRootPath(owner), `${owner}/${webLibraryRoots.project}`]
     // 老账号尚未使用文件库时，声明可能早于实际目录。只补固定根，不重建已丢失的普通目录。
     const initialize = new Set(libraryRoots)
     if (selected?.kind === 'project') initialize.add(primary)

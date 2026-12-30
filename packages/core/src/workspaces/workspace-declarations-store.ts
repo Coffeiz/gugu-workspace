@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import type { Generated, Kysely } from 'kysely'
 import { WorkspaceUpdateError } from './workspace-declarations.js'
 import type { WorkspaceDeclaration, WorkspaceDeclarationRuntime, WorkspaceDeclarationTransaction, WorkspaceKind } from './workspace-declarations.js'
@@ -52,7 +53,7 @@ export function createKyselyWorkspaceDeclarationRuntime(db: Kysely<WorkspaceDecl
         if (!row) throw new WorkspaceUpdateError(404, 'Workspace 不存在')
         if (row.is_system) throw new WorkspaceUpdateError(400, '默认 Workspace 不可重命名')
         const safe = name.replace(/[\\/:*?"<>|]/g, '_')
-        if (['workspace', 'shell', '个人文件', '项目文件', '思维', '素材板'].includes(safe) || name.toLowerCase() === 'default')
+        if (['workspace', 'shell', webLibraryRoots.personal, webLibraryRoots.project, '思维', '素材板'].includes(safe) || name.toLowerCase() === 'default')
           throw new WorkspaceUpdateError(400, 'Workspace 名称与系统目录冲突')
         if (row.name === name) return
         const duplicate = await tx.selectFrom('workspace_directories').select('id').where('user_id', '=', user).where('name', '=', name).where('deleted_at', 'is', null).where('id', '!=', id).executeTakeFirst()

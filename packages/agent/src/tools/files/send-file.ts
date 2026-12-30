@@ -1,3 +1,5 @@
+import { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
+export { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type PrepareSendBatch, type SendBatchAccess, type SendTool, type SendItemContext } from './send-batch.js'
 import { z } from 'zod'
 import type { RunIdentity, ToolResult } from '../../models.js'
 import type { ToolDefinition } from '../contracts.js'
@@ -13,7 +15,7 @@ type RemoteImagePort = {
 }
 
 const input = z.object({
-  path: z.string().trim().min(1).max(4096).regex(/^\/(personal|project|workspace)\/[^\\\p{Cc}]+$/u).optional(),
+  path: z.string().trim().transform(normalizeSendPath).pipe(z.string().min(1).max(4096).regex(/^\/(personal|project|workspace)\/[^\\\p{Cc}]+$/u).refine(validSendPath)).optional(),
   attach_id: z.string().trim().regex(/^[A-Za-z0-9_-]{1,128}$/u).optional(),
   url: z.string().trim().min(1).max(4096).optional(),
   title: z.string().max(4096).optional(), source_type: z.enum(sourceKeys).optional(),
@@ -27,7 +29,7 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
   Promise<Artifact | { error: string; candidates?: unknown }>, remote: RemoteImagePort, archiveFolder?: (identity: RunIdentity, path: string, signal: AbortSignal) =>
   Promise<Artifact | { error: string }>): ToolDefinition {
   const folderInput = z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(4096) })
-  return {
+  const single: ToolDefinition = {
     definition: { name: 'send_item', schema: { type: 'function', function: {
       name: 'send_item', description: '用户要求发送文件时，按文件库沙盒绝对路径、已有聊天附件或公网图片 URL 准备本轮投递。' + (archiveFolder ? '文件夹使用 kind=folder 和沙盒绝对路径，打包为 ZIP 随本轮发送。' : ''),
       parameters: { type: 'object', additionalProperties: false, properties: {
@@ -72,6 +74,10 @@ export function createScheduledSendFileTool(resolve: (identity: RunIdentity, sou
         value }
     },
   }
+  return withSendBatch(single, 'scheduled', {
+    path: { type: 'string', description: '文件库文件绝对路径' },
+    attach_id: { type: 'string' }, url: { type: 'string', description: '公网图片直链' },
+  })
 }
 
 export interface ImSendFileInput { identity: RunIdentity; roundId: string; toolCallId: string; attachId?: string; filePath?: string; url?: string }
@@ -80,12 +86,37 @@ export type ImSendFileOutcome =
   | ImSendFileStatus
   | { status: 'failed'; message: string }
   | Extract<ToolResult, { kind: 'waiting' }>
+/** 仅在宿主已核验归属、查到确定失败的持久收据时使用。 */
+export function previousImFailure(previousFailure?: string): ImSendFileOutcome {
+  return { status: 'failed', message: previousFailure ?? '本轮已有该来源的失败记录，请核对来源和平台限制。' }
+}
+
+/** 在投递占位前检查已授权路径。文件后来被移走也不能把已接受或未决投递降为可重试失败。 */
+export async function preflightImPath(signal: AbortSignal, available: () => Promise<boolean>,
+  receipt: () => Promise<ImSendFileStatus | null>): Promise<ImSendFileOutcome | undefined> {
+  signal.throwIfAborted()
+  try {
+    const readable = await available()
+    signal.throwIfAborted()
+    if (readable) return
+    const prior = await receipt()
+    signal.throwIfAborted()
+    if (prior === 'sent' || prior === 'unknown') return prior
+    return { status: 'failed', message: '文件不存在或不可访问，请核对完整路径和访问权限。' }
+  } catch {
+    signal.throwIfAborted()
+    return 'unknown'
+  }
+}
+
 export interface ImSendFilePort {
+  readonly prepareBatch?: PrepareSendBatch
+  readonly resolveSendPath?: ResolveSendPath
   /** 附件和文件路径由 Host 逐次核对授权。 */
   readonly allowFilePath?: boolean
   readonly allowHostAbsolutePath?: boolean
   readonly allowRemoteImage?: boolean
-  send(input: ImSendFileInput & { signal: AbortSignal }, context?: { scope: import('../contracts.js').ToolScope; call: import('../../models.js').ToolCall }): Promise<ImSendFileOutcome>
+  send(input: ImSendFileInput & { signal: AbortSignal }, context?: SendItemContext & { scope: import('../contracts.js').ToolScope; call: import('../../models.js').ToolCall; access?: SendBatchAccess }): Promise<ImSendFileOutcome>
   recover(input: ImSendFileInput): Promise<ImSendFileOutcome>
 }
 const output = (result: ImSendFileOutcome): ToolResult => {
@@ -106,9 +137,10 @@ const output = (result: ImSendFileOutcome): ToolResult => {
 /** 由宿主声明可投递的来源，并在实际发送前再次校验。 */
 export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   const attach = z.string().min(1).max(256).refine(value => !/[\x00-\x1f\x7f]/u.test(value))
-  const path = z.string().max(2048).regex(port.allowHostAbsolutePath
+  const normalizedPath = z.string().transform(normalizeSendPath).pipe(z.string().max(2048).regex(port.allowHostAbsolutePath
     ? /^(?:\/|[a-z]:[\\/])[^\x00-\x1f\x7f]+$/iu
-    : /^\/(personal|project|workspace)\/[^\x00-\x1f\x7f\\]+$/u)
+    : /^\/(personal|project|workspace)\/[^\x00-\x1f\x7f\\]+$/u).refine(validSendPath))
+  const path = port.resolveSendPath ? z.string().refine(value => normalizedPath.safeParse(value).success) : normalizedPath
   const schema = z.strictObject({
     attach_id: attach.optional(),
     ...(port.allowRemoteImage ? { url: z.string().trim().min(1).max(4096).regex(/^https?:\/\//iu).optional() } : {}),
@@ -123,12 +155,13 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   const properties = {
     ...(port.allowRemoteImage ? { url: { type: 'string', description: '仅填 HTTP(S) 公网图片直链。PDF、本地路径、file:// 和 gugu:// 均不支持。' } } : {}),
     ...(port.allowFilePath ? {
-      path: { type: 'string', description: port.allowHostAbsolutePath ? '文件库逻辑路径，或搜索返回的已授权本机绝对路径。' : '文件库逻辑路径，例如 /personal/示例.pdf' },
+      path: { type: 'string', description: '优先用保存回执的 send_path 或完整路径，如 /personal/download/示例.pdf。下载/ 和 download/ 是个人下载简称，有歧义时必须用完整路径。'
+        + (port.allowHostAbsolutePath ? '也可用已授权本机绝对路径。' : '') },
     } : {}),
     attach_id: { type: 'string', minLength: 1, maxLength: 256, description: '当前会话已授权附件的 ID，从近期附件结果中获取。' },
   }
   const keys = Object.keys(properties)
-  return { definition: { name: 'send_item', schema: { type: 'function', function: {
+  const single: SendTool = { definition: { name: 'send_item', schema: { type: 'function', function: {
     name: 'send_item', description: '仅在用户明确要求时发送已授权内容；平台结果不明确时不会重发。'
       + (port.allowFilePath ? '本地文件路径填 path。' : '当前会话不接受直接读取文件库路径，请使用本群已授权的附件 ID。'),
     parameters: { type: 'object', properties, additionalProperties: false,
@@ -136,7 +169,8 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   } } }, effect: 'write',
     ...(port.allowHostAbsolutePath ? { requiresInteraction: true, confirmationReplay: true } : {}),
     validate:input=>schema.safeParse(input),
-    async execute(input,scope,call){scope.signal.throwIfAborted();return output(await port.send({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,...args(input),signal:scope.signal},{scope,call}))},
+    async execute(input,scope,call,access,item){scope.signal.throwIfAborted();return output(await port.send({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,...args(input),signal:scope.signal},{scope,call,access,...item}))},
     async reconcile(input,identity,call){return output(await port.recover({identity,roundId:identity.roundId,toolCallId:call.id,...args(input)}))},
   }
+  return withSendBatch(single, 'im', properties, port.allowFilePath ? port.prepareBatch : undefined, port.allowFilePath ? port.resolveSendPath : undefined)
 }

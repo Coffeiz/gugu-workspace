@@ -571,6 +571,23 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect((await collect(readOnly.harness.start(identity))).state.mutated).toBe(false)
   })
 
+  it('批量准备的文件按序进入终态和回放，不标为生图结果', async () => {
+    const files = [{ attach_id: 'synthetic' }, { file_path: '/personal/a.pdf' }]
+    const f = fixture([[{ type: 'complete', text: '', calls: [{ ...toolCall, name: 'send_item' }] }],
+      [{ type: 'complete', text: '', calls: [{ ...toolCall, id: 'second', name: 'send_item', input: { attach_id: 'synthetic' } }] }],
+      [{ type: 'complete', text: '完成', calls: [] }]])
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>().mockResolvedValueOnce({
+      kind: 'completed', value: '已准备', successful: true, mutated: false, artifact: { kind: 'prepared_files', files },
+    }).mockResolvedValueOnce({ kind: 'completed', value: '已准备', successful: true, mutated: false, artifact: files[0]! })
+    const { state } = await collect(f.harness.start(identity))
+    expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(2)
+    expect(state.files).toEqual(files)
+    const display = state.displayTimeline.find(item => item.files)
+    expect(display?.files).toEqual(files)
+    expect(display).not.toHaveProperty('generatedImageToolCallId')
+    expect((await collect(createAgentRunner(f.ports).resume(identity))).state.files).toEqual(files)
+  })
+
   it('链接按钮产物进独立展示卡而不混入附件列表', async () => {
     const artifact = { kind: 'link_buttons', message: '合成说明', buttons: [{ id: 'synthetic-button', label: '合成链接', url: 'https://example.test/result' }] }
     const call = { ...toolCall, name:'send_link_buttons', input:{message:artifact.message,buttons:artifact.buttons} }

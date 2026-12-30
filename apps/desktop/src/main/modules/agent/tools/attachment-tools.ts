@@ -1,3 +1,5 @@
+import { preflightImPath, previousImFailure } from '@gugu/agent/tools/files/send-file'
+import { personalLibraryPath } from '@gugu/agent/shared/library-paths'
 import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import { openLocalFile } from '@gugu/fs/node'
@@ -23,6 +25,8 @@ export function createDesktopAttachmentTools(options: {
   allowFilePath: boolean
   groupChat: boolean
   authorizeGroupImTool: (identity: RunIdentity, name: string, signal?: AbortSignal) => Promise<boolean>
+  resolveSendPath?: ImSendFilePort['resolveSendPath']
+  prepareBatch: NonNullable<ImSendFilePort['prepareBatch']>
   isHostFilePath?: (path: string) => boolean
   authorizeHostFile?: (path: string, selector: unknown, scope: ToolScope, call: ToolCall, confirmation: ReturnType<typeof createSqliteToolConfirmation>) => Promise<
     { target: { path: string; identity: string } } | { error: string } | Extract<ToolResult, { kind: 'waiting' }>
@@ -41,6 +45,16 @@ export function createDesktopAttachmentTools(options: {
     attachmentScope, resolveOwnedAttachment, hostRequest, digest } = options
   const sendPort: ImSendFilePort = {
     allowFilePath,
+    async prepareBatch(paths, scope, call) {
+      if (paths.length && groupChat && !await options.authorizeGroupImTool(scope.identity, imFilePathPermission, scope.signal))
+        return { kind: 'completed', successful: false, mutated: false, value: { error: '当前群聊身份没有本地文件发送权限' } }
+      return options.prepareBatch(paths, scope, call)
+    },
+    resolveSendPath: options.resolveSendPath && (async (path, identity, signal, access) => {
+      if (groupChat && !await options.authorizeGroupImTool(identity, imFilePathPermission, signal))
+        return { error: '当前群聊身份没有本地文件发送权限' }
+      return options.resolveSendPath!(path, identity, signal, access)
+    }),
     allowHostAbsolutePath: true,
     allowRemoteImage: true,
     async send({ identity, attachId, filePath, url, signal }, context) {
@@ -60,7 +74,9 @@ export function createDesktopAttachmentTools(options: {
           if (!(typeof libraryRef === 'string' && workspaceFileReferenceId.test(libraryRef))) {
             if (!options.authorizeHostFile || !options.sendItemConfirmation || !context)
               return { status: 'failed', message: '当前会话未启用宿主机文件访问' }
-            const auth = await options.authorizeHostFile(filePath, { path: filePath }, context.scope, context.call, options.sendItemConfirmation)
+            const auth = context.access ? await context.access.check(filePath)
+              : await options.authorizeHostFile(filePath, { path: filePath }, context.scope, context.call, options.sendItemConfirmation)
+            if (!auth) return { status: 'failed', message: '文件目标或授权已变化，请重新发起操作' }
             if ('kind' in auth) return auth
             if ('error' in auth) return { status: 'failed', message: auth.error }
             hostTarget = auth.target
@@ -68,16 +84,32 @@ export function createDesktopAttachmentTools(options: {
         }
       }
       signal.throwIfAborted()
+      if (filePath && !hostTarget && !context?.pathVerified) {
+        const failure = await preflightImPath(signal, async () => {
+          // 批次已经逐项解析过，只有单发完整路径需要单独查验。
+          if (context?.pathVerified === false) return false
+          const result = await hostRequest('agent.files.sendIdentity', { path: filePath }, signal)
+          return !!result && typeof result === 'object' && 'identity' in result && typeof result.identity === 'string'
+            && 'path' in result && result.path === filePath
+        }, async () => {
+          const prior = await desktopImAttachmentDelivery(db, identity, source, 'read')
+          return !prior ? null : prior.state === 'accepted' ? 'sent' : prior.state === 'rejected' ? 'failed' : 'unknown'
+        })
+        if (failure) return failure
+      }
       const attempt = await desktopImAttachmentDelivery(db, identity, source, 'begin')
-      if (!attempt) return { status: 'failed', message: '无法创建文件投递记录' }
-      if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? 'failed' : 'unknown'
+      if (!attempt) return { status: 'failed', message: attachId
+        ? '附件不可投递，请使用当前会话已绑定消息的附件（attached），草稿（draft）不可发送'
+        : '无法创建文件投递记录' }
+      if (attempt.state !== 'new') return attempt.state === 'accepted' ? 'sent' : attempt.state === 'rejected' ? previousImFailure(context?.previousFailure) : 'unknown'
       let outcome: 'accepted' | 'rejected' | 'unknown' = 'unknown'
       try {
         const payload = hostTarget ? { ...attempt, filePath: hostTarget.path, hostIdentity: hostTarget.identity } : attempt
         const result = await hostRequest('agent.im.sendAttachment', payload, signal)
         if (result === 'accepted' || result === 'rejected') outcome = result
       } catch { /* 已占位的请求失去结果时保留未知。 */ }
-      const receipt = await desktopImAttachmentDelivery(db, identity, source, outcome)
+      // 回执落库中断时保留 sending 占位，单发与批量都必须报告未知。
+      const receipt = await desktopImAttachmentDelivery(db, identity, source, outcome).catch(() => null)
       return receipt?.state === 'accepted' ? 'sent'
         : receipt?.state === 'rejected' ? { status: 'failed', message: '文件无法读取、超过大小限制或被平台拒绝发送' }
         : 'unknown'
@@ -161,7 +193,9 @@ export function createDesktopAttachmentTools(options: {
             failed.push({ attach_id: attachId, error: '文件保存返回无效结果' })
             continue
           }
-          saved.push({ attach_id: attachId, ...(result as Record<string, unknown>) })
+          const savedFile = result as Record<string, unknown>
+          saved.push({ attach_id: attachId, ...savedFile,
+            ...(input.space === 'personal' ? { send_path: personalLibraryPath(String(savedFile.path)) } : {}) })
         } catch {
           signal.throwIfAborted()
           failed.push({ attach_id: attachId, error: '附件保存失败，请确认目标目录仍可用' })

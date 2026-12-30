@@ -1,3 +1,4 @@
+import { downloadDirectory, personalLibraryPath } from '../../shared/library-paths.js'
 import { createLocalFileTree } from '@gugu/fs/node'
 import { createHash } from 'node:crypto'
 import type { ToolCall } from '../../models.js'
@@ -9,7 +10,7 @@ export const agentDownloadsLimit = 64 * 1024 * 1024
 export async function saveAgentDownload(
   storageRoot: string, directoryKey: string, name: string, data: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
   authorize: () => Promise<boolean>,
-  logicalDirectory = '/personal/download',
+  logicalDirectory = personalLibraryPath(downloadDirectory),
   createDirectory = true,
 ) {
   const tree = createLocalFileTree(storageRoot, directoryKey)
@@ -24,7 +25,7 @@ export async function saveAgentDownloadTo(
   name: string, data: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
   authorize: () => Promise<boolean>,
   write: (filename: string, data: AsyncIterable<Uint8Array>, signal: AbortSignal) => Promise<void>,
-  logicalDirectory = '/personal/download',
+  logicalDirectory = personalLibraryPath(downloadDirectory),
 ) {
   const { identity, signal } = scope
   const clean = Array.from(name.replace(/[\\/\x00-\x1f<>:"|?*]/gu, '_').trim().replace(/^\.+/u, '')).slice(0, 48).join('') || '下载文件'

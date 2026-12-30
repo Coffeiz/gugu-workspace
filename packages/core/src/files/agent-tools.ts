@@ -1,3 +1,4 @@
+import { withSendBatch, normalizeSendPath, validSendPath, type ResolveSendPath, type SendTool, type PrepareSendBatch, type SendBatchAccess } from '@gugu/agent/tools/files/send-file'
 import { numberedContent, physicalLines } from '../shared/physical-lines.js'
 import type { ResolvedObjectPath } from '@gugu/agent/sessions/reference-context'
 import { fileReferenceIdPattern } from '../contracts/file-reference.js'
@@ -182,23 +183,28 @@ export type FilePresentationResolution = { readonly file: PresentedFile } | {
   readonly candidates?: readonly Record<string, unknown>[]
 }
 export interface FilePresentationPort {
+  readonly prepareBatch?: PrepareSendBatch
+  readonly resolveSendPath?: ResolveSendPath
   readonly requiresHostConfirmation?: boolean
   resolve(identity: RunIdentity, selector: { readonly kind: 'file' | 'folder'; readonly item: string; readonly reference_only?: boolean }, signal: AbortSignal,
-    execution: { scope: ToolScope; call: ToolCall; batch?: boolean }): Promise<FilePresentationResolution | Extract<ToolResult, { kind: 'waiting' }>>
+    execution: { scope: ToolScope; call: ToolCall; batch?: boolean; access?: SendBatchAccess }): Promise<FilePresentationResolution | Extract<ToolResult, { kind: 'waiting' }>>
 }
 
 const presentFileSchema = z.object({ kind: z.enum(['file', 'folder']), item: z.string().min(1).max(4096), reference_only: z.boolean().optional() }).strict()
 
 const sendPathPattern = /^(?:\/|[A-Za-z]:[\\/])/u
-const sendPath = z.string().min(1).max(4096).regex(sendPathPattern)
+const sendPath = z.string().refine(value => {
+  const path = normalizeSendPath(value)
+  return path.length <= 4096 && sendPathPattern.test(path) && validSendPath(path)
+})
 const sendItemsSchema = z.strictObject({ path: z.union([sendPath, z.array(sendPath).min(1).max(10)]) })
-const sendPathProperty = { type: 'string', minLength: 1, maxLength: 4096, pattern: sendPathPattern.source }
+const sendPathProperty = { type: 'string', minLength: 1, maxLength: 4096, pattern: /^(?:下载\/|download\/|\/|[A-Za-z]:[\\/])/u.source, description: '完整路径，下载/ 和 download/ 均指个人下载目录。' }
 
 export function createPresentFileTool(port: FilePresentationPort, mode: 'open_item' | 'send_item' = 'open_item'): ToolDefinition {
-  return {
+  const single: SendTool = {
     definition: { name: mode, schema: { type: 'function', function: {
       name: mode,
-      description: mode === 'send_item' ? '发送可点击的文件或文件夹卡片，不打包 ZIP。只传 path，使用一个文件库绝对路径或最多 10 个路径的数组。文件夹路径发送一张文件夹卡片。' : '打开文件或文件夹，使用搜索结果的名称或 location.value。kind 为 folder 时也可使用项目完整名称。Web 返回打开链接。设置 reference_only: true 只生成引用。',
+      description: mode === 'send_item' ? '发送可点击的文件或文件夹卡片，不打包 ZIP。单个来源传 path，使用一个文件库绝对路径或最多 10 个路径的数组。文件夹路径发送一张文件夹卡片。' : '打开文件或文件夹，使用搜索结果的名称或 location.value。kind 为 folder 时也可使用项目完整名称。Web 返回打开链接。设置 reference_only: true 只生成引用。',
       parameters: mode === 'send_item' ? {
         type: 'object', additionalProperties: false,
         required: ['path'], properties: {
@@ -212,20 +218,20 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
     effect: 'read',
     ...(port.requiresHostConfirmation ? { requiresInteraction: true, confirmationReplay: true } : {}),
     validate: input => (mode === 'send_item' ? sendItemsSchema : presentFileSchema).safeParse(input),
-    async execute(input, scope, call) {
+    async execute(input, scope, call, access) {
       scope.signal.throwIfAborted()
       try {
         if (mode === 'send_item') {
           const { path } = sendItemsSchema.parse(input)
           const batch = Array.isArray(path)
           const cards = new Map<string, { name: string; link: string }>()
-          for (const item of new Set(Array.isArray(path) ? path : [path])) {
+          for (const item of new Set((Array.isArray(path) ? path : [path]).map(normalizeSendPath))) {
             let kind: 'file' | 'folder' = 'folder'
-            let resolved = await port.resolve(scope.identity, { kind, item, reference_only: true }, scope.signal, { scope, call, batch })
+            let resolved = await port.resolve(scope.identity, { kind, item, reference_only: true }, scope.signal, { scope, call, batch, access })
             scope.signal.throwIfAborted()
             if ('error' in resolved) {
               kind = 'file'
-              resolved = await port.resolve(scope.identity, { kind, item, reference_only: true }, scope.signal, { scope, call, batch })
+              resolved = await port.resolve(scope.identity, { kind, item, reference_only: true }, scope.signal, { scope, call, batch, access })
             }
             scope.signal.throwIfAborted()
             if ('kind' in resolved) return resolved
@@ -262,6 +268,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
       }
     },
   }
+  return mode === 'send_item' ? withSendBatch(single, 'cards', { path: sendPathProperty }, port.prepareBatch, port.resolveSendPath) : single
 }
 
 const recentAttachmentsSchema = z.object({}).strict()

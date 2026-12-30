@@ -114,6 +114,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/tools/send-batch.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/tools/send-file.test.ts": {
     "markers": [],
     "layer": "L1",

@@ -1,7 +1,11 @@
+import { preflightImPath, previousImFailure } from '@gugu/agent/tools/files/send-file'
+import { CoreError } from '@gugu/core'
+import { createWorkspaceFileReads } from '../../../workspaces/files.js'
 import {createHmac,randomUUID} from 'node:crypto'
 import type {Pool} from 'pg'
 import type {RunIdentity} from '@gugu/core/agent'
 import { downloadSendFileImage } from '@gugu/core/tools'
+import type { ImSendFileStatus } from '@gugu/agent/tools/files/send-file'
 import type {ImSendFilePort,ImSendFileInput} from '@gugu/core/tools'
 import type {ImActor} from '@gugu/core/im/access'
 import { imCanUseTool, isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
@@ -29,13 +33,35 @@ export function createImFileTools(options:{pool:Pick<Pool,'query'>;secretKey:str
   return createHmac('sha256',options.secretKey).update('gugu-im-send-file-v1\0').update(JSON.stringify([s.ownerId,s.botId,s.platform,s.chatType,s.chatId,s.platformUserId,input.filePath??null,input.attachId??null,...(input.url ? [input.url] : [])])).digest('hex')
  }
  const values=(input:ImSendFileInput)=>[input.identity.ownerId,Number(input.identity.sessionId),input.identity.runId,digest(input)]
+ const pathFiles = createWorkspaceFileReads(options.pool, options.storageRoot)
+ async function readReceipt(input: ImSendFileInput): Promise<ImSendFileStatus | null> {
+  const row = (await options.pool.query('SELECT state FROM gugu_im_file_tool_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND artifact_hash=$4', values(input))).rows[0]
+  if (!row) return null
+  return row.state === 'sent' || row.state === 'failed' ? row.state : 'unknown'
+ }
  const sendFile:ImSendFilePort={allowFilePath:canSendPath,allowRemoteImage:Boolean(options.openImage),
-  async send(input){
+  async send(input, context){
    if(!same(input.identity)||!await allowed('send_item',input.signal))return 'failed'
    const key=values(input),attempt=randomUUID()
+   const filePath = input.filePath
+   if (filePath) {
+    const failure = await preflightImPath(input.signal, async () => {
+     try {
+      const file = await pathFiles.openSandboxPath(input.identity.ownerId, filePath)
+      await file.handle.close()
+      return true
+     } catch (error) {
+      if (error instanceof CoreError && error.code === 'not_found') return false
+      if (['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException)?.code ?? '')) return false
+      throw error
+     }
+    }, () => readReceipt(input))
+    if (failure) return failure
+   }
    const row=(await options.pool.query(`INSERT INTO gugu_im_file_tool_receipts(user_id,session_id,run_id,artifact_hash,state,attempt_id) VALUES($1,$2,$3,$4,'pending',$5)
     ON CONFLICT(user_id,session_id,run_id,artifact_hash) DO UPDATE SET artifact_hash=EXCLUDED.artifact_hash RETURNING state,attempt_id`,[...key,attempt])).rows[0]
-   if(row?.state==='sent'||row?.state==='failed')return row.state
+   if(row?.state==='sent')return 'sent'
+   if(row?.state==='failed')return previousImFailure(context?.previousFailure)
    if(row?.state!=='pending'||row.attempt_id!==attempt)return 'unknown'
    let state:'sent'|'failed'|'unknown'='unknown'
    try{
@@ -52,7 +78,7 @@ export function createImFileTools(options:{pool:Pick<Pool,'query'>;secretKey:str
     return changed.rowCount===1?state:'unknown'
    }catch{input.signal.throwIfAborted();return 'unknown'}
   },
-  async recover(input){try{if(!same(input.identity)||!await allowed('send_item'))return 'unknown';const row=(await options.pool.query('SELECT state FROM gugu_im_file_tool_receipts WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND artifact_hash=$4',values(input))).rows[0];return row?.state==='sent'?'sent':row?.state==='failed'?'failed':'unknown'}catch{return 'unknown'}},
+  async recover(input){try{if(!same(input.identity)||!await allowed('send_item'))return 'unknown';return await readReceipt(input) ?? 'unknown'}catch{return 'unknown'}},
  }
  return {sendFile}
 }

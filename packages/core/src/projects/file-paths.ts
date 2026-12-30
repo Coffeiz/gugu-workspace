@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import type { ProjectRecord } from '../contracts/index.js'
 import { ProjectTrashStoragePathError, type ProjectTrashFile } from './project-trash.js'
 
@@ -68,7 +69,7 @@ export function projectFileDirectory(name: string, id: number, date: string): st
   const year = date.slice(0, 4)
   const month = date.slice(5, 7)
   const datePath = year && month ? `${year}/${month}/` : ''
-  return `项目文件/${datePath}${safeName(name)} #${id}`
+  return `${webLibraryRoots.project}/${datePath}${safeName(name)} #${id}`
 }
 
 export function buildOriginalKey(ownerId: string, file: Pick<ProjectTrashFile, 'space' | 'display_name' | 'ext'>, parts: OriginalStorageKeyParts): string {
@@ -88,7 +89,7 @@ export function buildOriginalKey(ownerId: string, file: Pick<ProjectTrashFile, '
       throw new Error('工作区目录名无效')
     return `${ownerId}/workspace/${parts.workspaceDirectoryName}${folder ? `/${folder}` : ''}/${filename}`
   }
-  return `${ownerId}/个人文件/${folder ? `${folder}/` : ''}${filename}`
+  return `${ownerId}/${webLibraryRoots.personal}/${folder ? `${folder}/` : ''}${filename}`
 }
 
 /** 从稳定的存储路径恢复目录层级；回收站 key 保留了原空间根目录之后的相对路径。 */

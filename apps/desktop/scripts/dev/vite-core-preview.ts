@@ -244,6 +244,7 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.files.workspaceRoot': params => Object.keys(params).length === 1 && typeof params.directoryId === 'string'
               ? files.agentWorkspaceRoot(params.directoryId) : unsupported(),
             'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+            'agent.files.sendIdentity': (params, signal) => files.agentSendIdentity(params, signal),
             'agent.files.present': (params, signal) =>
               params.referenceOnly === true ? files.agentPresentFileReference(params, signal) : unsupported(),
             'agent.files.openFolder': (params, signal) => Object.keys(params).length === 2

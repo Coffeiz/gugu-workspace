@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { CoreError } from '@gugu/core'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler, FastifyReply } from 'fastify'
 import type { Pool, QueryResultRow } from 'pg'
@@ -317,7 +318,7 @@ export function createPostgresFileReadOperations(
 
     async getLibraryCounts(ownerId) {
       const owner = normalizeOwnerId(ownerId)
-      const personal = await createLocalFileTree(storageRoot, `${owner}/个人文件`).list('') ?? []
+      const personal = await createLocalFileTree(storageRoot, `${owner}/${webLibraryRoots.personal}`).list('') ?? []
       const projects = await pool.query<{ id: number; name: string; start_date: unknown; created_at: unknown }>(
         'SELECT id,name,start_date,created_at FROM projects WHERE user_id=$1 AND deleted_at IS NULL', [owner],
       )
@@ -342,7 +343,7 @@ export function createPostgresFileReadOperations(
     async getStorage(ownerId) {
       const owner = normalizeOwnerId(ownerId)
       let used = 0
-      for (const space of ['个人文件', '项目文件', 'workspace', '思维', '素材板']) {
+      for (const space of [webLibraryRoots.personal, webLibraryRoots.project, 'workspace', '思维', '素材板']) {
         const tree = createLocalFileTree(storageRoot, `${owner}/${space}`)
         const pending = ['']
         while (pending.length) {

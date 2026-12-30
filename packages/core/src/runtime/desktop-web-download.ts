@@ -1,3 +1,4 @@
+import { downloadDirectory, personalLibraryPath } from '@gugu/agent/shared/library-paths'
 import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -68,7 +69,7 @@ export function createDesktopWebDownload(options: DesktopDownloadDestination & {
       return {
         capacity: agentDownloadsLimit,
         store: (file, scope, call) => saveAgentDownloadTo(file.name, file.data, scope, call,
-          () => options.authorized(scope.identity), desktopDownloadWriter(options, target, folderPath), `/personal/${folderPath ?? 'download'}`),
+          () => options.authorized(scope.identity), desktopDownloadWriter(options, target, folderPath), personalLibraryPath(folderPath ?? downloadDirectory)),
       }
     },
   })

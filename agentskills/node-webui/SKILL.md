@@ -101,3 +101,11 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 Web 以 `apps/web-host/src` 为根，Desktop 以 `apps/desktop/src/main` 为根。业务从 `modules/<领域>` 查找，生命周期和依赖组装放在 `startup/`，调度放在 `workers/`，通用传输放在 `adapters/`。桌面系统对象归 `platform/`。新增共享领域在 `scripts/tests/host-boundaries.ts` 登记，保留平台专属能力的单端实现。
 
 优先用已有 Core 入口。仅在确有宿主消费者时为 `packages/core/src/host/` 增加具名导出并在包清单逐项声明。禁止宿主互相引用或直接加载 Core 内部实现。先构建共享包，运行 `corepack pnpm check:shared-ts` 和 `corepack pnpm typecheck:scripts`。改动桌面运行模块后重新装配并执行独立 Sidecar 冒烟。
+
+## 文件库路径与目录绑定
+
+- 区分协议路径、Web 存储键和桌面物理目录。协议根、下载目录和简称从 `@gugu/agent/shared/library-paths` 取得，业务代码不得用本地化显示名推断磁盘目录。完整逻辑路径只命中指定目录。下载简称的候选仅用于发送，不能扩展 Shell、删除、打开等工具的权限。
+- 桌面默认布局由 `@gugu/agent/shared/owner-files-path` 的 `ownerFilesPath` 和 `desktopLibraryRoots` 提供。运行时从 `fileWorkspaces` 获取当前账号的根和实际绑定，项目先检查已有工作区绑定。禁止在工具、下载、预览、索引、迁移目标中拼接默认目录或缓存全局用户根。
+- Web 必须先核验 owner 和项目或工作区归属。个人目录使用 `personalFileRootPath`，项目目录使用 `projectFilePath` 或 Core 的 `projectFileDirectory`，存储根名使用 `webLibraryRoots`。历史迁移源、旧记录解码及 SQL 中的持久化键保持原协议，变更必须另做迁移。显示名和目录选择不得改写存储键。
+- 自定义目录应按账号绑定，在宿主解析时检查真实目录、软链接、受保护目录、根目录交叉和项目归属。切换后重新核验引用、索引、授权与在途操作。迁移前备份、校验并提供回滚。禁止把模型提供的绝对路径直接当作根。
+- 发送必须逐项授权后再比较文件身份。去重仅限本次调用，不能把命中结果用作授权。修改目录解析时覆盖双向路径、同名冲突、目录迁移、无权限、符号链接与失败后继续投递。

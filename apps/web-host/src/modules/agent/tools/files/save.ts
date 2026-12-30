@@ -1,3 +1,4 @@
+import { downloadDirectory } from '@gugu/agent/shared/library-paths'
 import { parseArchiveName } from '@gugu/core/file-reference'
 import { readSessionToolAttachments } from './session-attachments.js'
 import { createHash } from 'node:crypto'
@@ -57,7 +58,7 @@ export function createWebAgentSaveAttachmentPort(options: {
     }
     const root = await resolveFileDirectoryRoot(options.pool, owner, directory)
     const useDownloads = input.space === 'personal' && input.folder_path === undefined
-    const folder = input.folder_path ?? (useDownloads ? 'download' : '')
+    const folder = input.folder_path ?? (useDownloads ? downloadDirectory : '')
     const reference = folder && !useDownloads ? await files.reference(owner, directory, folder, undefined, 'folder') : null
     return { directory, root, folder, folderReference: reference?.id ?? null }
   }

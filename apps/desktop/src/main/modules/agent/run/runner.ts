@@ -862,7 +862,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       authorize: identity => imSession ? authorizeOwnerTool(identity, 'send_email') : authorize(identity),
     })
     const stopConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'background_task')
-    const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
+    const { shell, deleteItem, presentFile, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
       presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
       db, interactive, authorize, authorizeWrite, hostRequest, digest, background: tasks(secret),
       workspaceDirectoryId: effectiveShellWorkspaceId,
@@ -886,7 +886,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       })
     const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
-      authorizeGroupImTool, isHostFilePath, authorizeHostFile, sendItemConfirmation,
+      authorizeGroupImTool, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, sendItemConfirmation,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,
     })
     const { privateScheduleImTarget, scheduleImTarget, resolveScheduleDelivery, scheduleWrites, groupScheduleList } =

@@ -16,3 +16,8 @@ export function ownerFilesPath(root: string, ownerId: string) {
   }
   return join(root, owner)
 }
+
+/** 账号根目录由 ownerFilesPath 选定。仅用于桌面默认布局，运行时绑定由工作区服务复核。 */
+export function desktopLibraryRoots(accountRoot: string) {
+  return { personal: join(accountRoot, 'personal'), project: join(accountRoot, 'projects') }
+}

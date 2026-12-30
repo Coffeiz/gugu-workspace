@@ -483,6 +483,17 @@ export function normalizePersistentArtifact(value: unknown): PortableValue {
     throw new AgentRunError('invalid_state', '工具制品必须是引用卡片')
   const card = artifact as Readonly<Record<string, PortableValue>>
   assertDurableCanonical({ type: 'tool_result', content: artifact as unknown as Json })
+  if (card.kind === 'prepared_files') {
+    if (Object.keys(card).some(key => key !== 'kind' && key !== 'files')
+      || !Array.isArray(card.files) || !card.files.length || card.files.length > 10)
+      throw new AgentRunError('invalid_state', '待投递文件数量无效')
+    for (const file of card.files) {
+      if (!file || typeof file !== 'object' || Array.isArray(file) || !('file_path' in file || 'attach_id' in file))
+        throw new AgentRunError('invalid_state', '待投递文件引用无效')
+      normalizePersistentArtifact(file)
+    }
+    return artifact
+  }
   if (card.kind === 'generated_images') {
     if (Object.keys(card).some(key => key !== 'kind' && key !== 'files')
       || !Array.isArray(card.files) || card.files.length < 1 || card.files.length > 4)

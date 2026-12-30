@@ -1,3 +1,4 @@
+import { downloadDirectory } from '@gugu/agent/shared/library-paths'
 import { CoreError } from '@gugu/core'
 import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { resolveRelativeReferences } from '@gugu/core/files/relative-references'
@@ -104,7 +105,7 @@ export function createWorkspaceFileReads(pool: Pick<Pool, 'query'>, storageRoot:
   const trash = createDiskTrash(storageRoot, rootKey)
 
   function protectDownloadDirectory(directory: FileDirectory, path: string) {
-    if (directory === 'personal' && path === 'download')
+    if (directory === 'personal' && path === downloadDirectory)
       throw new CoreError('invalid_request', '不能移动、替换或删除系统下载目录')
   }
 

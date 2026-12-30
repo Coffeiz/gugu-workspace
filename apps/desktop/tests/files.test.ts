@@ -1,3 +1,5 @@
+import { createDesktopFileTools } from '../src/main/modules/agent/tools/file-tools.js'
+import { createDesktopAttachmentTools } from '../src/main/modules/agent/tools/attachment-tools.js'
 import { prepareDesktopOwnerFiles } from '@gugu/core/host/storage'
 import { stageSkillPackage } from '@gugu/core/skills'
 import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
@@ -6,7 +8,7 @@ import { skillPackageDigest } from '@gugu/core/skills'
 import { resourceHandlers } from '../src/main/modules/mcp/ipc.js'
 import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 import { createProjectWorkspaceBindingTool } from '@gugu/core/host/tools'
-import { createToolRegistry } from '@gugu/core/tools'
+import { createImSendFileTool, createToolRegistry } from '@gugu/core/tools'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
@@ -523,6 +525,40 @@ it('agentReadSendFile 仅在提供匹配 hostIdentity 时允许读取库外宿�
   expect(allowedEnv).toMatchObject({ name: '.env', ext: '', data: Buffer.from('SECRET=1') })
 })
 
+it('桌面保存回执中的相对路径、发送路径和下载简称都能读回同一文件', async () => {
+  const root = join(directory, 'app', '.chat_attachments')
+  const id = 'b'.repeat(32)
+  await mkdir(root)
+  await writeFile(join(root, id), 'abc')
+  const scope = { identity: { ownerId: 'owner', sessionId: '1', runId: 'r' }, roundId: 'round',
+    signal: AbortSignal.timeout(5000), resolution: null, async execute(): Promise<never> { throw Error() } }
+  const { saveAttachment } = createDesktopAttachmentTools({
+    db: {} as never, interactive: true, allowFilePath: true, groupChat: false, workspaceBinding: null,
+    authorize: async () => true, attachmentScope: async () => 'session', authorizeGroupImTool: async () => false,
+    prepareBatch: async () => { throw Error() },
+    resolveOwnedAttachment: async () => ({ root, relativePath: id, name: '示例.md', size_bytes: 3 }),
+    digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
+    hostRequest: async (method, params) => {
+      expect(method).toBe('agent.files.saveAttachment')
+      return files.agentSaveAttachment(params, scope.signal)
+    },
+  })
+  const input = { attach_id: id }
+  const saved = await saveAttachment!.execute(input, scope, { name: 'save_attachment', id: 's', input })
+  expect(saved).toMatchObject({ successful: true, value: { path: 'download/示例.md', send_path: '/personal/download/示例.md' } })
+  const tool = createImSendFileTool({ allowFilePath: true, allowHostAbsolutePath: true,
+    async send({ filePath, signal }) {
+      const file = await files.agentReadSendFile(filePath!, signal)
+      expect(file?.data).toEqual(Buffer.from('abc'))
+      return 'sent'
+    }, async recover() { return 'unknown' },
+  })
+  for (const path of ['下载/示例.md', 'download/示例.md', '/personal/download/示例.md']) {
+    expect(await tool.execute({ path }, scope, { name: 'send_item', id: 't', input: { path } }))
+      .toMatchObject({ successful: true })
+  }
+})
+
 it('保存已授权聊天附件时原子写入、保留同名文件并恢复重复调用', async () => {
   const sourceRoot = join(directory, 'app', '.chat_attachments')
   await mkdir(sourceRoot)
@@ -546,6 +582,13 @@ it('保存已授权聊天附件时原子写入、保留同名文件并恢复重�
   const root = await files.personalRoot()
   expect(await readFile(join(root, 'download', '资料.txt'), 'utf8')).toBe('附件正文')
   await expect(readFile(join(root, '资料.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+  const deep = { ...params, operationId: '9'.repeat(64), folderPath: '下载/子目录' }
+  await files.agentSaveAttachment(deep, AbortSignal.timeout(5000))
+  expect(await readFile(join(root, '下载', '子目录', '资料.txt'), 'utf8')).toBe('附件正文')
+  await symlink(sourceRoot, join(root, '外链'), 'dir')
+  await expect(files.agentSaveAttachment({ ...deep, operationId: '8'.repeat(64), folderPath: '外链/越界' },
+    AbortSignal.timeout(5000))).rejects.toThrow()
+  await expect(lstat(join(sourceRoot, '越界'))).rejects.toMatchObject({ code: 'ENOENT' })
   const first = concurrent.find(result => result.replayed === false)!
   const replay = await files.agentSaveAttachment(params, AbortSignal.timeout(5_000))
   expect(replay).toMatchObject({ ...first, replayed: true })
@@ -1460,4 +1503,56 @@ it('文件引用按工作区名称匹配根目录和嵌套路径，保留可解�
   const nested = await files.globalFileSearch(['sample-workspace/docs/read'])
   expect(nested.groups[0]?.items.map(item => item.path_file.relativePath)).toEqual(['docs/README.md'])
   expect((await files.globalFileSearch(['workspace/readme'])).groups).toEqual([])
+})
+
+it('桌面 IM 仅在授权后合并绝对路径、完整路径和下载简称，拒绝歧义及越界', async () => {
+  const root = await files.personalRoot()
+  const name = '报告 (2).md'
+  const absolute = join(root, '下载', name)
+  await mkdir(dirname(absolute), { recursive: true })
+  await writeFile(absolute, '甲')
+  const scope = { identity: { ownerId: 'owner', sessionId: '1', runId: 'r' }, roundId: 'round',
+    signal: AbortSignal.timeout(5000), resolution: null, async execute(): Promise<never> { throw Error() } }
+  const { prepareBatch, resolveSendPath } = await createDesktopFileTools({
+    db: {} as never, interactive: false, authorize: async () => true, authorizeWrite: async () => false,
+    authorizeShell: async () => false, authorizeTrash: async () => false,
+    readDesktopShellPreferences: async () => ({ automaticMode: false, shellEnabled: false, dangerousEnabled: false }),
+    digest: () => '', resolveReferencedFile: async () => null, moveShellTargetToTrash: async () => null,
+    async hostRequest(method, params) {
+      if (method === 'agent.files.libraryFileReference') return files.agentLibraryFileReference(params, scope.signal)
+      if (method === 'agent.files.sendIdentity') return files.agentSendIdentity(params, scope.signal)
+      throw Error('非预期请求')
+    },
+  })
+  const sent: string[] = []
+  const tool = createImSendFileTool({ allowFilePath: true, allowHostAbsolutePath: true, prepareBatch, resolveSendPath,
+    async send({ filePath, signal }) {
+      const file = await files.agentReadSendFile(filePath!, signal)
+      if (!file) return 'failed'
+      sent.push(file.data.toString())
+      return 'sent'
+    }, async recover() { return 'unknown' },
+  })
+  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const dispatch = (paths: string[] | string) => registry.tools.dispatch({ name: 'send_item', id: 'test',
+    input: typeof paths === 'string' ? { path: paths } : { items: paths.map(path => ({ path })) } }, scope)
+  const logical = '/personal/下载/' + name
+  const aliases = ['下载/' + name, 'download/' + name]
+  for (const alias of aliases) expect(await dispatch(alias)).toMatchObject({ successful: true })
+  for (const paths of [[logical, absolute, ...aliases], [absolute, ...aliases, logical]]) {
+    expect(await dispatch(paths)).toMatchObject({ value: { count: 1, results: [
+      { status: 'sent' }, ...aliases.concat(logical).map(() => ({ status: 'duplicate', duplicate_of: 1 })),
+    ] } })
+  }
+  expect(sent).toEqual(['甲', '甲', '甲', '甲'])
+  await mkdir(join(root, 'download'), { recursive: true })
+  await writeFile(join(root, 'download', name), '乙')
+  const outside = join(directory, name)
+  await writeFile(outside, '丙')
+  expect(await dispatch([...aliases, outside, '下载/../x', '下载//x', logical, '/personal/download/' + name]))
+    .toMatchObject({ value: { count: 2, results: [
+      { status: 'failed' }, { status: 'failed' }, { status: 'failed' }, { status: 'failed' }, { status: 'failed' },
+      { status: 'sent' }, { status: 'sent' },
+    ] } })
+  expect(sent.slice(4)).toEqual(['甲', '乙'])
 })

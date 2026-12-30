@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { projectTrashDirectoryKey } from './storage.js'
 import { CoreError } from '@gugu/core'
 import type { Pool, PoolClient } from 'pg'
@@ -131,7 +132,7 @@ export async function recoverProjectExpiryJournal(pool: Pool, storageRoot: strin
     if (!journal) { await client.query('COMMIT'); return false }
     const source = journal.entries.source
     const parked = projectTrashDirectoryKey(journal.user_id, journal.project_id)
-    if (typeof source !== 'string' || (source !== parked && (!source.startsWith(`${journal.user_id}/项目文件/`)
+    if (typeof source !== 'string' || (source !== parked && (!source.startsWith(`${journal.user_id}/${webLibraryRoots.project}/`)
       || !source.endsWith(` #${journal.project_id}`)))) throw new Error('项目清理日志路径无效')
     const target = stagingKey(journal.user_id, journal.id)
     const project = await client.query<ProjectDirectoryRow>(

@@ -1,3 +1,4 @@
+import { webLibraryRoots } from '@gugu/agent/shared/library-paths'
 import { CoreError } from '@gugu/core'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { WriteRequestMetadata } from '../../app.js'
@@ -191,8 +192,8 @@ export function createPostgresFileUpdateOperations(pool: Pool, options: {
         project=p.rows[0]??null
         if(!project) throw new CoreError('not_found','目标项目不存在')
       } else { space='personal'; pid=null; wid=null }
-      const base=space==='project'?[userId,'项目文件',String(project!.year_value),String(project!.month_value),`${project!.name} #${pid}`]:
-        space==='workspace'?[userId,'workspace',String(workspaceName)]:[userId,'个人文件']
+      const base=space==='project'?[userId,webLibraryRoots.project,String(project!.year_value),String(project!.month_value),`${project!.name} #${pid}`]:
+        space==='workspace'?[userId,'workspace',String(workspaceName)]:[userId,webLibraryRoots.personal]
       const sameScope = String(before.space) === space
         && Number(before.project_id ?? 0) === Number(pid ?? 0)
         && Number(before.workspace_directory_id ?? 0) === Number(wid ?? 0)
@@ -342,7 +343,7 @@ export function createPostgresFileCopyOperations(pool:Pool,options:{storageRoot:
    if(projectId!==null){const q=await c.query<CopyRow>(`SELECT id,name,color,COALESCE(to_char(NULLIF(start_date::text,'')::date,'YYYY'),to_char(created_at,'YYYY')) year_value,COALESCE(to_char(NULLIF(start_date::text,'')::date,'MM'),to_char(created_at,'MM')) month_value FROM projects WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL`,[projectId,user]);project=q.rows[0]??null;if(!project)throw new CoreError('not_found','目标项目不存在')}
    if(workspaceId!==null){const q=await c.query<CopyRow>('SELECT directory_name FROM workspace_directories WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',[workspaceId,user]);workspaceName=q.rows[0]?.directory_name??null;if(!workspaceName)throw new CoreError('not_found','Workspace 不存在')}
    const folderParts=segments(input.folderPath??'').map(part=>part.replace(/[\\:*?"<>|]/g,'_'))
-   const parent=space==='project'?[user,'项目文件',project!.year_value,project!.month_value,`${project!.name} #${projectId}`,...folderParts]:space==='workspace'?[user,'workspace',workspaceName,...folderParts]:[user,'个人文件',...folderParts]
+   const parent=space==='project'?[user,webLibraryRoots.project,project!.year_value,project!.month_value,`${project!.name} #${projectId}`,...folderParts]:space==='workspace'?[user,'workspace',workspaceName,...folderParts]:[user,webLibraryRoots.personal,...folderParts]
    const base=parent.map((x:any)=>String(x).replace(/[\\/:*?"<>|]/g,'_')).join('/')
    let targetPath=input.overwriteFilePath, display=src.display_name,key=''
    let target:CopyRow|null=null

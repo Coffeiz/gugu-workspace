@@ -23,7 +23,8 @@ async function fixture(work:(f:{pool:import('pg').Pool;root:string;c:ReturnType<
     CREATE TABLE agent_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,message_seq integer,im_platform_message_id text,content_json jsonb);
     CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
     CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint,kind text DEFAULT 'file');
-    CREATE TABLE projects(id integer,user_id uuid,name text,color text);
+    CREATE TABLE projects(id integer,user_id uuid,name text,color text,start_date date,created_at timestamptz,deleted_at timestamptz);
+    CREATE TABLE workspace_directories(id integer,user_id uuid,directory_name text,deleted_at timestamptz);
     CREATE TABLE files(id integer,user_id uuid,display_name text,ext text,space text,workspace_directory_id integer,storage_key text,project_id integer,stage_name text,mind_map_id integer,size text,size_bytes bigint,mime_type text,created_at timestamptz,deleted_at timestamptz,img_width integer,img_height integer,version integer,storage_backend text);`)
    await pool.query(imGatewaySql.fileTools)
    await pool.query('INSERT INTO users VALUES($1)',[owner]);await pool.query("INSERT INTO agent_sessions VALUES(91,$1,'web',NULL,NULL,NULL)",[owner])
@@ -99,6 +100,12 @@ test('实际registry→文件ports→真实PG/本地FS→真实TG multipart，�
   assert.equal(p.requests.length,1);assert.match(Buffer.from(p.requests[0]!.body as Uint8Array).toString(),/合成报告\.txt/u)
   assert.equal(await ports.sendFile.recover({identity:f.c.identity,roundId:'later',toolCallId:'different',attachId:'attachment'}),'sent')
   assert.equal(p.requests.length,1)
+  const batch={id:'batch',name:'send_item',input:{items:[{attach_id:'attachment'},{attach_id:'attachment'}]}}
+  const repeated=await registry.tools.dispatch(batch,scope)
+  assert.ok(repeated.kind==='completed' && repeated.successful)
+  assert.deepEqual((repeated.value as {results:unknown[]}).results,[{index:1,status:'sent'},{index:2,status:'duplicate',duplicate_of:1}])
+  assert.deepEqual(await registry.tools.reconcile(batch,{...scope.identity,roundId:'round'}),repeated)
+  assert.equal(p.requests.length,1)
   await f.pool.query('UPDATE files SET user_id=$1',[other])
   allowed=false
   assert.equal(await ports.sendFile.send({identity:f.c.identity,roundId:'r',toolCallId:'revoked',attachId:'attachment',signal:scope.signal}),'failed')
@@ -119,4 +126,56 @@ test('成员/群不能按文件库 ID 发送；未知平台结果保持持久unk
   assert.equal(limited.sendFile.allowFilePath,false)
   assert.equal(createImSendFileTool(limited.sendFile).validate({file_id:1}).success,false)
  }finally{await p.close()}
+}))
+
+test('Web IM 路径预检失败不产生占位，平台接受后丢失回执时重建端口仍防重', { skip: !url && '需要显式隔离PG' }, async () => fixture(async f => {
+ const p = platform('telegram')
+ try {
+  const create = () => createImFileTools({ ...f.c, pool: f.pool, storageRoot: f.root, messageIds: ['11'],
+   files: createPostgresFileReadOperations(f.pool, f.root), sender: () => p.sender, authorizeTool: async () => true }).sendFile
+  const input = { identity: f.c.identity, roundId: 'r', toolCallId: 'one', signal: new AbortController().signal }
+  const port = create()
+  const absent = { ...input, filePath: '/personal/missing.txt' }
+  const result = await port.send(absent)
+  assert.ok(typeof result === 'object' && 'message' in result && result.message.includes('文件不存在或不可访问'))
+  assert.equal((await f.pool.query('SELECT * FROM gugu_im_file_tool_receipts')).rowCount, 0)
+  assert.equal(p.requests.length, 0)
+  await f.pool.query(`CREATE FUNCTION lose_ack() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.state='sent' THEN RAISE EXCEPTION '模拟回执丢失'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER lose_ack BEFORE UPDATE ON gugu_im_file_tool_receipts FOR EACH ROW EXECUTE FUNCTION lose_ack()`)
+  const attachment = { ...input, attachId: 'attachment' }
+  assert.equal(await port.send(attachment), 'unknown')
+  assert.equal(p.requests.length, 1)
+  assert.equal((await f.pool.query('SELECT state FROM gugu_im_file_tool_receipts')).rows[0]?.state, 'pending')
+  const restored = create()
+  assert.equal(await restored.recover(attachment), 'unknown')
+  assert.equal(await restored.send({ ...attachment, toolCallId: 'two' }), 'unknown')
+  assert.equal(await restored.send({ ...attachment, identity: { ...input.identity, ownerId: other } }), 'failed')
+  assert.equal(p.requests.length, 1)
+ } finally { await p.close() }
+}))
+
+test('Web IM 同批失败保留原因，后续调用识别历史失败，撤权后禁止读取历史', { skip: !url && '需要显式隔离PG' }, async () => fixture(async f => {
+ let allowed = true
+ const port = createImFileTools({ ...f.c, pool: f.pool, storageRoot: f.root, messageIds: ['11'],
+  files: createPostgresFileReadOperations(f.pool, f.root), sender: () => null, authorizeTool: async () => allowed }).sendFile
+ const tool = createImSendFileTool(port)
+ const scope = { identity: f.c.identity, roundId: 'r', signal: new AbortController().signal, resolution: null,
+  async execute(): Promise<never> { throw Error('不执行命令') } }
+ const input = { items: [{ attach_id: 'attachment' }, { attach_id: 'attachment' }] }
+ const send = (id: string) => tool.execute(input, scope, { id, name: 'send_item', input })
+ const first = await send('first')
+ assert.ok(first.kind === 'completed' && !first.successful)
+ const results = (first.value as { results: { message: string; status: string }[] }).results
+ assert.deepEqual(results.map(row => row.status), ['failed', 'failed'])
+ assert.ok(results[0]?.message)
+ assert.equal(results[0].message, results[1]?.message)
+ const next = await send('next')
+ assert.ok(next.kind === 'completed' && !next.successful)
+ assert.match(JSON.stringify(next.value), /失败记录/)
+ allowed = false
+ const denied = await send('revoked')
+ assert.ok(denied.kind === 'completed' && !denied.successful)
+ assert.doesNotMatch(JSON.stringify(denied.value), /失败记录/)
+ assert.equal((await f.pool.query('SELECT * FROM gugu_im_file_tool_receipts')).rowCount, 1)
 }))

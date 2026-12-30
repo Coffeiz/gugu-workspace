@@ -294,7 +294,7 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
       // 链接按钮由工具立即投递，此制品只供会话界面显示。
       if (artifact && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact && artifact.kind === 'link_buttons') continue
       const files = artifact && typeof artifact === 'object' && !Array.isArray(artifact)
-        && 'kind' in artifact && artifact.kind === 'generated_images' && Array.isArray(artifact.files)
+        && 'kind' in artifact && (artifact.kind === 'generated_images' || artifact.kind === 'prepared_files') && Array.isArray(artifact.files)
         ? artifact.files as PortableValue[] : [artifact]
       for (const file of files) {
         const key = `artifact:${ports.digest(file)}`

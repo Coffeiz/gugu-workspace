@@ -16,6 +16,7 @@ const desktopHostMethods = {
   'agent.files.downloadTarget': 'worker',
   'agent.files.globalSearch': 'worker',
   'agent.files.libraryFileReference': 'worker',
+  'agent.files.sendIdentity': 'worker',
   'agent.files.openFolder': 'worker',
   'agent.files.overview': 'worker',
   'agent.files.present': 'worker',

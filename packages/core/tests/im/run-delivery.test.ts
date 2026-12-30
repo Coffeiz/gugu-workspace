@@ -323,6 +323,18 @@ test('多轮正文、文件与终态累计附件逐项去重，不发送token和
   assert.equal(f.sent.length, 3)
 })
 
+test('批量附件与终态重复时每项只发送一次，恢复不会再次投递', async () => {
+  const files = [{ file_path: '/personal/a.pdf' }, { attach_id: 'synthetic' }]
+  const f = deliveryFixture([
+    event(1, 'tool_done', { name: 'send_item', status: 'success', artifact: { kind: 'prepared_files', files } }),
+    event(2, 'final', { status: 'completed', files }),
+  ])
+  const delivery = createImRunDelivery(f.ports)
+  await delivery.start(identity)
+  await delivery.recover(identity)
+  assert.deepEqual(f.sent.filter(item => item.kind === 'artifact').map(item => ({ ...item.value as typeof files[number] })), files)
+})
+
 test('新生成的路径图片和历史生图附件都可投递，终态重复引用不重发', async () => {
   const files = [{ kind: 'image', file_path: '/personal/download/生成图片.png' }, { kind: 'image', attach_id: 'b'.repeat(16) }]
   const artifact = { kind: 'generated_images', files }

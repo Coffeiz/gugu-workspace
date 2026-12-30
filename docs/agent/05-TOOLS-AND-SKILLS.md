@@ -64,6 +64,14 @@ Desktop、Web 和 IM 使用同一套[中英文检索规则](../../packages/agent
 
 读取已有媒体用 `view_media`，语音转写依赖宿主的转写配置。生成图片用 `generate_image`，需要配置可用的生图模型。排查工具缺失时，先检查当前账号启用的模型、宿主注入的能力和会话权限。参考图仍需校验附件或文件访问权。
 
+### 批量发送文件
+
+用户明确要求交付多份文件时，用一次 `send_item`，例如 `{"items":[{"attach_id":"att_1"},{"path":"/personal/report.pdf"},{"url":"https://example.com/chart.png"}]}`。每批 1–10 项，按顺序处理。仅使用当前 Schema 开放的来源，每项三选一，顶层不混用旧参数。普通聊天传文件或文件夹路径，IM 可按权限混发，定时任务仅在提供附件端口时准备文件。一次调用可能对应多条平台消息。桌面端本机文件沿用单发权限，需确认时整批发送前确认一次。桌面 IM 不接受草稿附件。
+
+Desktop 和 Web 的 IM 发送会先核对路径。文件不存在或不可访问时不新建投递记录。同批失败项保留具体原因，后续调用命中失败记录时另行提示。平台超时或回执丢失后，恢复只查原运行的持久收据，未决项保持 `unknown`，不得自动补发。
+
+桌面 `save_attachment` 支持逐级创建目标子目录。个人文件回执中的 `path` 是相对路径，发送优先用 `send_path`。桌面 IM 和卡片接受 `下载/`、`download/` 简称，两个目录下有同名不同文件时须传完整路径。已授权的本机绝对路径与逻辑路径指向同一文件时，同批仅发一次。批量中格式错误的路径字符串逐项失败，未授权的来源字段或错误的批次结构仍会拒绝整批。按 `results[].index` 对照原列表，重复项指向首个成功或结果未知的位置，明确失败不占位。部分成功时检查每项，已准备、已接受和结果未知的项均不要重发。详见[工具规范](../../packages/agent/src/tools/README.md)。
+
 ## 跨会话工具
 
 > [智能体协作工具](../../packages/agent/src/tools/sessions/README.md)由内置会话和桌面 MCP 按授权共享。桌面端默认关闭[咕咕 MCP](../../packages/external-agents/README.md#为客户端启用咕咕-mcp)。在当前账号下分别为 Codex、Antigravity、DSH 和 WorkBuddy 启用后，对应客户端的所有新旧会话从下一轮起可用。只有 `gugu_search_tools` 和 `gugu_call_tool` 两个入口，发现和调用时使用 `agent_list` 等业务原名。

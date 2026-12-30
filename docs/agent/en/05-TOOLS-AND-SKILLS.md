@@ -50,6 +50,14 @@ Verify discovery, schema, execution and revocation across hosts and IM identitie
 
 Use `view_media` for existing media. Transcription depends on host configuration. Image generation uses `generate_image` and requires an available image model. If the tool is missing, check the account’s active model, host capabilities and session permissions. Reference images require access to the attachment or file.
 
+### Batch file delivery
+
+For an explicit delivery request, call `send_item` with `{"items":[{"attach_id":"att_1"},{"path":"/personal/report.pdf"},{"url":"https://example.com/chart.png"}]}`. Use 1–10 ordered items, one allowed source per item, with no other top-level arguments. Existing single calls remain valid. App chats use paths for cards. IM can mix sources according to the session schema. Scheduled tasks with an attachment port prepare files for later delivery. One call can produce several messages. Desktop uses the same local file permissions as single sends and requests one approval before delivery when needed. Desktop IM rejects draft attachments.
+
+Desktop and Web IM check file access before reserving delivery. Missing or inaccessible files create no new receipt. Repeated failures in one batch retain their original reason. A later call can identify a prior rejection in the same run. After a timeout or a lost acknowledgement, recovery only reads scoped receipts. Unresolved deliveries remain `unknown` and must not be resent automatically.
+
+Desktop `save_attachment` creates missing subfolders. For personal files, reuse `send_path` for delivery and retain `path` as a relative path. Desktop IM and cards resolve either shorthand (`下载/` or `download/`) in both personal download folders. Use a full path if different files match. Authorized absolute and logical paths to the same file share one batch entry after success or uncertain delivery. A definite failure does not reserve the entry. Invalid path strings fail individually in `items`. Disallowed source fields or malformed batch structures reject the entire batch. Check the one-based `results[].index` and `duplicate_of`. After partial success, never resend the batch or retry prepared, accepted or uncertain items. See the [tool contract](../../../packages/agent/src/tools/README.md).
+
 ## Cross-session tools
 
 > Built-in sessions and Desktop MCP share the [collaboration tools](../../../packages/agent/src/tools/sessions/README.md) allowed by their grants. [Gugu MCP](../../../packages/external-agents/README.md#为客户端启用咕咕-mcp) is off by default on Desktop. Each Gugu account can enable Codex, Antigravity, DSH and WorkBuddy independently. Access starts on the next turn for all existing and new sessions of the enabled client. MCP exposes only `gugu_search_tools` and `gugu_call_tool`. Use the original tool names, such as `agent_list`, for discovery and calls.

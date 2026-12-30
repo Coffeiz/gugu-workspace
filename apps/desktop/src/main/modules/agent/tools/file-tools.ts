@@ -1,3 +1,5 @@
+import { downloadCandidates } from '@gugu/agent/shared/library-paths'
+import type { PrepareSendBatch, ResolveSendPath } from '@gugu/agent/tools/files/send-file'
 import { confirmBatch } from '@gugu/core/agent'
 import { trashApprovalMode } from '@gugu/core/agent'
 import { dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, normalizeDeleteItemTargets } from '@gugu/core/agent'
@@ -127,31 +129,93 @@ export async function createDesktopFileTools(options: {
     { target: { path: string; identity: string } } | { error: string }
     | Extract<ToolResult, { kind: 'waiting' }>
   > {
-    const { identity, signal } = scope
+    const { identity } = scope
     const pathKind = classifyHostFilePath(path)
     if (pathKind === 'invalid') return { error: '本机文件路径无效' } as const
     const access = await readHostAccess(scope)
     const grant = access && desktopHostAuthorization(access, identity, digest)
     if (!grant) return { error: '当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）' } as const
+    const target = await hostTarget(path)
+    if (!target) return { error: '本机文件不存在或不可访问' }
+    const result = await authorizeTargets(access, grant, target, selector, scope, call, confirmation, existingGrantOnly)
+    return result ?? { target }
+  }
+  async function hostTarget(path: string) {
     const actual = await realpath(path).catch(() => null)
     const info = actual && await stat(actual, { bigint: true }).catch(() => null)
-    if (!actual || !info || !info.isFile()) return { error: '本机文件不存在或不可访问' } as const
-    const target = { path: actual, identity: [info.dev, info.ino, info.birthtimeNs].join('.') }
+    return actual && info && info.isFile()
+      ? { path: actual, identity: [info.dev, info.ino, info.birthtimeNs].join('.') } : null
+  }
+  async function authorizeTargets(access: NonNullable<Awaited<ReturnType<typeof readHostAccess>>>,
+    grant: NonNullable<ReturnType<typeof desktopHostAuthorization>>, target: unknown, selector: unknown,
+    scope: ToolScope, call: ToolCall, confirmation: typeof presentConfirmation, existingGrantOnly = false) {
+    const { signal } = scope
     const snapshot = { targetsDigest: digest(target), versionsDigest: grant.version, targetIds: {} }
     const argsDigest = digest(selector)
-    if (!scope.resolution && !grant.permits()) {
-      if (existingGrantOnly) return { error: '请先在本会话授权读取该本机文件' } as const
-      const prepared = await confirmation.gate.prepare(call, scope, argsDigest, snapshot)
-      return prepared.ok ? { kind: 'waiting', interaction: prepared.value } as const : { error: '无法申请宿主机文件访问授权' } as const
-    }
     if (digest(access) !== digest(await readHostAccess(scope))) return { error: '宿主机文件权限已变化' } as const
-    if (scope.resolution) {
-      const confirmed = await confirmation.gate.verify(call, scope, argsDigest, snapshot)
+    if (scope.resolution || !grant.permits()) {
+      if (!scope.resolution && existingGrantOnly) return { error: '请先在本会话授权读取该本机文件' } as const
+      const confirmed = await confirmBatch(confirmation.gate, call, scope, argsDigest, snapshot)
+      if (confirmed.kind === 'waiting') return confirmed
+      if (confirmed.kind === 'rejected') return { error: '无法申请宿主机文件访问授权' } as const
       if (!confirmed.ok || !await db.transaction().execute(tx => confirmation.claim(tx, confirmed.value, signal)))
         return { error: '宿主机文件确认无效或已过期' } as const
       grant.approve()
-    } else if (!grant.permits()) return { error: '宿主机文件授权已过期' } as const
-    return { target } as const
+    }
+  }
+
+  const resolveSendPath: ResolveSendPath = async (path, identity, signal, access) => {
+    if (!await authorize(identity)) return { error: '当前会话授权已失效' }
+    const aliases = downloadCandidates(path)
+    if (access && isHostFilePath(path)) {
+      const checked = await access.check(path)
+      if (checked) return 'error' in checked ? checked : { path, identity: checked.target.identity }
+    }
+    const value = await hostRequest('agent.files.sendIdentity', { path }, signal)
+    signal.throwIfAborted()
+    if (value && typeof value === 'object') {
+      if ('ambiguous' in value) return { error: '两个下载目录有同名文件，请使用保存回执的 send_path 或完整文件库路径' }
+      if ('identity' in value && typeof value.identity === 'string' && 'path' in value && typeof value.path === 'string'
+        && (aliases.length ? aliases.includes(value.path) : value.path === path))
+        return { path: value.path, identity: value.identity }
+    }
+    if (aliases.length) return { error: '未找到下载目录中的文件，请使用保存回执的 send_path 或完整文件库路径' }
+    // 文件夹仍由卡片端口核验，恢复阶段不读取库外文件。
+    return { path }
+  }
+  const prepareBatch: PrepareSendBatch = async (paths, scope, call) => {
+    const fail = (error: string) => ({ kind: 'completed' as const, successful: false, mutated: false, value: { error } })
+    const external = paths.filter(path => classifyHostFilePath(path) === 'host')
+    const unavailable = { error: '当前会话未启用宿主机文件访问（需在设置中开启 Shell 工具）' }
+    if (!await authorize(scope.identity)) return fail('当前会话授权已失效')
+    const access = external.length ? await readHostAccess(scope) : null
+    const grant = access && desktopHostAuthorization(access, scope.identity, digest)
+    const targets = new Map<string, NonNullable<Awaited<ReturnType<typeof hostTarget>>>>()
+    const errors = new Map<string, { error: string }>()
+    for (const path of external) {
+      scope.signal.throwIfAborted()
+      const ref = await hostRequest('agent.files.libraryFileReference', { path }, scope.signal)
+      if (typeof ref === 'string' && workspaceFileReferenceId.test(ref)) continue
+      if (!grant) { errors.set(path, unavailable); continue }
+      const target = await hostTarget(path)
+      if (target) targets.set(path, target)
+      else errors.set(path, { error: '本机文件不存在或不可访问' })
+    }
+    // 恢复时即使所有文件都已变成库内对象，也不能绕过原确认凭据。
+    if (targets.size && access && grant) {
+      const result = await authorizeTargets(access, grant, [...targets], call.input, scope, call, sendItemConfirmation)
+      if (result) return 'error' in result ? fail(result.error) : result
+    } else if (scope.resolution) return fail('文件目标或授权已变化，请重新发起操作')
+    return { async check(path) {
+      scope.signal.throwIfAborted()
+      const target = targets.get(path)
+      if (!target) return errors.get(path)
+      const current = await readHostAccess(scope)
+      const active = current && desktopHostAuthorization(current, scope.identity, digest)
+      if (!active?.permits() || active.version !== grant?.version) return { error: '宿主机文件权限已变化' }
+      if (digest(await hostTarget(path)) !== digest(target)) return { error: '本机文件已变化，请重新发起操作' }
+      return { target }
+    } }
   }
   const readWorkspace = options.workspaceDirectoryId === undefined ? undefined : async () => {
     const root = await hostRequest('agent.files.workspaceRoot', { directoryId: options.workspaceDirectoryId }, AbortSignal.timeout(5_000))
@@ -163,8 +227,8 @@ export async function createDesktopFileTools(options: {
     readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode, options.background,
     async (identity, signal) => await options.authorizeBackgroundShell?.(identity, signal) ? readDesktopShellPreferences() : null) : undefined
   const presentFile: NonNullable<Parameters<typeof createOwnerToolRegistry>[0]['presentFile']> = {
-    requiresHostConfirmation: true,
-    async resolve(identity, selector, signal, { scope, call, batch }) {
+    requiresHostConfirmation: true, prepareBatch, resolveSendPath,
+    async resolve(identity, selector, signal, { scope, call, batch, access }) {
       signal.throwIfAborted()
       if (!await authorize(identity)) return { error: '当前文件预览授权已失效' }
       const path = selector.item
@@ -192,11 +256,11 @@ export async function createDesktopFileTools(options: {
         if (!await authorize(identity)) return { error: '当前文件访问授权已失效' }
       }
       if (hostPath && !referenceId) {
-        if (batch) return { error: '批量发送只能使用已授权的文件库对象，请单独发送需要额外授权的文件' }
-        const result = await authorizeHostFile(path, selector, scope, call, call.name === 'send_item' ? sendItemConfirmation : presentConfirmation)
+        const result = batch ? await access?.check(path) : await authorizeHostFile(path, selector, scope, call, call.name === 'send_item' ? sendItemConfirmation : presentConfirmation)
+        if (!result) return { error: '文件目标或授权已变化，请重新发起操作' }
         if (!('target' in result)) return result
         external = result.target
-      } else if (scope.resolution) return { error: '文件目标或授权已变化，请重新发起操作' }
+      } else if (!batch && scope.resolution) return { error: '文件目标或授权已变化，请重新发起操作' }
       const target = external ? { path: external.path, hostIdentity: external.identity }
         : { path, ...(referenceId ? { referenceId } : {}) }
       const isRelativeLibraryPath = !hostPath && !isLibraryLogicalPath(path) && path.includes('/')
@@ -218,6 +282,6 @@ export async function createDesktopFileTools(options: {
         surface: file.system === true ? 'system' : 'desktop' } }
     },
   }
-  return { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
+  return { shell, deleteItem, presentFile, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
     presentConfirmation, sendItemConfirmation, viewMediaConfirmation }
 }

@@ -1,3 +1,5 @@
+import { downloadCandidates, downloadDirectory } from '@gugu/agent/shared/library-paths'
+import { validSendPath } from '@gugu/agent/tools/files/send-file'
 import { fileURLToPath } from 'node:url'
 import { readWorkspaceAgentInstructions, watchDirectoryChanges } from '@gugu/fs/node'
 import { createHash, randomUUID } from 'node:crypto'
@@ -402,8 +404,8 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
 
   async function move(path: unknown, next: unknown, copy: boolean, expected?: FileMoveHistory) {
     const from = segments(path), to = segments(next)
-    if (directoryId === 'personal' && (to.join('/').toLowerCase() === 'download'
-      || !copy && from.join('/').toLowerCase() === 'download'))
+    if (directoryId === 'personal' && (to.join('/').toLowerCase() === downloadDirectory
+      || !copy && from.join('/').toLowerCase() === downloadDirectory))
       throw new DesktopError('forbidden', '不能移动或替换系统下载目录')
     const source = await locate(from)
     const target = await destination(to)
@@ -517,7 +519,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
 
   async function trash(path: unknown) {
     const parts = segments(path)
-    if (directoryId === 'personal' && parts.join('/').toLowerCase() === 'download')
+    if (directoryId === 'personal' && parts.join('/').toLowerCase() === downloadDirectory)
       throw new DesktopError('forbidden', '不能删除系统下载目录')
     const source = await locate(parts)
     if (remote || await isRemoteFilesystem(source)) {
@@ -1410,7 +1412,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             break
           }
           case 'replace-selection': {
-            if (directoryId === 'personal' && segments(path)[0]?.toLowerCase() === 'download')
+            if (directoryId === 'personal' && segments(path)[0]?.toLowerCase() === downloadDirectory)
               throw new DesktopError('forbidden', '不能替换系统下载目录中的内容')
             const { identity, revision, expected, replacement } = command as Record<string, unknown>
             return await files.replaceSelection(path, identity, revision, expected, replacement)
@@ -1424,9 +1426,9 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           }
           case 'move-dropped': {
             const sources = 'sources' in command ? command.sources : undefined
-            const downloads = join((await workspaces.managedRoots()).personal, 'download')
+            const downloads = join(await workspaces.resolveRoot(await workspaces.get('personal')), downloadDirectory)
             if (Array.isArray(sources) && sources.some(source => typeof source === 'string'
-              && relative(dirname(downloads), source).toLowerCase() === 'download'))
+              && relative(dirname(downloads), source).toLowerCase() === downloadDirectory))
               throw new DesktopError('forbidden', '不能移动系统下载目录')
             return await files.moveDropped(path, sources, protectedRoot,
               command as DropOptions, percent => {
@@ -1458,7 +1460,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             }
             const { history } = historyFor(directoryId)
             if (command.action === 'trash') {
-              if ((directoryId === undefined || directoryId === 'personal') && segments(path).join('/').toLowerCase() === 'download')
+              if ((directoryId === undefined || directoryId === 'personal') && segments(path).join('/').toLowerCase() === downloadDirectory)
                 throw new DesktopError('forbidden', '不能删除系统下载目录')
               if (!native) throw new DesktopError('unsupported', '请在桌面应用中使用文件撤销')
               await recordHistory(directoryId, await trashWithHistory(files, segments(path).join('/')))
@@ -1589,7 +1591,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
   async function personalDownloadTarget(folderPath?: unknown) {
     const root = await workspaces.resolveRoot(await workspaces.get('personal'))
     const identity = identityOf(await lstat(root, { bigint: true }))
-    const folder = folderPath === undefined ? 'download' : segments(folderPath).join('/')
+    const folder = folderPath === undefined ? downloadDirectory : segments(folderPath).join('/')
     const files = workspaceFiles('personal', async () => root)
     // 令牌绑定目录身份：目录被同名替换后，之前的下载目标立即失效。
     const folderIdentity = folderPath === undefined ? null
@@ -1659,10 +1661,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const extension = extname(cleanName)
     const stem = extension ? cleanName.slice(0, -extension.length) : cleanName
     const useDownloads = space === 'personal' && folderPath === undefined
-    const folder = folderPath === undefined ? (useDownloads ? 'download' : '') : segments(folderPath).join('/')
-    if (useDownloads) {
-      try { await mkdir(await files.destination([folder])) }
+    const folder = folderPath === undefined ? (useDownloads ? downloadDirectory : '') : segments(folderPath).join('/')
+    // 逐层检查父目录和新目录，禁止递归创建穿过符号链接的路径。
+    const parents: string[] = []
+    for (const part of folder ? segments(folder) : []) {
+      signal.throwIfAborted()
+      parents.push(part)
+      try { await mkdir(await files.destination(parents), { mode: 0o700 }) }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+      await files.locateFile(parents.join('/'), undefined, 'folder')
     }
     const relativeTarget = (filename: string) => folder ? `${folder}/${filename}` : filename
     let relativePath = typeof receipt?.relativePath === 'string' ? receipt.relativePath : ''
@@ -1929,7 +1936,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           throw new DesktopError('invalid_request', '下载暂存文件无效')
         const { files, folder } = current
         if (folderPath === undefined) {
-          try { await mkdir(await files.destination(['download'])) }
+          try { await mkdir(await files.destination([downloadDirectory])) }
           catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
         }
         await files.writeAtomically(`${folder}/${filename}`, async temp => {
@@ -2078,6 +2085,26 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           },
         }
       } finally { await handle.close() }
+    },
+    // 仅通过当前账号文件库解析。库外路径在工具侧完成宿主机授权后才能取得身份。
+    async agentSendIdentity(params: Record<string, unknown>, signal: AbortSignal) {
+      const { path } = params
+      if (Object.keys(params).length !== 1 || typeof path !== 'string' || path.length > 4096 || !validSendPath(path))
+        throw new DesktopError('invalid_request', '文件路径无效')
+      const candidates = downloadCandidates(path)
+      let match: { path: string; identity: string } | undefined
+      for (const candidate of candidates.length ? candidates : [path]) {
+        signal.throwIfAborted()
+        const preview = isLibraryLogicalPath(candidate)
+          ? (await resolveAgentFile(candidate).catch(unavailableLibraryPath))?.previewFile
+          : isAbsolute(candidate) ? await resolveAuthorizedAbsoluteFile(candidate).catch(unavailableLibraryPath) : undefined
+        if (!preview) continue
+        const identity = preview.workspaceFile.identity
+        if (match && match.identity !== identity) return { ambiguous: true }
+        match = { path: candidate, identity }
+      }
+      signal.throwIfAborted()
+      return match ?? null
     },
     async agentLibraryFileReference(params: Record<string, unknown>, signal: AbortSignal) {
       const { path } = params
