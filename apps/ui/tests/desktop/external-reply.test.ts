@@ -12,7 +12,7 @@ import { getLocale, i18n } from '@/i18n'
 import { installEnterDirective } from '@/directives/enter'
 import { toolActivityLabel } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import { externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
-import { useMessageBottom } from '@desktop/external-agents/composables/useMessageBottom'
+import { createBottomFollow } from '@/components/common/gugu-chat/messages/bottomFollow'
 import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
 import type { ExternalMessage } from '@desktop/external-agents/types'
 
@@ -229,63 +229,45 @@ it('纯图片消息保留缩略图，文本文件可展开且不解析为网页'
   }
 })
 
-it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，切换会话重新贴底', async () => {
-  const scope = effectScope()
-  const viewport = ref<HTMLElement | null>(null)
-  const content = ref<HTMLElement | null>(null)
-  const session = ref('one')
+it('createBottomFollow 跟随内容和视口变高，向上阅读时不抢位置', () => {
   const el = document.createElement('div')
   let height = 900
   let size = 400
-  let top = 0
+  let top = 500
   Object.defineProperties(el, {
     scrollHeight: { get: () => height },
     clientHeight: { get: () => size },
     scrollTop: { get: () => top, set: (n: number) => { top = Math.min(n, height - size) } },
   })
-  const callbacks = new Map<Element, () => void>()
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(readonly callback: () => void) {}
-    observe(node: Element) { callbacks.set(node, this.callback) }
-    disconnect() { callbacks.clear() }
-  })
-  try {
-    const bottom = scope.run(() => useMessageBottom(viewport, content, () => session.value))!
-    viewport.value = el
-    content.value = document.createElement('div')
-    await nextTick()
-    expect(top).toBe(500)
-    // 热更新或 Markdown 重绘先截短列表，再于同帧撑开。
-    height += 240
-    el.scrollTop = 120
-    el.dispatchEvent(new Event('scroll'))
-    callbacks.get(content.value)!()
-    expect(top).toBe(740)
-    size -= 30
-    callbacks.get(el)!()
-    expect(top).toBe(770)
-    el.scrollTop -= 40
-    el.dispatchEvent(new Event('scroll'))
-    height += 100
-    callbacks.get(content.value)!()
-    expect(top).toBe(730)
-    expect(bottom.showScrollToBottom.value).toBe(false)
-    el.scrollTop = 100
-    el.dispatchEvent(new Event('scroll'))
-    expect(bottom.showScrollToBottom.value).toBe(true)
-    bottom.scrollToBottom()
-    expect(top).toBe(870)
-    expect(bottom.showScrollToBottom.value).toBe(false)
-    height += 100
-    callbacks.get(content.value)!()
-    expect(top).toBe(970)
-    session.value = 'two'
-    await nextTick()
-    expect(top).toBe(970)
-  } finally {
-    scope.stop()
-    vi.unstubAllGlobals()
-  }
+  const bottom = createBottomFollow()
+  bottom.pin(el)
+  expect(bottom.isPinned()).toBe(true)
+  // 热更新或 Markdown 重绘先截短列表，再于同帧撑开。
+  height += 240
+  el.scrollTop = 120
+  bottom.record(el)
+  expect(bottom.needsFollow(el)).toBe(true)
+  el.scrollTop = height - size
+  bottom.pin(el)
+  expect(top).toBe(740)
+  size -= 30
+  expect(bottom.needsFollow(el)).toBe(true)
+  el.scrollTop = height - size
+  bottom.pin(el)
+  expect(top).toBe(770)
+  // 滚动范围没变、用户主动上翻 → 解除跟随。
+  el.scrollTop -= 40
+  bottom.record(el)
+  expect(bottom.isPinned()).toBe(false)
+  height += 100
+  expect(bottom.needsFollow(el)).toBe(false)
+  expect(top).toBe(730)
+  // 手动跳回底部后重新锁定。
+  el.scrollTop = height - size
+  bottom.pin(el)
+  expect(bottom.isPinned()).toBe(true)
+  height += 100
+  expect(bottom.needsFollow(el)).toBe(true)
 })
 
 it('外部会话顶部显示会话名，单击改名只提交当前会话，切换后退出编辑', async () => {

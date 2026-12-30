@@ -69,6 +69,7 @@ export interface ChatMessage {
   _greeting?: boolean
   _greetAnimated?: boolean
   _greetFull?: string
+  _revealOnArrival?: boolean
   // Agent 交互协议：工具调用作为独立消息行展示，不混入助手正文。
   runId?: string
   roundId?: string

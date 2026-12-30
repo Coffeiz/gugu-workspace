@@ -46,11 +46,14 @@
                 <div v-else-if="sub.msg.role === 'context_compacted'" :data-turn-source="sourceIndex(entry, index)" class="chat-context-compacted">
                   {{ t('chatUi.contextCompacted') }}
                 </div>
+                <div v-else-if="sub.msg.role === 'system'" :data-turn-source="sourceIndex(entry, index)" class="ea-msg-system">
+                  {{ sub.msg.text }}
+                </div>
                 <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-turn-source="sourceIndex(entry, index)" :data-db-id="sub.msg.dbId || ''" :data-subagent-id="sub.msg.subagentChildId || undefined">
                   <GuguChatMessageRow
                     :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
                     :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
-                    :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId"
+                    :sources="sourceByMessage.get(sub.msg.id)" :has-following-message="true" :session-id="sessionId" :scope-key="effectiveScopeKey"
                     :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
                     :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
                     @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
@@ -89,11 +92,14 @@
         <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">
           {{ t('chatUi.contextCompacted') }}
         </div>
+        <div v-else-if="msg.role === 'system'" class="ea-msg-system">
+          {{ msg.text }}
+        </div>
         <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''" :data-subagent-id="msg.subagentChildId || undefined"
-           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
+           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, msg._revealOnArrival, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
-            :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
+            :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :scope-key="effectiveScopeKey" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
             :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
             @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
             :can-pin="canPin && Boolean(msg.dbId) && (msg.role === 'user' || msg._syncKey === `message:${msg.dbId}` || Boolean(msg._syncKey?.startsWith('event:')))"
@@ -112,6 +118,7 @@
       <GuguChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
         :indicator="statusKind === 'dots' || statusKind === 'model' ? 'dots' : 'running'" />
     </div>
+    <slot name="after-messages" />
   </div>
     <FileBrowserContextMenu :show="Boolean(fileMenu)" :x="fileMenu?.x" :y="fileMenu?.y" @close="fileMenu = undefined">
       <button type="button" class="popup-menu-item" @click="runFileMenu(false)">
@@ -122,7 +129,8 @@
       </button>
     </FileBrowserContextMenu>
     <PageLoadingState v-if="switchBuffered" class="chat-switch-loading" />
-    <ChatEmptyHero v-if="showEmptyHero" class="chat-empty-overlay" :title="emptyHeroTitle">
+    <slot v-if="$slots.empty && !messages.length && !switchBuffered" name="empty" />
+    <ChatEmptyHero v-else-if="showEmptyHero" class="chat-empty-overlay" :title="emptyHeroTitle">
       <template #icon>
         <span class="chat-empty-gugu-mark" />
       </template>
@@ -147,7 +155,7 @@ import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
 import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
+import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
 import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
 import TurnArtifacts from './tools/TurnArtifacts.vue'
@@ -180,6 +188,8 @@ const props = defineProps<{
   pinnedMessages?: ReadonlySet<string>
   messages: ChatMessage[]
   sessionId: number | null
+  scopeKey?: string | number | null
+  hideEmptyHero?: boolean
   isGroupSession: boolean
   interactionAnswerMode: InteractionAnswerMode
   copiedId: number | null
@@ -211,9 +221,11 @@ defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const effectiveScopeKey = computed(() => props.scopeKey ?? props.sessionId)
 // 有 greeting 消息（_greeting: true）或任意历史消息时均不视为空会话，避免遮挡或替换问候语。
 const showEmptyHero = computed(() =>
-  !switchBuffered.value
+  !props.hideEmptyHero
+  && !switchBuffered.value
   && !props.sessionSettling
   && !props.streaming
   && !props.historyState?.loading
@@ -221,7 +233,7 @@ const showEmptyHero = computed(() =>
   && !props.messages.some(m => m._greeting),
 )
 const emptyHeroIndex = ref(Math.floor(Math.random() * 4))
-watch(() => props.sessionId, () => { emptyHeroIndex.value = Math.floor(Math.random() * 4) })
+watch(effectiveScopeKey, () => { emptyHeroIndex.value = Math.floor(Math.random() * 4) })
 const emptyHeroTitle = computed(() => {
   const list = locale.value.startsWith('en')
     ? ['Gugu is awake — what’s the plan?', 'Any spark we should chase today?', 'Drop a task, or just think out loud', 'Ready when you are ✨']
@@ -233,7 +245,7 @@ const emptyHeroTitle = computed(() => {
 const { canResolveLibraryLink, resolveLibraryTarget, openLocalPathTarget, resolveAttachmentTarget, openLocalPath, decodeFile } = useChatFileTargets()
 const openContainingFolder = useOpenContainingFolder()
 const fileMenu = ref<{ x: number; y: number; button: HTMLElement; file?: NonNullable<ReturnType<typeof decodeFile>>; libraryHref?: string; attachmentPath?: string }>()
-watch(() => props.sessionId, () => { fileMenu.value = undefined })
+watch(effectiveScopeKey, () => { fileMenu.value = undefined })
 
 function openChatFileMenu(event: MouseEvent) {
   const button = event.target instanceof Element ? event.target.closest<HTMLElement>(
@@ -402,7 +414,7 @@ function finishReadingLayout() {
   cancelAnimationFrame(readingFrame)
   preservingReading.value = false
 }
-const turnCollapse = useTurnCollapse(messagesEl, () => props.sessionId, () => props.streaming, turnPlans, expandedTurnKeys, () => {
+const turnCollapse = useTurnCollapse(messagesEl, () => effectiveScopeKey.value, () => props.streaming, turnPlans, expandedTurnKeys, () => {
   // 多行替换成摘要的首轮估算会临时缩短列表，禁止将这个瞬间误认为用户已回到底部。
   cancelScroll()
   preservingReading.value = true
@@ -568,6 +580,10 @@ const virtualizer = useVirtualizer({
   get anchorTo() { return props.resizing || preservingReading.value ? 'start' as const : 'end' as const },
   followOnAppend: false,
   getScrollElement: () => messagesEl.value,
+  initialRect: { width: 800, height: 600 },
+  observeElementRect: (instance, cb) => observeElementRect(instance, rect => {
+    if (rect.height > 0 || rect.width > 0) cb(rect)
+  }),
   estimateSize: () => 96,
   // 前后各多挂载 10 条，覆盖快速滚动时的缓冲区；Mermaid 首次计算会由共享 LRU 缓存复用。
   overscan: 10,
@@ -587,13 +603,13 @@ const virtualizer = useVirtualizer({
   // timeline 气泡，共享 dbId；优先使用前端气泡 id，避免 key 冲突和测量高度串行。
   get getItemKey() {
     const entries = displayEntries.value
-    const sessionId = props.sessionId
+    const scope = effectiveScopeKey.value
     return (index: number) => {
       const entry = entries[index]
-      if (!entry) return `${sessionId ?? 'new'}:${index}`
+      if (!entry) return `${scope ?? 'new'}:${index}`
       if (entry.kind === 'summary') return `turn-summary:${entry.key}`
       const message = entry.projected.msg
-      return message?.id ?? message?.dbId ?? `${sessionId ?? 'new'}:${index}`
+      return message?.id ?? message?.dbId ?? `${scope ?? 'new'}:${index}`
     }
   },
 })
@@ -606,7 +622,7 @@ watchEffect(() => {
     !preservingReading.value && !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
 })
 const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } = useChatFind(
-  messagesEl, () => props.sessionId, () => projection.value.rows,
+  messagesEl, () => effectiveScopeKey.value, () => projection.value.rows,
   index => navigateToRow(index, { align: 'center', behavior: 'auto' }),
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
@@ -650,7 +666,8 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
       ? existing : sources] as const
   })))
 
-watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
+watch(effectiveScopeKey, (_scope, _previous, onCleanup) => {
+  const sessionId = props.sessionId
   finishReadingLayout()
   bottom.release()
   expandedToolMessageIds.value = new Set()
@@ -830,5 +847,15 @@ defineExpose({
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   text-align: center;
+}
+.ea-msg-system {
+  align-self: center;
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
 }
 </style>

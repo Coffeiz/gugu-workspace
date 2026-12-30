@@ -3,9 +3,11 @@ import { shellActivityLabel, toolLabelLocale, toolNames } from '@gugu/agent/sess
 import { getLocale } from '@/i18n'
 import { splitChatMessageQuotes } from '@/components/common/gugu-chat/messages/cards/chatDocText'
 import { displayTime } from '@/components/common/gugu-chat/messages/messageDisplay'
+import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
 import { projectChatRows } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatFile, ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import type { ExternalMessage, ExternalToolCard } from '../types'
+import { decorateLocalLinks } from './localFileLinks'
 import { local } from './locale'
 
 const IMAGE_PATH_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/iu
@@ -171,6 +173,98 @@ function splitFiles(text: string) {
   if (sections.length > 17) return { body: text, files }
   for (let i = 1; i < sections.length; i += 2) files.push({ name: sections[i]!, content: sections[i + 1]! })
   return { body: sections[0]!, files }
+}
+
+// 原生历史可能同时返回资源名称和行内引用。每个文件引用只抵消一个同名标签。
+function dedupeFileLabels(msg: ExternalMessage): readonly string[] {
+  const { role, fileLabels = [], references = [] } = msg
+  if (role !== 'user' || !references.length) return fileLabels
+  const labels = [...fileLabels]
+  for (const reference of references) {
+    if (reference.type !== 'file' && reference.type !== 'folder') continue
+    const index = labels.indexOf(reference.label)
+    if (index >= 0) labels.splice(index, 1)
+  }
+  return labels
+}
+
+function externalMessageFiles(msg: ExternalMessage, textFiles: { name: string; content: string }[]): ChatFile[] {
+  const files: ChatFile[] = []
+  for (const [idx, m] of (msg.media ?? []).entries()) {
+    files.push({
+      kind: m.type,
+      mime: m.mimeType,
+      name: m.type === 'image' ? `image-${idx + 1}` : `audio-${idx + 1}`,
+      _thumbUrl: m.type === 'image' ? `data:${m.mimeType};base64,${m.data}` : undefined,
+    })
+  }
+  for (const label of dedupeFileLabels(msg)) {
+    const extMatch = /\.([a-z0-9]+)$/iu.exec(label)
+    files.push({ name: label, ext: extMatch ? extMatch[1]!.toLowerCase() : undefined })
+  }
+  for (const f of textFiles) {
+    const extMatch = /\.([a-z0-9]+)$/iu.exec(f.name)
+    files.push({ name: f.name, ext: extMatch ? extMatch[1]!.toLowerCase() : undefined })
+  }
+  return files
+}
+
+/** 将外部 agent 的 ExternalMessage[] 完整投影为共享聊天列表所需的 ChatMessage[]。 */
+export function externalChatMessages(
+  messages: readonly ExternalMessage[],
+  imageRefs?: ReadonlyMap<string, string>,
+  imageThumbs?: ReadonlyMap<string, string>,
+  arrivingReplyId?: string,
+) {
+  const chat: ChatMessage[] = []
+  const sourceById = new Map<number, ExternalMessage>()
+  for (const msg of messages) {
+    for (const [tIdx, tool] of (msg.tools ?? []).entries()) {
+      const id = chat.length + 1
+      const item = toolMessage(tool, id, imageRefs, imageThumbs)
+      item._syncKey = `${msg.id}:tool:${tool.toolId ?? tIdx}`
+      sourceById.set(id, msg)
+      chat.push(item)
+    }
+    if (msg.text || !msg.tools?.length) {
+      const id = chat.length + 1
+      const isUser = msg.role === 'user'
+      const isCompacted = msg.role === 'context_compacted'
+      const isSystem = msg.role === 'system'
+      const { body: main, files: textFiles } = isUser && !msg.handoffFrom
+        ? splitFiles(msg.text)
+        : { body: msg.text, files: [] }
+      const files = externalMessageFiles(msg, textFiles)
+      const role: ChatMessage['role'] = isUser ? 'user' : isCompacted ? 'context_compacted' : isSystem ? 'system' : 'ai'
+      const item: ChatMessage = {
+        id,
+        _syncKey: msg.id,
+        _createdAt: msg.createdAt,
+        role,
+        text: isUser && !msg.handoffFrom ? main : msg.text,
+        time: msg.unsent ? local('未发送', 'Not sent', '未送信') : displayTime(msg.createdAt),
+        streaming: Boolean(msg.streaming),
+        ...(arrivingReplyId && msg.id === arrivingReplyId ? { _revealOnArrival: true } : {}),
+        references: msg.references,
+        ...(files.length ? { files } : {}),
+        ...(msg.handoffFrom ? {
+          agentMessage: {
+            from_agent: msg.handoffFrom.driverId,
+            from_session_id: msg.handoffFrom.sessionNumber,
+            from_session_title: msg.handoffFrom.sessionTitle,
+            from_message_id: null,
+            sent_at: null,
+          },
+        } : {}),
+        ...(role === 'ai' && !msg.streaming && msg.text
+          ? { html: decorateLocalLinks(renderChatMd(msg.text, msg.references)) }
+          : {}),
+      }
+      sourceById.set(id, msg)
+      chat.push(item)
+    }
+  }
+  return { messages: chat, sourceById }
 }
 
 // 保留原始消息供来源跳转与流式渲染，工具分组和生图边界由 GuguChat 统一处理。

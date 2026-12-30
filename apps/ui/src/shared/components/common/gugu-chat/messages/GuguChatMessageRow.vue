@@ -202,6 +202,7 @@ const props = defineProps<{
   timestamp?: string
   sources?: readonly ChatSource[]
   sessionId: number | null
+  scopeKey?: string | number | null
   subagentExpanded?: boolean
   hasFollowingMessage?: boolean
   isGroupSession: boolean
@@ -243,9 +244,10 @@ const isQqAttachmentPlaceholder = computed(() =>
 const canQuoteMessage = computed(() => (props.msg.role === 'ai' || props.msg.role === 'user') && !props.msg.streaming && Boolean(props.msg.text?.trim()))
 const showCopy = computed(() => props.msg.role !== 'tool' && props.msg.role !== 'interaction' && Boolean(props.msg.text?.trim()))
 const { displayed, presenting, assistantHtml } = useAssistantMarkdown(() => ({
-  key: `${props.sessionId}:${props.msg._syncKey ?? props.msg.id}`,
+  key: `${props.scopeKey ?? props.sessionId}:${props.msg._syncKey ?? props.msg.id}`,
   text: props.msg.role === 'ai' ? props.msg.text ?? '' : '',
   streaming: props.msg.role === 'ai' && Boolean(props.msg.streaming),
+  revealOnArrival: props.msg._revealOnArrival,
   hasFollowingMessage: Boolean(props.hasFollowingMessage),
 }), () => props.msg.html ?? renderChatMd(props.msg.text, props.msg.references))
 const visibleTimestamp = computed(() => {
