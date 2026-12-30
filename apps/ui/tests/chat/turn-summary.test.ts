@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { computed, effectScope, nextTick, ref, watch } from 'vue'
+import { useTurnCollapse } from '@/components/common/gugu-chat/messages/tools/useTurnCollapse'
 import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries } from '@/components/common/gugu-chat/messages/tools/turnSummary'
 
 describe('整轮工作过程折叠计划', () => {
@@ -149,5 +151,46 @@ describe('整轮工作过程折叠计划', () => {
       { key: 't1', role: 'tool', hasTools: true, streaming: true },
       { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:10Z' },
     ], { active: true })).toEqual([])
+  })
+})
+
+describe('本轮自动收起工作过程', () => {
+  it.each([
+    { reading: false, switched: false, reduced: false, animate: true, keep: false, start: 1 },
+    { reading: false, switched: false, reduced: false, animate: true, keep: false, start: 2 },
+    { reading: true, switched: false, reduced: false, animate: false, keep: true },
+    { reading: false, switched: true, reduced: false, animate: false, keep: false },
+    { reading: false, switched: false, reduced: true, animate: false, keep: false },
+  ])('上翻 $reading、切换 $switched、减少动态 $reduced', async ({ reading, switched, reduced, animate, keep, start = 1 }) => {
+    const scope = effectScope()
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+    try {
+      const viewport = document.createElement('div')
+      Object.defineProperties(viewport, { clientHeight: { value: 400 }, scrollHeight: { value: 600 } })
+      viewport.scrollTop = reading ? 100 : 200
+      viewport.getBoundingClientRect = () => new DOMRect(0, 0, 320, 400)
+      for (let index = start; index <= 2; index++) {
+        const row = document.createElement('div')
+        row.dataset.turnIndex = String(index)
+        row.getBoundingClientRect = () => new DOMRect(0, index * 100, 320, 100)
+        viewport.append(row)
+      }
+      const active = ref(true), session = ref(1), expanded = ref(new Set<string>())
+      const heights: Array<{ height: number; skip: number }> = []
+      scope.run(() => {
+        const plans = computed(() => active.value ? [] : [{ key: 'run', startIndex: 1, endIndex: 2, finalIndex: 3 }])
+        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded)
+        watch(sizes, current => heights.push(...current.values()))
+      })
+      if (switched) session.value++
+      active.value = false
+      await nextTick()
+      await nextTick()
+      expect(heights).toEqual(animate ? [{ height: (3 - start) * 100, skip: start - 1 }] : [])
+      expect(expanded.value.has('run')).toBe(keep)
+    } finally {
+      scope.stop()
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -12,6 +12,8 @@ import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/G
 import GuguChatMessageFooter from '@/components/common/gugu-chat/messages/GuguChatMessageFooter.vue'
 import TurnArtifacts from '@/components/common/gugu-chat/messages/tools/TurnArtifacts.vue'
 import { type TurnArtifactItem, extractTurnArtifacts } from '@/components/common/gugu-chat/messages/tools/turnArtifacts'
+import { useCollapseReveal } from '@/components/common/gugu-chat/messages/tools/useCollapseReveal'
+import { useTurnCollapse } from '@/components/common/gugu-chat/messages/tools/useTurnCollapse'
 import TurnWorkSummary from '@/components/common/gugu-chat/messages/tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from '@/components/common/gugu-chat/messages/tools/turnSummary'
 import { useChatMessageCopy } from '@/components/common/gugu-chat/messages/useChatMessageActions'
@@ -365,6 +367,13 @@ const turnSummaries = computed(() => {
   })
   return planTurnWorkSummaries(candidates, { active: isBusy.value || Boolean(d?.pendingInteraction) })
 })
+const turnCollapse = useTurnCollapse(messagesEl, () => props.detail?.id, () => isBusy.value, turnSummaries, expandedTurns)
+const statusTransition = useCollapseReveal()
+function leaveStatus(el: Element, done: () => void) {
+  if (!turnCollapse.value.size) return done()
+  statusTransition.prepareLeave(el)
+  statusTransition.animateLeave(el, done)
+}
 type ExternalRowItem = (typeof rows.value)[number]
 type RenderSegment =
   | { kind: 'row'; item: ExternalRowItem; index: number }
@@ -513,11 +522,12 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
             <template v-if="seg.kind === 'turn'">
               <TurnWorkSummary
                 collapsible-content
+                :initial-height="turnCollapse.get(seg.key)?.height"
                 :elapsed-ms="seg.elapsedMs"
                 :expanded="expandedTurns.has(seg.key)"
                 @toggle="toggleTurn(seg.key)"
               >
-                <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
+                <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries.slice(turnCollapse.get(seg.key)?.skip)" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
                   <template v-if="!seg.artifactCardIds.has(String(msg.id))">
                     <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
                     <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
@@ -566,9 +576,9 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
               />
             </template>
             <template v-else v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in [seg]" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
-            <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
-            <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
-            <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+            <div v-if="msg.role === 'system'" class="ea-msg-system" :data-turn-index="index">{{ msg.text }}</div>
+            <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted" :data-turn-index="index">{{ $t('chatUi.contextCompacted') }}</div>
+            <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :data-turn-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
               <GuguChatAgentMessageSource v-if="msg.handoffFrom" :label="driverLabel(msg.handoffFrom.driverId)"
                 :source="{
                   from_session_id: msg.handoffFrom.sessionNumber,
@@ -626,9 +636,11 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
             </template>
           </template>
 
-          <div v-if="activity && (detail.compacting || openToolIndex < 0)" class="chat-generation-status">
-            <GuguChatActivityLine :label="activity" indicator="dots" />
-          </div>
+          <Transition :css="false" @leave="leaveStatus" @leave-cancelled="statusTransition.cancel">
+            <div v-if="activity && (detail.compacting || openToolIndex < 0)" class="chat-generation-status">
+              <GuguChatActivityLine :label="activity" indicator="dots" />
+            </div>
+          </Transition>
           <div v-if="!isUnknown && failureMessage" class="ea-run-outcome msg-run-outcome" role="status">
             <Icon name="status.warning" :size="15" tone="danger" />
             <span class="msg-run-outcome-label">{{ $t('chatUi.runFailed') }}</span>

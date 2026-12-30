@@ -15,18 +15,19 @@
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
-      <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index"
+      <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index" :data-turn-index="entry.kind === 'row' ? entry.projectedIndex : undefined"
            :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
            :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
            :style="{ transform: `translateY(${row.start}px)` }">
         <template v-if="entry.kind === 'summary'">
           <TurnWorkSummary
             collapsible-content
+            :initial-height="turnCollapse.get(entry.key)?.height"
             :elapsed-ms="entry.elapsedMs"
             :expanded="expandedTurnKeys.has(entry.key)"
             @toggle="toggleTurnSummary(entry.key)"
           >
-            <template v-for="sub in entry.rows" :key="String(sub.msg.id)">
+            <template v-for="sub in entry.rows.slice(turnCollapse.get(entry.key)?.skip)" :key="String(sub.msg.id)">
               <template v-if="!entry.artifactCardIds.has(String(sub.msg.id))">
                 <div v-if="sub.tools">
                   <GuguChatToolActivity
@@ -148,6 +149,7 @@ import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
 import GuguChatToolActivity from './tools/GuguChatToolActivity.vue'
 import TurnArtifacts from './tools/TurnArtifacts.vue'
 import { type TurnArtifactItem, extractTurnArtifacts, needsSentFileDetails } from './tools/turnArtifacts'
+import { useTurnCollapse } from './tools/useTurnCollapse'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
 import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
 import { isSteeredMessage } from '../queue/steeredMessage'
@@ -346,6 +348,7 @@ const turnPlans = computed(() => {
   })
   return planTurnWorkSummaries(candidates, { active: props.streaming })
 })
+const turnCollapse = useTurnCollapse(messagesEl, () => props.sessionId, () => props.streaming, turnPlans, expandedTurnKeys)
 type ProjectedRow = (typeof projection.value.rows)[number]
 type DisplayEntry =
   | { kind: 'summary'; key: string; elapsedMs?: number; rows: ProjectedRow[]; artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> }

@@ -7,6 +7,7 @@ import { formatToolDuration } from './toolActivity'
 import { useCollapseReveal } from './useCollapseReveal'
 
 const props = defineProps<{
+  initialHeight?: number
   elapsedMs?: number
   expanded: boolean
   label?: string
@@ -24,6 +25,17 @@ const summaryLabel = computed(() => {
 })
 
 const { prepareEnter, animateEnter, prepareLeave, animateLeave, cleanup, cancel } = useCollapseReveal()
+
+let startHeight = props.initialHeight
+function beginCollapse(element: Element) {
+  prepareLeave(element)
+  const node = element as HTMLElement
+  if (startHeight && node.parentElement) {
+    const header = node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top
+    node.style.height = Math.max(0, startHeight - header) + 'px'
+    startHeight = undefined
+  }
+}
 </script>
 
 <template>
@@ -45,12 +57,12 @@ const { prepareEnter, animateEnter, prepareLeave, animateLeave, cleanup, cancel 
       @enter="animateEnter"
       @after-enter="cleanup"
       @enter-cancelled="cancel"
-      @before-leave="prepareLeave"
+      @before-leave="beginCollapse"
       @leave="animateLeave"
       @after-leave="cleanup"
       @leave-cancelled="cancel"
     >
-      <div v-if="expanded" class="turn-work-reveal">
+      <div v-if="expanded || initialHeight" class="turn-work-reveal">
         <div class="turn-work-body">
           <slot />
         </div>
