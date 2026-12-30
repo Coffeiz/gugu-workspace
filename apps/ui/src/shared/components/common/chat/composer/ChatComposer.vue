@@ -16,7 +16,10 @@
           <Icon name="action.close" :size="12" />
         </button>
       </div>
-      <span v-if="attUploading" class="chat-att-chip att-up">{{ t('common.status.processing') }}</span>
+      <span v-if="attUploading" class="chat-att-chip att-up" role="status" aria-live="polite">
+        <Icon class="chat-att-spinner" name="status.loading" :size="14" />
+        <span>{{ t('common.status.processing') }}</span>
+      </span>
     </div>
     <Transition name="chat-command-pop">
       <div v-if="commandMenuVisible && filteredCommands.length" class="chat-command-menu" role="listbox" :aria-label="t('chat.commandList')">
@@ -1024,7 +1027,15 @@ defineExpose({
   color: var(--content-primary);
   background: color-mix(in srgb, var(--content-primary) 8%, transparent);
 }
-.chat-att-chip.att-up { color: var(--content-secondary); }
+.chat-att-chip.att-up {
+  min-height: 34px;
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--content-secondary);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--surface-soft, var(--control-bg)) 50%, transparent);
+  box-sizing: border-box;
+}
+.chat-att-spinner { flex: none; }
 :global(.select-popup-host.chat-approval-menu) {
   min-width: 0;
   width: max-content;
@@ -1090,7 +1101,7 @@ defineExpose({
 .chat-command-copy small { overflow: hidden; color: var(--content-secondary); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 /* 录音条：录音时替换输入框与底部工具栏 */
 @media (prefers-reduced-motion: no-preference) {
-  .voice-loading { animation: voice-spin .8s linear infinite; }
+  .voice-loading, .chat-att-spinner { animation: voice-spin .8s linear infinite; }
 }
 @keyframes voice-spin { to { transform: rotate(360deg); } }
 .rec-bar {

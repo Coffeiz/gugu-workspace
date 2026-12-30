@@ -110,6 +110,7 @@
   color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
   background: color-mix(in srgb, var(--content-primary) 5.5%, transparent);
   border-radius: 5px; padding: 1px 6px;
+  vertical-align: 0.07em;
 }
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
