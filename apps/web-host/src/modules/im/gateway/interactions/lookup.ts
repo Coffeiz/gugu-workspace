@@ -83,7 +83,7 @@ export function createPostgresImTextChoiceConsumer(options: {
         const ids = candidates.rows.map(row => row.id)
         for (const row of candidates.rows) {
           const tool = record(record(row.schema_json).context).tool_name
-          if ((tool === 'session_set' || tool === 'session_interact') &&
+          if ((tool === 'agent_set' || tool === 'session_interact') &&
               !(row.kind === 'confirm' && isImConfirmationInput(scope, text))) continue
           const prompt = shape(scope, row)
           if (prompt.secret || (prompt.questionIndex !== undefined && parseImControlCommand(text))) continue

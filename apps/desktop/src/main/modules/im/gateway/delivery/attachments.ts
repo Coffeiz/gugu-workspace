@@ -1,4 +1,6 @@
 import { downloadSendFileImage, type LinkButton } from '@gugu/core/tools'
+import type { DesktopAppearancePreferences } from '@gugu/core/desktop'
+import type { RunEvent } from '@gugu/core/agent'
 import type { safeStorage } from 'electron'
 import { createImEventReply, imOutboundMediaLimits, parseImReceivedMessage, sendImMedia, sendImLinkButtons, type ImConnectionIdentity, type ImLinkButtonWire } from '@gugu/gateway'
 import { readDesktopAgentAttachmentContent } from '../../../agent/attachments.js'
@@ -14,6 +16,8 @@ type DesktopImMediaRouteBase = {
   linkMedia?: ImLinkButtonWire
   sendReply?: (reply: NonNullable<ReturnType<typeof createImEventReply>>, replyContext?: string, senderName?: string) => Promise<string | { outcome: string }>
   sendPrompt?: (prompt: { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }, recipient: string) => Promise<string | null>
+  createStream?: (target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences; inMemory?: boolean }) => Promise<{ project(event: RunEvent): Promise<'accepted' | 'rejected' | 'unknown'>; close(): Promise<void> } | undefined>
+  readPreferences?: () => Promise<DesktopAppearancePreferences>
 }
 export type DesktopImMediaRoute = DesktopImMediaRouteBase & (
   | { userId: string; group?: never }

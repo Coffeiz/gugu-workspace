@@ -124,7 +124,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
   const confirmGoal = createPersistentGoalConfirmation()
   return async (options: {
     connection: ImConnectionIdentity; connectionId: string; signal: AbortSignal
-    createStream?(target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences }): Promise<DesktopImStream | undefined>
+    createStream?(target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences; inMemory?: boolean }): Promise<DesktopImStream | undefined>
     startTyping?(replyContext: string): () => Promise<void>
     sendOwnerPrivate?(text: string): Promise<Outcome>
     sendPrompt?(prompt: Prompt, recipient: string): Promise<string | null>
@@ -146,6 +146,8 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
       sendReply: options.send,
       ...mediaRoute, media: options.media, linkMedia: linkMedia as ImLinkButtonWire, authorize: options.authorize,
       ...(options.sendPrompt ? { sendPrompt: options.sendPrompt } : {}),
+      ...(options.createStream && !options.group ? { createStream: options.createStream } : {}),
+      ...(readPreferences ? { readPreferences } : {}),
     })
     const scope = { platform: connection.platform, connectionId }
     let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; interruption?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean; finalReceipt?: { outcome: Outcome; replyFact?: AcceptedReplyFact } } | undefined

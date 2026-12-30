@@ -318,7 +318,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
           if (action === 'image_search' || action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'session_interact' || action === 'session_set' || action === 'session_send' || action === 'permanent_delete'
+            || action === 'session_interact' || action === 'agent_set' || action === 'agent_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -656,8 +656,8 @@ export async function createAgentServices(options: AgentDependencies) {
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const automaticSessionWrite: NonNullable<Parameters<typeof configureSession>[3]> = async (tx, identity, signal) =>
         !!await authorizeRunWrite(tx, identity, signal) && await sessionAutomaticMode(identity, tx)
-      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_set')
-        ? makeConfirmation(lease, 'session_set', imAuthorize) : confirmation('session_set')
+      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'agent_set')
+        ? makeConfirmation(lease, 'agent_set', imAuthorize) : confirmation('agent_set')
       const calendarConfirmation = confirmation('delete_event')
       const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')

@@ -40,7 +40,7 @@ export function supportsImConfirmationText(prompt: ImChoiceText): boolean {
 // 群内只显示可信操作类型，不能回显命令、路径或邮件等参数。
 function groupSummary(prompt: Pick<ImChoiceText, 'tool_name'>) {
   const name = typeof prompt.tool_name === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(prompt.tool_name) ? prompt.tool_name : undefined
-  const label = resolveImToolLabel(name === 'session_set' ? 'agent_set' : name, undefined, undefined, 'zh-CN')
+  const label = resolveImToolLabel(name === 'agent_set' ? 'agent_set' : name, undefined, undefined, 'zh-CN')
   const detail = '请在咕咕客户端核对详情。'
   return !name || label === name || label === '工具' ? detail : label + '，' + detail
 }

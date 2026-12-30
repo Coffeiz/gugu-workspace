@@ -122,7 +122,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       )
         throw new Error()
       const source = params.source as { session_id: number; title: string; runId?: string } | undefined
-      if (params.name === 'session_send' && (!source || !Number.isSafeInteger(source.session_id) ||
+      if (params.name === 'agent_send' && (!source || !Number.isSafeInteger(source.session_id) ||
           source.session_id <= 0 || typeof source.title !== 'string')) throw new Error('来源会话无效')
       const args = params.args as Record<string, unknown>
       // 回报通过共享收件箱的可信派单关系核验原 IM，不从工具参数接收回信地址。

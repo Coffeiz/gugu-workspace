@@ -5,7 +5,7 @@ import type { ToolPort } from '@gugu/core/agent'
 import type { ToolDefinition } from '@gugu/core/tools'
 import type { AgentSkillRuntimePorts } from '@gugu/core/skills'
 import type { McpToolLookup } from '@gugu/core/mcp/tool-directory'
-import type { createDesktopMcpCrypto } from '@gugu/core/host/tools'
+import type { AgentUsagePort, createDesktopMcpCrypto } from '@gugu/core/host/tools'
 import type { createOwnerToolRegistry } from '@gugu/core/tools/owner'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { createDesktopMcpAgentRuntime } from '@gugu/core/mcp/desktop-agent-runtime'
@@ -54,11 +54,12 @@ export function createDesktopToolRuntime(options: {
   sendFile: ToolDefinition | undefined
   memberSendFile?: ToolDefinition
   delegationTools: () => readonly ToolDefinition[]
+  agentUsage?: AgentUsagePort
 }) {
   const { db, ownerId, sessionId, interactive, imSession, groupChat, registry, mcpCrypto,
     resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills, agentClock,
     groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable, deepResearch,
-    imageSearch, webSearch, httpGet, sendFile, delegationTools } = options
+    imageSearch, webSearch, httpGet, sendFile, delegationTools, agentUsage } = options
   // 可用性只决定是否开放新调用。已有调用的收据查询保留原工具的参数校验与运行授权。
   const recoveryTools = [
     ...(researchAvailable === true ? [] : [deepResearch]),
@@ -157,7 +158,12 @@ export function createDesktopToolRuntime(options: {
     return definitions.filter(tool => allowed.has(tool.name))
   }
   async function configuredTools(identity: RunIdentity, lookup?: McpToolLookup) {
-    const definitions = await authorizedTools(identity, lookup)
+    let definitions = await authorizedTools(identity, lookup)
+    // 与 packages/agent/src/context/prepare.ts 的动态 gate 对齐：无在线且支持额度查询的驱动时不暴露 agent_usage。
+    if (definitions.some(tool => tool.name === 'agent_usage')) {
+      const drivers = agentUsage ? await agentUsage.drivers(identity).catch(() => null) : null
+      if (!drivers || !drivers.length) definitions = definitions.filter(tool => tool.name !== 'agent_usage')
+    }
     const names = collaborationDirectory(definitions).tools.map(t => t.name).filter(n => n.startsWith('agent_'))
     if (!names.length) return definitions
     const allowed = new Set(await configuredAgentTools(names))

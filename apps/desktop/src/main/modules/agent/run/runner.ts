@@ -112,7 +112,7 @@ import { createAgentWorkspaceQueries } from '@gugu/core/workspaces'
 import { openLocalFile } from '@gugu/fs/node'
 import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES, validateTransferImage } from '@gugu/gateway/media/image'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
-import { createOrganizeMailTool } from '@gugu/core/host/tools'
+import { createOrganizeMailTool, type AgentUsagePort, type AgentUsageResult } from '@gugu/core/host/tools'
 import { createAgentLog } from '@gugu/log'
 import { ScheduledTaskReferenceError } from '@gugu/scheduler/tasks'
 import { createFileSearchSources, createGlobalSearchOperations } from '@gugu/search'
@@ -180,7 +180,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const transferRoot = dirname(databasePath)
   const sessionHost: typeof hostRequest = (method, params, signal) => {
     const args = params.args as Record<string, unknown> | undefined
-    if (method !== 'agent.external.sessions' || params.name !== 'session_send' || !Array.isArray(args?.files))
+    if (method !== 'agent.external.sessions' || params.name !== 'agent_send' || !Array.isArray(args?.files))
       return hostRequest(method, params, signal)
     return withTransferTicket(transferRoot, args.files, files =>
       hostRequest(method, { ...params, args: { ...args, files } }, signal))
@@ -823,13 +823,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         (await readDesktopShellPreferences(tx)).automaticMode, identity.runId)
     }
     const summaries = new Map<string, string>()
-    const decisionGate = (action: 'session_set' | 'session_interact') =>
+    const decisionGate = (action: 'agent_set' | 'session_interact') =>
       createSqliteToolConfirmation(db, authorizeWrite, action, async (_tx, _identity, _input, snapshot) => {
         const summary = summaries.get(snapshot.targetsDigest + snapshot.versionsDigest)
         if (!summary) throw new Error('会话确认摘要已失效')
         return summary
       })
-    const permissionConfirmation = decisionGate('session_set')
+    const permissionConfirmation = decisionGate('agent_set')
     const responseConfirmation = decisionGate('session_interact')
     const mailConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'organize_mail')
     const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
@@ -1000,15 +1000,34 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const directory = delivery && !scheduled
       ? await bindSessionDirectory({...sessions,receipt:delivery.receipt},delivery.sessionSend,sessionHost,db,
           imSession ? (identity, signal) => ownerImReplySource(db, identity,
-            () => authorizeOwnerTool(identity, 'session_send', signal),
+            () => authorizeOwnerTool(identity, 'agent_send', signal),
             () => scheduleImTarget(identity, signal)) : undefined)
       : {sessions:delivery ? {...sessions,receipt:delivery.receipt}:sessions,sessionSend:delivery?.sessionSend}
     if (directory.sessionSend) directory.sessionSend.readFiles = readFiles
+    const agentUsage: AgentUsagePort | undefined = interactive && !scheduled && !groupChat ? {
+      async drivers(_identity, signal) {
+        try {
+          const result = await sessionHost('agent.external.sessions', { name: 'usage_drivers', args: {}, key: '' }, signal)
+          return Array.isArray(result) ? result.filter((item): item is string => typeof item === 'string') : null
+        } catch {
+          return null
+        }
+      },
+      async read(_identity, input, signal) {
+        const result = await sessionHost('agent.external.sessions', {
+          name: 'agent_usage',
+          args: input.driver !== undefined ? { driver: input.driver } : {},
+          key: '',
+        }, signal) as AgentUsageResult | null | undefined
+        return result && Array.isArray(result.items) ? result : { items: [] }
+      },
+    } : undefined
     const registry = createOwnerToolRegistry({
       ...directory,
+      ...(agentUsage ? { agentUsage } : {}),
       sessions: delivery && !scheduled ? withSessionDecisions(directory.sessions, {
         db, backend: 'sqlite', enabled: !!config, automaticEnabled: true, groupChat,
-        authorizeOwner: imSession ? (identity,signal) => authorizeOwnerTool(identity,'session_send',signal) : undefined,
+        authorizeOwner: imSession ? (identity,signal) => authorizeOwnerTool(identity,'agent_send',signal) : undefined,
         secret, summaries, confirm: imSession?.platform === 'wechat' ? undefined : permissionConfirmation, respond: responseConfirmation,
         firstSend:directory.sessionSend,
         initialSettings: {
@@ -1023,7 +1042,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await sessionRuns.notifyCancel(id, identity.runId)
           return true
         },
-        authorizeCreate: config ? (identity, signal) => authorizeOwnerTool(identity, 'session_set', signal) : undefined,
+        authorizeCreate: config ? (identity, signal) => authorizeOwnerTool(identity, 'agent_set', signal) : undefined,
         automaticCreate: automaticSessionWrite,
         desktopSettings: automaticSessionWrite,
         baseline: async () => (await readDesktopShellPreferences()).automaticMode,
@@ -1035,7 +1054,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           await sessionRuns.respond(target, run, prompt, event, reply, selected.config, embedding)
         },
         async external(name, args, key, identity, signal) {
-          if (!await authorize(identity) || (imSession && !await authorizeOwnerTool(identity, 'session_set', signal)))
+          if (!await authorize(identity) || (imSession && !await authorizeOwnerTool(identity, 'agent_set', signal)))
             return { error: '身份已失效' }
           const source = { session_id: Number(identity.sessionId), title: '', runId: identity.runId }
           const request = (operation: string) => hostRequest('agent.external.sessions', { name: operation, args, key, source }, signal)
@@ -1051,7 +1070,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
             // 仅核对同一次已确认写入的事务收据，绝不重发创建、首发任务或切换请求。
             if (!args.expected || signal.aborted) throw error
             const create = name === 'session_control' && args.action === 'create' && args.driver !== 'gugu'
-            if (!create && !(name === 'session_set' && args.workspace_id && Number(args.session_id) > 2147483647)) throw error
+            if (!create && !(name === 'agent_set' && args.workspace_id && Number(args.session_id) > 2147483647)) throw error
             const receipt = await request(create ? 'create_receipt' : 'workspace_receipt')
             if (!receipt) throw error
             return receipt as Record<string, unknown>
@@ -1236,6 +1255,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
         deepResearch, imageSearch, memberImageSearch: groupChat ? paidSearchTools(undefined, imageMode !== true).imageSearch : undefined, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
         delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', ownerBackgroundWait, { ...transferStorage, readFiles }),
+        ...(agentUsage ? { agentUsage } : {}),
       })
     const adapter = adapterFor(config)
     const imageOverride = config.capability_overrides?.image ?? config.image
@@ -1366,7 +1386,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
-        if (name === 'session_set') return permissionConfirmation.describe(tx, identity, request)
+        if (name === 'agent_set') return permissionConfirmation.describe(tx, identity, request)
         if (name === 'session_interact') return responseConfirmation.describe(tx, identity, request)
         if (name === 'image_search') return searchConfirmation.describe(tx, identity, request)
         if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
