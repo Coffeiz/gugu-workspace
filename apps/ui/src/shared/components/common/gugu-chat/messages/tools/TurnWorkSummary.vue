@@ -26,11 +26,15 @@ const summaryLabel = computed(() => {
 
 const { prepareEnter, animateEnter, prepareLeave, animateLeave, cleanup, cancel } = useCollapseReveal()
 
+// 仅首次自动收纳逐字显示标题，后续手动开合不重播。
+const revealTitle = Boolean(props.initialHeight)
 let startHeight = props.initialHeight
 function beginCollapse(element: Element) {
   prepareLeave(element)
   const node = element as HTMLElement
+  node.classList.add('is-closing')
   if (startHeight && node.parentElement) {
+    node.classList.add('is-gathering')
     const header = node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top
     node.style.height = Math.max(0, startHeight - header) + 'px'
     startHeight = undefined
@@ -45,7 +49,7 @@ function beginCollapse(element: Element) {
       :aria-expanded="expanded"
       :label="summaryLabel"
       indicator="arrow"
-      :reveal="false"
+      :reveal="revealTitle"
       @click="$emit('toggle')"
     >
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
@@ -97,6 +101,19 @@ function beginCollapse(element: Element) {
   gap: var(--space-xs);
   padding-top: var(--space-xs);
   color: var(--content-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-work-reveal.is-closing {
+    pointer-events: none;
+  }
+  .is-gathering > .turn-work-body {
+    animation: gather-work var(--motion-hover-card) var(--motion-ease-emphasis) both;
+  }
+}
+
+@keyframes gather-work {
+  to { translate: 0 -40%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

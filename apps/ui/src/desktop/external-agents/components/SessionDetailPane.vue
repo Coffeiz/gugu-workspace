@@ -189,8 +189,10 @@ watch(
 
 function toggleTurn(key: string) {
   const next = new Set(expandedTurns.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
+  if (next.has(key)) {
+    prepareCollapse()
+    next.delete(key)
+  } else next.add(key)
   expandedTurns.value = next
 }
 
@@ -347,10 +349,7 @@ const turnSummaries = computed(() => {
       : msg.role === 'context_compacted' ? 'context_compacted'
       : 'system'
     const toolInterrupted = Boolean(item.tools?.some(t => t.toolStatus === 'waiting'))
-    const keepMediaVisible = Boolean(
-      item.files?.length || msg.media?.length || msg.fileLabels?.length
-      || item.tools?.some(t => t.toolName === 'generate_image' || t.toolName === 'send_file' || (t.toolName === 'view_media' && t.toolStatus === 'success')),
-    )
+    const keepMediaVisible = Boolean(item.files?.length || msg.media?.length || msg.fileLabels?.length)
     return {
       key: `${msg.id}:${item.tools ? 'tools' : 'text'}`,
       role,
@@ -392,10 +391,24 @@ const renderSegments = computed<RenderSegment[]>(() => {
         entries.push({ item: list[j]!, index: j })
       }
       const { artifacts, artifactCardIds } = extractTurnArtifacts(
-        entries.map(({ item }) => ({
-          msg: item.msg as unknown as ChatMessage,
-          tools: item.tools as unknown as ChatMessage[] | undefined,
-        })),
+        entries.map(({ item }) => {
+          const mediaFiles: ChatFile[] | undefined = item.msg.media?.length
+            ? item.msg.media.map((m, idx) => ({
+                kind: m.type,
+                mime: m.mimeType,
+                name: m.type === 'image' ? `image-${idx + 1}` : `audio-${idx + 1}`,
+                _thumbUrl: m.type === 'image' ? `data:${m.mimeType};base64,${m.data}` : undefined,
+              }))
+            : undefined
+          const chatMsg: ChatMessage = {
+            ...(item.msg as unknown as ChatMessage),
+            ...(mediaFiles ? { files: mediaFiles } : {}),
+          }
+          return {
+            msg: chatMsg,
+            tools: item.tools as unknown as ChatMessage[] | undefined,
+          }
+        }),
       )
       out.push({ kind: 'turn', key: plan.key, elapsedMs: plan.elapsedMs, entries, artifacts, artifactCardIds })
       i = plan.endIndex
@@ -413,7 +426,7 @@ const openToolIndex = computed(() => {
 })
 
 const messageContent = ref<HTMLElement | null>(null)
-const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
+const { showScrollToBottom, scrollToBottom, prepareCollapse } = useMessageBottom(messagesEl, messageContent, () => props.detail?.id)
 </script>
 
 <template>
@@ -529,9 +542,9 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
               >
                 <template v-for="{ item: { msg, tools, body, quotes, files, timestamp }, index } in seg.entries.slice(turnCollapse.get(seg.key)?.skip)" :key="`${detail.id}:${msg.id}:${tools ? 'tools' : 'text'}`">
                   <template v-if="!seg.artifactCardIds.has(String(msg.id))">
-                    <div v-if="msg.role === 'system'" class="ea-msg-system">{{ msg.text }}</div>
-                    <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
-                    <div v-else class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
+                    <div v-if="msg.role === 'system'" :data-turn-source="index" class="ea-msg-system">{{ msg.text }}</div>
+                    <div v-else-if="msg.role === 'context_compacted'" :data-turn-source="index" class="chat-context-compacted">{{ $t('chatUi.contextCompacted') }}</div>
+                    <div v-else :data-turn-source="index" class="msg" :data-chat-message="msg.id" :data-index="index" :class="msg.role === 'assistant' ? 'ai' : msg.handoffFrom ? 'member' : 'user'">
                       <ExternalAttachments v-if="!tools && (msg.media?.length || msg.fileLabels?.length || files.length)"
                         :message="msg" :files="files" />
                       <div v-for="(quote, i) in quotes" :key="i" class="msg-quoted" :title="quote">{{ quote }}</div>
@@ -734,6 +747,10 @@ const { showScrollToBottom, scrollToBottom } = useMessageBottom(messagesEl, mess
 
 .ea-detail { position: relative; }
 .ea-detail-head {
+  height: var(--panel-toolbar-height);
+  min-height: var(--panel-toolbar-height);
+  box-sizing: border-box;
+  padding-block: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

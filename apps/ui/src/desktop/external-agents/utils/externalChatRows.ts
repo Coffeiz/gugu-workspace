@@ -20,12 +20,25 @@ export function externalImagePath(tool: ExternalToolCard): string | undefined {
   if (isImageAction || IMAGE_PATH_EXT.test(raw)) return raw
 }
 
+/** 识别外部 agent 的生图工具（含咕咕 MCP generate_image）并提取输出图片路径。 */
+export function externalGeneratedImagePath(tool: ExternalToolCard): string | undefined {
+  const isMcpGen = tool.serverName === 'gugu' && tool.businessToolName === 'generate_image'
+  const isNativeGen = !tool.serverName && (tool.action === 'generate_image' || tool.title === 'imageGeneration')
+  if (!isMcpGen && !isNativeGen) return
+  const summary = tool.summary?.trim()
+  if (!summary) return
+  const tagged = /^\[value\](.+)$/mu.exec(summary)?.[1]?.trim()
+  const raw = (tagged ?? summary).replace(/^(['"])(.*)\1$/u, '$2').trim()
+  if (!raw || /[\r\n]/u.test(raw)) return
+  if (IMAGE_PATH_EXT.test(raw)) return raw
+}
+
 export function externalViewedImagePaths(messages: readonly ExternalMessage[]): string[] {
   const paths = new Set<string>()
   for (const msg of messages) {
     for (const tool of msg.tools ?? []) {
       if (tool.status !== 'completed') continue
-      const path = externalImagePath(tool)
+      const path = externalImagePath(tool) ?? externalGeneratedImagePath(tool)
       if (path) paths.add(path)
     }
   }
@@ -99,7 +112,12 @@ function toolMessage(
   imageThumbs?: ReadonlyMap<string, string>,
 ): ChatMessage {
   const isCommand = !tool.serverName && (tool.action === 'execute' || !!tool.commandAction || ['commandExecution', 'run_command', 'shell'].includes(tool.title))
+  const isGenImage = (tool.serverName === 'gugu' && tool.businessToolName === 'generate_image')
+    || (!tool.serverName && (tool.action === 'generate_image' || tool.title === 'imageGeneration'))
+  const isSendTool = tool.serverName === 'gugu' && (tool.businessToolName === 'send_file' || tool.businessToolName === 'send_item')
   const imagePath = !tool.serverName && !isCommand ? externalImagePath(tool) : undefined
+  const generatedPath = isGenImage ? externalGeneratedImagePath(tool) : undefined
+  const artifactImagePath = generatedPath ?? imagePath
   const label = externalToolLabel(tool, isCommand)
   return {
     id,
@@ -109,11 +127,13 @@ function toolMessage(
     time: '',
     toolName: isCommand
       ? 'shell'
-      : tool.action === 'generate_image'
+      : isGenImage
         ? 'generate_image'
-        : imagePath
-          ? 'view_media'
-          : tool.toolName ?? tool.title,
+        : isSendTool
+          ? tool.businessToolName
+          : imagePath
+            ? 'view_media'
+            : tool.toolName ?? tool.title,
     toolNativeDetails: [...new Set([tool.toolName && (tool.serverName ? tool.serverName + ' · ' : '') + tool.toolName, tool.businessToolName, tool.nativeTitle,
       shellOperationDescription({ description: tool.description })].filter(Boolean))].join(' · ') || undefined,
     toolLabelOverride: isCommand ? undefined : label,
@@ -124,7 +144,7 @@ function toolMessage(
     _createdAt: tool.startedAt,
     _updatedAt: tool.updatedAt,
     toolStatus: tool.status === 'completed' ? 'success' : tool.status === 'failed' ? 'error' : tool.status,
-    viewedImage: imagePath ? externalViewedImage(tool, imagePath, imageRefs, imageThumbs) : undefined,
+    viewedImage: artifactImagePath ? externalViewedImage(tool, artifactImagePath, imageRefs, imageThumbs) : undefined,
     toolResult:
       tool.summary ??
       (tool.status === 'running' ? undefined : local('未返回输出', 'No output returned', '出力なし')),

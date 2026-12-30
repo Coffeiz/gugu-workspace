@@ -67,6 +67,12 @@ function actionTarget(value: unknown) {
       return null
     }
   }
+  if (action.type === 'open-object' && (action.kind === 'file' || action.kind === 'folder')) {
+    if (typeof action.id !== 'string' || action.id.length > 2048 || !/^\/(?:personal|project|workspace)\//u.test(action.id)) return null
+    if (/[\\?#\u0000-\u001f\u007f]/u.test(action.id) || action.id.split('/').includes('..')) return null
+    const href = `#local-file/${encodeURIComponent(`file://${action.id}`)}`
+    return { tag: 'a' as const, attrs: ` href="${escapeHtml(href)}"` }
+  }
   if (action.type !== 'open-object' || typeof action.kind !== 'string' || !objectKinds.has(action.kind) ||
     typeof action.id !== 'number' || !Number.isSafeInteger(action.id) || action.id <= 0) return null
   return { tag: 'button' as const, attrs: ` type="button" data-smart-kind="${action.kind}" data-smart-id="${action.id}"` }

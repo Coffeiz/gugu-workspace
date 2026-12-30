@@ -6,6 +6,11 @@ export function createBottomFollow() {
   function pin(el: HTMLElement) {
     pinnedLimit = Math.max(0, el.scrollHeight - el.clientHeight)
   }
+  // 手动收起前布局还未变化，此时按实际位置校准，避免沿用上次测量的贴底状态。
+  function prepareCollapse(el: HTMLElement) {
+    if (el.scrollHeight - el.clientHeight - el.scrollTop <= 1) pin(el)
+    else release()
+  }
   function record(el: HTMLElement) {
     if (!el.clientHeight) return
     const limit = Math.max(0, el.scrollHeight - el.clientHeight)
@@ -17,5 +22,5 @@ export function createBottomFollow() {
     record(el)
     return pinnedLimit !== null && el.scrollHeight - el.clientHeight - el.scrollTop > 1
   }
-  return { pin, record, release, needsFollow, isPinned: () => pinnedLimit !== null }
+  return { pin, record, release, prepareCollapse, needsFollow, isPinned: () => pinnedLimit !== null }
 }

@@ -1,4 +1,5 @@
 import { nextTick, shallowRef, watch, type Ref } from 'vue'
+import { createFlipTransaction } from '@/interaction/layout/flipCoordinator'
 import type { TurnWorkSummaryPlan } from './turnSummary'
 
 type Collapse = { height: number; skip: number }
@@ -10,14 +11,16 @@ export function useTurnCollapse(
   active: () => boolean,
   plans: Ref<TurnWorkSummaryPlan[]>,
   expanded: Ref<Set<string>>,
+  beginReadingLayout?: () => void,
 ) {
   const transitions = shallowRef(new Map<string, Collapse>())
-  watch([session, active, plans], ([id, busy, current], [previousId, wasBusy, previous]) => {
+  watch([session, active, plans], ([id, busy, current], [previousId, wasBusy, previous], onCleanup) => {
     const el = viewport.value
     if (!el?.clientHeight || id !== previousId || busy || !wasBusy) return
     const last = current.at(-1)
     if (!last || previous.some(plan => plan.key === last.key)) return
     const reading = el.scrollHeight - el.scrollTop - el.clientHeight > 2
+    if (reading) beginReadingLayout?.()
     const bounds = el.getBoundingClientRect()
     const sizes = new Map<string, Collapse>()
     // 从末尾找到旧视口里的过程行。虚拟列表可能已卸载本轮开头，不要重新挂载整轮。
@@ -26,13 +29,13 @@ export function useTurnCollapse(
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = rows[i]!
       const index = Number(row.dataset.turnIndex)
-      if (index >= last.finalIndex) continue
+      if (index > last.finalIndex) continue
       const rect = row.getBoundingClientRect()
       if (rect.bottom <= bounds.top) break
-      if (rect.top < bounds.bottom) visible.push({ index, rect })
+      if (rect.top < bounds.bottom) visible.push({ index, rect, row })
     }
-    for (const plan of current) {
-      if (plan.finalIndex !== last.finalIndex) continue
+    const segments = current.filter(plan => plan.finalIndex === last.finalIndex)
+    for (const plan of segments) {
       const segment = visible.filter(row => row.index >= plan.startIndex && row.index <= plan.endIndex)
       const first = segment.at(-1), end = segment[0]
       if (!first || !end) continue
@@ -40,14 +43,57 @@ export function useTurnCollapse(
       if (reading) expanded.value.add(plan.key)
       else if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
         sizes.set(plan.key, {
-          height: end.rect.bottom - Math.max(first.rect.top, bounds.top),
+          // 摘要外层会保留末行的下内边距，不能在折叠区域里重复计算。
+          height: end.rect.bottom - Math.max(first.rect.top, bounds.top) - (parseFloat(getComputedStyle(end.row).paddingBottom) || 0),
           skip: first.index - plan.startIndex,
         })
     }
+    // 过程行换成摘要内部的节点后，用原始行号找回同一段内容。
+    const locate = (index: number) => el.querySelector<HTMLElement>(
+      `[data-turn-source="${index}"], [data-turn-index="${index}"]`,
+    )
+    if (reading) {
+      const anchor = visible.at(-1)
+      if (!anchor || !segments.some(plan => anchor.index >= plan.startIndex && anchor.index <= plan.endIndex)) return
+      void nextTick(() => {
+        if (viewport.value !== el || session() !== id || active()) return
+        const target = locate(anchor.index)
+        if (target) el.scrollTop += target.getBoundingClientRect().top - anchor.rect.top
+      })
+      return
+    }
     if (!sizes.size) return
+    const moving = visible.filter(({ index }) => index === last.finalIndex || segments.some(plan =>
+      sizes.has(plan.key) && index >= plan.startIndex && index <= plan.endIndex,
+    ))
+    const duration = parseFloat(getComputedStyle(el).getPropertyValue('--motion-hover-card'))
+    // 虚拟行包含水平内边距，摘要内的消息不包含。收纳只补偿纵向换位。
+    const flip = createFlipTransaction({
+      verticalOnly: true,
+      duration: Number.isFinite(duration) ? duration : 250,
+      easing: 'var(--motion-ease-emphasis)',
+    })
+    flip.capture(moving.map(({ index, row }) => ({ key: index, element: row })), moving.map(({ rect }) => rect))
     transitions.value = sizes
-    // 初次渲染保留原高度，下一次更新复用手动收起时的离场过渡。
-    void nextTick(() => { if (transitions.value === sizes) transitions.value = new Map() })
+    onCleanup(() => {
+      flip.cancel()
+      if (transitions.value === sizes) transitions.value = new Map()
+    })
+    // FLIP 补偿换行容器造成的位置变化。后续高度过渡仍由各列表原有的贴底逻辑跟随。
+    void nextTick(() => {
+      if (transitions.value !== sizes) return
+      transitions.value = new Map()
+      void nextTick(() => {
+        if (viewport.value !== el || session() !== id || active()) return
+        // 虚拟列表用估计高度替换多行后，先对齐一次底部，避免把临时偏移算入 FLIP。
+        el.scrollTop = el.scrollHeight
+        flip.measure(moving.flatMap(({ index }) => {
+          const element = locate(index)
+          return element ? [{ key: index, element }] : []
+        }))
+        void flip.play()
+      })
+    })
   })
   return transitions
 }

@@ -964,6 +964,42 @@ it('准备中与思考中等活动状态使用从左向右逐字渐显，完成�
   }
 })
 
+it('工具组实时完成时逐字显示摘要，展开历史记录时不重复播放', async () => {
+  const original = HTMLElement.prototype.animate
+  const glyphs: string[] = []
+  HTMLElement.prototype.animate = function () {
+    if (this.closest('.activity-label')) glyphs.push(this.textContent ?? '')
+    return {} as Animation
+  }
+  const host = document.createElement('div')
+  const tools = reactive([1, 2].map(id => message(id, 'tool', { toolName: 'get_project', toolStatus: 'running' })))
+  const mount = () => {
+    const app = createApp({ render: () => h(GuguChatToolActivity, {
+      tools, expanded: false, expandedTools: new Set<string>(), sessionId: 1, awaitingReply: false,
+    }) })
+    app.use(i18n).mount(host)
+    return app
+  }
+  let app = mount()
+  try {
+    glyphs.length = 0
+    for (const tool of tools) tool.toolStatus = 'success'
+    await nextTick()
+    const label = host.querySelector('.activity-label')!.textContent!
+    expect(glyphs.length).toBeGreaterThan(1)
+    expect(glyphs.join('')).toBe(label.replace(/\s/g, ''))
+    app.unmount()
+    glyphs.length = 0
+    app = mount()
+    await nextTick()
+    expect(host.querySelector('.activity-label')!.textContent).toBe(label)
+    expect(glyphs).toEqual([])
+  } finally {
+    app.unmount()
+    HTMLElement.prototype.animate = original
+  }
+})
+
 it.each([
   [1000, 150, 'right'], [1000, 850, 'left'], [420, 210, 'stack'],
 ] as const)('子任务预览按窗口宽度 %i 和锚点 %i 选边并保护斜向移动', async (width, center, side) => {

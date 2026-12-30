@@ -47,6 +47,11 @@ export const chatSubagentSnapshotKey: InjectionKey<{
   subscribe(listener: (sessionId?: number) => void): () => void
 }> = Symbol('chatSubagentSnapshot')
 
+export const chatSubagentLinkKey: InjectionKey<{
+  resolveName(childId: string): string | undefined
+  open(childId: string): boolean
+}> = Symbol('chatSubagentLink')
+
 export const chatCommandCatalogKey: InjectionKey<() => Promise<ChatCommandOption[]>> = Symbol('chatCommandCatalog')
 
 export const chatBillingUrlKey: InjectionKey<() => string | undefined> = Symbol('chatBillingUrl')

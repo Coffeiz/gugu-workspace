@@ -1,7 +1,7 @@
 import { onScopeDispose } from 'vue'
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')
-const revealTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis), opacity var(--motion-hover-card) var(--motion-ease-standard)'
+const revealTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis), opacity var(--motion-hover-card) var(--motion-ease-emphasis)'
 
 /** 共享的折叠展开高度/透明度过渡（含 ResizeObserver 跟踪异步图片/卡片高度变化）。 */
 export function useCollapseReveal() {
@@ -38,6 +38,7 @@ export function useCollapseReveal() {
       observer?.disconnect()
       observer = undefined
       node.removeEventListener('transitionend', onEnd)
+      delete node.dataset.collapseAnimating
       if (timer !== undefined) window.clearTimeout(timer)
       if (frame !== undefined) window.cancelAnimationFrame(frame)
       cleanups.delete(node)
@@ -51,6 +52,7 @@ export function useCollapseReveal() {
       if (event.target === node && event.propertyName === 'height') finish()
     }
     node.addEventListener('transitionend', onEnd)
+    node.dataset.collapseAnimating = '1'
     if (followBody && typeof ResizeObserver !== 'undefined') {
       const body = node.firstElementChild as HTMLElement | null
       if (body) {
@@ -82,10 +84,12 @@ export function useCollapseReveal() {
 
   function cleanup(element: Element) {
     const node = element as HTMLElement
+    delete node.dataset.collapseAnimating
     node.style.height = ''
     node.style.opacity = ''
     node.style.overflow = ''
     node.style.transition = ''
+    node.dispatchEvent(new CustomEvent('gugu-collapse-settled', { bubbles: true }))
   }
 
   function cancel(element: Element) {

@@ -1,4 +1,5 @@
 export interface FlipOptions {
+  verticalOnly?: boolean
   duration?: number
   easing: string
   onBeforePlay?: () => void
@@ -421,7 +422,8 @@ export function createFlipTransaction(options: FlipOptions): FlipTransaction {
       for (const [key, element] of items) {
         const from = before.get(key), to = after.get(key)
         if (!from || !to || !element.isConnected || from.width === 0 || from.height === 0 || to.width === 0 || to.height === 0) continue
-        const dx = from.left - to.left, dy = from.top - to.top
+        const dx = options.verticalOnly ? 0 : from.left - to.left
+        const dy = from.top - to.top
         if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moving.push({ element, dx, dy })
       }
       if (!moving.length) return Promise.resolve('skipped')

@@ -1,11 +1,10 @@
 <template>
   <button v-if="canPreview && !expired" type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
     :aria-label="label" :title="failed ? t('viewerUi.imageLoadFailed') : label" @click="open">
-    <Icon v-if="failed" name="file.image" :size="18" />
-    <img v-else-if="file._thumbUrl" :src="file._thumbUrl" loading="lazy" alt="" @error="failed = true" />
-    <img v-else-if="file.reference" :src="thumbnail" loading="lazy" alt="" @error="failed = true" />
-    <img v-else-if="useLazyThumb" v-lazy-thumb="file.file_path || file.attach_id" alt="" @error="failed = true" />
-    <Icon v-else name="file.image" :size="18" />
+    <Icon v-if="failed || !loaded" name="file.image" :size="18" />
+    <img v-if="!failed && file._thumbUrl" :class="{ 'is-loaded': loaded }" :src="file._thumbUrl" loading="lazy" alt="" @load="loaded = true" @error="failed = true" />
+    <img v-else-if="!failed && file.reference" :class="{ 'is-loaded': loaded }" :src="thumbnail" loading="lazy" alt="" @load="loaded = true" @error="failed = true" />
+    <img v-else-if="!failed && useLazyThumb" :class="{ 'is-loaded': loaded }" v-lazy-thumb="file.file_path || file.attach_id" alt="" @load="loaded = true" @error="failed = true" />
   </button>
   <div v-else class="viewed-image-info" :aria-label="label">
     <span class="viewed-image-icon"><Icon name="file.image" :size="18" /></span>
@@ -32,6 +31,7 @@ const emit = defineEmits<{ openFile: [file: ChatFile]; referenceClick: [referenc
 const { t } = useI18n()
 const files = usePathFileAccess()
 const failed = ref(false)
+const loaded = ref(false)
 const useLazyThumb = computed(() => Boolean(props.file.attach_id || props.file.file_path?.startsWith('/personal/')))
 const canPreview = computed(() => Boolean(props.file._thumbUrl || props.file.reference || props.file.file_path || props.file.attach_id))
 const format = computed(() => (props.file.ext ?? '').toUpperCase())
@@ -41,7 +41,7 @@ const expired = ref(false)
 const readAttachment = inject(chatAttachmentImageKey, undefined)
 watch(
   [() => props.file.attach_id, () => props.file.reference, () => props.file._thumbUrl, () => props.file.file_path],
-  () => { expired.value = false; failed.value = false },
+  () => { expired.value = false; failed.value = false; loaded.value = false },
 )
 // 有期限的预览不使用无限期驻留的缩略图缓存。只向宿主请求附件，不重新访问原始 URL。
 async function readPreview(id: string) {
@@ -74,11 +74,17 @@ function open() {
 .viewed-image {
   display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; block-size: 80px; max-width: 100%; padding: 0;
   border: 1px solid var(--panel-divider); border-radius: var(--radius-sm);
-  background: var(--surface-soft-hover); color: var(--content-secondary); overflow: hidden; cursor: zoom-in;
+  background: var(--surface-soft-hover); background-clip: padding-box; color: var(--content-secondary); overflow: hidden; cursor: zoom-in;
   transition: border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
+.viewed-image > * { grid-area: 1 / 1; }
 .viewed-image:hover { border-color: var(--content-secondary); }
-.viewed-image img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
+.viewed-image img {
+  display: block; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  border: 0; object-fit: cover; opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-hover-control) var(--motion-ease-standard);
+}
+.viewed-image img.is-loaded { opacity: 1; }
 .viewed-image-info {
   display: flex; align-items: center; gap: var(--space-sm);
   padding: var(--space-sm);

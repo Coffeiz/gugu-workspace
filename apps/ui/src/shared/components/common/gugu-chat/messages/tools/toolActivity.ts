@@ -114,7 +114,7 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
           ? endedAt - startedAt : undefined
         rows.push({
           messageIndex,
-          msg: { id: -msg.id, role: 'member', subagentOutput: true, speakerLabel: subagentNames.get(output.childId),
+          msg: { id: -msg.id, role: 'member', subagentOutput: true, subagentChildId: output.childId, speakerLabel: subagentNames.get(output.childId),
             ...(subagentElapsedMs !== undefined ? { subagentElapsedMs } : {}), text: output.text, time: msg.time },
         })
         openGroupIndex = undefined

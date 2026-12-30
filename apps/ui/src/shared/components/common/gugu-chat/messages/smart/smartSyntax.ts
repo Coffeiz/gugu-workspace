@@ -72,9 +72,13 @@ function blocks(source: string, partial: boolean) {
     const text = rows[i]!.trim()
     if (!text || text.startsWith('//')) continue
     if (text === '}' && stack.length > 1) { stack.pop(); continue }
-    const block: Block = { source: text, index: i + 1, children: [] }
+    // 容错处理 LLM 在无开花括号的 @组件(...) 行尾多写的孤立闭合 }（如 @item(...)}）。
+    const cleanText = /^[#@][a-z][\w-]*\(.*\)\s*\}$/iu.test(text) && !text.endsWith('{')
+      ? text.slice(0, -1).trimEnd()
+      : text
+    const block: Block = { source: cleanText, index: i + 1, children: [] }
     stack.at(-1)!.children.push(block)
-    if (text.endsWith('{')) block.source = text.slice(0,-1).trimEnd()
+    if (cleanText.endsWith('{')) block.source = cleanText.slice(0,-1).trimEnd()
     else if (rows[i+1]?.trim() === '{') i++
     else continue
     if (stack.length > 16) invalid()

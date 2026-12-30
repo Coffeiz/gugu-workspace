@@ -9,11 +9,14 @@ export function useMessageBottom(
   sessionId: () => string | undefined,
 ) {
   const showScrollToBottom = ref(false)
+  const bottom = createBottomFollow()
+  function prepareCollapse() {
+    if (viewport.value) bottom.prepareCollapse(viewport.value)
+  }
   let jump: (() => void) | undefined
   watch([viewport, content, sessionId], ([el, body], _, cleanup) => {
     showScrollToBottom.value = false
     if (!el || !body) return
-    const bottom = createBottomFollow()
     const updateButton = () => {
       showScrollToBottom.value = el.scrollHeight - el.clientHeight - el.scrollTop > SCROLL_TO_BOTTOM_THRESHOLD
     }
@@ -47,5 +50,5 @@ export function useMessageBottom(
       el.removeEventListener('wheel', onWheel)
     })
   }, { flush: 'post' })
-  return { showScrollToBottom, scrollToBottom: () => jump?.() }
+  return { showScrollToBottom, prepareCollapse, scrollToBottom: () => jump?.() }
 }

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-family="mono">
+<head><meta charset="UTF-8"><title>工作过程收纳</title><style>.chat-messages { flex: 1; overflow: hidden auto; position: relative; }</style></head>
+<body><div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from 'vue'
+import { createPinia } from 'pinia'
+import { runtime } from '/src/shared/interaction/runtime'
+import { provideRuntime } from '/src/shared/interaction/runtime/vue'
+import { i18n } from '/src/shared/i18n'
+import { installEnterDirective } from '/src/shared/directives/enter'
+import { projectAccessKey } from '/src/shared/api/projects'
+import { mindAccessKey } from '/src/shared/services/mindAccess'
+import '/src/shared/assets/styles/global.css'
+import Preview from '/src/shared/views/Design/components/GuguChatStreamPreview.vue'
+import Messages from '/src/shared/components/common/gugu-chat/messages/GuguChatMessageList.vue'
+import External from '/src/desktop/external-agents/components/SessionDetailPane.vue'
+
+const external = location.search === '?external'
+const busy = ref(true)
+const messages = Array.from({ length: 18 }, (_, index) => ({
+  id: external ? String(index + 1) : index + 1,
+  role: index === 0 ? 'user' : external ? 'assistant' : 'ai',
+  text: index === 0 ? '检查工作进度。'.repeat(230) : index === 17 ? '已完成核对。' : '阶段进展 ' + index,
+  time: '', createdAt: '', streaming: false,
+}))
+const app = createApp({
+  setup() {
+    provideRuntime(runtime)
+    if (location.search === '?preview') return () => h(Preview)
+    return () => [
+      h('button', { id: 'finish', onClick: () => busy.value = false }, '结束本轮'),
+      h('div', { style: 'display:flex;flex-direction:column;width:480px;height:460px' }, [
+        external ? h(External, {
+          detail: { id: 'demo', title: '示例', driverId: 'codex', workspace: 'personal',
+            state: busy.value ? 'running' : 'completed', messages, pendingInteraction: null },
+          draftText: '', send: async () => false,
+        }) : h(Messages, {
+          messages, sessionId: null, isGroupSession: false, interactionAnswerMode: 'inline', copiedId: null,
+          voicePlayingId: null, voiceBars: [], expanded: false, resizing: false, streaming: busy.value,
+          statusKind: '', statusTyped: '', sessionSettling: false,
+        }),
+      ]),
+    ]
+  },
+}).use(createPinia()).use(i18n).provide(mindAccessKey, {}).provide(projectAccessKey, {})
+installEnterDirective(app)
+app.mount('#app')
+</script></body></html>

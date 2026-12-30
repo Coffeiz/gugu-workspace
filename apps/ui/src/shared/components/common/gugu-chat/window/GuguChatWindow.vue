@@ -45,7 +45,7 @@
           · {{ currentSessionWorkspaceName }}
         </span>
         <GuguChatSubagentStatus v-if="!previewOnly" :key="sessionId ?? 'new'" :messages="messages" :session-id="sessionId" />
-        <span v-if="!previewOnly" class="popup-status" :class="'is-' + presenceKind"
+        <span v-if="!previewOnly && !embedded" class="popup-status" :class="'is-' + presenceKind"
               @click="presenceKind === 'offline' && onPromptConnect()"
               :title="presenceTitle">
           <span class="status-dot" aria-hidden="true" /><span class="popup-status-label">{{ presenceText }}</span>

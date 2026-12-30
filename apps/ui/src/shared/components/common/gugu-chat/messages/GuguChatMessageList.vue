@@ -5,14 +5,14 @@
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
   <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
     :placeholder="t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
-  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu">
+  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu" @gugu-collapse-settled="onCollapseSettled">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
       </button>
     </div>
-    <div class="msg-virtual-spacer" :style="{
-      minHeight: Math.max(0, virtualTotalSize - statusHeight) + 'px',
+    <div class="msg-virtual-spacer" :class="{ 'is-gathering': isGathering }" :style="{
+      '--virtual-spacer-height': Math.max(0, virtualTotalSize - statusHeight) + 'px',
       paddingTop: (virtualRows[0]?.start ?? 0) + 'px',
     }">
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
@@ -29,9 +29,9 @@
             :expanded="expandedTurnKeys.has(entry.key)"
             @toggle="toggleTurnSummary(entry.key)"
           >
-            <template v-for="sub in entry.rows.slice(turnCollapse.get(entry.key)?.skip)" :key="String(sub.msg.id)">
+            <template v-for="(sub, index) in entry.rows.slice(turnCollapse.get(entry.key)?.skip)" :key="String(sub.msg.id)">
               <template v-if="!entry.artifactCardIds.has(String(sub.msg.id))">
-                <div v-if="sub.tools">
+                <div v-if="sub.tools" :data-turn-source="sourceIndex(entry, index)">
                   <GuguChatToolActivity
                     class="msg tool" :data-db-id="sub.msg.dbId || ''" :tools="sub.tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
                     :expanded="expandedActivityIds.has(sub.msg.id)" :expanded-tools="expandedToolMessageIds"
@@ -42,10 +42,10 @@
                     @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
                   />
                 </div>
-                <div v-else-if="sub.msg.role === 'context_compacted'" class="chat-context-compacted">
+                <div v-else-if="sub.msg.role === 'context_compacted'" :data-turn-source="sourceIndex(entry, index)" class="chat-context-compacted">
                   {{ t('chatUi.contextCompacted') }}
                 </div>
-                <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-db-id="sub.msg.dbId || ''">
+                <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-turn-source="sourceIndex(entry, index)" :data-db-id="sub.msg.dbId || ''" :data-subagent-id="sub.msg.subagentChildId || undefined">
                   <GuguChatMessageRow
                     :subagent-expanded="sub.msg.subagentOutput && expandedActivityIds.has(sub.msg.id)" @toggle-subagent="toggleActivity(sub.msg.id)"
                     :msg="sub.msg" :email-tool="emailTools.get(sub.msg.interaction?.toolCallId ?? '')" :timestamp="sub.msg.time"
@@ -88,7 +88,7 @@
         <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">
           {{ t('chatUi.contextCompacted') }}
         </div>
-        <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''"
+        <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''" :data-subagent-id="msg.subagentChildId || undefined"
            v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
@@ -144,7 +144,7 @@
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
-import { ref, computed, inject, watch, watchEffect, nextTick, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import GuguChatActivityLine from './tools/GuguChatActivityLine.vue'
@@ -158,7 +158,7 @@ import { isSteeredMessage } from '../queue/steeredMessage'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
-import { chatToolDetailsKey } from '../messages/chatPresentationAccess'
+import { chatSubagentLinkKey, chatToolDetailsKey } from '../messages/chatPresentationAccess'
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
@@ -286,10 +286,55 @@ function toggleActivity(id: number) {
   if (expandedActivityIds.value.has(id)) expandedActivityIds.value.delete(id)
   else expandedActivityIds.value.add(id)
 }
+function openSubagent(childId: string): boolean {
+  let targetEntryIndex = -1
+  let targetMsgId: number | undefined
+  let summaryKey: string | undefined
+  for (const [entryIndex, entry] of displayEntries.value.entries()) {
+    if (entry.kind === 'summary') {
+      const match = entry.rows.find(row => row.msg.subagentOutput && row.msg.subagentChildId === childId)
+      if (match) {
+        targetEntryIndex = entryIndex
+        targetMsgId = match.msg.id
+        summaryKey = entry.key
+        break
+      }
+    } else if (entry.projected.msg.subagentOutput && entry.projected.msg.subagentChildId === childId) {
+      targetEntryIndex = entryIndex
+      targetMsgId = entry.projected.msg.id
+      break
+    }
+  }
+  if (targetEntryIndex < 0 || targetMsgId === undefined) return false
+  if (summaryKey && !expandedTurnKeys.value.has(summaryKey)) {
+    const next = new Set(expandedTurnKeys.value)
+    next.add(summaryKey)
+    expandedTurnKeys.value = next
+  }
+  if (!expandedActivityIds.value.has(targetMsgId)) {
+    const next = new Set(expandedActivityIds.value)
+    next.add(targetMsgId)
+    expandedActivityIds.value = next
+  }
+  cancelScroll()
+  virtualizer.value.scrollToIndex(targetEntryIndex, { align: 'center' })
+  void nextTick(() => {
+    messagesEl.value?.querySelector(`[data-subagent-id="${CSS.escape(childId)}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+  return true
+}
+provide(chatSubagentLinkKey, {
+  resolveName: childId => projection.value.subagentNames.get(childId),
+  open: openSubagent,
+})
 function toggleTurnSummary(key: string) {
   const next = new Set(expandedTurnKeys.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
+  if (next.has(key)) {
+    if (messagesEl.value) bottom.prepareCollapse(messagesEl.value)
+    if (!bottom.isPinned()) cancelVirtualScroll()
+    next.delete(key)
+  } else next.add(key)
   expandedTurnKeys.value = next
 }
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
@@ -350,11 +395,42 @@ const turnPlans = computed(() => {
   })
   return planTurnWorkSummaries(candidates, { active: props.streaming })
 })
-const turnCollapse = useTurnCollapse(messagesEl, () => props.sessionId, () => props.streaming, turnPlans, expandedTurnKeys)
+const preservingReading = ref(false)
+let readingFrame = 0
+function finishReadingLayout() {
+  cancelAnimationFrame(readingFrame)
+  preservingReading.value = false
+}
+const turnCollapse = useTurnCollapse(messagesEl, () => props.sessionId, () => props.streaming, turnPlans, expandedTurnKeys, () => {
+  // 多行替换成摘要的首轮估算会临时缩短列表，禁止将这个瞬间误认为用户已回到底部。
+  cancelScroll()
+  preservingReading.value = true
+  cancelAnimationFrame(readingFrame)
+  // 等首轮 ResizeObserver 回填摘要实际高度后再恢复虚拟列表的锚定。
+  readingFrame = requestAnimationFrame(() => { readingFrame = requestAnimationFrame(finishReadingLayout) })
+})
+const isGathering = ref(false)
+let gatheringTimer: ReturnType<typeof setTimeout> | undefined
+watch(turnCollapse, (next) => {
+  if (!next.size) return
+  isGathering.value = true
+  clearTimeout(gatheringTimer)
+  gatheringTimer = setTimeout(() => { isGathering.value = false }, 420)
+})
+onBeforeUnmount(() => { clearTimeout(gatheringTimer) })
+function onCollapseSettled() {
+  if (isGathering.value && !messagesEl.value?.querySelector('.turn-work-reveal.is-gathering')) {
+    clearTimeout(gatheringTimer)
+    isGathering.value = false
+  }
+}
 type ProjectedRow = (typeof projection.value.rows)[number]
 type DisplayEntry =
-  | { kind: 'summary'; key: string; elapsedMs?: number; rows: ProjectedRow[]; artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> }
+  | { kind: 'summary'; startIndex: number; key: string; elapsedMs?: number; rows: ProjectedRow[]; artifacts: TurnArtifactItem[]; artifactCardIds: Set<string> }
   | { kind: 'row'; projected: ProjectedRow; projectedIndex: number }
+function sourceIndex(entry: Extract<DisplayEntry, { kind: 'summary' }>, index: number) {
+  return entry.startIndex + (turnCollapse.value.get(entry.key)?.skip ?? 0) + index
+}
 const displayEntries = computed<DisplayEntry[]>(() => {
   const rows = projection.value.rows
   const plans = turnPlans.value
@@ -366,7 +442,7 @@ const displayEntries = computed<DisplayEntry[]>(() => {
     if (plan) {
       const grouped = rows.slice(plan.startIndex, plan.endIndex + 1)
       const { artifacts, artifactCardIds } = extractTurnArtifacts(grouped)
-      out.push({ kind: 'summary', key: plan.key, elapsedMs: plan.elapsedMs, rows: grouped, artifacts, artifactCardIds })
+      out.push({ kind: 'summary', startIndex: plan.startIndex, key: plan.key, elapsedMs: plan.elapsedMs, rows: grouped, artifacts, artifactCardIds })
       i = plan.endIndex
       continue
     }
@@ -488,7 +564,7 @@ const virtualizer = useVirtualizer({
   get paddingEnd() { return statusHeight.value },
   get count() { return displayEntries.value.length },
   // 复用虚拟库的稳定 key 锚定，插入旧页时保留当前消息及其视口内偏移。
-  get anchorTo() { return props.resizing ? 'start' as const : 'end' as const },
+  get anchorTo() { return props.resizing || preservingReading.value ? 'start' as const : 'end' as const },
   followOnAppend: false,
   getScrollElement: () => messagesEl.value,
   estimateSize: () => 96,
@@ -526,13 +602,26 @@ const virtualizer = useVirtualizer({
 // 尺寸过渡由窗口域维护视口底部锚点，避免虚拟列表同时纠偏。
 watchEffect(() => {
   virtualizer.value.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
+    !preservingReading.value && !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
 })
 const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } = useChatFind(
   messagesEl, () => props.sessionId, () => projection.value.rows,
   index => navigateToRow(index, { align: 'center', behavior: 'auto' }),
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
+// 仅在可见行 index/key 集合真正变化时才产生新引用；单行 height 过渡触发的测量更新
+// 只刷新 spacer 的 min-height / paddingTop，不再连带重算 rowsWithMsg 与 sourceByMessage。
+const virtualRowDescriptors = computed<Array<{ index: number; key: string | number | bigint }>>(previous => {
+  const items = virtualRows.value
+  if (
+    previous &&
+    previous.length === items.length &&
+    items.every((item, i) => previous[i]!.index === item.index && previous[i]!.key === item.key)
+  ) {
+    return previous
+  }
+  return items.map(item => ({ index: item.index, key: item.key }))
+})
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
 // rangeExtractor 始终返回连续区间。只定位首行，其余行按真实高度自然排列，
 // 避免新挂载的长消息在高度测量完成前覆盖下一行。
@@ -540,7 +629,7 @@ const virtualTotalSize = computed(() => virtualizer.value.getTotalSize())
 // v-for 需要同时拿到虚拟行的定位信息（row）和它对应的消息（msg），zip 成一个数组，
 // 这样消息行内部的模板完全不用改，照样按 msg.xxx 取值。
 interface RowWithMsg {
-  row: (typeof virtualRows.value)[number]
+  row: { index: number; key: string | number | bigint }
   entry: DisplayEntry
   msg: ChatMessage
   messageIndex: number
@@ -549,7 +638,7 @@ interface RowWithMsg {
   elapsedMs?: number
   generatedImageRatio?: number
 }
-const rowsWithMsg = computed<RowWithMsg[]>(() => virtualRows.value.flatMap((row): RowWithMsg[] => {
+const rowsWithMsg = computed<RowWithMsg[]>(() => virtualRowDescriptors.value.flatMap((row): RowWithMsg[] => {
   const entry = displayEntries.value[row.index]
   if (!entry) return []
   if (entry.kind === 'summary') {
@@ -574,6 +663,7 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
   })))
 
 watch(() => props.sessionId, (sessionId, _previous, onCleanup) => {
+  finishReadingLayout()
   bottom.release()
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
@@ -630,6 +720,7 @@ onMounted(() => {
   nextTick(onListScroll)
 })
 onUnmounted(() => {
+  cancelAnimationFrame(readingFrame)
   document.removeEventListener('selectionchange', syncPinnedSelection)
   window.removeEventListener('pointerup', onSelectionPointerEnd)
   window.removeEventListener('pointercancel', onSelectionPointerCancel)
@@ -727,6 +818,9 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; container-type: size; }
 .chat-messages { overflow-anchor: none; }
+.msg-virtual-spacer { min-height: var(--virtual-spacer-height); }
+/* 贴底收纳时末行已挂载，按本帧实际高度缩短，避免上一帧的虚拟高度在回复下方留白。 */
+.msg-virtual-spacer.is-gathering { min-height: 0; }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */
 .chat-messages.is-switch-buffered,

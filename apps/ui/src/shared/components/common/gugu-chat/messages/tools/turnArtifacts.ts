@@ -93,6 +93,15 @@ export function extractTurnArtifacts(
           const viewed = tool.viewedImage ?? viewedImage(input, tool.toolResult)
           if (viewed) pushFile('viewed', viewed, String(tool.id))
         }
+        if (name === 'generate_image') {
+          const seed = imageGenerationCallKey(tool, tool.toolCallId)
+          if (tool.viewedImage) pushFile('generated', tool.viewedImage, String(tool.id), seed)
+          if (tool.files?.length) {
+            for (const file of tool.files) {
+              if (isImageFile(file)) pushFile('generated', file, String(tool.id), seed)
+            }
+          }
+        }
         if (tool.files?.length && (name === 'view_media' || name === 'send_item' || name === 'send_file')) {
           for (const file of tool.files) {
             if (isImageFile(file)) pushFile('viewed', file, String(tool.id))

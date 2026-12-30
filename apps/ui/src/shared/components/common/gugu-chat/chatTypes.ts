@@ -53,7 +53,7 @@ export interface ChatMessage {
   text: string
   html?: string | null
   files?: ChatFile[]
-  agentMessage?: { from_agent?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
+  agentMessage?: { from_agent?: string; from_subagent_id?: string; from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   sessionSendReceipt?: ReturnType<typeof import('@gugu/agent/sessions/message-projection').projectSessionActionReceipt>
   generatedImageToolCallId?: string
   references?: ChatReference[]
@@ -83,6 +83,7 @@ export interface ChatMessage {
     completedAt?: string
   }
   subagentOutput?: boolean
+  subagentChildId?: string
   /** 子 Agent 从派单到结果返回的实际墙钟用时。 */
   subagentElapsedMs?: number
   toolCallId?: string

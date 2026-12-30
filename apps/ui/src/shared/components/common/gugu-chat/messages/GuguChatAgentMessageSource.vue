@@ -4,7 +4,7 @@
     <span v-if="label" class="agent-name">{{ label }}</span>
     <component :is="open ? 'button' : 'span'" :type="open ? 'button' : undefined" class="agent-message-source"
       @click.stop="open?.()">
-      <span v-if="title" class="source-title" :title="`${title} (#${source.from_session_id})`">{{ title }}</span>
+      <span v-if="title" class="source-title" :title="sourceTooltip">{{ title }}</span>
       <span v-else class="source-id">#{{ source.from_session_id }}</span>
       <RiArrowRightUpLine v-if="open" :size="iconSize + 'px'" aria-hidden="true" />
     </component>
@@ -12,16 +12,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RiArrowRightUpLine } from '@remixicon/vue'
-import { useSessionLink } from './chatPresentationAccess'
+import { chatSubagentLinkKey, useSessionLink } from './chatPresentationAccess'
 import type { ChatMessage } from '../chatTypes'
 
 const iconSize = 14
+const { t } = useI18n()
 const props = defineProps<{ label?: string; source: NonNullable<ChatMessage['agentMessage']> }>()
-const title = computed(() => props.source.from_session_title?.trim() || '')
+const subagentLink = inject(chatSubagentLinkKey, undefined)
+const subagentId = computed(() => props.source.from_subagent_id)
+const title = computed(() => {
+  if (subagentId.value) return subagentLink?.resolveName(subagentId.value) || t('chatUi.subagent')
+  return props.source.from_session_title?.trim() || ''
+})
+const sourceTooltip = computed(() => `${title.value} (#${props.source.from_session_id})`)
 const sessionLink = useSessionLink()
-const open = computed(() => sessionLink(props.source.from_session_id, props.source.from_message_id ?? null))
+const open = computed(() => {
+  if (subagentId.value) return subagentLink ? () => { subagentLink.open(subagentId.value!) } : undefined
+  return sessionLink(props.source.from_session_id, props.source.from_message_id ?? null)
+})
 </script>
 
 <style scoped>

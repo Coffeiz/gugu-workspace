@@ -2,8 +2,8 @@
   <section class="tool-activity">
     <GuguChatActivityLine button :aria-expanded="expanded" :label="displayedLabel"
       :indicator="displayedPhase === 'running' || displayedPhase === 'parallel' ? 'running' : displayedPhase === 'processing' ? 'dots' : 'arrow'"
-      :typing="typing" :motion-key="displayedKey"
-      :reveal="displayedPhase !== 'complete' && !primaryTool?._replayedTool"
+      :typing="typing" :motion-key="displayedPhase === 'complete' && !revealCompletion ? undefined : displayedKey"
+      :reveal="displayedPhase === 'complete' ? revealCompletion : !primaryTool?._replayedTool"
       :typewritten="displayedPhase === 'running' || displayedPhase === 'queued'"
       @click="$emit('toggle')">
       <template #status>
@@ -148,6 +148,7 @@ const charInterval = 35
 const labelHold = 300
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const displayedPhase = ref(phase.value)
+const revealCompletion = ref(false)
 const displayedLabel = ref('')
 const displayedKey = ref('')
 const typing = ref(false)
@@ -157,6 +158,10 @@ let animation: ReturnType<typeof setTimeout> | undefined
 let processingDelay: ReturnType<typeof setTimeout> | undefined
 
 function show(activity: Activity) {
+  // 仅实时状态切到完成时逐字显示，历史加载、虚拟行重挂和展开工作过程都直接展示。
+  if (activity.phase === 'complete' && displayedPhase.value !== 'complete') {
+    revealCompletion.value = props.tools.some(tool => !tool._replayedTool)
+  }
   current = activity
   displayedKey.value = activity.key
   displayedPhase.value = activity.phase
@@ -272,6 +277,7 @@ function animateReveal(element: Element, targetHeight: string, targetOpacity: st
     if (finished) return
     finished = true
     node.removeEventListener('transitionend', onEnd)
+    delete node.dataset.collapseAnimating
     if (timer !== undefined) window.clearTimeout(timer)
     if (frame !== undefined) window.cancelAnimationFrame(frame)
     revealTransitionCleanups.delete(node)
@@ -285,6 +291,7 @@ function animateReveal(element: Element, targetHeight: string, targetOpacity: st
     if (event.target === node && event.propertyName === 'height') finish()
   }
   node.addEventListener('transitionend', onEnd)
+  node.dataset.collapseAnimating = '1'
   // 强制回流锁定起始高度，确保收起到精确的 0px 后再卸载，避免底部跳动。
   void node.offsetHeight
   node.style.transition = revealTransition
@@ -315,10 +322,12 @@ function cancelRevealTransition(element: Element) {
 
 function cleanupRevealTransition(element: Element) {
   const node = element as HTMLElement
+  delete node.dataset.collapseAnimating
   node.style.height = ''
   node.style.opacity = ''
   node.style.overflow = ''
   node.style.transition = ''
+  node.dispatchEvent(new CustomEvent('gugu-collapse-settled', { bubbles: true }))
 }
 
 onScopeDispose(() => {
