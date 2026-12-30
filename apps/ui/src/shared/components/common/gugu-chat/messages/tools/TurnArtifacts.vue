@@ -89,6 +89,7 @@ const sentItems = computed(() => props.artifacts.filter(
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+  inline-size: var(--chat-assistant-bubble-max-width);
   min-width: 0;
 }
 
@@ -97,7 +98,6 @@ const sentItems = computed(() => props.artifacts.filter(
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-xs);
-  max-width: 88%;
 }
 
 .turn-artifact-image {
@@ -143,7 +143,6 @@ const sentItems = computed(() => props.artifacts.filter(
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  max-width: 88%;
 }
 
 .artifact-files {

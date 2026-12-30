@@ -273,14 +273,7 @@ it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，�
     el.scrollTop = 100
     el.dispatchEvent(new Event('scroll'))
     expect(bottom.showScrollToBottom.value).toBe(true)
-    const scrollTo = vi.fn()
-    el.scrollTo = scrollTo
-    bottom.scrollToBottom('smooth')
-    expect(scrollTo).toHaveBeenCalledWith({ top: height, behavior: 'smooth' })
-    callbacks.get(content.value)!()
-    expect(top).toBe(100)
-    el.scrollTop = height
-    el.dispatchEvent(new Event('scroll'))
+    bottom.scrollToBottom()
     expect(top).toBe(870)
     expect(bottom.showScrollToBottom.value).toBe(false)
     height += 100

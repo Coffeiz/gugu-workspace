@@ -11,14 +11,16 @@
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
       </button>
     </div>
-    <div class="msg-virtual-spacer" :style="{ height: Math.max(0, virtualTotalSize - statusHeight) + 'px' }">
+    <div class="msg-virtual-spacer" :style="{
+      minHeight: Math.max(0, virtualTotalSize - statusHeight) + 'px',
+      paddingTop: (virtualRows[0]?.start ?? 0) + 'px',
+    }">
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
       <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index" :data-turn-index="entry.kind === 'row' ? entry.projectedIndex : undefined"
            :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
-           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
-           :style="{ transform: `translateY(${row.start}px)` }">
+           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]">
         <template v-if="entry.kind === 'summary'">
           <TurnWorkSummary
             collapsible-content
@@ -469,12 +471,11 @@ function cancelScroll() {
     virtualizer.value.scrollToOffset(messagesEl.value.scrollTop)
 }
 
-function scrollToBottom(behavior: 'auto' | 'smooth' = 'auto') {
+function scrollToBottom() {
   if (!messagesEl.value || !projection.value.rows.length) return
   // 新消息和准备状态测量期间，底部位置仍会变化，由虚拟列表持续校准。
-  if (behavior === 'smooth') bottom.release()
-  virtualizer.value.scrollToEnd({ behavior })
-  if (behavior === 'auto') bottom.record(messagesEl.value)
+  virtualizer.value.scrollToEnd({ behavior: 'auto' })
+  bottom.record(messagesEl.value)
 }
 
 // 消息高度不定长（纯文本/代码块/文件卡片/语音条差异很大），measureElement 首次挂载
@@ -533,9 +534,8 @@ const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFin
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
-// 绝对定位的子元素不会跟着祖先的 padding 走（top:0/left:0 是相对祖先的边框盒，不是内容盒），
-// 顶部留白交给 virtualizer 的 paddingStart，让测量、滚动定位和视觉位置使用同一坐标。
-// 水平方向留白仍由每一行负责。
+// rangeExtractor 始终返回连续区间。只定位首行，其余行按真实高度自然排列，
+// 避免新挂载的长消息在高度测量完成前覆盖下一行。
 const virtualTotalSize = computed(() => virtualizer.value.getTotalSize())
 // v-for 需要同时拿到虚拟行的定位信息（row）和它对应的消息（msg），zip 成一个数组，
 // 这样消息行内部的模板完全不用改，照样按 msg.xxx 取值。
@@ -725,7 +725,7 @@ defineExpose({
 <style scoped>
 /* 高度修正仅由虚拟列表负责，避免浏览器自动锚定再次补偿同一变化。 */
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
-.chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
+.chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; container-type: size; }
 .chat-messages { overflow-anchor: none; }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */

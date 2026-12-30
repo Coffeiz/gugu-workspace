@@ -686,8 +686,8 @@ defineExpose({
 .chat-main.is-expanded { --chat-assistant-bubble-max-width: 90%; --chat-message-inset: var(--space-md); }
 .chat-main.is-expanded :deep(.chat-messages .msg:is(.ai, .member) .msg-bubble) { font-size: var(--font-size-md); }
 .chat-main.is-expanded :deep(.chat-messages .msg-quoted) { max-width: 72%; font-size: var(--font-size-md); }
-:deep(.msg-virtual-spacer) { position: relative; width: 100%; }
-:deep(.msg-virtual-row) { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset) var(--space-xs); }
+:deep(.msg-virtual-spacer) { position: relative; width: 100%; box-sizing: border-box; }
+:deep(.msg-virtual-row) { position: relative; display: flow-root; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset) var(--space-xs); }
 :deep(.chat-generation-status) { padding: 0 var(--chat-message-inset) var(--space-xs); }
 
 /* 收起按钮（窗口头部，不在侧栏里） */
