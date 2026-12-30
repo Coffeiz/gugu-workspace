@@ -46,8 +46,8 @@ const vFadeGlyph = {
     if ((value === undefined && !props.typing) || !element.textContent?.trim() || prefersReducedMotion()) return
     // 单层模糊收敛到清晰，避免 text-shadow 在字形变锐后留下重影。
     element.animate?.([
-      { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(2.5px)', transform: 'translateY(4px)', easing: 'ease-out' },
-      { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.8px)', transform: 'translateY(-0.5px)', offset: 0.45 },
+      { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(1px)', transform: 'translateY(4px)', easing: 'ease-out' },
+      { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.4px)', transform: 'translateY(-0.5px)', offset: 0.45 },
       { opacity: 1, filter: 'blur(0)', transform: 'none', offset: 0.75 },
       { opacity: 1, filter: 'none', transform: 'none' },
     ], { delay: (value ?? 0) * sweepStepMs, duration: 10 * sweepStepMs, easing: 'linear', fill: 'backwards' })

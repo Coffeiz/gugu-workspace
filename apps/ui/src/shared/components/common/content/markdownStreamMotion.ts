@@ -9,13 +9,13 @@ export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'l
       ? [
           {
             opacity: 0.2,
-            filter: 'blur(2.5px)',
+            filter: 'blur(1px)',
             transform: 'translateY(4px)',
             color: 'var(--theme-content-primary)',
           },
           {
             opacity: 1,
-            filter: 'blur(0.6px)',
+            filter: 'blur(0.3px)',
             transform: 'translateY(-0.5px)',
             color: 'var(--theme-content-primary)',
             offset: 0.55,
@@ -27,8 +27,8 @@ export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'l
           },
         ]
       : [
-          { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(2.5px)', top: '4px', easing: 'ease-out' },
-          { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.6px)', top: '-0.5px', offset: 0.45 },
+          { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(1px)', top: '4px', easing: 'ease-out' },
+          { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.3px)', top: '-0.5px', offset: 0.45 },
           { opacity: 1, filter: 'blur(0)', top: '0px', offset: 0.75 },
           { opacity: 1, filter: 'none', top: '0px' },
         ],
