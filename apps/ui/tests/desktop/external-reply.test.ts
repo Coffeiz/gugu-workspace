@@ -686,7 +686,8 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合�
   const text = ['摘要', '', '```gugu-ui', 'state more=false', 'section label=评审 · 资料',
     '  project 2', '  folder "/personal/review"', 'button label=更多 toggle=more', 'when=more:true',
     '  slider id=x label=上限 min=0 max=4 value=2 color=teal', '  metric label=已选 bind=count:rows',
-    '  list id=rows filter=lte:x', '    item label=方案 A value=1', '    item label=方案 B value=3', '```'].join('\n')
+    '  list id=rows filter=lte:x', '    item label=方案 A value=1', '    item label=方案 B value=3',
+    'metric label=总量 value=3 color=cyan', 'list filter=lte:x', '  item label=缺值', '```'].join('\n')
   const message: ExternalMessage = {id:driver,role:'assistant',text,createdAt:''}
   const resolveLibraryLink = vi.fn(async ()=>({id:'personal/review',kind:'folder' as const}))
   const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
@@ -709,6 +710,9 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染组合�
     expect(host.querySelector('button[data-smart-kind="project"]')?.textContent).toContain('春季展览')
     expect(resolveLibraryLink).toHaveBeenCalledExactlyOnceWith('/personal/review')
     expect(host.textContent).toContain('评审 · 资料')
+    expect(host.querySelector('[data-smart-error]')?.textContent).toContain(i18n.global.t('smartView.rowValueHint'))
+    expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('teal')
+    expect(host.textContent).toContain('总量')
     const panel = host.querySelector<HTMLElement>('[data-smart-when="more"]')!
     expect(panel.hidden).toBe(true)
     host.querySelector<HTMLButtonElement>('[data-smart-set="more"]')!.click()

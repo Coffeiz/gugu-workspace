@@ -295,7 +295,7 @@ it('项目色板覆盖滑块和单系列图，混合指定颜色时保留显式�
     .toEqual(PROJECT_COLOR_OPTIONS.map(option => extractProjectAccent(option.value)))
 })
 
-it('智能界面保留允许的颜色，忽略未知颜色并继续展示组件', () => {
+it('智能界面保留允许的颜色，警告未知颜色并继续展示组件', () => {
   const host = render(`stack
   text 需关注 color=warning
   metric label=已完成 value=2 color=success
@@ -306,6 +306,8 @@ it('智能界面保留允许的颜色，忽略未知颜色并继续展示组件'
   expect([...view.querySelectorAll<HTMLElement>('[data-smart-color]')]
     .map(element => element.dataset.smartColor)).toEqual(['warning', 'success', 'info', 'accent'])
   expect(view.textContent).toContain('默认颜色')
+  expect(view.textContent).not.toContain('color:red')
+  expect(view.querySelector('[data-smart-warning]')?.textContent).toContain('amber')
   expect(view.querySelector('[style]')).toBeNull()
 })
 
@@ -421,6 +423,95 @@ stack
   }
 })
 
+// 工作台黑盒验收 0–16。断言用户看到的行号、修正方向和可继续使用的组件。
+const threshold = 'slider id=x label=阈值 min=0 max=10 value=5'
+it('0 和 12：正常指标与非法颜色均显示数值，只有非法颜色产生警告', () => {
+  const host = render('metric label=对照 value=42\nmetric label=指标 value=5 color=cyan')
+  expect([...host.querySelectorAll('.chat-smart-metric strong')].map(el => el.textContent)).toEqual(['42','5'])
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  const warnings = host.querySelectorAll('[data-smart-warning]')
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]!.textContent).toContain('2')
+  expect(warnings[0]!.textContent).toContain('teal')
+  expect(host.textContent).not.toContain('cyan')
+})
+
+it.each([
+  [1, 'panel label=保留标题\n   text 错误缩进', 2, 'indentHint'],
+  [2, threshold + '\nlist filter=lte:missing\n  item label=甲 value=3', 2, 'filterHint'],
+  [3, 'metric label=指标 bind=missing', 1, 'sourceHint'],
+  [4, 'text 内容 when=missing:true', 1, 'whenHint'],
+  [5, 'grid 7\n  text 内容', 1, 'gridHint'],
+  [6, 'slider id=x label=上限 min=5 max=5 value=5', 1, 'sliderBoundsHint'],
+  [7, 'progress label=进度 value=3 max=2', 1, 'progressHint'],
+  [8, 'project 1 name=伪造', 1, 'referenceHint'],
+  [9, 'chart kind=line label=趋势\n  series label=甲 values=[1,2]', 1, 'labelsHint'],
+  [10, 'chart kind=pie label=占比\n  series label=甲 values=[1]', 2, 'pieHint'],
+  [11, threshold + '\n' + threshold, 2, 'idHint'],
+  [13, threshold + '\nlist filter=lte:x\n  item label=甲 value=1\n  item label=乙', 4, 'rowValueHint'],
+  [16, '{"type":"metric","value":42}', 1, 'jsonHint'],
+  ['步长', threshold + ' step=0', 1, 'sliderStepHint'],
+  ['初始值', threshold.replace('value=5','value=11'), 1, 'sliderValueHint'],
+  ['数列长度', 'chart kind=bar label=趋势 labels=[甲,乙]\n  series label=甲 values=[1]', 2, 'seriesHint'],
+  ['未声明的切换状态', 'switch label=切换 state=missing\n  option id=a label=甲\n    text 甲\n  option id=b label=乙\n    text 乙', 1, 'stateHint'],
+  ['负扇区', 'chart kind=pie label=占比\n  point label=甲 value=-1', 2, 'pointHint'],
+] as const)('诊断 %s 能定位到围栏内的具体错误行', (key, body, line, hint) => {
+  const host = render(body + '\ntext 邻项保留')
+  const notices = host.querySelectorAll('[data-smart-error]')
+  expect(notices).toHaveLength(1)
+  expect(notices[0]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
+  expect(notices[0]!.textContent).toContain(i18n.global.t('smartView.' + hint))
+  expect(host.textContent).toContain('邻项保留')
+  if (key === 1) expect(host.textContent).toContain('保留标题')
+  if (key === 11 || key === 13) expect(host.querySelectorAll('input')).toHaveLength(1)
+})
+
+it('14 和 15：列表计数可前向或后向引用，围栏间独立计行', async () => {
+  const { updateListCount } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  const host = document.createElement('div')
+  const metric = 'metric label=计数 bind=count:rows'
+  const list = 'list id=rows\n  item label=甲'
+  host.innerHTML = sanitizeChatHtml(renderMd(fence(metric + '\n' + list + '\ngrid 7') + '\n\n' +
+    fence('grid 7\n' + list + '\n  item label=乙\n' + metric)))
+  host.querySelectorAll<HTMLElement>('[data-smart-list]').forEach(updateListCount)
+  expect([...host.querySelectorAll('[data-smart-aggregate] strong')].map(el => el.textContent)).toEqual(['1','2'])
+  const errors = host.querySelectorAll('[data-smart-error]')
+  expect(errors).toHaveLength(2)
+  for (const [i, line] of [4,1].entries()) expect(errors[i]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
+})
+
+it('字段表区分未知字段、缺值、类型和枚举，错误不会泄露输入或污染控件注册', () => {
+  const host = render([
+    'slider id=x label=甲 min=0 max=2 value=1 privateField=privateText',
+    'metric lable=乙 value=9', 'slider id=y label=丙 min=0 max=2 value="1"',
+    'chart kind=unknown label=丁', threshold, 'metric label=结果 bind=x',
+  ].join('\n'))
+  expect([...host.querySelectorAll('[data-smart-error]')].map(el => el.getAttribute('data-smart-error')))
+    .toEqual(['fieldHint','requiredHint','typeHint','enumHint'])
+  expect(host.textContent).not.toMatch(/privateField|privateText|lable/)
+  expect(host.querySelector('input')?.value).toBe('5')
+  expect(host.querySelector('[data-smart-bind]')).not.toBeNull()
+})
+
+it('选项数量与多系列颜色警告按行定位，保留图表数据', () => {
+  const host = render('switch label=选项\n  option id=a label=甲\n    text 内容\nchart kind=line label=趋势 labels=[甲]\n  series label=样本 values=[5] color=cyan')
+  expect(host.querySelector('[data-smart-error]')?.textContent).toContain(i18n.global.t('smartView.countHint', { field: 'option', min: 2, max: 6 }))
+  expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('5')
+  expect(host.querySelector('[data-smart-point]')?.textContent).toContain('样本')
+})
+
+it('饼图颜色警告定位到 point，保留筛选，流式中间帧不闪出诊断', async () => {
+  const body = threshold + '\nchart kind=pie label=占比 filter=gte:x\n  point label=甲 value=1 color=cyan\n  point label=乙 value=8 color=rose'
+  expect(renderMdStream('```gugu-ui\n' + body + '\n')).not.toContain('data-smart-warning')
+  const host = render(body)
+  expect(host.querySelector('[data-smart-warning]')?.textContent).toContain('3')
+  const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
+  updateSmartViewControl(host.querySelector('input')!)
+  const points = host.querySelectorAll<HTMLElement>('[data-smart-point]')
+  expect([...points].map(row => row.hidden)).toEqual([true,false])
+  expect(points[1]!.querySelector('[data-smart-color]')?.getAttribute('data-smart-color')).toBe('rose')
+})
+
 it('只识别缩进 DSL，旧围栏、嵌套 JSON、非法路径和重复字段不生成操作', () => {
   const legacy = dsl('{"version":1,"layout":{"type":"object","kind":"project","id":1}}')
   expect(legacy).toContain('chat-smart-view-notice')
@@ -447,7 +538,8 @@ it.each([
   'project 1\n  text 错位',
 ])('非法子项仅使所属组件失效，保留相邻正文和操作 %s', body => {
   const host = render(body + '\ntext 正常内容\nbutton label=正常操作 open=project:2')
-  expect(host.textContent).toContain(i18n.global.t('smartView.invalidLine', { line: 1 }))
+  const line = body.includes('@header') ? 4 : 2
+  expect(host.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
   expect(host.textContent).toContain('正常内容')
   expect(host.textContent).not.toContain('错位')
   expect([...host.querySelectorAll('[data-smart-id]')].map(el => el.getAttribute('data-smart-id'))).toEqual(['2'])
