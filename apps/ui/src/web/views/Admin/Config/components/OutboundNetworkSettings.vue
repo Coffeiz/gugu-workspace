@@ -14,15 +14,15 @@
 
     <div class="field-grid">
       <div class="field span2">
-        <span id="safe-egress-proxy-url-label" class="field-label">{{ t('adminConfig.proxyUrl') }}</span>
+        <span id="safe-egress-proxy-url-label" class="form-field-title">{{ t('adminConfig.proxyUrl') }}</span>
         <input id="safe-egress-proxy-url" v-model.trim="draft.proxy_url" class="form-input" aria-labelledby="safe-egress-proxy-url-label" type="url" inputmode="url" autocomplete="url" placeholder="http://proxy.example:7890" />
       </div>
       <div class="field">
-        <span id="safe-egress-proxy-username-label" class="field-label">{{ t('adminConfig.proxyUsername') }}</span>
+        <span id="safe-egress-proxy-username-label" class="form-field-title">{{ t('adminConfig.proxyUsername') }}</span>
         <input id="safe-egress-proxy-username" v-model="draft.proxy_username" class="form-input" aria-labelledby="safe-egress-proxy-username-label" autocomplete="off" />
       </div>
       <div class="field">
-        <span id="safe-egress-proxy-password-label" class="field-label">{{ t('adminConfig.proxyPassword') }}</span>
+        <span id="safe-egress-proxy-password-label" class="form-field-title">{{ t('adminConfig.proxyPassword') }}</span>
         <input id="safe-egress-proxy-password" v-model="draft.proxy_password" class="form-input" aria-labelledby="safe-egress-proxy-password-label" type="password" autocomplete="new-password" :placeholder="state.has_auth ? t('adminConfig.authConfigured') : ''" />
       </div>
     </div>
@@ -158,8 +158,7 @@ onMounted(load)
 .card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
 .scope-note { margin: 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
-.field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
-.field-label { color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.4; }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .field .form-input { width: 100%; min-width: 0; }
 .span2 { grid-column: span 2; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }

@@ -44,7 +44,7 @@ html[data-theme='dark'][data-family] .auth-page .brand-name {
   color: var(--content-primary);
 }
 
-html[data-theme='dark'][data-family] .auth-page :is(.brand-sub, .field label, .forgot-row a, .card-footer, .ack-label) {
+html[data-theme='dark'][data-family] .auth-page :is(.brand-sub, .forgot-row a, .card-footer, .ack-label) {
   color: var(--content-secondary);
 }
 

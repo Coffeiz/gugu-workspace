@@ -52,24 +52,16 @@
 }
 
 .admin-login .field { margin-bottom: 14px; }
-.admin-login .field label {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: 0.07em;
-}
 .admin-login .field input {
   width: 100%;
-  padding: 10px 14px;
+  padding: 0 var(--space-md);
   color: var(--input-fg);
   background: var(--input-bg);
   border: 1px solid var(--input-border);
   border-radius: var(--input-radius);
   outline: none;
   font-family: var(--font-sans);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-ui);
   box-shadow: var(--input-hover-shadow);
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard);
 }

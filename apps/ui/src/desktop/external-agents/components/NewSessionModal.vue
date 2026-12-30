@@ -158,7 +158,7 @@ async function submit() {
       <CloseButton card-corner :title="label('关闭')" @click="close" />
 
       <div class="ea-field">
-        <span class="ea-field-label">{{ t('navigation.agents') }}</span>
+        <span class="form-field-title">{{ t('navigation.agents') }}</span>
         <div class="ea-driver-row" role="radiogroup" :aria-label="label('选择智能体')">
           <button
             v-for="conn in readyDrivers"
@@ -178,7 +178,7 @@ async function submit() {
       </div>
 
       <div v-if="isExternal" class="ea-field">
-        <span class="ea-field-label">{{ label('工作区') }}</span>
+        <span class="form-field-title">{{ label('工作区') }}</span>
         <WorkspaceSelectPopup
           v-model="selectedDir"
           :options="options"
@@ -194,7 +194,7 @@ async function submit() {
       </div>
 
       <div class="ea-field">
-        <span class="ea-field-label">{{ local('模型', 'Model', 'モデル') }}</span>
+        <span class="form-field-title">{{ local('模型', 'Model', 'モデル') }}</span>
         <ChatModelPicker v-model="model" :groups="modelGroups" field :efforts="[]" effort-key="" :effort-index="-1"
           :aria-label="local('选择模型', 'Select model', 'モデルを選択')"
           :disabled="busy || loadingModels || !choices.length"

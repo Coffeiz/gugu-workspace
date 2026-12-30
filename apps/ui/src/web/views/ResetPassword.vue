@@ -29,12 +29,12 @@
       <template v-else>
         <form @submit.prevent="handleSubmit" novalidate>
           <div class="field">
-            <label>{{ t('authReset.newPassword') }}</label>
+            <label class="form-field-title">{{ t('authReset.newPassword') }}</label>
             <input v-model="pw" type="password" :placeholder="t('authReset.passwordRule')"
               autocomplete="new-password" :disabled="loading" />
           </div>
           <div class="field">
-            <label>{{ t('authReset.confirmPassword') }}</label>
+            <label class="form-field-title">{{ t('authReset.confirmPassword') }}</label>
             <input v-model="pw2" type="password" :placeholder="t('authReset.enterAgain')"
               autocomplete="new-password" :disabled="loading" />
           </div>
@@ -127,14 +127,10 @@ function goLogin() { router.push('/login') }
 }
 
 .field { margin-bottom: 14px; }
-.field label {
-  display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: #8a8fa8;
-  text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 7px;
-}
 .field input {
-  width: 100%; padding: 10px 14px;
+  width: 100%; padding: 0 var(--space-md);
   background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.76);
-  border-radius: 10px; font-size: var(--font-size-md); color: #1e2028;
+  border-radius: 10px; font-size: var(--font-size-ui); color: #1e2028;
   font-family: var(--font-sans); outline: none;
   /* 基础态带一层零尺寸透明外阴影占位：与聚焦态的 ring+inset 两层结构逐层对齐，
      否则 inset/非 inset 混排会让 box-shadow 整体退化为离散插值，泛光瞬间出现。 */

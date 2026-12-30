@@ -10,7 +10,7 @@
         <p class="hint">{{ t('auth.forgotHint') }}</p>
         <form @submit.prevent="handleSubmit" novalidate>
           <div class="field">
-            <label>{{ t('auth.emailOrUsername') }}</label>
+            <label class="form-field-title">{{ t('auth.emailOrUsername') }}</label>
             <input v-model="email" type="text" :placeholder="t('auth.usernamePlaceholder')"
               autocomplete="username" :disabled="loading" />
           </div>
@@ -117,14 +117,10 @@ async function handleSubmit() {
 .hint { font-size: var(--font-size-ui); color: var(--content-secondary); line-height: 1.6; margin: 0 0 18px; }
 
 .field { margin-bottom: 14px; }
-.field label {
-  display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: #8a8fa8;
-  text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 7px;
-}
 .field input {
-  box-sizing: border-box; width: 100%; min-height: var(--control-height-md); padding: 9px 14px; line-height: var(--line-height-body);
+  box-sizing: border-box; width: 100%; min-height: var(--control-height-md); padding: 0 var(--space-md); line-height: var(--line-height-body);
   background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.76);
-  border-radius: 10px; font-size: var(--font-size-md); color: #1e2028;
+  border-radius: 10px; font-size: var(--font-size-ui); color: #1e2028;
   font-family: var(--font-sans); outline: none;
   /* 基础态带一层零尺寸透明外阴影占位：与聚焦态的 ring+inset 两层结构逐层对齐，
      否则 inset/非 inset 混排会让 box-shadow 整体退化为离散插值，泛光瞬间出现。 */

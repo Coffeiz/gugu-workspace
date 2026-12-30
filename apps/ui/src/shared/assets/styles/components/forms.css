@@ -59,6 +59,11 @@
   --input-control-height: var(--control-height-md);
 }
 
+:is(.auth-page, .notif-page) .field > label.form-field-title {
+  display: block;
+  margin-bottom: var(--space-xs);
+}
+
 .form-field-title {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);

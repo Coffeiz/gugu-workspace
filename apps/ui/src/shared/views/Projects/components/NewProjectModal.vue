@@ -22,11 +22,11 @@
         <!-- 联系人 & 项目周期 同行 -->
         <div class="section-row">
           <div class="field">
-            <span class="section-label">{{ t('projects.client') }}</span>
+            <span class="section-label form-field-title">{{ t('projects.client') }}</span>
             <ProjectContactSelect v-if="show" v-model="form.client" :contact-id="form.contact_id ?? undefined" @selected="form.contact_id = $event" />
           </div>
           <div class="field">
-            <label>{{ t('projects.period') }}</label>
+            <label class="form-field-title">{{ t('projects.period') }}</label>
             <DateRangePicker
               v-model:startDate="form.startDate"
               v-model:endDate="form.deadline"
@@ -39,7 +39,7 @@
 
         <!-- 项目颜色 -->
         <div class="section">
-          <label class="section-label">{{ t('projects.color') }}</label>
+          <label class="section-label form-field-title">{{ t('projects.color') }}</label>
           <div class="color-grid">
             <button
               v-for="c in colorPresets"
@@ -62,7 +62,7 @@
 
         <div class="section stages-section">
             <div class="stages-header">
-              <label class="section-label">
+              <label class="section-label form-field-title">
                 {{ t('projects.stages') }}
                 <span class="label-hint">{{ t('projects.dragSort') }}</span>
               </label>
@@ -608,12 +608,7 @@ async function handleCreate() {
 .stages-section { display: flex; flex-direction: column; }
 .field { display: flex; flex-direction: column; gap: var(--space-xs); }
 
-label, .section-label {
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold);
-  color: var(--content-heading);
-  text-transform: uppercase; letter-spacing: 0.07em;
-  display: flex; align-items: center; gap: var(--space-sm);
-}
+label, .section-label { display: flex; align-items: center; gap: var(--space-sm); }
 .label-hint { font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); text-transform: none; letter-spacing: 0; opacity: 0.65; }
 
 input[type="text"], input:not([type]):not(.name-input):not(.header-name-input) {

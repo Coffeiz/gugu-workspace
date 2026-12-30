@@ -17,7 +17,7 @@
       <div class="global-card">
         <div class="quota-fields">
           <div class="quota-field">
-            <label class="qf-label">{{ t('adminQuota.searchDaily') }}</label>
+            <label class="qf-label form-field-title">{{ t('adminQuota.searchDaily') }}</label>
             <div class="qf-input-row">
               <input v-model.number="globalDraft.searchDaily" class="qf-input" type="number" min="0" :placeholder="t('adminQuota.unlimited')" />
               <span class="qf-unit">{{ t('adminQuota.dayReset') }}</span>
@@ -174,12 +174,8 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .quota-fields {
   display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space-lg) + var(--space-xs));
 }
-.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
-.qf-label {
-  display: flex; align-items: center; gap: var(--space-sm);
-  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--content-secondary);
-  letter-spacing: 0.04em;
-}
+.quota-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.qf-label { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-hint {
   font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: var(--content-secondary);
   letter-spacing: 0; text-transform: none;

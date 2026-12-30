@@ -68,7 +68,7 @@
           </div>
 
           <div v-if="!workspaceTarget && !lockedProjectId" class="field project-field">
-            <label>
+            <label class="form-field-title">
               {{ t('filesUi.putInProject') }}
               <span class="label-hint">{{ t('filesUi.optional') }}</span>
             </label>
@@ -152,7 +152,7 @@
             </div>
           </div>
           <div class="field locked-hint" v-else>
-            <label>{{ t('filesUi.uploadLocation') }}</label>
+            <label class="form-field-title">{{ t('filesUi.uploadLocation') }}</label>
             <span class="locked-tag">
               <span class="p-dot" :style="{ background: lockedColor }"></span>
               {{ lockedProjectName }}
@@ -160,7 +160,7 @@
           </div>
 
           <div v-if="effectiveProjectId && !workspaceTarget" class="field">
-            <label>{{ t('filesUi.putInFolder') }}</label>
+            <label class="form-field-title">{{ t('filesUi.putInFolder') }}</label>
             <div class="proj-group-chips">
               <button class="select-btn" :class="{ active: !selectedFolderPath }" @click="selectedFolderPath = ''">{{ t('filesUi.root') }}</button>
               <button v-for="folder in projectFolders" :key="folder.relativePath" class="select-btn"
@@ -424,11 +424,10 @@ async function handleUpload() {
 }
 .add-more-btn:hover { background: var(--file-dialog-drop-bg-hover); border-color: var(--file-dialog-drop-border-hover); color: var(--action-primary); }
 
-.field { display: flex; flex-direction: column; gap: var(--space-sm); }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .project-field { flex: 1; min-height: 0; }
 label {
   display: flex; align-items: center; gap: var(--space-sm);
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); text-transform: uppercase; letter-spacing: .07em;
 }
 .label-hint { font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); color: var(--content-tertiary); text-transform: none; letter-spacing: 0; }
 .proj-list {

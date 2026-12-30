@@ -7,18 +7,18 @@
 
       <form @submit.prevent="handleRegister" novalidate>
         <div class="field">
-          <label>{{ t('auth.username') }}</label>
+          <label class="form-field-title">{{ t('auth.username') }}</label>
           <input v-model="form.username" type="text" :placeholder="t('auth.usernameRule')"
             autocomplete="username" :disabled="loading" />
         </div>
 
         <div class="field">
-          <label>{{ t('auth.email') }}</label>
+          <label class="form-field-title">{{ t('auth.email') }}</label>
           <input v-model="form.email" type="email" placeholder="your@email.com"
             autocomplete="email" :disabled="loading" />
         </div>
         <div v-if="registrationVerificationEnabled" class="field">
-          <label>{{ t('auth.registrationCode') }}</label>
+          <label class="form-field-title">{{ t('auth.registrationCode') }}</label>
           <div class="code-field-row">
             <input v-model="form.verificationCode" type="text" inputmode="numeric" maxlength="6"
               autocomplete="one-time-code" :placeholder="t('auth.registrationCodePlaceholder')"
@@ -32,12 +32,12 @@
           <p class="field-hint">{{ t('auth.registrationCodeHint') }}</p>
         </div>
         <div class="field">
-          <label>{{ t('auth.password') }}</label>
+          <label class="form-field-title">{{ t('auth.password') }}</label>
           <input v-model="form.password" type="password" :placeholder="t('auth.passwordRule')"
             autocomplete="new-password" :disabled="loading" />
         </div>
         <div class="field">
-          <label>{{ t('auth.confirmPassword') }}</label>
+          <label class="form-field-title">{{ t('auth.confirmPassword') }}</label>
           <input v-model="form.confirmPassword" type="password" :placeholder="t('auth.confirmPassword')"
             autocomplete="new-password" :disabled="loading" />
         </div>

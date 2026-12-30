@@ -14,7 +14,8 @@
 | 会话顶栏 | md · 14px | medium | ui | 当前会话名 |
 | 阅读正文 | md · 14px | regular | body | 长段落、消息正文 |
 | 表单分组标题 | ui · 13px | semibold | ui | 外观、即时通讯 |
-| 字段、常规按钮、选中项 | ui · 13px | medium | ui | 文件打开方式、当前导航、已选会话 |
+| 表单上置字段标题 | sm · 12px | semibold | ui | Desktop、Web 和 Admin 共用 `.form-field-title`，标题到输入框用 XS |
+| 行内字段、常规按钮、选中项 | ui · 13px | medium | ui | 文件打开方式、当前导航、已选会话 |
 | 普通列表、导航、表格值 | ui · 13px | regular | ui | 文件名、未选会话 |
 | 辅助说明 | sm · 12px | regular | body | 字段提示、空状态说明 |
 | 元信息 | xs · 11px | regular | ui | 时间、来源、计数 |

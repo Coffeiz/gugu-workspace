@@ -14,19 +14,19 @@
       <div class="panel input-panel">
         <h2>{{ t('devAttention.inputTitle') }}</h2>
         <div class="field-grid">
-          <div class="field mode-field"><span id="mode-label" class="field-title">{{ t('devAttention.mode') }}</span><SelectPopup v-model="mode" :options="modeOptions" aria-labelledby="mode-label" trigger-class="attention-mode-trigger" auto-flip /></div>
-          <div class="field"><span id="alias-label" class="field-title">{{ t('devAttention.aliases') }}</span><input v-model="aliases" class="form-input" aria-labelledby="alias-label" :placeholder="t('devAttention.aliasPlaceholder')" /></div>
-          <div class="field"><span id="gap-label" class="field-title">{{ t('devAttention.gapSeconds') }}</span><input v-model.number="gapSeconds" type="number" min="0" max="600" class="form-input number-input" aria-labelledby="gap-label" /></div>
-          <div class="field"><span id="member-active-label" class="field-title">{{ t('devAttention.memberActiveAge') }}</span><input v-model.number="memberActiveAgeSeconds" type="number" min="0" max="600" class="form-input number-input" aria-labelledby="member-active-label" :placeholder="t('devAttention.memberActiveDisabled')" /></div>
+          <div class="field mode-field"><span id="mode-label" class="form-field-title">{{ t('devAttention.mode') }}</span><SelectPopup v-model="mode" :options="modeOptions" aria-labelledby="mode-label" trigger-class="attention-mode-trigger" auto-flip /></div>
+          <div class="field"><span id="alias-label" class="form-field-title">{{ t('devAttention.aliases') }}</span><input v-model="aliases" class="form-input" aria-labelledby="alias-label" :placeholder="t('devAttention.aliasPlaceholder')" /></div>
+          <div class="field"><span id="gap-label" class="form-field-title">{{ t('devAttention.gapSeconds') }}</span><input v-model.number="gapSeconds" type="number" min="0" max="600" class="form-input number-input" aria-labelledby="gap-label" /></div>
+          <div class="field"><span id="member-active-label" class="form-field-title">{{ t('devAttention.memberActiveAge') }}</span><input v-model.number="memberActiveAgeSeconds" type="number" min="0" max="600" class="form-input number-input" aria-labelledby="member-active-label" :placeholder="t('devAttention.memberActiveDisabled')" /></div>
         </div>
 
         <section class="conversation-section">
           <div class="section-heading"><h3>{{ t('devAttention.conversationTitle') }}</h3><span>{{ t('devAttention.conversationHint') }}</span></div>
-          <div class="field"><span id="message-label" class="field-title">{{ t('devAttention.message') }}</span><textarea v-model="message" aria-labelledby="message-label" class="form-input message-input control-resizable" :placeholder="t('devAttention.messagePlaceholder')" rows="3" /></div>
-          <div class="field"><span id="anchor-message-label" class="field-title">{{ t('devAttention.anchorMessage') }}</span><textarea v-model="anchorMessage" aria-labelledby="anchor-message-label" class="form-input message-input control-resizable" :placeholder="t('devAttention.anchorMessagePlaceholder')" rows="3" /></div>
+          <div class="field"><span id="message-label" class="form-field-title">{{ t('devAttention.message') }}</span><textarea v-model="message" aria-labelledby="message-label" class="form-input message-input control-resizable" :placeholder="t('devAttention.messagePlaceholder')" rows="3" /></div>
+          <div class="field"><span id="anchor-message-label" class="form-field-title">{{ t('devAttention.anchorMessage') }}</span><textarea v-model="anchorMessage" aria-labelledby="anchor-message-label" class="form-input message-input control-resizable" :placeholder="t('devAttention.anchorMessagePlaceholder')" rows="3" /></div>
           <div class="conversation-grid">
-            <div class="field"><span id="before-anchor-label" class="field-title">{{ t('devAttention.beforeAnchor') }}</span><textarea v-model="beforeAnchor" aria-labelledby="before-anchor-label" class="form-input message-input control-resizable" rows="4" /></div>
-            <div class="field"><span id="after-anchor-label" class="field-title">{{ t('devAttention.afterAnchor') }}</span><textarea v-model="afterAnchor" aria-labelledby="after-anchor-label" class="form-input message-input control-resizable" rows="4" /></div>
+            <div class="field"><span id="before-anchor-label" class="form-field-title">{{ t('devAttention.beforeAnchor') }}</span><textarea v-model="beforeAnchor" aria-labelledby="before-anchor-label" class="form-input message-input control-resizable" rows="4" /></div>
+            <div class="field"><span id="after-anchor-label" class="form-field-title">{{ t('devAttention.afterAnchor') }}</span><textarea v-model="afterAnchor" aria-labelledby="after-anchor-label" class="form-input message-input control-resizable" rows="4" /></div>
           </div>
         </section>
         <label class="check-row"><input v-model="snapshotComplete" type="checkbox" /><span>{{ t('devAttention.snapshotCompleteInput') }}</span></label>
@@ -169,7 +169,6 @@ function formatScore(value: number | null | undefined) { return value == null ? 
 .field-grid, .conversation-grid, .similarity-parameter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
 .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field { display: grid; gap: var(--space-xs); min-width: 0; margin-bottom: var(--space-md); }
-.field-title { color: var(--content-secondary); font-size: .8rem; }
 .message-input { min-height: 5rem; }
 .conversation-section { display: grid; gap: var(--space-sm); margin-top: var(--space-lg); }
 .section-heading, .result-topline { display: flex; justify-content: space-between; gap: var(--space-md); align-items: center; }

@@ -2,21 +2,21 @@
   <div class="project-info-panel" :class="{ 'info-expanded': infoExpanded, 'info-compact': compact }">
     <div class="info-block">
       <div class="section">
-        <label class="section-label">{{ t('projects.client') }}</label>
+        <label class="section-label form-field-title">{{ t('projects.client') }}</label>
         <ProjectContactSelect v-model="client" :contact-id="contactId" @selected="(id, name) => emit('selected', id, name)" />
       </div>
 
       <hr class="col-divider" />
 
       <div class="section">
-        <label class="section-label">{{ t('projects.period') }}</label>
+        <label class="section-label form-field-title">{{ t('projects.period') }}</label>
         <DateSpanPicker v-model:startDate="startDate" v-model:endDate="deadline" :placeholder="t('projects.periodPlaceholder')" />
       </div>
 
       <hr class="col-divider" />
 
       <div class="section">
-        <label class="section-label">{{ t('projects.color') }}</label>
+        <label class="section-label form-field-title">{{ t('projects.color') }}</label>
         <div class="color-grid">
           <button
             v-for="{ key, value: preset } in PROJECT_COLOR_OPTIONS"
@@ -86,7 +86,7 @@ function computedModel(key: 'client' | 'startDate' | 'deadline') {
   .info-compact .info-block > .section:last-child { grid-column: 1 / -1; }
 }
 .section { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) 0; }
-.section-label { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--content-heading); text-transform: uppercase; letter-spacing: 0.07em; display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
+.section-label { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
 .col-divider { border: none; height: 1px; background: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.07) 20%, rgba(0,0,0,0.07) 80%, transparent 100%); margin: 0; }
 .color-grid { display: flex; gap: var(--space-sm); flex-wrap: wrap; justify-content: center; }
 .color-chip { width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(255,255,255,0.5); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s; padding: 0; outline: none; }

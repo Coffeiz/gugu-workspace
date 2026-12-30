@@ -3,7 +3,7 @@
     @close="$emit('close')" @after-close="$emit('after-close')">
   <template v-if="draft">
   <div class="modal-field">
-    <label>{{ t('adminLlmUi.provider') }}</label>
+    <label class="form-field-title">{{ t('adminLlmUi.provider') }}</label>
     <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptions.length }">
       <ProviderSelect
         :model-value="draft.provider"
@@ -30,7 +30,7 @@
   />
 
   <div class="modal-field">
-    <label>{{ t('llmExtraUi.baseUrl') }}</label>
+    <label class="form-field-title">{{ t('llmExtraUi.baseUrl') }}</label>
     <input v-model="draft.base_url" :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'" class="form-input" />
     <div v-if="draft.provider === 'qwen'" class="modal-hint">
       {{ t('llmExtraUi.bailianHint', { url: draft.api_format === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1' }) }}
@@ -38,23 +38,23 @@
   </div>
 
   <div class="modal-field">
-    <label>{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
+    <label class="form-field-title">{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
     <input v-model="draft.api_key" type="password" autocomplete="new-password"
       :placeholder="draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.localOllama') : t('llmExtraUi.keepUnchanged')" class="form-input" />
   </div>
 
   <div class="modal-field">
-    <label>{{ t('adminLlmUi.modelName') }}</label>
+    <label class="form-field-title">{{ t('adminLlmUi.modelName') }}</label>
     <ModelPicker v-model="draft.model" :models="modelOptions" :offline-models="capabilitySnapshot?.provider === draft.provider ? capabilitySnapshot?.provider_models : []" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
   </div>
 
   <div class="modal-field-row">
     <div class="modal-field">
-      <label>{{ t('adminLlmUi.contextTokens') }}</label>
+      <label class="form-field-title">{{ t('adminLlmUi.contextTokens') }}</label>
       <input v-model.number="draft.context_tokens" type="number" min="500" step="500" class="form-input" />
     </div>
     <div class="modal-field">
-      <label>{{ t('adminLlmUi.maxTokens') }}</label>
+      <label class="form-field-title">{{ t('adminLlmUi.maxTokens') }}</label>
       <input v-model.number="draft.max_tokens" type="number" min="100" step="100" class="form-input" />
     </div>
   </div>

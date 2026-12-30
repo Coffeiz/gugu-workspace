@@ -1,8 +1,8 @@
 <template>
   <div class="config-field">
-    <label class="field-label">{{ label }}</label>
+    <label class="form-field-title">{{ label }}</label>
     <input
-      class="field-input"
+      class="form-input"
       :type="type"
       :value="modelValue"
       :placeholder="placeholder"
@@ -22,20 +22,7 @@ defineEmits(['update:modelValue'])
 </script>
 
 <style scoped>
-.config-field { display: flex; flex-direction: column; gap: var(--space-sm); }
+.config-field { display: flex; flex-direction: column; gap: var(--space-xs); }
 
-.field-label {
-  font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
-  color: var(--content-secondary);
-  text-transform: uppercase; letter-spacing: 0.06em;
-}
 
-.field-input {
-  padding: 9px var(--space-md);
-  border-radius: 9px;
-  font-size: var(--font-size-ui);
-  font-family: var(--font-sans);
-  outline: none;
-  width: 100%;
-}
 </style>

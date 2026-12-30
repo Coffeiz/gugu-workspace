@@ -6,15 +6,15 @@
         <CloseButton card-corner @click="emit('close')" />
       </div>
       <div class="form-field">
-        <span id="skill-name-label" class="field-label">{{ t('skills.name') }}</span>
+        <span id="skill-name-label" class="field-label form-field-title">{{ t('skills.name') }}</span>
         <input v-model="form.name" maxlength="120" :placeholder="t('skills.namePlaceholder')" aria-labelledby="skill-name-label" />
       </div>
       <div class="form-field description-field">
-        <span class="field-label"><span id="skill-description-label">{{ t('skills.description') }}</span><small>{{ t('skills.descriptionCount', { count: form.description_short.length }) }}</small></span>
+        <span class="field-label form-field-title"><span id="skill-description-label">{{ t('skills.description') }}</span><small>{{ t('skills.descriptionCount', { count: form.description_short.length }) }}</small></span>
         <textarea ref="descriptionRef" v-model="form.description_short" class="short-description" maxlength="100" rows="2" :placeholder="t('skills.descriptionPlaceholder')" aria-labelledby="skill-description-label" @input="resizeDescription" />
       </div>
       <div class="form-field">
-        <span id="skill-body-label" class="field-label">{{ t('skills.body') }}</span>
+        <span id="skill-body-label" class="field-label form-field-title">{{ t('skills.body') }}</span>
         <textarea ref="bodyRef" v-model="form.body" class="skill-body" maxlength="20000" rows="8" :placeholder="t('skills.bodyPlaceholder')" aria-labelledby="skill-body-label" @input="resizeBody" />
       </div>
       <div class="form-label tool-label"><span><b>{{ t('skills.related') }}</b><em>{{ t('skills.relatedHint') }}</em></span><button type="button" class="tool-toggle" @click="toggleTools">{{ toolsExpanded ? t('skills.collapse') : t('skills.expand') }}</button></div>

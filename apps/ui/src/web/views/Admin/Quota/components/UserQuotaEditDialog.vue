@@ -12,7 +12,7 @@
 
         <div class="quota-fields quota-fields--single" style="margin-top:18px">
           <div class="quota-field">
-            <label class="qf-label">{{ t('adminQuota.searchDaily') }}
+            <label class="qf-label form-field-title">{{ t('adminQuota.searchDaily') }}
               <span class="qf-hint">{{ t('adminQuota.dayReset') }}</span>
             </label>
             <div class="qf-input-row">
@@ -84,11 +84,8 @@ function save() {
 .modal-subtitle { font-size: var(--font-size-ui); color: var(--content-secondary); }
 .quota-fields { display: grid; }
 .quota-fields--single { grid-template-columns: 1fr; gap: var(--space-lg); }
-.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
-.qf-label {
-  display: flex; align-items: center; gap: var(--space-sm); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
-  color: var(--content-secondary); letter-spacing: 0.04em;
-}
+.quota-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.qf-label { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-input { flex: 1; height: var(--control-height-md); padding: 0 var(--space-md); border-radius: 9px; font-size: var(--font-size-ui); outline: none; }
 .qf-unit { font-size: var(--font-size-sm); color: var(--content-tertiary); white-space: nowrap; }

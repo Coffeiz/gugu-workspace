@@ -8,14 +8,14 @@
 
           <TaskModeSwitch v-model="executionMode" class="sched-mode" />
           <div v-if="executionMode === 'instruction' && scheduleAccess?.listModels" class="field">
-            <span>{{ t('scheduleUi.runModel') }}</span>
+            <span class="form-field-title">{{ t('scheduleUi.runModel') }}</span>
             <ModelSelectPopup :device="props.desktop" v-model="modelId" class="schedule-model-select" :options="modelOptions"
               :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" />
           </div>
           <div v-if="!props.desktop" class="divider"></div>
 
           <div class="field reminder-field">
-            <span>{{ t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription') }}</span>
+            <span class="form-field-title">{{ t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription') }}</span>
             <textarea v-model="form.payload" ref="payloadRef" rows="3" :placeholder="t(executionMode === 'reminder' ? 'scheduleUi.reminderExample' : 'scheduleUi.taskExample')" :aria-label="t(executionMode === 'reminder' ? 'schedules.reminder' : 'scheduleUi.taskDescription')" @input="resizePayload"></textarea>
           </div>
 
@@ -24,7 +24,7 @@
         <div class="sched-column sched-settings-column">
           <div v-if="props.workspaceSupported && executionMode === 'instruction'" class="field workspace-field">
             <div class="field-heading">
-              <span>{{ t('schedules.workspace') }}</span>
+              <span class="form-field-title">{{ t('schedules.workspace') }}</span>
               <small>{{ t('schedules.workspaceHint') }}</small>
             </div>
             <AdminSelect
@@ -42,7 +42,7 @@
           </div>
           <div v-if="props.workspaceSupported && executionMode === 'instruction'" class="divider"></div>
           <div class="field">
-            <span>{{ t('schedules.repeat') }}</span>
+            <span class="form-field-title">{{ t('schedules.repeat') }}</span>
             <div class="repeat-tabs">
               <button v-for="opt in REPEAT_OPTS" :key="opt.v" type="button" class="repeat-tab"
                 :class="{ on: repeatMode === opt.v }" @click="setRepeatMode(opt.v)">{{ opt.label }}</button>
@@ -69,7 +69,7 @@
 
           <div v-if="repeatMode === 'once'" class="field once-field" data-testid="schedule-once-boundary">
             <div class="field-heading">
-              <span>{{ t('schedules.onceAt') }}</span>
+              <span class="form-field-title">{{ t('schedules.onceAt') }}</span>
               <small>{{ t('schedules.onceHint') }}</small>
             </div>
             <div class="once-controls">
@@ -85,7 +85,7 @@
 
           <div v-if="repeatMode !== 'once'" class="field schedule-window-field">
             <div class="field-heading">
-              <span>{{ t('schedules.scheduleWindow') }}</span>
+              <span class="form-field-title">{{ t('schedules.scheduleWindow') }}</span>
               <small>{{ t('schedules.scheduleWindowHint') }}</small>
             </div>
             <div class="boundary-row" data-testid="schedule-start-boundary">
@@ -116,7 +116,7 @@
           <div v-if="repeatMode !== 'once'" class="divider"></div>
 
           <div class="field">
-            <span>{{ t('schedules.sendTo') }}</span>
+            <span class="form-field-title">{{ t('schedules.sendTo') }}</span>
             <div class="chans">
               <template v-for="channel in CHANNELS" :key="channel.value">
                 <Checkbox v-if="channel.value === 'web' || channel.value === 'email' || props.imChannels.includes(channel.value) || form.channels.includes(channel.value) || (channel.value === 'wechat' && props.wechatNeedsMessage)"
@@ -515,11 +515,11 @@ function submit() {
 .title-input:hover { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .title-input:focus { background: var(--input-bg-focus); border-color: var(--input-border-focus); }
 .field { display: block; margin-bottom: var(--space-md); }
-.field > span { display: block; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-secondary); margin-bottom: var(--space-xs); }
+.field > span { display: block; margin-bottom: var(--space-xs); }
 .schedule-model-select,
 .schedule-model-select :deep(.select-popup-trigger) { width: 100%; }
-.field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
-.field-heading > span { flex: none; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-secondary); white-space: nowrap; }
+.field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-xs); }
+.field-heading > span { flex: none; white-space: nowrap; }
   .field-heading small { color: var(--content-tertiary); font-size: var(--font-size-xs); text-align: right; }
 .workspace-select { display: block; width: 100%; margin-bottom: var(--space-sm); }
 .workspace-select :deep(.asel-trigger) { width: 100%; box-sizing: border-box; }

@@ -7,12 +7,12 @@
 
       <form @submit.prevent="handleLogin">
         <div class="field">
-          <label>{{ t('auth.usernameOrEmail') }}</label>
+          <label class="form-field-title">{{ t('auth.usernameOrEmail') }}</label>
           <input v-model="form.username" type="text" :placeholder="t('auth.usernamePlaceholder')"
             autocomplete="username" :disabled="loading" />
         </div>
         <div class="field">
-          <label>{{ t('auth.password') }}</label>
+          <label class="form-field-title">{{ t('auth.password') }}</label>
           <input v-model="form.password" type="password" placeholder="••••••••"
             autocomplete="current-password" :disabled="loading" />
         </div>

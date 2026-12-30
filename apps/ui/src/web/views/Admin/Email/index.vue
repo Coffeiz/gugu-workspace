@@ -19,17 +19,17 @@
           <ActionButton variant="primary" fit :disabled="translating" @click="translateAll">{{ translating ? t('adminEmailUi.translating') : t('adminEmailUi.translate') }}</ActionButton>
         </div>
         <div class="field-grid">
-          <div class="field-control"><span>{{ t('adminEmailUi.template') }}</span><AdminSelect v-model="form.template" :options="templates" class="template-select" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.subject') }}</span><input v-model="form.subject" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.subjectPlaceholder')" :aria-label="t('adminEmailUi.subject')" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.titleLabel') }}</span><input v-model="form.title" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.titlePlaceholder')" :aria-label="t('adminEmailUi.titleLabel')" /></div>
-          <div class="field-control"><span>{{ t('adminEmailUi.preheader') }}</span><input v-model="form.preheader" class="form-input" maxlength="180" :placeholder="t('adminEmailUi.preheaderPlaceholder')" :aria-label="t('adminEmailUi.preheader')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.template') }}</span><AdminSelect v-model="form.template" :options="templates" class="template-select" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.subject') }}</span><input v-model="form.subject" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.subjectPlaceholder')" :aria-label="t('adminEmailUi.subject')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.titleLabel') }}</span><input v-model="form.title" class="form-input" maxlength="200" :placeholder="t('adminEmailUi.titlePlaceholder')" :aria-label="t('adminEmailUi.titleLabel')" /></div>
+          <div class="field-control"><span class="form-field-title">{{ t('adminEmailUi.preheader') }}</span><input v-model="form.preheader" class="form-input" maxlength="180" :placeholder="t('adminEmailUi.preheaderPlaceholder')" :aria-label="t('adminEmailUi.preheader')" /></div>
         </div>
         <div class="toggle-row">
           <div class="toggle-group"><span>{{ t('adminEmailUi.theme') }}</span><div class="toggle-options"><button v-for="item in themes" :key="item" class="chip" :class="{ active: form.theme === item }" @click="form.theme = item">{{ item === 'light' ? t('adminEmailUi.light') : t('adminEmailUi.dark') }}</button></div></div>
           <div class="toggle-group"><span>{{ t('adminEmailUi.palette') }}</span><div class="toggle-options"><button v-for="item in palettes" :key="item.value" class="chip" :class="{ active: form.palette === item.value }" @click="form.palette = item.value">{{ item.label }}</button></div></div>
         </div>
         <div class="field-block">
-          <span class="field-label">{{ t('adminEmailUi.body') }}</span>
+          <span class="form-field-title">{{ t('adminEmailUi.body') }}</span>
           <textarea v-model="form.body" class="form-input control-resizable scroll-surface scroll-surface--editor body-editor" rows="7" maxlength="20000" :placeholder="t('adminEmailUi.bodyPlaceholder')" />
         </div>
 
@@ -209,8 +209,8 @@ onMounted(() => { void Promise.all([refreshPreview(), loadCount()]) })
 .email-grid { display:grid; grid-template-columns:minmax(420px, 520px) minmax(0,1fr); gap:calc(var(--space-lg) + var(--space-xs)); align-items:start; }
 .editor-card,.preview-card { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:22px; min-width:0; }
 .section-title,.subhead { font-size:var(--font-size-ui); font-weight:var(--font-weight-semibold); color: var(--content-heading); margin-bottom:var(--space-lg); } .subhead { display:flex; align-items:center; gap:var(--space-sm); margin-top:22px; margin-bottom:9px; } .subhead > button { margin-left:auto; } .locale-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); margin:calc(-1 * var(--space-xs)) 0 var(--space-lg); } .locale-row :deep(.app-action-button) { margin-left:auto; }
-.field-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); }.field-control { display:flex; flex-direction:column; gap:var(--space-sm); color: var(--content-secondary); font-size:var(--font-size-xs); }
-.field-block { display:flex; flex-direction:column; gap:var(--space-sm); margin-top:15px; } .field-label { color: var(--content-secondary); font-size:var(--font-size-xs); } .body-editor { min-height:130px; }
+.field-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); }.field-control { display:flex; flex-direction:column; gap:var(--space-xs); color: var(--content-secondary); font-size:var(--font-size-xs); }
+.field-block { display:flex; flex-direction:column; gap:var(--space-xs); margin-top:15px; } .body-editor { min-height:130px; }
 .template-select { display:block; width:100%; }
 .toggle-row { display:flex; flex-direction:column; gap:var(--space-md); width:100%; margin:17px 0 2px; color: var(--content-secondary); font-size:var(--font-size-xs); } .toggle-group { display:flex; min-width:0; flex-direction:column; gap:var(--space-sm); } .toggle-options { display:flex; gap:var(--space-sm); min-width:0; width:100%; } .toggle-options .chip { flex:1 1 0; min-width:0; }
 .chip,.small-btn,.remove-btn { box-sizing:border-box; min-height: var(--control-height-sm); border:1px solid rgba(255,255,255,.13); border-radius:8px; background:rgba(255,255,255,.05); color: var(--content-body); padding:var(--space-sm) 10px; cursor:pointer; font:var(--font-size-sm)/1.2 var(--font-sans); } .chip { display:inline-flex; align-items:center; justify-content:center; text-align:center; } .chip.active { border-color:color-mix(in srgb, var(--action-primary) 58%, transparent); color:var(--content-on-accent); background:var(--action-primary-bg); }

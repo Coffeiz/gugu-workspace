@@ -13,17 +13,17 @@
         <div class="compose-title">{{ t('adminNotifications.compose') }}</div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.titleLabel') }} <span class="opt">{{ t('adminNotifications.optional') }}</span></label>
+          <label class="form-field-title">{{ t('adminNotifications.titleLabel') }} <span class="opt">{{ t('adminNotifications.optional') }}</span></label>
           <input v-model="form.title" :placeholder="t('adminNotifications.titlePlaceholder')" maxlength="100" class="text-input" />
         </div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.contentLabel') }} <span class="opt">{{ t('adminNotifications.markdownOptional') }}</span></label>
+          <label class="form-field-title">{{ t('adminNotifications.contentLabel') }} <span class="opt">{{ t('adminNotifications.markdownOptional') }}</span></label>
           <textarea v-model="form.content" rows="4" :placeholder="t('adminNotifications.contentPlaceholder')" class="text-input textarea" />
         </div>
 
         <div class="field">
-          <label>{{ t('adminNotifications.channel') }}</label>
+          <label class="form-field-title">{{ t('adminNotifications.channel') }}</label>
           <div class="channel-row">
             <button v-for="c in CHANNELS" :key="c.value"
                     class="channel-chip" :class="{ active: form.channel === c.value }"
@@ -35,7 +35,7 @@
         </div>
 
         <div class="field" v-if="form.channel !== 'center'">
-          <label>{{ t('adminNotifications.ttl') }}</label>
+          <label class="form-field-title">{{ t('adminNotifications.ttl') }}</label>
           <div class="channel-row">
             <button v-for="t in BUBBLE_TTLS" :key="String(t.value)"
                     class="channel-chip" :class="{ active: form.bubbleTtl === t.value }"
@@ -202,11 +202,6 @@ onMounted(loadHistory)
 }
 
 .field { margin-bottom: var(--space-lg); }
-.field label {
-  display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium);
-  color: var(--content-secondary); text-transform: uppercase; letter-spacing: 0.06em;
-  margin-bottom: 7px;
-}
 .opt { font-weight: var(--font-weight-regular); text-transform: none; letter-spacing: 0; color: var(--content-tertiary); }
 .text-input {
   width: 100%; box-sizing: border-box;
@@ -217,6 +212,7 @@ onMounted(loadHistory)
   box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent;
   transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
 }
+input.text-input { padding-block: 0; }
 .text-input:hover:not(:disabled) { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .text-input:focus:not(:disabled) { background: var(--input-bg-focus); border-color: var(--input-border-focus); box-shadow: var(--input-hover-shadow); }
 

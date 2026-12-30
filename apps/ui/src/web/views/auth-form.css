@@ -16,14 +16,10 @@
 }
 
 .field { margin-bottom: 14px; }
-.field label {
-  display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary);
-  text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 7px;
-}
 .field input {
-  width: 100%; padding: 10px 14px;
+  width: 100%; padding: 0 var(--space-md);
   background: var(--input-bg); border: 1px solid var(--input-border);
-  border-radius: 10px; font-size: var(--font-size-md); color: var(--input-fg);
+  border-radius: 10px; font-size: var(--font-size-ui); color: var(--input-fg);
   font-family: var(--font-sans); outline: none;
   /* 基础态带一层零尺寸透明外阴影占位：与聚焦态的 ring+inset 两层结构逐层对齐，
      否则 inset/非 inset 混排会让 box-shadow 整体退化为离散插值，泛光瞬间出现。 */

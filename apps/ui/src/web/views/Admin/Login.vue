@@ -9,12 +9,12 @@
 
       <form @submit.prevent="handleLogin">
         <div class="field">
-          <label>{{ t('adminExtraUi.username') }}</label>
+          <label class="form-field-title">{{ t('adminExtraUi.username') }}</label>
           <input v-model="form.username" type="text" placeholder="admin"
             autocomplete="username" :disabled="loading" />
         </div>
         <div class="field">
-          <label>{{ t('adminExtraUi.password') }}</label>
+          <label class="form-field-title">{{ t('adminExtraUi.password') }}</label>
           <input v-model="form.password" type="password" placeholder="••••••••"
             autocomplete="current-password" :disabled="loading" />
         </div>

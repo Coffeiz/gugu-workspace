@@ -16,8 +16,8 @@
 
     <div class="field-grid">
       <div class="field span2">
-        <span class="field-label">{{ t('configUi.alertEmail') }}</span>
-        <input v-model="recipientText" class="field-input" :placeholder="t('configUi.alertEmailPlaceholder')" />
+        <span class="form-field-title">{{ t('configUi.alertEmail') }}</span>
+        <input v-model="recipientText" class="form-input" :placeholder="t('configUi.alertEmailPlaceholder')" />
         <span class="field-hint" :class="{ error: invalidRecipients.length }">
           {{ invalidRecipients.length ? t('configUi.invalidEmail', { emails: invalidRecipients.join('、') }) : t('configUi.privacyHint') }}
         </span>
@@ -69,10 +69,7 @@ function update(changes: Partial<SecuritySettings>) {
 .toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .span2 { grid-column: span 2; }
-.field { display: flex; flex-direction: column; gap: var(--space-sm); }
-.field-label { font-size: var(--font-size-sm); color: var(--content-secondary); }
-.field-input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.06); color: var(--content-primary); outline: none; }
-.field-input:focus { border-color: color-mix(in srgb, var(--action-primary) 55%, transparent); }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .field-hint { font-size: var(--font-size-xs); color: var(--content-secondary); }
 .field-hint.error { color: #e07878; }
 @media (max-width: 700px) { .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }

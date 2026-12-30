@@ -15,9 +15,9 @@
     </div>
 
     <div class="field">
-      <span class="field-label">{{ t('configUi.supportEmail') }}</span>
+      <span class="form-field-title">{{ t('configUi.supportEmail') }}</span>
       <input
-        class="field-input"
+        class="form-input"
         :value="email"
         type="email"
         placeholder="support@example.com"
@@ -53,10 +53,7 @@ defineEmits<{
 .compact-toggle { flex-shrink: 0; }
 .toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-secondary); cursor: pointer; }
 .toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
-.field { display: flex; flex-direction: column; gap: var(--space-sm); }
-.field-label { font-size: var(--font-size-sm); color: var(--content-secondary); }
-.field-input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.06); color: var(--content-primary); outline: none; }
-.field-input:focus { border-color: color-mix(in srgb, var(--action-primary) 55%, transparent); }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .field-hint { font-size: var(--font-size-xs); color: var(--content-secondary); }
 @media (max-width: 700px) { .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }
 </style>
