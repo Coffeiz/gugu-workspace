@@ -133,6 +133,11 @@ function toolMessage(
   const generatedPath = isGenImage ? externalGeneratedImagePath(tool) : undefined
   const artifactImagePath = generatedPath ?? imagePath
   const label = externalToolLabel(tool, isCommand)
+  const startedMs = tool.startedAt ? Date.parse(tool.startedAt) : NaN
+  const updatedMs = tool.updatedAt ? Date.parse(tool.updatedAt) : NaN
+  const fallbackDurationMs = tool.status !== 'running' && Number.isFinite(startedMs) && Number.isFinite(updatedMs) && updatedMs > startedMs
+    ? updatedMs - startedMs
+    : undefined
   return {
     id,
     role: 'tool',
@@ -154,7 +159,7 @@ function toolMessage(
     toolLabelOverride: isCommand ? undefined : label,
     shellDescription: isCommand ? label : undefined,
     toolInput,
-    toolDurationMs: tool.durationMs,
+    toolDurationMs: tool.durationMs ?? fallbackDurationMs,
     toolStartedAt: tool.status === 'running' ? tool.startedAt : undefined,
     _createdAt: tool.startedAt,
     _updatedAt: tool.updatedAt,

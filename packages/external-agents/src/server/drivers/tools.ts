@@ -162,6 +162,11 @@ export function toolUpdate(method: string, p: Frame, driver?: NativeDriver): Upd
 export function mergeTool(e: Update, old?: ExternalToolCard): ExternalToolCard {
   const updatedAt = new Date().toISOString()
   if (old && old.status !== 'running' && e.status === 'running') return old
+  const startedAt = old?.startedAt ?? updatedAt
+  const elapsed = old?.status === 'running' && e.status !== 'running'
+    ? Date.parse(updatedAt) - Date.parse(startedAt)
+    : NaN
+  const durationMs = e.durationMs ?? old?.durationMs ?? (Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined)
   return {
     toolId: e.toolId,
     toolName: e.identity?.toolName ?? old?.toolName,
@@ -175,8 +180,8 @@ export function mergeTool(e: Update, old?: ExternalToolCard): ExternalToolCard {
     input: e.input || old?.input,
     summary: e.summary || old?.summary,
     status: e.status,
-    durationMs: e.durationMs ?? old?.durationMs,
-    startedAt: old?.startedAt ?? updatedAt,
+    durationMs,
+    startedAt,
     updatedAt,
   }
 }

@@ -11,6 +11,8 @@ type Providers = typeof nativeProviders
 type AcpId = { [K in keyof Providers]: Providers[K]['protocol'] extends 'acp' ? K : never }[keyof Providers]
 export type Command = (args: string[], timeout?: number, maxBuffer?: number) => Promise<{ stdout: string; stderr: string }>
 
+export type AcpPermissionConfig = { configId: string; values: Partial<Record<ApprovalMode, string>> }
+
 export interface AcpProvider {
   conversationGateway?(): {
     env: Record<string, string>
@@ -22,7 +24,7 @@ export interface AcpProvider {
   removeSession?(sessionId: string, workspace: string, command: Command): Promise<void>
   deferCreation?: boolean
   workspaceProcess?: boolean
-  permission?: 'once' | Partial<Record<ApprovalMode, string>>
+  permission?: 'once' | Partial<Record<ApprovalMode, string>> | AcpPermissionConfig
   listModels?(command: Command): Promise<ModelChoice[]>
   usage?(version: string, command: Command): Promise<HarnessUsage | undefined>
   history?(sessionId: string, workspace: string, command: Command): Promise<AgentMessage[]>

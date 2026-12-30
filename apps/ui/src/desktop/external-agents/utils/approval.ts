@@ -18,6 +18,12 @@ export function confirmAutomaticApproval(driver: NativeDriver, mode: Exclude<App
             'Antigravity will use native Auto mode (autoReview) to approve edits and safe commands inside the sandbox, while still asking before irreversible actions.',
             'Antigravity はネイティブの Auto モード（autoReview）を使用し、サンドボックス内の編集と安全なコマンドを自動承認します。不可逆な操作は確認します。',
           )
+        : driver === 'minimax'
+          ? local(
+              'MiniMax Code 将使用原生 Auto 模式（permissionMode: auto），自动处理常规操作（含公网 HTTP(S) 读取），必要时仍会询问。',
+              'MiniMax Code will use native Auto mode (permissionMode: auto) to handle routine actions automatically while still asking when needed.',
+              'MiniMax Code はネイティブの Auto モード（permissionMode: auto）を使用し、通常の操作を自動処理しつつ必要な場合は確認します。',
+            )
         : local(
             'WorkBuddy 将使用原生自动模式判断工具请求，部分操作仍需确认。',
             'WorkBuddy will use its native auto mode. Some operations may still require confirmation.',

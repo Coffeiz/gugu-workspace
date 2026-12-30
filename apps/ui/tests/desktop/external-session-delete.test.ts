@@ -718,16 +718,17 @@ it('创建时把模型写入新会话，展示服务确认的模型且不提前�
   }
 })
 
-it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模型只创建一次', async () => {
+it('新建弹层忽略前一智能体迟到的目录，所有智能体统一单步创建并立即关闭', async () => {
   const { default: Modal } = await import('@desktop/external-agents/components/NewSessionModal.vue')
   const slow = Promise.withResolvers<{ id: string; label: string }[]>()
   const listModels = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue([])
   const create = vi.fn().mockResolvedValue({ id: 'one', models: [{ id: 'fast', label: 'Fast' }] })
   const applyModel = vi.fn()
+  const onClose = vi.fn()
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(() => h(Modal, {
-    show: true, listModels, create, applyModel,
+    show: true, listModels, create, applyModel, onClose,
     connections: (['codex', 'workbuddy'] as const).map(driverId => ({
       ...createGuguConnection('available'), driverId, displayName: driverId,
     })),
@@ -744,15 +745,10 @@ it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模�
     expect(trigger().disabled).toBe(true)
     expect(create).not.toHaveBeenCalled()
     submit()
-    await vi.waitFor(() => expect(trigger().disabled).toBe(false))
-    trigger().click()
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Fast'))
-    const option = [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Fast')
-    option!.click()
     await nextTick()
-    submit()
     expect(create).toHaveBeenCalledTimes(1)
-    expect(applyModel).toHaveBeenCalledWith(expect.objectContaining({ id: 'one' }), 'fast')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(applyModel).not.toHaveBeenCalled()
   } finally {
     app.unmount()
     host.remove()

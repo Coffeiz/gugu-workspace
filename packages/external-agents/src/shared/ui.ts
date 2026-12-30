@@ -26,7 +26,7 @@ export const nativeProviders = {
   minimax: {
     usageInterval: 0,
     name: 'MiniMax Code', command: 'mcode', protocol: 'acp', activation: 'automatic', install: '安装独立 CLI（npm i -g @minimax-ai/code）后运行 mcode login --profile gugu，完成后点击「重新检测」（桌面版不包含 mcode）',
-    effort: 'config', switchWorkspace: false, approvals: ['confirm', 'full'] as readonly ApprovalMode[], nativeDelete: false, syncCatalog: false,
+    effort: 'config', switchWorkspace: false, approvals: ['confirm', 'smart', 'full'] as readonly ApprovalMode[], nativeDelete: false, syncCatalog: false,
   },
 } as const
 export const nativeDrivers = Object.keys(nativeProviders) as NativeDriver[]

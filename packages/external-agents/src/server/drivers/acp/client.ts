@@ -44,7 +44,7 @@ export class AcpClient {
     if (!this.canDelete || !sessionId) throw new Unsupported()
     await this.rpc.call(methods.sessionDelete, { sessionId })
   }
-  async open(cwd: string, sessionId?: string, bridge?: McpBridge, mode?: string) {
+  async open(cwd: string, sessionId?: string, bridge?: McpBridge, mode?: string, configPermission?: { configId: string; value?: string }) {
     if (!this.restore) throw new Unsupported()
     const data = await this.rpc.call(sessionId ? this.restore : methods.sessionNew, {
       cwd, sessionId,
@@ -63,6 +63,18 @@ export class AcpClient {
       if (!Array.isArray(modes.availableModes) || !modes.availableModes.some(m => object(m).id === mode))
         throw new Unsupported()
       await this.rpc.call(methods.sessionSetMode, { sessionId: id, modeId: mode })
+    }
+    if (configPermission?.value) {
+      const options = Array.isArray(data.configOptions) ? data.configOptions : []
+      const entry = options.map(object).find(item => item.id === configPermission.configId)
+      if (!entry) throw new Unsupported()
+      if (entry.currentValue !== configPermission.value) {
+        const choices = Array.isArray(entry.options) ? entry.options : []
+        if (!choices.some(choice => object(choice).value === configPermission.value)) throw new Unsupported()
+        await this.rpc.call(methods.sessionSetConfigOption, {
+          sessionId: id, configId: configPermission.configId, value: configPermission.value,
+        })
+      }
     }
     await this.models.load(this.rpc, true, data)
     return id

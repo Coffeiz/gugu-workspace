@@ -12,7 +12,7 @@ test('minimax ACP 驱动注册与元数据契约完整', () => {
     activation: 'automatic',
     effort: 'config',
     switchWorkspace: false,
-    approvals: ['confirm', 'full'],
+    approvals: ['confirm', 'smart', 'full'],
     nativeDelete: false,
     syncCatalog: false,
   })
@@ -25,6 +25,9 @@ test('minimax ACP 驱动注册与元数据契约完整', () => {
   expect(acpProviders.minimax).toBe(minimax)
   expect(minimax.args('confirm')).toEqual(['acp', '--profile', 'gugu'])
   expect(minimax.args('full')).toEqual(['acp', '--profile', 'gugu'])
-  expect(minimax.permission).toBe('once')
+  expect(minimax.permission).toEqual({
+    configId: 'permissionMode',
+    values: { confirm: 'default', smart: 'auto', full: 'bypassPermissions' },
+  })
   expect(minimax.requireReplay).toBe(false)
 })

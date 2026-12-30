@@ -456,8 +456,14 @@ export class NativeDriverClient implements AgentDriver {
     if (this.provider?.workspaceProcess && this.processWorkspace !== workspace) throw new Error()
     if (this.acp) {
       const permission = this.provider?.permission
-      this.native = await this.protocol!.open(workspace, id, this.bridge,
-        typeof permission === 'object' ? permission[this.mode] : undefined)
+      const isConfigPermission = permission !== undefined && typeof permission === 'object' && 'configId' in permission && 'values' in permission
+      this.native = await this.protocol!.open(
+        workspace,
+        id,
+        this.bridge,
+        typeof permission === 'object' && !isConfigPermission ? permission[this.mode] : undefined,
+        isConfigPermission ? { configId: permission.configId, value: permission.values[this.mode] } : undefined,
+      )
     } else {
       const data = await this.rpc.call(id ? 'thread/resume' : 'thread/start', {
         cwd: workspace,

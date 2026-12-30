@@ -1651,6 +1651,7 @@ ${b.workspace} → ${target.path}
       view.state = state
       if (state !== 'waiting') view.pendingInteraction = null
       else if (request && view.lastError === expiredInteraction) view.lastError = undefined
+      if (state === 'completed' && view.lastError === expiredInteraction) view.lastError = undefined
       if (!blocked(state) || state === 'unknown')
         for (const m of view.messages) {
           m.streaming = false

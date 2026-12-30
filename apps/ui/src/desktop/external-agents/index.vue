@@ -150,6 +150,7 @@ const selectedGuguId = computed<number | null>(() => {
       <SessionDetailPane
         v-else
         :detail="agents.displayedDetail.value"
+        :summary="agents.sessions.value.find(item => item.id === agents.selectedSessionId.value) ?? null"
         :detail-from-cache="agents.detailFromCache.value"
         :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"

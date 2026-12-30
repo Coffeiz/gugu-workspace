@@ -6,7 +6,7 @@ describe('三档审批 IR 与驱动能力声明', () => {
     expect(nativeProviders.codex.approvals).toEqual(['confirm', 'smart', 'full'])
     expect(nativeProviders.antigravity.approvals).toEqual(['confirm', 'smart', 'full'])
     expect(nativeProviders.dsh.approvals).toEqual(['confirm', 'full'])
-    expect(nativeProviders.minimax.approvals).toEqual(['confirm', 'full'])
+    expect(nativeProviders.minimax.approvals).toEqual(['confirm', 'smart', 'full'])
     expect(nativeProviders.workbuddy.approvals).toEqual(['confirm', 'smart'])
   })
 
@@ -16,6 +16,7 @@ describe('三档审批 IR 与驱动能力声明', () => {
     expect(supportsApprovalMode('codex', 'full')).toBe(true)
     expect(supportsApprovalMode('codex', 'auto')).toBe(false)
     expect(supportsApprovalMode('antigravity', 'smart')).toBe(true)
+    expect(supportsApprovalMode('minimax', 'smart')).toBe(true)
 
     expect(supportsApprovalMode('workbuddy', 'confirm')).toBe(true)
     expect(supportsApprovalMode('workbuddy', 'smart')).toBe(true)

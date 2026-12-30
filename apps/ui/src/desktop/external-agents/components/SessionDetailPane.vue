@@ -9,7 +9,7 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AgentDriverIcon from './AgentDriverIcon.vue'
 import ChatMessageList from '@/components/common/chat/messages/ChatMessageList.vue'
 import { useChatMessageCopy } from '@/components/common/chat/messages/useChatMessageActions'
-import { chatAgentBrandKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { chatAgentBrandKey, chatCommandCatalogKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { useChatObjectNavigation } from '@/components/common/chat/messages/useChatObjectNavigation'
 import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 import ExternalQueue from './ExternalQueue.vue'
@@ -43,6 +43,8 @@ import { driverLabel } from '../utils/labels'
 import type { ExternalAgentConnection, ExternalMessage, ExternalSessionDetail, ExternalSessionSummary } from '../types'
 
 provide(chatAgentBrandKey, desktopAgentBrand)
+// 外部智能体斜杠命令由 ACP 会话提供，避免回落到 Web 端的 /api/v1/agent/commands。
+provide(chatCommandCatalogKey, async () => [])
 
 const router = useRouter()
 const { openChatObject } = useChatObjectNavigation({}, router, showAppNotice)
@@ -518,7 +520,7 @@ const projected = computed(() =>
             </div>
           </template>
           <template #after-messages>
-            <div v-if="!isUnknown && failureMessage" class="ea-run-outcome msg-run-outcome" role="status">
+            <div v-if="!isUnknown && !isBusy && failureMessage" class="ea-run-outcome msg-run-outcome" role="status">
               <Icon name="status.warning" :size="15" tone="danger" />
               <span class="msg-run-outcome-label">{{ $t('chatUi.runFailed') }}</span>
               <button type="button" class="msg-run-retry" :disabled="reconciling" @click="emit('reconcile')">
