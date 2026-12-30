@@ -44,7 +44,8 @@ const about = {
   agent_wait: '单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
-  agent_set: '查询或修改会话模型、推理档位或工作区。每次只提交一组变更。',
+  agent_set: '查询或修改会话模型、推理档位、工作区或标题。每次只提交一组变更。',
+  agent_usage: '查询当前在线外部智能体驱动的额度/用量快照（仅返回缓存快照，不触发远端强制刷新）。可按 driver 指定单个或数组驱动，省略则返回所有在线且支持额度查询的驱动。',
 }
 type Name = keyof typeof about
 type Row = Record<string, unknown>
@@ -62,6 +63,8 @@ const actions = {
   getSessionSettings: { handler: 'session_set', external: true },
   setSessionModel: { handler: 'session_set', external: true },
   setSessionWorkspace: { handler: 'session_set', external: true },
+  renameSession: { handler: 'session_set', external: true },
+  getAgentUsage: { handler: 'agent_usage', external: true },
   cancelSubagent: { handler: 'agent_cancel', external: false },
   waitForInbox: { handler: 'agent_wait', external: false },
   waitForSubagent: { handler: 'agent_wait', external: false },
