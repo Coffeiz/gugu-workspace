@@ -984,8 +984,8 @@ export function useChatStream(options: {
     streaming.value = true; options.clearStatus(); setPreparingStatus()
     const requestController = new AbortController()
     abortCtrl.value = requestController
-    // 用户气泡与准备状态在同一次渲染中出现，再按完整布局滚动到底。
-    await options.scrollBottom(fromInput)
+    // 用户气泡与准备状态在同一次渲染中出现，仅在原本贴底时跟随滚动。
+    await options.scrollBottom()
     // scrollBottom 等待期间切走了：队列请求继续按队列项的目标会话后台发送，
     // 普通输入则停止；不能醒来后读取新 sessionId 并错投。
     if (!mayContinue() || (isQueuedDispatch && targetSessionId != null && targetSessionId !== sessionId.value)) {

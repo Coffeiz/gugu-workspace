@@ -295,7 +295,7 @@ export function useChatQueue(
       const result = await queueAccess.steer(queueId, item.sessionId, key, runId)
       if (!result.accepted) throw new Error('引导未接收')
       if (sameView() && findItem()?.steeringRunId === runId && showSteered(runId, item, item))
-        void options.scrollBottom(true)
+        void options.scrollBottom()
     } catch {
       const current = findItem()
       if (current?.steeringRunId !== runId) return
@@ -511,7 +511,7 @@ export function useChatQueue(
       sessionId: queuedSession, viewGeneration,
     }
     pendingQueue.value.push(item)
-    if (scroll) void options.scrollBottom(true)
+    if (scroll) void options.scrollBottom()
     setPendingQueueRecoveryNeeded(true)
     try {
       await persistQueueItem(item)

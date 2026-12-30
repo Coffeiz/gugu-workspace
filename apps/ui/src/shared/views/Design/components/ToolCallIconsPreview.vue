@@ -51,7 +51,7 @@ const samples = [
 ]
 
 const statusSamples = [
-  { label: 'running · --action-primary', tool: makeTool('shell', '正在执行命令', 'running') },
+  { label: 'running · --content-primary', tool: makeTool('shell', '正在执行命令', 'running') },
   { label: 'success · --content-secondary', tool: makeTool('read_file', '读取文件成功', 'success', 28) },
   { label: 'error · --status-danger', tool: makeTool('write_file', '写入文件失败', 'error', 15) },
   { label: 'waiting · --status-warning', tool: makeTool('agent_wait', '等待子任务响应', 'waiting') },

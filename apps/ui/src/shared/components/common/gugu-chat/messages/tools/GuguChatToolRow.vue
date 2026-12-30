@@ -59,10 +59,12 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
   display: grid; place-items: center;
   width: 16px; height: 16px; color: var(--content-tertiary);
 }
-.tool-event-state.is-running { color: var(--action-primary); }
+.tool-event-state.is-running { color: var(--content-primary); animation: tool-icon-pulse 1100ms var(--motion-ease-standard) infinite; }
 .tool-event-state.is-success { color: var(--content-secondary); }
 .tool-event-state.is-error { color: var(--status-danger); }
 .tool-event-state.is-waiting, .tool-event-state.is-skipped { color: var(--status-warning); }
+@keyframes tool-icon-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tool-event-state.is-running { animation: none; } }
 .tool-event-label { color: var(--content-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; transition: color var(--motion-hover-control) var(--motion-ease-standard); }
 .tool-event-head:hover .tool-event-label,
 .tool-event-head:focus-visible .tool-event-label { color: var(--content-primary); }
