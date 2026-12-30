@@ -29,7 +29,7 @@
               <h2>{{ selected.name }}</h2>
               <WorkspaceSelectPopup
                 v-if="selected.source === 'user' && selected.mode === 'interactive-pty' && !selected.sessionId && !selected.runId"
-                class="terminal-directory"
+                class="chat-workspace-picker terminal-directory"
                 :groups="directories.groups.value"
                 :model-value="directories.value(selected)"
                 :selected-label="directories.label(selected)"
@@ -43,7 +43,7 @@
                 @add-error="showAppError(t('terminalUi.directoryError'))"
               />
             </div>
-            <span>{{ desktop ? t('terminalUi.desktopSystemShell') : selected.mode === 'agent-events' ? t('terminals.agentEvents') : `${selected.shellMode} · ${selected.networkProfile}` }}<template v-if="!desktop"> · {{ selected.outputChars }} {{ t('terminalUi.characters') }}</template></span>
+            <span v-if="!desktop">{{ selected.mode === 'agent-events' ? t('terminals.agentEvents') : `${selected.shellMode} · ${selected.networkProfile}` }} · {{ selected.outputChars }} {{ t('terminalUi.characters') }}</span>
             <small v-if="selected.sessionId || selected.runId" class="terminal-associations">{{ t('terminals.session') }} {{ selected.sessionId ?? '—' }} · Run {{ selected.runId ?? '—' }}</small>
           </div>
           <div class="terminal-actions" :inert="desktop && !ptyEnabled">
@@ -466,6 +466,7 @@ onUnmounted(() => {
 })
 </script>
 
+<style scoped src="@/components/common/chat/sessions/workspace-picker.css"></style>
 <style scoped src="./terminal-layout.css"></style>
 <style scoped>
 .terminals-page:has(.terminal-page-error):not(:has(.terminal-state)) { grid-template-rows:auto minmax(0, 1fr); }
@@ -526,9 +527,7 @@ onUnmounted(() => {
   font-size:var(--font-size-xs);
   font-weight:var(--font-weight-medium);
 }
-.terminal-directory { min-width:0; max-width:min(220px,100%); }
-.terminal-directory :deep(.select-popup-trigger) { height:var(--toolbar-compact-control-height); font-size:var(--font-size-sm); gap:var(--space-xs); color:var(--content-secondary); }
-.terminal-directory :deep(.select-popup-trigger span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.terminal-directory { max-width:min(220px,100%); font-size:var(--font-size-sm); }
 .terminal-item-copy small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .terminal-rename { box-sizing:border-box; width:min(320px, 45vw); height:var(--control-height-sm); padding:var(--space-xs) var(--space-sm); border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); font:inherit; line-height:calc(var(--control-height-sm) - 2px); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-input input { min-width:0; flex:1; border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); padding:var(--space-sm) var(--space-sm); font:var(--font-size-sm) ui-monospace,SFMono-Regular,Menlo,monospace; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }

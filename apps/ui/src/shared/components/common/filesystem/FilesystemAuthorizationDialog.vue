@@ -44,7 +44,7 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.filesystem-auth-dialog { --card-actions-inset: 20px; padding: 20px var(--card-actions-inset) 0; }
+.filesystem-auth-dialog { --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
 .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); }
 h2 { margin: 0; color: var(--content-primary); font: var(--font-weight-semibold) var(--font-size-lg)/1.35 var(--font-sans); }
 .dialog-heading p { margin: 5px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); }

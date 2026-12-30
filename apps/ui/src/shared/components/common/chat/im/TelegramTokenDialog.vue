@@ -96,7 +96,7 @@ function submit() {
 </script>
 
 <style scoped>
-.telegram-token-dialog { display:flex; flex-direction:column; gap:var(--space-lg); --card-actions-inset: var(--space-xl); padding: var(--space-xl) var(--card-actions-inset) 0; }
+.telegram-token-dialog { display:flex; flex-direction:column; gap:var(--space-lg); --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
 .telegram-token-dialog.is-binding { padding-bottom: var(--space-xl); gap: var(--space-md); }
 .telegram-token-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-md); }
 .telegram-token-heading h2 { margin:0; color:var(--content-primary); font-size:var(--font-size-lg); font-weight:var(--font-weight-semibold); }

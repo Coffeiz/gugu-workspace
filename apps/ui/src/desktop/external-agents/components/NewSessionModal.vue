@@ -203,6 +203,8 @@ async function submit() {
 .ea-modal-title {
   margin: 0;
   font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
   color: var(--content-primary);
 }
 

@@ -39,7 +39,7 @@ const { active, settle } = props.scope ?? useConfirmDialog()
   display: flex;
   flex-direction: column;
   gap: var(--confirm-dialog-gap);
-  --card-actions-inset: var(--confirm-dialog-padding); padding: var(--confirm-dialog-padding) var(--card-actions-inset) 0;
+  --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0;
   color: var(--confirm-dialog-fg);
 }
 .confirm-dialog-head { display: flex; gap: var(--confirm-dialog-gap); align-items: flex-start; }

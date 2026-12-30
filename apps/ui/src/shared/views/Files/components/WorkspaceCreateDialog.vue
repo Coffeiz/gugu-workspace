@@ -48,7 +48,7 @@ function submit() {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  --card-actions-inset: var(--confirm-dialog-padding); padding: var(--confirm-dialog-padding) var(--card-actions-inset) 0;
+  --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0;
   color: var(--text-primary);
 }
 .workspace-modal-heading {

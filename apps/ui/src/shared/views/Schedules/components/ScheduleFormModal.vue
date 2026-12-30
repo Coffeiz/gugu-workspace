@@ -503,7 +503,7 @@ function submit() {
 /* 全套表面/边框/选中态消费语义 token（--input-* / --option-* / --action-*），与
    TimeInput.boxed、活动弹窗输入框同一契约，亮暗主题自动适配；
    亮色下这些 token 的原始值与旧硬编码（黑 10% 描边、白 72% 底、品牌紫渐变）几乎一致。 */
-.sched-modal { max-height: min(88vh, 820px); min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; --card-actions-inset: var(--space-lg); padding: var(--space-lg) var(--card-actions-inset) 0; }
+.sched-modal { max-height: min(88vh, 820px); min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; }
 .sched-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-xl); flex: 1 1 auto; min-height: 0; }
 .sched-column { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-xs) var(--space-sm) var(--space-md) var(--space-xs); }
 .sched-mode { margin-bottom: var(--space-md); }
