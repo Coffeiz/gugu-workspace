@@ -2167,7 +2167,7 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', '授权文件链接', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
   const groupWake = mode === '群聊外部后台等待'
@@ -2187,7 +2187,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
   const privateIm = mode === '主人 IM 私聊交付' || mode === '主人 IM 直接回复' || imShell
   const confirmation = mode === '父会话确认' || backgroundConfirmation || mode === '主人 IM 继承本机请求确认'
   const hostShell = confirmation || backgroundShell || imShell
-  const fileMode = mode === '授权文件' || mode === '授权文件链接'
+  const fileMode = mode === '授权文件'
   const fileId = 'personal/合成证据.txt'
   const fileKey = desktopFileReferenceKey(fileId)
   const filePath = join(directory, '合成证据.txt')
@@ -2278,7 +2278,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
       } else if (++parentRequests === 1) {
         parentTools = body.tools.map((tool: { name: string }) => tool.name)
         block = { type: 'tool_use', id: 'delegate', name: 'agent_create',
-          input: { type: 'subagent',agent_id: mode === '正常交付' ? 'searcher' : 'builtin:searcher', task: '核对合成资料', ...(fileMode ? { resource_refs: [mode === '授权文件链接' ? 'gugu://open-object/file/' + fileId : fileKey] } : {}) } }
+          input: { type: 'subagent',agent_id: mode === '正常交付' ? 'searcher' : 'builtin:searcher', task: '核对合成资料', ...(fileMode ? { resource_refs: [fileKey] } : {}) } }
       } else if (parentRequests === 2 || mode === '收件箱等待' && parentRequests === 3) {
         const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_deliveries`.execute(runtime.db)
         if (!row) throw new Error('派单未持久化')

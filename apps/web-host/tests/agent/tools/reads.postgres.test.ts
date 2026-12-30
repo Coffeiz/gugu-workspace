@@ -407,7 +407,7 @@ test('工作区更新和画布列表经真实Host续轮与隔离PG，目录显�
   assert.equal(snapshot.pagination.total,2);assert.equal(snapshot.relation_audit[0]!.status,'incomplete')
   const search=result.wireResults.get('search-canvas') as {count:number;truncated:boolean;matches:Array<{node_id:number}>}
   assert.equal(search.count,2);assert.equal(search.truncated,true);assert.equal(search.matches[0]!.node_id,2)
-  assert.equal((result.wireResults.get('focus-canvas') as {focus_link:string}).focus_link,'gugu://focus-canvas/1/2')
+  assert.equal((result.wireResults.get('focus-canvas') as {node_id:number}).node_id,2)
   assert.equal(canvases.total,1);assert.equal(canvases.canvases[0]!.canvas_id,1)
   assert.equal(canvases.canvases[0]!.updated_at,'2026-11-15T00:00:00.000001+00:00')
   assert.deepEqual(canvases.canvases[0]!.view,{camera:{x:false},viewport:{width:800},last_viewed_at:null})

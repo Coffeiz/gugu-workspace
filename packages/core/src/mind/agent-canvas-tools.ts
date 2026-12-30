@@ -80,7 +80,7 @@ type CanvasFocusReader = Pick<ReturnType<typeof createSqlMindCanvasReader>, 'get
 export function createCanvasFocusTools(reader: CanvasFocusReader): ToolDefinition[] {
   return [{
     definition: { name: 'canvas_focus_node', schema: { type: 'function', function: {
-      name: 'canvas_focus_node', description: '生成用户可点击的画布卡片定位链接。',
+      name: 'canvas_focus_node', description: '核对画布卡片，返回画布、卡片和节点编号。',
       parameters: { type: 'object', properties: { canvas_id: { type: 'integer' }, item_id: { type: 'integer' } }, required: ['canvas_id', 'item_id'], additionalProperties:false },
     } } }, effect: 'read',
     validate(input) { const parsed = focusInput.safeParse(input); return parsed.success ? { success: true, data: parsed.data } : { success: false } },

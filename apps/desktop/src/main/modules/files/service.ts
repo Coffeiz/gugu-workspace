@@ -105,6 +105,7 @@ type NativeFileOperations = {
   save(name: string): Promise<string | undefined>
   reveal(path: string): void
   open(path: string): Promise<string>
+  openByPreference?(path: string, fileIdentity: string, isDirectory: boolean): Promise<boolean>
   pickDirectory(): Promise<string | undefined>
   trash(path: string): Promise<void>
   thumbnail?(bytes: Buffer, name: string): Promise<Buffer | undefined>
@@ -761,7 +762,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     if (browse) await workspaces.prepareBrowse(binding, browse === 'manual')
     return workspaceFiles(binding.id, () => workspaces.resolveRoot(binding), native, thumbnailCache, Boolean(binding.smb))
   }
-  async function resolveAgentFile(path: unknown) {
+  async function resolveAgentLocation(path: unknown) {
     if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.includes('\\') || path.includes('\0')) return null
     const parts = path.slice(1).split('/')
     if (parts.length < 2 || parts.some(part => !part || part === '.' || part === '..')) return null
@@ -796,11 +797,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       if (projectIndex > 0 && !(projectIndex === 2 && /^\d{4}$/u.test(parts[0]!) && /^(0[1-9]|1[0-2])$/u.test(parts[1]!))) return null
       directoryId = `project:${id}`
       relativeParts = parts.slice(projectIndex + 1)
-      if (!relativeParts.length) return null
     } else return null
-    if (!relativeParts.length) return null
     const files = await scope(directoryId)
-    if (!files) return null
+    return files ? { files, relativeParts } : null
+  }
+
+  async function resolveAgentFile(path: unknown) {
+    const target = await resolveAgentLocation(path)
+    if (!target?.relativeParts.length) return null
+    const { files, relativeParts } = target
     const resolved = await files.resolveAgentPath(relativeParts)
     const previewFile = await files.preview(relativeParts.join('/'))
     const name = relativeParts.at(-1)!
@@ -1057,7 +1062,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const reference = await files?.reference(relativePath, undefined, 'folder').catch(error => {
         return skipUnavailableRoot(error)
       })
-      return { ...item, ...(reference ? { link: 'gugu://open-object/folder/' + reference.id } : {}) }
+      return { ...item, ...(reference ? { referenceId: reference.id } : {}) }
     }))
     return {
       partial: partial || budget.remaining === 0,
@@ -1341,11 +1346,12 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         case 'resolve-library-link': {
           if (!('url' in command) || typeof command.url !== 'string' || command.url.length > 16384) return null
           if (/^\/(?:personal|project|workspace)\//u.test(command.url)) {
-            const resolved = await resolveAgentFile(command.url)
-            if (!resolved) return null
-            const { directoryId, relativePath } = resolved.previewFile.workspaceFile
-            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, 'file')
-            return reference ? { id: reference.id, kind: 'file' } : null
+            const target = await resolveAgentLocation(command.url)
+            if (!target) return null
+            const { files, relativeParts } = target
+            const kind = (await lstat(await files.locate(relativeParts))).isDirectory() ? 'folder' : 'file'
+            const reference = await files.reference(relativeParts.join('/'), undefined, kind)
+            return { id: reference.id, kind }
           }
           if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return null
           let localPath: string
@@ -1355,6 +1361,32 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             localPath = fileURLToPath(url)
           } catch { return null }
           return await referenceLibraryPath(localPath).catch(unavailableLibraryPath)
+        }
+        case 'open-local-path': {
+          if (!native || !('url' in command) || typeof command.url !== 'string' || command.url.length > 16384) return false
+          if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return false
+          let localPath: string
+          try {
+            const url = new URL(command.url)
+            if (url.host || url.search || url.hash) return false
+            localPath = fileURLToPath(url)
+          } catch { return false }
+          if (!isAbsolute(localPath) || localPath.length > 4096 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(localPath)) return false
+          const normalized = localPath.replace(/\\/g, '/')
+          if (normalized.split('/').includes('..')) return false
+          let info: Awaited<ReturnType<typeof lstat>> & { dev: bigint; ino: bigint; birthtimeNs: bigint }
+          try {
+            info = await lstat(localPath, { bigint: true })
+          } catch { return false }
+          if ('reveal' in command && command.reveal === true) {
+            native.reveal(localPath)
+            return true
+          }
+          if (native.openByPreference) {
+            return await native.openByPreference(localPath, identityOf(info), info.isDirectory())
+          }
+          const failure = await native.open(localPath)
+          return !failure
         }
         case 'workspace-list': return await workspaces.list()
         case 'project-workspaces': {

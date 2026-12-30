@@ -22,7 +22,7 @@ emoji: 📝
 
 普通笔记统一使用 Markdown。创建用 `markdown`，追加用 `append_markdown`。标题写在首行 `# 标题`，待办用 `- [ ]` 和 `- [x]`，加粗、列表、引用和围栏代码按 Markdown 书写。
 
-- 引用文件时，先通过文件工具查到目标，调用 `open_item` 并传 `reference_only: true`，使用返回的 `link` 写成 `[文件名](链接)`。工作区使用路径引用，桌面宿主机文件遵循本机授权。不要自己编码引用，也不要填数字文件 ID。桌面回执同时有真实绝对路径 `location.value` 时，把它原样作为行内代码写在文件引用旁，方便以后读取；点击仍使用 `link`。
+- 笔记正文中的文件引用使用 `open_item` 返回的 `referenceId`，格式为 `[文件名](gugu://open-object/file/引用值)`。仅用于笔记存储，不写入聊天回复。
 - 引用项目或活动时，使用工具确认过的 ID 写成 `[名称](gugu://open-object/project/ID)` 或 `[名称](gugu://open-object/event/ID)`。保存后会显示可点击的引用。
 - 颜色参数只传 `amber`、`sage`、`teal`、`sky`、`indigo`、`lavender`、`rose` 或 `null`。
 
@@ -39,7 +39,7 @@ emoji: 📝
 
 - 用户可见标题写入 Markdown 正文首行。独立的 `title` 只用于搜索和列表索引。
 - 更新前用 `note_search` 和 `note_get` 确认目标，`note_update` 必须传真实的 `node_id`。
-- 用户需要回到笔记时，回复里附 `[笔记标题](gugu://open-object/note/{node_id})`，使用本轮返回的 ID。
+- 需要在应用内展示对象时，使用本轮核实的 ID，按当前界面的展示规范回复。
 
 ## 长内容与结果核验
 

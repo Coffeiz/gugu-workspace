@@ -21,6 +21,7 @@ type McpPermissions = {
 }
 type ConfirmChange = (summary: string, version: unknown) => Promise<boolean>
 export interface LocalTools {
+  smartView?: string
   inbox?: InboxPort
   inheritedApproval?(effective: 'auto' | 'confirm' | null, persistent?: 'auto' | 'confirm'): 'auto' | 'confirm'
   ordinaryQuestion?(summary: string): boolean
@@ -810,7 +811,7 @@ ${summary}
       tools: bridgeTools(),
       resources: this.local.resources,
       readResource: this.local.readResource,
-      instructions: bridgeInstructions(),
+      instructions: bridgeInstructions(this.local.smartView),
       project: this.local.project,
       call: async (name, input, call, signal) => {
         valid()
@@ -933,13 +934,15 @@ ${summary}
   }
 }
 
-export function bridgeInstructions() {
+export function bridgeInstructions(smartView = '') {
   return [
     '已连接咕咕（Gugu）工作台与多智能体协作桥，可与咕咕会话及本机其他已连接智能体（如 Codex、Antigravity、DeepSeek Harness、WorkBuddy）协作对话，并访问授权的工作空间能力。',
     '',
     '调用方式：',
     '- 发现工具用 gugu_search_tools：传 module 看模块工具摘要，query 搜索或 names 取参数定义（均可加 module 限定范围），module+view="guide" 读取该模块操作指南。',
     '- 执行工具用 gugu_call_tool，tool_name 传返回的原名（不加前缀），arguments 按其参数定义填写。',
+    '',
+    smartView.trim(),
     '',
     '协作与安全规则：',
     '- 等待其他智能体完成优先使用 agent_wait，不要循环调用 agent_read 轮询。',

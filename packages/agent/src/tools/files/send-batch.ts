@@ -132,7 +132,8 @@ export function withSendBatch(single: SendTool, mode: Mode, properties: Record<s
       }
       if (mode === 'scheduled') files.push(result.artifact)
       if (mode === 'cards' && object(result.artifact) && Array.isArray(result.artifact.cards)) {
-        for (const card of result.artifact.cards) if (object(card) && typeof card.link === 'string') cards.set(card.link, card)
+        for (const card of result.artifact.cards) if (object(card) && typeof card.referenceId === 'string' && (card.kind === 'file' || card.kind === 'folder'))
+          cards.set(card.kind + ':' + card.referenceId, card)
       }
       results.push({ index, status: mode === 'scheduled' ? 'prepared' : 'sent' })
     }

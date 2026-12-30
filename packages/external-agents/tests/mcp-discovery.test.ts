@@ -41,7 +41,9 @@ it('bridgeTools 保持两个元工具，描述低于 1024 字符且覆盖全部�
 })
 
 it('openMcp 在 initialize 响应中返回 instructions', async () => {
-  const instructions = bridgeInstructions()
+  const example = '```gugu-ui\nproject 12\n```'
+  const instructions = bridgeInstructions(example)
+  expect(instructions).toContain(example)
   const bridge = await openMcp({
     tools: bridgeTools(),
     instructions,

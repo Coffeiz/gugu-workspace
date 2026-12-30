@@ -65,9 +65,9 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
     assert.equal(first.kind, 'completed')
     if (first.kind !== 'completed') throw new Error('保存未完成')
     assert.equal(first.successful, true, JSON.stringify(first))
-    const value = first.value as { name: string; path: string; link: string }
+    const value = first.value as { name: string; path: string }
     assert.match(value.path, /^\/personal\/资料\//u)
-    assert.match(value.link, /^gugu:\/\/open-object\/file\/\/personal\//u)
+    assert.ok(!('link' in value))
     assert.equal(await readFile(join(path, value.name), 'utf8'), '附件正文')
     const replay = await dispatch('save', target)
     assert.deepEqual(replay, { ...first, mutated: false })

@@ -1730,7 +1730,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const canvasFocusText = (canvasFocusContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasFocusText, 'string')
     assert.deepEqual((await decodeToolValue(canvasFocusText as string)), {
-      canvas_id: ownerCanvasId, item_id: ownerCanvasItemId, node_id: ownerCanvasNodeId, title: '月球画布节点', focus_link: `gugu://focus-canvas/${ownerCanvasId}/${ownerCanvasNodeId}`,
+      canvas_id: ownerCanvasId, item_id: ownerCanvasItemId, node_id: ownerCanvasNodeId, title: '月球画布节点',
     })
     const canvasPlaceableResponse = await chat('搜索可放入画布的合成项目。', 4)
     const canvasPlaceableSse = await canvasPlaceableResponse.text()

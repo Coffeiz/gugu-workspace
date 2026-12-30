@@ -377,5 +377,5 @@ it('桌面引用回执同时提供文件的真实路径和可点击链接', asyn
     identity, roundId: '1', signal: new AbortController().signal, resolution: null,
     async execute() { throw new Error('不执行宿主机命令') },
   })
-  expect(result).toMatchObject({ successful: true, value: { location: { kind: 'host_absolute', value: absolute }, link: 'gugu://open-object/file/drop-synthetic' } })
+  expect(result).toMatchObject({ successful: true, value: { location: { kind: 'host_absolute', value: absolute }, kind: 'file', referenceId: 'drop-synthetic' } })
 })

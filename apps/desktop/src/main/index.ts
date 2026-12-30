@@ -566,6 +566,22 @@ else {
         },
         reveal(path) { shell.showItemInFolder(path) },
         open: path => shell.openPath(path),
+        async openByPreference(path, fileIdentity, isDirectory) {
+          const extension = extname(path)
+          const ext = extension.slice(1)
+          const name = basename(path, extension)
+          // 复用共享打开策略：非文件夹且用户偏好为应用内预览（且格式受支持）时走桌面预览窗口，其余走系统默认应用。
+          if (!isDirectory && previewWindows && !shouldOpenFileInSystem(fileOpenPreference, ext)) {
+            await previewWindows.openExternal({ displayName: name, ext },
+              range => files.hostPresentationContent(path, fileIdentity, range),
+              async () => {
+                await files.resolveHostPresentation(path, fileIdentity)
+                shell.showItemInFolder(path)
+              })
+            return true
+          }
+          return !(await shell.openPath(path))
+        },
         async pickDirectory() {
           const result = await fileDialogs.open({ properties: ['openDirectory', 'createDirectory'] })
           return result.canceled ? undefined : result.filePaths[0]
@@ -1143,15 +1159,18 @@ else {
           })
           return result.canceled ? undefined : result.filePaths[0]
         },
-        tools: localTools(host, agentModel, () => files.agentWorkspaceList(), {
-          projectLifecycle: (id, action, valid, version) => files.changeProjectDirectory(id, action, () => {
-            valid()
-            return action === 'delete'
-              ? host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT, expected_version: version })
-              : host.request('projects.board.restore', { id })
-          }, readLifecycleProject),
-          runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
-        }),
+        tools: {
+          smartView: readFileSync(resolve(dirname(runtime.agentRuntimeModule), '../agent-prompts/smart_view.md'), 'utf8'),
+          ...localTools(host, agentModel, () => files.agentWorkspaceList(), {
+            projectLifecycle: (id, action, valid, version) => files.changeProjectDirectory(id, action, () => {
+              valid()
+              return action === 'delete'
+                ? host.request('projects.board.delete', { id, context_id: DESKTOP_PROJECTS_UNDO_CONTEXT, expected_version: version })
+                : host.request('projects.board.restore', { id })
+            }, readLifecycleProject),
+            runTask: (id, valid) => runExternalTask(host, id, valid, deliverLocalReminder),
+          }),
+        },
         calendar: () => host.request('calendar.list'),
         resolveHistoryFile: files.referenceLibraryPath,
         resolveDrop: id => id.startsWith('library:')

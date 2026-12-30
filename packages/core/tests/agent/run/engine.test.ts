@@ -588,6 +588,24 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect((await collect(createAgentRunner(f.ports).resume(identity))).state.files).toEqual(files)
   })
 
+  it('文件卡以结构化引用展示，名称不进入正文，恢复后仍能区分附件', async () => {
+    const name = '[说明](示例).md'
+    const artifact = { kind: 'object_cards', cards: [{ name, kind: 'file', referenceId: 'drop-synthetic' }] }
+    const call = { ...toolCall, name: 'send_item', input: { path: '/personal/说明.md' } }
+    const f = fixture([[{ type: 'complete', text: '', calls: [call] }], [{ type: 'complete', text: '完成', calls: [] }]])
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({
+      kind: 'completed', value: { ok: true }, successful: true, mutated: false, artifact,
+    }))
+    const { state, events } = await collect(f.harness.start(identity))
+    const display = { kind: 'assistant', text: '', files: [
+      { name, kind: 'library_file', referenceId: 'drop-synthetic', sourceCallId: call.id },
+    ] }
+    expect(state.files).toEqual([])
+    expect(events.find(event => event.type === 'tool_done')?.payload.artifactDisplay).toEqual(expect.objectContaining(display))
+    const restored = await collect(createAgentRunner(f.ports).resume(identity))
+    expect(restored.state.displayTimeline).toContainEqual(expect.objectContaining(display))
+  })
+
   it('链接按钮产物进独立展示卡而不混入附件列表', async () => {
     const artifact = { kind: 'link_buttons', message: '合成说明', buttons: [{ id: 'synthetic-button', label: '合成链接', url: 'https://example.test/result' }] }
     const call = { ...toolCall, name:'send_link_buttons', input:{message:artifact.message,buttons:artifact.buttons} }

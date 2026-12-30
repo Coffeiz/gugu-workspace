@@ -96,3 +96,11 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 从注册表的 plan 与 dispatch 跟到单次调用。
 
 [`tools/registry.ts`](../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../packages/agent/src/runner/tool-execution.ts)
+
+### 业务对象展示
+
+分区用 `section 标题` 或 `section label=重点对象 · 详情卡`。label、detail、text 允许空格，包含类似属性的内容时用双引号。画布列表用 `canvases [1,2]`，便签列表用 `stickies [3,4]`。`state more=false` 配合 `button label=更多 toggle=more`，`when=more:true` 可独立成行并缩进子项，也可直接附在组件上。
+
+`metric label=数量 bind=count:rows` 可前向引用同视图的 `list id=rows filter=lte:x`，其中 x 是滑块 id，每个 item 提供数值 value。统计的是当前通过筛选的行数。checklist 的 count 和 sum 统计已勾选项。比例 `bind=x/y` 支持滑块与数字输入，分母为零时显示破折号。缺失引用会提示修正，不按邻近关系推断。
+
+先写摘要，随后用 `gugu-ui` 围栏。每行一个组件，每级缩进两个空格。多根纵排，主对象用 `project 11`，同类列表用 `projects [11,12]`，可加 `density=detail`。`grid 2` 下缩进放多个 `section 标题`，窄窗自动降列。文件用 `file "/personal/评审/清单.pdf"`，文件夹列表用 `folders ["/personal/评审"]`。跳转用 `button label=查看 open=project:11`，扫码用 `bind-im=qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。

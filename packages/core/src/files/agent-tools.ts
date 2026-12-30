@@ -204,7 +204,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
   const single: SendTool = {
     definition: { name: mode, schema: { type: 'function', function: {
       name: mode,
-      description: mode === 'send_item' ? '发送可点击的文件或文件夹卡片，不打包 ZIP。单个来源传 path，使用一个文件库绝对路径或最多 10 个路径的数组。文件夹路径发送一张文件夹卡片。' : '打开文件或文件夹，使用搜索结果的名称或 location.value。kind 为 folder 时也可使用项目完整名称。Web 返回打开链接。设置 reference_only: true 只生成引用。',
+      description: mode === 'send_item' ? '发送可点击的文件或文件夹卡片，不打包 ZIP。单个来源传 path，使用一个文件库绝对路径或最多 10 个路径的数组。文件夹路径发送一张文件夹卡片。' : '打开文件或文件夹，使用搜索结果的名称或 location.value。kind 为 folder 时也可使用项目完整名称。Web 由发起页面打开。设置 reference_only: true 只生成引用。',
       parameters: mode === 'send_item' ? {
         type: 'object', additionalProperties: false,
         required: ['path'], properties: {
@@ -224,7 +224,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
         if (mode === 'send_item') {
           const { path } = sendItemsSchema.parse(input)
           const batch = Array.isArray(path)
-          const cards = new Map<string, { name: string; link: string }>()
+          const cards = new Map<string, { name: string; kind: string; referenceId: string }>()
           for (const item of new Set((Array.isArray(path) ? path : [path]).map(normalizeSendPath))) {
             let kind: 'file' | 'folder' = 'folder'
             let resolved = await port.resolve(scope.identity, { kind, item, reference_only: true }, scope.signal, { scope, call, batch, access })
@@ -239,9 +239,8 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
             const { file } = resolved
             const pattern = kind === 'folder' ? fileReferenceIdPattern : { test: (value: string) => fileReferenceIdPattern.test(value) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(value) }
             if (!file.referenceId || !pattern.test(file.referenceId)) return failure('无法生成文件库卡片')
-            const link = `gugu://open-object/${kind}/${file.referenceId}`
             const name = (file.ext ? `${file.name}.${file.ext}` : file.name).slice(0, 255)
-            cards.set(link, { name, link })
+            cards.set(kind + ':' + file.referenceId, { name, kind, referenceId: file.referenceId })
           }
           return { kind: 'completed', successful: true, mutated: false,
             value: { ok: true, count: cards.size, message: `已发送 ${cards.size} 张卡片` },
@@ -257,9 +256,9 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
         const title = file.ext ? `${file.name}.${file.ext}` : file.name
         const surface = file.surface === 'system' ? '系统默认应用' : file.surface === 'desktop' ? '桌面预览窗口' : '当前浏览器'
         return { kind: 'completed', successful: true, mutated: false, value: {
-          ok: true, open_in_browser: file.surface === 'browser' && !selector.reference_only, message: selector.reference_only || file.surface === 'browser' ? `点击链接打开《${title}》。` : `已在${surface}打开《${title}》。`,
+          ok: true, open_in_browser: file.surface === 'browser' && !selector.reference_only, message: selector.reference_only || file.surface === 'browser' ? `已定位《${title}》。` : `已在${surface}打开《${title}》。`,
           ...(file.referenceId && (fileReferenceIdPattern.test(file.referenceId) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(file.referenceId))
-            ? { link: `gugu://open-object/${selector.kind}/${file.referenceId}` } : {}), name: file.name, ext: file.ext,
+            ? { kind: selector.kind, referenceId: file.referenceId } : {}), name: file.name, ext: file.ext,
           ...(file.location === undefined ? {} : { location: file.location }),
         } }
       } catch {

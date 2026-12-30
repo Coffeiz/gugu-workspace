@@ -947,7 +947,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     assert.deepEqual((canvases as { value: { total: number; canvases: unknown[] } }).value.total, 1)
     const focus = await ports.toolRegistry.tools.dispatch({ id: 'canvas-focus', name: 'canvas_focus_node', input: { canvas_id: 1, item_id: 21 } }, scope)
     assert.ok(focus.kind === 'completed' && focus.successful, JSON.stringify(focus))
-    assert.match(JSON.stringify(focus), /gugu:\/\/focus-canvas\/1\/11/u)
+    assert.deepEqual(focus.value, { canvas_id: 1, item_id: 21, node_id: 11, title: '安全画布节点' })
     const foreignFocus = await ports.toolRegistry.tools.dispatch({ id: 'foreign-focus', name: 'canvas_focus_node', input: { canvas_id: 2, item_id: 23 } }, scope)
     assert.equal(foreignFocus.kind === 'completed' && foreignFocus.successful, false)
     const placeable = await ports.toolRegistry.tools.dispatch({ id: 'placeable', name: 'canvas_search_placeable', input: { query: '安全', types: ['file'], canvas_id: 1 } }, scope)
@@ -1545,7 +1545,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   assert.deepEqual(newTool.kind === 'completed' ? newTool.value : null, { name: 'synthetic_owner_tool' })
   const presented = await equipped.toolRegistry.tools.dispatch({ id: 'present', name: 'open_item', input: { kind: 'file', item: '/personal/preview.pdf' } }, scope)
   assert.deepEqual(presented.kind === 'completed' ? presented.value : null, {
-    ok: true, open_in_browser: true, message: '点击链接打开《preview.pdf》。', link: 'gugu://open-object/file/personal/preview.pdf', name: 'preview', ext: 'pdf',
+    ok: true, open_in_browser: true, message: '已定位《preview.pdf》。', kind: 'file', referenceId: 'personal/preview.pdf', name: 'preview', ext: 'pdf',
   })
   active = false
   const denied = await equipped.toolRegistry.tools.dispatch(call, scope)

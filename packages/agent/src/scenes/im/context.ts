@@ -16,10 +16,10 @@ type ImBotAccess = {
 import { imOwnerPrivate } from './owner/tools.js'
 import { imOwnerCanReadGroupMemory } from './owner/memory.js'
 
-const blacklist = new Set(['smart_view', 'object_cards', 'app_deep_links', 'open_item_reference'])
+const blacklist = new Set(['smart_view', 'app_svg'])
 export function imAllowsPrompt(block: string): boolean { return !blacklist.has(block) }
 
-export const imChannelInstruction = '## 当前渠道\n当前会话是即时通讯。使用当前渠道支持的 Markdown、链接和原生附件。图表和公式按渠道能力交付，缺少渲染能力时使用文字或表格。不输出 gugu-ui 围栏、gugu-ui-dsl 围栏或 gugu-ui-stream 围栏。'
+export const imChannelInstruction = '## 当前渠道\n当前会话是即时通讯。使用当前渠道支持的 Markdown、链接和原生附件。图表和公式按渠道能力交付，缺少渲染能力时使用文字或表格。不输出 gugu-ui 围栏。'
 
 export function imActorContextPolicy(actor: ImActor, memoryEnabled: boolean, bindingMatches = true) {
   return agentContextPolicy({ source: actor.platform,

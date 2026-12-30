@@ -927,6 +927,9 @@ it('Agent 文件概览递归统计个人文件并截断最近文件清单', asyn
 it('Agent 逻辑路径只解析个人授权目录并拒绝路径穿越与链接', async () => {
   await call({ action: 'mkdir', path: '资料' })
   await call({ action: 'upload', path: '资料/说明.txt', data: bytes('合成文件内容') })
+  await expect(call({ action: 'resolve-library-link', url: '/personal/资料' })).resolves.toMatchObject({ kind: 'folder' })
+  await expect(call({ action: 'resolve-library-link', url: '/personal/资料/说明.txt' })).resolves.toMatchObject({ kind: 'file' })
+  await expect(call({ action: 'resolve-library-link', url: '/personal/../外部.txt' })).resolves.toBeNull()
   await expect(files.agentResolveFile('/personal/资料/说明.txt')).resolves.toEqual(expect.objectContaining({
     name: '说明.txt', relativePath: '资料/说明.txt', text: true, extension: 'txt',
     previewFile: expect.objectContaining({

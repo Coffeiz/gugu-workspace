@@ -545,3 +545,7 @@ L3:周五核对首页。
 - `approval` 表示批准复核，`binding` 和 `workspace` 表示核验客户端身份和目录授权。
 - `model_catalog` 表示读取目录，`model_selection` 表示复核或应用模型档位。只有明确的超时信号才归类为 `timeout`。
 - `client_connect`、`native_create`、`local_save` 和 `first_dispatch` 分别表示连接、原生建会话、本地保存和首次投递。WorkBuddy 与 DSH 先建草稿，首次投递异步启动失败时记录 `native_startup_failed`。此时原创建收据仍然有效，按原投递号核对运行，勿重复创建。
+
+## 应用内回复
+
+四个驱动共用 MCP 初始化说明，工具按需发现。桌面宿主注入与咕咕相同的提示词，回复可附 [gugu-ui 组合视图](../core/resources/prompts/smart_view.md)。外部回复和咕咕使用同一渲染入口，客户端按当前权限读取业务对象。智能视图不增加工具权限，不转发到 IM。文件和文件夹按已核实的逻辑路径展示，交付结果另由产物区呈现。

@@ -329,7 +329,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
 
 export function createNoteWriteTools(port: NoteWritePort): ToolDefinition[] {
   const descriptions = {
-    note_create: '创建普通时间流笔记。使用 Markdown 字符串。文件引用使用文件工具返回的 gugu://open-object/file/ 路径链接，标题用于索引。captured_at 可指定归属日期。',
+    note_create: '创建普通时间流笔记。使用 Markdown 字符串。文件引用按笔记写作规范使用文件工具返回的 referenceId，标题用于索引。captured_at 可指定归属日期。',
     note_update: '更新普通笔记。使用 note_get 或 note_search(include_content=true) 返回的 version 作为 expected_version。正文四选一：全文替换直接传 markdown（含首行标题），追加传 append_markdown，局部替换用 find_replace（find 须唯一匹配原文），多处修改用 line_edits 数组。按带行号的 content 定位，target_lines 传数字或范围（如 "3-5"），find 和 expected 均去掉每行首个 L数字: 前缀，保留原文空格和换行。',
   }
   const names = ['note_create', 'note_update'] as const

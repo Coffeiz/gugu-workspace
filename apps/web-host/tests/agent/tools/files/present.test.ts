@@ -42,25 +42,25 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
     })
     const result = await dispatch({ kind: 'file', item: '/personal/voice.mp3' })
     assert.ok(result.kind === 'completed' && result.successful)
-    const { link } = result.value as { link: string }
-    assert.equal(link, 'gugu://open-object/file/personal/voice.mp3')
+    const { referenceId } = result.value as { referenceId: string }
+    assert.equal(referenceId, 'personal/voice.mp3')
     const folder = await dispatch({ kind: 'folder', item: project.name })
     assert.ok(folder.kind === 'completed' && folder.successful)
-    assert.match((folder.value as { link: string }).link, /^gugu:\/\/open-object\/folder\/project:12(?:\/|$)/u)
+    assert.match((folder.value as { referenceId: string }).referenceId, /^project:12(?:\/|$)/u)
 
     await mkdir(join(directory, 'delivery', 'nested'), { recursive: true })
     const path = '/personal/delivery/nested'
     const opened = await dispatch({ kind: 'folder', item: path })
     assert.ok(opened.kind === 'completed' && opened.successful)
-    const expected = 'gugu://open-object/folder/personal/delivery/nested'
-    assert.equal((opened.value as { link: string }).link, expected)
+    const expected = 'personal/delivery/nested'
+    assert.equal((opened.value as { referenceId: string }).referenceId, expected)
     const sent = await dispatch({ path: [path, '/personal/voice.mp3'] }, identity, 'send_item')
     assert.ok(sent.kind === 'completed' && sent.successful)
     assert.deepEqual(sent.artifact, { kind: 'object_cards', cards: [
-      { name: 'nested', link: expected }, { name: 'voice.mp3', link },
+      { name: 'nested', kind: 'folder', referenceId: expected }, { name: 'voice.mp3', kind: 'file', referenceId },
     ] })
 
-    const token = link.slice('gugu://open-object/file/'.length)
+    const token = referenceId
     const resolve = createMindFileReferenceResolver(pool, root)
     assert.equal((await resolve(ownerId, token))?.label, 'voice.mp3')
     assert.equal(await resolve(otherOwner, token), null)

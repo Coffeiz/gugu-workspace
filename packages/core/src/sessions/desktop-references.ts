@@ -74,7 +74,7 @@ export async function resolveDesktopChatReferences(
       && (workspaceFileReferenceId.test(ref.id) || droppedFileReferenceId.test(ref.id))) {
       const folder = await readReferencedFile?.(ref.id)
       blocks.push(formatAgentReferenceBlock({ kind: 'folder', id: desktopFileReferenceKey(ref.id) }, folder?.isFolder ? {
-        名称: clip(folder.name, 255), 相对路径: folder.relativePath, 链接: 'gugu://open-object/folder/' + ref.id,
+        名称: clip(folder.name, 255), 相对路径: folder.relativePath,
       } : { 名称: clip(ref.label, 255), 状态: '引用已失效或当前环境无法读取' },
       folder?.isFolder ? { kind: 'host_absolute', value: folder.path } : undefined))
       continue

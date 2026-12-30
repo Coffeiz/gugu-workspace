@@ -112,9 +112,7 @@ export function createDesktopSubagentRuntime(options: {
       if (!reference || reference.type !== 'file' || typeof reference.id !== 'string' || typeof reference.label !== 'string'
         || (!workspaceFileReferenceId.test(reference.id) && !droppedFileReferenceId.test(reference.id))) return []
       const ref = desktopFileReferenceKey(reference.id)
-      // 链接只作为本轮附件的别名，不据此打开其他文件或扩大授权范围。
-      const link = 'gugu://open-object/file/' + reference.id
-      return [ref, link].filter(key => allowed.has(key))
+      return [ref].filter(key => allowed.has(key))
         .map(key => ({ id: reference.id as string, ref, key, label: reference.label as string }))
     })
   }

@@ -142,7 +142,7 @@ export function createWebAgentSaveAttachmentPort(options: {
             }
             const file = await files.reference(owner, target.directory, relativePath)
             return { attach_id: id, name: filename, path: file.location.value, size_bytes: stats.size,
-              space: input.space, link: 'gugu://open-object/file/' + file.location.value }
+              space: input.space }
           } finally { await attachment.handle.close() }
         }, { signal }).catch(error => {
           signal.throwIfAborted()

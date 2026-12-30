@@ -28,12 +28,13 @@ describe('共享 Agent 提示词和上下文格式', () => {
     const input = { base: '基础', persona: '', skills: readAgentPrompt('skills.md'), policy: '规则',
       skillIndex: '', timezone: 'UTC', now: new Date() }
     const app = buildAgentStaticPrompt(input)
-    expect(app).toContain('**文件夹卡片**')
-    expect(app).toContain('gugu://open-object')
+    expect(app).toContain('静态 SVG')
+    expect(app).not.toContain('gugu://')
     expect(app).not.toContain('<!-- scene:')
     for (const groupChat of [false, true]) {
       const im = buildAgentStaticPrompt({ ...input, scene: 'im', groupChat })
       expect(im).not.toMatch(/\*\*(卡片展示|文件夹卡片|链接取值|文件引用)\*\*|gugu:\/\/open-object/u)
+      expect(im).not.toContain('静态 SVG')
       expect(im).toContain('location.value')
       expect(im).toContain('原生附件')
     }

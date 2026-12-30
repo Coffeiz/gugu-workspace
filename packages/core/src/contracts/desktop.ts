@@ -833,6 +833,7 @@ export type DesktopFileCommand =
       | { action: 'search'; query: string }
     ))
   | { action: 'resolve-library-link'; url: string }
+  | { action: 'open-local-path'; url: string; reveal?: boolean }
   | { action: 'workspace-list' | 'workspace-add' }
   | { action: 'workspace-create'; name: string }
   | { action: 'project-workspaces'; projectId: number }

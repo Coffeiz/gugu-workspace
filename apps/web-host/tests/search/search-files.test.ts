@@ -75,13 +75,13 @@ test('全局搜索匹配 Shell 文件及非默认工作区相对路径，排除�
       ['/personal/阶段', '/personal/阶段/验收.txt'])
 
     const folders = await operations.search(owner, parseGlobalSearchQuery({ q: '阶段', types: 'folder' })) as {
-      groups: Array<{ items: Array<{ link: string }> }>
+      groups: Array<{ items: Array<{ referenceId: string }> }>
     }
     const references = createMindFileReferences(pool as Parameters<typeof createMindFileReferences>[0], root, true)
     const matches = await references(owner, '阶段', 6)
     const folder = matches.find(item => item.type === 'folder' && item.label === '阶段')
     assert.ok(folder)
-    assert.equal(folders.groups[0]?.items[0]?.link, 'gugu://open-object/folder/' + folder.id)
+    assert.equal(folders.groups[0]?.items[0]?.referenceId, folder.id)
   } finally {
     await rm(root, { force: true, recursive: true })
   }

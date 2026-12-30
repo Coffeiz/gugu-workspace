@@ -44,8 +44,7 @@ export async function resolveAgentChatReferences(client: Pick<PoolClient, 'query
       try {
         const file = await createWorkspaceFileReads(client, storageRoot).reference(owner, directory, relativePath, undefined, kind)
         blocks.push(formatAgentReferenceBlock({ kind, id: key }, { 名称: file.label, 相对路径: relativePath,
-          ...(kind === 'file' ? selectionReferenceFields(ref.selection) : {}),
-          链接: 'gugu://open-object/' + kind + '/' + file.location.value }, file.location))
+          ...(kind === 'file' ? selectionReferenceFields(ref.selection) : {}) }, file.location))
       } catch (error) {
         if (!(error instanceof CoreError) || error.code !== 'not_found') throw error
         blocks.push(formatAgentReferenceBlock({ kind, id: key }, { 名称: typeof ref.label === 'string' ? ref.label : undefined, 状态: '引用已失效或当前环境无法读取' }))

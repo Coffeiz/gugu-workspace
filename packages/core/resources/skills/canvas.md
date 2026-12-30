@@ -19,8 +19,8 @@ emoji: 🧠
 ## 工具路由
 
 - 搜索画布中已经存在的节点用 `canvas_search`。
-- 用户希望找回画布中的具体卡片时，先用 `canvas_get` / `canvas_search` 确认目标，再用 `canvas_focus_node` 生成定位链接，并将链接提供给用户点击；该操作不移动卡片，也不改保存的视口。
-- 搜索可以放入画布的项目、文件、活动用 `canvas_search_placeable`。文件使用返回的路径引用作为 `ref_id`。桌面沙箱外文件先通过 `open_item` 的 `reference_only: true` 获得本机授权引用，再使用回执链接末尾的引用标识。禁止使用数字文件 ID。桌面回执中的绝对路径 `location.value` 原样保留给后续读取或编辑。
+- 用户希望找回画布中的具体卡片时，先用 `canvas_get` / `canvas_search` 确认目标，再用 `canvas_focus_node` 核对画布和节点 ID，应用内按界面规范展示便签；该操作不移动卡片，也不改保存的视口。
+- 搜索可以放入画布的项目、文件、活动用 `canvas_search_placeable`。文件使用返回的路径引用作为 `ref_id`。桌面沙箱外文件先通过 `open_item` 的 `reference_only: true` 获得本机授权引用，再使用回执的 `referenceId`。禁止使用数字文件 ID。桌面回执中的绝对路径 `location.value` 原样保留给后续读取或编辑。
 - 普通时间流 `note` 不能放入画布；画布便签必须使用 `canvas_create_note`。
 - 按当前 Schema 选择单项或批量入口。涉及多种画布修改时，优先查看 `canvas_batch` 的操作类型与限制。
 - 创建、移动、连接或批量编排后，以工具结果为准，不要只用文字声称成功。
@@ -71,7 +71,7 @@ bottom = y + height
 - “靠近某节点”使用 `near_node`，在目标节点右侧留出至少 150px；如果用户指定上、下或左侧，也必须在对应方向留出同样的 150px。
 - “放在当前视野中央/角落”使用 `viewport_center` 或 `viewport_*`，不要把屏幕坐标直接写成世界坐标。
 - `auto` 只适合没有指定位置的普通新增，不代表可以与已有卡片重叠。
-- 用户要查看或回到刚创建/查到的画布时，在回复中附 `[画布名](gugu://open-object/canvas/{canvas_id})`；ID 只使用本轮真实结果中的 `canvas_id`。
+- 需要在应用内展示对象时，使用本轮核实的 ID，按当前界面的展示规范回复。
 
 ## 连接与端点
 

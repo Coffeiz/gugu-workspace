@@ -20,7 +20,7 @@ interface PathHit {
   id: string
   title: string
   subtitle: string
-  link?: string
+  referenceId?: string
   path_file: { directoryId: SearchRoot['directoryId']; relativePath: string; directoryName: string; location: ResolvedObjectPath }
 }
 
@@ -118,7 +118,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
             if (reference.location.value !== sandboxPath) continue
             await add('folder', { item: {
               id: JSON.stringify([target.directoryId, '']), title: project.name, subtitle: target.name,
-              link: 'gugu://open-object/folder/' + reference.id,
+              referenceId: reference.id,
               path_file: { directoryId: target.directoryId, directoryName: target.name, relativePath: '', location: reference.location },
             }, hits, rank: title === terms[0] ? 0 : 1 })
           } catch (error) {
@@ -199,13 +199,13 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
       if (type === 'file') return items.map(item => ({ ...item }))
       return Promise.all(items.map(async item => {
         signal?.throwIfAborted()
-        if (item.link) return { ...item }
+        if (item.referenceId) return { ...item }
         const { directoryId, relativePath } = item.path_file
         const directory = typeof directoryId === 'string' && directoryId !== 'personal'
           ? { projectId: Number(directoryId.slice(8)) } : directoryId
         try {
           const reference = await files.reference(owner, directory, relativePath, undefined, 'folder')
-          return { ...item, link: 'gugu://open-object/folder/' + reference.id }
+          return { ...item, referenceId: reference.id }
         } catch (error) {
           if (error instanceof CoreError && error.code === 'not_found') return { ...item }
           throw error

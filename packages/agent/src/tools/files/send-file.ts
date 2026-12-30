@@ -151,7 +151,7 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
     return { attachId: value.attach_id }
   }
   const properties = {
-    ...(port.allowRemoteImage ? { url: { type: 'string', description: '仅填 HTTP(S) 公网图片直链。PDF、本地路径、file:// 和 gugu:// 均不支持。' } } : {}),
+    ...(port.allowRemoteImage ? { url: { type: 'string', description: '仅填 HTTP(S) 公网图片直链。PDF、本地路径、file:// 均不支持。' } } : {}),
     ...(port.allowFilePath ? {
       path: { type: 'string', description: '优先用保存回执的 send_path 或完整路径，如 /personal/download/示例.pdf。下载/ 和 download/ 是个人下载简称，有歧义时必须用完整路径。'
         + (port.allowHostAbsolutePath ? '也可用已授权本机绝对路径。' : '') },

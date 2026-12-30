@@ -170,18 +170,17 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const artifact = portableSnapshot(payload.artifact)
         const buttons = artifact !== null && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact && artifact.kind === 'link_buttons'
         const cards = artifact && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact
-          ? artifact.kind === 'object_card' ? [artifact]
-            : artifact.kind === 'object_cards' && 'cards' in artifact && Array.isArray(artifact.cards) ? artifact.cards : null
-          : null
-        const text = cards?.flatMap(card => {
-          if (!card || typeof card !== 'object' || Array.isArray(card) || !('name' in card)
-            || typeof card.name !== 'string' || !('link' in card) || typeof card.link !== 'string') return []
-          const label = Array.from(String(card.name)).map(ch => /[\p{P}\p{S}\s]/u.test(ch) ? `&#${ch.codePointAt(0)};` : ch).join('')
-          return [`[${label || '文件库卡片'}](${card.link})`]
-        }).join('\n\n') ?? ''
+          && artifact.kind === 'object_cards' && 'cards' in artifact && Array.isArray(artifact.cards) ? artifact.cards : null
+        // 已校验的文件库动作直接写入展示事件，文件名不再经过 Markdown。
+        const libraryFiles = cards?.flatMap(card => {
+          if (!card || typeof card !== 'object' || !('name' in card) || typeof card.name !== 'string'
+            || !('referenceId' in card) || typeof card.referenceId !== 'string'
+            || !('kind' in card) || (card.kind !== 'file' && card.kind !== 'folder')) return []
+          return [{ kind: 'library_' + card.kind, name: card.name, referenceId: card.referenceId, sourceCallId: payload.toolCallId }]
+        })
         const displayFiles = artifactFiles(artifact)
-        displayTimeline = updateDisplayItem(displayTimeline, { kind: 'assistant', runId: identity.runId, roundId, text,
-          ...(cards ? {} : buttons ? { linkButtons: artifact } : { files: displayFiles ?? [artifact] }),
+        displayTimeline = updateDisplayItem(displayTimeline, { kind: 'assistant', runId: identity.runId, roundId, text: '',
+          ...(libraryFiles ? { files: libraryFiles } : buttons ? { linkButtons: artifact } : { files: displayFiles ?? [artifact] }),
           ...(displayFiles && artifact && typeof artifact === 'object' && 'kind' in artifact && artifact.kind === 'generated_images' && typeof payload.toolCallId === 'string' ? { generatedImageToolCallId: payload.toolCallId } : {}),
         }, { anchorMessageId: state.anchorMessageId, now })
         artifactDisplay = displayTimeline.at(-1)
@@ -332,7 +331,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       catch {
         throw new ToolResultCheckpointUnavailable({ callId: call.id, successful: result.successful, mutated: result.mutated })
       }
-      const isDisplayOnlyArtifact = artifact !== undefined && artifact !== null && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact && (artifact.kind === 'link_buttons' || artifact.kind === 'object_card' || artifact.kind === 'object_cards')
+      const isDisplayOnlyArtifact = artifact !== undefined && artifact !== null && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact && (artifact.kind === 'link_buttons' || artifact.kind === 'object_cards')
       const resultStatus = result.value && typeof result.value === 'object' && 'status' in result.value && ['cancelled', 'deferred'].includes(String(result.value.status)) ? String(result.value.status) : result.successful ? 'success' : 'error'
       if (!result.successful && result.value && typeof result.value === 'object' && !Array.isArray(result.value)
         && '_schema_recovery' in result.value) {

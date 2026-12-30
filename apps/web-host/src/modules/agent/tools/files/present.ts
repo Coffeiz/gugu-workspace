@@ -28,7 +28,7 @@ export function createWebAgentFilePresentPort(options: {
       if (selector.kind === 'folder') {
         const folderQuery = query.replace(/\/$/u, '')
         const hits = await folders.search(expected.ownerId, { q: query, queries: [folderQuery], types: ['folder'], mode: 'OR', perType: 11 }, signal)
-        const exact = matchFolderSearchHits(folderQuery, hits.filter(hit => hit.link))
+        const exact = matchFolderSearchHits(folderQuery, hits.filter(hit => hit.referenceId))
         if (exact.length !== 1) return {
           error: exact.length > 1 ? `找到多个同名文件夹，请选择准确路径：${exact.slice(0, 5).map(hit => hit.path_file.location.value).join('、')}`
             : '未找到可用的文件夹，请提供准确路径',

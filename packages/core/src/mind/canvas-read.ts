@@ -188,8 +188,7 @@ export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
     const user=owner(raw);if(!await canvas(user,args.canvas_id))return {error:'画布不存在'};signal?.throwIfAborted()
     const item=await rows(user,args.canvas_id,true).clearSelect().select(['n.id','n.kind','n.title','n.content_md','n.content_plain','i.id as item_id'])
      .where('i.id','=',args.item_id).where(eb=>eb.or([eb('n.kind','=','canvas_note'),eb.and([eb('n.kind','=','ref'),eb('n.ref_type','in',['project','file','event'])])])).executeTakeFirst()
-    return item?{canvas_id:args.canvas_id,item_id:Number(item.item_id),node_id:Number(item.id),title:item.kind==='canvas_note'?canvasNoteDisplayTitle(item):item.title,
-     focus_link:'gugu://focus-canvas/'+args.canvas_id+'/'+item.id}:{error:'画布节点不存在'}
+    return item?{canvas_id:args.canvas_id,item_id:Number(item.item_id),node_id:Number(item.id),title:item.kind==='canvas_note'?canvasNoteDisplayTitle(item):item.title}:{error:'画布节点不存在'}
    })
   },
   async getAgentCanvas(raw:string,args:AgentCanvasOptions,signal?:AbortSignal,audience: 'internal' | 'external' = 'internal'){

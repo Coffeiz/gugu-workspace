@@ -108,7 +108,7 @@ it('桌面 IM 自动模式逐项投递，手动模式整批确认，授权绑定
     const cards = createPresentFileTool(files.presentFile, 'send_item')
     for (const cardInput of [{ path: [a] }, { items: [{ path: a }] }]) {
       expect(await cards.execute(cardInput, scope, { ...call, input: cardInput })).toMatchObject({
-        successful: true, artifact: { cards: [{ link: 'gugu://open-object/file/drop-synthetic' }] },
+        successful: true, artifact: { cards: [{ kind: 'file', referenceId: 'drop-synthetic' }] },
       })
     }
     sent.length = 0

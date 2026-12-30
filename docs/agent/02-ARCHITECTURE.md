@@ -51,6 +51,14 @@ flowchart TD
 | [Agent](../../packages/agent/src/) | `runtime.ts` 装配运行依赖，`chat-service.ts` 编排聊天，`runner.ts` 准备本轮执行，`runner/loop.ts` 推进模型循环，`run/` 管理事件、租约、检查点与恢复。 |
 | [Gateway](../../packages/gateway/) | 适配平台消息与投递，结合宿主核验过的身份和 [IM 场景](../../packages/agent/src/scenes) 参与运行。 |
 
+## 对话中的文件产物
+
+[共享运行层](../../packages/agent/src/runner/loop.ts)将工具返回且已校验的文件、文件夹引用写入助手展示事件的 `files`。每项带有类型、名称、引用和来源工具调用编号。它们只用于展示，不进入待投递附件队列。实时事件与恢复后的时间线使用相同结构。
+
+[共享产物提取](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
+
+咕咕与桌面 Codex、Antigravity、DeepSeek Harness、WorkBuddy 复用[文件卡](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/FileCardSurface.vue)。仅有原生标签时不从名称推断本机路径或投递成功。打开与下载沿用宿主文件访问和权限检查。
+
 ## 例子：同一项目在两端都可见，文件却打不开
 
 先比对项目归属和当前账号，再按宿主解析工作区。桌面读取本机获准目录，Web Host 读取实例可访问的目录。项目记录同步后，服务器仍可能没有对应文件。先验证文件在目标宿主上存在，再查授权和工具端口，避免将本机绝对路径传给服务端作为授权依据。
@@ -87,3 +95,7 @@ flowchart TD
 | 跨会话投递 | 同一账号的目标会话，事务写入消息及待处理状态 | 按目标会话唤醒，不重复写入 |
 
 [调度执行器](../../packages/agent/src/run/dispatch-worker.ts)通过端口接收执行与恢复能力。[历史维护](../../packages/core/src/sessions/retention.ts)在事务内复核账号、来源、空闲、待处理消息和摘要窗口。维护异常不改变已提交的回答。补扫沿用相同规则。记忆提取与历史裁剪独立，检索共用[六类关系数据源](../../packages/core/src/rag/host-sources.ts)，记忆和知识的存储由宿主注入。
+
+### 智能视图与对象引用
+
+Web 和桌面咕咕、Codex、Antigravity、DSH、WorkBuddy 的回复共用 Markdown 解析、布局校验、对象读取和导航。应用内提示与外部 MCP 初始化说明共用 `smart_view.md`。仅识别 `gugu-ui` 围栏内的缩进式 DSL，编译为内部布局树。旧 JSON 数据不再解析，其他围栏按普通代码处理。流式只处理已换行的内容，收尾校验最后一行。局部错误按行提示原因与写法，分区标题错误保留正文，条件无效时不展开。绑定按视图内唯一 id 解析。应用内导航使用结构化按钮。聊天 Markdown 不放行 `gugu://`，不恢复旧链接、快照或固定模板。IM 私聊、群聊均不装配智能视图提示。客户端按当前账号读取，消息内合并重复请求。模型提供的详情和样式不进入对象卡。文件与产物共用文件卡，文件卡本身不代表已经发送。

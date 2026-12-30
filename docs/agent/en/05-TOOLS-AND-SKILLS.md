@@ -78,3 +78,11 @@ Authorized internal assignments and linked reports commit directly. External his
 Follow plan and dispatch from the registry to one invocation.
 
 [`tools/registry.ts`](../../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../../packages/agent/src/runner/tool-execution.ts)
+
+### Object presentation
+
+Use `section Heading` or `section label=Project details`. Display text can contain spaces. Quote text containing attribute-like expressions. Use `canvases [1,2]` and `stickies [3,4]`. A condition such as `when=more:true` can be a component attribute or a block with indented children.
+
+`bind=count:rows` counts matching items in `list id=rows filter=lte:x`, where x is a slider and each item supplies a numeric value. Checklist count and sum use checked items. Ratios such as `bind=x/y` accept sliders and numeric inputs. IDs may be declared later in the same view. Missing sources produce a diagnostic.
+
+Write a summary before a `gugu-ui` fence. Use one component per line and two spaces per level. Stack multiple roots, e.g. `project 11` and `notes [3,7]`. Indent sections under `grid 2` for responsive columns. Use verified paths like `file "/personal/report.pdf"`. Buttons support `open=project:11` or `bind-im=qq`. Host file references are not logical paths. Use `send_item` for delivery and avoid duplicate cards. IM uses channel text and attachments. See the [component contract](../../../packages/core/resources/prompts/smart_view.md).

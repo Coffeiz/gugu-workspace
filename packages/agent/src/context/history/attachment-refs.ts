@@ -469,13 +469,6 @@ export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: Tool
 
 
 
-/** 卡片链接只认当前两种形态：可读路径引用，或拖拽进来的加密令牌（仅文件）。 */
-function isObjectCardLink(link: string): boolean {
-  const match = /^gugu:\/\/open-object\/(file|folder)\/([^\s]+)$/u.exec(link)
-  if (!match) return false
-  return match[1] === 'folder' ? isWorkspaceFileReferenceId(match[2]) : isFileReferenceId(match[2])
-}
-
 /** 用户制品卡只保存FS/附件稳定引用；Provider当前媒体正文只走结果hydrate，不能混入卡片。 */
 export function normalizePersistentArtifact(value: unknown): PortableValue {
   const artifact = portableSnapshot(value)
@@ -507,19 +500,19 @@ export function normalizePersistentArtifact(value: unknown): PortableValue {
     }
     return artifact
   }
-  if (card.kind === 'object_cards' || card.kind === 'object_card') {
-    const single = card.kind === 'object_card'
-    const items = single ? [card] : card.cards
+  if (card.kind === 'object_cards') {
+    const items = card.cards
     if (!Array.isArray(items) || items.length === 0 || items.length > 10
-      || (!single && Object.keys(card).some(key => key !== 'kind' && key !== 'cards')))
+      || Object.keys(card).some(key => key !== 'kind' && key !== 'cards'))
       throw new AgentRunError('invalid_state', '文件库卡片数量无效')
     for (const entry of items) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry))
         throw new AgentRunError('invalid_state', '文件库卡片结构无效')
       const item = entry as Record<string, unknown>
-      if (Object.keys(item).some(key => key !== 'name' && key !== 'link' && !(single && key === 'kind'))
-        || typeof item.name !== 'string' || item.name.length > 255 || typeof item.link !== 'string'
-        || !isObjectCardLink(item.link))
+      if (Object.keys(item).some(key => !['name', 'kind', 'referenceId'].includes(key))
+        || typeof item.name !== 'string' || item.name.length > 255 || typeof item.referenceId !== 'string'
+        || !(item.kind === 'folder' ? isWorkspaceFileReferenceId(item.referenceId)
+          : item.kind === 'file' && isFileReferenceId(item.referenceId)))
         throw new AgentRunError('invalid_state', '文件库卡片引用无效')
     }
     return artifact
@@ -528,7 +521,7 @@ export function normalizePersistentArtifact(value: unknown): PortableValue {
     if (Object.keys(card).some((key) => !['kind', 'message', 'buttons'].includes(key)) || typeof card.message !== 'string' || !card.message.trim() || [...card.message].length > 2000 || !Array.isArray(card.buttons) || card.buttons.length < 1 || card.buttons.length > 5)
       throw new AgentRunError('invalid_state', '链接按钮制品形状无效')
     const ids = new Set<string>()
-    const blocked = new Set(['javascript', 'data', 'vbscript', 'file', 'blob', 'filesystem', 'about', 'chrome', 'chrome-extension', 'resource', 'view-source'])
+    const blocked = new Set(['gugu', 'javascript', 'data', 'vbscript', 'file', 'blob', 'filesystem', 'about', 'chrome', 'chrome-extension', 'resource', 'view-source'])
     for (const button of card.buttons) {
       if (!button || typeof button !== 'object' || Array.isArray(button))
         throw new AgentRunError('invalid_state', '链接按钮格式无效')

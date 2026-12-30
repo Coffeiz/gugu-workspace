@@ -88,7 +88,7 @@ export function createDurableImLinkButtonDeliveryPort(core:SqlDataRuntime,sender
   }
 }
 const control=/[\x00-\x1f\x7f]/u
-const blocked=new Set(['javascript','data','vbscript','file','blob','filesystem','about','chrome','chrome-extension','resource','view-source'])
+const blocked=new Set(['gugu','javascript','data','vbscript','file','blob','filesystem','about','chrome','chrome-extension','resource','view-source'])
 function urlError(raw:string):string|null {
   if(!raw)return 'URL 不能为空'
   if([...raw].length>2048)return 'URL 超过 2048 字符上限'
