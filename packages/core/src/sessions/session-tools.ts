@@ -367,7 +367,7 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
 
   const sessionEntry = (row: SessionRow, phase: AgentSessionPhase = 'idle', queued?: Map<number, number>): SessionDirectoryEntry => ({
     ...(queued?.has(Number(row.id)) && { queued_count: queued.get(Number(row.id)) }),
-    platform: 'gugu',
+    driver: 'gugu',
     workspace_id: row.workspace_id ?? 'personal',
     ...(row.model_id != null ? { model_id: row.model_id } : {}),
     ...(row.reasoning_effort != null ? { reasoning_effort: row.reasoning_effort } : {}),

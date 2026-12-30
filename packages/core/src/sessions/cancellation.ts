@@ -22,7 +22,7 @@ export async function withdrawalPending(tx: Db, owner: string, target: number, d
     LEFT JOIN agent_interaction_bindings b ON b.user_id=i.user_id AND b.session_id=i.session_id
       AND b.run_id=i.run_id AND b.interaction_id=i.interaction_id
     LEFT JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=i.user_id AND p.session_id=i.session_id
-    WHERE i.user_id=${owner} AND i.action='session_set' AND i.targets_digest=${digest}
+    WHERE i.user_id=${owner} AND i.action='agent_set' AND i.targets_digest=${digest}
       AND i.expires_at>${Date.now()} AND c.status IN ('waiting','running') AND c.phase='tools'
       AND (b.prompt_id IS NULL OR p.status='active' OR i.receipt_id IS NOT NULL)
     LIMIT 1`.execute(tx)

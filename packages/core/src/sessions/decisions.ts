@@ -3,7 +3,7 @@ import { creationBatch, type CreationPlan, publicPendingInteraction } from '@gug
 import { applyInitialSessionSettings, planInitialSessionSettings, type InitialSessionPorts } from './creation-settings.js'
 import { sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
 import type { ControlRequest } from '@gugu/agent/tools/agents/directory'
-import {createDesktopAgentSession} from './desktop.js'
+import { createDesktopAgentSession, renameDesktopAgentSession } from './desktop.js'
 import {readActivity} from './activity.js'
 import { sessionShellGrants } from '@gugu/agent/security/shell-policy'
 import type { SessionDirectoryEntry } from '@gugu/agent/tools/sessions/directory'
@@ -78,7 +78,7 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
   const permission = prompt.kind === 'confirm'
   const kind = permission ? 'permission' : prompt.kind === 'form' ? 'credential' :
     prompt.selection_mode === 'multiple' ? 'multi_choice' : prompt.options.some(o => o.id !== '__custom_reply__') ? 'choice' : 'text'
-  const restricted = !prompt.tool_name || ['session_set','session_interact','agent_respond','send_email'].includes(prompt.tool_name)
+  const restricted = !prompt.tool_name || ['agent_set','session_interact','agent_respond','send_email'].includes(prompt.tool_name)
     || (!permission && prompt.tool_name !== 'ask_user')
   if(input.revision!==undefined && input.revision!==row.id)return {result:stale}
   const meta = { status: 'waiting', revision:row.id, interaction_id: row.id, kind, expires_at: prompt.expires_at, requires_owner: true }
@@ -86,7 +86,7 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
       !['choice','question','confirm'].includes(prompt.kind) || prompt.body.length > 600 ||
       /password|credential|token|secret|口令|验证码|密码|密钥|凭据/i.test(JSON.stringify([prompt.title,prompt.body,prompt.options.map(o => [o.id,o.label]),prompt.questions])))
     return { result: input.action === 'get' ? { ...meta, can_respond: false,
-      ...(prompt.tool_name === 'session_set' && { purpose: 'approval_change' }) } : unavailable }
+      ...(prompt.tool_name === 'agent_set' && { purpose: 'approval_change' }) } : unavailable }
   const invalid = { result: { error: '请选择当前有效的答案', code: 'invalid_answer' } }
   const ordinary = !permission && prompt.tool_name === 'ask_user' &&
     isOrdinarySessionQuestion(JSON.stringify([prompt.title, prompt.body, prompt.options.map(o => o.label), prompt.questions]))
@@ -151,9 +151,11 @@ function directoryAccess(entry: SessionDirectoryEntry, current: boolean, options
   const external = entry.session_id > 2147483647
   const writable = options.enabled && bound
   const change = writable && !!options.confirm && (!external || entry.capabilities?.change_approval_mode === true)
+  const canRename = writable && !!options.confirm && (external ? entry.capabilities?.rename !== false : (entry.source === null || entry.source === 'web'))
   return {
     read: true, send: !current && writable,
     get_settings: writable,
+    rename: canRename,
     change_approval_mode: change,
     approval_scopes: change ? (external ? ['session'] : ['run','session']) : [],
     ...(current && writable && { restriction_reason: '当前会话不能向自身发送消息' }),
@@ -185,6 +187,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     const id = input.session_id
     const source = Number(identity.sessionId)
     const external = id > 2147483647
+    const renaming = !control && approval && input.action === 'rename'
     const changeSettings = !control && approval && input.action === 'set' && !('approval_mode' in input && input.approval_mode)
     if (changeSettings && (!options.external || !options.desktopSettings)) return done(unavailable)
     const creating = control?.action === 'create'
@@ -307,9 +310,38 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         forward=async()=>await options.cancelRun!({...identity,sessionId:String(id),runId:control.run_id},snapshot.revision,signal,snapshot.status)
           ?{changed:true,state:'requested',status:'stopping',run_id:control.run_id}:stale
       }
+    }else if(renaming){
+      const title = 'title' in input && typeof input.title === 'string' ? input.title.trim() : ''
+      if (!title || Array.from(title).length > 200) return done({ error: '标题长度须为 1–200 字符', code: 'invalid_title' })
+      if (external) {
+        if (!options.external) return done(unavailable)
+        const invoke = (expected?: string) => options.external!('agent_set',
+          { action: 'rename', session_id: id, title, ...(expected && { expected }) }, key, identity, signal)
+        const result = await invoke()
+        if (typeof result.version !== 'string' || typeof result.summary !== 'string') return done(result)
+        version = result.version
+        summary = result.summary
+        forward = () => invoke(version)
+      } else {
+        const entry = await base.lookup?.(identity.ownerId, id, signal)
+        if (!entry) return done(unavailable)
+        if (entry.source !== null && entry.source !== 'web')
+          return done({ error: 'IM 来源的会话不支持改名', code: 'unsupported' })
+        if (backend !== 'sqlite') return done(unavailable)
+        version = hash([id, entry.title, entry.updated_at, title])
+        summary = `将会话 #${id}「${entry.title}」重命名为「${title}」（仅咕咕侧标题）。`
+        apply = async tx => {
+          try {
+            const renamed = await renameDesktopAgentSession(tx as import('kysely').Transaction<Database>, identity.ownerId, id, title)
+            return { session_id: id, title: renamed.title, title_sync: 'local', changed: true }
+          } catch {
+            return { error: '会话不存在或不允许改名', code: 'unsupported' }
+          }
+        }
+      }
     }else if(control||external||changeSettings){
       if(control&&!options.external)return done(unavailable)
-      const invoke = (expected?: string) => options.external!(control?'session_control':changeSettings ? 'session_set' : approval ? 'session_approval' : 'session_interact',
+      const invoke = (expected?: string) => options.external!(control?'session_control':changeSettings ? 'agent_set' : approval ? 'session_approval' : 'session_interact',
         { ...(control??input), ...(expected && { expected }) }, key, identity, signal)
       const result = await invoke()
       if (scope.resolution && control?.action === 'cancel' && result.state === 'already_terminal') return done(stale)
@@ -351,7 +383,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     }
     // 群内只展示操作范围，审批仍绑定完整参数及版本。
     if (options.groupChat && !creating) {
-      summary = `会话 #${source} → #${id} · ${control ? '停止指定任务' : changeSettings ? '变更会话设置' :
+      summary = `会话 #${source} → #${id} · ${control ? '停止指定任务' : renaming ? '重命名会话' : changeSettings ? '变更会话设置' :
         approval && 'approval_mode' in input ? '修改权限为 ' + input.approval_mode : '提交待答请求'}。请核对目标后确认。`
     }
     const gate = approval ? options.confirm : options.respond
@@ -488,6 +520,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         const current=await settings(db,backend,scope.identity.ownerId,id,false,undefined,true)
         if(!current||input.revision!==hash([current.version,(await sessionSettings(db,backend,scope.identity.ownerId,id)).version]))return done(stale)
       }
+      if (input.action === 'rename') return perform(input, scope, call, true)
       if (input.approval_mode || (input.action === 'set' && options.desktopSettings)) return perform(input,scope,call,true)
       // 本机 IM 会话不在外部智能体可见目录中。用主人目录和实时绑定校验，不能放宽外部入口。
       const state = input.action === 'get' && input.session_id <= 2147483647 && options.enabled
@@ -497,7 +530,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         const target = await base.target?.(scope.identity,input.session_id,scope.signal)
         if (!target) return done(unavailable)
         const config = await sessionSettings(db,backend,scope.identity.ownerId,input.session_id)
-        result = done({ session_id:input.session_id, platform:'gugu', title:target.title,
+        result = done({ session_id:input.session_id, driver:'gugu', title:target.title,
           workspace_id:state.workspace ?? 'personal',version:config.version,
           model:{id:config.modelId, reasoning_effort:config.preferences[config.modelId ?? ''] ?? 'default'},
           capabilities:{change_workspace:false,change_model:false,change_reasoning:false} })

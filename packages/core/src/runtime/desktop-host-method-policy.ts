@@ -99,7 +99,7 @@ export { cloudImageFrames, CloudImageParts } from './cloud-image-frames.js'
 export function desktopHostTimeoutMs(method: string, params: Record<string, unknown>) {
   let timeoutMs = 15_000
   // 外部发送也需读取原生历史、恢复连接并登记收件箱，普通 RPC 的 15 秒不足。
-  if (method === 'agent.external.sessions' && (params.name === 'session_set' || params.name === 'session_send' ||
+  if (method === 'agent.external.sessions' && (params.name === 'agent_set' || params.name === 'agent_send' ||
       (params.name === 'session_control' && (params.args as Record<string, unknown> | undefined)?.action === 'create')))
     timeoutMs = 120_000
   if (method === 'agent.media.transcribe') timeoutMs = 30_000

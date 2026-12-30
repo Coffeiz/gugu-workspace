@@ -1,4 +1,9 @@
 {
+  "tests/sessions/session-rename-and-usage.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/agent/subagent/delivery-store.test.ts": {
     "markers": [],
     "layer": "L2",

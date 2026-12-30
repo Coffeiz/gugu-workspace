@@ -10,7 +10,7 @@ import { createLinkButtonsTools, type LinkButtonDeliveryPort } from './agent-too
 import { createAskUserTool, createCallToolAdapter, type AskUserAuthorizationPort } from './agent-tools-index.js'
 import type { RecentAttachmentsPort, FilePresentationPort } from './agent-tools-index.js'
 import { createSessionSearchTool, type SessionSearchPort } from './agent-tools-index.js'
-import { createSessionListTool, createSessionInteractTool, createSessionSetTool, createSessionReadTool, createSessionSendTool, type SessionDirectoryPort, type SessionSendGatePort } from './agent-tools-index.js'
+import { createSessionListTool, createSessionInteractTool, createSessionSetTool, createSessionReadTool, createSessionSendTool, type SessionDirectoryPort, type SessionSendGatePort, createAgentUsageTool, type AgentUsagePort } from './agent-tools-index.js'
 import { createMemorySearchTool, createRememberTool, type MemorySearchPort, type RememberMemoryPort } from './agent-tools-index.js'
 import { createKnowledgeReadTool, createKnowledgeWriteTools, type KnowledgeReadPort, type KnowledgeWritePort } from './agent-tools-index.js'
 import { createCanvasPlacementTools, createCanvasRelationTools, createCanvasEditTools, createCanvasBatchTool, createCanvasDeleteNoteTool, createCanvasDisconnectTool, createCanvasDeleteTool, type CanvasBatchPort, type CanvasDeleteNotePort, type CanvasDisconnectPort, type CanvasDeletePort, type CanvasEditPort } from './agent-tools-index.js'
@@ -27,7 +27,7 @@ import { createClientTools, createClientDeleteTool, createCanvasReadTools, creat
 import type { ClientDeletePort, CalendarDeletePort, CalendarEventCreateToolPort, CalendarEventUpdateToolPort, WorkspaceMutationPort, WorkspaceCreatePort, ProjectMutationPort, ProjectFileOverview, ScheduledTaskListPort, UseSkillPorts } from './agent-tools-index.js'
 import type { ProjectCreateRuntime } from '../projects/project-create.js'
 
-type AuthorizedToolName = 'generate_image' | 'shell' | 'create_project' | 'list_contacts' | 'create_contact' | 'update_contact' | 'delete_contact' | 'list_projects' | 'get_project' | 'get_current_time' | 'use_skill' | 'list_scheduled_tasks' | 'create_scheduled_task' | 'update_scheduled_task' | 'delete_scheduled_task' | 'global_search' | 'get_upcoming' | 'list_trash' | 'restore_item' | 'permanent_delete' | 'list_events' | 'create_event' | 'update_event' | 'delete_event' | 'list_workspaces' | 'create_workspace' | 'set_project_workspace' | 'undo_last_action' | 'update_project' | 'set_color' | 'archive_project' | 'add_stage' | 'remove_stage' | 'rename_stage' | 'set_stages' | 'update_stage' | 'note_search' | 'note_get' | 'search_tools' | 'canvas_list' | 'canvas_get' | 'canvas_search' | 'canvas_focus_node' | 'update_workspace' | 'canvas_search_placeable' | 'canvas_create' | 'canvas_batch' | 'canvas_delete_note' | 'canvas_disconnect' | 'canvas_delete' | 'list_skills' | 'create_skill' | 'update_skill' | 'call_tool' | 'manage_mcp_servers' | 'http_get' | 'web_search' | 'image_search' | 'deep_research' | 'delete_skill' | 'note_create' | 'note_update' | 'canvas_update_node' | 'canvas_remove_node' | 'canvas_update_note' | 'canvas_create_note' | 'canvas_add_node' | 'canvas_update_anchor' | 'canvas_connect' | 'note_delete' | 'note_restore' | 'note_undo' | 'view_media' | 'delete_item' | 'send_item' | 'open_item' | 'save_attachment' | 'list_recent_attachments' | 'list_mail' | 'organize_mail' | 'send_email' | 'delete_knowledge' | 'delete_project' | 'web_download' | 'remember' | 'session_list' | 'session_read' | 'session_interact' | 'session_set' | 'session_send'
+type AuthorizedToolName = 'generate_image' | 'shell' | 'create_project' | 'list_contacts' | 'create_contact' | 'update_contact' | 'delete_contact' | 'list_projects' | 'get_project' | 'get_current_time' | 'use_skill' | 'list_scheduled_tasks' | 'create_scheduled_task' | 'update_scheduled_task' | 'delete_scheduled_task' | 'global_search' | 'get_upcoming' | 'list_trash' | 'restore_item' | 'permanent_delete' | 'list_events' | 'create_event' | 'update_event' | 'delete_event' | 'list_workspaces' | 'create_workspace' | 'set_project_workspace' | 'undo_last_action' | 'update_project' | 'set_color' | 'archive_project' | 'add_stage' | 'remove_stage' | 'rename_stage' | 'set_stages' | 'update_stage' | 'note_search' | 'note_get' | 'search_tools' | 'canvas_list' | 'canvas_get' | 'canvas_search' | 'canvas_focus_node' | 'update_workspace' | 'canvas_search_placeable' | 'canvas_create' | 'canvas_batch' | 'canvas_delete_note' | 'canvas_disconnect' | 'canvas_delete' | 'list_skills' | 'create_skill' | 'update_skill' | 'call_tool' | 'manage_mcp_servers' | 'http_get' | 'web_search' | 'image_search' | 'deep_research' | 'delete_skill' | 'note_create' | 'note_update' | 'canvas_update_node' | 'canvas_remove_node' | 'canvas_update_note' | 'canvas_create_note' | 'canvas_add_node' | 'canvas_update_anchor' | 'canvas_connect' | 'note_delete' | 'note_restore' | 'note_undo' | 'view_media' | 'delete_item' | 'send_item' | 'open_item' | 'save_attachment' | 'list_recent_attachments' | 'list_mail' | 'organize_mail' | 'send_email' | 'delete_knowledge' | 'delete_project' | 'web_download' | 'remember' | 'agent_list' | 'agent_read' | 'session_interact' | 'agent_set' | 'agent_send' | 'agent_usage'
 
 import type { RunIdentity } from '@gugu/agent/models'
 
@@ -47,8 +47,10 @@ export interface OwnerToolOptions {
   sessionPins?: import('../sessions/pins.js').SessionPins
   /** 会话互通：列表与读取端口（owner 限定）；缺少时不注册。 */
   sessions?: SessionDirectoryPort
-  /** 会话发送的事务内投递端口；缺少时不注册 session_send。 */
+  /** 会话发送的事务内投递端口；缺少时不注册 agent_send。 */
   sessionSend?: SessionSendGatePort
+  /** 外部 Agent 只读额度查询端口；缺少时不注册 agent_usage（例如 web-host）。 */
+  agentUsage?: AgentUsagePort
   /** 必须同时提供 owner 限定的 RAG 与会话定位能力。 */
   sessionSearch?: SessionSearchPort
   /** Memory 文件、scope ACL、授权和可选 embedding 均须由可信 Host 完整提供。 */
@@ -258,6 +260,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       ...(options.skillMetadata || options.skillManagement || options.skillDelete ? [{id:'skill_management',name:'技能管理',tools:[...(options.skillMetadata?createSkillManagementReadTools(options.skillMetadata):[]),...(options.skillManagement??[]),...(options.skillDelete && !options.skillDelete.destructive ? [options.skillDelete] : [])]}] : []),
       ...(options.search ? [{ id: 'global_search', name: '站内搜索', tools: [createGlobalSearchTool(options.search, options.searchAvailableSources)] }] : []),
       ...(currentTime ? [{ id: 'time', name: '时间', tools: [createTimeTool(currentTime)] }] : []),
+      ...(options.agentUsage ? [{ id: 'agent_usage', name: '智能体额度', tools: [createAgentUsageTool(options.agentUsage)] }] : []),
       ...(options.imOwnerSession ? [{ id: 'im_owner_session', name: '私聊会话绑定', tools: [createImOwnerSessionBindTool(options.imOwnerSession)] }] : []),
       ...(options.imReaction ? [{ id: 'im_reaction', name: '表情回应', tools: createImReactionTools('feishu', options.imReaction.port) }] : []),
       ...(options.groupContext ? [{ id: 'group_context', name: '当前群上下文', tools: [createGroupContextSearchTool(options.groupContext)] }] : []),

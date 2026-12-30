@@ -24,7 +24,7 @@ import type { AgentPromptSpec } from '@gugu/agent/interactions/prompt-descriptio
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'session_set' | 'session_interact' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
+  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'agent_set' | 'session_interact' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -217,7 +217,7 @@ export function createSqliteToolConfirmation(
         const item = input as { target: 'trash' | 'archive' | 'read' | 'unread'; uid: number; account: string }
         const label = { trash: '移入垃圾箱', archive: '归档', read: '标为已读', unread: '标为未读' }[item.target]
         summary = `${label} · 邮箱 ${item.account} · 邮件 UID ${item.uid}`
-      } else if (action === 'unpin_message' || action === 'session_set' || action === 'session_interact') {
+      } else if (action === 'unpin_message' || action === 'agent_set' || action === 'session_interact') {
         if (!describeTarget) throw new CoreError('conflict', '会话确认不可用')
         const description = await describeTarget(tx, identity, input, snapshot)
         summary = typeof description === 'string' ? description : description.body
@@ -238,7 +238,7 @@ export function createSqliteToolConfirmation(
         summary = canvasConfirmationLabels[action]
       }
       return { kind: 'confirm', title: action === 'send_email' ? '请确认发送邮件' : '请确认操作', body: summary, context, options: [
-        { id: 'confirm', label: action === 'send_email' ? '确认发送' : action === 'session_set' ? '确认修改' : '确认', actionType: 'confirm' },
+        { id: 'confirm', label: action === 'send_email' ? '确认发送' : action === 'agent_set' ? '确认修改' : '确认', actionType: 'confirm' },
         { id: 'cancel', label: '取消', actionType: 'cancel' },
       ], expiresMinutes: 5 }
     },
