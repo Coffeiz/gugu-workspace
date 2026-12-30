@@ -124,6 +124,7 @@ import { getDesktopDeviceId } from './modules/auth/device-id.js'
 import { DesktopLifecycle } from './startup/lifecycle.js'
 import {
   createMainWindowSizeStore,
+  resolveMainWindowBoundsToSave,
   secureWindow,
   setDesktopWindowSession,
   trustedCaller,
@@ -1026,13 +1027,15 @@ else {
       const workspaceWindowOrder = createWorkspaceWindowOrder()
       scope.add(workspaceWindowOrder.dispose)
       const createWindow = async (staging = false) => {
-        const size = staging ? previousBounds : smoke ? undefined : mainWindowSize.read()
+        const savedSize = staging || smoke ? undefined : mainWindowSize.read()
+        const size = staging ? previousBounds : savedSize
         const display = size?.x !== undefined && size.y !== undefined
           ? screen.getDisplayMatching({ ...size, x: size.x, y: size.y })
           : screen.getPrimaryDisplay()
         const window = new BrowserWindow(
           { ...windowOptions(preload, smoke, size ? { size, workArea: display.workArea } : undefined), ...(staging ? { show: false } : {}) },
         )
+        if (!smoke && !staging && savedSize?.maximized) window.maximize()
         if (process.platform === 'win32') window.setMenuBarVisibility(false)
         mainWindow = window
         workspaceWindow = window
@@ -1040,15 +1043,39 @@ else {
         observeMainRenderer(window.webContents, report)
         workspaceWindowOrder.track(window, true)
         if (!smoke) {
+          let boundsTimer: ReturnType<typeof setTimeout> | undefined
           const saveBounds = () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+            if (window.isDestroyed()) return
             try {
-              mainWindowSize.save(window.getNormalBounds())
+              const next = resolveMainWindowBoundsToSave({
+                bounds: window.getBounds(),
+                normalBounds: window.getNormalBounds(),
+                minimized: window.isMinimized(),
+                maximized: window.isMaximized(),
+                fullScreen: window.isFullScreen(),
+                displayIdFor: rect => screen.getDisplayMatching(rect).id,
+              })
+              if (next) mainWindowSize.save(next)
             } catch {
               console.warn('无法保存主窗口位置和尺寸')
             }
           }
+          const scheduleSaveBounds = () => {
+            if (boundsTimer !== undefined) clearTimeout(boundsTimer)
+            boundsTimer = setTimeout(saveBounds, 250)
+          }
+          window.on('moved', scheduleSaveBounds)
+          window.on('resized', scheduleSaveBounds)
+          window.on('maximize', scheduleSaveBounds)
+          window.on('unmaximize', scheduleSaveBounds)
+          window.on('hide', saveBounds)
           window.on('close', saveBounds)
-          window.on('minimize', saveBounds)
+          // Cmd+Q 等退出路径会直接 window.destroy() 而跳过 close 事件，必须在 scope 释放（窗口销毁前）兜底落盘。
+          scope.add(saveBounds)
+          window.once('closed', () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+          })
         }
         if (desktopPlatform().mac) {
           window.on('close', event => {
