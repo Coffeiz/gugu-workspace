@@ -17,7 +17,9 @@ import { usePathFileAccess } from '@/services/pathFileAccess'
 import { errorMessage, showAppError, showAppSuccess } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import MailMessageEditor from './MailMessageEditor.vue'
-import { renderMarkdown, sanitizeHtml } from '@/utils/markdown'
+import { renderMarkdown } from '@/utils/markdown'
+import { useTheme } from '@/composables/core/useTheme'
+import { mailReadingDocument } from './mailReadingDocument'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { clearMailViewCache, getMailFolders, getMailList, getReadMail, rememberMailFolders, rememberMailList, rememberMailSeen, rememberReadMail } from './mailViewCache'
 import { splitName } from '@/utils/fileParse'
@@ -43,31 +45,8 @@ const loadingImages = ref(false)
 const pendingSeen = reactive(new Set<string>())
 const updatingSeen = computed(() => Boolean(activeMessage.value && pendingSeen.has(rowKey(activeMessage.value))))
 const hasRemoteImages = computed(() => /\sdata-mail-(?:image|background)="/i.test(selected.value?.html ?? ''))
-const readingHtml = computed(() => {
-  const html = selected.value?.html
-  if (!html) return ''
-  const body = document.createElement('template')
-  body.innerHTML = sanitizeHtml(html)
-  for (const image of body.content.querySelectorAll('img')) {
-    if (!/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=]+$/i.test(image.getAttribute('src') ?? '')) image.remove()
-  }
-  for (const link of body.content.querySelectorAll('[href]')) {
-    const href = link.getAttribute('href') ?? ''
-    const url = /^https?:\/\//i.test(href) && !/[\p{Cc}\p{Cf}]/u.test(href) ? URL.parse(href) : null
-    link.removeAttribute('ping')
-    if (link.tagName !== 'A' || !url || url.username || url.password) {
-      link.removeAttribute('href')
-      continue
-    }
-    link.setAttribute('href', url.href)
-    link.setAttribute('target', '_blank')
-    link.setAttribute('rel', 'noopener noreferrer')
-    link.removeAttribute('download')
-  }
-  // 邮件表格可能先按零宽单元格计算百分比。图片兜底按阅读窗限宽，保留原有头像尺寸。
-  // 正文保持无脚本隔离。只有用户点击的 HTTP(S) 链接在新标签打开。
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light"><style>html{color-scheme:light;color:#1c1e21;background:white}body{box-sizing:border-box;margin:0;font:var(--font-size-md)/1.6 system-ui;overflow-wrap:anywhere}:where(table){max-width:100%}:where(img){max-width:100vw}:where(img:not([height])){height:auto}pre{white-space:pre-wrap}</style></head><body>${body.innerHTML}</body></html>`
-})
+const { resolved: readingTheme } = useTheme()
+const readingHtml = computed(() => selected.value?.html ? mailReadingDocument(selected.value.html, readingTheme.value) : '')
 const accountById = computed(() => new Map(accounts.value.map(item => [item.id, item])))
 const accountLabels = computed(() => new Map(accounts.value.map(item => [item.id, item.displayName || item.email])))
 const senders = computed(() => accounts.value.filter(item => !item.receiveOnly))
