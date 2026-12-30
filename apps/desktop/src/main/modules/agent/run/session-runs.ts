@@ -18,7 +18,7 @@ import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/core/agent'
 import type { createSqliteAgentRuntime } from '@gugu/core/agent'
-import { createSqliteAgentRunStore } from '@gugu/core/agent'
+import { createSqliteAgentRunStore, readDesktopImDelivery } from '@gugu/core/agent'
 import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
 import { CoreError, dataContext } from '@gugu/core/contracts'
 import { sql } from 'kysely'
@@ -53,13 +53,14 @@ export function createDesktopSessionRuns(options: {
   cancelChildren: (identity: RunIdentity) => Promise<void>
   notify: (sessionId: number, runId: string, interactionChanged?: true) => void
   deliverImSessionText?: (sessionId: number, runId: string, text: string) => Promise<void>
+  deferredWakeFinals?: Set<string>
   deliverImSessionPrompt?: (sessionId: number, runId: string, prompt: {
     prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[]
   }) => Promise<boolean>
 }) {
   const { db, databasePath, ownerId, admission, running, runTasks, createRunRuntime, hostRequest,
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake, cancelChildren, notify,
-    deliverImSessionText, deliverImSessionPrompt } = options
+    deliverImSessionText, deliverImSessionPrompt, deferredWakeFinals } = options
   const responding = new Set<number>()
 
   const history = createSessionHistoryMaintenance(db, 'sqlite')
@@ -162,12 +163,55 @@ export function createDesktopSessionRuns(options: {
       await agent.close()
       throw error
     }
+    const wakeBinding = await readDesktopImDelivery(db, ownerId, sessionId, identity.runId).catch(() => null)
+    let streamDisabled = !wakeBinding
+    let streamOpened = false
+    if (wakeBinding && deferredWakeFinals) deferredWakeFinals.add(identity.runId)
+    const wakeStreamEventTypes = new Set([
+      'token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final',
+      'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed', 'compaction',
+    ])
     const done = (async () => {
       try {
         const sentPrompts = new Set<string>()
         for await (const event of agent.harness.start(identity)) {
           notify(sessionId, identity.runId)
-          // 正文由运行终结钩子统一投递，工具轮次结束不能重复发送。
+          if (wakeBinding && wakeStreamEventTypes.has(event.type)
+            && (event.type !== 'compaction' || event.payload.phase === 'started')) {
+            const payload = event.payload as Record<string, unknown>
+            const isTool = event.type === 'tool_call' || event.type === 'tool_done'
+            const isFinal = event.type === 'final'
+            const text = typeof payload.text === 'string' ? payload.text : undefined
+            const status = typeof payload.status === 'string' ? payload.status : undefined
+            const creditFailure = isFinal && status === 'failed' && payload.errorCode === 'insufficient_credits'
+            const compactEvent = {
+              id: event.id, identity: event.identity, sequence: event.sequence, round: event.round, type: event.type,
+              payload: event.type === 'compaction'
+                ? { phase: 'started' }
+                : {
+                    ...(!creditFailure && ['token', 'text_end', 'round_end', 'final'].includes(event.type) && text !== undefined ? { text } : {}),
+                    ...((isFinal || isTool) && status !== undefined ? { status } : {}),
+                    ...(creditFailure ? { errorCode: 'insufficient_credits' } : {}),
+                    ...(isTool && typeof payload.toolCallId === 'string' ? { toolCallId: payload.toolCallId } : {}),
+                    ...(isTool && typeof payload.name === 'string' ? { name: payload.name } : {}),
+                  },
+            }
+            let outcome: 'accepted' | 'rejected' | 'unknown' | 'unavailable' = 'unavailable'
+            if (!streamDisabled) {
+              streamOpened = true
+              const result = await hostRequest('agent.im.wakeStream', {
+                ...wakeBinding.event, runId: identity.runId, sessionId, action: 'project', runEvent: compactEvent,
+              }, AbortSignal.timeout(30_000)).catch(() => 'unavailable' as const)
+              if (result === 'accepted' || result === 'rejected' || result === 'unknown' || result === 'unavailable')
+                outcome = result
+              if (outcome === 'unavailable' || outcome === 'rejected') streamDisabled = true
+            }
+            const streamedFinal = outcome === 'accepted' || outcome === 'unknown'
+            if (isFinal && !streamedFinal && status === 'completed' && text?.trim()) {
+              await deliverImSessionText?.(sessionId, identity.runId, text)
+            }
+          }
+          // 正文由流式通道或回退的终结钩子投递，工具轮次结束不能重复发送。
           if (event.type === 'interaction_required') {
             const key = String(event.payload.interactionId ?? event.payload.promptId ?? event.id)
             if (sentPrompts.has(key)) continue
@@ -213,6 +257,12 @@ export function createDesktopSessionRuns(options: {
         await settleStoppedSqliteAgentRun(db, databasePath, identity, undefined, error)
         throw error
       } finally {
+        if (wakeBinding && streamOpened) {
+          await hostRequest('agent.im.wakeStream', {
+            ...wakeBinding.event, runId: identity.runId, sessionId, action: 'close',
+          }, AbortSignal.timeout(10_000)).catch(() => {})
+        }
+        deferredWakeFinals?.delete(identity.runId)
         try { await agent.close() }
         finally {
           await finishRun(sessionId, identity.runId)

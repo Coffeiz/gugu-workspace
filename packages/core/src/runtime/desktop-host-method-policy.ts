@@ -39,6 +39,7 @@ const desktopHostMethods = {
   'agent.im.sendAttachment': 'worker',
   'agent.im.sendLinks': 'worker',
   'agent.im.replyWake': 'worker',
+  'agent.im.wakeStream': 'worker',
   'agent.im.sendPrompt': 'worker',
   'agent.im.resolveGroupTarget': 'worker',
   'agent.im.snapshot': 'worker',

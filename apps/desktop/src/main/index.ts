@@ -914,6 +914,7 @@ else {
         },
         'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
         'agent.im.replyWake': (params, signal) => imAttachments.replyWake(params, signal),
+        'agent.im.wakeStream': (params, signal) => imAttachments.wakeStream(params, signal),
         'agent.im.sendPrompt': params => imAttachments.sendPrompt(params.platform, params.connectionId, params.prompt),
         'agent.im.resolveGroupTarget': params => imAttachments.resolveGroupTarget(params.platform, params.connectionId),
         'agent.im.sendAttachment': async (params, signal) => {

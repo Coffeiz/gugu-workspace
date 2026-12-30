@@ -379,10 +379,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
   }
 
+  const deferredWakeFinals = new Set<string>()
   const sessionRuns = createDesktopSessionRuns({
     db, databasePath, ownerId, admission, running, runTasks, createRunRuntime, hostRequest,
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake,
-    cancelChildren: subagentRuntime.cancelChildren, notify, deliverImSessionText, deliverImSessionPrompt,
+    cancelChildren: subagentRuntime.cancelChildren, notify, deliverImSessionText, deliverImSessionPrompt, deferredWakeFinals,
   })
   const stopTracking = startSessionTracking(db,'sqlite',{
     async external(target, delivery, source) {
@@ -1564,7 +1565,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           if (desktopChat && !imSession) {
             void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           }
-          if (desktopReply && input.text.trim()) {
+          if (desktopReply && input.text.trim() && !deferredWakeFinals.has(input.identity.runId)) {
             await deliverImSessionText(sessionId, input.identity.runId, input.text, {
               onSent: () => agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' }),
               onError: error => {

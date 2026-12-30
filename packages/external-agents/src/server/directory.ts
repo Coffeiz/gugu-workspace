@@ -453,7 +453,7 @@ export class ExternalDirectory {
       await this.service.invoke({action:'cancel',id:b.id},() => { if (!matches()) throw new Error() })
       return {state:'requested',changed:true,status:'stopping',run_id:b.latest}
     }
-    if(name==='session_read'&&args.view!=='timeline'&&(args.view||args.include_tools||args.run_id||args.delivery_id)){
+    if(name==='agent_read'&&args.view!=='timeline'&&(args.view||args.include_tools||args.run_id||args.delivery_id)){
       const bindingInfo = !permissions && args.view === 'status' ? { wake_binding: wakeBinding(b) } : {}
       const requested=args.run_id??args.delivery_id
       const joined = typeof args.delivery_id === 'string' ? this.store.joinedDelivery(b.id, args.delivery_id) : null

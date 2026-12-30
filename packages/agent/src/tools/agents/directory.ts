@@ -38,14 +38,14 @@ const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(wait
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
-  agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。`,
+  agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 等；要对方主动回报，在 message 里写明回报方式。`,
   agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
-  agent_wait: '单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持）。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
+  agent_wait: '派单后等对方结果用本工具，不等就结束本轮则对方产出不会自动回到本会话。单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持），长任务用它登记后结束本轮，唤醒后自动续跑。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
-  agent_set: '查询或修改会话模型、推理档位、工作区或标题。每次只提交一组变更。',
-  agent_usage: '查询当前在线外部智能体驱动的额度/用量快照（仅返回缓存快照，不触发远端强制刷新）。可按 driver 指定单个或数组驱动，省略则返回所有在线且支持额度查询的驱动。',
+  agent_set: '查询或修改会话模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。',
+  agent_usage: '只读查询已连接外部 Agent 的额度或余额缓存快照。driver 复用 agent_list 输出的 driver 字段，省略则返回所有在线且支持的驱动。冷启动返回 status=pending 与刷新提示，不支持或掉线时不返回 0。不会触发强制刷新。',
 }
 type Name = keyof typeof about
 type Row = Record<string, unknown>
@@ -64,7 +64,6 @@ const actions = {
   setSessionModel: { handler: 'agent_set', external: true },
   setSessionWorkspace: { handler: 'agent_set', external: true },
   renameSession: { handler: 'agent_set', external: true },
-  getAgentUsage: { handler: 'agent_usage', external: true },
   cancelSubagent: { handler: 'agent_cancel', external: false },
   waitForInbox: { handler: 'agent_wait', external: false },
   waitForSubagent: { handler: 'agent_wait', external: false },
@@ -72,6 +71,7 @@ const actions = {
   cancelSession: { handler: 'session_control', external: true, localHandler: 'agent_set' },
   waitForSessions: { handler: 'session_wait', external: true, localHandler: 'agent_wait' },
   waitForMixedTargets: { handler: 'mixed_wait', external: false, localHandler: 'agent_wait' },
+  getAgentUsage: { handler: 'agent_usage', external: false },
 } as const satisfies Record<string, { handler: string; external: boolean; localHandler?: string; grant?: string }>
 
 type Action = keyof typeof actions
@@ -244,7 +244,9 @@ const createSchemas = [false, true].map(external => [false, true].map(canSend =>
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
-const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler)])
+// 旧会话工具名已统一到 agent_*，出现在协作调用里一律拒绝，避免透传到执行端。
+const legacyNames = new Set<string>(['session_list', 'session_read', 'session_send', 'session_set'])
+const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler), ...legacyNames])
 const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {
@@ -490,7 +492,7 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       ...(target && {
         target,
         type: item.childId ? 'subagent' : 'session',
-        driver: item.driver ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
+        driver: item.driver ?? item.platform ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
         ...(typeof runId === 'string' && { run_id: runId }),
       }),
     }

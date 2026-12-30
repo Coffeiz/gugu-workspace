@@ -20,7 +20,7 @@ import { DesktopError } from '../../../../../core-host.js'
 import { DesktopAttachmentReadLimitError, readDesktopAgentAttachment } from '../../../../agent/attachments.js'
 import { desktopImEventKey, type createDesktopImInbox, type DesktopImFile } from '../../inbound/inbox.js'
 
-import { createDesktopImProjectionReceipts } from '../../delivery/projection.js'
+import { createDesktopImProjectionReceipts, createMemoryImProjectionReceipts } from '../../delivery/projection.js'
 
 type ProjectionRuntime = { observeTextFailure?: Parameters<typeof createQqSender>[0]['observeTextFailure']
   observeUpload?: Parameters<typeof createQqMediaUploader>[0]['observe']; dataDirectory?: string; references?: ReturnType<typeof import('./references.js').createDesktopQqReferences>; voice?: DesktopImVoice; host: Parameters<typeof createDesktopImProjectionReceipts>[0]; encryption: Parameters<typeof createDesktopImProjectionReceipts>[1] }
@@ -122,8 +122,10 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
             return sendCard({ id: recipient, chatType: 'c2c' }, prompt, authorize)
           } } : {}),
           ...(runtime && uploader ? { async createStream(target) {
-            const receipts = createDesktopImProjectionReceipts(runtime.host, runtime.encryption,
-              { platform: 'qq', connectionId, eventKey: target.eventKey, runId: target.runId })
+            const receipts = target.inMemory
+              ? createMemoryImProjectionReceipts('qq')
+              : createDesktopImProjectionReceipts(runtime.host, runtime.encryption,
+                  { platform: 'qq', connectionId, eventKey: target.eventKey, runId: target.runId })
             const checkpoint = await receipts.projection.read()
             const current = await readActive()
             if (!checkpoint.version && (checkpoint.plain || current?.privateMessageFormat !== 'markdown' || !current.privateStreamingEnabled)) return
