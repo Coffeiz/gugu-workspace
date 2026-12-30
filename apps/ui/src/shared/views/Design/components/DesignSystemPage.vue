@@ -452,7 +452,7 @@ const themeChoices = [
 function applyTheme(choice: typeof themeChoices[number]) { setTheme(choice.mode) }
 const paletteChoices: Array<{ value: ThemePalette; label: string; note: string; swatches: Array<{ label: string; color: string }> }> = [
   { value: 'neutral', label: 'Ink', note: '黑白冷灰', swatches: [
-    { label: 'Primary', color: '#171717' }, { label: 'Surface', color: '#f0f1f3' }, { label: 'Success', color: '#71877c' }, { label: 'Danger', color: '#a16d70' },
+    { label: 'Primary', color: '#3f4146' }, { label: 'Surface', color: '#f0f1f3' }, { label: 'Success', color: '#71877c' }, { label: 'Danger', color: '#a16d70' },
   ] },
   { value: 'cafe', label: 'Cafe', note: '原版咖啡棕', swatches: [
     { label: 'Primary', color: '#715653' }, { label: 'Surface', color: '#f2edef' }, { label: 'Success', color: '#5e8877' }, { label: 'Danger', color: '#a65d60' },

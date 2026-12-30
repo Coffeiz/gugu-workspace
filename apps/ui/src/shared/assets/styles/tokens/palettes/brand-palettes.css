@@ -43,27 +43,25 @@
 }
 
 :root[data-palette='neutral'][data-theme='light'] {
-  /* Ink 亮色：动作色收到近黑（与站点主按钮同一档），分隔线/选中/滚动条同步跟随；
-     暗色块不动，仍是冷灰动作色。 */
-  --theme-action-primary: #171717;
-  --theme-action-hover: #2b2b2b;
-  --theme-action-pressed: #000000;
+  --theme-action-primary: #3f4146;
+  --theme-action-hover: #4c4f55;
+  --theme-action-pressed: #313338;
   --theme-action-primary-fg: #ffffff;
-  --theme-selection: rgba(23, 23, 23, .13);
-  --theme-focus: rgba(23, 23, 23, .34);
+  --theme-selection: rgba(63, 65, 70, .13);
+  --theme-focus: rgba(63, 65, 70, .34);
   --theme-sidebar-active-bg: var(--theme-card-solid);
-  --theme-sidebar-active-fg: #171717;
-  --theme-brand-logo-color: #171717;
-  --theme-divider: rgba(23, 23, 23, .14);
-  --theme-divider-color: rgba(23, 23, 23, .14);
+  --theme-sidebar-active-fg: #3f4146;
+  --theme-brand-logo-color: #3f4146;
+  --theme-divider: rgba(63, 65, 70, .14);
+  --theme-divider-color: rgba(63, 65, 70, .14);
   --theme-success: #71877c;
   --theme-warning: #9a8465;
   --theme-danger: #a16d70;
   --theme-info: #6f8794;
-  --theme-brand-gradient: #171717;
-  --theme-fab-gradient: #2b2b2b;
-  --theme-scrollbar-thumb: rgba(23, 23, 23, .28);
-  --theme-scrollbar-thumb-hover: rgba(23, 23, 23, .4);
+  --theme-brand-gradient: #3f4146;
+  --theme-fab-gradient: #4c4f55;
+  --theme-scrollbar-thumb: rgba(63, 65, 70, .28);
+  --theme-scrollbar-thumb-hover: rgba(63, 65, 70, .4);
 }
 :root[data-palette='neutral'][data-theme='dark'] {
   --theme-action-primary: #c0c3c9;

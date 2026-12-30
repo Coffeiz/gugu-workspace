@@ -17,7 +17,7 @@ defineProps<{ modelValue: ThemePalette }>()
 defineEmits<{ 'update:modelValue': [value: ThemePalette] }>()
 const { t } = useI18n()
 const palettes: { value: ThemePalette; color: string }[] = [
-  { value: 'neutral', color: '#565b64' },
+  { value: 'neutral', color: '#3f4146' },
   { value: 'cafe', color: '#715653' },
   { value: 'red', color: '#a66e73' },
   { value: 'blue', color: '#65789a' },
