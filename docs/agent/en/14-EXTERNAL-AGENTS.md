@@ -42,6 +42,13 @@ All four implement model selection, cancellation, native deletion, approval mode
 3. With DSH, select the full catalog ID for a model shared across accounts, for example `["account-a","flash"]`. Read effort options again after switching. Ask for the exact ID on a label collision to avoid selecting a paid variant.
 4. [Drivers](../../../packages/external-agents/src/server/drivers/) map native events to the [shared message model](../../../packages/external-agents/src/shared/ir.ts). The [Desktop UI](../../../apps/ui/src/desktop/external-agents/) presents messages, tools, references and interactions. The persistent timer uses the active turn’s start time. Changing the next model leaves that turn intact.
 
+
+## Process lifecycle
+
+Desktop startup initializes the registry, inbox and wake scheduler. Driver requests establish management connections on demand. The four drivers share an [execution pool](../../../packages/external-agents/src/server/session-pool.ts) with one unbound standby and three bound idle processes. Idle entries expire after 10 minutes. When the bound pool exceeds capacity, the earliest returned process is reclaimed first. The existing host checks expired entries on system wake. Active runs retain their processes while working or waiting for input. See [PERF-2](../../prds/PRD-PERF-2-桌面内存与资源生命周期优化.md) for rollout status.
+
+The directory reads cached state and shows unchecked when a snapshot is missing. Manual checks target one driver. After ten idle minutes a management connection closes if no operation or run depends on it. Automatic quota reads do not renew the lease. All drivers share a limit of three idle, restorable histories and 64 MiB of estimated serialized data. The oldest returned history goes first. Summaries survive eviction. Drafts, pending interactions and uncertain outcomes stay protected.
+
 ## Permissions and recovery
 
 Gugu MCP starts disabled per client. Once enabled, the [MCP endpoint](../../../packages/external-agents/src/server/mcp.ts) handles discovery and calls. The [directory](../../../packages/external-agents/src/server/directory.ts) rechecks turn grants and binding revisions. Native tools and Gugu tools have separate checks. Revocation invalidates old connections. Cross-session work follows the [collaboration rules](15-AGENT-COLLABORATION.md).

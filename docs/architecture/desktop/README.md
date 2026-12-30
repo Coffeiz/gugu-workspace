@@ -40,3 +40,9 @@
 [账号生命周期](../../../apps/desktop/src/main/startup/lifecycle.ts)管理本机 Core 连接。[运行模块入口](../../../apps/desktop/src/main/startup/agent.ts)单独打包到 `host/agent/runtime.mjs`，由 Sidecar 加载，不能导入 Electron。运行模块与宿主 RPC 通过同一组 Core 公开入口解析契约。
 
 账号级 Runner 持有[检索和向量预热](../../../apps/desktop/src/main/modules/agent/rag/account.ts)、[会话投递](../../../apps/desktop/src/main/modules/agent/sessions/delivery-worker.ts)和[历史维护](../../../apps/desktop/src/main/workers/agent-retention.ts)。单次运行创建自己的模型、工具与授权上下文。关闭时停止唤醒，取消预热和定时器，等待在途任务释放。重复关闭共享同一个结果。构建后运行 `smoke:sidecar`，用隔离副本验证启动和重启。
+
+悬浮球按需创建聊天面板。关闭时只将可恢复的会话、滚动锚点与展开状态交给主进程，版本不符、移交失败、有草稿或仍在运行时保留窗口。隐藏满 10 分钟且没有新打开请求时销毁。重新打开取消回收，已销毁时通过内存移交恢复。
+
+[压力监听](../../../apps/desktop/src/main/platform/memory-pressure.ts)在 macOS 每 15 秒读取系统信号，同级通知合并 60 秒，升级立即处理。警告时释放空闲预热与可恢复面板。严重时再清理闲置绑定、管理连接和可重建历史，通过 Core 请求串行释放检索快照，保留热索引与 Worker。恢复正常不主动重建。无有效信号时仍执行容量、到期和唤醒检查。
+
+资源生命周期、外部进程池和发布验收见 [PERF-2](../../prds/PRD-PERF-2-桌面内存与资源生命周期优化.md)。

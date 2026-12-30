@@ -42,6 +42,12 @@ flowchart TD
 3. 以 DSH 为例，同名模型用账号和模型组成的完整目录 ID 选择，如 `["account-a","flash"]`。切换后重读可用档位。名称重复时请用户选择准确 ID，禁止猜测付费变体。
 4. [驱动](../../packages/external-agents/src/server/drivers/)把原生事件映射到[共享消息结构](../../packages/external-agents/src/shared/ir.ts)。[桌面界面](../../apps/ui/src/desktop/external-agents/)展示消息、工具、引用和交互。持续计时取活动轮次的开始时间，切换下一轮模型不会改写正在执行的轮次。
 
+## 进程生命周期
+
+桌面启动装配注册表、收件箱和唤醒调度。管理连接按驱动请求建立。四个驱动共用[执行进程池](../../packages/external-agents/src/server/session-pool.ts)，最多 1 个未绑定预热和 3 个已绑定空闲进程。空闲满 10 分钟回收，超容量先回收最早归还的进程。唤醒后在原宿主中复核到期条目。执行中和等待交互的进程由运行持有。完整实施状态见 [PERF-2](../prds/PRD-PERF-2-桌面内存与资源生命周期优化.md)。
+
+目录仅查看现有连接状态。没有快照时显示未检测，手动检测针对所选驱动。管理连接空闲 10 分钟后检查在途操作和运行依赖，自动额度读取不延长期限。可重建的空闲历史按归还顺序淘汰，四驱动合计最多 3 份、估算序列化体积 64 MiB。目录保留摘要，草稿、交互中和结果不明的详情受保护。
+
 ## 权限与恢复
 
 每个客户端默认关闭咕咕 MCP。启用后，[MCP 入口](../../packages/external-agents/src/server/mcp.ts)提供工具发现和调用，[目录](../../packages/external-agents/src/server/directory.ts)复核当轮授权和绑定版本。客户端执行本地工具与调用咕咕工具各自检查权限。撤销授权后旧连接失效。跨会话任务按[协作规则](15-AGENT-COLLABORATION.md)处理。
