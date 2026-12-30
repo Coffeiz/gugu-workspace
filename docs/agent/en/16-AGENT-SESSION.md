@@ -69,7 +69,7 @@ Items placed in Artifacts are hidden from the regular tool list so they are neve
   - Drivers declare supported tiers via `nativeProviders[driver].approvals`, and `ChatComposer` renders 2 or 3 options dynamically with no driver-name branches in the UI.
   - Switching workspaces, accounts, or reconnecting resets back to `confirm`; destructive Gugu MCP actions always require user confirmation. Legacy `'auto'` maps via `normalizeApprovalMode()` (`smart` for WorkBuddy, `full` for the others).
 - **Draft attachment restore**: restoring saved attachments on session switch keeps sending disabled without rendering an extra `Processing…` chip. Uploading a new attachment shows a dashed-border chip (`34px` high) with a spinner icon.
-- **Scroll behavior**: sending a message while scrolled up reading history never forces scroll-to-bottom.
+- **Scroll behavior**: sending a message while scrolled up reading history never forces scroll-to-bottom. Turn collapse reuses the same pinned state (`!bottom.isPinned()`) to detect active reading instead of a raw `> 2px` gap, avoiding locked-expanded summaries when a final reply temporarily expands the list.
 
 ## Where to look
 

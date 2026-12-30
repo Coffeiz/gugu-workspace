@@ -424,7 +424,7 @@ const turnCollapse = useTurnCollapse(messagesEl, () => effectiveScopeKey.value, 
   cancelAnimationFrame(readingFrame)
   // 等首轮 ResizeObserver 回填摘要实际高度后再恢复虚拟列表的锚定。
   readingFrame = requestAnimationFrame(() => { readingFrame = requestAnimationFrame(finishReadingLayout) })
-})
+}, () => bottom.isPinned())
 const isGathering = ref(false)
 let gatheringTimer: ReturnType<typeof setTimeout> | undefined
 watch(turnCollapse, (next) => {

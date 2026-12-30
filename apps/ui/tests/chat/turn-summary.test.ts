@@ -225,4 +225,40 @@ describe('本轮自动收起工作过程', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it.each([
+    { pinned: true, animate: true, keep: false },
+    { pinned: false, animate: false, keep: true },
+  ])('传入 isPinned=$pinned 时即使像素未贴底也以贴底跟随状态为准', async ({ pinned, animate, keep }) => {
+    const scope = effectScope()
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const viewport = document.createElement('div')
+      Object.defineProperties(viewport, { clientHeight: { value: 400 }, scrollHeight: { value: 600 } })
+      // 模拟最终回复刚撑高列表、scrollTop 尚未追平（距离底部 100px > 2px）。
+      viewport.scrollTop = 100
+      viewport.getBoundingClientRect = () => new DOMRect(0, 0, 320, 400)
+      for (let index = 1; index <= 2; index++) {
+        const row = document.createElement('div')
+        row.dataset.turnIndex = String(index)
+        row.getBoundingClientRect = () => new DOMRect(0, index * 100, 320, 100)
+        viewport.append(row)
+      }
+      const active = ref(true), session = ref(1), expanded = ref(new Set<string>())
+      const heights: Array<{ height: number; skip: number }> = []
+      scope.run(() => {
+        const plans = computed(() => active.value ? [] : [{ key: 'run', startIndex: 1, endIndex: 2, finalIndex: 3 }])
+        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded, undefined, () => pinned)
+        watch(sizes, current => heights.push(...current.values()))
+      })
+      active.value = false
+      await nextTick()
+      await nextTick()
+      expect(heights).toEqual(animate ? [{ height: 200, skip: 0 }] : [])
+      expect(expanded.value.has('run')).toBe(keep)
+    } finally {
+      scope.stop()
+      vi.unstubAllGlobals()
+    }
+  })
 })

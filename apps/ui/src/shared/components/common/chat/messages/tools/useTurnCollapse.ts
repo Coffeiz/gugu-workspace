@@ -12,6 +12,7 @@ export function useTurnCollapse(
   plans: Ref<TurnWorkSummaryPlan[]>,
   expanded: Ref<Set<string>>,
   beginReadingLayout?: () => void,
+  isPinned?: () => boolean,
 ) {
   const transitions = shallowRef(new Map<string, Collapse>())
   watch([session, active, plans], ([id, busy, current], [previousId, wasBusy, previous], onCleanup) => {
@@ -19,7 +20,8 @@ export function useTurnCollapse(
     if (!el?.clientHeight || id !== previousId || busy || !wasBusy) return
     const last = current.at(-1)
     if (!last || previous.some(plan => plan.key === last.key)) return
-    const reading = el.scrollHeight - el.scrollTop - el.clientHeight > 2
+    // 优先复用列表的贴底跟随状态（!bottom.isPinned()），避免最终回复撑高列表或测量误差 > 2px 时误判为用户主动上翻而锁死展开态。
+    const reading = isPinned ? !isPinned() : el.scrollHeight - el.scrollTop - el.clientHeight > 2
     if (reading) beginReadingLayout?.()
     const bounds = el.getBoundingClientRect()
     const sizes = new Map<string, Collapse>()
