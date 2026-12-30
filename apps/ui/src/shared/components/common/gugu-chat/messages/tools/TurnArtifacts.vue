@@ -1,14 +1,22 @@
 <template>
   <div v-if="artifacts.length" class="turn-artifacts" role="region" :aria-label="t('chatUi.turnArtifacts')">
-    <div v-if="generatedItems.length" class="turn-artifacts-media">
-      <GuguChatGeneratedImage
-        v-for="item in generatedItems"
-        :key="item.key"
-        class="turn-artifact-image"
-        :file="item.file"
-        :seed="item.seed"
-        @open="$emit('openFile', $event)"
-      />
+    <div v-if="mediaItems.length" class="turn-artifacts-media">
+      <template v-for="item in mediaItems" :key="item.key">
+        <GuguChatGeneratedImage
+          v-if="item.kind === 'generated'"
+          class="turn-artifact-image"
+          :file="item.file"
+          :seed="item.seed"
+          @open="$emit('openFile', $event)"
+        />
+        <ImageGenerationStatus
+          v-else
+          class="turn-artifact-image"
+          :state="item.state"
+          :aspect-ratio="item.aspectRatio"
+          :seed="item.seed"
+        />
+      </template>
     </div>
     <div v-if="viewedItems.length" class="turn-artifacts-viewed">
       <button type="button" class="viewed-summary" :aria-expanded="viewedOpen" @click="viewedOpen = !viewedOpen">
@@ -55,6 +63,7 @@ import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatFile, ChatReference } from '../../chatTypes'
 import GuguChatGeneratedImage from '../GuguChatGeneratedImage.vue'
+import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import ArtifactFileCard from './ArtifactFileCard.vue'
 import type { TurnArtifactItem } from './turnArtifacts'
 import GuguChatViewedImage from './GuguChatViewedImage.vue'
@@ -73,8 +82,9 @@ const viewedOpen = ref(true)
 const chevronTransition = 'transform var(--motion-hover-card) var(--motion-ease-emphasis)'
 const { prepareEnter, animateEnter, prepareLeave, animateLeave, cleanup, cancel } = useCollapseReveal()
 
-const generatedItems = computed(() => props.artifacts.filter(
-  (item): item is Extract<TurnArtifactItem, { kind: 'generated' }> => item.kind === 'generated',
+const mediaItems = computed(() => props.artifacts.filter(
+  (item): item is Extract<TurnArtifactItem, { kind: 'generated' | 'generated_status' }> =>
+    item.kind === 'generated' || item.kind === 'generated_status',
 ))
 const viewedItems = computed(() => props.artifacts.filter(
   (item): item is Extract<TurnArtifactItem, { kind: 'viewed' }> => item.kind === 'viewed',

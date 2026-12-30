@@ -31,7 +31,7 @@ import GuguChatToolRow from '@/components/common/gugu-chat/messages/tools/GuguCh
 import { toolActivityIcon, type ToolActivityRow } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 
 function makeTool(name: string, label: string, status: ToolActivityRow['toolStatus'] = 'success', durationMs?: number): ToolActivityRow {
-  return { id: 1, role: 'tool', text: '', time: '', toolName: name, toolLabelOverride: label, toolStatus: status, toolDurationMs: durationMs }
+  return { toolName: name, toolLabelOverride: label, toolStatus: status, toolDurationMs: durationMs }
 }
 
 const samples = [

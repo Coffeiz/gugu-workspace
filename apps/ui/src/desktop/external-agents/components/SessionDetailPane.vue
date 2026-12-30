@@ -558,6 +558,7 @@ const { showScrollToBottom, scrollToBottom, prepareCollapse } = useMessageBottom
                         :expanded-tools="expandedTools"
                         :awaiting-reply="false"
                         hide-viewed-images
+                        hide-image-generation-status
                         @toggle="toggleToolGroup(msg.id)"
                         @detail="toggleToolDetail"
                         @open-file="openViewedImageFile"

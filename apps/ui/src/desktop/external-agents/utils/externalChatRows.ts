@@ -112,8 +112,20 @@ function toolMessage(
   imageThumbs?: ReadonlyMap<string, string>,
 ): ChatMessage {
   const isCommand = !tool.serverName && (tool.action === 'execute' || !!tool.commandAction || ['commandExecution', 'run_command', 'shell'].includes(tool.title))
-  const isGenImage = (tool.serverName === 'gugu' && tool.businessToolName === 'generate_image')
+  let parsedInput: Record<string, unknown> | undefined
+  if (typeof tool.input === 'string' && tool.input.trim().startsWith('{')) {
+    try {
+      const value = JSON.parse(tool.input) as unknown
+      if (value && typeof value === 'object' && !Array.isArray(value)) parsedInput = value as Record<string, unknown>
+    } catch { /* 非 JSON 输入保持原样。 */ }
+  }
+  const inputToolName = typeof parsedInput?.tool_name === 'string' ? parsedInput.tool_name
+    : typeof parsedInput?.name === 'string' ? parsedInput.name : undefined
+  const isGenImage = (tool.serverName === 'gugu' && (tool.businessToolName === 'generate_image' || inputToolName === 'generate_image'))
     || (!tool.serverName && (tool.action === 'generate_image' || tool.title === 'imageGeneration'))
+  const toolInput = isGenImage && parsedInput && parsedInput.arguments && typeof parsedInput.arguments === 'object'
+    ? parsedInput.arguments
+    : isGenImage && parsedInput ? parsedInput : tool.input
   const isSendTool = tool.serverName === 'gugu' && (tool.businessToolName === 'send_file' || tool.businessToolName === 'send_item')
   const imagePath = !tool.serverName && !isCommand ? externalImagePath(tool) : undefined
   const generatedPath = isGenImage ? externalGeneratedImagePath(tool) : undefined
@@ -125,6 +137,7 @@ function toolMessage(
     text: tool.summary ?? '',
     html: '',
     time: '',
+    toolCallId: String(id),
     toolName: isCommand
       ? 'shell'
       : isGenImage
@@ -138,7 +151,7 @@ function toolMessage(
       shellOperationDescription({ description: tool.description })].filter(Boolean))].join(' · ') || undefined,
     toolLabelOverride: isCommand ? undefined : label,
     shellDescription: isCommand ? label : undefined,
-    toolInput: tool.input,
+    toolInput,
     toolDurationMs: tool.durationMs,
     toolStartedAt: tool.status === 'running' ? tool.startedAt : undefined,
     _createdAt: tool.startedAt,

@@ -36,7 +36,7 @@
             </div>
           </div>
         </Transition>
-        <ImageGenerationStatus v-if="image" :state="image.state" :aspect-ratio="image.aspectRatio" :seed="image.seed" />
+        <ImageGenerationStatus v-if="image && !hideImageGenerationStatus" :state="image.state" :aspect-ratio="image.aspectRatio" :seed="image.seed" />
       </template>
     </div>
     <div v-if="images.length && !hideViewedImages" class="viewed-images">
@@ -91,6 +91,7 @@ const props = defineProps<{
   awaitingReply: boolean
   imageResultKeys?: ReadonlySet<string>
   hideViewedImages?: boolean
+  hideImageGenerationStatus?: boolean
   replyStatus?: string
   elapsedMs?: number
 }>()

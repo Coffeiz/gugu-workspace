@@ -1,9 +1,10 @@
 import { viewedImage } from '@gugu/agent/sessions/tool-labels'
 import type { ChatFile, ChatMessage } from '../../chatTypes'
 import { isImageFile } from '../messageDisplay'
-import { imageGenerationCallKey, toolActivityIdentity } from './toolActivity'
+import { imageGenerationCallKey, toolActivityIdentity, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
 export type TurnArtifactItem =
   | { kind: 'generated'; key: string; file: ChatFile & { reference?: string }; seed?: string }
+  | { kind: 'generated_status'; key: string; state: NonNullable<ReturnType<typeof toolImageGenerationState>>; aspectRatio?: number; seed?: string }
   | { kind: 'viewed'; key: string; file: ChatFile & { reference?: string } }
   | { kind: 'file'; key: string; file: ChatFile }
 
@@ -51,6 +52,7 @@ export function extractTurnArtifacts(
   const artifacts: TurnArtifactItem[] = []
   const artifactCardIds = new Set<string>()
   const seen = new Set<string>()
+  const generatedSeeds = new Set<string>()
   const cardCalls = new Set(grouped.flatMap(({ msg }) =>
     msg.files?.flatMap(file => file.referenceId && file.sourceCallId ? [file.sourceCallId] : []) ?? []))
   const addFile = (file: ChatFile) => {
@@ -65,7 +67,10 @@ export function extractTurnArtifacts(
     const dedupeKey = `${kind}:${id}`
     if (seen.has(dedupeKey)) return
     seen.add(dedupeKey)
-    if (kind === 'generated') artifacts.push({ kind, key: `${keyPrefix}:${id}`, file, seed })
+    if (kind === 'generated') {
+      if (seed) generatedSeeds.add(seed)
+      artifacts.push({ kind, key: `${keyPrefix}:${id}`, file, seed })
+    }
     else artifacts.push({ kind, key: `${keyPrefix}:${id}`, file })
   }
   for (const sub of grouped) {
@@ -87,8 +92,18 @@ export function extractTurnArtifacts(
     }
     if (sub.tools?.length) {
       for (const tool of sub.tools) {
-        if (tool.toolStatus !== 'success') continue
         const { name, input } = toolActivityIdentity(tool)
+        if (name === 'generate_image' && tool.toolStatus !== 'success') {
+          const seed = imageGenerationCallKey(tool, tool.toolCallId)
+          const statusKey = `gen-status:${seed || tool.id}`
+          const state = toolImageGenerationState(tool, false)
+          if (state && (!seed || !generatedSeeds.has(seed)) && !seen.has(statusKey)) {
+            seen.add(statusKey)
+            artifacts.push({ kind: 'generated_status', key: statusKey, state, aspectRatio: toolImageGenerationAspectRatio(tool), seed })
+          }
+          continue
+        }
+        if (tool.toolStatus !== 'success') continue
         if (name === 'view_media') {
           const viewed = tool.viewedImage ?? viewedImage(input, tool.toolResult)
           if (viewed) pushFile('viewed', viewed, String(tool.id))

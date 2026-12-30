@@ -38,6 +38,7 @@
                     :awaiting-reply="false" :elapsed-ms="sub.elapsedMs"
                     :image-result-keys="projection.imageResultKeys"
                     hide-viewed-images
+                    hide-image-generation-status
                     @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
                     @toggle="toggleActivity(sub.msg.id)" @detail="setToolExpanded"
                   />
