@@ -87,7 +87,7 @@ it.each(replyCases)('$driverId 新回复分批高亮，历史不重播（流式 
     await nextTick()
     const reply = () => host.querySelector('.msg.ai .msg-bubble')?.textContent?.trim()
     expect(reply()).toBe('正')
-    expect(frames.some(keys => keys.some(k => k.opacity === 1 && k.color && k.textShadow && k.textShadow !== 'none'))).toBe(true)
+    expect(frames.some(keys => keys.some(k => k.opacity === 1 && k.color && k.filter && k.filter !== 'none'))).toBe(true)
     if (streaming) {
       await vi.advanceTimersByTimeAsync(25)
       finished.value = true

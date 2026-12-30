@@ -1,10 +1,5 @@
 export const markdownStreamMotionDuration = 260
 
-export const streamHighlight = {
-  color: 'var(--theme-content-primary)',
-  textShadow: '0 0 4px rgb(var(--theme-content-rgb) / 30%)',
-}
-
 const streamFadeEasing = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'label' = 'body') {
@@ -13,30 +8,29 @@ export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'l
     label
       ? [
           {
-            opacity: 0.35,
-            filter: 'blur(1px)',
-            transform: 'translateY(5px)',
-            ...streamHighlight,
+            opacity: 0.2,
+            filter: 'blur(2.5px)',
+            transform: 'translateY(4px)',
+            color: 'var(--theme-content-primary)',
           },
           {
             opacity: 1,
-            filter: 'blur(0)',
+            filter: 'blur(0.6px)',
             transform: 'translateY(-0.5px)',
-            ...streamHighlight,
+            color: 'var(--theme-content-primary)',
             offset: 0.55,
           },
           {
             opacity: 1,
-            filter: 'blur(0)',
+            filter: 'none',
             transform: 'translateY(0)',
-            textShadow: 'none',
           },
         ]
       : [
-          { ...streamHighlight, opacity: 0, filter: 'blur(1px)', top: '4px', easing: 'ease-out' },
-          { ...streamHighlight, opacity: 1, filter: 'blur(0)', top: '-0.5px', offset: 0.35 },
-          { ...streamHighlight, top: '0px', offset: 0.5 },
-          { opacity: 1, filter: 'none', top: '0px', textShadow: 'none' },
+          { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(2.5px)', top: '4px', easing: 'ease-out' },
+          { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.6px)', top: '-0.5px', offset: 0.45 },
+          { opacity: 1, filter: 'blur(0)', top: '0px', offset: 0.75 },
+          { opacity: 1, filter: 'none', top: '0px' },
         ],
     { duration: markdownStreamMotionDuration, delay, easing: label ? streamFadeEasing : 'linear', fill: 'backwards' },
   )

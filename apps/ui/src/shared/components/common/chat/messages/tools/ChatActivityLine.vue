@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { animateStreamFade, streamHighlight } from '@/components/common/content/markdownStreamMotion'
+import { animateStreamFade } from '@/components/common/content/markdownStreamMotion'
 
 const props = withDefaults(defineProps<{
   button?: boolean
@@ -44,12 +44,12 @@ const sweepKey = computed(() => props.indicator === 'dots' ? props.label : (prop
 const vFadeGlyph = {
   mounted(element: HTMLElement, { value }: { value?: number }) {
     if ((value === undefined && !props.typing) || !element.textContent?.trim() || prefersReducedMotion()) return
-    // 前两拍上跳变清晰，第三拍回弹，随后七拍线性渐变到继承的文字色。
+    // 单层模糊收敛到清晰，避免 text-shadow 在字形变锐后留下重影。
     element.animate?.([
-      { ...streamHighlight, opacity: 0, filter: 'blur(1px)', transform: 'translateY(5px)', easing: 'ease-out' },
-      { ...streamHighlight, opacity: 1, filter: 'blur(0)', transform: 'translateY(-0.5px)', offset: 0.2 },
-      { ...streamHighlight, filter: 'none', transform: 'none', offset: 0.3 },
-      { textShadow: 'none' },
+      { color: 'var(--theme-content-primary)', opacity: 0, filter: 'blur(2.5px)', transform: 'translateY(4px)', easing: 'ease-out' },
+      { color: 'var(--theme-content-primary)', opacity: 1, filter: 'blur(0.8px)', transform: 'translateY(-0.5px)', offset: 0.45 },
+      { opacity: 1, filter: 'blur(0)', transform: 'none', offset: 0.75 },
+      { opacity: 1, filter: 'none', transform: 'none' },
     ], { delay: (value ?? 0) * sweepStepMs, duration: 10 * sweepStepMs, easing: 'linear', fill: 'backwards' })
   },
 }
