@@ -19,66 +19,87 @@ provide(mindAccessKey, mindAccess)
 const examples = [
   {
     key: 'dashboard', label: '看板',
-    body: `stack
-  grid 3
-    metric label=交付总数 value=24 unit=件
-    metric label=已确认 value=18 unit=件
-    metric label=待确认 value=6 unit=件
-  grid 2
-    chart kind=bar label=各类交付物 unit=件
-      point label=海报 value=12
-      point label=导览页 value=8
-      point label=邀请函 value=4
-    section label=确认进度
-      progress label=海报 value=10 max=12 color=success
-      progress label=导览页 value=5 max=8 color=info
-      progress label=邀请函 value=3 max=4`,
+    body: `@stack {
+  @grid(3) {
+    @metric(label: "交付总数", value: 24, unit: "件")
+    @metric(label: "已确认", value: 18, unit: "件")
+    @metric(label: "待确认", value: 6, unit: "件")
+  }
+  @grid(2) {
+    @chart(kind: bar, label: "各类交付物", unit: "件") {
+      @point(label: "海报", value: 12)
+      @point(label: "导览页", value: 8)
+      @point(label: "邀请函", value: 4)
+    }
+    @section(label: "确认进度") {
+      @progress(label: "海报", value: 10, max: 12, color: success)
+      @progress(label: "导览页", value: 5, max: 8, color: info)
+      @progress(label: "邀请函", value: 3, max: 4)
+    }
+  }
+}`,
   },
   {
     key: 'objects', label: '卡片',
-    body: `stack
-  grid 2
-    project ${BRAND_PROJECT_ID}
-    event 2
-  grid 2
-    section label=相关笔记
-      notes [1,2] density=compact
-    section label=相关项目
-      projects [4,8] density=compact`,
+    body: `@stack {
+  @grid(2) {
+    @project(${BRAND_PROJECT_ID})
+    @event(2)
+  }
+  @grid(2) {
+    @section(label: "相关笔记") {
+      @notes([1,2], density: compact)
+    }
+    @section(label: "相关项目") {
+      @projects([4,8], density: compact)
+    }
+  }
+}`,
   },
   {
     key: 'summary', label: '摘要',
-    body: `panel surface=card border=subtle padding=md
-  row
-    badge label=进行中 color=teal
-    text 本周交付 size=lg weight=bold
-  grid 3
-    ring label=完成率 value=75 unit=% color=teal
-    stack span=2
-      row
-        icon name=trend-up
-        text 近七天累计完成
-      sparkline values=[2,5,6,10,11,15,18] color=teal unit=件
-  divider
-  collapse label=查看明细
-    table columns=[类别,已确认,总数]
-      row values=[海报,9,12]
-      row values=[导览页,6,8]
-      row values=[邀请函,3,4]`,
+    body: `@panel(surface: card, border: subtle, padding: md) {
+  @row {
+    @badge(label: "进行中", color: teal)
+    @text("本周交付", size: lg, weight: bold)
+  }
+  @grid(3) {
+    @ring(label: "完成率", value: 75, unit: "%", color: teal)
+    @stack(span: 2) {
+      @row {
+        @icon(name: trend-up)
+        @text("近七天累计完成")
+      }
+      @sparkline(values: [2,5,6,10,11,15,18], color: teal, unit: "件")
+    }
+  }
+  @divider
+  @collapse(label: "查看明细") {
+    @table(columns: [类别,已确认,总数]) {
+      @row(values: [海报,9,12])
+      @row(values: [导览页,6,8])
+      @row(values: [邀请函,3,4])
+    }
+  }
+}`,
   },
   {
     key: 'controls', label: '表单',
-    body: `grid 2
-  section label=印刷预算
-    slider id=cost label=预计支出 min=0 max=5000 value=3000
-    input id=budget label=预算上限（元） inputType=number value=5000
-    metric label=预算使用率 unit=% bind=cost/budget
-  section label=送印检查
-    checklist id=proof label=确认以下项目
-      item label=核对成品尺寸
-      item label=检查出血范围
-      item label=确认印刷色样
-    progress label=已确认 max=3 bind=count:proof`,
+    body: `@grid(2) {
+  @section(label: "印刷预算") {
+    @slider(id: cost, label: "预计支出", min: 0, max: 5000, value: 3000)
+    @input(id: budget, label: "预算上限（元）", inputType: number, value: 5000)
+    @metric(label: "预算使用率", unit: "%", bind: ratio(cost, budget))
+  }
+  @section(label: "送印检查") {
+    @checklist(id: proof, label: "确认以下项目") {
+      @item(label: "核对成品尺寸")
+      @item(label: "检查出血范围")
+      @item(label: "确认印刷色样")
+    }
+    @progress(label: "已确认", max: 3, bind: count(proof))
+  }
+}`,
   },
 ]
 const selected = ref(examples[0]!.key)

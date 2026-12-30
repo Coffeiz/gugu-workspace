@@ -9,6 +9,17 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 3]] as const) {
     await page.goto('/references/smart-compare.html')
     const view = page.locator('#review .chat-smart-layout-view')
     await expect(view.locator('.chat-smart-object,.artifact-file')).toHaveCount(26)
+    const hero = view.locator('.smart-hero')
+    const badges = hero.locator('.smart-badge')
+    await expect(badges).toHaveCount(2)
+    const [first, second] = await badges.evaluateAll(items => items.map(el => el.getBoundingClientRect().top))
+    expect(first).toBe(second)
+    const cover = (await hero.getByAltText('山海日落').boundingBox())!
+    const frame = (await hero.boundingBox())!
+    expect(cover.width).toBeCloseTo(frame.width - 2, 0)
+    expect(cover.height).toBeCloseTo(Math.max(96,cover.width / 4), 0)
+    expect(await hero.evaluate(el => getComputedStyle(el).borderStyle)).toBe('solid')
+    await expect(view.locator('.chat-smart-section').first()).toHaveCSS('border-top-width','0px')
     const stacks = view.locator('[data-columns="3"] > .chat-smart-layout')
     await expect(stacks).toHaveCount(3)
     const tops = await stacks.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
@@ -61,14 +72,14 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 3]] as const) {
 
 test('画布使用项目色，饼图筛选保留颜色，主题切换更新语义色', async ({ page }) => {
   await page.goto('/references/smart-compare.html')
-  const pie = page.locator('[data-smart-chart="pie"]')
+  const pie = page.locator('#review [data-smart-chart="pie"]')
   const dots = pie.locator('[data-smart-pie-legend] li > span:first-child')
   await expect(dots).toHaveCount(4)
   const colors = () => dots.evaluateAll(items => items.map(el => getComputedStyle(el).backgroundColor))
   const initial = await colors()
   expect(new Set(initial).size).toBe(4)
   for (const label of ['每周进度','印刷数量','交付构成']) {
-    const chart = page.locator('figure').filter({hasText:label})
+    const chart = page.locator('#review figure').filter({hasText:label})
     // 从画布读出已绘制的像素，避免只验证 DSL 属性、图例却漏掉图形本身。
     await expect.poll(() => chart.evaluate(root => {
       const canvas = root.querySelector('canvas')!
@@ -91,20 +102,20 @@ test('画布使用项目色，饼图筛选保留颜色，主题切换更新语�
   expect([updated[0],updated[2]]).toEqual([initial[1],initial[3]])
 })
 
-test('增强和基础 DSL 独立展示原文、交互和主题', async ({ page }) => {
+test('组件示例独立展示原文、交互和主题', async ({ page }) => {
   await page.goto('/references/smart-compare.html')
   const samples = page.locator('.samples')
-  await expect(samples.getByRole('article')).toHaveCount(8)
+  await expect(samples.getByRole('article')).toHaveCount(4)
   await expect(samples.getByText(/组件或参数无效|无法显示/)).toHaveCount(0)
   await expect(samples.locator('[data-smart-error]')).toHaveCount(0)
   await expect(samples.getByRole('meter')).toHaveAttribute('aria-valuenow','75')
+  await samples.getByAltText('海岸灯塔').scrollIntoViewIfNeeded()
   await expect.poll(() => samples.getByAltText('海岸灯塔').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   const stats = samples.getByRole('article').last()
   await stats.getByText('查看交付明细').click()
   await expect(stats.locator('summary svg')).toBeVisible()
   await expect(stats.getByRole('row')).toHaveCount(4)
-  await samples.getByRole('button', { name:'查看交付明细' }).first().click()
-  await expect(samples.getByText('装裱交接')).toHaveCount(2)
+  await expect(stats.getByText('装裱交接')).toBeVisible()
   await stats.getByRole('button', {name:'查看原文'}).click()
   await expect(samples.locator('pre')).toHaveCount(1)
   await expect(stats.locator('pre')).toContainText('sparkline')
@@ -140,4 +151,119 @@ test('内嵌插画随主题更新，可放大和查看 DSL，窄屏不溢出', a
   await card.getByRole('button',{name:'查看原文'}).click()
   await expect(card.locator('pre')).toContainText('token:primary')
   expect(await card.evaluate(el=>el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('项目工作台保留项目配对、折叠流程图和联动筛选', async ({ page }) => {
+  await page.setViewportSize({width:1192,height:954})
+  await page.goto('/references/smart-compare.html')
+  const auto = page.locator('#dashboard')
+  await expect(auto.locator('.chat-smart-object,.artifact-file')).toHaveCount(22)
+  await expect(auto.locator('.smart-vector img')).toHaveCount(2)
+  await expect(auto).not.toContainText(/参数无效|无法显示|格式有误/)
+  await expect(auto.locator('.smart-vector img').last()).toBeHidden()
+  await auto.getByText('查看流水线示意图').click()
+  await expect(auto.locator('.smart-vector img').last()).toBeVisible()
+  const positions = async () => auto.locator('.chat-smart-objects.is-detail').evaluateAll(cards =>
+    cards.map(card => card.getBoundingClientRect().top))
+  await expect.poll(async()=>new Set(await positions()).size).toBe(1)
+  expect(await positions()).toHaveLength(3)
+  await auto.getByRole('slider').fill('40')
+  await expect(auto.locator('[data-smart-filter] li:visible')).toHaveCount(1)
+  await expect(auto.getByText('1个',{exact:true})).toBeVisible()
+  await expect(auto.getByRole('slider')).toHaveValue('40')
+  await page.setViewportSize({width:390,height:844})
+  await expect.poll(async()=>new Set(await positions()).size).toBe(3)
+  await expect.poll(()=>auto.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('切换视角时同一行的十类对象按容器换行，不塌缩成竖线', async ({ page }) => {
+  await page.goto('/references/smart-compare.html')
+  const overview = page.locator('#packing')
+  const row = overview.locator('.smart-inline')
+  await expect(row.locator('.chat-smart-object,.artifact-file')).toHaveCount(19)
+  for (const width of [1192,390,800]) {
+    await page.setViewportSize({width,height:900})
+    await overview.getByRole('button',{name:'到期时间轴'}).click()
+    await expect(overview.getByText('未来 120 天到期 · 最近 3 项')).toBeVisible()
+    await overview.getByRole('button',{name:'对象总览'}).click()
+    await expect(row).toBeVisible()
+    const boxes = await row.locator(':scope > .chat-smart-objects').evaluateAll(nodes =>
+      nodes.map(n => {
+        const {width,top,height} = n.getBoundingClientRect()
+        return {width,top,height}
+      }))
+    expect(boxes).toHaveLength(10)
+    expect(boxes.every(b=>b.width >= 200 && b.height > 20)).toBe(true)
+    expect(new Set(boxes.map(b=>b.top)).size).toBeGreaterThan(1)
+    expect(boxes[0]!.top === boxes[1]!.top).toBe(width > 390)
+    expect(await row.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+})
+
+test('对象等待期间预留卡片空间，完成后可打开，重新加载不堆叠文字', async ({ page }) => {
+  await page.goto('/references/smart-compare.html#loading')
+  const demo = page.locator('#loading')
+  const preview = demo.locator('.chat-host').first()
+  for (const [width, theme] of [[390, 'dark'], [1060, 'light'], [1300, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+    await expect(preview.locator('[aria-busy=true]').first()).toBeVisible()
+    await expect(preview.locator('.skeleton-block').first()).toBeVisible()
+    await expect(preview).not.toContainText('加载中')
+    await expect(preview.getByRole('button')).toHaveCount(0)
+    const columns = () => preview.locator('[data-smart-objects]').evaluateAll(nodes =>
+      new Set(nodes.map(node=>node.getBoundingClientRect().left)).size)
+    await expect.poll(columns).toBe(width===1300 ? 2 : 1)
+    const height = (await preview.boundingBox())!.height
+    await demo.getByRole('button', { name:'完成加载' }).click()
+    await expect(preview.locator('[aria-busy=true], .skeleton-block')).toHaveCount(0)
+    await expect(preview.locator('.chat-smart-object,.artifact-file')).toHaveCount(6)
+    await expect.poll(columns).toBe(width===1300 ? 2 : 1)
+    await expect.poll(async()=>Math.abs((await preview.boundingBox())!.height - height)).toBeLessThan(12)
+    await preview.getByRole('button', { name:/海岸线摄影展/ }).first().click()
+    await expect(page.getByRole('dialog')).toContainText('海岸线摄影展')
+    await page.getByRole('button', { name:'关闭', exact:true }).click()
+    await demo.getByRole('button', { name:'重新加载' }).click()
+  }
+})
+
+test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
+  await page.setViewportSize({width:1100,height:960})
+  await page.goto('/references/smart-compare.html#packing')
+  const paired = page.locator('#packing')
+  await paired.getByText('查看原文').click()
+  await expect(paired.locator('pre')).toContainText('ratio(demoDone, demoAll)')
+  await paired.getByText('收起原文').click()
+  await expect(paired.locator('.chat-smart-object,.artifact-file')).toHaveCount(19)
+  await expect(paired).not.toContainText(/参数无效|无法显示|格式有误/)
+  const chart = (await paired.locator('figure').boundingBox())!
+  const check = (await paired.locator('fieldset').boundingBox())!
+  expect(chart.x).toBeGreaterThanOrEqual(check.x+check.width)
+  expect(Math.abs(chart.y-check.y)).toBeLessThan(12)
+  await paired.getByRole('checkbox').last().check()
+  await expect(paired.getByText('3分',{exact:true})).toBeVisible()
+  await paired.getByRole('spinbutton').first().fill('9')
+  await expect(paired).toContainText('33.33%')
+  await paired.getByText('到期时间轴').click()
+  await expect(paired.getByText('动画剪辑 · 交付截止')).toBeVisible()
+  await paired.getByText('对象总览').click()
+  const first = paired.getByRole('spinbutton').first()
+  await first.focus()
+  for (const width of [1100,760,390,310,1100]) {
+    await page.setViewportSize({width,height:960})
+    await expect.poll(()=>paired.locator('.smart-inline').evaluate(row=>{
+      const outer = row.getBoundingClientRect()
+      const boxes = Array.from(row.children,child=>child.getBoundingClientRect())
+      return boxes.length===10 && boxes.every((b,i)=>b.width>200 && b.height>20 &&
+        b.bottom<=outer.bottom+1 && b.right<=outer.right+1 &&
+        boxes.slice(0,i).every(a=>a.bottom<=b.top || b.bottom<=a.top || a.right<=b.left || b.right<=a.left))
+    })).toBe(true)
+    await expect(first).toBeFocused()
+    await expect(first).toHaveValue('9')
+    await expect(paired.getByRole('checkbox').last()).toBeChecked()
+    await expect.poll(()=>paired.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+    const [left,right] = await paired.getByRole('spinbutton').evaluateAll(inputs =>
+      inputs.map(el=>el.getBoundingClientRect().top))
+    expect(left===right).toBe(width!==310)
+  }
 })
