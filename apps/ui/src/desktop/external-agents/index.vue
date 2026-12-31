@@ -170,7 +170,7 @@ const selectedGuguId = computed<number | null>(() => {
         @workspace="agents.switchWorkspace"
         @cancel="agents.cancelCurrentTurn"
         @reconcile="agents.reconcileCurrentSession"
-        @respond="agents.respondInteraction"
+        :respond="agents.respondInteraction"
       />
     </div>
 

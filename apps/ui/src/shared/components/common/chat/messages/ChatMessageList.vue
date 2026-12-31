@@ -46,7 +46,7 @@
                 <div v-else-if="sub.msg.role === 'context_compacted'" :data-turn-source="sourceIndex(entry, index)" class="chat-context-compacted">
                   {{ t('chatUi.contextCompacted') }}
                 </div>
-                <div v-else-if="sub.msg.role === 'system'" :data-turn-source="sourceIndex(entry, index)" class="ea-msg-system">
+                <div v-else-if="sub.msg.role === 'system'" :data-turn-source="sourceIndex(entry, index)" class="chat-context-compacted ea-msg-system">
                   {{ sub.msg.text }}
                 </div>
                 <div v-else :class="['msg', sub.msg.agentMessage ? 'member' : sub.msg.role]" :data-turn-source="sourceIndex(entry, index)" :data-db-id="sub.msg.dbId || ''" :data-subagent-id="sub.msg.subagentChildId || undefined">
@@ -92,7 +92,7 @@
         <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">
           {{ t('chatUi.contextCompacted') }}
         </div>
-        <div v-else-if="msg.role === 'system'" class="ea-msg-system">
+        <div v-else-if="msg.role === 'system'" class="chat-context-compacted ea-msg-system">
           {{ msg.text }}
         </div>
         <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''" :data-subagent-id="msg.subagentChildId || undefined"
@@ -863,15 +863,5 @@ defineExpose({
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   text-align: center;
-}
-.ea-msg-system {
-  align-self: center;
-  width: fit-content;
-  margin-inline: auto;
-  padding: var(--space-xs) var(--space-md);
-  border-radius: var(--radius-pill);
-  background: var(--surface-soft);
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
 }
 </style>

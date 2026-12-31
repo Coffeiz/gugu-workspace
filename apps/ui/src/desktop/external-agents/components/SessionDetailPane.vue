@@ -100,6 +100,7 @@ const props = defineProps({
     type: Function as PropType<(files: MediaContent[], text: string, references: string[], steer?: boolean) => Promise<boolean>>,
     required: true,
   },
+  respond: Function as PropType<(payload: { optionId?: string; answer?: string; followUp?: string }) => Promise<boolean>>,
   savingPreference: Boolean,
   switchingWorkspace: Boolean,
   creating: Boolean,
@@ -122,9 +123,11 @@ const emit = defineEmits<{
   cancel: []
   selectModel: [id: string, effort?: string]
   reconcile: []
-  respond: [payload: { optionId?: string; answer?: string }]
   'update:draftText': [value: string]
 }>()
+
+// 未注入响应回调时保持卡片可渲染但不提交，供预览与测试挂载使用。
+const noRespond = async () => false
 
 function renameHandler(id: string) {
   return (title: string) => emit('rename', id, title)
@@ -519,13 +522,14 @@ const projected = computed(() =>
               </button>
               <span class="msg-run-detail">{{ label(failureMessage) }}</span>
             </div>
-            <InteractionPromptCard
-              v-if="detail.pendingInteraction && !detail.pendingInteraction.expired"
-              :key="detail.pendingInteraction.requestId"
-              :interaction="detail.pendingInteraction"
-              :driver-id="detail.driverId"
-              @respond="emit('respond', $event)"
-            />
+            <div v-if="detail.pendingInteraction && !detail.pendingInteraction.expired" class="ea-interaction-slot">
+              <InteractionPromptCard
+                :key="detail.pendingInteraction.requestId"
+                :interaction="detail.pendingInteraction"
+                :driver-id="detail.driverId"
+                :respond="respond ?? noRespond"
+              />
+            </div>
           </template>
         </ChatMessageList>
       </div>
@@ -700,6 +704,11 @@ const projected = computed(() =>
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+
+/* 卡片落在消息滚动区末尾，补齐与真实消息行一致的内边距，宽度上限才能对齐原生消息列。 */
+.ea-interaction-slot {
+  padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs);
 }
 
 .ea-hint-center {

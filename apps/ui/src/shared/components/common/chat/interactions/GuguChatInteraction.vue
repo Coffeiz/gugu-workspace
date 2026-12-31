@@ -145,8 +145,9 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { CUSTOM_REPLY_OPTION_ID, type ChatMessage, type InteractionAnswerMode } from '../chatTypes'
 
-const props = withDefaults(defineProps<{ msg: ChatMessage; answerMode?: InteractionAnswerMode; emailTool?: { status: ChatMessage['toolStatus']; result: unknown } }>(), {
+const props = withDefaults(defineProps<{ msg: ChatMessage; answerMode?: InteractionAnswerMode; customReplyLocal?: boolean; emailTool?: { status: ChatMessage['toolStatus']; result: unknown } }>(), {
   answerMode: 'composer',
+  customReplyLocal: false,
 })
 const resolved = ref(Boolean(props.msg.interaction?.resolved))
 const submitting = ref(Boolean(props.msg.interaction?.submitting))
@@ -378,7 +379,8 @@ function optionSelected(id: string) {
 
 function onOptionClick(option: { id: string; label: string; token: string }) {
   if (resolved.value || submitting.value || expired.value) return
-  if (option.id === CUSTOM_REPLY_OPTION_ID && (isMultiple.value || (customInputActive.value && props.answerMode === 'inline'))) {
+  // 外部智能体等调用方自行处理自定义回复时，行内点击只展开本地输入框，不提交自定义选项。
+  if (option.id === CUSTOM_REPLY_OPTION_ID && (isMultiple.value || (props.answerMode === 'inline' && (customInputActive.value || props.customReplyLocal)))) {
     customExpanded.value = !customExpanded.value
     return
   }

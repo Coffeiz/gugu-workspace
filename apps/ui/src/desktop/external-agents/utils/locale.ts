@@ -112,6 +112,9 @@ const labels: Record<string, readonly [string, string]> = {
   输入你的回答: ['Your answer', '回答を入力'],
   提交回答: ['Submit answer', '回答を送信'],
   需要回答: ['Question', '質問'],
+  跳过: ['Skip', 'スキップ'],
+  提交所选: ['Submit selected', '選択内容を送信'],
+  在对话中回复: ['Reply in chat instead', 'チャットで回答'],
   请求修改文件: ['File change request', 'ファイル変更の確認'],
   '请核对操作范围，仅本次有效。': ['Check the scope before allowing this action once.', '操作範囲を確認してください。今回のみ有効です。'],
   '无法核实操作范围或客户端未提供单次许可，只能拒绝。': [

@@ -231,8 +231,44 @@ export function externalChatMessages(
       sourceById.set(id, msg)
       chat.push(item)
     }
+    if (msg.questionRecord?.items.length) {
+      const id = chat.length + 1
+      sourceById.set(id, msg)
+      const items = msg.questionRecord.items
+      chat.push({
+        id,
+        _syncKey: msg.id,
+        _createdAt: msg.createdAt,
+        role: 'interaction',
+        text: '',
+        time: displayTime(msg.createdAt),
+        interaction: {
+          promptId: id,
+          kind: 'question',
+          title: local('需要回答', 'Question', '質問'),
+          body: '',
+          options: [],
+          resolved: true,
+          questions: items.map((item, index) => ({ id: `question-${index}`, title: item.question })),
+          questionAnswers: items.map((item, index) => ({ question_id: `question-${index}`, text: item.answer })),
+        },
+      })
+      continue
+    }
     if (msg.text || !msg.tools?.length) {
       const id = chat.length + 1
+      if (msg.notice) {
+        sourceById.set(id, msg)
+        chat.push({
+          id,
+          _syncKey: msg.id,
+          _createdAt: msg.createdAt,
+          role: 'system',
+          text: msg.notice.text,
+          time: displayTime(msg.createdAt),
+        })
+        continue
+      }
       const isUser = msg.role === 'user'
       const isCompacted = msg.role === 'context_compacted'
       const isSystem = msg.role === 'system'
@@ -287,16 +323,22 @@ export function externalChatRows(
     }
     if (msg.text || !msg.tools?.length) {
       source.push(msg)
-      chat.push({ id: chat.length + 1, role: msg.role === 'user' ? 'user' : msg.role === 'context_compacted' ? 'context_compacted' : 'ai', text: msg.text, time: displayTime(msg.createdAt) })
+      const notice = msg.notice?.text
+      const role = notice || msg.role === 'system' ? 'system'
+        : msg.role === 'user' ? 'user'
+        : msg.role === 'context_compacted' ? 'context_compacted' : 'ai'
+      chat.push({ id: chat.length + 1, role, text: notice ?? msg.text, time: displayTime(msg.createdAt) })
     }
   }
   return projectChatRows(chat).rows.map(({ messageIndex, tools }) => {
     const msg = source[messageIndex]!
-    const { body: main, files } = msg.role === 'user' && !msg.handoffFrom
-      ? splitFiles(msg.text) : { body: msg.text, files: [] }
-    const { body, quotes } = msg.role === 'user' && !msg.handoffFrom
+    const notice = msg.notice?.text
+    const plainUser = msg.role === 'user' && !msg.handoffFrom && !notice
+    const { body: main, files } = plainUser
+      ? splitFiles(msg.text) : { body: notice ?? msg.text, files: [] }
+    const { body, quotes } = plainUser
       ? splitChatMessageQuotes(main)
-      : { body: msg.text, quotes: [] }
+      : { body: notice ?? msg.text, quotes: [] }
     return { msg, tools, body, quotes, files, timestamp: chat[messageIndex]!.time }
   })
 }

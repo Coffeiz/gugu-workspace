@@ -817,20 +817,42 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
-  async function respondInteraction(payload: { optionId?: string; answer?: string }) {
+  async function respondInteraction(payload: { optionId?: string; answer?: string; followUp?: string }): Promise<boolean> {
     const detail = selectedDetail.value
-    if (!detail?.pendingInteraction) return
+    if (!detail?.pendingInteraction) return false
+    const followUp = payload.followUp?.trim()
     try {
-      update(
-        await service.detail({
-          action: 'respond',
-          id: detail.id,
-          requestId: detail.pendingInteraction.requestId,
-          payload,
-        }),
-      )
+      const result = await service.detail({
+        action: 'respond',
+        id: detail.id,
+        requestId: detail.pendingInteraction.requestId,
+        payload: {
+          ...(payload.optionId !== undefined && { optionId: payload.optionId }),
+          ...(payload.answer !== undefined && { answer: payload.answer }),
+        },
+      })
+      update(result)
+      if (!followUp || selectedSessionId.value !== result.id) return true
+      // 问卷协议不接受自由文本：取消提问后把自定义答案作为下一条消息发送；仍在收尾时先入队，等本轮结束自动发出。
+      const enqueue = isExternalRunActive(result.state) || !!result.queue?.length
+      try {
+        update(await service.detail({
+          action: 'send',
+          id: result.id,
+          directoryId: result.directoryId,
+          text: followUp,
+          files: [],
+          references: [],
+          clientId: crypto.randomUUID(),
+          ...(enqueue && { enqueue: true as const }),
+        }))
+      } catch (error) {
+        showAppError(errorMessage(error))
+      }
+      return true
     } catch (error) {
       showAppError(errorMessage(error))
+      return false
     }
   }
 
