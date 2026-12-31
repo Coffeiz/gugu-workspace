@@ -7,7 +7,7 @@ import { formatSqliteAgentOverview } from '../../../src/runtime/context-sqlite-o
 import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
 import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '@gugu/agent/models'
 import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/runtime/agent-index.js'
-import { connectProviderHarness } from '@gugu/agent/providers/runtime'
+import { DEFAULT_PROVIDER_CONTINUATION_TTL_MS, connectProviderHarness } from '@gugu/agent/providers/runtime'
 import { ProviderError, classifyProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
 import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
@@ -512,7 +512,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const context = await createCanonicalContextPort(value.context).prepare(identity, new AbortController().signal)
     if (isEarlyExit(context)) throw new Error('合成上下文不应早退')
     const continuationRef = await value.provider.stageContinuation({ identity, round: 1, modelIdentity: context.modelIdentity, accessScopeHash: context.accessScopeHash, areaDigest: context.prepared.digest, value: { private: '合成私有续接' } })
-    if (kind === '过期') now = 15 * 60_000
+    if (kind === '过期') now = DEFAULT_PROVIDER_CONTINUATION_TTL_MS
     if (kind === '成功收尾') value.provider.finishRun(identity)
     const target = kind === '跨Run' ? { ...identity, runId: 'other-run' } : identity
     const stream = value.provider.stream({ identity: target, context: { ...context, identity: target, continuationRef }, round: 2, replyChoice: 'reply', signal: new AbortController().signal })
