@@ -486,6 +486,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
       if (method === 'agent.schedules.im.deliver' || method === 'agent.im.replyWake') outbound.push(params)
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
+      // 后台唤醒要用同一份模型配置续跑；宿主不实现它会停在 registered，等不到第 6 轮。
+      if (method === 'agent.memory.resolveReflectionModel') return config
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
