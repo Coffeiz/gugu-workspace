@@ -103,7 +103,7 @@ export { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/con
 
 export { createSearcherReferenceSearch, createSearcherReferenceShell } from '@gugu/agent/subagent/searcher/references'
 
-export { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
+export { resolveSessionTurnScene, sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
 
 export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapshot } from '@gugu/agent/sessions/selection-reference'
 

@@ -1,7 +1,7 @@
 import { projectSkillDirectoryEntry } from '@gugu/core/skills'
 import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
 import type { Pool } from 'pg'
-import { agentCurrentTimeReminder, asAgentContextRecord, type AgentStaticPromptInput, type CanonicalContextPorts,
+import { agentCurrentTimeReminder, asAgentContextRecord, resolveSessionTurnScene, type AgentStaticPromptInput, type CanonicalContextPorts,
   type ContextDataPorts, type ContextSourcePorts, type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/core/agent'
 import { type ImActor } from '@gugu/core/im/access'
 import { imActorContextPolicy, imCanUseTool } from '@gugu/agent/scenes/im/index'
@@ -179,7 +179,8 @@ export async function createImAgentContextServices(options: {
       assertSelection(candidate, target)
       const preferences = asAgentContextRecord(restrictedGroupStyle ?? (selection.contextPolicy.loadOwnerContext ? styles ?? {} : {}), 'IM 样式偏好')
       return { base: prompts.base, persona: prompts.persona, skills: prompts.skills, policy: prompts.policy,
-        afterBasePrompt: prompts.group, skillIndex, timezone, now: new Date(options.now()), groupChat: selection.groupChat, scene: 'im',
+        afterBasePrompt: prompts.group, skillIndex, timezone, now: new Date(options.now()), groupChat: selection.groupChat,
+        scene: resolveSessionTurnScene({ imBound: true, localReply: false }),
         locale: typeof preferences.locale === 'string' ? preferences.locale : selection.locale,
         personalityPreferenceEnabled: truthy(preferences.personality_preference_enabled),
         personalityPreference: typeof preferences.personality_preference === 'string' ? preferences.personality_preference : undefined,

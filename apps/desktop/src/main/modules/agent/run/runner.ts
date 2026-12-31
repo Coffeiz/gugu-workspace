@@ -15,7 +15,7 @@ import {
   createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
   createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
   createSqliteAgentSessionSource, createSubagentServiceTools, privateImAskUserPolicy, imAskUserPolicy, loadSqliteAgentRunSecret,
-  expediteExternalWaits, projectRecentAttachments, resolveMaxImagesPerRequest, sceneAllowsPrompt, sceneAllowsTool,
+  expediteExternalWaits, projectRecentAttachments, resolveMaxImagesPerRequest, resolveSessionTurnScene, sceneAllowsPrompt, sceneAllowsTool,
   selectHostAgentTools, stableJson, type AgentScene, type RecentAttachmentRow,
 } from '@gugu/core/agent'
 import {
@@ -492,10 +492,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       }
     }
+    const scene: AgentScene = resolveSessionTurnScene({ imBound: Boolean(imBinding), localReply: desktopReply })
     const selection = {
       modelIdentity: config ? reflectionModelIdentity(config) : '',
       contextWindow: typeof config?.context_tokens === 'number' ? config.context_tokens : DEFAULT_LLM_CONTEXT_TOKENS,
-      locale, groupChat, workspaceBinding, scene: imSession ? 'im' as const : 'default' as const,
+      locale, groupChat, workspaceBinding, scene,
       contextPolicy: { loadOwnerContext: !groupChat, memoryEnabled: !groupChat },
       // 业务内容版本由 currentRevision 返回，访问范围只绑定可信身份和上下文策略。
       contextScopeKey: groupChat ? 'desktop-im-group' : 'desktop-overview',
@@ -506,7 +507,6 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const contextState = createDesktopContextState(resumeIdentity)
     const agentClock = { now: () => new Date(), timezone: async () => contextState.timezone }
     const prompts = readAgentPromptSet(promptDirectory)
-    const scene: AgentScene = imSession ? 'im' : 'default'
     const desktopDisabledTools = new Set<string>(DESKTOP_DISABLED_AGENT_TOOLS)
     const sceneBuiltins = filterBuiltinSkillsByDisabledTools(
       imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins,
