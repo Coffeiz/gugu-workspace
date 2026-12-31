@@ -89,7 +89,7 @@ test('附件随授权的协作目标原样传递，禁止伪造来源、绕过�
 test('子任务读取和列表误传会话筛选条件时，修正示例仍指向子任务', () => {
   const grants = ['agent_inspect', 'agent_read', 'agent_list']
   for (const [name, input, extra] of [
-    ['agent_read', { target: 'child:1234abcd' }, { run_id: '1234abcd' }],
+    ['agent_read', { target: 'child:1234abcd' }, { delivery_id: '1234abcd' }],
     ['agent_list', { type: 'subagent' }, { status: 'failed' }],
   ] as const) {
     const args = { ...input, ...extra, limit: 10 }
@@ -101,13 +101,15 @@ test('子任务读取和列表误传会话筛选条件时，修正示例仍指�
   }
 })
 
-test('子会话等待准确传递执行号，历史读取不接受执行号', () => {
+test('子会话等待与历史读取准确传递执行号，历史读取仍拒绝投递号', () => {
   const target = 'child:1234abcd'
   const run_id = '01234567-abcd-4123-9123-456789abcdef'
   const input = { targets: [{ target, run_id }] }
   assert.deepEqual(resolveAgentAction('agent_wait', input, ['agent_wait'])?.args,
     { childId: '1234abcd', runId: run_id })
-  assert.equal(resolveAgentAction('agent_read', { target, run_id }, ['agent_inspect']), null)
+  assert.deepEqual(resolveAgentAction('agent_read', { target, run_id }, ['agent_inspect'])?.args,
+    { childId: '1234abcd', history: true, runId: run_id })
+  assert.equal(resolveAgentAction('agent_read', { target, delivery_id: 'delivery' }, ['agent_inspect']), null)
   const row = receipt('agent_wait', { childId: '1234abcd', run_id, status: 'completed', finalMessage: '指定轮次' })
   assert.equal(row.run_id, run_id)
   assert.equal(row.final_message, '指定轮次')

@@ -155,6 +155,7 @@ test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_acti
       assert.deepEqual(p1.rounds[0]!.tool_summary, {
         total: 2, success: 1, failed: 0, cancelled: 0, active: 0, unknown: 1,
         elapsed_ms: 400, wall_ms: 500,
+        started_at: '1970-01-01T00:00:01.000Z', ended_at: '1970-01-01T00:00:01.500Z',
         tools: [{ name: 'shell', count: 2 }],
         failures: [],
         tools_truncated: false,
