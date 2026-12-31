@@ -242,8 +242,9 @@ it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前�
   expect(texts[2]).toContain('[target]child:' + childId)
 })
 
-it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释放会话'] as const)('父 Run 的子任务处理：%s', async mode => {
+it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释放会话', '重复等待'] as const)('父 Run 的子任务处理：%s', async mode => {
   const detached = mode === '登记后释放会话'
+  const duplicate = mode === '重复等待'
   const any = mode === '空参数收件箱'
   const background = mode === '后台派单'
   let now = Date.parse('2026-01-01T00:00:00.000Z')
@@ -253,6 +254,8 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
   let waitCalls = 0
   const consumed: string[] = []
   let completedHistory: string | undefined
+  let detachedContext = ''
+  let rounds = 0
   // 指定子任务和空参数等待均走生产工具校验。
   const parentTools = createSubagentServiceTools(toolContracts)
   expect(parentTools.some(tool => tool.definition.name === 'agent_inbox')).toBe(false)
@@ -262,17 +265,27 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
     async execute() {
       if (tool.definition.name === 'agent_wait') waitCalls++
       return { kind: 'completed', successful: true, mutated: false,
-        value: tool.definition.name === 'agent_wait' ? (any ? { finals: [{ childId, status: 'completed' }] } : { childId, status: detached ? 'queued' : 'completed' }) :
+        value: tool.definition.name === 'agent_wait' ? (any ? { finals: [{ childId, status: 'completed' }] } : { childId, status: detached || duplicate ? 'queued' : 'completed' }) :
           { action: 'spawn', run: { childId, status: 'queued' } } }
     },
   })), authorize: async () => true })
   const options = runtime(registry.tools, {
     async *stream({ round, context }) {
+      rounds = round
       if (round === 1) yield* events('', [{ id: 'start', name: 'agent_create',
         input: { type: 'subagent', agent_id: 'builtin:searcher', task: '合成研究', ...(background ? { allow_background_report: true } : {}) } }])
       else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { targets: [{ target: 'child:' + childId }] } }])
       else if (background) {
         yield* events('继续处理其他事务')
+      }
+      else if (duplicate) {
+        yield* round === 3
+          ? events('', [{ id: 'wait-again', name: 'agent_wait', input: { targets: [{ target: 'child:' + childId }] } }])
+          : events('已登记后台等待，完成后会回来汇报')
+      }
+      else if (detached) {
+        detachedContext = JSON.stringify(context.prepared.area.entries)
+        yield* events('已登记后台等待，完成后会回来汇报')
       }
       else {
         expect(JSON.stringify(context.prepared.area.entries).split(finalMessage)).toHaveLength(2)
@@ -291,7 +304,7 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
     ...store,
     async hasPendingSubagents(_id: RunIdentity, excluded?: readonly string[]) { return !ready && !excluded?.includes(childId) },
     async readAgentInbox() { return [] },
-    ...(detached ? { async readBackgroundWaitTarget(_id: RunIdentity, child: string) {
+    ...(detached || duplicate ? { async readBackgroundWaitTarget(_id: RunIdentity, child: string) {
       return child === childId && !ready ? { parentRunId: identity.runId, status: 'queued' as const } : null
     } } : {}),
     async isSubagentPending(_id: RunIdentity, child: string) { return child === childId && !ready },
@@ -304,6 +317,10 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
   } } }
   const { state: started, events: runEvents } = await collect(createCanonicalRunner(binding).start(identity))
   if (detached) {
+    expect(started.status).toBe('completed')
+    expect(rounds).toBe(3)
+    expect(detachedContext).toContain('agent_wait')
+    expect(detachedContext).not.toContain(finalMessage)
     expect(completedHistory).toBe('success')
     expect(started).toMatchObject({ status: 'completed', backgroundWaits: [{
       childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: null,
@@ -318,6 +335,13 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
       async interaction() { throw new Error('后台等待不需要用户交互') },
     })
     expect(projected).toContainEqual(expect.objectContaining({ type: 'done', background_wait: true }))
+    return
+  }
+  if (duplicate) {
+    expect(started).toMatchObject({ status: 'completed', text: '已登记后台等待，完成后会回来汇报' })
+    expect(started.backgroundWaits).toEqual([expect.objectContaining({ childId, toolCallId: 'wait' })])
+    expect(waitCalls).toBe(2)
+    expect(consumed).toEqual([])
     return
   }
   if (background) {

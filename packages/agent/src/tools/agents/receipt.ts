@@ -40,7 +40,7 @@ export function nextAgentAction(name: string, row: Row): string {
   if (row.dispatch === 'reported') return '已回报来源会话，无需等待或重复发送。'
   if (row.dispatch === 'queued') return '消息已排队，需要结果时用 target 和 delivery_id 调用 agent_wait。'
   if (row.timed_out || row.state === 'timed_out') return '等待超时不会取消任务。可继续其他工作，稍后用 agent_read 核对进展。'
-  if (row.state === 'registered') return '已登记后台等待，回报到达后会唤醒，无需轮询。'
+  if (row.state === 'registered') return '已登记后台等待，可先向用户说明；回报到达后会唤醒，无需轮询或重复等待。'
   if (row.state === 'interaction' || row.pending_interaction || status === 'waiting' || status === 'waiting_confirmation') {
     const pending = row.pending_interaction as Row | undefined
     if (pending?.can_respond === false) return '请主人在原会话处理请求，不要代答。'

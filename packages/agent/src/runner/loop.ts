@@ -52,6 +52,16 @@ function artifactFiles(artifact: ReturnType<typeof portableSnapshot>) {
 }
 
 
+/** 同一后台等待目标只登记一次；登记后的续轮重复调用 agent_wait 不重复唤醒。 */
+function backgroundWaitKey(wait: NonNullable<RunCheckpoint<unknown>['backgroundWaits']>[number]) {
+  if ('waitId' in wait) return 'peer:' + JSON.stringify([
+    wait.targets.map(item => [item.target, item.run_id ?? null, item.delivery_id ?? null]).sort(),
+    wait.mode,
+  ])
+  if ('shell' in wait) return 'shell'
+  return 'child:' + wait.childParentRunId + ':' + wait.childId
+}
+
 /**
  * 可移植 Run 编排。DB/Redis、Provider wire、交互授权与调度均由显式端口注入。
  * 每次 yield 前都已提交 checkpoint/outbox；调用方停止消费自然形成背压。
@@ -388,6 +398,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
         ? result.value:null
       const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
+      const pendingWaits = state.backgroundWaits ?? []
       const backgroundWait = peer ? {
         toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
         ...(result.waitBindings && { bindings: result.waitBindings }),
@@ -409,7 +420,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       })
       return (await commit({
         context,
-        ...(backgroundWait ? { backgroundWaits: [...(state.backgroundWaits ?? []), backgroundWait] } : {}),
+        ...(backgroundWait && !pendingWaits.some(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait))
+          ? { backgroundWaits: [...pendingWaits, backgroundWait] } : {}),
         ...(resumedChildId && state.backgroundSubagentIds?.includes(resumedChildId)
           ? { backgroundSubagentIds: state.backgroundSubagentIds.filter(id => id !== resumedChildId) } : {}),
         ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),
@@ -865,10 +877,6 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           if (state.pending)
             return state
           if (state.callIndex >= state.calls.length) {
-            if (state.backgroundWaits?.length) {
-              yield await finish('completed', null, '')
-              return state
-            }
             if (state.calls.length > 0) {
               const transitionAt = observedAt()
               const nextRound = state.round + 1
@@ -893,6 +901,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         if (state.phase === 'decision') {
           const rawText = ports.sanitizeText(state.text).trim()
           const text = stripGoalMarker(rawText).trim()
+          // 后台等待已登记：无正文时静默收尾，避免落入挂起等待分支丢失 background_wait 标记。
+          if (!text && state.backgroundWaits?.length) {
+            yield await finish('completed', null, '')
+            return state
+          }
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && (state.maxRounds === null || state.round < state.maxRounds)) {
             // 无工具调用且已有回复时允许本轮收尾。显式 agent_wait 在工具阶段处理，迟到的结果留在会话收件箱。
             if (!text && state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) {

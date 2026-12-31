@@ -25,7 +25,7 @@ export const MODULE_GUIDES: Record<ExternalGuideModule, string> = {
 5. **精确取消/配置**：\`agent_cancel\` 必填 \`target\`，另传 \`run_id\` 停止运行或 \`delivery_id\` 撤回排队项；\`agent_set\` 查询或修改模型、工作区。
 
 ## 核对结果
-- registered 表示等待已登记，结束本轮等唤醒。ready 后逐项检查 results 中的 status，失败看 failure。按 target 加 delivery_id 用 agent_read 回查 snapshot.failure。
+- registered 表示等待已登记，本轮继续并向用户说明已挂起，勿重复等待同一目标；回执到达后自动唤醒续跑。ready 后逐项检查 results 中的 status，失败看 failure。按 target 加 delivery_id 用 agent_read 回查 snapshot.failure。
 - target_unavailable 时核对目录，delivery_not_found 时核对目标和投递号。不要因查询失败重新派单。reported 仅表示内部收件，不代表 IM 已送达。
 
 ## 关键边界

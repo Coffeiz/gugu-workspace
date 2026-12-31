@@ -455,7 +455,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (isTarget) received = body
       const round = isTarget || !JSON.parse(body).tools?.length ? 0 : ++sourceRounds
       const delivery_id = body.match(/\[delivery_id\]([a-zA-Z0-9_-]+)/)?.[1]
-      if(round===6)waited=body.includes('[state]ready') && body.includes('[results]')
+      if (round >= 6) waited ||= body.includes('[state]ready') && body.includes('[results]')
       const tool = round === 1
         ? { name: 'search_tools', arguments: JSON.stringify({ names: ['agent_send'] }) }
         : (round === 2 || round === 3) ? { name: 'call_tool', arguments: JSON.stringify({
@@ -468,7 +468,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         })} : undefined
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       const delta = tool ? { tool_calls: [{ index: 0, id: `session-send-${round}`, type: 'function', function: tool }] }
-        : { content: isTarget ? '已处理合成消息' : '已提交合成消息' }
+        : { content: isTarget ? '已处理合成消息' : round === 6 && !body.includes('[state]ready') ? '已登记后台等待，完成后会回来汇报' : '已提交合成消息' }
       response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: tool ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
     })
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
@@ -508,8 +508,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       }, { timeout: 20_000 }).toBe('ok')
       // 发送不再产生确认提示，两次调用都由回执去重成一条消息。
       expect(await prompts()).toEqual([])
-      await expect.poll(() => sourceRounds,{timeout:20_000}).toBeGreaterThanOrEqual(6)
-      expect(waited).toBe(true)
+      await expect.poll(() => waited, { timeout: 20_000 }).toBe(true)
+      expect(sourceRounds).toBeGreaterThanOrEqual(6)
       await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_inbox_deliveries
         WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
         .toEqual(['started'])
@@ -2294,6 +2294,8 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
             mode: 'all',
             targets: ['external-first','external-next'].map(delivery_id => ({ target: 'session:2147483652', delivery_id })),
           } }
+        } else if (parentRequests === 2) {
+          block = { type: 'text', text: '已登记后台等待，完成后会回来汇报' }
         } else {
           resumedWithResults = messages.includes('external-first') && messages.includes('external-next') && messages.includes('completed')
           block = { type: 'text', text: '合成外部任务已汇总' }
@@ -2314,6 +2316,8 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
           : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { targets:[{target:'child:'+row.child_id}] } }
           : { type: 'text', text: directReply ? '已派单，助手正在处理。' : '' }
+      } else if (detached && parentRequests === 3) {
+        block = { type: 'text', text: '已登记后台等待，完成后继续汇报' }
       } else if (mode === '同父连续续聊' && !messages.includes('续聊答复二')) {
         const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_bindings`.execute(runtime.db)
         const turn = messages.includes('续聊答复一') ? 2 : 1
@@ -2474,7 +2478,8 @@ process.stdin.resume()
     if (externalWait) {
       await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
       expect((await read(session.id, runId, 0)).events).toContainEqual(expect.objectContaining({ type:'done', background_wait:true }))
-      expect(parentRequests).toBe(1)
+      expect(parentRequests).toBe(2)
+      expect(JSON.stringify((await read(session.id, runId, 0, false, privateIm)).events)).toContain('已登记后台等待')
       if (imWake) {
         const owner = ownerId.replaceAll('-', '')
         await sql`UPDATE agent_sessions SET chat_type=${groupWake ? 'group' : 'c2c'} WHERE id=${session.id}`.execute(runtime.db)
@@ -2494,7 +2499,7 @@ process.stdin.resume()
         WHERE session_id=${session.id} AND role='assistant' AND canonical_batch_id IS NULL
           AND content='合成外部任务已汇总'`.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
       expect(resumedWithResults).toBe(true)
-      expect(parentRequests).toBe(2)
+      expect(parentRequests).toBe(3)
       if (imWake) {
         await expect.poll(() => wakeReplies).toEqual([expect.objectContaining({
           platform: wakePlatform, eventKey: 'origin', connectionId: 'wake-connection', text: '合成外部任务已汇总',
@@ -2536,6 +2541,7 @@ process.stdin.resume()
       await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
       expect((await read(session.id, runId, 0)).events).toContainEqual(
         expect.objectContaining({ type: 'done', run_id: runId, background_wait: true }))
+      expect(JSON.stringify((await read(session.id, runId, 0)).events)).toContain('已登记后台等待，完成后继续汇报')
       expect(parentTools).toContain('agent_wait')
       await expect.poll(() => childRequests).toBe(1)
       const next = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
@@ -2757,7 +2763,7 @@ it.runIf(process.platform === 'darwin').each(['等待回执', '前台收尾'])('
     await expect.poll(() => runs.hasExecutingTasks()).toBe(false)
     const { events } = await read(session.id, run_id, 0)
     expect(events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'get_current_time', status: 'success' }))
-    await expect.poll(() => round, { timeout: 4000 }).toBe(calls.length + 1)
+    await expect.poll(() => round, { timeout: 4000 }).toBe(calls.length + (mode === '等待回执' ? 2 : 1))
   } finally {
     await runs.close()
     await closeHttpServer(provider)

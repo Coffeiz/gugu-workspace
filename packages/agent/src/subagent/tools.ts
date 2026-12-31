@@ -68,7 +68,7 @@ export function createSubagentServiceTools<TTx = unknown>(service: ReturnType<ty
         ? service.spawn(scope.identity, id, input.agentId, { task: input.task, resourceRefs: input.resourceRefs, allowBackgroundReport: input.allowBackgroundReport }, scope.signal)
         : service.send(scope.identity, id, input.childId, input.message, scope.signal, files)),
     tool('agent_wait', '子会话默认等待最新执行，指定 runId 可核对对应执行的结果。等待本轮后台 Shell 回执时传空对象 {}，恢复后核对任务 ID。' + (backgroundWait
-      ? '有运行中的后台 Shell 时，空参数登记等待并释放前台，回执到达后自动续跑。等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，当前 Run 会结束，完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
+      ? '有运行中的后台 Shell 时，空参数登记等待并释放前台，本轮继续并向用户说明已挂起，回执到达后自动续跑。等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，登记后台等待后本轮继续，向用户说明已挂起即可，勿重复等待同一子任务；完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
       : '等待指定子 Agent 完成并返回状态。传入 childId，当前 Run 暂停并在完成或超时时恢复；超时后子任务继续。正文通过子任务结果回投。'), inboxWaitInput, 'read',
       async (input, scope) => input.childId ? service.wait(scope.identity, input.childId, scope.signal, input.runId) : { status: 'check_inbox' }),
     tool('agent_cancel', '请求取消指定子运行。', childInput.extend({revision:z.string().min(1).max(256).optional(),runId:z.string().min(1).max(256).optional()}), 'write',
