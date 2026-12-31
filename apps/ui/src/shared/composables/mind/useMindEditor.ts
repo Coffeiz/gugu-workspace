@@ -130,7 +130,7 @@ export const OrderedListItem = ListItem.extend({
 })
 
 // ── 代码块：换成 Vue NodeView（CodeBlockView.vue），在语法高亮之外加一行语言名标签——
-// 光靠颜色猜不出自动识别到底生没生效，得有个文字提示（跟只读预览的 .np-code-lang 对应）。 ──
+// 光靠颜色猜不出自动识别到底生没生效，得有个文字提示（跟只读预览的 .md-code-lang 对应）。 ──
 const MindCodeBlock = CodeBlockLowlight.extend({
   addNodeView() {
     return VueNodeViewRenderer(CodeBlockView)
@@ -602,10 +602,13 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
     const code = codeLines.join('\n')
     const { tree, language } = highlightCode(codeLang, code)
     const highlighted = (tree.children ?? []).map(hastToHtml).join('')
+    // 结构与 GuguChat 共用（.md-code-block > .md-code-header + pre > code），样式见
+    // components/markdown.css 的代码块契约；复制按钮由容器上的点击委托处理（NoteCard / CaptureBar）。
     out.push(
-      `<div class="np-code-block" data-line-unit="${lineUnit++}">` +
-      `<div class="np-code-lang">${esc(language)}</div>` +
-      `<pre class="np-code"><code class="hljs language-${esc(language)}">${highlighted}</code></pre>` +
+      `<div class="md-code-block" data-line-unit="${lineUnit++}">` +
+      `<div class="md-code-header"><span class="md-code-lang">${esc(language)}</span>` +
+      `<button class="md-copy-btn" type="button">${esc(i18n.global.t('chatUi.copy'))}</button></div>` +
+      `<pre><code class="hljs language-${esc(language)}">${highlighted}</code></pre>` +
       `</div>`,
     )
     codeLines = []

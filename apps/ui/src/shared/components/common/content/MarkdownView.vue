@@ -11,8 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
-import { showAppError } from '@/composables/core/useAppToast'
-import { copyTextToClipboard } from '../chat/messages/copyTextToClipboard'
+import { handleMarkdownCodeCopyClick } from './markdownCodeBlock'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
@@ -38,18 +37,10 @@ const root = ref<HTMLElement | null>(null)
 const tableHost = ref<HTMLElement | null>(null)
 const mermaidReady = ref(false)
 const { t, locale } = useI18n()
-async function copyCodeBlock(event: MouseEvent): Promise<void> {
-  if (!(event.target instanceof Element)) return
-  const button = event.target.closest<HTMLButtonElement>('button.md-copy-btn')
-  const code = button?.closest('.md-code-block')?.querySelector('pre > code')
-  if (!button || !code || !root.value?.contains(code)) return
-  event.preventDefault()
-  if (!await copyTextToClipboard(code.textContent ?? '')) {
-    showAppError(t('chatUi.copyFailed'))
-    return
-  }
-  button.textContent = `${t('chatUi.copied')} ✓`
-  setTimeout(() => { button.textContent = t('chatUi.copy') }, 1200)
+function copyCodeBlock(event: MouseEvent): void {
+  handleMarkdownCodeCopyClick(event, root.value, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })
 }
 
 function createMathLabels(): MarkdownMathLabels {
@@ -250,8 +241,8 @@ onBeforeUnmount(() => {
 
 .md-view :deep(img) { max-width: 100%; max-height: 240px; border-radius: 8px; object-fit: contain; display: block; margin: 4px 0; }
 
-/* 代码块：GuguChat 的 hljs 渲染产物（.md-code-block + 头部语言标签 + 复制按钮 + token 配色）。
-   轻量 renderMarkdown 产出的是裸 <pre><code>，由下面的 pre 兜底样式接管。 */
+/* 代码块容器（.md-code-block + 头部语言标签 + 复制按钮）由 components/markdown.css 契约统一。
+   下面两条只是轻量 renderMarkdown 产出裸 <pre><code> 的兜底样式。 */
 .md-view :deep(pre) { margin: 7px 0; padding: 9px 12px; overflow-x: auto; background: rgba(20,22,40,0.05); border-radius: 8px; }
 .md-view :deep(pre code) { font-family: var(--font-mono, var(--font-family-mono)); background: none; color: var(--text-primary); padding: 0; border-radius: 0; font-size: 0.9em; }
 .md-view :deep(.md-mermaid) {
@@ -265,14 +256,6 @@ onBeforeUnmount(() => {
 .md-view :deep(.md-mermaid-error) {
   white-space: pre-wrap; color: var(--text-secondary); font-family: var(--font-family-mono, monospace);
 }
-.md-view :deep(.md-code-block) { margin: 8px 0; border: 1px solid color-mix(in srgb, var(--action-primary) 22%, transparent); border-radius: 8px; overflow: hidden; background: transparent; font-size: 0.9em; }
-.md-view :deep(.md-code-block pre) { margin: 0; background: none; border-radius: 0; }
-.md-view :deep(.md-code-header) { display: flex; align-items: center; justify-content: space-between; min-height: 28px; box-sizing: border-box; padding: 5px 12px; background: color-mix(in srgb, var(--action-primary) 10%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 16%, transparent); }
-html[data-theme='dark'] .md-view:deep(.md-code-header) { background: rgba(255,255,255,0.05); border-bottom-color: rgba(255,255,255,0.09); }
-html[data-theme='dark'] .md-view:deep(.md-code-block) { border-color: rgba(255,255,255,0.12); }
-.md-view :deep(.md-code-lang) { margin-right: auto; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); opacity: 0.85; text-transform: lowercase; letter-spacing: 0.04em; }
-.md-view :deep(.md-copy-btn) { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); background: none; border: none; cursor: pointer; padding: 0; opacity: 0.7; transition: opacity 0.15s; }
-.md-view :deep(.md-copy-btn:hover) { opacity: 1; }
 /* Diff/patch 保持整行淡底色，长行横向滚动时底色也覆盖完整代码宽度。 */
 .md-view :deep(pre:has(> code:is(.language-diff, .language-patch))) {
   background: var(--diff-code-bg);

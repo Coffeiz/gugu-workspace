@@ -112,6 +112,23 @@ global.css
 
 规则顺序即优先级：内容类 token 写在前，结构性 wrapper 类（`hljs-function` / `name` / `type` / `params` / `title` / `section` / `selector-id` / `selector-class`）写在后。GuguChat 和文件预览器是 `hljs.highlight()` 出的真实嵌套 `<span>`，浏览器天然只认最内层；思维笔记编辑态是 ProseMirror decoration 拍扁的 class 列表，需要靠这个顺序让内容类赢过 wrapper 类。
 
+### 代码块
+
+统一结构由 `components/markdown.css` 的 `.md-code-block` 契约定义：
+
+```html
+<div class="md-code-block">
+  <div class="md-code-header"><span class="md-code-lang">语言</span><button class="md-copy-btn" type="button">复制</button></div>
+  <pre><code class="hljs language-…">…</code></pre>
+</div>
+```
+
+- 聊天正文（MarkdownView / GuguChat）与思维笔记只读预览（`mdToPreviewHtml`）、编辑态（`CodeBlockView` NodeView）共用这一份；容器不得再自行定义边框/头部条/复制按钮样式。
+- 点击复制统一走 `components/common/content/markdownCodeBlock.ts` 的事件委托（容器监听 `.md-copy-btn`，读所在 `.md-code-block` 的 `pre > code`）；编辑态按钮放在 `NodeViewContent` 之外、标 `contenteditable="false"`，只读 `node.textContent`。
+- 复制按钮文案复用 `chatUi.copy` / `chatUi.copied` / `chatUi.copyFailed`；`mdToPreviewHtml` 生成按钮时用 `i18n.global.t` 取一次文案，与聊天一致。
+- 换行：`.md-view` 横向滚动；`.md-preview` / `.ne-body .ProseMirror` 折行（`pre-wrap`），避免撑破卡片宽度。
+- 例外：文件预览器（`.tv-md`）沿用 `.md-pre` + 图标复制按钮结构，不在 `.md-code-block` 契约内。
+
 ### 已知陷阱
 
 - **scoped 会赢过契约**。契约用 `:is(...)`（特异度 0,1,1），容器 scoped `:deep()` 编译后是 `.md-view[data-v-x] h1`（0,2,1）。所以契约覆盖的属性**必须从容器里删掉**，留着就等于契约失效。

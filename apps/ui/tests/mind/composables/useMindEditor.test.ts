@@ -395,7 +395,7 @@ describe('Mind md⇄doc 往返：代码块/引用块/有序列表/分割线（20
     expect(html).toContain('<blockquote class="np-quote">')
     expect(html).toContain('data-line-unit="0"')
     expect(html).toContain('data-line-unit="1"')
-    expect(html).toContain('class="np-code-block" data-line-unit="3"')
+    expect(html).toContain('class="md-code-block" data-line-unit="3"')
   })
 
   it('只读预览：代码块按语言语法高亮，跟 GuguChat 聊天同一套 hljs token class', () => {
@@ -404,8 +404,8 @@ describe('Mind md⇄doc 往返：代码块/引用块/有序列表/分割线（20
     expect(html).toContain('hljs-keyword')   // const 应该被识别成关键字
   })
   it('只读预览：代码块显示语言名标签（写了语言直接显示，没写就显示 highlightAuto 猜的）', () => {
-    expect(mdToPreviewHtml('```js\nconst x = 1\n```')).toContain('<div class="np-code-lang">js</div>')
-    expect(mdToPreviewHtml('```\nconst x = 1\n```')).toMatch(/<div class="np-code-lang">\S+<\/div>/)
+    expect(mdToPreviewHtml('```js\nconst x = 1\n```')).toContain('<span class="md-code-lang">js</span>')
+    expect(mdToPreviewHtml('```\nconst x = 1\n```')).toMatch(/<span class="md-code-lang">\S+<\/span>/)
   })
   it('没写语言时不报错，交给 highlightAuto 猜（用全量语言库，猜中什么算什么，不强求 plaintext）', () => {
     expect(() => mdToPreviewHtml('```\n随便写点什么\n```')).not.toThrow()
@@ -414,6 +414,11 @@ describe('Mind md⇄doc 往返：代码块/引用块/有序列表/分割线（20
   it('写了个不存在的语言名不报错，退化成自动猜', () => {
     expect(() => mdToPreviewHtml('```not-a-real-lang\nx\n```')).not.toThrow()
     expect(mdToPreviewHtml('```not-a-real-lang\nx\n```')).toMatch(/class="hljs language-\S+"/)
+  })
+  it('只读预览：代码块复用共享结构（.md-code-header + 复制按钮）', () => {
+    const html = mdToPreviewHtml('```js\nconst x = 1\n```')
+    expect(html).toContain('<div class="md-code-header">')
+    expect(html).toMatch(/<button class="md-copy-btn" type="button">[^<]+<\/button>/)
   })
 
   // bug：引用块里塞列表，docToMarkdown 只认段落子节点，会把列表项序列化成空字符串——

@@ -22,7 +22,8 @@
 
    ── 契约常量：容器不得覆盖 ──
      标题与加粗字重 600、行内代码底色/文字色、链接下划线、
-     表格边框与字号、语法高亮令牌（--syntax-*）。
+     表格边框与字号、代码块容器（.md-code-block 边框/头部条/语言标签/复制按钮）、
+     语法高亮令牌（--syntax-*）。
    ══════════════════════════════════════════════════════════════════════════ */
 
 /* 默认密度档 = 聊天气泡。各容器只覆盖自己不同的变量。
@@ -109,6 +110,83 @@
   border-radius: 5px; padding: 1px 6px;
   vertical-align: 0.07em;
 }
+
+/* ── 代码块契约（.md-code-block）──
+   结构：.md-code-block > .md-code-header(.md-code-lang + button.md-copy-btn) + pre > code
+   聊天正文（MarkdownView / GuguChat）、思维笔记只读预览（mdToPreviewHtml）与编辑态
+   （CodeBlockView NodeView）共用同一套容器/头部/复制按钮样式。文件预览器（.tv-md）的
+   .md-pre 结构自带图标复制按钮，不在此列。
+   换行：默认横向滚动（聊天）；密集卡片容器在下方单独允许折行，避免撑破卡片宽度。 */
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block {
+  margin: 8px 0;
+  border: 1px solid color-mix(in srgb, var(--action-primary) 22%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  font-size: 0.9em;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 16%, transparent);
+}
+html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-header {
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+}
+html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-lang {
+  margin-right: auto;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  opacity: 0.85;
+  text-transform: lowercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-copy-btn {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-copy-btn:hover { opacity: 1; }
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block pre {
+  margin: 0;
+  padding: 9px 12px;
+  overflow-x: auto;
+  background: none;
+  border-radius: 0;
+  font-family: var(--font-family-mono);
+  font-size: 1em;
+  line-height: 1.5;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: inherit;
+}
+/* 密集卡片（笔记 / 画布便签）折行显示，不出现横向滚动条，避免撑破卡片宽度。 */
+:is(.md-preview, .ne-body .ProseMirror) .md-code-block pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {

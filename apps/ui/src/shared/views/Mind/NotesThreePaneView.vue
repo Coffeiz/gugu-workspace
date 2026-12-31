@@ -1034,7 +1034,12 @@ html[data-theme='dark'] html[data-theme='dark'] .rp-editor :deep(.app-action-but
    小节标题对齐只读视图的 15px；工具栏图标比卡片编辑态大一档（阅读窗格宽、密度低）；
    工具栏/完成取消钉底，底部只留 12px 呼吸空间 */
 .rp-editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.rp-editor :deep(.ne-body) { flex: 1; min-height: 0; overflow-y: auto; }
+.rp-editor :deep(.ne-body) {
+  flex: 1; min-height: 0; overflow-y: auto;
+  /* 编辑态的滚动发生在这里（外层 .ntp-reading 的 padding 管不到内容右缘），
+     留出滚动条间距，避免带边框的代码块贴住滚动条。 */
+  padding-inline-end: var(--space-sm);
+}
 .rp-editor :deep(.ProseMirror) { font-size: var(--font-size-md); }
 /* 宽笔记窗格的工具按钮整体放大，尺寸与间距由 NoteEditor 统一消费，避免主工具和抽屉
    选项被各自的局部规则覆盖成不同点击盒子。 */

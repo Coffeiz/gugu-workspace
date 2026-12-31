@@ -38,7 +38,7 @@
     <div class="cb-head">
       <div class="cb-collapsed" role="button" tabindex="0" @click="expand" @keydown.enter.prevent="expand" @keydown.space.prevent="expand">
         <PhPencilSimple :size="13" weight="bold" class="cb-pencil" />
-        <div v-if="title.trim() || md.trim()" class="cb-placeholder md-preview" v-html="collapsedPreview"></div>
+        <div v-if="title.trim() || md.trim()" class="cb-placeholder md-preview" v-html="collapsedPreview" @click="onCollapsedPreviewClick"></div>
         <div v-else class="cb-placeholder">{{ t('mind.placeholder') }}</div>
         <span class="cb-kbd">{{ t('mind.quickNote') }}</span>
       </div>
@@ -53,6 +53,7 @@ import DatePicker from '@/components/common/controls/DatePicker.vue'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import { combineTitleBody, mdToPreviewHtml } from '@/composables/mind/useMindEditor'
 import NoteEditor from './NoteEditor.vue'
+import { handleMarkdownCodeCopyClick } from '@/components/common/content/markdownCodeBlock'
 import { useI18n } from 'vue-i18n'
 
 const emit = defineEmits<{ (e: 'created', md: string, capturedAt?: string): void }>()
@@ -82,6 +83,13 @@ const collapsedPreview = computed(() => {
   const firstLine = md.value.split('\n').find(line => line.trim())?.trim() || ''
   return mdToPreviewHtml(t ? `# ${t}` : firstLine)
 })
+
+/** 收起态预览里的代码块复制按钮；点中复制按钮时不能连带触发外层的展开。 */
+function onCollapsedPreviewClick(e: MouseEvent) {
+  if (handleMarkdownCodeCopyClick(e, e.currentTarget as Element, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })) e.stopPropagation()
+}
 
 async function expand() {
   measureExpandedHeight()

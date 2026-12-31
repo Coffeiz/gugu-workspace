@@ -105,6 +105,7 @@ import { readMindPreviewCaret, combineTitleBody, mdToPreviewHtml, parseMindObjec
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import type { MindNote } from '@/services/api'
 import CardAffordances from '@/components/common/mind/CardAffordances.vue'
+import { handleMarkdownCodeCopyClick } from '@/components/common/content/markdownCodeBlock'
 import { notePaletteAccent } from '@/utils/projectColors'
 import ColorSwatches from './ColorSwatches.vue'
 import NoteEditor from './NoteEditor.vue'
@@ -482,24 +483,29 @@ watch([displayContentMd, () => props.editing], ([md], [previousMd]) => {
 
 /** 卡上直接勾待办：点击落在预览里的 checkbox 时翻转对应任务，不进编辑态 */
 function onBodyClick(e: MouseEvent) {
-  const t = e.target as HTMLElement
-  if (t instanceof HTMLInputElement && t.dataset.taskIdx !== undefined) {
+  // 局部变量不能叫 t：会遮住 i18n 的 t()，复制按钮文案要用。
+  const el = e.target as HTMLElement
+  // 代码块复制按钮：先消费掉，点它不能把便签拽进编辑态，也不参与待办/引用/链接分支。
+  if (handleMarkdownCodeCopyClick(e, bodyRef.value, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })) return
+  if (el instanceof HTMLInputElement && el.dataset.taskIdx !== undefined) {
     // 保留原生勾选：阻止默认行为会在 click 收尾时撤回 checked，覆盖 Vue 的乐观更新。
     // 正文只原位同步待办状态，失败时由 Store 回滚，不会重建 checkbox 中断过渡。
     // 标题只会摘掉真正的 # 标题行，待办/列表都不会被摘，body 里的序号就是完整 content 里的真实序号
-    emit('toggle-task', Number(t.dataset.taskIdx))
+    emit('toggle-task', Number(el.dataset.taskIdx))
     return
   }
   // 点引用 chip 跳对应对象（项目 Modal / 文件预览下载 / 活动编辑 Modal），不进编辑；
   // 点链接就正常跳转，也不进编辑；点其他区域进编辑，光标定到点的那一行后面
-  const refEl = t.closest<HTMLElement>('.mind-ref')
+  const refEl = el.closest<HTMLElement>('.mind-ref')
   if (refEl) {
     const refType = refEl.dataset.refType
     const refId = refEl.dataset.refId
     if (refType && refId) openMindRef(refType, refId)
     return
   }
-  const anchor = t.closest<HTMLAnchorElement>('a[href]')
+  const anchor = el.closest<HTMLAnchorElement>('a[href]')
   if (anchor) {
     const href = (anchor.getAttribute('href') ?? '').trim()
     if (/^gugu:/i.test(href)) {
