@@ -15,6 +15,28 @@ export interface TurnSummaryCandidate {
   endTimestamp?: string
 }
 
+/**
+ * 将投影后的聊天行归类为回合折叠角色：
+ * - 智能体间消息与子智能体产出（`agentMessage` / `subagentOutput`）保持 `member` 白名单，留在当前回合内不重置起点；
+ * - 群聊其他成员消息（`msg.role === 'member'` 且无上述标记）是真实触发新回合的发言，归为 `user`。
+ */
+export function resolveTurnSummaryRole(input: {
+  hasToolGroup: boolean
+  msgRole: string
+  agentMessage?: boolean
+  subagentOutput?: boolean
+  resolvedConfirm?: boolean
+}): TurnSummaryCandidate['role'] {
+  if (input.hasToolGroup) return 'tool'
+  if (input.msgRole === 'user') return 'user'
+  if (input.agentMessage || input.subagentOutput) return 'member'
+  if (input.msgRole === 'member') return 'user'
+  if (input.msgRole === 'ai') return 'assistant'
+  if (input.msgRole === 'interaction') return input.resolvedConfirm ? 'system' : 'interaction'
+  if (input.msgRole === 'context_compacted') return 'context_compacted'
+  return 'system'
+}
+
 export interface TurnWorkSummaryPlan {
   /** 唯一标识（取该轮 user 行的 key，避免新消息插入后索引变化导致展开态错位）。 */
   key: string

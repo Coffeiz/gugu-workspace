@@ -98,7 +98,7 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(tool && typeof name === 'string' ? { name } : {}),
             ...(typeof toolDisplay?.toolDurationMs === 'number' ? { toolDurationMs: toolDisplay.toolDurationMs } : {}),
             ...(internalTool && typeof toolDisplay?.subagentTarget === 'string' ? { display: { subagentTarget: toolDisplay.subagentTarget } } : {}),
-            ...(input === undefined ? {} : { input: projectPersistentToolInput(input) }),
+            ...(input === undefined ? {} : { input: projectPersistentToolInput(input, typeof name === 'string' ? name : undefined) }),
             ...(details?.toolResult === undefined ? {} : { result: projectPersistentToolInput(details.toolResult) }) },
         } }
         // 工具结果通知必须在正文流完成后才能发送。

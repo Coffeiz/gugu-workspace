@@ -60,13 +60,16 @@ const details = computed(() => {
   inline-size: min(216px, 100%);
   min-inline-size: 0;
   min-block-size: 58px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--gugu-chat-assistant-border);
   border-radius: var(--radius-sm);
-  background: var(--surface-card-solid);
-  transition: background-color var(--hover-motion-control);
+  background: var(--gugu-chat-assistant-bg);
+  box-shadow: var(--card-shadow);
+  transition: box-shadow var(--motion-hover-card) ease;
   color: var(--content-primary);
 }
-.artifact-file:has(button):is(:hover, :has(:focus-visible)), summary:hover .artifact-file { background: var(--surface-soft); }
+.artifact-file:has(button):is(:hover, :has(:focus-visible)), summary:hover .artifact-file {
+  box-shadow: var(--card-shadow-hover);
+}
 .artifact-file button {
   display: flex;
   align-items: center;

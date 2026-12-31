@@ -162,7 +162,7 @@ import TurnArtifacts from './tools/TurnArtifacts.vue'
 import { type TurnArtifactItem, extractTurnArtifacts, needsSentFileDetails } from './tools/turnArtifacts'
 import { useTurnCollapse } from './tools/useTurnCollapse'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
-import { planTurnWorkSummaries, shouldKeepAssistantVisible, type TurnSummaryCandidate } from './tools/turnSummary'
+import { planTurnWorkSummaries, resolveTurnSummaryRole, shouldKeepAssistantVisible, type TurnSummaryCandidate } from './tools/turnSummary'
 import { isSteeredMessage } from '../queue/steeredMessage'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
@@ -387,14 +387,13 @@ const turnPlans = computed(() => {
     const resolvedConfirm = msg.role === 'interaction'
       && msg.interaction?.kind === 'confirm'
       && Boolean(msg.interaction.resolved || msg.interaction.expired)
-    const role: TurnSummaryCandidate['role'] = row.tools ? 'tool'
-      : msg.role === 'user' ? 'user'
-      : msg.agentMessage ? 'member'
-      : msg.role === 'ai' ? 'assistant'
-      : msg.role === 'interaction' ? (resolvedConfirm ? 'system' : 'interaction')
-      : msg.role === 'member' ? 'member'
-      : msg.role === 'context_compacted' ? 'context_compacted'
-      : 'system'
+    const role = resolveTurnSummaryRole({
+      hasToolGroup: Boolean(row.tools),
+      msgRole: msg.role,
+      agentMessage: Boolean(msg.agentMessage),
+      subagentOutput: Boolean(msg.subagentOutput),
+      resolvedConfirm,
+    })
     const toolInterrupted = Boolean(row.tools?.some(t => t.toolStatus === 'waiting'))
     return {
       key: String(msg.id ?? msg.dbId ?? idx),

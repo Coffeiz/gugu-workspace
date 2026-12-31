@@ -63,7 +63,7 @@
   padding:0;
   border:1px solid var(--gugu-chat-assistant-border);
   border-radius:var(--radius-md);
-  background:var(--surface-card-solid);
+  background:var(--gugu-chat-assistant-bg);
 }
 :deep(.md-view .smart-table .md-table-scroll) { margin:0; overflow-x:auto }
 :deep(.md-view .smart-table table) { display:table; margin:0; width:100%; border:0; border-collapse:collapse }
@@ -80,7 +80,6 @@
   font-size:var(--font-size-xs);
   font-weight:var(--font-weight-medium);
 }
-:deep(.md-view .smart-table tbody tr:nth-child(even) td) { background:var(--table-row-stripe) }
 :deep(.md-view .smart-table tbody tr:last-child td) { border-bottom:0 }
 :deep(.md-view .smart-table tbody tr:hover td) { background:color-mix(in srgb, var(--table-header-bg) 75%, transparent) }
 :deep(.md-view .smart-table :is(td,th):first-child) { text-align:start }

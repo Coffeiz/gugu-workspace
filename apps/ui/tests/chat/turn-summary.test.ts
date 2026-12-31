@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, watch } from 'vue'
 import { useTurnCollapse } from '@/components/common/chat/messages/tools/useTurnCollapse'
-import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries, shouldKeepAssistantVisible } from '@/components/common/chat/messages/tools/turnSummary'
+import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries, resolveTurnSummaryRole, shouldKeepAssistantVisible } from '@/components/common/chat/messages/tools/turnSummary'
 
 describe('整轮工作过程折叠计划', () => {
   it('有已确认的最终回复且存在中间过程时折叠，并按用户发消息到最终回复计算耗时', () => {
@@ -183,6 +183,26 @@ describe('整轮工作过程折叠计划', () => {
       { key: 't1', role: 'tool', hasTools: true, streaming: true },
       { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:10Z' },
     ], { active: true })).toEqual([])
+  })
+
+  it('群聊其他成员消息作为新回合起点，避免跨天复用前一条 owner 消息导致耗时虚高', () => {
+    expect(resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'member' })).toBe('user')
+    expect(resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'member', subagentOutput: true })).toBe('member')
+    expect(resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'ai', agentMessage: true })).toBe('member')
+
+    const plans = planTurnWorkSummaries([
+      { key: 'owner-old', role: resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'user' }), hasText: true, timestamp: '2026-12-29T15:45:00Z' },
+      { key: 'old-reply', role: resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'ai' }), hasText: true, timestamp: '2026-12-29T15:48:00Z' },
+      { key: 'm1', role: resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'member' }), hasText: true, timestamp: '2026-12-31T09:16:00Z' },
+      { key: 't1', role: resolveTurnSummaryRole({ hasToolGroup: true, msgRole: 'tool' }), hasTools: true, timestamp: '2026-12-31T09:16:05Z' },
+      { key: 'm2', role: resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'member' }), hasText: true, timestamp: '2026-12-31T09:23:00Z' },
+      { key: 't2', role: resolveTurnSummaryRole({ hasToolGroup: true, msgRole: 'tool' }), hasTools: true, timestamp: '2026-12-31T09:23:10Z' },
+      { key: 'final', role: resolveTurnSummaryRole({ hasToolGroup: false, msgRole: 'ai' }), hasText: true, timestamp: '2026-12-31T09:27:00Z' },
+    ])
+    expect(plans).toEqual([
+      { key: 'm2', startIndex: 5, endIndex: 5, finalIndex: 6, elapsedMs: 240_000 },
+    ])
+    expect(formatTurnWorkedLabel(plans[0]!.elapsedMs)).toBe('工作了 4m00s')
   })
 
   it('中间助手消息含围栏代码块或超过 2 行非空内容时保留可见，单行或行内代码仍收纳', () => {

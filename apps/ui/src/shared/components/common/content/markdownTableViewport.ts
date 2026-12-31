@@ -38,6 +38,37 @@ function applyTableBackdrop(header: HTMLElement, table: HTMLElement): void {
   header.style.backgroundImage = tints.join(', ')
 }
 
+const HEADER_CELL_STYLE_PROPERTIES = [
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'font-variant-numeric',
+  'letter-spacing',
+  'line-height',
+  'color',
+  'background-color',
+  'text-align',
+  'vertical-align',
+  'white-space',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'border-top-width',
+  'border-top-style',
+  'border-top-color',
+  'border-right-width',
+  'border-right-style',
+  'border-right-color',
+  'border-bottom-width',
+  'border-bottom-style',
+  'border-bottom-color',
+  'border-left-width',
+  'border-left-style',
+  'border-left-color',
+] as const
+
 function cloneHeader(table: HTMLTableElement, scaleX: number): HTMLTableElement {
   const clone = table.cloneNode(false) as HTMLTableElement
   for (const part of table.querySelectorAll(':scope > colgroup, :scope > thead')) clone.append(part.cloneNode(true))
@@ -49,7 +80,7 @@ function cloneHeader(table: HTMLTableElement, scaleX: number): HTMLTableElement 
     const target = cells[index]
     if (!target) return
     const style = getComputedStyle(cell)
-    for (const property of ['font', 'color', 'background-color', 'text-align', 'vertical-align', 'padding', 'border', 'white-space', 'line-height']) {
+    for (const property of HEADER_CELL_STYLE_PROPERTIES) {
       target.style.setProperty(property, style.getPropertyValue(property))
     }
     target.style.width = `${cell.getBoundingClientRect().width / scaleX}px`

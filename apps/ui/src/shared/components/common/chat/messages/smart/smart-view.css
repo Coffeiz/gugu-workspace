@@ -225,8 +225,8 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(:is(.chat-smart-panel,.chat-smart-chart,.chat-smart-slider,.chat-smart-progress-block,
   .chat-smart-input,.chat-smart-checklist,.chat-smart-list,.chat-smart-metric)) {
   box-sizing:border-box; min-inline-size:0; margin:0;
-  border:1px solid var(--border-default); border-radius:var(--radius-sm);
-  background:var(--surface-card-solid);
+  border:1px solid var(--gugu-chat-assistant-border); border-radius:var(--radius-sm);
+  background:var(--gugu-chat-assistant-bg);
 }
 :deep(:is(.chat-smart-chart,.chat-smart-slider,.chat-smart-progress-block,.chat-smart-input,
   .chat-smart-checklist,.chat-smart-list,.chat-smart-metric)) { padding:var(--space-md) }
