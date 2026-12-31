@@ -80,7 +80,6 @@
   font-size:var(--font-size-xs);
   font-weight:var(--font-weight-medium);
 }
-:deep(.md-view .smart-table tbody tr:nth-child(even) td) { background:var(--table-row-stripe) }
 :deep(.md-view .smart-table tbody tr:last-child td) { border-bottom:0 }
 :deep(.md-view .smart-table :is(td,th):first-child) { text-align:start }
 :deep(.smart-ring) { display:grid; align-self:center; justify-self:center; align-items:center; width:min(100%,132px); text-align:center }

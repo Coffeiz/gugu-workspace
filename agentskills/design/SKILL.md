@@ -93,8 +93,8 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 ### 表格与网格的交互层
 
-- 表头、隔行纹理和周末颜色保留在单元格底层。选中与悬停复用 `components/cell-overlay.css`，只切换各自覆盖层的透明度，避免相互覆盖。
-- 新网格挂 `.cell-overlay`，按行反馈的表格挂 `.cell-table-rows`。变更后在亮暗主题中跨表头、普通行和条纹行拖选，同时检查取消、链接点击与减少动态效果。详见 [前端设计规范](references/frontend-design.md#表格与网格)。
+- 表头和周末颜色保留在单元格底层。选中与悬停复用 `components/cell-overlay.css`，只切换各自覆盖层的透明度，避免相互覆盖。
+- 新网格挂 `.cell-overlay`，按行反馈的表格挂 `.cell-table-rows`。变更后在亮暗主题中跨表头与正文行拖选，同时检查取消、链接点击与减少动态效果。详见 [前端设计规范](references/frontend-design.md#表格与网格)。
 
 ### 玻璃主题的边框令牌陷阱（多次踩坑）
 

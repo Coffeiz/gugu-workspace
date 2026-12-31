@@ -89,10 +89,6 @@
   background-color: var(--table-header-bg);
   font-weight: var(--font-weight-semibold);
 }
-:where(.md-view, .tv-md, .md-preview, .clawhub-markdown) tbody tr:nth-child(even) td,
-.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
-  background-color: var(--table-row-stripe);
-}
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) table {
   border-collapse: collapse;
   width: 100%;
