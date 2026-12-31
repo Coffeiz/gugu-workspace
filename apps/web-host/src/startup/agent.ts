@@ -352,6 +352,27 @@ export async function createAgentServices(options: AgentDependencies) {
             if (ids?.length !== 1) throw new Error('技能删除确认目标无效')
             return { summary: await describeFileSkillDeleteTarget(config.storageLocalPath, _binding.ownerId, { id: ids[0] }, snapshot) }
           }
+          if (action === 'note_delete' || action === 'canvas_delete_note') {
+            const ids = snapshot.targetIds?.nodeIds
+            if (!ids?.length) throw new Error('笔记删除确认目标无效')
+            const result = await pool.query<{ id: number; title: string | null; content_plain: string | null }>(
+              'SELECT id,title,content_plain FROM mind_nodes WHERE user_id=$1 AND deleted_at IS NULL AND id=ANY($2::int[]) ORDER BY id',
+              [_binding.ownerId, [...ids]],
+            )
+            const labelOf = (row: { id: number; title: string | null; content_plain: string | null }) => {
+              const raw = (row.title?.trim() || row.content_plain?.trim()?.split('\n')[0] || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim()
+              const clipped = Array.from(raw).slice(0, 60).join('')
+              return clipped || `未命名笔记 #${row.id}`
+            }
+            const byId = new Map(result.rows.map(row => [Number(row.id), labelOf(row)]))
+            const names = ids.map(id => byId.get(Number(id)) ?? `未命名笔记 #${id}`)
+            const visible = names.slice(0, 10).join('、') + (names.length > 10 ? `等 ${names.length} 篇` : '')
+            return {
+              summary: action === 'canvas_delete_note'
+                ? `将删除画布便签：${visible}，共 ${ids.length} 篇，并移除对应画布视图`
+                : `将删除笔记：${visible}，共 ${ids.length} 篇，此操作可恢复`,
+            }
+          }
           if (action === 'delete_scheduled_task') {
             const ids = snapshot.targetIds?.task_id
             if (!ids?.length) throw new Error('定时任务删除确认目标无效')

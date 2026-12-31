@@ -5,7 +5,7 @@
       <span v-else-if="isConfirmationGate" class="confirmation-gate-icon" aria-hidden="true">
         <Icon name="status.warning" :size="15" />
       </span>
-      <span>{{ permission ? t('chatUi.permission.title') : msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
+      <span>{{ permission ? t('chatUi.permission.title') : confirmationDetail?.title || msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
     </div>
     <GuguChatQuestionBatch v-if="msg.interaction?.questions?.length && !resolved && !expired"
       :key="msg.interaction.promptId" :questions="msg.interaction.questions" :disabled="submitting"
@@ -27,6 +27,15 @@
       <div v-if="commandBlock.before">{{ commandBlock.before }}</div>
       <code class="confirmation-gate-command">{{ commandBlock.command }}</code>
       <div v-if="commandBlock.after">{{ commandBlock.after }}</div>
+    </div>
+    <div v-else-if="!isChoice && confirmationDetail" class="interaction-body confirmation-gate-body">
+      <div class="confirmation-gate-target">
+        <span class="confirmation-gate-target-icon" aria-hidden="true">
+          <Icon :name="confirmationDetail.icon" :size="14" />
+        </span>
+        <span class="confirmation-gate-target-label">{{ confirmationDetail.target }}</span>
+      </div>
+      <div v-if="confirmationDetail.meta" class="confirmation-gate-meta">{{ confirmationDetail.meta }}</div>
     </div>
     <div v-else-if="!isChoice" class="interaction-body" :class="{ 'confirmation-gate-body': isConfirmationGate }">{{ msg.interaction?.body }}</div>
     <!-- 空 options 的存量提问（兜底按钮上线前创建的）不渲染空按钮区，避免悬空分隔线 -->
@@ -131,6 +140,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import GuguChatQuestionBatch from './GuguChatQuestionBatch.vue'
 import GuguChatEmailCompose from './GuguChatEmailCompose.vue'
 import Icon from '@/components/common/icons/Icon.vue'
+import type { IconName } from '@/components/common/icons/iconRegistry'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { CUSTOM_REPLY_OPTION_ID, type ChatMessage, type InteractionAnswerMode } from '../chatTypes'
@@ -181,6 +191,129 @@ const commandBlock = computed(() => {
     command: match[2]?.trim() ?? '',
     after: match[3]?.trim() ?? '',
   }
+})
+const confirmationDetail = computed(() => {
+  const card = props.msg.interaction
+  if (!isConfirmationGate.value || !card?.body || commandBlock.value || permission.value) return null
+  const body = card.body.trim()
+  const isGenericTitle = !card.title || card.title === '请确认操作' || card.title === '需要确认'
+  const pickIcon = (text: string): IconName => {
+    if (/联系人|客户|clientIds?/i.test(text)) return 'communication.customer'
+    if (/定时任务|提醒|task_?ids?/i.test(text)) return 'navigation.schedules'
+    if (/日历|日程|事件|eventIds?/i.test(text)) return 'navigation.calendar'
+    if (/笔记|便签|nodeIds?/i.test(text)) return 'canvas.note'
+    if (/画布|关系|canvasIds?|relationIds?/i.test(text)) return 'canvas.graph'
+    if (/项目|project_?ids?/i.test(text)) return 'navigation.projects'
+    if (/技能|skill/i.test(text)) return 'resource.skill'
+    if (/知识|记忆|knowledge/i.test(text)) return 'admin.brain'
+    if (/邮件|mail|email/i.test(text)) return 'admin.mail'
+    if (/mcp|服务/i.test(text)) return 'resource.mcp'
+    if (/文件夹|目录/i.test(text)) return 'file.folder'
+    if (/文件|附件|回收项/i.test(text)) return 'file.document'
+    if (/会话|智能体|session/i.test(text)) return 'communication.chat'
+    if (/命令|终端|shell/i.test(text)) return 'admin.terminal'
+    return 'status.warning'
+  }
+  const formatRawTargets = (raw: string) => raw
+    .split(/[；;]/u)
+    .map(part => {
+      const m = /^(\w+)[：:]\s*(.+)$/u.exec(part.trim())
+      if (!m) return part.trim()
+      const labels: Record<string, string> = {
+        nodeIds: '笔记',
+        canvasIds: '画布',
+        canvasNoteIds: '画布便签',
+        itemIds: '元素',
+        relationIds: '关系',
+        viewItemIds: '视图',
+        project_id: '项目',
+        client_id: '联系人',
+        task_id: '定时任务',
+        event_id: '日程',
+      }
+      const label = labels[m[1]!]
+      if (!label) return part.trim()
+      const value = m[2]!.trim()
+      return value === '级联内容' ? `${label}（${value}）` : `${label} #${value}`
+    })
+    .filter(Boolean)
+    .join(' · ')
+  // 匹配常见的「将删除联系人：xxx，共 1 个，此操作不可恢复」
+  const actionMatch = /^将([^：\n:]{2,24})[：:]\s*([^，\n]+)(?:[，,]\s*([\s\S]+))?$/u.exec(body)
+  if (actionMatch) {
+    const action = actionMatch[1]!.trim()
+    const target = actionMatch[2]!.trim()
+    const meta = actionMatch[3]?.trim() ?? ''
+    if (!target) return null
+    return {
+      title: isGenericTitle ? `确认${action}` : card.title,
+      target,
+      meta,
+      icon: pickIcon(`${action} ${target}`),
+    }
+  }
+  // 匹配「将删除知识条目「xxx」，保留历史但停止检索」
+  const quotedMatch = /^将([^「\n]{2,24})「([^」\n]+)」(?:[，,]\s*([\s\S]+))?$/u.exec(body)
+  if (quotedMatch) {
+    const action = quotedMatch[1]!.trim()
+    const target = quotedMatch[2]!.trim()
+    const meta = quotedMatch[3]?.trim() ?? ''
+    return {
+      title: isGenericTitle ? `确认${action}` : card.title,
+      target,
+      meta,
+      icon: pickIcon(`${action} ${target}`),
+    }
+  }
+  // 匹配「永久删除回收项（不可恢复）：xxx (/trash/...)」或「删除项目：xxx」
+  const plainActionMatch = /^((?:永久)?(?:删除|移入回收站|归档|恢复)[^：:\n（(]{1,20})(?:[（(]([^）)\n]+)[）)])?[：:]\s*([^\n]+)$/u.exec(body)
+  if (plainActionMatch) {
+    const action = plainActionMatch[1]!.trim()
+    const hint = plainActionMatch[2]?.trim() ?? ''
+    const rest = plainActionMatch[3]!.trim()
+    const pathMatch = /^(.+?)\s+\((\/[^)]+)\)$/u.exec(rest)
+    const target = pathMatch ? pathMatch[1]!.trim() : rest
+    const meta = [hint, pathMatch ? pathMatch[2] : ''].filter(Boolean).join(' · ')
+    if (!target) return null
+    return {
+      title: isGenericTitle ? `确认${action}` : card.title,
+      target,
+      meta,
+      icon: pickIcon(`${action} ${target}`),
+    }
+  }
+  // 匹配「将把 1 个项目（xxx）及其关联文件移入回收站，并停用关联日历提醒」
+  const batchProjectMatch = /^将把\s*(\d+)\s*个项目[（(]([^）)\n]+)[）)]([\s\S]*)$/u.exec(body)
+  if (batchProjectMatch) {
+    const count = batchProjectMatch[1]!
+    const target = batchProjectMatch[2]!.trim()
+    const tail = batchProjectMatch[3]?.trim().replace(/^[，,]\s*/u, '') ?? ''
+    return {
+      title: isGenericTitle ? '确认删除项目' : card.title,
+      target,
+      meta: `共 ${count} 个${tail ? `，${tail}` : ''}`,
+      icon: 'navigation.projects' as IconName,
+    }
+  }
+  const fallbackMatch = /^([^。:\n：]{2,24})。目标[：:]\s*(.+)$/u.exec(body)
+  if (fallbackMatch) {
+    const action = fallbackMatch[1]!.trim()
+    const rawTarget = fallbackMatch[2]!.trim()
+    if (!rawTarget) return null
+    const target = formatRawTargets(rawTarget)
+    const fallbackTitle = isGenericTitle
+      ? (action !== '执行受保护操作'
+          ? `确认${action}`
+          : /nodeIds/i.test(rawTarget) ? '确认删除笔记' : card.title)
+      : card.title
+    return {
+      title: fallbackTitle,
+      target,
+      meta: '',
+      icon: pickIcon(`${fallbackTitle} ${rawTarget}`),
+    }
+  }
+  return null
 })
 let expiryTimer: ReturnType<typeof setTimeout> | undefined
 const customInputActive = computed(() => Boolean(props.msg.interaction?.customInputActive))

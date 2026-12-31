@@ -121,7 +121,19 @@ export function createSqliteToolConfirmation(
       let context: AgentPromptSpec['context'] = {}
       if (action === 'note_delete') {
         const nodeId = (input as { node_id?: unknown } | null)?.node_id
-        summary = `删除笔记 #${typeof nodeId === 'number' ? nodeId : '未知'}（软删除，可恢复）`
+        if (typeof nodeId === 'number' && Number.isSafeInteger(nodeId) && nodeId > 0) {
+          const row = await tx.selectFrom('mind_nodes')
+            .select(['id', 'title', 'content_plain'])
+            .where('user_id', '=', owner(identity))
+            .where('id', '=', nodeId)
+            .where('deleted_at', 'is', null)
+            .executeTakeFirst()
+          const raw = (row?.title?.trim() || row?.content_plain?.trim()?.split('\n')[0] || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim()
+          const label = Array.from(raw).slice(0, 60).join('') || `未命名笔记 #${nodeId}`
+          summary = `将删除笔记：${label}，共 1 篇，此操作可恢复`
+        } else {
+          summary = '将删除笔记（目标未能解析，请重新指定）'
+        }
       } else if (action === 'background_task') {
         if (!input || typeof input !== 'object' || !('task_id' in input) || typeof input.task_id !== 'string')
           throw new CoreError('invalid_request', '后台任务无效')

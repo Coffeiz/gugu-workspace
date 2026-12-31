@@ -44,6 +44,37 @@
   overflow-wrap: anywhere;
 }
 
+.confirmation-gate-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--content-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.confirmation-gate-target-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--content-secondary);
+}
+
+.confirmation-gate-target-label {
+  min-width: 0;
+  flex: 1;
+}
+
+.confirmation-gate-meta {
+  margin-top: 6px;
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-body);
+}
+
 .confirmation-gate-command {
   display: block;
   margin-top: var(--space-sm);
