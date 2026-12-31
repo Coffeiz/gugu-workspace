@@ -6,6 +6,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const revealInterval = 25
 const graphemesPerReveal = 5
 const maxCatchUpBatches = 12
+const maxCatchUpPerReveal = 32
 
 function prefixEnd(text: string, start: number, count: number): number {
   let end = start
@@ -98,8 +99,9 @@ export function useStreamText(source: () => {
       presenting.value = true
       if (!displayed.value && target) displayed.value = target.slice(0, prefixEnd(target, 0, 1))
     }
-    // 保持追赶速度直到积压排空，避免每批减速拖长最后一段。
-    batchSize = Math.max(batchSize, Math.ceil((target.length - displayed.value.length) / maxCatchUpBatches))
+    // 按当前积压动态计算批大小并限制流式上限，TPS 回落后自动恢复细腻节奏；结束后快速排空。
+    const needed = Math.ceil((target.length - displayed.value.length) / maxCatchUpBatches)
+    batchSize = Math.max(graphemesPerReveal, streaming ? Math.min(maxCatchUpPerReveal, needed) : needed)
     schedule()
   }, { immediate: true })
 

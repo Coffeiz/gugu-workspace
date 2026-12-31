@@ -147,7 +147,11 @@ function syncDrawings(element: HTMLElement) {
 }
 
 const vMarkdownHtml = {
-  mounted(element: HTMLElement, { value }: { value: string }) { updateMarkup(element, value); syncDrawings(element) },
+  mounted(element: HTMLElement, { value }: { value: string }) {
+    updateMarkup(element, value)
+    syncDrawings(element)
+    if (props.streamMotion) clearStreamMotion = updateStreamMotion(element, true)
+  },
   updated(element: HTMLElement, { value, oldValue }: { value: string; oldValue: string }) {
     if (value === oldValue) return
     clearStreamMotion?.()

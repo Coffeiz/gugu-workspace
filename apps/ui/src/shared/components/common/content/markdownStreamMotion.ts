@@ -2,9 +2,9 @@ export const markdownStreamMotionDuration = 260
 
 const streamFadeEasing = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
-export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'label' = 'body') {
+export function animateStreamFade(element: Element, elapsed = 0, mode: 'body' | 'label' = 'body') {
   const label = mode === 'label'
-  element.animate?.(
+  const anim = element.animate?.(
     label
       ? [
           {
@@ -32,8 +32,10 @@ export function animateStreamFade(element: Element, delay = 0, mode: 'body' | 'l
           { opacity: 1, filter: 'blur(0)', top: '0px', offset: 0.75 },
           { opacity: 1, filter: 'none', top: '0px' },
         ],
-    { duration: markdownStreamMotionDuration, delay, easing: label ? streamFadeEasing : 'linear', fill: 'backwards' },
+    { duration: markdownStreamMotionDuration, easing: label ? streamFadeEasing : 'linear', fill: 'backwards' },
   )
+  // 用 currentTime 直接接续已播放进度，避免负 delay 在 DOM 重建后跳帧或重闪。
+  if (anim && elapsed > 0) anim.currentTime = elapsed
 }
 
 type Reveal = { start: number; end: number; time: number }
@@ -85,7 +87,7 @@ export function createMarkdownStreamMotion() {
         span.style.position = 'relative'
         range.surroundContents(span)
         wrappers.push(span)
-        animateStreamFade(span, batch.time - now)
+        animateStreamFade(span, now - batch.time)
       }
     }
 
