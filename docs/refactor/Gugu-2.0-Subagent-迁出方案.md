@@ -268,7 +268,7 @@ flowchart TB
 3. 不向 IM、群聊或任何外部渠道发送消息；不调用 agent_set 的写入形式（改模型、工作区或标题）；不调用 agent_respond 提交确认或答复。
 4. 不读取、修改或删除用户真实文件。委派文件时 resource_refs 只能用本轮用户已附带的引用键；没有就省略该字段，不要用裸路径或会话 ID 冒充。
 5. 不修改仓库代码、配置或数据库；不执行 git 写操作；不触发 CI。
-6. 子任务一律用 agent_id=builtin:searcher，任务内容只用只读检索与核对类（Searcher 只有 global_search、web_search、http_get），例如：「在 docs/agent/13-SUBAGENT.md 中找出描述事务边界的句子，给出行号和原文」。
+6. 子任务一律用 agent_id=builtin:searcher，任务内容只用只读检索与核对类，例如：「在 docs/agent/13-SUBAGENT.md 中找出描述事务边界的句子，给出行号和原文」。Searcher 的预设工具是 global_search、web_search、http_get；宿主还会按授权装配其他能力——桌面端与已授权 Shell 的 IM 会话会让子运行继承父会话 Shell 与批准模式，Web Host 子运行同样沿用父会话的 Shell 授权入口（工作区、沙盒、批准模式）；显式传 resource_refs 时两端改用只读的 `cat -- 引用键`。所以不能把「子任务没有 Shell」当作权限边界，委派任务本身要限定为只读。
 
 第一步：盘点工具。先列出当前会话实际可用的 agent_* 工具名和各自的入参 schema，再按实际存在的工具执行。不同宿主装配不同，同一动作可能有两套名字：
 - 委派子任务：agent_create{type:'subagent', agent_id, task, resource_refs?, allow_background_report?} 或 agent_message{action:'spawn', agentId, task, resourceRefs?, allowBackgroundReport?}
@@ -289,7 +289,7 @@ flowchart TB
 5. 读取结果：唤醒后读子任务历史，核对结论、行号与原文是否可复核；再用带 run_id 的精确查询读一次，确认与最新执行一致。
 6. 续聊：向同一子任务追加一条消息（例如要求补充一句原文），确认沿用同一 target 且历史轮次增加。
 7. 回报路径：如果你这次是被委派的子任务，改用向父会话回报验证（target:'parent'）；如果你是主会话，就在任务里写明回报方式，并确认回报只回到本会话、没有外发到 IM。
-8. 取消：另建一个新的只读子任务，在它未完成时取消。预期返回 removed 或 already_terminal 之一，且不影响第 2 步那个子任务。
+8. 取消：另建一个新的只读子任务，在它未完成时取消。子任务目标预期返回 status: cancelling，随后用 agent_read 核对为 cancelled；会话目标撤回排队项才返回 state: removed 或 already_terminal。且不影响第 2 步那个子任务。
 9. 边界与错误（每条预期都是「明确报错或明确状态」，不能静默成功）：
    - target 格式非法（如 child:xyz、session:0）。
    - 取消时缺 run_id（公开目录族要求必填）。

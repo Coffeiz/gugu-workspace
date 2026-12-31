@@ -55,6 +55,25 @@ describe('可信工具注册边界', () => {
     expect(JSON.stringify(rejected)).not.toContain('synthetic-secret-value')
     expect(create).not.toHaveBeenCalled()
   })
+  it('协作路由的内部处理器名不出现在错误回执的 tool 字段', async () => {
+    const f = setup()
+    const handler = (name: string, error: unknown): ToolDefinition => ({
+      definition: { name, schema: { type: 'function', function: { name, parameters: { type: 'object', properties: {} } } } },
+      effect: 'write',
+      validate: input => typeof input === 'object' && input !== null && !Array.isArray(input) ? { success: true, data: input } : { success: false },
+      execute: async () => ({ kind: 'completed', successful: false, mutated: false, executed: false, value: error }),
+    })
+    const registry = createToolRegistry({ tools: [
+      handler('agent_message', { error: { code: 'INVALID_RESOURCE_REFS', message: '引用未授权' } }),
+      handler('agent_inspect', { error: '历史游标无效', code: 'invalid_cursor' }),
+    ], authorize: async () => true })
+    const spawn = await registry.tools.dispatch({ id: 'spawn', name: 'agent_message', input: { action: 'spawn', agentId: 'builtin:searcher', task: '核对' } }, f.scope)
+    expect(spawn).toMatchObject({ value: { tool: 'agent_create' } })
+    const read = await registry.tools.dispatch({ id: 'read', name: 'agent_inspect', input: { childId: 'aabbccdd', history: true, limit: 5 } }, f.scope)
+    expect(read).toMatchObject({ value: { tool: 'agent_read' } })
+    const list = await registry.tools.dispatch({ id: 'list', name: 'agent_inspect', input: { limit: 5 } }, f.scope)
+    expect(list).toMatchObject({ value: { tool: 'agent_list' } })
+  })
   it('显式领域注册和配置启停同时控制发现与实际调用', async () => {
     const f = setup()
     const registry = createToolRegistry({ authorize: async () => true })

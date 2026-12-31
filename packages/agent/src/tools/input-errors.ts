@@ -132,6 +132,11 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
   const properties = object(schema.properties) ? schema.properties : {}
   const result: string[] = []
   for (const item of issues) {
+    if (item.rule === 'pattern' && !item.path.includes('.')) {
+      const field = properties[item.path]
+      if (object(field) && typeof field.pattern === 'string') result.push(`${item.path} 必须匹配格式：${field.pattern}。`)
+      continue
+    }
     if (!['type', 'enum'].includes(item.rule) || item.path.includes('.')) continue
     const field = properties[item.path]
     if (!object(field)) continue
@@ -156,9 +161,13 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
 export function invalidInputResult(tool: PreparedToolDefinition, input: unknown, error?: unknown) {
   const schema = parameters(tool), issues = projectedIssues(schema, input, error)
   const details = issues.map(item => {
-    if (!['type','enum','required'].includes(item.rule)) return item
     const path = item.path.split('.').map(k => /^\d+$/u.test(k) ? Number(k) : k)
     const location = safeLocation(schema, input, path)
+    if (item.rule === 'pattern') {
+      return item.path && location.path === item.path && typeof location.schema.pattern === 'string'
+        ? { ...item, expected: location.schema.pattern } : item
+    }
+    if (!['type','enum','required'].includes(item.rule)) return item
     if (!item.path || location.path !== item.path) return item
     const field = location.schema
     const value = location.value

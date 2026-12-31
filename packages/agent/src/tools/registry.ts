@@ -145,7 +145,10 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       if (!await authorized(scope.identity, tool.definition.name)) return unavailable(call.name, '没有权限使用此工具')
       scope.signal.throwIfAborted()
       if (!enabled(canonicalAgentToolName(call.name)) || configuration.tools?.[collaborationEventName(call.name, call.input)] === false) return unavailable(call.name, '工具不存在或未开放')
-      if (invalidSnapshot || call.parseError) return invalidInputResult(tool.definition, null)
+      // 错误回执的 tool 字段面向模型，用公开目录名，不泄漏协作路由的内部处理器名。
+      const publicName = collaborationEventName(call.name, call.input)
+      const definition = publicName === tool.definition.name ? tool.definition : { ...tool.definition, name: publicName }
+      if (invalidSnapshot || call.parseError) return invalidInputResult(definition, null)
       let parsed: ReturnType<ToolDefinition['validate']>
       let normalized: unknown
       const adaptations: string[] = []
@@ -153,8 +156,8 @@ export function createToolRegistry(options: ToolRegistryOptions): {
         normalized = normalizeToolInput(tool.definition, call.input, { adaptations, strictArrayFields: tool.strictArrayFields, get defaultYear() { return options.normalizationYear?.(scope.identity) } })
         parsed = tool.validate(normalized)
       }
-      catch { return invalidInputResult(tool.definition, call.input) }
-      if (!parsed.success) return invalidInputResult(tool.definition, normalized, parsed.error)
+      catch { return invalidInputResult(definition, call.input) }
+      if (!parsed.success) return invalidInputResult(definition, normalized, parsed.error)
       if (scope.resolution !== null && (!tool.confirmationReplay || !tool.requiresInteraction || scope.resolution.status !== 'confirmed'))
         return rejected('工具不接受交互确认')
       // 成功回执补充业务事实，数组名称仍交给项目领域服务处理。
@@ -169,7 +172,7 @@ export function createToolRegistry(options: ToolRegistryOptions): {
         // 写入完成后即使收到取消，也必须保留真实结果，不能伪装未执行。
         if (effect === 'read') scope.signal.throwIfAborted()
         return result.kind === 'completed'
-          ? withInputAdaptations({ ...result, value: enrichToolError(call.name, result.value) }, adaptations, tool.definition, normalized) : result
+          ? withInputAdaptations({ ...result, value: enrichToolError(publicName, result.value) }, adaptations, tool.definition, normalized) : result
       } catch {
         // 写入后提交状态可能未知，禁止通过普通错误诱发自动重试。
         if (effect === 'write') return { kind: 'unknown' }
@@ -191,7 +194,8 @@ export function createToolRegistry(options: ToolRegistryOptions): {
         const parsed = tool.validate(input)
         if (!parsed.success) return { kind: 'unknown' }
         const result = await tool.reconcile(parsed.data, identity, call)
-        return result.kind === 'completed' ? withInputAdaptations({ ...result, value: enrichToolError(call.name, result.value) }, adaptations, tool.definition, input) : result
+        const publicName = collaborationEventName(call.name, call.input)
+        return result.kind === 'completed' ? withInputAdaptations({ ...result, value: enrichToolError(publicName, result.value) }, adaptations, tool.definition, input) : result
       } catch { return { kind: 'unknown' } }
     },
     async reconcileAfterUnknown(call, identity, signal) {

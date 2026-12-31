@@ -41,9 +41,18 @@ describe('输入错误的安全投影', () => {
     expect(parsed.success).toBe(false)
     const result = payload(invalidInputResult(project.definition, input, parsed.success ? undefined : parsed))
     expect(result.issues).toContainEqual({ path: 'stages.0.todos.0', rule: 'minLength', message: '字段长度不能小于 1' })
-    expect(result.issues).toContainEqual({ path: 'start_date', rule: 'pattern', message: '字段格式不符合要求' })
+    expect(result.issues).toContainEqual({ path: 'start_date', rule: 'pattern', message: '字段格式不符合要求', expected: '^\\d{4}-\\d{2}-\\d{2}$' })
     expect(result.next_action).toContain('重建报错数组')
     expect(JSON.stringify(result)).not.toContain('wrong-secret-date')
+  })
+  it('pattern 错误给出期望格式，不回显非法输入值', () => {
+    const definition = { name: 'formatted', schema: { function: { parameters: {
+      type: 'object', properties: { code: { type: 'string', pattern: '^[a-z]{2}-[0-9]+$' } }, required: ['code'],
+    } } } } as unknown as PreparedToolDefinition
+    const result = payload(invalidInputResult(definition, { code: 'BAD-SECRET' }))
+    expect(result.issues).toEqual([{ path: 'code', rule: 'pattern', message: '字段格式不符合要求', expected: '^[a-z]{2}-[0-9]+$' }])
+    expect(result.schema_hints).toContain('code 必须匹配格式：^[a-z]{2}-[0-9]+$。')
+    expect(JSON.stringify(result)).not.toContain('BAD-SECRET')
   })
   it('支持可信数组、数值边界与uniqueItems，不转发自定义异常', () => {
     const definition = { name: 'bounded', schema: { function: { parameters: { type: 'object', properties: { count: { type: 'integer', minimum: 1, maximum: 3 }, items: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { type: 'string' } } } } } } } as PreparedToolDefinition
