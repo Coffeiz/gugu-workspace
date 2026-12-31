@@ -41,8 +41,8 @@ it('控件示例可以切换选项，取消编辑会恢复刚保存的内容', a
   choice.click()
   await nextTick()
   expect(choice.getAttribute('aria-pressed')).toBe('true')
-  const label = Array.from(host.querySelectorAll('label')).find(el => el.textContent?.trim() === '工作区名称')
-  const input = label?.control as HTMLInputElement
+  // 字段标题按全站规范不与文本输入框建立 label 关联，输入框按 id 定位。
+  const input = host.querySelector<HTMLInputElement>('#guide-workspace-name')
   expect(input).toBeInstanceOf(HTMLInputElement)
   const button = (name: string) => Array.from(host.querySelectorAll('button')).find(el => el.textContent?.trim() === name)!
   expect(button('保存').disabled).toBe(true)
