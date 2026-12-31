@@ -15,18 +15,17 @@ import {
   createAgentCompactionPort, createAgentInteractionDescription, createFirstTurnTitleWriter,
   createFittedImageCache, createLazyAgentCompactionPort, createSqliteAgentRunStore, createSqliteAgentRuntime,
   createSqliteAgentSessionSource, createSubagentServiceTools, privateImAskUserPolicy, imAskUserPolicy, loadSqliteAgentRunSecret,
-  expediteExternalWaits, projectRecentAttachments, resolveMaxImagesPerRequest, resolveSessionTurnScene, sceneAllowsPrompt, sceneAllowsTool,
+  expediteExternalWaits, projectChatFileWorkspace, projectRecentAttachments, resolveMaxImagesPerRequest, resolveSessionTurnScene, sceneAllowsBuiltinSkill, sceneAllowsTool,
   selectHostAgentTools, stableJson, type AgentScene, type RecentAttachmentRow,
 } from '@gugu/core/agent'
 import {
   createCoreAgentSessionSearchPort, createSessionPins, createSqlAgentPendingQueue, readAgentSessionContext,
 } from '@gugu/core/agent-sessions'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet, readAgentSmartViewPrompt } from '@gugu/agent/context/prompts'
 import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '@gugu/core/agent/knowledge/local-write'
 import { createAgentKnowledgeOverview } from '@gugu/agent/knowledge/overview'
 import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
-import { imAllowsBuiltinSkill } from '@gugu/agent/scenes/im/index'
 import {
   createAgentCalendarReader, createCalendarUndoAdapter, createKyselyCalendarAgentReadPort,
   createKyselyCalendarReadPort,
@@ -89,7 +88,7 @@ import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
 import {
   createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createBuiltinSkillMetadataReader,
   createFileSkillDefinitions, createFileSkillSearchSource, filterBuiltinSkillsByDisabledTools,
-  formatBuiltinSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata, type BuiltinSkillDefinition,
+  formatBuiltinSkillIndex, formatFileSkillIndex, isUserSkillBundleEnabled, withFileSkillMetadata, type BuiltinSkillDefinition,
 } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
 import { createHostScheduledTaskQueries } from '@gugu/core/tasks/list'
@@ -509,23 +508,21 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const prompts = readAgentPromptSet(promptDirectory)
     const desktopDisabledTools = new Set<string>(DESKTOP_DISABLED_AGENT_TOOLS)
     const sceneBuiltins = filterBuiltinSkillsByDisabledTools(
-      imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins,
+      builtins.filter(skill => sceneAllowsBuiltinSkill(scene, skill.key)),
       desktopDisabledTools,
     )
     const isFileSkillEnabled = (owner: string, id: string, source?: 'user' | 'clawhub') => isUserSkillBundleEnabled(knowledgeRoot, owner, id, source)
     const fileSkills = scheduled ? [] : (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
       mapPath: path => path, isEnabled: isFileSkillEnabled })).definitions
-    const fileSkillIndex = fileSkills.length ? ['## 可用文件技能', '按用途选择技能，使用 use_skill 读取正文；目录包含配套文件。',
-      ...fileSkills.map(skill => JSON.stringify({ id: skill.id, name: skill.name, description: skill.description, path: skill.path }))].join('\n') : ''
-    const smartView = sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', promptDirectory) : undefined
+    const fileSkillIndex = formatFileSkillIndex(fileSkills, { includePath: true })
+    const smartView = readAgentSmartViewPrompt(scene, promptDirectory)
     let availableMailPrompt = ''
     const shellSession = sessionId !== null && !scheduled ? sessionId : null
     const effectiveShellWorkspaceId = shellWorkspaceId ?? (shellSession !== null ? 'personal' : undefined)
     const readShellMode = shellSession === null ? undefined : () => manageDesktopSessionShellMode(db, ownerId, shellSession)
     const buildSystemPrompt = (preferences: Record<string, Json>, skillIndex = groupChat ? '' : [formatBuiltinSkillIndex(sceneBuiltins), fileSkillIndex].filter(Boolean).join('\n\n')) => [buildAgentStaticPrompt({
       ...prompts, smartView,
-      chatFileWorkspace: groupChat ? undefined : workspaceBinding
-        ? { name: String(workspaceBinding.workspace_name), space: 'workspace' } : null,
+      chatFileWorkspace: projectChatFileWorkspace(selection),
       skillIndex, scene,
       locale: selection.locale, timezone: contextState.timezone, now: new Date(), groupChat,
       ...agentPromptPreferenceFields(preferences),

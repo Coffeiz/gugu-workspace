@@ -5,7 +5,7 @@ import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transpo
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '@gugu/core/contracts'
 import { stableJson } from '@gugu/core/agent'
-import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts'
+import { readAgentPromptSet } from '@gugu/agent/context/prompts'
 import { agentPromptPreferenceFields } from '@gugu/core/agent'
 import { createWebAgentContextBuilder } from '@gugu/core/agent'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
@@ -15,7 +15,6 @@ import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers
 import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
 import type { ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import type { ToolDefinition } from '@gugu/core/tools'
-import { sceneAllowsPrompt } from '@gugu/core/agent'
 import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '@gugu/core/agent/scenes/task'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { DesktopAgentRuntimePort } from '@gugu/core/host/storage'
@@ -110,8 +109,6 @@ export function createDesktopScheduledAgent(options: {
                   staticPrompt: (selection, _identity, style) => ({
                     ...readAgentPromptSet(options.promptDirectory), timezone, skillIndex, now: clock.now(),
                     locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
-                    smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view')
-                      ? readAgentPrompt('smart_view.md', options.promptDirectory) : undefined,
                     ...agentPromptPreferenceFields(style),
                   }),
                   sessionInfo: () => ({}),

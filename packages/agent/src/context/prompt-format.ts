@@ -3,6 +3,21 @@ import { sceneAllowsPrompt, sceneChannelPrompt, type AgentScene } from '../scene
 import type { ContextData, ContextLoadPolicy, Json } from '../models.js'
 
 /** 提示词字段由可信 Host 提供，不从用户正文推导工具权限。 */
+export function projectChatFileWorkspace(selection: {
+  groupChat: boolean
+  contextPolicy?: { loadOwnerContext?: boolean }
+  workspaceBinding?: Record<string, Json> | null
+}): AgentStaticPromptInput['chatFileWorkspace'] {
+  if (selection.groupChat || selection.contextPolicy?.loadOwnerContext === false) return undefined
+  const binding = selection.workspaceBinding
+  if (!binding) return null
+  return {
+    name: String(binding.workspace_name),
+    space: typeof binding.space === 'string' ? binding.space : 'workspace',
+    ...(typeof binding.project_id === 'number' ? { projectId: binding.project_id } : {}),
+  }
+}
+
 export interface AgentStaticPromptInput {
   /** 默认人格模板。所有对话及任务场景统一在这里传入模板，由共享构建器按当前会话范围选择人格。 */
   persona: string

@@ -4,7 +4,8 @@ import type { RunIdentity, Json, CanonicalRunPreparationPorts } from '@gugu/core
 import { createBuiltinSkillDefinitions, createFileSkillDefinitions, isUserSkillBundleEnabled, createSkillRegistry } from '@gugu/core/skills'
 import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
 import type { ImActor } from '@gugu/core/im/access'
-import { imAllowsBuiltinSkill, imCanUseTool, imSkillToolsAvailable, isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
+import { imCanUseTool, imSkillToolsAvailable, isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
+import { sceneAllowsBuiltinSkill } from '@gugu/agent/scenes/policy'
 import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 
 const same = (a: RunIdentity, b: RunIdentity) => a.ownerId === b.ownerId && a.sessionId === b.sessionId && a.runId === b.runId
@@ -17,7 +18,7 @@ export async function createImProductionSkills(options: {
 }) {
   const identity = { ...options.identity }, actor = structuredClone(options.actor)
   const builtins = (await createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal))
-    .filter(skill => imAllowsBuiltinSkill(skill.key))
+    .filter(skill => sceneAllowsBuiltinSkill('im', skill.key))
   const canRead = async (candidate: RunIdentity) => same(candidate, identity) && imCanUseTool(actor, 'use_skill') && await options.authorize()
   if (!await options.authorize()) throw failure()
   const fileSkills = options.storageRoot && isVerifiedImOwner(actor)

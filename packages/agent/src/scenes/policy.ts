@@ -1,6 +1,6 @@
 import type { ToolDefinition } from '../tools/contracts.js'
 import { imAllowsPrompt, imChannelInstruction } from './im/context.js'
-import { imAllowsTool } from './im/tools.js'
+import { imAllowsBuiltinSkill, imAllowsTool } from './im/tools.js'
 
 export type AgentScene = 'default' | 'im'
 const sceneVersions = { default: 1, im: 2 } as const
@@ -15,6 +15,10 @@ export function sceneAllowsPrompt(scene: AgentScene, block: string): boolean {
 
 export function sceneAllowsTool(scene: AgentScene, name: string, delivery?: 'app_card' | 'native'): boolean {
   return scene !== 'im' || imAllowsTool(name, delivery)
+}
+
+export function sceneAllowsBuiltinSkill(scene: AgentScene, key: string): boolean {
+  return scene !== 'im' || imAllowsBuiltinSkill(key)
 }
 
 export function sceneChannelPrompt(scene: AgentScene, smartView?: string): string | undefined {

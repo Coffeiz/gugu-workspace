@@ -4,8 +4,7 @@ import { projectSkillDirectoryEntry } from '../../skills/bundle.js'
 import { createFileSkillDefinitions, isUserSkillBundleEnabled } from '../../skills/bundle-store.js'
 import type { SkillMetadata } from '../../skills/contracts.js'
 import { createAgentSkillRuntimePorts } from '../../skills/runtime.js'
-import { imAllowsBuiltinSkill } from '../im/tools.js'
-import { selectScheduledAgentScene } from '../policy.js'
+import { sceneAllowsBuiltinSkill, selectScheduledAgentScene } from '../policy.js'
 
 /** 技能索引和正文读取使用同一份任务技能注册器。 */
 export async function createScheduledTaskSkillRuntime(options: {
@@ -19,7 +18,7 @@ export async function createScheduledTaskSkillRuntime(options: {
 }) {
   const { identity, dataRoot } = options
   const scene = selectScheduledAgentScene(options.channels, options.groupChat)
-  const builtins = scene === 'im' ? options.builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : options.builtins
+  const builtins = options.builtins.filter(skill => sceneAllowsBuiltinSkill(scene, skill.key))
   const isFileSkillEnabled = dataRoot
     ? (ownerId: string, id: string, source?: SkillMetadata['storage_source']) => isUserSkillBundleEnabled(dataRoot, ownerId, id, source)
     : undefined

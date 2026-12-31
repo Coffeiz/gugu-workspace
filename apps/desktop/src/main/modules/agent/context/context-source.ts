@@ -10,7 +10,7 @@ import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import type { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences'
-import { formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '@gugu/core/skills'
+import { formatBuiltinSkillIndex, formatFileSkillIndex, type BuiltinSkillDefinition } from '@gugu/core/skills'
 import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/core/agent'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
@@ -214,8 +214,7 @@ export function createDesktopRunContextLoader(options: {
       const visibleSkills = new Set(catalog.map(skill => skill.id))
       const builtinIndex = formatBuiltinSkillIndex(sceneBuiltins.filter(skill => visibleSkills.has(skill.id)), false)
       const userSkills = catalog.filter(skill => skill.source === 'user')
-      const userIndex = userSkills.length ? ['## 可用文件技能', ...userSkills.map(({ id, name, description }) =>
-        JSON.stringify({ id, name, description }))].join('\n') : ''
+      const userIndex = formatFileSkillIndex(userSkills, { includeHint: false })
       contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences, [builtinIndex, userIndex].filter(Boolean).join('\n\n'))
       const reminders = await readRequestReminders(identity, signal)
       const {tools:visible,grants}=collaborationDirectory(tools)

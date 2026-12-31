@@ -112,3 +112,22 @@ export function formatBuiltinSkillIndex(builtinSkillDefinitions: readonly Builti
     ...builtinSkillDefinitions.map(skill => `- ${skill.emoji ? `${skill.emoji} ` : ''}**${skill.name}**（Skill ID：\`${skill.id}\`）${skill.description ? ` — ${skill.description}` : ''}`),
   ].join('\n') : ''
 }
+
+export function formatFileSkillIndex(
+  skills: readonly { id: string; name: string; description?: string | null; path?: string | null }[],
+  options: { includeHint?: boolean; includePath?: boolean } = {},
+): string {
+  if (!skills.length) return ''
+  const includeHint = options.includeHint ?? true
+  const includePath = options.includePath ?? false
+  return [
+    '## 可用文件技能',
+    ...(includeHint ? ['按用途选择技能，使用 use_skill 读取正文；目录包含配套文件。'] : []),
+    ...skills.map(skill => JSON.stringify({
+      id: skill.id,
+      name: skill.name,
+      description: skill.description,
+      ...(includePath ? { path: skill.path } : {}),
+    })),
+  ].join('\n')
+}

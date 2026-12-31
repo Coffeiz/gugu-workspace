@@ -11,7 +11,7 @@ export { isRunQuestionAnswer } from '@gugu/agent/context/history/canonical-histo
 export { DEFAULT_IDLE_TTL_MS,SNAPSHOT_CONTEXT_VERSION,assertRunCapabilities,contextAccessScopeHash,createCanonicalRunLoader,createCanonicalSourceLoader,discoverToolsAndRecall,ensureSessionSnapshot,invalidateSessionSnapshot,loadContextData,prepareRunCapabilities,prepareRunContextSources,readSessionSnapshot,sessionSnapshotHash,snapshotHistoryBaseline,snapshotIsUsable,snapshotMessageHash,updateBaselineSnapshot,validateSessionSnapshotState,workspaceBindingKey } from '@gugu/agent/context/prepare'
 export { agentContextPolicy } from '@gugu/agent/scenes/source-policy'
 export type { AgentContextPolicy, AgentContextPolicyInput } from '@gugu/agent/scenes/source-policy'
-export { agentPromptPreferenceFields, agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentDynamicSnapshotInput, formatAgentMemory, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
+export { agentPromptPreferenceFields, agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentDynamicSnapshotInput, formatAgentMemory, formatAgentProjects, formatAgentSource, projectChatFileWorkspace } from '@gugu/agent/context/prompt-format'
 export { appendWorkspaceAgentInstructions } from '@gugu/agent/context/modules/workspace-instructions'
 export type { AgentDynamicSnapshotInput, AgentMemorySnapshot, AgentStaticPromptInput } from '@gugu/agent/context/prompt-format'
 export { agentContextSnapshotPrefix, agentCurrentTimeReminderBody, createAgentContextBuilder, createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/agent/context/builder'
@@ -103,7 +103,7 @@ export { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/con
 
 export { createSearcherReferenceSearch, createSearcherReferenceShell } from '@gugu/agent/subagent/searcher/references'
 
-export { resolveSessionTurnScene, sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
+export { resolveSessionTurnScene, sceneAllowsBuiltinSkill, sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
 
 export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapshot } from '@gugu/agent/sessions/selection-reference'
 

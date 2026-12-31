@@ -24,7 +24,6 @@ import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools
 import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
-import { sceneAllowsPrompt } from '@gugu/core/agent'
 import { createWebProjectWorkspaceBinding } from '../modules/workspaces/project-links.js'
 import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
@@ -51,7 +50,7 @@ import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
-import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
+import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, projectChatFileWorkspace, stableJson } from '@gugu/core/agent'
 import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/model-gateway/providers'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -98,7 +97,7 @@ import { withHistoryImageReferences } from '@gugu/core/agent'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
-import { agentPromptDefaults, readAgentPrompt } from '@gugu/agent/context/prompts'
+import { agentPromptDefaults, readAgentPrompt, readAgentSmartViewPrompt } from '@gugu/agent/context/prompts'
 import { createWebAgentPromptReader } from '../modules/agent/context/prompts.js'
 import { createWebAgentMcpProductionPorts } from '../modules/agent/tools/mcp/production.js'
 import { createWebAgentRunLifecycle } from '../modules/agent/run/lifecycle.js'
@@ -893,12 +892,8 @@ export async function createAgentServices(options: AgentDependencies) {
           const prompts = readPrompts()
           return {
             ...prompts,
-            chatFileWorkspace: selection.groupChat || !selection.contextPolicy.loadOwnerContext ? undefined
-              : selection.workspaceBinding ? {
-                name: String(selection.workspaceBinding.workspace_name), space: String(selection.workspaceBinding.space),
-                projectId: typeof selection.workspaceBinding.project_id === 'number' ? selection.workspaceBinding.project_id : undefined,
-              } : null,
-            smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view') ? readAgentPrompt('smart_view.md', promptRoot) : undefined, skillIndex,
+            chatFileWorkspace: projectChatFileWorkspace(selection),
+            smartView: readAgentSmartViewPrompt(selection.scene, promptRoot), skillIndex,
             locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
             ...agentPromptPreferenceFields(style),
             timezone: timezone || serverTimezone,
@@ -915,7 +910,9 @@ export async function createAgentServices(options: AgentDependencies) {
         storageRoot: config.storageLocalPath,
         embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
       }),
-      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform), staticPrompt: source.builder.staticPrompt,
+      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform),
+      // 定时任务是后台非交互执行，不组装 smart_view 提示词，避免污染通知/邮件/日志正文。
+      staticPrompt: (...args) => ({ ...source.builder.staticPrompt(...args), smartView: undefined }),
     })
     const scheduledTools = createWebScheduledTaskToolResources({
       core, now: () => new Date(), timezone: identity => scheduledContext.data.loadTimezone(identity),
