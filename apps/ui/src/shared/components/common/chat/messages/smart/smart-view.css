@@ -415,7 +415,7 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   position:relative; flex:1 1 0; min-width:0; overflow-wrap:anywhere;
   border:0; border-radius:var(--radius-xs); background:transparent;
   cursor:pointer; font:inherit; font-size:var(--font-size-sm);
-  transition:background-color var(--hover-motion-control),color var(--hover-motion-control);
+  transition:color var(--hover-motion-control);
   min-height:var(--control-height-sm); padding:0 min(2cqi,var(--space-md));
   font-weight:var(--font-weight-medium); color:var(--control-fg);
 }
@@ -423,7 +423,7 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   color:var(--content-primary);
 }
 :deep(.chat-smart-switch-options > button[aria-pressed="false"]:hover) {
-  background:var(--surface-soft-hover); color:var(--content-primary);
+  color:var(--content-primary);
 }
 :deep(.chat-smart-switch-options > button:focus-visible) { outline: 2px solid var(--border-focus); }
 :deep(.chat-smart-layout[data-columns]:not([data-columns="1"]) > .chat-smart-metric) {

@@ -541,6 +541,19 @@ it('wizard、ranking 与 checklist 省略 label 时正常渲染且 checklist 绑
   expect(host.querySelector('.chat-smart-metric')?.textContent).toContain('已勾选')
 })
 
+it('支持单行花括号短块（如 @header { @text("...") }）', () => {
+  const host = render([
+    '@panel(surface: soft, border: subtle) {',
+    '  @header { @text("Soft 面板（示例）") }',
+    '  @text("正文")',
+    '}',
+    '@callout(icon: check, color: success) { @text("单行提示") }',
+  ].join('\n'))
+  expect([...host.querySelectorAll('[data-smart-error]')].map(el => el.textContent)).toEqual([])
+  expect(host.querySelector('.chat-smart-panel > header')?.textContent).toContain('Soft 面板（示例）')
+  expect(host.querySelector('.smart-callout')?.textContent).toContain('单行提示')
+})
+
 it('14 和 15：列表计数可前向或后向引用，围栏间独立计行', async () => {
   const { updateListCount } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
   const host = document.createElement('div')

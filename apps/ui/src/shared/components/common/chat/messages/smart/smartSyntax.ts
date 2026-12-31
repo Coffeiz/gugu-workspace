@@ -64,6 +64,32 @@ function parameters(source: string, scope: Scope, component?: string): Argument[
   return args
 }
 
+/** 识别单行花括号块（如 `@header { @text("标题") }`），跳过引号内字符以避免误切括号或花括号。 */
+function matchSingleLineBlock(text: string): [string, string] | null {
+  if (!text.startsWith('@') || text.startsWith('@svg') || !text.endsWith('}')) return null
+  let inString = false
+  let parenDepth = 0
+  let openBrace = -1
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (ch === '\\') i++
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') { inString = true; continue }
+    if (ch === '(') parenDepth++
+    else if (ch === ')' && parenDepth > 0) parenDepth--
+    else if (ch === '{' && parenDepth === 0) { openBrace = i; break }
+  }
+  if (openBrace < 0) return null
+  const head = text.slice(0, openBrace).trimEnd()
+  const inner = text.slice(openBrace + 1, -1).trim()
+  if (!/^@[a-z][\w-]*(?:\([\s\S]*\))?$/iu.test(head)) return null
+  if (!/^@[a-z][\w-]*(?:\([\s\S]*\))?$/iu.test(inner)) return null
+  return [head, inner]
+}
+
 function blocks(source: string, partial: boolean) {
   const rows = source.split('\n')
   const root: Block = { source: '', index: 0, children: [] }
@@ -72,6 +98,15 @@ function blocks(source: string, partial: boolean) {
     const text = rows[i]!.trim()
     if (!text || text.startsWith('//')) continue
     if (text === '}' && stack.length > 1) { stack.pop(); continue }
+    const singleLine = matchSingleLineBlock(text)
+    if (singleLine) {
+      stack.at(-1)!.children.push({
+        source: singleLine[0],
+        index: i + 1,
+        children: [{ source: singleLine[1], index: i + 1, children: [] }],
+      })
+      continue
+    }
     // 容错处理 LLM 在无开花括号的 @组件(...) 行尾多写的孤立闭合 }（如 @item(...)}）。
     const cleanText = /^[#@][a-z][\w-]*\(.*\)\s*\}$/iu.test(text) && !text.endsWith('{')
       ? text.slice(0, -1).trimEnd()
