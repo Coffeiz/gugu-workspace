@@ -41,7 +41,7 @@ function runtime(tools: ToolPort, provider: Ports['runtime']['provider'],
   }
 }
 
-it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
+it('Searcher 只保留预设与宿主放行的工具，并能完成多轮调查', async () => {
   const rounds: number[] = []
   const options = runtime({
     async dispatch() { return { kind: 'completed', successful: true, mutated: false, value: '合成证据' } },
@@ -71,6 +71,25 @@ it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
     agent_id: 'builtin:searcher', child_id: 'aabbccdd',
     parent_session_id: identity.sessionId, parent_run_id: identity.runId,
   })
+})
+
+it('Searcher 按宿主授权继承父会话的 shell 工具', async () => {
+  const options = runtime({
+    async dispatch() { return { kind: 'completed', successful: true, mutated: false, value: '合成证据' } },
+    async reconcile() { return { kind: 'unknown' } },
+  }, {
+    async *stream() { yield* events('已核对合成资料') },
+  }, async candidate => ({
+    modelIdentity: '合成模型', contextWindow: 100_000, accessScopeHash: '合成授权',
+    input: { ...candidate, fixedPrefix: [], history: [] },
+    capabilities: { toolNames: ['web_search', 'shell', 'mcp_places_lookup'],
+      tools: [{ name: 'web_search', schema: {} }, { name: 'shell', schema: {} }, { name: 'mcp_places_lookup', schema: {} }] },
+  }))
+  const child = { ...identity, sessionId: '2', runId: '继承 shell 子运行' }
+  const harness = createDelegatedAgentHarness(searcherPreset,
+    { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '执行只读检查' } },
+    options, prepared => expect(prepared).toEqual(['web_search', 'shell']))
+  expect((await collect(harness.start(child))).state).toMatchObject({ status: 'completed', text: '已核对合成资料' })
 })
 
 it('显式委派的 Shell 只处理单个文件引用', async () => {
