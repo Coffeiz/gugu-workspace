@@ -49,7 +49,7 @@ const { t } = useI18n()
 <style scoped>
 .workspace-route-skeleton { position: relative; height: 100%; }
 .route-loading-state { position: absolute; inset: 0; z-index: 9; }
-.calendar-route, .panel-route { display: flex; flex-direction: column; gap: var(--space-md); height: 100%; }
+.calendar-route, .panel-route { display: flex; flex-direction: column; gap: var(--page-panel-gap); height: 100%; }
 .route-toolbar {
   gap: var(--space-xs);
   box-sizing: border-box;
@@ -63,16 +63,16 @@ const { t } = useI18n()
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
 }
 .route-panel { flex: 1; min-width: 0; min-height: 0; display: grid; align-content: start; gap: var(--space-lg); padding: var(--page-content-inset); overflow: hidden; }
-.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); height: 100%; }
+.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--page-panel-gap); height: 100%; }
 .notes-route {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 316px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--space-md);
+  gap: var(--page-panel-gap);
   height: 100%;
   padding: 0 var(--space-xl) var(--space-xl);
 }
