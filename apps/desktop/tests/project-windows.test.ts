@@ -14,13 +14,15 @@ vi.mock('electron', () => ({
   screen: {
     getCursorScreenPoint: () => ({ x: 0, y: 0 }),
     getDisplayNearestPoint: () => ({ workArea: {} }),
+    getDisplayMatching: () => ({ id: 1, workArea: {} }),
   },
 }))
 vi.mock('../src/main/platform/windows.js', () => ({
-  createProjectWindowBoundsStore: () => ({ read: () => null }),
+  createProjectWindowBoundsStore: () => ({ read: () => null, save: () => {} }),
   desktopWindowMaterial: () => ({}),
   fitProjectWindowBounds: () => ({}),
   presentDesktopSecondaryWindow: vi.fn(async () => {}),
+  resolveMainWindowBoundsToSave: (input: { bounds: unknown }) => input.bounds,
   secureWindow: () => {},
   trustedCaller: () => true,
   windowOptions: () => ({}),
