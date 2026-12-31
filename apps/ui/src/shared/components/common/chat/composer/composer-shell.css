@@ -113,8 +113,8 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.5;
-  padding-block: 1px;
+  line-height: 1;
+  padding-block: 0;
 }
 
 .send-btn {
