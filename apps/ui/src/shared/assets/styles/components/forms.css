@@ -4,6 +4,8 @@
   textarea,
   [contenteditable]:not([contenteditable='false'])
 ) {
+  /* 表单控件不继承正文的字重，显式绑定 regular 令牌，改令牌即可全站生效。 */
+  font-weight: var(--font-weight-regular);
   caret-color: var(--input-caret-color);
 }
 

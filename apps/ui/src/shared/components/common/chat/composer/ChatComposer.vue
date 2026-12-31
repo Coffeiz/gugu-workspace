@@ -1218,6 +1218,7 @@ defineExpose({
   /* 随当前宽度自然换行，窗口过渡结束时无需重新测高。 */
   min-height: 40px; max-height: 120px; overflow-x: hidden; overflow-y: auto; outline: none;
   padding: 4px 0; color: var(--text-primary); font: var(--font-size-md)/1.5 var(--font-sans);
+  font-weight: var(--font-weight-regular);
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
 }
 .chat-input-editor :deep(.ProseMirror p) { margin: 0; }
