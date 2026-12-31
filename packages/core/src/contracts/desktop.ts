@@ -749,6 +749,7 @@ export type DesktopScheduleCommand =
   | { action: 'count-unread-notifications' }
   | { action: 'list-notifications'; before?: number; unreadOnly?: boolean }
   | { action: 'read-notifications'; ids: number[] }
+  | { action: 'clear-notifications'; id?: number; source?: 'system' | 'scheduled_task' }
   | { action: 'channels' }
   | { action: 'targets'; platform: string }
   | { action: 'list'; before?: number; eventId?: number }
