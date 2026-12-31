@@ -1377,3 +1377,37 @@ it('网格不猜测列表分组，错误指向列表容器，保留其他单元'
   expect(host.textContent).toContain('正确')
   expect(render('@point("甲", 1)').textContent).toContain('@chart')
 })
+
+it('顺序流容器内连续的裸 @item 自动成列表，按单元格排布的 @grid 仍要求显式 @list', () => {
+  // 防止模型把「裸 @item 即成列表」推广到折叠区、分栏槽位和切换选项时整块报错。
+  const flow = render(`@collapse("更多") {
+  @item("甲", detail: "说明甲")
+  @item("乙")
+}
+@split("60:40") {
+  @primary {
+    @item("丙")
+  }
+  @secondary {
+    @collapse("折叠") {
+      @item("丁")
+    }
+  }
+}
+@state(mode: a)
+@switch("分类", state: mode) {
+  @option("一", id: a) {
+    @item("戊")
+  }
+  @option("二", id: b) {
+    @item("己")
+  }
+}`)
+  expect([...flow.querySelectorAll('[data-smart-error]')].map(el => el.textContent)).toEqual([])
+  expect(flow.querySelector('details.smart-collapse')?.querySelectorAll('li')).toHaveLength(2)
+  for (const name of ['丙', '丁', '戊']) expect(flow.textContent).toContain(name)
+  const grid = render(`@grid(2) {
+  @item("庚")
+}`)
+  expect(grid.querySelectorAll('[data-smart-error]').length).toBeGreaterThan(0)
+})

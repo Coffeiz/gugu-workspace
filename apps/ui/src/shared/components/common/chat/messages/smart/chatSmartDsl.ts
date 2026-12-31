@@ -19,6 +19,10 @@ const rowParents = new Map(Object.entries({
   step: '@wizard', criterion: '@ranking', row: '@table',
 }))
 
+// 内容按顺序纵向排布的容器：槽位、选项、步骤、折叠区和面板正文。
+const flowParents = new Set(['stack', 'section', 'collapse', 'panel'])
+type FlowParent = 'stack' | 'section' | 'collapse' | 'panel' | Slot | 'option' | 'step'
+
 function rowIssue(line:Line, parent?:string) {
   const target = rowParents.get(line.content)
   if (!target) return new SmartIssue('childrenHint',line.index)
@@ -143,18 +147,20 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     }
     const groups: Partial<Branches> = {}
     const allowed: readonly string[] = branches[name]
+    const flow: Line[] = []
     for (const child of line.children) {
       if (isSlot(child.content)) {
         const slot = child.content
         if (child.args.length || !allowed.includes(slot) || groups[slot]) throw new SmartIssue('childrenHint', child.index)
-        groups[slot] = child.children.map(c=>build(c,slot))
+        groups[slot] = sequence(child.children,slot)
         continue
       }
       const row = child.content
       const field = name === 'table' && row === 'row' ? 'rows' : dslRows.get(row) ?? 'children'
       if (allowed.includes('children')) {
-        const children = groups.children ??= []
-        children.push(build(child,name))
+        // 顺序流容器与 section/stack 一致，裸 @item 自动聚合为列表；网格、横排等按单元格排布的容器仍须显式 @list。
+        if (flowParents.has(name)) flow.push(child)
+        else (groups.children ??= []).push(build(child,name))
       } else {
         if (!allowed.includes(field)) throw rowIssue(child,name)
         const item: DslFields = { type: row }
@@ -164,13 +170,14 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
         if (child.children.length) {
           if (row === 'item') throw new SmartIssue('itemLeafHint', child.index)
           if (row !== 'step' && row !== 'option') throw new SmartIssue('childrenHint', child.children[0]!.index)
-          item.children = child.children.map(c=>build(c,row))
+          item.children = sequence(child.children,row)
         }
         delete item.type
         const rows = groups[field] ??= []
         rows.push(item)
       }
     }
+    if (flow.length) groups.children = sequence(flow,name as FlowParent)
     // 叶子节点不携带分支，保持判别联合的子项约束。
     if (name === 'divider' || name === 'badge' || name === 'avatar' || name === 'image' ||
         name === 'icon' || name === 'ring' || name === 'sparkline') return { ...node, type:name }
@@ -179,7 +186,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
 
   // 隐式条目逐条走显式 list 的字段、操作和警告校验。仅合并相邻的成功结果，
   // 错行独立显示，不能吞掉同一分区的其他内容，也不能并入带筛选的显式列表。
-  function sequence(input:Line[], parent?:'stack'|'section') {
+  function sequence(input:Line[], parent?:FlowParent) {
     const nodes:SmartNode[] = []
     let pending:Extract<SmartNode,{type:'list'}> | undefined
     for (const line of input) {

@@ -36,7 +36,7 @@
 
 - 单项详情、复数数组默认紧凑，可加 `density: detail/compact`。正整数 ID 用 `project`、`event`、`note`、`canvas`、`sticky`、`scheduled-task`、`client`（复数加 `s`，例外 `canvases`、`stickies`）；`skill` 用字符串 ID，`file`/`folder` 用 `/personal/`、`/project/`、`/workspace/` 逻辑路径。
 - `@stack` 纵排（相邻短指标自动配对）；`@row` 横排；`@grid(1–4)` 限列；`@split("60:40")` 内放 `@primary`、`@secondary`；`@panel` 可加 `@header`、`@footer`（均须用花括号包裹子项且 `}` 独占一行，勿写 `@header("...")`）。
-- 普通 `@item("标题", detail: "说明")` 在顶层、`@section`、`@stack` 内连续写即成列表；`@grid` 内用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。
+- 普通 `@item("标题", detail: "说明")` 在顶层及 `@section`、`@stack`、`@collapse`、`@primary`、`@secondary`、`@option` 内连续写即成列表；仅 `@grid`、`@row` 内须用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。
 - `@text("说明")`、`@metric("数量", 3)`、`@progress("进度", 3, max: 5)`（默认满值 100）。`@timeline` 下写 `@item("评审", when: "10:30")`。
 - `@chart("销量", kind: bar)` 下写 `@point("周一", 3)`（`line` 同理，`pie` 非负）。多系列 `bar`/`line` 加横轴刻度 `labels: ["1月","2月"]`（不是系列名），下写 `@series("销量", [2,3])`，`values` 须与 `labels` 等长，缺值用 `null`，不混用 `point`/`filter`。
 - `color` 默认自动，限 `amber`/`sage`/`teal`/`sky`/`indigo`/`lavender`/`rose` 或 `accent`/`info`/`success`/`warning`/`danger`。多系列写在 `series`，饼图写在 `point`。

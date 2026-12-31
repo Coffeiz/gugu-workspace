@@ -54,7 +54,8 @@
 :deep(.smart-badge) { font-size:var(--font-size-sm); padding:2px var(--space-sm); justify-self:start }
 :deep(.smart-avatar > span) { display:grid; place-items:center; width:2em; aspect-ratio:1; border-radius:var(--radius-pill) }
 :deep(.smart-avatar + .smart-avatar) { margin-inline-start:var(--space-sm) }
-:deep(.smart-collapse > summary) { cursor:pointer; padding-block:var(--space-xs); list-style:none }
+/* 折叠标题与 section 标题同字号、无额外内边距，使并排分栏的首行与卡片顶部对齐。 */
+:deep(.smart-collapse > summary) { cursor:pointer; padding-block:0; list-style:none; font-size:var(--font-size-sm); font-weight:var(--font-weight-medium) }
 :deep(.smart-collapse > summary::-webkit-details-marker) { display:none }
 :deep(.smart-collapse > summary > span) { display:inline-flex }
 :deep(.smart-collapse[open] > summary) { margin-block-end:var(--smart-gap) }
