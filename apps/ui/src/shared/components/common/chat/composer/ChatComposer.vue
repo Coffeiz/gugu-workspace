@@ -113,7 +113,7 @@
           :title="approvalTitle || approvalOptions.find(option => option.value === approvalValue)?.label" :disabled="automaticModeSaving"
           @update:model-value="value => { if (approvalOptions.some(option => option.value === value)) onToggleAutomaticMode(value as ApprovalChoice) }">
           <template #trigger="{ label }">
-            <Icon :name="approvalOptions.find(option => option.value === approvalValue)?.icon ?? 'admin.shield'" :size="15" />
+            <Icon :name="approvalOptions.find(option => option.value === approvalValue)?.icon ?? 'admin.shield'" size="md" />
             <span v-if="expanded" class="chat-composer-label chat-composer-approval-label">{{ label }}</span>
             <span v-if="approvalTemporary" class="chat-composer-label">{{ t('chat.approvalShort') }}</span>
           </template>
