@@ -14,7 +14,8 @@
 }
 .canvas-toolbar {
   box-sizing: border-box;
-  padding: var(--space-sm);
+  /* 与右侧收起抽屉的 36px 圆形按钮保持同心圆与等距边距。 */
+  padding: calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2);
 }
 :is(.page-toolbar, .files-toolbar) {
   --segment-compact-height: var(--toolbar-compact-control-height);

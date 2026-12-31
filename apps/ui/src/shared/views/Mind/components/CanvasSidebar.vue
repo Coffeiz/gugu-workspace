@@ -12,13 +12,13 @@
       <Transition name="cd-expanded">
         <div v-if="headerVisible" class="cd-expanded-nav">
           <span class="cd-title">{{ panel === 'canvases' ? t('mindUi.canvas') : t('mindUi.projects') }}</span>
-          <button class="cd-toggle cd-return" :title="t('mindUi.collapse')" :disabled="drawerAnimating" @click="togglePanel(panel)"><Icon name="action.next" :size="18" /></button>
+          <button class="cd-toggle cd-return" :title="t('mindUi.collapse')" :disabled="drawerAnimating" @click="togglePanel(panel)"><Icon name="action.next" size="md" /></button>
         </div>
       </Transition>
       <Transition name="cd-compact">
         <div v-if="!expanded" class="cd-compact-nav" :class="{ 'is-loading': showSkeleton }">
-        <button class="cd-toggle" :title="t('mindUi.canvasList')" :disabled="drawerAnimating" @click="togglePanel('canvases')"><Icon name="navigation.list" :size="18" /></button>
-        <button class="cd-toggle" :title="t('mindUi.projectMaterials')" :disabled="drawerAnimating" @click="togglePanel('projects')"><Icon name="navigation.projects" :size="18" /></button>
+        <button class="cd-toggle" :title="t('mindUi.canvasList')" :disabled="drawerAnimating" @click="togglePanel('canvases')"><Icon name="navigation.list" size="md" /></button>
+        <button class="cd-toggle" :title="t('mindUi.projectMaterials')" :disabled="drawerAnimating" @click="togglePanel('projects')"><Icon name="navigation.projects" size="md" /></button>
         </div>
       </Transition>
     </div></template>
@@ -44,8 +44,8 @@
     >
        <section class="cd-content-panel projects-panel" :class="contentPanelClass('projects')" :aria-hidden="visiblePanel !== 'projects'">
          <div ref="projectListRef" class="cd-list project-list">
+           <SearchInput v-model="projectQuery" class="project-search" :placeholder="t('mindUi.filterProjects')" @pointerdown.stop />
            <DrawerTrack class="project-list-scroll" data-drawer-scroll="projects">
-           <SearchInput v-model="projectQuery" class="project-search" data-scrollbar-inset-header :placeholder="t('mindUi.filterProjects')" @pointerdown.stop />
            <div v-if="projectsLoading && !projects.length" class="project-skeletons" aria-hidden="true">
               <span v-for="index in showProjectSkeleton ? 3 : 0" :key="index" class="project-skeleton"></span>
             </div>
@@ -319,9 +319,9 @@ onMounted(() => {
   transition: height .35s cubic-bezier(.22,1,.36,1);
 }
 /* 抽屉标题和返回按钮中心距左右边缘各 25px，与 50px 顶栏的垂直中心对齐。 */
-.cd-expanded-nav { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; box-sizing: border-box; padding: 0 7px 0 25px; }
-.cd-compact-nav { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; width: 100%; height: calc(var(--canvas-toolbar-height) * 2); pointer-events: auto; }
-.cd-toggle { flex-shrink: 0; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); cursor: pointer; }
+.cd-expanded-nav { position: absolute; inset: 0; display: flex; align-items: center; width: 100%; box-sizing: border-box; padding: 0 calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2) 0 calc(var(--canvas-toolbar-height) / 2); }
+.cd-compact-nav { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xs); box-sizing: border-box; padding-block: calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2); width: 100%; height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md))); pointer-events: auto; }
+.cd-toggle { flex-shrink: 0; width: var(--control-height-md); height: var(--control-height-md); display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
 /* 收起态仍占用两个控件的位置。 */
 .cd-compact-nav.is-loading .cd-toggle { position: relative; }
 .cd-compact-nav.is-loading .cd-toggle :deep(svg) { visibility: hidden; }
@@ -333,8 +333,9 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   background: var(--surface-soft-hover);
 }
-.cd-toggle:hover, .cd-toggle.active { background: color-mix(in srgb, var(--action-primary) 11%, transparent); color: var(--color-primary); }
-.canvas-drawer:not(.open) .cd-head { height: calc(var(--canvas-toolbar-height) * 2); flex-direction: column; }
+.cd-toggle:hover { background: color-mix(in srgb, var(--action-primary) 11%, transparent); color: var(--color-primary); }
+.cd-toggle.active { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: var(--color-primary); }
+.canvas-drawer:not(.open) .cd-head { height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md))); flex-direction: column; }
 .canvas-drawer:not(.open) .cd-title { opacity: 0; }
 .cd-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); opacity: 0; transition: opacity .15s ease; }
 .canvas-drawer.open .cd-title { opacity: 1; transition-delay: .08s; }
@@ -359,7 +360,7 @@ onMounted(() => {
   padding-inline: var(--project-drawer-inset);
 }
 .project-list-scroll {
-  flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0; padding-bottom: 9px; scrollbar-gutter: auto;
+  flex: 1 1 auto; max-height: 55vh; overflow-y: auto; min-height: 0; padding-top: var(--space-xs); padding-bottom: 9px; scrollbar-gutter: auto;
   box-sizing: border-box;
   width: calc(100% + 2 * var(--project-drawer-inset));
 }
@@ -370,18 +371,7 @@ onMounted(() => {
 }
 
 .project-search {
-  position: sticky;
-  top: 1px;
-  z-index: 2;
-}
-/* 给 sticky 顶边补一个同色像素，卡片滚过筛选框时不会从边缘露出。 */
-.project-search::before {
-  content: '';
-  position: absolute;
-  inset: -2px -1px auto;
-  height: 1px;
-  background: inherit;
-  pointer-events: none;
+  flex: 0 0 auto;
 }
 .project-groups, .project-group-cards { display: flex; flex-direction: column; gap: var(--space-sm); }
 .project-groups { gap: var(--space-xs); }

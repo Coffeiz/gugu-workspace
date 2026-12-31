@@ -92,14 +92,14 @@ const { t } = useI18n()
   bottom: var(--floating-edge);
   transform: translateX(-50%);
   /* 五个方形按钮、缩放值、两个分隔线和间距。 */
-  width: calc(5 * var(--toolbar-compact-control-height) + 45px + 2px + 11 * var(--space-xs) + 2 * var(--space-sm) + 2px);
+  width: calc(5 * var(--control-height-md) + 45px + 2px + 11 * var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md)));
 }
 .canvas-route-drawer {
   right: var(--floating-edge);
   top: 50%;
   transform: translateY(-50%);
   width: var(--canvas-toolbar-height);
-  height: calc(var(--canvas-toolbar-height) * 2);
+  height: calc(2 * var(--control-height-md) + var(--space-xs) + (var(--canvas-toolbar-height) - var(--control-height-md)));
   flex-direction: column;
 }
 .card-route { height: 100%; }

@@ -47,9 +47,9 @@
       <button :title="t('mindUi.newCanvasNote')" @click="emit('createNote')"><PhNotePencil :size="16" weight="bold" /></button>
       <button :title="t(fileReferencesEnabled ? 'mindUi.addObject' : 'mindUi.addProjectOrEvent')" :class="{ active: pickerOpen }" @click="togglePicker"><PhPlus :size="16" weight="bold" /></button>
       <span class="tool-divider"></span>
-      <button :title="t('mindUi.zoomOut')" @click="emit('zoom', -0.12)"><PhMinus :size="15" weight="bold" /></button>
+      <button :title="t('mindUi.zoomOut')" @click="emit('zoom', -0.12)"><PhMinus :size="16" weight="bold" /></button>
       <button :title="t('mindUi.resetZoom')" class="zoom-label" @click="emit('resetView')">{{ Math.round(scale * 100) }}%</button>
-      <button :title="t('mindUi.zoomIn')" @click="emit('zoom', 0.12)"><PhPlus :size="15" weight="bold" /></button>
+      <button :title="t('mindUi.zoomIn')" @click="emit('zoom', 0.12)"><PhPlus :size="16" weight="bold" /></button>
       <span class="tool-divider"></span>
       <button :title="t('mindUi.locateCanvasCard')" :class="{ active: locateOpen }" @click="toggleLocate"><RiMapPin2Line class="ri-map-pin-2-line" size="16" /></button>
     </div>
@@ -181,7 +181,8 @@ function pickRef(item: MindRefSuggestItem) {
   transform: translateX(-50%);
 }
 .canvas-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-xs); border-radius: var(--radius-pill); corner-shape: round; }
-.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--toolbar-compact-control-height); height: var(--toolbar-compact-control-height); border: 0; border-radius: 999px; background: none; color: var(--text-secondary); cursor: pointer; }
+.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--control-height-md); height: var(--control-height-md); border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-secondary); cursor: pointer; transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard); }
+.canvas-toolbar button :deep(svg) { width: var(--icon-size-md); height: var(--icon-size-md); }
 .canvas-toolbar button:hover { color: var(--color-primary); background: color-mix(in srgb, var(--action-primary) 11%, transparent); }
 .canvas-toolbar button.active { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: var(--color-primary); }
 .canvas-toolbar .zoom-label { width: 45px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
