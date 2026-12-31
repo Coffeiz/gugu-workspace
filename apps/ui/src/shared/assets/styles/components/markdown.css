@@ -10,6 +10,7 @@
      .tv-md                    文件预览器（长文阅读档）
      .md-preview               思维笔记只读预览 + 画布便签（密集卡片档）
      .ne-body .ProseMirror     思维笔记编辑态 TipTap（密集卡片档）
+     .md-floating-table-head   表格滚动浮动表头（克隆 thead 的浮层，仅共享行内格式，不参与密度变量）
 
    不在契约内（不是 Markdown 渲染，各有手写模板）：
      .legal-body               隐私政策 / 服务条款（LegalBody.vue 按空行切块直接渲染 h1/h2/p）
@@ -83,8 +84,8 @@
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h3 { font-size: var(--md-h3-size); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h4, h5, h6) { font-size: var(--md-h4-size); }
 
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) strong { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) em { font-style: italic; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) strong { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) em { font-style: italic; }
 
 /* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
 :where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown) th {
@@ -102,7 +103,7 @@
 }
 
 /* Markdown 行内代码由各渲染容器共享。使用透明叠加 5.5%，在普通行、斑马纹和引用块上都能稳定区分。 */
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));
   font-size: 0.9em;
   color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
@@ -189,31 +190,31 @@ html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-co
 
 
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {
   color: var(--action-primary);
   text-decoration: underline;
   text-underline-offset: .18em;
   text-decoration-thickness: 1px;
 }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object):is(:hover, :focus-visible) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object):is(:hover, :focus-visible) {
   text-decoration-thickness: 2px;
 }
 
 /* 聊天行内链接共用图标和语义色，键盘焦点沿用焦点描边。 */
-.md-view a[href].chat-inline-link {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link {
   color: var(--content-link);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.md-view a[href].chat-inline-link:hover {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link:hover {
   text-decoration: underline;
   text-decoration-thickness: 1px;
 }
-.md-view a[href].chat-inline-link:focus-visible {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
-.md-view .chat-inline-link :is(strong, code) { color: inherit; }
+:is(.md-view, .md-floating-table-head) .chat-inline-link :is(strong, code) { color: inherit; }
 .chat-inline-link-icon {
   display: inline-flex;
   margin-inline-end: var(--option-gap);

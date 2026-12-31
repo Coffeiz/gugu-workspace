@@ -83,6 +83,7 @@ global.css
 | `.tv-md` | 文件预览器 | 长文阅读 |
 | `.md-preview` | 思维笔记只读预览、画布便签 | 密集卡片 |
 | `.ne-body .ProseMirror` | 思维笔记编辑态 TipTap | 密集卡片 |
+| `.md-floating-table-head` | 表格滚动时的浮动表头（克隆 `thead` 的浮层） | 沿用源表头，仅共享行内格式规则 |
 
 新增容器必须在此表和 `markdown.css` 头部清单同时登记，否则视为漏改。
 
