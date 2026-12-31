@@ -35,18 +35,18 @@
 ```
 
 - 单项详情、复数数组默认紧凑，可加 `density: detail/compact`。正整数 ID 用 `project`、`event`、`note`、`canvas`、`sticky`、`scheduled-task`、`client`（复数加 `s`，例外 `canvases`、`stickies`）；`skill` 用字符串 ID，`file`/`folder` 用 `/personal/`、`/project/`、`/workspace/` 逻辑路径。
-- `@stack` 纵排（相邻短指标自动配对）；`@row` 横排；`@grid(1–4)` 限列；`@split("60:40")` 内放 `@primary`、`@secondary`；`@panel` 可加 `@header`、`@footer`。
+- `@stack` 纵排（相邻短指标自动配对）；`@row` 横排；`@grid(1–4)` 限列；`@split("60:40")` 内放 `@primary`、`@secondary`；`@panel` 可加 `@header { @text("...") }`、`@footer { ... }`（必须带花括号，勿写 `@header("...")`）。
 - 普通 `@item("标题", detail: "说明")` 在顶层、`@section`、`@stack` 内连续写即成列表；`@grid` 内用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。
 - `@text("说明")`、`@metric("数量", 3)`、`@progress("进度", 3, max: 5)`（默认满值 100）。`@timeline` 下写 `@item("评审", when: "10:30")`。
-- `@chart("销量", kind: bar)` 下写 `@point("周一", 3)`（`line` 同理，`pie` 非负）。多系列 `bar`/`line` 加 `labels: ["甲","乙"]`，下写 `@series("销量", [2,3])`，等长缺值用 `null`，不混用 `point`/`filter`。
+- `@chart("销量", kind: bar)` 下写 `@point("周一", 3)`（`line` 同理，`pie` 非负）。多系列 `bar`/`line` 加横轴刻度 `labels: ["1月","2月"]`（不是系列名），下写 `@series("销量", [2,3])`，`values` 须与 `labels` 等长，缺值用 `null`，不混用 `point`/`filter`。
 - `color` 默认自动，限 `amber`/`sage`/`teal`/`sky`/`indigo`/`lavender`/`rose` 或 `accent`/`info`/`success`/`warning`/`danger`。多系列写在 `series`，饼图写在 `point`。
 
 ## 按需交互与样式
 
 - 英文 `id` 唯一，可前向引用。`slider` 需 `min < max` 与范围内初值；筛选项须有数值 `value`；`filter: gte(x)/lte(x)` 只传控件 ID。`count(rows)` 统计筛选后行数或 `checklist` 勾选数，`sum(rows)` 汇总勾选值。`@input("预算", id: y, inputType: number, value: 10)` 可配 `bind: y` 或 `bind: ratio(x,y)`。
-- 顶层 `@state(mode: a, more: false)`。`@switch("视图", state: mode)` 下写 2–6 个 `@option("总览", id: a)`；`@button("更多", toggle: more)` 配 `@stack(when: "more:true")`。另有 `@wizard`（`@step`）、`@ranking`（`@criterion` + 带 `scores` 的 `@item`）、`@checklist`。跳转（`@button` 及 `@list`/`@timeline` 的 `@item`）用 `open: "project:11"`、`open: "file:/personal/清单.pdf"` 或 `url: "https://example.com/"`；仅用户要求扫码时用 `bind-im: qq/wechat/feishu`。
+- 顶层 `@state(mode: a, more: false)`。`@switch("视图", state: mode)` 下写 2–6 个 `@option("总览", id: a) { ... }`（每个选项须带花括号内容）；`@button("更多", toggle: more)` 配 `@stack(when: "more:true")`。另有 `@wizard`（子项 `@step("第一步", id: s1) { ... }`，须带 `id` 与花括号）、`@ranking`（子项 `@criterion("性价比", id: c1, weight: w1)` 绑定权重 `slider` ID + `@item("方案甲", scores.c1: 9)`，用点语法 `scores.<id>` 勿用数组）、`@checklist(id: ck)`（须带 `id`；`wizard`/`ranking`/`checklist` 的标题可省）。跳转（`@button` 及 `@list`/`@timeline` 的 `@item`）用 `open: "project:11"`、`open: "file:/personal/清单.pdf"` 或 `url: "https://example.com/"`；仅用户要求扫码时用 `bind-im: qq/wechat/feishu`。
 - 样式可选 `surface: none/soft/card/accent`、`border: none/subtle/strong`、`radius: none/xs/sm/md/lg/full`、`gap`/`padding: none/xs/sm/md/lg`、`align: start/center/end`、`size: xs/sm/md/lg/xl/2xl`、`weight: normal/medium/bold`；`span` 不超过列数。
-- `@hero` 首项可用 `@image(src: "/personal/封面.png", alt: "封面")` 或 `@svg`（建议 4:1）。`@badge("待定")`、`@avatar("小北")`、`@icon("clock")`、`@divider`、`@callout(icon: check, color: success)`。图标限 `check`/`warning`/`info`/`clock`/`calendar-blank`/`map-pin`/`trend-up`/`user`。
+- `@hero` 首项可用 `@image(src: "/personal/封面.png", alt: "封面")` 或 `@svg`（建议 4:1）。`@badge("待定")`、`@avatar("小北")`、`@icon("clock")`、`@divider`、`@callout(icon: check, color: success) { @text("...") }`（必须用花括号包裹正文）。图标限 `check`/`warning`/`info`/`clock`/`calendar-blank`/`map-pin`/`trend-up`/`user`。
 - 重复结构可在顶层定义 `#let`（传标量、不嵌套）。原创插图用 `@svg` 包完整静态 SVG（仅基础图形、文字、渐变和图内 `url(#id)`，禁脚本/事件/动画/样式表/外链；主题色用 `token:<色名>` 或 `primary`/`secondary`/`card`/`soft`）：
 
 ```gugu-ui

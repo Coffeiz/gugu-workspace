@@ -496,18 +496,49 @@ it.each([
   [16, '{"type":"metric","value":42}', 1, 'jsonHint'],
   ['步长', threshold.slice(0,-1) + ', step: 0)', 1, 'sliderStepHint'],
   ['初始值', threshold.replace('value: 5','value: 11'), 1, 'sliderValueHint'],
-  ['数列长度', '@chart(kind: bar, label: "趋势", labels: [甲,乙]) {\n  @series(label: "甲", values: [1])\n}', 2, 'seriesHint'],
+  ['数列长度', '@chart(kind: bar, label: "趋势", labels: [甲,乙]) {\n  @series(label: "甲", values: [1])\n}', 2, 'seriesHint', { expected: '2', actual: '1' }],
   ['未声明的切换状态', '@switch(label: "切换", state: missing) {\n  @option(id: a, label: "甲") {\n    @text("甲")\n  }\n  @option(id: b, label: "乙") {\n    @text("乙")\n  }\n}', 1, 'stateHint'],
   ['负扇区', '@chart(kind: pie, label: "占比") {\n  @point(label: "甲", value: -1)\n}', 2, 'pointHint'],
-] as const)('诊断 %s 能定位到围栏内的具体错误行', (key, body, line, hint) => {
+] as const)('诊断 %s 能定位到围栏内的具体错误行', (key, body, line, hint, params?: Record<string, string>) => {
   const host = render(body + '\n@text("邻项保留")')
   const notices = host.querySelectorAll('[data-smart-error]')
   expect(notices).toHaveLength(1)
   expect(notices[0]!.textContent).toContain(i18n.global.t('smartView.invalidLine', { line }))
-  expect(notices[0]!.textContent).toContain(i18n.global.t('smartView.' + hint))
+  expect(notices[0]!.textContent).toContain(params ? i18n.global.t('smartView.' + hint, params) : i18n.global.t('smartView.' + hint))
   expect(host.textContent).toContain('邻项保留')
   if (key === 1) expect(host.textContent).toContain('保留标题')
   if (key === 11 || key === 13) expect(host.querySelectorAll('input')).toHaveLength(1)
+})
+
+it('wizard、ranking 与 checklist 省略 label 时正常渲染且 checklist 绑定计数不连锁报错', () => {
+  const host = render([
+    '@slider(id: w1, label: "性价比权重", min: 0, max: 10, value: 5)',
+    '@slider(id: w2, label: "周期权重", min: 0, max: 10, value: 5)',
+    '@wizard {',
+    '  @step(id: s1, label: "第一步") {',
+    '    @text("内容 1")',
+    '  }',
+    '  @step(id: s2, label: "第二步") {',
+    '    @text("内容 2")',
+    '  }',
+    '}',
+    '@ranking {',
+    '  @criterion(id: c1, weight: w1, label: "性价比")',
+    '  @criterion(id: c2, weight: w2, label: "周期")',
+    '  @item("方案甲", scores.c1: 9, scores.c2: 8)',
+    '}',
+    '@checklist(id: ck) {',
+    '  @item("买牛奶")',
+    '  @item("寄快递", checked: true)',
+    '}',
+    '@metric("已勾选", bind: count(ck))',
+  ].join('\n'))
+  expect([...host.querySelectorAll('[data-smart-error]')].map(el => el.textContent)).toEqual([])
+  expect(host.querySelector('.chat-smart-wizard > h4')).toBeNull()
+  expect(host.querySelector('.chat-smart-ranking > h4')).toBeNull()
+  expect(host.querySelector('.chat-smart-checklist > legend')).toBeNull()
+  expect(host.querySelector('.chat-smart-checklist input:checked')).not.toBeNull()
+  expect(host.querySelector('.chat-smart-metric')?.textContent).toContain('已勾选')
 })
 
 it('14 和 15：列表计数可前向或后向引用，围栏间独立计行', async () => {

@@ -59,10 +59,10 @@ const components: Record<keyof typeof branches, Schema> = {
     required: ['kind','label'] },
   list: { fields: { label: 'text', id: 'id', filter: 'custom' } },
   timeline: { fields: { label: 'text' } },
-  checklist: { fields: { label: 'text', id: 'id' }, required: ['label','id'] },
+  checklist: { fields: { label: 'text', id: 'id' }, required: ['id'] },
   switch: { fields: { label: 'text', state: 'id', default: 'id' }, required: ['label'] },
-  wizard: { fields: { label: 'text' }, required: ['label'] },
-  ranking: { fields: { label: 'text' }, required: ['label'] },
+  wizard: { fields: { label: 'text' } },
+  ranking: { fields: { label: 'text' } },
 }
 const rows: Record<string, Schema> = {
   'table.row': { fields: { values:'custom' }, required:['values'] },
@@ -143,7 +143,12 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
     if (!Array.isArray(labels) || !labels.length || labels.length > 40 ||
       labels.some(v => typeof v !== 'string' || !v.trim() || v.length > 80)) throw new SmartIssue('labelsHint')
     if (!Array.isArray(data.values) || data.values.length !== labels.length ||
-      data.values.some(v => v !== null && !isSmartNumber(v))) throw new SmartIssue('seriesHint', line)
+      data.values.some(v => v !== null && !isSmartNumber(v))) {
+      throw new SmartIssue('seriesHint', line, {
+        expected: String(labels.length),
+        actual: String(Array.isArray(data.values) ? data.values.length : 0),
+      })
+    }
   }
   if (row === 'point' && data.value !== null && (!isSmartNumber(data.value) || (parent?.kind === 'pie' && data.value < 0))) {
     throw new SmartIssue('pointHint', line)
