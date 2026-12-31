@@ -134,7 +134,18 @@ const emit = defineEmits<{
 <style scoped>
 .week-view { display: flex; flex-direction: column; flex: 1; min-height: 0; user-select: none; -webkit-user-select: none; }
 .wv-gutter { width: 46px; flex: none; }
-.wv-head { display: flex; border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 18%, transparent); padding: 0 calc(var(--scrollbar-size-default) + 2px) 4px 0; }
+.wv-head { position: relative; display: flex; padding: 0 calc(var(--scrollbar-size-default) + 2px) 4px 0; }
+.wv-head::after,
+.wv-allday::after {
+  content: '';
+  position: absolute;
+  left: 46px;
+  right: calc(var(--scrollbar-size-default) + 2px);
+  bottom: 0;
+  height: 1px;
+  background: var(--calendar-grid-line-strong);
+  pointer-events: none;
+}
 .wv-dhead { --cell-overlay-inset: 2px 4px; --cell-overlay-radius: 7px; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; cursor: pointer; }
 .wv-dhead.weekend .wv-dow { color: var(--calendar-weekend-fg); }
 .wv-dow { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); }
@@ -142,10 +153,11 @@ const emit = defineEmits<{
 .wv-dnum.today { background: var(--calendar-today-date-bg); color: var(--content-on-accent); font-weight: var(--font-weight-semibold); border-radius: 6px; }
 .wv-dhead.selected .wv-dnum:not(.today) { color: var(--color-primary); }
 .wv-dhead.selected.weekend .wv-dnum:not(.today) { color: var(--calendar-weekend-fg); }
-.wv-allday { display: flex; align-items: stretch; padding-right: calc(var(--scrollbar-size-default) + 2px); border-bottom: 1px solid var(--calendar-grid-line-strong); }
+.wv-allday { position: relative; display: flex; align-items: stretch; padding-right: calc(var(--scrollbar-size-default) + 2px); }
 .wv-allday-tag { display: flex; align-items: flex-start; justify-content: flex-end; padding: 4px 6px 0 0; font-size: var(--font-size-xs); color: #a8acc4; }
 .wv-allday-grid { position: relative; flex: 1; min-height: 52px; overflow: hidden; }
 .wv-aco { position: absolute; top: 0; bottom: 0; width: 14.2857%; box-sizing: border-box; border-left: 1px solid color-mix(in srgb, var(--action-primary) 10%, transparent); pointer-events: none; }
+.wv-aco:nth-child(7) { border-right: 1px solid var(--calendar-grid-line); }
 .wv-aco.today { background: color-mix(in srgb, var(--action-primary) 6%, transparent); }
 .wv-aco.weekend { background: rgba(195,90,90,0.028); }
 .wv-ad-sel { position: absolute; top: 0; bottom: 0; width: 14.2857%; background: var(--calendar-selected-cell-bg); pointer-events: none; z-index: 0; }
@@ -166,6 +178,7 @@ const emit = defineEmits<{
 .wv-hour { position: relative; }
 .wv-hour span { position: absolute; top: -7px; right: 6px; font-size: var(--font-size-xs); color: #a8acc4; font-variant-numeric: tabular-nums; }
 .wv-col { flex: 1; position: relative; border-left: 1px solid color-mix(in srgb, var(--action-primary) 10%, transparent); background-image: linear-gradient(to bottom, color-mix(in srgb, var(--action-primary) 13%, transparent) 1px, transparent 1px); background-repeat: repeat-y; cursor: pointer; }
+.wv-col:last-child { border-right: 1px solid var(--calendar-grid-line); }
 .wv-col.today { background-color: color-mix(in srgb, var(--action-primary) 4.5%, transparent); }
 .wv-col.weekend { background-color: rgba(195,90,90,0.028); }
 .wv-hover { position: absolute; left: 0; right: 0; background: var(--calendar-cell-hover-bg); pointer-events: none; z-index: 2; }
