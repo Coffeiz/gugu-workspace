@@ -167,8 +167,8 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
 
   /* Calendar: preserve the original light grid/weekend character while giving dark mode its own
      values through theme-refinements.css. These roles must not reuse generic glass borders/status BG. */
-  --calendar-grid-line: color-mix(in srgb,var(--action-primary) 15%,transparent);
-  --calendar-grid-line-strong: color-mix(in srgb,var(--action-primary) 18%,transparent);
+  --calendar-grid-line: color-mix(in srgb, var(--content-primary) 14%, transparent);
+  --calendar-grid-line-strong: color-mix(in srgb, var(--content-primary) 18%, transparent);
   --calendar-cell-bg: transparent;
   --calendar-cell-hover-bg: color-mix(in srgb,var(--action-primary) 10%,transparent);
   --calendar-today-cell-bg: var(--calendar-cell-bg);

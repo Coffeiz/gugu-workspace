@@ -163,7 +163,7 @@ const emit = defineEmits<{
 </script>
 
 <style scoped>
-.weekday-row { display: grid; grid-template-columns: repeat(7, 1fr); flex-shrink: 0; margin-bottom: 2px; }
+.weekday-row { display: grid; grid-template-columns: repeat(7, 1fr); flex-shrink: 0; }
 .weekday-hdr { text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--text-secondary); padding: 3px 0 var(--space-sm); border-right: 1px solid var(--calendar-grid-line); }
 .weekday-hdr:last-child { border-right: none; }
 .weekday-hdr.weekend { color: var(--calendar-weekend-fg); }
@@ -171,7 +171,7 @@ const emit = defineEmits<{
 .week-row { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); position: relative; border-bottom: 1px solid var(--calendar-grid-line); min-height: 80px; overflow: hidden; }
 .week-row:last-child { border-bottom: none; }
 .month-cell { padding: 7px 6px var(--space-xs); border-right: 1px solid var(--calendar-grid-line); cursor: pointer; overflow: hidden; background: var(--calendar-cell-bg); }
-.month-cell:last-child { border-right: none; }
+.month-cell:nth-child(7) { border-right: none; }
 .month-cell:is(.in-range, .range-start, .range-end)::before { opacity: 1; }
 .month-cell.in-range:not(.range-start, .range-end, .is-weekend) { --cell-selected-overlay: var(--calendar-range-cell-bg); }
 .month-cell.is-today { background: var(--calendar-today-cell-bg); }

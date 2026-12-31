@@ -56,8 +56,8 @@ html[data-theme='dark'][data-family] {
 
   /* Keep the previous dark calendar grid treatment while light mode restores the original
      purple-grey main-branch lines. Capsule/chip/cell hover brightening is disabled with surfaces. */
-  --calendar-grid-line: var(--border-subtle);
-  --calendar-grid-line-strong: var(--border-subtle);
+  --calendar-grid-line: color-mix(in srgb, var(--content-primary) 13%, transparent);
+  --calendar-grid-line-strong: color-mix(in srgb, var(--content-primary) 17%, transparent);
   --calendar-cell-bg: transparent;
   --calendar-cell-hover-bg: color-mix(in srgb,var(--action-primary) 10%,transparent);
   --calendar-today-cell-bg: var(--calendar-cell-bg);
