@@ -225,14 +225,14 @@ export const useUiStore = defineStore('ui', () => {
     if (n) n.unread = false
     if (id != null) _persistRead([id])
   }
-  async function clearNotifications(id?: number) {
+  async function clearNotifications(id?: number, source: 'system' | 'scheduled_task' = 'system') {
     const epoch = notificationEpoch
     const { notificationsApi } = await import('@/services/api')
     if (epoch !== notificationEpoch) return
-    await notificationsApi.clear(id)
+    await notificationsApi.clear(id, id === undefined ? source : undefined)
     if (epoch === notificationEpoch) {
-      notifications.value = notifications.value.filter(item => item.source === 'scheduled_task' ||
-        (id !== undefined && item.id !== id))
+      notifications.value = notifications.value.filter(item =>
+        id !== undefined ? item.id !== id : (item.source ?? 'system') !== source)
     }
   }
 

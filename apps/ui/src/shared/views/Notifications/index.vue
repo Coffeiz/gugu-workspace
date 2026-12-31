@@ -76,7 +76,12 @@ const props = defineProps<{
     dismiss(scope: string, id?: number): Promise<unknown>
     onChanged(listener: () => void): (() => void) | undefined
   }
-  desktop?: { list(): Promise<Array<Omit<Notice, 'time'> & { time: string }>>; markRead(ids: number[]): Promise<unknown>; onChanged(listener: () => void): (() => void) | undefined }
+  desktop?: {
+    list(): Promise<Array<Omit<Notice, 'time'> & { time: string }>>
+    markRead(ids: number[]): Promise<unknown>
+    clear?(id?: number, source?: 'system' | 'scheduled_task'): Promise<unknown>
+    onChanged(listener: () => void): (() => void) | undefined
+  }
 }>()
 const emit = defineEmits<{ read: [] }>()
 const loading = ref(true)
@@ -113,7 +118,7 @@ const local = ref<Notice[]>([])
 const remote = ref<{ scope: string; notices: Notice[] } | null>(null)
 const remoteFailed = ref(false)
 const showingRemote = computed(() => category.value === 'system' && Boolean(remote.value))
-const canDismiss = computed(() => category.value === 'system' && (!props.desktop || showingRemote.value))
+const canDismiss = computed(() => !props.desktop || showingRemote.value || Boolean(props.desktop.clear))
 const ui = useUiStore()
 const auth = useAuthStore()
 const { pushAvailable, pushEnabled, pushBusy } = browserReminderControls
@@ -222,11 +227,15 @@ async function dismissNotifications(id?: number) {
       if (!confirmed) return
     }
     if (!canDismiss.value || epoch !== getAccountBoundaryEpoch() || scope !== remote.value?.scope) return
-    if (props.desktopSystem && scope) {
+    if (props.desktopSystem && showingRemote.value && scope) {
       await props.desktopSystem.dismiss(scope, id)
       await reloadSystem()
       emit('read')
-    } else await ui.clearNotifications(id)
+    } else if (props.desktop?.clear) {
+      await props.desktop.clear(id, id === undefined ? category.value : undefined)
+      await reloadLocal()
+      emit('read')
+    } else await ui.clearNotifications(id, category.value)
   } catch {
     dismissError.value = t(id === undefined ? 'layout.clearNotificationsFailed' : 'errors.requestFailed')
   } finally { dismissing.value = false }

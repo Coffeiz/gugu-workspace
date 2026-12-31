@@ -455,6 +455,11 @@ export const desktopNotifications = {
     }
   },
   markRead: (ids: number[]) => requestSchedule({ action: 'read-notifications', ids }),
+  clear: (id?: number, source?: 'system' | 'scheduled_task') => requestSchedule({
+    action: 'clear-notifications',
+    ...(id === undefined ? {} : { id }),
+    ...(source === undefined ? {} : { source }),
+  }),
   onChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onScheduleChanged?.(listener),
 }
 

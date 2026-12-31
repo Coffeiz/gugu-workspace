@@ -126,6 +126,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'notifications.countUnread': [],
   'notifications.list': ['before', 'unreadOnly'],
   'notifications.read': ['ids'],
+  'notifications.clear': ['id', 'source'],
   'schedules.list': ['before', 'eventId'],
   'schedules.get': ['external', 'id'],
   'schedules.create': ['fields', 'eventId'],

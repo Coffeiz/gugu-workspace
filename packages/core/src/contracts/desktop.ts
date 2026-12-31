@@ -103,6 +103,7 @@ export const DESKTOP_METHODS = [
   'notifications.list',
   'notifications.countUnread',
   'notifications.read',
+  'notifications.clear',
   'schedules.list',
   'schedules.get',
   'schedules.create',

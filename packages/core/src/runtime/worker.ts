@@ -843,7 +843,7 @@ try {
               result = outcome.result
             }
           }
-        } else if (job.method === 'notifications.list' || job.method === 'notifications.countUnread' || job.method === 'notifications.read') {
+        } else if (job.method === 'notifications.list' || job.method === 'notifications.countUnread' || job.method === 'notifications.read' || job.method === 'notifications.clear') {
           validateCommandParams(job.method, job.params)
           const notifications = createKyselyNotificationOperations(runtime.db, 'sqlite')
           const registered = '1970-01-01T00:00:00.000Z'
@@ -853,6 +853,13 @@ try {
             const before = job.params.before === undefined ? undefined : safeInteger(job.params.before)
             const unreadOnly = job.params.unreadOnly === true
             result = await notifications.list(ownerId, registered, unreadOnly ? 1 : 20, before, unreadOnly)
+          } else if (job.method === 'notifications.clear') {
+            const id = job.params.id === undefined ? undefined : safeInteger(job.params.id)
+            const source = job.params.source
+            if (id !== undefined && id <= 0) throw new CoreError('invalid_request', '通知标识无效')
+            if (source !== undefined && source !== 'system' && source !== 'scheduled_task')
+              throw new CoreError('invalid_request', '通知分类无效')
+            result = { dismissed: await notifications.clear(ownerId, registered, id, source) }
           } else {
             const ids = job.params.ids
             if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every(id => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))
