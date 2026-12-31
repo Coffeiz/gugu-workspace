@@ -55,7 +55,7 @@ const { t } = useI18n()
 .fub.list {
   display: grid; grid-template-columns: 2fr 90px 1.2fr 80px 72px 56px;
   column-gap: var(--space-sm); align-items: center; padding: var(--space-sm) var(--space-md);
-  min-height: 42px; box-sizing: border-box;
+  min-height: var(--file-list-row-height); box-sizing: border-box;
   font-size: var(--font-size-sm); border-radius: var(--radius-xs);
   border: 1px dashed transparent; transition: background 0.12s, border-color 0.12s, color 0.12s;
 }

@@ -82,6 +82,9 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --progress-track-bg: color-mix(in srgb,var(--action-primary) 14%,transparent);
   --progress-fill-bg: var(--action-primary);
   --option-gap: 1px;
+  /* 文件列表行的唯一高度来源：普通行、文件夹行、树内子行、上传入口行共用，
+     避免各视图再写一份 42px。行距一律走 --option-gap。 */
+  --file-list-row-height: 42px;
   --settings-divider-gap: var(--space-md);
   --sidebar-tab-height: var(--control-height-md);
   --segmented-track-bg: var(--action-soft);

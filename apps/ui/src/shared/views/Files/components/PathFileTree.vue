@@ -42,11 +42,17 @@ const { t } = useI18n()
   flex-direction: column;
   /* 祖先执行 FLIP 时由祖先裁切内容，已展开的子分支保持自身高度。 */
   flex-shrink: 0;
-  gap: var(--space-xs);
+  /* 树内行距与顶层列表一致（--option-gap），分支不再用负 margin 抵消外层间距：
+     外层 gap 是 1px，负 margin 会让文件夹行和第一个子行重叠 1px。 */
+  gap: var(--option-gap);
   min-height: 0;
   overflow: hidden;
-  margin-block-start: -2px;
 }
+.path-tree-branch > :deep(.list-row) {
+  flex: 0 0 auto;
+}
+/* 收起态必须回到 display: none：分支仍占 .file-list 的 flex 子项时，收起的文件夹
+   会让「文件夹行 → 下一行」多出一个 --option-gap（实测 1px → 2px）。 */
 .path-tree-branch[data-layout-open="false"]:not([data-runtime-group-animating="true"]) {
   height: 0;
   display: none;

@@ -43,7 +43,7 @@
 :is(.file-list .list-row, .file-list-view .list-row, .list-row[data-runtime-proxy-content], .list-row[data-runtime-presence-ghost]) {
   display: grid; grid-template-columns: 2fr 90px 1.2fr 80px 72px 56px;
   column-gap: var(--space-sm);
-  align-items: center; padding: var(--space-sm) var(--space-md); min-height: 42px; margin: 0;
+  align-items: center; padding: var(--space-sm) var(--space-md); min-height: var(--file-list-row-height); margin: 0;
   border-radius: 9px; transition: background 0.12s; cursor: pointer;
 }
 :is(.file-list .list-row, .file-list-view .list-row, .list-row[data-runtime-proxy-content], .list-row[data-runtime-presence-ghost]) > * { min-width: 0; }
