@@ -476,8 +476,10 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       if (!await allowed(identity,signal)) return null
       const result = await base.read(identity, input, signal)
       const external = input.session_id > 2147483647
-      if (!result || !('items' in result) || input.view !== 'timeline' || !options.enabled ||
-          !['waiting_input', 'waiting_confirmation'].includes(String(result.snapshot?.status ?? result.execution_phase)) ||
+      // timeline 视图按轮次返回 rounds，历史视图返回 items，两种结构都要允许挂上待答交互。
+      const timeline = result as { snapshot?: { status?: string }; execution_phase?: string }
+      if (!result || (!('items' in result) && !('rounds' in result)) || input.view !== 'timeline' || !options.enabled ||
+          !['waiting_input', 'waiting_confirmation'].includes(String(timeline.snapshot?.status ?? timeline.execution_phase)) ||
           !options.respond || !identity.runId || !identity.sessionId || Number(identity.sessionId) === input.session_id ||
           !await base.target?.(identity as RunIdentity, input.session_id, signal)) return result
       const request: SessionInteractionInput = { action: 'get', session_id: input.session_id }
