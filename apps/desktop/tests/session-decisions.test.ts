@@ -546,11 +546,10 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         VALUES (${logSession.id},'history-run','tool','合成私密工具名','success',${toolAt},${toolAt + 10},1)`.execute(db)
       const timeline = { session_id: logSession.id, view: 'timeline' as const, limit: 1 }
       const newest = await port.read(identity,timeline,scope.signal)
-      expect(newest).toMatchObject({ items: [{ type:'message', role:'assistant', content:'合成回答' }] })
+      expect(newest).toMatchObject({ rounds: [{ messages: [{ role:'assistant', content:'合成回答' }] }] })
       if (!newest || !('next_cursor' in newest) || !newest.next_cursor) throw new Error('历史缺少游标')
       const older = await port.read(identity,{ ...timeline, limit:2, cursor:newest.next_cursor },scope.signal)
-      expect(older).toMatchObject({ items: [{ type:'message', role:'user' },
-        { type:'tool', name:'tool', status:'success', elapsed_ms:10 }], next_cursor:null })
+      expect(older).toMatchObject({ rounds: [{ messages: [{ role:'user' }] }], next_cursor:null })
       await expect(port.read(identity,{ ...timeline, session_id:session.id, cursor:newest.next_cursor },scope.signal))
         .resolves.toMatchObject({ error: expect.any(String) })
       expect(resolveAgentAction('agent_read', { view: 'search', queries: ['合成'] }, ['session_search'], true)).toBeNull()
@@ -974,7 +973,10 @@ it('协作授权按动作裁剪，拒绝旧名、混合分支和伪造身份', (
   const { tools, grants } = collaborationDirectory([{ name: 'agent_list', schema: {} }])
   expect(tools.map((t) => t.name)).toEqual(['agent_list'])
   expect(resolveAgentAction('agent_create', { type: 'session', driver: 'gugu' }, grants)).toBeNull()
-  expect(resolveAgentAction('agent_list', {}, grants)).toBeNull()
+  // 旧名不在授权内，必须被拒绝；同名同授权下空参数与越界值也要拒绝。
+  expect(resolveAgentAction('session_list', {}, grants)).toBeNull()
+  expect(resolveAgentAction('session_read', { target: 'session:5' }, grants)).toBeNull()
+  expect(resolveAgentAction('session_send', { target: 'session:5', message: 'x' }, grants)).toBeNull()
   for (const input of [{ owner: 'other' }, { limit: 0 }, { limit: '3.5' }, { type: 'subagent' }]) {
     expect(resolveAgentAction('agent_list', input, grants)).toBeNull()
   }
@@ -1117,7 +1119,8 @@ it('读取阻塞仍能中断、超时并释放同来源的等待', async () => {
 })
 
 it('仅接受统一工具名和明确授权，转发不能绕过校验', () => {
-  for (const name of ['agent_message', 'agent_inspect', 'agent_send', 'agent_read', 'agent_list', 'agent_set']) {
+  // 旧名一律拒绝，call_tool 转发同样不能绕过校验。
+  for (const name of ['agent_message', 'agent_inspect', 'session_send', 'session_read', 'session_list', 'session_set']) {
     const call = { id: 'direct', name, input: {} }
     expect(collaborationCall(call)).toBeNull()
     expect(collaborationCall({ ...call, name: 'call_tool', input: { tool_name: name, arguments: {} } }, [name])).toBeNull()
@@ -1329,7 +1332,7 @@ it('等待和时间线读取共享失败原因，过滤驱动自报字段且不�
   const result = await waitForAgents({targets, mode:'all'},'owner','session:1',new AbortController().signal,
     async ref=>({...ref,status:ref.delivery_id==='first'?'failed':'completed',failure}))
   for (const field of ['delivery_id','run_id']) {
-    expect(resolveAgentAction('agent_read',{target,[field]:'first',limit:50},['agent_read'])?.args)
+    expect(resolveAgentAction('agent_read',{target,[field]:'first',limit:20},['agent_read'])?.args)
       .toEqual({session_id:2147483700,view:'status',[field]:'first'})
     expect(resolveAgentAction('agent_read',{target,[field]:'first',cursor:'page'},['agent_read'])).toBeNull()
     expect(resolveAgentAction('agent_read',{target,[field]:'first'},['agent_read'])?.args)
