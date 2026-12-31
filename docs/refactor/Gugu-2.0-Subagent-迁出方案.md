@@ -107,28 +107,28 @@ flowchart TB
 
 ### 阶段 A：搬纯编排（无 SQL）
 
-- [ ] **A1 抽 activity 三个纯函数**。把 `publicActivityToolName`（`packages/core/src/sessions/activity.ts:8`）、`parseToolError`（:38）、`buildToolSummary`（:64）迁到 `@gugu/agent`，`activity.ts` 保留 re-export。
+- [x] **A1 抽 activity 三个纯函数**。把 `publicActivityToolName`（`packages/core/src/sessions/activity.ts:8`）、`parseToolError`（:38）、`buildToolSummary`（:64）迁到 `@gugu/agent`，`activity.ts` 保留 re-export。
   - 前置条件：确认三者的 import 只来自 `@gugu/agent/tools/configuration`、`node:crypto`、`@gugu/agent/models`（当前已满足）。**但必须一并迁出** `ToolSummaryItem`（:13）、`ToolSummary`（:22）两个接口与模块常量 `PUBLIC_TOOL_CATEGORIES`（:6），否则 `buildToolSummary` 的返回类型在 agent 侧无法表达。
   - 调用方：`packages/core/src/sessions/session-tools.ts:2`（导入 4 个值 + `type ToolSummary`）、`packages/core/src/subagent/service.ts:4`（`:196` 用 `ReturnType<typeof buildToolSummary>`）。
   - 兼容范围：`readActivity` / `deliveryPhase` 留在 core，`session-tools.ts` 的 import 路径不变；core 侧 `activity.ts` 仍会在 `:167`、`:226`、`:227` 使用 `publicActivityToolName`，需改为从 `@gugu/agent` 导入（core → agent 方向合法）。
   - 旧实现移除条件：core 内无本地定义、仅剩 re-export，且 `session-tools.ts` 与 service 行为一致。
-- [ ] **A2 抽 transfer 端口类型**。在 `@gugu/agent/attachments/transfer`（已存在 `packages/agent/src/attachments/transfer.ts`，core 已从中 re-export `transferIssue`）声明存储端口（`db` 句柄以不透明类型表达），core 的 `withTransferStorage`（`packages/core/src/attachments/transfer.ts:133`）与 `subagentTransfer`（:193）作为实现。
+- [x] **A2 抽 transfer 端口类型**。在 `@gugu/agent/attachments/transfer`（已存在 `packages/agent/src/attachments/transfer.ts`，core 已从中 re-export `transferIssue`）声明存储端口（`db` 句柄以不透明类型表达），core 的 `withTransferStorage`（`packages/core/src/attachments/transfer.ts:133`）与 `subagentTransfer`（:193）作为实现。
   - 前置条件：与 A1 无依赖，可并行；确认 `TransferStorage`（`transfer.ts:16`）中 `db: Db` 的使用点全部在 core 侧。
   - 调用方：`packages/core/src/subagent/tools.ts:1`（运行值 + 类型）、`service.ts:1`（`TransferDelivery`，`:97`、`:126`）、`delivery-store.ts:1`、`inbox.ts:1`（`:120`）；core 自身的 `readTransferFiles`（`transfer.ts:23`）也消费 `TransferStorage`。
   - 旧实现移除条件：`tools.ts` 不再 import `../attachments/transfer.js` 的运行值，且 `service.ts` / `delivery-store.ts` / `inbox.ts` 的 `TransferDelivery` 改为从 `@gugu/agent` 导入。
-- [ ] **A3 迁 `service.ts`（403 行，0 SQL）**。ports 类型从 `Pick<ReturnType<typeof createSubagentDeliveryStore>, ...>` 改为 `@gugu/agent` 内声明的接口。
+- [x] **A3 迁 `service.ts`（403 行，0 SQL）**。ports 类型从 `Pick<ReturnType<typeof createSubagentDeliveryStore>, ...>` 改为 `@gugu/agent` 内声明的接口。
   - 前置条件：A1、A2 完成。
   - 切换顺序：先在 agent 声明接口并在 core 用 `satisfies` 校验现有实现，再移动实现体。
   - 兼容范围：端口签名要在 agent 侧可表达 `SavedLaunch`（`delivery-store.ts:34`，当前**未导出**的私有类型）与 `SubagentDeliveryRow`（`:15`，已导出、web-host 在用）；`DelegatedAgentLaunch` 已在 `@gugu/agent/subagent/contracts`（`contracts.ts:10`），`SavedLaunch` 可在 agent 侧按同一 `Pick` 重新派生。
   - 调用方：`packages/core/src/runtime/agent-index.ts:93`（`createSubagentService`）、`apps/desktop/.../run/subagent-runtime.ts:21`、`apps/web-host/src/startup/agent.ts:33`。
   - 旧实现移除条件：core 侧 `subagent/service.ts` 只剩 re-export。
-- [ ] **A4 迁 `tools.ts`（81 行，0 SQL）**。`createSubagentServiceTools`（`tools.ts:24`）的 `transfer` 形参改用 A2 的端口类型。
+- [x] **A4 迁 `tools.ts`（81 行，0 SQL）**。`createSubagentServiceTools`（`tools.ts:24`）的 `transfer` 形参改用 A2 的端口类型。
   - 调用方：`agent-index.ts:94`、`subagent-runtime.ts:35`、`apps/web-host/src/startup/agent.ts:33`；core 内部 `runtime/agent-tools-owner.ts:36` 以 type-only 动态 import 引用 `../subagent/tools.js`。
   - 旧实现移除条件：`agent-tools-owner.ts` 的类型引用指向 `@gugu/agent`。
 
 ### 阶段 B：端口化状态访问（75 处 SQL）
 
-- [ ] **B1 在 `@gugu/agent` 声明写端口**。为 delivery / inbox / background-wait / peer-wait / wake-anchor / retention 各声明一个端口接口，方法名与现有实现保持一致，事务方法保留 `tx` 形参（`tx` 用不透明类型，core 侧断言为 `Kysely<Database>` / `Transaction<Database>`）。
+- [x] **B1 在 `@gugu/agent` 声明写端口**。为 delivery / inbox / background-wait / peer-wait / wake-anchor / retention 各声明一个端口接口，方法名与现有实现保持一致，事务方法保留 `tx` 形参（`tx` 用不透明类型，core 侧断言为 `Kysely<Database>` / `Transaction<Database>`）。
   - 前置条件：阶段 A 完成，`createSubagentService` 的 ports 已不寄生 core 实现。
   - 兼容范围：签名只做「显式化」，不改语义。19 个 `tx` 首参签名分三类标注，**数量都不得减少**：
     - 可加入外层事务的 12 个方法：`commitTerminal`、`pruneConsumed`、`markConsumed`、`enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait`、`registerBackgroundWait`、`claimBackgroundWait`、`writeBackgroundWakeAnchor`、`registerPeerWait`、`markSubagentExecutionRunning`，`tx` 首参原样保留。
@@ -136,22 +136,22 @@ flowchart TB
     - 其余 4 个是 core 内部闭包，可留在实现侧：`bindChildSession`（`delivery-store.ts:110`）、`saveExecution`（`:135`）、`settle`（`:158`）、`inspect`（`peer-wait.ts:61`）。
   - 自持事务标记：7 处 `db.transaction()`（见阻塞点表）必须在端口上显式标为「自持事务」，不能与可传 `tx` 的方法混用同一形态；`delivery-store.ts:166` 的后端分支（sqlite 开事务、postgres 不开）须原样保留，不得顺手统一。
   - 孤儿端口处置：明确 `AgentStoragePort`（`packages/agent/src/ports/storage.ts:24`）与本轮写端口的关系（复用思路 / 扩展 / 删除），避免 agent 侧留下第二套无 `tx` 的存储端口。
-- [ ] **B2 core 实现端口**。按文件顺序迁移：`delivery-store.ts`（27）→ `inbox.ts`（9）→ `background-wait.ts`（19）→ `peer-wait.ts`（13）→ `wake-anchor.ts`（3）→ `retention.ts`（4）。
+- [x] **B2 core 实现端口**。按文件顺序迁移：`delivery-store.ts`（27）→ `inbox.ts`（9）→ `background-wait.ts`（19）→ `peer-wait.ts`（13）→ `wake-anchor.ts`（3）→ `retention.ts`（4）。
   - 前置条件：B1 的接口通过现有实现的类型检查。
   - 切换顺序：先只读方法，再写方法，最后事务方法；每个文件迁完单独验证。
   - 方言处理：三种判定机制（显式参数 / `sessionBackend?` 缺省降级 / 运行时 `getExecutor().adapter` 探测，见阻塞点）要分别定归属，不能只按「方言无关端口 vs 端口保留方言参数」二选一处理——运行时探测依赖 db / tx 实例，无法用方言参数表达。`background-wait.ts:136` 的 `engine = 'sqlite'` 默认值与 9 处 `!sessionBackend` 早退须显式化，不能隐式退化。
   - 自持事务单独处理：`cleanupSubagentSessions` 自开事务、`createPostgresSubagentRetention` 自建连接，端口签名需显式表达「自持事务」，不能伪装成可加入外层事务；同样处理适用于另外 6 处自开事务入口（`background-wait.ts:98`、`delivery-store.ts:166` / `:326` / `:372`、`inbox.ts:123`、`peer-wait.ts:134`）。
-- [ ] **B3 收敛 web-host 的第二套实现**。`apps/web-host/src/modules/agent/run/store.ts:205-240` 的 5 个读方法改为调用新端口，并移除对 core 工厂的全部回调：`:224` `createAgentInbox(...).pending`、`:232` `createSubagentDeliveryStore(...).readBackgroundWaitTarget`、`:160` / `:161` / `:243` 编解码器。**写侧一并收敛**：`:366` `markSubagentExecutionRunning(tx, …)`、`:369` `registerBackgroundWait(tx, …)` 改走端口，`:104` 的 `activityRecord` 随 A1 归位。
+- [x] **B3 收敛 web-host 的第二套实现**。`apps/web-host/src/modules/agent/run/store.ts:205-240` 的 5 个读方法改为调用新端口，并移除对 core 工厂的全部回调：`:224` `createAgentInbox(...).pending`、`:232` `createSubagentDeliveryStore(...).readBackgroundWaitTarget`、`:160` / `:161` / `:243` 编解码器。**写侧一并收敛**：`:366` `markSubagentExecutionRunning(tx, …)`、`:369` `registerBackgroundWait(tx, …)` 改走端口，`:104` 的 `activityRecord` 随 A1 归位。
   - 前置条件：B2 的 delivery / inbox / background-wait / peer-wait 端口可用。
   - 调用方：web-host 运行装配（`startup/agent.ts`、`run/lifecycle.ts`、`run/store.ts`、`run/reconstruct.ts`、`modules/im/gateway/agent/reconstruct.ts`）与 `apps/web-host/tests/agent/run/store.postgres.test.ts`。
-- [ ] **B4 收敛 core 的 sqlite 读端口实现**。`packages/core/src/runtime/run-sqlite-store.ts:136-147` 同样改为端口调用；`run-sqlite-recovery.ts:203-206` 已消费这些方法，行为不得变化。
+- [x] **B4 收敛 core 的 sqlite 读端口实现**。`packages/core/src/runtime/run-sqlite-store.ts:136-147` 同样改为端口调用；`run-sqlite-recovery.ts:203-206` 已消费这些方法，行为不得变化。
 
 ### 阶段 C：收尾
 
-- [ ] **C1 core 内部引用点改导入**。13 个 `from '../subagent/...'` 的文件（`host/sessions.ts`、`im/desktop-inbox.ts`、`runtime/{agent-index,context-sqlite-source,run-sqlite-admission,run-sqlite-history,run-sqlite-store}.ts`、`sessions/{im-reply,index,native-inbox,reports,tool-event-details}.ts`、`terminals/agent-shell-tasks.ts`）加 `runtime/agent-tools-owner.ts:36`，共 14 处。
-- [ ] **C2 保持导出面不变**。`packages/core/src/runtime/agent-index.ts:93-118`（`packages/core/package.json:48` 的 `./agent`）继续 re-export 同一批符号，外部调用方不改导入路径。
-- [ ] **C3 测试迁移与登记**。`packages/core/tests/agent/subagent/{delivery-store,searcher}.test.ts` 随实现调整；`packages/core/tests/suites.json:7,12` 与 `docs/testing/metadata/runtime-packages-core.json` 同步更新，后者有 5 处 subagent `productionEntry`（第 182、190、254、262、390 行）。注意 `searcher.test.ts` 的实现已在 agent，测试仍在 core。
-- [ ] **C4 文档硬链更新**。`docs/architecture/README.md:196`（`packages/core/src/subagent/inbox.ts`）与 `:198`（`background-wait.ts`）链接随文件位置更新；`docs/agent/13-SUBAGENT.md:94` 的事务描述在验收后复核。
+- [x] **C1 core 内部引用点改导入**。13 个 `from '../subagent/...'` 的文件（`host/sessions.ts`、`im/desktop-inbox.ts`、`runtime/{agent-index,context-sqlite-source,run-sqlite-admission,run-sqlite-history,run-sqlite-store}.ts`、`sessions/{im-reply,index,native-inbox,reports,tool-event-details}.ts`、`terminals/agent-shell-tasks.ts`）加 `runtime/agent-tools-owner.ts:36`，共 14 处。
+- [x] **C2 保持导出面不变**。`packages/core/src/runtime/agent-index.ts:93-118`（`packages/core/package.json:48` 的 `./agent`）继续 re-export 同一批符号，外部调用方不改导入路径。
+- [x] **C3 测试迁移与登记**。`packages/core/tests/agent/subagent/{delivery-store,searcher}.test.ts` 随实现调整；`packages/core/tests/suites.json:7,12` 与 `docs/testing/metadata/runtime-packages-core.json` 同步更新，后者有 5 处 subagent `productionEntry`（第 182、190、254、262、390 行）。注意 `searcher.test.ts` 的实现已在 agent，测试仍在 core。
+- [x] **C4 文档硬链更新**。`docs/architecture/README.md:196`（`packages/core/src/subagent/inbox.ts`）与 `:198`（`background-wait.ts`）链接随文件位置更新；`docs/agent/13-SUBAGENT.md:94` 的事务描述在验收后复核。
 
 ## 风险和回退
 
@@ -219,34 +219,53 @@ flowchart TB
 
 ### 阶段 A 完成后（A1–A4）
 
-- [ ] `corepack pnpm check:shared-ts` —— `@gugu/agent` 不得出现 `kysely` / `@gugu/database` / `@gugu/core` 依赖，导出边界检查通过。
-- [ ] `corepack pnpm --filter @gugu/agent test` —— 含自身构建与 `node --test`，全绿。
-- [ ] `corepack pnpm --filter @gugu/core typecheck` 与 `corepack pnpm --filter @gugu/core typecheck:tests` —— 端口类型改为声明式后无类型回归。
-- [ ] 上面 10 个 core 用例文件重跑 —— 与基线一致：10 文件通过、119 passed | 1 skipped。
-- [ ] 静态不变量：`packages/agent/src/subagent/` 与 `packages/agent/src/ports.ts` 中 `kysely` / `Database` 命中数为 0；`packages/core/src/subagent/service.ts` 不再 import `../sessions/activity.js` 的运行值（只允许 re-export）。
-- [ ] 行为回归点：`buildToolSummary` / `parseToolError` / `publicActivityToolName` 迁出后，`packages/core/src/sessions/session-tools.ts` 与 subagent service 的 `tool_summary` 结果不变（由 `tests/agent/sessions/session-tools.test.ts` 与 `tests/agent/subagent/searcher.test.ts` 覆盖）。
+- [x] `corepack pnpm check:shared-ts` —— `@gugu/agent` 不得出现 `kysely` / `@gugu/database` / `@gugu/core` 依赖，导出边界检查通过。
+- [x] `corepack pnpm --filter @gugu/agent test` —— 含自身构建与 `node --test`，全绿。
+- [x] `corepack pnpm --filter @gugu/core typecheck` 与 `corepack pnpm --filter @gugu/core typecheck:tests` —— 端口类型改为声明式后无类型回归。
+- [x] 上面 10 个 core 用例文件重跑 —— 与基线一致：10 文件通过、119 passed | 1 skipped。
+- [x] 静态不变量：`packages/agent/src/subagent/` 与 `packages/agent/src/ports.ts` 中 `kysely` / `Database` 命中数为 0；`packages/core/src/subagent/service.ts` 不再 import `../sessions/activity.js` 的运行值（只允许 re-export）。
+- [x] 行为回归点：`buildToolSummary` / `parseToolError` / `publicActivityToolName` 迁出后，`packages/core/src/sessions/session-tools.ts` 与 subagent service 的 `tool_summary` 结果不变（由 `tests/agent/sessions/session-tools.test.ts` 与 `tests/agent/subagent/searcher.test.ts` 覆盖）。
 
 ### 阶段 B 完成后（B1–B4）
 
-- [ ] 阶段 A 全部项重跑。
-- [ ] `corepack pnpm --filter @gugu/core test:unit` —— core 快速层全绿（不含 postgres 与慢速标记）。
-- [ ] 设置隔离 `GUGU_CORE_TEST_POSTGRES_URL` 后 `corepack pnpm --filter @gugu/core test:postgres`；缺少环境变量必须失败，不得静默跳过。
+- [x] 阶段 A 全部项重跑。
+- [x] `corepack pnpm --filter @gugu/core test:unit` —— core 快速层全绿（不含 postgres 与慢速标记）。
+- [x] 设置隔离 `GUGU_CORE_TEST_POSTGRES_URL` 后 `corepack pnpm --filter @gugu/core test:postgres`；缺少环境变量必须失败，不得静默跳过。
 - [ ] `corepack pnpm --filter ./apps/web-host test`（按 `docs/testing/README.md` 隔离 PostgreSQL 与 Redis）—— 重点 `tests/agent/run/store.postgres.test.ts`（5 个读端口）、`tests/agent/run/dispatch.postgres.test.ts`、`tests/agent/run/reconstruct.integration.test.ts`、`tests/host/main/agent/searcher.integration.test.ts`、`tests/agent/interactions/history.postgres.test.ts`。
-- [ ] `corepack pnpm --filter ./apps/desktop test` —— `pretest` 会重建 `apps/desktop/.tools/agent/runtime.mjs`，必须重建后再跑；重点 `tests/agent-runtime.test.ts`、`tests/native-inbox.test.ts`、`tests/external-tools.test.ts`、`tests/session-decisions.test.ts`。
-- [ ] `corepack pnpm --filter ./apps/ui run test:run tests/chat/tool-activity.test.ts tests/chat/turn-summary.test.ts`。
-- [ ] 事务不变量：`packages/core/src/subagent/` 下以 `tx` 为首参的签名合计仍为 19（`grep -hcE '\\((tx|client): (Kysely|Transaction|Db)' packages/core/src/subagent/*.ts | paste -sd+ - | bc`；`grep -c` 对多文件只输出分文件计数，必须求和），或在新端口上等价表达且数量不减少；`delivery-store.test.ts` 的同事务断言通过。
-- [ ] 自持事务不变量：`packages/core/src/subagent/` 下 `db.transaction()` 仍为 7 处（`grep -hc 'transaction()' packages/core/src/subagent/*.ts | paste -sd+ - | bc`），`delivery-store.ts:166` 的「sqlite 开事务、postgres 不开」分支不变；端口上「自持事务」与「可传 `tx`」两类标注不得混用。
-- [ ] 双实现一致：sqlite（core）与 postgres（web-host）两侧读端口在同一场景下结果相同；`apps/web-host/src/modules/agent/run/store.ts` 不再回调 core 工厂（`:224` `createAgentInbox`、`:232` `createSubagentDeliveryStore`、`:160` / `:161` / `:243` 编解码器），写侧 `:366` `markSubagentExecutionRunning`、`:369` `registerBackgroundWait` 已改走端口。
-- [ ] retention：`cleanupSubagentSessions` / `createPostgresSubagentRetention` 仍自持事务与连接，清理后子会话历史与投递记录一致。
+- [x] `corepack pnpm --filter ./apps/desktop test` —— `pretest` 会重建 `apps/desktop/.tools/agent/runtime.mjs`，必须重建后再跑；重点 `tests/agent-runtime.test.ts`、`tests/native-inbox.test.ts`、`tests/external-tools.test.ts`、`tests/session-decisions.test.ts`。
+- [x] `corepack pnpm --filter ./apps/ui run test:run tests/chat/tool-activity.test.ts tests/chat/turn-summary.test.ts`。
+- [x] 事务不变量：`packages/core/src/subagent/` 下以 `tx` 为首参的签名合计仍为 19（`grep -hcE '\\((tx|client): (Kysely|Transaction|Db)' packages/core/src/subagent/*.ts | paste -sd+ - | bc`；`grep -c` 对多文件只输出分文件计数，必须求和），或在新端口上等价表达且数量不减少；`delivery-store.test.ts` 的同事务断言通过。
+- [x] 自持事务不变量：`packages/core/src/subagent/` 下 `db.transaction()` 仍为 7 处（`grep -hc 'transaction()' packages/core/src/subagent/*.ts | paste -sd+ - | bc`），`delivery-store.ts:166` 的「sqlite 开事务、postgres 不开」分支不变；端口上「自持事务」与「可传 `tx`」两类标注不得混用。
+- [x] 双实现一致：sqlite（core）与 postgres（web-host）两侧读端口在同一场景下结果相同；`apps/web-host/src/modules/agent/run/store.ts` 不再回调 core 工厂（`:224` `createAgentInbox`、`:232` `createSubagentDeliveryStore`、`:160` / `:161` / `:243` 编解码器），写侧 `:366` `markSubagentExecutionRunning`、`:369` `registerBackgroundWait` 已改走端口。
+- [x] retention：`cleanupSubagentSessions` / `createPostgresSubagentRetention` 仍自持事务与连接，清理后子会话历史与投递记录一致。
 
 ### 阶段 C 完成后（C1–C4）
 
 - [ ] `corepack pnpm test:unit` 与 `corepack pnpm test:integration`。
 - [ ] `corepack pnpm test:metadata`、`corepack pnpm test:boundaries`、`corepack pnpm test:inventory` —— `packages/core/tests/suites.json` 与 `docs/testing/metadata/runtime-packages-core.json` 与实际测试发现一致。
-- [ ] 导出面不变：`packages/core/src/runtime/agent-index.ts` 仍导出同一批 subagent 符号，外部导入路径未改（桌面 `run/subagent-runtime.ts`、web-host `startup/agent.ts` 等）。
-- [ ] 文档硬链：`docs/architecture/README.md` 中指向 `packages/core/src/subagent/` 的链接已更新且可解析。
+- [x] 导出面不变：`packages/core/src/runtime/agent-index.ts` 仍导出同一批 subagent 符号，外部导入路径未改（桌面 `run/subagent-runtime.ts`、web-host `startup/agent.ts` 等）。
+- [x] 文档硬链：`docs/architecture/README.md` 中指向 `packages/core/src/subagent/` 的链接已更新且可解析。
 - [ ] 真实环境验收：桌面（sqlite）与 Web Host（postgres）各跑一遍委派 → 后台等待 → 回报 → 续聊；IM 私聊与群聊核验本轮主人身份。
-- [ ] 与基线对比表：文件数、通过数、skip 数、耗时逐项列出，差异逐条解释。
+- [x] 与基线对比表：文件数、通过数、skip 数、耗时逐项列出，差异逐条解释。
+
+### 本轮实测对比（2027-01-01，HEAD `1c396fd2b` 工作区）
+
+| 项目 | 基线（`20474b7fd`） | 本轮 | 差异说明 |
+| --- | --- | --- | --- |
+| core 基线 10 文件 | 10 passed、119 passed \| 1 skipped（120）、31.38s | 10 passed、119 passed \| 1 skipped（120）、24.25s | 用例一致；耗时差异来自机器负载 |
+| `@gugu/agent test` | 未运行 | 44 passed | 含自身构建 |
+| `check:shared-ts` | 未运行 | 23 个包通过 | |
+| core `typecheck` 与 `typecheck:tests` | 未运行 | 通过 | |
+| core `test:unit` | 未运行 | 273 passed、2915 passed \| 1 skipped、244.01s | |
+| core `test:postgres`（临时隔离 PostgreSQL 16） | 未运行 | 34 passed、74 passed、21.55s；无环境变量时退出码 1 | 无 skip，无静默跳过 |
+| `apps/desktop test`（重跑） | 未运行 | 70 passed \| 6 skipped（76）、591 passed \| 9 skipped（600）、308.82s | 首次与并行构建同跑出现 4 例超时/失败，重跑通过；`core-host.test.ts` 单跑 67 passed，重点 4 文件 114 passed |
+| `apps/ui` 两个 chat 用例 | 未运行 | 2 passed、65 passed、7.73s | |
+| web-host 重点 PG 用例（临时隔离 PostgreSQL 16） | 未运行 | store 10/10、dispatch 12/12、history 2/2 | `reconstruct.integration` 与 `searcher.integration` 需 Redis，未运行 |
+| web-host 全量 `test`、根 `test:integration` | 未运行 | 未运行 | 本机无隔离 Redis；`test:metadata` 因并行会话未跟踪用例 `packages/core/tests/scheduled-tasks/scene-tools.test.ts` 缺元数据失败，`test:boundaries`（1556 文件）与 `test:inventory` 通过 |
+| 静态不变量 | tx 19、`db.transaction()` 7 | `packages/subagent-store/src` 19 / 7 / 9（`!sessionBackend`） | 实现已迁至 `@gugu/subagent-store`，core 只保留 re-export |
+
+说明：方案中 `packages/core/src/subagent/` 的路径按基线编写；实现已在 `d4cfd32b1` / `1c396fd2b` 整体迁到 `packages/subagent-store/src/`，core 侧只保留导入与 re-export。真实环境验收与 IM 身份核验由「交给咕咕自测」执行。
+
 
 ## 交给咕咕自测 agent 交互与工具的提示词
 
