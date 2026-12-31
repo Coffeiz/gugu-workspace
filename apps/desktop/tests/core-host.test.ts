@@ -1643,6 +1643,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(chatRequests[1]).not.toContain(query)
     } finally { await host.close() }
     const saved = new DatabaseSync(database, { readOnly: true })
+    saved.exec('PRAGMA busy_timeout = 5000')
     try {
       expect(saved.prepare('SELECT status,attempts FROM desktop_agent_reflection_jobs WHERE session_id IN (?,?) ORDER BY attempts').all(...contracts.map(item => item.sessionId))).toEqual([
         { status: 'completed', attempts: 2 }, { status: 'failed', attempts: 3 },
@@ -1745,6 +1746,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       release()
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         const summary = db.prepare("SELECT content, covers_until_seq FROM agent_messages WHERE session_id=? AND role='summary'").get(id)
         expect(summary?.content).toContain('合成历史摘要')
@@ -1944,6 +1946,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(host.request('agent.sessions.messageLocation', { messageId })).rejects.toMatchObject({ code: 'not_found' })
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         expect(db.prepare('SELECT title_locked FROM agent_sessions WHERE id=?').get(kept.id)).toMatchObject({ title_locked: 1 })
         expect(db.prepare('SELECT count(*) AS count FROM agent_messages WHERE session_id=?').get(removed.id)).toMatchObject({ count: 0 })
