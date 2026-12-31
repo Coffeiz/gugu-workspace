@@ -184,7 +184,7 @@ const emit = defineEmits<{
 .month-cell.range-start .cell-num, .month-cell.range-end .cell-num { background: var(--calendar-range-edge-bg); color: var(--color-primary); font-weight: var(--font-weight-medium); border-radius: 6px; }
 .month-cell.range-start.is-weekend .cell-num, .month-cell.range-end.is-weekend .cell-num { background: var(--calendar-weekend-date-bg); color: var(--calendar-weekend-fg); }
 .cell-head { display: flex; align-items: center; gap: var(--space-xs); height: 24px; }
-.cell-num { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--font-size-sm); line-height: 1; color: var(--text-primary); flex-shrink: 0; }
+.cell-num { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: var(--font-size-sm); line-height: 1; color: var(--text-primary); flex-shrink: 0; }
 .hday-badge { font-size: 9px; font-weight: var(--font-weight-medium); line-height: 1; padding: 2px 3px; border-radius: 3px; flex-shrink: 0; }
 .hday-holiday { background: var(--status-danger-bg); color: var(--status-danger); }
 .hday-workday { background: var(--status-warning-bg); color: var(--status-warning); }

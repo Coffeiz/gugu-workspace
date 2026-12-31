@@ -149,7 +149,7 @@ const emit = defineEmits<{
 .wv-dhead { --cell-overlay-inset: 2px 4px; --cell-overlay-radius: 7px; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; cursor: pointer; }
 .wv-dhead.weekend .wv-dow { color: var(--calendar-weekend-fg); }
 .wv-dow { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--content-secondary); }
-.wv-dnum { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-primary); line-height: 1; }
+.wv-dnum { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--content-primary); line-height: 1; }
 .wv-dnum.today { background: var(--calendar-today-date-bg); color: var(--content-on-accent); font-weight: var(--font-weight-semibold); border-radius: 6px; }
 .wv-dhead.selected .wv-dnum:not(.today) { color: var(--color-primary); }
 .wv-dhead.selected.weekend .wv-dnum:not(.today) { color: var(--calendar-weekend-fg); }
