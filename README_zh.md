@@ -188,5 +188,3 @@ pnpm --dir apps/desktop dev
   <img src="docs/assets/QRCode/QQGroup.jpg" width="148" alt="使用 QQ 扫码加入咕咕交流群"><br>
   <strong>QQ 交流群</strong> · 699484238
 </p>
-
-子 Agent 各轮模型绑定与批量保存结果的字段约定见[会话工具规范](packages/agent/src/tools/sessions/README.md)和[附件工具规范](packages/agent/src/tools/README.md)。
