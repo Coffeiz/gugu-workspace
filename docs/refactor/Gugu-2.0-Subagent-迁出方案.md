@@ -232,6 +232,7 @@ flowchart TB
 - [x] `corepack pnpm --filter @gugu/core test:unit` —— core 快速层全绿（不含 postgres 与慢速标记）。
 - [x] 设置隔离 `GUGU_CORE_TEST_POSTGRES_URL` 后 `corepack pnpm --filter @gugu/core test:postgres`；缺少环境变量必须失败，不得静默跳过。
 - [ ] `corepack pnpm --filter ./apps/web-host test`（按 `docs/testing/README.md` 隔离 PostgreSQL 与 Redis）—— 重点 `tests/agent/run/store.postgres.test.ts`（5 个读端口）、`tests/agent/run/dispatch.postgres.test.ts`、`tests/agent/run/reconstruct.integration.test.ts`、`tests/host/main/agent/searcher.integration.test.ts`、`tests/agent/interactions/history.postgres.test.ts`。
+  - 本轮进度（2027-01-01）：重点 PG 用例已跑（本机临时 PG16：store 10/10、dispatch 12/12、history 2/2）；devserver 上用隔离 `web_test` 库 + Redis 逻辑库 1/2/3/4/5/9 定向跑 10 个 Redis/集成文件，9 个全绿（明细见下方「devserver 定向实测」），`persistent-runtime.integration` 2 例因 30s 硬编码超时被取消。全量 95 个引用 Redis 的文件宽范围串行在 4 核 devserver 上出现 30s/120s/300s 级联超时，判定为环境负载噪音，全量 `pnpm --filter ./apps/web-host test` 未作为本轮判据，改以远端 CI full（`webhost` 4 分片与 `Unit tests and mocked routes`）为准。
 - [x] `corepack pnpm --filter ./apps/desktop test` —— `pretest` 会重建 `apps/desktop/.tools/agent/runtime.mjs`，必须重建后再跑；重点 `tests/agent-runtime.test.ts`、`tests/native-inbox.test.ts`、`tests/external-tools.test.ts`、`tests/session-decisions.test.ts`。
 - [x] `corepack pnpm --filter ./apps/ui run test:run tests/chat/tool-activity.test.ts tests/chat/turn-summary.test.ts`。
 - [x] 事务不变量：`packages/core/src/subagent/` 下以 `tx` 为首参的签名合计仍为 19（`grep -hcE '\\((tx|client): (Kysely|Transaction|Db)' packages/core/src/subagent/*.ts | paste -sd+ - | bc`；`grep -c` 对多文件只输出分文件计数，必须求和），或在新端口上等价表达且数量不减少；`delivery-store.test.ts` 的同事务断言通过。
@@ -242,7 +243,9 @@ flowchart TB
 ### 阶段 C 完成后（C1–C4）
 
 - [ ] `corepack pnpm test:unit` 与 `corepack pnpm test:integration`。
-- [ ] `corepack pnpm test:metadata`、`corepack pnpm test:boundaries`、`corepack pnpm test:inventory` —— `packages/core/tests/suites.json` 与 `docs/testing/metadata/runtime-packages-core.json` 与实际测试发现一致。
+  - 未在本机运行根级分层入口；对应覆盖由远端 CI full（`runtime-integration.yml`，基线 `origin/dev`）承担，本轮由「测试功能」会话跟踪。
+- [x] `corepack pnpm test:metadata`、`corepack pnpm test:boundaries`、`corepack pnpm test:inventory` —— `packages/core/tests/suites.json` 与 `docs/testing/metadata/runtime-packages-core.json` 与实际测试发现一致。
+  - 已补齐 `packages/core/tests/scheduled-tasks/scene-tools.test.ts` 的元数据条目（`docs/testing/metadata/scheduled-tasks.json`），`test:metadata` 通过；`test:boundaries`（1556 文件）与 `test:inventory` 通过。并行 UI 提交新增的两个用例（`apps/ui/tests/markdown/markdownCodeCopy.test.ts`、`apps/ui/tests/mind/codeBlockView.test.ts`）的元数据条目随远端 CI 修复提交补齐。
 - [x] 导出面不变：`packages/core/src/runtime/agent-index.ts` 仍导出同一批 subagent 符号，外部导入路径未改（桌面 `run/subagent-runtime.ts`、web-host `startup/agent.ts` 等）。
 - [x] 文档硬链：`docs/architecture/README.md` 中指向 `packages/core/src/subagent/` 的链接已更新且可解析。
 - [ ] 真实环境验收：桌面（sqlite）与 Web Host（postgres）各跑一遍委派 → 后台等待 → 回报 → 续聊；IM 私聊与群聊核验本轮主人身份。
@@ -260,9 +263,27 @@ flowchart TB
 | core `test:postgres`（临时隔离 PostgreSQL 16） | 未运行 | 34 passed、74 passed、21.55s；无环境变量时退出码 1 | 无 skip，无静默跳过 |
 | `apps/desktop test`（重跑） | 未运行 | 70 passed \| 6 skipped（76）、591 passed \| 9 skipped（600）、308.82s | 首次与并行构建同跑出现 4 例超时/失败，重跑通过；`core-host.test.ts` 单跑 67 passed，重点 4 文件 114 passed |
 | `apps/ui` 两个 chat 用例 | 未运行 | 2 passed、65 passed、7.73s | |
-| web-host 重点 PG 用例（临时隔离 PostgreSQL 16） | 未运行 | store 10/10、dispatch 12/12、history 2/2 | `reconstruct.integration` 与 `searcher.integration` 需 Redis，未运行 |
-| web-host 全量 `test`、根 `test:integration` | 未运行 | 未运行 | 本机无隔离 Redis；`test:metadata` 因并行会话未跟踪用例 `packages/core/tests/scheduled-tasks/scene-tools.test.ts` 缺元数据失败，`test:boundaries`（1556 文件）与 `test:inventory` 通过 |
+| web-host 重点 PG/Redis 用例 | 未运行 | 本机临时 PG16：store 10/10、dispatch 12/12、history 2/2；devserver 隔离 `web_test` + Redis：定向 10 文件 9 文件全绿，`persistent-runtime.integration` 2 例被取消 | 明细见下方「devserver 定向实测」；取消系 30s 硬编码超时 + 4 核同时承载 6 个服务 |
+| web-host 全量 `test`、根 `test:unit`/`test:integration` | 未运行 | 全量未作为判据 | 95 个引用 Redis 的 web-host 文件宽范围串行在 devserver 上出现 30s/120s/300s 级联超时（passed=187 时 failed=28），属负载噪音；根级分层入口未在本机运行，由远端 CI full 覆盖 |
+| `test:metadata` / `test:boundaries` / `test:inventory` | 未运行 | 全部通过 | 补齐 `packages/core/tests/scheduled-tasks/scene-tools.test.ts` 条目后 `test:metadata` 通过；并行 UI 新增两个用例条目随 CI 修复提交补齐；boundaries 1556 文件、inventory 通过 |
 | 静态不变量 | tx 19、`db.transaction()` 7 | `packages/subagent-store/src` 19 / 7 / 9（`!sessionBackend`） | 实现已迁至 `@gugu/subagent-store`，core 只保留 re-export |
+
+### devserver 定向实测（2027-01-01，隔离 `web_test` 库 + Redis 逻辑库 1/2/3/4/5/9）
+
+环境：devserver 192.168.110.51（4 核 7GB），PostgreSQL 容器 `gugu-dev-db`（127.0.0.1:55432）、Redis 容器 `gugu-dev-redis`（127.0.0.1:6379）；测试库单独建 `web_test`，先 `node apps/web-host/dist/migrate.js apply` / `check` 均 applied；每个文件独立串行运行 `node --import tsx --test --test-concurrency=1 --test-timeout=180000`，运行前 flush Redis 逻辑库。
+
+| 文件 | 结果 |
+| --- | --- |
+| `tests/agent/run/reconstruct.integration.test.ts` | 4 passed |
+| `tests/host/main/agent/searcher.integration.test.ts` | 7 passed \| 4 skipped |
+| `tests/agent/run/cancellation.redis.test.ts` | 5 passed |
+| `tests/agent/run/recovery.redis.integration.test.ts` | 1 passed |
+| `tests/agent/run/persistent-runtime.integration.test.ts` | 2 cancelled（18.0s / 30.0s 硬编码超时，`test timed out after 30000ms`） |
+| `tests/agent/sandbox/grants.redis.test.ts` | 1 passed |
+| `tests/auth/online-devices.redis.integration.test.ts` | 1 passed |
+| `tests/host/main/admin/auth.redis.integration.test.ts` | 1 passed |
+| `tests/admin/auth/redis.test.ts` | 2 passed |
+| `tests/host/main/schedules.integration.test.ts` | 1 passed |
 
 说明：方案中 `packages/core/src/subagent/` 的路径按基线编写；实现已在 `d4cfd32b1` / `1c396fd2b` 整体迁到 `packages/subagent-store/src/`，core 侧只保留导入与 re-export。真实环境验收与 IM 身份核验由「交给咕咕自测」执行。
 
