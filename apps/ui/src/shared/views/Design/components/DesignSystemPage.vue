@@ -69,7 +69,7 @@
         </div>
 
         <div class="product-frame">
-          <RealApp mode="shell" view="projects" :fit="narrowPreview ? 'native' : 'scale'" interactive preview-only />
+          <RealApp mode="shell" view="projects" :fit="narrowPreview ? 'native' : 'scale'" :fixtures="designFixtures" interactive preview-only />
           <GuguChatFab :fab-z="16" :ripple-active="false" :has-audio-file="false" :spinning-back="false"
             :fab-jumping="false" :audio-playing="false" @click="chatOpen = !chatOpen" />
           <GuguChatMock :open="chatOpen" @close="chatOpen = false" />
@@ -366,6 +366,17 @@ import { textRoles } from '../data/tokenCatalog'
 import TextHierarchy from './TextHierarchy.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import RealApp from '@gugu/demo/RealApp'
+import { createProjectFixture } from '@gugu/demo/projectFixtures'
+import { createPathFileFixture } from '@gugu/demo/pathFileFixtures'
+import { createCalendarFixture, mindAccess, scheduleAccess } from '@gugu/demo/workspaceFixtures'
+
+const designFixtures = {
+  projects: createProjectFixture,
+  pathFiles: createPathFileFixture,
+  calendar: createCalendarFixture,
+  mind: mindAccess,
+  schedule: scheduleAccess,
+}
 import GuguChatFab from '@/components/common/chat/window/GuguChatFab.vue'
 import GuguChatMock from './GuguChatMock.vue'
 import SmartViewGuide from './SmartViewGuide.vue'

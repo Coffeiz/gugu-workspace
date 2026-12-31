@@ -11,18 +11,21 @@
         <section class="onboarding-step">
           <div class="onboarding-visual">
             <Transition name="onboarding-step-fade">
-              <div :key="media || step" class="onboarding-visual-stage" :class="{ 'is-wide': clip === 'workflow', 'is-live': !media || mediaFailed }">
-                <OnboardingLanguagePreview v-if="step === 'locale'" :desktop="props.desktop" />
-                <OnboardingThemePreview v-else-if="!media || mediaFailed" :desktop="props.desktop" class="theme-preview-host" />
+              <div v-if="step === 'locale'" key="locale" class="onboarding-visual-stage is-live">
+                <OnboardingThemePreview :desktop="props.desktop" mode="calendar" class="theme-preview-host" />
+              </div>
+              <div v-else-if="!media || mediaFailed" :key="`theme-${step}`" class="onboarding-visual-stage is-live">
+                <OnboardingThemePreview :desktop="props.desktop" class="theme-preview-host" />
+              </div>
+              <div v-else :key="media" class="onboarding-visual-stage" :class="{ 'is-wide': clip === 'workflow' }">
                 <video
-                  v-else
                   :src="media"
                   :aria-label="mediaAlt"
                   autoplay muted playsinline disablepictureinpicture
                   @ended="advanceMedia"
                   @error="mediaFailed = true"
                 />
-                <div v-if="props.desktop && (!media || mediaFailed || hasTitleBar)" class="window-buttons" aria-hidden="true">
+                <div v-if="props.desktop && hasTitleBar" class="window-buttons" aria-hidden="true">
                   <span v-if="mac" class="traffic-lights"><i /><i /><i /></span>
                   <span v-else class="window-actions">─　□　×</span>
                 </div>
@@ -162,7 +165,6 @@ import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import OnboardingImSetup from '@/components/onboarding/OnboardingImSetup.vue'
-import OnboardingLanguagePreview from '@/components/onboarding/OnboardingLanguagePreview.vue'
 import OnboardingThemePreview from '@/components/onboarding/OnboardingThemePreview.vue'
 import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import ThemeSwitcher from '@/views/Design/components/ThemeSwitcher.vue'
@@ -394,13 +396,14 @@ async function next() {
 .onboarding-visual-stage.is-live {
   top: 50%;
   height: 412px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--elevation-card);
   transform-origin: center;
   transform: translate(-50%, -50%) scale(min(calc(94cqw / 960px), calc(96cqh / 412px)));
-  clip-path: inset(0 round var(--card-radius));
+  overflow: hidden;
 }
 .onboarding-visual-stage.is-live :deep(.theme-preview) {
   border-radius: var(--card-radius);
-  box-shadow: none;
 }
 /* 多窗口演示自带背景和各窗口描边，画布横向铺满弹窗。 */
 .onboarding-visual-stage.is-wide {

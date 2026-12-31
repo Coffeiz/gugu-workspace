@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
-import { mountWorkspace, type WorkspaceView, type WorkspaceMount, type WorkspaceHandle } from './workspaceApp'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, type Component } from 'vue'
+import { mountWorkspace, type DemoFixtures, type WorkspaceView, type WorkspaceMount, type WorkspaceHandle } from './workspaceApp'
 import WorkspaceShell from './WorkspaceShell.vue'
 
 /** 首屏可以传入静态引入的依赖，模块随站点入口一起加载，挂载时不再二次拉取。 */
@@ -31,6 +31,8 @@ const props = withDefaults(defineProps<{
   maxScale?: number
   /** 项目编辑卡特写要打开的那个示例项目。 */
   projectId?: number
+  /** 调用方显式提供的演示夹具（无内置默认数据）。 */
+  fixtures: DemoFixtures
   onReady?: (handle: WorkspaceHandle) => void
 }>(), {
   mode: 'panel',
@@ -71,6 +73,7 @@ const viewport = ref<HTMLElement | null>(null)
 const host = ref<HTMLElement | null>(null)
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 let app: { unmount: () => void } | undefined
+let mountedHost: HTMLElement | undefined
 let observer: IntersectionObserver | undefined
 let resize: ResizeObserver | undefined
 let disposed = false
@@ -99,6 +102,7 @@ onMounted(() => {
   const el = host.value
   const box = viewport.value
   if (!el || !box) return
+  mountedHost = el
   const measure = () => {
     nativeSize.value = { width: box.clientWidth, height: box.clientHeight }
   }
@@ -120,6 +124,7 @@ onMounted(() => {
           el,
           view: props.view,
           root,
+          fixtures: props.fixtures,
           props: {
             ...(props.mode === 'shell' ? { showChat: !props.previewOnly, previewOnly: props.previewOnly, review: props.review, enableAgents: props.enableAgents } : {}),
             ...(props.demo ? { demo: true } : {}),
@@ -160,8 +165,35 @@ onBeforeUnmount(() => {
   disposed = true
   observer?.disconnect()
   resize?.disconnect()
-  app?.unmount()
 })
+
+// 外层 Transition 离场时 Vue 会立即清空模板 ref 并触发子组件 onUnmounted，仅推迟移除根 DOM。
+// 用 mountedHost 保存真实 DOM 引用，等宿主脱离文档后再执行 app.unmount()，避免离场首帧画面被清空。
+function releaseApp() {
+  const target = app
+  const node = mountedHost
+  app = undefined
+  mountedHost = undefined
+  if (!target) return
+  if (!node?.isConnected) {
+    target.unmount()
+    return
+  }
+  let released = false
+  const finish = () => {
+    if (released) return
+    released = true
+    clearInterval(poll)
+    clearTimeout(fallback)
+    target.unmount()
+  }
+  const poll = setInterval(() => {
+    if (!node.isConnected) finish()
+  }, 50)
+  const fallback = setTimeout(finish, 2000)
+}
+
+onUnmounted(releaseApp)
 </script>
 
 <template>

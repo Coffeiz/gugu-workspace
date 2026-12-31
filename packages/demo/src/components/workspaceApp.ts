@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter, matchedRouteKey } from 'vue-router'
 import { installEnterDirective } from '@/directives/enter'
 import { localeRegistry } from '@/i18n/registry'
 import { getDemoLocale } from '../i18n'
+import type { SupportedLocale } from '@/i18n/types'
 import { projectAccessKey } from '@/api/projects'
 import { mailAccessKey } from '@/api/mail'
 import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
@@ -14,9 +15,9 @@ import { mindAccessKey } from '@/services/mindAccess'
 import { scheduleAccessKey } from '@/services/scheduleAccess'
 import { useProjectStore } from '@/stores/projects'
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
-import { createPathFileFixture, pathFileAccessKey } from '../fixtures/pathFileFixtures'
-import { createProjectFixture } from '../fixtures/projectFixtures'
-import { calendarEventsKey, createCalendarFixture, mindAccess, readOnly, scheduleAccess } from '../fixtures/workspaceFixtures'
+import { pathFileAccessKey, type createPathFileFixture } from '../fixtures/pathFileFixtures'
+import type { createProjectFixture } from '../fixtures/projectFixtures'
+import { calendarEventsKey, readOnly, type createCalendarFixture, type mindAccess, type scheduleAccess } from '../fixtures/workspaceFixtures'
 
 /** project 不是侧栏视图，是「项目窗口」特写；chat 是文档页里的 GuguChat 只读窗口预览。 */
 export type WorkspaceView = 'projects' | 'calendar' | 'notes' | 'canvases' | 'schedules' | 'project' | 'chat'
@@ -55,37 +56,49 @@ export function createWorkspaceRouter(view: WorkspaceView) {
   })
 }
 
+export interface DemoFixtures {
+  projects: () => ReturnType<typeof createProjectFixture>
+  pathFiles: () => ReturnType<typeof createPathFileFixture>
+  calendar: () => ReturnType<typeof createCalendarFixture>
+  mind: typeof mindAccess
+  schedule: typeof scheduleAccess
+  /** 可选：仅在调用方需要覆盖演示语言时传入。 */
+  locale?: SupportedLocale
+}
+
 export interface WorkspaceMountOptions {
   el: Element
   view: WorkspaceView
   root: Component
   props?: Record<string, unknown>
+  fixtures: DemoFixtures
 }
 
-/** 挂载真实 app：上游组件 + 只读示例数据，与桌面预览共用同一套上下文。 */
+/** 挂载真实 app：上游组件 + 调用方显式提供的示例数据（无内置默认数据）。 */
 export type WorkspaceMount = typeof mountWorkspace
 
-export async function mountWorkspace({ el, view, root, props }: WorkspaceMountOptions) {
+export async function mountWorkspace({ el, view, root, props, fixtures }: WorkspaceMountOptions) {
   // 交互运行时全局装一次即可（内部幂等）：项目卡的拖拽代理、落位动画与运动参数都在这里注册，
   // 不装的话拖拽会退化成默认视觉，不是真实应用里的那套手感。
   setupInteractionRuntime()
   const router = createWorkspaceRouter(view)
   const app = createApp(root, props)
   const workspaceI18n = createWorkspaceI18n()
+  if (fixtures.locale) workspaceI18n.global.locale.value = fixtures.locale
   const pinia = createPinia()
   app.use(pinia).use(workspaceI18n).use(router)
   usePreferencesStore(pinia).$patch({ loaded: true, automaticModeEnabled: true })
-  app.onUnmount(watch(getDemoLocale, locale => { workspaceI18n.global.locale.value = locale }))
-  // 每个挂载点一份独立夹具：首屏与看板特写的演示互不干扰。
-  const projects = createProjectFixture()
+  if (!fixtures.locale) app.onUnmount(watch(getDemoLocale, locale => { workspaceI18n.global.locale.value = locale }))
+  // 每个挂载点一份独立夹具：由调用方显式注入，不保留默认夹具。
+  const projects = fixtures.projects()
   app.provide(projectAccessKey, projects.access)
   // 项目文件：列表、预览、编辑保存都走上游接口，这里换成内存里的一棵树。
-  app.provide(pathFileAccessKey, createPathFileFixture())
-  app.provide(mindAccessKey, mindAccess)
+  app.provide(pathFileAccessKey, fixtures.pathFiles())
+  app.provide(mindAccessKey, fixtures.mind)
   // 日历同样每个挂载点一份：首屏演示新增的日程不会串到下面的局部特写里。
-  const calendar = createCalendarFixture()
+  const calendar = fixtures.calendar()
   app.provide(calendarEventsKey, calendar.events)
-  app.provide(scheduleAccessKey, scheduleAccess)
+  app.provide(scheduleAccessKey, fixtures.schedule)
   app.provide(calendarSyncAccessKey, {
     api: {
       status: async () => ({ google: false }), connections: async () => [],

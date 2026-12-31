@@ -19,7 +19,4 @@ export function applyOnboardingPatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-
   messages['zh-CN'].preferences.paletteNames = { neutral: '墨灰', cafe: '咖啡', red: '陶红', blue: '港湾蓝', green: '林间绿' }
   messages['ja-JP'].preferences.paletteNames = { neutral: '墨色', cafe: 'カフェ', red: 'テラコッタ', blue: '港の青', green: '森の緑' }
   messages['en-US'].preferences.paletteNames = { neutral: 'Ink', cafe: 'Cafe', red: 'Terra', blue: 'Harbor', green: 'Grove' }
-  messages['zh-CN'].onboardingUi.demo.board = { creator: '创作者', backlog: '待开始', doing: '进行中', done: '已完成', portfolio: '作品集', illustration: '插画', website: '网站', personal: '个人', workspace: '咕咕', product: '产品', artwork: '美术创作', commission: '委托', release: '发布', archive: '归档' }
-  messages['ja-JP'].onboardingUi.demo.board = { creator: 'クリエイター', backlog: '未着手', doing: '進行中', done: '完了', portfolio: 'ポートフォリオ', illustration: 'イラスト', website: 'ウェブサイト', personal: '個人', workspace: 'Gugu', product: '製品', artwork: '作品制作', commission: '依頼', release: 'リリース', archive: 'アーカイブ' }
-  messages['en-US'].onboardingUi.demo.board = { creator: 'Creator', backlog: 'Backlog', doing: 'Doing', done: 'Done', portfolio: 'Portfolio', illustration: 'Illustration', website: 'Website', personal: 'Personal', workspace: 'Gugu', product: 'Product', artwork: 'Artwork', commission: 'Commission', release: 'Release', archive: 'Archive' }
 }
