@@ -50,7 +50,7 @@ export function createWebScheduledTaskToolResources(options: {
       if (!await isCurrent()) throw new Error('定时任务工具授权已失效')
     }
     const skills = skillCatalog && await createScheduledTaskSkillRuntime({
-      ...skillCatalog, identity: run.identity, channels: task.channels, groupChat: Boolean(task.groupScope),
+      ...skillCatalog, identity: run.identity, channels: task.channels,
     })
     if (skillMetadata) enabled.push(...createSkillManagementReadTools(skillMetadata))
     const email = options.email && task.authorizedTools.includes('send_email') ? {

@@ -1616,6 +1616,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/scheduled-tasks/scene-tools.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/scheduled-tasks/run-now-read.test.ts": {
     "markers": [],
     "layer": "L2",

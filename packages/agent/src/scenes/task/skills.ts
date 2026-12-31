@@ -10,21 +10,20 @@ import { sceneAllowsBuiltinSkill, selectScheduledAgentScene } from '../policy.js
 export async function createScheduledTaskSkillRuntime(options: {
   identity: RunIdentity
   channels?: readonly string[]
-  groupChat: boolean
   builtins: readonly BuiltinSkillDefinition[]
   dataRoot?: string
   mapPath?: Parameters<typeof createFileSkillDefinitions>[0]['mapPath']
   fingerprint(ownerId: string): string
 }) {
   const { identity, dataRoot } = options
-  const scene = selectScheduledAgentScene(options.channels, options.groupChat)
+  const scene = selectScheduledAgentScene(options.channels)
   const builtins = options.builtins.filter(skill => sceneAllowsBuiltinSkill(scene, skill.key))
   const isFileSkillEnabled = dataRoot
     ? (ownerId: string, id: string, source?: SkillMetadata['storage_source']) => isUserSkillBundleEnabled(dataRoot, ownerId, id, source)
     : undefined
   const fileSkills = dataRoot && isFileSkillEnabled ? (await createFileSkillDefinitions({
     dataRoot, ownerId: identity.ownerId,
-    mapPath: options.groupChat ? () => undefined : options.mapPath ?? (() => undefined),
+    mapPath: options.mapPath ?? (() => undefined),
     isEnabled: isFileSkillEnabled,
   })).definitions : []
   return createAgentSkillRuntimePorts({

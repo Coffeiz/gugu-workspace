@@ -1144,15 +1144,16 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }, true, async () => {})
     expect((await runGroup()).status).toBe('success')
     expect(sent).toEqual([group, copiedPrivate].map(target => ({ target, text: '定时任务已读取当前时间' })))
-    expect(JSON.stringify(requests.at(-1)?.tools)).not.toMatch(/create_contact|http_get|note_search|canvas_list/u)
+    expect(JSON.stringify(requests.at(-1)?.tools)).toMatch(/create_contact|http_get|note_search|canvas_list/u)
     const groupPrompt = JSON.stringify(requests.at(-1)?.messages)
     expect(groupPrompt).toContain('合成群概要')
-    expect(groupPrompt).not.toContain('合成画像')
-    expect(groupPrompt).not.toContain('当前用户界面语言为「English」')
+    expect(groupPrompt).toContain('合成画像')
+    expect(groupPrompt).toContain('当前用户界面语言为「English」')
     groupMemoryEnabled = false
     expect((await runGroup()).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain('合成群概要')
-    expect(JSON.stringify(requests.at(-1)?.tools)).not.toContain('search_memory')
+    const revokedTools = (requests.at(-1)?.tools as Array<{ function: { name: string } }>).map(tool => tool.function.name)
+    expect(revokedTools).not.toContain('search_memory')
     disabledTools = ['http_get']
     const privateTarget: DesktopScheduleImTarget = { platform: 'qq', chatType: 'c2c' }
     const privateRequest = requests.length

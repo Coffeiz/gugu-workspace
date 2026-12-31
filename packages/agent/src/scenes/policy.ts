@@ -28,8 +28,8 @@ export function sceneChannelPrompt(scene: AgentScene, smartView?: string): strin
 const imDeliveryChannels = new Set(['im', 'qq', 'wechat', 'feishu', 'telegram'])
 
 /** 调度目的地决定呈现场景。身份和工具授权仍由运行入口复核。 */
-export function selectScheduledAgentScene(channels: readonly string[] = [], groupChat = false): AgentScene {
-  return groupChat || channels.some(channel => imDeliveryChannels.has(channel)) ? 'im' : 'default'
+export function selectScheduledAgentScene(channels: readonly string[] = []): AgentScene {
+  return channels.some(channel => imDeliveryChannels.has(channel)) ? 'im' : 'default'
 }
 
 /** 会话绑定 IM 时，仅非本机发起的轮次（如 IM 渠道来信）使用 'im' 场景；本机客户端直聊使用 'default'。 */
@@ -38,8 +38,7 @@ export function resolveSessionTurnScene(input: { imBound: boolean; localReply: b
 }
 
 /** 后台使用同一业务工具目录；需要交互的操作由各自的持久确认端口接入。 */
-export function sceneAllowsBackgroundTool(scene: AgentScene, tool: ToolDefinition, groupChat: boolean, hasPersistentConfirmation = false): boolean {
+export function sceneAllowsBackgroundTool(scene: AgentScene, tool: ToolDefinition, hasPersistentConfirmation = false): boolean {
   return sceneAllowsTool(scene, tool.definition.name)
     && (!tool.destructive || hasPersistentConfirmation) && !tool.requiresInteraction && !tool.effectForInput
-    && (!groupChat || tool.effect === 'read')
 }

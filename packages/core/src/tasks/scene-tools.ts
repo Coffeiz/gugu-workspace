@@ -59,7 +59,7 @@ function createScheduledToolVisibility(names: ReadonlySet<string>, gates: Readon
 /** Web 与桌面共用工具筛选、任务身份及执行前复核。 */
 export function createScheduledTaskRunToolPorts(options: {
   identity: RunIdentity
-  task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'workspaceId' | 'groupScope'> & Partial<Pick<ScheduledTaskExecutionPlan, 'channels'>>
+  task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'workspaceId'> & Partial<Pick<ScheduledTaskExecutionPlan, 'channels'>>
   assertLease: AssertScheduledTaskLease
   isCurrent(): Promise<boolean>
   isGroupScopeCurrent?(): Promise<boolean>
@@ -80,24 +80,24 @@ export function createScheduledTaskRunToolPorts(options: {
     throw new Error('定时任务工具身份不匹配')
   const subject = Object.freeze({ kind: 'scheduled_task' as const, id: task.id })
   const selection = Object.freeze({ ownerId: identity.ownerId, subject, workspaceId: task.workspaceId === null ? null : String(task.workspaceId) })
-  const scene = selectScheduledAgentScene(task.channels, Boolean(task.groupScope))
-  const ownerDefinitions = task.groupScope
-    ? options.ownerDefinitions?.filter(tool => tool.definition.name === 'get_current_time')
-    : options.ownerDefinitions
+  const scene = selectScheduledAgentScene(task.channels)
   const skills = options.skills
-  const definitions = [...(ownerDefinitions ?? []), ...options.definitions]
-    .filter(tool => tool.definition.name !== 'search_tools' && (!skills || tool.definition.name !== 'use_skill') && sceneAllowsBackgroundTool(scene, tool,
-      Boolean(task.groupScope), tool.definition.name === 'shell' && Boolean(options.shell) && !task.groupScope))
-  if (skills && sceneAllowsTool(scene, 'use_skill')) definitions.push(createUseSkillTool(skills))
+  // 同名工具只保留一份：后注入的定义（群范围工具）覆盖 owner 定义，避免工具注册表因重名拒绝装配。
+  const definitions = new Map<string, ToolDefinition>()
+  for (const tool of [...(options.ownerDefinitions ?? []), ...options.definitions]) {
+    if (tool.definition.name === 'search_tools' || (skills && tool.definition.name === 'use_skill')
+      || !sceneAllowsBackgroundTool(scene, tool, tool.definition.name === 'shell' && Boolean(options.shell))) continue
+    definitions.set(tool.definition.name, tool)
+  }
+  if (skills && sceneAllowsTool(scene, 'use_skill')) definitions.set('use_skill', createUseSkillTool(skills))
   if (options.sendFile) {
     if (options.sendFile.definition.name !== 'send_item' || options.sendFile.destructive || options.sendFile.requiresInteraction)
       throw new Error('定时附件工具定义无效')
-    definitions.push(options.sendFile)
+    definitions.set(options.sendFile.definition.name, options.sendFile)
   }
-  const names = new Set(['search_tools', ...definitions.map(tool => tool.definition.name)])
-  const shell = !task.groupScope && options.shell
-    ? createScheduledShell(options.shell, assertLease, isCurrent)
-    : undefined
+  const tools = [...definitions.values()]
+  const names = new Set(['search_tools', ...tools.map(tool => tool.definition.name)])
+  const shell = options.shell ? createScheduledShell(options.shell, assertLease, isCurrent) : undefined
   if (shell) names.add('shell')
   const email = options.email
   if (email) {
@@ -130,7 +130,7 @@ export function createScheduledTaskRunToolPorts(options: {
     return (await registry.capabilities(candidate)).filter(definition => names.has(definition.name))
   }, skills?.skills)
   const builtins = createToolRegistry({
-    tools: [...definitions, discovery],
+    tools: [...tools, discovery],
     preauthorizedDestructiveTools: [...(email ? [email.tool] : []), ...(shell ? [shell.tool] : [])],
     async authorize(candidate, name) {
       return names.has(name) && await current(candidate) && (await filterConfigured([name])).includes(name)

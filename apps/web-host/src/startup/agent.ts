@@ -962,13 +962,13 @@ export async function createAgentServices(options: AgentDependencies) {
           identity, binding: { resolve: model.resolve, selection: {
             modelIdentity: model.modelIdentity, contextWindow: model.contextWindow, locale: 'zh-CN',
             groupChat: Boolean(task.groupScope), workspaceBinding: null,
-            contextPolicy: { loadOwnerContext: !task.groupScope, memoryEnabled: memoryEnabled && !task.groupScope },
+            contextPolicy: { loadOwnerContext: true, memoryEnabled },
           } },
           readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const { tools, preparation, readSkillIndex } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
           additionalReadTools: [...(toolsForRun?.(identity) ?? []), ...(webSearch ? [webSearch] : []),
-            ...(httpGet && !task.groupScope ? [createHttpGetTool(httpGet)] : [])],
+            ...(httpGet ? [createHttpGetTool(httpGet)] : [])],
           sendFile: scheduledTaskSupportsFileDelivery(task.channels)
             ? assertCurrent => options.scheduledAttachments.toolForRun(assertCurrent, task.channels.every(channel => ['im', 'feishu', 'qq', 'wechat', 'telegram'].includes(channel))) : undefined })
         return {

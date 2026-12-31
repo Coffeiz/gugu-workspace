@@ -81,15 +81,16 @@ describe('定时任务 owner 上下文', () => {
     expect(reads).toEqual([])
   })
 
-  it('群投递关闭个人记忆、偏好和业务资料读取', async () => {
+  it('群投递读取与 owner 任务相同的资料，并叠加群人格', async () => {
     const { load, reads } = fixture(true, true)
     const { input } = await load(identity, new AbortController().signal)
-    expect(input.snapshotText).not.toContain('本人的记忆')
-    expect(input.systemPrompt).not.toContain('本人的风格')
+    for (const text of ['本人的项目', '本人的日历', '本人文件.txt', '本人的记忆'])
+      expect(input.snapshotText).toContain(text)
+    expect(input.systemPrompt).toContain('本人的风格')
     expect(input.systemPrompt).toContain('群聊自定义人格')
     expect(input.systemPrompt).not.toContain('个人自定义人格')
     expect(input.snapshotText).toContain('QQ：已连')
-    expect(reads).toEqual(['timezone', 'group-style'])
+    expect([...reads].sort()).toEqual(['calendar', 'channels', 'files', 'group-style', 'knowledge', 'memory', 'projects', 'style', 'timezone'])
   })
 
   it.each([

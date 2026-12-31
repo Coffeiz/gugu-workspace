@@ -15,7 +15,7 @@ import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers
 import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
 import type { ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import type { ToolDefinition } from '@gugu/core/tools'
-import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '@gugu/core/agent/scenes/task'
+import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '@gugu/core/agent/scenes/task'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { DesktopAgentRuntimePort } from '@gugu/core/host/storage'
 import type { AgentObservationPort } from '@gugu/core/agent'
@@ -46,7 +46,6 @@ export function createDesktopScheduledAgent(options: {
 }): DesktopAgentRuntimePort['runScheduledInstruction'] {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const clock = { now: () => new Date(), timezone: async () => timezone }
-  const definitions = createScheduledOwnerToolDefinitions(options.core, clock)
   return async (task, isTrial, assertLease) => {
     await assertLease()
     const targets = readDesktopScheduleImTargets(task.deliveryTargets, task.channels)
@@ -71,10 +70,10 @@ export function createDesktopScheduledAgent(options: {
       attempt: createScheduledTaskAgentAttempt<CanonicalRunContext>(async ({ prompt }) => {
         const identity = { ownerId: task.ownerId, sessionId: `scheduled-task:${task.id}`, runId: randomUUID() }
         const accessScopeHash = digest(identity)
-        const ownerDefinitions = task.groupScope ? definitions : await options.ownerTools(config, identity, assertTarget)
+        const ownerDefinitions = await options.ownerTools(config, identity, assertTarget)
         await assertTarget()
         const skills = await createScheduledTaskSkillRuntime({
-          ...await options.skillResources(identity), identity, channels: task.channels, groupChat: Boolean(task.groupScope),
+          ...await options.skillResources(identity), identity, channels: task.channels,
         })
         const mcpRuntime = createDesktopMcpAgentRuntime(options.core.db, task.ownerId, createDesktopMcpCrypto(options.databasePath), {
           transport: () => createNodeProviderTransport(desktopTransportOptions(false, options.resolveProxy)),
