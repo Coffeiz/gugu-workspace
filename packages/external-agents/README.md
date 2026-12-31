@@ -372,7 +372,7 @@ MCP `initialize` 响应会携带静态的 `instructions` 字段，说明调用�
 | 授权范围 | 可发现的业务工具 |
 | --- | --- |
 | 按会话权限读取单个对象 | `get_project`、`note_get`、`canvas_get`、`get_scheduled_task`、`view_media` |
-| 按来源模式单建或批建、强制确认停止及前台或后台等待 | `agent_create`、`agent_cancel`、`agent_wait` |
+| 按来源模式单建或批建、强制确认停止及后台等待 | `agent_create`、`agent_cancel`、`agent_wait` |
 | 会话列表、历史、发送 | `agent_list`、`agent_read`、`agent_send` |
 | 经主人确认答复外部会话待处理交互 | `agent_respond` |
 | 查询或申请修改模型、推理档位及会话工作区 | `agent_set` |
@@ -406,7 +406,7 @@ Codex、Antigravity、DeepSeek Harness 和 WorkBuddy 共用[运行错误目录](
 - Codex、Antigravity、DSH、WorkBuddy 共用 MCP 调用入口。工具参数不合法时返回 `isError: true`，从 `structuredContent.code` 或文本读取 `tool_input_invalid`，按校验提示修正。未开放的业务工具返回 `tool_unavailable`，运行授权失效返回 `access_expired`，未分类异常返回 `tool_execution_failed`。协议参数错误仍可能返回 JSON-RPC `-32602`。工具调用报错与运行失败分开判断。
 - 精确查询和等待只核对可见目标自己的账本。目标不可见返回 `target_unavailable`，查无此执行编号返回 `delivery_not_found`，均不登记新等待。删除会话后不保证可查旧收据。不能据此推断清理时间或其他会话是否存在。
 - `agent_read({target})` 返回最新轮次的时间线和失败摘要。按回执查旧任务时使用 `agent_read({target, delivery_id})` 或 `agent_read({target, run_id})`，从 `snapshot.failure` 读取原因。兼容自动附加的 `limit`，禁止混用 `cursor`。可用 `agent_list` 的 `status: "failed"` 获取最近一轮失败的可见会话及投递号。
-- `agent_wait` 的前台结果和后台唤醒均从 `results[].failure` 读取。等待结束只表示已满足等待条件，请逐项检查 `status`。
+- `agent_wait` 的即时结果和后台唤醒均从 `results[].failure` 读取。等待结束只表示已满足等待条件，请逐项检查 `status`。
 - `failure` 含 `code`、固定摘要 `message`、错误类别对应的阶段 `stage` 和 `retryable`。已知业务码可附 `provider_code`。可重试仅表示故障条件可能解除。任务可能已产生副作用，须先核实，宿主不会自动重派。
 
 | 错误码 | 建议处理 |
