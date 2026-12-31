@@ -1072,7 +1072,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       let page = await host.request<{ status: string; events: Array<{ type: string }> }>('agent.sessions.events', {
         id: session.id, runId: run.run_id, after: 0,
       })
-      const deadline = Date.now() + 10_000
+      // Windows 跑道启动 Electron 与 sidecar 更慢，等待窗口放宽，断言仍要求 completed。
+      const deadline = Date.now() + 30_000
       while (page.status !== 'completed' && page.status !== 'failed' && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20))
         page = await host.request('agent.sessions.events', { id: session.id, runId: run.run_id, after: 0 })
