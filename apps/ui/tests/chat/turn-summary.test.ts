@@ -198,10 +198,20 @@ describe('整轮工作过程折叠计划', () => {
       { key: 't1', role: 'tool', hasTools: true },
       { key: 'a1', role: 'assistant', hasText: true, keepVisible: shouldKeepAssistantVisible('结论\n- 第一项\n- 第二项') },
       { key: 't2', role: 'tool', hasTools: true },
-      { key: 'a2', role: 'assistant', hasText: true },
+      { key: 'a2', role: 'assistant', hasText: true, keepVisible: shouldKeepAssistantVisible('收尾\n- 已核对\n- 已清理') },
     ])).toEqual([
       { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: undefined },
       { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: undefined },
+    ])
+
+    // 最终回复本身超过 2 行或含代码块时，仍必须正常触发整轮折叠。
+    expect(planTurnWorkSummaries([
+      { key: 'u2', role: 'user', hasText: true },
+      { key: 'a_mid', role: 'assistant', hasText: true, keepVisible: false },
+      { key: 't_mid', role: 'tool', hasTools: true },
+      { key: 'a_final', role: 'assistant', hasText: true, keepVisible: shouldKeepAssistantVisible('第一行\n第二行\n第三行') },
+    ])).toEqual([
+      { key: 'u2', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: undefined },
     ])
   })
 })

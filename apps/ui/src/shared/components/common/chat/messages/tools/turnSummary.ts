@@ -132,9 +132,24 @@ export function planTurnWorkSummaries(
       for (const seg of segments) {
         allSegs.push({ startIndex: seg.startIndex, endIndex: seg.endIndex })
       }
-      // 末尾连续回复之前的中间步骤也折叠
+      // 末尾连续回复之前的中间步骤也折叠；中间标记了 keepVisible 的助手报告同样保留在折叠区外。
       if (firstFinalPos >= 1) {
-        allSegs.push({ startIndex: segmentStart!, endIndex: segmentIndices[firstFinalPos - 1]! })
+        let rangeStart: number | undefined
+        for (let pos = 0; pos < firstFinalPos; pos++) {
+          const rowIndex = segmentIndices[pos]!
+          const candidate = rows[rowIndex]
+          if (candidate?.role === 'assistant' && candidate.keepVisible) {
+            if (rangeStart !== undefined) {
+              allSegs.push({ startIndex: rangeStart, endIndex: segmentIndices[pos - 1]! })
+              rangeStart = undefined
+            }
+            continue
+          }
+          if (rangeStart === undefined) rangeStart = rowIndex
+        }
+        if (rangeStart !== undefined) {
+          allSegs.push({ startIndex: rangeStart, endIndex: segmentIndices[firstFinalPos - 1]! })
+        }
       }
       for (const [idx, seg] of allSegs.entries()) {
         plans.push({
@@ -163,8 +178,9 @@ export function planTurnWorkSummaries(
 
     if (!turnStart) continue
 
-    if (row.role === 'interaction' || row.role === 'member' || row.keepVisible) {
+    if (row.role === 'interaction' || row.role === 'member' || (row.keepVisible && row.role !== 'assistant')) {
       // 白名单：未完成的确认卡与问答交互（ask_user 等）、智能体间消息以及媒体/文件产物始终保留可见；其前后的内部步骤各自折叠。
+      // 中间助手报告（role === 'assistant' 且 keepVisible）先留在 segmentIndices 里，避免它恰好是末尾最终回复时误吞整轮折叠条件。
       closeSegment()
       continue
     }
