@@ -58,13 +58,31 @@
 :deep(.smart-collapse > summary::-webkit-details-marker) { display:none }
 :deep(.smart-collapse > summary > span) { display:inline-flex }
 :deep(.smart-collapse[open] > summary) { margin-block-end:var(--smart-gap) }
-:deep(.smart-table) { max-width:100%; overflow:auto; font-variant-numeric:tabular-nums }
+:deep(.chat-smart-layout-view .smart-table) {
+  max-width:100%; overflow:hidden; font-variant-numeric:tabular-nums;
+  padding:0;
+  border:1px solid var(--gugu-chat-assistant-border);
+  border-radius:var(--radius-md);
+  background:var(--surface-card-solid);
+}
+:deep(.md-view .smart-table .md-table-scroll) { margin:0; overflow-x:auto }
 :deep(.md-view .smart-table table) { display:table; margin:0; width:100%; border:0; border-collapse:collapse }
 :deep(.md-view .smart-table :is(td,th)) {
-  padding:var(--space-sm); text-align:end; background:none;
-  border:0; border-bottom:1px solid var(--content-divider); overflow-wrap:anywhere;
+  padding:var(--space-sm) var(--space-md); text-align:end; background:none;
+  border:0; border-bottom:1px solid var(--border-document-table);
+  border-inline-end:1px solid var(--border-document-table);
+  overflow-wrap:anywhere;
 }
-:deep(.md-view .smart-table th) { color:var(--content-secondary) }
+:deep(.md-view .smart-table :is(td,th):last-child) { border-inline-end:0 }
+:deep(.md-view .smart-table th) {
+  color:var(--content-secondary);
+  background:var(--table-header-bg);
+  font-size:var(--font-size-xs);
+  font-weight:var(--font-weight-medium);
+}
+:deep(.md-view .smart-table tbody tr:nth-child(even) td) { background:var(--table-row-stripe) }
+:deep(.md-view .smart-table tbody tr:last-child td) { border-bottom:0 }
+:deep(.md-view .smart-table tbody tr:hover td) { background:color-mix(in srgb, var(--table-header-bg) 75%, transparent) }
 :deep(.md-view .smart-table :is(td,th):first-child) { text-align:start }
 :deep(.smart-ring) { display:grid; align-self:center; justify-self:center; align-items:center; width:min(100%,132px); text-align:center }
 :deep(.smart-ring > *) { grid-area:1/1; min-width:0; overflow-wrap:anywhere }
@@ -134,6 +152,7 @@
 :deep(.chat-smart-layout-view [data-ui-radius="md"]) { border-radius:var(--radius-md) }
 :deep(.chat-smart-layout-view [data-ui-gap="lg"]) { --smart-gap:var(--space-lg); gap:var(--smart-gap) }
 :deep(.chat-smart-layout-view [data-ui-padding="lg"]) { padding:var(--space-lg) }
+:deep(.chat-smart-layout-view .smart-table[data-ui-padding]) { padding:0 }
 :deep(.chat-smart-layout-view [data-ui-radius="lg"]) { border-radius:var(--radius-lg) }
 :deep(.chat-smart-panel[data-ui-padding] > :is(header,footer,.chat-smart-panel-body)) { padding:0; border:0 }
 :deep(.chat-smart-panel[data-ui-padding]) { row-gap:var(--smart-gap) }
