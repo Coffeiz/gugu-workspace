@@ -1128,7 +1128,7 @@ export async function createAgentServices(options: AgentDependencies) {
         runtime,
         interactionActivation,
         executor: noUnisolatedExecution,
-        provider: { continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
+        provider: { continuationStore: providerContinuationStore, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
         mcp: createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }),
       },
     })
@@ -1279,7 +1279,7 @@ export async function createAgentServices(options: AgentDependencies) {
               contextWindow: binding.contextWindow, capabilities: { tools: available, toolNames: available.map(tool => tool.name) } }
           },
           async prepareRequest() { return { prefix: [], dynamicTail: [] } },
-        }, { resolve, continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, transportFactory: createNodeProviderTransportFactory({
+        }, { resolve, continuationStore: providerContinuationStore, transportFactory: createNodeProviderTransportFactory({
           ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
         }) })
         const cancellation = {

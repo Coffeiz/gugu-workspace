@@ -62,6 +62,10 @@ export interface ProviderRuntimeOptions extends ContextServices {
   readonly invalidateContinuation?: (context: CanonicalRunContext, signal: AbortSignal) => Promise<void>
   readonly ensureContinuation?: (context: CanonicalRunContext, signal: AbortSignal) => Promise<void>
 }
+/** 所有宿主（WebHost / Desktop / Subagent）共用的默认续接 TTL。 */
+export const DEFAULT_PROVIDER_CONTINUATION_TTL_MS = 35 * 60_000
+export const PERSISTENT_PROVIDER_CONTINUATION_TTL_MS = 86_400_000
+
 interface PrivateContinuation { identity: RunIdentity; modelIdentity: string; accessScopeHash: string; round: number; areaDigest: string; value: unknown; expiresAt: number; bytes: number }
 type ContinuationScope = Pick<PrivateContinuation, 'identity' | 'modelIdentity' | 'accessScopeHash'>
 export interface ProviderContinuationStore {
@@ -109,12 +113,16 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const stored = this.#continuations.get(reference)
     if (stored) { this.#continuationBytes -= stored.bytes; this.#continuations.delete(reference) }
   }
+  #continuationTtl(value: unknown): number {
+    return this.options.continuationTtlMs ?? (record(value).state_kind === 'responses_persistent_v1'
+      ? PERSISTENT_PROVIDER_CONTINUATION_TTL_MS : DEFAULT_PROVIDER_CONTINUATION_TTL_MS)
+  }
   #observeContinuation(identity: RunIdentity, phase: 'restore' | 'stage', round: number, startedAt: number,
     status: 'success' | 'error', attributes: Readonly<Record<string, string | number | boolean>> = {}): void {
     const endedAt = this.#now()
     recordAgentObservation(this.options.observation, {
       identity, kind: 'state', name: phase === 'restore' ? 'Provider continuation restore' : 'Provider continuation stage',
-      at: endedAt, round, spanId: `${identity.runId}:continuation:${phase}:${round}`,
+      at: endedAt, round, spanId: `${identity.runId}:continuation:${phase}:${round}:${this.options.nextId()}`,
       parentSpanId: identity.runId, status, startedAt, endedAt, durationMs: Math.max(0, endedAt - startedAt),
       attributes: {
         phase,
@@ -200,6 +208,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
         this.#diagnose('provider_continuation_unavailable', { modelIdentity: context.modelIdentity })
         throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_unavailable' })
       }
+      if (local) local.expiresAt = this.#now() + this.#continuationTtl(local.value)
       this.#observeContinuation(context.identity, 'restore', stored.round, startedAt, 'success', {
         source: local ? 'memory' : 'store', state_digest: stored.areaDigest,
       })
@@ -225,8 +234,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       }
       const reference = `provider:${this.options.nextId()}`
       if (!/^[A-Za-z0-9:._-]{1,256}$/.test(reference)) throw new ProviderError('protocol')
-      const ttlMs = this.options.continuationTtlMs ?? (record(input.value).state_kind === 'responses_persistent_v1'
-        ? 86_400_000 : 15 * 60_000)
+      const ttlMs = this.#continuationTtl(input.value)
       const { round, areaDigest, value } = input
       failureReason = 'persistence_failed'
       await this.options.continuationStore?.save(input, reference, { round, areaDigest, value }, ttlMs)
@@ -262,7 +270,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     while(this.#continuations.size>=(this.options.maxContinuationEntries??256)||this.#continuationBytes+bytes>(this.options.maxContinuationTotalBytes??64*1024*1024))
       this.#dropContinuation(this.#continuations.keys().next().value!)
     this.#continuations.set(input.reference,{identity:clone(input.identity),modelIdentity:input.modelIdentity,accessScopeHash:input.accessScopeHash,
-      round:input.round,areaDigest:input.areaDigest,value:clone(input.value),bytes,expiresAt:this.#now()+(this.options.continuationTtlMs??15*60_000)})
+      round:input.round,areaDigest:input.areaDigest,value:clone(input.value),bytes,expiresAt:this.#now()+this.#continuationTtl(input.value)})
     this.#continuationBytes+=bytes
   }
   /** 仅供 Host 事务回调访问私有值；失败不消费暂存记录，不能把结果写入 checkpoint。 */
