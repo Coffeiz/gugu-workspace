@@ -15,7 +15,7 @@
     <FlipChevron :open="subagentExpanded" aria-hidden="true" />
   </button>
   <ChatMessageSource v-else-if="msg.agentMessage" :source="msg.agentMessage"
-    :label="agentBrand?.name || msg.agentMessage.from_agent || t('chatUi.agentMessage')">
+    :label="agentBrand?.name || msg.agentMessage.from_agent || t('chatUi.gugu')">
     <template #icon="{ size }">
       <component v-if="agentBrand" :is="agentBrand.icon" :driver-id="agentBrand.driverId" :size="size" />
       <span v-else-if="!msg.agentMessage.from_agent" class="msg-speaker-bird" aria-hidden="true"

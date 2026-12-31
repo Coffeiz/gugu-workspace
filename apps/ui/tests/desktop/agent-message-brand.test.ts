@@ -20,7 +20,7 @@ it.each([
   ['codex', 'Codex', codexIcon],
   ['dsh', 'DeepSeek Harness', deepseekIcon],
   ['WorkBuddy', 'WorkBuddy', workbuddyIcon],
-  ['qq', 'chatUi.agentMessage', ''],
+  ['qq', 'chatUi.gugu', ''],
 ])('跨会话消息显示来源 %s 的品牌并保留会话跳转', (source, label, logo) => {
   const id = logo ? 2147483650 : 42
   const agentMessage = agentMessageSource({
