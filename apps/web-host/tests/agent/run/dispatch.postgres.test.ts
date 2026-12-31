@@ -558,7 +558,9 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
       CREATE TABLE agent_messages(id serial,origin text,session_id integer,message_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));
-      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
+      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id));
+      CREATE TABLE agent_subagent_bindings(owner_id text NOT NULL,parent_session_id text NOT NULL,child_id text NOT NULL,
+        child_session_id integer NOT NULL UNIQUE,current_run_id text NOT NULL UNIQUE,PRIMARY KEY(owner_id,parent_session_id,child_id))`)
     await pool.query('ALTER TABLE agent_sessions ADD PRIMARY KEY(id)')
     const { compileLogicalMigrations } = await import('../../../../../packages/database/src/migrations/plan.js')
     const { sessionDecisions } = await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')
