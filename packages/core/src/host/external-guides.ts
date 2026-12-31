@@ -21,11 +21,11 @@ export const MODULE_GUIDES: Record<ExternalGuideModule, string> = {
 1. **找目标**：\`agent_list\`（需要新建时传 \`include_creators: true\` 查可用驱动）。默认每页 10 条，用 next_cursor 作为下一页的 cursor。用 status="failed" 查最近一轮失败的会话。可传 {"driver":"codex","limit":5} 缩小范围。
 2. **新建/派发**：\`agent_create\` 建新会话（多个目标用同一批次的 items，每批 1–8 项，按发起会话权限一次批准，每项可附首条 \`task\`）；已有会话用 \`agent_send\`（目标忙碌时默认拒绝，显式传 if_busy=queue 可排队，reported 表示已提交回报，无需确认或回发）。
 3. **读历史**：\`agent_read\` 传 \`target\`，可选 \`limit\`、\`cursor\`。limit 使用 JSON 整数，例如 5。向前翻页用 next_cursor。长消息可查看 content_tail，续读同一条消息用 next_content_cursor 作为 cursor，勿自行拼接。
-4. **等待结果**：统一用 \`agent_wait\`（支持单目标或多目标 \`mode: "any" | "all"\`），即使只有一项也传 {"targets":[{"target":"session:42","delivery_id":"<投递编号>"}]}。替换为派单收据中的实际值。同一会话的不同投递分别列项。不要轮询。工具定义支持 \`background: true\` 时，可显式登记一次后台唤醒续跑，沿用现有审批模式。
+4. **等待结果**：统一用 \`agent_wait\`（支持单目标或多目标 \`mode: "any" | "all"\`），即使只有一项也传 {"targets":[{"target":"session:42","delivery_id":"<投递编号>"}]}。替换为派单收据中的实际值。同一会话的不同投递分别列项。不要轮询。收到 registered 即已登记后台等待：向用户汇报当前进展并结束本轮回复，不要再次调用 \`agent_wait\` 或 \`agent_read\` 查看同一目标。工具定义支持 \`background: true\` 时，可显式登记一次后台唤醒续跑，沿用现有审批模式。
 5. **精确取消/配置**：\`agent_cancel\` 必填 \`target\`，另传 \`run_id\` 停止运行或 \`delivery_id\` 撤回排队项；\`agent_set\` 查询或修改模型、工作区。
 
 ## 核对结果
-- registered 表示等待已登记，本轮继续并向用户说明已挂起，勿重复等待同一目标；回执到达后自动唤醒续跑。ready 后逐项检查 results 中的 status，失败看 failure。按 target 加 delivery_id 用 agent_read 回查 snapshot.failure。
+- registered 表示等待已登记：直接向用户汇报当前进展并结束本轮回复，勿重复等待或查看同一目标；回执到达后自动唤醒续跑。ready 后逐项检查 results 中的 status，失败看 failure。按 target 加 delivery_id 用 agent_read 回查 snapshot.failure。
 - target_unavailable 时核对目录，delivery_not_found 时核对目标和投递号。不要因查询失败重新派单。reported 仅表示内部收件，不代表 IM 已送达。
 
 ## 关键边界

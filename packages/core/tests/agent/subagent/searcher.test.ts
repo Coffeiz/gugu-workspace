@@ -255,6 +255,7 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
   const consumed: string[] = []
   let completedHistory: string | undefined
   let detachedContext = ''
+  let duplicateContext = ''
   let rounds = 0
   // 指定子任务和空参数等待均走生产工具校验。
   const parentTools = createSubagentServiceTools(toolContracts)
@@ -279,9 +280,11 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
         yield* events('继续处理其他事务')
       }
       else if (duplicate) {
-        yield* round === 3
-          ? events('', [{ id: 'wait-again', name: 'agent_wait', input: { targets: [{ target: 'child:' + childId }] } }])
-          : events('已登记后台等待，完成后会回来汇报')
+        if (round === 3) yield* events('', [{ id: 'wait-again', name: 'agent_wait', input: { targets: [{ target: 'child:' + childId }] } }])
+        else {
+          duplicateContext = JSON.stringify(context.prepared.area.entries)
+          yield* events('已登记后台等待，完成后会回来汇报')
+        }
       }
       else if (detached) {
         detachedContext = JSON.stringify(context.prepared.area.entries)
@@ -320,13 +323,16 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
     expect(started.status).toBe('completed')
     expect(rounds).toBe(3)
     expect(detachedContext).toContain('agent_wait')
+    expect(detachedContext).toContain('不要再次调用 agent_wait 或 agent_read')
     expect(detachedContext).not.toContain(finalMessage)
     expect(completedHistory).toBe('success')
     expect(started).toMatchObject({ status: 'completed', backgroundWaits: [{
       childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: null,
     }] })
     expect(started.displayTimeline).toEqual(expect.arrayContaining([
-      expect.objectContaining({ toolName: 'agent_wait', toolResult: { childId, status: 'queued' } }),
+      expect.objectContaining({ toolName: 'agent_wait',
+        toolResult: expect.objectContaining({ childId, status: 'queued', state: 'registered', background_wait: true,
+          next_action: expect.stringContaining('结束本轮回复') }) }),
     ]))
     expect(waitCalls).toBe(1)
     expect(consumed).toEqual([])
@@ -340,6 +346,7 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
   if (duplicate) {
     expect(started).toMatchObject({ status: 'completed', text: '已登记后台等待，完成后会回来汇报' })
     expect(started.backgroundWaits).toEqual([expect.objectContaining({ childId, toolCallId: 'wait' })])
+    expect(duplicateContext).toContain('无需再等待或查看')
     expect(waitCalls).toBe(2)
     expect(consumed).toEqual([])
     return

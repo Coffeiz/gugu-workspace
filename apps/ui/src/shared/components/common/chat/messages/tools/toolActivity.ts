@@ -62,14 +62,25 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
   const subagentNames = new Map<string, string>()
   const subagentStartedAt = new Map<string, number>()
   for (const msg of messages) {
-    if (msg.role !== 'tool' || msg.toolName !== 'agent_create') continue
-    const receipt = subagentResult(msg.toolResult)
-    if (!receipt || (receipt.action !== 'spawn' && receipt.created !== true)) continue
-    const run = subagentResult(receipt.run ?? receipt.agent)
-    if (typeof run?.childId !== 'string' || typeof run.agentId !== 'string' || !run.agentId.trim()) continue
-    subagentNames.set(run.childId, subagentDisplayName(run.agentId))
-    const startedAt = Date.parse(typeof run.updatedAt === 'string' ? run.updatedAt : msg.toolStartedAt ?? msg._createdAt ?? '')
-    if (Number.isFinite(startedAt)) subagentStartedAt.set(run.childId, startedAt)
+    if (msg.role !== 'tool') continue
+    if (msg.toolName === 'agent_create') {
+      const receipt = subagentResult(msg.toolResult)
+      if (!receipt || (receipt.action !== 'spawn' && receipt.created !== true)) continue
+      const run = subagentResult(receipt.run ?? receipt.agent)
+      if (typeof run?.childId !== 'string' || typeof run.agentId !== 'string' || !run.agentId.trim()) continue
+      subagentNames.set(run.childId, subagentDisplayName(run.agentId))
+      const startedAt = Date.parse(typeof run.updatedAt === 'string' ? run.updatedAt : msg.toolStartedAt ?? msg._createdAt ?? '')
+      if (Number.isFinite(startedAt)) subagentStartedAt.set(run.childId, startedAt)
+    } else if (msg.toolName === 'agent_send') {
+      const receipt = subagentResult(msg.toolResult)
+      // 复用的子会话每次启动新执行都以本次派单为计时起点。
+      if (!receipt || receipt.action !== 'send' || receipt.started !== true || receipt.replayed === true) continue
+      if (typeof receipt.childId !== 'string' || !/^[a-f0-9]{8}$/.test(receipt.childId)) continue
+      if (typeof receipt.agentId === 'string' && receipt.agentId.trim())
+        subagentNames.set(receipt.childId, subagentDisplayName(receipt.agentId))
+      const startedAt = Date.parse(msg.toolStartedAt ?? msg._createdAt ?? msg._updatedAt ?? '')
+      if (Number.isFinite(startedAt)) subagentStartedAt.set(receipt.childId, startedAt)
+    }
   }
   let openGroupIndex: number | undefined
   for (const [messageIndex, msg] of messages.entries()) {

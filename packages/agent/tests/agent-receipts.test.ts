@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatToolResult, formatReceiptFields } from '../dist/providers/tool-result-format.js'
-import { collaborationInputError, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
+import { collaborationInputError, externalAgentTools, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
 
 const run = { childId: 'a', agentId: 'builtin:searcher', runId: 'r', updatedAt: 'now', status: 'queued' }
 function receipt(name: string, result: object, input?: object) {
@@ -48,6 +48,19 @@ test('排队按投递号等待，回报无需等待，超时不等于取消', ()
   const wait = receipt('agent_wait', { childId: 'a', timedOut: true })
   assert.equal(wait.timed_out, true)
   assert.match(String(wait.next_action), /不会取消/)
+  const registered = receipt('agent_wait', { childId: 'a', status: 'running', state: 'registered', background_wait: true })
+  assert.match(String(registered.next_action), /结束本轮回复/)
+  assert.match(String(registered.next_action), /不要再次调用 agent_wait 或 agent_read/)
+  const repeated = receipt('agent_wait', { childId: 'a', status: 'running', state: 'registered', already_registered: true })
+  assert.match(String(repeated.next_action), /已在后台等待中/)
+  assert.match(String(repeated.next_action), /向用户汇报并结束本轮回复/)
+  const sessionWait = receipt('agent_wait', { wait_id: 'w', deadline: '2027-01-01T00:00:00.000Z', state: 'registered',
+    timed_out: false, pending: [{ target: 'session:42', delivery_id: 'd' }], results: [] })
+  assert.match(String(sessionWait.next_action), /结束本轮回复/)
+  assert.match(String(sessionWait.next_action), /不要再次调用 agent_wait 或 agent_read/)
+  const externalWait = externalAgentTools(true).find(tool => tool.name === 'agent_wait')?.schema.function as { description?: string }
+  assert.match(String(externalWait.description), /registered 即已登记后台等待/)
+  assert.match(String(externalWait.description), /结束本轮回复/)
   const batch = receipt('agent_create', { items: [{ session_id: 2, first_dispatch: send }] })
   assert.equal(JSON.stringify(batch).split('next_action').length, 2)
   assert.equal(projectAgentResult('other', run), run)

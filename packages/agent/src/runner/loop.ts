@@ -329,10 +329,44 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const value = repeatedInputHint(result.value, state.displayTimeline, identity.runId)
         if (value !== result.value) result = { ...result, value }
       }
+      const wait = call.name === 'agent_wait' && result.successful && !call.parseError
+        && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
+        ? waitInput.safeParse(call.input) : null
+      const waitedRun = result.value && typeof result.value === 'object' && 'run_id' in result.value
+        && typeof result.value.run_id === 'string' ? result.value.run_id : undefined
+      const waitTarget = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId, waitedRun)
+      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
+        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
+        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
+      const peer=call.name==='agent_wait'&&result.successful&&result.value&&typeof result.value==='object'
+        && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
+        ? result.value:null
+      const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
+      const pendingWaits = state.backgroundWaits ?? []
+      const backgroundWait = peer ? {
+        toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
+        ...(result.waitBindings && { bindings: result.waitBindings }),
+        targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
+      } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && waitTarget ? {
+        toolCallId: call.id, childId: waitTarget.deliveryKey ?? wait.data.childId, childParentRunId: waitTarget.parentRunId,
+        deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
+      } : null
+      const repeatedWait = Boolean(backgroundWait && pendingWaits.some(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait)))
+      // 子任务、会话间与后台 Shell 等待共用同一回执：标明已登记，命中 registered 的 next_action，避免就绪轮询。
+      if (backgroundWait && result.value && typeof result.value === 'object' && !Array.isArray(result.value)) {
+        result = { ...result, value: {
+          ...(result.value as Record<string, unknown>),
+          ...(peer ? {} : { state: 'registered' }),
+          background_wait: true,
+          ...(repeatedWait && { already_registered: true }),
+        } }
+      }
       const unified=(state.context as {capabilities?:{collaborationGrants?:readonly string[]}}|null)?.capabilities?.collaborationGrants
       const collaboration = unified?.includes(call.name) || (call.name === 'agent_message' && unified?.includes('parent'))
+      const projected = collaboration && result.successful
+        ? projectAgentResult(collaborationEventName(call.name, call.input), result.value, call.input) : undefined
       const visibleResult = collaboration && result.successful
-        ? {...result,value:{ok:true,data:projectAgentResult(collaborationEventName(call.name, call.input), result.value, call.input)}}:result
+        ? {...result,value:{ok:true,data:projected}}:result
       const context = await ports.context.afterTool(state.context, call, visibleResult, state.round)
       const storedResult = state.toolResults.find((item) => item.callId === call.id)?.result
       let artifact
@@ -385,29 +419,12 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && 'timedOut' in result.value && result.value.timedOut === true && 'childId' in result.value
         && typeof result.value.childId === 'string' ? result.value.childId : undefined
       const releasedChildId = backgroundChildId || timedOutChildId
-      const wait = call.name === 'agent_wait' && result.successful && !call.parseError
-        && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
-        ? waitInput.safeParse(call.input) : null
-      const waitedRun = result.value && typeof result.value === 'object' && 'run_id' in result.value
-        && typeof result.value.run_id === 'string' ? result.value.run_id : undefined
-      const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId, waitedRun)
-      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
-        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
-        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
-      const peer=call.name==='agent_wait'&&result.successful&&result.value&&typeof result.value==='object'
-        && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
-        ? result.value:null
-      const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
-      const pendingWaits = state.backgroundWaits ?? []
-      const backgroundWait = peer ? {
-        toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
-        ...(result.waitBindings && { bindings: result.waitBindings }),
-        targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
-      } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
-        toolCallId: call.id, childId: target.deliveryKey ?? wait.data.childId, childParentRunId: target.parentRunId,
-        deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
-      } : null
-      const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
+      const rawPresented = await ports.presentToolResult(result.value, { identity, round: state.round, call })
+      const nextAction = projected && typeof projected === 'object' && !Array.isArray(projected)
+        && typeof (projected as Record<string, unknown>).next_action === 'string'
+        ? (projected as Record<string, unknown>).next_action as string : undefined
+      const presented = projectPersistentToolResult(nextAction && rawPresented && typeof rawPresented === 'object' && !Array.isArray(rawPresented)
+        ? { ...(rawPresented as Record<string, unknown>), next_action: nextAction } : rawPresented, true)
       const additions = artifact === undefined || isDisplayOnlyArtifact ? [] : artifactFiles(artifact) ?? [artifact]
       const seen = call.name === 'send_item' && additions.length ? new Set(state.files.map(fileKey)) : null
       const files = additions.filter(file => {
@@ -420,8 +437,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       })
       return (await commit({
         context,
-        ...(backgroundWait && !pendingWaits.some(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait))
-          ? { backgroundWaits: [...pendingWaits, backgroundWait] } : {}),
+        ...(backgroundWait && !repeatedWait ? { backgroundWaits: [...pendingWaits, backgroundWait] } : {}),
         ...(resumedChildId && state.backgroundSubagentIds?.includes(resumedChildId)
           ? { backgroundSubagentIds: state.backgroundSubagentIds.filter(id => id !== resumedChildId) } : {}),
         ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),

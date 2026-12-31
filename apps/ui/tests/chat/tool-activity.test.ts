@@ -646,6 +646,45 @@ it('子 Agent 操作留在普通工具组，输出用群成员消息展示一次
   expect(rows[2]?.msg).toMatchObject({ role: 'member', subagentOutput: true, speakerLabel: 'Searcher' })
 })
 
+it('复用子会话派发新任务时从本次派单重新计时，而不是首次创建时间', () => {
+  const childId = 'a1b2c3d4'
+  const created = '2026-12-31T08:46:15.000Z'
+  const sent = '2026-12-31T19:37:02.164Z'
+  const resultAt = '2026-12-31T19:39:54.384Z'
+  const receipt = { action: 'send', childId, agentId: 'builtin:searcher', started: true, replayed: false, run_id: 'run-2' }
+  const { rows } = projectChatRows([
+    message(1, 'tool', { runId: 'earlier', toolName: 'agent_create', _createdAt: created,
+      toolResult: { action: 'spawn', run: { childId, agentId: 'builtin:searcher', updatedAt: created } } }),
+    message(2, 'tool', { runId: 'parent', toolName: 'agent_send', _createdAt: sent, _updatedAt: sent, toolResult: receipt }),
+    message(3, 'tool', { runId: 'parent', toolName: 'agent_wait', _updatedAt: resultAt,
+      toolResult: { childId, status: 'completed', finalMessage: '子任务原文' } }),
+  ])
+  expect(rows.find(row => row.msg.subagentOutput)?.msg).toMatchObject({
+    subagentOutput: true, speakerLabel: 'Searcher', subagentElapsedMs: Date.parse(resultAt) - Date.parse(sent),
+  })
+})
+
+it.each([
+  ['运行中追加', { action: 'send', childId: 'a1b2c3d4', agentId: 'builtin:searcher', run_id: 'run-1' }],
+  ['重放派单回执', { action: 'send', childId: 'a1b2c3d4', agentId: 'builtin:searcher', started: true, replayed: true, run_id: 'run-1' }],
+])('子会话%s不重置本次任务开始时间', (_label, receipt) => {
+  const childId = 'a1b2c3d4'
+  const created = '2026-12-31T08:46:15.000Z'
+  const sent = '2026-12-31T09:00:00.000Z'
+  const appended = '2026-12-31T10:00:00.000Z'
+  const resultAt = '2026-12-31T10:05:00.000Z'
+  const { rows } = projectChatRows([
+    message(1, 'tool', { runId: 'earlier', toolName: 'agent_create', _createdAt: created,
+      toolResult: { action: 'spawn', run: { childId, agentId: 'builtin:searcher', updatedAt: created } } }),
+    message(2, 'tool', { runId: 'parent', toolName: 'agent_send', _createdAt: sent,
+      toolResult: { action: 'send', childId, agentId: 'builtin:searcher', started: true, replayed: false, run_id: 'run-1' } }),
+    message(3, 'tool', { runId: 'parent', toolName: 'agent_send', _createdAt: appended, toolResult: receipt }),
+    message(4, 'tool', { runId: 'parent', toolName: 'agent_wait', _updatedAt: resultAt,
+      toolResult: { childId, status: 'completed', finalMessage: '子任务原文' } }),
+  ])
+  expect(rows.find(row => row.msg.subagentOutput)?.msg.subagentElapsedMs).toBe(Date.parse(resultAt) - Date.parse(sent))
+})
+
 it('查看活动列表使用唯一的 Agent 名称，混合列表保留通用标题', () => {
   const label = (...agentIds: string[]) => toolActivityLabel(message(1, 'tool', {
     toolName: 'agent_list', toolResult: { view: 'list', runs: agentIds.map(agentId => ({ agentId })) },

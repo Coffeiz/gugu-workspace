@@ -88,6 +88,27 @@ describe('Anthropic真实HTTP协议边界', () => {
     })
   })
 
+  it('MiniMax 跳过文本块中的错位工具参数，后续工具参数只来自工具块', async () => {
+    const response = { events: [start(),
+      blockStart(0, { type: 'text', text: '' }),
+      delta(0, { type: 'text_delta', text: '已收到，顺手核验链接。' }),
+      delta(0, { type: 'input_json_delta', partial_json: '{"wrong":true}' }), stop(0),
+      blockStart(1, { type: 'tool_use', id: 'call-a', name: 'lookup', input: {} }),
+      delta(1, { type: 'input_json_delta', partial_json: '{"q":"合成"}' }), stop(1),
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' } }, end,
+    ] }
+    const f = fixture([response])
+    const events = await collect(invocation({
+      config: { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }, policy: minimaxPolicy,
+    }), f.dependencies)
+    expect(events.filter(event => event.type === 'token')).toEqual([{ type: 'token', text: '已收到，顺手核验链接。' }])
+    expect(final(events)).toMatchObject({ calls: [{ id: 'call-a', name: 'lookup', input: { q: '合成' } }] })
+    expect(f.requests).toHaveLength(1)
+    await expect(collect(invocation(), fixture([response]).dependencies)).rejects.toMatchObject({
+      code: 'protocol', options: { protocolDetail: 'unexpected_block_delta' },
+    })
+  })
+
   it.each(['content_block_stop', 'content_block_delta', 'empty_tool_delta'])('缺块%s尚无正文时只用相同参数非流式恢复一次，恢复正文进入正常事件链', async type => {
     const eventType = type === 'empty_tool_delta' ? 'content_block_delta' : type
     const emptyDelta = type === 'empty_tool_delta' ? { type: 'input_json_delta', partial_json: '' } : { type: 'text_delta', text: '' }
