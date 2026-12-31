@@ -36,6 +36,7 @@ const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编
 const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
 const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
+const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
   agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 等；要对方主动回报，在 message 里写明回报方式。`,
@@ -244,7 +245,9 @@ const createSchemas = [false, true].map(external => [false, true].map(canSend =>
 const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
-const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler)])
+// 旧会话工具名已统一到 agent_*，出现在协作调用里一律拒绝，避免透传到执行端。
+const legacyNames = new Set<string>(['session_list', 'session_read', 'session_send', 'session_set'])
+const internal = new Set<string>(['session_interact', 'parent', ...Object.values(actions).map(action => action.handler), ...legacyNames])
 const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {
@@ -316,6 +319,8 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
         ? about.agent_read + 'child: 目标只传 target 和可选 limit、cursor，不传 run_id 或 delivery_id。'
       : external && name === 'agent_create' ? '创建会话，批量用 items（1–8 项），省略 driver 时使用咕咕。'
       : external && name === 'agent_list' ? listGuide + '消息用 agent_read，设置用 agent_set 传 target 查询。'
+      // 外部会话不承载子智能体，描述里不暴露 child: 目标与子任务筛选。
+      : external && name === 'agent_read' ? externalReadGuide
       : about[name]
     tools.push({ name, schema: { type: 'function', function: { name, description, parameters: parametersSchema } } })
   }
@@ -490,7 +495,7 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       ...(target && {
         target,
         type: item.childId ? 'subagent' : 'session',
-        driver: item.driver ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
+        driver: item.driver ?? item.platform ?? (item.agent as Row | undefined)?.driver ?? 'gugu',
         ...(typeof runId === 'string' && { run_id: runId }),
       }),
     }
