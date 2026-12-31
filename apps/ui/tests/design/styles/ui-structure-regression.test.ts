@@ -677,7 +677,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
       expect(archivedHover).toContain(`var(${token === '--control-fg' ? '--control-fg-strong' : token + '-hover'})`)
     }
 
-    const deleted = cssBlock(doneColumn, '.done-col .deleted-entry-mini {')
+    // 已删除入口复用公共 neutral-compact-button 的亮色基底，只在上面叠加危险色。
+    const deleted = cssBlock(doneColumn, '.done-col .neutral-compact-button.deleted-entry-mini {')
     expect(deleted).toContain('color:var(--status-danger)')
     expect(deleted).toContain('background:var(--status-danger-bg)')
   })

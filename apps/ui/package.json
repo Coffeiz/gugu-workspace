@@ -11,8 +11,8 @@
     "check:layers": "node scripts/check-ui-layer-boundaries.ts",
     "build:verify": "vite build && node scripts/check-css-glass-regression.ts && node scripts/check-ui-dialog-regression.ts",
     "preview": "vite preview",
-    "predev": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
-    "prebuild": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
+    "predev": "pnpm --filter @gugu/external-agents... build && pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
+    "prebuild": "pnpm --filter @gugu/external-agents... build && pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
     "pretypecheck": "pnpm --filter @gugu/external-agents... build && pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
     "typecheck": "tsc -p tsconfig.vite.json && vue-tsc --noEmit",
     "typecheck:strict": "vue-tsc -p tsconfig.strict.json --noEmit",
@@ -27,7 +27,7 @@
     "licenses:check": "node ../../scripts/licenses/check-licenses.ts",
     "test:e2e": "playwright test",
     "test:e2e:stable": "playwright test e2e/smoke.spec.ts e2e/calendar.spec.ts e2e/chat.spec.ts e2e/file-lifecycle.spec.ts e2e/filesystem-phases.spec.ts e2e/mind-canvas-runtime.spec.ts e2e/scheduled-task-ui.spec.ts e2e/scheduled-task-run.spec.ts e2e/theme-divider.spec.ts e2e/page-lifecycle.spec.ts",
-    "prebuild:desktop": "pnpm --filter @gugu/charts build",
+    "prebuild:desktop": "pnpm --filter @gugu/external-agents... build && pnpm --filter @gugu/charts build",
     "build:desktop": "vite build --config vite.desktop.config.ts"
   },
   "dependencies": {

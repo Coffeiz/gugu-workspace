@@ -753,7 +753,7 @@ video + .window-buttons { color: #555; }
   transition: background-color var(--hover-motion-control);
 }
 .complete-option-row + .complete-option-row {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--content-divider);
 }
 .complete-option-row:hover {
   background: var(--interactive-hover-bg);
