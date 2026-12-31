@@ -53,8 +53,8 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
   background: transparent; color: inherit; font: inherit; line-height: var(--line-height-ui); text-align: start;
 }
 .tool-event-head:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
-.tool-event-state, .tool-event-duration, .tool-event-head :deep(.flip-chevron) { flex: none; }
-.tool-event-label, .tool-event-meta { min-inline-size: 0; }
+.tool-event-state, .tool-event-meta, .tool-event-duration, .tool-event-head :deep(.flip-chevron) { flex: none; }
+.tool-event-label { min-inline-size: 0; }
 .tool-event-state {
   display: grid; place-items: center;
   width: 16px; height: 16px; color: var(--content-tertiary);
@@ -68,7 +68,7 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-label { color: var(--content-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; transition: color var(--motion-hover-control) var(--motion-ease-standard); }
 .tool-event-head:hover .tool-event-label,
 .tool-event-head:focus-visible .tool-event-label { color: var(--content-primary); }
-.tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); white-space: nowrap; }
 .tool-event-meta.is-error { color: var(--status-danger); }
 .tool-event-meta.is-visually-hidden {
   position: absolute; inline-size: 1px; block-size: 1px;
