@@ -16,7 +16,9 @@ export function useCollapseReveal() {
 
   function prepareLeave(element: Element) {
     const node = element as HTMLElement
-    node.style.height = `${node.getBoundingClientRect().height}px`
+    // 祖先存在 transform: scale(...)（如官网演示舞台）时，getBoundingClientRect 返回缩放后像素，
+    // 写入 inline height 会被再次缩放导致高度骤跳；offsetHeight 始终是局部 CSS 像素。
+    node.style.height = `${node.offsetHeight || node.getBoundingClientRect().height}px`
     node.style.opacity = '1'
     node.style.overflow = 'hidden'
   }

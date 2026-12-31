@@ -35,7 +35,9 @@ function beginCollapse(element: Element) {
   node.classList.add('is-closing')
   if (startHeight && node.parentElement) {
     node.classList.add('is-gathering')
-    const header = node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top
+    const parent = node.parentElement
+    const scaleY = parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1
+    const header = (node.getBoundingClientRect().top - parent.getBoundingClientRect().top) / (scaleY || 1)
     node.style.height = Math.max(0, startHeight - header) + 'px'
     startHeight = undefined
   }

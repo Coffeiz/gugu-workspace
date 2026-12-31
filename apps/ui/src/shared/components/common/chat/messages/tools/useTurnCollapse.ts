@@ -24,6 +24,7 @@ export function useTurnCollapse(
     const reading = isPinned ? !isPinned() : el.scrollHeight - el.scrollTop - el.clientHeight > 2
     if (reading) beginReadingLayout?.()
     const bounds = el.getBoundingClientRect()
+    const scaleY = el.offsetHeight > 0 && bounds.height > 0 ? bounds.height / el.offsetHeight : 1
     const sizes = new Map<string, Collapse>()
     // 从末尾找到旧视口里的过程行。虚拟列表可能已卸载本轮开头，不要重新挂载整轮。
     const rows = el.querySelectorAll<HTMLElement>('[data-turn-index]')
@@ -45,8 +46,8 @@ export function useTurnCollapse(
       if (reading) expanded.value.add(plan.key)
       else if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
         sizes.set(plan.key, {
-          // 摘要外层会保留末行的下内边距，不能在折叠区域里重复计算。
-          height: end.rect.bottom - Math.max(first.rect.top, bounds.top) - (parseFloat(getComputedStyle(end.row).paddingBottom) || 0),
+          // 摘要外层会保留末行的下内边距，不能在折叠区域里重复计算；缩放舞台下换算回局部 CSS 像素。
+          height: (end.rect.bottom - Math.max(first.rect.top, bounds.top)) / scaleY - (parseFloat(getComputedStyle(end.row).paddingBottom) || 0),
           skip: first.index - plan.startIndex,
         })
     }
@@ -60,7 +61,7 @@ export function useTurnCollapse(
       void nextTick(() => {
         if (viewport.value !== el || session() !== id || active()) return
         const target = locate(anchor.index)
-        if (target) el.scrollTop += target.getBoundingClientRect().top - anchor.rect.top
+        if (target) el.scrollTop += (target.getBoundingClientRect().top - anchor.rect.top) / scaleY
       })
       return
     }
