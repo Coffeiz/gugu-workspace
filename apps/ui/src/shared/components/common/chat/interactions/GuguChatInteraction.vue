@@ -535,7 +535,7 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 </script>
 
 <style scoped>
-.interaction-bubble { width: 100%; max-width: var(--chat-assistant-bubble-max-width, 88%); min-width: 0; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--card-radius); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card); }
+.interaction-bubble { width: 100%; max-width: var(--chat-assistant-bubble-max-width, 88%); min-width: 0; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--gugu-chat-assistant-border); border-radius: var(--card-radius); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card); }
 .has-question-batch { position: relative; }
 .has-question-batch .interaction-title { min-block-size: 32px; padding-inline-end: 40px; }
 .interaction-title { color: var(--content-primary); font-size: var(--font-size-md); font-weight: var(--font-weight-medium); line-height: var(--line-height-ui); }

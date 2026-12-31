@@ -7,7 +7,7 @@
   min-inline-size: min(100%, 340px);
   max-inline-size: var(--chat-assistant-bubble-max-width, 90%);
   padding: 14px;
-  border: 1px solid var(--action-outline);
+  border: 1px solid var(--gugu-chat-assistant-border);
   border-radius: var(--card-radius, var(--radius-md));
   background: var(--surface-card-solid);
   color: var(--content-primary);
