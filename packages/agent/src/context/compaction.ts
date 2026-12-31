@@ -313,7 +313,7 @@ export function createCompactionSummarizer<Wire>(config: SummaryGenerationConfig
         : '\n\n只输出摘要正文，不要添加前缀或解释，也不要调用任何工具。'
       const request = async (): Promise<BranchResult> => runContextBranch({
         ownerId: config.ownerId, sessionId: config.sessionId,
-        runId: config.runId, stableSystem: config.stableSystem, delta, tools: copy(config.tools), scope: config.scope,
+        runId: config.runId, stableSystem: config.stableSystem, delta, tools: projection ? copy(config.tools) : [], scope: config.scope,
         scopeRevision: config.scopeRevision, projection, ...(projection ? {} : { canonicalHistory: copy(history) })
       }, { name: 'compaction', outputMode: 'text', maxRetries: 1, maxOutputTokens: limits.outputTokens }, ports, signal)
       const resultText = (result: BranchResult): string => {

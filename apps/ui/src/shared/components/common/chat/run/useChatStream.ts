@@ -557,7 +557,11 @@ export function useChatStream(options: {
               const phase = String(evt.phase || '')
               if (phase === 'started') {
                 options.setStatus(options.contextCompactingItem())
-              } else if (phase === 'completed' || evt.applied === true) {
+              } else if (phase === 'failed' || evt.reason === 'failed') {
+                options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.contextCompactionFailed') })
+              } else if (evt.applied === true) {
+                options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.contextCompacted') })
+              } else if (phase === 'completed') {
                 setPreparingStatus()
               }
             }
