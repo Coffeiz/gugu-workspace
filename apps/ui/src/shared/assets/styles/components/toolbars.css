@@ -22,3 +22,8 @@ header.mail-pane-toolbar > .search-input {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
 }
+/* 工具栏内的搜索框与日期触发器统一收口到紧凑控件高度，避免默认 36px 撑高整栏。 */
+:is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) :is(.search-input, .dp-input) {
+  height: var(--toolbar-compact-control-height);
+  min-height: var(--toolbar-compact-control-height);
+}
