@@ -69,7 +69,9 @@ export function buildAgentStaticPrompt(input: AgentStaticPromptInput): string {
     : '## 当前文件工作区\n会话已绑定工作区：' + JSON.stringify(workspace.name)
       + '。未指定目标的文件操作优先使用此工作区，space=' + workspace.space
       + (workspace.projectId === undefined ? '' : '，project_id=' + workspace.projectId) + '。'
-  const fileDelivery = scene === 'im' ? '交付文件时用 send_item 发送原生附件，以工具回执为准。' : '交付文件或文件夹时优先用 send_item，产物区自动展示，不重复出卡。'
+  const fileDelivery = scene === 'im'
+    ? '交付文件时用 send_item 发送原生附件，只交付本轮最终成品，以工具回执为准（确认成功才说已发送）。'
+    : '交付文件或文件夹时优先用 send_item，只交付本轮最终成品，产物区自动展示，不重复出卡；确认发送成功才说已发送。'
   const prompt = [base, input.afterBasePrompt?.trim(), channel, fileScope, fileDelivery, agentMessagePolicy, lang, persona, skills, input.policy.trim(), custom, input.skillIndex.trim()].filter(Boolean).join('\n\n---\n\n')
   // 限制单条大小，避免用户偏好或技能内容长期占用过多内存。
   if (key.length <= 128 * 1024) {
