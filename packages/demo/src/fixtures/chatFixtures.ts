@@ -184,20 +184,34 @@ function scriptedRun(text: string, signal?: AbortSignal): ReadableStream<Uint8Ar
         toolStartedAt: startedAt,
       }))
       await wait(workflowPace.toolReply)
-      push({
-        type: 'display_event',
-        item: {
-          kind: 'assistant',
-          eventId: `site-ai-${seq}`,
-          messageId: 9001 + seq * 2,
-          text: reply,
-          runId,
-          roundId,
-          createdAt: new Date().toISOString(),
-          completedAt: new Date().toISOString(),
-          timelineOrder: 2,
-        },
-      })
+      const eventId = `site-ai-${seq}`
+      const messageId = 9001 + seq * 2
+      const replyStartedAt = new Date().toISOString()
+      const chars = Array.from(reply)
+      let partial = ''
+      for (let i = 0; i < chars.length; i += 1) {
+        if (signal?.aborted) {
+          try { controller.close() } catch { /* 上游已经关过 */ }
+          return
+        }
+        partial += chars[i]
+        const done = i === chars.length - 1
+        push({
+          type: 'display_event',
+          item: {
+            kind: 'assistant',
+            eventId,
+            messageId,
+            text: partial,
+            runId,
+            roundId,
+            createdAt: replyStartedAt,
+            ...(done ? { completedAt: new Date().toISOString() } : {}),
+            timelineOrder: 2,
+          },
+        })
+        if (!done) await wait(workflowPace.typeCharacter)
+      }
       push({ type: 'done', core_run_id: runId, run_id: runId })
       controller.close()
     },
