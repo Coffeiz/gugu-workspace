@@ -19,7 +19,7 @@ import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent } from '..
 import { codexUsage } from './usage.js'
 import type { Answer, ExternalProbeStage, HarnessUsage, NativeDriver } from '../../shared/ui.js'
 import { cliEnv, MissingHistory, object, Rejected, UnloadedThread, WriterBusy, rows, Rpc, str, type Frame } from '../rpc.js'
-import { acpProviders, type AcpProvider } from './acp/providers.js'
+import { acpProviders, driverPermissionQuestion, type AcpProvider } from './acp/providers.js'
 import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
 import { SessionModels } from './models.js'
@@ -965,7 +965,8 @@ export class NativeDriverClient implements AgentDriver {
         const identity = toolIdentity(toolCall, true, this.driver)
         if (identity.toolName) stream.push({ type: 'tool.updated', toolId, title: '', identity, status: 'running' })
       }
-      const request = interaction(method, p, this.toolScopes.get(toolId))
+      const request = interaction(method, p, this.toolScopes.get(toolId),
+        this.acp ? (raw) => driverPermissionQuestion(this.driver, raw) : undefined)
       if (!request) return this.reject(frame)
       if (request.prompt.kind === 'permission') {
         this.permissions.native.requests++
@@ -975,7 +976,7 @@ export class NativeDriverClient implements AgentDriver {
       // DSH 的 ACP 只支持逐次决策，自动模式仍只选当前请求声明的单次许可。
       const delegated = this.bridge && bridgePermission(this.driver, method, p)
       const automatic = this.provider?.permission === 'once' && this.mode === 'full' && method === 'session/request_permission'
-      if ((delegated || automatic) && request.prompt.options?.some(o => o.kind === 'allow_once')) {
+      if (request.prompt.kind === 'permission' && (delegated || automatic) && request.prompt.options?.some(o => o.kind === 'allow_once')) {
         this.rpc.write({ id: frame.id, result: request.reply({ optionId: 'allow' }) })
         this.permissions.native.finish('auto_allowed')
         return

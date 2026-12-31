@@ -17,9 +17,11 @@ import { migrateExternalAgents } from '../../database/src/sqlite/external-agents
 import { ExternalService } from '../src/server/index.js'
 import { Registry } from '../src/server/store.js'
 import { toolUpdate, mergeTool, settleTool } from '../src/server/drivers/tools.js'
-import { promptInput, withPaths, historyText, handoffDisplay } from '../src/server/input.js'
+import { promptInput, withPaths, historyText, handoffDisplay, reportDisplay, waitNoticeDisplay } from '../src/server/input.js'
+import { backgroundTaskNotice } from '../src/server/drivers/acp/minimax/notice.js'
+import { questionnaireHistory, questionnairePrompt } from '../src/server/drivers/acp/minimax/questionnaire.js'
 import { historyMessageTime, acpReceipt, canResumeAcp, codexPolicy, NativeDriverClient } from '../src/server/drivers/native.js'
-import { acpProviders } from '../src/server/drivers/acp/providers.js'
+import { acpProviders, driverHistoryQuestion, driverPermissionQuestion } from '../src/server/drivers/acp/providers.js'
 import { Rpc, Frames, UnloadedThread, WriterBusy } from '../src/server/rpc.js'
 import { SessionModels } from '../src/server/drivers/models.js'
 import { interaction, pendingQuestion } from '../src/server/drivers/interaction.js'
@@ -487,6 +489,78 @@ describe('桌面会话交互', () => {
       expect(await service.invoke(command)).toBe('6')
       events.push({ ...event, id: 7 })
       expect(await service.invoke(command)).toBeNull()
+    } finally { service.close() }
+  })
+
+  it('历史投影按原文摘要匹配来源，清洗跨会话回报并保留等待回执原文与角色', async () => {
+    const { projectToolResult } = await import('../../agent/src/providers/tool-result-format.js')
+    const { projectAgentResult } = await import('../../agent/src/tools/agents/directory.js')
+    const { agentMessagePolicy, formatAgentMessageText } = await import('../../model-gateway/src/projection.js')
+    const { fingerprint } = await import('../src/server/drivers/native.js')
+    const { store, id } = fixture()
+    const binding = store.get(id)
+    const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+    try {
+      const reportBody = '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n' +
+        projectToolResult('agent_send', { dispatch: 'reported', items: [
+          { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: '[回报]\n第一行\n第二行' },
+        ] }).text
+      const reportPrompt = agentMessagePolicy + '\n' + formatAgentMessageText({
+        from_agent: 'codex', from_session_id: 42, from_session_title: '合成来源', sent_at: '2026-01-01T00:00:00.000Z', text: reportBody,
+      })
+      const waitBody = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+        wait_id: 'w1', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+        results: [{ target: 'session:42', run_id: 'r1', status: 'running' }],
+        pending: [{ target: 'session:42', run_id: 'r1' }],
+      })).text
+      const waitPrompt = agentMessagePolicy + '\n[agent_wait_result]\n' + waitBody
+      const origin = { driverId: 'codex' as const, sessionNumber: 42, sessionTitle: '合成来源' }
+      const reportDelivery = store.record(id, 'report-client', fingerprint(reportPrompt),
+        JSON.stringify({ origin, digest: fingerprint(reportPrompt) }))!
+      store.advance(reportDelivery, 'completed', 1)
+      const waitDelivery = store.record(id, 'wait-client', fingerprint(waitPrompt),
+        JSON.stringify({ background_wait: 'w1', digest: fingerprint(waitPrompt) }))!
+      store.advance(waitDelivery, 'completed', 2)
+      const messages = service['historyMessages'](binding, [
+        { id: 'plain', role: 'user', content: [{ type: 'text', text: '普通用户消息' }] },
+        { id: 'report', role: 'user', content: [{ type: 'text', text: reportPrompt }] },
+        { id: 'wait', role: 'user', content: [{ type: 'text', text: waitPrompt }] },
+      ])
+      expect(messages[0]).toMatchObject({ id: 'plain', role: 'user', text: '普通用户消息' })
+      expect(messages[0]?.notice).toBeUndefined()
+      expect(messages[1]).toMatchObject({ id: 'report', role: 'user', text: '[回报]\n第一行\n第二行', handoffFrom: origin })
+      expect(messages[2]).toMatchObject({ id: 'wait', role: 'user', text: waitBody,
+        notice: { kind: 'agent-wait', text: '智能体等待回执 · 等待超时（进行中 1）' } })
+      expect(messages.map(message => message.text).join('\n')).not.toContain('[tool_result]agent_send')
+    } finally { service.close() }
+  })
+
+  it('MiniMax 原生后台任务通知仅在 minimax 驱动投影为系统胶囊', () => {
+    const { store, id } = fixture()
+    const codex = store.get(id)
+    const minimax = store.get(store.create({
+      driver: 'minimax', instance: codex.instance, native: 'native-minimax', directory: codex.directory,
+      workspace: codex.workspace, identity: codex.identity, title: '测试',
+    }).id)
+    const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+    try {
+      const taskText = 'Background task “watch full CI 53028131564 (retry)”: succeeded.'
+      const items = [{ id: 'task', role: 'user' as const, content: [{ type: 'text' as const, text: taskText }] }]
+      expect(service['historyMessages'](minimax, items)[0]).toMatchObject({ id: 'task', role: 'user', text: taskText,
+        notice: { kind: 'background-task', text: '后台任务“watch full CI 53028131564 (retry)”已完成' } })
+      const plain = service['historyMessages'](codex, items)[0]
+      expect(plain).toMatchObject({ id: 'task', role: 'user', text: taskText })
+      expect(plain?.notice).toBeUndefined()
+      const answerText = '<questionnaire-response>\n  <requestId>ask-1</requestId>\n  <schemaVersion>2</schemaVersion>\n' +
+        '  <submittedAt>1798755579994</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n' +
+        '    <stepId>pick</stepId>\n    <selectedOptions>\n      <item>option_a</item>\n    </selectedOptions>\n' +
+        '  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 要选哪个？  \nA: 选项 A'
+      const answerItems = [{ id: 'answer', role: 'user' as const, content: [{ type: 'text' as const, text: answerText }] }]
+      expect(service['historyMessages'](minimax, answerItems)[0]).toMatchObject({
+        id: 'answer', role: 'user', text: answerText,
+        questionRecord: { items: [{ question: '要选哪个？', answer: '选项 A' }] },
+      })
+      expect(service['historyMessages'](codex, answerItems)[0]?.questionRecord).toBeUndefined()
     } finally { service.close() }
   })
 
@@ -2418,6 +2492,75 @@ it('WorkBuddy 缺少工具标题时显示请求范围，只回传单次授权，
   expect(() => interaction('session/request_permission', { options })!.reply({ optionId: 'allow' })).toThrow()
 })
 
+it('MiniMax ask_user 借用权限请求时按真实选项提问，回传原始选项编号', () => {
+  const question = '这是一条 ask_user 交互测试，请选择你希望收到回复的选项。'
+  const tool = {
+    toolCallId: 'ask-1', title: question, kind: 'other', status: 'pending',
+    content: [{ type: 'content', content: { type: 'text', text: '附带说明' } }],
+  }
+  const options = [
+    { optionId: 'questionnaire:ask-1:red', name: '红色', kind: 'allow_once' },
+    { optionId: 'questionnaire:ask-1:blue', name: '蓝色 — 冷色调', kind: 'allow_once' },
+    { optionId: 'questionnaire:ask-1:cancel', name: 'Cancel', kind: 'reject_once' },
+  ]
+  const single = { sessionId: 'session', toolCall: tool, options }
+  const request = interaction('session/request_permission', single, undefined,
+    p => driverPermissionQuestion('minimax', p))!
+  expect(request.prompt).toMatchObject({
+    kind: 'question', title: '需要回答',
+    description: question + '\n\n附带说明',
+    options: [
+      { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
+      { id: 'questionnaire:ask-1:blue', label: '蓝色 — 冷色调', kind: 'allow_once' },
+      { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
+    ],
+  })
+  expect(request.prompt.risk).toBeUndefined()
+  expect(request.prompt.target).toBeUndefined()
+  expect(request.reply({ optionId: 'questionnaire:ask-1:blue' }))
+    .toEqual({ outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:blue' } })
+  expect(() => request.reply({ answer: '红色' })).toThrow()
+  expect(request.reply({}, true))
+    .toEqual({ outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:cancel' } })
+
+  // 多选第二轮：标题保留已选摘要，选项包含提交、剩余选项、跳过与在对话中回复。
+  const multi = {
+    sessionId: 'session',
+    toolCall: { ...tool, title: '选择颜色 (Selected: 红色)', content: undefined },
+    options: [
+      { optionId: 'questionnaire:ask-1:done', name: 'Submit (1 selected)', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:blue', name: '蓝色', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:skip', name: 'Skip', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:cancel', name: 'Reply in chat instead', kind: 'reject_once' },
+    ],
+  }
+  const next = interaction('session/request_permission', multi, undefined,
+    p => driverPermissionQuestion('minimax', p))!
+  expect(next.prompt.description).toBe('选择颜色 (Selected: 红色)')
+  expect(next.prompt.options?.map(o => [o.id, o.label, o.kind, o.control])).toEqual([
+    ['questionnaire:ask-1:done', '提交所选', 'allow_once', 'submit'],
+    ['questionnaire:ask-1:blue', '蓝色', 'allow_once', undefined],
+    ['questionnaire:ask-1:skip', '跳过', 'allow_once', 'skip'],
+    ['questionnaire:ask-1:cancel', '在对话中回复', 'deny', undefined],
+  ])
+
+  // 普通权限请求、非 other 工具卡或混入非问卷选项时保持权限处理。
+  const permission = {
+    sessionId: 'session',
+    toolCall: { toolCallId: 'tool-1', title: '执行命令', kind: 'execute', status: 'pending' },
+    options: [
+      { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+      { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+    ],
+  }
+  expect(driverPermissionQuestion('minimax', permission)).toBeUndefined()
+  expect(driverPermissionQuestion('codex', single)).toBeUndefined()
+  expect(interaction('session/request_permission', permission, undefined,
+    p => driverPermissionQuestion('minimax', p))!.prompt).toMatchObject({ kind: 'permission', options: expect.any(Array) })
+  expect(questionnairePrompt({ sessionId: 'session', toolCall: { ...tool, kind: 'execute' }, options })).toBeUndefined()
+  expect(questionnairePrompt({ sessionId: 'session', toolCall: tool,
+    options: [...options, { optionId: 'other', name: '其他', kind: 'allow_once' }] })).toBeUndefined()
+})
 it.each([true, false])('ACP 仅在握手明确声明删除能力时发出原生请求：%s', async enabled => {
   const call = vi.fn(async (method: string) => method === 'initialize' ? {
     protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: enabled ? { delete: {} } : {} },
@@ -2543,6 +2686,164 @@ it('DSH 自动模式按同一工具编号补全范围，仅选单次许可，未
   } finally {
     prompt.resolve({ stopReason: 'end_turn' })
     client.close()
+  }
+})
+
+it('MiniMax ask_user 经权限通道到达时投影为提问并回传所选 optionId', async () => {
+  const client = new NativeDriverClient('minimax')
+  const write = vi.fn()
+  const prompt = Promise.withResolvers<{ stopReason: string }>()
+  Object.assign(client, { native: 'session', instance: 'test', rpc: { write, close() {} }, protocol: { prompt: () => prompt.promise } })
+  try {
+    const turn = await client.send({ runnerId: 'local', driverInstanceId: 'test', nativeSessionId: 'session' },
+      [{ type: 'text', text: '开始' }])
+    client['receive']({
+      method: 'session/request_permission', id: 9,
+      params: {
+        sessionId: 'session',
+        toolCall: { toolCallId: 'ask-1', title: '选哪个颜色？', kind: 'other', status: 'pending' },
+        options: [
+          { optionId: 'questionnaire:ask-1:red', name: '红色', kind: 'allow_once' },
+          { optionId: 'questionnaire:ask-1:cancel', name: 'Cancel', kind: 'reject_once' },
+        ],
+      },
+    })
+    const iterator = turn.events[Symbol.asyncIterator]()
+    const first = await iterator.next()
+    if (!first.value || first.value.type !== 'question.requested') throw new Error('未产生提问事件')
+    expect(first.value.interaction).toMatchObject({
+      kind: 'question', title: '需要回答', description: '选哪个颜色？',
+      options: [
+        { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
+      ],
+    })
+    expect(write).not.toHaveBeenCalled()
+    client.respond(first.value.interaction.requestId, { optionId: 'questionnaire:ask-1:red' })
+    expect(write).toHaveBeenCalledExactlyOnceWith({
+      id: 9, result: { outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:red' } },
+    })
+    expect(client.permissions.snapshot()).toMatchObject({ native: { requests: 0 } })
+  } finally {
+    prompt.resolve({ stopReason: 'end_turn' })
+    client.close()
+  }
+})
+
+it('外部提问带选项时只接受卡片内的 optionId，不把选项当成文本回答', async () => {
+  const { store, id, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+  })
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  let release!: () => void
+  const done = new Promise<void>((resolve) => { release = resolve })
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () {
+      yield {
+        type: 'question.requested' as const,
+        interaction: {
+          requestId: 'ask-card', createdAt: new Date().toISOString(), kind: 'question' as const,
+          title: '需要回答', description: '选择方案',
+          options: [
+            { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' as const },
+            { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' as const },
+          ],
+        },
+      }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  try {
+    await service.invoke({ action: 'read', id })
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { answer: '红色' } })).rejects.toThrow()
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: '未提供' } })).rejects.toThrow()
+    expect(respond).not.toHaveBeenCalled()
+    await service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })
+    expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+  } finally {
+    release()
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('远程会话按选项编号应答带选项的外部提问', async () => {
+  const { ExternalDirectory } = await import('../src/server/directory.js')
+  const { store, id, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const directory = new ExternalDirectory(store, service, {
+    merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+    parse: (_, input) => input, resolve: input => ({ name: String(input.tool_name), args: {} }),
+    call: async () => { throw new Error() },
+  })
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+  })
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  let release!: () => void
+  const done = new Promise<void>((resolve) => { release = resolve })
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () {
+      yield {
+        type: 'question.requested' as const,
+        interaction: {
+          requestId: 'ask-card', createdAt: new Date().toISOString(), kind: 'question' as const,
+          title: '需要回答', description: '选择方案',
+          options: [
+            { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' as const },
+            { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' as const },
+          ],
+        },
+      }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const source = { driverId: 'gugu' as const, sessionNumber: 7, sessionTitle: '来源' }
+  const session_id = store.get(id).number + 2147483647
+  const route = (args: Record<string, unknown>) => directory.route('session_interact',
+    { session_id, ...args }, 'decision', () => {}, undefined, source) as Promise<Record<string, unknown>>
+  try {
+    await service.invoke({ action: 'read', id })
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    const current = await route({ action: 'get' })
+    expect(current).toMatchObject({
+      status: 'waiting', kind: 'choice',
+      options: [
+        { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
+      ],
+    })
+    const interaction_id = current.interaction_id
+    expect(await route({ action: 'respond', interaction_id, answer: '红色' })).toMatchObject({ code: 'invalid_answer' })
+    expect(await route({ action: 'respond', interaction_id, option_ids: ['未提供'] })).toMatchObject({ code: 'invalid_answer' })
+    const plan = await route({ action: 'respond', interaction_id, option_ids: ['questionnaire:ask-1:red'] })
+    expect(plan).toMatchObject({ version: expect.any(String), summary: expect.stringContaining('红色') })
+    expect(respond).not.toHaveBeenCalled()
+    await route({ action: 'respond', interaction_id, option_ids: ['questionnaire:ask-1:red'], expected: plan.version })
+    expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+  } finally {
+    release()
+    service.close()
+    vi.restoreAllMocks()
   }
 })
 
@@ -2941,6 +3242,72 @@ it('历史回放同时还原本机文件标签和用户原文，保留正文中�
   expect(result.references).toMatchObject([{ type: 'folder' }, { type: 'note', label: '测试' }])
   expect(JSON.stringify(result)).not.toContain('正文')
   expect(historyText(text + marker + '普通文字').text).toBe(text + marker + '普通文字')
+})
+
+it('跨会话任务回报与智能体等待回执可投影为展示正文，格式异常时回退原文', async () => {
+  const { projectToolResult } = await import('../../agent/src/providers/tool-result-format.js')
+  const { projectAgentResult } = await import('../../agent/src/tools/agents/directory.js')
+  const reportHeader = '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n'
+  const nested = '[完整回报]\n第一行\n````\n代码块中的 ``` 围栏\n  [message]正文里的伪字段\n````\n最后一行'
+  const single = reportHeader + projectToolResult('agent_send', { dispatch: 'reported', items: [
+    { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: nested },
+  ] }).text
+  expect(reportDisplay(single)).toBe(nested)
+  expect(handoffDisplay(single)).toMatchObject({ text: nested, references: [] })
+  const multi = reportHeader + projectToolResult('agent_send', { dispatch: 'reported', items: [
+    { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: '单行回报' },
+    { origin: { sessionNumber: 43, sessionTitle: '另一个来源', driverId: 'gugu' }, message: '第二段\n续行' },
+  ] }).text
+  expect(reportDisplay(multi)).toBe('**合成来源**\n单行回报\n\n**另一个来源**\n第二段\n续行')
+  expect(reportDisplay('普通用户消息')).toBeUndefined()
+  expect(reportDisplay(reportHeader + '[tool_result]agent_wait · success')).toBeUndefined()
+  expect(reportDisplay(reportHeader + '[tool_result]agent_send · success\n[dispatch]reported\n[items]\n  [1]\n    [message]\n```\n未闭合')).toBeUndefined()
+  const singleWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w1', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+    results: [{ target: 'session:42', run_id: 'r1', status: 'running' }],
+    pending: [{ target: 'session:42', run_id: 'r1' }],
+  })).text
+  expect(waitNoticeDisplay(singleWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 等待超时（进行中 1）' })
+  const tableWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w2', state: 'ready', deadline: '2026-01-01T00:10:00.000Z', timed_out: false,
+    results: [{ target: 'session:1', status: 'completed' }, { target: 'session:2', status: 'failed' }],
+    pending: [],
+  })).text
+  expect(waitNoticeDisplay(tableWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 目标已结束（已完成 1，失败 1）' })
+  const mixedWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w3', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+    results: [
+      { target: 'session:1', status: 'completed' },
+      { target: 'session:2', status: 'completed' },
+      { target: 'session:3', status: 'failed', failure: { code: 'run_failed', message: '合成失败' } },
+      { target: 'session:4', status: 'running' },
+    ],
+    pending: [{ target: 'session:4', delivery_id: 'd4' }],
+  })).text
+  expect(mixedWait).toContain('[rows@1:2]')
+  expect(waitNoticeDisplay(mixedWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 等待超时（已完成 2，失败 1，进行中 1）' })
+  expect(waitNoticeDisplay('普通用户消息')).toBeUndefined()
+  expect(waitNoticeDisplay('智能体等待回执\n普通文字')).toBeUndefined()
+  expect(backgroundTaskNotice('Background task “watch full CI 53028131564 (retry)”: succeeded.'))
+    .toEqual({ kind: 'background-task', text: '后台任务“watch full CI 53028131564 (retry)”已完成' })
+  expect(backgroundTaskNotice('Background task “甲”: failed. Background task “乙”: cancelled.'))
+    .toEqual({ kind: 'background-task', text: '后台任务“甲”失败；后台任务“乙”已取消' })
+  expect(backgroundTaskNotice('Background task “甲”仍在运行')).toBeUndefined()
+  expect(backgroundTaskNotice('普通用户消息')).toBeUndefined()
+
+  // MiniMax 把 ask_user 作答写成带 XML 的用户消息，历史投影只还原其中的 Q/A 摘要。
+  const record = '<questionnaire-response>\n  <requestId>ask-1</requestId>\n  <schemaVersion>2</schemaVersion>\n' +
+    '  <submittedAt>1798755579994</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n' +
+    '    <stepId>pick</stepId>\n    <selectedOptions>\n      <item>option_a</item>\n    </selectedOptions>\n' +
+    '  </answer>\n  </answers>\n</questionnaire-response>\n\n' +
+    'Q: 这是一条 ask\\_user 交互测试，请选择你希望收到回复的选项。  \nA: 选项 A'
+  expect(questionnaireHistory(record)).toEqual({
+    items: [{ question: '这是一条 ask_user 交互测试，请选择你希望收到回复的选项。', answer: '选项 A' }],
+  })
+  expect(driverHistoryQuestion('minimax', record)?.items.length).toBe(1)
+  expect(driverHistoryQuestion('codex', record)).toBeUndefined()
+  expect(driverHistoryQuestion('minimax', '普通用户消息')).toBeUndefined()
+  expect(questionnaireHistory('<questionnaire-response>\n  <requestId>ask-1</requestId>\n</questionnaire-response>')).toBeUndefined()
 })
 
 it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普通写入沿用当轮审批，危险写入始终由本人确认', async driver => {

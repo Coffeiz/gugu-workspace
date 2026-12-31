@@ -158,6 +158,8 @@ export interface ExternalInteractionOption {
   id: string
   label: string
   kind: 'allow_once' | 'deny'
+  /** 问卷的控制项（提交所选、跳过），不是可选答案，界面按控制按钮展示。 */
+  control?: 'submit' | 'skip'
 }
 
 export interface ExternalInteraction {
@@ -174,6 +176,14 @@ export interface ExternalInteraction {
   expired?: boolean
 }
 
+/** 历史回放的展示摘要：只替换气泡呈现，不改变原生记录、模型输入和消息角色。 */
+export type AgentNotice = { kind: 'agent-wait' | 'background-task'; text: string }
+
+/** 原生历史里的问卷作答记录，由展示层还原为咕咕原生问答摘要。 */
+export interface AgentQuestionRecord {
+  items: readonly { question: string; answer: string }[]
+}
+
 export interface ExternalMessage {
   media?: readonly MediaContent[]
   fileLabels?: readonly string[]
@@ -186,6 +196,8 @@ export interface ExternalMessage {
   streaming?: boolean
   tools?: readonly ExternalToolCard[]
   handoffFrom?: MessageOrigin
+  notice?: AgentNotice
+  questionRecord?: AgentQuestionRecord
 }
 
 export interface MessageOrigin {

@@ -2,8 +2,14 @@ import { display } from './tools.js'
 import { randomUUID } from 'node:crypto'
 import type { Answer, ExternalInteraction } from '../../shared/ui.js'
 import { object, rows, str, type Frame } from '../rpc.js'
+import type { AcpPermissionQuestion } from './acp/providers.js'
 
-export function interaction(method: string, p: Frame, previousTarget?: string) {
+export function interaction(
+  method: string,
+  p: Frame,
+  previousTarget?: string,
+  permissionQuestion?: (p: Frame) => AcpPermissionQuestion | undefined,
+) {
   const ask =
     method === 'item/tool/call' &&
     p.tool === 'ask_user' &&
@@ -17,6 +23,7 @@ export function interaction(method: string, p: Frame, previousTarget?: string) {
     p.mode === 'form' &&
     !Object.keys(object(object(p.requestedSchema).properties)).length
   const acp = method === 'session/request_permission'
+  const asked = acp && permissionQuestion ? permissionQuestion(p) : undefined
   const file = method === 'item/fileChange/requestApproval'
   const item = rows(p.questions)[0]
   const schema = object(p.requestedSchema)
@@ -54,27 +61,46 @@ export function interaction(method: string, p: Frame, previousTarget?: string) {
   const mayAllow = acp
     ? !!target && !!str(allow?.optionId) && options.filter(o => o.optionId === allow?.optionId).length === 1
     : !!target && (!Array.isArray(p.availableDecisions) || p.availableDecisions.includes('accept'))
-  const prompt: Omit<ExternalInteraction, 'deliveryId'> = {
-    requestId: randomUUID(),
-    createdAt: new Date().toISOString(),
-    kind: question || form ? 'question' : 'permission',
-    title: question || form ? '需要回答' : file ? '请求修改文件' : '请求执行操作',
-    risk: question || form ? undefined : 'high',
-    target,
-    description: [
-      str(object(p.arguments).question) ||
-        str(item?.question) ||
-        str(p.message) ||
-        str(p.reason) ||
-        (acp && !mayAllow ? '无法核实操作范围或客户端未提供单次许可，只能拒绝。' : '请核对操作范围，仅本次有效。'),
-      ...rows(item?.options).map((o) => str(o.label)),
-    ].join(' '),
-    options: [
-      ...(mayAllow ? [{ id: 'allow', label: '仅本次允许', kind: 'allow_once' as const }] : []),
-      { id: 'deny', label: '拒绝', kind: 'deny' },
-    ],
-  }
+  const prompt: Omit<ExternalInteraction, 'deliveryId'> = asked
+    ? {
+        requestId: randomUUID(),
+        createdAt: new Date().toISOString(),
+        kind: 'question',
+        title: '需要回答',
+        description: asked.description,
+        options: asked.options,
+      }
+    : {
+        requestId: randomUUID(),
+        createdAt: new Date().toISOString(),
+        kind: question || form ? 'question' : 'permission',
+        title: question || form ? '需要回答' : file ? '请求修改文件' : '请求执行操作',
+        risk: question || form ? undefined : 'high',
+        target,
+        description: [
+          str(object(p.arguments).question) ||
+            str(item?.question) ||
+            str(p.message) ||
+            str(p.reason) ||
+            (acp && !mayAllow ? '无法核实操作范围或客户端未提供单次许可，只能拒绝。' : '请核对操作范围，仅本次有效。'),
+          ...rows(item?.options).map((o) => str(o.label)),
+        ].join(' '),
+        options: question || form
+          ? undefined
+          : [
+              ...(mayAllow ? [{ id: 'allow', label: '仅本次允许', kind: 'allow_once' as const }] : []),
+              { id: 'deny', label: '拒绝', kind: 'deny' },
+            ],
+      }
   function reply(payload: Answer, expired = false): Frame {
+    if (asked) {
+      if (expired) {
+        const cancel = asked.options.find(o => o.kind === 'deny')
+        return { outcome: cancel ? { outcome: 'selected', optionId: cancel.id } : { outcome: 'cancelled' } }
+      }
+      if (!asked.options.some(o => o.id === payload?.optionId)) throw new Error()
+      return { outcome: { outcome: 'selected', optionId: payload.optionId } }
+    }
     if (question || form) {
       const value = str(payload?.answer).trim()
       if (!expired && (!value || value.length > 8000)) throw new Error()

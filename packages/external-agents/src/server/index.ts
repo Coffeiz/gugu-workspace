@@ -17,7 +17,8 @@ import { mergeTool, settleTool } from './drivers/tools.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { displayTurn, splitTurnContext, turnContextSuffix } from '../shared/turn-context.js'
-import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, handoffDisplay, historyText, referenceLabel } from './input.js'
+import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, handoffDisplay, historyText, referenceLabel, waitNoticeDisplay } from './input.js'
+import { driverHistoryNotice, driverHistoryQuestion } from './drivers/acp/providers.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
 import type { ExternalSessionRef } from '../shared/contracts.js'
 import type {
@@ -479,7 +480,7 @@ export class ExternalService {
       state: b.state,
       messageCount: cached?.messages.length ?? preview?.messageCount ?? 0,
       hasPendingInteraction: b.state === 'waiting',
-      lastPreview: cached ? cached.messages.at(-1)?.text.slice(0, 80) ?? '' : preview?.lastPreview ?? '',
+      lastPreview: cached ? (cached.messages.at(-1)?.notice?.text ?? cached.messages.at(-1)?.text ?? '').slice(0, 80) : preview?.lastPreview ?? '',
       selectedModelId: b.model ?? cached?.selectedModelId ?? preview?.selectedModelId,
       commands: summaryOnly ? undefined : cached?.commands,
       models: summaryOnly ? undefined : cached?.models,
@@ -601,6 +602,14 @@ export class ExternalService {
       const wake = m.role === 'user' ? wakes.delete(digest) : false
       const wakePrefix = agentMessagePolicy + '\n[agent_wait_result]\n'
       const fallbackTime = m.role === 'user' ? activeTiming?.startedAt : activeTiming?.completedAt
+      const rawUser = wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text
+      const notice = wake ? waitNoticeDisplay(rawUser)
+        : handoffFrom ? undefined
+        : m.role === 'user' ? driverHistoryNotice(b.driver, text) : undefined
+      const questionRecord = m.role === 'user' && !handoffFrom && !wake
+        ? driverHistoryQuestion(b.driver, text) : undefined
+      const display = handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
+        : m.role === 'user' ? historyText(rawUser, this.historyLocations, targets.get(digest)) : { text }
       return {
         id: m.id,
         ...attachments,
@@ -608,8 +617,9 @@ export class ExternalService {
         role: m.role === 'user' ? 'user' : 'assistant',
         createdAt: m.createdAt || fallbackTime || '',
         tools: m.tools?.map((t) => settleTool(t)),
-        ...(handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
-          : m.role === 'user' ? historyText(wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text, this.historyLocations, targets.get(digest)) : { text }),
+        ...display,
+        ...(notice ? { notice } : {}),
+        ...(questionRecord ? { questionRecord } : {}),
       }
     })
   }
@@ -1469,7 +1479,9 @@ ${b.workspace} → ${target.path}
           if (!card || card.requestId !== c.requestId || b.state !== 'waiting') throw new Error()
           if (
             card.kind === 'question'
-              ? !str(c.payload.answer).trim() || str(c.payload.answer).length > 8000
+              ? card.options?.length
+                ? !card.options.some((o) => o.id === c.payload.optionId)
+                : !str(c.payload.answer).trim() || str(c.payload.answer).length > 8000
               : !card.options?.some((o) => o.id === c.payload.optionId)
           )
             throw new Error()
@@ -1664,6 +1676,7 @@ ${b.workspace} → ${target.path}
       }
       this.active.set(b.id, live)
       this.approvals.set(b.id, { delivery, mode: live.approval, stats: live.client.permissions })
+      const notice = backgroundWait ? waitNoticeDisplay(c.text) : undefined
       const detail = this.view(this.store.get(b.id))
       detail.messages = [
         ...detail.messages,
@@ -1673,6 +1686,7 @@ ${b.workspace} → ${target.path}
           ...displayContent(displayInput),
           ...(origin ? handoffDisplay(c.text)
             : displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) })))),
+          ...(notice ? { notice } : {}),
           createdAt: sentAt,
           handoffFrom: origin,
         },

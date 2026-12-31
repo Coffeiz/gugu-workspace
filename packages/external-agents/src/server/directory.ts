@@ -586,16 +586,30 @@ export class ExternalDirectory {
       const options = card.options?.filter(o => o.kind === 'allow_once' || o.kind === 'deny') ?? []
       if ((!permission && card.kind !== 'question') || (permission && !options.length))
         return { status: 'unknown', error: '请在原生客户端处理' }
+      // 带选项的提问与权限卡一样按选项编号应答，只有纯文本提问提交自由回答。
+      const choice = !permission && options.length > 0
       const summary = [card.title, card.target, card.description].filter(Boolean).join(' · ')
       if (summary.length > 600 || /password|credential|secret|token|验证码|密码|密钥|凭据|口令|api[_ -]?key/i.test(summary))
         return { status: 'waiting', kind: 'credential', can_respond: false }
       if (args.action === 'get') return { status: 'waiting', revision:interaction_id, interaction_id, delivery_id: b.latest,
-        kind: permission ? 'permission' : 'text', summary, options, risk: card.risk, requires_owner: true }
+        kind: permission ? 'permission' : choice ? 'choice' : 'text', summary, options, risk: card.risk, requires_owner: true }
       if (args.action !== 'respond' || args.interaction_id !== interaction_id || (args.revision!==undefined && args.revision!==interaction_id)) return stale
-      const option = options.find(o => args.decision ? o.kind === args.decision : o.id === args.option_id)
-      if (args.decision && !permission) return { error: '答案与当前请求不匹配', code: 'invalid_answer' }
-      if (permission ? !option : !str(args.answer).trim()) return { error: '答案与当前请求不匹配', code: 'invalid_answer' }
-      const proposed = permission ? (option?.kind === 'deny' ? '拒绝' : '允许一次') : str(args.answer)
+      const optionIds = Array.isArray(args.option_ids) ? args.option_ids.map(id => str(id)).filter(Boolean) : []
+      const optionId = str(args.option_id).trim()
+      const option = permission
+        ? options.find(o => args.decision ? o.kind === args.decision : !!optionId && o.id === optionId)
+        : choice ? options.find(o => o.id === (optionIds.length === 1 ? optionIds[0] : optionId)) : undefined
+      if (permission) {
+        if (!option) return { error: '答案与当前请求不匹配', code: 'invalid_answer' }
+      } else if (choice) {
+        if (args.decision !== undefined || !option || optionIds.length > 1 ||
+            (optionIds.length === 1 && !!optionId && optionIds[0] !== optionId) ||
+            str(args.answer).trim())
+          return { error: '答案与当前请求不匹配', code: 'invalid_answer' }
+      } else if (args.decision !== undefined || !str(args.answer).trim()) {
+        return { error: '答案与当前请求不匹配', code: 'invalid_answer' }
+      }
+      const proposed = permission ? (option!.kind === 'deny' ? '拒绝' : '允许一次') : choice ? option!.label : str(args.answer)
       if (proposed.length > 240) return { error: '请在目标会话中提交长答案' }
       const confirmation = `${target}
 目标请求（外部内容）
@@ -612,7 +626,7 @@ ${summary}
       if (args.expected !== interaction_id || (permissions && approvedResponse !== interaction_id)) return stale
       valid()
       await this.service.invoke({ action: 'respond', id: b.id, requestId: card.requestId,
-        payload: permission ? { optionId: option!.id } : { answer: proposed } }, valid)
+        payload: permission || choice ? { optionId: option!.id } : { answer: proposed } }, valid)
       return { status: 'submitted', session_id: id, interaction_id, resumed: false, changed: true }
     }
     if (name === 'agent_read' && args.view === 'timeline') {

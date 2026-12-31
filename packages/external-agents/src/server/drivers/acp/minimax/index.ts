@@ -4,6 +4,8 @@ import { realpath, stat } from 'node:fs/promises'
 import { LoginRequired } from '../../../codex-home.js'
 import { Rejected } from '../../../rpc.js'
 import type { AcpProvider } from '../providers.js'
+import { backgroundTaskNotice } from './notice.js'
+import { questionnaireHistory, questionnairePrompt } from './questionnaire.js'
 
 const MINIMAX_PROFILE = 'gugu'
 
@@ -17,6 +19,12 @@ const MINIMAX_PROFILE = 'gugu'
  */
 export const minimax: AcpProvider = {
   requireReplay: false,
+  // 原生历史里的后台任务完成通知是 MiniMax Code 自己的注入文本，仅在该驱动下投影为系统说明。
+  historyNotice: backgroundTaskNotice,
+  // MiniMax 把 ask_user 作答记录成带 XML 的用户消息，仅在该驱动下还原为咕咕原生问答摘要。
+  historyQuestion: questionnaireHistory,
+  // ask_user 在客户端未声明 elicitation.form 时借用权限请求下发，需还原成带选项的提问。
+  permissionQuestion: questionnairePrompt,
   permission: { configId: 'permissionMode', values: { confirm: 'default', smart: 'auto', full: 'bypassPermissions' } },
   args: () => ['acp', '--profile', MINIMAX_PROFILE],
   async identity(command, rpc, login) {

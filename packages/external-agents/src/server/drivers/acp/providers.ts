@@ -2,16 +2,21 @@ import { antigravity } from './antigravity/index.js'
 import { dsh } from './dsh/index.js'
 import { minimax } from './minimax/index.js'
 import { workbuddy } from './workbuddy/index.js'
-import type { Rpc } from '../../rpc.js'
+import type { Frame, Rpc } from '../../rpc.js'
 import type { AgentMessage, ApprovalMode } from '../../../shared/ir.js'
 import type { Presence } from '../../catalog.js'
-import type { HarnessUsage, ModelChoice, nativeProviders } from '../../../shared/ui.js'
+import type { AgentNotice, AgentQuestionRecord, ExternalInteractionOption, HarnessUsage, ModelChoice, NativeDriver, nativeProviders } from '../../../shared/ui.js'
 
 type Providers = typeof nativeProviders
 type AcpId = { [K in keyof Providers]: Providers[K]['protocol'] extends 'acp' ? K : never }[keyof Providers]
 export type Command = (args: string[], timeout?: number, maxBuffer?: number) => Promise<{ stdout: string; stderr: string }>
 
 type AcpPermissionConfig = { configId: string; values: Partial<Record<ApprovalMode, string>> }
+
+export interface AcpPermissionQuestion {
+  description: string
+  options: ExternalInteractionOption[]
+}
 
 export interface AcpProvider {
   conversationGateway?(): {
@@ -28,6 +33,12 @@ export interface AcpProvider {
   listModels?(command: Command): Promise<ModelChoice[]>
   usage?(version: string, command: Command): Promise<HarnessUsage | undefined>
   history?(sessionId: string, workspace: string, command: Command): Promise<AgentMessage[]>
+  /** 识别该客户端原生写入历史的系统提示文本；只有声明它的驱动才做展示投影。 */
+  historyNotice?(raw: string): AgentNotice | undefined
+  /** 识别该客户端原生写入历史的问卷作答记录；只有声明它的驱动才做展示投影。 */
+  historyQuestion?(raw: string): AgentQuestionRecord | undefined
+  /** 识别该客户端借用 session/request_permission 承载的提问；未匹配时按普通权限处理。 */
+  permissionQuestion?(p: Frame): AcpPermissionQuestion | undefined
   conversations?: {
     list(ids: ReadonlySet<string>, command: Command): Promise<Map<string, Presence>>
     inspect(id: string, command: Command): Promise<Presence>
@@ -47,3 +58,18 @@ export interface AcpProvider {
 }
 
 export const acpProviders: Record<AcpId, AcpProvider> = { antigravity, dsh, minimax, workbuddy }
+
+/** 按驱动取原生历史文本的 notice 投影；Codex 不是 ACP 驱动，未声明投影。 */
+export function driverHistoryNotice(driver: NativeDriver, raw: string): AgentNotice | undefined {
+  return driver === 'codex' ? undefined : acpProviders[driver]?.historyNotice?.(raw)
+}
+
+/** 按驱动取原生历史文本的问卷记录投影；未声明投影的驱动保留原文。 */
+export function driverHistoryQuestion(driver: NativeDriver, raw: string): AgentQuestionRecord | undefined {
+  return driver === 'codex' ? undefined : acpProviders[driver]?.historyQuestion?.(raw)
+}
+
+/** 按驱动识别借用权限请求承载的提问；Codex 不是 ACP 驱动，不参与识别。 */
+export function driverPermissionQuestion(driver: NativeDriver, p: Frame): AcpPermissionQuestion | undefined {
+  return driver === 'codex' ? undefined : acpProviders[driver]?.permissionQuestion?.(p)
+}

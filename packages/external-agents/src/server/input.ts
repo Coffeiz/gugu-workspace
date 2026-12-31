@@ -1,7 +1,7 @@
 import { displayTurn, splitTurnContext } from '../shared/turn-context.js'
 import { basename, isAbsolute } from 'node:path'
 import type { AgentContent, MediaContent } from '../shared/ir.js'
-import type { ModelChoice } from '../shared/ui.js'
+import type { AgentNotice, ModelChoice } from '../shared/ui.js'
 
 export const inlineMediaBytes = 4 * 1024 * 1024
 export const inlineMediaCount = 8
@@ -46,8 +46,18 @@ export function withPaths(text: string, paths: DroppedPath[]) {
   return text + referenceMarker + JSON.stringify(paths.map(({ type, path }) => ({ type, path })))
 }
 
-// 仅对宿主已确认来源的协作消息拆出展示标签。模型输入、原生历史和文件权限保持不变。
+const reportHeader = '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n'
+const waitHeader = '智能体等待回执\n'
+const fenceLine = /^\s*(`{3,})\s*$/u
+
+// 仅对宿主已确认来源的协作消息拆出展示标签，并把跨会话任务回报的回执结构还原为正文。模型输入、原生历史和文件权限保持不变。
 export function handoffDisplay(raw: string, locations?: HistoryLocations, targets?: readonly string[]) {
+  const display = handoffText(raw, locations, targets)
+  const report = reportDisplay(display.text)
+  return report === undefined ? display : { ...display, text: report }
+}
+
+function handoffText(raw: string, locations?: HistoryLocations, targets?: readonly string[]) {
   const original = () => locations ? historyText(raw, locations, targets) : displayTurn(raw)
   if (!raw.includes(transferMarker)) return original()
   const message = historyPaths(raw)
@@ -62,6 +72,167 @@ export function handoffDisplay(raw: string, locations?: HistoryLocations, target
         typeof entry.attach_id === 'string' && /^[a-f0-9]{32}$/.test(entry.attach_id)))
     return original()
   return { ...displayTurn(message.text.slice(0, at)), fileLabels: references.map(ref => ref.label) }
+}
+
+/** 把外部会话收到的跨会话任务回报回执还原为正文；格式不符时返回 undefined，由调用方保留原文。 */
+export function reportDisplay(raw: string): string | undefined {
+  if (!raw.startsWith(reportHeader)) return undefined
+  const lines = raw.slice(reportHeader.length).split(/\r?\n/u)
+  if (lines[0]?.trim() !== '[tool_result]agent_send · success') return undefined
+  if (!lines.some((line, index) => index > 0 && line.trim() === '[dispatch]reported')) return undefined
+  const itemsAt = lines.findIndex((line, index) => index > 0 && line.trim() === '[items]')
+  if (itemsAt < 0) return undefined
+  const items: { title?: string; message: string }[] = []
+  let current: { title?: string; message: string } | undefined
+  for (let i = itemsAt + 1; i < lines.length;) {
+    const line = lines[i]!
+    // 只能读取 [items] 段内缩进的项目，遇到新的顶层字段即结束。
+    if (!/^\s/u.test(line)) break
+    if (/^\s+\[[0-9]+\]\s*$/u.test(line)) {
+      current = { message: '' }
+      items.push(current)
+      i++
+      continue
+    }
+    if (!current) { i++; continue }
+    const title = /^\s+\[sessionTitle\](.*)$/u.exec(line)
+    if (title) {
+      const value = title[1]!.trim()
+      if (value) current.title = value
+      i++
+      continue
+    }
+    const message = /^\s+\[message\](.*)$/u.exec(line)
+    if (!message) { i++; continue }
+    if (message[1]) {
+      current.message = message[1]
+      i++
+      continue
+    }
+    const open = fenceLine.exec(lines[i + 1] ?? '')
+    if (!open) { i++; continue }
+    const width = open[1]!.length
+    const body: string[] = []
+    let closed = false
+    let j = i + 2
+    for (; j < lines.length; j++) {
+      const closing = fenceLine.exec(lines[j]!)
+      if (closing && closing[1]!.length >= width) { closed = true; break }
+      body.push(lines[j]!)
+    }
+    if (!closed) return undefined
+    current.message = body.join('\n')
+    i = j + 1
+  }
+  const visible = items
+    .map(({ title, message }) => ({ title, message: message.replace(/\r\n/gu, '\n').replace(/^\n+|\n+$/gu, '') }))
+    .filter(item => item.message)
+  if (!visible.length) return undefined
+  if (visible.length === 1) return visible[0]!.message
+  return visible.map(({ title, message }) => title ? `**${title}**\n${message}` : message).join('\n\n')
+}
+
+/** 把智能体等待回执投影为单行系统说明；不能识别时返回 undefined，由调用方保留原消息。 */
+export function waitNoticeDisplay(raw: string): AgentNotice | undefined {
+  if (!raw.startsWith(waitHeader)) return undefined
+  const lines = raw.slice(waitHeader.length).split(/\r?\n/u)
+  const head = lines[0]?.trim() ?? ''
+  const success = head === '[tool_result]agent_wait · success'
+  if (!success && head !== '[tool_result]agent_wait · error') return undefined
+  let state = ''
+  let statuses: string[] = []
+  let pending = 0
+  for (let i = 1; i < lines.length;) {
+    const field = /^\[([A-Za-z_][A-Za-z0-9_]*)(?::([0-9]+))?\](.*)$/u.exec(lines[i]!)
+    if (!field) { i++; continue }
+    const [, name, count, rest] = field
+    if (name === 'state') { state = rest!.trim(); i++; continue }
+    if (name !== 'results' && name !== 'pending') { i++; continue }
+    const declared = count === undefined ? undefined : Number(count)
+    if (rest!.trim() === '[]') {
+      if (name === 'results') statuses = []
+      else pending = 0
+      i++
+      continue
+    }
+    const body: string[] = []
+    let j = i + 1
+    while (j < lines.length && !/^\[[A-Za-z_][A-Za-z0-9_]*/u.test(lines[j]!)) { body.push(lines[j]!); j++ }
+    const section = sectionSummary(body)
+    if (name === 'results') statuses = section.statuses
+    else pending = declared ?? section.rows
+    i = j
+  }
+  const label = !success ? '等待失败'
+    : state === 'ready' ? (statuses.length ? '目标已结束' : '等待结果已就绪')
+    : state === 'timed_out' ? '等待超时'
+    : state === 'interaction' ? '目标等待处理'
+    : state === 'unknown' ? '目标状态未知'
+    : state === 'registered' ? '已登记后台等待'
+    : '已返回等待结果'
+  const counts = new Map<string, number>()
+  for (const status of statuses) counts.set(status, (counts.get(status) ?? 0) + 1)
+  const pick = (...keys: string[]) => keys.reduce((sum, key) => sum + (counts.get(key) ?? 0), 0)
+  const details: string[] = []
+  const completed = pick('completed')
+  if (completed) details.push(`已完成 ${completed}`)
+  const failed = pick('failed')
+  if (failed) details.push(`失败 ${failed}`)
+  const cancelled = pick('cancelled')
+  if (cancelled) details.push(`已取消 ${cancelled}`)
+  const waiting = pick('waiting_input', 'waiting_confirmation', 'waiting')
+  if (waiting) details.push(`待处理 ${waiting}`)
+  const unknown = pick('unknown')
+  if (unknown) details.push(`状态未知 ${unknown}`)
+  const active = statuses.length - completed - failed - cancelled - waiting - unknown
+  if (active > 0) details.push(`进行中 ${active}`)
+  if (!statuses.length && pending > 0) details.push(`未结束 ${pending}`)
+  return { kind: 'agent-wait', text: `智能体等待回执 · ${label}${details.length ? `（${details.join('，')}）` : ''}` }
+}
+
+function sectionSummary(body: readonly string[]): { statuses: string[]; rows: number } {
+  const content = body.filter(line => line.trim())
+  if (!content.length) return { statuses: [], rows: 0 }
+  const statuses: string[] = []
+  let rows = 0
+  let itemIndent: number | undefined
+  const readTable = (header: string, from: number, count?: number) => {
+    const columns = header.split('|').map(value => value.trim())
+    const statusAt = columns.indexOf('status')
+    let read = 0
+    for (let i = from; i < content.length && (count === undefined || read < count); i++) {
+      const row = content[i]!
+      if (/^\s*\[[0-9]+\]\s*$/u.test(row) || /^\s*\[rows@/u.test(row)) break
+      read++
+      rows++
+      const value = statusAt < 0 ? '' : row.split('|')[statusAt]?.trim() ?? ''
+      if (value && value !== '~') statuses.push(value)
+    }
+    return from + read
+  }
+  let i = 0
+  // 整段表格的列在首行表头声明。
+  if (content[0]!.includes('|')) i = readTable(content[0]!, 1)
+  for (; i < content.length; i++) {
+    const line = content[i]!
+    // 混合失败项会拆分出 [rows@起始:数量] 分段表格，后续条目仍逐字段渲染。
+    const segment = /^\s*\[rows@([0-9]+):([0-9]+)\]\s*$/u.exec(line)
+    if (segment) {
+      const header = content[i + 1]
+      if (header !== undefined && header.includes('|')) i = readTable(header, i + 2, Number(segment[2])) - 1
+      continue
+    }
+    const head = /^(\s*)\[([0-9]+)\]\s*$/u.exec(line)
+    if (head) {
+      itemIndent ??= head[1]!.length
+      if (head[1]!.length === itemIndent) { rows++; statuses.push('') }
+      continue
+    }
+    if (itemIndent === undefined) continue
+    const field = /^(\s*)\[status\](.*)$/u.exec(line)
+    if (field && field[1]!.length === itemIndent + 2) statuses[statuses.length - 1] = field[2]!.trim()
+  }
+  return { statuses: statuses.filter(Boolean), rows }
 }
 
 export type HistoryEvent = { title: string; date: string; time?: string | null; endTime?: string | null; description?: string | null }
