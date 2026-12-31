@@ -38,5 +38,13 @@
     "productionEntry": "apps/ui/src/shared/views/Design/components/TypeSpacingGuide.vue",
     "keyBehavior": "设计页按当前主题读取字号、字重与行距令牌，示例数值与设计令牌保持同步",
     "ci": "frontend"
+  },
+  "apps/ui/tests/design/styles/floating-table-head-markdown.test.ts": {
+    "domain": "design",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/assets/styles",
+    "productionEntry": "apps/ui/src/shared/assets/styles/components/markdown.css",
+    "keyBehavior": "浮动表头克隆 thead 后沿用 Markdown 行内格式契约（加粗、斜体、行内代码与链接）",
+    "ci": "frontend"
   }
 }
