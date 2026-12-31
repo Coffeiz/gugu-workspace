@@ -44,6 +44,8 @@
                 <component v-else :is="directoryIcon" :size="16" :style="{ color: directoryAccent }" />
               </button>
               <Icon v-else-if="isDownloads(entry)" name="action.download" class="lr-folder-icon" :size="16" />
+              <Icon v-else-if="entry.kind === 'directory' && openPaths.has(entry.relativePath)" name="file.folder-open"
+                class="lr-folder-icon" :size="16" :style="{ color: directoryAccent }" />
               <component v-else-if="entry.kind === 'directory'" :is="directoryIcon" class="lr-folder-icon" :size="16"
                 :style="{ color: directoryAccent }" />
               <component v-else :is="fileListIcon(fileName(entry).ext)" class="lr-file-icon" size="16"
