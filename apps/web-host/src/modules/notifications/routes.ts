@@ -61,7 +61,9 @@ export function registerNotificationRoutes(
     const rawSource = request.query?.source
     if (rawSource !== undefined && rawSource !== 'system' && rawSource !== 'scheduled_task')
       return reply.code(422).send({ detail: '通知分类无效' })
-    const dismissed = await notifications.clear(user.id, userCreatedAt(user), undefined, rawSource)
+    const dismissed = rawSource === undefined
+      ? await notifications.clear(user.id, userCreatedAt(user))
+      : await notifications.clear(user.id, userCreatedAt(user), undefined, rawSource)
     if (dismissed) await notifications.onChanged?.(user.id).catch(() => {})
     return { ok: true, dismissed }
   })
