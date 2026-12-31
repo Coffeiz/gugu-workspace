@@ -166,5 +166,21 @@
     "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnSummary.ts",
     "keyBehavior": "整轮工作过程折叠判定、白名单保留与耗时回退",
     "ci": "frontend"
+  },
+  "apps/ui/tests/chat/local-path-links.test.ts": {
+    "domain": "chat-rendering",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/messages",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/markdown.ts",
+    "keyBehavior": "正文与行内代码中的本地文件、文件夹路径渲染为链接，跳过围栏代码块、危险路径与普通 URL",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/chat/turn-artifacts.test.ts": {
+    "domain": "chat-tools",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts",
+    "keyBehavior": "send_item 回执按文件库引用去重并区分文件与文件夹，批量部分失败只保留已发送项",
+    "ci": "frontend"
   }
 }

@@ -1726,5 +1726,13 @@
     "productionEntry": "packages/core/src/runtime/agent-tools-owner.ts",
     "keyBehavior": "宿主注入才注册用量工具，会话改名按来源隔离，外部会话回传 title_sync",
     "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/send-batch.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/files",
+    "productionEntry": "packages/agent/src/tools/files/send-file.ts",
+    "keyBehavior": "IM 按序逐项发送并保留部分失败与未知状态，越界批次在首项发送前拒绝，受限 IM 不获得本机路径权限",
+    "ci": "core-node"
   }
 }

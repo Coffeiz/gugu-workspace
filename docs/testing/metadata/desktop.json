@@ -238,5 +238,21 @@
     "productionEntry": "apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts",
     "keyBehavior": "外部智能体会话未读状态更新与切换清除",
     "ci": "frontend"
+  },
+  "apps/desktop/tests/attachment-recovery.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent/tools",
+    "productionEntry": "apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
+    "keyBehavior": "桌面 IM 附件预检不占位，平台超时与回执写入失败后重开数据库不重复外发",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/attachment-tools.test.ts": {
+    "domain": "desktop-agent",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/modules/agent/tools",
+    "productionEntry": "apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
+    "keyBehavior": "桌面 IM 批量不能越过单文件确认，自动模式逐项投递、手动模式整批确认，授权绑定文件身份且不可重放",
+    "ci": "desktop-node"
   }
 }

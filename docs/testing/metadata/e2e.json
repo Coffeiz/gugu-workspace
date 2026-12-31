@@ -1,0 +1,26 @@
+{
+  "apps/ui/e2e/control-layout.spec.ts": {
+    "domain": "frontend-ui",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/components/common/controls/RefreshButton.vue",
+    "keyBehavior": "项目、设置与管理表单同行等高，菜单行高、字号与间距按统一控件规范渲染",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/smart-workbench.spec.ts": {
+    "domain": "frontend-ui",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/SmartViewComparison.vue",
+    "keyBehavior": "智能视图工作台按内容宽度降列，项目色与语义色随主题切换，窄屏换行不塌缩溢出",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/turn-collapse.spec.ts": {
+    "domain": "chat-tools",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue",
+    "keyBehavior": "整轮工作过程自动收纳后最终答复与正在阅读的消息保持稳定，减少动态效果时直接展示摘要",
+    "ci": "e2e"
+  }
+}
