@@ -13,6 +13,28 @@ export type TransferItems = z.infer<typeof transferItems>
 // 仅宿主可构造。快照跟随收件箱加密，不把源目录、授权或文件句柄交给接收方。
 export type TransferFile = { name: string; data: string; mime: string; kind: string; id?: string }
 export type ReadTransfer = (identity: RunIdentity, items: TransferItems, signal: AbortSignal) => Promise<TransferFile[]>
+
+/** 附件落库端口：db 与事务句柄由宿主注入，agent 侧不感知具体数据库类型。 */
+export interface TransferStoragePort<TDb = unknown> {
+  db: TDb
+  root: string
+  backend: 'sqlite' | 'postgres'
+}
+
+export type TransferAttach<TTx = unknown> = (tx: TTx, messageId: number) => Promise<TransferFile[] | undefined>
+
+/** 单次投递凭据：digest 用于回执核对，save 只能在宿主已开启的事务里调用。 */
+export interface TransferDeliveryPort<TTx = unknown> {
+  digest: string
+  save(tx: TTx, recipient: RunIdentity): Promise<TransferFile[]>
+}
+
+/** 子任务附件投递端口：读文件、开事务落库与生成投递凭据都由宿主提供。 */
+export interface SubagentTransferPort<TTx = unknown> {
+  readFiles: ReadTransfer
+  withStorage<T>(ownerId: string, files: TransferFile[] | undefined, signal: AbortSignal, run: (attach: TransferAttach<TTx>) => Promise<T>): Promise<T>
+  delivery(sender: RunIdentity, files: TransferFile[], attach: TransferAttach<TTx>, message: string): TransferDeliveryPort<TTx>
+}
 const transferFailure = { code: 'attachment_unavailable', error: '无法核验附件来源，整批未发送。', next_action: '请核对当前运行与工作区授权。' }
 
 export class TransferInputError extends Error {

@@ -8,12 +8,12 @@ import { openLocalFile } from '@gugu/fs/node'
 import { CHAT_ATTACHMENT_TEXT_INJECT_MAX } from '@gugu/agent/attachments/current-turn'
 import { assertChatAttachmentCapacity, CHAT_ATTACHMENT_DIRECTORY, chatAttachmentStorageKey, classifyChatAttachment, parseChatAttachmentFilename } from '@gugu/agent/attachments/staging'
 export { transferIssue } from '@gugu/agent/attachments/transfer'
-import { TransferInputError, transferItems, type TransferFile } from '@gugu/agent/attachments/transfer'
+import { TransferInputError, transferItems, type TransferFile, type TransferStoragePort, type TransferDeliveryPort } from '@gugu/agent/attachments/transfer'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { Database } from '../data/schema.js'
 
 type Db = Kysely<Database>
-export type TransferStorage = { db: Db; root: string; backend: 'sqlite' | 'postgres' }
+export type TransferStorage = TransferStoragePort<Db>
 type OpenFile = (path: string) => Promise<{ handle: FileHandle; size: number } | null>
 const unavailable = () => new Error('无法传递该附件')
 // 单次调用也按单文件预算封顶，防止十项并发占用十倍空间。
@@ -185,10 +185,7 @@ export async function withTransferStorage<T>(storage: TransferStorage, ownerId: 
   }
 }
 
-export type TransferDelivery = {
-  digest: string
-  save(tx: Db, recipient: RunIdentity): Promise<TransferFile[]>
-}
+export type TransferDelivery = TransferDeliveryPort<Db>
 
 export function subagentTransfer(storage: TransferStorage, sender: RunIdentity, files: TransferFile[],
   attach: (tx: Db, messageId: number) => Promise<TransferFile[] | undefined>, message: string): TransferDelivery {

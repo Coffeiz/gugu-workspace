@@ -33,7 +33,7 @@ import type { RunIdentity } from '@gugu/agent/models'
 
 export interface OwnerToolOptions {
   imageGeneration?: import('@gugu/agent/tools/contracts').ToolDefinition
-  subagentTools?: ReturnType<typeof import('../subagent/tools.js').createSubagentServiceTools>
+  subagentTools?: ReturnType<typeof import('@gugu/agent/subagent/tools').createSubagentServiceTools>
   groupContext?: GroupContextSearchPort
   imOwnerSession?: ImOwnerSessionBindPort
   imReaction?: { platform: 'feishu'; port: ImReactionPort }
