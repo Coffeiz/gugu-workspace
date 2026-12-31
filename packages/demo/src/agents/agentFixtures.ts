@@ -11,7 +11,7 @@ export function useStory() {
 }
 
 type Agent = {
-  id: 'gugu' | 'codex' | 'antigravity' | 'workbuddy' | 'dsh'
+  id: 'gugu' | 'codex' | 'antigravity' | 'workbuddy' | 'dsh' | 'minimax'
   name: string
   title: string
   task?: string
@@ -97,6 +97,17 @@ export function provideStory(channel: Channel, still: boolean): Story {
         '日本語版と日時が一致しました。',
       ),
     },
+    {
+      id: 'minimax',
+      name: 'MiniMax Code',
+      title: t('报名页脚本检查', 'Script check', '申込ページのスクリプト確認'),
+      task: t('检查报名页脚本', 'Check the signup script', '申込ページのスクリプトを確認'),
+      detail: t(
+        '报名页的表单脚本没有报错，提交按钮可以正常点击。',
+        'The signup form script runs without errors and the submit button works.',
+        '申込フォームのスクリプトにエラーはなく、送信ボタンも正常に動きます。',
+      ),
+    },
   ]
   const phase = ref(still ? 5 : 0)
 
@@ -104,7 +115,7 @@ export function provideStory(channel: Channel, still: boolean): Story {
   provide(storyKey, story)
   return story
 }
-const models = ['MiniMax-M3.1-Flash', 'GPT-6-Luna', 'Gemini Flash', 'Hy4.1 flash', 'DeepSeek-V4-Pro']
+const models = ['MiniMax-M3.1-Flash', 'GPT-6-Luna', 'Gemini Flash', 'Hy4.1 flash', 'DeepSeek-V4-Pro', 'MiniMax-M3.1']
 export const time = new Date().setHours(9, 41, 0, 0)
 export function useExternalAgents() {
   const { phase, agents, request, ack, summary } = useStory()
