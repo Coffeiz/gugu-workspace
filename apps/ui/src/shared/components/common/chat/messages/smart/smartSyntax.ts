@@ -1,5 +1,5 @@
 // 只解析字面量与白名单调用。模板参数按值传递，不拼接或执行生成的源码。
-export type Argument = { key?: string; value: unknown }
+type Argument = { key?: string; value: unknown }
 type Block = { source: string; index: number; children: Block[]; drawing?: string }
 export type Line = { content: string; index: number; children: Line[]; args: Argument[]; drawing?: string }
 type Scope = Map<string, unknown>

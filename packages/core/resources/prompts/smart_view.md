@@ -50,9 +50,14 @@
 - 重复结构可在顶层定义 `#let`（传标量、不嵌套）。原创插图用 `@svg` 包完整静态 SVG（仅基础图形、文字、渐变和图内 `url(#id)`，禁脚本/事件/动画/样式表/外链；主题色用 `token:<色名>` 或 `primary`/`secondary`/`card`/`soft`）：
 
 ```gugu-ui
-#let stat(name, n) = { @metric(name, n, unit: "件") }
+#let stat(name, n) = {
+  @metric(name, n, unit: "件")
+}
 @svg(alt: "日落") {
-  <svg viewBox="0 0 800 200"><rect width="800" height="200" fill="token:sky"/><circle cx="400" cy="130" r="60" fill="token:amber"/></svg>
+  <svg viewBox="0 0 800 200">
+    <rect width="800" height="200" fill="token:sky"/>
+    <circle cx="400" cy="130" r="60" fill="token:amber"/>
+  </svg>
 }
 #stat("已交付", 3)
 ```
