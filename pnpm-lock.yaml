@@ -994,9 +994,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
-      '@gugu/subagent':
+      '@gugu/subagent-store':
         specifier: workspace:*
-        version: link:../subagent
+        version: link:../subagent-store
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1287,7 +1287,7 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  packages/subagent:
+  packages/subagent-store:
     dependencies:
       '@gugu/agent':
         specifier: workspace:*

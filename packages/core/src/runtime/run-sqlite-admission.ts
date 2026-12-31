@@ -1,6 +1,6 @@
-import { readBackgroundWakeCandidates } from '@gugu/subagent/background-wait'
-import { writeBackgroundWakeAnchor } from '@gugu/subagent/wake-anchor'
-import { registerSqliteAgentRun, sessionScope } from '@gugu/subagent/sqlite-admission'
+import { readBackgroundWakeCandidates } from '@gugu/subagent-store/background-wait'
+import { writeBackgroundWakeAnchor } from '@gugu/subagent-store/wake-anchor'
+import { registerSqliteAgentRun, sessionScope } from '@gugu/subagent-store/sqlite-admission'
 export { registerSqliteAgentRun }
 import { selectionSnapshotSchema } from '@gugu/agent/sessions/selection-reference'
 import { agentChatReceiptKey, readAgentChatReceipt, writeAgentChatReceipt } from './run-chat-receipt.js'

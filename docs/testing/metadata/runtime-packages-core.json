@@ -179,7 +179,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/subagent/src/background-wait.ts；packages/subagent/src/inbox.ts；packages/core/src/sessions/desktop-references.ts",
+    "productionEntry": "packages/subagent-store/src/background-wait.ts；packages/subagent-store/src/inbox.ts；packages/core/src/sessions/desktop-references.ts",
     "keyBehavior": "桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本；已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 获得原展示正文；桌面事件订阅按提交的游标补读，无需解码运行中的恢复快照",
     "ci": "core-node"
   },
@@ -187,7 +187,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts；packages/subagent/src/delivery-store.ts",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts；packages/subagent-store/src/delivery-store.ts",
     "keyBehavior": "父运行等待子代理时归还会话执行位，用户可以继续发言且界面仍能读到等待中的运行；仍在执行中的运行保留会话归属，恢复索引才能找到这轮孤儿运行；租约接管必须要求会话空闲，抢占他人运行时整体回滚",
     "ci": "core-node"
   },
@@ -251,7 +251,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/runtime/context-sqlite-source.ts；packages/core/src/runtime/run-sqlite-admission.ts；packages/subagent/src/delivery-store.ts",
+    "productionEntry": "packages/core/src/runtime/context-sqlite-source.ts；packages/core/src/runtime/run-sqlite-admission.ts；packages/subagent-store/src/delivery-store.ts",
     "keyBehavior": "迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投递消息；SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可领取；子 checkpoint 已提交而交付未提交时，SQLite 重开后并发 wait 只补交一次 final",
     "ci": "core-node"
   },
@@ -387,7 +387,7 @@
     "domain": "runtime",
     "layer": "L1",
     "owner": "packages/core",
-    "productionEntry": "packages/core/src/terminals/agent-shell-tasks.ts；packages/agent/src/tools/shell/watchdog.ts；packages/subagent/src/background-wait.ts",
+    "productionEntry": "packages/core/src/terminals/agent-shell-tasks.ts；packages/agent/src/tools/shell/watchdog.ts；packages/subagent-store/src/background-wait.ts",
     "keyBehavior": "验证后台命令限额、活动采样、日志处理、取消和重启对账，确保显式等待仅在原会话唤醒一次",
     "ci": "core-node"
   },

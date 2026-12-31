@@ -115,7 +115,7 @@ flowchart TB
 | `packages/auth/` | 登录、会话状态校验和撤销流程，远程登录客户端与协议契约 |
 | `packages/users/` | 资料字段校验与归一化，资料和头像服务契约 |
 | `packages/database/` | Kysely 装配、共享表类型、引擎原语和迁移 |
-| [`packages/subagent/`](../../packages/subagent/README.md) | 子 Agent 协作的持久化实现：交付、收件箱、等待、唤醒锚点与清理的 SQL、方言与加密 |
+| [`packages/subagent-store/`](../../packages/subagent-store/README.md) | 子 Agent 协作的持久化实现：交付、收件箱、等待、唤醒锚点与清理的 SQL、方言与加密 |
 | `packages/gateway/` | IM 协议适配、消息归一化及两端可复用的收发逻辑 |
 | `packages/desktop-contracts/` | Desktop 窗口与能力桥接契约 |
 | [`packages/fs/`](../../packages/fs/README.md)、`packages/sandbox/` | 文件系统操作与沙箱执行基础能力 |
@@ -194,9 +194,9 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 | `agent_inbox_calls` | 来源会话、运行、轮次和工具调用组成幂等键。多次重试可以指向同一投递 |
 | `agent_inbox_deliveries` | 每次实际投递一行。保存目标、历史消息、派单状态，或回报的收件箱 ID、到期时间和消费运行 |
 | `agent_messages` | 展示消息和来源。回报的历史行带 `report:` 前缀，避免再次作为用户输入拼入模型历史 |
-| `agent_inbox_messages` | [共享收件箱](../../packages/subagent/src/inbox.ts)按原运行身份加密的消息、顺序和消费版本 |
+| `agent_inbox_messages` | [共享收件箱](../../packages/subagent-store/src/inbox.ts)按原运行身份加密的消息、顺序和消费版本 |
 
-普通任务沿用宿主运行准入。反向回报在同一事务写入历史、收件箱和投递关系，提交后通知调度器。原运行可在轮次边界批量消费。原运行完成后，由[后台调度](../../packages/subagent/src/background-wait.ts)按首条回报到期时间唤醒空闲会话，持锁复查后写入带原运行标识的内部锚点。解密使用原身份，检查点与消费运行绑定在同一事务提交。重启扫描未消费记录，无关运行读不到这批回报。确认和取消依赖真实派单，回报 ID 不授予对原运行的控制权。
+普通任务沿用宿主运行准入。反向回报在同一事务写入历史、收件箱和投递关系，提交后通知调度器。原运行可在轮次边界批量消费。原运行完成后，由[后台调度](../../packages/subagent-store/src/background-wait.ts)按首条回报到期时间唤醒空闲会话，持锁复查后写入带原运行标识的内部锚点。解密使用原身份，检查点与消费运行绑定在同一事务提交。重启扫描未消费记录，无关运行读不到这批回报。确认和取消依赖真实派单，回报 ID 不授予对原运行的控制权。
 
 [迁移 0105](../../packages/database/src/migrations/0105_agent_inbox_deliveries.ts)将旧表的非重放行迁入投递表，将全部调用迁入调用表。复合外键核对重放指向，保留原消息和运行 ID。迁移在事务内删除旧表并更新历史结构指纹。升级不重投历史消息，不把既有排队任务追溯改判为回报。升级前应停止旧进程并备份，旧版不支持直接打开新库。
 
@@ -210,9 +210,9 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 
 ### Subagent 状态端口归属
 
-子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/subagent`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/subagent` 的[端口护栏](../../packages/subagent/src/ports.ts)与服务装配在编译期断言实现满足端口，桌面（SQLite）与 Web Host（PostgreSQL）只装配端口实例。
+子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/subagent-store`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/subagent-store` 的[端口护栏](../../packages/subagent-store/src/ports.ts)与服务装配在编译期断言实现满足端口，桌面（SQLite）与 Web Host（PostgreSQL）只装配端口实例。
 
-| 端口声明（`@gugu/agent`） | 实现（`@gugu/subagent`） | 事务形态 |
+| 端口声明（`@gugu/agent`） | 实现（`@gugu/subagent-store`） | 事务形态 |
 | --- | --- | --- |
 | `subagent/state/delivery.ts` | `subagent/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumed` 可加入外层事务；`admit`、`continueChildSession`、`complete`、`repairTerminalDeliveries` 自持事务 |
 | `subagent/state/inbox.ts` | `subagent/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait` 可加入外层事务；`send` 自持事务 |

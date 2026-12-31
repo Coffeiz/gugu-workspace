@@ -2,7 +2,7 @@ import { historyCursor, historyMessage, invalidHistoryCursor, readHistoryCursor 
 import { buildToolSummary, parseToolError, publicActivityToolName, readActivity, type ToolSummary } from './activity.js'
 import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { sql, type Kysely } from 'kysely'
-import { boundPostgresSession } from '@gugu/subagent/session-binding'
+import { boundPostgresSession } from '@gugu/subagent-store/session-binding'
 export { boundPostgresSession }
 import { dataContext } from '../contracts/index.js'
 import type { RunIdentity } from '@gugu/agent/models'

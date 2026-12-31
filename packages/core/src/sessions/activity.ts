@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { RunEvent } from '@gugu/agent/models'
 import { publicActivityToolName } from '@gugu/agent/sessions/activity'
-import { deliveryPhase } from '@gugu/subagent/activity'
+import { deliveryPhase } from '@gugu/subagent-store/activity'
 export { deliveryPhase }
 
 export { publicActivityToolName, parseToolError, buildToolSummary, type ToolSummary, type ToolSummaryItem } from '@gugu/agent/sessions/activity'

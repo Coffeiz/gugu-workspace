@@ -1,7 +1,7 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../contracts/index.js'
-import { createSubagentDeliveryStore } from '@gugu/subagent/delivery-store'
+import { createSubagentDeliveryStore } from '@gugu/subagent-store/delivery-store'
 import { sanitizeMediaPayload } from '@gugu/agent/context/messages/index'
 
 export class AgentToolEventSessionNotFoundError extends Error {

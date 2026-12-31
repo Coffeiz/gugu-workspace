@@ -7,7 +7,7 @@ import {
   inboxBatchSize,
   reportDelayMs,
   type AgentInboxRow,
-} from '@gugu/subagent/inbox'
+} from '@gugu/subagent-store/inbox'
 import { withdrawalPending } from './cancellation.js'
 import { bindCall, sessionReportRoute } from './reports.js'
 

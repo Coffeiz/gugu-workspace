@@ -18,7 +18,7 @@ export { createSqlImPushWriter, type ImPushPeer } from './im-push.js'
 export { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance, type SessionAttachmentCleanup } from './retention.js'
 
 export { createAgentSessionSearchPort, createCoreAgentSessionSearchPort } from './tool-search.js'
-export { createPostgresSubagentRetention } from '@gugu/subagent/retention'
+export { createPostgresSubagentRetention } from '@gugu/subagent-store/retention'
 export { projectAgentHistoryPage } from '@gugu/agent/sessions/history-page'
 export { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from './session-tools.js'
 export { createPostgresAgentSessionDirectoryReader } from './data.js'

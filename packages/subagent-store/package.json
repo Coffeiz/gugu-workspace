@@ -1,5 +1,5 @@
 {
-  "name": "@gugu/subagent",
+  "name": "@gugu/subagent-store",
   "version": "0.1.0",
   "private": true,
   "type": "module",

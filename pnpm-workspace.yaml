@@ -20,7 +20,7 @@ packages:
   - "packages/cli"
   - "packages/business-contracts"
   - "packages/agent"
-  - "packages/subagent"
+  - "packages/subagent-store"
   - "packages/external-agents"
   - "apps/desktop"
   - "apps/web-host"

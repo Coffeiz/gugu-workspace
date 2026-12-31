@@ -90,14 +90,14 @@ export { createContextFragmentPlan } from '@gugu/agent/context/fragment-plan'
 export type { ContextFragment, ContextModule, ContextRegion } from '@gugu/agent/context/fragments'
 export { createGreetingScene, type GreetingSourceId, type GreetingSourceReaders } from '@gugu/agent/scenes/greeting/index'
 export { formatOwnerReflectionEvidence } from '@gugu/agent/scenes/reflection/index'
-export { createSubagentService } from '@gugu/subagent/service'
-export { createSubagentServiceTools } from '@gugu/subagent/tools'
+export { createSubagentService } from '@gugu/subagent-store/service'
+export { createSubagentServiceTools } from '@gugu/subagent-store/tools'
 export { createDelegatedAgentHarness } from '@gugu/agent/subagent/runner'
 export { searcherPreset } from '@gugu/agent/subagent/searcher/context'
 export { searcherDefinition } from '@gugu/agent/subagent/searcher/definition'
-export { createSubagentDeliveryStore, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow } from '@gugu/subagent/delivery-store'
+export { createSubagentDeliveryStore, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow } from '@gugu/subagent-store/delivery-store'
 
-export { createAgentInbox, createAgentInboxDecoder, type AgentInboxRow } from '@gugu/subagent/inbox'
+export { createAgentInbox, createAgentInboxDecoder, type AgentInboxRow } from '@gugu/subagent-store/inbox'
 
 export { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
 
@@ -110,12 +110,12 @@ export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapsh
 export { describeQuestionBatch, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
 export { questionBatchText, questionStepOptionId, readQuestionBatch, type AskQuestion, type AskQuestionAnswer } from '@gugu/agent/interactions/question-batch'
 
-export { expediteExternalWaits } from '@gugu/subagent/peer-wait'
-export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from '@gugu/subagent/background-wait'
+export { expediteExternalWaits } from '@gugu/subagent-store/peer-wait'
+export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from '@gugu/subagent-store/background-wait'
 
-export { readDesktopImDelivery, backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '@gugu/subagent/wake-anchor'
+export { readDesktopImDelivery, backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '@gugu/subagent-store/wake-anchor'
 
-export { markSubagentExecutionRunning } from '@gugu/subagent/delivery-store'
+export { markSubagentExecutionRunning } from '@gugu/subagent-store/delivery-store'
 export { BackgroundShell, taskQuery, taskViewQuery } from '../terminals/agent-shell-tasks.js'
 export { manageBackground } from '../terminals/agent-shell-manage.js'
 

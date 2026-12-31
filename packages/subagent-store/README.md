@@ -1,4 +1,4 @@
-# @gugu/subagent
+# @gugu/subagent-store
 
 子 Agent 与跨会话协作的持久化实现，持有数据库依赖（`kysely`、`@gugu/database` 表结构）。
 

@@ -39,7 +39,7 @@ The host determines which files and operations are available. The model proposes
 | --- | --- | --- |
 | Locate an earlier statement | Find a session with `agent_list` and page through its history with `agent_read`. | Visible messages return to the caller without starting a target Run. |
 | Hand off work | `agent_send` delivers a message with source metadata. | The caller gets a receipt while the target processes the task independently. |
-| Delegate research | The [subagent service](../../../packages/agent/src/subagent/service.ts) manages a child session. | The parent receives results through its [inbox](../../../packages/subagent/src/inbox.ts). |
+| Delegate research | The [subagent service](../../../packages/agent/src/subagent/service.ts) manages a child session. | The parent receives results through its [inbox](../../../packages/subagent-store/src/inbox.ts). |
 
 Check the role’s tools, supplied materials and authorized references separately. Each child maintains its own history. See [subagent architecture](13-SUBAGENT.md).
 

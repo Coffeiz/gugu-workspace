@@ -5,8 +5,8 @@ import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../contracts/index.js'
 import { databaseTime, utc } from '../data/codec.js'
-import { readDelegatedPromptBindings } from '@gugu/subagent/delegated-bindings'
-export { postgresDelegatedParentActive, readDelegatedPromptBindings } from '@gugu/subagent/delegated-bindings'
+import { readDelegatedPromptBindings } from '@gugu/subagent-store/delegated-bindings'
+export { postgresDelegatedParentActive, readDelegatedPromptBindings } from '@gugu/subagent-store/delegated-bindings'
 
 const processInteractionKey = randomBytes(32)
 

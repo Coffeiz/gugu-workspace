@@ -60,7 +60,7 @@ flowchart TD
 
 ## 收件箱与恢复
 
-[共享收件箱](../../packages/subagent/src/inbox.ts)按账号、目标与来源运行隔离。调用记录防止重放产生第二次投递。内置运行可在轮次边界消费回报，保存检查点时同时登记消费。原运行成功结束后，未读回报可唤醒空闲来源。子任务终态报告另受父子绑定约束。
+[共享收件箱](../../packages/subagent-store/src/inbox.ts)按账号、目标与来源运行隔离。调用记录防止重放产生第二次投递。内置运行可在轮次边界消费回报，保存检查点时同时登记消费。原运行成功结束后，未读回报可唤醒空闲来源。子任务终态报告另受父子绑定约束。
 
 [原生领取](../../packages/core/src/sessions/native-inbox.ts)在事务中固定批次，[桌面调度](../../packages/external-agents/src/server/inbox.ts)按目标串行处理。普通派单独立执行。关联回报按目标、原运行和绑定合并，用户输入优先。假设来源空闲且原运行已成功结束，首条在 0 毫秒到达，第二条在 700 毫秒到达，最早 800 毫秒即可领取，第二条不重置计时。领取时有 17 条同组回报，首批最多 16 条，余下 1 条留待下批。
 
@@ -73,7 +73,7 @@ flowchart TD
   C -->|unknown| F[保留原记录并核对历史]
 ```
 
-[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、60 秒。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/subagent/src/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
+[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、60 秒。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/subagent-store/src/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
 
 ## 群里没有收到消息时
 

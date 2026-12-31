@@ -12,11 +12,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { sql } from 'kysely'
-import { createSubagentDeliveryStore } from '@gugu/subagent/delivery-store'
-import { claimBackgroundWait, dispatchBackgroundWait, flushBackgroundWaits, readReadyBackgroundWaits, registerBackgroundWait } from '@gugu/subagent/background-wait'
-import { createAgentInbox } from '@gugu/subagent/inbox'
-import { createSubagentServiceTools } from '@gugu/subagent/tools'
-import { createSubagentService } from '@gugu/subagent/service'
+import { createSubagentDeliveryStore } from '@gugu/subagent-store/delivery-store'
+import { claimBackgroundWait, dispatchBackgroundWait, flushBackgroundWaits, readReadyBackgroundWaits, registerBackgroundWait } from '@gugu/subagent-store/background-wait'
+import { createAgentInbox } from '@gugu/subagent-store/inbox'
+import { createSubagentServiceTools } from '@gugu/subagent-store/tools'
+import { createSubagentService } from '@gugu/subagent-store/service'
 import { createSqliteAgentRunCoordination } from '../../../src/runtime/run-sqlite-coordination.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/runtime/run-sqlite-store.js'
 import { createDesktopAgentSession, listDesktopAgentSessions } from '../../../src/sessions/desktop.js'
@@ -459,7 +459,7 @@ it.skipIf(!postgresUrl)('PostgreSQL 重连后复用已提交的终态和短 ID',
 })
 
 it('双向收件箱重启后按 Run 恢复，消费失败回滚且发送重放不重复入箱', async () => {
-  const { createAgentInbox } = await import('@gugu/subagent/inbox')
+  const { createAgentInbox } = await import('@gugu/subagent-store/inbox')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-inbox-'))
   const path = join(directory, 'agent.sqlite')
   const secret = '合成收件箱密钥'
@@ -579,7 +579,7 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
 })
 
 it('父子双向传递图片与文件，仅接收会话可转发副本，重放与越权不生成副本', async () => {
-  const { createAgentInbox } = await import('@gugu/subagent/inbox')
+  const { createAgentInbox } = await import('@gugu/subagent-store/inbox')
   const directory = await mkdtemp(join(tmpdir(), 'gugu-transfer-'))
   const path = join(directory, 'core.sqlite')
   await initializeSqlite(path)

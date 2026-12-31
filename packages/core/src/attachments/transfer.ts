@@ -8,8 +8,8 @@ import { CHAT_ATTACHMENT_DIRECTORY, chatAttachmentStorageKey, classifyChatAttach
 export { transferIssue } from '@gugu/agent/attachments/transfer'
 import { TransferInputError, transferItems, type TransferFile } from '@gugu/agent/attachments/transfer'
 import type { RunIdentity } from '@gugu/agent/models'
-import type { TransferStorage } from '@gugu/subagent/transfer'
-export { transferDigest, withTransferStorage, subagentTransfer, type TransferStorage, type TransferDelivery } from '@gugu/subagent/transfer'
+import type { TransferStorage } from '@gugu/subagent-store/transfer'
+export { transferDigest, withTransferStorage, subagentTransfer, type TransferStorage, type TransferDelivery } from '@gugu/subagent-store/transfer'
 type OpenFile = (path: string) => Promise<{ handle: FileHandle; size: number } | null>
 const unavailable = () => new Error('无法传递该附件')
 // 单次调用也按单文件预算封顶，防止十项并发占用十倍空间。
