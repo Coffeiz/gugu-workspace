@@ -11,7 +11,7 @@ type Providers = typeof nativeProviders
 type AcpId = { [K in keyof Providers]: Providers[K]['protocol'] extends 'acp' ? K : never }[keyof Providers]
 export type Command = (args: string[], timeout?: number, maxBuffer?: number) => Promise<{ stdout: string; stderr: string }>
 
-export type AcpPermissionConfig = { configId: string; values: Partial<Record<ApprovalMode, string>> }
+type AcpPermissionConfig = { configId: string; values: Partial<Record<ApprovalMode, string>> }
 
 export interface AcpProvider {
   conversationGateway?(): {

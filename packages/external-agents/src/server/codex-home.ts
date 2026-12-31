@@ -77,7 +77,7 @@ async function configure(source: string, home: string) {
   }
 }
 
-export type CodexLogin = { accessToken: string; chatgptAccountId: string; chatgptPlanType: string | null }
+type CodexLogin = { accessToken: string; chatgptAccountId: string; chatgptPlanType: string | null }
 type Launch = { home: string; scope: string; login: CodexLogin; stamp: string; instance: string }
 
 // 原生进程只负责认证和旧历史只读导入。执行进程经标准输入接收短期凭据，不接收刷新令牌。

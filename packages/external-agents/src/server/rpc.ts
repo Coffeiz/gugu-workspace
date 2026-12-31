@@ -12,7 +12,7 @@ export function missingRollout(target: string | undefined, error: unknown) {
   const e = object(error)
   return !!target && e.code === -32600 && e.message === 'no rollout found for thread id ' + target
 }
-export function sanitizeErrorText(value: unknown): string | undefined {
+function sanitizeErrorText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const text = value
     .replace(/(bearer\s+|(?:password|api[_-]?key|token|secret)["']?\s*[:=]\s*["']?)[^\s"']+/gi, '$1***')

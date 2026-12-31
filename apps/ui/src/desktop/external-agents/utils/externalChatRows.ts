@@ -13,7 +13,7 @@ import { local } from './locale'
 const IMAGE_PATH_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/iu
 
 /** 识别外部 agent 的看图工具并提取单行文件路径。 */
-export function externalImagePath(tool: ExternalToolCard): string | undefined {
+function externalImagePath(tool: ExternalToolCard): string | undefined {
   const isImageAction = tool.action === 'image' || tool.title === 'imageView'
   const isReadAction = tool.action === 'read' || (tool.toolName ?? tool.title) === 'read_file' || tool.toolName === 'read'
   if (!isImageAction && !isReadAction) return
@@ -23,7 +23,7 @@ export function externalImagePath(tool: ExternalToolCard): string | undefined {
 }
 
 /** 识别外部 agent 的生图工具（含咕咕 MCP generate_image）并提取输出图片路径。 */
-export function externalGeneratedImagePath(tool: ExternalToolCard): string | undefined {
+function externalGeneratedImagePath(tool: ExternalToolCard): string | undefined {
   const isMcpGen = tool.serverName === 'gugu' && tool.businessToolName === 'generate_image'
   const isNativeGen = !tool.serverName && (tool.action === 'generate_image' || tool.title === 'imageGeneration')
   if (!isMcpGen && !isNativeGen) return
