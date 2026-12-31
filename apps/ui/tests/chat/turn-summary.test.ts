@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, watch } from 'vue'
 import { useTurnCollapse } from '@/components/common/chat/messages/tools/useTurnCollapse'
-import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries } from '@/components/common/chat/messages/tools/turnSummary'
+import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries, shouldKeepAssistantVisible } from '@/components/common/chat/messages/tools/turnSummary'
 
 describe('整轮工作过程折叠计划', () => {
   it('有已确认的最终回复且存在中间过程时折叠，并按用户发消息到最终回复计算耗时', () => {
@@ -183,6 +183,26 @@ describe('整轮工作过程折叠计划', () => {
       { key: 't1', role: 'tool', hasTools: true, streaming: true },
       { key: 'steer1', role: 'user', isSteer: true, hasText: true, timestamp: '2026-12-29T10:00:10Z' },
     ], { active: true })).toEqual([])
+  })
+
+  it('中间助手消息含围栏代码块或超过 2 行非空内容时保留可见，单行或行内代码仍收纳', () => {
+    expect(shouldKeepAssistantVisible('paths: `src/a.ts` 继续检查')).toBe(false)
+    expect(shouldKeepAssistantVisible('第一行\n\n第二行')).toBe(false)
+    expect(shouldKeepAssistantVisible('第一行\n第二行\n第三行')).toBe(true)
+    expect(shouldKeepAssistantVisible('```mermaid\ngraph TD; A-->B\n```')).toBe(true)
+    expect(shouldKeepAssistantVisible('```smart_view\n{}\n```')).toBe(true)
+    expect(shouldKeepAssistantVisible('', '<table><tr><td>1</td></tr></table>')).toBe(true)
+
+    expect(planTurnWorkSummaries([
+      { key: 'u1', role: 'user', hasText: true },
+      { key: 't1', role: 'tool', hasTools: true },
+      { key: 'a1', role: 'assistant', hasText: true, keepVisible: shouldKeepAssistantVisible('结论\n- 第一项\n- 第二项') },
+      { key: 't2', role: 'tool', hasTools: true },
+      { key: 'a2', role: 'assistant', hasText: true },
+    ])).toEqual([
+      { key: 'u1', startIndex: 1, endIndex: 1, finalIndex: 4, elapsedMs: undefined },
+      { key: 'u1:1', startIndex: 3, endIndex: 3, finalIndex: 4, elapsedMs: undefined },
+    ])
   })
 })
 

@@ -31,11 +31,11 @@ Folding uses a **keep-visible allowlist**: only explicitly listed rows remain ou
 - `user` (trigger message): marks the turn start and provides the stable summary key.
 - **Final Replies (consecutive trailing confirmed `assistant` text)**: scanning backward from the end of the turn, every completed assistant reply stays visible (1..N). A short follow-up after a background task—or multi-message replies—never hides the main answer.
 - `member` / `interaction`: inter-agent messages and confirmation cards stay visible and split adjacent segments.
-- `keepVisible`: media and file items grouped into Artifacts.
+- `keepVisible`: media and file items grouped into Artifacts, plus intermediate assistant messages matching the delivery allowlist (containing fenced code blocks ` ``` ` such as Mermaid/smart view/code blocks, more than 2 non-empty lines for reports/tables/lists, or rendered HTML containing `<pre>`/`<table>`; inline code `` `...` `` does not qualify).
 
 **Folded into Work Summary by default:**
 - Regular tool calls (file read/edit, commands, search)
-- Short transition notes between tool calls
+- Short transition notes between tool calls (1–2 lines, even when containing inline code)
 - Context compaction notices (`context_compacted`) and system progress rows (`system`)
 
 **No-fold guards**: active/streaming turns, rows that are `waiting` or interrupted, or turns whose last row is not a confirmed `assistant` text reply.

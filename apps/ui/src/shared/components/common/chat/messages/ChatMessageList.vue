@@ -162,7 +162,7 @@ import TurnArtifacts from './tools/TurnArtifacts.vue'
 import { type TurnArtifactItem, extractTurnArtifacts, needsSentFileDetails } from './tools/turnArtifacts'
 import { useTurnCollapse } from './tools/useTurnCollapse'
 import TurnWorkSummary from './tools/TurnWorkSummary.vue'
-import { planTurnWorkSummaries, type TurnSummaryCandidate } from './tools/turnSummary'
+import { planTurnWorkSummaries, shouldKeepAssistantVisible, type TurnSummaryCandidate } from './tools/turnSummary'
 import { isSteeredMessage } from '../queue/steeredMessage'
 import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
@@ -403,6 +403,7 @@ const turnPlans = computed(() => {
       hasText: Boolean(msg.text?.trim() || msg.html?.trim()),
       hasTools: Boolean(row.tools?.length),
       hasFiles: Boolean(msg.files?.length),
+      keepVisible: role === 'assistant' && shouldKeepAssistantVisible(msg.text, msg.html),
       streaming: Boolean(msg.streaming),
       interrupted: isInterruptedOutcome(msg.runOutcome) || toolInterrupted,
       timestamp: msg._createdAt,

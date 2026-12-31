@@ -42,8 +42,25 @@ export function formatTurnWorkedLabel(elapsedMs?: number): string {
 }
 
 /**
+ * 中间助手消息白名单：
+ * - 包含围栏代码块（```），覆盖 Mermaid、智能界面（smart_view / gugu-view）和代码块；
+ * - 或非空行数 > 2（覆盖表格、多条列表和多段报告）。
+ * 行内代码（`...`）不计入白名单，避免单行过程思考因带文件名/命令而留在折叠抽屉外。
+ */
+export function shouldKeepAssistantVisible(text?: string, html?: string): boolean {
+  const raw = text?.trim()
+  if (raw) {
+    if (/(^|\n)[ \t]*```/u.test(raw)) return true
+    const nonEmptyLines = raw.split(/\r?\n/u).filter(line => line.trim().length > 0)
+    if (nonEmptyLines.length > 2) return true
+  }
+  if (html?.trim() && /<(pre|table)\b/iu.test(html)) return true
+  return false
+}
+
+/**
  * 白名单不收纳策略：
- * - 回合内始终保持可见：`user`（触发消息）、末尾连续的已确认 `assistant` 正文回复（含后台任务收尾确认或分段回复）、`member`（智能体间消息）、`interaction`（确认/审批卡），以及 `keepVisible`（生成的图片、查看的图片、发送的文件附件）。
+ * - 回合内始终保持可见：`user`（触发消息）、末尾连续的已确认 `assistant` 正文回复（含后台任务收尾确认或分段回复）、`member`（智能体间消息）、`interaction`（确认/审批卡），以及 `keepVisible`（生成的图片、查看的图片、发送的文件附件，或含围栏代码块／超过 2 行非空内容的中间助手报告）。
  * - 其余内容（普通工具组、中间助手文本、上下文压缩提示、系统过程提示及未来新增的内部步骤）在回合有已确认最终回复时统一收纳进「工作了 xx」。
  * - 若该轮仍在执行、流式输出中、存在待确认（waiting）或没有已确认最终回复，保持原始展开布局。
  */
