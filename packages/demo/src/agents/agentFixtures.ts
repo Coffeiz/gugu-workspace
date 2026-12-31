@@ -231,6 +231,7 @@ export function useExternalAgents() {
     loggingIn: ref(null),
     changingMcp: ref(null),
     detailLoading: ref(false),
+    detailFromCache: ref(false),
     reconciling: ref(false),
     savingPreference: ref(false),
     switchingWorkspace: ref(false),
