@@ -17,7 +17,7 @@ function fixture() {
 
 it('按授权目录搜索原名，拒绝额外参数，六类查询按同一契约校验，工作区去重并剔除路径', async () => {
   const tools = fixture()
-  const catalog = tools.catalog(['gugu'])
+  const catalog = tools.catalog(['gugu'], true)
   expect(tools.search(catalog, { names: ['note_search', 'shell'] }))
     .toMatchObject({ results: [{ schema: { function: { name: 'note_search' } } }], rejected: ['shell'] })
   expect(catalog.filter(t=>t.name.startsWith('agent_')).map(t=>t.name).sort()).toEqual(
@@ -330,7 +330,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   ] as const) {
     const read = await call('gugu_call_tool', { tool_name:'agent_read', arguments:{ ...reference, limit:1 } })
     const wait = await call('gugu_call_tool', { tool_name:'agent_wait', arguments:{
-      targets:[reference], background:true, timeout:1,
+      targets:[reference],
     } })
     for (const response of [read, wait]) {
       expect(response.result).toMatchObject({isError:true, structuredContent:{code}})
@@ -427,7 +427,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   invokeDriver.mockRestore()
   expect(gate).toHaveBeenCalled()
   gate.mockClear()
-  const wake = { targets: [{ target, delivery_id: delivery }], background: true, timeout: 30 }
+  const wake = { targets: [{ target, delivery_id: delivery }] }
   gate.mockResolvedValueOnce(false)
   await expect(invoke('agent_wait', wake)).resolves.toMatchObject({ code: 'denied' })
   expect(store.pendingWaits()).toEqual([])
@@ -540,7 +540,7 @@ it('五个业务域在隔离 Core 写入，保留版本、原文、画布原子�
   const call = async (name: string, args: Record<string, unknown>) => tools.call(name, args, 'test',
     () => { if (!active) throw new Error('已撤权') },
     { write, detail: async () => true, settings: unused, validateSend() { throw new Error() }, root: unused }) as Promise<Record<string, number>>
-  const catalog = tools.catalog(['gugu'])
+  const catalog = tools.catalog(['gugu'], true)
   const summary = tools.search(catalog, { module: 'note' }) as { results: { name: string }[] }
   expect(summary.results.map(r => r.name)).toContain('note_append')
   expect(JSON.stringify(summary)).not.toContain('inputSchema')

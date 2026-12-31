@@ -740,7 +740,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       expect(stopped).toEqual([])
       const targets = [{ target: 'session:' + session.id, run_id: identity.runId }]
       const registered = await waitForAgents(
-        { targets, background: true },
+        { targets },
         ownerId,
         'session:' + source.id,
         scope.signal,
@@ -842,7 +842,7 @@ it.each(['completed','failed'])('外部会话两次投递登记后重启，后�
         const { delivery_id } = params.args as { delivery_id: string }
         return { snapshot: { delivery_id, wake_binding: 'a'.repeat(64), status: delivery_id === 'first' ? 'running' : 'queued', stale: false } }
       }, runtime.db)
-      const registered = await waitForAgents({ targets, mode: 'all', background: true }, ownerId,
+      const registered = await waitForAgents({ targets, mode: 'all' }, ownerId,
         'session:' + source.id, signal, async ref => {
           const result = await sessions.read(parent, { session_id: Number(target.slice(8)), view: 'status',
             delivery_id: ref.delivery_id, limit: 1 }, signal)
@@ -923,7 +923,9 @@ it('协作按已授权分支转换整数和布尔值，保留正文和目标引�
   const grants = ['agent_list', 'agent_read', 'agent_set', 'agent_send', 'agent_wait', 'agent_message']
   const target = 'session:42'
   const targets = [{ target, run_id:'run' }]
-  expect(resolveAgentAction('agent_wait', { targets, timeout:'10' }, grants)?.args.timeout).toBe(10)
+  expect(resolveAgentAction('agent_wait', { targets, timeout:'10' }, grants)).toBeNull()
+  expect(resolveAgentAction('agent_wait', { targets, background:true }, grants)).toBeNull()
+  expect(resolveAgentAction('agent_wait', { targets }, grants)?.args).toMatchObject({ targets })
   expect(resolveAgentAction('agent_set', { target, list_models:'false' }, grants)?.args.list_models).toBe(false)
   expect(resolveAgentAction('agent_list', { include_creators:'true' }, grants)?.args.include_creators).toBe(true)
   expect(resolveAgentAction('agent_create', {
@@ -993,7 +995,7 @@ it('协作授权按动作裁剪，拒绝旧名、混合分支和伪造身份', (
   expect(
     resolveAgentAction(
       'agent_wait',
-      { targets: [{ target: 'session:5', run_id: 'a' }], background: true },
+      { targets: [{ target: 'session:5', run_id: 'a' }] },
       ['agent_read'],
       true,
     ),
@@ -1020,26 +1022,26 @@ it('设置查询只公开普通设置，隐藏审批状态和宿主版本', () =
 it('同一外部会话按投递编号分别等待，内置和 MCP 共用判重规则', async () => {
   const target = 'session:2147483650'
   const targets = ['first', 'second'].map(delivery_id => ({ target, delivery_id }))
-  const grants = ['agent_read', 'agent_inspect', 'agent_wait']
+  const grants = ['agent_read', 'agent_inspect', 'agent_wait', 'external_wake']
   const signal = new AbortController().signal
   const read = async ({ delivery_id }: { delivery_id?: string }) => ({
     delivery_id, status: delivery_id === 'first' ? 'completed' : 'running', can_wake: true,
   })
-  for (const options of [{}, { background: false }]) {
-    const input = { targets, timeout: 300, mode: 'any', ...options }
-    for (const external of [false, true]) {
-      expect(resolveAgentAction('agent_wait', input, grants, external)?.args.targets).toEqual(targets)
-    }
-    expect(await waitForAgents(input, 'test', 'session:1', signal, read)).toMatchObject({
-      state: 'ready', pending: [targets[1]],
-      results: [{ delivery_id: 'first', status: 'completed' }, { delivery_id: 'second', status: 'running' }],
-    })
-    const duplicate = collaborationInputError({ id: 'call', name: 'call_tool', input: {
-      tool_name: 'agent_wait', arguments: { ...input, targets: [targets[0], targets[0]] },
-    } }, grants)
-    expect(duplicate?.value).toMatchObject({ issues: [{ path: 'targets', rule: 'uniqueItems' }] })
+  const input = { targets, mode: 'any' }
+  for (const external of [false, true]) {
+    expect(resolveAgentAction('agent_wait', input, grants, external)?.args.targets).toEqual(targets)
+    expect(resolveAgentAction('agent_wait', { ...input, background: false }, grants, external)).toBeNull()
+    expect(resolveAgentAction('agent_wait', { ...input, timeout: 300 }, grants, external)).toBeNull()
   }
-  expect(await waitForAgents({ targets, mode: 'all', background: true }, 'test', 'session:1', signal, read, false, true))
+  expect(await waitForAgents(input, 'test', 'session:1', signal, read)).toMatchObject({
+    state: 'ready', pending: [targets[1]],
+    results: [{ delivery_id: 'first', status: 'completed' }, { delivery_id: 'second', status: 'running' }],
+  })
+  const duplicate = collaborationInputError({ id: 'call', name: 'call_tool', input: {
+    tool_name: 'agent_wait', arguments: { ...input, targets: [targets[0], targets[0]] },
+  } }, grants)
+  expect(duplicate?.value).toMatchObject({ issues: [{ path: 'targets', rule: 'uniqueItems' }] })
+  expect(await waitForAgents({ targets, mode: 'all' }, 'test', 'session:1', signal, read, false, true))
     .toMatchObject({ state: 'registered', pending: [targets[1]] })
   expect(await waitForAgents({ targets, mode: 'all' }, 'test', 'session:1', signal,
     async watch => ({ ...watch, status: 'completed' }))).toMatchObject({ state: 'ready', pending: [] })
@@ -1054,8 +1056,8 @@ it('等待精确绑定执行，循环、取消和未知状态不会误报完成'
   const signal = new AbortController().signal
   const stop = new AbortController()
   const read = async () => ({ status: 'running', run_id: 'b' })
-  expect(await waitForAgents({ targets: [b], background: true }, 'test', a.target, signal, read))
-    .toMatchObject({ code: 'unsupported', error: expect.stringContaining('background') })
+  expect(await waitForAgents({ targets: [b] }, 'test', a.target, signal, read))
+    .toMatchObject({ code: 'unsupported', error: expect.stringContaining('agent_read') })
   const first = waitForAgents({ targets: [b] }, 'test', a.target, stop.signal, read)
   expect(await waitForAgents({ targets: [a] }, 'test', b.target, signal, read)).toMatchObject({ code: 'cycle' })
   stop.abort()
@@ -1084,10 +1086,9 @@ it('等待精确绑定执行，循环、取消和未知状态不会误报完成'
   ]) {
     expect(await waitForAgents({ targets, mode }, 'test', a.target, signal, mixed, true)).toMatchObject({ state })
   }
-  expect(await waitForAgents({ targets: [b], timeout: 1 }, 'test', a.target, signal, read)).toMatchObject({
-    state: 'timed_out',
-    timed_out: true,
-  })
+  expect(await waitForAgents({ targets: [b] }, 'test', a.target, signal,
+    async () => ({ status: 'running', run_id: 'b', can_wake: true }), false, true))
+    .toMatchObject({ state: 'registered', timed_out: false, pending: [b] })
 })
 
 it('目录翻页复核来源和已读前缀，空目录仍能发现可创建类型', async () => {
@@ -1107,15 +1108,16 @@ it('目录翻页复核来源和已读前缀，空目录仍能发现可创建类�
   expect(await page('a')).toMatchObject({ sessions: [], creators: [{ driver: 'gugu', create: 'confirm' }] })
 })
 
-it('读取阻塞仍能中断、超时并释放同来源的等待', async () => {
+it('取消等待时释放同来源的等待', async () => {
   const controller = new AbortController()
-  const input = { targets: [{ target: 'session:2', run_id: 'b' }], timeout: 1 }
-  const stalled = () => new Promise<never>(() => {})
-  const wait = (signal: AbortSignal) => waitForAgents(input, 'slow', 'session:1', signal, stalled)
-  const first = wait(controller.signal)
+  const input = { targets: [{ target: 'session:2', run_id: 'b' }] }
+  const wait = (signal: AbortSignal) => waitForAgents(input, 'slow', 'session:1', signal, async (_w, sig) => {
+    sig.throwIfAborted()
+    return { status: 'running', run_id: 'b', can_wake: true }
+  }, false, true)
   controller.abort()
-  await expect(first).rejects.toThrow()
-  expect(await wait(new AbortController().signal)).toMatchObject({ state: 'timed_out', timed_out: true })
+  await expect(wait(controller.signal)).rejects.toThrow()
+  expect(await wait(new AbortController().signal)).toMatchObject({ state: 'registered', timed_out: false })
 })
 
 it('仅接受统一工具名和明确授权，转发不能绕过校验', () => {
@@ -1181,7 +1183,7 @@ it('公开协作工具的分支拒绝未声明字段与空值', () => {
     ['agent_cancel', { target, delivery_id: 'd' }],
     ['agent_cancel', { target: child, run_id: 'child-run' }],
     ['agent_wait', {}],
-    ['agent_wait', { targets: [{ target, run_id: 'r' }, { target: child }], timeout: 600 }],
+    ['agent_wait', { targets: [{ target, run_id: 'r' }, { target: child }] }],
   ] as const
   for (const [name, input] of examples) {
     expect(resolveAgentAction(name, input, grants), name).not.toBeNull()
@@ -1194,8 +1196,8 @@ it('公开协作工具的分支拒绝未声明字段与空值', () => {
     const cursor = 'x'.repeat(count)
     expect(!!resolveAgentAction('agent_read', { target, cursor }, grants)).toBe(valid)
   }
-  for (const timeout of [0, 601, '1.5', 1.5]) {
-    expect(resolveAgentAction('agent_wait', { timeout, targets: [{ target, run_id: 'r' }] }, grants)).toBeNull()
+  for (const extra of [{ timeout: 1 }, { timeout: 600 }, { background: true }, { background: false }]) {
+    expect(resolveAgentAction('agent_wait', { ...extra, targets: [{ target, run_id: 'r' }] }, grants)).toBeNull()
   }
 })
 
@@ -1282,7 +1284,7 @@ it('等待区分错误引用、核对后仍未知的结果和不可见目标', a
   expect(await query('old')).toMatchObject({ state: 'unknown', results: [{ code: 'outcome_unknown' }] })
   expect(await query(null)).toMatchObject({ code: 'not_found' })
   for (const code of ['target_unavailable', 'delivery_not_found']) {
-    const result = await waitForAgents({targets:[target],background:true}, 'report','session:1',
+    const result = await waitForAgents({targets:[target]}, 'report','session:1',
       new AbortController().signal, async () => ({ ...target, status:'unknown', stale:true, code }), false, true)
     expect(result).toMatchObject({code, target:target.target})
     expect(result).not.toHaveProperty('wait_id')

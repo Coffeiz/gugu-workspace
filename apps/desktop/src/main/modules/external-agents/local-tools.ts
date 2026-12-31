@@ -69,7 +69,7 @@ export function localTools(
       if ('error' in r) throw new Error()
       return { name: r.call.name, args: r.call.input as Row }
     },
-    wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,args.background===true),
+    wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,true),
     waitState, historyPage, pendingInteraction: publicPendingInteraction,
     creationBatch, catalog: externalBusinessCatalog, collaboration:resolveCollaboration, result:projectAgentResult,
     parse: parseExternalTool, invalidInput: externalInputError,

@@ -106,7 +106,7 @@ test('子会话等待准确传递执行号，历史读取不接受执行号', ()
   const run_id = '01234567-abcd-4123-9123-456789abcdef'
   const input = { targets: [{ target, run_id }] }
   assert.deepEqual(resolveAgentAction('agent_wait', input, ['agent_wait'])?.args,
-    { childId: '1234abcd', runId: run_id, timeout: 60 })
+    { childId: '1234abcd', runId: run_id })
   assert.equal(resolveAgentAction('agent_read', { target, run_id }, ['agent_inspect']), null)
   const row = receipt('agent_wait', { childId: '1234abcd', run_id, status: 'completed', finalMessage: '指定轮次' })
   assert.equal(row.run_id, run_id)

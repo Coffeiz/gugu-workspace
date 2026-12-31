@@ -20,7 +20,6 @@ const limit = z.number().int().min(1).max(50).optional()
 const readLimit = z.number().int().min(1).max(20).optional()
 const model = { model_id: ref.optional(), reasoning_effort: text(40).optional() }
 const workspace_id = z.union([z.number().int().positive(), z.string().regex(/^(personal|desktop:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/)])
-const timeout = z.number().int().min(1).max(600).optional()
 const subagentType = z.literal('subagent')
 const sessionType = z.literal('session')
 const filter = {
@@ -39,10 +38,10 @@ const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 stat
 const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
-  agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 等；要对方主动回报，在 message 里写明回报方式。`,
+  agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 登记后台等待；要对方主动回报，在 message 里写明回报方式。`,
   agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
-  agent_wait: '派单后等对方结果用本工具，不等就结束本轮则对方产出不会自动回到本会话。单个子任务用 targets:[{target}] 等当前轮，可附该子任务的 run_id 回查指定执行。用派单目标和对应投递号等待任务。同一会话可等待不同投递，每条各占一项，reported 回报无需等待。失败原因见 results[].failure，retryable 不代表可安全重复派发。设为 background=true 时登记后台唤醒（需要来源和目标均支持），长任务用它登记后结束本轮，唤醒后自动续跑。返回 state 取 ready/registered/interaction/timed_out/unknown/aborted。内置空对象用于等待后台收件箱。',
+  agent_wait: '登记后台等待（1–8 个 target，mode=any/all）后结束本轮，完成/失败/需审批时自动唤醒续跑；目标已结束或需审批时直接返回当前结果。不等就结束本轮则对方产出不会自动回到本会话。无法登记时用 agent_read 查询。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
   agent_set: '查询或修改会话模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。',
@@ -185,11 +184,10 @@ add(
   z.strictObject({
     targets: z.array(z.strictObject({ target: child, run_id: z.string().uuid().optional() })).length(1),
     mode: z.enum(['any', 'all']).optional(),
-    timeout,
   }),
   (v) => {
     const target = (v.targets as Row[])[0]!
-    return { childId: childId(target), ...(typeof target.run_id === 'string' && { runId: target.run_id }), timeout: v.timeout ?? 60 }
+    return { childId: childId(target), ...(typeof target.run_id === 'string' && { runId: target.run_id }) }
   },
 )
 
@@ -266,7 +264,7 @@ function allowsAction(action: Action, grants: readonly string[], external: boole
   const binding = actions[action]
   if (external && !binding.external) return false
   if (action === 'waitForSessions')
-    return grants.includes('agent_read') && (external || grants.includes('agent_wait'))
+    return grants.includes('agent_read') && grants.includes(external ? 'external_wake' : 'agent_wait')
   if (action === 'waitForMixedTargets')
     return ['agent_read', 'agent_inspect', 'agent_wait'].every(grant => grants.includes(grant))
   return grants.includes('grant' in binding ? binding.grant : binding.handler)

@@ -2288,7 +2288,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
       } else if (externalWait) {
         if (++parentRequests === 1) {
           block = { type: 'tool_use', id: 'external-wait', name: 'agent_wait', input: {
-            background: true, mode: 'all', timeout: 60,
+            mode: 'all',
             targets: ['external-first','external-next'].map(delivery_id => ({ target: 'session:2147483652', delivery_id })),
           } }
         } else {
@@ -2309,7 +2309,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
         }
         block = mode === '收件箱等待' && parentRequests === 2
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
-          : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { targets:[{target:'child:'+row.child_id}], ...(timed ? { timeout: 1 } : {}) } }
+          : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { targets:[{target:'child:'+row.child_id}] } }
           : { type: 'text', text: directReply ? '已派单，助手正在处理。' : '' }
       } else if (mode === '同父连续续聊' && !messages.includes('续聊答复二')) {
         const { rows: [row] } = await sql<{ child_id: string }>`SELECT child_id FROM agent_subagent_bindings`.execute(runtime.db)
