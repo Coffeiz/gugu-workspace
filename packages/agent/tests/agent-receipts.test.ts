@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatToolResult, formatReceiptFields } from '../dist/providers/tool-result-format.js'
-import { collaborationInputError, externalAgentTools, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
+import { collaborationCall, collaborationInputError, externalAgentTools, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
 
 const run = { childId: 'a', agentId: 'builtin:searcher', runId: 'r', updatedAt: 'now', status: 'queued' }
 function receipt(name: string, result: object, input?: object) {
@@ -146,4 +146,26 @@ test('子会话按执行号读取查不到时标记失效，外部会话回读�
 
   const external = receipt('agent_read', { session_id: 1, snapshot: { status: 'unknown', stale: true } })
   assert.equal((external.snapshot as Record<string, unknown>).stale, true)
+})
+
+test('call_tool 包装的协作调用归一为处理器直连形态，不把内部处理器名留给下游注册表', () => {
+  const grants = ['agent_list', 'agent_read', 'agent_inspect', 'agent_set', 'agent_send', 'agent_message']
+  for (const [name, args, handler, expected] of [
+    ['agent_read', { target: 'child:1234abcd', limit: 5 }, 'agent_inspect',
+      { childId: '1234abcd', history: true, limit: 5 }],
+    ['agent_read', { target: 'session:42', limit: '5' }, 'agent_read',
+      { limit: 5, session_id: 42, view: 'timeline' }],
+    ['agent_list', { type: 'subagent', limit: 5 }, 'agent_inspect', { limit: 5 }],
+    ['agent_set', { target: 'session:42', list_models: 'false' }, 'agent_set',
+      { list_models: false, session_id: 42, action: 'get' }],
+    ['agent_send', { target: 'child:1234abcd', message: '核对' }, 'agent_message',
+      { action: 'send', childId: '1234abcd', message: '核对' }],
+  ] as const) {
+    const call = collaborationCall({ id: 'c1', name: 'call_tool', input: { tool_name: name, arguments: args } }, grants)
+    assert.equal(call?.name, handler)
+    assert.deepEqual(call?.input, expected)
+  }
+  // 非协作工具仍保留 call_tool 包装，交给宿主自己的转发解析。
+  const business = { id: 'c2', name: 'call_tool', input: { tool_name: 'lookup', arguments: { query: 'x' } } }
+  assert.deepEqual(collaborationCall(business, grants), business)
 })

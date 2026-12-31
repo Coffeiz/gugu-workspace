@@ -443,11 +443,8 @@ export function collaborationCall(call: ToolCall, grants?: readonly string[]): T
   const operation = resolveAgentAction(name, input, grants)
   if (!operation) return null
   const handler = hostOperation(operation.action, false)
-  if (operation.action === 'waitForSessions' || operation.action === 'waitForMixedTargets')
-    return { ...call, name: handler, input: operation.args }
-  return call.name === 'call_tool'
-    ? { ...call, input: { tool_name: handler, arguments: operation.args } }
-    : { ...call, name: handler, input: operation.args }
+  // 协作调用统一归一为处理器直连形态：公开工具名与处理器名不同，不能留在 call_tool 包装里让下游按注册表查公开名。
+  return { ...call, name: handler, input: operation.args }
 }
 
 export function publicPendingInteraction(value: Row) {

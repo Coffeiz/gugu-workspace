@@ -911,7 +911,8 @@ it('协作分页在路由前适配整数字符串，保留范围与类型检查'
     for (const limit of [5, '5']) {
       const input = { tool_name: name, arguments: { ...args, limit } }
       const call = collaborationCall({ id: 'test', name: 'call_tool', input }, grants)
-      expect(call?.input).toMatchObject({ arguments: { limit: 5 } })
+      expect(call?.name).not.toBe('call_tool')
+      expect(call?.input).toMatchObject({ limit: 5 })
     }
     for (const limit of ['0', '51', '3.1', '1e1', '', true, null, ['5']]) {
       expect(resolveAgentAction(name, { ...args, limit }, grants)).toBeNull()
