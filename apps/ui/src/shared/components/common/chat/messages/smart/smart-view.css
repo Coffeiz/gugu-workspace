@@ -43,8 +43,7 @@
 :deep(.chat-smart-section) {
   display:grid; align-content:start; gap:var(--smart-gap);
 }
-/* 相邻分区用留白区分，双栏首项直接对齐。需要横线时由 divider 指定。 */
-:deep(.chat-smart-layout[data-columns="1"] > * + :is(.chat-smart-section,.chat-smart-split:has(.chat-smart-section))) { margin-block-start:var(--smart-gap) }
+/* 分区与相邻内容统一由 .chat-smart-layout 的 gap 留白，避免同一 --smart-gap 叠加两次。需要横线时由 divider 指定。 */
 :deep(.msg-bubble.md-body .md-view .chat-smart-layout-view h4) { margin: 0; font-size: var(--font-size-sm); }
 :deep(.md-view .chat-smart-layout-view .chat-smart-row) {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs);
