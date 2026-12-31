@@ -6,7 +6,7 @@ export { SubagentServiceError, createSubagentService } from '@gugu/agent/subagen
 
 type Assert<T extends true> = T
 
-/** 编译期护栏：core 的状态实现必须满足 @gugu/agent 声明的编排端口，签名漂移即类型错误。 */
+/** 编译期护栏：本包的状态实现必须满足 @gugu/agent 声明的编排端口，签名漂移即类型错误。 */
 export type SubagentPortCheck =
   Assert<ReturnType<typeof createSubagentDeliveryStore> extends SubagentDeliveryPort ? true : false>
   & Assert<ReturnType<typeof createAgentInbox> extends SubagentInboxPort ? true : false>

@@ -231,6 +231,7 @@
     "@gugu/sandbox": "workspace:*",
     "@gugu/scheduler": "workspace:*",
     "@gugu/search": "workspace:*",
+    "@gugu/subagent": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@node-rs/jieba": "2.0.1",
     "fast-xml-parser": "5.11.2",

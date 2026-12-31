@@ -60,7 +60,7 @@ Built-in tools depend on host wiring. External MCP operates on authorized persis
 
 ## Inbox and recovery
 
-The [shared inbox](../../../packages/core/src/subagent/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
+The [shared inbox](../../../packages/subagent/src/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
 
 [Native claiming](../../../packages/core/src/sessions/native-inbox.ts) freezes a batch transactionally. The [Desktop scheduler](../../../packages/external-agents/src/server/inbox.ts) serializes each target. Assignments run separately. Reports group by target, original run and binding. User input has priority. Suppose the original run finished successfully and the source is idle. Reports arriving at 0 and 700 ms are eligible together from 800 ms. The second does not restart the timer. Of 17 matching reports at claim time, up to 16 enter the first batch and one remains.
 
@@ -73,7 +73,7 @@ flowchart TD
   C -->|unknown| F[Keep receipt and reconcile history]
 ```
 
-[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 60 seconds. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/core/src/subagent/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
+[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 60 seconds. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/subagent/src/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
 
 ## When a group sees no reply
 

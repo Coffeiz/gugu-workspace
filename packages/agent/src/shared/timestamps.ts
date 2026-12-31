@@ -28,6 +28,13 @@ export function utc(value: unknown): string {
   return `${parsed.toISOString().slice(0, 19).replace('T', ' ')}${fraction === '000000' ? '' : `.${fraction}`}+00:00`
 }
 
+export function databaseTime(value: string, backend: 'sqlite' | 'postgres'): string {
+  const normalized = utc(value)
+  return backend === 'postgres'
+    ? normalized
+    : normalized.replace('+00:00', '').replace(/(?<=\d{2}:\d{2}:\d{2})$/, '.000000')
+}
+
 /**
  * 把数据库时间转成 epoch 微秒。数据库保留微秒，用 Date 解析会截断到毫秒，
  * 让到期判定提前，也让前后 1 微秒的任务被当成同一时刻。

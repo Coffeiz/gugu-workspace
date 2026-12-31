@@ -994,6 +994,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
+      '@gugu/subagent':
+        specifier: workspace:*
+        version: link:../subagent
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1280,6 +1283,31 @@ importers:
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/subagent:
+    dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../database
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      kysely:
+        specifier: 0.29.8
+        version: 0.29.8
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 6.0.3
         version: 6.0.3

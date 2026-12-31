@@ -2,6 +2,8 @@ import { historyCursor, historyMessage, invalidHistoryCursor, readHistoryCursor 
 import { buildToolSummary, parseToolError, publicActivityToolName, readActivity, type ToolSummary } from './activity.js'
 import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { sql, type Kysely } from 'kysely'
+import { boundPostgresSession } from '@gugu/subagent/session-binding'
+export { boundPostgresSession }
 import { dataContext } from '../contracts/index.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type {
@@ -57,24 +59,6 @@ export function projectSessionMessageContent(row: Pick<MessageRow, 'content' | '
 export const desktopSessionDeliveryTarget = sql`(s.source IS NULL OR s.source='web')
   AND (coalesce(s.chat_type,'c2c')='c2c' OR (s.chat_type='group' AND EXISTS (
     SELECT 1 FROM desktop_im_sessions im WHERE im.owner_id=s.user_id AND im.session_id=s.id)))`
-
-/** 跨会话协作只使用当前绑定。工具投递是内部事件，不能伪造 IM 主人来信。 */
-export async function boundPostgresSession(db: Kysely<any>, owner: string, id: number,
-  origin?: { platform: string; botId: string; platformUserId: string; chatType: 'c2c' | 'group'; chatId: string | null }) {
-  // 以 IM 身份发起协作时，另核对密封调度记录里的原始发言人和路由。
-  const sender = origin ? sql`AND b.platform=${origin.platform} AND s.bot_id=${origin.botId}
-    AND b.owner_platform_user_id=${origin.platformUserId} AND s.chat_type=${origin.chatType}
-    ${origin.chatType === 'group' ? sql`AND s.chat_id=${origin.chatId}` : sql``}` : sql``
-  const { rows } = await sql`SELECT 1 FROM agent_sessions s JOIN user_bots b
-    ON b.user_id=s.user_id AND b.id::text=s.bot_id AND b.platform=s.source
-    WHERE s.user_id=${owner} AND s.id=${id} ${sender} AND b.enabled AND b.owner_platform_user_id IS NOT NULL
-      AND b.owner_platform_user_id<>'' AND (
-        (s.chat_type='c2c' AND s.platform_user_id=b.owner_platform_user_id)
-        OR (s.chat_type='group' AND s.chat_id IS NOT NULL AND s.chat_id<>'' AND
-          CASE WHEN b.platform='feishu' THEN b.feishu_group_chat_enabled IS DISTINCT FROM FALSE
-            ELSE b.group_chat_enabled IS TRUE END))`.execute(db)
-  return rows.length === 1
-}
 
 export async function canRegisterPeerWait(db: Kysely<import('../data/schema.js').Database>, identity: Pick<RunIdentity, 'ownerId'> & Partial<RunIdentity>, backend: 'postgres' | 'sqlite') {
   if (!identity.sessionId || !identity.runId) return false

@@ -1,9 +1,9 @@
 import { publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { waitState } from '@gugu/agent/tools/agents/wait'
-import { boundPostgresSession } from '../sessions/session-tools.js'
-import { deliveryPhase } from '../sessions/activity.js'
+import { boundPostgresSession } from './session-binding.js'
+import { deliveryPhase } from './activity.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
-import type { Database } from '../data/schema.js'
+import type { Database } from '@gugu/database/schema'
 import type { RunIdentity, PeerWait } from '@gugu/agent/models'
 import type { ExternalWaitReader, ExternalWaitRef, PeerWaitEnqueue } from '@gugu/agent/subagent/state/peer-wait'
 

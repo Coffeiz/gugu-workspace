@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely'
-import type { Database } from '../data/schema.js'
+import type { Database } from '@gugu/database/schema'
 import {registerPeerWait,flushPeerWaits} from './peer-wait.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import { assertRunIdentity } from '@gugu/agent/run/codec'

@@ -1,6 +1,6 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
-import type { Database } from '../data/schema.js'
+import type { Database } from '@gugu/database/schema'
 import type { SubagentDialect } from '@gugu/agent/subagent/state/common'
 
 const retainedSubagentsPerSession = 20

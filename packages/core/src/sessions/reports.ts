@@ -3,7 +3,7 @@ import { transferDigest } from '../attachments/transfer.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { Database } from '../data/schema.js'
-import { createAgentInbox, reportDelayMs } from '../subagent/inbox.js'
+import { createAgentInbox, reportDelayMs } from '@gugu/subagent/inbox'
 
 type Db = Kysely<Database>
 

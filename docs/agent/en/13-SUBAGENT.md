@@ -104,12 +104,12 @@ The app shows delegation activity and separate reports. IM delivers the main age
 
 ## Source guide
 
-- [Tools and input limits](../../../packages/core/src/subagent/tools.ts)
+- [Tools and input limits](../../../packages/agent/src/subagent/tools.ts)
 - [Role preset](../../../packages/agent/src/subagent/searcher/definition.ts)
-- [Delegation and follow-ups](../../../packages/core/src/subagent/service.ts)
-- [Delivery and wait targets](../../../packages/core/src/subagent/delivery-store.ts)
+- [Delegation and follow-ups](../../../packages/agent/src/subagent/service.ts)
+- [Delivery and wait targets](../../../packages/subagent/src/delivery-store.ts)
 - [Run loop](../../../packages/agent/src/runner/loop.ts)
-- [Background waits](../../../packages/core/src/subagent/background-wait.ts)
-- [Retention checks](../../../packages/core/src/subagent/retention.ts)
+- [Background waits](../../../packages/subagent/src/background-wait.ts)
+- [Retention checks](../../../packages/subagent/src/retention.ts)
 - [Web Host integration](../../../apps/web-host/src/startup/agent.ts)
 - [Desktop scheduling](../../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)
