@@ -156,6 +156,8 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
         continue
       }
       const row = child.content
+      // 无法识别的子项行（如漏写括号）只省略该行并提示，容器内其余子项照常渲染。
+      if (!row && !allowed.includes('children')) { notices.push({ kind:'row', line:child.index }); continue }
       const field = name === 'table' && row === 'row' ? 'rows' : dslRows.get(row) ?? 'children'
       if (allowed.includes('children')) {
         // 顺序流容器与 section/stack 一致，裸 @item 自动聚合为列表；网格、横排等按单元格排布的容器仍须显式 @list。

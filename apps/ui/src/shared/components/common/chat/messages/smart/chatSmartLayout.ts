@@ -175,7 +175,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     if (attrs) html = html.replace(/^<([a-z0-9]+)/, `<$1${attrs}`)
     const notices = warnings.get(component)
     if (html && !partial && notices) {
-      const messages = (['color', 'icon'] as const).map(kind => {
+      const messages = (['color', 'icon', 'row'] as const).map(kind => {
         const rows = notices.filter(issue => issue.kind === kind).map(issue => issue.line)
         if (!rows.length) return ''
         const message = t(kind + 'Warning', { lines: rows.join(', '), colors: smartColorNames, icons: iconExamples })

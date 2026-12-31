@@ -1411,3 +1411,17 @@ it('顺序流容器内连续的裸 @item 自动成列表，按单元格排布的
 }`)
   expect(grid.querySelectorAll('[data-smart-error]').length).toBeGreaterThan(0)
 })
+
+it('叶子容器内无法解析的子项行只被省略并提示，其余子项照常渲染', () => {
+  // 防止模型漏写括号的一行（如 @item="标题"）让整条时间线、列表连同正确条目一起消失。
+  const host = render(`@timeline {
+  @item("甲", when: "1/1")
+  @item="乙", when: "1/2")
+  @item("丙", when: "1/3")
+}`)
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  expect(host.querySelectorAll('[data-smart-warning="row"]')).toHaveLength(1)
+  expect(host.querySelector('[data-smart-warning="row"]')?.textContent).toContain('3')
+  expect(host.querySelectorAll('li')).toHaveLength(2)
+  expect(host.textContent).toContain('丙')
+})
