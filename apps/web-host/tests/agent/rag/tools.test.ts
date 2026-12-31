@@ -1084,7 +1084,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
         signal.throwIfAborted()
         assert.equal(candidate.ownerId, ownerId)
         assert.equal(sessionId, 71)
-        assert.equal(limit, 20)
+        assert.equal(limit, 5)
         return { session_id: 71, title: '目标对话', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: '合成历史正文' }] }
       } },
       embedding: {
@@ -1124,7 +1124,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       identity: { ownerId, subject: { kind: 'session', id: identity.sessionId }, workspaceId: null },
       toolNames: ['session_search', 'search_memory', 'agent_read', 'read_knowledge'],
     }, scope.signal)
-    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['search_memory', 'agent_read', 'session_search'])
+    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['agent_read', 'search_memory', 'session_search'])
     const composed = createMcpAgentToolPorts({
       base: registry,
       async directory(owner) {

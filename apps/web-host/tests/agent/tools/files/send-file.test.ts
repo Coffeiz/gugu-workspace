@@ -44,7 +44,7 @@ test('send_item 实际 Host adapter 读取 owner 文件，阻断越界路径和�
     assert.equal(escaped.kind, 'completed')
     if (escaped.kind === 'completed') {
       assert.equal(escaped.successful, false)
-      assert.equal((escaped.value as { error?: unknown }).error, '文件不存在或不可访问')
+      assert.equal((escaped.value as { error?: unknown }).error, 'tool_input_invalid')
     }
 
     leaseCurrent = false

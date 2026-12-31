@@ -71,13 +71,17 @@ for (const mode of ['auto','confirm'] as const) test(`跨会话切换到 ${mode}
     await pool.query("INSERT INTO agent_activity VALUES (1,$1,'activity-history','shell','success',$2,$2,1)",
       [identity.runId, Date.parse('2026-01-01T00:00:01Z')])
     const history = { session_id: 1, view: 'timeline' as const, limit: 2 }
-    const firstPage = await reader.read(identity, history, new AbortController().signal)
-    assert.ok(firstPage && 'items' in firstPage && firstPage.next_cursor)
-    assert.deepEqual(firstPage.items?.map(item => (item as { type: string }).type), ['tool', 'message'])
-    const secondPage = await reader.read(identity, { ...history, cursor:firstPage.next_cursor }, new AbortController().signal)
-    assert.ok(secondPage && 'items' in secondPage)
-    assert.deepEqual(secondPage.items?.map(item => (item as { content: string }).content), ['合成问题'])
-    assert.equal(secondPage.next_cursor, null)
+    const firstPage = await reader.read(identity, history, new AbortController().signal) as unknown as {
+      rounds: Array<{ run_id: string | null; messages: Array<{ content: string }>; tool_summary?: { total: number } }>
+      has_more: boolean
+      next_cursor: string | null
+    }
+    assert.equal(firstPage.has_more, false)
+    assert.equal(firstPage.next_cursor, null)
+    assert.equal(firstPage.rounds.length, 1)
+    assert.equal(firstPage.rounds[0]!.run_id, identity.runId)
+    assert.deepEqual(firstPage.rounds[0]!.messages.map(message => message.content), ['合成问题', '合成回答'])
+    assert.equal(firstPage.rounds[0]!.tool_summary?.total, 1)
     await pool.query("DELETE FROM agent_activity WHERE tool_id='activity-history'")
     await pool.query("DELETE FROM agent_messages WHERE content IN ('合成问题','合成回答')")
     const statusInput = { session_id: 1, view: 'status' as const, run_id: identity.runId, limit: 1 }
