@@ -31,7 +31,7 @@ function scope(parent: RunIdentity) {
 const reference = 'subagent:final:v1'
 const stableChildCollision = Symbol('子会话短 ID 冲突')
 const launchReference = 'subagent:launch:v1'
-type SavedLaunch = Pick<DelegatedAgentLaunch, 'input' | 'modelIdentity' | 'modelId' | 'workspaceFingerprint' | 'childId' | 'previousRunId'>
+type SavedLaunch = Pick<DelegatedAgentLaunch, 'input' | 'modelIdentity' | 'modelId' | 'workspaceFingerprint' | 'childId' | 'previousRunId'> & { createdAt?: string }
 const deliveryIdentity = (parent: RunIdentity, childRunId: string) => ({
   ...parent, runId: createHash('sha256').update(JSON.stringify([parent.runId, childRunId])).digest('hex'),
 })
@@ -133,7 +133,8 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
   }
 
   async function saveExecution(tx: Transaction<Database>, parent: RunIdentity, sessionId: number, runId: string, launch: SavedLaunch) {
-    const { nonce, payload } = codec.encryptContinuation(deliveryIdentity(parent, runId), launchReference, launch)
+    const storedLaunch: SavedLaunch = { ...launch, createdAt: launch.createdAt ?? now() }
+    const { nonce, payload } = codec.encryptContinuation(deliveryIdentity(parent, runId), launchReference, storedLaunch)
     await sql`INSERT INTO agent_subagent_executions (child_run_id,child_session_id,nonce,payload)
       VALUES(${runId},${sessionId},${nonce},${payload})`.execute(tx)
     if (registerRun) await registerRun(tx, { ownerId: parent.ownerId, sessionId: String(sessionId), runId })

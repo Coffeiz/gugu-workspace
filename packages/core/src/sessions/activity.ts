@@ -28,6 +28,8 @@ export interface ToolSummary {
   unknown: number
   elapsed_ms?: number
   wall_ms?: number
+  started_at?: string
+  ended_at?: string
   tools: { name: string; count: number }[]
   failures: ToolSummaryItem[]
   tools_truncated: boolean
@@ -136,6 +138,8 @@ export function buildToolSummary(items: readonly {
     unknown,
     ...(hasDuration ? { elapsed_ms: elapsedSum } : {}),
     ...(wallMs !== undefined ? { wall_ms: wallMs } : {}),
+    ...(Number.isFinite(minStart) && minStart > 0 ? { started_at: new Date(minStart).toISOString() } : {}),
+    ...(hasWall && Number.isFinite(maxEnd) && maxEnd > 0 ? { ended_at: new Date(maxEnd).toISOString() } : {}),
     tools: sortedTools.slice(0, 16).map(([name, count]) => ({ name, count })),
     failures,
     tools_truncated: sortedTools.length > 16,

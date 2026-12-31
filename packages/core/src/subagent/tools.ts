@@ -10,7 +10,7 @@ const childInput = z.strictObject({ childId })
 export const waitInput = childInput.extend({ runId: z.string().uuid().optional(), timeout: z.number().int().min(1).max(600).optional().describe('最多等待的秒数') })
 const inboxWaitInput = waitInput.partial({ childId: true }).refine(input => input.childId !== undefined || (input.timeout === undefined && input.runId === undefined))
 const inspectInput = z.union([z.strictObject({include_creators:z.boolean().optional(),limit:z.number().int().min(1).max(50).optional(),cursor:z.string().min(1).max(256).optional()}),
-  z.strictObject({childId,history:z.literal(true),limit:z.number().int().min(1).max(50).default(20),cursor:z.string().max(1024).optional()}), z.strictObject({childId,statusOnly:z.literal(true)}), z.strictObject({ childId, round: z.number().int().min(1) }),
+  z.strictObject({childId,history:z.literal(true),limit:z.number().int().min(1).max(50).default(20),cursor:z.string().max(1024).optional(),runId:z.string().min(1).max(256).optional()}), z.strictObject({childId,statusOnly:z.literal(true)}), z.strictObject({ childId, round: z.number().int().min(1) }),
   z.strictObject({ childId, lastRounds: z.number().int().min(1).max(5).optional() })])
 const text = (limit: number) => z.string().trim().min(1).refine(value => Array.from(value).length <= limit)
 const sendToParentInput = z.strictObject({ action: z.literal('send'), target: z.literal('parent'), message: text(12_000), items: transferItems.optional() })
@@ -75,7 +75,7 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
     tool('agent_cancel', '请求取消指定子运行。', childInput.extend({revision:z.string().min(1).max(256).optional(),runId:z.string().min(1).max(256).optional()}), 'write',
       (input, scope) => service.cancel(scope.identity, input.childId,input.revision,input.runId)),
     tool('agent_inspect', '列出子运行，或查看指定子运行的当前活动。可用 round 精查单轮，或用 lastRounds 查看最近 1 至 5 轮。', inspectInput, 'read',
-      (input, scope) => 'history' in input ? service.history(scope.identity,input.childId,input.limit,input.cursor)
+      (input, scope) => 'history' in input ? service.history(scope.identity,input.childId,input.limit,input.cursor,input.runId)
         : 'statusOnly' in input ? service.inspectStatus(scope.identity, input.childId, true) : 'childId' in input ? service.inspect(scope.identity, input.childId, 'round' in input ? input.round : undefined, 'lastRounds' in input ? input.lastRounds : undefined) : service.list(scope.identity, input.limit, input.cursor, input.include_creators)),
   ]
 }

@@ -163,14 +163,28 @@ export function createSubagentService(ports: {
       await ports.requestCancellation(execution)
       return { childId, agentId: searcherDefinition.id, status: 'cancelling' as const }
     },
-    async history(parent: RunIdentity, childId: string, limit: number, cursor?: string) {
+    async history(parent: RunIdentity, childId: string, limit: number, cursor?: string, runId?: string) {
       await binding(parent)
       const { parent: origin, delivery } = await inspectionTarget(parent, childId)
       const scope = 'child-round:' + parent.sessionId + ':' + childId
       const before = readHistoryCursor(scope, cursor)
       if (cursor && !before) return invalidHistoryCursor
       const readLimit = Math.min(20, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 5))
-      const runs = await ports.deliveries.listChildRuns(origin, childId, delivery.runId)
+      const allRuns = await ports.deliveries.listChildRuns(origin, childId, delivery.runId)
+      const runs = runId ? allRuns.filter(run => run.runId === runId) : allRuns
+      if (runId && !runs.length) {
+        return {
+          childId,
+          run_id: runId,
+          title: searcherDefinition.id,
+          status: 'unknown' as const,
+          stale: true,
+          revision: String(delivery.updatedAt),
+          rounds: [],
+          has_more: false,
+          next_cursor: null,
+        }
+      }
       let latestModel: { id: string; binding_id?: string; selection: 'inherited' } | undefined
       const allRounds: Array<{
         run_id: string
@@ -195,7 +209,11 @@ export function createSubagentService(ports: {
         const isTerminal = !['queued', 'running', 'waiting', 'stopping'].includes(saved?.status ?? '')
         const messages: Record<string, unknown>[] = []
         if (launch?.input.task) {
-          messages.push(historyMessage('user', launch.input.task, { run_id: run.runId, ...(model ? { model } : {}) }, 4000))
+          messages.push(historyMessage('user', launch.input.task, {
+            run_id: run.runId,
+            ...(model ? { model } : {}),
+            ...(launch.createdAt ? { created_at: launch.createdAt } : {}),
+          }, 4000))
         }
         const toolItems: {
           id: string; name: string; status: string; startedMs: number; updatedMs: number

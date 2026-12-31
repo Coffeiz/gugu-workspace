@@ -35,11 +35,11 @@ const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编
 const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
 const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
-const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
+const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
   agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 登记后台等待；要对方主动回报，在 message 里写明回报方式。`,
-  agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。tool_summary 中 elapsed_ms（累计）与 wall_ms（墙钟）仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；仅 session: 目标单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
+  agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；session: 目标单查某轮时传 target 和 delivery_id 或 run_id，child: 目标可传可选 run_id 过滤指定执行（查不到时返回 stale: true）。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
   agent_wait: '登记后台等待（1–8 个 target，mode=any/all）后结束本轮，完成/失败/需审批时自动唤醒续跑；目标已结束或需审批时直接返回当前结果。不等就结束本轮则对方产出不会自动回到本会话。无法登记时用 agent_read 查询。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
@@ -147,8 +147,8 @@ add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...his
 for (const field of ['delivery_id', 'run_id'] as const)
   add('agent_read', 'readSessionHistory', z.strictObject({ target: session, [field]: ref, limit: readLimit }),
     v => ({ ...scoped({ target: v.target, [field]: v[field] }), view: 'status' }))
-add('agent_read', 'readSubagentHistory', z.strictObject({ target: child, ...historyInput }),
-  v => ({ childId: childId(v), history: true, limit: v.limit, cursor: v.cursor }))
+add('agent_read', 'readSubagentHistory', z.strictObject({ target: child, ...historyInput, run_id: ref.optional() }),
+  v => ({ childId: childId(v), history: true, limit: v.limit, cursor: v.cursor, ...(v.run_id ? { runId: v.run_id } : {}) }))
 add('agent_respond', 'respondToSession', z.strictObject({
   target: session,
   request_id: ref,
@@ -314,7 +314,7 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
       : name === 'agent_send' && enabled.some(r => r.action === 'sendToSubagent')
         ? about.agent_send + '同一父会话复用 child: 目标，运行中追加，已完成则续聊并返回新 run_id。'
       : name === 'agent_read' && enabled.some(r => r.action === 'readSubagentHistory')
-        ? about.agent_read + 'child: 目标只传 target 和可选 limit、cursor，不传 run_id 或 delivery_id。'
+        ? about.agent_read + 'child: 目标支持 target 与可选 limit、cursor、run_id，不传 delivery_id。'
       : external && name === 'agent_create' ? '创建会话，批量用 items（1–8 项），省略 driver 时使用咕咕。'
       : external && name === 'agent_list' ? listGuide + '消息用 agent_read，设置用 agent_set 传 target 查询。'
       // 外部会话不承载子智能体，描述里不暴露 child: 目标与子任务筛选。
@@ -394,7 +394,7 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
       best.value.example = waitExample
     } else if (route.action === 'readSubagentHistory' && typeof fields?.target === 'string' && fields.target.startsWith('child:')) {
       if (child.safeParse(fields.target).success) best.value.example = { target: fields.target }
-      best.value.usage_hint = '读取子任务只传 target 和可选 limit、cursor。移除 run_id、delivery_id 和 view。'
+      best.value.usage_hint = '读取子任务传 target 和可选 limit、cursor、run_id。移除 delivery_id 和 view。'
     } else if (route.action === 'listSubagents' && fields?.type === 'subagent') {
       best.value.example = { type: 'subagent' }
       best.value.usage_hint = '列出子任务只传 type=subagent 和可选 include_creators、limit、cursor。移除 status，按返回状态筛选。'
