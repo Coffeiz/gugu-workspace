@@ -4,12 +4,13 @@ import { databaseTime } from '../data/codec.js'
 import type { Database } from '../data/schema.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import { assertRunIdentity } from '@gugu/agent/run/codec'
+import type { SubagentDialect } from '@gugu/agent/subagent/state/common'
 
 export const backgroundWaitAnchorKind = 'subagent_background_wake'
 
 /** 宿主已锁定拥有者的会话并确认空闲后，登记只有内部运行使用的消息坐标。 */
 export async function writeBackgroundWakeAnchor(tx: Kysely<Database>, identity: RunIdentity,
-  sequence: number, now: string, backend: 'sqlite' | 'postgres', reportRun?: string) {
+  sequence: number, now: string, backend: SubagentDialect, reportRun?: string) {
   assertRunIdentity(identity)
   if (!Number.isSafeInteger(sequence) || sequence < 1) throw new RangeError('内部唤醒序号无效')
   const owner = dataContext(identity.ownerId).ownerId

@@ -1,10 +1,11 @@
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool } from 'pg'
 import type { Database } from '../data/schema.js'
+import type { SubagentDialect } from '@gugu/agent/subagent/state/common'
 
 const retainedSubagentsPerSession = 20
 
-export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
+export async function cleanupSubagentSessions(db: Kysely<Database>, dialect: SubagentDialect) {
   return db.transaction().execute(async tx => {
     const { rows } = await sql<{ child_session_id: number; current_run_id: string }>`
       WITH ranked AS (

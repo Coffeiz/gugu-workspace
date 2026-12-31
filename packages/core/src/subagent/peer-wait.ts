@@ -5,6 +5,7 @@ import { deliveryPhase } from '../sessions/activity.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import type { RunIdentity, PeerWait } from '@gugu/agent/models'
+import type { ExternalWaitReader, ExternalWaitRef, PeerWaitEnqueue } from '@gugu/agent/subagent/state/peer-wait'
 
 type Db = Kysely<Database>
 type Row = {
@@ -16,7 +17,7 @@ type Row = {
   refs: string
   deadline_ms: string | number
 }
-type Ref = PeerWait['targets'][number]
+type Ref = ExternalWaitRef
 
 export async function registerPeerWait(tx: Db, identity: RunIdentity, wait: PeerWait) {
   const { toolCallId, waitId, deadlineMs, targets, mode, onInteraction, bindings } = wait
@@ -96,17 +97,13 @@ export async function expediteExternalWaits(db: Db, ownerId: string, target: num
 }
 
 // 外部执行账本由宿主按当前账号读取。不能在 Core 写事务内跨进程查询，队列查询会回到同一数据库。
-type ExternalResult = string | { status: 'failed'; failure: RunFailure }
-export type ExternalWaitReader = (ref: Ref, source: number, binding: string) => Promise<ExternalResult | null>
+export type { ExternalWaitReader } from '@gugu/agent/subagent/state/peer-wait'
 
 export async function flushPeerWaits(
   db: Db,
   owner: string | null,
   now: number,
-  enqueue: (
-    tx: Db,
-    entry: { identity: RunIdentity; toolCallId: string; peer: Record<string, unknown> },
-  ) => Promise<void>,
+  enqueue: PeerWaitEnqueue<Db>,
   readExternal?: ExternalWaitReader,
 ) {
   const { rows } = await sql<Row>`SELECT * FROM agent_peer_waits WHERE resolution IS NULL AND check_ms<=${now}

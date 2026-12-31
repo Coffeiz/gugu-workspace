@@ -1,15 +1,13 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import {registerPeerWait,flushPeerWaits} from './peer-wait.js'
-import type { RunIdentity,PeerWait } from '@gugu/agent/models'
+import type { RunIdentity } from '@gugu/agent/models'
 import { assertRunIdentity } from '@gugu/agent/run/codec'
+import type { BackgroundWait, BackgroundWaitChildStatus, BackgroundWaitWake } from '@gugu/agent/subagent/state/background-wait'
+import type { SubagentDialect } from '@gugu/agent/subagent/state/common'
+import type { ExternalWaitReader } from '@gugu/agent/subagent/state/peer-wait'
 
-export type BackgroundWait = PeerWait | { readonly shell: true; readonly toolCallId: string } | {
-  readonly toolCallId: string
-  readonly childParentRunId: string
-  readonly childId: string
-  readonly deadlineMs: number | null
-}
+export type { BackgroundWait, BackgroundWaitWake } from '@gugu/agent/subagent/state/background-wait'
 
 /** 与父 Run 终态在同一事务登记，重放时保留原期限。 */
 export async function registerBackgroundWait(tx: Kysely<Database>, parent: RunIdentity, wait: BackgroundWait) {
@@ -38,7 +36,7 @@ const childDelivery = (field: 'status' | 'updated_at' | 'child_run_id') => sql`(
 )`
 const childStatus = childDelivery('status')
 const pending = sql`${childStatus} IN ('queued','running')`
-type ChildStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled'
+type ChildStatus = BackgroundWaitChildStatus
 
 /** 列出可领取记录；共享完成与超时的就绪判定。 */
 export async function readReadyBackgroundWaits(db: Kysely<Database>, ownerId: string | null, nowMs: number) {
@@ -79,15 +77,6 @@ export async function claimBackgroundWait(tx: Kysely<Database>, parent: RunIdent
   return { child_id: result.child_id, child_run_id: result.child_run_id, status: result.status, resolution }
 }
 
-export type BackgroundWaitWake = {identity:RunIdentity, toolCallId:string,peer:Record<string,unknown>} | {
-  readonly identity: RunIdentity
-  readonly toolCallId: string
-  readonly childId: string
-  readonly runId?: string
-  readonly status: ChildStatus
-  readonly timedOut: boolean
-}
-
 /** 宿主负责实际准入，等待领取与准入记录共用同一个事务。 */
 export async function dispatchBackgroundWait(
   db: Kysely<Database>,
@@ -111,7 +100,7 @@ export async function flushBackgroundWaits(
   ownerId: string | null,
   nowMs: number,
   enqueue: (tx: Kysely<Database>, wake: BackgroundWaitWake) => Promise<void>,
-  readExternal?: import('./peer-wait.js').ExternalWaitReader,
+  readExternal?: ExternalWaitReader,
 ): Promise<number> {
   let count = await flushPeerWaits(db,ownerId,nowMs,enqueue,readExternal)
   for (const entry of await readReadyBackgroundWaits(db, ownerId, nowMs))
@@ -133,7 +122,7 @@ export async function readNextBackgroundWaitDeadline(db: Kysely<Database>, owner
 }
 
 /** 待交付的回执和超时后到达的正文都可唤醒空闲会话。 */
-export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId?: string, engine: 'sqlite' | 'postgres' = 'sqlite') {
+export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId?: string, engine: SubagentDialect = 'sqlite') {
   const { rows } = await sql<{ owner_id: string; session_id: string; run_id: string }>`
     WITH candidates AS (
     SELECT w.owner_id,w.parent_session_id AS session_id,w.waiting_run_id AS run_id

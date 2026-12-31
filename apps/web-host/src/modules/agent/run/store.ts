@@ -1,7 +1,10 @@
 import {activityRecord} from '@gugu/core/agent'
-import { createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait } from '@gugu/core/agent'
+import { createAgentInbox, createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait, RunStoreRejected } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
-import { createAgentInbox, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
+import { Kysely, PostgresDialect, type Transaction } from 'kysely'
+import type { Database } from '@gugu/core/data'
+import type { SubagentDeliveryStatePort } from '@gugu/agent/subagent/state/delivery'
+import type { SubagentInboxStatePort } from '@gugu/agent/subagent/state/inbox'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/agent/run/codec'
 import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/agent/run/event-delta'
 import { bindConsumedReports, finishWorkspaceChange, wakeSessionTracking } from '@gugu/core/host/sessions'
@@ -157,8 +160,13 @@ export function createPostgresAgentRunStore<C>(
   const replay = createAgentEventReplay(16)
   let latest: { identity: RunIdentity; version: number; contextVersion?: number; checkpoint: WeakRef<RunCheckpoint<C>>; token?: TokenCursor } | undefined
   const pendingQueue = createPostgresAgentPendingQueue(pool, {})
-  const encodeSubagentOutcome = createSubagentOutcomeEncoder(secretKey)
-  const decodeSubagentOutcome = createSubagentOutcomeDecoder(secretKey)
+  // 子会话状态访问统一走 @gugu/agent 声明的端口，实现由 core 提供；宿主不再自写 SQL，也不再自建编解码器。
+  // 读端口按连接池取连接（方言与借用连接同为 PostgresDialect）；写侧仍借用外层事务连接，保持与父 Run 终态同事务。
+  // 入参只保证 connect / query，读路径只用这两项，故按 pg.Pool 交给 Kysely 驱动。
+  const stateDb = new Kysely<Database>({ dialect: new PostgresDialect({ pool: pool as Pool }) })
+  const deliveries: SubagentDeliveryStatePort<Transaction<Database>, Kysely<Database>> =
+    createSubagentDeliveryStore(stateDb, secretKey, undefined, 'postgres')
+  const inbox: SubagentInboxStatePort<Kysely<Database>> = createAgentInbox(stateDb, secretKey)
   function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
     latest = { identity: checkpoint.identity, version: checkpoint.version, contextVersion, checkpoint: new WeakRef(checkpoint), token }
   }
@@ -204,45 +212,24 @@ export function createPostgresAgentRunStore<C>(
     },
     async hasPendingSubagents(identity, excluded = []) {
       validateIdentity(identity)
-      const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
-        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND status IN ('queued','running')
-          AND NOT (substr(child_id,1,8)=ANY($4::text[])) LIMIT 1`,
-      [identity.ownerId, identity.sessionId, identity.runId, excluded])
-      return result.rowCount === 1
+      return deliveries.hasPending(identity, excluded)
     },
     async isSubagentPending(identity, childId, runId) {
       validateIdentity(identity)
-      const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
-        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND substr(child_id,1,8)=$4 AND ($5::text IS NULL OR child_run_id=$5) AND status IN ('queued','running')`,
-      [identity.ownerId, identity.sessionId, identity.runId, childId, runId ?? null])
-      return result.rowCount === 1
+      return deliveries.isPending(identity, childId, runId)
     },
     async readAgentInbox(identity) {
       validateIdentity(identity)
-      const client = await pool.connect()
-      try {
-        return await withBorrowedAgentPostgres(client, db => createAgentInbox(db, secretKey).pending(identity))
-      } finally { client.release() }
+      return inbox.pending(identity)
     },
     ...(options.backgroundWaitEnabled ? {
       async readBackgroundWaitTarget(identity: RunIdentity, childId: string, runId?: string) {
-        const client = await pool.connect()
-        try {
-          return await withBorrowedAgentPostgres(client, db =>
-            createSubagentDeliveryStore(db, secretKey, undefined, 'postgres').readBackgroundWaitTarget(identity, childId, runId))
-        } finally { client.release() }
+        return deliveries.readBackgroundWaitTarget(identity, childId, runId)
       },
     } : {}),
     async readSubagentFinals(identity) {
       validateIdentity(identity)
-      const { rows } = await pool.query<SubagentDeliveryRow & { parent_run_id: string }>(`
-        SELECT parent_run_id,child_id,child_run_id,status,nonce,payload FROM agent_subagent_deliveries
-        WHERE owner_id=$1 AND parent_session_id=$2 AND payload IS NOT NULL AND consumed_checkpoint_version IS NULL
-        ORDER BY updated_at,child_run_id LIMIT 16`, [identity.ownerId, identity.sessionId])
-      return rows.flatMap(row => {
-        const outcome = decodeSubagentOutcome({ ...identity, runId: row.parent_run_id }, row)
-        return outcome ? [{ ...outcome, deliveryRunId: row.child_run_id }] : []
-      })
+      return deliveries.pending(identity)
     },
     async readForUpdate(client, identity) {
       validateIdentity(identity)
@@ -400,14 +387,10 @@ export function createPostgresAgentRunStore<C>(
         if (terminal) {
           const { parent, outcome } = terminal
           if (parent.ownerId !== identity.ownerId) throw new RunStoreRejected('conflict')
-          const { nonce, payload } = encodeSubagentOutcome(parent, identity.runId, outcome)
-          const delivery = await client.query(`UPDATE agent_subagent_deliveries
-            SET status=$5,updated_at=$9,nonce=$6,payload=$7
-            WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND child_run_id=$4
-              AND status IN ('queued','running') AND EXISTS(SELECT 1 FROM agent_subagent_executions
-                WHERE child_run_id=$4 AND child_session_id=$8)`,
-          [parent.ownerId, parent.sessionId, parent.runId, identity.runId, outcome.status, nonce, payload, sessionNumber(identity.sessionId), new Date().toISOString()])
-          if (delivery.rowCount !== 1) throw new RunStoreRejected('conflict')
+          // 借用连接已在本事务内，等价于事务句柄；子交付终态与父 Run 终态同事务提交。
+          const committed = await withBorrowedAgentPostgres(client, tx =>
+            deliveries.commitTerminal(tx as Transaction<Database>, identity, parent, outcome))
+          if (!committed) throw new RunStoreRejected('conflict')
         }
         const cursor = await insertEvents(client, codec, identity, change.events,
           { offset: change.displayTextOffset, cursor: lastCommit?.token })

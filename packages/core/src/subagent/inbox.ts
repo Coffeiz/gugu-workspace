@@ -6,10 +6,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { Database } from '../data/schema.js'
 import type { RunIdentity } from '@gugu/agent/models'
-import type { BackgroundWaitWake } from './background-wait.js'
+import type { AgentInboxTarget } from '@gugu/agent/subagent/ports'
+import type { BackgroundWaitWake } from '@gugu/agent/subagent/state/background-wait'
 import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
 
-export type AgentInboxTarget = { childId: string } | { parent: true }
+export type { AgentInboxTarget } from '@gugu/agent/subagent/ports'
 export type AgentInboxRow = { message_id: string; sender_session_id: string; sender_run_id: string; nonce: Buffer; payload: Buffer }
 export const inboxBatchSize = 16
 export const reportDelayMs = 800

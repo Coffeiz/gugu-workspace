@@ -10,7 +10,8 @@ import { readDelegatedPromptBindings } from '../sessions/interaction-history.js'
 import { delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
 import { registerSqliteAgentRun } from '../runtime/run-sqlite-admission.js'
 import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
-import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from '@gugu/agent/subagent/contracts'
+import type { DelegatedAgentOutcome } from '@gugu/agent/subagent/contracts'
+import type { SubagentSavedLaunch } from '@gugu/agent/subagent/ports'
 
 export type SubagentDeliveryRow = {
   child_id: string
@@ -31,7 +32,7 @@ function scope(parent: RunIdentity) {
 const reference = 'subagent:final:v1'
 const stableChildCollision = Symbol('子会话短 ID 冲突')
 const launchReference = 'subagent:launch:v1'
-type SavedLaunch = Pick<DelegatedAgentLaunch, 'input' | 'modelIdentity' | 'modelId' | 'workspaceFingerprint' | 'childId' | 'previousRunId'> & { createdAt?: string }
+type SavedLaunch = SubagentSavedLaunch
 const deliveryIdentity = (parent: RunIdentity, childRunId: string) => ({
   ...parent, runId: createHash('sha256').update(JSON.stringify([parent.runId, childRunId])).digest('hex'),
 })

@@ -13,6 +13,8 @@ import { createAgentInbox } from '../subagent/inbox.js'
 import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
 import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
 import { markSubagentExecutionRunning, createSubagentDeliveryStore } from '../subagent/delivery-store.js'
+import type { SubagentDeliveryStatePort } from '@gugu/agent/subagent/state/delivery'
+import type { SubagentInboxStatePort } from '@gugu/agent/subagent/state/inbox'
 import { createBackgroundCheckpointCodec, type EncodedCheckpointContext } from '@gugu/agent/run/checkpoint-worker'
 import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec, sameRunIdentity } from '@gugu/agent/run/codec'
 import { createSqliteAgentEvents } from './run-sqlite-events.js'
@@ -76,8 +78,10 @@ export function createSqliteAgentRunStore<C>(
 } {
   const codec = createAgentRunCodec(secret)
   const checkpoints = createBackgroundCheckpointCodec(secret)
-  const deliveries = createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
-  const inbox = createAgentInbox(db, secret)
+  // 读端口按 @gugu/agent 声明的状态端口装配，宿主不再直接依赖 core 的实现形状。
+  const deliveries: SubagentDeliveryStatePort<Transaction<Database>, Kysely<Database>> =
+    createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
+  const inbox: SubagentInboxStatePort<Kysely<Database>> = createAgentInbox(db, secret)
   const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
   const outbox = createSqliteAgentEvents(db, codec, now, sqliteAgentRunScope)
