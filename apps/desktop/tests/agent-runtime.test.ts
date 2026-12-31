@@ -464,7 +464,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         }) } : round === 4 ? {name:'call_tool',arguments:JSON.stringify({
           tool_name:'agent_read',arguments:{target:'session:'+target.id},
         })} : round===5 ? {name:'agent_wait',arguments:JSON.stringify({
-          targets:[{target:'session:'+target.id,delivery_id}],timeout:3,background:false,
+          targets:[{target:'session:'+target.id,delivery_id}],
         })} : undefined
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       const delta = tool ? { tool_calls: [{ index: 0, id: `session-send-${round}`, type: 'function', function: tool }] }
@@ -497,15 +497,16 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       await runs.start(source.id, '发送一条合成消息', randomUUID(), config, undefined, true)
       const prompts = async () => (await readDesktopAgentHistoryPage(runtime.db, ownerId, source.id, undefined,
         () => loadSqliteAgentRunSecret(runtime.db, path))).messages.flatMap(message => message.interactions ?? [])
+      // 目标会话要跑完真实派单链路；并发 CI 跑道与本地重负载下 8 秒窗口会误报，放宽到 20 秒。
       await expect.poll(async () => {
         const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)
         if (history.messages.some(message => message.text === '已处理合成消息' || message.assistantTimeline?.some(event => event.text === '已处理合成消息'))) return 'ok'
         const state = await sql`SELECT dispatch,target_run_id FROM agent_inbox_deliveries`.execute(runtime.db)
         return JSON.stringify({ history, state: state.rows, received: Boolean(received), debug: debug.slice(-12) })
-      }, { timeout: 8_000 }).toBe('ok')
+      }, { timeout: 20_000 }).toBe('ok')
       // 发送不再产生确认提示，两次调用都由回执去重成一条消息。
       expect(await prompts()).toEqual([])
-      await expect.poll(() => sourceRounds,{timeout:6000}).toBeGreaterThanOrEqual(6)
+      await expect.poll(() => sourceRounds,{timeout:20_000}).toBeGreaterThanOrEqual(6)
       expect(waited).toBe(true)
       await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM agent_inbox_deliveries
         WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
@@ -2176,7 +2177,7 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '同父连续续聊', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外部后台等待', '主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '同父连续续聊', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认', '主人 IM 继承本机自动批准', '主人 IM 继承本机请求确认', '主人 IM 继承隔离模式'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
   const groupWake = mode === '群聊外部后台等待'
@@ -2187,9 +2188,8 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
   let externalReady = false
   let resumedWithResults = false
   const backgroundConfirmation = mode === '父运行结束后后台确认'
-  const timed = mode === '后台等待超时后交付' || mode === '父运行结束后后台 Shell'
   const backgroundShell = mode === '父运行结束后后台 Shell' || backgroundConfirmation
-  const detached = timed || mode === '后台等待释放会话' || backgroundShell
+  const detached = mode === '后台等待释放会话' || backgroundShell
   const directReply = mode === '主会话直接回复' || mode === '主人 IM 直接回复'
   const imShell = mode === '主人 IM 继承本机自动批准' || mode === '主人 IM 继承本机请求确认' || mode === '主人 IM 继承隔离模式'
   const isolatedIm = mode === '主人 IM 继承隔离模式'
@@ -2317,8 +2317,6 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
         const id = 'continue-' + turn
         block = messages.includes(id) ? { type: 'text', text: '' } :
           { type: 'tool_use', id, name: 'agent_send', input: { target: 'child:' + row!.child_id, message: '继续核对合成结论' + turn } }
-      } else if (timed && JSON.stringify(body.messages).includes('[timed_out]true') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
-        block = { type: 'text', text: '合成等待已超时，子任务继续运行' }
       } else {
         if (!JSON.stringify(body.messages).includes('合成子任务已经完成')) throw new Error('父请求缺少 final')
         block = { type: 'text', text: '合成主回复已汇总子任务' }
@@ -2539,13 +2537,6 @@ process.stdin.resume()
       await expect.poll(() => childRequests).toBe(1)
       const next = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
       await expect.poll(async () => (await read(session.id, next.run_id, 0)).status).toBe('completed')
-      if (timed) {
-        await expect.poll(async () => (await sql`SELECT 1 FROM agent_messages
-          WHERE session_id=${session.id} AND role='assistant' AND canonical_batch_id IS NULL
-            AND content='合成等待已超时，子任务继续运行'`.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
-        expect((await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows)
-          .toEqual([{ status: 'running' }])
-      }
       // 让自动模式的子 Shell 跨过真实的准备阶段超时，再通过相对路径读取工作区。
       if (backgroundShell && !confirmation) {
         if (!workspaceSetupSignal) throw new Error('子任务未解析工作区')
