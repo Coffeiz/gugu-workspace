@@ -177,6 +177,7 @@ html, body, #app {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
+  font-weight: var(--font-weight-regular);
   color: var(--content-primary);
   -webkit-font-smoothing: antialiased;
 }

@@ -44,6 +44,7 @@
    字体属性会因特异度 0 被容器的 scoped 规则整条替换掉。 */
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) {
   font-size: var(--md-body-size);
+  font-weight: var(--font-weight-regular);
   line-height: var(--md-line-height);
   word-break: break-word;
   overflow-wrap: break-word;
