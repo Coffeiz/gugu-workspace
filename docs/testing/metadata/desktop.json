@@ -254,5 +254,13 @@
     "productionEntry": "apps/desktop/src/main/modules/agent/tools/attachment-tools.ts",
     "keyBehavior": "桌面 IM 批量不能越过单文件确认，自动模式逐项投递、手动模式整批确认，授权绑定文件身份且不可重放",
     "ci": "desktop-node"
+  },
+  "apps/desktop/tests/gateway-media-boundary.test.ts": {
+    "domain": "desktop-packaging",
+    "layer": "L1",
+    "owner": "apps/desktop/scripts/build/prepare-sidecar.ts",
+    "productionEntry": "apps/desktop/scripts/build/build-agent-runtime.ts",
+    "keyBehavior": "agent 运行时对 gateway 的引用都落在 sidecar 随包的 media 子路径内",
+    "ci": "desktop"
   }
 }

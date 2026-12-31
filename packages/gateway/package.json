@@ -13,6 +13,7 @@
     "./media/audio": "./dist/runtime/media/audio.js",
     "./media/image": "./dist/runtime/media/image.js",
     "./media/video": "./dist/runtime/media/video.js",
+    "./media/limits": "./dist/runtime/media/limits.js",
     "./qq": "./dist/platforms/qq/index.js",
     "./feishu": "./dist/platforms/feishu/index.js",
     "./wechat": "./dist/platforms/wechat/index.js"
