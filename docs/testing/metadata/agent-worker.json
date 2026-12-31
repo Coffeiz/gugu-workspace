@@ -110,5 +110,13 @@
     "productionEntry": "packages/core/src/host/external-guides.ts",
     "keyBehavior": "外部智能体协作指引与契约生成",
     "ci": "core-node"
+  },
+  "packages/agent/tests/agent-usage-and-rename.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/agents",
+    "productionEntry": "packages/agent/src/tools/agents/usage.ts",
+    "keyBehavior": "agent_usage 只读额度透传并按驱动可用性动态摘除，公开层不再出现 session_* 旧名，agent_set 支持重命名",
+    "ci": "core-node"
   }
 }
