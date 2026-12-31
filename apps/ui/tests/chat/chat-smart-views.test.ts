@@ -492,7 +492,6 @@ it.each([
   [9, '@chart(kind: line, label: "趋势") {\n  @series(label: "甲", values: [1,2])\n}', 1, 'labelsHint'],
   [10, '@chart(kind: pie, label: "占比") {\n  @series(label: "甲", values: [1])\n}', 2, 'pieHint'],
   [11, threshold + '\n' + threshold, 2, 'idHint'],
-  [13, threshold + '\n@list(filter: lte(x)) {\n  @item(label: "甲", value: 1)\n  @item(label: "乙")\n}', 4, 'rowValueHint'],
   [16, '{"type":"metric","value":42}', 1, 'jsonHint'],
   ['步长', threshold.slice(0,-1) + ', step: 0)', 1, 'sliderStepHint'],
   ['初始值', threshold.replace('value: 5','value: 11'), 1, 'sliderValueHint'],
@@ -507,7 +506,7 @@ it.each([
   expect(notices[0]!.textContent).toContain(params ? i18n.global.t('smartView.' + hint, params) : i18n.global.t('smartView.' + hint))
   expect(host.textContent).toContain('邻项保留')
   if (key === 1) expect(host.textContent).toContain('保留标题')
-  if (key === 11 || key === 13) expect(host.querySelectorAll('input')).toHaveLength(1)
+  if (key === 11) expect(host.querySelectorAll('input')).toHaveLength(1)
 })
 
 it('wizard、ranking 与 checklist 省略 label 时正常渲染且 checklist 绑定计数不连锁报错', () => {
@@ -1424,4 +1423,17 @@ it('叶子容器内无法解析的子项行只被省略并提示，其余子项�
   expect(host.querySelector('[data-smart-warning="row"]')?.textContent).toContain('3')
   expect(host.querySelectorAll('li')).toHaveLength(2)
   expect(host.textContent).toContain('丙')
+})
+
+it('带筛选的列表中缺数值的子项被省略并说明原因，筛选控件和其余子项保留', () => {
+  const host = render(`@slider(id: x, label: "上限", min: 0, max: 10, value: 5)
+@list(filter: lte(x)) {
+  @item(label: "甲", value: 1)
+  @item(label: "乙")
+}`)
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+  const notice = host.querySelector('[data-smart-warning="row"]')!
+  expect(notice.textContent).toContain(i18n.global.t('smartView.rowValueHint'))
+  expect(host.querySelectorAll('input')).toHaveLength(1)
+  expect(host.querySelectorAll('li')).toHaveLength(1)
 })

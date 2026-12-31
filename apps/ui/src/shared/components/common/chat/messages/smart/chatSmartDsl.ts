@@ -148,6 +148,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     const groups: Partial<Branches> = {}
     const allowed: readonly string[] = branches[name]
     const flow: Line[] = []
+    let skipped: SmartIssue | undefined
     for (const child of line.children) {
       if (isSlot(child.content)) {
         const slot = child.content
@@ -166,8 +167,20 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
       } else {
         if (!allowed.includes(field)) throw rowIssue(child,name)
         const item: DslFields = { type: row }
-        try { readFields(child, item) } catch { throw new SmartIssue('syntaxHint', child.index) }
-        validateFields(name, item, child.index, notices, node)
+        // 表格行允许 @row("甲","乙") 位置参数写法，等价于 values: ["甲","乙"]。
+        if (name === 'table' && row === 'row' && child.args.length > 1 && child.args.every(a => !a.key && !Array.isArray(a.value))) {
+          child.args = [{ value: child.args.map(a => a.value) }]
+        }
+        // 单个子项的字段或校验问题只省略该子项并带上原因，其余子项照常渲染。
+        try {
+          try { readFields(child, item) } catch { throw new SmartIssue('syntaxHint', child.index) }
+          validateFields(name, item, child.index, notices, node)
+        } catch (error) {
+          if (!(error instanceof SmartIssue)) throw error
+          skipped ??= error
+          notices.push({ kind:'row', line:child.index, hint:error.hint, params:error.params })
+          continue
+        }
         lines.set(item, child.index)
         if (child.children.length) {
           if (row === 'item') throw new SmartIssue('itemLeafHint', child.index)
@@ -179,6 +192,8 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
         rows.push(item)
       }
     }
+    // 没有任何子项可渲染时保留原始错误，让提示指向真实原因而不是“缺少子项”。
+    if (skipped && !Object.values(groups).some(group => group?.length)) throw skipped
     if (flow.length) groups.children = sequence(flow,name as FlowParent)
     // 叶子节点不携带分支，保持判别联合的子项约束。
     if (name === 'divider' || name === 'badge' || name === 'avatar' || name === 'image' ||

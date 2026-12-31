@@ -3,7 +3,7 @@ import { arrangeGroup, expandSplit, isFlowObject, mergeObjectRows, objectRow } f
 import { svgSlot } from '@/utils/chart/chatSvg'
 import { parseSmartSvg } from './smartSvg'
 import { renderFigure } from './smartFigures'
-import { isPresentationField, presentationAttributes, checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
+import { isPresentationField, presentationAttributes, checkCount, componentId, isSmartNumber, SmartIssue, type Hint, type SmartWarning } from './smartValidation'
 import { chartColors, colorAttribute, smartColorNames } from './smartColors'
 import { parseObjectBlock } from './objectBlock'
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -175,13 +175,17 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     if (attrs) html = html.replace(/^<([a-z0-9]+)/, `<$1${attrs}`)
     const notices = warnings.get(component)
     if (html && !partial && notices) {
+      const skipped = notices.filter(issue => issue.kind === 'row' && issue.hint).map(issue => {
+        const row = issue as Extract<SmartWarning, { kind: 'row' }>
+        return `<div class="chat-smart-view-notice is-warning" data-smart-warning="row">${t('rowSkipped', { line: row.line })} ${t(row.hint!, row.params)}</div>`
+      })
       const messages = (['color', 'icon', 'row'] as const).map(kind => {
-        const rows = notices.filter(issue => issue.kind === kind).map(issue => issue.line)
+        const rows = notices.filter(issue => issue.kind === kind && !(issue.kind === 'row' && issue.hint)).map(issue => issue.line)
         if (!rows.length) return ''
         const message = t(kind + 'Warning', { lines: rows.join(', '), colors: smartColorNames, icons: iconExamples })
         return `<div class="chat-smart-view-notice is-warning" data-smart-warning="${kind}">${message}</div>`
       })
-      html = `<div>${html}${messages.join('')}</div>`
+      html = `<div>${html}${messages.join('')}${skipped.join('')}</div>`
     }
     let result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
     if (!result) return result
