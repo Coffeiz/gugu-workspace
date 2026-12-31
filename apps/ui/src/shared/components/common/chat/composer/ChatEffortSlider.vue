@@ -181,7 +181,7 @@ watch(
 .effort-track b {
   position: absolute; left: calc(100% * var(--fraction)); border-radius: 50%; background: var(--switch-thumb-bg);
   width: var(--thumb); height: var(--thumb); margin: 0 calc(var(--thumb) / -2);
-  opacity: 1; box-shadow: 0 1px 4px color-mix(in srgb, var(--content-primary) 20%, transparent);
+  opacity: 1;
 }
 /* 指针只由轨道处理，原生 range 保留键盘与辅助技术操作。 */
 .effort-scale input {

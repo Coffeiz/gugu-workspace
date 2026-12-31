@@ -8,6 +8,7 @@ import { chartColors, colorAttribute, smartColorNames } from './smartColors'
 import { parseObjectBlock } from './objectBlock'
 import { escapeHtml } from '@/utils/escapeHtml'
 import { refreshSmartRanking } from './chatSmartInteractive'
+import { springStep } from '@/utils/scrubberMotion'
 import type { SmartNode, SmartTree } from './smartTree'
 
 type Fields = Record<string, unknown>
@@ -341,7 +342,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
             <div class="chat-smart-ranking-label"><strong>${title}</strong><span data-smart-score>—</span></div>
             <progress value="0" max="10" aria-label="${title}"></progress><span class="chat-smart-list-detail">${breakdown}</span></li>`
         }).join('')
-        return `<section class="chat-smart-section chat-smart-ranking" data-smart-ranking="${weights.join(' ')}"><h4>${text(component.label)}</h4><ol>${items}</ol>
+        const heading = component.label == null ? '' : `<h4>${text(component.label)}</h4>`
+        return `<section class="chat-smart-section chat-smart-ranking" data-smart-ranking="${weights.join(' ')}">${heading}<ol>${items}</ol>
           <button class="chat-smart-local-button" type="button" data-smart-reset-weights>${t('resetWeights')}</button></section>`
       }
       case 'wizard': {
@@ -349,7 +351,9 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         const steps = component.steps
         const keys = steps.map(step => id(step.id))
         if (new Set(keys).size !== keys.length) throw new SmartIssue('idHint')
-        const title = text(component.label)
+        const title = component.label == null ? '' : text(component.label)
+        const heading = title ? `<h4>${title}</h4>` : ''
+        const progressLabel = title ? ` aria-label="${title}"` : ''
         const panels = steps.map((step, index) => {
           if (step.required != null && !Array.isArray(step.required)) throw new Error()
           const required = Array.isArray(step.required) ? step.required.map(id) : []
@@ -362,8 +366,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
             <div class="chat-smart-wizard-heading"><h4 tabindex="-1">${text(step.label)}</h4><span class="chat-smart-list-detail">${t('stepPosition', { current: index + 1, total: steps.length })}</span></div>
             ${content}<div class="chat-smart-wizard-actions">${previous}${next}</div></div>`
         }).join('')
-        return `<section class="chat-smart-section chat-smart-wizard"><h4>${title}</h4>
-          <progress value="1" max="${steps.length}" aria-label="${title}"></progress>${panels}<p role="alert" hidden>${t('requiredStep')}</p></section>`
+        return `<section class="chat-smart-section chat-smart-wizard">${heading}
+          <progress value="1" max="${steps.length}"${progressLabel}></progress>${panels}<p role="alert" hidden>${t('requiredStep')}</p></section>`
       }
       case 'switch': {
         checkCount(component.options, 'option', 2, 6)
@@ -419,7 +423,13 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         sliders.add(key)
         const label = text(component.label)
         return `<label class="chat-smart-slider"${colorAttribute(component.color)}><span class="chat-smart-label">${iconSlot(component.icon)}${label}</span><strong data-smart-value>${current}</strong>
-          <input type="range" class="progress-range" data-smart-slider="${key}" min="${min}" max="${max}" step="${step}" value="${current}" aria-label="${label}">
+          <span class="chat-smart-slider-control">
+            <span class="chat-smart-slider-track" aria-hidden="true">
+              <span class="chat-smart-slider-fill"></span>
+              <span class="chat-smart-slider-thumb"></span>
+            </span>
+            <input type="range" class="progress-range" data-smart-slider="${key}" min="${min}" max="${max}" step="${step}" value="${current}" aria-label="${label}">
+          </span>
         </label>`
       }
       case 'input': {
@@ -444,7 +454,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           return `<label class="chat-smart-checklist-item"><input type="checkbox" data-smart-checklist="${key}" value="${amount}"${item.checked === true ? ' checked' : ''}>
             <span><strong>${text(item.label)}</strong>${detail}</span></label>`
         })
-        return `<fieldset class="chat-smart-checklist"><legend>${text(component.label)}</legend><div class="chat-smart-checklist-items">${items.join('')}</div></fieldset>`
+        const legend = component.label == null ? '' : `<legend>${text(component.label)}</legend>`
+        return `<fieldset class="chat-smart-checklist">${legend}<div class="chat-smart-checklist-items">${items.join('')}</div></fieldset>`
       }
       case 'button': {
         const action = component.action as Fields | null | undefined
@@ -603,11 +614,71 @@ export function updateSmartViewControl(input: HTMLInputElement) {
   }
 }
 
+interface SliderSpringState {
+  position: number
+  velocity: number
+  target: number
+  frame: number
+}
+const sliderSprings = new WeakMap<HTMLInputElement, SliderSpringState>()
+
+function setSliderVisualPosition(input: HTMLInputElement, ratio: number) {
+  const pct = `${Math.max(0, Math.min(1, ratio)) * 100}%`
+  input.style.setProperty('--progress-position', pct)
+  input.closest<HTMLElement>('.chat-smart-slider-control')?.style.setProperty('--progress-position', pct)
+}
+
+function animateSmartSlider(input: HTMLInputElement, targetRatio: number) {
+  const target = Math.max(0, Math.min(1, targetRatio))
+  const reduced = typeof window === 'undefined'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    || !window.requestAnimationFrame
+  if (reduced) {
+    const existing = sliderSprings.get(input)
+    if (existing?.frame) cancelAnimationFrame(existing.frame)
+    sliderSprings.delete(input)
+    setSliderVisualPosition(input, target)
+    return
+  }
+  const control = input.closest<HTMLElement>('.chat-smart-slider-control')
+  const rawPct = parseFloat(control?.style.getPropertyValue('--progress-position') || input.style.getPropertyValue('--progress-position'))
+  let state = sliderSprings.get(input)
+  if (!state) {
+    state = { position: Number.isFinite(rawPct) ? rawPct / 100 : target, velocity: 0, target, frame: 0 }
+    sliderSprings.set(input, state)
+  }
+  state.target = target
+  if ((state.target - state.position) * state.velocity < 0) state.velocity = 0
+  if (state.frame) return
+  let previous = performance.now()
+  const tick = (now: number) => {
+    if (!input.isConnected) {
+      state!.frame = 0
+      sliderSprings.delete(input)
+      return
+    }
+    const step = springStep(state!.position, state!.velocity, state!.target, now - previous)
+    if (!step.moving) {
+      state!.position = state!.target
+      state!.velocity = 0
+      state!.frame = 0
+      setSliderVisualPosition(input, state!.target)
+      return
+    }
+    previous = now
+    state!.position = step.position
+    state!.velocity = step.velocity
+    setSliderVisualPosition(input, step.position)
+    state!.frame = requestAnimationFrame(tick)
+  }
+  state.frame = requestAnimationFrame(tick)
+}
+
 function updateSmartViewSlider(input: HTMLInputElement, view: Element, key: string) {
   const value = input.valueAsNumber
   if (!Number.isFinite(value)) return
   const min = Number(input.min), max = Number(input.max)
-  if (max > min) input.style.setProperty('--progress-position', `${(value - min) / (max - min) * 100}%`)
+  if (max > min) animateSmartSlider(input, (value - min) / (max - min))
   const output = input.closest('.chat-smart-slider')?.querySelector('[data-smart-value]')
   if (output) output.textContent = String(value)
   for (const target of view.querySelectorAll<HTMLElement>(`[data-smart-bind="${key}"]`)) updateBoundValue(target, value)

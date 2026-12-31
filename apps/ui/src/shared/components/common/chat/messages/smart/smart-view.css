@@ -88,11 +88,12 @@
 :deep(.chat-smart-metric[data-smart-color] > strong) {
   color: var(--smart-view-color);
 }
-:deep(.chat-smart-layout-view [data-smart-color] > :is(progress, .progress-range)) {
+:deep(.chat-smart-layout-view [data-smart-color] > :is(progress, .progress-range)),
+:deep(.chat-smart-layout-view [data-smart-color] .chat-smart-slider-control) {
   --progress-fill-bg: var(--smart-view-color);
   --progress-track-bg: color-mix(in srgb, var(--progress-fill-bg) 18%, transparent);
 }
-html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :is(progress, .progress-range)) {
+html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :is(progress, .progress-range, .chat-smart-slider-control)) {
   --progress-fill-bg: color-mix(in srgb, var(--smart-view-color, var(--action-primary)) 70%, var(--content-on-accent));
   --progress-track-bg: color-mix(in srgb, var(--progress-fill-bg) 20%, transparent);
 }
@@ -100,6 +101,75 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(.chat-smart-slider input) {
   grid-column: 1 / -1; inline-size: 100%; min-width: 0;
   margin: 0;
+}
+:deep(.chat-smart-slider > strong[data-smart-value]) {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}
+:deep(.chat-smart-slider-control) {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  block-size: 24px;
+  min-width: 0;
+  padding-inline: 8px;
+  box-sizing: border-box;
+  overflow: visible;
+}
+:deep(.chat-smart-slider-track) {
+  position: relative;
+  inline-size: 100%;
+  block-size: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--switch-track-bg);
+  overflow: visible;
+}
+:deep(.chat-smart-slider-fill) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--progress-position, 0%);
+  border-radius: inherit;
+  background: var(--progress-fill-bg, var(--action-primary));
+}
+:deep(.chat-smart-slider-thumb) {
+  position: absolute;
+  top: 50%;
+  left: var(--progress-position, 0%);
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--switch-thumb-bg);
+  border: 1px solid var(--border-default);
+  pointer-events: none;
+}
+:deep(.chat-smart-slider-control > input[type='range']) {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+:deep(.chat-smart-slider-control:hover .chat-smart-slider-thumb) {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+:deep(.chat-smart-slider-control:has(input:active) .chat-smart-slider-thumb) {
+  transform: translate(-50%, -50%) scale(1.18);
+  cursor: grabbing;
+}
+:deep(.chat-smart-slider-control:has(input:focus-visible) .chat-smart-slider-thumb) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :deep(.chat-smart-slider-thumb) {
+    transition: transform var(--hover-motion-control);
+  }
 }
 :deep(.md-view .chat-smart-button) {
   justify-self: stretch; flex: 1 0 var(--smart-button-basis, auto);
