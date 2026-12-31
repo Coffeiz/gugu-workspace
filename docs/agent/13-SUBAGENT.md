@@ -111,9 +111,9 @@ Desktop 继续观察处于内部等待的 Run，直到终态、需要用户处�
 
 ## 源码入口
 
-- [工具与输入限制](../../packages/core/src/subagent/tools.ts)
+- [工具与输入限制](../../packages/agent/src/subagent/tools.ts)
 - [角色预设](../../packages/agent/src/subagent/searcher/definition.ts)
-- [委派与续聊](../../packages/core/src/subagent/service.ts)
+- [委派与续聊](../../packages/agent/src/subagent/service.ts)
 - [交付与等待目标](../../packages/core/src/subagent/delivery-store.ts)
 - [运行循环](../../packages/agent/src/runner/loop.ts)
 - [后台等待](../../packages/core/src/subagent/background-wait.ts)

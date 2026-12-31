@@ -259,7 +259,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "packages/core",
-    "productionEntry": "packages/agent/src/run/event-projection.ts；packages/agent/src/runner.ts；packages/core/src/subagent/service.ts",
+    "productionEntry": "packages/agent/src/run/event-projection.ts；packages/agent/src/runner.ts；packages/agent/src/subagent/service.ts",
     "keyBehavior": "Searcher 可以在第九轮后正常交付结果；显式委派的 Shell 只处理单个文件引用；父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前一次性交付",
     "ci": "core-node"
   },

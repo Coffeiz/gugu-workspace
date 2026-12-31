@@ -207,6 +207,20 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 
 服务依赖 `agent_session_tracking` 更新派发回执、`external_deliveries` 核对原生轮次与结果、`external_queue` 编辑和暂停用户输入及附件。它们与跨会话投递的生命周期不同，不能按投递完成统一删除。
 
+### Subagent 状态端口归属
+
+子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言、加密与迁移留在 `@gugu/core`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。Core 的[端口护栏](../../packages/core/src/subagent/ports.ts)在编译期断言实现满足端口，桌面（SQLite）与 Web Host（PostgreSQL）只装配端口实例。
+
+| 端口声明（`@gugu/agent`） | 实现（`@gugu/core`） | 事务形态 |
+| --- | --- | --- |
+| `subagent/state/delivery.ts` | `subagent/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumed` 可加入外层事务；`admit`、`continueChildSession`、`complete`、`repairTerminalDeliveries` 自持事务 |
+| `subagent/state/inbox.ts` | `subagent/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait` 可加入外层事务；`send` 自持事务 |
+| `subagent/state/background-wait.ts` | `subagent/background-wait.ts` | `registerBackgroundWait`、`claimBackgroundWait` 可加入外层事务；`dispatchBackgroundWait`、`flushBackgroundWaits` 自持事务 |
+| `subagent/state/peer-wait.ts` | `subagent/peer-wait.ts` | `registerPeerWait` 可加入外层事务；`flushPeerWaits` 自持事务 |
+| `subagent/state/wake-anchor.ts` | `subagent/wake-anchor.ts` | `writeBackgroundWakeAnchor` 可加入外层事务 |
+| `subagent/state/retention.ts` | `subagent/retention.ts` | `cleanupSubagentSessions` 自持事务；PostgreSQL 保留策略另自建连接 |
+| `subagent/ports.ts`（编排端口） | 由 `createSubagentService` 消费 | 编排层不持有事务，只调用端口 |
+
 ## IM 确认门
 
 Desktop 与 Web Host 共用 [Gateway 交互生命周期](../../packages/gateway/src/runtime/interactions/lifecycle.ts)。文字入站经过作用域与消息类型校验后，由 [选项匹配器](../../packages/gateway/src/runtime/interactions/text-choice.ts) 按原卡顺序选择唯一动作。原生按钮已指定卡片与令牌，跳过数字匹配。两条路径均由 `submitImChoice` 在提交前检查授权，提交后核对会话和提示标识。凭据收集保持独立的私密通道。
