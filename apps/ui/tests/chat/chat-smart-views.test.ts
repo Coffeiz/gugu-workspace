@@ -1437,3 +1437,15 @@ it('带筛选的列表中缺数值的子项被省略并说明原因，筛选控�
   expect(host.querySelectorAll('input')).toHaveLength(1)
   expect(host.querySelectorAll('li')).toHaveLength(1)
 })
+
+it('支持任意合法 Remix Icon 名称按需异步加载，并拒绝非法名称与不存在的图标', async () => {
+  const { loadSmartRemixIcon, resolveSmartIcon, toRemixExportName } = await import('../../src/shared/components/common/chat/messages/smart/smartIcons')
+  expect(resolveSmartIcon('ri-rocket-line')).toBe('ri-rocket-line')
+  expect(resolveSmartIcon('ri-not-a-real-icon-999')).toBe('ri-not-a-real-icon-999')
+  expect(resolveSmartIcon('ri-bad!')).toBeUndefined()
+  expect(resolveSmartIcon('unregistered')).toBeUndefined()
+  expect(toRemixExportName('ri-map-pin-2-line')).toBe('RiMapPin2Line')
+  expect(await loadSmartRemixIcon('ri-rocket-line')).toBeDefined()
+  expect(await loadSmartRemixIcon('ri-not-a-real-icon-999')).toBeUndefined()
+  expect(await loadSmartRemixIcon('ri-bad!')).toBeUndefined()
+})

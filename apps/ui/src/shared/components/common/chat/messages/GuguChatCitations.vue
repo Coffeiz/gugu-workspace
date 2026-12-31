@@ -48,7 +48,7 @@ import { decorateChatSources, type ChatSource } from '../sessions/chatSources'
 import { useCitationSiteNames } from './useCitationSiteNames'
 import Icon from '@/components/common/icons/Icon.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
-import { smartViewIcons } from './smart/smartIcons'
+import { isRemixIconName, loadSmartRemixIcon, smartViewIcons } from './smart/smartIcons'
 import { updateListCount, updateSmartViewControl } from './smart/chatSmartLayout'
 import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chatSmartInteractive'
 
@@ -158,13 +158,27 @@ watch(renderedBlocks, (_, __, onCleanup) => {
     .forEach(updateSmartViewControl)
   root?.querySelectorAll<HTMLElement>('[data-smart-list]:not([data-smart-filter])').forEach(updateListCount)
   const slots = root?.querySelectorAll<HTMLElement>('.chat-smart-layout-view [data-smart-icon]')
+  const asyncSlots: Array<{ slot: HTMLElement; name: string }> = []
   for (const slot of slots ?? []) {
-    const icon = smartViewIcons.get(slot.dataset.smartIcon ?? '')
-    if (slot.dataset.smartIcon === 'map-pin') render(h(PhMapPin, {size:15}),slot)
-    else if (slot.dataset.smartIcon === 'trend-up') render(h(PhTrendUp, {size:15}),slot)
+    const name = slot.dataset.smartIcon ?? ''
+    const icon = smartViewIcons.get(name)
+    if (name === 'map-pin') render(h(PhMapPin, {size:15}),slot)
+    else if (name === 'trend-up') render(h(PhTrendUp, {size:15}),slot)
     else if (icon) render(h(Icon, { name: icon, size: 15 }), slot)
+    else if (isRemixIconName(name)) asyncSlots.push({ slot, name })
   }
-  onCleanup(() => slots?.forEach(slot => render(null, slot)))
+  let cancelled = false
+  if (asyncSlots.length) {
+    void Promise.all(asyncSlots.map(async ({ slot, name }) => {
+      const component = await loadSmartRemixIcon(name)
+      if (cancelled || !component) return
+      render(h(component, { size: 15 }), slot)
+    }))
+  }
+  onCleanup(() => {
+    cancelled = true
+    slots?.forEach(slot => render(null, slot))
+  })
 }, { flush: 'post' })
 
 watch(renderedBlocks, (_, __, onCleanup) => {
