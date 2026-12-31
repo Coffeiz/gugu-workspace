@@ -268,7 +268,7 @@ async function dismissNotifications(id?: number) {
 .notification-body {
   border-block-start: 1px solid var(--content-divider);
   padding-block-start: var(--space-sm);
-  color: var(--content-secondary);
+  color: var(--content-primary);
   font-size: var(--font-size-md);
 }
 .notification-entry time { color: var(--content-secondary); font-size: var(--font-size-sm); margin-inline-start: auto; }
