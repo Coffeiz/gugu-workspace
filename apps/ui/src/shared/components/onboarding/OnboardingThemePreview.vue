@@ -46,4 +46,11 @@ const previewFixtures = computed(() => ({
 .theme-preview-app {
   width: 100%;
 }
+/* 弹窗内无原生 vibrancy，显式给 mock 桌面 L0 层半透明底色与毛玻璃，透出背后的氛围背景。 */
+.theme-preview :deep(.desktop-shell) {
+  --desktop-l0-surface: rgb(from var(--surface-card-solid, light-dark(#fafafa, #242424)) r g b / 72%);
+  background: var(--desktop-l0-surface);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
 </style>
