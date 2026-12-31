@@ -10,7 +10,7 @@
       <div class="col-title"><span class="col-dot" :style="{ background: PROJECT_STATUS_COLORS.done }"></span>{{ t('projects.done') }}</div>
       <div class="col-header-right">
         <button v-if="showCollectionActions" class="neutral-compact-button" @click="$emit('open-archived')" :title="t('projects.archivedView')">{{ t('projects.archivedShort') }}</button>
-        <button v-if="showCollectionActions" class="project-collection-entry-mini deleted-entry-mini" @click="$emit('open-deleted')" :title="t('projectsDeleted.deletedView')">{{ t('projectsDeleted.deletedShort') }}</button>
+        <button v-if="showCollectionActions" class="neutral-compact-button deleted-entry-mini" @click="$emit('open-deleted')" :title="t('projectsDeleted.deletedView')">{{ t('projectsDeleted.deletedShort') }}</button>
         <span class="col-count">{{ projects.length }}</span>
       </div>
     </div>
@@ -62,16 +62,14 @@ onUnmounted(() => {
 .done-col .col-header { display:flex; align-items:center; justify-content:space-between; padding:0 var(--space-xs); flex-shrink:0; }
 .done-col .col-title { display:flex; align-items:center; gap:var(--space-sm); font-size:var(--font-size-ui); font-weight:var(--font-weight-semibold); color:var(--text-primary); }
 .done-col .col-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
-.done-col .col-header-right { display:flex; align-items:center; gap:var(--space-sm); }
+.done-col .col-header-right { display:flex; align-items:center; gap:var(--space-xs); }
 .done-col .col-count { font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); color:var(--action-primary); background:var(--action-soft); border-radius:20px; padding:var(--space-xs) var(--space-sm); min-width:22px; text-align:center; }
-.done-col .project-collection-entry-mini { display:flex; align-items:center; padding:var(--space-xs) var(--space-sm); border-radius:7px; border:1px solid var(--border-subtle); background:var(--surface-soft); color:var(--text-secondary); font-size:var(--font-size-xs); font-weight:var(--font-weight-medium); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
-.done-col .project-collection-entry-mini:hover { background:var(--surface-soft-hover); color:var(--text-primary); }
-.done-col .deleted-entry-mini {
+.done-col .neutral-compact-button.deleted-entry-mini {
   color:var(--status-danger);
   border-color:color-mix(in srgb,var(--status-danger) 30%,var(--border-subtle));
   background:var(--status-danger-bg);
 }
-.done-col .deleted-entry-mini:hover {
+.done-col .neutral-compact-button.deleted-entry-mini:hover:not(:disabled) {
   color:var(--status-danger);
   border-color:var(--status-danger);
   background:color-mix(in srgb,var(--status-danger) 14%,var(--surface-soft));
