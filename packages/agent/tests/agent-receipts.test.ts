@@ -114,3 +114,23 @@ test('子会话等待与历史读取准确传递执行号，历史读取仍拒�
   assert.equal(row.run_id, run_id)
   assert.equal(row.final_message, '指定轮次')
 })
+
+test('子会话按执行号读取查不到时标记失效，外部会话回读一致', () => {
+  const missing = receipt('agent_read', {
+    childId: '1234abcd', run_id: '01234567-abcd-4123-9123-456789abcdef',
+    title: 'builtin:searcher', status: 'unknown', stale: true, rounds: [],
+  })
+  assert.equal(missing.stale, true)
+  assert.equal(missing.status, 'unknown')
+  assert.deepEqual(missing.rounds, [])
+
+  // 正常历史不带失效标记，避免把真实空轮次误判为查询失败。
+  const healthy = receipt('agent_read', {
+    childId: '1234abcd', run_id: '01234567-abcd-4123-9123-456789abcdef',
+    title: 'builtin:searcher', status: 'completed', rounds: [],
+  })
+  assert.equal(Object.hasOwn(healthy, 'stale'), false)
+
+  const external = receipt('agent_read', { session_id: 1, snapshot: { status: 'unknown', stale: true } })
+  assert.equal((external.snapshot as Record<string, unknown>).stale, true)
+})

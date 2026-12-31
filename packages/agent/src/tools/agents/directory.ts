@@ -42,7 +42,7 @@ const about = {
   agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；session: 目标单查某轮时传 target 和 delivery_id 或 run_id，child: 目标可传可选 run_id 过滤指定执行（查不到时返回 stale: true）。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
   agent_wait: '登记后台等待（1–8 个 target，mode=any/all）后结束本轮，完成/失败/需审批时自动唤醒续跑；目标已结束或需审批时直接返回当前结果。不等就结束本轮则对方产出不会自动回到本会话。无法登记时用 agent_read 查询。内置空对象用于等待后台收件箱。',
-  agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一。removed 表示已撤回，already_terminal 表示此前已结束。',
+  agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一：撤回排队项返回 state: removed，此前已结束返回 state: already_terminal。子任务传 run_id 请求停止当前执行，回执返回 status: cancelling，需再用 agent_read 核对最终 status: cancelled。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
   agent_set: '查询或修改会话模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。',
   agent_usage: '只读查询已连接外部 Agent 的额度或余额缓存快照。driver 复用 agent_list 输出的 driver 字段，省略则返回所有在线且支持的驱动。冷启动返回 status=pending 与刷新提示，不支持或掉线时不返回 0。不会触发强制刷新。',
@@ -567,6 +567,8 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       }),
       ...(typeof snapshot.run_id === 'string' && { run_id: snapshot.run_id }),
       ...(typeof snapshot.delivery_id === 'string' && { delivery_id: snapshot.delivery_id }),
+      // 目标已不可见或该次执行已失效时明确标记，避免把空结果当成真实历史。
+      ...(typeof snapshot.stale === 'boolean' && { stale: snapshot.stale }),
       ...(v.pending_interaction ? { pending_interaction: v.pending_interaction } : {}),
       rounds: v.rounds,
       has_more: Boolean(v.has_more ?? v.next_cursor),
