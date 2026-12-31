@@ -92,7 +92,7 @@ const { t } = useI18n()
   bottom: var(--floating-edge);
   transform: translateX(-50%);
   /* 五个方形按钮、缩放值、两个分隔线和间距。 */
-  width: calc(5 * var(--toolbar-compact-control-height) + 45px + 2px + 11 * var(--space-xs) + 2 * var(--toolbar-inset) + 2px);
+  width: calc(5 * var(--toolbar-compact-control-height) + 45px + 2px + 11 * var(--space-xs) + 2 * var(--space-sm) + 2px);
 }
 .canvas-route-drawer {
   right: var(--floating-edge);

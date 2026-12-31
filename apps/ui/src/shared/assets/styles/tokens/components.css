@@ -125,6 +125,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --page-content-inset: var(--space-md);
   --toolbar-compact-control-height: var(--control-height-sm);
   --toolbar-row-height: calc(var(--toolbar-compact-control-height) + 2 * var(--toolbar-inset));
+  --canvas-toolbar-height: calc(var(--toolbar-compact-control-height) + 2 * var(--space-sm) + 2px);
   --panel-toolbar-height: calc(var(--toolbar-row-height) + 1px);
   --toolbar-action-min-width: 96px;
   --web-workspace-top-inset: 20px;
