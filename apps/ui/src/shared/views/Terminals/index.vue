@@ -20,8 +20,7 @@
           <div class="terminal-item-copy">
             <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
             <small>
-              <OverflowFadeText :title="directoryLabel(item)">{{ directoryLabel(item) }}</OverflowFadeText>
-              <span>· {{ statusLabel(item.status) }}</span>
+              <OverflowFadeText :title="terminalDescription(item)">{{ terminalDescription(item) }}</OverflowFadeText>
             </small>
           </div>
           <span class="terminal-status" :class="item.status"></span>
@@ -438,8 +437,9 @@ async function deleteTerminal(target: TerminalItem) {
     removeTerminal(target.id)
   } catch { showAppError(t('terminals.deleteError')) }
 }
-function directoryLabel(item: TerminalItem) {
-  return item.source === 'agent' ? t('terminals.agentSource') : directories.label(item)
+function terminalDescription(item: TerminalItem) {
+  const directory = item.source === 'agent' ? t('terminals.agentSource') : directories.label(item)
+  return `${directory} · ${statusLabel(item.status)}`
 }
 function statusLabel(status: string) { return t(`terminals.statuses.${status}`, status) }
 function formatTime(value: string) { return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }
@@ -534,8 +534,7 @@ onUnmounted(() => {
   .terminal-item :deep(.exp-session-title-wrap), .terminal-item small { padding-inline-end:var(--row-action-space); }
   .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del, .terminal-item .terminal-toggle { opacity:1; pointer-events:auto; }
 }
-.terminal-item-copy small > span:last-child { flex:none; white-space:nowrap; }
-.terminal-item-copy small { display:flex; align-items:center; gap:var(--space-xs); overflow:hidden; color:var(--content-tertiary); font-size:var(--font-size-xs); }
+.terminal-item-copy small { color:var(--content-tertiary); font-size:var(--font-size-xs); }
 .terminal-status { width:var(--status-dot); height:var(--status-dot); flex:none; border-radius:50%; background:var(--content-tertiary); }
 .terminal-status.running { background:var(--success-fg); }
 .terminal-status.failed { background:var(--danger-fg); }
