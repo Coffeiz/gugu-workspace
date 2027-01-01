@@ -10,6 +10,7 @@
 | canvas-mind | `agentskills/canvas-mind/SKILL.md` | 画布/便签/Mind |
 | design | `agentskills/design/SKILL.md` | UI 视觉与交互规范 |
 | testing | `agentskills/testing/SKILL.md` | 写/改测试 |
+| performance | `agentskills/performance/SKILL.md` | 排查启动慢、卡顿、缓存、并发、CPU 与内存异常，优化性能及设计基准对照 |
 | release | `agentskills/release/SKILL.md` | 发版、PR 合并、版本 tag、CHANGELOG、生产部署 |
 | local | `agentskills/local/SKILL.md` | 本地开发环境与代理配置 |
 | loopscope | `agentskills/loopscope/SKILL.md` | LoopScope trace、Collector、上下文观测与脱敏边界 |

@@ -24,7 +24,7 @@
 14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — 桌面驱动能力矩阵、登录、模型、原生会话和故障恢复。
 15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — 八个协作工具、投递回执、收件箱、权限和 IM 答复。
 16. [16-AGENT-SESSION.md](16-AGENT-SESSION.md) — 会话时间线折叠、产物区、工具行、三档审批与滚动跟随策略。
-17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — 双端运行路径、性能参数、缓存失效、诊断与回归。
+17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — 双端运行路径、性能参数、缓存失效、诊断与回归。 调查新问题从[性能技能](../../agentskills/performance/SKILL.md)开始。
 
 ## 参考文档
 

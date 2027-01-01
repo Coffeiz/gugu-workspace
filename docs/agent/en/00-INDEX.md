@@ -24,7 +24,7 @@ For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries]
 14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — Desktop driver matrix, login, models, native sessions and recovery.
 15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — eight tools, receipts, inbox, permissions and IM replies.
 16. [16-AGENT-SESSION.md](16-AGENT-SESSION.md) — turn folding, artifacts region, tool rows, three-tier approvals and scroll policy.
-17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — host paths, performance defaults, cache invalidation, diagnosis and regression checks.
+17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — host paths, performance defaults, cache invalidation, diagnosis and regression checks. Start new investigations with the [performance skill (Chinese)](../../../agentskills/performance/SKILL.md).
 
 ## Reference
 

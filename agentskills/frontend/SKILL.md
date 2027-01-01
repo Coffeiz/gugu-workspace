@@ -5,6 +5,8 @@ description: 前端开发约定。Vue 3 script setup、TypeScript 严格模式�
 
 # 前端开发约定
 
+排查首屏、切页、滚动或输入卡顿时，按[性能技能](../performance/SKILL.md)选择前端对照，保留交互和动画语义。
+
 ## Agent 会话命名
 
 GuguChat 当前会话编排使用 `sessions/useChatSession`，列表和切换使用 `sessions/useChatSessions`，执行流放在 `run/`，展示与消息操作放在 `messages/`。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。

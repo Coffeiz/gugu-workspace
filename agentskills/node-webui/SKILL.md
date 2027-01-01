@@ -7,6 +7,8 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 适用范围：`apps/web-host/src/` 中的 Fastify Host、领域路由、应用服务、持久化和适配器。前端改动阅读 `frontend` skill，测试设计阅读 `testing` skill；本文件不重复通用安全、Git、环境配置和测试规则。
 
+调整准入、RPC、缓存或持久化性能时，按[性能技能](../performance/SKILL.md)核对共享层和宿主差异，保持授权、事务与恢复语义。
+
 ## Agent 会话命名
 
 Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读取使用 `SessionDirectoryPort`，跨会话搜索使用 `SessionSearchPort`。平台私聊和群聊使用 `ImConversationScope`。迁移 0080 后只使用 `agent_sessions`、`agent_messages.message_seq` 等新表列。检索来源与导出格式独立于表名。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。

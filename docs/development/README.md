@@ -7,6 +7,7 @@
 - [画布/便签约定](../../agentskills/canvas-mind/SKILL.md)
 - [设计规范](../../agentskills/design/SKILL.md)（完整文档见 [references/](../../agentskills/design/references/)）
 - [测试约定](../../agentskills/testing/SKILL.md)
+- [性能排查与优化](../../agentskills/performance/SKILL.md) · [基准报告模板](../../agentskills/performance/references/benchmark.md)
 - [许可证清单](licenses.md)
 - 本机专用的 `agentskills/local/SKILL.md` 由开发者自行维护，不提交敏感凭据。
 
