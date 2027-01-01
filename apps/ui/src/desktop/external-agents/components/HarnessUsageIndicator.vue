@@ -210,7 +210,7 @@ section + section { border-top: 1px solid var(--content-divider); margin-top: va
   margin-top: var(--settings-divider-gap);
   padding-top: var(--settings-divider-gap);
 }
-.usage-window, section > .usage-line { margin-top: var(--space-sm); }
+.usage-window, section > .usage-line:not(:first-child) { margin-top: var(--space-sm); }
 .usage-line { display: flex; justify-content: space-between; gap: var(--space-sm); }
 .track { height: 4px; margin: 5px 0; background: var(--content-divider); border-radius: var(--radius-pill); }
 .track > div { height: 100%; background: var(--content-secondary); border-radius: inherit; }

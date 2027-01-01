@@ -635,7 +635,7 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 .interaction-confirmation-feedback { display: flex; align-items: center; min-height: var(--control-height-md); margin-top: 0; }
 /* 已确认后只剩一行结果文字：收起按钮行高度和上下留白，避免卡片底部大片空白。 */
 .interaction-bubble.is-resolved:not(.is-question-card) { padding-bottom: 10px; }
-.is-resolved .interaction-actions { margin-top: var(--space-sm); padding-top: 8px; }
+.is-resolved:where(:not(.is-question-card)) .interaction-actions { margin-top: var(--space-sm); padding-top: var(--space-sm); }
 .is-resolved .interaction-confirmation-feedback { min-height: 0; }
 </style>
 
