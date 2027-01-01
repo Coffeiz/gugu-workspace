@@ -30,7 +30,7 @@ export interface AgentTurn {
 /** 可选方法同时声明能力。驱动只提供实际支持的操作。 */
 export interface AgentDriver {
   probe(): Promise<{ instance: string; version: string }>
-  respond(requestId: string, payload: import('./ui.js').Answer): void
+  respond(requestId: string, payload: import('./ui.js').Answer): void | Promise<void>
   reconcile(ref: ExternalSessionRef, nativeRunId: string): Promise<Resolution>
   close(): void
   discover?(workspace: string, options?: AgentPageOptions): Promise<AgentPage<ExternalSession>>

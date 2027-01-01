@@ -8,6 +8,8 @@ export type AgentContent =
   | { type: 'native'; kind: string; data: unknown }
 
 export interface AgentMessage {
+  asyncQuestion?: import('./ui.js').ExternalMessage['asyncQuestion']
+  questionRecord?: import('./ui.js').AgentQuestionRecord
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool' | 'context_compacted'
   content: readonly AgentContent[]
@@ -35,6 +37,7 @@ export type AgentRunEvent =
       type: 'permission.requested' | 'question.requested'
       interaction: Omit<import('./ui.js').ExternalInteraction, 'deliveryId'>
     }
+  | { type: 'answer.confirmed'; requestId: string }
   | { type: 'interaction.closed'; requestId: string; expired?: boolean }
   | { type: 'context.compaction'; status: 'started' | 'completed'; messageId: string }
   | { type: 'run.cancelled' }

@@ -159,7 +159,22 @@ export interface ExternalInteractionOption {
   control?: 'submit' | 'skip'
 }
 
+export interface ExternalQuestion {
+  multiple?: boolean
+  id: string
+  title: string
+  options: string[]
+  descriptions?: string[]
+  allowCustom: boolean
+}
+
 export interface ExternalInteraction {
+  cancelOptionId?: string
+  answerGroup?: { id: string; question: string; selected?: string }
+  questions?: ExternalQuestion[]
+  dynamicQuestion?: boolean
+  continuation?: boolean
+  asyncItemId?: string
   requestId: string
   deliveryId: string
   kind: 'permission' | 'question'
@@ -195,6 +210,7 @@ export interface ExternalMessage {
   handoffFrom?: MessageOrigin
   notice?: AgentNotice
   questionRecord?: AgentQuestionRecord
+  asyncQuestion?: { itemId: string; questions: ExternalQuestion[] }
 }
 
 export interface MessageOrigin {
@@ -254,6 +270,7 @@ export type QueueChange =
   | { kind: 'steer'; key: number; version: number; delivery: string }
 
 export interface ExternalSessionDetail extends ExternalSessionSummary {
+  answerDelivery?: 'submitted' | 'confirmed' | 'unknown'
   queue?: QueuedInput[]
   queuePaused?: boolean
   compacting?: boolean

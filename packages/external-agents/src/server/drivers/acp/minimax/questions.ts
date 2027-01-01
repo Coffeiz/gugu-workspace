@@ -45,7 +45,7 @@ export function questionnairePrompt(p: Frame): AcpPermissionQuestion | undefined
     const control = optionControl(id, name, kind)
     return label ? [{ id, label, kind, ...(control ? { control } : {}) }] : []
   })
-  if (options.length !== raw.length) return
+  if (options.length !== raw.length || new Set(options.map(o => o.id)).size !== options.length) return
   const question = display(str(tool.title).trim())
   if (!question) return
   const detail = rows(tool.content)
@@ -53,7 +53,15 @@ export function questionnairePrompt(p: Frame): AcpPermissionQuestion | undefined
     .map(text => display(text.trim()))
     .filter(Boolean)
     .join('\n\n')
-  return { description: [question, detail].filter(Boolean).join('\n\n').slice(0, 8000), options }
+  // 多选首步与单选同形。仅原生提交项和递增步骤同时出现时，才合并前一步。
+  const id = str(tool.toolCallId)
+  const selected = options.some(o => o.control === 'submit') && /:\d+$/u.test(id)
+    ? /^(.+) \(Selected: (.+)\)$/u.exec(question) : null
+  const answerGroup = selected
+    ? { id: id.slice(0, id.lastIndexOf(':')), question: selected[1]!, selected: selected[2]! }
+    : { id, question }
+  const cancelOptionId = options.find(o => o.kind === 'deny' && o.label === '取消')?.id
+  return { answerGroup, cancelOptionId, description: [question, detail].filter(Boolean).join('\n\n').slice(0, 8000), options }
 }
 
 const responseRecord = /^\s*<questionnaire-response>[\s\S]*?<\/questionnaire-response>\s*/u

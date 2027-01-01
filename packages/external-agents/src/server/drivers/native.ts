@@ -1,3 +1,4 @@
+import { asyncQuestion, dynamicAnswer } from './codex/questions.js'
 import { classifyRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { authorizeAgy } from './acp/antigravity/index.js'
 import { CodexHome, initializeCodex, LoginRequired, RecheckRequired } from '../codex-home.js'
@@ -24,7 +25,7 @@ import { AcpClient, Unsupported } from './acp/client.js'
 import { nativeProviders } from '../../shared/ui.js'
 import { SessionModels } from './models.js'
 import { PermissionStats, type Decision } from '../permissions.js'
-import { bridgePermission, interaction, pendingQuestion } from './interaction.js'
+import { bridgePermission, interaction } from './interaction.js'
 
 // Codex 消息时间为毫秒，轮次时间为秒。ACP 回放可能完全没有消息时间。
 export function historyMessageTime(item: Frame, turn?: Frame): string | undefined {
@@ -191,8 +192,11 @@ export class NativeDriverClient implements AgentDriver {
   private live?: Stream
   private closed = false
   private replay: AgentMessage[] = []
+  private replayQuestion?: (update: Frame) => AgentMessage['questionRecord']
   private readonly replayTools = new Map<string, AgentMessage>()
+  private readonly answerCalls = new Map<string, { requestId: string; answer: string }>()
   private pending?: {
+    callId?: string
     id: unknown
     request: NonNullable<ReturnType<typeof interaction>>
     timer: NodeJS.Timeout
@@ -476,10 +480,13 @@ export class NativeDriverClient implements AgentDriver {
               {
                 type: 'function',
                 name: 'ask_user',
-                description: '向用户提出一个非敏感问题，等待回答。禁止询问密码或凭据。',
+                description: '优先使用 request_user_input_async（也支持自由文本）。仅当它不可用时使用本工具。执行仍在运行时继续等待原调用，勿重复提问或提前结束本轮。仅限非敏感问题。单选必须传 options（至少两个不同的非空字符串），不要把选项写入题干。仅自由文本题省略 options。禁止询问密码或凭据。',
                 inputSchema: {
                   type: 'object',
-                  properties: { question: { type: 'string' } },
+                  properties: {
+                    question: { type: 'string', minLength: 1 },
+                    options: { type: 'array', minItems: 2, items: { type: 'string', minLength: 1 }, uniqueItems: true },
+                  },
                   required: ['question'],
                   additionalProperties: false,
                 },
@@ -543,8 +550,15 @@ export class NativeDriverClient implements AgentDriver {
           const content = rows(item.content).map(nativeContent)
           if (content.length) items.push({ id: randomUUID(), role: 'user', content, createdAt: historyMessageTime(item, turn) })
         }
-        if (item.type === 'agentMessage' && str(item.text))
+        const questionRecord = dynamicAnswer(item)
+        if (questionRecord) {
+          items.push({ id: randomUUID(), role: 'user', createdAt: historyMessageTime(item, turn), content: [], questionRecord })
+          continue
+        }
+        const group = asyncQuestion(item)
+        if (item.type === 'agentMessage' && (str(item.text) || group))
           items.push({ id: randomUUID(), role: 'assistant', createdAt: historyMessageTime(item, turn),
+            ...(group && { asyncQuestion: group }),
             content: [{ type: 'text', text: str(item.text) }] })
         if (item.type === 'contextCompaction')
           items.push({ id: str(item.id) || randomUUID(), role: 'context_compacted', content: [], createdAt: historyMessageTime(item, turn) })
@@ -673,6 +687,7 @@ export class NativeDriverClient implements AgentDriver {
       throw error
     } finally {
       this.loading = ''
+      this.replayQuestion = undefined
     }
   }
   private processWorkspace?: string
@@ -838,14 +853,28 @@ export class NativeDriverClient implements AgentDriver {
       this.live?.push({ type: 'interaction.closed', requestId, expired })
       if (expired) return this.finish('cancelled')
       this.message = ''
-      this.prompt([{ type: 'text', text: str(payload.answer).trim() }])
+      this.prompt([{ type: 'text', text: str(result.text) }])
       return
+    }
+    if (!expired && entry.request.resolve) {
+      const resolved = entry.request.resolve(payload, this.rpc)
+      const stream = this.live
+      this.clear()
+      return resolved.then(() => {
+        if (this.closed || stream !== this.live) throw new Error()
+        this.rpc.write({ id: entry.id, result })
+        stream?.push({ type: 'interaction.closed', requestId })
+      })
+    }
+    if (entry.callId && !expired) {
+      const answer = str(rows(result.contentItems)[0]?.text)
+      if (answer) this.answerCalls.set(entry.callId, { requestId, answer })
     }
     this.rpc.write({ id: entry.id, result })
     this.clear(expired ? 'expired' : payload.optionId === 'allow' ? 'allowed' : 'denied')
     this.live?.push({ type: 'interaction.closed', requestId, expired })
   }
-  private wait(request: NonNullable<ReturnType<typeof interaction>>, id: unknown) {
+  private wait(request: NonNullable<ReturnType<typeof interaction>>, id: unknown, callId?: string) {
     const timer = setTimeout(() => {
       try {
         this.respond(request.prompt.requestId, {}, true)
@@ -853,7 +882,7 @@ export class NativeDriverClient implements AgentDriver {
         this.close()
       }
     }, 120000)
-    this.pending = { id, request, timer }
+    this.pending = { id, request, timer, callId }
     this.live?.push({
       type: request.prompt.kind === 'question' ? 'question.requested' : 'permission.requested',
       interaction: request.prompt,
@@ -865,14 +894,23 @@ export class NativeDriverClient implements AgentDriver {
     clearTimeout(this.pending?.timer)
     this.pending = undefined
   }
+  private confirmAnswer(item: Frame) {
+    const id = str(item.id)
+    const pending = this.answerCalls.get(id)
+    if (!pending || dynamicAnswer(item)?.items[0]?.answer !== pending.answer) return
+    this.answerCalls.delete(id)
+    this.live?.push({ type: 'answer.confirmed', requestId: pending.requestId })
+  }
   private finish(result: Resolution, code = 'failed', failure?: RunFailure) {
     clearTimeout(this.watchdog)
     this.clear()
+    this.answerCalls.clear()
     this.nextQuestion = undefined
     this.live?.push(result === 'failed' ? { type: 'run.failed', code, failure: failure ?? classifyRunFailure(code) } : { type: `run.${result}` })
   }
   close() {
     this.closed = true
+    this.answerCalls.clear()
     this.bridge?.close()
     this.rpc?.close()
     this.clear()
@@ -921,7 +959,12 @@ export class NativeDriverClient implements AgentDriver {
     }
     if (this.loading && session === this.loading && method === 'session/update' && !('id' in frame)) {
       const content = object(update.content)
+      this.replayQuestion ??= this.provider?.replayQuestions?.()
+      const questionRecord = this.replayQuestion?.(update)
       this.replayTool(method, p)
+      if (questionRecord && update.sessionUpdate !== 'user_message_chunk') {
+        this.replay.push({ id: randomUUID(), role: 'user', content: [], questionRecord, createdAt: historyMessageTime(update) })
+      }
       if (update.sessionUpdate === 'user_message_chunk' || update.sessionUpdate === 'agent_message_chunk') {
         const role = update.sessionUpdate === 'user_message_chunk' ? 'user' : 'assistant'
         // WorkBuddy 将同一条用户消息的文件与正文分块回放。只拼接相邻、同 ID 的用户块。
@@ -931,9 +974,10 @@ export class NativeDriverClient implements AgentDriver {
         const createdAt = historyMessageTime(update)
         if (role === 'user' && nativeId && previous?.role === role && previous.nativeId === nativeId) {
           previous.content = [...previous.content, block]
+          delete previous.questionRecord
           if (!previous.createdAt) previous.createdAt = createdAt
         } else {
-          this.replay.push({ id: randomUUID(), nativeId, role, content: [block], createdAt })
+          this.replay.push({ id: randomUUID(), nativeId, role, content: [block], createdAt, ...(questionRecord && { questionRecord }) })
         }
       }
       return
@@ -965,7 +1009,10 @@ export class NativeDriverClient implements AgentDriver {
         const identity = toolIdentity(toolCall, true, this.driver)
         if (identity.toolName) stream.push({ type: 'tool.updated', toolId, title: '', identity, status: 'running' })
       }
-      const request = interaction(method, p, this.toolScopes.get(toolId),
+      if (this.acp && (method === 'item/tool/call' || method === 'item/tool/requestUserInput')) return this.reject(frame)
+      const native = method === 'session/request_permission' ? this.provider?.nativeQuestion?.(p) : undefined
+      if (native === null) return this.reject(frame)
+      const request = native ?? interaction(method, p, this.toolScopes.get(toolId),
         this.acp ? (raw) => driverPermissionQuestion(this.driver, raw) : undefined)
       if (!request) return this.reject(frame)
       if (request.prompt.kind === 'permission') {
@@ -981,17 +1028,23 @@ export class NativeDriverClient implements AgentDriver {
         this.permissions.native.finish('auto_allowed')
         return
       }
-      return this.wait(request, frame.id)
+      return this.wait(request, frame.id, request.prompt.dynamicQuestion ? str(p.callId) : undefined)
     }
     if (method === 'serverRequest/resolved' && this.pending && p.requestId === this.pending.id) {
       const requestId = this.pending.request.prompt.requestId
       this.clear()
       stream.push({ type: 'interaction.closed', requestId, expired: true })
     }
+    if (method === 'item/completed') this.confirmAnswer(item)
     if (method === 'turn/started' && run === this.run) this.started = true
     if (method === 'turn/completed' && run === this.run) {
       // 部分客户端仅在轮次快照中补齐命令结果。
       for (const item of rows(object(p.turn).items)) {
+        this.confirmAnswer(item)
+        const group = asyncQuestion(item)
+        if (group) stream.push({ type: 'message.completed', message: {
+          id: group.itemId, role: 'assistant', asyncQuestion: group, content: [{ type: 'text', text: str(item.text) }],
+        } })
         const event = toolUpdate('item/completed', { item })
         if (event) stream.push(event)
       }
@@ -1021,7 +1074,7 @@ export class NativeDriverClient implements AgentDriver {
     if (method === 'item/completed' && item.type === 'agentMessage')
       stream.push({
         type: 'message.completed',
-        message: { id: str(item.id), role: 'assistant', content: [{ type: 'text', text: str(item.text) }] },
+        message: { id: str(item.id), role: 'assistant', asyncQuestion: asyncQuestion(item), content: [{ type: 'text', text: str(item.text) }] },
       })
     if (method === 'session/update' && update.sessionUpdate === 'agent_message_chunk') {
       this.message ||= randomUUID()
@@ -1042,7 +1095,7 @@ export class NativeDriverClient implements AgentDriver {
         const scope = event.input || event.title
         if (event.status !== 'running') this.toolScopes.delete(event.toolId)
         else if (scope) this.toolScopes.set(event.toolId, scope)
-        const request = pendingQuestion(update)
+        const request = this.provider?.pendingQuestion?.(update)
         if (request) this.nextQuestion = { toolId: event.toolId, request }
         else if (this.nextQuestion?.toolId === event.toolId) this.nextQuestion = undefined
       }

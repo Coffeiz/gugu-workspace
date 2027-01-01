@@ -1,3 +1,5 @@
+import { asyncCard, asyncReply, readAsyncReply, readContinuation } from './drivers/codex/questions.js'
+import { validateCardAnswer } from './drivers/questions.js'
 import { classifyRunFailure, publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { CreationDiagnostics, type CreationFailure } from './creation-diagnostics.js'
 import type { QueuedSend } from './queue.js'
@@ -30,7 +32,7 @@ import type {
   NativeDriver,
   ExternalDeliveryState,
 } from '../shared/ui.js'
-import { Registry, deliveryFailure, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
+import { Registry, waitBinding, deliveryFailure, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
 import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
 import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
 export { Registry }
@@ -69,6 +71,8 @@ function shortTitle(text: string) {
 }
 
 type Live = {
+  answering?: Promise<void>
+  lastChoice?: { group: string; requestId: string }
   persistentStartedAt?: number
   approval: ApprovalMode
   poolScope: WarmSessionScope
@@ -452,9 +456,28 @@ export class ExternalService {
     return projectToolActivity(this.cache.get(b.id)?.messages, b.latest)
   }
   waitingForInput(b: Binding) {
+    return !!this.waitingQuestion(b)
+  }
+  waitingQuestion(b: Binding) {
     const card = this.cache.get(b.id)?.pendingInteraction
     return b.state === 'waiting' && card?.kind === 'question' && !card.expired &&
-      card.deliveryId === b.latest && !!b.latest && this.store.pendingRequest(b.latest,card.requestId)
+      card.deliveryId === b.latest && !!b.latest && this.store.pendingRequest(b.latest,card.requestId) ? card : undefined
+  }
+  // 异步提问不是阻塞中的 RPC。只在对外展示时投影，不改变运行状态或占用同步请求槽。
+  private asyncPending(b: Binding) {
+    if (b.driver !== 'codex' || (blocked(b.state) && !(b.state === 'running' && b.run &&
+        this.active.get(b.id)?.delivery === b.latest))) return
+    const detail = this.cache.get(b.id)
+    if (detail?.pendingInteraction || detail?.lastError) return
+    if (!blocked(b.state)) {
+      const restored = this.store.questions.pending(b.id, waitBinding(b))
+      if (restored && !this.store.receipt(b.id, restored.requestId)) return restored
+    }
+    for (const msg of detail?.messages ?? []) {
+      if (!msg.asyncQuestion) continue
+      const card = asyncCard(b.id, b.latest ?? '', msg.createdAt, msg.asyncQuestion)
+      if (!this.store.receipt(b.id, card.requestId)) return card
+    }
   }
   private view(b: Binding, summaryOnly = false): ExternalSessionDetail {
     const cached = this.cache.get(b.id)
@@ -479,7 +502,7 @@ export class ExternalService {
       updatedAt: b.updated,
       state: b.state,
       messageCount: cached?.messages.length ?? preview?.messageCount ?? 0,
-      hasPendingInteraction: b.state === 'waiting',
+      hasPendingInteraction: b.state === 'waiting' || (summaryOnly && !!this.asyncPending(b)),
       lastPreview: cached ? (cached.messages.at(-1)?.notice?.text ?? cached.messages.at(-1)?.text ?? '').slice(0, 80) : preview?.lastPreview ?? '',
       selectedModelId: b.model ?? cached?.selectedModelId ?? preview?.selectedModelId,
       commands: summaryOnly ? undefined : cached?.commands,
@@ -556,10 +579,12 @@ export class ExternalService {
     // 原生历史只有 user 角色。仅凭当前账号、目标会话的投递凭证恢复来源，旧版 UUID 不猜测归属。
     const targets = new Map<string, string[]>()
     const origins = new Map<string, MessageOrigin>()
+    const continuations = new Set<string>()
     const wakes = new Set<string>()
     for (const { source } of this.store.deliverySources(b.id)) {
       if (typeof source !== 'string' || !source.startsWith('{')) continue
       const record = JSON.parse(source)
+      if (record.continuation === true) continuations.add(record.digest)
       if (record.origin) origins.set(record.digest, record.origin)
       if (record.background_wait && typeof record.digest === 'string') wakes.add(record.digest)
       if (Array.isArray(record.targets)) {
@@ -583,6 +608,7 @@ export class ExternalService {
       else timingByDigest.set(key, [entry])
     }
     let activeTiming: { startedAt: string | null; completedAt: string | null } | undefined
+    const pending = new Map<string, NonNullable<ExternalMessage['asyncQuestion']>>()
     return items.map<ExternalMessage>((m) => {
       if (m.role === 'context_compacted') {
         return {
@@ -606,8 +632,12 @@ export class ExternalService {
       const notice = wake ? waitNoticeDisplay(rawUser)
         : handoffFrom ? undefined
         : m.role === 'user' ? driverHistoryNotice(b.driver, text) : undefined
-      const questionRecord = m.role === 'user' && !handoffFrom && !wake
-        ? driverHistoryQuestion(b.driver, text) : undefined
+      if (m.asyncQuestion) pending.set(m.asyncQuestion.itemId, m.asyncQuestion)
+      const reply = m.role === 'user' && !handoffFrom && !wake
+        ? continuations.delete(digest) ? readContinuation(text) : pending.size ? readAsyncReply(text, pending) : undefined
+        : undefined
+      const questionRecord = m.questionRecord ?? reply ?? (m.role === 'user' && !handoffFrom && !wake
+        ? driverHistoryQuestion(b.driver, text) : undefined)
       const display = handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
         : m.role === 'user' ? historyText(rawUser, this.historyLocations, targets.get(digest)) : { text }
       return {
@@ -619,9 +649,11 @@ export class ExternalService {
         tools: m.tools?.map((t) => settleTool(t)),
         ...display,
         ...(notice ? { notice } : {}),
+        ...(m.asyncQuestion && { asyncQuestion: m.asyncQuestion }),
+        ...(reply && { text: reply.items.map(i => i.answer).join('\n') }),
         ...(questionRecord ? { questionRecord } : {}),
       }
-    })
+    }).filter(m => !m.asyncQuestion || pending.has(m.asyncQuestion.itemId))
   }
   private checkHistory(b: Binding, items: readonly AgentMessage[]) {
     if (b.driver === 'workbuddy' && !items.length && this.store.hasCompletedDelivery(b.id))
@@ -1211,11 +1243,21 @@ ${b.workspace} → ${target.path}
     for (const name of keys) this.uses.set(name, (this.uses.get(name) ?? 0) + 1)
     try {
       if (key && !this.cache.has(key) && this.cache.preview(key) &&
-          ['model', 'approval', 'historyReference', 'viewedImage', 'workspace'].includes(c.action)) {
+          ['model', 'approval', 'historyReference', 'viewedImage', 'workspace', 'respond'].includes(c.action)) {
         await this.read(this.store.get(key))
         revalidate?.()
       }
-      return await this.executeCommand(c, revalidate, origin)
+      const result = await this.executeCommand(c, revalidate, origin)
+      if (key && id === 'codex' && result && typeof result === 'object' && 'messages' in result &&
+          'pendingInteraction' in result) {
+        const current = this.store.get(key)
+        const answerDelivery = current.latest ? this.store.questions.delivery(key, current.latest) : undefined
+        const pendingInteraction = result.pendingInteraction && this.store.pendingRequest(result.pendingInteraction.deliveryId, result.pendingInteraction.requestId)
+          ? result.pendingInteraction : this.asyncPending(current) ?? null
+        return { ...result, answerDelivery, pendingInteraction, hasPendingInteraction: !!pendingInteraction,
+          messages: result.messages.filter(m => !m.asyncQuestion) }
+      }
+      return result
     } finally {
       for (const name of keys) {
         const count = this.uses.get(name)! - 1
@@ -1473,26 +1515,49 @@ ${b.workspace} → ${target.path}
       case 'cancel': {
         const b = this.store.get(c.id)
         const live = this.active.get(b.id)
+        if (c.action === 'respond' && b.driver === 'codex') {
+          const card = this.asyncPending(b)
+          if (card && card.requestId === c.requestId) {
+            if (origin) throw new Error()
+            const reply = asyncReply(card, c.payload)
+            if (live && b.state === 'running') {
+              await this.steer(b.id, { delivery: card.deliveryId, reply, clientId: card.requestId }, revalidate)
+              return this.view(this.store.get(b.id))
+            }
+            this.pendingSends++
+            try {
+              return await this.send({ action: 'send', id: b.id, clientId: card.requestId,
+                directoryId: b.directory, text: reply.text }, revalidate, undefined, undefined, undefined, reply)
+            } finally { this.pendingSends-- }
+          }
+        }
         if (!live || live.delivery !== b.latest || live.stop) throw new Error()
         if (c.action === 'respond') {
           const card = this.cache.get(b.id)?.pendingInteraction
           if (!card || card.requestId !== c.requestId || b.state !== 'waiting') throw new Error()
-          if (
-            card.kind === 'question'
-              ? card.options?.length
-                ? !card.options.some((o) => o.id === c.payload.optionId)
-                : !str(c.payload.answer).trim() || str(c.payload.answer).length > 8000
-              : !card.options?.some((o) => o.id === c.payload.optionId)
-          )
-            throw new Error()
+          const record = validateCardAnswer(card, c.payload)
+          revalidate?.()
           this.store.consume(live.delivery, c.requestId)
           if (live.toolGate?.requestId === c.requestId) {
+            this.store.questions.settle(b.id, c.requestId, 'confirmed')
             live.toolGate.settle(c.payload.optionId === 'allow')
             this.commit(b, live, 'running')
             return this.view(this.store.get(b.id))
           }
           try {
-            live.client.respond(c.requestId, c.payload)
+            const pending = live.client.respond(c.requestId, c.payload)
+            if (pending) {
+              live.answering = pending
+              try { await pending } finally { live.answering = undefined }
+            }
+            this.store.questions.settle(b.id, c.requestId, 'submitted')
+            const cached = this.cache.get(b.id)
+            if (cached && record?.length && this.active.get(b.id) === live) {
+              cached.messages = [...cached.messages, {
+                id: c.requestId, role: 'user', text: '', questionRecord: { items: record }, createdAt: now(),
+              }]
+              if (card.answerGroup) live.lastChoice = { group: card.answerGroup.id, requestId: c.requestId }
+            }
           } catch {
             live.client.close()
             throw new Error()
@@ -1550,14 +1615,17 @@ ${b.workspace} → ${target.path}
       this.parkDetail(id)
     }
   }
-  private async steer(id: string, change: Extract<QueueChange, { kind: 'steer' }>, validate?: () => void) {
+  private async steer(id: string, change: Extract<QueueChange, { kind: 'steer' }> |
+    { delivery: string; reply: ReturnType<typeof asyncReply>; clientId: string }, validate?: () => void) {
     const live = this.active.get(id)
     const b = this.store.get(id)
     if (b.driver !== 'codex' || !live || !b.run || live.delivery !== change.delivery ||
         this.steering.has(id) || b.state !== 'running') throw new Error()
     this.steering.add(id)
     try {
-      const item = this.store.next(id, change)
+      const direct = 'kind' in change ? undefined : change
+      const item = 'kind' in change ? this.store.next(id, change) :
+        { clientId: change.clientId, text: change.reply.text, files: [], references: [] }
       if (!item) throw new Error()
       const paths = await this.paths(item.references)
       await this.root(b)
@@ -1568,18 +1636,25 @@ ${b.workspace} → ${target.path}
       const display = displayContent(promptInput(item.text, item.files, model))
       validate?.()
       if (this.closed || this.active.get(id) !== live || live.stop || !this.connected(b)) throw new Error()
-      this.store.claimSteer(id, live.delivery, item, fingerprint(JSON.stringify(input)), outgoing.source)
+      if (direct) {
+        const current = this.store.get(id)
+        if (current.run !== b.run || current.revision !== b.revision ||
+            this.asyncPending(current)?.requestId !== direct.clientId) throw new Error()
+      }
+      const claim = 'key' in item ? item : item.clientId
+      this.store.claimSteer(id, live.delivery, claim, fingerprint(JSON.stringify(input)), outgoing.source)
       try {
         await live.client.steer(ref(b), b.run, input)
       } catch (error) {
-        if (!this.closed) this.store.settleSteer(id, item, error instanceof Rejected ? 'rejected' : 'unknown')
+        if (!this.closed) this.store.settleSteer(id, claim, error instanceof Rejected ? 'rejected' : 'unknown')
         throw error
       }
       if (this.closed) return
-      this.store.settleSteer(id, item, 'accepted')
+      this.store.settleSteer(id, claim, 'accepted')
       const view = this.cache.get(id)
       if (view) view.messages = [...view.messages, { id: item.clientId, role: 'user', ...display,
         ...displayTurn(display.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) }))),
+        ...(direct && answerDisplay(direct.reply)),
         createdAt: now() }]
     } finally {
       this.steering.delete(id)
@@ -1592,7 +1667,7 @@ ${b.workspace} → ${target.path}
     return this.send({ action: 'send', id: wait.session, clientId: wait.id, text }, validate, undefined, undefined, wait)
   }
   private async send(c: Extract<Command, {action: 'send'}>, revalidate?: () => void, origin?: MessageOrigin,
-    queued?: QueuedSend, backgroundWait?: ExternalWait) {
+    queued?: QueuedSend, backgroundWait?: ExternalWait, reply?: ReturnType<typeof asyncReply>) {
     if (!/^[a-f0-9-]{36}$/.test(str(c.clientId))) throw new Error()
     // 来源只能由宿主的会话工具传入，拒绝界面冒充其他会话。
     if ('source' in c) throw new Error()
@@ -1605,6 +1680,7 @@ ${b.workspace} → ${target.path}
         this.store.get(b.id).revision !== b.revision)
       throw new Error()
     const current = this.view(this.store.get(b.id))
+    if (reply && this.asyncPending(b)?.requestId !== c.clientId) throw new Error()
     if (current.lastError === missingWorkBuddyHistory || (!current.models?.length && current.lastError)) throw new Error()
     const model = current.models?.find((m) => m.id === current.selectedModelId)
     const displayInput = promptInput(c.text, c.files, model)
@@ -1636,11 +1712,12 @@ ${b.workspace} → ${target.path}
       origin ? JSON.stringify({ origin, digest: fingerprint(body),
         intent: fingerprint(JSON.stringify([origin.driverId, origin.sessionNumber, c.text])) })
         : backgroundWait ? JSON.stringify({ background_wait: backgroundWait.id, digest: fingerprint(body) })
-        : source ?? JSON.stringify({ digest: fingerprint(body) }),
+        : source ?? JSON.stringify({ digest: fingerprint(body), ...(reply && { question_reply: true, continuation: reply.continuation }) }),
       queued,
       backgroundWait,
       origin && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(c.clientId)
         ? c.clientId : undefined,
+      !!reply && !!reply.continuation,
     )
     if (delivery) {
       const mcpEnabled = this.store.mcpEnabled(b.driver)
@@ -1665,7 +1742,7 @@ ${b.workspace} → ${target.path}
         poolScope: sessionScope,
         initialRevision: b.revision,
         preferenceRevision: b.revision,
-        firstTitle: b.unnamed && !origin ? shortTitle(c.text) : undefined,
+        firstTitle: b.unnamed && !origin && !reply ? shortTitle(c.text) : undefined,
         warm: !!warm,
         reused: !!reused,
         client: reused ?? warm ?? this.client(b.driver, current.approval, b.id),
@@ -1687,6 +1764,7 @@ ${b.workspace} → ${target.path}
           ...(origin ? handoffDisplay(c.text)
             : displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) })))),
           ...(notice ? { notice } : {}),
+          ...(reply && answerDisplay(reply)),
           createdAt: sentAt,
           handoffFrom: origin,
         },
@@ -1707,8 +1785,8 @@ ${b.workspace} → ${target.path}
       this.store.get(b.id).mcpGeneration === live.workspace.before.mcpGeneration ? live.workspace : undefined
     const title = state === 'completed' && live.firstTitle !== undefined
       ? shortTitle(live.client.suggestedTitle) || live.firstTitle : undefined
-    this.store.advance(live.delivery, state, ++live.seq, run, request, workspace, title, failure)
     const view = this.cache.get(b.id)
+    this.store.advance(live.delivery, state, ++live.seq, run, request, workspace, title, failure, view?.pendingInteraction ?? undefined)
     if (view) {
       if (workspace) view.approval = 'confirm'
       view.state = state
@@ -1811,6 +1889,8 @@ ${b.workspace} → ${target.path}
       this.commit(b, live, live.stop ? 'stopping' : live.toolGate ? 'waiting' : 'running', turn.nativeRunId)
       if (live.stop) await client.cancel(ref(b)).catch(() => client.close())
       for await (const event of turn.events) {
+        // 扩展问答可能先收到下一题或轮次结束，先等原回答确认并写入摘要。
+        if (live.answering) await live.answering
         if (this.closed || this.active.get(b.id) !== live) return
         this.apply(b, live, event)
       }
@@ -1919,6 +1999,8 @@ ${b.workspace} → ${target.path}
         } else {
           msg.streaming = false
           Object.assign(msg, displayContent(event.message.content))
+          if (event.message.asyncQuestion) msg.asyncQuestion = event.message.asyncQuestion
+          if (event.message.questionRecord) msg.questionRecord = event.message.questionRecord
         }
         break
       }
@@ -1942,11 +2024,23 @@ ${b.workspace} → ${target.path}
           live.client.respond(event.interaction.requestId, {}, true)
           return
         }
+        if (live.lastChoice && event.interaction.answerGroup?.selected &&
+            live.lastChoice.group === event.interaction.answerGroup.id) {
+          const previous = live.lastChoice.requestId
+          view.messages = view.messages.filter(m => m.id !== previous)
+        }
+        live.lastChoice = undefined
         view.pendingInteraction = { ...event.interaction, deliveryId: live.delivery }
         return this.commit(b, live, 'waiting', undefined, event.interaction.requestId)
+      case 'answer.confirmed':
+        this.store.questions.settle(b.id, event.requestId, 'confirmed')
+        break
       case 'interaction.closed':
-        if (live.toolGate) return
-        if (event.expired) view.lastError = expiredInteraction
+        if (live.toolGate || view.pendingInteraction?.requestId !== event.requestId) return
+        if (event.expired) {
+          this.store.questions.settle(b.id, event.requestId, 'expired')
+          view.lastError = expiredInteraction
+        }
         state = live.stop ? 'stopping' : 'running'
         break
       case 'context.compaction':
@@ -2024,4 +2118,8 @@ export function projectToolActivity(messages: readonly ExternalMessage[] | undef
     truncated: truncated || active.length > 16,
     active_tools: active.slice(0, 16), recent_tools: tools.filter(t => t.status !== 'running').slice(0, 5),
   }
+}
+
+function answerDisplay({ items }: ReturnType<typeof asyncReply>) {
+  return { text: items.map(i => i.answer).join('\n'), questionRecord: { items } }
 }

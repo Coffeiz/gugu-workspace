@@ -14,11 +14,17 @@ export type Command = (args: string[], timeout?: number, maxBuffer?: number) => 
 type AcpPermissionConfig = { configId: string; values: Partial<Record<ApprovalMode, string>> }
 
 export interface AcpPermissionQuestion {
+  cancelOptionId?: string
+  answerGroup?: import('../../../shared/ui.js').ExternalInteraction['answerGroup']
   description: string
   options: ExternalInteractionOption[]
 }
 
 export interface AcpProvider {
+  replayQuestions?(): (update: Frame) => AgentQuestionRecord | undefined
+  pendingQuestion?(update: Frame): import('../questions.js').QuestionRequest | undefined
+  /** 未匹配返回 undefined，已识别但不安全的请求返回 null，禁止转为权限。 */
+  nativeQuestion?(p: Frame): import('../questions.js').QuestionRequest | null | undefined
   conversationGateway?(): {
     env: Record<string, string>
     banner(line: string): void

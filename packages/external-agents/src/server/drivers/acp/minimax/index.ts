@@ -5,7 +5,7 @@ import { LoginRequired } from '../../../codex-home.js'
 import { Rejected } from '../../../rpc.js'
 import type { AcpProvider } from '../providers.js'
 import { backgroundTaskNotice } from './notice.js'
-import { questionnaireHistory, questionnairePrompt } from './questionnaire.js'
+import { questionnaireHistory, questionnairePrompt } from './questions.js'
 
 const MINIMAX_PROFILE = 'gugu'
 

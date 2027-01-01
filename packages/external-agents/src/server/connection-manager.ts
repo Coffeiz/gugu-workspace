@@ -25,7 +25,7 @@ export function connectionStatus(id: NativeDriver): ExternalAgentConnection {
       resume: true,
       cancel: true,
       permission: true,
-      question: id === 'codex' || id === 'antigravity',
+      question: id === 'codex' || id === 'antigravity' || id === 'minimax' || id === 'workbuddy',
       modelSelect: true,
       image: false,
       audio: false,

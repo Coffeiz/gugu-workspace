@@ -20,12 +20,13 @@ import { Registry } from '../src/server/store.js'
 import { toolUpdate, mergeTool, settleTool } from '../src/server/drivers/tools.js'
 import { promptInput, withPaths, historyText, handoffDisplay, reportDisplay, waitNoticeDisplay } from '../src/server/input.js'
 import { backgroundTaskNotice } from '../src/server/drivers/acp/minimax/notice.js'
-import { questionnaireHistory, questionnairePrompt } from '../src/server/drivers/acp/minimax/questionnaire.js'
+import { questionnaireHistory, questionnairePrompt } from '../src/server/drivers/acp/minimax/questions.js'
 import { historyMessageTime, acpReceipt, canResumeAcp, codexPolicy, NativeDriverClient } from '../src/server/drivers/native.js'
 import { acpProviders, driverHistoryQuestion, driverPermissionQuestion } from '../src/server/drivers/acp/providers.js'
-import { Rpc, Frames, UnloadedThread, WriterBusy } from '../src/server/rpc.js'
+import { Rpc, Frames, UnloadedThread, WriterBusy, Rejected } from '../src/server/rpc.js'
 import { SessionModels } from '../src/server/drivers/models.js'
-import { interaction, pendingQuestion } from '../src/server/drivers/interaction.js'
+import { pendingQuestion } from '../src/server/drivers/acp/antigravity/questions.js'
+import { interaction } from '../src/server/drivers/interaction.js'
 
 function mockCodexHistory(proto: NativeDriverClient) {
   vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function (this: NativeDriverClient, ref) {
@@ -35,8 +36,8 @@ function mockCodexHistory(proto: NativeDriverClient) {
   })
 }
 
-function fixture() {
-  const db = new DatabaseSync(':memory:')
+function fixture(file = ':memory:') {
+  const db = new DatabaseSync(file)
   expect(migrateExternalAgents(db, 'check')).toBe('pending')
   expect(migrateExternalAgents(db, 'apply')).toBe('applied')
   expect(migrateExternalAgents(db, 'check')).toBe('applied')
@@ -297,7 +298,8 @@ describe('原生会话选项', () => {
       status: 'pending',
       rawInput: { questions: [{ question: '颜色？', options: ['蓝', '绿'], is_multi_select: false }] },
     }
-    expect(pendingQuestion(update)?.prompt.description).toContain('蓝')
+    expect(pendingQuestion(update)?.prompt.options?.[0]?.label).toBe('蓝')
+    expect(pendingQuestion(update)?.reply({ optionId: '1' })).toEqual({ text: '绿' })
     expect(pendingQuestion({ ...update, status: 'completed' })).toBeUndefined()
     expect(pendingQuestion({ ...update, name: 'other' })).toBeUndefined()
     expect(
@@ -2810,6 +2812,10 @@ it('外部提问带选项时只接受卡片内的 optionId，不把选项当成�
     expect(respond).not.toHaveBeenCalled()
     await service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })
     expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+    const detail = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    expect(detail.messages.at(-1)?.questionRecord?.items).toEqual([{ question: '选择方案', answer: '红色' }])
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })).rejects.toThrow()
+    expect(respond).toHaveBeenCalledTimes(1)
   } finally {
     release()
     service.close()
@@ -2822,7 +2828,7 @@ it('远程会话按选项编号应答带选项的外部提问', async () => {
   const { store, id, binding } = fixture()
   const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
   const directory = new ExternalDirectory(store, service, {
-    merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+    pendingInteraction: row => row, merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
     parse: (_, input) => input, resolve: input => ({ name: String(input.tool_name), args: {} }),
     call: async () => { throw new Error() },
   })
@@ -2834,7 +2840,9 @@ it('远程会话按选项编号应答带选项的外部提问', async () => {
   })
   vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
   mockCodexHistory(proto)
-  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  let next!: () => void
+  const chosen = new Promise<void>(resolve => { next = resolve })
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => next())
   let release!: () => void
   const done = new Promise<void>((resolve) => { release = resolve })
   vi.spyOn(proto, 'send').mockImplementation(async () => ({
@@ -2844,13 +2852,20 @@ it('远程会话按选项编号应答带选项的外部提问', async () => {
         type: 'question.requested' as const,
         interaction: {
           requestId: 'ask-card', createdAt: new Date().toISOString(), kind: 'question' as const,
-          title: '需要回答', description: '选择方案',
+          title: '需要回答', description: '选择方案', answerGroup:{id:'ask-1',question:'选择方案'},
           options: [
             { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' as const },
             { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' as const },
           ],
         },
       }
+      await chosen
+      yield { type:'interaction.closed' as const, requestId:'ask-card' }
+      yield { type:'question.requested' as const, interaction:{
+        requestId:'ask-next', createdAt:new Date().toISOString(), kind:'question' as const,
+        title:'需要回答', description:'选择方案', answerGroup:{id:'ask-1',question:'选择方案',selected:'红色'},
+        options:[{id:'questionnaire:ask-1:1:done',label:'提交所选',control:'submit' as const,kind:'allow_once' as const}],
+      } }
       await done
       yield { type: 'run.completed' as const }
     })(),
@@ -2864,21 +2879,26 @@ it('远程会话按选项编号应答带选项的外部提问', async () => {
     await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
     await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
     const current = await route({ action: 'get' })
-    expect(current).toMatchObject({
-      status: 'waiting', kind: 'choice',
-      options: [
-        { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
-        { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
-      ],
-    })
+    expect(current).toMatchObject({status:'waiting',kind:'choice',stepwise:true,
+      options:[{id:'1',label:'红色'},{id:'2',label:'取消'}]})
+    expect(JSON.stringify(current)).not.toContain('questionnaire:')
     const interaction_id = current.interaction_id
     expect(await route({ action: 'respond', interaction_id, answer: '红色' })).toMatchObject({ code: 'invalid_answer' })
     expect(await route({ action: 'respond', interaction_id, option_ids: ['未提供'] })).toMatchObject({ code: 'invalid_answer' })
-    const plan = await route({ action: 'respond', interaction_id, option_ids: ['questionnaire:ask-1:red'] })
+    const plan = await route({ action: 'respond', interaction_id, option_ids: ['1'] })
     expect(plan).toMatchObject({ version: expect.any(String), summary: expect.stringContaining('红色') })
     expect(respond).not.toHaveBeenCalled()
-    await route({ action: 'respond', interaction_id, option_ids: ['questionnaire:ask-1:red'], expected: plan.version })
+    const receipt = await route({ action: 'respond', interaction_id, option_ids: ['1'], expected: plan.version })
+    expect(receipt).toMatchObject({status:'submitted',pending_interaction:{selected:'红色',options:[{id:'1',control:'submit'}]}})
+    const nextRequest = await route({action:'get'})
+    expect(nextRequest.interaction_id).toBe((receipt.pending_interaction as Record<string,unknown>).interaction_id)
+    expect(nextRequest.interaction_id).not.toBe(interaction_id)
+    expect(await route({action:'respond',interaction_id,option_ids:['1']})).toMatchObject({status:'expired'})
     expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+    const detail = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    expect(detail.pendingInteraction?.requestId).toBe('ask-next')
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })).rejects.toThrow()
+    expect(respond).toHaveBeenCalledTimes(1)
   } finally {
     release()
     service.close()
@@ -4091,4 +4111,462 @@ it('DSH 释放管理连接和历史后能在同一服务继续原会话，不重
     expect(resume).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenCalledTimes(2)
   } finally { service.close(); vi.useRealTimers(); vi.restoreAllMocks() }
+})
+
+it('Codex 同步问题保留原题编号和选项，动态工具使用选项原文，多题不得串答或绕过选择限制', () => {
+  const q = interaction('item/tool/requestUserInput', { questions: [
+    { id: 'color', question: '选择颜色', isOther: false, options: [{ label: '红' }, { label: '蓝' }] },
+    { id: 'note', question: '备注', options: null },
+  ] })!
+  const answer = (first: object) => q.reply({ answer: JSON.stringify([first, { question_id: 'note', text: '说明' }]) })
+  expect(answer({ question_id: 'color', option_ids: ['1'] })).toEqual({
+    answers: { color: { answers: ['蓝'] }, note: { answers: ['说明'] } },
+  })
+  for (const invalid of [{ question_id: 'color', text: '蓝' }, { question_id: 'note', option_ids: ['0'] },
+    { question_id: 'color', option_ids: ['0', '1'] }]) expect(() => answer(invalid)).toThrow()
+  expect(q.reply({}, true)).toEqual({ answers: {} })
+  const tool = interaction('item/tool/call', { tool: 'ask_user', arguments: { question: '颜色', options: ['红', '蓝'] } })!
+  expect(tool.reply({ optionId: '1' })).toEqual({ success: true, contentItems: [{ type: 'inputText', text: '蓝' }] })
+  expect(() => tool.reply({ optionId: '2' })).toThrow()
+})
+
+it.each(['桌面','跨会话'])('Codex 异步提问按原生编号恢复，重启和并发点击仅发送一次，原生答复还原摘要（%s）', async channel => {
+  const dir = mkdtempSync(join(tmpdir(), 'codex-questions-'))
+  const file = join(dir, 'store.db')
+  const { store, id, binding } = fixture(file)
+  const proto = NativeDriverClient.prototype
+  const client = new NativeDriverClient('codex')
+  const items: object[] = [
+    { type: 'agentMessage', text: '普通列表\n- 红\n- 蓝' },
+    { type: 'agentMessage', id: 'call_test', text: '颜色\n- 红\n- 蓝', delivery: 'async',
+      questions: [{ title: '颜色', options: ['红', '蓝'] }, { title: '备注', options: null }] },
+  ]
+  const thread = { id: binding.native, cwd: binding.workspace, turns: [{ items }] }
+  Object.assign(client, { instance: binding.instance, rpc: { close() {}, call: async (method: string) =>
+    method === 'thread/read' ? { thread } : { data: [] } } })
+  vi.spyOn(client, 'verify').mockResolvedValue()
+  const read = client.readCodexHistory.bind(client)
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readCodexHistory').mockImplementation(read)
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'run', events: (async function* () { yield { type: 'run.completed' as const } })(),
+  }))
+  const open = (registry: Registry) => new ExternalService(registry, async () =>
+    ({ path: binding.workspace, identity: binding.identity }), () => {})
+  let service = open(store)
+  const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+  try {
+    const first = await detail()
+    expect(first.messages.map(m => m.text)).toEqual(['普通列表\n- 红\n- 蓝'])
+    const requestId = first.pendingInteraction!.requestId
+    service.close()
+    const restarted = new Registry(new DatabaseSync(file), 'owner')
+    service = open(restarted)
+    expect((await detail()).pendingInteraction?.requestId).toBe(requestId)
+    const respond = (answer: string) => service.invoke({ action: 'respond', id, requestId, payload: { answer } })
+    await expect(respond('[]')).rejects.toThrow()
+    const input = JSON.stringify([{ question_id: '0', option_ids: ['1'] }, { question_id: '1', text: '额外说明' }])
+    if (channel === '跨会话') {
+      const { ExternalDirectory } = await import('../src/server/directory.js')
+      const directory = new ExternalDirectory(restarted, service, {
+        merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+        parse: (_, value) => value, resolve: value => ({ name: String(value.tool_name), args: {} }),
+        call: async () => { throw new Error() },
+      })
+      const session_id = restarted.get(id).number + 2147483647
+      const route = (args: Record<string,unknown>, source = 7) => directory.route('session_interact',
+        { session_id, ...args }, 'key', () => {}, undefined,
+        { driverId: 'gugu', sessionNumber: source, sessionTitle: '来源' }) as Promise<Record<string, unknown>>
+      const query = await route({ action:'get' })
+      expect(query).toMatchObject({ kind:'questions', questions:[{id:'0'}, {id:'1'}] })
+      const response = { action:'respond', interaction_id: query.interaction_id, answers: [{question_id:'0',option_ids:['2']},{question_id:'1',text:'额外说明'}] }
+      expect(await route(response, 8)).toMatchObject({ status:'expired' })
+      expect(await route({ ...response, answers:response.answers.slice(1) })).toMatchObject({ code:'invalid_answer' })
+      const plan = await route(response)
+      expect(plan.summary).toContain('额外说明')
+      expect(send).not.toHaveBeenCalled()
+      await expect(route({ ...response, expected:plan.version })).resolves.toMatchObject({ status:'submitted' })
+      await expect(respond(input)).rejects.toThrow()
+      expect(await route(response)).toMatchObject({ status:'expired', code:'already_submitted' })
+      expect(await route(response,8)).toMatchObject({ code:'not_found' })
+      expect(await route({...response,interaction_id:'missing'})).toMatchObject({ code:'not_found' })
+    } else await Promise.allSettled([respond(input), respond(input)])
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    const content = send.mock.calls[0]![1]
+    const answers = [{ question: '颜色', answer: '蓝' }, { question: '备注', answer: '额外说明' }]
+    const body = answers.map((a, i) => ({ questionItemId: JSON.stringify(['request_user_input_async', 'call_test', i]), ...a }))
+    expect(content).toEqual([{ type: 'text', text: '<send_user_message_question_reply>\n' + JSON.stringify(body) + '\n</send_user_message_question_reply>' }])
+    service.close()
+    service = open(new Registry(new DatabaseSync(file), 'owner'))
+    expect((await detail()).pendingInteraction).toBeNull()
+    await expect(respond(input)).rejects.toThrow()
+    items.push({ type: 'userMessage', content })
+    service.close()
+    service = open(new Registry(new DatabaseSync(file), 'owner'))
+    const replay = await detail()
+    expect(replay.messages.at(-1)?.questionRecord?.items).toEqual(answers)
+    expect(JSON.stringify(replay)).not.toContain('send_user_message_question_reply')
+    expect(send).toHaveBeenCalledTimes(1)
+  } finally { service.close(); client.close(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it.each(['accepted', 'unknown', 'rejected'])('Codex 运行中回答只追加到原轮，%s 时按投递结果去重', async outcome => {
+  const { store, id, binding } = fixture()
+  const proto = NativeDriverClient.prototype
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  let release!: () => void
+  const done = new Promise<void>(resolve => { release = resolve })
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'original',
+    events: (async function* () {
+      yield { type: 'message.completed' as const, message: {
+        id: 'call_active', role: 'assistant' as const, content: [{ type: 'text' as const, text: '请选择' }],
+        asyncQuestion: { itemId: 'call_active', questions: [{ id: '0', title: '请选择', options: ['甲', '乙'], allowCustom: true }] },
+      } }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const steer = vi.spyOn(proto, 'steer').mockImplementation(async () => {
+    if (outcome === 'unknown') throw new Error()
+  })
+  if (outcome === 'rejected') steer.mockRejectedValueOnce(new Rejected())
+  try {
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '提问' })
+    const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    await vi.waitFor(async () => expect((await detail()).pendingInteraction?.asyncItemId).toBe('call_active'))
+    const requestId = (await detail()).pendingInteraction!.requestId
+    const respond = () => service.invoke({ action: 'respond', id, requestId, payload: { optionId: '0' } })
+    if (outcome === 'rejected') {
+      await expect(respond()).rejects.toThrow()
+      expect((await detail()).pendingInteraction?.requestId).toBe(requestId)
+    }
+    if (outcome !== 'unknown') {
+      if (outcome === 'accepted') {
+        const { ExternalDirectory } = await import('../src/server/directory.js')
+        const directory = new ExternalDirectory(store, service, {
+          merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+          parse: (_, value) => value, resolve: value => ({ name: String(value.tool_name), args: {} }),
+          call: async () => { throw new Error() }, pendingInteraction: value => value,
+          ordinaryQuestion: summary => !/allow/i.test(summary),
+        })
+        const session_id = store.get(id).number + 2147483647
+        const write = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+        const route = (name: string, args: Record<string,unknown>) => directory.route(name, { session_id, ...args },
+          'test', () => {}, { validateSend() {}, settings: async () => false, detail: async () => true,
+            root: async () => '', write }, { driverId:'workbuddy', sessionNumber:session_id + 1, sessionTitle:'测试' })
+        const page = await route('agent_read', {view:'timeline'}) as {pending_interaction:{interaction_id:string}}
+        expect(page).toMatchObject({status:'running',pending_interaction:{kind:'choice'}})
+        const compact = await route('agent_read', {view:'interaction'})
+        expect(compact).toMatchObject({status:'running',pending_interaction:{kind:'choice'}})
+        expect(compact).not.toHaveProperty('rounds')
+        const reply = { action:'respond', interaction_id:page.pending_interaction.interaction_id, option_ids:['1'] }
+        await expect(route('session_interact', reply)).resolves.toMatchObject({code:'denied'})
+        expect(steer).not.toHaveBeenCalled()
+        await expect(route('session_interact', reply)).resolves.toMatchObject({status:'submitted'})
+        expect(write).toHaveBeenCalledWith(expect.stringContaining('甲'), false)
+      } else await respond()
+      expect((await detail()).messages.at(-1)?.questionRecord?.items).toEqual([{ question: '请选择', answer: '甲' }])
+    } else await expect(respond()).rejects.toThrow()
+    await expect(respond()).rejects.toThrow()
+    expect(steer).toHaveBeenCalledTimes(outcome === 'rejected' ? 2 : 1)
+    expect(steer.mock.calls[0]![1]).toBe('original')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect((await detail()).pendingInteraction).toBeNull()
+  } finally { release(); service.close(); vi.restoreAllMocks() }
+})
+
+it.each(['item/completed', 'turn/completed'])('Codex %s 原生事件中的异步选择题保留题目与原编号', async method => {
+  const client = new NativeDriverClient('codex')
+  Object.assign(client, { native: 'session', instance: 'test', rpc: {
+    call: async () => ({ turn: { id: 'turn' } }), close() {},
+  } })
+  try {
+    const turn = await client.send({ runnerId: 'local', driverInstanceId: 'test', nativeSessionId: 'session' },
+      [{ type: 'text', text: '测试' }])
+    const item = { type: 'agentMessage', delivery: 'async', id: 'call_1', text: '请选择',
+      questions: [{ title: '请选择', options: ['甲', '乙', '丙'] }] }
+    if (method === 'item/completed') client['receive']({ method, params: { threadId: 'session', turnId: 'turn', item } })
+    client['receive']({ method: 'turn/completed', params: { threadId: 'session',
+      turn: { id: 'turn', status: 'completed', items: method === 'turn/completed' ? [item] : [] } } })
+    const events = []
+    for await (const event of turn.events) events.push(event)
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'message.completed', message: expect.objectContaining({ asyncQuestion: {
+        itemId: 'call_1', questions: [{ id: '0', title: '请选择', options: ['甲', '乙', '丙'], allowCustom: true }],
+      } }),
+    }))
+    expect(events.at(-1)?.type).toBe('run.completed')
+  } finally { client.close() }
+})
+
+it('MiniMax 同轮多选即时显示，续步收回中间记录，最终只保留一次合并结果', async () => {
+  const { store, binding } = fixture()
+  const { id } = store.create({ ...binding, driver: 'minimax', native: 'mini' })
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  const next = Promise.withResolvers<void>()
+  const done = Promise.withResolvers<void>()
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  function ask(step: string, title: string, names: string[]) {
+    return interaction('session/request_permission', {
+      sessionId: 'mini', toolCall: { toolCallId: step, title, kind: 'other' },
+      options: names.map(name => ({ optionId: 'questionnaire:' + step + ':' + (name.startsWith('Submit') ? 'done' : name),
+        name, kind: 'allow_once' })),
+    }, undefined, questionnairePrompt)!.prompt
+  }
+  const first = ask('pick', '颜色', ['红', '蓝'])
+  const second = ask('pick:1', '颜色 (Selected: 红)', ['Submit (1 selected)', '蓝'])
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'turn',
+    events: (async function* () {
+      yield { type: 'question.requested' as const, interaction: first }
+      await next.promise
+      yield { type: 'interaction.closed' as const, requestId: first.requestId }
+      yield { type: 'question.requested' as const, interaction: second }
+      await done.promise
+      yield { type: 'interaction.closed' as const, requestId: second.requestId }
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+  const records = async () => (await detail()).messages.flatMap(m => m.questionRecord?.items ?? [])
+  const select = (requestId: string, optionId: string) => service.invoke({ action: 'respond', id, requestId, payload: { optionId } })
+  try {
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    await select(first.requestId, 'questionnaire:pick:红')
+    expect(await records()).toEqual([{ question: '颜色', answer: '红' }])
+    next.resolve()
+    await vi.waitFor(async () => expect((await detail()).pendingInteraction?.requestId).toBe(second.requestId))
+    expect(await records()).toEqual([])
+    await expect(select(first.requestId, 'questionnaire:pick:蓝')).rejects.toThrow()
+    await select(second.requestId, 'questionnaire:pick:1:蓝')
+    done.resolve()
+    await vi.waitFor(() => expect(store.get(id).state).toBe('completed'))
+    expect(await records()).toEqual([{ question: '颜色', answer: '红, 蓝' }])
+    expect(respond).toHaveBeenCalledTimes(2)
+  } finally {
+    next.resolve()
+    done.resolve()
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+// 复现原生执行单元约 32 秒交回控制权、原轮提前结束，以及 24 秒内同步作答的两条路径。
+it.each([
+  ['TEXT-07', 32200, false], ['TEXT-10', 32900, true],
+] as const)('Codex %s 未作答就正常结束，刷新或重启后只续接一次', async (_, elapsed, restart) => {
+  const dir = mkdtempSync(join(tmpdir(), 'question-resume-'))
+  const file = join(dir, 'registry.db')
+  const { store, id, binding } = fixture(file)
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version:'1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  const open = (registry: Registry) => new ExternalService(registry, async () =>
+    ({path:binding.workspace,identity:binding.identity}), () => {})
+  let service = open(store)
+  const read = async () => await service.invoke({action:'read',id}) as import('../src/shared/ui.js').ExternalSessionDetail
+  vi.spyOn(proto, 'verify').mockResolvedValue()
+  const prompt = interaction('item/tool/call', {tool:'ask_user',arguments:{question:'选什么颜色？'}})!.prompt
+  const send = vi.spyOn(proto,'send').mockImplementation(async () => ({
+    nativeRunId:'first', events:(async function* () {
+      yield {type:'question.requested' as const,interaction:prompt}
+      vi.setSystemTime(Date.now()+elapsed)
+      yield {type:'run.completed' as const}
+    })(),
+  }))
+  try {
+    await service.invoke({action:'send',id,clientId:crypto.randomUUID(),text:'测试提问'})
+    await vi.waitFor(async () => expect((await read()).state).toBe('completed'))
+    vi.setSystemTime(Date.now()+53000)
+    if (restart) {
+      service.close()
+      service = open(new Registry(new DatabaseSync(file),'owner'))
+    }
+    expect((await read()).pendingInteraction).toMatchObject({requestId:prompt.requestId,continuation:true})
+    send.mockImplementation(async () => ({nativeRunId:'follow',events:(async function* () { yield {type:'run.completed' as const} })()}))
+    const answer = () => service.invoke({action:'respond',id,requestId:prompt.requestId,payload:{answer:'蓝色'}})
+    const { ExternalDirectory } = await import('../src/server/directory.js')
+    const registry = service['store']
+    const directory = new ExternalDirectory(registry,service,{
+      merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+      parse: (_, value) => value, resolve: value => ({ name:String(value.tool_name),args:{} }),
+      call: async () => { throw new Error() },
+    })
+    const session_id = registry.get(id).number + 2147483647
+    const route = (args:Record<string,unknown>,source=8) => directory.route('session_interact',
+      {session_id,...args},'key',()=>{},undefined,{driverId:'gugu',sessionNumber:source,sessionTitle:'来源'}) as Promise<Record<string,unknown>>
+    const question = await route({action:'get'})
+    expect(question).toMatchObject({status:'waiting',kind:'text'})
+    const response = {action:'respond',interaction_id:question.interaction_id,answer:'蓝色'}
+    expect(await route(response,9)).toMatchObject({code:'not_found'})
+    const plan = await route(response)
+    expect(plan.version).toBeTruthy()
+    const remote = () => route({...response,expected:plan.version})
+    if (restart) {
+      expect(await remote()).toMatchObject({status:'submitted',resumed:true})
+      await expect(answer()).rejects.toThrow()
+    } else {
+      const responses = await Promise.allSettled([remote(),answer()])
+      expect(responses.some(r=>r.status==='fulfilled')).toBe(true)
+    }
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    expect(send.mock.calls[1]![0].nativeSessionId).toBe(binding.native)
+    const input = JSON.stringify(send.mock.calls[1]![1])
+    expect(input).toContain('蓝色')
+    expect(input).not.toContain('send_user_message_question_reply')
+    expect(await route(response)).toMatchObject({code:'already_submitted'})
+    await vi.waitFor(async () => expect((await read()).state).toBe('completed'))
+    service.close()
+    service = open(new Registry(new DatabaseSync(file),'owner'))
+    expect((await read()).pendingInteraction).toBeNull()
+    await expect(answer()).rejects.toThrow()
+    expect(send).toHaveBeenCalledTimes(2)
+  } finally { service.close(); vi.useRealTimers(); vi.restoreAllMocks(); rmSync(dir,{recursive:true,force:true}) }
+})
+
+it.each([['TEXT-02',false],['TEXT-09',true]] as const)('Codex %s 区分 RPC 已写入和原生工具确认，均不重发', async (_, confirmed) => {
+  const {store,id,binding} = fixture()
+  const proto = NativeDriverClient.prototype
+  const service = new ExternalService(store,async () => ({path:binding.workspace,identity:binding.identity}),()=>{})
+  vi.spyOn(proto,'probe').mockResolvedValue({instance:binding.instance,version:'1'})
+  vi.spyOn(proto,'resume').mockResolvedValue()
+  vi.spyOn(proto,'readMessages').mockResolvedValue({items:[]})
+  mockCodexHistory(proto)
+  const prompt = interaction('item/tool/call',{tool:'ask_user',arguments:{question:'请填写'}})!.prompt
+  const gate = Promise.withResolvers<void>()
+  const rpc = vi.spyOn(proto,'respond').mockImplementation(()=>{})
+  const send = vi.spyOn(proto,'send').mockImplementation(async()=>({
+    nativeRunId:'original',events:(async function* () {
+      yield {type:'question.requested' as const,interaction:prompt}
+      await gate.promise
+      yield {type:'interaction.closed' as const,requestId:prompt.requestId}
+      if (confirmed) yield {type:'answer.confirmed' as const,requestId:prompt.requestId}
+      yield {type:'run.completed' as const}
+    })(),
+  }))
+  const read = async () => await service.invoke({action:'read',id}) as import('../src/shared/ui.js').ExternalSessionDetail
+  try {
+    await service.invoke({action:'send',id,clientId:crypto.randomUUID(),text:'问答'})
+    await vi.waitFor(async()=>expect((await read()).state).toBe('waiting'))
+    vi.setSystemTime(Date.now()+(confirmed ? 24045 : 32900))
+    const answer = () => service.invoke({action:'respond',id,requestId:prompt.requestId,payload:{answer:'示例'}})
+    await answer()
+    await expect(answer()).rejects.toThrow()
+    gate.resolve()
+    await vi.waitFor(async()=>expect((await read()).state).toBe('completed'))
+    expect((await read()).answerDelivery).toBe(confirmed?'confirmed':'unknown')
+    expect((await read()).pendingInteraction).toBeNull()
+    await expect(answer()).rejects.toThrow()
+    expect(rpc).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+  } finally { gate.resolve(); service.close(); vi.useRealTimers(); vi.restoreAllMocks() }
+})
+
+it('动态问答只有匹配本轮调用和答案的原生成功事件才确认，快照重放不重复确认', async () => {
+  const client = new NativeDriverClient('codex')
+  const write = vi.fn()
+  Object.assign(client, { native:'session', instance:'test', rpc:{
+    call:async()=>({turn:{id:'turn'}}),write,close(){},
+  } })
+  try {
+    const turn = await client.send({runnerId:'local',driverInstanceId:'test',nativeSessionId:'session'},[{type:'text',text:'测试'}])
+    const scope = {threadId:'session',turnId:'turn'}
+    const args = {tool:'ask_user',arguments:{question:'什么颜色？'}}
+    client['receive']({id:7,method:'item/tool/call',params:{...scope,...args,callId:'call'}})
+    const iterator = turn.events[Symbol.asyncIterator]()
+    const first = await iterator.next()
+    if (first.done || first.value.type !== 'question.requested') throw new Error('未收到问题')
+    const requestId = first.value.interaction.requestId
+    client.respond(requestId,{answer:'蓝色'})
+    expect(write).toHaveBeenCalledOnce()
+    const item = {type:'dynamicToolCall',...args,id:'call',success:true,contentItems:[{type:'inputText',text:'蓝色'}]}
+    for (const value of [{...item,id:'other'},{...item,success:false},{...item,contentItems:[{type:'inputText',text:'其他'}]}])
+      client['receive']({method:'item/completed',params:{...scope,item:value}})
+    client['receive']({method:'item/completed',params:{...scope,item}})
+    client['receive']({method:'turn/completed',params:{...scope,turn:{id:'turn',status:'completed',items:[item]}}})
+    const events = []
+    for (let step = await iterator.next(); !step.done; step = await iterator.next()) events.push(step.value)
+    expect(events.filter(e=>e.type==='answer.confirmed')).toEqual([{type:'answer.confirmed',requestId}])
+  } finally { client.close() }
+})
+
+it('仅恢复当前绑定未提交的普通动态题，敏感、过期、取消及已认领请求均不可续接', async () => {
+  const {store,id,db} = fixture()
+  const {waitBinding} = await import('../src/server/store.js')
+  const binding = waitBinding(store.get(id))
+  const ask = (question:string) => {
+    const delivery = store.record(id,crypto.randomUUID(),'digest')!
+    const prompt = interaction('item/tool/call',{tool:'ask_user',arguments:{question}})!.prompt
+    const card = {...prompt,deliveryId:delivery}
+    store.advance(delivery,'waiting',1,undefined,card.requestId,undefined,undefined,undefined,card)
+    return card
+  }
+  try {
+    const sensitive = ask('请提供密码')
+    store.advance(sensitive.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    expect(db.prepare('SELECT count(*) n FROM external_questions').get()?.n).toBe(0)
+    const cancelled = ask('第一题')
+    store.questions.expose(id,9,'cancelled',cancelled.requestId)
+    store.advance(cancelled.deliveryId,'cancelled',2)
+    expect(store.questions.previous(id,9,'cancelled')).toBe('expired')
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    const claimed = ask('第二题')
+    store.questions.expose(id,9,'claimed',claimed.requestId)
+    store.consume(claimed.deliveryId,claimed.requestId)
+    expect(store.questions.previous(id,9,'claimed')).toBe('unknown')
+    expect(store.questions.previous(id,10,'claimed')).toBe('not_found')
+    store.advance(claimed.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    const normal = ask('第三题')
+    store.advance(normal.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)?.requestId).toBe(normal.requestId)
+    expect(store.questions.pending(id,binding+'changed')).toBeUndefined()
+    expect(new Registry(db,'other').questions.pending(id,binding)).toBeUndefined()
+    vi.setSystemTime(Date.now()+86_400_001)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+  } finally { vi.useRealTimers(); store.close() }
+})
+
+it.each([false, true])('动态提问等待中重启，核对原轮后只恢复未认领问题（已认领=%s）', async claimed => {
+  const { waitBinding } = await import('../src/server/store.js')
+  const dir = mkdtempSync(join(tmpdir(), 'question-restart-'))
+  const file = join(dir, 'store.db')
+  const { store, id } = fixture(file)
+  let current = store
+  try {
+    const delivery = store.record(id, crypto.randomUUID(), 'digest')!
+    const prompt = interaction('item/tool/call', { tool: 'ask_user', arguments: { question: '选择颜色' } })!.prompt
+    const card = { ...prompt, deliveryId: delivery }
+    store.advance(delivery, 'waiting', 1, undefined, card.requestId, undefined, undefined, undefined, card)
+    store.questions.expose(id, 9, 'ref', card.requestId)
+    if (claimed) store.consume(delivery, card.requestId)
+    store.close()
+    current = new Registry(new DatabaseSync(file), 'owner')
+    const pending = () => current.questions.pending(id, waitBinding(current.get(id)))
+    expect(pending()).toBeUndefined()
+    current.recover(id, delivery)
+    if (claimed) {
+      expect(pending()).toBeUndefined()
+      expect(current.questions.previous(id, 9, 'ref')).toBe('unknown')
+    } else {
+      expect(pending()).toMatchObject({ requestId: card.requestId, continuation: true })
+    }
+  } finally {
+    current.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

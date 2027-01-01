@@ -1,3 +1,5 @@
+import { QuestionLedger } from './question-ledger.js'
+import type { ExternalInteraction } from '../shared/ui.js'
 import { publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { SessionQueue, type QueuedSend } from './queue.js'
 import type { QueueChange, QueuedAttachmentMeta } from '../shared/ui.js'
@@ -115,6 +117,7 @@ export function waitBinding(b: Binding) {
 }
 
 export class Registry {
+  readonly questions: QuestionLedger
   private readonly queue: SessionQueue
   readonly generation = randomUUID()
   constructor(
@@ -122,6 +125,7 @@ export class Registry {
     private owner: string,
   ) {
     this.queue = new SessionQueue(db)
+    this.questions = new QuestionLedger(db, owner)
     this.db
       .prepare(
         'INSERT OR IGNORE INTO external_preferences(session) SELECT id FROM external_sessions WHERE owner=? AND NOT EXISTS(SELECT 1 FROM external_preferences p WHERE p.session=external_sessions.id)',
@@ -146,6 +150,7 @@ export class Registry {
   }
   private revoke() {
     this.transaction(() => {
+      this.questions.restart()
       const scope = 'session IN (SELECT id FROM external_sessions WHERE owner=?)'
       this.db.prepare(`UPDATE external_queue SET paused=1 WHERE ${scope}`).run(this.owner)
       // 原生 ID 绑定之前不会发送提示词。中断的草稿可以继续编辑，不需要核对不存在的原生轮次。
@@ -466,35 +471,38 @@ export class Registry {
   changeQueue(id: string, change: Exclude<QueueChange, {kind:'steer'}>) {
     this.transaction(() => this.queue.change(this.get(id), change))
   }
-  claimSteer(id: string, delivery: string, item: QueuedSend, digest: string, source?: string) {
+  claimSteer(id: string, delivery: string, item: QueuedSend | string, digest: string, source?: string) {
+    const clientId = typeof item === 'string' ? item : item.clientId
     this.transaction(() => {
       const b = this.get(id)
       if (b.driver !== 'codex' || b.state !== 'running' || b.latest !== delivery) throw new Error()
-      this.queue.claim(b, item, true)
+      if (typeof item !== 'string') this.queue.claim(b, item, true)
       // 发出 RPC 前留下去重回执。失联时不能把可能已追加的消息再次作为下一轮发送。
       const now = new Date().toISOString()
       this.db.prepare(`INSERT INTO external_deliveries(id,session,client,digest,generation,source,state,started_at)
-        VALUES (?,?,?,?,?,?,'unknown',?)`).run(randomUUID(), id, item.clientId, digest, this.generation,
-        JSON.stringify({ ...(source ? JSON.parse(source) : {}), joined_run: delivery }), now)
+        VALUES (?,?,?,?,?,?,'unknown',?)`).run(randomUUID(), id, clientId, digest, this.generation,
+        JSON.stringify({ ...(source ? JSON.parse(source) : {}), ...(typeof item === 'string' && { question_reply:true }), joined_run: delivery }), now)
     })
   }
-  settleSteer(id: string, item: QueuedSend, result: 'accepted' | 'rejected' | 'unknown') {
+  settleSteer(id: string, item: QueuedSend | string, result: 'accepted' | 'rejected' | 'unknown') {
+    const clientId = typeof item === 'string' ? item : item.clientId
     this.transaction(() => {
       const b = this.get(id)
       if (result === 'accepted') {
         this.db.prepare("UPDATE external_deliveries SET state='completed', completed_at=coalesce(completed_at, ?) WHERE session=? AND client=? AND generation=?")
-          .run(new Date().toISOString(), id, item.clientId, this.generation)
+          .run(new Date().toISOString(), id, clientId, this.generation)
       } else if (result === 'rejected') {
         this.db.prepare('DELETE FROM external_deliveries WHERE session=? AND client=? AND generation=?')
-          .run(id, item.clientId, this.generation)
+          .run(id, clientId, this.generation)
+        if (typeof item === 'string') return
         const { text, references, attachments } = item
         const attachmentItems = item.attachmentItems ?? buildQueuedAttachmentItems(item.files, references)
-        this.queue.add(b, item.clientId, { text, references, attachments, attachmentItems }, item.files, true)
+        this.queue.add(b, clientId, { text, references, attachments, attachmentItems }, item.files, true)
         this.queue.pause(b)
-      } else this.queue.pause(b)
+      } else if (typeof item !== 'string') this.queue.pause(b)
     })
   }
-  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend, wait?: ExternalWait, inboxId?: string) {
+  record(id: string, client: string, digest: string, source?: string, queued?: QueuedSend, wait?: ExternalWait, inboxId?: string, continuation = false) {
     return this.transaction(() => {
       const b = this.get(id)
       const old = this.db
@@ -506,6 +514,10 @@ export class Registry {
       }
       if (blocked(b.state) || b.intent) throw new Error()
       if (wait && (wait.session !== id || waitBinding(b) !== wait.binding || !this.consumeWait(wait))) return null
+      if (continuation) {
+        if (this.questions.pending(id, waitBinding(b))?.requestId !== client) throw new Error()
+        this.questions.settle(id, client, 'submitted')
+      }
       this.queue.claim(b, queued)
       // 只有宿主携带来源的收件箱派单才沿用预分配 ID，界面请求不能指定运行身份。
       const delivery = inboxId ?? randomUUID()
@@ -521,7 +533,7 @@ export class Registry {
       return delivery
     })
   }
-  advance(id: string, state: ExternalDeliveryState, seq: number, run?: string, request?: string, workspace?: WorkspaceChange, title?: string, failure?: RunFailure) {
+  advance(id: string, state: ExternalDeliveryState, seq: number, run?: string, request?: string, workspace?: WorkspaceChange, title?: string, failure?: RunFailure, card?: ExternalInteraction) {
     this.transaction(() => {
       const completedAt = state === 'completed' ? new Date().toISOString() : null
       const updated = this.db
@@ -539,24 +551,32 @@ export class Registry {
             WHERE d.session=external_sessions.id AND d.state='completed' AND d.id<>?)`)
           .run(title, this.owner, id, id)
       }
+      if (!isExternalRunActive(state)) this.questions.finish(id)
       if (workspace && workspace.before.latest === id) this.commitWorkspace(workspace)
       if (request)
         this.db
           .prepare('INSERT INTO external_interactions(id,delivery,generation,expires) VALUES (?,?,?,?)')
           .run(request, id, this.generation, Date.now() + 120000)
+      if (card?.dynamicQuestion && request === card.requestId && id === card.deliveryId) {
+        const row = this.db.prepare('SELECT session FROM external_deliveries WHERE id=?').get(id)
+        if (typeof row?.session !== 'string') throw new Error()
+        this.questions.remember(card, waitBinding(this.get(row.session)))
+      }
       if (state !== 'waiting')
         this.db.prepare('UPDATE external_interactions SET consumed=1 WHERE delivery=? AND consumed=0').run(id)
     })
   }
   consume(delivery: string, request: string) {
-    if (
-      !this.db
-        .prepare(
-          'UPDATE external_interactions SET consumed=1 WHERE id=? AND delivery=? AND generation=? AND consumed=0 AND expires>?',
-        )
-        .run(request, delivery, this.generation, Date.now()).changes
-    )
-      throw new Error()
+    this.transaction(() => {
+      const row = this.db.prepare(`UPDATE external_interactions SET consumed=1
+        WHERE id=? AND delivery=? AND generation=? AND consumed=0 AND expires>?
+        AND delivery IN (SELECT latest FROM external_sessions WHERE owner=?)
+        RETURNING (SELECT session FROM external_deliveries WHERE id=?) AS session`)
+        .get(request, delivery, this.generation, Date.now(), this.owner, delivery)
+      if (typeof row?.session !== 'string') throw new Error()
+      // 先封存再写 RPC。进程在两步之间退出也不能把已认领的请求恢复为待答。
+      this.questions.settle(row.session, request, 'unknown')
+    })
   }
   resolve(b: Binding, state: string) {
     if (b.latest && ['completed', 'cancelled', 'failed'].includes(state))
