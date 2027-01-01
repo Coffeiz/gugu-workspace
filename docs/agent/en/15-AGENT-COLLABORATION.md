@@ -73,7 +73,7 @@ flowchart TD
   C -->|unknown| F[Keep receipt and reconcile history]
 ```
 
-[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 60 seconds. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/subagent-store/src/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
+[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 600 seconds. A group can include authorized child and session executions. Set `timeout` at the top level. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/subagent-store/src/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
 
 ## When a group sees no reply
 

@@ -73,7 +73,7 @@ flowchart TD
   C -->|unknown| F[保留原记录并核对历史]
 ```
 
-[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、60 秒。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/subagent-store/src/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
+[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、600 秒。批量等待可混合已授权的子任务和会话执行，顶层 `timeout` 只限制等待时间。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/subagent-store/src/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
 
 ## 群里没有收到消息时
 

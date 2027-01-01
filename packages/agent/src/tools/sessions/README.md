@@ -44,7 +44,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 | `agent_create` | `{"type":"subagent","agent_id":"builtin:searcher","task":"核对已授权的资料"}` | 子任务的 resource_refs 使用本轮用户附带的文件引用键。持久创建按来源权限决策 |
 | `agent_send` | `{"target":"session:42","message":"核对待办"}` | 持久消息最多 4000 码点。禁止向自身发送，子任务只可用 parent 回报 |
 | `agent_read` | `{"target":"session:42","limit":5}` | 按轮次返回 `rounds` 与 `tool_summary`，`limit` 计轮次（默认 5、上限 20），使用 `cursor` 向前翻页 |
-| `agent_wait` | `{"targets":[{"target":"session:42","run_id":"example-run"}],"mode":"any"}` | 1–8 个目标。持久目标逐个指定 run_id 或 delivery_id。仅后台唤醒模式（已移除 `background` / `timeout`）：已终态或需交互立即返回，未结束则登记后结束本轮，完成/失败/需审批时自动唤醒 |
+| `agent_wait` | `{"targets":[{"target":"session:42","run_id":"example-run"}],"mode":"any"}` | 1–8 个目标。持久目标逐个指定 run_id 或 delivery_id。顶层 `timeout` 可选，整数秒 1–600，默认 600。仅后台唤醒模式：已终态或需交互立即返回，未结束则登记后结束本轮，完成/失败/需审批时自动唤醒 |
 | `agent_cancel` | `{"target":"session:42","run_id":"example-run"}` | 必填 target。持久会话另传 run_id 或 delivery_id，子 Agent 另传 run_id。宿主复核版本。持久取消必须确认，requested 只表示已请求停止 |
 | `agent_respond` | `{"target":"session:42","request_id":"请求编号","response":{"decision":"deny"}}` | 按来源模式答复普通问题，权限请求须主人确认。choice 只传一个 option_ids 元素，multi_choice 可传多个。 |
 | `agent_set` | `{"target":"session:42","list_models":true}` | 只传目标可查询。模型与档位可一起修改，工作区单独改。跨会话切换前等待目标空闲并核对 change_workspace。DSH 建会话和设置模型优先使用完整 ID 字符串，短名必须在账号间唯一。 |
@@ -88,7 +88,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 - 单任务也要传 `targets` 数组。多任务示例为 `{"targets":[{"target":"session:42","delivery_id":"a"},{"target":"session:42","delivery_id":"b"}],"mode":"all"}`。请替换为真实回执。若把执行引用放到顶层，按 `tool_input_invalid` 中的 `usage_hint` 和 `example` 修正等待参数，不要重新派单。
 - `agent_list({"type":"session","status":"failed"})` 仅筛选最近一轮失败的会话。外部会话会附带最近失败的 `delivery_id`。当前空闲和上次运行失败可以同时成立。不会列出最新运行已成功的历史失败项。
 - 精确查询接受客户端附带的合法 `limit`，只查状态，不能带 `cursor`。外部目标不可见时，读取和等待返回 `target_unavailable`。目标可见但查不到指定轮次时返回 `delivery_not_found`。等待读到其他编号时标记 `reference_mismatch`，已知投递的结果无法确认时标记 `outcome_unknown`。`stale_target` 用于操作所依赖的版本或绑定已变化。先核对目录和原始回执，勿重复派单。
-- 子任务用 `agent_list({"type":"subagent"})` 后按返回状态筛选，不传 `status`。用 `agent_read({"target":"child:1234abcd"})` 读取子任务历史，可选 `limit` 和 `cursor`，不传执行编号。
+- 子任务用 `agent_list({"type":"subagent"})` 后按返回状态筛选，不传 `status`。用 `agent_read({"target":"child:1234abcd"})` 读取子任务历史，可选 `limit` 和 `cursor`。传 `run_id` 筛选历史轮次，未匹配时返回 `stale:true` 和空轮次。
 - `agent_read` 读取会话失败轮次时仍可返回历史，时间线的 `failure` 描述最新运行。指定 `delivery_id` 或 `run_id` 查询状态时读取 `snapshot.failure`。顶层 `error` 表示读取本身失败。缺少分类的旧时间线仍返回 `run_failed`。
 - `agent_wait` 即时回执及后台唤醒均按投递返回 `results[].failure`。只有已核实的失败才附带原因。按 `code` 判断处置方式，`message` 用于展示，`stage` 是归类阶段，`provider_code` 仅在识别出受支持的业务码时提供。参考[外部运行错误](../../../../external-agents/README.md#运行失败与重试)。
 - `retryable` 只表示错误可能暂时存在。重试前检查原投递和已执行的工具，不能据此自动重复发消息、写入数据或重新派发任务。结果未知时先核对，不推断任务已失败。
@@ -96,7 +96,9 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 
 - 历史用 `agent_read`，必填 `target`（内置咕咕、外部会话和 `child:` 子智能体口径统一），可选 `limit`（1–20，默认 5，**计轮次数**）和 `cursor`，返回 `rounds`、`has_more` 与 `next_cursor`。每轮内含正序 `messages`（单条正文上限 4000 字，超出标 `truncated: true`）与可选的轮级 `tool_summary`（含 `total`/`success`/`failed`/`cancelled`/`active`/`unknown`、去重计数的 `tools`（最多 16 项，超出置 `tools_truncated: true`）、以及仅展开失败项的 `failures`（含可选的原始 `error_code` 与脱敏 `error_excerpt` ≤120 字））。`elapsed_ms`（工具累计耗时）和 `wall_ms`（本轮最早开始到最晚结束墙钟差）**仅在存在实测数据时返回，缺失时省略，不以 0 冒充**。外部长消息可通过 `content_tail` 检查结尾，续读时将 `next_content_cursor` 原样传入 `cursor`，按顺序拼接每段 `content`，不拼接预览。完整工具参数与输出在会话详情查看。
 - 子会话的 `child:…` 仅在原账号、原父会话内有效。`agent_send` 向活动执行追加消息，完成后只需给原目标发增量要求，同一父运行内也能多次续聊。新执行返回独立 `run_id`，重放原调用沿用原回执。续聊重新校验工作区及资源权限。
-- 单个子任务默认等待最新执行。核对某次结果时使用 `agent_wait({"targets":[{"target":"child:0123abcd","run_id":"01234567-abcd-4123-9123-456789abcdef"}]})`。执行编号来自对应派单回执。`agent_read` 查子会话历史只传 target 和可选 limit、cursor。跨父运行查终态无需后台标记，等待仍活跃的执行需原派单允许后台回报。
+- 运行中追加的父指令按消费顺序进入子会话历史，标记为 `source=parent_agent`，随检查点提交；续聊恢复文本，不重新授权附件。已答复后到达的指令只需补充新增内容。
+- 内置主会话可用 `agent_wait({"targets":[{"target":"child:0123abcd"},{"target":"child:89abcdef"}],"mode":"all","timeout":30})`，也可混合已授权的会话执行引用。批量子目标按登记时的执行编号锁定。重复查询已完成结果不重新投递，登记后不要轮询。
+- 单个子任务默认等待最新执行。核对某次结果时使用 `agent_wait({"targets":[{"target":"child:0123abcd","run_id":"01234567-abcd-4123-9123-456789abcdef"}]})`。执行编号来自对应派单回执。跨父运行查终态无需后台标记，等待仍活跃的执行需原派单允许后台回报。
 - `RUN_NOT_FOUND` 时通过 agent_list 核对原会话及编号。`WAIT_NOT_ALLOWED` 时查看进展，勿重复派单。`SESSION_NOT_RESUMABLE` 表示已失败或取消，先核对原因再决定是否另建任务。
 - 对单个子任务的默认等待沿用原后台回投。空对象保留后台 Shell 等待。多个目标支持 any、all，on_interaction 默认 return。
 - 内置普通会话之间可在支持恢复的运行中登记 wake。来源成功收尾时持久化等待组，领取和加密收件箱写入共用事务。来源忙碌时保留回执。持久登记成环时后登记方收到一次 `cycle` 回执。桌面主会话及已验证的 IM 主人可混合等待咕咕和四种外部会话。`agent_wait` 仅支持后台唤醒登记：`ready` 表示条件已满足，`registered` 表示本轮应结束，等待系统恢复（默认 deadline 为当前时间 + 10 分钟）。无法登记时返回 `unsupported`，请改用 `agent_read` 查看进度。不要重新派发或重复等待。外部 MCP 的工具定义开放 wake（即具备 `external_wake` 授权）时才开放 `agent_wait`，登记续跑沿用发起会话的审批模式。登记完成后即使连接关闭，宿主也会保存结果。宿主在结果到达时复核账号、会话绑定、审批版本与额度，复核通过后无需再次审批。外部回执作为协作资料进入会话，自动续跑产生的新一轮不继承续跑额度。停止跟踪仅停止通知。
