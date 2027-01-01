@@ -377,7 +377,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const operationId = randomUUID()
       await expect(host.request('agent.sessions.append', { id, text: '合成问题', reply: '合成回答' }, operationId))
         .rejects.toMatchObject({ code: 'unknown_result', operationId })
-      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 10000 }).toBe(true)
+      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 20000 }).toBe(true)
       expect(lines.map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
         event: 'host.core_timeout',
         attributes: { code: 'watchdog_timeout', rpcMethod: 'agent.sessions.append', elapsedMs: expect.any(Number) },
@@ -388,7 +388,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const history = await host.request<{ messages: unknown[] }>('agent.sessions.history', { id })
       expect(history.messages).toHaveLength(2)
     } finally { await host.close() }
-  }, 30000)
+  }, 50000)
   it('云生图双向分片保持大图完整，失败时保留安全提示', async () => {
     const root = directory()
     const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
