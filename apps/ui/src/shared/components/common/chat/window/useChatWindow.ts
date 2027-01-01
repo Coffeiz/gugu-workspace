@@ -24,7 +24,9 @@ const MP_EST_H = 112   // 播放器外高估值（含 padding，用于通知锚�
 export interface UseChatWindowOptions {
   windowRef: Ref<HTMLElement | null>
   messagesEl: ComputedRef<HTMLElement | null>
-  nativeResize?: boolean
+  standalone?: boolean
+  currentSessionId: () => number | null
+  ownerScope?: () => string | number | undefined
 }
 
 export function useChatWindow(options: UseChatWindowOptions) {
@@ -66,7 +68,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     if (!row) return
     const rect = row.getBoundingClientRect()
     const viewport = el.getBoundingClientRect()
-    const scaleY = (resizeAnimation || options.nativeResize) && el.offsetHeight ? viewport.height / el.offsetHeight : 1
+    const scaleY = (resizeAnimation || options.standalone) && el.offsetHeight ? viewport.height / el.offsetHeight : 1
     el.scrollTop += (rect.top + rect.height * _resizeAnchor.fraction - viewport.bottom) / (scaleY || 1)
   }
   function observeResizeAnchor() {
@@ -77,7 +79,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     const from = previousBounds
     previousBounds = null
     const to = shell?.getBoundingClientRect()
-    if (shell && from && to && !options.nativeResize) {
+    if (shell && from && to && !options.standalone) {
       resizeAnimation = animateChatBounds(shell, from, to)
     }
     _resizeObserver = new ResizeObserver(restoreResizeAnchor)
@@ -86,7 +88,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     if (spacer) _resizeObserver.observe(spacer)
     restoreResizeAnchor()
     if (resizeAnimation) resizeAnimation.onfinish = () => finishResizing()
-    else if (!options.nativeResize) finishResizing()
+    else if (!options.standalone) finishResizing()
   }
   function finishResizing(restoreAnchor = true) {
     _resizeObserver?.disconnect()
@@ -108,7 +110,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
   function onResize() {
     vw.value = window.innerWidth
     vh.value = window.innerHeight
-    if (resizing.value && !options.nativeResize) finishResizing()
+    if (resizing.value && !options.standalone) finishResizing()
   }
 
   const contentH = ref(SMALL_H)
@@ -255,11 +257,16 @@ export function useChatWindow(options: UseChatWindowOptions) {
     open.value = true
   }
 
-  const notifyReply = createChatReplySound(playGuguSfx)
+  const notifyReply = createChatReplySound(playGuguSfx, {
+    ownerScope: options.ownerScope,
+    view: () => open.value ? {
+      id: options.currentSessionId(), panel: options.windowRef.value, standalone: options.standalone,
+    } : null,
+  })
   watch(accountBoundaryEpoch, notifyReply.clear, { flush: 'sync' })
-  onUnmounted(notifyReply.clear)
-  function playIncomingMessageSfx(runId: string, current: boolean, id: number, show: () => void, standalone = false, kind?: 'message' | 'error') {
-    notifyReply(runId, current && open.value, options.windowRef.value, standalone, {
+  onUnmounted(notifyReply.dispose)
+  function playIncomingMessageSfx(runId: string, id: number, show: () => void, kind?: 'message' | 'error') {
+    notifyReply(runId, {
       id, locale: document.documentElement.lang, open: show,
     }, kind)
   }
@@ -286,7 +293,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     // 方法
     setOpen: (v: boolean) => { open.value = v },
     setExpanded: (v: boolean) => { expanded.value = v },
-    markResizing, finishNativeResize: () => { if (resizing.value && options.nativeResize) finishResizing() }, raiseChat, closeChat, finishChatClose, openInLastMode,
+    markResizing, finishNativeResize: () => { if (resizing.value && options.standalone) finishResizing() }, raiseChat, closeChat, finishChatClose, openInLastMode,
     playIncomingMessageSfx,
     enableCompactGrowth: () => { compactGrowth.value = true },
     // 滚动定位前先同步尺寸。

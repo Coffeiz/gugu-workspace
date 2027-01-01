@@ -46,6 +46,7 @@ export interface ChatSessionAccess extends ChatSessionHistoryAccess {
   listSessions: () => Promise<ChatSession[]>
   readPendingQueue: (queueId: string) => Promise<{ items: QueuedMessagePayload[] }>
   nativeReplyEvents?: boolean
+  subscribeReplies?: (listener: (sessionId: number, runId: string) => void) => () => void
   subscribeRunChanges?: (listener: (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void) => () => void
   readRunState: (id: number) => Promise<{ active: boolean; runId?: string }>
 }
@@ -631,8 +632,8 @@ export function useChatSession(options: {
     }
     updateSidebarRun(event.session_id, event.run_id, event.status === 'running', true)
     void fetchSessions()
-    if (event.status === 'completed' && (event.run_id || sessionId.value !== event.session_id || !streaming.value))
-      options.playIncomingMessageSfx(event.session_id, event.run_id ?? event.event_id)
+    if (event.status === 'completed' && event.notification === 'reply' && event.run_id)
+      options.playIncomingMessageSfx(event.session_id, event.run_id)
     if (event.status === 'completed' || event.status === 'failed') {
       if (sessionId.value !== event.session_id) return
       if (sessionSettling.value || streaming.value) deferredSessionRefresh.add(event.session_id)
@@ -715,8 +716,9 @@ export function useChatSession(options: {
     expiredCardRefresh = { id, epoch: getAccountBoundaryEpoch() }
     void fetchSessions()
   })
+  const unsubscribeReplies = platformAccess?.subscribeReplies?.((id, runId) => options.playIncomingMessageSfx(id, runId))
   const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged, replyRunId) => {
-    if (id != null && replyRunId) {
+    if (!unsubscribeReplies && id != null && replyRunId) {
       options.playIncomingMessageSfx(id, replyRunId)
       // 回复通知可能先于结束事件，也可能是当前窗口收到的最后一个事件。
       if (id !== sessionId.value || !streaming.value) return
@@ -767,6 +769,7 @@ export function useChatSession(options: {
     disposed = true
     window.removeEventListener('focus', reconcileVisibleSessions)
     document.removeEventListener('visibilitychange', reconcileVisibleSessions)
+    unsubscribeReplies?.()
     unsubscribePlatform?.()
   })
 

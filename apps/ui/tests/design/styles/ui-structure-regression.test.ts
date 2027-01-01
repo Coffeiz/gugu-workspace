@@ -491,8 +491,9 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(referenceSuggestMenu).not.toContain('PopupMenu')
     expect(referenceSuggestMenu).toContain('background: var(--popup-surface-bg)')
     expect(referenceSuggestMenu).toContain('backdrop-filter: var(--popup-surface-blur)')
-    expect(load('./theme-adoption.css')).toContain('.chat-reference {')
-    expect(load('./theme-adoption.css')).toContain('color: var(--content-primary);')
+    const referenceRule = load('./theme-adoption.css').match(/\.chat-reference\s*(?:,\s*[^{}]+)?\{([^{}]+)\}/u)?.[1]
+    expect(referenceRule).toContain('border: 1px solid var(--action-outline)')
+    expect(referenceRule).toContain('color: var(--action-primary-hover)')
     expect(load('../../components/common/chat/messages/markdown.ts')).toContain('class="mind-ref chat-reference"')
     expect(load('../../components/common/chat/messages/markdown.ts')).toContain('class="mind-ref-icon"')
     expect(load('../../components/common/chat/messages/markdown.ts')).not.toContain('class="mind-ref-label">@${safeLabel}')

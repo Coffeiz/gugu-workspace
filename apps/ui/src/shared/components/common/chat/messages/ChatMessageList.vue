@@ -587,6 +587,11 @@ onActivated(() => {
   reconcileBottom()
 })
 
+function measureLayoutHeight(row: Element) {
+  const height = Number.parseFloat(getComputedStyle(row).height)
+  return Number.isFinite(height) ? height : (row as HTMLElement).offsetHeight
+}
+
 const virtualizer = useVirtualizer({
   get paddingStart() { return msgsPadTop.value },
   get paddingEnd() { return statusHeight.value },
@@ -613,7 +618,9 @@ const virtualizer = useVirtualizer({
   }),
   // 连续排版保留小数像素。默认逐行取整会让末行越过占位下沿，滚到底仍被裁掉。
   // 重新进入窗口的行也可能已换行或重新解析，首次测量不沿用卸载前的缓存。
-  measureElement: (node, entry) => entry?.borderBoxSize?.[0]?.blockSize ?? (node as HTMLElement).offsetHeight,
+  // KeepAlive 激活时还没有 ResizeObserver 回执。用 border-box 布局高度保留小数，
+  // 逐行读取整型 offsetHeight 会让视口上方的舍入误差累加到阅读位置。
+  measureElement: (node, entry) => entry?.borderBoxSize?.[0]?.blockSize ?? measureLayoutHeight(node),
   estimateSize: () => 96,
   // 前后各多挂载 10 条，覆盖快速滚动时的缓冲区；Mermaid 首次计算会由共享 LRU 缓存复用。
   overscan: 10,
@@ -764,7 +771,7 @@ function measureRow({ el }: VNode) {
   // 滚动中虚拟列表会等 ResizeObserver 再测量，窗口上方新挂载的行需在本次绘制前补偿。
   const index = Number(el.dataset.index)
   if (list.isScrolling && index < (list.range?.startIndex ?? 0) && !bottom.isPinned())
-    list.resizeItem(index, el.offsetHeight)
+    list.resizeItem(index, measureLayoutHeight(el))
 }
 
 // 列表由会话 ID 加键。空壳先挂载时，等首批历史到达再定位。

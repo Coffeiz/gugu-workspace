@@ -251,7 +251,7 @@ function inspect(event: MouseEvent) {
 </template>
 <style scoped>
 .reference { height:100dvh; display:flex; flex-direction:column; background:var(--surface-soft); color:var(--content-primary) }
-header { padding:var(--space-md) var(--page-content-inset) var(--space-sm); background:var(--surface-card-solid); border-bottom:1px solid var(--border-subtle) }
+header { padding:var(--space-md) var(--page-content-inset) var(--space-sm); background:var(--surface-card-solid); border-bottom:1px solid var(--content-divider) }
 .toolbar,nav { display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap }
 h1 { margin:0 auto 0 0; font-size:var(--font-size-lg); font-weight:var(--font-weight-semibold) }
 nav { margin-top:var(--space-sm); gap:var(--space-xs) }
