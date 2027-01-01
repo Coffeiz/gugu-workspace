@@ -237,7 +237,7 @@ async function testSmtp() {
 .capability-fields {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) auto auto;
-  gap: var(--space-sm);
+  gap: var(--space-sm) var(--space-xs);
 }
 .capability-editor + .capability-heading { margin-top: var(--space-xs); }
 .capability-heading { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--space-sm); }
@@ -248,7 +248,7 @@ async function testSmtp() {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 }
 .capability-editor .asel-trigger, .capability-editor .form-input {
   width: 100%; min-width: 0;
@@ -263,7 +263,7 @@ async function testSmtp() {
 }
 .smtp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-md); }
 .smtp-grid .form-input { min-width: 0; }
-.smtp-actions { display: flex; gap: var(--space-xs); justify-content: flex-start; margin-top: 0; }
+.smtp-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); justify-content: flex-start; margin-top: 0; }
 .smtp-actions button:first-of-type { margin-left: auto; }
 .smtp-enabled { margin-right: 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
 .smtp-ssl { color: var(--text-secondary); font-size: var(--font-size-sm); }

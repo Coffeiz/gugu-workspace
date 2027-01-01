@@ -431,7 +431,7 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 .account-login { display: flex; flex-direction: column; gap: var(--space-md); }
 .account-login-field { display: grid; gap: var(--space-xs); min-width: 0; }
 .account-login-field :deep(input) { width: 100%; min-width: 0; }
-.account-code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: center; }
+.account-code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); align-items: center; }
 .account-panel p, .account-summary span { color: var(--text-secondary); font-size: var(--font-size-ui); }
 .account-panel .account-error {
   margin: 0 0 var(--space-md);

@@ -1,5 +1,5 @@
 <template>
-  <div class="agent-page">
+  <div class="agent-page settings-controls">
 
     <div class="page-header">
       <div class="page-title-block">
@@ -586,12 +586,10 @@ onMounted(async () => {
 .card-title-block p  { font-size: var(--font-size-sm); color: var(--content-secondary); margin-top: 2px; }
 /* ── 操作栏 ── */
 .card-actions {
-  display: flex; align-items: center; gap: var(--space-sm);
+  display: flex; align-items: center; gap: var(--space-xs);
   margin-top: 0; padding-top: 14px;
   border-top: 1px solid var(--panel-divider);
 }
-.card-actions > .btn-ghost,
-.card-actions > .btn-primary { min-height: var(--control-height-md); box-sizing: border-box; }
 .save-hint {
   flex: 1; font-size: var(--font-size-sm); color: #5ab899;
   display: flex; align-items: center; gap: var(--space-xs);
@@ -616,7 +614,7 @@ onMounted(async () => {
 .behavior-input {
   width: 72px;
   border-radius: 8px;
-  padding: 6px 10px;
+  padding-inline: 10px;
   font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   text-align: center; outline: none;
 }

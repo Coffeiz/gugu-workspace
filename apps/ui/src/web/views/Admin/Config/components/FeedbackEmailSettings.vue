@@ -49,10 +49,6 @@ defineEmits<{
 .card-title-block { flex: 1; }
 .card-title-block h3 { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); color: var(--content-heading); }
 .card-title-block p { font-size: var(--font-size-sm); color: var(--content-secondary); margin-top: 2px; }
-.toggle-group { display: flex; gap: var(--space-sm); }
-.compact-toggle { flex-shrink: 0; }
-.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-secondary); cursor: pointer; }
-.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
 .field { display: flex; flex-direction: column; gap: var(--space-xs); }
 .field-hint { font-size: var(--font-size-xs); color: var(--content-secondary); }
 @media (max-width: 700px) { .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }

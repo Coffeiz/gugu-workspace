@@ -80,21 +80,23 @@ Desktop、Web、Admin 共用以下规则。高度取 `--control-height-*`，按�
 | --- | --- | --- | --- |
 | 小型关闭、辅助图标 | XS 22px | 纯图标 | 限紧凑辅助操作，提供可访问名称 |
 | 纯图标操作 | SM 30×30 或 MD 36×36 | 图标居中 | `ActionButton icon-only` 零内边距，按同行选择尺寸，提供可访问名称。刷新用 `RefreshButton`，文字加图标仍按文字按钮处理 |
+| 设置区单行输入、下拉触发器、同行按钮 | SM 30px | ui 13px，输入和选择 regular，按钮 medium | 设置容器统一提供高度，同组控件间距 XS 4px |
 | 设置行内连接、查看、解绑等操作 | SM 30px | sm 12px medium | `ActionButton fit size="sm"`，左右 MD 各 12px |
 | 单选胶囊、分段内项 | SM 30px | sm 12px medium | `.choice-chip` 与存量 `.pm-style-chip` 共用规则，分段用 `SegmentedTabs`，左右各 12px |
 | 列表行内图标操作 | SM 30px | 图标 14px | 正方形，保留焦点环与名称 |
-| 单行输入、日期、下拉触发器 | MD 36px | ui 13px regular | `.form-input`、`SelectPopup`，Admin 通过 `AdminSelect` 复用 |
+| 普通表单单行输入、日期、下拉触发器 | MD 36px | ui 13px regular | `.form-input`、`SelectPopup`，Admin 通过 `AdminSelect` 复用 |
 | 下拉、右键菜单、普通单行选择列表 | SM 30px | ui 13px regular，选中 medium | `PopupMenu` 的 `.popup-menu-item` 或共享 `.search-list-item`，连续行间距用 `--option-gap` |
 | 侧栏选择行 | MD 36px | ui 13px，选中 medium | 通过 `--sidebar-tab-height` 引用，双行可增高 |
-| 表单同行操作、弹窗底部保存和取消 | MD 36px | ui 13px medium | 默认 `ActionButton`，按内容宽度用 `fit`，左右 LG 各 16px |
+| 普通表单同行操作、弹窗底部保存和取消 | MD 36px | ui 13px medium | 默认 `ActionButton`，按内容宽度用 `fit`，左右 LG 各 16px |
 | 独立大入口 | LG 42px | 按入口文字角色 | 仅用于已有大尺寸入口，普通设置不使用 |
 
-- 个人设置的文字输入和同行操作用 MD（36px）。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。设置下拉触发器与独立操作按钮用 SM 高度（30px），宽度随内容，侧栏与普通独立弹窗保持 MD。桌面独立登录和注册的底部按钮沿用 SM，标题和关闭按钮在同一行居中对齐。普通表单与输入框或筛选器并排时按钮跟随 MD，单独放在设置说明右侧用 SM。比如项目联系人与周期均用 MD，个人设置的选择程序跟随路径下拉用 SM 高度，展开日志、刷新设备用 SM。输入框与动作相邻时，同一行的上下沿都需要对齐。开关沿用 `ToggleSwitch` 的轨道与滑块比例，整体在行内居中。
-- `.pm-field-row` 最小高度 MD，字段名与说明相隔 XS（4px），同行文字和控件相隔 MD（12px）。独立行之间用 SM（8px），同组操作按钮之间用 XS（4px），分组分隔线上下各用 `--settings-divider-gap`（12px）。
+- Desktop、Web 的个人设置使用 `.pm-content-body`，Admin 设置区和设计样例使用 `.settings-controls`。容器将 `--input-control-height` 设为 `--control-height-sm`，输入行高同步继承。单行输入、下拉、测试、保存和更新等操作统一 30px，控件调换顺序或禁用时尺寸保持一致。窄屏允许整项换行，每一行的控件上下沿都要对齐。不要按相邻关系或组件顺序覆盖高度。
+- 普通业务表单、独立登录和注册输入框保持 MD（36px）。桌面独立登录和注册的底部按钮沿用 SM，标题和关闭按钮在同一行居中对齐。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。开关保持原有轨道与滑块比例，多行编辑器按内容排版。
+- 设置区 `.pm-field-row` 最小高度 SM，字段名与说明相隔 XS（4px），同行文字和控件相隔 MD（12px）。独立行之间用 SM（8px），同组输入、选择和操作之间用 XS（4px），分组分隔线上下各用 `--settings-divider-gap`（12px）。
 - 胶囊组用 XS，连续菜单和分段内项用 `--option-gap`（1px）。互斥模式优先用 `SegmentedTabs`，需要铺满一行时传 `stretch`。常规分段的 30px 指单个选项，外框另含内边距与描边。紧凑工具栏的 compact 分段按外框 30px 对齐。
 - 窄栏允许说明和控件组换行，保留完整点击区域。不要压缩字号来适配长文案。有副标题、描述或多行内容的列表项允许自然增高。页面只负责排列，共享组件负责高度、字重、内边距和交互状态。
 - 验收时对照 `/design` 第 05 节与实际设置、管理端表单，在亮暗主题和窄宽度下切换选项、展开菜单、编辑后取消或保存，检查行高、焦点、换行与禁用态。设计页展示值从 CSS 读取，不另写一套数值或用伪元素覆盖文字。
 
 ### 浏览器回归
 
-前端服务就绪后，在 `apps/ui` 运行 `corepack pnpm exec playwright test e2e/control-layout.spec.ts --project=chromium --no-deps`。用例使用独立空白登录态和模拟数据，验证项目表单、个人设置、管理端邮件与 MCP 表单。布局测试需要浏览器计算实际边界，组件单测另行验证事件、选择状态和数据流。
+前端服务就绪后，在 `apps/ui` 运行 `corepack pnpm exec playwright test e2e/control-layout.spec.ts --project=chromium --no-deps`。用例使用独立空白登录态和模拟数据，验证桌面和 Web 的能力凭据行、Admin 配置、独立登录、项目表单、管理端邮件与 MCP 表单。布局测试需要浏览器计算实际边界，组件单测另行验证事件、选择状态和数据流。

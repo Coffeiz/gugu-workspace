@@ -186,7 +186,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; padding-inline: var(--space-md); min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }
 .driver-picker button:hover:not([aria-pressed=true]) { background: var(--surface-soft); }
 .driver-picker button[aria-pressed=true] { color: var(--content-primary); font-weight: var(--font-weight-medium); }
-.setting { display: flex; gap: var(--space-sm); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
+.setting { display: flex; gap: var(--space-xs); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
 .setting > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @container (max-width: 460px) {
   .installation-setting { flex-wrap: wrap; }

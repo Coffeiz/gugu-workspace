@@ -62,7 +62,9 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 纯图标操作使用 `ActionButton icon-only`，提供本地化 `aria-label`，刷新使用 `RefreshButton`。紧凑行用 SM 方形，表单同行用 MD 方形。禁止用 `fit` 或在调用处补宽高和内边距。
 
-控件按所在行选尺寸。行内操作、胶囊和常规分段内项用 SM（30px，12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。表单、下拉触发器、侧栏导航和弹窗底部操作用 MD（36px，13px）。个人设置的文字输入和同行操作用 MD（36px）。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。设置下拉触发器与独立操作按钮用 SM 高度（30px），宽度按内容自适应。桌面独立登录和注册的底部按钮同样用 SM，标题与关闭按钮放在同一行居中对齐。普通表单输入框、选择器、日期控件与同行操作统一 MD，高度和上下沿都要对齐。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。复用 ActionButton、SegmentedTabs、SelectPopup 与共享胶囊，禁止用页面局部高度覆盖组件。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
+控件按使用场景选尺寸。Desktop、Web 的个人设置和 Admin 设置区统一 SM（30px），单行输入、下拉触发器、同行及独立操作等高，同组控件间距 XS（4px）。个人设置由 `.pm-content-body` 提供尺寸，其他设置区在容器上使用 `.settings-controls`，复用 `.form-input`、`SelectPopup` 和 `ActionButton`。禁止按控件顺序、相邻选择器或局部固定高度修补尺寸。新增组合需验证「下拉 + 输入 + 测试 + 保存」在正常、禁用和换行时上下沿对齐。
+
+普通业务表单、独立登录与注册输入框、侧栏和普通弹窗底部操作用 MD（36px，13px）。桌面独立登录与注册的底部按钮保留 SM。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。胶囊和常规分段内项用 SM（12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
 
 个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-md`（36px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。
 

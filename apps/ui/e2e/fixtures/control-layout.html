@@ -8,6 +8,7 @@ import AdminPageControls from '/src/web/views/Admin/components/AdminPageControls
 import RefreshButton from '/src/shared/components/common/controls/RefreshButton.vue'
 import WebLogin from '/src/web/views/Login.vue'
 import AdminLogin from '/src/web/views/Admin/Login.vue'
+import Feedback from '/src/web/views/Admin/Config/components/FeedbackEmailSettings.vue'
 import ConfigField from '/src/web/views/Admin/Config/components/ConfigField.vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia } from 'pinia'
@@ -21,6 +22,10 @@ import ProjectActions from '/src/shared/views/Projects/components/ProjectModalAc
 import ProjectToolbar from '/src/shared/views/Projects/components/ProjectBoardToolbar.vue'
 import Project from '/src/shared/views/Projects/components/ProjectInfoPanel.vue'
 import Settings from '/src/desktop/external-agents/components/AgentSettings.vue'
+import Permissions from '/src/shared/components/common/profile/ProfileToolPermissionsPane.vue'
+import { desktopProfileKey } from '/src/shared/components/common/profile/desktopProfile'
+import Research from '/src/web/views/Admin/Agent/runtime-config/components/DeepResearchConfig.vue'
+import ImageSearch from '/src/web/views/Admin/Agent/runtime-config/components/ImageSearchConfig.vue'
 import Password from '/src/shared/components/common/profile/ProfileAccountPane.vue'
 import FileOpen from '/src/desktop/account/DesktopFileOpenSettings.vue'
 import Login from '/src/desktop/account/DesktopLoginPanel.vue'
@@ -51,6 +56,10 @@ window.guguExternalAgents = {
 const pinia = createPinia()
 useAdminStore(pinia).authFetch = async () => Response.json({ count: 0, html: '' })
 const currentPage = ref(1)
+const capability = {
+  draft: { image_search_provider: 'deepseek', deep_research_provider: 'tavily' },
+  test: { loading: false, ok: false, msg: '' }, saved: false, saving: false, error: '',
+}
 const app = createApp({
   render: () => location.search === '?web-login' ? h(WebLogin)
     : location.search === '?admin-login' ? h(AdminLogin)
@@ -61,7 +70,11 @@ const app = createApp({
         h(RefreshButton, { title: '刷新示例', loading: currentPage.value === 2 }),
       ]),
     ]
-    : location.search === '?config' ? h('main', { class: 'admin-main' }, [h(ConfigField, { label: '示例', type: 'number', modelValue: 3 })])
+    : location.search === '?config' ? h('main', { class: 'admin-main' }, [h('div', { class: 'settings-controls' }, [
+      h(ConfigField, { label: '示例', type: 'number', modelValue: 3 }), h(Research, capability), h(ImageSearch, capability),
+      h(Feedback, { enabled: true, email: '' }),
+    ])])
+    : location.search.endsWith('-permissions') ? h('div', { class: 'pm-content-body' }, [h(Permissions)])
     : location.search === '?project-actions' ? [h(ProjectToolbar), h(ProjectActions)] : location.search === '?login' ? h(Login) : location.search === '?settings' ? [
     h('div', { class: 'pm-content-body', style: { height: '180px' } }, [h(Account)]),
     h('div', { class: 'pm-content-body' }, [h(Password, { passwordOnly: true })]),
@@ -89,7 +102,7 @@ const app = createApp({
     h(Guide),
     h('main', { class: 'admin-main' }, [h(Email)]),
   ],
-}).provide(projectAccessKey, { listContacts: async () => [{ id: 1, name: '示例联系人' }] })
+}).provide(desktopProfileKey, location.search === '?desktop-permissions').provide(projectAccessKey, { listContacts: async () => [{ id: 1, name: '示例联系人' }] })
   .use(pinia).use(i18n)
 if (location.search.endsWith('-login')) {
   app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)', component: WebLogin }] }))
