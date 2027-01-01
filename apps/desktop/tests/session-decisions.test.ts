@@ -96,6 +96,33 @@ it('自动模式下修改自身权限强制确认且不会串到其他运行', a
         capabilities:{send:true,get_settings:true,change_approval_mode:true},
       }})
       expect(await directoryReader.target!(identity,group.id,scope.signal)).not.toBeNull()
+      // 私聊主人撤回外部投递。目标的权限不参与决策，确认只绑定原计划。
+      const remoteId = 2147483748
+      const remotePort = withSessionDecisions({
+        ...directoryReader,
+        async target() { return {session_id:remoteId,title:'合成外部会话',source:'minimax'} },
+      }, {
+        db,backend:'sqlite',enabled:true,automaticEnabled:true,confirm,summaries,
+        async authorizeOwner(candidate) { return candidate.sessionId === identity.sessionId },
+        async automaticSessionWrite(tx,actor) {
+          return sessionAutomatic(tx,'sqlite',ownerId,session.id,automatic,actor.runId)
+        },
+        async baseline(){return automatic}, async submit(){throw new Error('不应代答')},
+        async external(_,args) {
+          if (!args.expected) return {version:'plan',summary:'撤回排队项',ownDispatch:args.run_id==='own',withdrawal:true}
+          expect(args.expected).toBe('plan')
+          return {changed:true,state:'removed',delivery_id:args.run_id}
+        },
+      })
+      const recall = (run_id:string,id:string) => {
+        const request = {action:'cancel' as const,session_id:remoteId,run_id}
+        return remotePort.control!(request,scope,{...call,id,input:request})
+      }
+      expect(await recall('own','auto-own')).toMatchObject({successful:true,value:{state:'removed'}})
+      expect(await recall('other','auto-other')).toMatchObject({kind:'waiting'})
+      automatic = false
+      expect(await recall('own','manual-own')).toMatchObject({kind:'waiting'})
+      automatic = true
       let ownerVerified = true
       const inGroup = withSessionDecisions(directoryReader,{
         db,backend:'sqlite',enabled:true,groupChat:true,automaticEnabled:true,
@@ -463,7 +490,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         automaticEnabled: true,
         summaries,
         confirm,
-        automaticCreate: async () => automaticCreate,
+        automaticSessionWrite: async () => automaticCreate,
         initialSettings: {
           async models() {
             return { items: [{ id: 'synthetic-model', reasoningEfforts: ['high'] }] }
@@ -671,6 +698,15 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         { toolCallId: key }, scope.signal)
       expect(await send('busy', false)).toMatchObject({ successful: false, value: { code: 'busy' } })
       expect((await sql`SELECT id FROM agent_messages WHERE content='合成队列消息'`.execute(db)).rows).toHaveLength(0)
+      automaticCreate = true
+      const own = await send('auto-queue', true)
+      if (own.kind !== 'completed') throw new Error('缺少自动撤回收据')
+      const ownId = (own.value as { delivery_id:string }).delivery_id
+      const withdraw = { action:'cancel', session_id:session.id, run_id:ownId }
+      const withdrawCall = { ...stopCall, id:'own-queue', input:withdraw }
+      expect(await tool.execute(withdraw, otherScope, withdrawCall)).toMatchObject({ value:{ state:'removed', delivery_id:ownId } })
+      expect(await tool.execute(withdraw, otherScope, withdrawCall)).toMatchObject({ value:{ state:'removed', replayed:true } })
+      automaticCreate = false
       for (const race of [false, true]) {
         const queued = await send('enqueue-' + race, true)
         expect(queued).toMatchObject({ successful: true, value: { dispatch: 'queued' } })
@@ -738,6 +774,19 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
         }
       }
       expect(stopped).toEqual([])
+      automaticCreate = true
+      const stop = { action:'cancel', session_id:session.id, run_id:identity.runId }
+      const requestStop = (id:string) => tool.execute(stop, otherScope, { ...stopCall, id, input:stop })
+      // 目标可见和同账号都不能代替来源证明。普通回报也不授予取消权。
+      expect(await requestStop('foreign')).toMatchObject({kind:'waiting'})
+      await sql`INSERT INTO agent_inbox_deliveries(session_id,run_id,target_session_id,message_id,target_run_id,dispatch)
+        VALUES(${source.id},'previous',${session.id},1,${identity.runId},'reported')`.execute(db)
+      expect(await requestStop('report')).toMatchObject({kind:'waiting'})
+      await sql`UPDATE agent_inbox_deliveries SET dispatch='started' WHERE target_run_id=${identity.runId}`.execute(db)
+      expect(await requestStop('own-run')).toMatchObject({value:{state:'requested',run_id:identity.runId}})
+      expect(await requestStop('own-run')).toMatchObject({value:{replayed:true}})
+      expect(stopped).toEqual([identity.runId])
+      automaticCreate = false
       const targets = [{ target: 'session:' + session.id, run_id: identity.runId }]
       const registered = await waitForAgents(
         { targets },

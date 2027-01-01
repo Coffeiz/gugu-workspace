@@ -8,7 +8,7 @@ import {
   reportDelayMs,
   type AgentInboxRow,
 } from '@gugu/subagent-store/inbox'
-import { withdrawalPending } from './cancellation.js'
+import { ownsDispatch, ownsSessionDispatch, withdrawalPending } from './cancellation.js'
 import { bindCall, sessionReportRoute } from './reports.js'
 
 type Frame = Record<string, unknown>
@@ -55,16 +55,22 @@ export async function nativeInbox(db: Kysely<Database>, ownerId: string, secret:
         WHERE ${scope} AND ${pending}`.execute(tx)
       return { targets: rows.map((row) => row.target) }
     }
+    if (input.op === 'local_cancel_policy') {
+      const source = Number(input.source)
+      if (!Number.isSafeInteger(target) || target < 1 || target > offset || source <= offset || typeof input.id !== 'string')
+        throw new Error('撤回目标无效')
+      return { ownDispatch: await ownsSessionDispatch(tx, 'sqlite', owner, source, target, input.id, input.queued === true) }
+    }
     if (!Number.isSafeInteger(target) || target <= offset) throw new Error('原生目标无效')
     if (input.op === 'status' || input.op === 'cancel') {
       const id = String(input.id)
-      const {
-        rows: [row],
-      } = await sql<Edge>`SELECT r.* FROM agent_inbox_deliveries r WHERE ${scope}
-        AND r.target_session_id=${target} AND r.target_run_id=${id}`.execute(tx)
-      if (!row) return {}
-      const revision = digest(JSON.stringify([target, id, row.intent, row.dispatch, row.batch]))
-      if (input.op === 'status') return { status: row.dispatch, revision, source: row.session_id, claimed: !!row.batch }
+      const { rows } = await sql<Edge>`SELECT r.* FROM agent_inbox_deliveries r WHERE ${scope}
+        AND r.target_session_id=${target} AND r.target_run_id=${id} LIMIT 2`.execute(tx)
+      const row = rows[0]
+      if (!row || rows.length !== 1) return {}
+      const revision = digest(JSON.stringify([target, id, row.session_id, row.intent, row.dispatch, row.batch]))
+      if (input.op === 'status') return { status: row.dispatch, revision, source: row.session_id, claimed: !!row.batch,
+        ownDispatch: ownsDispatch(Number(input.source), rows, row.dispatch === 'queued') }
       if (row.dispatch !== 'queued' || row.batch || revision !== input.revision) return conflict
       const changed = await sql`UPDATE agent_inbox_deliveries SET dispatch='cancelled' WHERE target_run_id=${id}
         AND target_session_id=${target} AND native_owner=${owner} AND dispatch='queued' AND batch IS NULL RETURNING inbox_id`.execute(

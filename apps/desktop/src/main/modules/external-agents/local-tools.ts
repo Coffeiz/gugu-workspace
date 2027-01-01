@@ -178,7 +178,10 @@ export function localTools(
         const summary = snapshot.status === 'queued'
           ? '撤回咕咕会话 #' + id + ' 中指定的排队投递'
           : '停止咕咕会话 #' + id + ' 中指定的运行，已产生的操作无法回滚'
-        if (!await permissions.write(summary, true)) return { code: 'denied', error: '未确认停止' }
+        const policy = await inbox({ op: 'local_cancel_policy', source: origin.sessionNumber,
+          target: id, id: snapshot.run_id, queued: snapshot.status === 'queued' })
+        valid()
+        if (!await permissions.write(summary, policy.ownDispatch !== true)) return { code: 'denied', error: '未确认停止' }
         valid()
         const result = await host.request<{outcome:string}>('agent.sessions.cancelRun',
           {id,runId:args.run_id,revision:snapshot.revision})

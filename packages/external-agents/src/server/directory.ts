@@ -423,12 +423,19 @@ export class ExternalDirectory {
       if (!origin || origin.sessionNumber === id || !key) return stale
       if (typeof args.run_id === 'string' && this.store.joinedDelivery(b.id, args.run_id))
         return { code: 'shared_run', error: '追加投递不能停止共享运行' }
-      if (this.local.inbox && typeof args.run_id === 'string') {
-        const edge=await this.local.inbox({op:'status',target:id,id:args.run_id})
+      if (typeof args.run_id !== 'string' || !args.run_id) return stale
+      const edge = await this.local.inbox?.({ op: 'status', target: id, id: args.run_id, source: origin.sessionNumber })
+      const approveCancellation = async (summary: string, revision: unknown, withdrawal: boolean, ownDispatch: boolean) => {
+        if (permissions) return permissions.write?.(summary, !ownDispatch)
+        return confirmChange(summary, [revision, withdrawal, ownDispatch])
+      }
+      if (this.local.inbox && edge) {
         if (edge.status === 'queued') {
           if (edge.claimed || (args.revision !== undefined && args.revision !== edge.revision)) return stale
           const summary='撤回 '+b.driver+' 会话 #'+id+' 的排队消息'
-          if(!(permissions?await permissions.write?.(summary,true):await confirmChange(summary,edge.revision))) return plan??{error:'未确认撤回'}
+          const ownDispatch = edge.ownDispatch === true
+          if (!await approveCancellation(summary, edge.revision, true, ownDispatch))
+            return plan ? { ...plan, ownDispatch, withdrawal: true } : args.expected !== undefined ? stale : { error: '未确认撤回' }
           valid()
           const result = await this.local.inbox({op:'cancel',target:id,id:args.run_id,revision:edge.revision})
           return result.code === 'conflict' ? stale : result
@@ -442,12 +449,15 @@ export class ExternalDirectory {
       if (!this.service.connected(b) || b.state === 'unknown') return { error: '请先核对目标状态' }
       const summary='停止 '+b.driver+' 会话 #'+id+' 的本次运行，已经产生的操作无法回滚'
       const version = runRevision(b)
-      const allowed=permissions?await permissions.write?.(summary,true):await confirmChange(summary,version)
-      if(!allowed)return plan??{error:'未确认停止'}
+      const run = b.latest
+      const shared = this.store.hasJoinedInput(b.id, run)
+      const ownDispatch = edge?.status === 'started' && edge.ownDispatch === true && !shared
+      if (!await approveCancellation(summary, [version, shared], false, ownDispatch))
+        return plan ? { ...plan, ownDispatch, withdrawal: false } : args.expected !== undefined ? stale : { error: '未确认停止' }
       const matches = () => {
         valid()
         const current = this.binding(id)
-        return runRevision(current) === version && this.service.connected(current)
+        return runRevision(current) === version && this.service.connected(current) && this.store.hasJoinedInput(current.id, run) === shared
       }
       if (!matches()) return stale
       await this.service.invoke({action:'cancel',id:b.id},() => { if (!matches()) throw new Error() })

@@ -1,7 +1,7 @@
 import { batchApprovalMode, confirmBatch } from '@gugu/agent/tools/confirmation'
 import { creationBatch, type CreationPlan, publicPendingInteraction } from '@gugu/agent/tools/agents/directory'
 import { applyInitialSessionSettings, planInitialSessionSettings, type InitialSessionPorts } from './creation-settings.js'
-import { sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
+import { ownsSessionDispatch, sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
 import type { ControlRequest } from '@gugu/agent/tools/agents/directory'
 import { createDesktopAgentSession, renameDesktopAgentSession } from './desktop.js'
 import {readActivity} from './activity.js'
@@ -39,7 +39,7 @@ type Options = {
   firstSend?:import('@gugu/agent/tools/sessions/directory').SessionSendGatePort
   automaticEnabled: boolean
   authorizeCreate?(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
-  automaticCreate?(tx: import('kysely').Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  automaticSessionWrite?(tx: import('kysely').Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   desktopSettings?(tx: Db, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   baseline(owner: string): Promise<boolean>
   confirm?: Gate
@@ -211,6 +211,8 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     let version: string, summary: string
     let relay: string | null = null
     let ordinary = false
+    let ownCancellation: ((client: Db) => Promise<boolean>) | undefined
+    let withdrawing = false
     let apply: ((tx: Db) => Promise<Data>) | undefined
     let forward: (() => Promise<Data>) | undefined
     if (control?.action === 'create') {
@@ -297,7 +299,9 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       if(['failed','completed','cancelled'].includes(snapshot.status))return done({state:'already_terminal',status:snapshot.status,run_id:control.run_id,changed:false})
       if((control.revision!==undefined&&snapshot.revision!==control.revision)||snapshot.stale||snapshot.status==='stopping')return done(stale)
       version=hash([control.run_id,snapshot.revision])
-      if(snapshot.status==='queued'){
+      withdrawing = snapshot.status === 'queued'
+      ownCancellation = client => ownsSessionDispatch(client, backend, owner, source, id, control.run_id, withdrawing)
+      if(withdrawing){
         summary='撤回咕咕会话 #'+id+' 的排队投递 '+control.run_id+'，其他任务不受影响'
         apply=async tx=>{
           if (!await withdrawQueuedDelivery(tx, backend, owner, id, control.run_id)) return stale
@@ -346,7 +350,11 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       const result = await invoke()
       if (scope.resolution && control?.action === 'cancel' && result.state === 'already_terminal') return done(stale)
       if (input.action === 'get' || typeof result.version !== 'string' || typeof result.summary !== 'string') return done(result)
-      ordinary = !approval && result.ordinary === true
+      if (control?.action === 'cancel') {
+        // 原生端把归属及共享状态绑定到版本，提交时再次校验。
+        withdrawing = result.withdrawal === true
+        ordinary = result.ownDispatch === true
+      } else ordinary = !approval && result.ordinary === true
       version = result.version
       summary = result.summary
       forward = () => invoke(version)
@@ -383,7 +391,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     }
     // 群内只展示操作范围，审批仍绑定完整参数及版本。
     if (options.groupChat && !creating) {
-      summary = `会话 #${source} → #${id} · ${control ? '停止指定任务' : renaming ? '重命名会话' : changeSettings ? '变更会话设置' :
+      summary = `会话 #${source} → #${id} · ${withdrawing ? '撤回指定排队消息' : control ? '停止指定任务' : renaming ? '重命名会话' : changeSettings ? '变更会话设置' :
         approval && 'approval_mode' in input ? '修改权限为 ' + input.approval_mode : '提交待答请求'}。请核对目标后确认。`
     }
     const gate = approval ? options.confirm : options.respond
@@ -401,10 +409,10 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
           AND coalesce(s.chat_type,'c2c')='c2c' AND m.role='user' AND m.origin IS NULL AND m.content=${relay}`.execute(client)
       return rows.length === 1
     }
-    // 创建、普通问答与普通设置可沿用发起方的自动模式，修改权限本身始终需要主人确认。
-    const checkAutomatic = control?.action === 'create' || ordinary ? options.automaticCreate : changeSettings ? options.desktopSettings : undefined
+    // 创建、自派任务取消、普通问答与普通设置可沿用发起方的自动模式，修改权限本身始终需要主人确认。
+    const checkAutomatic = creating || ordinary || ownCancellation ? options.automaticSessionWrite : changeSettings ? options.desktopSettings : undefined
     const automatic = async (client: import('kysely').Transaction<Database>) => !scope.resolution && options.automaticEnabled &&
-      !!checkAutomatic && await checkAutomatic(client, identity, signal)
+      !!checkAutomatic && await checkAutomatic(client, identity, signal) && (!ownCancellation || await ownCancellation(client))
     const auto = await batchApprovalMode(scope, [checkAutomatic ? 'session' : 'always'],
       () => db.transaction().execute(automatic)) === 'execute'
     if (!auto && (!gate || summary.length > 1000)) return done(unavailable)
@@ -465,13 +473,16 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     async creationPermission(identity, signal) {
       if (!await allowed(identity,signal)) return 'deny'
       if (options.authorizeCreate && !await options.authorizeCreate(identity, signal)) return 'deny'
-      const check = options.automaticCreate
+      const check = options.automaticSessionWrite
       if (options.automaticEnabled && check && await db.transaction().execute(tx => check(tx, identity, signal))) return 'allow'
       return options.confirm ? 'confirm' : 'deny'
     },
-    control:(options.enabled && options.confirm || options.authorizeCreate)?(control,scope,call)=>
-      control.action !== 'create' && (!options.enabled || !options.confirm) ? Promise.resolve(done(unavailable)) :
-      perform({action:'set',session_id:control.action==='create'?Number(scope.identity.sessionId):control.session_id},scope,call,true,control):undefined,
+    // 缺少确认通道时只允许通过自动授权的操作，perform 对其余请求拒绝执行。
+    control: (options.enabled && (options.confirm || options.automaticSessionWrite) || options.authorizeCreate)
+      ? (control, scope, call) => perform({
+          action: 'set', session_id: control.action === 'create' ? Number(scope.identity.sessionId) : control.session_id,
+        }, scope, call, true, control)
+      : undefined,
     async read(identity, input, signal) {
       if (!await allowed(identity,signal)) return null
       const result = await base.read(identity, input, signal)

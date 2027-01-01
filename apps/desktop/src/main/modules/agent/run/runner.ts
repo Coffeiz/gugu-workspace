@@ -1041,7 +1041,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           return true
         },
         authorizeCreate: config ? (identity, signal) => authorizeOwnerTool(identity, 'agent_set', signal) : undefined,
-        automaticCreate: automaticSessionWrite,
+        automaticSessionWrite,
         desktopSettings: automaticSessionWrite,
         baseline: async () => (await readDesktopShellPreferences()).automaticMode,
         async submit(_owner, target, run, prompt, event, reply) {

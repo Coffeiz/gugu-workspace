@@ -45,7 +45,7 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 | `agent_send` | `{"target":"session:42","message":"核对待办"}` | 持久消息最多 4000 码点。禁止向自身发送，子任务只可用 parent 回报 |
 | `agent_read` | `{"target":"session:42","limit":5}` | 按轮次返回 `rounds` 与 `tool_summary`，`limit` 计轮次（默认 5、上限 20），使用 `cursor` 向前翻页 |
 | `agent_wait` | `{"targets":[{"target":"session:42","run_id":"example-run"}],"mode":"any"}` | 1–8 个目标。持久目标逐个指定 run_id 或 delivery_id。顶层 `timeout` 可选，整数秒 1–600，默认 600。仅后台唤醒模式：已终态或需交互立即返回，未结束则登记后结束本轮，完成/失败/需审批时自动唤醒 |
-| `agent_cancel` | `{"target":"session:42","run_id":"example-run"}` | 必填 target。持久会话另传 run_id 或 delivery_id，子 Agent 另传 run_id。宿主复核版本。持久取消必须确认，requested 只表示已请求停止 |
+| `agent_cancel` | `{"target":"session:42","run_id":"example-run"}` | 必填 target。持久会话另传 run_id 或 delivery_id，子 Agent 另传 run_id。宿主复核版本。自派排队项和独立运行跟随来源当前审批模式，其他来源和共享原运行强制确认，requested 只表示已请求停止 |
 | `agent_respond` | `{"target":"session:42","request_id":"请求编号","response":{"decision":"deny"}}` | 按来源模式答复普通问题，权限请求须主人确认。choice 只传一个 option_ids 元素，multi_choice 可传多个。 |
 | `agent_set` | `{"target":"session:42","list_models":true}` | 只传目标可查询。模型与档位可一起修改，工作区单独改。跨会话切换前等待目标空闲并核对 change_workspace。DSH 建会话和设置模型优先使用完整 ID 字符串，短名必须在账号间唯一。 |
 
@@ -79,6 +79,8 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 具有可信运行身份的咕咕与桌面外部 MCP 派发时，默认 `if_busy: "reject"`。目标忙碌返回 `busy`，不新增消息。需要排队时显式调用 `agent_send`，例如 `{"target":"session:42","message":"核对待办","if_busy":"queue"}`。原生目标等待空闲。关联回报返回 `reported`，按原运行合并，无需礼貌回执。同轮可继续派发新任务。普通排队可跨轮次按原目标和 `delivery_id` 核对。回报的投递号不代表回报方的运行。原生会话解除阻塞后仍无确定终态时返回 `unknown`，检查结果项的 `code` 区分引用不匹配和执行结果未确认。缺少来源运行的直接调用不支持排队。
 
 桌面咕咕（含 IM）向外部会话发送时，宿主为恢复连接、读取历史和登记投递预留 120 秒，不等待模型完成任务。宿主响应中断后只用原调用键查询一次回执，不重新派单。匹配的回执沿用原投递号并恢复跟踪。没有可信回执时，工具返回 `dispatch: "unknown"` 和 `code: "outcome_unknown"`，本轮可继续核对。请先用 `agent_read` 核对目标，不能据此断定未送达或自动重试。用户主动停止仍按取消流程处理。
+
+宿主按账号、来源会话、目标与编号核对唯一派单收据。同一来源可跨轮操作。回报不授予取消权，模型不能指定派单归属。
 
 排队收据的 `run_id` 为 `null`，用收据中的 `delivery_id` 通过 `agent_wait` 核对指定投递。撤回时向 `agent_cancel` 提交同一目标、投递号，由宿主核对版本。桌面咕咕发起撤回后，确认意图生效期间暂停领取对应排队项，保持原有顺序。拒绝、到期或发起运行结束后解除暂停。确认时仍排队且尚未领取才返回 `removed` 和 `changed:true`。原生目标切换到下一轮后，仍可按原投递号查询已登记的历史终态。已转入运行或版本变化时重新读取并重新确认。等待确认中的运行也能申请停止。返回 `requested` 后继续核对终态。`already_terminal` 表示该运行此前已结束，本次没有执行取消。Codex 的队列追加使用 `joined` 收据，`delivery_id` 标识追加消息，`run_id` 指向共享运行。追加投递不能用于停止共享运行。
 

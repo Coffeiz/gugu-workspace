@@ -54,7 +54,10 @@ Enable background waiting only when supported. On `registered`, end the turn and
 | Discover, read and send | Check account, current binding and action. Read does not imply send. Self-send is blocked, incoming work is allowed. Verify the owner per IM turn in direct and group chats. Members cannot borrow owner rights. |
 | Create, change model or workspace, answer a question | Apply the source’s effective turn mode. A new persistent session inherits automatic approval only when both the saved and effective modes are automatic. One-off approval does not propagate. |
 | Linked report or internal assignment | Commit after validation. Cross-session text supplies context and grants no execution authority. |
-| Stop a persistent run, withdraw queued work or decide a permission request | Require confirmation and recheck the revision. Stale requests cannot affect a later run. |
+| Withdraw your own queued delivery or stop your own independent run | Apply the source session’s current run policy, including when a later run resumes the work. |
+| Other or unknown sources, the original run after a join, or permission decisions | Require confirmation. Deny if no confirmation channel exists. A joined delivery cannot stop the shared run. |
+
+[Core](../../../packages/core/src/sessions/cancellation.ts) checks for a unique dispatch receipt matching the account, source session, target and reference. A report grants no control. [Session decisions](../../../packages/core/src/sessions/decisions.ts) recheck automatic approval in the commit transaction. The [native directory](../../../packages/external-agents/src/server/directory.ts) binds ownership and sharing to the plan revision. MCP applies the bound run’s policy. A queue claim, a new run or a join invalidates the previous plan.
 
 Built-in tools depend on host wiring. External MCP operates on authorized persistent targets only. It cannot enumerate IM chats or change approval mode. The CLI exposes a subset via the [local service](../../../packages/cli/README.md). Without a trusted run, the host does not infer a reporting relationship.
 

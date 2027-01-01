@@ -2256,6 +2256,7 @@ it('队列追加收据指向共享运行，取消追加投递不会停止该运�
   })
   const service = new ExternalService(store, async path => ({ path, identity: path }), () => {})
   const directory = new ExternalDirectory(store, service, {
+    async inbox(input) { return { status:'started', ownDispatch:input.source === 8 } },
     merge: rows => rows, check() {}, search: () => [], project: () => { throw new Error() },
     catalog: () => [], parse: (_, args) => args, resolve: () => { throw new Error() },
     call: async () => { throw new Error() },
@@ -2280,7 +2281,7 @@ it('队列追加收据指向共享运行，取消追加投递不会停止该运�
       revision: snapshot.revision, run_id: run }, 'cancel-run', () => {},
     { write, settings: async () => false, validateSend() {}, detail: async () => false, root: async () => '' }, origin))
       .resolves.toMatchObject({ code: 'stale_target' })
-    expect(write).toHaveBeenCalledOnce()
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('停止'), true)
     expect(store.get(id)).toMatchObject({ latest: run, state: 'completed' })
     store.record(id, 'next', 'next')
     expect(await directory.route('agent_read', {
@@ -3556,13 +3557,14 @@ it('按投递号查询旧轮次，确认撤回只影响排队项且不能误停�
     catalog: () => [], parse: (_, args) => args, resolve: () => { throw new Error() },
     call: async () => { throw new Error() },
     async inbox(input) {
+      if (input.id === current) return { status:'started', ownDispatch:input.source === 8 }
       if (input.id !== queued) return {}
       if (input.op === 'cancel') {
         expect(input.revision).toBe('v1')
         removed = true
         return { changed: true, state: 'removed' }
       }
-      return { status: removed ? 'cancelled' : 'queued', revision: 'v1', claimed }
+      return { status: removed ? 'cancelled' : 'queued', revision: 'v1', claimed, ownDispatch:input.source === 8 }
     },
   })
   const session_id = store.get(id).number + 2147483647
@@ -3582,7 +3584,18 @@ it('按投递号查询旧轮次，确认撤回只影响排队项且不能误停�
         .toMatchObject({ snapshot: { run_id: old, delivery_id: old, status: 'completed', stale: false } })
     }
     const plan = await cancel() as { version: string }
-    expect(plan.version).toBeTruthy()
+    expect(plan).toMatchObject({ ownDispatch:true, withdrawal:true, version:expect.any(String) })
+    vi.spyOn(service,'connected').mockReturnValue(true)
+    const stop = (sessionNumber:number, expected?:string) => directory.route('session_control', {
+      action:'cancel',session_id,run_id:current,expected,
+    }, 'stop', () => {}, undefined, { ...origin,sessionNumber }, 'later-run')
+    const own = await stop(8) as {version:string}
+    expect(own).toMatchObject({ ownDispatch:true, withdrawal:false })
+    expect(await stop(9)).toMatchObject({ ownDispatch:false })
+    store.enqueue(id,'additional','合成追加',[],[])
+    store.claimSteer(id,current,store.next(id)!,'additional')
+    expect(await stop(8,own.version)).toMatchObject({code:'stale_target'})
+    expect(await stop(8)).toMatchObject({ownDispatch:false})
     claimed = true
     expect(await cancel(plan.version)).toMatchObject({ code: 'stale_target' })
     expect(removed).toBe(false)

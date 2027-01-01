@@ -424,6 +424,11 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(queuedId).toBeTruthy()
   expect(await directory.route('agent_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'queued'))
     .toMatchObject({snapshot:{status:'queued',delivery_id:queuedId}})
+  const withdrawn = await call('gugu_call_tool', { tool_name:'agent_cancel', arguments:{ target, delivery_id:queuedId } })
+  expect(withdrawn.result.content[0].text).toContain('[state]removed')
+  expect(await directory.route('agent_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'removed'))
+    .toMatchObject({snapshot:{status:'cancelled'}})
+  expect(gate).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.stringContaining('撤回'), 'write', false)
   invokeDriver.mockRestore()
   expect(gate).toHaveBeenCalled()
   gate.mockClear()
@@ -629,6 +634,7 @@ it('MCP 撤回按引用展示确认，并将原始版本交给执行端复核', 
   const revision = 'a'.repeat(64)
   const request = vi.fn(async (method: string, _params?: unknown): Promise<unknown> => {
     if (method === 'external.read') return { snapshot: { run_id: runId, revision, status: 'queued' } }
+    if (method === 'external.inbox') return { ownDispatch: false }
     if (method === 'agent.sessions.cancelRun') return { outcome: 'stale_target' }
     throw new Error('未配置测试入口')
   })
@@ -640,16 +646,19 @@ it('MCP 撤回按引用展示确认，并将原始版本交给执行端复核', 
     'cancel', () => {}, { write, settings: unused, detail: unused, root: unused, validateSend: unused },
     { driverId: 'codex', sessionNumber: 2147483649, sessionTitle: '合成外部会话' })
   expect(await cancel()).toMatchObject({ code: 'denied' })
-  expect(request.mock.calls.map(([method]) => method)).toEqual(['external.read'])
+  expect(request.mock.calls.map(([method]) => method)).toEqual(['external.read', 'external.inbox'])
   expect(await cancel()).toMatchObject({ code: 'stale_target' })
   expect(write).toHaveBeenCalledWith(expect.stringContaining('排队投递'), true)
-  expect(request.mock.calls.slice(1)).toEqual([
+  expect(request.mock.calls.slice(2)).toEqual([
     ['external.read', { name: 'agent_read', args: { session_id: id, view: 'status', run_id: runId } }],
+    ['external.inbox', { input: { op:'local_cancel_policy', source:2147483649, target:id, id:runId, queued:true } }],
     ['agent.sessions.cancelRun', { id, runId, revision }],
   ])
   request.mockResolvedValueOnce({ snapshot: { run_id: runId, revision, status: 'queued' } })
+  request.mockResolvedValueOnce({ ownDispatch:true })
   request.mockResolvedValueOnce({ outcome: 'removed' })
   expect(await cancel()).toMatchObject({ state: 'removed', status: 'cancelled', delivery_id: runId })
+  expect(write).toHaveBeenLastCalledWith(expect.stringContaining('排队投递'), false)
 })
 
 it.each(['codex','antigravity','workbuddy','dsh'] as const)('%s 向原 IM 会话回报只提交一次内部投递', async driverId => {

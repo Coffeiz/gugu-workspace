@@ -114,7 +114,7 @@ for (const mode of ['auto','confirm'] as const) test(`跨会话切换到 ${mode}
     let allowAutomaticCreate = false
     const port = withSessionDecisions(createSqlAgentSessionDirectoryReader(db,'postgres'), {
       db,backend:'postgres',enabled:true,automaticEnabled:true,confirm:confirmation,
-      automaticCreate: async () => allowAutomaticCreate,
+      automaticSessionWrite: async () => allowAutomaticCreate,
       initialSettings: { async models() { return { items: [{ id: 'synthetic-model', reasoningEfforts: ['high'] }] } } },
       async cancelRun() { throw new Error('撤回排队消息不能停止运行') },
       async baseline() { return automatic }, async submit() { throw new Error('不应代答') },
@@ -278,6 +278,24 @@ for (const mode of ['auto','confirm'] as const) test(`跨会话切换到 ${mode}
     assert.equal(saved.effective_scope, 'session')
     assert.equal((await approval(identity.ownerId, 0, { action: 'read' })).effective_mode, mode)
     assert.equal(await sessionAutomatic(db, 'postgres', identity.ownerId, 2, automatic, 'next'), mode === 'auto')
+    // 群主续跑仍可撤回本会话早先发出的任务，撤权后不可控制。
+    const automaticGroup = withSessionDecisions(createSqlAgentSessionDirectoryReader(db,'postgres'), {
+      db,backend:'postgres',enabled:true,automaticEnabled:true,groupChat:true,
+      authorizeOwner: async candidate => groupAllowed && candidate.sessionId === '3',
+      automaticSessionWrite: async () => true,
+      async cancelRun() { throw new Error('排队撤回不应停止运行') },
+      async baseline() { return true }, async submit() { throw new Error('不应代答') },
+    })
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,2,'own-queued','queued')",[identity.ownerId])
+    await pool.query("INSERT INTO agent_inbox_deliveries VALUES (3,2,'own-queued')")
+    const own = { action:'cancel' as const, session_id:2, run_id:'own-queued' }
+    const withdraw = () => automaticGroup.control!(own, {...scope,identity:groupIdentity}, { name,id:'own',input:own })
+    assert.partialDeepStrictEqual(await withdraw(), { successful:false })
+    groupAllowed = true
+    assert.partialDeepStrictEqual(await withdraw(), { successful:true, value:{ state:'removed' } })
+    const other = { ...own, run_id:'target' }
+    assert.partialDeepStrictEqual(await automaticGroup.control!(other, {...scope,identity:groupIdentity},
+      {name,id:'other',input:other}), { successful:false })
     const removal = { action: 'cancel' as const, session_id: 2, run_id: 'target' }
     const removeCall = { name, id: 'remove-queued', input: removal }
     const gate = await port.control!(removal, scope, removeCall)

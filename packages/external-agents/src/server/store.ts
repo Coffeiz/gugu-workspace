@@ -356,6 +356,12 @@ export class Registry {
       { message_id: number; delivery_id: string; state: ExternalDeliveryState; intent: string | null; joined_run: string | null } | undefined
     return row && { ...row, run_id: row.joined_run ?? row.delivery_id }
   }
+  // 追加收据在 RPC 前持久化。结果尚未确定时同样不能自动停止原运行。
+  hasJoinedInput(id: string, run: string) {
+    this.get(id)
+    return !!this.db.prepare(`SELECT 1 FROM external_deliveries WHERE session=?
+      AND CASE WHEN json_valid(source) THEN json_extract(source,'$.joined_run') END=? LIMIT 1`).get(id, run)
+  }
   joinedDelivery(id: string, delivery: string) {
     this.get(id)
     const row = this.db.prepare(`SELECT state, CASE WHEN json_valid(source) THEN json_extract(source,'$.joined_run') END run_id

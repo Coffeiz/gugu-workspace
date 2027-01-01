@@ -728,7 +728,7 @@ export async function createAgentServices(options: AgentDependencies) {
           confirm: sessionConfirmation, respond: imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_interact')
             ? makeConfirmation(lease,'session_interact',imAuthorize) : confirmation('session_interact'),
           firstSend:delivery?.sessionSend,
-          automaticCreate: automaticSessionWrite,
+          automaticSessionWrite,
           initialSettings: { models: () => sessionCatalog(core.db,pool,env,lease.identity.ownerId) },
           async cancelRun(identity, revision, signal, status){
             signal.throwIfAborted()
