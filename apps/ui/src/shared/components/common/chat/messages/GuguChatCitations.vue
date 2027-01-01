@@ -29,6 +29,10 @@
           <a v-else :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.site }}</a>
         </div>
         <a v-if="citationTitle" :href="source.url" target="_blank" rel="noopener noreferrer">{{ citationTitle }}</a>
+        <div class="citation-url">
+          <a :href="source.url" target="_blank" rel="noopener noreferrer" :title="source.url">{{ source.url }}</a>
+          <CopyButton :key="source.url" :text="source.url" :title="t('chatUi.copy')" />
+        </div>
         <p v-if="source.summary">{{ source.summary }}</p>
         <div v-if="source.date" class="citation-date">{{ source.date }}</div>
       </aside>
@@ -45,6 +49,7 @@ import { useI18n } from 'vue-i18n'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { decorateChatSources, type ChatSource } from '../sessions/chatSources'
+import CopyButton from '@/components/common/controls/CopyButton.vue'
 import { useCitationSiteNames } from './useCitationSiteNames'
 import Icon from '@/components/common/icons/Icon.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
@@ -255,9 +260,9 @@ function scheduleClose() {
 }
 
 function citation(target: EventTarget | null) {
-  const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a.chat-source-pill[data-chat-source]') : null
+  const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[data-chat-source]') : null
   const sources = anchor && decorated.value.groups[Number(anchor.dataset.chatSource)]
-  return anchor && sources ? { anchor, sources } : undefined
+  return anchor && sources && anchor.href === sources[0]?.url ? { anchor, sources } : undefined
 }
 function updatePosition() {
   const target = active.value?.anchor
@@ -304,7 +309,7 @@ function onFocus(event: FocusEvent) {
 }
 function onClick(event: MouseEvent) {
   const entry = citation(event.target)
-  if (!entry) return
+  if (!entry?.anchor.classList.contains('chat-source-pill')) return
   if (entry.sources.length === 1 && !(event instanceof PointerEvent && event.pointerType === 'touch')) return
   event.preventDefault()
   void open(entry, true)
@@ -350,10 +355,11 @@ onBeforeUnmount(close)
 <style scoped>
 .chat-assistant-content :deep(.md-view a.chat-source-pill) {
   display: inline-flex; align-items: center; gap: 0.35em;
-  max-width: min(100%, 12em); box-sizing: border-box; padding: 0.08em 0.62em; margin-inline: 0.12em;
-  border: 1px solid var(--action-outline); border-radius: var(--radius-pill);
-  background: var(--action-soft); color: var(--content-primary);
-  font-size: 0.85em; font-weight: var(--font-weight-medium); line-height: 1.4; vertical-align: middle; position: relative; top: -0.1em; text-decoration: none;
+  max-width: min(100%, 12em); box-sizing: border-box; padding: 0.08em 0.62em; margin-inline: 0;
+  border: 1px solid transparent; border-radius: var(--radius-pill);
+  background: var(--action-soft); color: var(--content-secondary);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-regular);
+  line-height: 1.4; vertical-align: middle; text-decoration: none;
   transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);
 }
 .chat-assistant-content :deep(.md-view :is(.chat-source-line,.chat-note)) {
@@ -364,14 +370,6 @@ onBeforeUnmount(close)
 }
 .chat-assistant-content :deep(.md-view p.chat-source-line) {
   margin-block: var(--space-xs) var(--space-sm);
-}
-.chat-assistant-content :deep(.md-view .chat-source-line a.chat-source-pill) {
-  color: var(--content-secondary);
-  font-size: inherit;
-  border-color: transparent;
-  font-weight: inherit;
-  margin-inline: 0;
-  top: auto;
 }
 .chat-assistant-content :deep(.md-view .chat-note-number) {
   color: var(--content-secondary);
@@ -388,7 +386,7 @@ onBeforeUnmount(close)
   font-weight: var(--font-weight-medium);
 }
 .chat-assistant-content :deep(.md-view a.chat-source-pill:is(:hover, :focus-visible)) {
-  background: var(--action-soft-hover); border-color: var(--action-primary); opacity: 1;
+  background: var(--action-soft-hover); border-color: var(--action-primary); opacity: 1; text-decoration: none;
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon), .chat-source-icon {
   position: relative; display: block; flex: none; inline-size: 1em; block-size: 1em; overflow: hidden;
@@ -419,6 +417,8 @@ onBeforeUnmount(close)
 .citation-site { display: flex; align-items: center; gap: 0.4em; }
 .chat-citation-preview p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .citation-controls { display: flex; align-items: center; gap: var(--space-xs); }
+.citation-url { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); color: var(--content-secondary); }
+.citation-url a { flex: 1; min-width: 0; }
 .citation-controls span { margin-inline-start: auto; }
 .citation-controls button { padding: 2px 6px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; cursor: pointer; }
 .citation-controls button:disabled { opacity: 0.45; cursor: default; }

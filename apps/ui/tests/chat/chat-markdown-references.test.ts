@@ -799,3 +799,66 @@ it('智能视图仅显式来源说明与来源列复用胶囊，不改普通导�
   expect([...host.querySelectorAll('.chat-source-pill')].map(a=>a.textContent)).toEqual(['报告','数据'])
   expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a=>a.textContent)).toEqual(['普通','操作'])
 })
+
+it('说明末尾连续来源使用胶囊，前后导航仍可预览，动作行不嵌套链接', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['```gugu-ui', '@list {',
+    '  @item("新闻", detail: "见[原文](https://example.test/doc)。**来源：**[甲](https://example.test/a)、[乙](https://example.test/b)。另见[导航](https://example.test/help)")',
+    '  @item("打开", detail: "来源：[不可点击](https://example.test/x)", open: "project:7")',
+    '}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['甲', '乙'])
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)[data-chat-source]')].map(a => a.textContent)).toEqual(['原文', '导航'])
+  expect(host.querySelectorAll('a')).toHaveLength(4)
+  expect(host.querySelector('[data-smart-id="7"]')?.textContent).toContain('不可点击')
+})
+
+it('英文来源仅延续到连续链接，普通数字导航保留原位', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['```gugu-ui', '@text("News. Sources: [Report](https://example.test/r), [Data](https://example.test/d). Page [2](https://example.test/p)")', '```'].join('\n'))
+  host.innerHTML = decorateChatSources(html, []).html
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['Report', 'Data'])
+  expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('2')
+})
+
+it('智能视图内数字脚注只和本围栏中的唯一定义配对', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['正文[^1]', '', '```gugu-ui', '@panel {', '  @text("说明[^1]")',
+    '  @hint("[^1]: 资料")', '}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect(host.querySelectorAll('.chat-smart-view sup')).toHaveLength(2)
+  expect(host.textContent).toContain('正文[^1]')
+})
+
+it('智能视图收尾后普通表格链接可聚焦查看真实网址并复制', async () => {
+  const url = 'https://example.test/path?q=1'
+  const text = ['```gugu-ui', '@table(columns: ["名称"]) {', `  @row(values: ["[完整标题](${url})"])`, '}', '```'].join('\n')
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia())
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  try {
+    document.body.append(host)
+    app.mount(host)
+    expect(host.querySelector('[data-chat-source]')).toBeNull()
+    presenting.value = false
+    await nextTick()
+    const link = host.querySelector<HTMLAnchorElement>('td a')!
+    expect(link.classList.contains('chat-source-pill')).toBe(false)
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    const preview = document.body.querySelector('.chat-citation-preview')!
+    expect(preview.textContent).toContain('完整标题')
+    expect(preview.textContent).toContain(url)
+    preview.querySelector('button')!.click()
+    expect(writeText).toHaveBeenCalledWith(url)
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

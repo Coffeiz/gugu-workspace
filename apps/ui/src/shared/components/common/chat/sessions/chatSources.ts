@@ -81,12 +81,8 @@ const rowClass = 'chat-source-line'
 
 // Markdown 的单换行会成为 br，只提取当前行，避免相邻正文或导航链接继承引用样式。
 function markSourceLines(root: HTMLElement) {
-  for (const paragraph of root.querySelectorAll('p, li, .chat-smart-text.is-hint, .chat-smart-text.is-body, .chat-smart-list-detail')) {
-    if (paragraph.closest('pre, code, button, a, summary')) continue
-    if (paragraph.closest('.chat-smart-view')) {
-      if (chatSourceLabel.test(paragraph.textContent ?? '') && paragraph.querySelector('a[href]')) paragraph.classList.add(rowClass)
-      continue
-    }
+  for (const paragraph of root.querySelectorAll('p, li')) {
+    if (paragraph.closest('pre, code, button, a, summary, .chat-smart-view')) continue
     if (paragraph.matches('li') && paragraph.querySelector('p,ul,ol')) continue
     if (!paragraph.querySelector('a[href]')) continue
     const rows: Node[][] = [[]]
@@ -107,16 +103,38 @@ function markSourceLines(root: HTMLElement) {
   }
 }
 
+// 来源可出现在说明末尾。只延续到分隔符连接的下一条链接，正文和其他字段重新判定。
+function smartSourceLinks(root: HTMLElement) {
+  const links = new Set<Element>()
+  for (const field of root.querySelectorAll('.chat-smart-view .smart-rich')) {
+    let citing = false
+    const range = document.createRange()
+    range.selectNodeContents(field)
+    for (const anchor of field.querySelectorAll('a[href]')) {
+      range.setEndBefore(anchor)
+      const prefix = range.toString()
+      range.setStartAfter(anchor)
+      const tail = prefix.split(/[。！？!?；;\n]|\.\s+/u).at(-1)?.trim() ?? ''
+      const label = chatSourceLabel.exec(tail)
+      citing = (label?.[0] === tail) ||
+        (citing && /^[\s、,，·|/;；]*$/u.test(prefix))
+      if (citing) links.add(anchor)
+    }
+  }
+  return links
+}
+
 // 只格式化同一回复内唯一且被引用的数字注释，保留原位内容，不生成跨消息锚点。
 function markFootnotes(root: HTMLElement) {
+  const view = root.closest('.chat-smart-view')
   const notes = new Map<string, Text | null>()
   const refs: Text[] = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const node = walker.currentNode as Text
-    if (!node.data.includes('[^') || node.parentElement?.closest('code,pre,a,button,.chat-smart-view')) continue
+    if (!node.data.includes('[^') || node.parentElement?.closest('code,pre,a,button,summary') || node.parentElement?.closest('.chat-smart-view') !== view) continue
     const id = noteStart.exec(node.data)?.[1]
-    if (id && node.parentElement?.matches('p,li') && (!node.previousSibling || node.previousSibling.nodeName === 'BR')) {
+    if (id && node.parentElement?.matches('p,li,.smart-rich,.chat-smart-list-detail,.chat-smart-text > span') && (!node.previousSibling || node.previousSibling.nodeName === 'BR')) {
       if (node.data.replace(noteStart, '').trim() || (node.nextSibling && node.nextSibling.nodeName !== 'BR')) {
         notes.set(id, notes.has(id) ? null : node)
       }
@@ -170,7 +188,11 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
   for (const el of root.querySelectorAll('.chat-source-line,.chat-note,.chat-note-number')) {
     el.classList.remove(rowClass, 'chat-note', 'chat-note-number')
   }
-  if (html.includes('[^')) markFootnotes(root)
+  if (html.includes('[^')) {
+    markFootnotes(root)
+    for (const view of root.querySelectorAll<HTMLElement>('.chat-smart-view')) markFootnotes(view)
+  }
+  const smartSources = smartSourceLinks(root)
   markSourceLines(root)
   const sourceBlocks = new Set<Element>()
   for (const label of root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')) {
@@ -195,7 +217,7 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     const meaningful = (value: string) => value && value !== source.site &&
       value.replace(/^www\./i, '').toLowerCase() !== hostname.replace(/^www\./i, '') && !sourceUrl(value)
     if (meaningful(title)) return source
-    return { ...source, title: meaningful(label) ? label.slice(0, 200) : '' }
+    return { ...source, title: meaningful(label) ? label : '' }
   }
   function inSourceColumn(anchor: Element) {
     const cell = anchor.closest<HTMLTableCellElement>('td')
@@ -205,14 +227,16 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
       .test(header.textContent?.trim() ?? ''))
   }
 
+  function linkSource(url: URL): ChatSource {
+    return byUrl.get(url.href) ?? { url: url.href, site: url.hostname, title: '', summary: '', date: '', icon: sourceIcon(url) }
+  }
   function match(anchor: Element | null) {
     if (anchor?.tagName !== 'A' || anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) return
     const url = sourceUrl(anchor.getAttribute('href'))
     if (!url) return
-    const inSourceParagraph = anchor.closest('.chat-source-line,.chat-note')
+    const inSourceParagraph = smartSources.has(anchor) || anchor.closest('.chat-source-line,.chat-note')
     if (anchor.closest('.chat-smart-view') && !inSourceParagraph && !inSourceColumn(anchor)) return
-    const exact = byUrl.get(url.href)
-    if (exact) return exact
+    if (byUrl.has(url.href) || inSourceParagraph) return linkSource(url)
     const paragraph = anchor.closest('p, li')
     const matchesKnownPath = !url.search && !url.hash && pathsWithQuery.has(url.origin + url.pathname)
     const list = anchor.closest('ul, ol')
@@ -221,9 +245,9 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
       && anchor.previousSibling?.nodeType === Node.TEXT_NODE
       && /(?:^|\n)\s*(?:——|—|–|--|[-–—]{2,})\s*$/u.test(anchor.previousSibling.textContent ?? '')
     const parentheticalCitation = paragraph && citationBrackets(anchor)
-    if (!inSourceParagraph && !inSourceBlock && !matchesKnownPath && !inSourceColumn(anchor)
+    if (!inSourceBlock && !matchesKnownPath && !inSourceColumn(anchor)
       && !attribution && !parentheticalCitation) return
-    return { url: url.href, site: url.hostname, title: '', summary: '', date: '', icon: sourceIcon(url) }
+    return linkSource(url)
   }
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (!root.contains(anchor)) continue
@@ -278,6 +302,14 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
       anchor.append(count)
     }
     if (group.length > 1) anchor.setAttribute('aria-haspopup', 'dialog')
+  }
+  // 普通链接只绑定预览，不折叠、不改变导航。动作组件不属于富文本。
+  for (const anchor of root.querySelectorAll<HTMLAnchorElement>('.chat-smart-view .smart-rich a[href]:not([data-chat-source])')) {
+    if (anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) continue
+    const url = sourceUrl(anchor.getAttribute('href'))
+    if (!url) continue
+    const source = linkSource(url)
+    anchor.dataset.chatSource = String(groups.push([withLinkTitle(source, anchor)]) - 1)
   }
   return { html: root.innerHTML, groups }
 }
