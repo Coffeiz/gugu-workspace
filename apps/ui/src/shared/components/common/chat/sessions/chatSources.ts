@@ -177,7 +177,7 @@ function citationBrackets(anchor: Element) {
     (open === '[' && close === ']') || (open === '【' && close === '】')) return { before, after }
 }
 
-export function decorateChatSources(html: string, sources: readonly ChatSource[]) {
+export function decorateChatSources(html: string, sources: readonly ChatSource[], { streamingSmart = false } = {}) {
   const groups: ChatSource[][] = []
   const root = document.createElement('div')
   root.innerHTML = sanitizeChatHtml(html)
@@ -189,13 +189,13 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     el.classList.remove(rowClass, 'chat-note', 'chat-note-number')
   }
   if (html.includes('[^')) {
-    markFootnotes(root)
+    if (!streamingSmart) markFootnotes(root)
     for (const view of root.querySelectorAll<HTMLElement>('.chat-smart-view')) markFootnotes(view)
   }
   const smartSources = smartSourceLinks(root)
-  markSourceLines(root)
+  if (!streamingSmart) markSourceLines(root)
   const sourceBlocks = new Set<Element>()
-  for (const label of root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')) {
+  for (const label of streamingSmart ? [] : root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')) {
     const text = label.textContent ?? ''
     const standaloneHeading = label.tagName !== 'P' && !`${text}：`.replace(chatSourceLabel, '').trim()
     if (!standaloneHeading && !chatSourceLabel.test(text)) continue
@@ -249,7 +249,8 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
       && !attribution && !parentheticalCitation) return
     return linkSource(url)
   }
-  for (const anchor of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+  const selector = streamingSmart ? '.chat-smart-view a[href]' : 'a[href]'
+  for (const anchor of root.querySelectorAll<HTMLAnchorElement>(selector)) {
     if (!root.contains(anchor)) continue
     const matched = match(anchor)
     if (!matched) continue
@@ -285,7 +286,7 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     const icon = document.createElement('span')
     icon.className = 'chat-source-icon'
     icon.setAttribute('aria-hidden', 'true')
-    if (first.icon) {
+    if (first.icon && !streamingSmart) {
       const image = document.createElement('img')
       image.alt = ''
       image.loading = 'lazy'
@@ -303,6 +304,7 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     }
     if (group.length > 1) anchor.setAttribute('aria-haspopup', 'dialog')
   }
+  if (streamingSmart) return { html: root.innerHTML, groups }
   // 普通链接只绑定预览，不折叠、不改变导航。动作组件不属于富文本。
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>('.chat-smart-view .smart-rich a[href]:not([data-chat-source])')) {
     if (anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) continue

@@ -78,11 +78,17 @@ function showLoadedImage(event: Event) {
 }
 const decorated = computed(() => {
   const html = props.html
-  return !props.presenting && (props.sources?.length || /(?:来源|出处|参考链接|参考资料|Sources?|\[\^\d|<a\s)/iu.test(html))
+  // 生成时先占好胶囊和脚注的位置，保留普通正文的流式渲染，收尾才加载站点信息。
+  if (props.presenting) {
+    return html.includes('chat-smart-layout-view') && /<a\s|\[\^\d/u.test(html)
+      ? decorateChatSources(html, props.sources ?? [], { streamingSmart: true })
+      : { html, groups: [] }
+  }
+  return (props.sources?.length || /(?:来源|出处|参考链接|参考资料|Sources?|\[\^\d|<a\s)/iu.test(html))
     ? decorateChatSources(html, props.sources ?? [])
     : { html, groups: [] }
 })
-const siteNames = useCitationSiteNames(() => decorated.value.groups.flat())
+const siteNames = useCitationSiteNames(() => props.presenting ? [] : decorated.value.groups.flat())
 
 function siteName(item: ChatSource) {
   return item.needsSiteName ? siteNames.value.get(new URL(item.url).origin) ?? item.site : item.site
@@ -260,6 +266,7 @@ function scheduleClose() {
 }
 
 function citation(target: EventTarget | null) {
+  if (props.presenting) return
   const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[data-chat-source]') : null
   const sources = anchor && decorated.value.groups[Number(anchor.dataset.chatSource)]
   return anchor && sources && anchor.href === sources[0]?.url ? { anchor, sources } : undefined

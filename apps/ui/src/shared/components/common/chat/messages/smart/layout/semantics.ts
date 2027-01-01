@@ -108,12 +108,12 @@ function units(nodes: SmartNode[], parts: string[], group: Group) {
   return result
 }
 
-export function layoutGroup(nodes: SmartNode[], parts: string[], group: Group, partial: boolean) {
+export function layoutGroup(nodes: SmartNode[], parts: string[], group: Group) {
   if (!parts.length) return ''
   if (group.kind === 'inline') return parts.join('')
-  const blocks = partial ? parts.map(html => ({ role:'sequence' as Role, html })) : units(nodes, parts, group)
+  const blocks = units(nodes, parts, group)
   const html = blocks.map(block => block.html)
-  const flow = blocks.map((block: Unit) => block.flow ?? block.html)
+  const flow = blocks.map(block => block.flow ?? block.html)
   if (group.kind === 'row') return html.join('')
   const cards = blocks.every(block => block.role === 'card' || block.role === 'independent')
   // 标题和第一组不可拆。透明包装可展开；连续的阅读内容和紧凑列表保持原顺序。

@@ -862,3 +862,33 @@ it('智能视图收尾后普通表格链接可聚焦查看真实网址并复制'
     vi.unstubAllGlobals()
   }
 })
+
+it('生成时智能视图提前排版来源与脚注，保留展开状态，收尾才请求站点和图标', async () => {
+  const url = 'https://example.org/news'
+  const sources = readChatSources([{ url, title: '报道' }])
+  const read = vi.fn(async () => ({ name: '示例站点' }))
+  const text = ['来源：[正文](https://example.test/other)', '', '~~~gugu-ui', '@collapse("资料") {',
+    `  @text("消息[^1]。来源：[报道](${url})")`, '  @hint("[^1]: 注解")', '}', '~~~'].join('\n')
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, sources, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia()).provide(chatCitationSiteKey, read)
+  try {
+    app.mount(host)
+    await nextTick()
+    const details = host.querySelector('details')!
+    details.open = true
+    expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(1)
+    expect(details.querySelector('.chat-source-pill')?.textContent).toBe('报道')
+    expect(details.querySelectorAll('sup')).toHaveLength(2)
+    expect(details.querySelector('img')).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    presenting.value = false
+    await nextTick()
+    await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(url))
+    expect(host.querySelector('details[open]')).toBe(details)
+    expect(details.querySelector('.chat-source-pill img')).toBeTruthy()
+    expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
+  } finally { app.unmount() }
+})

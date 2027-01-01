@@ -115,6 +115,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     if (!Array.isArray(children)) throw new SmartIssue('childrenHint')
     const items = children
     if (!items.length || items.length > 24) throw new SmartIssue('limitHint')
+    // 未完成的子项可能被跳过，布局只消费与实际输出一一对应的节点。
+    const rendered: SmartNode[] = []
     const parts: string[] = []
     for (const child of items) {
       const tracked = [controlIds, sliders, numericInputs, textInputs, checklists]
@@ -123,9 +125,10 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       const previousDependencies = dependentBlocks.length
       let issue: unknown
       try {
-        const column = !partial && !warnings.get(child)?.length && columnContext(group, child, items.length)
+        const column = !warnings.get(child)?.length && columnContext(group, child, items.length)
         const component = render(child, depth + 1, group.columns, column)
         if (component) {
+          rendered.push(child)
           parts.push(component)
           continue
         }
@@ -136,9 +139,12 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       for (const key of lists.keys()) if (!controlIds.has(key)) lists.delete(key)
       objects = previousObjects
       dependentBlocks.length = previousDependencies
-      if (!partial) parts.push(failure(child, issue))
+      if (!partial) {
+        rendered.push(child)
+        parts.push(failure(child, issue))
+      }
     }
-    return layoutGroup(items, parts, group, partial)
+    return layoutGroup(rendered, parts, group)
   }
 
   function render(component: SmartNode, depth: number, columns = 1, column = false): string {

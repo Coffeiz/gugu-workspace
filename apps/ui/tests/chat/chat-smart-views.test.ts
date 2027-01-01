@@ -1636,7 +1636,7 @@ it('双列仅释放独立尾项，显式样式和条件内的里程碑保持归�
   }
 })
 
-it('流式收尾将换算组提升到整行时保留已编辑的数字和焦点', async () => {
+it('流式追加换算组时保留已编辑的数字、焦点和选项，收尾不重建控件', async () => {
   const { createApp, h, nextTick, ref } = await import('vue')
   const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
   const source = `~~~gugu-ui
@@ -1659,17 +1659,22 @@ it('流式收尾将换算组提升到整行时保留已编辑的数字和焦点'
 }
 `
   const presenting = ref(true)
+  const prefix = ref(source.slice(0, source.indexOf('    @metric')))
   const host = document.body.appendChild(document.createElement('div'))
   const app = createApp({ render: () => h(Citations, {
-    html: presenting.value ? renderMdStream(source) : renderMd(source + '~~~'),
-    text: presenting.value ? source : source + '~~~', presenting: presenting.value,
+    html: presenting.value ? renderMdStream(prefix.value) : renderMd(source + '~~~'),
+    text: presenting.value ? prefix.value : source + '~~~', presenting: presenting.value,
   }) }).use(i18n)
   app.mount(host)
   try {
     const input = host.querySelector('input')!
-    host.querySelector<HTMLButtonElement>('[data-smart-choice="second"]')!.click()
     input.value = '7'
     input.focus()
+    prefix.value = source
+    await nextTick()
+    expect(host.querySelector('.smart-ratio input')).toBe(input)
+    expect(document.activeElement).toBe(input)
+    host.querySelector<HTMLButtonElement>('[data-smart-choice="second"]')!.click()
     presenting.value = false
     await nextTick()
     expect(host.querySelector('input')?.value).toBe('7')
@@ -2028,4 +2033,66 @@ it('时间线跨行动作禁用无效链接并保留标题，邻项仍能跳转'
   expect(host.querySelector('[data-smart-warning~="link"]')?.textContent).toContain('2')
   expect(host.querySelector('li')?.textContent).toContain('受限 内链')
   expect([...host.querySelectorAll('a')].map(a => a.href)).toEqual(['https://example.org/next'])
+})
+
+it('围栏闭合前已按完成态组合短指标、资源和双列卡片，跳过坏行不发生错位', () => {
+  const source = `~~~gugu-ui
+@panel {
+  @metric("通过", 10)
+  @metric("失败", 5)
+  @file("/personal/a.pdf")
+  @file("/personal/b.pdf")
+  @grid(2) {
+    @section("项目") {
+      @project(1)
+      @project(2)
+    }
+    @text("备注")
+  }
+}
+`
+  const layout = (html: string) => {
+    const host = document.createElement('div')
+    host.innerHTML = sanitizeChatHtml(html)
+    return host.querySelector('.chat-smart-layout-view')!
+  }
+  const live = layout(renderMdStream(source))
+  expect(live.querySelectorAll('.smart-metrics > .chat-smart-metric')).toHaveLength(2)
+  expect(live.querySelectorAll('.smart-resources [data-smart-objects]')).toHaveLength(2)
+  expect(live.querySelector('.chat-smart-section [data-columns="2"]')).toBeTruthy()
+  expect(live.isEqualNode(layout(renderMd(source + '~~~')))).toBe(true)
+  const broken = layout(renderMdStream(source.replace('@panel {', '@panel {\n  @project(-1)')))
+  expect(broken.isEqualNode(live)).toBe(true)
+})
+
+it('计数指标到达后立即组合筛选区，保留滑条值与筛选结果', async () => {
+  const { createApp, h, nextTick, ref } = await import('vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
+  const text = ref(`~~~gugu-ui
+@panel {
+  @slider("上限", id: limit, min: 0, max: 100, value: 90)
+  @metric("当前", bind: limit)
+  @list(id: rows, filter: lte(limit)) {
+    @item("甲", value: 20)
+    @item("乙", value: 80)
+  }
+`)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(Citations, {
+    html: renderMdStream(text.value), text: text.value, presenting: true,
+  }) }).use(i18n)
+  try {
+    app.mount(host)
+    await nextTick()
+    const slider = host.querySelector<HTMLInputElement>('input[type="range"]')!
+    slider.value = '50'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    text.value += '  @metric("匹配", bind: count(rows))\n}\n'
+    await nextTick()
+    await nextTick()
+    expect(host.querySelector('.smart-filter-group input')).toBe(slider)
+    expect(slider.value).toBe('50')
+    expect(host.querySelectorAll('[data-smart-list] li:not([hidden])')).toHaveLength(1)
+    expect(host.querySelector('[data-smart-list] li[hidden]')?.textContent).toContain('乙')
+  } finally { app.unmount() }
 })
