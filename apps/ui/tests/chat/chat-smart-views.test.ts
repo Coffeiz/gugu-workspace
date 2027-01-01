@@ -734,7 +734,7 @@ it('智能视图中的链接保留完整标题和详情，同一来源在正文�
   expect(viewLink?.textContent).toContain(detail)
   expect(viewLink?.classList.contains('chat-source-pill')).toBe(false)
   expect(host.querySelector<HTMLAnchorElement>('p a.chat-source-pill')?.href).toBe(url)
-  expect(decorated.groups).toHaveLength(1)
+  expect(decorated.links).toHaveLength(1)
 })
 
 it('无效布局和未注册动作不生成控件', () => {

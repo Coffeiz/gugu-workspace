@@ -204,7 +204,15 @@ else {
   function closeApplication() {
     if (applicationClosing || transitioning) return
     applicationClosing = true
+    // 退出清理包含 Core、网关和窗口资源；单个资源卡住也不能让应用永久驻留。
+    const deadline = setTimeout(() => {
+      report('host.stop_failed', { error: new Error('桌面退出等待超时，已强制结束') })
+      quitting = true
+      app.quit()
+      setTimeout(() => app.exit(0), 1_000)
+    }, 15_000)
     void disposeWorkspace().catch(reportStopError).finally(() => {
+      clearTimeout(deadline)
       quitting = true
       app.quit()
     })
