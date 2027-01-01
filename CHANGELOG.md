@@ -20,6 +20,7 @@ Gugu 2.0 is in release candidate testing.
 - [Desktop] **Delegate from messaging apps.** Message Gugu in IM, let it work with other agents, and get the result back in the originating conversation. External agents use their own memory capabilities.
 - Delegate to reusable subagent sessions, send files and messages across authorized sessions, and answer questions from the originating chat.
 - [Desktop] Review selected Shell commands in a terminal before running them, and choose an approval mode for each agent.
+- [Desktop] Use the command line to list agent sessions, send tasks and inspect delivery receipts.
 
 #### Improvements
 
@@ -32,6 +33,10 @@ Gugu 2.0 is in release candidate testing.
 - Find files by workspace name, keep your place as results arrive, and jump to matching source lines in previews.
 - [Desktop] Protect active tasks during runtime reloads, reclaim idle chat windows and make file dragging smoother.
 - [Desktop] Use desktop authorization, model selection and connection controls for supported external agents. Available options follow each agent's capabilities.
+- Child agents inherit the parent session’s Shell approval mode. Continue a child session across turns and let the parent resume when background work reports back.
+- Review per-item receipts for files sent in a batch. Recovery skips items already delivered for the same call.
+- Reuse conversation context across turns on supported Responses models, and improve prompt cache reuse for long chats.
+- [Desktop] Reuse recent conversation snapshots when reopening external chats, and recover drafts and queued messages when switching sessions.
 
 #### Fixes
 
@@ -39,6 +44,8 @@ Gugu 2.0 is in release candidate testing.
 - Keep preview controls and floating Markdown table headers aligned. Unsupported files open in the system app or download on the web.
 - [Desktop] Keep the file preview title bar and close button in place during loading, and align image and tool drawers during collapse.
 - Avoid duplicate completion sounds and keep desktop reminders available when a messaging channel fails to load.
+- Remove deleted personal memories from automatic recall and keep recalled private context scoped to the current request.
+- Preserve valid project undo snapshots during startup cleanup and require confirmation before deleting notes.
 
 ### 更新内容
 
@@ -50,6 +57,7 @@ Gugu 2.0 is in release candidate testing.
 - [Desktop] **从即时通讯交办任务。** 在 IM 中联系咕咕，由咕咕协调其他智能体并把结果发回原会话。外部智能体使用各自的记忆能力。
 - 向可续聊的子智能体交办任务，在授权会话间投递消息和文件，并从原会话回答提问。
 - [Desktop] 从聊天选择 Shell 命令，在终端审阅后运行，并为智能体选择审批模式。
+- [Desktop] 可从命令行查看智能体会话、发送任务和核对投递回执。
 
 #### 改进
 
@@ -62,6 +70,10 @@ Gugu 2.0 is in release candidate testing.
 - 按工作区名称查找文件，引用搜索增量加载时保留阅读位置，并可从预览跳到匹配的源码行。
 - [Desktop] 重载运行时时保护在途任务，回收空闲聊天窗口，并改善文件拖拽手感。
 - [Desktop] 为受支持的外部智能体提供桌面端授权、模型选择和连接管理，具体选项随智能体能力显示。
+- 子智能体继承父会话的 Shell 审批模式，可跨轮续聊，后台任务回报后可唤醒父会话继续处理。
+- 批量发送文件可逐项核对回执，同次调用恢复时跳过已送达的文件。
+- 支持的 Responses 模型可跨轮续接上下文，长会话也能更好地复用提示词缓存。
+- [Desktop] 重开外部会话时复用近期快照，切换会话时恢复草稿和排队消息。
 
 #### 修复
 
@@ -69,6 +81,8 @@ Gugu 2.0 is in release candidate testing.
 - 修复预览控件和 Markdown 浮动表头错位。不支持预览的文件交给系统应用打开，Web 端直接下载。
 - [Desktop] 加载文件预览时保持标题栏和关闭按钮位置，修复已查看图片与工具抽屉不对齐及收起跳动。
 - 避免重复播放完成音，单个 IM 渠道加载失败时仍可创建桌面提醒。
+- 删除的个人记忆会从自动召回中移除，自动召回的个人记忆仅用于当前请求。
+- 启动清理时保留仍有效的项目撤销快照，删除笔记前须确认。
 
 ## [2.0.0-beta.3] - 2026-12-26
 
