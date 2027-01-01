@@ -208,7 +208,7 @@ export async function buildRunRagContext(input: PrepareContextInput, ports: Prep
 }
 
 type AssemblyTiming = {
-  stages_ms: { rag: number; restore_history: number; history_time_format: number; assemble_messages: number }
+  stages_ms: { rag: number; restore_history: number; history_time_format: number; assemble_messages: number; image_replay: number; build_area: number }
   rag_source: 'prepared' | 'lookup' | 'skipped'
   rag_stages_ms?: Record<string, number>
   history_rows: number
@@ -284,6 +284,7 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
   let effectiveRestored = restored
   let replayStats: { replayed: number; omittedBudget: number; unavailable: number } | undefined
   let replayedIdsByDigest: Map<string, string[]> | undefined
+  const replayStarted = observeAssembly ? performance.now() : 0
   if (ports.replayImages) {
     const currentTurnImages = entries.reduce((sum, entry) => sum + countImageBlocks(entry.message.content), 0)
     const replayed = await replayHistoricalImages(restored, {
@@ -300,6 +301,7 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
     replayStats = replayed.stats
     replayedIdsByDigest = replayed.replayedIdsByDigest
   }
+  const areaStarted = observeAssembly ? performance.now() : 0
   const area = new MessageArea(ports, effectiveRestored.map(entry => entry.message))
   area.configureRequest(prefix)
   const protectedIds = protectedMessageIds(history)
@@ -331,6 +333,8 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
         rag: ms(historyStarted - ragStarted),
         restore_history: ms(messageAssemblyStarted - historyStarted),
         history_time_format: ms(historyTimeMs),
+        image_replay: ms(areaStarted - replayStarted),
+        build_area: ms(performance.now() - areaStarted),
         assemble_messages: ms(performance.now() - messageAssemblyStarted),
       },
       rag_source: input.entryKind === 'scheduled_task' ? 'skipped' : input.preparedRag ? 'prepared' : 'lookup',

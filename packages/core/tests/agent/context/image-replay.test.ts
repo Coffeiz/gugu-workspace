@@ -1,3 +1,4 @@
+import { createFittedImageCache } from '@gugu/agent/attachments/fitted-image-reader'
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createCanonicalContextPort } from '@gugu/agent/context/assemble'
@@ -277,4 +278,34 @@ describe('createCanonicalContextPort 历史图片脱水回归', () => {
     } as never, { ownerId: 'owner-1', sessionId: '1', runId: 'run-16' } as never)
     expect((hydrated.content as Array<{ type: string }>)[0]?.type).toBe('image')
   })
+})
+
+it('跨轮复用图片仍须重新打开并校验指纹，超出字节预算淘汰旧结果', async () => {
+  const cache = createFittedImageCache(20, 5)
+  let stamp = 1
+  const close = vi.fn(async () => {})
+  const open = async () => ({ handle: {
+    stat: async () => ({ isFile: () => true, size: 3, dev: 1, ino: 1, mtimeMs: stamp, ctimeMs: stamp }),
+    readFile: async () => Buffer.alloc(3), close,
+  } })
+  const fit = vi.fn(async () => ({ bytes: Buffer.alloc(3), mime: 'image/png' }))
+  const read = (key: string, allowed = true) => cache.readAndFit({
+    key, expectedSize: 3, open: allowed ? open : async () => null, fit, signal: new AbortController().signal,
+  })
+  await read('甲')
+  await read('甲')
+  expect(fit).toHaveBeenCalledTimes(1)
+  expect(await read('甲', false)).toBeNull()
+  stamp++
+  await read('甲')
+  await read('乙')
+  await read('甲')
+  expect(fit).toHaveBeenCalledTimes(4)
+  expect(close).toHaveBeenCalledTimes(5)
+  fit.mockResolvedValueOnce({ bytes: Buffer.alloc(6), mime: 'image/png' })
+  expect((await read('超限'))?.bytes.byteLength).toBe(6)
+  await read('甲')
+  expect(fit).toHaveBeenCalledTimes(5)
+  expect((await read('超限'))?.bytes.byteLength).toBe(3)
+  expect(fit).toHaveBeenCalledTimes(6)
 })

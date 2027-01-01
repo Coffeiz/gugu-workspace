@@ -175,6 +175,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
   const agentWorkspaces = createAgentWorkspaceQueries(createDesktopWorkspaceReadPort(hostRequest))
   const imageProcessor = createImImageProcessor()
+  // 只复用同账号同会话同处理规格的像素结果。每次读取仍先校验授权和文件指纹。
+  const fittedImages = createFittedImageCache<NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>>>()
   const transferRoot = dirname(databasePath)
   const sessionHost: typeof hostRequest = (method, params, signal) => {
     const args = params.args as Record<string, unknown> | undefined
@@ -1260,7 +1262,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const supportsImages = protocol === 'responses' ? adapter.responsesInputCapabilities(config).image
       : (imageOverride ?? (protocol !== 'ollama' && adapter.capabilities(config).image)) === true
     const imageLimits = adapter.mediaLimits(config)
-    const fittedImages = createFittedImageCache<NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>>>()
+    const imageProfile = digest(imageLimits)
     const steeredDrafts = new Map<string, number>()
     const readFittedAttachment = async (
       identity: RunIdentity,
@@ -1268,7 +1270,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal: AbortSignal,
       file: NonNullable<Awaited<ReturnType<typeof resolveOwnedAttachment>>>,
     ) => fittedImages.readAndFit({
-      key: `${identity.ownerId}:${identity.sessionId}:${id}`,
+      key: `${identity.ownerId}:${identity.sessionId}:${id}:${file.extension}:${imageProfile}`,
       expectedSize: file.size_bytes,
       open: async () => {
         try {
