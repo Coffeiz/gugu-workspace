@@ -66,7 +66,7 @@ function send(value: { type: 'input'; data: string } | { type: 'resize'; cols: n
   } else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value))
 }
 function resize() {
-  if (!terminal || !fitAddon || (props.desktop && (!viewActive || !props.active))) return
+  if (!terminal || !fitAddon || !viewActive || !props.active) return
   fitAddon.fit()
   send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
 }

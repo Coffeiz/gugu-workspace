@@ -28,8 +28,8 @@ vi.mock('@desktop/shell/components/DesktopGuguChat.vue', () => ({ default: { ren
 vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({
-    props: { terminalId: String },
-    setup: props => () => h('div', { 'data-test-pty': props.terminalId }),
+    props: { terminalId: String, paused: Boolean },
+    setup: props => () => h('div', { 'data-test-pty': props.terminalId, 'data-paused': String(props.paused) }),
   }) }
 })
 
@@ -125,6 +125,15 @@ it('离开终端页再返回时，保留所有终端、当前选择和终端视�
     const previousRows = rows()
     const previousPtys = ptys()
     expect(previousPtys).toHaveLength(3)
+    const toggle = host.querySelectorAll<HTMLButtonElement>('.terminal-toggle')[2]!
+    for (const paused of ['true', 'false']) {
+      toggle.click()
+      await nextTick()
+      await nextTick()
+      expect(ptys()[2]?.getAttribute('data-paused')).toBe(paused)
+      expect(ptys()[1]).toBe(previousPtys[1])
+      expect(rows()[1]?.getAttribute('aria-pressed')).toBe('true')
+    }
     const title = host.querySelector<HTMLElement>('.terminal-heading .is-header')!
     title.click()
     await nextTick()

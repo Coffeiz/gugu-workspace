@@ -1,4 +1,4 @@
-:deep(.exp-session-del) {
+:deep(:is(.exp-session-del, .terminal-toggle)) {
   width: 22px;
   height: 22px;
   border-radius: var(--radius-compact);
@@ -17,11 +17,25 @@
   transform: translateY(-50%);
 }
 :deep(:is(.exp-session-item, .terminal-item):is(:hover, :has(:focus-visible), :has(.is-editing)) .exp-session-title-wrap) {
-  padding-inline-end: 52px;
+  padding-inline-end: var(--row-action-space, 52px);
 }
 :deep(:is(.exp-session-item, .terminal-item):is(:hover, :has(:focus-visible)) .exp-session-rename-btn),
-:deep(:is(.exp-session-item, .terminal-item):is(:hover, :has(:focus-visible)) .exp-session-del) {
+:deep(:is(.exp-session-item, .terminal-item):is(:hover, :has(:focus-visible)) :is(.exp-session-del, .terminal-toggle)) {
   opacity: 1;
   pointer-events: auto;
 }
 :deep(.exp-session-del:hover) { background: var(--status-danger-bg); color: var(--status-danger); }
+
+:deep(.exp-session-title-wrap),
+:deep(.terminal-item-copy small) {
+  transition: padding-inline-end var(--hover-motion-control);
+}
+:deep(.terminal-toggle),
+:deep(.terminal-status),
+:deep(.exp-session-rename-btn) {
+  transition: opacity var(--hover-motion-control), background-color var(--hover-motion-control), color var(--hover-motion-control);
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.exp-session-title-wrap), :deep(.terminal-item-copy small),
+  :deep(.terminal-toggle), :deep(.terminal-status), :deep(.exp-session-rename-btn) { transition: none; }
+}

@@ -19,9 +19,15 @@
           </button>
           <div class="terminal-item-copy">
             <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
-            <small>{{ item.source === 'agent' ? t('terminals.agentSource') : directories.label(item) }} · {{ statusLabel(item.status) }}</small>
+            <small><OverflowFadeText :title="terminalDescription(item)">{{ terminalDescription(item) }}</OverflowFadeText></small>
           </div>
           <span class="terminal-status" :class="item.status"></span>
+          <button type="button" class="terminal-toggle" :class="{ 'is-start': stopped(item) }"
+            :disabled="toggleDisabled(item)" :aria-busy="pending.has(item.id)"
+            :title="toggleLabel(item)" :aria-label="toggleLabel(item) + ' ' + item.name"
+            @mousedown.prevent @click.stop="toggleTerminal(item)">
+            <Icon :name="pending.has(item.id) ? 'status.loading' : stopped(item) ? 'action.play' : 'action.stop'" :size="12" />
+          </button>
           <button type="button" class="exp-session-del" :title="t('terminals.delete')" :aria-label="t('terminals.deleteTitle') + ' ' + item.name"
             @click.stop="deleteTerminal(item)"><Icon name="action.delete" :size="12" /></button>
         </div>
@@ -57,28 +63,17 @@
             <small v-if="selected.sessionId || selected.runId" class="terminal-associations">{{ t('terminals.session') }} {{ selected.sessionId ?? '—' }} · Run {{ selected.runId ?? '—' }}</small>
           </div>
           <div class="terminal-actions" :inert="desktop && !ptyEnabled">
-            <ActionButton v-if="selected.status !== 'terminated' && selected.status !== 'exited'" variant="secondary" fit @click="terminate"><Icon name="action.stop" :size="16" />{{ t('terminals.stop') }}</ActionButton>
-            <ActionButton v-else variant="secondary" fit @click="reopenTerminal"><Icon name="action.play" :size="16" />{{ t('terminals.start') }}</ActionButton>
-            <ActionButton variant="secondary" fit @click="resetSelected"><Icon name="action.refresh" :size="14" />{{ t('terminals.reset') }}</ActionButton>
+            <ActionButton variant="secondary" fit :disabled="toggleDisabled(selected)" @click="toggleTerminal(selected)">
+              <Icon :name="pending.has(selected.id) ? 'status.loading' : stopped(selected) ? 'action.play' : 'action.stop'" :size="16" />
+              {{ toggleLabel(selected) }}
+            </ActionButton>
+            <ActionButton variant="secondary" fit :disabled="pending.has(selected.id)" @click="resetSelected"><Icon name="action.refresh" :size="14" />{{ t('terminals.reset') }}</ActionButton>
           </div>
         </div>
-        <template v-if="desktop && ptyEnabled">
-          <InteractivePtyTerminal v-for="item in terminals" v-show="item.id === selectedId" :key="item.id"
-            desktop :directory-id="item.directoryId" :active="item.id === selectedId" :terminal-id="item.id" :paused="item.status === 'terminated' || item.status === 'exited'"
-            :restart-token="ptyRevisions[item.id] ?? 0" @status="handlePtyStatus" @exit="handlePtyExit" @error="error = $event" />
-        </template>
-        <KeepAlive v-else-if="!desktop">
-          <InteractivePtyTerminal
-            v-if="selected?.mode === 'interactive-pty' && ptyEnabled"
-            :key="selected.id"
-            :terminal-id="selected.id"
-            :paused="selected.status === 'terminated' || selected.status === 'exited'"
-            :restart-token="ptyRevisions[selected.id] ?? 0"
-            @status="handlePtyStatus"
-            @exit="handlePtyExit"
-            @error="error = $event"
-          />
-        </KeepAlive>
+        <InteractivePtyTerminal v-for="item in mountedPtys" v-show="item.id === selectedId" :key="item.id"
+          :desktop="desktop" :directory-id="item.directoryId" :active="item.id === selectedId" :terminal-id="item.id"
+          :paused="stopped(item)" :restart-token="ptyRevisions[item.id] ?? 0"
+          @status="handlePtyStatus" @exit="handlePtyExit" @error="error = $event" />
         <FirstUseEmptyState v-if="selected?.mode === 'interactive-pty' && !ptyEnabled" :title="t(desktop ? 'terminalUi.desktopNative' : 'terminalUi.ptyUnavailable')">
           <template #icon><Icon name="admin.terminal" :size="22" /></template>
         </FirstUseEmptyState>
@@ -122,6 +117,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { useRoute, useRouter } from 'vue-router'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
+import OverflowFadeText from '@/components/common/OverflowFadeText.vue'
 import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import InteractivePtyTerminal from './components/InteractivePtyTerminal.vue'
 import { replaceOrAppendTerminalEvent, type TerminalEventView } from './terminalEvents'
@@ -352,31 +348,47 @@ async function createTerminal() {
     select(item.id)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('terminalUi.createError') }
 }
-async function terminate() {
-  const item = selected.value
-  if (!item) return
-  if (props.desktop) {
-    updateTerminalStatus(item.id, 'terminated')
-    return
-  }
-  await terminalsApi.terminate(item.id)
-  await load()
+// Web 仅连接访问过或主动启动的终端。切换时保留原实例，后台启停也能收到属性更新。
+const connectedIds = ref(new Set<string>())
+const pending = ref(new Set<string>())
+watch(selectedId, id => { if (id && !props.desktop) connectedIds.value.add(id) })
+const mountedPtys = computed(() => ptyEnabled.value ? terminals.value.filter(item =>
+  item.mode === 'interactive-pty' && (props.desktop || connectedIds.value.has(item.id))) : [])
+
+function stopped(item: TerminalItem) {
+  return item.status === 'terminated' || item.status === 'exited'
 }
-async function reopenTerminal() {
-  if (!selected.value || !['exited', 'terminated'].includes(selected.value.status)) return
+function toggleLabel(item: TerminalItem) {
+  return t(stopped(item) ? 'terminals.start' : 'terminals.stop')
+}
+function toggleDisabled(item: TerminalItem) {
+  return pending.value.has(item.id) || (item.mode === 'interactive-pty' && !ptyEnabled.value && (props.desktop || stopped(item)))
+}
+async function toggleTerminal(item: TerminalItem) {
+  if (toggleDisabled(item)) return
+  const { id } = item
+  const start = stopped(item)
+  pending.value.add(id)
   try {
     if (props.desktop) {
-      updateTerminalStatus(selected.value.id, 'running')
-      bumpPtyRevision(selected.value.id)
-      return
+      updateTerminalStatus(id, start ? 'running' : 'terminated')
+    } else {
+      const result = start ? await terminalsApi.reopen(id) : await terminalsApi.terminate(id)
+      if (!terminals.value.some(row => row.id === id)) return
+      updateTerminalStatus(id, result.status)
+      if (start && item.mode === 'interactive-pty') connectedIds.value.add(id)
+      if (item.mode !== 'interactive-pty' && selectedId.value === id) {
+        if (start) void loadEvents(id)
+        else eventsAbortController?.abort()
+      }
     }
-    const item = await terminalsApi.reopen(selected.value.id)
-    const index = terminals.value.findIndex(value => value.id === item.id)
-    if (index >= 0) terminals.value[index] = item
-    // 同一 xterm 实例复用时显式重启连接；后端会重新创建 PTY 并发送 ready。
-    bumpPtyRevision(item.id)
-    updateTerminalStatus(item.id, 'running')
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('terminals.startError') }
+    if (start) bumpPtyRevision(id)
+    await nextTick()
+  } catch {
+    showAppError(t(start ? 'terminals.startError' : 'terminals.stopError'))
+  } finally {
+    pending.value.delete(id)
+  }
 }
 async function resetSelected() {
   if (!selected.value) return
@@ -402,6 +414,7 @@ async function resetSelected() {
 }
 function removeTerminal(id: string) {
   terminals.value = terminals.value.filter(item => item.id !== id)
+  connectedIds.value.delete(id)
   delete ptyRevisions.value[id]
   if (selectedId.value !== id) return
   eventsAbortController?.abort()
@@ -421,6 +434,10 @@ async function deleteTerminal(target: TerminalItem) {
     if (!props.desktop) await terminalsApi.delete(target.id)
     removeTerminal(target.id)
   } catch { showAppError(t('terminals.deleteError')) }
+}
+function terminalDescription(item: TerminalItem) {
+  const directory = item.source === 'agent' ? t('terminals.agentSource') : directories.label(item)
+  return `${directory} · ${statusLabel(item.status)}`
 }
 function statusLabel(status: string) { return t(`terminals.statuses.${status}`, status) }
 function formatTime(value: string) { return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }
@@ -475,7 +492,7 @@ onUnmounted(() => {
   min-height:50px;
   flex-shrink:0;
 }
-.terminal-item { display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm); }
+.terminal-item { --row-action-space:78px; display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm); }
 .terminal-add {
   gap:var(--space-sm);
   font-size:var(--font-size-sm);
@@ -497,11 +514,16 @@ onUnmounted(() => {
 .terminal-item-icon { border:0; padding:0; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
 .terminal-item-copy { position:static; min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
 .terminal-item-copy :deep(.exp-session-title) { font-weight:var(--font-weight-medium); }
-.terminal-item:is(:hover,:focus-within,:has(.is-editing)) .terminal-status { visibility:hidden; }
+.terminal-item .terminal-toggle { inset-inline-end:60px; }
+.terminal-toggle.is-start { color:var(--success-fg); }
+.terminal-toggle:enabled:hover { background:var(--surface-soft); }
+.terminal-toggle:disabled { cursor:default; }
+.terminal-item:is(:hover,:has(:focus-visible),:has(.is-editing)) .terminal-status { opacity:0; }
+.terminal-item:is(:hover,:has(:focus-visible)) small { padding-inline-end:var(--row-action-space); }
 @media (hover:none) {
-  .terminal-item .terminal-status { visibility:hidden; }
-  .terminal-item :deep(.exp-session-title-wrap) { padding-inline-end:52px; }
-  .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del { opacity:1; pointer-events:auto; }
+  .terminal-item .terminal-status { opacity:0; }
+  .terminal-item :deep(.exp-session-title-wrap), .terminal-item small { padding-inline-end:var(--row-action-space); }
+  .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del, .terminal-item .terminal-toggle { opacity:1; pointer-events:auto; }
 }
 .terminal-item-copy small { color:var(--content-tertiary); font-size:var(--font-size-xs); }
 .terminal-status { width:7px; height:7px; flex:none; border-radius:50%; background:var(--content-tertiary); }
@@ -532,7 +554,6 @@ onUnmounted(() => {
   font-weight:var(--font-weight-medium);
 }
 .terminal-directory { max-width:min(220px,100%); font-size:var(--font-size-sm); }
-.terminal-item-copy small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .terminal-input input { min-width:0; flex:1; border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); padding:var(--space-sm) var(--space-sm); font:var(--font-size-sm) ui-monospace,SFMono-Regular,Menlo,monospace; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-input input:focus { background:var(--input-bg-focus); border-color:var(--input-border-focus); }
 

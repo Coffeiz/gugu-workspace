@@ -3,14 +3,20 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref } from 'vue'
 import Terminals from '@/views/Terminals/index.vue'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), rename: vi.fn(), delete: vi.fn(), terminate: vi.fn(async () => {}), events: vi.fn() }))
+const api = vi.hoisted(() => ({ list: vi.fn(), rename: vi.fn(), delete: vi.fn(), reopen: vi.fn(), terminate: vi.fn().mockResolvedValue({ status: 'terminated' }), events: vi.fn() }))
 vi.mock('@/composables/core/useAppToast', () => ({ showAppError: vi.fn() }))
 vi.mock('@/services/api', () => ({ terminalsApi: api }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('zh-CN') }) }))
 vi.mock('@/stores/live', () => ({ useLiveStore: () => ({ resourceEvent: null }) }))
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: vi.fn() }))
-vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({
+    props: { terminalId: String, paused: Boolean },
+    setup: props => () => h('div', { 'data-pty': props.terminalId, 'data-paused': String(props.paused) }),
+  }) }
+})
 vi.mock('@/components/common/icons/Icon.vue', () => ({ default: { render: () => null } }))
 
 let cleanup: (() => void) | undefined
@@ -93,7 +99,7 @@ it('桌面终端只列进行中项目，取消后不改目录，确认后恢复�
   expect(localStorage.getItem(storage)).not.toContain('project:1')
 })
 
-it('侧栏编辑和删除其他终端不切换当前终端，取消不写入', async () => {
+it('侧栏改名、启停和删除不切换当前终端，连续点击只提交一次', async () => {
   const { confirmDialog } = await import('@/composables/core/useConfirmDialog')
   api.list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: ['甲', '乙'].map(id => ({
     id, name: id, source: 'user', mode: 'interactive-pty', status: 'running', outputChars: 0,
@@ -120,6 +126,23 @@ it('侧栏编辑和删除其他终端不切换当前终端，取消不写入', a
     expect(title()).toBe('甲')
   }
   expect(api.rename).toHaveBeenCalledWith('乙', '新名称')
+  const current = host.querySelector('[data-pty="甲"]')
+  expect(current).toBeTruthy()
+  expect(host.querySelector('[data-pty="乙"]')).toBeNull()
+  const toggle = row.querySelector<HTMLButtonElement>('.terminal-toggle')!
+  toggle.click()
+  toggle.click()
+  await vi.waitFor(() => expect(toggle.title).toBe('terminals.start'))
+  expect(api.terminate).toHaveBeenCalledOnce()
+  expect(api.terminate).toHaveBeenCalledWith('乙')
+  api.reopen.mockResolvedValue({ status: 'idle' })
+  toggle.click()
+  toggle.click()
+  await vi.waitFor(() => expect(host.querySelector('[data-pty="乙"]')?.getAttribute('data-paused')).toBe('false'))
+  expect(api.reopen).toHaveBeenCalledOnce()
+  expect(api.reopen).toHaveBeenCalledWith('乙')
+  expect(host.querySelector('[data-pty="甲"]')).toBe(current)
+  expect(title()).toBe('甲')
   for (const confirm of [false, true]) {
     vi.mocked(confirmDialog).mockResolvedValueOnce(confirm)
     row.querySelector<HTMLButtonElement>('.exp-session-del')!.click()
@@ -130,6 +153,6 @@ it('侧栏编辑和删除其他终端不切换当前终端，取消不写入', a
     expect(title()).toBe('甲')
   }
   expect(api.delete).toHaveBeenCalledWith('乙')
-  expect(api.terminate).not.toHaveBeenCalled()
+  expect(api.terminate).toHaveBeenCalledOnce()
   expect(api.list).toHaveBeenCalledOnce()
 })

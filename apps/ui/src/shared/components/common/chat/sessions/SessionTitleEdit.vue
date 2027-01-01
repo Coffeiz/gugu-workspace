@@ -37,11 +37,10 @@
         @keydown.esc.prevent="cancel"
       />
     </span>
-    <span v-else ref="sidebarTitle" class="exp-session-title" :class="{ 'is-running-title': running, 'is-overflowing': titleOverflows }" :title="title" :aria-label="running ? title : undefined" @dblclick.stop="startEdit()">
-      <span ref="sidebarTitleText" class="exp-session-title-text">
-        <RunningWaveText :text="title" :running="running" />
-      </span>
-    </span>
+    <OverflowFadeText v-else class="exp-session-title" :class="{ 'is-running-title': running }"
+      :title="title" :aria-label="running ? title : undefined" @dblclick.stop="startEdit()">
+      <RunningWaveText :text="title" :running="running" />
+    </OverflowFadeText>
     <button
       class="exp-session-rename-btn"
       :title="editing ? t('common.actions.confirm') : t('sharedUi.rename')"
@@ -55,25 +54,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, watchEffect } from 'vue'
+import { ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
+import OverflowFadeText from '@/components/common/OverflowFadeText.vue'
 import RunningWaveText from './RunningWaveText.vue'
-
-const sidebarTitle = ref<HTMLElement | null>(null)
-const sidebarTitleText = ref<HTMLElement | null>(null)
-const titleOverflows = ref(false)
-watchEffect((onCleanup) => {
-  const titleElement = sidebarTitle.value
-  const textElement = sidebarTitleText.value
-  if (!titleElement || !textElement) return
-  const update = () => { titleOverflows.value = titleElement.scrollWidth > titleElement.clientWidth }
-  update()
-  const observer = new ResizeObserver(update)
-  observer.observe(titleElement)
-  observer.observe(textElement)
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
 
 /**
  * 会话标题内联编辑，两种模式：
@@ -169,11 +154,6 @@ function resetHeaderText() {
   font-size: var(--font-size-ui); line-height: 1.5; color: var(--text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.exp-session-title-text { display: inline-block; }
-.exp-session-title.is-overflowing {
-  text-overflow: clip;
-  mask-image: linear-gradient(to right, #000 calc(100% - 1em), transparent);
-}
 .is-running-title { padding-block:2px; margin-block:-2px; }
 /* 顶部标题栏模式：与项目编辑卡标题同款（默认像纯文本，悬停/聚焦浮出编辑框）。
    不强制 flex 增长，由父容器（GuguChatWindow）的 popup-status margin-left:auto 把右侧
@@ -207,7 +187,7 @@ function resetHeaderText() {
   position: absolute;
   top: 50%; right: 34px;
   transform: translateY(-50%);
-  transition: opacity 0.15s, background 0.15s; flex-shrink: 0;
+  flex-shrink: 0;
 }
 .exp-session-rename-btn:hover { background: color-mix(in srgb, var(--action-primary) 12%, transparent); color: var(--text-primary); }
 .exp-session-rename-btn svg { display: block; }
