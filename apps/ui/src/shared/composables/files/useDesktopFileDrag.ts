@@ -32,6 +32,7 @@ export function useDesktopFileDrag() {
     let sessionId: string | undefined
     let preview: string | undefined
     let outside = false
+    let preparePreview: (() => void) | undefined
 
     function handOff() {
       if (!outside || !sessionId || stop !== cleanup) return
@@ -47,6 +48,14 @@ export function useDesktopFileDrag() {
       outside = pointer.clientX < 0 || pointer.clientX >= window.innerWidth
         || pointer.clientY < 0 || pointer.clientY >= window.innerHeight
       if (outside && sessionId) queueMicrotask(handOff)
+      // 仅在靠近窗口边缘时准备系统拖影，避免抓起首帧克隆样式和编码 PNG。
+      if (!outside && preparePreview && Math.min(
+        pointer.clientX, window.innerWidth - pointer.clientX,
+        pointer.clientY, window.innerHeight - pointer.clientY,
+      ) <= 120) {
+        preparePreview()
+        preparePreview = undefined
+      }
     }
 
     const finish = (pointer: PointerEvent) => { if (pointer.pointerId === pointerId) cleanup() }
@@ -57,18 +66,20 @@ export function useDesktopFileDrag() {
       window.addEventListener('click', suppressDragClick, true)
       window.addEventListener('pointerdown', clearDragClickGuard, true)
       if (!card.hasPointerCapture(pointerId)) card.setPointerCapture(pointerId)
-      const cardSelector = '.fc-card, .folder-card, .list-row'
-      const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
       // 捕获阶段可能已收到越界坐标，Runtime 在同次移动稍后才激活。
       if (outside) queueMicrotask(handOff)
-      void toPng(visual ?? card, {
-        pixelRatio: 1,
-        canvasWidth: Math.min(512, Math.ceil(rect.width)),
-        canvasHeight: Math.min(512, Math.ceil(rect.height)),
-        skipFonts: true,
-        includeQueryParams: true,
-        style: { transform: 'none', margin: '0', backdropFilter: 'none' },
-      }).then(image => { preview = image }).catch(() => undefined)
+      preparePreview = () => {
+        const cardSelector = '.fc-card, .folder-card, .list-row'
+        const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
+        void toPng(visual ?? card, {
+          pixelRatio: 1,
+          canvasWidth: Math.min(512, Math.ceil(rect.width)),
+          canvasHeight: Math.min(512, Math.ceil(rect.height)),
+          skipFonts: true,
+          includeQueryParams: true,
+          style: { transform: 'none', margin: '0', backdropFilter: 'none' },
+        }).then(image => { preview = image }).catch(() => undefined)
+      }
     }
 
     const untrackGroup = trackFileGroup(objectId, (id, proxy) => activate(id, proxy, card.getBoundingClientRect()))
