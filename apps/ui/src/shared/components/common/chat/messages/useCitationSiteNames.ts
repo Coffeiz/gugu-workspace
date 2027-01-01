@@ -56,8 +56,5 @@ export function useCitationSiteNames(sources: () => readonly ChatSource[]) {
       })
     }
   }, { immediate: true })
-  return computed(() => sources().map(source => {
-    const name = source.needsSiteName && names.value.get(new URL(source.url).origin)
-    return name ? { ...source, site: name } : source
-  }))
+  return names
 }

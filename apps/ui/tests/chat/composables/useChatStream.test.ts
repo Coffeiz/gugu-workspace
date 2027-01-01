@@ -1,9 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { ref, watch } from 'vue'
+import { createApp, h, ref, watch } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
 import { useChatStream } from '@/components/common/chat/run/useChatStream'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { chatCitationSiteKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { readChatSources } from '@/components/common/chat/sessions/chatSources'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
 import { takeGeneratedImageMotion } from '@/components/common/chat/messages/generatedImageMotion'
 import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
 import type { ChatMessage } from '@/components/common/chat/chatTypes'
@@ -525,6 +529,41 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).resumeStream(42)
 
     expect(options.fetchSessions).toHaveBeenCalledOnce()
+  })
+
+  it('站点名查询未返回时，已结束的回复流释放生成态并展示可点击的域名', async () => {
+    const options = createOptions([])
+    const url = 'https://pending.test/article'
+    const text = `[${url}](${url})`
+    const sources = readChatSources([{ url, title: '测试报道' }])
+    const pending = Promise.withResolvers<{ name: string | null }>()
+    const read = vi.fn(() => pending.promise)
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'display_event', item: item('text-a', 'assistant', 1, { text }) },
+      { type: 'done', run_id: 'run-a' },
+    ])))
+    const stream = useChatStream(options)
+    const host = document.createElement('div')
+    const app = createApp({ render() {
+      const reply = options.messages.value.find(message => message.role === 'ai')
+      return reply && h(GuguChatCitations, {
+        text: reply.text, html: renderChatMd(reply.text), presenting: !!reply.streaming, sources,
+      })
+    } }).use(i18n).provide(chatCitationSiteKey, read)
+    app.mount(host)
+    try {
+      const observing = stream.resumeStream(42, 'run-a')
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      await observing
+      expect(stream.streaming.value).toBe(false)
+      expect(stream.abortCtrl.value).toBeNull()
+      const link = host.querySelector<HTMLAnchorElement>('.chat-source-pill')
+      expect(link?.href).toBe(url)
+      expect(link?.textContent).toBe('pending.test')
+    } finally {
+      pending.resolve({ name: null })
+      app.unmount()
+    }
   })
 
   it('已收到终态时立即退出生成态，历史尚未返回且传输未关闭也能继续输入', async () => {

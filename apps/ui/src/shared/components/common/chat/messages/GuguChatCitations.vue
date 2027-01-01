@@ -71,13 +71,17 @@ function showLoadedImage(event: Event) {
   const image = event.target
   if (image instanceof HTMLImageElement && image.parentElement?.classList.contains('chat-source-icon')) image.classList.add('is-loaded')
 }
-const namedSources = useCitationSiteNames(() => props.presenting ? [] : props.sources ?? [])
 const decorated = computed(() => {
   const html = props.html
-  return !props.presenting && (namedSources.value.length || /(?:来源|Sources?)/iu.test(html))
-    ? decorateChatSources(html, namedSources.value)
+  return !props.presenting && (props.sources?.length || /(?:来源|Sources?)/iu.test(html))
+    ? decorateChatSources(html, props.sources ?? [])
     : { html, groups: [] }
 })
+const siteNames = useCitationSiteNames(() => decorated.value.groups.flat())
+
+function siteName(item: ChatSource) {
+  return item.needsSiteName ? siteNames.value.get(new URL(item.url).origin) ?? item.site : item.site
+}
 
 const blocks = computed(() => {
   const { html } = decorated.value
@@ -115,6 +119,18 @@ const renderedBlocks = shallowRef<typeof blocks.value>()
 function publishMarkup() { renderedBlocks.value = blocks.value }
 onMounted(publishMarkup)
 onUpdated(publishMarkup)
+
+// 站点名晚于正文返回，只更新裸链接文字，保留已聚焦的胶囊和智能视图。
+watch([renderedBlocks, siteNames], () => {
+  if (!siteNames.value.size) return
+  for (const anchor of messageContent.value?.querySelectorAll<HTMLAnchorElement>('a.chat-source-pill[data-chat-source]') ?? []) {
+    const item = decorated.value.groups[Number(anchor.dataset.chatSource)]?.[0]
+    const label = anchor.querySelector('.chat-source-title.is-site-name')
+    if (!item || !label) continue
+    const name = siteName(item)
+    if (label.textContent !== name) label.textContent = name
+  }
+}, { flush: 'post' })
 
 const pool = createObjectPool()
 type ObjectSlot = { key: number; target: HTMLElement; block: ObjectBlock }
@@ -212,7 +228,10 @@ const active = shallowRef<{ anchor: HTMLAnchorElement; sources: ChatSource[] }>(
 const card = ref<HTMLElement>()
 const previewZ = ref(0)
 const index = ref(0)
-const source = computed(() => active.value?.sources[index.value])
+const source = computed(() => {
+  const item = active.value?.sources[index.value]
+  return item && { ...item, site: siteName(item) }
+})
 const citationTitle = computed(() => {
   const current = source.value
   const title = current?.title?.trim()

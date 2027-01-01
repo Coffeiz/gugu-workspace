@@ -165,7 +165,11 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     const label = document.createElement('span')
     label.className = 'chat-source-title'
     const linkLabel = anchor.textContent?.trim()
-    label.textContent = linkLabel && !sourceUrl(linkLabel) ? linkLabel : first.site
+    if (linkLabel && !sourceUrl(linkLabel)) label.textContent = linkLabel
+    else {
+      label.classList.add('is-site-name')
+      label.textContent = first.site
+    }
     const icon = document.createElement('span')
     icon.className = 'chat-source-icon'
     icon.setAttribute('aria-hidden', 'true')

@@ -351,6 +351,38 @@ it('来源胶囊保留 Markdown 名称，仅裸地址随站点查询更新', asy
   } finally { app.unmount() }
 })
 
+it('收尾只查询正文引用的站点，慢站点不阻塞其他胶囊，也不替换已聚焦的链接', async () => {
+  const links = ['https://slow.test/a', 'https://fast.test/b', 'https://unused.test/c']
+  const sources = readChatSources(links.map(url => ({ url, title: '报道' })))
+  const slow = Promise.withResolvers<{ name: string }>()
+  const read = vi.fn((url: string) => url === links[0] ? slow.promise : Promise.resolve({ name: '快站点' }))
+  const text = links.slice(0, 2).map(url => `[${url}](${url})`).join('，')
+  const host = document.body.appendChild(document.createElement('div'))
+  const presenting = shallowRef(true)
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, sources, presenting: presenting.value,
+  }) }).use(i18n).provide(chatCitationSiteKey, read)
+  app.mount(host)
+  const labels = () => [...host.querySelectorAll('.chat-source-pill')].map(link => link.textContent)
+  try {
+    expect(read).not.toHaveBeenCalled()
+    presenting.value = false
+    await nextTick()
+    const first = host.querySelector<HTMLAnchorElement>('.chat-source-pill')!
+    first.focus()
+    await vi.waitFor(() => expect(labels()).toEqual(['slow.test', '快站点']))
+    expect(document.activeElement === first).toBe(true)
+    expect(read).toHaveBeenCalledTimes(2)
+    slow.resolve({ name: '慢站点' })
+    await vi.waitFor(() => expect(labels()).toEqual(['慢站点', '快站点']))
+    expect(document.activeElement === first).toBe(true)
+  } finally {
+    slow.resolve({ name: '慢站点' })
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('联网来源忽略带凭据和非网页协议的地址', () => {
   const results = ['https://user:pass@example.test/', 'javascript:alert(1)', 'gugu://open-object/project/1', 'https://example.test/']
     .map(url => ({ url, title: '示例标题' }))
