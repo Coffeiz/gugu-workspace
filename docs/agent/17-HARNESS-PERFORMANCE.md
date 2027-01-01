@@ -104,6 +104,7 @@ Web / IM → PostgreSQL 调度 → 按会话准入 → 租约 ────┴→
 | [agent/run/stream.ts](../../apps/web-host/src/modules/agent/run/stream.ts) · [chat-sse.ts](../../packages/agent/src/chat-sse.ts) · [useChatStream.ts](../../apps/ui/src/shared/components/common/chat/run/useChatStream.ts) · [agent-session-transport.ts](../../apps/ui/src/desktop/shell/agent-session-transport.ts) | Web 的 Redis 唤醒接事件流，`encodeAgentChatSse` 负责编码。Desktop 走宿主传输。`useChatStream` 区分历史恢复和实时事件，切换会话时防止旧流污染新详情。首个状态事件、正文到达与 DOM 绘制分别计时。 | [useChatStream.test.ts](../../apps/ui/tests/chat/composables/useChatStream.test.ts) · [agent-session-stream.test.ts](../../apps/desktop/tests/agent-session-stream.test.ts) |
 | [useStreamText.ts](../../apps/ui/src/shared/components/common/chat/run/useStreamText.ts) · [ChatMessageRow.vue](../../apps/ui/src/shared/components/common/chat/messages/ChatMessageRow.vue) · [ExternalReply.vue](../../apps/ui/src/desktop/external-agents/components/ExternalReply.vue) | `useStreamText` 按字素推进，基础 25 ms 播 5 个，按 12 批追赶，流式基础批量最多 32。可见长度达到 2,048 后流式间隔与批量都翻倍，智能视图范围单独处理。替换消息、非追加更新、结束和卸载时检查计时器与末尾完整性。 | [useStreamText.test.ts](../../apps/ui/tests/chat/composables/useStreamText.test.ts) |
 | [markdown.ts](../../apps/ui/src/shared/components/common/chat/messages/markdown.ts) · [useStreamText.ts](../../apps/ui/src/shared/components/common/chat/run/useStreamText.ts) · [markdownStreamMotion.ts](../../apps/ui/src/shared/components/common/content/markdownStreamMotion.ts) | `useAssistantMarkdown` 每条回复独立复用 `createStreamMarkdownRenderer`。尾部满 1,024 后寻找安全段落边界。语言或前缀变更清空。围栏、引用定义、HTML、数学块或 gugu-ui 等走整体解析。`createMarkdownStreamMotion` 仅动画末尾最多 24 个片段，持续 260 ms，避免重包历史节点。 | [useStreamText.test.ts](../../apps/ui/tests/chat/composables/useStreamText.test.ts) · [GuguChatMessageListScroll.test.ts](../../apps/ui/tests/chat/GuguChatMessageListScroll.test.ts) |
+| [streamPaint.ts](../../apps/ui/src/shared/components/common/chat/run/streamPaint.ts) · [toolActivity.ts](../../apps/ui/src/shared/components/common/chat/messages/tools/toolActivity.ts) · [markdownStreamMotion.ts](../../apps/ui/src/shared/components/common/content/markdownStreamMotion.ts) · [markdownTableViewport.ts](../../apps/ui/src/shared/components/common/content/markdownTableViewport.ts) | 流式展示在 beforeinput 后 120 ms 内按 75 ms 调度，覆盖长回复的 50 ms 间隔，批量取基础值的三倍，可见窗口共用下一帧。离页只暂停展示，返回对齐最新正文。复用 260 ms 内的动画片段。正文空与非空切换时重新分组。待解析的 Markdown 尾部达到 512 个 UTF-16 单元后，普通竖线表格可复用完整行。表头内容、列宽、主题或视口变化时重新检查浮动表头。始终执行 HTML 消毒。 | [streamPerformance.test.ts](../../apps/ui/tests/chat/streamPerformance.test.ts) |
 | [ChatMessageList.vue](../../apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue) · [sessionLifecycle.ts](../../apps/ui/src/shared/components/common/chat/sessions/sessionLifecycle.ts) | 按消息身份与偏移恢复阅读锚点，历史前插补偿高度，无锚点再跟随底部。KeepAlive 停用时忽略零偏移，激活时按贴底状态或原偏移恢复，重新测量复用行。480 ms 是布局揭示等待上限。验证长表格反复变高、工作摘要折叠、外部会话恢复和末行可达性。 | [GuguChatMessageListScroll.test.ts](../../apps/ui/tests/chat/GuguChatMessageListScroll.test.ts) · [chat-session-scroll.spec.ts](../../apps/ui/e2e/chat-session-scroll.spec.ts) |
 
 ## 11. 子任务与外部客户端资源
@@ -133,7 +134,7 @@ corepack pnpm --filter @gugu/core run test:list
 corepack pnpm --filter @gugu/core run test:unit
 corepack pnpm --filter ./apps/web-host exec node --import tsx --test --test-concurrency=1 tests/workers/worker-admission.test.ts
 corepack pnpm --filter ./apps/desktop exec vitest run tests/agent-session-stream.test.ts tests/memory-pressure.test.ts
-corepack pnpm --filter ./apps/ui run test:run tests/services/apiInFlightDedup.test.ts tests/chat/composables/useStreamText.test.ts tests/chat/GuguChatMessageListScroll.test.ts
+corepack pnpm --filter ./apps/ui run test:run tests/services/apiInFlightDedup.test.ts tests/chat/composables/useStreamText.test.ts tests/chat/streamPerformance.test.ts tests/chat/GuguChatMessageListScroll.test.ts
 corepack pnpm --filter ./packages/external-agents exec vitest run tests/session-pool-ttl.test.ts
 corepack pnpm --filter @gugu/loopscope test
 ```
@@ -150,5 +151,7 @@ corepack pnpm --filter @gugu/loopscope test
 ### 历史证据与适用范围
 
 [开发记录](../../docs/devlog/2027-01-01-智能体会话恢复与长会话性能优化.md)第 6–8 节保留测量条件。固定模型下 WebHost 整批中位数（1 / 3 / 5 路，ms）从 1205 / 3568 / 5878 变为 1188 / 1572 / 1855。Desktop 同一实现两次为 948 / 1112 / 1527 和 920 / 1006 / 1070，只反映波动。真实 MiniMax 两组结果方向不同，且早于放开准入。不能用固定模型结果推断真实首字收益。长会话热追问也出现过高命中伴随慢响应头。
+
+[Electron 流式绘制对照](../devlog/2027-01-01-智能体页面流式绘制与输入延迟.md)采用固定正文增量和中文组合输入。长表格三轮平均渲染进程 CPU 的中位数从 60% 降至 55%，输入到下一帧的 P95 保持 6 ms，采样峰值从 101% 升至 107%。复测时分别检查布局、GPU 进程 CPU 和峰值。回放不含模型响应或系统输入法耗时。
 
 [PERF-2](../../docs/prds/PRD-PERF-2-桌面内存与资源生命周期优化.md)仍在实施。历史设计的详情数量与当前 SessionCache 不同，按 §11 的调用点评估。长稳、不同系统与发布构建分别验收。变更时同步维护中英文两页的源码入口、参数、作用域、失效条件和回归链接，测量报告留在 [devlog](../../docs/devlog/README.md)。
