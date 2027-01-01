@@ -15,7 +15,7 @@ import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/v
 import { externalDraftKey } from '../composables/useExternalDrafts'
 import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 import { useDesktopReference, referenceDroppedFile } from '../../shell/droppedReference'
-import type { ChatReference } from '@/components/common/chat/chatTypes'
+import type { ChatMessage, ChatReference } from '@/components/common/chat/chatTypes'
 import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
 import { local, label } from '../utils/locale'
@@ -24,6 +24,7 @@ import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
 
 const props = defineProps<{
   detail: ExternalSessionDetail
+  messages?: ChatMessage[]
   draft: string
   canConfigure: boolean
   savingPreference?: boolean
@@ -454,6 +455,7 @@ onBeforeUnmount(() => {
     ref="composer"
     v-model:references="references"
     :model-value="draft"
+    :messages="messages"
     @update:model-value="emit('draft', $event)"
     :pending-att="pendingAtt"
     :att-uploading="attUploading"

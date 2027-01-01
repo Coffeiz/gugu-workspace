@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { nativeDrivers } from '@gugu/external-agents/contracts'
 import { expect, it, vi } from 'vitest'
 import { suggestReferences, turnReferences } from '@desktop/external-agents/utils/turnReferences'
 
@@ -36,6 +37,9 @@ it('失效对象和裸路径阻止提交，不静默丢失上下文', async () =
 import { createApp, h, nextTick, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '@/i18n'
+import type { ExternalMessage } from '@desktop/external-agents/types'
+import { installEnterDirective } from '@/directives/enter'
+import Pane from '@desktop/external-agents/components/SessionDetailPane.vue'
 import ExternalComposer from '@desktop/external-agents/components/ExternalComposer.vue'
 import type { Editor } from '@tiptap/core'
 
@@ -86,4 +90,54 @@ it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 可以用共�
     await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
     expect(send).toHaveBeenCalledWith([], expect.stringContaining('正文'), [])
   } finally { app.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+it.each(nativeDrivers)('%s 外部会话上下键只回填已发的本人正文，恢复草稿后 Enter 发送一次', async driverId => {
+  const host = document.createElement('div')
+  const draft = ref('当前草稿')
+  const send = vi.fn(async () => true)
+  const messages: ExternalMessage[] = [
+    { id: 'one', role: 'user', createdAt: '', text: '第一条' },
+    { id: 'two', role: 'user', createdAt: '', text: '第二条\n\n[示例.md]\n附件正文' },
+    { id: 'answer', role: 'assistant', createdAt: '', text: '回复' },
+    { id: 'report', role: 'user', createdAt: '', text: '协作回报', handoffFrom: { sessionNumber: 8, sessionTitle: '示例', driverId: 'gugu' } },
+    { id: 'pending', role: 'user', createdAt: '', text: '未发送', unsent: true },
+  ]
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'external', driverId, title: '测试', workspace: 'personal', state: 'completed',
+      pendingInteraction: null, updatedAt: '', messageCount: messages.length, hasPendingInteraction: false, lastPreview: '', messages,
+    },
+    draftText: draft.value, 'onUpdate:draftText': (value: string) => { draft.value = value }, canSend: true, send,
+  })).use(createPinia()).use(i18n)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const createRange = document.createRange.bind(document)
+  const ranges = vi.spyOn(document, 'createRange').mockImplementation(() => Object.assign(createRange(), {
+    getClientRects: () => [new DOMRect(0, 0, 100, 20)],
+  }))
+  try {
+    app.mount(host)
+    await vi.waitFor(() => expect(host.querySelector('.chat-prosemirror')).toBeTruthy())
+    const editor = host.querySelector<HTMLElement>('.chat-prosemirror')!
+    const press = async (key: string) => {
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      await nextTick()
+    }
+    await press('ArrowUp')
+    expect(editor.textContent).toBe('第二条')
+    await press('ArrowUp')
+    expect(editor.textContent).toBe('第一条')
+    await press('ArrowDown')
+    expect(editor.textContent).toBe('第二条')
+    await press('ArrowDown')
+    expect(editor.textContent).toBe('当前草稿')
+    expect(send).not.toHaveBeenCalled()
+    await press('Enter')
+    await vi.waitFor(() => expect(send.mock.calls).toEqual([[[], '当前草稿', []]]))
+  } finally {
+    app.unmount()
+    ranges.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })

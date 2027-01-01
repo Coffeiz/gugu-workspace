@@ -222,6 +222,7 @@ export function externalChatMessages(
   arrivingReplyId?: string,
 ) {
   const chat: ChatMessage[] = []
+  const inputHistory: ChatMessage[] = []
   const sourceById = new Map<number, ExternalMessage>()
   for (const msg of messages) {
     for (const [tIdx, tool] of (msg.tools ?? []).entries()) {
@@ -303,9 +304,10 @@ export function externalChatMessages(
       }
       sourceById.set(id, msg)
       chat.push(item)
+      if (isUser && !msg.unsent) inputHistory.push(item)
     }
   }
-  return { messages: chat, sourceById }
+  return { messages: chat, sourceById, inputHistory }
 }
 
 // 保留原始消息供来源跳转与流式渲染，工具分组和生图边界由 GuguChat 统一处理。

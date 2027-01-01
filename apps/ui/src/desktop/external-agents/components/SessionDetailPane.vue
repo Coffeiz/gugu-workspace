@@ -545,6 +545,7 @@ const projected = computed(() =>
       ref="composer"
       :key="composerDetail.id"
       :detail="composerDetail"
+      :messages="projected.inputHistory"
       :draft="draftText"
       :busy="Boolean(detail) && isBusy"
       :saving-preference="Boolean(detail) && savingPreference && canConfigure && !creating"
