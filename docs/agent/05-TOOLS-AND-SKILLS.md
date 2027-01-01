@@ -130,6 +130,8 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 }
 ```
 
+**容器参数**　`@panel`、`@section`、`@collapse`、`@table`、`@list`、`@chart` 共用可选的首参数标题或 `label`，不要重复传入。用 `detail` 补充说明，`icon` 选择内置图标。表格用 `@table("抽检", columns: ["项目","数量"])`。分栏用 `@split("3:2")`，每侧只写 1–9 的一位权重。旧百分比不能指定比例。悬停或展开警告可定位被忽略的字段和数据行。
+
 **按需增强**　基础与增强写法共用 [智能视图提示词](../../packages/core/resources/prompts/smart_view.md)。先给摘要，常用信息直接展示，低频明细放在默认关闭的 `@collapse("交付明细")` 中。折叠只改变展示，不能用来隐藏敏感数据。普通回答无需围栏。IM 私聊和群聊不注入这份提示词。
 
 - 样式只接受令牌名。背景 `surface: none/soft/card/accent`，描边 `border: none/subtle/strong`，圆角 `radius: none/xs/sm/md/lg/full`。`padding`、`gap` 使用 `none/xs/sm/md/lg`，`align: start/center/end`，`size: xs/sm/md/lg/xl/2xl`，`weight: normal/medium/bold`。`grid` 直接子项可用整数 `span: 1–4`，不超过声明列数，窄栏自动缩减。业务引用的展示字段不参与对象读取。

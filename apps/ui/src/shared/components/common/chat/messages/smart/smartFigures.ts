@@ -1,10 +1,11 @@
 import { escapeHtml } from '@/utils/escapeHtml'
 import { colorAttribute } from './smartColors'
-import { checkCount, isSmartNumber, SmartIssue } from './smartValidation'
+import { smartHeading } from './smartPresentation'
+import { checkCount } from './smartValidation'
 import type { SmartNode } from './smartTree'
 
 type FigureNode = Extract<SmartNode, { type:'ring'|'sparkline'|'table' }>
-export function renderFigure(node:FigureNode, lines:WeakMap<object, number>) {
+export function renderFigure(node:FigureNode) {
   const color = colorAttribute(node.color)
   const unit = escapeHtml(String(node.unit ?? ''))
   if (node.type === 'ring') {
@@ -34,13 +35,11 @@ export function renderFigure(node:FigureNode, lines:WeakMap<object, number>) {
   }
   const cols = node.columns as string[]
   checkCount(node.rows,'row',1,24)
+  const numeric = cols.map((_, index) => node.rows!.every(row => typeof (row.values as unknown[])[index] === 'number'))
+  const align = (index: number) => numeric[index] ? ' data-numeric' : ''
   const rows = node.rows.map(row => {
-    const values = row.values
-    if (!Array.isArray(values) || values.length !== cols.length ||
-        values.some(v => !isSmartNumber(v) && (typeof v !== 'string' || v.length > 320))) {
-      throw new SmartIssue('typeHint', lines.get(row), {field:'values'})
-    }
-    return `<tr>${values.map(v=>`<td>${escapeHtml(String(v))}</td>`).join('')}</tr>`
+    const values = row.values as (number | string)[]
+    return `<tr>${values.map((v,i)=>`<td${align(i)}>${escapeHtml(String(v))}</td>`).join('')}</tr>`
   })
-  return `<div class="smart-table"><table><thead><tr>${cols.map(c=>`<th scope="col">${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+  return `<div class="smart-table"><table>${smartHeading(node, 'caption')}<thead><tr>${cols.map((c,i)=>`<th scope="col"${align(i)}>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
 }

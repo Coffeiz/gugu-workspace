@@ -76,16 +76,16 @@ function pairFields(nodes:SmartNode[], parts:string[]) {
 }
 
 // 只组合已经校验、转义的片段。原节点只渲染一次，不改变计数、依赖登记或报错行号。
-export function arrangeGroup(parent:Container, parts:string[], fragments:Fragments): string | undefined {
+export function arrangeGroup(parent:Container, parts:string[], fragments:Fragments, columns:number): string | undefined {
   const nodes = parent.children!
   if (!free(parent) || nodes.some(n=>!free(n) || !fragments.has(n))) return
   const html = (node:SmartNode)=>fragments.get(node)!
   const ready = (items:SmartNode[])=>items.every(n=>free(n) && fragments.has(n))
   if (parent.type==='grid') {
-    if (parent.columns===1) return
+    if (columns===1) return
     const stacks = nodes.map(n=>plain(n,'stack') ? n.children ?? [] : [])
     // 三块降到双栏时，图表与相邻的控件组并排，避免末行只有半幅图表。
-    if (parent.columns===3 && plain(parent,'grid') && nodes.length===3 &&
+    if (columns===3 && plain(parent,'grid') && nodes.length===3 &&
         ['checklist','slider','list','progress'].includes(nodes[0]!.type) && nodes[2]!.type==='chart' &&
         stacks[1]!.length && ready(stacks[1]!) && stacks[1]!.every(n=>['input','metric','slider','list','checklist'].includes(n.type))) {
       const tall = stacks[1]!.some(n=>n.type==='list' || n.type==='checklist') || stacks[1]!.length>6
@@ -93,11 +93,11 @@ export function arrangeGroup(parent:Container, parts:string[], fragments:Fragmen
     }
     // 仅在末行落单时跨列，显式条件和跨列不参与。
     if (plain(parent,'grid') && nodes.at(-1)?.type==='chart') {
-      return `<div class="chat-smart-layout smart-chart-grid" data-columns="${parent.columns ?? 2}">${parts.join('')}</div>`
+      return `<div class="chat-smart-layout smart-chart-grid" data-columns="${columns}">${parts.join('')}</div>`
     }
     if (stacks.some(items=>!items.length || !ready(items))) return
     // 双栏中共享筛选源的图表和列表同行，后续编辑区独立成行。
-    if (stacks.length===2 && (parent.columns ?? 2)===2) {
+    if (stacks.length===2 && columns===2) {
       const [left,right] = stacks as [SmartNode[],SmartNode[]]
       const chart = right[0]!
       const source = (chart.filter as {source?:unknown}|undefined)?.source
@@ -127,6 +127,15 @@ export function arrangeGroup(parent:Container, parts:string[], fragments:Fragmen
     return
   }
   if (parent.type==='section' || plain(parent,'stack')) {
+    // 只组合位于首尾的单张图和短指标，保持阅读顺序，窄栏由网格自动换行。
+    const chart = nodes.findIndex(node => node.type === 'chart')
+    if (nodes.length >= 2 && nodes.length <= 5 && (chart === 0 || chart === nodes.length - 1) &&
+        nodes.every((node, index) => index === chart || (node.type === 'metric' &&
+          typeof node.label === 'string' && node.label.length <= 18 &&
+          (typeof node.value !== 'string' || node.value.length <= 24)))) {
+      const metrics = layout(1, parts.filter((_, index) => index !== chart))
+      return layout(2, chart === 0 ? [parts[chart]!, metrics] : [metrics, parts[chart]!])
+    }
     const paired = pairFields(nodes,parts)
     if (paired) return paired
   }

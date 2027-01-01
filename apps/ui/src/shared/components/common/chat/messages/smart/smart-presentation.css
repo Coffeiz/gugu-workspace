@@ -57,7 +57,7 @@
 /* 折叠标题与 section 标题同字号、无额外内边距，使并排分栏的首行与卡片顶部对齐。 */
 :deep(.smart-collapse > summary) { cursor:pointer; padding-block:0; list-style:none; font-size:var(--font-size-sm); font-weight:var(--font-weight-medium) }
 :deep(.smart-collapse > summary::-webkit-details-marker) { display:none }
-:deep(.smart-collapse > summary > span) { display:inline-flex }
+:deep(.smart-collapse > summary > [data-smart-chevron]) { display:inline-flex }
 :deep(.smart-collapse[open] > summary) { margin-block-end:var(--smart-gap) }
 :deep(.chat-smart-layout-view .smart-table) {
   max-width:100%; overflow:hidden; font-variant-numeric:tabular-nums;
@@ -69,7 +69,7 @@
 :deep(.md-view .smart-table .md-table-scroll) { margin:0; overflow-x:auto }
 :deep(.md-view .smart-table table) { display:table; margin:0; width:100%; border:0; border-collapse:collapse }
 :deep(.md-view .smart-table :is(td,th)) {
-  padding:var(--space-sm) var(--space-md); text-align:end; background:none;
+  padding:var(--space-sm) var(--space-md); text-align:start; background:none;
   border:0; border-bottom:1px solid var(--border-document-table);
   border-inline-end:1px solid var(--border-document-table);
   overflow-wrap:anywhere;
@@ -82,7 +82,7 @@
   font-weight:var(--font-weight-medium);
 }
 :deep(.md-view .smart-table tbody tr:last-child td) { border-bottom:0 }
-:deep(.md-view .smart-table :is(td,th):first-child) { text-align:start }
+:deep(.md-view .smart-table [data-numeric]) { text-align:end }
 :deep(.smart-ring) { display:grid; align-self:center; justify-self:center; align-items:center; width:min(100%,132px); text-align:center }
 :deep(.smart-ring > *) { grid-area:1/1; min-width:0; overflow-wrap:anywhere }
 :deep(.smart-ring > div) { padding:12% }

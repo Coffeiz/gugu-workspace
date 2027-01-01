@@ -23,19 +23,20 @@
 }
 @slider("工时上限", id: x, min: 0, max: 8, value: 4)
 @metric("符合条件", bind: count(rows))
-@list(id: rows, filter: lte(x)) {
+@list("排期", detail: "按工时筛选", id: rows, filter: lte(x)) {
   @item("方案甲", value: 3, detail: "已排期")
   @item("方案乙", value: 5)
 }
 @collapse("交付明细") {
-  @table(columns: ["工序","完成"]) {
+  @table("完成量", detail: "单位为件", columns: ["工序","完成"]) {
     @row(values: ["选片",18])
   }
 }
 ```
 
 - 单项详情、复数数组默认紧凑，可加 `density: detail/compact`。正整数 ID 用 `project`、`event`、`note`、`canvas`、`sticky`、`scheduled-task`、`client`（复数加 `s`，例外 `canvases`、`stickies`）；`skill` 用字符串 ID，`file`/`folder` 用 `/personal/`、`/project/`、`/workspace/` 逻辑路径。
-- `@stack` 纵排（相邻短指标自动配对）；`@row` 横排；`@grid(1–4)` 限列；`@split("60:40")` 内放 `@primary`、`@secondary`；`@panel` 可加 `@header`、`@footer`（均须用花括号包裹子项且 `}` 独占一行，勿写 `@header("...")`）。
+- 同一工作台用一个围栏和一个 `@panel`，内部用组件分区，不混排 Markdown。panel、section、collapse、table、list、chart 首参数都是可选标题，也可用 `label`，二选一。说明用 `detail`，图标用 `icon`。表格列名只用 `columns`，最多 8 列、24 行，每行值与列数相同。
+- `@stack` 纵排（相邻短指标自动配对）；`@row` 横排；`@grid(1–4)` 限列；`@split("3:2")` 内放 `@primary`、`@secondary`（两侧权重各用一位数字 1–9，无需凑整，省略则等宽，禁止百分比）；`@panel` 可加 `@header`、`@footer`（均须用花括号包裹子项且 `}` 独占一行，勿写 `@header("...")`）。
 - 普通 `@item("标题", detail: "说明")` 在顶层及 `@section`、`@stack`、`@collapse`、`@primary`、`@secondary`、`@option` 内连续写即成列表；仅 `@grid`、`@row` 内须用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。
 - `@text("说明")`、`@metric("数量", 3)`、`@progress("进度", 3, max: 5)`（默认满值 100）。`@timeline` 下写 `@item("评审", when: "10:30")`。
 - `@chart("销量", kind: bar)` 下写 `@point("周一", 3)`（`line` 同理，`pie` 非负）。多系列 `bar`/`line` 加横轴刻度 `labels: ["1月","2月"]`（不是系列名），下写 `@series("销量", [2,3])`，`values` 须与 `labels` 等长，缺值用 `null`，不混用 `point`/`filter`。

@@ -1,0 +1,24 @@
+import { escapeHtml } from '@/utils/escapeHtml'
+import { resolveSmartIcon } from './smartIcons'
+import type { SmartNode } from './smartTree'
+import type { Hint, SmartWarning } from './smartValidation'
+
+export function iconSlot(value: unknown) {
+  const name = resolveSmartIcon(value)
+  return name ? `<span class="chat-smart-icon" data-smart-icon="${name}" aria-hidden="true"></span>` : ''
+}
+
+// 标题使用所在组件的语义标签。所有文字都经过转义，不接收模型生成的 HTML。
+export function smartHeading(node: SmartNode, tag: 'h4' | 'figcaption' | 'caption' | 'summary' = 'h4', fallback = '') {
+  const label = typeof node.label === 'string' ? escapeHtml(node.label.trim()) : fallback
+  const detail = typeof node.detail === 'string' ? escapeHtml(node.detail.trim()) : ''
+  if (!label && !detail) return ''
+  const arrow = tag === 'summary' ? '<span data-smart-chevron aria-hidden="true"></span>' : ''
+  const description = detail ? `<span class="smart-heading-detail">${detail}</span>` : ''
+  return `<${tag} class="smart-heading">${arrow}<span class="smart-heading-copy">${iconSlot(node.icon)}${label}${description}</span></${tag}>`
+}
+
+// 诊断来自已转义的翻译文本，仅包含白名单字段与行号。原生 details 支持触屏、键盘和无脚本预览。
+export function smartNotice(kind: 'error' | 'warning', reason: Hint | SmartWarning['kind'], message: string) {
+  return `<details class="smart-diagnostic" data-smart-${kind}="${reason}"><summary title="${message}" aria-label="${message}"><span aria-hidden="true">!</span></summary><div>${message}</div></details>`
+}

@@ -40,6 +40,42 @@ const examples = [
 }`,
   },
   {
+    key: 'review', label: '复测报告',
+    body: `@panel("交付复测", detail: "本轮共 6 项 · 5 项通过", icon: check) {
+  @split("3:2") {
+    @primary {
+      @table("抽检记录", detail: "按交付顺序列出", columns: [编号,项目,检查项,结论]) {
+        @row("A01","海报","出血范围","通过")
+        @row("A02","邀请函","纸张克重","通过")
+        @row("A03","导览页","文字校对","待修改")
+      }
+      @list("待处理", detail: "交付前复核") {
+        @item("导览页", detail: "核对开放时间和入口编号")
+      }
+    }
+    @secondary {
+      @chart("检查结果", kind: pie, detail: "全部交付件") {
+        @point("通过",5)
+        @point("待修改",1)
+      }
+    }
+  }
+  @collapse("复核说明", detail: "展开查看标准") {
+    @section("抽检标准", icon: info) {
+      @text("按印刷文件、纸张和文案逐项核对。")
+    }
+  }
+}`,
+  },
+  {
+    key: 'diagnostic', label: '局部警告',
+    body: `@table("行校验示例", detail: "第二条记录缺列。悬停或展开警告查看原因。", columns: [交付件,数量]) {
+  @row("海报",8)
+  @row(values: ["缺少数量"])
+  @row("邀请函",12)
+}`,
+  },
+  {
     key: 'objects', label: '卡片',
     body: `@stack {
   @grid(2) {

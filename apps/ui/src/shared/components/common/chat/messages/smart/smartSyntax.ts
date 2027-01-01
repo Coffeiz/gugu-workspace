@@ -55,6 +55,14 @@ function parameters(source: string, scope: Scope, component?: string): Argument[
   }
   const args: Argument[] = []
   while (pos < source.length) {
+    // 仅在分栏首参数或 ratio 值处接受未加引号的数字比例，避免把左栏宽度当作字段名。
+    const ratio = component === 'split' && /^\s*(ratio\s*:\s*)?(\d+\s*[:：]\s*\d+)\s*(?=,|$)/u.exec(source.slice(pos))
+    if (ratio && (ratio[1] || !args.length)) {
+      args.push({ key: ratio[1] ? 'ratio' : undefined, value: ratio[2] })
+      pos += ratio[0].length
+      if (!eat(',')) break
+      continue
+    }
     const field = /^\s*([\w.-]+)\s*:/u.exec(source.slice(pos))
     if (field) pos += field[0].length
     args.push({ key: field?.[1], value: value(field?.[1]) })
@@ -163,7 +171,7 @@ export function parseLines(source: string, partial: boolean) {
     try { args = parameters(match[3]?.trim() ?? '', scope, name) } catch {
       // 单独的损坏标题允许分区降级，含条件或其他字段时禁止放出子项。
       if (name !== 'section' || match[1] !== '@' || !/^label:\s*"[^",]*$/u.test(match[3] ?? '')) return bad
-      args = []
+      args = [{key:'label', value:null}]
     }
     remainingChars -= JSON.stringify(args).length + (drawing?.length ?? 0)
     if (remainingChars < 0) invalid()

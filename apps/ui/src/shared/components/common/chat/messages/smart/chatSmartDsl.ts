@@ -39,7 +39,7 @@ const references = new Map<string, ObjectKind>(objectKinds.flatMap(kind => [
   [kind, kind], [plurals[kind], kind],
 ] as const))
 const positions = new Map(Object.entries({
-  grid: 'columns', text: 'text', split: 'ratio', icon: 'name', table: 'columns', row: 'values', svg:'alt',
+  grid: 'columns', text: 'text', split: 'ratio', icon: 'name', row: 'values', svg:'alt',
 } as const))
 const structuralKeys = new Set(['children', ...slots, ...dslRows.values()])
 const namePattern = /^[a-zA-Z][\w-]*$/u
@@ -165,26 +165,27 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
         if (flowParents.has(name)) flow.push(child)
         else (groups.children ??= []).push(build(child,name))
       } else {
-        if (!allowed.includes(field)) throw rowIssue(child,name)
         const item: DslFields = { type: row }
         // 表格行允许 @row("甲","乙") 位置参数写法，等价于 values: ["甲","乙"]。
-        if (name === 'table' && row === 'row' && child.args.length > 1 && child.args.every(a => !a.key && !Array.isArray(a.value))) {
+        if (name === 'table' && row === 'row' && child.args.length > 0 && child.args.every(a => !a.key && !Array.isArray(a.value))) {
           child.args = [{ value: child.args.map(a => a.value) }]
         }
         // 单个子项的字段或校验问题只省略该子项并带上原因，其余子项照常渲染。
         try {
+          if (!allowed.includes(field)) throw rowIssue(child,name)
           try { readFields(child, item) } catch { throw new SmartIssue('syntaxHint', child.index) }
+          if (child.children.length && row !== 'step' && row !== 'option') {
+            throw new SmartIssue(row === 'item' ? 'itemLeafHint' : 'childrenHint', child.index)
+          }
           validateFields(name, item, child.index, notices, node)
         } catch (error) {
-          if (!(error instanceof SmartIssue)) throw error
+          if (!(error instanceof SmartIssue) || (!allowed.includes(field) && !['list','table','chart'].includes(name))) throw error
           skipped ??= error
           notices.push({ kind:'row', line:child.index, hint:error.hint, params:error.params })
           continue
         }
         lines.set(item, child.index)
-        if (child.children.length) {
-          if (row === 'item') throw new SmartIssue('itemLeafHint', child.index)
-          if (row !== 'step' && row !== 'option') throw new SmartIssue('childrenHint', child.children[0]!.index)
+        if (child.children.length && (row === 'step' || row === 'option')) {
           item.children = sequence(child.children,row)
         }
         delete item.type

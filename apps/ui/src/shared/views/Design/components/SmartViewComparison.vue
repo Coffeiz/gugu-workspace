@@ -145,7 +145,7 @@ const source = `@state(more: false, mode: a)
       @metric(label: "启用定时任务", value: 6, unit: "个")
     }
   }
-  @split("60:40") {
+  @split("3:2") {
     @primary {
       @section(label: "重点对象 · 详情卡") {
         @grid(2) {

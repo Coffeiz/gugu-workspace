@@ -67,7 +67,7 @@
       @metric("已完成", 59, unit: "个")
     }
   }
-  @split("60:40") {
+  @split("3:2") {
     @primary {
       @section("重点项目 · 阶段与待办") {
         @grid(2) {

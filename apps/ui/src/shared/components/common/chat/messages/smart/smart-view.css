@@ -15,7 +15,34 @@
   color: var(--content-primary);
 }
 :deep(.chat-smart-view-notice) { font-size:var(--font-size-sm); color:var(--content-secondary); overflow-wrap:anywhere }
-:deep(.chat-smart-view-notice.is-warning) { margin-block-start:var(--space-xs); color:var(--status-warning); }
+/* 诊断仅占一枚图标。悬停使用原生提示，触屏和键盘可展开完整说明。 */
+:deep(.smart-with-notices) { min-width:0; }
+:deep(.md-view details.smart-diagnostic) {
+  display:inline-block; vertical-align:middle; max-width:100%; margin:0; padding:0;
+  color:var(--content-secondary); font-size:var(--font-size-xs); overflow-wrap:anywhere;
+}
+:deep(.md-view details.smart-diagnostic[open]) { display:block; }
+:deep(.md-view .smart-diagnostic > summary) {
+  display:grid; place-items:center; inline-size:22px; block-size:22px;
+  cursor:pointer; list-style:none; color:var(--status-warning); border-radius:var(--radius-xs);
+}
+:deep(.md-view .smart-diagnostic > summary::-webkit-details-marker) { display:none; }
+:deep(.smart-diagnostic > summary > span) {
+  display:grid; place-items:center; inline-size:14px; block-size:14px;
+  line-height:1; font-weight:var(--font-weight-bold); border:1px solid currentColor; border-radius:50%;
+}
+:deep(.smart-diagnostic > summary:is(:hover,:focus-visible)) { background:var(--surface-soft-hover); }
+:deep(.smart-diagnostic > summary:focus-visible) { outline:2px solid var(--border-focus); }
+:deep(.smart-heading-copy) { display:block; min-width:0; overflow-wrap:anywhere; }
+:deep(.smart-heading-copy .chat-smart-icon) { vertical-align:middle; margin-inline-end:var(--space-xs); }
+:deep(.smart-heading-detail) {
+  display:block; margin-block-start:var(--space-xs); color:var(--content-secondary);
+  font-size:var(--font-size-xs); font-weight:var(--font-weight-normal); line-height:1.5;
+}
+:deep(.md-view .smart-table caption.smart-heading) {
+  text-align:start; padding:var(--space-sm); font-weight:var(--font-weight-medium);
+  color:var(--content-primary); background:var(--surface-card-solid);
+}
 /* 首尾行内边距计入卡片留白，保留可点击行的完整高度。 */
 :deep(.chat-smart-list) { --smart-row-inset: 7px; }
 :deep(.md-view ul.chat-smart-rows) { list-style: none; margin: 0; padding: 0; }
@@ -204,9 +231,9 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(.chat-smart-split-track) { display: grid; gap: var(--space-sm); }
 :deep(.chat-smart-split-track > div) { min-width: 0; }
 @container chat-smart-split (min-width: 450px) {
-  :deep(.chat-smart-split-track:not(:has(> div[hidden]))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :deep(.chat-smart-split-track[data-smart-ratio="60:40"]:not(:has(> div[hidden]))) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  :deep(.chat-smart-split-track[data-smart-ratio="40:60"]:not(:has(> div[hidden]))) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  :deep(.chat-smart-split-track:not(:has(> div[hidden]))) {
+    grid-template-columns: minmax(0, var(--smart-left, 1fr)) minmax(0, var(--smart-right, 1fr));
+  }
 }
 @container chat-smart-split (min-width: 220px) {
   :deep(.chat-smart-split-track[data-smart-width="rail"][data-smart-fixed="primary"]:not(:has(> div[hidden]))) { grid-template-columns: 48px minmax(0, 1fr); }
@@ -593,4 +620,22 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 }
 :deep(.smart-object-flow.is-packed > .chat-smart-objects) {
   grid-row:1; grid-column:var(--flow-column); margin-block-start:var(--flow-start);
+}
+
+/* 空间不足时按 DOM 顺序纵排，不移动条件栏、固定侧栏或交互控件。 */
+@container chat-smart-split (width < 960px) {
+  :deep(.chat-smart-split-track:not([data-smart-fixed]):has(.smart-table th:nth-child(4))) {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container chat-smart-split (width < 720px) {
+  :deep(.chat-smart-split-track:not([data-smart-fixed]):has(.chat-smart-rows > li:nth-child(5))) {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container (width < 960px) {
+  :deep(.chat-smart-layout > .smart-table:not([data-ui-span]):has(th:nth-child(4))),
+  :deep(.chat-smart-layout > .smart-with-notices:not([data-ui-span]):has(> .smart-table th:nth-child(4))) {
+    grid-column:1/-1;
+  }
 }

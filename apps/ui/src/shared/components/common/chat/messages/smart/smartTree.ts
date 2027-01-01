@@ -36,7 +36,7 @@ export type SmartStateValue = boolean | string
 type Attributes = Partial<Record<
   'surface' | 'border' | 'radius' | 'gap' | 'padding' | 'align' | 'size' | 'weight' | 'span'
   | 'src' | 'alt' | 'name' | 'values' | 'when' | 'bind' | 'filter' | 'id' | 'icon' | 'label' | 'color' | 'unit' | 'value' | 'variant'
-  | 'text' | 'columns' | 'height' | 'orientation' | 'ratio' | 'fixed' | 'secondaryWhen'
+  | 'detail' | 'text' | 'columns' | 'height' | 'orientation' | 'ratio' | 'fixed' | 'secondaryWhen'
   | 'action' | 'state' | 'default' | 'min' | 'max' | 'step' | 'inputType' | 'labels' | 'kind', unknown>>
 
 export type SmartNode = Attributes & (

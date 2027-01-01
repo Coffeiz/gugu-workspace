@@ -485,7 +485,7 @@ it.each([
   [2, threshold + '\n@list(filter: lte(missing)) {\n  @item(label: "甲", value: 3)\n}', 2, 'filterHint'],
   [3, '@metric(label: "指标", bind: missing)', 1, 'sourceHint'],
   [4, '@text("内容", when: "missing:true")', 1, 'whenHint'],
-  [5, '@grid(7) {\n  @text("内容")\n}', 1, 'gridHint'],
+  [5, '@grid(7)', 1, 'gridHint'],
   [6, '@slider(id: x, label: "上限", min: 5, max: 5, value: 5)', 1, 'sliderBoundsHint'],
   [7, '@progress(label: "进度", value: 3, max: 2)', 1, 'progressHint'],
   [8, '@project(1, name: 伪造)', 1, 'referenceHint'],
@@ -601,7 +601,7 @@ it('饼图颜色警告定位到 point，保留筛选，流式中间帧不闪出�
 
 it('只识别括号式 DSL，旧围栏、嵌套 JSON、非法路径和重复字段不生成操作', () => {
   const legacy = dsl('{"version":1,"layout":{"type":"object","kind":"project","id":1}}')
-  expect(legacy).toContain('chat-smart-view-notice')
+  expect(legacy).toContain('data-smart-error="jsonHint"')
   expect(legacy).not.toContain('data-smart-objects')
   for (const lang of ['gugu-ui-dsl', 'gugu-ui-stream']) {
     const source = '```' + lang + '\n@project(1)\n'
@@ -667,7 +667,7 @@ it('网格内逐行隔离错误，保留其他分组和页脚，行号不回显�
 
 it('简写支持状态、具名双栏、绑定、筛选和受限动作', () => {
   const html = dsl(`@state(more: true, mode: a)
-@split("60:40", fixed: "primary:rail", secondaryWhen: "more:true") {
+@split("3:2", fixed: "primary:rail", secondaryWhen: "more:true") {
   @primary {
     @button(label: "详情", toggle: more)
     @button(label: "进入", open: "project:2")
@@ -685,7 +685,7 @@ it('简写支持状态、具名双栏、绑定、筛选和受限动作', () => {
   for (const key of ['data-smart-fixed','data-smart-set','data-smart-kind','data-smart-when','data-smart-bind','https://example.com/']) expect(html).toContain(key)
   const host = document.createElement('div')
   host.innerHTML = html
-  expect(host.querySelector('.chat-smart-view-notice:not([hidden])')).toBeNull()
+  expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
 })
 
 it('流式只提交换行后的完整编号，坏行不阻断下文', () => {
@@ -694,7 +694,7 @@ it('流式只提交换行后的完整编号，坏行不阻断下文', () => {
   const next = renderMdStream(start+'2)\n  @file("未闭合\n  @text("追加内容")\n')
   expect(next).toContain('data-smart-objects')
   expect(next).toContain('追加内容')
-  expect(next).not.toContain('chat-smart-view-notice')
+  expect(next).not.toMatch(/data-smart-(error|warning)/)
 })
 
 it('网页动作沿用聊天外链行为，无效地址不生成导航入口', () => {
@@ -790,7 +790,7 @@ it('流式末帧新增双栏对象后无需下一条消息即可显示详情和�
   app.mount(host)
   try {
     await nextTick()
-    text.value = prefix + `  @split("60:40") {
+    text.value = prefix + `  @split("3:2") {
     @primary {
       @section(详情) {
         @project(11)
@@ -866,7 +866,7 @@ it('提示词中的对象示例能直接通过正式渲染器且不会退化为�
   const kinds = examples.flatMap(([,body]) => {
     const host = document.createElement('div')
     host.innerHTML = dsl(body!)
-    expect(host.querySelector('.chat-smart-view-notice:not([hidden])')).toBeNull()
+    expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
     return [...host.querySelectorAll<HTMLElement>('[data-smart-objects]')].map(el=>JSON.parse(el.dataset.smartObjects!).kind)
   })
   expect(kinds).toEqual(expect.arrayContaining(['event','project','file']))
@@ -886,7 +886,7 @@ const dashboard = `@state(more: false, mode: a)
       @metric(label: "启用定时任务", value: 6, unit: "个")
     }
   }
-  @split("60:40") {
+  @split("3:2") {
     @primary {
       @section(label: "重点对象 · 详情卡") {
         @grid(2) {
@@ -994,7 +994,7 @@ it('工作台的 多层布局只报告缺失的列表 ID，十种对象和其他
   const { parseObjectBlock } = await import('@/components/common/chat/messages/smart/objectBlock')
   const host = document.createElement('div')
   host.innerHTML = dsl(dashboard)
-  const notices = host.querySelectorAll('.chat-smart-view-notice:not([hidden])')
+  const notices = host.querySelectorAll('[data-smart-error],[data-smart-warning]')
   expect(notices).toHaveLength(1)
   expect(notices[0]?.textContent).toContain(i18n.global.t('smartView.bindingHint'))
   const blocks = [...host.querySelectorAll<HTMLElement>('[data-smart-objects]')]
@@ -1027,7 +1027,7 @@ it('补上列表 id 后计数、比例、切换、清单、条件块均随用户
       input.value = value
       input.dispatchEvent(new Event('input',{bubbles:true}))
     }
-    expect(host.querySelector('.chat-smart-view-notice:not([hidden])')).toBeNull()
+    expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
     expect(amount('gateList')).toBe('4')
     set('[data-smart-slider="lapGate"]','86')
     expect(amount('gateList')).toBe('1')
@@ -1074,7 +1074,8 @@ it('分区标题错误保留子项，条件错误不展开，重复列表 id 不
   expect(html).not.toContain('不可见')
   expect(html).toContain('甲')
   expect(html).not.toContain('乙')
-  for (const key of ['sectionHint','whenHint','idHint']) expect(html).toContain(i18n.global.t('smartView.'+key))
+  expect(html).toContain('data-smart-warning="layout"')
+  for (const key of ['whenHint','idHint']) expect(html).toContain(i18n.global.t('smartView.'+key))
 })
 
 it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据', () => {
@@ -1108,10 +1109,99 @@ it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据
   expect(host.querySelector('[data-smart-objects]')?.getAttribute('data-smart-objects')).toContain('/personal/封面.png')
 })
 
+function splitView(args: string) {
+  return `@panel {
+  @header { @text("摘要") }
+  @split${args} {
+    @primary {
+      @list(id: grid) {
+        @item("首项")
+        @item("末项")
+      }
+    }
+    @secondary {
+      @project(1)
+      @text("风险提示")
+    }
+  }
+}`
+}
+
+it.each([
+  ['("3:2")', 3, 2], ['(4:3)', 4, 3], ['(ratio: 1:9)', 1, 9], ['("9 ： 1")', 9, 1],
+  ['("2:3")', 2, 3], ['', 1, 1],
+] as const)('分栏 %s 清洗后按指定权重保留两侧内容和对象', (args, left, right) => {
+  const host = render(splitView(args))
+  const track = host.querySelector<HTMLElement>('[data-smart-ratio]')!
+  expect(track.style.getPropertyValue('--smart-left')).toBe(left + 'fr')
+  expect(track.style.getPropertyValue('--smart-right')).toBe(right + 'fr')
+  expect(track.textContent).toContain('末项')
+  expect(track.textContent).toContain('风险提示')
+  expect(track.querySelectorAll('[data-smart-objects]')).toHaveLength(1)
+  expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
+})
+
+it.each(['58:42', '60:40', '40:60', '50:50', '3:2;invalidPayload', '0:1', '1.5:2', '1:10'])('比例 %s 无效时只恢复等宽，保留内容', ratio => {
+  const host = render(splitView('("' + ratio + '")'))
+  const track = host.querySelector('[data-smart-ratio="1:1"]')!
+  expect(track.textContent).toContain('末项')
+  expect(track.textContent).toContain('风险提示')
+  expect(host.innerHTML).not.toContain('invalidPayload')
+  expect(host.querySelector('[data-smart-warning="layout"]')?.textContent)
+    .toContain(i18n.global.t('smartView.layoutWarning', { line: 3, fields: 'ratio' }))
+})
+
+it('流式分栏保留两侧内容，完成后才提示无效权重和固定栏', () => {
+  const body = splitView('(58:42, fixed: "primary:invalidWidth")')
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(renderMdStream('```gugu-ui\n' + body + '\n'))
+  expect(host.querySelector('[data-smart-ratio="1:1"]')?.textContent).toContain('末项')
+  expect(host.textContent).toContain('风险提示')
+  expect(host.querySelector('[data-smart-warning],[data-smart-error]')).toBeNull()
+  const complete = render(body)
+  expect(complete.querySelector('[data-smart-fixed]')).toBeNull()
+  expect(complete.querySelectorAll('[data-smart-warning="layout"]')).toHaveLength(1)
+  expect(complete.textContent).not.toContain('invalidWidth')
+})
+
+it('布局警告不破坏合法样式、对象隔离和条件校验', () => {
+  const host = render(`@panel(height: badHeight) {
+  @grid(7, gap: huge, padding: sm) {
+    @text("保留", span: 4, size: large)
+    @project(1, radius: 999)
+    @file("/personal/../bad", gap: unknown)
+    @button("禁止", url: "javascript:alert(1)", size: unknown)
+    @text("不可见", when: "missing:true", gap: huge)
+  }
+}`)
+  expect(host.querySelector('[data-columns="2"][data-ui-padding="sm"]')?.textContent).toContain('保留')
+  expect(host.querySelectorAll('[data-smart-objects]')).toHaveLength(1)
+  expect(host.querySelector('[data-smart-objects]')?.getAttribute('data-smart-objects')).not.toContain('radius')
+  expect(host.innerHTML).not.toMatch(/不可见|javascript:|badHeight|huge/)
+  expect(host.querySelector('[data-smart-action],[data-ui-span],[data-ui-gap]')).toBeNull()
+  expect(host.querySelectorAll('[data-smart-error]').length).toBeGreaterThanOrEqual(3)
+})
+
+it('分栏缺失一侧时另一侧保留，隐藏条件不因比例降级而失效', () => {
+  const single = render('@split {\n @secondary { @text("独立内容") }\n}')
+  expect(single.querySelector('[data-smart-ratio] > div:not([hidden])')?.textContent).toContain('独立内容')
+  const host = render('@state(more: false)\n'+splitView('("bad", secondaryWhen: "more:true")'))
+  expect(host.querySelector('[data-smart-when="more"][hidden]')?.textContent).toContain('风险提示')
+})
+
 it.each([
   '@text("a", surface: "#fff")', '@text("a", padding: 12px)', '@text("a", weight: 999)',
   '@text("a", align: left)', '@text("a", size: 9xl)', '@text("a", radius: 999)', '@text("a", gap: huge)',
-  '@text("a", border: red)', '@grid(2) {\n  @text("a", span: 3)\n}', '@ring(label: "a", value: 110)',
+  '@text("a", border: red)', '@grid(2) {\n  @text("a", span: 3)\n}',
+])('无效展示参数只忽略样式 %s', input => {
+  const host = render(input)
+  expect(host.querySelector('.chat-smart-text')?.textContent).toBe('a')
+  expect(host.querySelector('[data-smart-warning="layout"]')).not.toBeNull()
+  expect(host.querySelector('[data-smart-error]')).toBeNull()
+})
+
+it.each([
+  '@ring(label: "a", value: 110)',
   '@sparkline(values: [1])', '@sparkline(values: [1,2], labels: [甲])',
   '@table(columns: [a,b]) {\n  @row(values: [1])\n}', '@icon(name: unknown)',
   '@image(src: "https://example.com/a.png", alt: "a")', '@image(src: "/personal/../x.png", alt: "a")',
@@ -1152,7 +1242,7 @@ it('自动排版按原顺序配对等量卡片和进度，不跨条件或显式�
 
 it('统计与对象分区自动分行，固定或受状态控制的侧栏仍独立，显式折叠保持关闭', () => {
   const sample=(extra:string)=>`@state(open: false)
-@split("40:60"${extra}) {
+@split("2:3"${extra}) {
   @primary {
     @section(数据) {
       @chart(kind: bar, label: "分数") {
@@ -1383,7 +1473,7 @@ it('顺序流容器内连续的裸 @item 自动成列表，按单元格排布的
   @item("甲", detail: "说明甲")
   @item("乙")
 }
-@split("60:40") {
+@split("3:2") {
   @primary {
     @item("丙")
   }
@@ -1448,4 +1538,103 @@ it('支持任意合法 Remix Icon 名称按需异步加载，并拒绝非法名�
   expect(await loadSmartRemixIcon('ri-rocket-line')).toBeDefined()
   expect(await loadSmartRemixIcon('ri-not-a-real-icon-999')).toBeUndefined()
   expect(await loadSmartRemixIcon('ri-bad!')).toBeUndefined()
+})
+
+it('同一复测面板共享标题、说明和图标，表格与列表不会因标题丢失', () => {
+  const host = render(`@panel("复测", detail: "面板说明", icon: check) {
+  @split("5:4") {
+    @primary {
+      @table("通过项", detail: "表格说明", icon: check, columns: ["编号","平台","检查","数量"]) {
+        @row(values: ["A","甲","通过",3])
+        @row("B","乙","通过",2)
+      }
+      @list("待核对", detail: "列表说明", icon: check) {
+        @item("复现", detail: "记录")
+      }
+    }
+    @secondary {
+      @chart("分布", kind: pie, detail: "图表说明", icon: check) {
+        @point("甲",3)
+        @point("乙",2)
+      }
+    }
+  }
+  @collapse("详情", detail: "折叠说明", icon: check) {
+    @section(label: "分区", detail: "分区说明", icon: check) {
+      @text("正文")
+    }
+  }
+}`)
+  expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
+  expect([...host.querySelectorAll('.smart-heading-detail')].map(el => el.textContent))
+    .toEqual(['面板说明','表格说明','列表说明','图表说明','折叠说明','分区说明'])
+  expect(host.querySelectorAll('.smart-heading [data-smart-icon="check"]')).toHaveLength(6)
+  expect(host.querySelector('caption')?.textContent).toContain('通过项')
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(2)
+  expect(host.querySelectorAll('td[data-numeric]')).toHaveLength(2)
+  expect(host.querySelector('.chat-smart-rows')?.textContent).toContain('复现')
+})
+
+it('错行只产生可展开的局部诊断，合法表格、图表和列表条目按原序保留', () => {
+  const host = render(`@table("核对", columns: [项目,数量]) {
+  @row("甲",1)
+  @row(values: ["invalidPayload"])
+  @row("乙",2)
+}
+@list("范围") {
+  @item("正常项")
+  @item("非法项", value: "invalidPayload")
+}
+@chart("数量", kind: bar) {
+  @point("正常值",4)
+  @point("忽略", "invalidPayload")
+}`)
+  expect([...host.querySelectorAll('tbody tr')].map(el=>el.textContent)).toEqual(['甲1','乙2'])
+  expect(host.querySelectorAll('.chat-smart-rows > li')).toHaveLength(1)
+  expect(host.querySelectorAll('[data-smart-point]')).toHaveLength(1)
+  expect(host.innerHTML).not.toContain('invalidPayload')
+  const warnings = host.querySelectorAll('details[data-smart-warning="row"]')
+  expect(warnings).toHaveLength(3)
+  const summary = warnings[0]!.querySelector('summary')!
+  expect(summary.title).toContain(i18n.global.t('smartView.columnsHint',{expected:'2',actual:'1'}))
+  expect(summary.getAttribute('aria-label')).toBe(summary.title)
+  expect(warnings[0]!.hasAttribute('open')).toBe(false)
+  summary.click()
+  expect(warnings[0]!.hasAttribute('open')).toBe(true)
+})
+
+it('展示降级不能漏出隐藏内容、注入属性或接受旧表格位置参数', () => {
+  const host = render(`@grid("invalidPayload") {
+  @chart(42, kind: bar, detail: "<img onerror=bad>") {
+    @point("正常",2)
+  }
+}
+@table([甲,乙]) {
+  @row(1,2)
+}
+@list("保密", when: "missing:true", height: regular) {
+  @item("不可出现")
+}
+@collapse(label: 42) {
+  @text("可读")
+}`)
+  expect(host.innerHTML).not.toMatch(/invalidPayload|不可出现/)
+  expect(host.querySelector('img,table')).toBeNull()
+  expect(host.querySelector('[data-smart-chart]')?.textContent).toContain('<img onerror=bad>')
+  expect(host.querySelector('.smart-collapse summary')?.textContent).toBe(i18n.global.t('smartView.detailsLabel'))
+  expect(host.textContent).toContain('可读')
+})
+
+it('图表与短指标并排时保留阅读顺序，条件隐藏的指标不参与重排', () => {
+  const chart = '@chart("分布", kind: bar) {\n  @point("甲", 2)\n}'
+  const metrics = '@metric("通过", 2)\n@metric("待确认", 1)'
+  for (const body of [chart+'\n'+metrics, metrics+'\n'+chart]) {
+    const host = render(body)
+    const group = host.querySelector('[data-columns="2"]')!
+    expect(group.querySelectorAll('.chat-smart-metric')).toHaveLength(2)
+    expect(group.firstElementChild?.matches('figure')).toBe(body.startsWith('@chart'))
+  }
+  const hidden = render('@state(show: false)\n'+chart+'\n@metric("通过", 2, when: "show:true")')
+  expect(hidden.querySelector('[hidden] .chat-smart-metric')).not.toBeNull()
+  expect(hidden.querySelector('[data-columns="2"]')).toBeNull()
 })

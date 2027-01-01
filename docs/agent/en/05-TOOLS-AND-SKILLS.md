@@ -112,6 +112,8 @@ Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside
 }
 ```
 
+**Container arguments** — For `@panel`, `@section`, `@collapse`, `@table`, `@list` and `@chart`, provide an optional title as the first argument or as `label`, once only. Add `detail` and `icon` as needed. Use `@table("Samples", columns: ["Item","Count"])` and `@split("3:2")`. Each weight is a single digit from 1 to 9. Percentage pairs are invalid. Hover or expand a warning to inspect omitted fields and rows.
+
 **Progressive disclosure** — Start with a self-contained summary. Use the [shared prompt](../../../packages/core/resources/prompts/smart_view.md) for in-app views only. Put secondary information under `@collapse("Details")`. Folding is a local display preference and provides no access control. IM conversations omit the view prompt.
 
 - Use token names only. Choose `surface: none/soft/card/accent`, `border: none/subtle/strong`, `radius: none/xs/sm/md/lg/full`, `gap` and `padding` from `none/xs/sm/md/lg`, `align: start/center/end`, `size: xs/sm/md/lg/xl/2xl` and `weight: normal/medium/bold`. A direct grid child can span 1–4 columns within the declared grid width. The client reduces spans on narrow screens.
