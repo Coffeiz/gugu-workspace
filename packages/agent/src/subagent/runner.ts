@@ -13,8 +13,11 @@ export interface DelegatedAgentPreset {
 }
 
 /** 从子 Run 已提交的 checkpoint 投影交付结果。 */
-export function delegatedTerminalOutcome(state: Pick<RunCheckpoint<unknown>, 'status' | 'text' | 'errorCode'>): DelegatedAgentOutcome | null {
-  if (state.status === 'completed') return { status: 'completed', finalMessage: state.text }
+export function delegatedTerminalOutcome(state: Pick<RunCheckpoint<unknown>, 'status' | 'text' | 'errorCode' | 'childFollowups'>): DelegatedAgentOutcome | null {
+  if (state.status === 'completed') {
+    const answers = state.childFollowups?.flatMap(item => item.priorAnswer ? [item.priorAnswer] : []) ?? []
+    return { status: 'completed', finalMessage: [...answers, state.text].filter(Boolean).join('\n\n') }
+  }
   if (state.status === 'cancelled') return { status: 'cancelled', reasonCode: 'cancelled' }
   if (state.status === 'failed' || state.status === 'unknown')
     return { status: 'failed', reasonCode: state.errorCode ?? (state.status === 'unknown' ? 'provider_result_unknown' : 'incomplete_run') }
@@ -64,8 +67,15 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
         if (launch.previousRunId) {
           const previous = await options.runtime.store.read({ ...identity, runId: launch.previousRunId })
           if (previous?.status !== 'completed' || !previous.context) throw new Error('子会话历史无法恢复')
-          const entries = previous.context.prepared.area.entries.filter(entry =>
-            entry.persistencePolicy !== 'request_only' && ['user', 'assistant', 'tool'].includes(entry.message.role))
+          // 只恢复已消费的父指令和对应正文，跳过临时提醒、后台回执与附件授权。
+          const followups = new Map(previous.childFollowups?.map(item => ['inbox:' + item.id, item.text]))
+          const answered = new Set(previous.childFollowups?.filter(item => item.priorAnswer).map(item => 'round-' + (item.round - 1)))
+          const entries = previous.context.prepared.area.entries.flatMap(entry => {
+            if (entry.source === 'agent_followup' && entry.roundId && followups.has(entry.roundId))
+              return [{ ...entry, message: { ...entry.message, content: '【Agent 消息】\n' + followups.get(entry.roundId) } }]
+            if (entry.message.role === 'assistant' && entry.roundId && answered.has(entry.roundId)) return [entry]
+            return entry.persistencePolicy !== 'request_only' && ['user', 'assistant', 'tool'].includes(entry.message.role) ? [entry] : []
+          })
           const history = entries.map((entry, index) => ({
             ownerId: identity.ownerId, sessionId: identity.sessionId, id: String(index + 1),
             messageSeq: index + 1, role: entry.message.role,

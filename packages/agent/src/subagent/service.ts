@@ -209,7 +209,18 @@ export function createSubagentService(ports: SubagentServicePorts) {
           id: string; name: string; status: string; startedMs: number; updatedMs: number
           elapsedMs?: number; error_code?: string; error_excerpt?: string
         }[] = []
-        for (const item of display) {
+        // 以消费时已有的展示项数量为锚点，同批指令保持 Inbox 顺序。
+        const followups = checkpoint?.childFollowups ?? []
+        let cursor = 0
+        for (let i = 0; i <= display.length; i++) {
+          while (cursor < followups.length && (i === display.length || followups[cursor]!.displayIndex <= i)) {
+            const entry = followups[cursor++]!
+            messages.push(historyMessage('user', entry.text, {
+              run_id: run.runId, message_id: entry.id, created_at: entry.createdAt, source: 'parent_agent',
+            }, 4000))
+          }
+          const item = display[i]
+          if (!item) break
           if (item.kind === 'assistant' && item.text?.trim()) {
             messages.push(historyMessage('assistant', item.text, { run_id: run.runId, ...(model ? { model } : {}), created_at: item.createdAt }, 4000))
           } else if (item.kind === 'tool') {
@@ -231,7 +242,9 @@ export function createSubagentService(ports: SubagentServicePorts) {
           }
         }
         const outcome = saved?.outcome
-        const final = outcome && 'finalMessage' in outcome ? outcome.finalMessage?.trim() : undefined
+        // 晚到指令的交付正文包含先前各段，历史只补最后一段。
+        const final = outcome && 'finalMessage' in outcome
+          ? (checkpoint?.childFollowups?.length ? checkpoint.text : outcome.finalMessage).trim() : undefined
         if (final && !display.some(item => item.kind === 'assistant' && item.text?.trim() === final)) {
           messages.push(historyMessage('assistant', final, { run_id: run.runId, ...(model ? { model } : {}) }, 4000))
         }

@@ -713,10 +713,11 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
         interaction_id: pending.id,
       }, undefined, undefined, false, runOnly)
     },
-    async appendReminder(state, prompt, files) {
+    async appendReminder(state, prompt, files, followupId) {
       const prepared = await restore(state)
       prepared.area.append({ role: 'user', content: transferContent(prompt, files) }, {
         source: 'agent_followup', persistencePolicy: 'request_only',
+        ...(followupId && { roundId: 'inbox:' + followupId }),
       })
       return save(state, prepared)
     },

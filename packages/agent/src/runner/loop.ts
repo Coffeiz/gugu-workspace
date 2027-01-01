@@ -1079,8 +1079,21 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           queuedInbox = undefined
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')
-          for (const { message, files } of messages)
-            nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`, files)
+          const followups = [...(state.childFollowups ?? [])]
+          let priorAnswer = state.phase === 'idle' && !state.roundRequiresTools ? state.text.trim() : undefined
+          for (const { id, message, files, target } of messages) {
+            const fromParent = !!ports.subagentTerminalDelivery && target && 'childId' in target
+            if (fromParent) {
+              followups.push({ id, text: message, createdAt: ports.clock.now(), displayIndex: state.displayTimeline.length,
+                round: state.round + 1, ...(priorAnswer && { priorAnswer }) })
+              if (priorAnswer) {
+                nextContext = await ports.context.appendReminder!(nextContext,
+                  '上一段答复已保存并将随结果交付。仅处理以下追加指令，补充或更正新增内容，不复述已有正文。')
+                priorAnswer = undefined
+              }
+            }
+            nextContext = await ports.context.appendReminder!(nextContext, '【Agent 消息】\n' + message, files, fromParent ? id : undefined)
+          }
           for (const { deliveryRunId, ...result } of finals)
             nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${formatReceiptFields(agentFields({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }))}`)
           if (steered.length) {
@@ -1096,7 +1109,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               toolResult: projectPersistentToolResult({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }, true),
             }, { anchorMessageId: state.anchorMessageId, now: ports.clock.now() })
           }
-          yield (await commit({ context: nextContext, displayTimeline, phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
+          yield (await commit({ context: nextContext, displayTimeline, ...(followups.length && { childFollowups: followups }), phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
             ...(state.persistentUntil && { persistentUntil: state.round === 0 || state.persistentRenewal ? null : state.persistentUntil }),
             ...(finals.length ? { subagentDisplays: displayTimeline.slice(state.displayTimeline.length) } : {}),
             ...(steered.length ? { steered: steered.map(({ key, text }) => ({ key, text })) } : {}),

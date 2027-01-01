@@ -746,6 +746,10 @@ export interface RunCheckpoint<C> {
   readonly context: C | null
   readonly text: string
   readonly roundTexts: readonly string[]
+  /** 与 Inbox 消费同一检查点提交，仅记录父会话追加的指令，不复制附件。 */
+  readonly childFollowups?: readonly {
+    id: string; text: string; createdAt: string; displayIndex: number; round: number; priorAnswer?: string
+  }[]
   readonly displayTimeline: readonly DisplayItem[]
   readonly anchorMessageId: string | null
   readonly usage: Usage

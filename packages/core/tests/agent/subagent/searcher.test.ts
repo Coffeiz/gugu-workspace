@@ -433,3 +433,51 @@ it('技能目录和运行授权都按统一动作裁剪，禁用派生仍允许�
   expect(names).toContain('agent_send')
   expect(names).not.toContain('agent_create')
 })
+
+it('父指令在正文后同批到达，回复分段交付一次，续聊保留指令而不带临时提醒', async () => {
+  const child = { ...identity, sessionId: '2', runId: '子运行甲' }
+  let arrived = false
+  const consumed: string[] = []
+  const input = ['甲指令', '乙指令', '丙指令'].map((message, i) => ({ message, id: String(i), target: { childId: 'aabbccdd' } }))
+  const options = runtime(fixture().ports.tools, {
+    async *stream({ round, context }) {
+      if (context.identity.runId !== child.runId) {
+        const restored = JSON.stringify(context.prepared.area.entries)
+        for (const text of ['首答', '甲指令', '乙指令', '丙指令', '增补']) expect(restored.split(text)).toHaveLength(2)
+        expect(restored).not.toContain('上一段答复已保存')
+        yield* events('续答')
+      } else if (round === 1) {
+        arrived = true
+        yield* events('首答')
+      } else {
+        expect(JSON.stringify(context.prepared.area.entries)).toContain('上一段答复已保存')
+        yield* events('增补')
+      }
+    },
+  }, async candidate => ({
+    modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
+    input: { ...candidate, fixedPrefix: [], history: [] },
+  }))
+  const store = options.runtime.store
+  const delivered: string[] = []
+  const configured: Ports = { ...options, runtime: { ...options.runtime, store: { ...store,
+    async readAgentInbox() { return arrived && !consumed.length ? input : [] },
+    async commit(change) {
+      await store.commit(change)
+      consumed.push(...change.inboxMessageIds ?? [])
+      const outcome = change.subagentTerminalDelivery?.outcome
+      if (outcome?.status === 'completed') delivered.push(outcome.finalMessage)
+    },
+  } } }
+  const launch = { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '初始' } }
+  const first = await collect(createDelegatedAgentHarness(searcherPreset, launch, configured).start(child))
+  expect(first.state.status).toBe('completed')
+  expect(consumed).toEqual(['0', '1', '2'])
+  expect(first.state.childFollowups?.map(item => item.text)).toEqual(input.map(item => item.message))
+  expect(delivered).toEqual(['首答\n\n增补'])
+  const next = { ...child, runId: '子运行乙' }
+  expect((await collect(createDelegatedAgentHarness(searcherPreset, {
+    ...launch, previousRunId: child.runId, identity: next, input: { task: '继续' },
+  }, configured).start(next))).state.status).toBe('completed')
+  expect(delivered).toEqual(['首答\n\n增补', '续答'])
+})

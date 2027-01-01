@@ -286,7 +286,7 @@ export type SubagentFinal = { childId: string; deliveryRunId?: string } & import
 
 export interface RunStore<C> {
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
-  readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string; files?: TransferFile[] }[]>
+  readAgentInbox?(identity: RunIdentity): Promise<readonly { target?: import('./subagent/state/common.js').AgentInboxTarget; id: string; message: string; files?: TransferFile[] }[]>
   hasPendingShell?(identity: RunIdentity): Promise<boolean>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
   /** 仅在宿主已接通后台等待唤醒时提供。 */
@@ -397,7 +397,7 @@ export interface ContextPort<C> {
     readonly applied: boolean
     readonly reason?: 'below_threshold' | 'retry_deferred' | 'failed' | 'no_change' | 'applied' | 'not_applied'
   }>
-  appendReminder?(context: C, prompt: string, files?: TransferFile[]): Promise<C>
+  appendReminder?(context: C, prompt: string, files?: TransferFile[], followupId?: string): Promise<C>
   appendSteeredInput?(context: C, input: NonNullable<Awaited<ReturnType<NonNullable<RunStore<C>['readSteeredInput']>>>>, signal?: AbortSignal): Promise<C>
   release?(identity: RunIdentity): Promise<void>
   /**
