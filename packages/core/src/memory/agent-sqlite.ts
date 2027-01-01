@@ -352,9 +352,11 @@ export async function forgetSqliteAgentMemory(db: Kysely<Database>, ownerId: str
     }).filter(({ removed }) => removed > 0)
     const count = updates.reduce((sum, item) => sum + item.removed, 0)
     if (revision !== undefined && count > 0) {
-      for (const { target, rows } of updates)
+      for (const { target, rows } of updates) {
+        await invalidateAgentMemoryRagInTransaction(tx, 'sqlite', ownerId, target)
         await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${target},${JSON.stringify(rows)})
           ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
+      }
       await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', ownerId, 'memory')
       await sql`UPDATE agent_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
         WHERE user_id=${owner}`.execute(tx)
