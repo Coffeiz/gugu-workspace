@@ -16,7 +16,7 @@ export async function purgeUndoSnapshots(db: Kysely<Database>, backend: Backend,
   }).where(eb => eb.or([
     eb('status', '=', 'expired'),
     eb.and([eb('expires_at', 'is not', null), eb('expires_at', '<=', deadline)]),
-  ])).where(sql<boolean>`CAST(before_state AS text)<>'{}' OR CAST(after_state AS text)<>'{}' OR CAST(base_versions AS text)<>'{}'`).execute()
+  ])).where(sql<boolean>`(CAST(before_state AS text)<>'{}' OR CAST(after_state AS text)<>'{}' OR CAST(base_versions AS text)<>'{}')`).execute()
 }
 
 /** 只清理已作废操作专属的技能暂存目录。正常技能目录不参与清理。 */
