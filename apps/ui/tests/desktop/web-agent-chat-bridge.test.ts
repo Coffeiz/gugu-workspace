@@ -647,3 +647,42 @@ it('并发状态查询不打断列表和历史合并，其他会话的变化只�
     expect(calls).toEqual(['list', 'history', 'events', 'list'])
   } finally { stop(); vi.unstubAllGlobals() }
 })
+
+it('一次原生运行通知的多个消费者共享新读取，下一次通知不得沿用上次在途结果', async () => {
+  const callbacks = new Set<(id: number, interaction?: true, run?: string) => void>()
+  const gate = Promise.withResolvers<void>()
+  const agentSessions = vi.fn(async () => {
+    await gate.promise
+    return { ok: true, result: [] }
+  })
+  vi.stubGlobal('guguDesktop', {
+    agentSessions,
+    onAgentRunChanged(cb: (id: number, interaction?: true, run?: string) => void) {
+      callbacks.add(cb)
+      return () => callbacks.delete(cb)
+    },
+  })
+  const read = () => requestDesktopAgentSessions({ action: 'list' })
+  const reads = [read()]
+  const refresh = vi.fn(() => { reads.push(read()) })
+  const a = subscribeDesktopAgentRunChanges(refresh)
+  const b = subscribeDesktopAgentRunChanges(refresh)
+  try {
+    for (const cb of callbacks) cb(7, true, 'test-run')
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledWith(7, true, 'test-run')
+    expect(agentSessions).toHaveBeenCalledTimes(2)
+    a()
+    for (const cb of callbacks) cb(7)
+    expect(refresh).toHaveBeenCalledTimes(3)
+    expect(agentSessions).toHaveBeenCalledTimes(3)
+    b()
+    expect(callbacks.size).toBe(0)
+  } finally {
+    gate.resolve()
+    a()
+    b()
+    vi.unstubAllGlobals()
+    await Promise.all(reads)
+  }
+})

@@ -209,8 +209,8 @@ try {
   const memoryTransfer = memoryFiles && createDesktopMemoryTransfer(memoryFiles)
   await memoryFiles?.initialize()
   await memoryFiles?.flushImportedIm()
-  const notifyAgentRunChanged = (sessionId: number, runId?: string, interactionChanged?: true) => {
-    port.postMessage({ event: 'agent_run_changed', sessionId, runId, interactionChanged })
+  const notifyAgentRunChanged = (sessionId: number, runId?: string, interactionChanged?: true, tokenOnly?: true) => {
+    port.postMessage({ event: 'agent_run_changed', sessionId, runId, interactionChanged, tokenOnly })
   }
   const loopScope = config.exclusive ? createDesktopLoopScope(process.env, runtime.db, ownerId) : undefined
   const agentModule: unknown = config.agentRuntimeModule

@@ -89,6 +89,7 @@ function openPreviewSession(
 }
 
 type RunChangeListener = (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void
+const nativeRunStreams = new WeakMap<DesktopBridge, { listeners: Set<RunChangeListener>; stop: () => void }>()
 let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | undefined
 
 function invalidateRunReads(id?: number) {
@@ -98,10 +99,31 @@ function invalidateRunReads(id?: number) {
 
 export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
   const native = (window as DesktopWindow).guguDesktop
-  if (native) return native.onAgentRunChanged?.((...args) => {
-    invalidateRunReads(args[0])
-    listener(...args)
-  }) ?? (() => {})
+  if (native) {
+    if (!native.onAgentRunChanged) return () => {}
+    // 每个桥只失效一次。后续订阅者共享本次通知发起的新读取。
+    let stream = nativeRunStreams.get(native)
+    if (!stream) {
+      const listeners = new Set<RunChangeListener>()
+      const stop = native.onAgentRunChanged((...args) => {
+        invalidateRunReads(args[0])
+        for (const cb of [...listeners]) {
+          try { cb(...args) }
+          catch (error) { window.reportError(error) }
+        }
+      })
+      stream = { listeners, stop }
+      nativeRunStreams.set(native, stream)
+    }
+    const callback: RunChangeListener = (...args) => listener(...args)
+    stream.listeners.add(callback)
+    return () => {
+      if (stream.listeners.delete(callback) && !stream.listeners.size) {
+        nativeRunStreams.delete(native)
+        stream.stop()
+      }
+    }
+  }
   if (!isDesktopSessionPreview()) return () => {}
 
   // 浏览器预览共享同一条 watchRuns SSE，避免多处订阅耗尽 HTTP/1.1 同源并发连接上限。

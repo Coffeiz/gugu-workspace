@@ -44,7 +44,7 @@ export interface LocalHostRequest {
 type LocalHostRequestHandler = (request: LocalHostRequest) => Promise<unknown>
 export class LocalRuntime {
   private agentMemoryListeners = new Set<() => void>()
-  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
+  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private hostRequestListeners = new Set<LocalHostRequestHandler>()
   private pending = new Map<number, Pending>()
@@ -81,6 +81,7 @@ export class LocalRuntime {
         sessionId?: number
         runId?: string
         interactionChanged?: boolean
+        tokenOnly?: boolean
         requestId?: number
         method?: string
         params?: Fields
@@ -92,7 +93,7 @@ export class LocalRuntime {
           return
         }
         if (frame.event === 'agent_run_changed' && typeof frame.sessionId === 'number' && (frame.runId === undefined || typeof frame.runId === 'string')) {
-          for (const listener of this.agentRunListeners) listener(frame.sessionId, frame.runId, frame.interactionChanged === true ? true : undefined)
+          for (const listener of this.agentRunListeners) listener(frame.sessionId, frame.runId, frame.interactionChanged === true ? true : undefined, frame.tokenOnly === true ? true : undefined)
           return
         }
         if (frame.event === 'host_cancel' && frame.requestId !== undefined) {
@@ -267,7 +268,7 @@ export class LocalRuntime {
     return () => { this.agentMemoryListeners.delete(listener) }
   }
 
-  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
+  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void): () => void {
     this.agentRunListeners.add(listener)
     return () => { this.agentRunListeners.delete(listener) }
   }

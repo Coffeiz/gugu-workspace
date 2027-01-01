@@ -163,7 +163,7 @@ import { createDesktopScheduledShellBinding } from '../../scheduled-tasks/shell.
 import { desktopGroupMemoryContext } from '../memory/im-memory-context.js'
 
 export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: string, ownerId: string,
-  notify: (sessionId: number, runId: string, interactionChanged?: true) => void,
+  notify: (sessionId: number, runId: string, interactionChanged?: true, tokenOnly?: true) => void,
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>,
   memoryFiles: DesktopMemoryFiles | undefined, observation: AgentObservationPort | undefined,
   promptDirectory: string) {
@@ -1601,7 +1601,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
         presentError: error => error instanceof ProviderError ? { code: error.code, text: providerErrorMessage(error) }
           : { code: 'agent_failed', text: '生成失败，请稍后重试' },
-        presentToolResult: async value => value, publish: async event => { notify(sessionId, event.identity.runId) },
+        presentToolResult: async value => value, publish: async event => {
+          notify(sessionId, event.identity.runId, undefined, event.type === 'token' ? true : undefined)
+        },
         log: agentLog.log, diagnose: agentLog.diagnose,
       },
       provider: {

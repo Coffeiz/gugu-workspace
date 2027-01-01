@@ -1016,7 +1016,7 @@ else {
       })
       sendToChatPanel = chatFab.sendToPanel
       gateway.onConnectionChanged(() => broadcastChatEvent(DESKTOP_CHANNELS.telegramConnectionChanged))
-      host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
+      host.onAgentSessionChanged((sessionId, runId, interactionChanged) => {
         if (runId) void desktopTrack?.uploadAiActivity(
           () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
@@ -1417,7 +1417,7 @@ else {
             ready()
             app.quit()
           }, signal, external.hasActiveWork),
-          listener => host.onAgentRunChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
+          listener => host.onAgentSessionChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
           devNode ? signal => host.whenIdle(async () => {
             if (closing) throw new DesktopError('closed', '桌面应用正在退出')
             stopReminders?.()

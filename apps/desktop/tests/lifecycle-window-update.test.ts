@@ -594,3 +594,29 @@ it('账号订阅失败回收半启动实例，十次切换后旧回调不再通�
   await lifecycle.close()
   expect(closed).toHaveBeenCalledTimes(11)
 })
+
+it('纯文本增量唤醒事件流但不触发会话列表刷新，交互和终态仍到达窗口', async () => {
+  let notify!: Parameters<DesktopLifecycle['onAgentRunChanged']>[0]
+  const host = new DesktopLifecycle(async () => ({
+    request: vi.fn(), close: vi.fn(),
+    onAgentRunChanged(listener) { notify = listener; return () => {} },
+  }))
+  const events = vi.fn(), sessions = vi.fn()
+  host.onAgentRunChanged(events)
+  const stop = host.onAgentSessionChanged(sessions)
+  await host.start()
+  try {
+    notify(1, 'run')
+    for (let i = 0; i < 64; i++) notify(1, 'run', undefined, true)
+    notify(1, 'run', true)
+    notify(1, 'run')
+    notify(2, undefined)
+    expect(events).toHaveBeenCalledTimes(68)
+    expect(sessions.mock.calls).toEqual([
+      [1, 'run', undefined], [1, 'run', true], [1, 'run', undefined], [2, undefined, undefined],
+    ])
+    stop()
+    notify(2, 'next')
+    expect(sessions).toHaveBeenCalledTimes(4)
+  } finally { await host.close() }
+})

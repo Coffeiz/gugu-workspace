@@ -150,7 +150,7 @@ export class CoreHost {
   ownerId?: string
   private imInboxListeners = new Set<(platform: string, connectionId: string) => void>()
   private agentMemoryListeners = new Set<() => void>()
-  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
+  private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
   onProjectWrite?: (reason: 'notices' | 'push-projects' | 'push-workspace' | 'push-local') => void
@@ -328,7 +328,7 @@ export class CoreHost {
         if (message.v === 2 && message.event === 'agent_run_changed'
           && typeof message.sessionId === 'number' && Number.isSafeInteger(message.sessionId) && message.sessionId > 0
           && (message.runId === undefined || (typeof message.runId === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(message.runId)))) {
-          for (const listener of this.agentRunListeners) listener(message.sessionId, message.runId, message.interactionChanged === true ? true : undefined)
+          for (const listener of this.agentRunListeners) listener(message.sessionId, message.runId, message.interactionChanged === true ? true : undefined, message.tokenOnly === true ? true : undefined)
           continue
         }
         if (message.v === 2 && message.event === 'host_cancel' && typeof message.requestId === 'number') {
@@ -417,7 +417,7 @@ export class CoreHost {
     return () => { this.agentMemoryListeners.delete(listener) }
   }
 
-  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
+  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void): () => void {
     this.agentRunListeners.add(listener)
     return () => { this.agentRunListeners.delete(listener) }
   }
