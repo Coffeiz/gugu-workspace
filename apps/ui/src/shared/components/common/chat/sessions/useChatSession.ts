@@ -1,5 +1,5 @@
 import type { ChatHttpStreamAccess } from '../run/chatHttpStream'
-import { inject, ref, computed, nextTick, onUnmounted, watch, type Ref } from 'vue'
+import { provide, inject, ref, computed, nextTick, onUnmounted, watch, type Ref } from 'vue'
 import { CLIENT_ID, agentApi } from '@/services/api'
 import { i18n } from '@/i18n'
 import { useLiveStore } from '@/stores/live'
@@ -10,13 +10,14 @@ import { renderMd } from '../messages/markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
 import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
 import {
-  acceptsSidebarRunStatus, setSidebarPhase, sidebarPhase, sidebarPhaseKey, useSessionListRefresh, hasPendingMessageMarkdown, waitForSessionSettlement,
+  acceptsSidebarRunStatus, setSidebarPhase, sidebarPhase, sidebarPhaseKey, useSessionListRefresh, waitForMessageLayout, waitForSessionSettlement,
   type SessionScrollAnchor, type SidebarRunStatus,
 } from './sessionLifecycle'
 import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
 import { useChatSessions, type ChatSessionHistoryAccess } from './useChatSessions'
 import { useChatHistoryPagination } from './useChatHistoryPagination'
 import type ChatComposer from '../composer/ChatComposer.vue'
+import { chatViewportKey, useChatViewport } from '../messages/useChatViewport'
 import type ChatMessageList from '../messages/ChatMessageList.vue'
 
 
@@ -76,13 +77,6 @@ export function useChatSession(options: {
   const liveStore = useLiveStore()
   const messagesEl = computed(() => options.messageListRef.value?.el ?? null)
   const sessionSettling = ref(false)
-  // 所有滚动请求共用一个代次。切会话、流式 token、工具事件可能同时请求到底部，
-  // 旧请求必须失效，否则它会在新消息布局完成后再次改写 scrollTop。
-  let scrollRequest = 0
-  function invalidateScrollRequests() {
-    scrollRequest += 1
-  }
-
   const now = () => {
     const d = new Date()
     return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -158,7 +152,6 @@ export function useChatSession(options: {
     statusKind.value = item.kind
     statusTyped.value = item.label ?? ''
     statusShownAt = performance.now()
-    scrollBottom()
   }
 
   function clearStatus() {       // 仅在回复开始、生成结束或中断时收起
@@ -204,7 +197,7 @@ export function useChatSession(options: {
   const viewGeneration = ref(0)
   const getViewGeneration = () => viewGeneration.value
   const bumpViewGeneration = () => {
-    invalidateScrollRequests()
+    viewport.reset()
     return ++viewGeneration.value
   }
 
@@ -385,7 +378,7 @@ export function useChatSession(options: {
       idx = locate()
     }
     if (idx === -1 || !options.messageListRef.value) return false
-    stick.value = false   // 跳去的多半是历史消息，不该被当成「回到底部」处理
+    viewport.invalidate()
     options.messageListRef.value.scrollToIndex(idx, { align: 'center', behavior: 'auto' })
     await nextTick()
     return true
@@ -456,7 +449,15 @@ export function useChatSession(options: {
   }
 
   // streaming 跟随意图：只有用户主动上翻才取消，回到底部附近恢复。
-  const stick = ref(true)
+  const viewport = useChatViewport(messagesEl, () => sessionSettling.value,
+    () => options.messageListRef.value?.cancelScroll(),
+    () => {
+      // 首个挂载行进入预取区时请求上一页，历史校验期间不预取。
+      if ((options.messageListRef.value?.getVirtualRangeStart() ?? 0) <= 10)
+        void historyPagination.loadOlder()
+    },
+  )
+  provide(chatViewportKey, viewport)
   const historyPagination = useChatHistoryPagination({
     messages, sessionId, settling: sessionSettling, mkid, resolveSpeaker, getViewGeneration,
     loadPage: async (session, cursor) => {
@@ -465,93 +466,32 @@ export function useChatSession(options: {
         : await agentApi.getMessages(session, { beforeId: cursor, limit: 50 })
       return { pagination: data.pagination, messages: mapSessionMessageDelta(data, mkid, resolveSpeaker) }
     },
-    beforeMerge: () => { stick.value = false; invalidateScrollRequests() },
+    beforeMerge: () => { viewport.invalidate() },
   })
 
-  // 工具消息可以合并进前面的活动行，跟随滚动以最后一条展示行为准。
-  function scrollToBottom() {
-    options.messageListRef.value?.scrollToBottom()
-  }
-
-  // 用户上翻 → 停住；滚回接近底部 → 恢复跟随。messagesEl 是真实可滚动容器，scrollHeight
-  // 由虚拟列表的占位高度撑出来，即使视口外的消息没挂 DOM，这个距离判断依然准确。
-  let lastScrollTop = 0
-  let lastScrollLimit = -1
-  // 快照已可阅读时，迟到的历史和队列不能覆盖用户新选的阅读位置。
-  let readingGeneration: number | undefined
-  watch(sessionSettling, settling => {
-    if (!settling) readingGeneration = undefined
-  }, { flush: 'sync' })
-  function stopFollowingBottom() {
-    if (sessionSettling.value) readingGeneration = getViewGeneration()
-    stick.value = false
-    invalidateScrollRequests()
-    options.messageListRef.value?.cancelScroll()
-  }
-  function onMsgWheel(event: WheelEvent) {
-    if (event.ctrlKey || !event.deltaY) return
-    if (!sessionSettling.value) {
-      if (event.deltaY < 0) stopFollowingBottom()
-      return
-    }
-    // 从中段继续往下阅读也是主动选择，不能被稍后完成的历史校验拉回旧锚点。
-    const el = messagesEl.value
-    if (el && !el.inert && (event.deltaY < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight))
-      stopFollowingBottom()
-  }
-
-  function onMsgScroll() {
-    const el = messagesEl.value; if (!el) return
-    const movingUp = el.scrollTop < lastScrollTop - 1
-    const limit = el.scrollHeight - el.clientHeight
-    const dist = limit - el.scrollTop
-    const sameRange = limit === lastScrollLimit
-    lastScrollLimit = limit
-    lastScrollTop = el.scrollTop
-    // 快照可见时也允许拖动滚动条。只在范围未变时识别上翻，校验中不预取旧页。
-    if (sessionSettling.value) {
-      if (sameRange && movingUp && dist > 1 && stick.value) stopFollowingBottom()
-      if (readingGeneration === getViewGeneration() && dist <= 1 && sameRange) stick.value = true
-      return
-    }
-    // 消息列表在同一滚动事件中先判断了布局变化，避免把浏览器截短的偏移当成上翻。
-    if (dist > 1 && stick.value && options.messageListRef.value?.followingBottom?.()) return
-    if (movingUp && dist > 1) stopFollowingBottom()
-    else if (dist <= 1 || stick.value) stick.value = dist < 40
-    // 跟随虚拟列表的实际范围预取：首个挂载行进入 overscan 区时开始取上一页，
-    // 给网络和长消息布局留出缓冲，避免滚到最顶端才发请求。
-    if ((options.messageListRef.value?.getVirtualRangeStart() ?? 0) <= 10) {
-      void historyPagination.loadOlder()
-    }
-  }
-
-  // 用户发送时强制即时跳到底（大窗用 smooth 会被随后出现的 thinking 气泡/内容打断，看着没到底）；
-  // 后续附件、气泡及状态栏的高度变化统一交给公共列表校准。
+  // 显式请求只负责发起定位，后续尺寸变化由列表接管。
   async function scrollBottom(force = false) {
     if (sessionSettling.value) return
-    const request = ++scrollRequest
+    const request = viewport.invalidate()
     await nextTick()
-    if (request !== scrollRequest || sessionSettling.value) return
-    const el = messagesEl.value; if (!el) return
-    options.onSyncSmallH()   // 发送/加载后按内容真实高度更新窗口高（含刚加的用户气泡）
-    if (force) stick.value = true
-    if (stick.value) scrollToBottom()
+    if (request !== viewport.revision || sessionSettling.value || !messagesEl.value) return
+    if (!force && !viewport.bottom.isPinned()) return
+    options.onSyncSmallH()
+    options.messageListRef.value?.scrollToBottom()
   }
 
   // 虚拟列表在切换会话后会先用估算高度绘制，再在可见行挂载后逐帧修正高度。
   // 列表负责在测量时同步贴底，历史校验只决定本轮初始目标。
   async function restoreScrollPosition(anchor: SessionScrollAnchor | null, waitForLayout = true) {
     const generation = getViewGeneration()
-    if (readingGeneration === generation) return
-    invalidateScrollRequests()
-    const request = scrollRequest
+    if (viewport.userMoved) return
+    const request = viewport.invalidate()
     options.messageListRef.value?.cancelScroll()
     await nextTick()
-    if (generation !== getViewGeneration() || request !== scrollRequest) return
+    if (generation !== getViewGeneration() || request !== viewport.revision) return
     const list = options.messageListRef.value
     if (!list) return
     const anchorIndex = anchor ? messages.value.findIndex(message => message._syncKey === anchor.messageKey) : -1
-    stick.value = anchorIndex < 0
     options.onSyncSmallH()
     // 快照也要完成从估算行到真实行内偏移的定位，不能等历史请求返回再纠偏。
     if (anchor && anchorIndex >= 0) {
@@ -575,50 +515,17 @@ export function useChatSession(options: {
     }
   }
 
-  async function waitForStableScrollLayout(request = scrollRequest, anchor: SessionScrollAnchor | null = null, anchorIndex = -1) {
+  async function waitForStableScrollLayout(request = viewport.revision, anchor: SessionScrollAnchor | null = null, anchorIndex = -1) {
     const generation = getViewGeneration()
     const list = options.messageListRef.value
-    let previous = ''
-    let stableFrames = 0
-    // 首次打开会话时，当前虚拟窗口内的 MarkdownView 会异步解析 Mermaid。
-    // 等待 SVG 和虚拟行尺寸稳定后再结束校验，贴底由公共列表在布局变化时处理。
-    for (let i = 0; i < 180; i += 1) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      await nextTick()
-      if (generation !== getViewGeneration() || request !== scrollRequest || !sessionSettling.value) return
-      const el = messagesEl.value
-      if (!el) return
-      if (!el.clientHeight) continue
-      if (anchor && anchorIndex >= 0 && list?.restoreScrollAnchor(anchorIndex, anchor.offset)) {
-        previous = ''
-        stableFrames = 0
-        continue
-      }
-      const current = `${el.scrollHeight}:${el.clientHeight}:${el.scrollTop}`
-      const markdownPending = hasPendingMessageMarkdown(el)
-      if (!markdownPending && current && current === previous) {
-        stableFrames += 1
-        if (stableFrames >= 2) return
-      } else {
-        stableFrames = 0
-        previous = current
-      }
-    }
+    await waitForMessageLayout(
+      () => generation === getViewGeneration() && request === viewport.revision && sessionSettling.value
+        ? messagesEl.value : null,
+      () => Boolean(anchor && anchorIndex >= 0 && list?.restoreScrollAnchor(anchorIndex, anchor.offset)),
+    )
   }
 
-  watch(messagesEl, (el, oldEl) => {
-    oldEl?.removeEventListener('scroll', onMsgScroll)
-    oldEl?.removeEventListener('wheel', onMsgWheel)
-    if (!el) return
-    lastScrollTop = el.scrollTop
-    lastScrollLimit = el.scrollHeight - el.clientHeight
-    el.addEventListener('scroll', onMsgScroll, { passive: true })
-    el.addEventListener('wheel', onMsgWheel, { passive: true })
-  })
-
   onUnmounted(() => {
-    messagesEl.value?.removeEventListener('scroll', onMsgScroll)
-    messagesEl.value?.removeEventListener('wheel', onMsgWheel)
     flashRequest++
     clearFlash()
   })
@@ -663,11 +570,9 @@ export function useChatSession(options: {
     restorePendingQueue: restorePendingQueueForSession,
     drainPendingQueue,
     clearStatus, setStatus, contextCompactingItem: _contextCompactingItem,
-    scrollBottom,
     captureScrollAnchor: () => sessionSettling.value ? undefined : options.messageListRef.value?.captureScrollAnchor(),
     restoreScrollPosition,
     waitForSessionSettlement: (id) => waitForSessionSettlement(sessionId, sessionSettling, id),
-    shouldFollowBottom: () => stick.value,
     setSessionSettling: (value: boolean) => { sessionSettling.value = value },
     onHistoryReset: () => historyPagination.reset(),
     onHistoryLoaded: page => historyPagination.reset(page),
@@ -894,7 +799,6 @@ export function useChatSession(options: {
     isTypingText: computed(() => streaming.value && !statusKind.value),
     sessionId, ownerPlatformUserId, isGroupSession, getViewGeneration, captureDraftAttachmentTarget,
     sessions, sessionsLoading, sessionsLoadFailed, webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus,
-    stick,
     fetchSessions, loadSession, newSession, deleteSession, renameSession, resolveSpeaker,
     send, stopStreaming, resumeStream,
     pendingQueue, removeQueued, steerQueued, changeQueued, restorePendingQueueForDraft,
@@ -902,7 +806,7 @@ export function useChatSession(options: {
     waitForPendingQueueWrites,
     waitForSessionSettlement: (id: number) => waitForSessionSettlement(sessionId, sessionSettling, id),
     waitForStableScrollLayout,
-    scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition: sessionsApi.saveCurrentScrollPosition, currentScrollPosition: sessionsApi.currentScrollPosition, onMsgScroll,
+    scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition: sessionsApi.saveCurrentScrollPosition, currentScrollPosition: sessionsApi.currentScrollPosition,
     animateGreeting, _revealMessage, _flashChatMessage,
     clearStatus,
   }

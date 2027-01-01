@@ -1,7 +1,7 @@
 import type { ChatSessionHistory } from './useChatSessions'
 import type { ChatFile, ChatMessage, ChatReference } from '../chatTypes'
 import { displayQQFaces, displayTime } from '../messages/messageDisplay'
-import { nextTick, type Ref } from 'vue'
+import type { Ref } from 'vue'
 import { agentApi } from '@/services/api'
 import { i18n } from '@/i18n'
 
@@ -319,7 +319,6 @@ export function createSessionMessageSynchronizer(options: {
   sessionId: Ref<number | null>
   mkid: () => number
   resolveSpeaker: SpeakerResolver
-  scrollBottom: () => Promise<void>
 }) {
   const readChanges = options.readChanges ?? ((id, afterId) => agentApi.getMessages(id, { afterId, limit: 200 }))
   const cursors = new Map<number, number>()
@@ -356,8 +355,6 @@ export function createSessionMessageSynchronizer(options: {
             const newestIdAdvanced = Number.isSafeInteger(nextCursor) && nextCursor > 0 && nextCursor !== cursor
             if (incoming.length) {
               options.messages.value = mergeSessionMessageDelta(options.messages.value, incoming)
-              await nextTick()
-              await options.scrollBottom()
             }
             if (!newestIdAdvanced) break
             cursor = nextCursor

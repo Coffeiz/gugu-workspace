@@ -60,10 +60,8 @@ function createSessionManager(historyAccess?: ChatSessionHistoryAccess) {
       clearStatus,
       setStatus,
       contextCompactingItem: () => ({ kind: 'hide' as const }),
-      scrollBottom: async () => {},
       captureScrollAnchor, restoreScrollPosition,
       waitForSessionSettlement: async () => {},
-      shouldFollowBottom: () => false,
       setSessionSettling: (value) => { sessionSettling.value = value },
     })
   })!

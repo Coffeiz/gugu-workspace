@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] }, reducedMotion: 'no-preference' })
 
-for (const [host, selector] of [['gugu', '.chat-messages'], ['external', '.ea-messages']] as const) {
+for (const host of ['gugu', 'external'] as const) {
   for (const reading of [false, true]) {
     test(`${host} 收纳时保持${reading ? '正在阅读的中间消息' : '底部最终答复'}稳定`, async ({ page }) => {
       await page.goto('/e2e/fixtures/turn-collapse.html?' + host)
-      const viewport = page.locator(selector)
+      const viewport = page.locator('.chat-messages')
       await expect(viewport.getByText('已完成核对。')).toBeVisible()
       const result = await viewport.evaluate(async (el, reading) => {
         const frame = () => new Promise<number>(resolve => requestAnimationFrame(resolve))
@@ -56,7 +56,7 @@ for (const [host, selector] of [['gugu', '.chat-messages'], ['external', '.ea-me
   test(`${host} 减少动态效果时直接展示摘要，仍能手动回看`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/e2e/fixtures/turn-collapse.html?' + host)
-    const viewport = page.locator(selector)
+    const viewport = page.locator('.chat-messages')
     await expect(viewport.getByText('已完成核对。')).toBeVisible()
     await viewport.evaluate(el => { el.scrollTop = el.scrollHeight })
     await page.getByRole('button', { name: '结束本轮' }).click()
@@ -133,4 +133,77 @@ test('放大设计样板时，整轮自动收纳和手动收起都不会让提�
     expect(end).toBeGreaterThan(start)
     expect(Math.abs(early - start)).toBeLessThanOrEqual(2)
   }
+})
+
+test('外部会话首个可见帧贴底，切回恢复摘要之后的阅读位置', async ({ page }) => {
+  await page.goto('/e2e/fixtures/turn-collapse.html?switch')
+  const viewport = page.locator('.chat-messages')
+  await expect(viewport).toBeVisible()
+  const samples = await page.evaluate(async () => {
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    const view = () => document.querySelector<HTMLElement>('.chat-messages')!
+    const el = view()
+    el.scrollTop -= 2400
+    for (let i = 0; i < 8; i++) await frame()
+    const anchor = [...el.querySelectorAll<HTMLElement>('[data-message-id]')]
+      .find(row => row.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 30)!
+    const top = anchor.getBoundingClientRect().top
+    const gaps: number[] = [], errors: number[] = []
+    for (const returning of [false, true]) {
+      document.querySelector<HTMLButtonElement>('#switch')!.click()
+      for (let i = 0; i < 25; i++) {
+        await frame()
+        const current = view()
+        if (getComputedStyle(current).visibility !== 'visible') continue
+        if (returning) {
+          const row = current.querySelector(`[data-message-id="${anchor.dataset.messageId}"]`)
+          errors.push(row ? Math.abs(row.getBoundingClientRect().top - top) : Infinity)
+        } else gaps.push(current.scrollHeight - current.scrollTop - current.clientHeight)
+      }
+    }
+    return { gaps, errors }
+  })
+  for (const frames of [samples.gaps, samples.errors]) {
+    expect(frames.length).toBeGreaterThan(5)
+    expect(Math.max(...frames.map(Math.abs))).toBeLessThanOrEqual(2)
+  }
+})
+
+test('咕咕空闲会话上翻再下滚，末条长表格和末行都可到达', async ({ page }) => {
+  await page.goto('/e2e/fixtures/turn-collapse.html?idle')
+  const viewport = page.locator('.chat-messages')
+  await expect(viewport.getByText('末行标记')).toBeVisible()
+  const marker = viewport.getByText('末行标记')
+  await expect(marker).toBeInViewport()
+  await viewport.hover()
+  await page.mouse.wheel(0, -180)
+  await expect(marker).not.toBeInViewport()
+  await page.mouse.wheel(0, 220)
+  await expect(marker).toBeInViewport()
+  // 模拟字体、缩放带来的非整数行高。
+  await page.addStyleTag({ content: `
+    .msg-virtual-row { padding-bottom: 4.4px !important; }
+    .msg-virtual-row:not(:last-child) { min-height: 312.45px; }
+  ` })
+  const results = await viewport.evaluate(async el => {
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    for (let i = 0; i < 8; i++) await frame()
+    const samples = []
+    for (const distance of [160, 4800, 240]) {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -distance }))
+      el.scrollTop -= distance
+      for (let i = 0; i < 6; i++) await frame()
+      el.scrollTop = el.scrollHeight
+      for (let i = 0; i < 8; i++) await frame()
+      const last = el.querySelector('.msg-virtual-row:last-child')!
+      samples.push({ gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+        tail: last.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom })
+    }
+    return samples
+  })
+  for (const result of results) {
+    expect(Math.abs(result.gap)).toBeLessThanOrEqual(1)
+    expect(Math.abs(result.tail)).toBeLessThanOrEqual(1)
+  }
+  await expect(viewport.getByText('末行标记')).toBeInViewport()
 })

@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark" data-family="mono">
-<head><meta charset="UTF-8"><title>工作过程收纳</title><style>.chat-messages { flex: 1; overflow: hidden auto; position: relative; }</style></head>
+<head><meta charset="UTF-8"><title>工作过程收纳</title><style>.ea-detail { flex: 1; } .chat-messages { flex: 1; overflow: hidden auto; position: relative; }</style></head>
 <body><div id="app"></div>
 <script type="module">
-import { createApp, h, ref } from 'vue'
+import { createApp, h, ref, provide } from 'vue'
 import { createPinia } from 'pinia'
 import { runtime } from '/src/shared/interaction/runtime'
 import { provideRuntime } from '/src/shared/interaction/runtime/vue'
@@ -12,11 +12,20 @@ import { installEnterDirective } from '/src/shared/directives/enter'
 import { projectAccessKey } from '/src/shared/api/projects'
 import { mindAccessKey } from '/src/shared/services/mindAccess'
 import '/src/shared/assets/styles/global.css'
+import '/src/shared/views/Mail/mail-layout.css'
 import Preview from '/src/shared/views/Design/components/GuguChatStreamPreview.vue'
 import Messages from '/src/shared/components/common/chat/messages/ChatMessageList.vue'
 import External from '/src/desktop/external-agents/components/SessionDetailPane.vue'
 
-const external = location.search === '?external'
+import { externalScrollKey } from '/src/shared/components/common/chat/sessions/sessionLifecycle'
+import { useSessionSnapshots } from '/src/shared/components/common/chat/sessions/useSessionSnapshots'
+
+const switching = location.search === '?switch'
+const external = switching || location.search === '?external'
+const session = ref('demo')
+const reports = Array.from({ length: 80 }, (_, i) => ({
+  id: 'report-' + i, role: 'user', text: ('合成报告 ' + i + '。').repeat(50 + i % 5), createdAt: '',
+}))
 const busy = ref(true)
 const messages = Array.from({ length: 18 }, (_, index) => ({
   id: external ? String(index + 1) : index + 1,
@@ -24,16 +33,29 @@ const messages = Array.from({ length: 18 }, (_, index) => ({
   text: index === 0 ? '检查工作进度。'.repeat(230) : index === 17 ? '已完成核对。' : '阶段进展 ' + index,
   time: '', createdAt: '', streaming: false,
 }))
+// 连续的末尾正文按分段回复保留，用已完成的工具调用分隔工作过程与最终回复。
+Object.assign(messages[16], {
+  role: 'tool', text: '',
+  ...(external ? { tools: [{ id: 'check', title: 'read_file', status: 'completed' }] }
+    : { toolName: 'read_file', toolStatus: 'success', toolCallId: 'check' }),
+})
 const app = createApp({
   setup() {
     provideRuntime(runtime)
+    provide(externalScrollKey, useSessionSnapshots(24))
+    if (switching || location.search === '?idle') busy.value = false
+    if (location.search === '?idle') {
+      messages.unshift(...reports.map((row, i) => ({ ...row, id: 100 + i })))
+      messages.at(-1).text = '| 列 |\n| --- |\n' + '| 合成数据 |\n'.repeat(22) + '\n末行标记'
+    }
     if (location.search === '?preview') return () => h(Preview)
     return () => [
+      h('button', { id: 'switch', onClick: () => session.value = session.value === 'demo' ? 'second' : 'demo' }, '切换会话'),
       h('button', { id: 'finish', onClick: () => busy.value = false }, '结束本轮'),
       h('div', { style: 'display:flex;flex-direction:column;width:480px;height:460px' }, [
         external ? h(External, {
-          detail: { id: 'demo', title: '示例', driverId: 'codex', workspace: 'personal',
-            state: busy.value ? 'running' : 'completed', messages, pendingInteraction: null },
+          detail: { id: session.value, title: '示例', driverId: 'codex', workspace: 'personal',
+            state: busy.value ? 'running' : 'completed', messages: switching ? [...messages, ...reports] : messages, pendingInteraction: null },
           draftText: '', send: async () => false,
         }) : h(Messages, {
           messages, sessionId: null, isGroupSession: false, interactionAnswerMode: 'inline', copiedId: null,

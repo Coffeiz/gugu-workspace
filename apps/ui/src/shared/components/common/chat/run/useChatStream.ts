@@ -244,16 +244,6 @@ export function useChatStream(options: {
     let sawCancelledTerminal = false
     let receivedTerminal = false
     let backgroundWait = false
-    // token 到达速度由 Provider 决定；滚动只是展示副作用，不能让每个 token 等待一次
-    // nextTick。按帧合并滚动请求，避免把快速到达的 token 人为变成固定打字速度。
-    let streamScrollRaf: number | null = null
-    const scheduleStreamScroll = () => {
-      if (streamScrollRaf !== null) return
-      streamScrollRaf = window.requestAnimationFrame(() => {
-        streamScrollRaf = null
-        void options.scrollBottom()
-      })
-    }
     // 多 round 流中 aiIdx 会在 round_start 时归零；它只表示“当前气泡”，不能用来
     // 判断整条流是否已经收到过正文。否则第一轮有回复、第二轮空回合时会误加兜底气泡。
     let receivedAssistantContent = false
@@ -334,7 +324,6 @@ export function useChatStream(options: {
           }
           syncAiIndex()
         }
-        scheduleStreamScroll()
       }
       replayDelta.length = 0
       replayAiKey = undefined
@@ -501,10 +490,6 @@ export function useChatStream(options: {
               aiMessageId = messages.value.find(message => message._syncKey === `event:${item.eventId}`)?.id ?? null
               if (previous?.streaming && previous.id !== aiMessageId) previous.streaming = false
               syncAiIndex()
-              // 后续正文按消息行的实际高度变化维持贴底。
-              if (previous?.id !== aiMessageId) scheduleStreamScroll()
-            } else {
-              scheduleStreamScroll()
             }
           } else if (evt.type === 'tool_done') {
             if (evt.name === 'open_item' && evt.status === 'success') {
@@ -549,7 +534,6 @@ export function useChatStream(options: {
                   ? i18n.global.t('chatUi.taskPausedWaiting')
                   : i18n.global.t('chatUi.waitingConfirmation'),
               })
-              await options.scrollBottom()
             }
           } else if (evt.type === '_context_compaction') {
             // 自动压缩可能需要等待 provider；单独显示状态，避免用户把这段等待误认为卡死。
@@ -576,7 +560,6 @@ export function useChatStream(options: {
                   seconds: Number(evt.next_retry_in) || 0,
                 }),
               })
-              await options.scrollBottom()
             }
           } else if (evt.type === 'notice') {
             if (live() && typeof evt.message === 'string' && evt.message.trim()) {
@@ -649,13 +632,9 @@ export function useChatStream(options: {
                     ? eventUserMessageId
                     : undefined,
                 )
-                if (applied) {
-                  await options.scrollBottom()
-                  continue
-                }
+                if (applied) continue
                 if (outcome.errorCode === 'insufficient_credits') {
                   messages.value.push({ id: mkid(), role: 'ai', text: '', time: '', runId: outcome.runId, runOutcome: outcome })
-                  await options.scrollBottom()
                   continue
                 }
               }
@@ -669,7 +648,6 @@ export function useChatStream(options: {
               messages.value.push({ id: mkid(), role: 'ai', text: errorText, time: now() })
               aiMessageId = messages.value[messages.value.length - 1]?.id ?? null
               syncAiIndex()
-              await options.scrollBottom()
             }
           }
         }
@@ -679,10 +657,6 @@ export function useChatStream(options: {
     } finally {
       flushReplay()
       reader.releaseLock()
-      if (streamScrollRaf !== null) {
-        window.cancelAnimationFrame(streamScrollRaf)
-        streamScrollRaf = null
-      }
       syncAiIndex()
       if (!detached && viewGeneration === options.getViewGeneration() && aiIdx !== -1 && messages.value[aiIdx]) {
         const m = messages.value[aiIdx]
@@ -1110,7 +1084,6 @@ export function useChatStream(options: {
         && !interruptedDelivery && aiIdx === -1 && !r.receivedAssistantContent && !r.sawStreamError
         && !r.detached && !r.aborted && !r.interactionPaused && !r.backgroundWait) {
         messages.value.push({ id: mkid(), role: 'ai', text: i18n.global.t('chatUi.noReply'), time: now() })
-        await options.scrollBottom()
       }
     } catch (e: any) {
       if (e?.name !== 'AbortError' && viewGeneration === options.getViewGeneration()
@@ -1132,7 +1105,6 @@ export function useChatStream(options: {
         )) {
           messages.value.push({ id: mkid(), role: 'ai', text: i18n.global.t('chatUi.networkError'), time: now() })
         }
-        await options.scrollBottom()
       }
       // 发送失败时清理本次带的草稿附件（best-effort，只是降低草稿孤儿产生速度的优化，
       // 不是主清理机制——后端只在附件仍是草稿态时才真的删，消息其实已经发送成功、
@@ -1164,9 +1136,6 @@ export function useChatStream(options: {
             if (!streaming.value && abortCtrl.value === null) options.clearStatus()
           }, 2400)
         }
-        // markdown 重渲染后内容变高，MutationObserver 此时已因 streaming=false 停止跟随，
-        // 需在 nextTick 后再滚一次，否则底部时间戳会被截掉
-        await options.scrollBottom()
       }
       // 目标命令会修改 session_context；刷新会话元数据，让标题旁的状态胶囊即时同步。
       if (ownsCurrentView() && /^\/goal(?:\s|$)/i.test(text)) {
@@ -1196,7 +1165,6 @@ export function useChatStream(options: {
         } catch { /* 保留当前会话，等待下一次状态通知。 */ }
         if (!recovered && ownsCurrentView()) {
           messages.value.push({ id: mkid(), role: 'ai', text: message || i18n.global.t('chatUi.genericError'), time: now() })
-          await options.scrollBottom()
         }
       }
       if (ownsCurrentView()) await drainPendingQueue()

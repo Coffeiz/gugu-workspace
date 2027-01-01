@@ -261,7 +261,7 @@ describe('本轮自动收起工作过程', () => {
       const heights: Array<{ height: number; skip: number }> = []
       scope.run(() => {
         const plans = computed(() => active.value ? [] : [{ key: 'run', startIndex: 1, endIndex: 2, finalIndex: 3 }])
-        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded)
+        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded, { isPinned: () => !reading, measureSummary: async () => {} })
         watch(sizes, current => heights.push(...current.values()))
       })
       if (switched) session.value++
@@ -298,7 +298,7 @@ describe('本轮自动收起工作过程', () => {
       const heights: Array<{ height: number; skip: number }> = []
       scope.run(() => {
         const plans = computed(() => active.value ? [] : [{ key: 'run', startIndex: 1, endIndex: 2, finalIndex: 3 }])
-        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded, undefined, () => pinned)
+        const sizes = useTurnCollapse(ref(viewport), () => session.value, () => active.value, plans, expanded, { isPinned: () => pinned, measureSummary: async () => {} })
         watch(sizes, current => heights.push(...current.values()))
       })
       active.value = false

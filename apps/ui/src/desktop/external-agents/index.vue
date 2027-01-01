@@ -13,7 +13,8 @@ import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
 import { chatHistorySnapshotsKey, useChatHistorySnapshots } from '@/components/common/chat/sessions/useChatSessions'
-import { chatPageActiveKey, sidebarPhaseKey, sessionDraftKey } from '@/components/common/chat/sessions/sessionLifecycle'
+import { useSessionSnapshots } from '@/components/common/chat/sessions/useSessionSnapshots'
+import { externalScrollKey, type SessionScrollAnchor, chatPageActiveKey, sidebarPhaseKey, sessionDraftKey } from '@/components/common/chat/sessions/sessionLifecycle'
 import { externalDraftKey } from './composables/useExternalDrafts'
 import { useExternalAgents } from './composables/useExternalAgents'
 import { CONNECTION_STATE_LABELS } from './utils/labels'
@@ -24,6 +25,7 @@ const pageActive = ref(true)
 const agents = useExternalAgents(undefined, false, pageActive)
 
 provide(chatPageActiveKey, pageActive)
+provide(externalScrollKey, useSessionSnapshots<string, SessionScrollAnchor | null>(24))
 provide(chatHistorySnapshotsKey, useChatHistorySnapshots())
 provide(externalDraftKey, agents.drafts)
 provide(sidebarPhaseKey, agents.syncGuguPhase)

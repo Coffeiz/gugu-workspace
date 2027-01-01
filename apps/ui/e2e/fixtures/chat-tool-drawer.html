@@ -3,11 +3,10 @@
 <head><meta charset="UTF-8"><title>会话底部工具抽屉</title></head>
 <body><div id="app"></div>
 <script type="module">
-import { createApp, h, ref } from 'vue'
+import { createApp, h, onMounted, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import '/src/shared/assets/styles/global.css'
 import { installOverlayScrollbars } from '/src/shared/utils/overlayScrollbars.ts'
-import { onMounted, ref } from 'vue'
 import { createBottomFollow } from '/src/shared/components/common/chat/messages/bottomFollow.ts'
 import Activity from '/src/shared/components/common/chat/messages/tools/ChatToolActivity.vue'
 
@@ -24,12 +23,7 @@ createApp({
       if (!el || !body) return
       el.scrollTop = el.scrollHeight
       bottom.pin(el)
-      new ResizeObserver(() => {
-        if (bottom.needsFollow(el)) {
-          el.scrollTop = el.scrollHeight
-          bottom.pin(el)
-        }
-      }).observe(body)
+      new ResizeObserver(() => bottom.reconcile(el)).observe(body)
       el.addEventListener('scroll', () => bottom.record(el))
     })
     return () => h('div', {

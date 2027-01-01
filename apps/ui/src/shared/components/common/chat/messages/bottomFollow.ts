@@ -1,26 +1,44 @@
-// 布局先缩短再增高时，浏览器可能已把 scrollTop 截到中间高度的上限。
-// 只有滚动范围没变、位置却离开底部，才能据此认定用户上翻。
+// 会话只有一个滚动目标。跟随时保存最后一次贴底的范围，区分用户上翻和重排截短。
+type Mode = 'following' | 'reading' | 'restoring'
+
 export function createBottomFollow() {
-  let pinnedLimit: number | null = null
-  function release() { pinnedLimit = null }
-  function pin(el: HTMLElement) {
-    pinnedLimit = Math.max(0, el.scrollHeight - el.clientHeight)
+  let mode: Mode = 'reading'
+  let limit = -1
+  function release() { mode = 'reading' }
+  function restore() { mode = 'restoring' }
+  function follow(end: number) {
+    mode = 'following'
+    limit = end
   }
-  // 手动收起前布局还未变化，此时按实际位置校准，避免沿用上次测量的贴底状态。
+  function pin(el: HTMLElement) { follow(Math.max(0, el.scrollHeight - el.clientHeight)) }
   function prepareCollapse(el: HTMLElement) {
-    if (el.scrollHeight - el.clientHeight - el.scrollTop <= 1) pin(el)
+    const end = Math.max(0, el.scrollHeight - el.clientHeight)
+    if (end - el.scrollTop <= 1) follow(end)
     else release()
   }
-  function record(el: HTMLElement) {
-    if (!el.clientHeight) return
-    const limit = Math.max(0, el.scrollHeight - el.clientHeight)
-    if (limit - el.scrollTop <= 1) pinnedLimit = limit
-    else if (pinnedLimit === limit) release()
+  // 同一次测量既决定是否跟随，也提供回到底部按钮的距离。仅布局变化可以写入。
+  function measure(el: HTMLElement, layout = false) {
+    const height = el.clientHeight
+    if (!height) return 0
+    const end = Math.max(0, el.scrollHeight - height)
+    const gap = end - el.scrollTop
+    if (mode === 'restoring') return gap
+    if (gap <= 1) {
+      if (!layout || mode === 'following') follow(end)
+    } else if (mode === 'following') {
+      if (limit === end) release()
+      else if (layout) {
+        el.scrollTop = end
+        follow(end)
+        return 0
+      }
+    }
+    return gap
   }
-  function needsFollow(el: HTMLElement) {
-    if (pinnedLimit === null || !el.clientHeight) return false
-    record(el)
-    return pinnedLimit !== null && el.scrollHeight - el.clientHeight - el.scrollTop > 1
+  return {
+    pin, release, restore, prepareCollapse,
+    record: (el: HTMLElement) => measure(el),
+    reconcile: (el: HTMLElement) => measure(el, true),
+    isPinned: () => mode === 'following', isRestoring: () => mode === 'restoring',
   }
-  return { pin, record, release, prepareCollapse, needsFollow, isPinned: () => pinnedLimit !== null }
 }

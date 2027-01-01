@@ -4,7 +4,7 @@
       <ActionButton fit type="button" @click="replay">{{ streaming ? '从头重播' : '播放样板' }}</ActionButton>
       <ActionButton v-if="streaming" fit type="button" variant="secondary" @click="stop">停止</ActionButton>
     </div>
-    <GuguChatWindow v-if="visible" ref="chatWindow" v-bind="previewProps"
+    <GuguChatWindow v-if="visible" v-bind="previewProps"
       :class="{ 'stream-preview-expanded': expanded }" :expanded="expanded"
       :messages="messages" :streaming="streaming" :status-kind="waiting ? 'dots' : ''"
       :status-typed="statusText"
@@ -16,14 +16,13 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import GuguChatWindow from '@/components/common/chat/window/GuguChatWindow.vue'
 import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { mapStreamDisplayEvent, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
 
-const chatWindow = ref<InstanceType<typeof GuguChatWindow> | null>(null)
 const visible = ref(true)
 const expanded = ref(false)
 const streaming = ref(false)
@@ -124,7 +123,7 @@ function replay() {
 
   function playFrame(index: number) {
     const frame = frames[index]
-    timer = setTimeout(async () => {
+    timer = setTimeout(() => {
       if (current !== playback) return
       const packet = encoder.encode(encodeAgentChatSse(frame.item
         ? { type: 'display_event', item: frame.item }
@@ -142,14 +141,10 @@ function replay() {
             if (message.streaming && message._syncKey !== delta[0]?._syncKey) message.streaming = false
           }
         }
-        const list = chatWindow.value?.messageListRef?.el
-        const follow = !list || list.scrollHeight - list.scrollTop - list.clientHeight <= 24
         messages.value = mergeSessionMessageDelta(messages.value, delta)
         waiting.value = item.kind === 'tool' && !messages.value.some(message => message.toolStatus === 'running')
         statusText.value = waiting.value ? '正在整理结果' : ''
-        await nextTick()
         if (current !== playback) return
-        if (follow) chatWindow.value?.messageListRef?.scrollToBottom()
       }
       playFrame(index + 1)
     }, frame.delay)

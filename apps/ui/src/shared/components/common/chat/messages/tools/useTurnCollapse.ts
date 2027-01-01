@@ -11,8 +11,8 @@ export function useTurnCollapse(
   active: () => boolean,
   plans: Ref<TurnWorkSummaryPlan[]>,
   expanded: Ref<Set<string>>,
+  scroll: { isPinned: () => boolean; measureSummary: () => Promise<void> },
   beginReadingLayout?: () => void,
-  isPinned?: () => boolean,
 ) {
   const transitions = shallowRef(new Map<string, Collapse>())
   watch([session, active, plans], ([id, busy, current], [previousId, wasBusy, previous], onCleanup) => {
@@ -20,8 +20,8 @@ export function useTurnCollapse(
     if (!el?.clientHeight || id !== previousId || busy || !wasBusy) return
     const last = current.at(-1)
     if (!last || previous.some(plan => plan.key === last.key)) return
-    // 优先复用列表的贴底跟随状态（!bottom.isPinned()），避免最终回复撑高列表或测量误差 > 2px 时误判为用户主动上翻而锁死展开态。
-    const reading = isPinned ? !isPinned() : el.scrollHeight - el.scrollTop - el.clientHeight > 2
+    // 最终回复可能刚撑高列表，沿用测量前的用户意图。
+    const reading = !scroll.isPinned()
     if (reading) beginReadingLayout?.()
     const bounds = el.getBoundingClientRect()
     const scaleY = el.offsetHeight > 0 && bounds.height > 0 ? bounds.height / el.offsetHeight : 1
@@ -55,11 +55,14 @@ export function useTurnCollapse(
     const locate = (index: number) => el.querySelector<HTMLElement>(
       `[data-turn-source="${index}"], [data-turn-index="${index}"]`,
     )
+    const currentTurn = () => viewport.value === el && session() === id && !active()
     if (reading) {
       const anchor = visible.at(-1)
       if (!anchor || !segments.some(plan => anchor.index >= plan.startIndex && anchor.index <= plan.endIndex)) return
-      void nextTick(() => {
-        if (viewport.value !== el || session() !== id || active()) return
+      void nextTick(async () => {
+        if (!currentTurn()) return
+        await scroll.measureSummary()
+        if (!currentTurn()) return
         const target = locate(anchor.index)
         if (target) el.scrollTop += (target.getBoundingClientRect().top - anchor.rect.top) / scaleY
       })
@@ -86,10 +89,10 @@ export function useTurnCollapse(
     void nextTick(() => {
       if (transitions.value !== sizes) return
       transitions.value = new Map()
-      void nextTick(() => {
-        if (viewport.value !== el || session() !== id || active()) return
-        // 虚拟列表用估计高度替换多行后，先对齐一次底部，避免把临时偏移算入 FLIP。
-        el.scrollTop = el.scrollHeight
+      void nextTick(async () => {
+        if (!currentTurn()) return
+        await scroll.measureSummary()
+        if (!currentTurn()) return
         flip.measure(moving.flatMap(({ index }) => {
           const element = locate(index)
           return element ? [{ key: index, element }] : []

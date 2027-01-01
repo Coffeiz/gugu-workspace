@@ -1,5 +1,5 @@
 import type { ChatSession } from '../chatTypes'
-import { onScopeDispose, watch, type InjectionKey, type Ref } from 'vue'
+import { nextTick, onScopeDispose, watch, type InjectionKey, type Ref } from 'vue'
 import type { SessionLoadOutcome } from './useChatSessions'
 
 // 内嵌聊天随智能体页缓存，离页期间不能消费全局选区或标记已读。
@@ -104,4 +104,41 @@ export function hasPendingMessageMarkdown(element: HTMLElement): boolean {
 export interface SessionScrollAnchor {
   messageKey: string
   offset: number
+}
+
+/** 外部会话由智能体页持有阅读位置，列表随会话重新挂载。 */
+export const externalScrollKey: InjectionKey<{
+  get(key: string): SessionScrollAnchor | null | undefined
+  set(key: string, anchor: SessionScrollAnchor | null): void
+}> = Symbol('externalScroll')
+
+export async function waitForMessageLayout(
+  currentElement: () => HTMLElement | null,
+  correctAnchor: () => boolean,
+) {
+  let previous = ''
+  let stableFrames = 0
+  // 首次打开会话时，当前虚拟窗口内的 MarkdownView 会异步解析 Mermaid。
+  // 等待 SVG 和虚拟行尺寸稳定后再结束校验，贴底由公共列表在布局变化时处理。
+  for (let i = 0; i < 180; i += 1) {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    await nextTick()
+    const el = currentElement()
+    if (!el) return
+    if (!el.clientHeight) continue
+    if (correctAnchor()) {
+      previous = ''
+      stableFrames = 0
+      continue
+    }
+    const current = `${el.scrollHeight}:${el.clientHeight}:${el.scrollTop}`
+    const markdownPending = hasPendingMessageMarkdown(el)
+    if (!markdownPending && current === previous) {
+      stableFrames += 1
+      if (stableFrames >= 2) return
+    } else {
+      stableFrames = 0
+      previous = current
+    }
+  }
 }

@@ -85,11 +85,9 @@ export function useChatSessions(options: {
   clearStatus: () => void
   setStatus: (item: ChatStatusItem) => void
   contextCompactingItem: () => ChatStatusItem
-  scrollBottom: (force?: boolean) => Promise<void>
   captureScrollAnchor: () => SessionScrollAnchor | null | undefined
   restoreScrollPosition: (anchor: SessionScrollAnchor | null, waitForLayout?: boolean) => Promise<void>
   waitForSessionSettlement: (id: number) => Promise<void>
-  shouldFollowBottom: () => boolean
   onHistoryReset?: () => void
   onHistoryLoaded?: (page: { hasMore?: boolean; hasNewer?: boolean; oldestId?: number | null }) => void
   getHistoryPage?: () => { hasMore?: boolean; hasNewer?: boolean; oldestId?: number | null }
@@ -144,7 +142,7 @@ export function useChatSessions(options: {
   let disposed = false
   let baselinePollTimer: ReturnType<typeof setTimeout> | null = null
   const messageSync = createSessionMessageSynchronizer({
-    messages, sessionId, mkid, resolveSpeaker: options.resolveSpeaker, scrollBottom: options.scrollBottom, readChanges: options.historyAccess?.readChanges,
+    messages, sessionId, mkid, resolveSpeaker: options.resolveSpeaker, readChanges: options.historyAccess?.readChanges,
   })
 
   async function readPlatformHistory(
@@ -377,9 +375,7 @@ export function useChatSessions(options: {
       options.setSessionSettling(false)
       options.restorePendingQueue(id, queue?.items ?? (Array.isArray(data.pendingQueue) ? data.pendingQueue : []))
       if (shouldResume) {
-        void options.resumeStream(id).then(async () => {
-          if (current() && options.shouldFollowBottom()) await options.scrollBottom()
-        }).catch(() => {})
+        void options.resumeStream(id).catch(() => {})
       } else if (compacting) {
         pollBaselineDone(id, viewGeneration)
       } else {

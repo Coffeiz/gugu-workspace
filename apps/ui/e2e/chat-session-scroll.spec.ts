@@ -9,6 +9,8 @@ declare global {
     returnToMiddle(continueReading?: boolean): Promise<{
       anchor: Position; samples: (Position | null)[]; cachedFrames: number; beforeMerge: Position; final: Position
     }>
+    reflowHistory(): Promise<{ growth: number; overlap: number; gap: number; tail: number[] }>
+    resumeFollowing(): Promise<number[]>
     streamHistory(id: number): Promise<{ gaps: number[]; errors: number[] }>
     openHistory(mode: string): Promise<number[]>
     readEarlier(): Promise<{ growth: number; anchor: unknown; restored: unknown; before: number; after: number }>
@@ -49,12 +51,31 @@ test('缓存恢复中段后继续往下读，迟到的历史不拉回旧位置',
   expect(final).toEqual(beforeMerge)
 })
 
-for (const [id, label] of [[11, '长消息'], [13, '高矮混排并前插历史']] as const) {
+for (const [id, label, query] of [
+  [11, '咕咕长消息', '?native'],
+  [13, '咕咕高矮混排并前插历史', '?native'],
+  [13, '外部 Agent 长消息并前插历史', ''],
+] as const) {
   test(`生成中贴底，连续上下滚动${label}不跳行，停下后不抢位置`, async ({ page }) => {
-    await page.goto('/e2e/fixtures/chat-session-scroll.html?native')
+    await page.goto('/e2e/fixtures/chat-session-scroll.html' + query)
     const { gaps, errors } = await page.evaluate(value => window.streamHistory(value), id)
     expect(Math.max(...gaps.map(Math.abs))).toBeLessThanOrEqual(2)
+    expect(errors).toHaveLength(164)
     expect(errors).not.toContain(-1)
     expect(Math.max(...errors)).toBeLessThanOrEqual(2)
+    const resumed = await page.evaluate(() => window.resumeFollowing())
+    expect(Math.max(...resumed.map(Math.abs))).toBeLessThanOrEqual(2)
+  })
+}
+
+for (const query of ['?native', '?external']) {
+  test(`运行中历史表格反复变高变矮，工具和后续气泡逐帧不重叠 ${query}`, async ({ page }) => {
+    await page.goto('/e2e/fixtures/chat-session-scroll.html' + query)
+    const result = await page.evaluate(() => window.reflowHistory())
+    expect(result.growth).toBeGreaterThan(200)
+    expect(result.overlap).toBeLessThanOrEqual(1)
+    expect(result.gap).toBeLessThanOrEqual(2)
+    expect(Math.max(...result.tail)).toBeLessThanOrEqual(1)
+    expect(Math.max(...result.tail) - Math.min(...result.tail)).toBeLessThanOrEqual(2)
   })
 }

@@ -582,28 +582,25 @@ it('createBottomFollow 跟随内容和视口变高，向上阅读时不抢位置
   height += 240
   el.scrollTop = 120
   bottom.record(el)
-  expect(bottom.needsFollow(el)).toBe(true)
-  el.scrollTop = height - size
-  bottom.pin(el)
+  bottom.reconcile(el)
   expect(top).toBe(740)
   size -= 30
-  expect(bottom.needsFollow(el)).toBe(true)
-  el.scrollTop = height - size
-  bottom.pin(el)
+  bottom.reconcile(el)
   expect(top).toBe(770)
   // 滚动范围没变、用户主动上翻 → 解除跟随。
   el.scrollTop -= 40
   bottom.record(el)
   expect(bottom.isPinned()).toBe(false)
   height += 100
-  expect(bottom.needsFollow(el)).toBe(false)
+  bottom.reconcile(el)
   expect(top).toBe(730)
   // 手动跳回底部后重新锁定。
   el.scrollTop = height - size
   bottom.pin(el)
   expect(bottom.isPinned()).toBe(true)
   height += 100
-  expect(bottom.needsFollow(el)).toBe(true)
+  bottom.reconcile(el)
+  expect(top).toBe(height - size)
 })
 
 it('外部会话顶部显示会话名，单击改名只提交当前会话，切换后退出编辑', async () => {

@@ -16,6 +16,8 @@ const scope = ref(1)
 const messages = ref([])
 const settling = ref(false)
 const external = ref(false)
+const generating = ref(false)
+const status = ref('')
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 let chat
 const native = location.search === '?native'
@@ -42,7 +44,7 @@ createApp({ setup() {
     key: external.value ? scope.value : 'native', ref: list, messages: native ? chat.messages.value : messages.value,
     scopeKey: external.value ? scope.value : undefined,
     sessionId: native ? chat.sessionId.value : external.value ? null : scope.value, sessionSettling: native ? chat.sessionSettling.value : settling.value,
-    expanded: true, resizing: false, streaming: native && chat.streaming.value, statusKind: 'hide', statusTyped: '',
+    expanded: true, resizing: false, streaming: native ? chat.streaming.value : generating.value, statusKind: status.value || 'hide', statusTyped: '',
     isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null, voicePlayingId: null, voiceBars: [],
   })
 } }).use(i18n).use(createPinia()).mount('#app')
@@ -131,9 +133,15 @@ window.returnToMiddle = async (continueReading = false) => {
   return { anchor, samples, cachedFrames, beforeMerge, final: list.value.captureScrollAnchor() }
 }
 window.streamHistory = async id => {
-  await chat.loadSession(id)
-  chat.streaming.value = true
-  chat.messages.value.push({ id: 10001, role: 'ai', streaming: true, text: '开始', time: '12:00' })
+  if (native) {
+    await chat.loadSession(id)
+    chat.streaming.value = true
+  } else {
+    await window.openHistory('external')
+    generating.value = true
+  }
+  const rows = native ? chat.messages : messages
+  rows.value.push({ id: 10001, role: 'ai', streaming: true, text: '开始', time: '12:00' })
   const el = list.value.el
   const positions = () => new Map(Array.from(el.querySelectorAll('.msg-virtual-row'), row =>
     [row.dataset.messageId, row.getBoundingClientRect().top]))
@@ -149,12 +157,12 @@ window.streamHistory = async id => {
     }
     // 上翻时插入较早一页，消息序号会变，比较时必须按消息身份定位。
     if (id === 13 && i === 70) {
-      chat.messages.value.unshift(...Array.from({ length: 50 }, (_, index) => ({
+      rows.value.unshift(...Array.from({ length: 50 }, (_, index) => ({
         id: 7000 + index, role: 'user', text: '较早的消息', time: '11:00',
       })))
     }
-    chat.messages.value.at(-1).text += '\n合成增量'
-    await chat.scrollBottom()
+    rows.value.at(-1).text += '\n合成增量'
+    await nextTick()
     await frame()
     const current = positions()
     if (i < 36) gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
@@ -171,6 +179,61 @@ window.streamHistory = async id => {
     previous = current
   }
   return { gaps, errors }
+}
+window.resumeFollowing = async () => {
+  const el = list.value.el
+  const rows = native ? chat.messages : messages
+  document.querySelector('.chat-scroll-to-bottom').click()
+  const gaps = []
+  for (let i = 0; i < 16; i++) {
+    if (i === 8) {
+      rows.value.at(-1).streaming = false
+      if (native) chat.streaming.value = false
+      else generating.value = false
+    } else if (i < 8) rows.value.at(-1).text += '\n继续生成'
+    await frame()
+    gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+  }
+  return gaps
+}
+// 前一条报告在下一轮运行时异步排版。除了滚动距离，还要检查浏览器测量前的相邻行。
+window.reflowHistory = async () => {
+  if (native) {
+    await chat.loadSession(11)
+    chat.streaming.value = true
+  } else {
+    await window.openHistory('external')
+    generating.value = true
+  }
+  const rows = native ? chat.messages : messages
+  const report = { id: 11000, role: 'ai', text: '检查结果', time: '10:00' }
+  rows.value.push(report, { id: 11001, role: 'user', text: '继续', time: '10:01' },
+    { id: 11002, role: 'ai', text: '第一部分', streaming: true, time: '10:02' },
+    { id: 11003, role: 'tool', text: '', toolName: 'read_file', toolCallId: 'read', toolStatus: 'running' },
+    { id: 11004, role: 'user', text: '下一项', time: '10:03' })
+  const el = list.value.el
+  for (let i = 0; i < 6; i++) await frame()
+  const overlap = [], gaps = [], tail = [], heights = []
+  const check = () => {
+    const items = [...el.querySelectorAll('.msg-virtual-row')].map(row => row.getBoundingClientRect())
+    for (let j = 1; j < items.length; j++) overlap.push(items[j - 1].bottom - items[j].top)
+  }
+  for (let i = 0; i < 32; i++) {
+    const count = i % 2 ? 5 : 17
+    rows.value.at(-5).html = '<table><tbody>' + '<tr><td>合成数据</td></tr>'.repeat(count) + '</tbody></table>'
+    rows.value.at(-3).text += '补充内容'
+    status.value = i < 12 ? 'dots' : 'model'
+    await nextTick()
+    check()
+    await frame()
+    check()
+    // 每次变更留出一次测量与回填，再检查贴底后气泡是否仍被遮挡。
+    await frame()
+    gaps.push(el.scrollHeight - el.clientHeight - el.scrollTop)
+    heights.push(el.querySelector('[data-message-id="11000"]').offsetHeight)
+    tail.push(el.querySelector('[data-message-id="11004"]').getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)
+  }
+  return { growth: Math.max(...heights) - Math.min(...heights), overlap: Math.max(...overlap), gap: Math.max(...gaps.map(Math.abs)), tail }
 }
 </script>
 </body></html>

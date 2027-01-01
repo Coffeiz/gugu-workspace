@@ -5,7 +5,7 @@
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
   <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
     :placeholder="t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
-  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': positioning }" :inert="positioning" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu" @gugu-collapse-settled="onCollapseSettled">
+  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': positioning }" :inert="positioning" ref="messagesEl" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu" @gugu-collapse-settled="onCollapseSettled">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
@@ -13,14 +13,12 @@
     </div>
     <div class="msg-virtual-spacer" :class="{ 'is-gathering': isGathering }" :style="{
       height: Math.max(0, virtualTotalSize - statusHeight) + 'px',
+      paddingTop: (virtualRows[0]?.start ?? 0) + 'px',
     }">
-      <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
-           子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
-           但仍能省掉一趟不必要的 vnode diff。 -->
+      <!-- 只定位连续窗口的首行，后续行按实际高度排版，测量前也不覆盖下一条消息。 -->
       <div v-for="{ row, entry, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index" :data-turn-index="entry.kind === 'row' ? entry.projectedIndex : undefined"
-           :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" :ref="measureRow"
-           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]"
-           :style="{ transform: `translateY(${row.start}px)` }">
+           :data-message-id="entry.kind === 'summary' ? `turn:${entry.key}` : String(msg.id)" @vue:mounted="measureRow"
+           :class="['msg-virtual-row', { 'is-tool-row': entry.kind === 'summary' || msg.role === 'tool', 'is-interaction-row': entry.kind === 'row' && msg.role === 'interaction' }]">
         <template v-if="entry.kind === 'summary'">
           <TurnWorkSummary
             collapsible-content
@@ -152,8 +150,9 @@
  */
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
-import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
-import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type ComponentPublicInstance } from 'vue'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
+import { externalScrollKey, waitForMessageLayout, type SessionScrollAnchor } from '../sessions/sessionLifecycle'
+import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { defaultRangeExtractor, elementScroll, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
 import ChatActivityLine from './tools/ChatActivityLine.vue'
@@ -171,13 +170,12 @@ import { chatSubagentLinkKey, chatToolDetailsKey } from '../messages/chatPresent
 import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import ChatMessageRow from './ChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
-import { createBottomFollow } from './bottomFollow'
+import { chatViewportKey, useChatViewport } from './useChatViewport'
 import ChatScrollToBottom, { SCROLL_TO_BOTTOM_THRESHOLD } from './ChatScrollToBottom.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
 import DocumentFindBar from '../../viewers/DocumentFindBar.vue'
 import { useChatFind } from './useChatFind'
-import { renderMd } from './markdown'
 import FileBrowserContextMenu from '@/components/common/file-browser/FileBrowserContextMenu.vue'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
@@ -289,14 +287,19 @@ async function runFileMenu(containingFolder: boolean) {
     else showAppNotice(t('mindUi.referenceMissing'))
   } catch (error) { showAppError(errorMessage(error)) }
 }
+const positions = inject(externalScrollKey, null)
+const positionKey = typeof props.scopeKey === 'string' && positions ? props.scopeKey : undefined
+const opening = ref(positionKey !== undefined && props.messages.length > 0)
 const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
 // 虚拟行进入窗口后才能量出行内偏移。定位期间保留布局，不为缓存额外显示加载提示。
 const anchorPending = ref(false)
-const positioning = computed(() => switchBuffered.value || anchorPending.value)
+const positioning = computed(() => opening.value || switchBuffered.value || anchorPending.value)
 // 480ms 只限制卡片排版等待，慢历史请求始终保留共享加载态。
 const loadingHistory = computed(() => switchBuffered.value || (props.sessionSettling && !props.messages.length))
-const showScrollToBottom = ref(false)
+const { bottom, distance, reconcile } = inject(chatViewportKey, null)
+  ?? useChatViewport(messagesEl, () => props.sessionSettling, cancelScroll)
+const showScrollToBottom = computed(() => distance.value > SCROLL_TO_BOTTOM_THRESHOLD)
 const expandedToolMessageIds = ref(new Set<string>())
 const expandedActivityIds = ref(new Set<number>())
 const expandedTurnKeys = ref(new Set<string>())
@@ -350,7 +353,7 @@ function toggleTurnSummary(key: string) {
   const next = new Set(expandedTurnKeys.value)
   if (next.has(key)) {
     if (messagesEl.value) bottom.prepareCollapse(messagesEl.value)
-    if (!bottom.isPinned()) cancelVirtualScroll()
+    if (!bottom.isPinned()) virtualizer.value.cancelScroll()
     next.delete(key)
   } else next.add(key)
   expandedTurnKeys.value = next
@@ -422,14 +425,27 @@ function finishReadingLayout() {
   cancelAnimationFrame(readingFrame)
   preservingReading.value = false
 }
-const turnCollapse = useTurnCollapse(messagesEl, () => effectiveScopeKey.value, () => props.streaming, turnPlans, expandedTurnKeys, () => {
+// 滚动中虚拟列表通常延后测量。多行换成一个摘要时，先提交真实行高，
+// 再计算阅读锚点或 FLIP 起点，避免按 96px 的估算高度截断滚动位置。
+async function measureSummary() {
+  const list = virtualizer.value
+  for (const node of messagesEl.value?.querySelectorAll<HTMLElement>('.msg-virtual-row[data-message-id^="turn:"]') ?? [])
+    list.resizeItem(Number(node.dataset.index), node.offsetHeight)
+  await nextTick()
+  reconcileBottom()
+}
+function beginReadingLayout() {
   // 多行替换成摘要的首轮估算会临时缩短列表，禁止将这个瞬间误认为用户已回到底部。
   cancelScroll()
   preservingReading.value = true
   cancelAnimationFrame(readingFrame)
   // 等首轮 ResizeObserver 回填摘要实际高度后再恢复虚拟列表的锚定。
   readingFrame = requestAnimationFrame(() => { readingFrame = requestAnimationFrame(finishReadingLayout) })
-}, () => bottom.isPinned())
+}
+const turnCollapse = useTurnCollapse(
+  messagesEl, () => effectiveScopeKey.value, () => props.streaming, turnPlans, expandedTurnKeys,
+  { isPinned: bottom.isPinned, measureSummary }, beginReadingLayout,
+)
 const isGathering = ref(false)
 let gatheringTimer: ReturnType<typeof setTimeout> | undefined
 watch(turnCollapse, (next) => {
@@ -451,6 +467,19 @@ type DisplayEntry =
   | { kind: 'row'; projected: ProjectedRow; projectedIndex: number }
 function sourceIndex(entry: Extract<DisplayEntry, { kind: 'summary' }>, index: number) {
   return entry.startIndex + (turnCollapse.value.get(entry.key)?.skip ?? 0) + index
+}
+function firstRow(entry?: DisplayEntry) {
+  return entry?.kind === 'summary' ? entry.rows[0] : entry?.projected
+}
+// 投影行折叠为摘要后，虚拟窗口的索引与原始消息、投影行均不再一一对应。
+function displayIndex(messageIndex: number) {
+  const index = projection.value.rowIndexByMessageIndex[messageIndex]
+  if (index === undefined) return
+  if (!turnPlans.value.length) return index
+  const found = displayEntries.value.findIndex(entry => entry.kind === 'row'
+    ? entry.projectedIndex === index
+    : index >= entry.startIndex && index < entry.startIndex + entry.rows.length)
+  return found < 0 ? undefined : found
 }
 const displayEntries = computed<DisplayEntry[]>(() => {
   const rows = projection.value.rows
@@ -529,67 +558,27 @@ function onSelectionPointerCancel() {
   pinnedSelectionIds.value = null
 }
 
-const bottom = createBottomFollow()
-// 历史校验和滚动定位相互独立。恢复锚点时，短暂缩小的滚动范围不能重新开启贴底。
-let restoringAnchor = false
 watch(() => props.sessionSettling, settling => {
-  if (!settling) resetAnchor()
+  if (!settling) anchorPending.value = false
 })
-function resetAnchor() {
-  restoringAnchor = false
-  anchorPending.value = false
-}
-function onListScroll() {
-  const el = messagesEl.value
-  if (el && !restoringAnchor) {
-    const following = bottom.isPinned()
-    bottom.record(el)
-    if (following && !bottom.isPinned()) cancelVirtualScroll()
-  }
-  updateScrollPosition()
-}
 function reconcileBottom() {
-  const el = messagesEl.value
-  if (!el || props.resizing || restoringAnchor || preservingReading.value) return
-  if (bottom.needsFollow(el)) scrollToBottom()
-  updateScrollPosition()
-}
-function updateScrollPosition() {
-  const element = messagesEl.value
-  if (!element) {
-    showScrollToBottom.value = false
-    return
-  }
-  // 虚拟列表的占位总高是滚动内容的权威尺寸；避免 DOM scrollHeight 在测量/重排期间滞后，
-  // 导致用户已经滚离底部但按钮仍被判断为隐藏。
-  const distanceFromBottom = virtualizer.value.getTotalSize() - element.scrollTop - element.clientHeight
-  showScrollToBottom.value = distanceFromBottom > SCROLL_TO_BOTTOM_THRESHOLD
-}
-
-function cancelVirtualScroll() {
-  const list = virtualizer.value
-  if ('cancelScroll' in list && typeof list.cancelScroll === 'function') {
-    list.cancelScroll()
-    return true
-  }
-  return false
+  if (!props.resizing && !preservingReading.value) reconcile()
 }
 
 function cancelScroll() {
-  resetAnchor()
+  anchorPending.value = false
   bottom.release()
-  if (!cancelVirtualScroll() && messagesEl.value)
-    virtualizer.value.scrollToOffset(messagesEl.value.scrollTop)
+  virtualizer.value.cancelScroll()
 }
 
 function scrollToBottom() {
-  if (!messagesEl.value || !projection.value.rows.length) return
-  resetAnchor()
-  // 已贴底时不为每个增量重新启动虚拟列表的跨帧滚动任务。
   const el = messagesEl.value
-  if (el.clientHeight > 0 && bottom.isPinned() && el.scrollHeight - el.clientHeight - el.scrollTop <= 1) return
-  virtualizer.value.scrollToEnd({ behavior: 'auto' })
-  bottom.pin(messagesEl.value)
+  if (!el) return
+  anchorPending.value = false
+  const end = Math.max(0, el.scrollHeight - el.clientHeight)
+  if (el.clientHeight === 0 || end - el.scrollTop > 1) virtualizer.value.scrollToEnd()
+  distance.value = 0
+  bottom.pin(el)
 }
 
 // 消息高度不定长（纯文本/代码块/文件卡片/语音条差异很大），measureElement 首次挂载
@@ -635,6 +624,9 @@ const virtualizer = useVirtualizer({
   observeElementRect: (instance, cb) => observeElementRect(instance, rect => {
     if (rect.height > 0 || rect.width > 0) cb(rect)
   }),
+  // 连续排版保留小数像素。默认逐行取整会让末行越过占位下沿，滚到底仍被裁掉。
+  // 重新进入窗口的行也可能已换行或重新解析，首次测量不沿用卸载前的缓存。
+  measureElement: (node, entry) => entry?.borderBoxSize?.[0]?.blockSize ?? (node as HTMLElement).offsetHeight,
   estimateSize: () => 96,
   // 前后各多挂载 10 条，覆盖快速滚动时的缓冲区；Mermaid 首次计算会由共享 LRU 缓存复用。
   overscan: 10,
@@ -658,9 +650,9 @@ const virtualizer = useVirtualizer({
     return (index: number) => {
       const entry = entries[index]
       if (!entry) return `${scope ?? 'new'}:${index}`
-      if (entry.kind === 'summary') return `turn-summary:${entry.key}`
+      if (entry.kind === 'summary') return `${scope}:turn-summary:${entry.key}`
       const message = entry.projected.msg
-      return message?.id ?? message?.dbId ?? `${scope ?? 'new'}:${index}`
+      return `${scope}:${positionKey && message._syncKey ? message._syncKey : message.id}`
     }
   },
 })
@@ -670,7 +662,7 @@ const virtualizer = useVirtualizer({
 // 尺寸过渡由窗口域维护视口底部锚点，避免虚拟列表同时纠偏。
 watchEffect(() => {
   virtualizer.value.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    !preservingReading.value && !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
+    !bottom.isPinned() && !preservingReading.value && !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
 })
 const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } = useChatFind(
   messagesEl, () => effectiveScopeKey.value, () => projection.value.rows,
@@ -678,8 +670,7 @@ const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFin
 )
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
-// rangeExtractor 始终返回连续区间。只定位首行，其余行按真实高度自然排列，
-// 避免新挂载的长消息在高度测量完成前覆盖下一行。
+// 行与占位高度共用虚拟列表的同一次测量。
 const virtualTotalSize = computed(() => virtualizer.value.getTotalSize())
 // v-for 需要同时拿到虚拟行的定位信息（row）和它对应的消息（msg），zip 成一个数组，
 // 这样消息行内部的模板完全不用改，照样按 msg.xxx 取值。
@@ -717,10 +708,11 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
       ? existing : sources] as const
   })))
 
-watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
+watch(effectiveScopeKey, (scope, previous, onCleanup) => {
+  // 新对话首条消息取得正式会话编号时仍是原来的视图。
+  if (scope != null && previous == null && !props.sessionSettling && props.streaming) return
   finishReadingLayout()
-  resetAnchor()
-  bottom.release()
+  cancelScroll()
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
   expandedTurnKeys.value = new Set()
@@ -753,7 +745,7 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
 
   void nextTick(() => {
     if (cancelled) return
-    updateScrollPosition()
+    if (!props.sessionSettling) scrollToBottom()
     if (scope == null || !shouldBuffer()) {
       reveal()
       return
@@ -778,15 +770,50 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
     frame = requestAnimationFrame(check)
   })
 }, { flush: 'pre' })
-function measureRow(el: Element | ComponentPublicInstance | null) { if (el) virtualizer.value.measureElement(el as Element) }
+function measureRow({ el }: VNode) {
+  if (!(el instanceof HTMLElement)) return
+  const list = virtualizer.value
+  list.measureElement(el)
+  // 滚动中虚拟列表会等 ResizeObserver 再测量，窗口上方新挂载的行需在本次绘制前补偿。
+  const index = Number(el.dataset.index)
+  if (list.isScrolling && index < (list.range?.startIndex ?? 0) && !bottom.isPinned())
+    list.resizeItem(index, el.offsetHeight)
+}
+
+// 列表由会话 ID 加键。空壳先挂载时，等首批历史到达再定位。
+if (positionKey !== undefined && positions) {
+  const epoch = getAccountBoundaryEpoch()
+  let started = false
+  watch(() => props.messages.length, async count => {
+    if (!count || started) return
+    started = true
+    opening.value = true
+    await nextTick()
+    const current = () => epoch === getAccountBoundaryEpoch() ? messagesEl.value : null
+    if (!current()) return
+    const anchor = positions.get(positionKey)
+    const index = anchor ? props.messages.findIndex(message => message._syncKey === anchor.messageKey) : -1
+    const correct = () => Boolean(anchor && index >= 0 && restoreScrollAnchor(index, anchor.offset))
+    if (index < 0) scrollToBottom()
+    else correct()
+    await waitForMessageLayout(current, correct)
+    if (!current()) return
+    if (bottom.isRestoring()) bottom.release()
+    opening.value = anchorPending.value = false
+  }, { immediate: true })
+  onBeforeUnmount(() => {
+    if (!started || opening.value || epoch !== getAccountBoundaryEpoch()) return
+    const anchor = captureScrollAnchor()
+    if (anchor !== undefined) positions.set(positionKey, anchor)
+  })
+}
 
 onMounted(() => {
   document.addEventListener('selectionchange', syncPinnedSelection)
   window.addEventListener('pointerup', onSelectionPointerEnd)
   window.addEventListener('pointercancel', onSelectionPointerCancel)
   nextTick(() => {
-    if (!props.sessionSettling && props.messages.length) scrollToBottom()
-    onListScroll()
+    if (positionKey === undefined && !props.sessionSettling && props.messages.length) scrollToBottom()
   })
 })
 onUnmounted(() => {
@@ -796,15 +823,7 @@ onUnmounted(() => {
   window.removeEventListener('pointercancel', onSelectionPointerCancel)
 })
 
-// 只有真正挂进视口 ± overscan 的消息才需要解析 markdown——不在 loadSession 时就把
-// 整个历史一次性跑一遍 marked.parse，等消息第一次进虚拟窗口再补，减轻长会话打开时的
-// 一次性 CPU 尖峰；已经解析过的（html 非空）不重复解析。
-watch(virtualRows, (rows) => {
-  for (const row of rows) {
-    const m = projection.value.rows[row.index]?.msg
-    if (m && m.role === 'ai' && !m.streaming && m.html == null) m.html = renderMd(m.text)
-  }
-})
+// Markdown 由挂载后的消息行按需渲染，避免滚动时回写消息并重新计算收纳分组。
 watch([virtualTotalSize, switchBuffered, () => props.sessionSettling], reconcileBottom, { flush: 'post' })
 watch(messagesEl, (el, _, cleanup) => {
   if (!el) return
@@ -828,13 +847,15 @@ watch(statusEl, (status, _, onCleanup) => {
 
 function captureScrollAnchor(): SessionScrollAnchor | null | undefined {
   const el = messagesEl.value
-  if (!el || !el.clientHeight) return undefined
-  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 2) return null
+  if (!el) return undefined
+  const { clientHeight, scrollTop, scrollHeight } = el
+  if (!clientHeight) return undefined
+  if (scrollHeight - scrollTop - clientHeight <= 1) return null
   const row = virtualRows.value.find(({ start, end, index }) =>
-    end > el.scrollTop && start < el.scrollTop + el.clientHeight && projection.value.rows[index]?.msg._syncKey,
+    end > scrollTop && start < scrollTop + clientHeight && firstRow(displayEntries.value[index])?.msg._syncKey,
   )
-  const messageKey = row && projection.value.rows[row.index]?.msg._syncKey
-  return row && messageKey ? { messageKey, offset: el.scrollTop - row.start } : undefined
+  const messageKey = row && firstRow(displayEntries.value[row.index])?.msg._syncKey
+  return row && messageKey ? { messageKey, offset: scrollTop - row.start } : undefined
 }
 
 function navigateToRow(index: number, opts: Parameters<typeof virtualizer.value.scrollToIndex>[1]) {
@@ -843,16 +864,16 @@ function navigateToRow(index: number, opts: Parameters<typeof virtualizer.value.
 }
 
 function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
-  const index = projection.value.rowIndexByMessageIndex[messageIndex]
+  const index = displayIndex(messageIndex)
   if (index === undefined) return false
   const el = messagesEl.value
   if (!el) return false
-  restoringAnchor = props.sessionSettling
-  bottom.release()
+  if (props.sessionSettling || opening.value) bottom.restore()
+  else bottom.release()
   const row = virtualRows.value.find(item => item.index === index)
   if (!row) {
-    anchorPending.value = restoringAnchor
-    navigateToRow(index, { align: 'start' })
+    anchorPending.value = bottom.isRestoring()
+    virtualizer.value.scrollToIndex(index, { align: 'start' })
     return true
   }
   // 消息更新后可能变短，滚动位置仍要留在锚点消息内。
@@ -875,12 +896,11 @@ defineExpose({
   el: computed(() => messagesEl.value),
   scrollToBottom,
   cancelScroll,
-  followingBottom: bottom.isPinned,
   captureScrollAnchor,
   restoreScrollAnchor,
-  getVirtualRangeStart: () => projection.value.rows[virtualRows.value[0]?.index ?? 0]?.messageIndex ?? 0,
+  getVirtualRangeStart: () => firstRow(displayEntries.value[virtualRows.value[0]?.index ?? 0])?.messageIndex ?? 0,
   scrollToIndex: (idx: number, opts: Parameters<typeof virtualizer.value.scrollToIndex>[1]) =>
-    navigateToRow(projection.value.rowIndexByMessageIndex[idx] ?? idx, opts),
+    navigateToRow(displayIndex(idx) ?? idx, opts),
 })
 </script>
 
@@ -889,8 +909,11 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; container-type: size; }
 .chat-messages { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; position: relative; overflow-anchor: none; }
-.msg-virtual-spacer { position: relative; width: 100%; box-sizing: border-box; }
-.msg-virtual-row { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
+/* 测量和收纳期间限制临时溢出，避免提前改变滚动范围。 */
+.msg-virtual-spacer { overflow: clip; position: relative; width: 100%; box-sizing: border-box; }
+/* 自动收纳从下沿排版，摘要高度过渡时最终答复不跟着上移。 */
+.msg-virtual-spacer.is-gathering { display: flex; flex-direction: column; justify-content: flex-end; }
+.msg-virtual-row { flex: none; position: relative; display: flow-root; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
 .chat-generation-status { padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
 /* 表头和横向滚动条挂在滚动容器外，切换会话测量行高时与正文一起隐藏。 */

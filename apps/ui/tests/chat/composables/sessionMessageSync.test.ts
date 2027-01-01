@@ -196,7 +196,7 @@ describe('session message refresh', () => {
     } as any)
     const sync = createSessionMessageSynchronizer({
       messages, sessionId, mkid: (() => { let id = 10; return () => id++ })(),
-      resolveSpeaker: role => ({ role }), scrollBottom: async () => {},
+      resolveSpeaker: role => ({ role }),
     })
     sync.setCursor(12, 40)
 
@@ -215,7 +215,7 @@ describe('session message refresh', () => {
     vi.mocked(agentApi.getMessages).mockReturnValue(new Promise(resolve => { resolveRequest = resolve }))
     const sync = createSessionMessageSynchronizer({
       messages, sessionId, mkid: () => 2,
-      resolveSpeaker: role => ({ role }), scrollBottom: async () => {},
+      resolveSpeaker: role => ({ role }),
     })
     const pending = sync.refresh(12)
     sessionId.value = 13
