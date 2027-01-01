@@ -14,6 +14,7 @@ import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
 import type { RagQueryEmbeddingSettings } from '@gugu/agent/rag/query-embedding'
 import type { RagDocument } from '@gugu/agent/rag/contracts'
 import type { RagVectorSource } from '@gugu/agent/rag/vector-reader'
+import { evictSqliteOwnerRagSnapshot } from '../rag/persistent-index.js'
 import { enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction } from '../rag/rebuild-worker.js'
 import { embedRagQuery } from '@gugu/agent/rag/query-embedding'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
@@ -333,6 +334,7 @@ export async function clearSqliteAgentMemory(db: Kysely<Database>, ownerId: stri
       WHERE user_id=${owner}`.execute(tx)
     return null
   })
+  evictSqliteOwnerRagSnapshot(db)
   if (failure) throw failure.error
 }
 
@@ -363,7 +365,10 @@ export async function forgetSqliteAgentMemory(db: Kysely<Database>, ownerId: str
     }
     return { count, revision: currentRevision }
   })
-  if (revision !== undefined && result.count > 0) await disk?.flush().catch(() => { /* SQLite 保留待落盘正文。 */ })
+  if (revision !== undefined && result.count > 0) {
+    evictSqliteOwnerRagSnapshot(db)
+    await disk?.flush().catch(() => { /* SQLite 保留待落盘正文。 */ })
+  }
   return result
 }
 

@@ -41,6 +41,11 @@ type RagIndexSnapshot = { revision: string | null; documents: RagDocument[]; wat
 const recentSqliteOwnerSnapshots = new WeakMap<Kysely<any>, { owner: string; generation: string; snapshot: RagIndexSnapshot }>()
 const refreshingSqliteOwnerSnapshots = new WeakMap<Kysely<any>, Set<string>>()
 
+// 记忆删除后，自动召回不能再从旧代快照读取已撤回的正文。
+export function evictSqliteOwnerRagSnapshot(db: Kysely<any>) {
+ recentSqliteOwnerSnapshots.delete(db)
+}
+
 /** 读取旧版可重建索引；授权由可信 Host 提供，调用方必须按 scope 再过滤。 */
 export function createSqlRagPersistentIndexReader(db:Kysely<any>,backend:'postgres'|'sqlite', options: { cacheSqliteOwner?: boolean } = {}) {
  const ownerKey=(raw:string)=>{const owner=dataContext(raw).ownerId;return backend==='sqlite'?owner.replaceAll('-',''):owner}
