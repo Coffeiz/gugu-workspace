@@ -340,3 +340,51 @@ it.each(['choice', 'question', 'confirm'])('%s 卡片过期时补读阶段并停
     expect(host.textContent).toBe(session.title)
   } finally { app.unmount() }
 })
+
+it.each(['滚轮', '滚动条'])('缓存回显后用%s上翻，迟到的 Web 历史不能拉回底部，下个会话仍正常贴底', async input => {
+  const history = { messages: [{ id: 17, role: 'user', content: '合成消息', createdAt: '2026-01-01T00:00:00Z' }], active: false }
+  const read = vi.spyOn(agentApi, 'getMessages').mockResolvedValue(history)
+  const el = document.createElement('div')
+  Object.defineProperties(el, { scrollHeight: { value: 1000 }, clientHeight: { value: 400 } })
+  const list = {
+    el, scrollToBottom: () => { el.scrollTop = 600 }, cancelScroll: vi.fn(),
+    captureScrollAnchor: () => null, getVirtualRangeStart: () => 12,
+  }
+  const chatList: Parameters<typeof useChatSession>[0]['messageListRef'] = ref(null)
+  let chat!: ReturnType<typeof useChatSession>
+  const app = createApp({
+    setup() {
+      chat = useChatSession({
+        composerRef: ref(null), messageListRef: chatList, pendingAtt: ref([]),
+        refreshAfterTools: async () => {}, playIncomingMessageSfx: () => {}, onSyncSmallH: () => {},
+        sessionAccess: { ...webChatSessionAccess, listSessions: async () => [] },
+      })
+      return () => null
+    },
+  }).use(createPinia())
+  app.mount(document.createElement('div'))
+  try {
+    chatList.value = list as unknown as NonNullable<typeof chatList.value>
+    await chat.loadSession(42)
+    await chat.loadSession(43)
+    let finish!: () => void
+    read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(history) }))
+    const pending = chat.loadSession(42)
+    await nextTick()
+    await nextTick()
+    expect(chat.sessionSettling.value).toBe(true)
+    expect(chat.messages.value[0]?.text).toBe('合成消息')
+    el.dispatchEvent(new Event('scroll'))
+    if (input === '滚轮') el.dispatchEvent(new WheelEvent('wheel', { deltaY: -20 }))
+    el.scrollTop = 380
+    el.dispatchEvent(new Event('scroll'))
+    finish()
+    await pending
+    expect(el.scrollTop).toBe(380)
+    await chat.loadSession(44)
+    expect(el.scrollTop).toBe(600)
+  } finally {
+    app.unmount()
+    read.mockRestore()
+  }
+})

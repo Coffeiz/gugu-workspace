@@ -1,6 +1,6 @@
-import { effectScope, ref } from 'vue'
+import { createApp, effectScope, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/chat/sessions/useChatSessions'
+import { chatHistorySnapshotsKey, useChatHistorySnapshots, useChatSessions, type ChatSessionHistoryAccess } from '@/components/common/chat/sessions/useChatSessions'
 import { agentApi } from '@/services/api'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import type { SessionScrollAnchor } from '@/components/common/chat/sessions/sessionLifecycle'
@@ -423,4 +423,48 @@ describe('会话加载代次', () => {
     expect(restoreScrollPosition).toHaveBeenLastCalledWith(null, true)
     scope.stop()
   })
+})
+
+
+it('切换到外部智能体后重挂内置聊天，首屏立即显示页面快照，后台校准新消息', async () => {
+  const page = effectScope()
+  const app = createApp({})
+  app.provide(chatHistorySnapshotsKey, page.run(useChatHistorySnapshots)!)
+  const first = { id: 1, role: 'user', content: '历史消息' }
+  const a = app.runWithContext(() => createSessionManager({
+    readHistory: async () => ({ messages: [first] }), deleteSession: vi.fn(), renameSession: vi.fn(),
+  }))
+  await a.sessions.loadSession(7, true)
+  a.scope.stop()
+  const next = deferred<{ messages: typeof first[] }>()
+  const b = app.runWithContext(() => createSessionManager({
+    readHistory: () => next.promise, deleteSession: vi.fn(), renameSession: vi.fn(),
+  }))
+  try {
+    const ready = b.sessions.loadSession(7, true)
+    expect(b.messages.value.map(m => m.text)).toEqual(['历史消息'])
+    next.resolve({ messages: [first, { ...first, id: 2, content: '新消息' }] })
+    await ready
+    expect(b.messages.value.map(m => m.text)).toEqual(['历史消息', '新消息'])
+  } finally { b.scope.stop(); page.stop() }
+})
+
+it('桌面队列仍在读取时正文可见，切换后迟到的队列不能触发旧会话续流', async () => {
+  const queue = deferred<{ items: [] }>()
+  const m = createSessionManager({
+    readHistory: async id => ({ messages: [{ id, role: 'user', content: '消息' + id }], active: id === 1 }),
+    readPendingQueue: id => id === 'session-1' ? queue.promise : Promise.resolve({ items: [] }),
+    deleteSession: vi.fn(), renameSession: vi.fn(),
+  })
+  try {
+    const ready = m.sessions.loadSession(1)
+    await vi.waitFor(() => expect(m.messages.value[0]?.text).toBe('消息1'))
+    expect(m.sessionSettling.value).toBe(true)
+    expect(m.resumeStream).not.toHaveBeenCalled()
+    await m.sessions.loadSession(2)
+    queue.resolve({ items: [] })
+    expect(await ready).toBe('superseded')
+    expect(m.resumeStream).not.toHaveBeenCalled()
+    expect(m.messages.value[0]?.text).toBe('消息2')
+  } finally { m.scope.stop() }
 })

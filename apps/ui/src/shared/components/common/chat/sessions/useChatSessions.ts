@@ -1,8 +1,9 @@
-import { nextTick, computed, onScopeDispose, type Ref } from 'vue'
+import { hasInjectionContext, inject, type InjectionKey, onBeforeUnmount, getCurrentInstance, nextTick, computed, onScopeDispose, type Ref } from 'vue'
 import { i18n } from '@/i18n'
 import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { agentApi } from '@/services/api'
+import { getSessionPendingQueueId } from '../queue/chatPendingQueueStorage'
 import { useSessionSnapshots } from './useSessionSnapshots'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import type { ChatMessage, ChatSession, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
@@ -19,6 +20,12 @@ interface CachedSessionSnapshot {
   pagination: { hasMore?: boolean; hasNewer?: boolean; oldestId?: number | null }
   scrollAnchor: SessionScrollAnchor | null
 }
+
+export function useChatHistorySnapshots() {
+  return useSessionSnapshots<number, CachedSessionSnapshot>(4, 5 * 60_000)
+}
+
+export const chatHistorySnapshotsKey: InjectionKey<ReturnType<typeof useChatHistorySnapshots>> = Symbol('chatHistorySnapshots')
 
 /**
  * 会话切换操作的唯一所有权：loadSession/newSession/deleteSession，以及从
@@ -44,6 +51,7 @@ export interface ChatSessionHistory {
 
 export interface ChatSessionHistoryAccess {
   readHistory: (id: number, before?: number) => Promise<ChatSessionHistory>
+  readPendingQueue?: (queueId: string) => Promise<{ items: QueuedMessagePayload[] }>
   readFirstPage?: (id: number) => Promise<ChatSessionHistory>
   readChanges?: (id: number, afterId?: number) => Promise<ChatSessionHistory>
   readExecutionState?: (id: number) => Promise<string | undefined>
@@ -92,7 +100,14 @@ export function useChatSessions(options: {
 
   // 切回近期会话时按服务端历史校准内存快照，再恢复阅读位置。只保留少量会话，
   // 排除一次性交互 token；带稳定事件身份的流中消息也缓存，供 resumeStream 接续前恢复画面。
-  const sessionSnapshots = useSessionSnapshots<number, CachedSessionSnapshot>(4, 5 * 60_000)
+  const sharedSnapshots = hasInjectionContext() ? inject(chatHistorySnapshotsKey, null) : null
+  const sessionSnapshots = sharedSnapshots ?? useChatHistorySnapshots()
+  if (sharedSnapshots && getCurrentInstance()) {
+    const epoch = getAccountBoundaryEpoch()
+    onBeforeUnmount(() => {
+      if (epoch === getAccountBoundaryEpoch() && !loadingView) saveCurrentScrollPosition()
+    })
+  }
 
   function disconnectViewStream() {
     const controller = options.abortCtrl.value
@@ -275,6 +290,7 @@ export function useChatSessions(options: {
       scrollAnchor: options.captureScrollAnchor(),
     }
     const viewGeneration = options.bumpViewGeneration()
+    const current = () => !disposed && viewGeneration === options.getViewGeneration() && accountEpoch === getAccountBoundaryEpoch()
     loadingView = { id, generation: viewGeneration, accountEpoch, previous }
     const { id: previousSessionId, messages: previousMessages, ownerPlatformUserId: previousOwnerPlatformUserId,
       isGroupSession: previousIsGroupSession, scrollAnchor: previousScrollAnchor } = previous
@@ -286,7 +302,8 @@ export function useChatSessions(options: {
         previousScrollAnchor,
       )
     }
-    const cachedSnapshot = force ? null : sessionSnapshots.get(id)
+    // 内嵌视图重挂时仍会强制校验历史，但可以先展示页面持有的目标快照。
+    const cachedSnapshot = force && !sharedSnapshots ? null : sessionSnapshots.get(id)
     let loadingHistory = true
     options.setSessionSettling(true)
     disconnectViewStream()
@@ -305,14 +322,14 @@ export function useChatSessions(options: {
     try {
       const platformHistory = options.historyAccess && !options.historyAccess.readFirstPage
         ? await readPlatformHistory(options.historyAccess, id, cachedSnapshot?.messages ?? [],
-          () => viewGeneration === options.getViewGeneration() && accountEpoch === getAccountBoundaryEpoch())
+          current)
         : null
       const data = platformHistory?.first ?? await (options.historyAccess?.readFirstPage?.(id)
         ?? agentApi.getMessages(id, { restoreInteractions: true }))
       const pagination = (platformHistory?.overlaps ? cachedSnapshot?.pagination
         : platformHistory ? platformHistory.pagination : data.pagination) ?? {}
       loadingHistory = false
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'   // 等待期间又切换/新建了会话，丢弃这次结果
+      if (!current()) return 'superseded'   // 等待期间又切换/新建了会话，丢弃这次结果
       sessionId.value = id
       options.onHistoryLoaded?.(pagination)
       const loadedSession = sessions.value.find(s => s.id === id)
@@ -342,7 +359,7 @@ export function useChatSessions(options: {
       messageSync.setCursor(id, data.pagination?.newestId)
       options.resetSessionTurn()
       await nextTick()
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
+      if (!current()) return 'superseded'
       // 服务端活跃标记是续接的权威状态。历史中存在助手消息不能证明当前 run 已结束
       // （例如 IM run 或多轮工具过程）；/stream 会按稳定事件 ID 重放，完成后由历史收尾。
       const shouldResume = data.active === true
@@ -351,14 +368,17 @@ export function useChatSessions(options: {
       const compacting = !shouldResume && data.executionState === 'baseline_updating'
       if (compacting) options.setStatus(options.contextCompactingItem())
       // 最终历史合并后校准位置。没有阅读锚点时也必须按最终布局贴底。
-      await options.restoreScrollPosition(cachedSnapshot?.scrollAnchor ?? null, true)
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
+      // 正文已提交给视图，队列读取与布局校准并行。校验完成前不开放发送或排水。
+      const [queue] = await Promise.all([
+        platformHistory && data.pendingQueue === undefined ? options.historyAccess?.readPendingQueue?.(getSessionPendingQueueId(id)) : undefined,
+        options.restoreScrollPosition(cachedSnapshot?.scrollAnchor ?? null, true),
+      ])
+      if (!current()) return 'superseded'
       options.setSessionSettling(false)
-      options.restorePendingQueue(id, Array.isArray(data.pendingQueue) ? data.pendingQueue : [])
+      options.restorePendingQueue(id, queue?.items ?? (Array.isArray(data.pendingQueue) ? data.pendingQueue : []))
       if (shouldResume) {
         void options.resumeStream(id).then(async () => {
-          if (viewGeneration === options.getViewGeneration() && accountEpoch === getAccountBoundaryEpoch()
-            && options.shouldFollowBottom()) await options.scrollBottom()
+          if (current() && options.shouldFollowBottom()) await options.scrollBottom()
         }).catch(() => {})
       } else if (compacting) {
         pollBaselineDone(id, viewGeneration)
@@ -367,10 +387,10 @@ export function useChatSessions(options: {
         // 发送错误由 send 自己显示为网络错误；这里避免启动恢复链路产生未处理拒绝。
         void options.drainPendingQueue().catch(() => {})
       }
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
-      return viewGeneration === options.getViewGeneration() ? 'loaded' : 'superseded'
+      if (!current()) return 'superseded'
+      return 'loaded'
     } catch (error) {
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
+      if (!current()) return 'superseded'
       const status = (error as { status?: number } | undefined)?.status
       const unavailable = status === 403 || status === 404
       if (unavailable) sessionSnapshots.delete(id)
@@ -381,7 +401,7 @@ export function useChatSessions(options: {
         options.ownerPlatformUserId.value = restoredSnapshot.ownerPlatformUserId
         options.isGroupSession.value = restoredSnapshot.isGroupSession
         options.onHistoryLoaded?.(restoredSnapshot.pagination)
-      } else if (previousSessionId !== null && isSessionHidden(previousSessionId)) {
+      } else if (previousSessionId !== null && (isSessionHidden(previousSessionId) || (unavailable && previousSessionId === id))) {
         sessionId.value = null
         messages.value = []
         options.ownerPlatformUserId.value = null
@@ -397,7 +417,7 @@ export function useChatSessions(options: {
         }
       }
       await options.restoreScrollPosition(restoredSnapshot ? restoredSnapshot.scrollAnchor : sessionId.value === null ? null : previousScrollAnchor ?? null)
-      if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
+      if (!current()) return 'superseded'
       options.setSessionSettling(false)
       return loadingHistory && unavailable ? 'unavailable' : 'failed'
     } finally {

@@ -5,7 +5,7 @@
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
   <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
     :placeholder="t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
-  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu" @gugu-collapse-settled="onCollapseSettled">
+  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': positioning }" :inert="positioning" ref="messagesEl" @scroll.passive="onListScroll" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu" @gugu-collapse-settled="onCollapseSettled">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
@@ -128,14 +128,14 @@
         <Icon name="file.folder-open" :size="13" />{{ t('filesUi.revealPreviewFolder') }}
       </button>
     </FileBrowserContextMenu>
-    <PageLoadingState v-if="switchBuffered" class="chat-switch-loading" />
-    <slot v-if="$slots.empty && !messages.length && !switchBuffered" name="empty" />
+    <PageLoadingState v-if="loadingHistory" class="chat-switch-loading" />
+    <slot v-if="$slots.empty && !messages.length && !loadingHistory" name="empty" />
     <ChatEmptyHero v-else-if="showEmptyHero" class="chat-empty-overlay" :title="emptyHeroTitle">
       <template #icon>
         <span class="chat-empty-gugu-mark" />
       </template>
     </ChatEmptyHero>
-    <ChatScrollToBottom :visible="showScrollToBottom && !switchBuffered" @jump="scrollToBottom" />
+    <ChatScrollToBottom :visible="showScrollToBottom && !positioning" @jump="scrollToBottom" />
   </div>
 </template>
 
@@ -155,7 +155,7 @@ import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import type { SessionScrollAnchor } from '../sessions/sessionLifecycle'
 import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
+import { defaultRangeExtractor, elementScroll, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
 import ChatActivityLine from './tools/ChatActivityLine.vue'
 import ChatToolActivity from './tools/ChatToolActivity.vue'
 import TurnArtifacts from './tools/TurnArtifacts.vue'
@@ -291,6 +291,11 @@ async function runFileMenu(containingFolder: boolean) {
 }
 const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
+// 虚拟行进入窗口后才能量出行内偏移。定位期间保留布局，不为缓存额外显示加载提示。
+const anchorPending = ref(false)
+const positioning = computed(() => switchBuffered.value || anchorPending.value)
+// 480ms 只限制卡片排版等待，慢历史请求始终保留共享加载态。
+const loadingHistory = computed(() => switchBuffered.value || (props.sessionSettling && !props.messages.length))
 const showScrollToBottom = ref(false)
 const expandedToolMessageIds = ref(new Set<string>())
 const expandedActivityIds = ref(new Set<number>())
@@ -525,14 +530,27 @@ function onSelectionPointerCancel() {
 }
 
 const bottom = createBottomFollow()
+// 历史校验和滚动定位相互独立。恢复锚点时，短暂缩小的滚动范围不能重新开启贴底。
+let restoringAnchor = false
+watch(() => props.sessionSettling, settling => {
+  if (!settling) resetAnchor()
+})
+function resetAnchor() {
+  restoringAnchor = false
+  anchorPending.value = false
+}
 function onListScroll() {
   const el = messagesEl.value
-  if (el) bottom.record(el)
+  if (el && !restoringAnchor) {
+    const following = bottom.isPinned()
+    bottom.record(el)
+    if (following && !bottom.isPinned()) cancelVirtualScroll()
+  }
   updateScrollPosition()
 }
 function reconcileBottom() {
   const el = messagesEl.value
-  if (!el || props.resizing || props.sessionSettling || switchBuffered.value) return
+  if (!el || props.resizing || restoringAnchor || preservingReading.value) return
   if (bottom.needsFollow(el)) scrollToBottom()
   updateScrollPosition()
 }
@@ -558,6 +576,7 @@ function cancelVirtualScroll() {
 }
 
 function cancelScroll() {
+  resetAnchor()
   bottom.release()
   if (!cancelVirtualScroll() && messagesEl.value)
     virtualizer.value.scrollToOffset(messagesEl.value.scrollTop)
@@ -565,9 +584,12 @@ function cancelScroll() {
 
 function scrollToBottom() {
   if (!messagesEl.value || !projection.value.rows.length) return
-  // 新消息和准备状态测量期间，底部位置仍会变化，由虚拟列表持续校准。
+  resetAnchor()
+  // 已贴底时不为每个增量重新启动虚拟列表的跨帧滚动任务。
+  const el = messagesEl.value
+  if (el.clientHeight > 0 && bottom.isPinned() && el.scrollHeight - el.clientHeight - el.scrollTop <= 1) return
   virtualizer.value.scrollToEnd({ behavior: 'auto' })
-  bottom.record(messagesEl.value)
+  bottom.pin(messagesEl.value)
 }
 
 // 消息高度不定长（纯文本/代码块/文件卡片/语音条差异很大），measureElement 首次挂载
@@ -575,6 +597,23 @@ function scrollToBottom() {
 const msgsPadTop = computed(() => props.expanded ? 20 : 12)
 const statusEl = ref<HTMLElement | null>(null)
 const statusHeight = ref(0)
+// 历史前插可能发生在用户滚动后、浏览器派发 scroll 之前。先同步旧窗口的真实
+// 偏移，再让虚拟列表按消息键计算新位置，避免前插把最后一次滚动抵消掉。
+watch([effectiveScopeKey, () => props.messages[0]?.id], ([scope, first], [previous, oldFirst]) => {
+  const el = messagesEl.value
+  if (!el || scope !== previous || oldFirst == null || first === oldFirst || bottom.isPinned()) return
+  if (!props.messages.some(message => message.id === oldFirst)) return
+  const previousLimit = el.scrollHeight - el.clientHeight
+  virtualizer.value.scrollOffset = el.scrollTop
+  // Vue 更新占位高度前，浏览器会把较远的目标截在旧上限。在本次 DOM 提交后
+  // 补齐同一锚点的偏移，不再发起跨帧滚动，也不覆盖后续的用户操作。
+  void nextTick(() => {
+    if (messagesEl.value !== el || effectiveScopeKey.value !== scope || bottom.isPinned()) return
+    const target = virtualizer.value.scrollOffset
+    if (target != null && target > previousLimit && Math.abs(el.scrollTop - previousLimit) <= 1)
+      el.scrollTop = target
+  })
+})
 const virtualizer = useVirtualizer({
   get paddingStart() { return msgsPadTop.value },
   get paddingEnd() { return statusHeight.value },
@@ -582,6 +621,15 @@ const virtualizer = useVirtualizer({
   // 复用虚拟库的稳定 key 锚定，插入旧页时保留当前消息及其视口内偏移。
   get anchorTo() { return props.resizing || preservingReading.value ? 'start' as const : 'end' as const },
   followOnAppend: false,
+  // 保留前插历史时的键锚定。行高变化只由公共贴底逻辑处理，避免用上一帧的
+  // 虚拟偏移判定仍在底部，覆盖刚刚发生、尚未派发 scroll 事件的上翻。
+  scrollEndThreshold: -1,
+  scrollToFn(offset, options, instance) {
+    // 测量上方新挂载行时，增量必须加在用户当前的位置上；显式跳转仍使用目标坐标。
+    const el = instance.scrollElement
+    const base = el && options.adjustments != null && !bottom.isPinned() ? el.scrollTop : offset
+    elementScroll(base, options, instance)
+  },
   getScrollElement: () => messagesEl.value,
   initialRect: { width: 800, height: 600 },
   observeElementRect: (instance, cb) => observeElementRect(instance, rect => {
@@ -671,6 +719,7 @@ const sourceByMessage = computed<Map<number, ChatSource[] | undefined>>(previous
 
 watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
   finishReadingLayout()
+  resetAnchor()
   bottom.release()
   expandedToolMessageIds.value = new Set()
   expandedActivityIds.value = new Set()
@@ -719,7 +768,7 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
         '[data-smart-objects] [aria-busy="true"]',
       )
       const size = virtualTotalSize.value
-      if (!props.sessionSettling && !pendingCard && (previousSize === size || bufferedHistory)) {
+      if ((!props.sessionSettling || props.messages.length) && !pendingCard && (previousSize === size || bufferedHistory)) {
         reveal()
         return
       }
@@ -736,7 +785,7 @@ onMounted(() => {
   window.addEventListener('pointerup', onSelectionPointerEnd)
   window.addEventListener('pointercancel', onSelectionPointerCancel)
   nextTick(() => {
-    if (props.sessionId == null && props.messages.length) scrollToBottom()
+    if (!props.sessionSettling && props.messages.length) scrollToBottom()
     onListScroll()
   })
 })
@@ -769,10 +818,7 @@ watch(statusEl, (status, _, onCleanup) => {
     return
   }
   const update = () => {
-    const element = messagesEl.value
-    const atBottom = element && virtualizer.value.getTotalSize() - element.scrollTop - element.clientHeight <= 2
     statusHeight.value = status.offsetHeight
-    if (atBottom && !props.resizing && !switchBuffered.value) void nextTick(() => scrollToBottom())
   }
   update()
   const observer = new ResizeObserver(update)
@@ -801,8 +847,11 @@ function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
   if (index === undefined) return false
   const el = messagesEl.value
   if (!el) return false
+  restoringAnchor = props.sessionSettling
+  bottom.release()
   const row = virtualRows.value.find(item => item.index === index)
   if (!row) {
+    anchorPending.value = restoringAnchor
     navigateToRow(index, { align: 'start' })
     return true
   }
@@ -811,8 +860,9 @@ function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
     Math.max(0, row.start + Math.min(offset, Math.max(0, row.size - 1))),
     Math.max(0, el.scrollHeight - el.clientHeight),
   )
-  if (Math.abs(target - el.scrollTop) <= 1) return false
-  bottom.release()
+  const correcting = Math.abs(target - el.scrollTop) > 1
+  anchorPending.value = anchorPending.value && correcting
+  if (!correcting) return false
   virtualizer.value.scrollToOffset(target)
   return true
 }

@@ -171,11 +171,6 @@ async function readImportedQueues() {
   return { queues: queues.map(({ items }) => ({ items: items as QueuedMessagePayload[] })) }
 }
 
-async function readHistory(id: number, before?: number) {
-  const { pendingQueue, ...history } = await getDesktopChatHistory(id, before)
-  return { ...history, pendingQueue: pendingQueue as QueuedMessagePayload[] }
-}
-
 const sessionAccess: ChatSessionAccess = {
   workspace: {
     async list(id) {
@@ -195,7 +190,7 @@ const sessionAccess: ChatSessionAccess = {
     checkSendCredits: (id, modelId) => requestDesktopAgentSessions({
       action: 'check-send-credits', id: id ?? undefined, modelId,
     }),
-    readHistory,
+    readHistory: getDesktopChatHistory,
     async readState(id) {
       const { runId, status } = await getDesktopRunState(id)
       return { runId: runId ?? undefined, status }
@@ -225,7 +220,7 @@ const sessionAccess: ChatSessionAccess = {
   deleteSession: deleteDesktopChatSession,
   renameSession: renameDesktopChatSession,
   readPendingQueue,
-  readHistory,
+  readHistory: getDesktopChatHistory,
   async readRunState(id: number) {
     const { runId, status } = await getDesktopRunState(id)
     return { runId: runId ?? undefined, active: Boolean(runId && ['running', 'preparing'].includes(status)) }

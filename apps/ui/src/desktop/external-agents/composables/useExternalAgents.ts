@@ -23,7 +23,6 @@ import {
   createRealGuguSession,
   selectGuguModel,
   deleteRealGuguSession,
-  getRealGuguSession,
   isGuguSessionId,
   listRealGuguSessions,
 } from '../guguService'
@@ -256,9 +255,6 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     if (!settingsOnly) scheduleGuguRefresh()
     for (const id of nativeDrivers) void refreshUsage(id)
   }
-  window.addEventListener('focus', foreground)
-  document.addEventListener('visibilitychange', foreground)
-
   // 保留会话订阅接收后台更新，离开页面后暂停额度轮询和异常会话核对。
   watch(pageActive, active => {
     recoveryEpoch.value++
@@ -269,6 +265,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     for (const id of nativeDrivers) void refreshUsage(id)
     if (listFailed) void refreshAll(false)
   })
+  window.addEventListener('focus', foreground)
+  document.addEventListener('visibilitychange', foreground)
+
   const loggingIn = ref<ExternalAgentDriverId | null>(null)
   const probing = new Set<ExternalAgentDriverId>()
   // 复用共享层的声音与系统通知（不向系统通知传正文），所有外部智能体驱动统一走此处。
@@ -460,9 +459,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     } catch (error) { if (!disposed) showAppError(errorMessage(error)) }
   }
 
+  let listFailed = false
   async function refreshAll(force = true) {
     if (refreshing.value) return
-  let listFailed = false
     refreshing.value = true
     try {
       const connectionsReady = Promise.all(nativeDrivers.map(id => {
@@ -473,9 +472,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       const request = ++nativeRequest
       const [gugu, native] = await Promise.allSettled([listRealGuguSessions(), service.list()])
       if (disposed) return
+      listFailed = gugu.status === 'rejected' || native.status === 'rejected'
       connections.value = [
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
-      listFailed = gugu.status === 'rejected' || native.status === 'rejected'
         ...connections.value.filter((c) => c.driverId !== 'gugu'),
       ]
       const applyNative = native.status === 'fulfilled' && request > appliedNativeRequest
@@ -526,8 +525,15 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       detailLoading.value = false
       return
     }
+    // 内置会话由嵌入的 GuguChat 独占历史、交互和续流。外层仅选择列表项。
+    if (isGuguSessionId(sessionId)) {
+      selectedDetail.value = null
+      detailFromCache.value = false
+      detailLoading.value = false
+      return
+    }
     // 命中内存快照时立即渲染，后台静默拉取最新历史并无感更新。
-    if (cachedSnapshot && !isGuguSessionId(sessionId)) {
+    if (cachedSnapshot) {
       selectedDetail.value = cachedSnapshot
       detailFromCache.value = true
       detailLoading.value = false
@@ -537,12 +543,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       detailLoading.value = true
     }
     try {
-      const detail = isGuguSessionId(sessionId)
-        ? await getRealGuguSession(sessionId)
-        : await service.detail({ action: 'read', id: sessionId })
+      const detail = await service.detail({ action: 'read', id: sessionId })
       // 读取原生历史时可能已自动核对投递。只更新仍在列表中的会话，避免迟到的读取复活已删除项。
       if (disposed || epoch !== getAccountBoundaryEpoch()) return
-      if (isGuguSessionId(sessionId) || !target) {
+      if (!target) {
         if (selectedSessionId.value === sessionId) {
           selectedDetail.value = detail
           detailFromCache.value = false

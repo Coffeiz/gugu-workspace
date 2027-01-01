@@ -42,7 +42,9 @@ export async function requestDesktopAgentSessions(command: Parameters<DesktopBri
   const key = command.action === 'list' ? 'list'
     : command.action === 'history' && command.before === undefined ? 'history-' + command.id : null
   if (!key) {
-    if (command.action !== 'history') pendingReads.clear()
+    // 状态轮询与队列读取不会改变列表或历史，不能打断其他订阅者的在途合并。
+    if (command.action !== 'history' && command.action !== 'events'
+      && !(command.action === 'queue' && ['read', 'imports'].includes(command.queueAction))) pendingReads.clear()
     return sendSessionCommand(command)
   }
   const scoped = getAccountBoundaryEpoch() + '-' + key
@@ -98,10 +100,17 @@ function openPreviewSession(
 type RunChangeListener = (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void
 let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | undefined
 
+function invalidateRunReads(id?: number) {
+  if (id === undefined) return pendingReads.clear()
+  const epoch = getAccountBoundaryEpoch()
+  pendingReads.delete(epoch + '-list')
+  pendingReads.delete(epoch + '-history-' + id)
+}
+
 export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
   const native = (window as DesktopWindow).guguDesktop
   if (native) return native.onAgentRunChanged?.((...args) => {
-    pendingReads.clear()
+    invalidateRunReads(args[0])
     listener(...args)
   }) ?? (() => {})
   if (!isDesktopSessionPreview()) return () => {}
@@ -133,7 +142,7 @@ export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): ()
               }
               if (event.type === 'run_changed' && typeof event.session_id === 'number'
                 && Number.isSafeInteger(event.session_id) && event.session_id > 0) {
-                pendingReads.clear()
+                invalidateRunReads(event.session_id)
                 const changed = event.interaction_changed === true ? true : undefined
                 for (const cb of [...listeners]) cb(event.session_id, changed)
               }

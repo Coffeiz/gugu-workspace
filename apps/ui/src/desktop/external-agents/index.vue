@@ -12,6 +12,7 @@ import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
+import { chatHistorySnapshotsKey, useChatHistorySnapshots } from '@/components/common/chat/sessions/useChatSessions'
 import { chatPageActiveKey, sidebarPhaseKey, sessionDraftKey } from '@/components/common/chat/sessions/sessionLifecycle'
 import { externalDraftKey } from './composables/useExternalDrafts'
 import { useExternalAgents } from './composables/useExternalAgents'
@@ -23,6 +24,7 @@ const pageActive = ref(true)
 const agents = useExternalAgents(undefined, false, pageActive)
 
 provide(chatPageActiveKey, pageActive)
+provide(chatHistorySnapshotsKey, useChatHistorySnapshots())
 provide(externalDraftKey, agents.drafts)
 provide(sidebarPhaseKey, agents.syncGuguPhase)
 provide(sessionDraftKey, (id, text) => agents.drafts.patch(`gugu:${id}`, { text }))

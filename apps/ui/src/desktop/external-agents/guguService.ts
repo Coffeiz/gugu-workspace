@@ -10,10 +10,8 @@ import {
 import type {
   ExternalAgentConnection,
   ExternalDeliveryState,
-  ExternalMessage,
   ExternalSessionDetail,
   ExternalSessionSummary,
-  ExternalToolCard,
 } from './types'
 
 import { sidebarPhase, type SidebarPhase } from '@/components/common/chat/sessions/sessionLifecycle'
@@ -24,9 +22,6 @@ export function guguListState(phase: SidebarPhase): ExternalDeliveryState {
 }
 
 const GUGU_ID_PREFIX = 'gugu:'
-
-// 缓存 list 接口返回的真实标题与工作区，避免 history 返回的 session 字段缺失时显示占位文本。
-const sessionMetaCache = new Map<number, { title: string; workspace: string }>()
 
 export function isGuguSessionId(sessionId: string): boolean {
   return sessionId.startsWith(GUGU_ID_PREFIX)
@@ -71,7 +66,6 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
   return rows.map(session => {
     const title = session.title?.trim() || `咕咕会话 #${session.id}`
     const workspace = session.workspaceName?.trim() || ''
-    sessionMetaCache.set(session.id, { title, workspace })
     const updatedAt = session.updatedAt || new Date().toISOString()
     const state = guguListState(sidebarPhase(session))
     return {
@@ -93,78 +87,6 @@ export async function listRealGuguSessions(): Promise<ExternalSessionSummary[]> 
   })
 }
 
-export async function getRealGuguSession(sessionId: string): Promise<ExternalSessionDetail | null> {
-  const numericId = parseGuguSessionId(sessionId)
-  if (!numericId) return null
-  const page = await requestDesktopAgentSessions({ action: 'history', id: numericId })
-  const cached = sessionMetaCache.get(numericId)
-
-  const messages: ExternalMessage[] = []
-  for (const msg of page.messages) {
-    if (msg.role === 'user') {
-      messages.push({
-        id: `gugu-msg-${msg.id}`,
-        role: 'user',
-        text: msg.text || '',
-        createdAt: msg.createdAt || new Date().toISOString(),
-      })
-      continue
-    }
-
-    const timelineTools: ExternalToolCard[] = (msg.toolTimeline ?? []).map((item, idx) => {
-      const rec = item as unknown as Record<string, unknown>
-      const statusRaw = String(rec.toolStatus ?? rec.status ?? 'completed')
-      const status: ExternalToolCard['status'] =
-        statusRaw === 'running' ? 'running' : statusRaw === 'error' || statusRaw === 'failed' ? 'failed' : 'completed'
-      return {
-        toolId: String(rec.id ?? rec.toolCallId ?? `${msg.id}-tool-${idx}`),
-        title: String(rec.label ?? rec.toolName ?? rec.name ?? '工具调用'),
-        summary: status === 'running' ? '执行中…' : status === 'failed' ? '失败' : undefined,
-        status,
-        updatedAt: String(rec.createdAt ?? msg.createdAt ?? new Date().toISOString()),
-      }
-    })
-
-    const timelineText = (msg.assistantTimeline ?? [])
-      .map(item => (item as unknown as { text?: string }).text?.trim() ?? '')
-      .filter(Boolean)
-      .join('\n\n')
-    const finalText = msg.text?.trim() || timelineText
-    if (!finalText && !timelineTools.length) continue
-
-    messages.push({
-      id: `gugu-msg-${msg.id}`,
-      role: 'assistant',
-      text: finalText,
-      createdAt: msg.createdAt || new Date().toISOString(),
-      tools: timelineTools.length ? timelineTools : undefined,
-    })
-  }
-
-  const lastMsg = messages[messages.length - 1]
-  const sessionObj = page.session as { title?: string; workspaceName?: string | null; isRunning?: boolean } | undefined
-  const waiting = [...page.interactions ?? [], ...page.messages.flatMap(message => message.interactions ?? [])]
-    .some(item => item.resolved === false && !item.expired)
-  const isRunning = Boolean(page.active || sessionObj?.isRunning)
-  const title = sessionObj?.title?.trim() || cached?.title || `咕咕会话 #${numericId}`
-  const workspace = sessionObj?.workspaceName?.trim() || cached?.workspace || ''
-
-  return {
-    id: sessionId,
-    driverId: 'gugu',
-    nativeSessionId: `#${numericId}`,
-    title,
-    workspace,
-    state: waiting ? 'waiting' : isRunning ? 'running' : 'completed',
-    updatedAt: lastMsg?.createdAt || new Date().toISOString(),
-    messageCount: messages.length,
-    hasPendingInteraction: waiting,
-    lastPreview: lastMsg ? lastMsg.text.replace(/\s+/g, ' ').slice(0, 80) : '',
-    messages,
-    pendingInteraction: null,
-  }
-}
-
 export async function selectGuguModel(sessionId: string, modelId: string) {
   const id = parseGuguSessionId(sessionId)
   if (!id) throw new Error('会话无效')
@@ -175,7 +97,6 @@ export async function createRealGuguSession(title?: string, approval?: 'auto' | 
   const created = await createDesktopChatSession(title?.trim() || '新对话', undefined, approval)
   const sessionTitle = created.title?.trim() || `咕咕会话 #${created.id}`
   const workspace = created.workspaceName?.trim() || ''
-  sessionMetaCache.set(created.id, { title: sessionTitle, workspace })
   return {
     id: formatGuguSessionId(created.id),
     driverId: 'gugu',
@@ -196,7 +117,6 @@ export async function deleteRealGuguSession(sessionId: string): Promise<void> {
   const numericId = parseGuguSessionId(sessionId)
   if (numericId) {
     await deleteDesktopChatSession(numericId)
-    sessionMetaCache.delete(numericId)
   }
 }
 
@@ -204,6 +124,4 @@ export async function renameRealGuguSession(id: string, title: string) {
   const key = parseGuguSessionId(id)
   if (key === null) throw new Error()
   await renameDesktopChatSession(key, title)
-  const meta = sessionMetaCache.get(key)
-  if (meta) meta.title = title
 }

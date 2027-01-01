@@ -76,16 +76,11 @@ export function useChatSession(options: {
   const liveStore = useLiveStore()
   const messagesEl = computed(() => options.messageListRef.value?.el ?? null)
   const sessionSettling = ref(false)
-  // 所有滚动请求共用一个代次与 rAF。切会话、流式 token、工具事件可能同时请求到底部，
+  // 所有滚动请求共用一个代次。切会话、流式 token、工具事件可能同时请求到底部，
   // 旧请求必须失效，否则它会在新消息布局完成后再次改写 scrollTop。
   let scrollRequest = 0
-  let scrollRaf: number | null = null
   function invalidateScrollRequests() {
     scrollRequest += 1
-    if (scrollRaf !== null) {
-      cancelAnimationFrame(scrollRaf)
-      scrollRaf = null
-    }
   }
 
   const now = () => {
@@ -481,22 +476,44 @@ export function useChatSession(options: {
   // 用户上翻 → 停住；滚回接近底部 → 恢复跟随。messagesEl 是真实可滚动容器，scrollHeight
   // 由虚拟列表的占位高度撑出来，即使视口外的消息没挂 DOM，这个距离判断依然准确。
   let lastScrollTop = 0
+  let lastScrollLimit = -1
+  // 快照已可阅读时，迟到的历史和队列不能覆盖用户新选的阅读位置。
+  let readingGeneration: number | undefined
+  watch(sessionSettling, settling => {
+    if (!settling) readingGeneration = undefined
+  }, { flush: 'sync' })
   function stopFollowingBottom() {
+    if (sessionSettling.value) readingGeneration = getViewGeneration()
     stick.value = false
     invalidateScrollRequests()
     options.messageListRef.value?.cancelScroll()
   }
   function onMsgWheel(event: WheelEvent) {
-    if (!sessionSettling.value && event.deltaY < 0 && !event.ctrlKey) stopFollowingBottom()
+    if (event.ctrlKey || !event.deltaY) return
+    if (!sessionSettling.value) {
+      if (event.deltaY < 0) stopFollowingBottom()
+      return
+    }
+    // 从中段继续往下阅读也是主动选择，不能被稍后完成的历史校验拉回旧锚点。
+    const el = messagesEl.value
+    if (el && !el.inert && (event.deltaY < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight))
+      stopFollowingBottom()
   }
 
   function onMsgScroll() {
     const el = messagesEl.value; if (!el) return
     const movingUp = el.scrollTop < lastScrollTop - 1
+    const limit = el.scrollHeight - el.clientHeight
+    const dist = limit - el.scrollTop
+    const sameRange = limit === lastScrollLimit
+    lastScrollLimit = limit
     lastScrollTop = el.scrollTop
-    // 切换期间的布局纠偏不是用户上翻，也不能触发旧页预取。
-    if (sessionSettling.value) return
-    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    // 快照可见时也允许拖动滚动条。只在范围未变时识别上翻，校验中不预取旧页。
+    if (sessionSettling.value) {
+      if (sameRange && movingUp && dist > 1 && stick.value) stopFollowingBottom()
+      if (readingGeneration === getViewGeneration() && dist <= 1 && sameRange) stick.value = true
+      return
+    }
     // 消息列表在同一滚动事件中先判断了布局变化，避免把浏览器截短的偏移当成上翻。
     if (dist > 1 && stick.value && options.messageListRef.value?.followingBottom?.()) return
     if (movingUp && dist > 1) stopFollowingBottom()
@@ -509,34 +526,23 @@ export function useChatSession(options: {
   }
 
   // 用户发送时强制即时跳到底（大窗用 smooth 会被随后出现的 thinking 气泡/内容打断，看着没到底）；
-  // 再补一帧 rAF，兜住附件缩略图/气泡迟一拍布局导致的高度变化
+  // 后续附件、气泡及状态栏的高度变化统一交给公共列表校准。
   async function scrollBottom(force = false) {
     if (sessionSettling.value) return
     const request = ++scrollRequest
-    if (scrollRaf !== null) {
-      cancelAnimationFrame(scrollRaf)
-      scrollRaf = null
-    }
     await nextTick()
     if (request !== scrollRequest || sessionSettling.value) return
     const el = messagesEl.value; if (!el) return
     options.onSyncSmallH()   // 发送/加载后按内容真实高度更新窗口高（含刚加的用户气泡）
-    if (force) {
-      stick.value = true
-      scrollToBottom()
-      scrollRaf = requestAnimationFrame(() => {
-        scrollRaf = null
-        if (request !== scrollRequest) return
-        if (stick.value) scrollToBottom()
-      })
-    }
-    else if (stick.value) scrollToBottom()
+    if (force) stick.value = true
+    if (stick.value) scrollToBottom()
   }
 
   // 虚拟列表在切换会话后会先用估算高度绘制，再在可见行挂载后逐帧修正高度。
-  // 先在隐藏状态恢复阅读锚点或底部，等测量完成再展示。
+  // 列表负责在测量时同步贴底，历史校验只决定本轮初始目标。
   async function restoreScrollPosition(anchor: SessionScrollAnchor | null, waitForLayout = true) {
     const generation = getViewGeneration()
+    if (readingGeneration === generation) return
     invalidateScrollRequests()
     const request = scrollRequest
     options.messageListRef.value?.cancelScroll()
@@ -547,9 +553,14 @@ export function useChatSession(options: {
     const anchorIndex = anchor ? messages.value.findIndex(message => message._syncKey === anchor.messageKey) : -1
     stick.value = anchorIndex < 0
     options.onSyncSmallH()
-    if (anchor && anchorIndex >= 0) list.restoreScrollAnchor(anchorIndex, anchor.offset)
-    else list.scrollToBottom()
-    if (waitForLayout) await waitForStableScrollLayout(request, anchor, anchorIndex)
+    // 快照也要完成从估算行到真实行内偏移的定位，不能等历史请求返回再纠偏。
+    if (anchor && anchorIndex >= 0) {
+      list.restoreScrollAnchor(anchorIndex, anchor.offset)
+      await waitForStableScrollLayout(request, anchor, anchorIndex)
+    } else {
+      list.scrollToBottom()
+      if (waitForLayout) await waitForStableScrollLayout(request)
+    }
   }
 
   async function restoreWindowScrollPosition(anchor = sessionsApi.currentScrollPosition()) {
@@ -570,7 +581,7 @@ export function useChatSession(options: {
     let previous = ''
     let stableFrames = 0
     // 首次打开会话时，当前虚拟窗口内的 MarkdownView 会异步解析 Mermaid。
-    // 这段时间列表仍隐藏；等 SVG 完成及虚拟行高度稳定后再展示，避免可见状态下滚动纠偏。
+    // 等待 SVG 和虚拟行尺寸稳定后再结束校验，贴底由公共列表在布局变化时处理。
     for (let i = 0; i < 180; i += 1) {
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
       await nextTick()
@@ -578,11 +589,7 @@ export function useChatSession(options: {
       const el = messagesEl.value
       if (!el) return
       if (!el.clientHeight) continue
-      const needsCorrection = anchor && anchorIndex >= 0
-        ? list?.restoreScrollAnchor(anchorIndex, anchor.offset)
-        : el.scrollHeight - el.scrollTop - el.clientHeight > 2
-      if (needsCorrection) {
-        if (anchorIndex < 0) scrollToBottom()
+      if (anchor && anchorIndex >= 0 && list?.restoreScrollAnchor(anchorIndex, anchor.offset)) {
         previous = ''
         stableFrames = 0
         continue
@@ -604,6 +611,7 @@ export function useChatSession(options: {
     oldEl?.removeEventListener('wheel', onMsgWheel)
     if (!el) return
     lastScrollTop = el.scrollTop
+    lastScrollLimit = el.scrollHeight - el.clientHeight
     el.addEventListener('scroll', onMsgScroll, { passive: true })
     el.addEventListener('wheel', onMsgWheel, { passive: true })
   })

@@ -150,3 +150,27 @@ it('切回已缓存会话时，历史校准期间持续显示目标消息', asyn
     expect(host.querySelector('.chat-switch-loading')).toBeNull()
   } finally { app.unmount(); host.remove() }
 })
+
+it('历史超过布局等待上限仍展示加载状态，正文到达后即使队列未就绪也可阅读', async () => {
+  vi.useFakeTimers()
+  const id = ref(1)
+  const ready = ref(false)
+  const host = document.createElement('div')
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
+    hideEmptyHero: true, messages: ready.value ? [{ id: 2, role: 'user', text: '目标正文', time: '12:00' }] : [],
+    sessionId: id.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: id.value === 2,
+  }) }))
+  try {
+    app.mount(host)
+    id.value = 2
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(800)
+    expect(host.querySelector('.chat-switch-loading')).not.toBeNull()
+    ready.value = true
+    await nextTick()
+    expect(host.textContent).toContain('目标正文')
+    expect(host.querySelector('.chat-switch-loading')).toBeNull()
+  } finally { app.unmount(); vi.useRealTimers() }
+})

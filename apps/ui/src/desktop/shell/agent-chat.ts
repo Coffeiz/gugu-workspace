@@ -62,8 +62,7 @@ async function recoverSessionList(epoch: number) {
 export async function getDesktopChatHistory(id: number, before?: number) {
   const page = await requestDesktopAgentSessions({ action: 'history', id, ...(before === undefined ? {} : { before }) })
   if (before !== undefined) return { ...desktopHistoryToWebShape(page), pendingQueue: [] }
-  const queue = await readDesktopChatQueue(`session-${id}`)
-  return { ...desktopHistoryToWebShape(page, page.active), pendingQueue: queue.items }
+  return desktopHistoryToWebShape(page, page.active)
 }
 
 /** 搜索跳转按本地历史分页定位目标消息，不向 Web 会话接口回退。 */

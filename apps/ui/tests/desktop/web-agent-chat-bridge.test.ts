@@ -1,4 +1,4 @@
-import { listRealGuguSessions, getRealGuguSession } from '@desktop/external-agents/guguService'
+import { listRealGuguSessions } from '@desktop/external-agents/guguService'
 import { effectScope, ref } from 'vue'
 import { useExternalAgents } from '@desktop/external-agents/composables/useExternalAgents'
 import { getLocale, setLocale } from '@/i18n'
@@ -517,17 +517,24 @@ it('系统续跑提问没有可见用户消息，聊天首屏和智能体列表�
   const item = { id: 8, run_id: 'synthetic', kind: 'question', resolved: false }
   const page = { messages: [], active: false, interactions: [item], pagination: { hasMore: false, oldestId: null } }
   const session = { id: 7, title: '测试会话', isRunning: false, executionPhase: 'waiting_confirmation' }
-  vi.stubGlobal('guguDesktop', {
-    agentSessions: async ({ action }: DesktopAgentSessionCommand) => ({ ok: true, result: action === 'list' ? [session] : page }),
-  })
+  const read = vi.fn(async ({ action }: DesktopAgentSessionCommand) => ({ ok: true, result: action === 'list' ? [session] : page }))
+  vi.stubGlobal('guguDesktop', { agentSessions: read })
   try {
     expect(desktopHistoryToWebShape(page).interactions).toEqual([item])
     expect(await listRealGuguSessions()).toMatchObject([{ state: 'waiting', hasPendingInteraction: true }])
-    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'waiting', hasPendingInteraction: true })
+    const scope = effectScope()
+    try {
+      const agents = scope.run(() => useExternalAgents())!
+      agents.sessions.value = await listRealGuguSessions()
+      read.mockClear()
+      await agents.selectSession('gugu:7')
+      expect(agents.selectedSessionId.value).toBe('gugu:7')
+      expect(read).not.toHaveBeenCalled()
+    } finally { scope.stop() }
     session.executionPhase = 'idle'
     item.resolved = true
     expect(await listRealGuguSessions()).toMatchObject([{ state: 'completed', hasPendingInteraction: false }])
-    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'completed', hasPendingInteraction: false })
+    expect(desktopHistoryToWebShape(page).interactions[0]?.resolved).toBe(true)
   } finally { vi.unstubAllGlobals() }
 })
 
@@ -616,4 +623,27 @@ it('桌面并发读取按会话合并，副本互不影响，完成后重新读�
     await list()
     expect(agentSessions).toHaveBeenCalledTimes(4)
   } finally { vi.unstubAllGlobals() }
+})
+
+it('并发状态查询不打断列表和历史合并，其他会话的变化只使列表失效', async () => {
+  let changed!: (id: number) => void
+  const calls: string[] = []
+  const gate = Promise.withResolvers<void>()
+  vi.stubGlobal('guguDesktop', {
+    onAgentRunChanged(listener: typeof changed) { changed = listener; return () => {} },
+    async agentSessions(command: DesktopAgentSessionCommand) {
+      calls.push(command.action)
+      await gate.promise
+      return { ok: true, result: command.action === 'list' ? [] : { messages: [] } }
+    },
+  })
+  const stop = subscribeDesktopAgentRunChanges(() => {})
+  try {
+    const read = () => [requestDesktopAgentSessions({ action: 'list' }), requestDesktopAgentSessions({ action: 'history', id: 7 })]
+    const tasks = [...read(), requestDesktopAgentSessions({ action: 'events', id: 9, stateOnly: true }), ...read()]
+    changed(9)
+    gate.resolve()
+    await Promise.all([...tasks, ...read()])
+    expect(calls).toEqual(['list', 'history', 'events', 'list'])
+  } finally { stop(); vi.unstubAllGlobals() }
 })
