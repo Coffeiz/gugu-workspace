@@ -4,7 +4,7 @@ import { smartHeading } from './smartPresentation'
 import { checkCount } from './smartValidation'
 import type { SmartNode } from './smartTree'
 
-type FigureNode = Extract<SmartNode, { type:'ring'|'sparkline'|'table' }>
+type FigureNode = Extract<SmartNode, { type:'ring'|'table' }>
 export function renderFigure(node:FigureNode) {
   const color = colorAttribute(node.color)
   const unit = escapeHtml(String(node.unit ?? ''))
@@ -17,21 +17,6 @@ export function renderFigure(node:FigureNode) {
       <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/>
         <circle cx="50" cy="50" r="44" opacity="${value === 0 ? 0 : 1}" stroke-dasharray="${value/max*length} ${length}" transform="rotate(-90 50 50)"/></svg>
       <div><strong>${value}${unit}</strong><small>${label}</small></div></div>`
-  }
-  if (node.type === 'sparkline') {
-    const values = node.values as number[]
-    const labels = node.labels as string[] | undefined
-    const min = Math.min(0, ...values), max = Math.max(0, ...values)
-    const last = values.length - 1
-    const y = (v:number) => max === min ? 32 : 59 - 54 * (v-min)/(max-min)
-    const points = values.map((v,i) => `${4+240*i/last},${y(v)}`).join(' ')
-    const desc = values.map((v,i) => escapeHtml(labels?.[i] ?? '') + ' ' + v + unit).join(', ')
-    return `<div class="smart-spark"${color}><strong>${values[last]}${unit}</strong>
-      <svg viewBox="0 0 248 64" role="img" aria-label="${desc}">
-        <polygon points="4,${y(0)} ${points} 244,${y(0)}" fill="currentColor" opacity=".12"/>
-        <polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
-        <circle cx="244" cy="${y(values[last]!)}" r="4" fill="currentColor"/>
-      </svg>${labels ? `<small>${escapeHtml(labels[0]!)}<span>${escapeHtml(labels[last]!)}</span></small>` : ''}</div>`
   }
   const cols = node.columns as string[]
   checkCount(node.rows,'row',1,24)

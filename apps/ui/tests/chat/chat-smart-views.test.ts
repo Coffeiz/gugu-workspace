@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { packSmartCards } from '@/components/common/chat/messages/smart/smartLayoutFlow'
+import { packSmartCards, planLayout } from '@/components/common/chat/messages/smart/layout/plan'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -1093,7 +1093,11 @@ it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据
   }
   @grid(2) {
     @ring(label: "完成率", value: 75, unit: "%")
-    @sparkline(values: [-2,0,2], labels: [甲,乙,丙], span: 2)
+    @chart("净增", kind: line, compact: true, span: 2) {
+      @point("甲", -2)
+      @point("乙", 0)
+      @point("丙", 2)
+    }
   }
   @collapse(label: "明细") {
     @table(columns: [工序,数量]) {
@@ -1103,8 +1107,8 @@ it('增强视图在 Markdown 清洗后保留结构、逻辑引用及可读数据
 }`)
   expect(host.querySelector('[data-smart-error]')).toBeNull()
   expect(host.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('75')
-  expect(host.querySelector('polyline')?.getAttribute('points')).not.toContain('NaN')
-  expect(host.querySelector('summary')?.textContent).toContain('明细')
+  expect(host.querySelectorAll('[data-smart-compact] [data-smart-point]')).toHaveLength(3)
+  expect(host.querySelector('.smart-collapse summary')?.textContent).toContain('明细')
   expect(host.querySelector('td')?.textContent).toBe('<img src=x>')
   expect(host.querySelector('img,script')).toBeNull()
   expect(host.querySelector('[data-smart-objects]')?.getAttribute('data-smart-objects')).toContain('/personal/封面.png')
@@ -1173,7 +1177,9 @@ it.each([
 
 it.each([
   '@ring(label: "a", value: 110)',
-  '@sparkline(values: [1])', '@sparkline(values: [1,2], labels: [甲])',
+  '@sparkline(values: [1,2])',
+  '@chart("分布", kind: pie, compact: true) {\n  @point("甲", 1)\n}',
+  '@chart("趋势", kind: line, compact: "true") {\n  @point("甲", 1)\n}',
   '@table(columns: [a,b]) {\n  @row(values: [1])\n}', '@icon(name: unknown)',
   '@image(src: "https://example.com/a.png", alt: "a")', '@image(src: "/personal/../x.png", alt: "a")',
   '@image(src: "/personal/a.html", alt: "a")',
@@ -1556,6 +1562,126 @@ it('图表与短指标默认纵排并保留阅读顺序，条件隐藏的指标�
   expect(hidden.querySelector('[data-columns="2"]')).toBeNull()
 })
 
+it('文字组件共享行内格式，保留署名、配色和字号，代码中的标记不展开', () => {
+  const host = render(`@title("**交付**进度", size: xl, weight: bold)
+@text("*校对* ~~初稿~~ ==今日== \`==原文==\` [详情](https://example.org/report)")
+@hint("核对 **日期**")
+@quote("保留 *暖光*", source: "策展人", color: teal)
+@highlight("已确认", color: sage)`)
+  expect(host.querySelector('[data-smart-error],[data-smart-warning]')).toBeNull()
+  expect(host.querySelector('[data-ui-size="xl"] strong')?.textContent).toBe('交付')
+  expect(host.querySelector('del')?.textContent).toBe('初稿')
+  expect(host.querySelector('code')?.textContent).toBe('==原文==')
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://example.org/report')
+  expect(host.querySelector('.is-hint strong')?.textContent).toBe('日期')
+  expect(host.querySelector('blockquote em')?.textContent).toBe('暖光')
+  expect(host.querySelector('blockquote cite')?.textContent).toBe('策展人')
+  expect(Array.from(host.querySelectorAll('mark'), el => el.textContent)).toEqual(['今日','已确认'])
+  expect(host.querySelector('[data-smart-color="sage"] mark')).not.toBeNull()
+})
+
+it('行内格式不加载图片、不解析 HTML、不生成内部操作链接或含凭据的链接', () => {
+  const host = render(`@text("<img src=x onerror=alert(1)> ![图](https://example.org/a) [脚本](javascript:alert(1)) [本地](#local-file/x) [用户](https://user@example.org/) https://example.org")
+@quote("<b>正文</b>", source: "<a>署名</a>")`)
+  expect(host.querySelector('a,img,b,[onerror],[data-smart-error]')).toBeNull()
+  expect(host.textContent).toContain('<b>正文</b>')
+  expect(host.querySelector('cite')?.textContent).toBe('<a>署名</a>')
+})
+
+it('旧文字 variant 逐项报错，不影响按钮的 variant 和相邻正文', () => {
+  const host = render(`@text("旧标题", variant: title)
+@text("旧提示", variant: hint)
+@text("旧正文", variant: body)
+@button("详情", variant: tile, url: "https://example.org/")
+@text("新正文")`)
+  expect(host.querySelectorAll('[data-smart-error]')).toHaveLength(3)
+  expect(host.querySelector('a')?.textContent).toContain('详情')
+  expect(host.textContent).toContain('新正文')
+})
+
+it('短时间线默认可横排，纵排指令、长文和超量节点保持纵向，标题与日期不丢失', () => {
+  function timeline(n: number, orientation = 'auto', detail = '展厅') {
+    const body = Array.from({length:n}, (_,i) => `  @item("评审${i}", when: "周五", detail: "${detail}")`)
+    const view = render([`@timeline("计划", orientation: ${orientation}) {`, ...body, '}'].join('\n'))
+    expect(view.querySelectorAll('li')).toHaveLength(n)
+    expect(view.textContent).toContain('周五')
+    return view.querySelector<HTMLElement>('.chat-smart-timeline')!.dataset.smartOrientation
+  }
+  expect(timeline(1)).toBe('vertical')
+  expect(timeline(2)).toBe('horizontal')
+  expect(timeline(5)).toBe('horizontal')
+  expect(timeline(6)).toBe('vertical')
+  expect(timeline(3, 'vertical')).toBe('vertical')
+  expect(timeline(3, 'auto', '详细交付说明'.repeat(8))).toBe('vertical')
+  expect(timeline(3, 'horizontal', '详细交付说明'.repeat(8))).toBe('horizontal')
+})
+
+it('双列仅释放独立尾项，显式样式和条件内的里程碑保持归属', () => {
+  for (const params of ['', '(surface: card)', '(when: "more:true")']) {
+    const view = render(`@state(more: false)
+@grid(2) {
+  @text("简介")
+  @stack${params} {
+    @text("安排")
+    @timeline("计划") {
+      @item("出发", when: "周一")
+      @item("到达", when: "周二")
+    }
+  }
+}`)
+    const dates = view.querySelector('.chat-smart-timeline')!
+    expect(dates.textContent).toContain('到达')
+    expect(dates.parentElement!.dataset.columns).toBe(params ? '1' : '2')
+    expect(dates.matches('[data-columns="2"] > [data-ui-span="2"]')).toBe(!params)
+  }
+})
+
+it('流式收尾将换算组提升到整行时保留已编辑的数字和焦点', async () => {
+  const { createApp, h, nextTick, ref } = await import('vue')
+  const { default: Citations } = await import('@/components/common/chat/messages/GuguChatCitations.vue')
+  const source = `~~~gugu-ui
+@grid(2) {
+  @text("总览")
+  @stack {
+    @text("进度")
+    @input("完成", id: done, inputType: number, value: 2)
+    @input("总数", id: total, inputType: number, value: 10)
+    @metric("完成率", bind: ratio(done,total), unit: "%")
+    @switch("视图") {
+      @option("进度", id: first) {
+        @text("初始视图")
+      }
+      @option("说明", id: second) {
+        @text("已选视图")
+      }
+    }
+  }
+}
+`
+  const presenting = ref(true)
+  const host = document.body.appendChild(document.createElement('div'))
+  const app = createApp({ render: () => h(Citations, {
+    html: presenting.value ? renderMdStream(source) : renderMd(source + '~~~'),
+    text: presenting.value ? source : source + '~~~', presenting: presenting.value,
+  }) }).use(i18n)
+  app.mount(host)
+  try {
+    const input = host.querySelector('input')!
+    host.querySelector<HTMLButtonElement>('[data-smart-choice="second"]')!.click()
+    input.value = '7'
+    input.focus()
+    presenting.value = false
+    await nextTick()
+    expect(host.querySelector('input')?.value).toBe('7')
+    expect(document.activeElement).toBe(input)
+    expect(host.textContent).toContain('70%')
+    expect(host.querySelector('[data-smart-panel]:not([hidden])')?.textContent).toContain('已选视图')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('未知多层容器恢复四区十七项，保留原序，不解释比例或注册列表', () => {
   const groups = [4,6,4,3].map((count,i) => [
     `@section("主题${i}") {`, `@list(id: group${i}) {`,
@@ -1663,4 +1789,56 @@ it('未知容器中静态图表和表格仍须校验，越界和筛选分支整�
   expect(host.textContent).toContain('末尾')
   expect(host.textContent).not.toMatch(/缺列|条件图|不可见|越界/)
   expect(host.querySelector('[data-smart-filter]')).toBeNull()
+})
+
+it('同一组尺寸按空间选择对齐、补位或跨列，优先遵守可读宽度和固定跨度', () => {
+  const card = (height:number, wideHeight=height) => ({height,wideHeight,minWidth:300,preferredWidth:360})
+  expect(planLayout([card(100),card(100),card(90),card(90)],900,8).mode).toBe('rows')
+  expect(planLayout([card(300),card(80),card(80),card(80)],900,8).mode).toBe('packed')
+  expect(planLayout([card(550,280),card(120)],1000,8).full).toEqual([true,true])
+  expect(planLayout([card(100),card(100),card(150,75)],1000,8).full).toEqual([false,false,true])
+  expect(planLayout([card(40),card(40),{...card(60),minWidth:500}],900,8).full[2]).toBe(true)
+  expect(planLayout([card(40),{...card(40),span:2},card(40)],900,8).full[1]).toBe(true)
+  expect(planLayout([card(100),card(100)],719,8).mode).toBe('single')
+  expect(planLayout([card(101),card(100),card(90),card(90)],900,8,'rows').mode).toBe('rows')
+})
+
+it('同一分区的独立对象自动分列，正文、条件、面板和显式单列不被穿透', () => {
+  const content = '@project(1)\n@event(2)'
+  const view = render(`@section("概览") {
+@text("安排")
+${content}
+@hint("相关资料")
+@panel("附件") {
+${content}
+}
+@grid(1) {
+${content}
+}
+}`)
+  expect(view.querySelectorAll('[data-columns="2"]')).toHaveLength(1)
+  expect(view.querySelectorAll('[data-columns="2"] [data-smart-objects]')).toHaveLength(2)
+  expect(view.querySelectorAll('[data-smart-objects]')).toHaveLength(6)
+  const hidden = render(`@state(more: false)
+@grid(2) {
+@text("已公开")
+@stack(when: "more:true") {
+${content}
+}
+}`)
+  expect(hidden.querySelectorAll('[hidden] [data-smart-objects]')).toHaveLength(2)
+})
+
+it('同类短列表优先跟随详情，跨列等待会留下明显空白时允许错开，强制跨列仍等待两列', () => {
+  const cards = [139,139,129,139,139,129,36,129,70,80].map((height,i) => ({
+    height, wideHeight:height, minWidth:300, preferredWidth:360,
+    follow:i === 6 || i === 8, span:i === 9 ? 2 as const : undefined,
+  }))
+  const plan = planLayout(cards,850,8)
+  const positions = packSmartCards(cards.map((card,i) => ({...card, full:plan.full[i]!})),8,plan.mode)
+  expect(positions[6]).toEqual({column:positions[5]!.column, top:positions[5]!.top+129+8})
+  expect(positions[7]).toEqual({column:positions[4]!.column, top:positions[4]!.top+139+8})
+  expect(positions[8]).toEqual({column:positions[6]!.column, top:positions[6]!.top+36+8})
+  expect(positions[9]).toEqual({column:'1 / -1',top:Math.max(positions[7]!.top+129,positions[8]!.top+70)+8})
+  expect(planLayout(cards,360,8).full.every(Boolean)).toBe(true)
 })

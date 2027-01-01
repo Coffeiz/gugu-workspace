@@ -76,12 +76,10 @@
 :deep(.smart-ring > *) { grid-area:1/1; min-width:0; overflow-wrap:anywhere }
 :deep(.smart-ring > div) { padding:12% }
 :deep(.smart-ring strong) { font-size:var(--font-size-xl) }
-:deep(:is(.smart-ring,.smart-spark) > svg) { width:100%; display:block; color:var(--smart-view-color,var(--action-primary)) }
+:deep(.smart-ring > svg) { width:100%; display:block; color:var(--smart-view-color,var(--action-primary)) }
 :deep(.smart-ring circle) { fill:none; stroke:currentColor; stroke-width:8; stroke-linecap:round }
 :deep(.smart-ring circle:first-child) { opacity:.18 }
-:deep(.smart-ring small), :deep(.smart-spark small) { display:block; color:var(--content-secondary); font-size:var(--font-size-sm) }
-:deep(.smart-spark small) { display:flex; justify-content:space-between }
-:deep(.smart-spark > strong) { display:block; text-align:end; font-size:var(--font-size-sm) }
+:deep(.smart-ring small) { display:block; color:var(--content-secondary); font-size:var(--font-size-sm) }
 :deep(.chat-smart-layout-view [data-ui-surface="none"]) { background:none; border:0; padding:0 }
 :deep(.chat-smart-layout-view [data-ui-surface="soft"]) { background:var(--surface-soft) }
 :deep(.chat-smart-layout-view [data-ui-surface="card"]) { background:var(--surface-card-solid) }

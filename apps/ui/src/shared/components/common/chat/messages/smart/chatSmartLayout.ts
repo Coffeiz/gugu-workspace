@@ -1,4 +1,5 @@
-import { metricGroup } from './smartMetrics'
+import { autoSpan, columnContext, horizontalTimeline, layoutGroup, type Group } from './layout/semantics'
+import { renderSmartInline, smartUrlTarget } from './smartText'
 import { iconSlot, smartHeading, smartNotice } from './smartPresentation'
 import { iconExamples } from './smartIcons'
 import { svgSlot } from '@/utils/chart/chatSvg'
@@ -54,15 +55,7 @@ function bindingAttributes(value: unknown) {
 function actionTarget(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const action = value as Fields
-  if (action.type === 'open-url') {
-    if (typeof action.url !== 'string' || action.url.length > 4096 || !/^https?:\/\//i.test(action.url)) return null
-    try {
-      const url = new URL(action.url)
-      return !url.username && !url.password ? { tag: 'a' as const, attrs: ` href="${escapeHtml(url.href)}"` } : null
-    } catch {
-      return null
-    }
-  }
+  if (action.type === 'open-url') return smartUrlTarget(action.url)
   if (action.type === 'open-object' && (action.kind === 'file' || action.kind === 'folder')) {
     if (typeof action.id !== 'string' || action.id.length > 2048 || !/^\/(?:personal|project|workspace)\//u.test(action.id)) return null
     if (/[\\?#\u0000-\u001f\u007f]/u.test(action.id) || action.id.split('/').includes('..')) return null
@@ -117,7 +110,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     controlIds.add(key)
     return key
   }
-  function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false, groupMetrics = true) {
+  function renderGroup(children: SmartNode[] | undefined, depth: number, group: Group = {}) {
     if (partial && children == null) return ''
     if (!Array.isArray(children)) throw new SmartIssue('childrenHint')
     const items = children
@@ -130,7 +123,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       const previousDependencies = dependentBlocks.length
       let issue: unknown
       try {
-        const component = render(child, depth + 1, columns)
+        const column = !partial && !warnings.get(child)?.length && columnContext(group, child, items.length)
+        const component = render(child, depth + 1, group.columns, column)
         if (component) {
           parts.push(component)
           continue
@@ -144,23 +138,14 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       dependentBlocks.length = previousDependencies
       if (!partial) parts.push(failure(child, issue))
     }
-    let html = ''
-    for (let i = 0; i < parts.length;) {
-      const metrics = !partial && groupMetrics && metricGroup(items, parts, i)
-      if (metrics) {
-        html += metrics.html
-        i = metrics.end
-      } else html += parts[i++]
-    }
-    if (inline) return html
-    return html ? `<div class="chat-smart-layout" data-columns="${columns}">${html}</div>` : ''
+    return layoutGroup(items, parts, group, partial)
   }
 
-  function render(component: SmartNode, depth: number, columns = 1): string {
+  function render(component: SmartNode, depth: number, columns = 1, column = false): string {
     if (depth > 6 || ++count > 80) throw new SmartIssue('limitHint')
     const attrs = presentationAttributes(component)
-    const spanAttr = columns === 2 && component.span === 2 ? ' data-ui-span="2"' : ''
-    let html = renderComponent(component, depth)
+    const spanAttr = (columns === 2 && component.span === 2) || autoSpan(component) ? ' data-ui-span="2"' : ''
+    let html = renderComponent(component, depth, column)
     if (attrs) html = html.replace(/^<([a-z0-9]+)/, `<$1${attrs}`)
     const notices = warnings.get(component)
     if (html && !partial && notices?.length) {
@@ -216,15 +201,14 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     return `<!--smart-dependency-${dependentBlocks.push({ component, html: result, ready }) - 1}-->`
   }
 
-  function renderComponent(component: SmartNode, depth: number): string {
+  function renderComponent(component: SmartNode, depth: number, column = false): string {
     switch (component.type) {
       case 'svg': {
         if (!parseSmartSvg(component.drawing)) throw new SmartIssue('svgHint')
         return `<div class="smart-vector" data-smart-alt="${text(component.alt)}">${svgSlot(component.drawing)}</div>`
       }
       case 'table':
-      case 'ring':
-      case 'sparkline': return renderFigure(component)
+      case 'ring': return renderFigure(component)
       case 'badge':
       case 'avatar': {
         const label = text(component.label,80)
@@ -239,17 +223,17 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         return `<span class="smart-glyph"${colorAttribute(component.color)}>${icon}</span>`
       }
       case 'collapse': {
-        const body = renderGroup(component.children,1,depth)
+        const body = renderGroup(component.children, depth)
         return `<details class="smart-collapse">${smartHeading(component, 'summary', t('detailsLabel'))}${body}</details>`
       }
       case 'row':
-        return `<div class="smart-inline">${renderGroup(component.children, 1, depth, true)}</div>`
+        return `<div class="smart-inline">${renderGroup(component.children, depth, {kind:'row'})}</div>`
       case 'callout': {
         const icon = iconSlot(component.icon)
-        return `<div class="smart-callout"${colorAttribute(component.color)}>${icon}${renderGroup(component.children,1,depth)}</div>`
+        return `<div class="smart-callout"${colorAttribute(component.color)}>${icon}${renderGroup(component.children, depth)}</div>`
       }
       case 'hero':
-        return `<section class="smart-hero">${renderGroup(component.children,1,depth)}</section>`
+        return `<section class="smart-hero">${renderGroup(component.children, depth)}</section>`
       case 'image':
       case 'object':
       case 'object-list': {
@@ -271,9 +255,9 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         const label = component.label == null || component.label === '' ? '' : text(component.label)
         const labelAttrs = label ? ` aria-label="${label}"` : ''
         const title = smartHeading(component)
-        const header = component.header == null ? '' : renderGroup(component.header, 1, depth)
-        const body = renderGroup(component.children, 1, depth)
-        const footer = component.footer == null ? '' : renderGroup(component.footer, 1, depth)
+        const header = component.header == null ? '' : renderGroup(component.header, depth)
+        const body = renderGroup(component.children, depth)
+        const footer = component.footer == null ? '' : renderGroup(component.footer, depth)
         const scrollAttrs = height === 'auto' ? '' : ` tabindex="0"${label ? ` role="region"${labelAttrs}` : ''}`
         return `<section class="chat-smart-panel"${colorAttribute(component.color)} data-smart-height="${height}"${labelAttrs}>
           ${title || header ? `<header>${title}${header}</header>` : ''}
@@ -284,7 +268,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'toolbar': {
         const orientation = component.orientation ?? 'horizontal'
         if (orientation !== 'horizontal' && orientation !== 'vertical') throw new Error()
-        const children = renderGroup(component.children, 1, depth, true, false)
+        const children = renderGroup(component.children, depth, {kind:'inline'})
         const groupAttrs = component.label == null ? '' : ` role="group" aria-label="${text(component.label)}"`
         return children ? `<div class="chat-smart-toolbar" data-smart-orientation="${orientation}"${groupAttrs}>${children}</div>` : ''
       }
@@ -300,7 +284,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
             <strong class="chat-smart-label">${target ? `<${target.tag}${target.attrs}>${title}</${target.tag}>` : title}</strong>${detail}</li>`
         }).join('')
         const heading = component.label == null ? '' : `<h4>${text(component.label)}</h4>`
-        return `<section class="chat-smart-section chat-smart-timeline">${heading}<ol>${items}</ol></section>`
+        return `<section class="chat-smart-section chat-smart-timeline" data-smart-orientation="${horizontalTimeline(component) ? 'horizontal' : 'vertical'}">${heading}<ol>${items}</ol></section>`
       }
       case 'ranking': {
         checkCount(component.criteria, 'criterion', 2, 8)
@@ -339,7 +323,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           if (step.required != null && !Array.isArray(step.required)) throw new Error()
           const required = Array.isArray(step.required) ? step.required.map(id) : []
           const before = new Set(controlIds)
-          const content = renderGroup(step.children, 1, depth)
+          const content = renderGroup(step.children, depth)
           if (required.some(key => before.has(key) || !controlIds.has(key))) throw new SmartIssue('typeHint', lines.get(step), { field: 'required' })
           const previous = index ? `<button class="chat-smart-local-button" type="button" data-smart-step="previous">${t('previousStep')}</button>` : ''
           const next = index + 1 < steps.length ? `<button class="chat-smart-local-button" type="button" data-smart-step="next">${t('nextStep')}</button>` : ''
@@ -362,7 +346,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         const buttons = options.map((option, index) =>
           `<button type="button" data-smart-choice="${keys[index]}" aria-pressed="${keys[index] === active}">${text(option.label, 80)}</button>`).join('')
         const panels = options.map((option, index) =>
-          `<div data-smart-panel="${keys[index]}"${keys[index] === active ? '' : ' hidden'}>${renderGroup(option.children, 1, depth)}</div>`).join('')
+          `<div data-smart-panel="${keys[index]}"${keys[index] === active ? '' : ' hidden'}>${renderGroup(option.children, depth)}</div>`).join('')
         return `<div class="chat-smart-switch"${stateKey ? ` data-smart-state-key="${stateKey}"` : ''}><div class="chat-smart-switch-options" role="group" aria-label="${text(component.label)}">${buttons}</div>${panels}</div>`
       }
       case 'stack':
@@ -370,16 +354,26 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'grid': {
         if (component.type === 'grid' && !partial && !component.children?.length) throw new SmartIssue('gridHint')
         const columns = component.type === 'grid' && component.columns === 2 ? 2 : 1
-        const group = renderGroup(component.children, columns, depth, false, component.type !== 'grid')
-        if (!group) return ''
-        if (component.type !== 'section') return group
-        const heading = smartHeading(component)
-        return `<section class="chat-smart-section">${heading}${group}</section>`
+        return renderGroup(component.children, depth, {
+          kind: component.type, columns, column,
+          ordered: plainText.has(component) || component.when != null || Object.keys(component).some(isPresentationField),
+          heading: component.type === 'section' ? smartHeading(component) : '',
+        })
       }
-      case 'text': {
-        const variant = component.variant ?? 'body'
-        if (variant !== 'title' && variant !== 'body' && variant !== 'hint') throw new Error()
-        return `<div class="chat-smart-text is-${variant}"${colorAttribute(component.color)}>${iconSlot(component.icon)}<span>${text(component.text, 1000)}</span></div>`
+      case 'title':
+      case 'hint':
+      case 'text':
+      case 'highlight':
+      case 'quote': {
+        const kind = component.type
+        const body = plainText.has(component) ? text(component.text, 1000) : renderSmartInline(component.text)
+        const color = colorAttribute(component.color)
+        if (kind === 'quote') {
+          const cite = component.source ? `<cite>${text(component.source)}</cite>` : ''
+          return `<blockquote class="chat-smart-text is-quote"${color}>${iconSlot(component.icon ?? 'ri-double-quotes-l')}<span>${body}${cite}</span></blockquote>`
+        }
+        const content = kind === 'highlight' ? `<mark>${body}</mark>` : body
+        return `<div class="chat-smart-text is-${kind === 'text' ? 'body' : kind}"${color}>${iconSlot(component.icon)}<span>${content}</span></div>`
       }
       case 'metric': {
         const binding = bindingAttributes(component.bind)
@@ -488,9 +482,15 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           const value = item.value === null ? null : number(item.value)
           return `<li data-smart-point${value === null ? '' : ` data-smart-compare="${value}"`}><span>${kind === 'pie' ? swatch(palette[index]!) : ''}${text(item.label, 80)}</span><strong>${value === null ? '—' : `${value}${unit}`}</strong></li>`
         }).join('')
-        return `<figure class="chat-smart-chart" data-smart-chart="${kind}" data-smart-chart-unit="${unit}"${colorAttribute(component.color)}${source ? ` data-smart-filter="${source}" data-smart-operator="${filter?.operator}"` : ''}>
-          ${smartHeading(component, 'figcaption')}
+        const compact = component.compact === true
+        const heading = smartHeading(component, compact ? 'h4' : 'figcaption')
+        const totals = compact ? (multi
+          ? datasets.map(({label}, i) => `<span>${swatch(palette[i]!)}${label} <strong data-smart-last></strong></span>`).join('')
+          : '<strong data-smart-last></strong>') : ''
+        return `<figure class="chat-smart-chart"${compact ? ' data-smart-compact' : ''} data-smart-chart="${kind}" data-smart-chart-unit="${unit}"${colorAttribute(component.color)}${source ? ` data-smart-filter="${source}" data-smart-operator="${filter?.operator}"` : ''}>
+          ${compact ? `<div class="smart-chart-head">${heading}<div class="smart-chart-values">${totals}</div></div>` : heading}
           <div class="chat-smart-chart-canvas"><canvas aria-hidden="true"></canvas></div>
+          ${compact ? '<div class="smart-chart-range"><span></span><span></span></div>' : ''}
           ${kind === 'pie' ? '<ul class="chat-smart-pie-legend" data-smart-pie-legend hidden></ul>' : ''}
           <details><summary><span data-smart-chevron aria-hidden="true"></span>${t('chartData')}</summary><ul>${rows}</ul></details>
           <p class="chat-smart-view-notice" data-smart-empty hidden>${t('empty')}</p>

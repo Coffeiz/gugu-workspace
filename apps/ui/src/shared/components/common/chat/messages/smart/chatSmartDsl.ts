@@ -40,7 +40,8 @@ const references = new Map<string, ObjectKind>(objectKinds.flatMap(kind => [
   [kind, kind], [plurals[kind], kind],
 ] as const))
 const positions = new Map(Object.entries({
-  grid: 'columns', text: 'text', icon: 'name', row: 'values', svg:'alt',
+  title: 'text', text: 'text', hint: 'text', quote: 'text', highlight: 'text',
+  grid: 'columns', icon: 'name', row: 'values', svg:'alt',
 } as const))
 const structuralKeys = new Set(['children', ...slots, ...dslRows.values()])
 const namePattern = /^[a-zA-Z][\w-]*$/u
@@ -214,7 +215,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     if (flow.length) groups.children = sequence(flow,name as FlowParent)
     // 叶子节点不携带分支，保持判别联合的子项约束。
     if (name === 'divider' || name === 'badge' || name === 'avatar' || name === 'image' ||
-        name === 'icon' || name === 'ring' || name === 'sparkline') return { ...node, type:name }
+        name === 'icon' || name === 'ring') return { ...node, type:name }
     return { ...node, ...groups, type: name }
   }
 

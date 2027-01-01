@@ -55,7 +55,7 @@ import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chat
 import { applySmartColors } from './smart/smartColors'
 import { createObjectPool } from './smart/objectData'
 import { PhMapPin, PhTrendUp } from '@phosphor-icons/vue'
-import { observeSmartLayout } from './smart/smartLayoutFlow'
+import { observeSmartLayout } from './smart/layout/observe'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
 

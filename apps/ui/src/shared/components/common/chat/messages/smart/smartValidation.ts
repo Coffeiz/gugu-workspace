@@ -12,7 +12,7 @@ export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHi
   | 'rowParentHint' | 'rowRootHint' | 'itemOwnerHint' | 'itemLeafHint'
   | 'jsonHint' | 'fieldHint' | 'requiredHint' | 'typeHint' | 'enumHint' | 'rowValueHint'
   | 'sliderBoundsHint' | 'sliderStepHint' | 'sliderValueHint' | 'progressHint' | 'labelsHint'
-  | 'columnsHint' | 'seriesHint' | 'pieHint' | 'pointHint' | 'chartHint' | 'childrenHint' | 'limitHint' | 'filterFormatHint'
+  | 'columnsHint' | 'seriesHint' | 'pieHint' | 'pointHint' | 'chartHint' | 'compactChartHint' | 'childrenHint' | 'limitHint' | 'filterFormatHint'
 
 // 只携带白名单字段名、约束和围栏内行号，不把原文、异常或输入值交给界面。
 export class SmartIssue extends Error {
@@ -32,6 +32,7 @@ type Schema = { fields: Record<string, Rule>; required?: string[] }
 const title = { label: 'text', icon: 'text' } as const
 const heading = { ...title, detail: 'text' } as const
 const measure = { ...title, unit: 'text', bind: 'custom', color: 'color' } as const
+const prose: Schema = { fields: { text: 'text', icon: 'text', color: 'color' }, required: ['text'] }
 const link = { ...title, detail: 'text', action: 'group' } as const
 
 // 在简写展开后校验。数值之间的关系、引用和子项数量由对应组件处理。
@@ -45,24 +46,24 @@ const components: Record<keyof typeof branches, Schema> = {
   image: { fields: { src: 'text', alt: 'text' }, required: ['src','alt'] },
   icon: { fields: { name: 'text', color: 'color' }, required: ['name'] },
   ring: { fields: { label:'text', value:'number', max:'number', unit:'text', color:'color' }, required:['label','value'] },
-  sparkline: { fields: { values:'custom', labels:'custom', unit:'text', color:'color' }, required:['values'] },
   table: { fields: { ...heading, columns:'custom' }, required:['columns'] },
   stack: { fields: {} },
   section: { fields: heading },
   grid: { fields: { columns: 'custom' } },
   panel: { fields: { ...heading, color:'color', height: ['auto','compact','regular','tall'] } },
   toolbar: { fields: { label: 'text', orientation: ['horizontal','vertical'] } },
-  text: { fields: { text: 'text', icon: 'text', variant: ['body','title','hint'], color: 'color' }, required: ['text'] },
+  title: prose, text: prose, hint: prose, highlight: prose,
+  quote: { ...prose, fields: { ...prose.fields, source: 'text' } },
   metric: { fields: { ...measure, value: 'scalar' }, required: ['label'] },
   progress: { fields: { ...measure, value: 'number', max: 'number' }, required: ['label'] },
   slider: { fields: { ...title, id: 'id', min: 'number', max: 'number', step: 'number', value: 'number', color: 'color' },
     required: ['id','label','min','max','value'] },
   input: { fields: { id: 'id', label: 'text', inputType: ['number','text'], value: 'scalar' }, required: ['id','label','inputType'] },
   button: { fields: { ...title, variant: ['tile','icon','default'], action: 'group' }, required: ['label','action'] },
-  chart: { fields: { ...heading, kind: ['bar','line','pie'], labels: 'custom', filter: 'custom', color: 'color', unit: 'text' },
+  chart: { fields: { ...heading, kind: ['bar','line','pie'], compact: 'boolean', labels: 'custom', filter: 'custom', color: 'color', unit: 'text' },
     required: ['kind'] },
   list: { fields: { ...heading, id: 'id', filter: 'custom' } },
-  timeline: { fields: { label: 'text' } },
+  timeline: { fields: { label: 'text', orientation: ['auto','horizontal','vertical'] } },
   checklist: { fields: { label: 'text', id: 'id' }, required: ['id'] },
   switch: { fields: { label: 'text', state: 'id', default: 'id' }, required: ['label'] },
   wizard: { fields: { label: 'text' } },
@@ -177,7 +178,9 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
       // 仅忽略已知展示属性。拼写错误、未知字段和行为字段不能自动放行。
       const supported = Object.hasOwn(fields, field)
       const caption = field === 'label' || field === 'detail'
-      if (!parent && ((!supported && ['color','icon','detail','variant','height','orientation'].includes(field)) ||
+      const optionalStyle = ['color','icon','detail','height','orientation'].includes(field) ||
+        (field === 'variant' && !Object.hasOwn(fields, 'text'))
+      if (!parent && ((!supported && optionalStyle) ||
           (caption && Object.hasOwn(fields, 'detail') && (typeof value !== 'string' || !value.trim() ||
             value.length > (field === 'label' ? 160 : 320))))) {
         warnings.push({kind:'layout', line, field})
@@ -219,14 +222,8 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
         cols.some(v => typeof v !== 'string' || !v.trim() || v.length > 80))
       throw new SmartIssue('typeHint', line, { field:'columns' })
   }
-  if (name === 'sparkline') {
-    const values = data.values, labels = data.labels
-    if (!Array.isArray(values) || values.length < 2 || values.length > 40 || !values.every(isSmartNumber))
-      throw new SmartIssue('typeHint', line, { field:'values' })
-    if (labels !== undefined && (!Array.isArray(labels) || labels.length !== values.length ||
-        labels.some(v => typeof v !== 'string' || !v.trim() || v.length > 80)))
-      throw new SmartIssue('typeHint', line, { field:'labels' })
-  }
+  if (name === 'chart' && data.kind === 'pie' && data.compact === true)
+    throw new SmartIssue('compactChartHint', line)
   if (name === 'progress' || name === 'ring') {
     const value = data.value ?? 0
     const max = data.max ?? 100

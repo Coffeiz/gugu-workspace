@@ -78,9 +78,8 @@
 :deep(.chat-smart-layout) { display: grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start; gap: var(--smart-gap); min-width: 0; }
 
 :deep(.chat-smart-layout.is-packed) { grid-template-columns:repeat(2,minmax(0,1fr)); }
-:deep(.chat-smart-layout.is-packed > [data-ui-span="2"]) { grid-column:1/-1; }
 :deep(.chat-smart-layout.is-packed > *) {
-  grid-row:1; grid-column:var(--flow-column); margin-block-start:var(--flow-start);
+  grid-row:1; grid-column:var(--flow-column,1); margin-block-start:var(--flow-start,0px);
   min-width:0; align-self:start;
 }
 
@@ -110,6 +109,32 @@
 :deep(.chat-smart-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
 :deep(.chat-smart-text.is-title) { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); }
 :deep(.chat-smart-text.is-hint) { color: var(--content-secondary); font-size: var(--font-size-sm); }
+:deep(.chat-smart-text > span) { min-width: 0; }
+:deep(.chat-smart-text.is-quote) {
+  --quote-color: var(--smart-view-color, var(--action-primary));
+  margin: 0;
+  padding: var(--space-md);
+  border: 0;
+  border-inline-start: 3px solid var(--quote-color);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--quote-color) 16%, transparent);
+  color: var(--content-body);
+}
+:deep(.chat-smart-text cite) {
+  display: block; margin-top: var(--space-xs);
+  font-style: normal; color: var(--content-secondary); font-size: var(--font-size-sm);
+}
+:deep(.chat-smart-text mark) {
+  color: var(--content-primary); font-weight: var(--font-weight-medium);
+  padding-inline: var(--space-xs); border-radius: var(--space-xs);
+  background: color-mix(in srgb, var(--mark-color, var(--status-warning)) 40%, transparent);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+:deep(.chat-smart-text.is-highlight) { --mark-color: var(--smart-view-color, var(--status-warning)); }
+:deep(.chat-smart-text del) { color: var(--content-secondary); text-decoration: line-through; }
+:deep(.chat-smart-text em) { font-style: italic; }
+:deep(.chat-smart-text a) { color: var(--content-link); }
+:deep(.chat-smart-text a:hover) { text-decoration: underline; }
 :deep(.chat-smart-metric),
 :deep(.chat-smart-progress-block),
 :deep(.chat-smart-slider) {
@@ -133,7 +158,7 @@
   display:inline-block; width:8px; height:8px; margin-inline-end:var(--space-xs);
   border-radius:50%; color:var(--smart-view-color); background:currentColor;
 }
-:deep(.chat-smart-text[data-smart-color]),
+:deep(.chat-smart-text[data-smart-color]:not(.is-quote,.is-highlight)),
 :deep(.chat-smart-text[data-smart-color] > .chat-smart-icon),
 :deep(.chat-smart-metric[data-smart-color] > strong) {
   color: var(--smart-view-color);
@@ -344,6 +369,21 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(.chat-smart-chart) { font-size:var(--font-size-sm) }
 :deep(.chat-smart-chart figcaption) { color: var(--content-primary); font-weight: var(--font-weight-medium); }
 :deep(.chat-smart-chart-canvas) { position: relative; block-size: 198px; margin-block: 10px 8px; }
+:deep(.chat-smart-chart[data-smart-compact] .chat-smart-chart-canvas) {
+  block-size:76px; margin-block:var(--space-xs);
+}
+:deep(.smart-chart-head), :deep(.smart-chart-values), :deep(.smart-chart-range:not([hidden])) {
+  display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm); flex-wrap:wrap;
+}
+:deep(.smart-chart-head > h4) { margin:0; font-size:var(--font-size-sm); font-weight:var(--font-weight-medium) }
+:deep(.smart-chart-values) { margin-inline-start:auto; justify-content:flex-end; font-variant-numeric:tabular-nums }
+:deep(.smart-chart-values > strong) { font-size:var(--font-size-lg) }
+:deep(.smart-chart-range:not([hidden])) { flex-wrap:nowrap; color:var(--content-secondary); font-size:var(--font-size-xs) }
+:deep(.smart-chart-range span) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+/* 紧凑图默认收起数据入口，键盘聚焦时仍可查看完整数据。 */
+:deep(.chat-smart-chart[data-smart-compact] details:not([open],:focus-within)) {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:0;
+}
 :deep(.chat-smart-chart-canvas canvas) { color: var(--smart-view-color, var(--action-primary)); }
 :deep(.chat-smart-pie-legend:not([hidden])) {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-md);
@@ -489,4 +529,44 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 }
 :deep(.chat-smart-layout[data-columns="1"]:not(:has(> :not(.chat-smart-objects.is-compact))) > .is-compact + .is-compact) {
   border-block-start:1px solid var(--content-divider);
+}
+
+/* 关联控件只按自身可用空间换行，保留原节点、焦点和绑定。 */
+:deep(.smart-ratio),
+:deep(.chat-smart-timeline) { container-type:inline-size; min-width:0 }
+:deep(.smart-ratio > div),
+:deep(.smart-filter-group) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--smart-gap); min-width:0;
+}
+:deep(.smart-filter-group) { container-type:inline-size; grid-template-columns:repeat(2,minmax(0,1fr)) }
+:deep(.smart-filter-group > *) { grid-column:1/-1; min-width:0 }
+@container (min-width:380px) {
+  :deep(.smart-filter-group > .chat-smart-metric) { grid-column:auto; grid-row:3 }
+  :deep(.smart-ratio > div) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  :deep(.smart-ratio .chat-smart-metric) { grid-column:1/-1 }
+}
+@container (min-width:720px) {
+  :deep(.smart-ratio > div) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  :deep(.smart-ratio .chat-smart-metric) { grid-column:auto }
+  :deep(.md-view .chat-smart-timeline[data-smart-orientation="horizontal"] ol) {
+    grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); padding-block:var(--space-sm);
+  }
+  :deep(.md-view .chat-smart-timeline[data-smart-orientation="horizontal"] ol li) {
+    padding:var(--space-lg) var(--space-sm) 0 0; align-content:start;
+  }
+  :deep(.chat-smart-timeline[data-smart-orientation="horizontal"] li::before) { inset-inline-start:0 }
+  :deep(.chat-smart-timeline[data-smart-orientation="horizontal"] li[data-smart-time-state=""]::before) {
+    background:var(--action-primary);
+  }
+  :deep(.chat-smart-timeline[data-smart-orientation="horizontal"] ol li:not(:last-child)::after) {
+    inset-block:calc(var(--timeline-dot-top) + var(--timeline-dot-size) / 2 - 1px) auto;
+    inset-inline:calc(var(--timeline-dot-size) + var(--timeline-dot-gap)) var(--timeline-dot-gap);
+    inline-size:auto; block-size:2px;
+  }
+}
+
+/* 组合单元只提供尺寸偏好，实际列数由所在网格决定。 */
+:deep(.smart-resources) {
+  --flow-min:604px; --flow-ideal:800px;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--smart-gap); min-width:0;
 }

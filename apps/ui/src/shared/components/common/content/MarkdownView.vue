@@ -87,6 +87,25 @@ const rendered = computed(() =>
 // 1. preserveSmartBlocks：保留图表、输入框和展开区域的实时 DOM 状态；
 // 2. streamMotion（流式回复）：保持已生成的段落、代码块、表格节点不被重建，支持边生成边选中与操作。
 let previousMarkup: HTMLTemplateElement | undefined
+// 流式收尾可能将同一组控件提升到网格外层。只复用同一视图内、前后消毒快照一致的控件。
+function patchSmartView(live: HTMLElement, previous: HTMLElement, next: HTMLElement) {
+  const selector = 'input[data-smart-input], input[data-smart-slider], .chat-smart-switch'
+  const before = previous.querySelectorAll<HTMLElement>(selector)
+  const controls = live.querySelectorAll<HTMLElement>(selector)
+  const focus = live.ownerDocument.activeElement
+  patchMarkdownChildren(live, previous, next)
+  const after = next.querySelectorAll<HTMLElement>(selector)
+  const mounted = live.querySelectorAll<HTMLElement>(selector)
+  controls.forEach((control, i) => {
+    const old = before[i], updated = after[i], replacement = mounted[i]
+    if (!old || !updated || !replacement || live.contains(control)) return
+    if (old.isEqualNode(updated)) replacement.replaceWith(control)
+  })
+  if (focus instanceof HTMLElement && live.contains(focus) && focus !== live.ownerDocument.activeElement) {
+    focus.focus({ preventScroll: true })
+  }
+}
+
 function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
   const oldChildren = [...previous.childNodes]
   const newChildren = [...next.childNodes]
@@ -114,7 +133,8 @@ function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
         && !current.classList.contains('md-table-scroll')
         && !current.classList.contains('md-mermaid')
         && old.cloneNode().isEqualNode(child.cloneNode())) {
-        patchMarkdownChildren(current, old, child)
+        if (current.classList.contains('chat-smart-layout-view')) patchSmartView(current, old, child)
+        else patchMarkdownChildren(current, old, child)
         return
       }
     }

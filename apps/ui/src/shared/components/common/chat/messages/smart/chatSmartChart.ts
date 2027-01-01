@@ -119,6 +119,7 @@ export function mountSmartChart(root: HTMLElement) {
     return () => {}
   }
   const kind = root.dataset.smartChart === 'pie' ? 'smartPie' : root.dataset.smartChart === 'line' ? 'line' : 'bar'
+  const compact = root.hasAttribute('data-smart-compact')
   const unit = root.dataset.smartChartUnit ?? ''
   const legend = root.querySelector<HTMLElement>('[data-smart-pie-legend]')
   const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
@@ -149,6 +150,16 @@ export function mountSmartChart(root: HTMLElement) {
           return `${tooltipLabel({ raw, dataset })} (${(raw / total * 100).toFixed(1)}%)`
         },
       } } },
+    }
+    if (compact) {
+      const base = kind === 'line' ? lineChartOptions({ tooltipLabel }) : barChartOptions({ tooltipLabel })
+      return {
+        responsive: true, maintainAspectRatio: false, animation: false as const,
+        interaction: { mode: 'index' as const, intersect: false },
+        layout: { padding: 6 },
+        plugins: { legend: { display: false }, tooltip: { ...base.plugins.tooltip, intersect: false } },
+        scales: { x: { display: false }, y: { display: false, beginAtZero: true } },
+      }
     }
     if (kind === 'line') {
       const line = lineChartOptions({ tooltipLabel })
@@ -194,7 +205,7 @@ export function mountSmartChart(root: HTMLElement) {
           : { borderWidth: 2, pointRadius: 3, spanGaps: false }),
     }] },
     options: options(),
-    plugins: kind === 'line' ? [lineHoverGuide] : [barValueLabels],
+    plugins: kind === 'line' ? [lineHoverGuide] : compact ? [] : [barValueLabels],
   })
   function highlightSlice(index?: number) {
     chart.setActiveElements(index === undefined ? [] : [{ datasetIndex: 0, index }])
@@ -217,11 +228,7 @@ export function mountSmartChart(root: HTMLElement) {
         backgroundColor: colors[index],
         ...(kind === 'line' ? { borderWidth: 2, pointRadius: 3, spanGaps: false } : { borderRadius: 6, grouped: true }),
       }))
-      frame.hidden = !chart.data.datasets.some(series => series.data.some(value => value !== null))
-      const notice = root.querySelector<HTMLElement>(':scope > [data-smart-empty]')
-      if (notice) notice.hidden = !frame.hidden
-      chart.options = options()
-      chart.update('none')
+      finish(!chart.data.datasets.some(series => series.data.some(value => value !== null)))
       return
     }
     const dataset = chart.data.datasets[0]
@@ -258,6 +265,34 @@ export function mountSmartChart(root: HTMLElement) {
         item.append(dot, label, share)
         return item
       }))
+    }
+    finish(empty)
+  }
+
+  function finish(empty: boolean) {
+    if (compact) {
+      const range = root.querySelector<HTMLElement>('.smart-chart-range')!
+      const labels = chart.data.labels ?? []
+      range.hidden = empty
+      range.firstElementChild!.textContent = labels[0] ?? ''
+      range.lastElementChild!.textContent = labels.length > 1 ? labels[labels.length - 1]! : ''
+      const totals = root.querySelectorAll('[data-smart-last]')
+      chart.data.datasets.forEach((series, index) => {
+        const values = series.data
+        let last = values.length - 1
+        while (last >= 0 && values[last] == null) last--
+        const total = totals[index]
+        if (total) total.textContent = last < 0 ? '—' : `${values[last]}${unit}`
+        if (series.type === 'line') {
+          // 断点之间的孤立值也要保留圆点，否则筛选后可能整条线不可见。
+          series.pointRadius = values.map((v,i) =>
+            v != null && (i === last || (values[i-1] == null && values[i+1] == null)) ? 3 : 0)
+          series.pointHoverRadius = 4
+        } else if (series.type === 'bar') {
+          series.maxBarThickness = 32
+          series.borderRadius = 4
+        }
+      })
     }
     frame.hidden = empty
     const notice = root.querySelector<HTMLElement>(':scope > [data-smart-empty]')
