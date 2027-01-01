@@ -20,8 +20,8 @@ const examples = [
   {
     key: 'dashboard', label: '看板',
     body: `@stack {
-  @grid(3) {
-    @metric(label: "交付总数", value: 24, unit: "件")
+  @grid(2) {
+    @metric(label: "交付总数", value: 24, unit: "件", span: 2)
     @metric(label: "已确认", value: 18, unit: "件")
     @metric(label: "待确认", value: 6, unit: "件")
   }
@@ -42,22 +42,22 @@ const examples = [
   {
     key: 'review', label: '复测报告',
     body: `@panel("交付复测", detail: "本轮共 6 项 · 5 项通过", icon: check) {
-  @split("3:2") {
-    @primary {
-      @table("抽检记录", detail: "按交付顺序列出", columns: [编号,项目,检查项,结论]) {
-        @row("A01","海报","出血范围","通过")
-        @row("A02","邀请函","纸张克重","通过")
-        @row("A03","导览页","文字校对","待修改")
-      }
-      @list("待处理", detail: "交付前复核") {
-        @item("导览页", detail: "核对开放时间和入口编号")
-      }
+  @table("抽检记录", detail: "按交付顺序列出", columns: [编号,项目,检查项,结论]) {
+    @row("A01","海报","出血范围","通过")
+    @row("A02","邀请函","纸张克重","通过")
+    @row("A03","导览页","文字校对","待修改")
+  }
+  @grid(2) {
+    @list("待处理", detail: "交付前复核") {
+      @item("导览页", detail: "核对开放时间和入口编号")
     }
-    @secondary {
-      @chart("检查结果", kind: pie, detail: "全部交付件") {
-        @point("通过",5)
-        @point("待修改",1)
-      }
+    @chart("检查结果", kind: pie, detail: "全部交付件") {
+      @point("通过",5)
+      @point("待修改",1)
+    }
+    @list("复核安排") {
+      @item("文案校对", detail: "核对修改后的导览页")
+      @item("印前检查", detail: "确认文件版本和出血范围")
     }
   }
   @collapse("复核说明", detail: "展开查看标准") {
@@ -99,9 +99,9 @@ const examples = [
     @badge(label: "进行中", color: teal)
     @text("本周交付", size: lg, weight: bold)
   }
-  @grid(3) {
+  @grid(2) {
     @ring(label: "完成率", value: 75, unit: "%", color: teal)
-    @stack(span: 2) {
+    @stack {
       @row {
         @icon(name: trend-up)
         @text("近七天累计完成")

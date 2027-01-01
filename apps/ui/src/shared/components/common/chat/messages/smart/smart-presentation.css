@@ -5,12 +5,8 @@
 }
 :deep(.smart-inline) { flex-wrap:wrap }
 :deep(.smart-inline > *) { min-width:0; overflow-wrap:anywhere }
-/* 对象挂载前没有固有宽度，给列表与文件组预留换行基准，文字和徽标仍按内容排布。 */
-:deep(.smart-inline > .chat-smart-objects),
-:deep(.smart-inline > [data-smart-when]:has(> .chat-smart-objects)) {
-  flex:1 1 260px;
-  max-width:100%;
-  align-self:flex-start;
+:deep(.chat-smart-layout-view .smart-inline > :not(.smart-badge,.smart-avatar,.smart-glyph,.chat-smart-button,.chat-smart-text)) {
+  flex:1 1 100%;
 }
 :deep(.smart-glyph) { display:inline-flex; color:var(--smart-view-color,var(--content-secondary)) }
 :deep(.smart-glyph > .chat-smart-icon) { margin:0; color:inherit }
@@ -21,13 +17,6 @@
 }
 :deep(.smart-hero[data-ui-surface="none"]) { --hero-inset:0px }
 :deep(.smart-hero > .chat-smart-layout) { padding:var(--hero-inset) }
-/* 仅直接子项中的徽标并排，显式分组仍独占一行。 */
-:deep(.smart-hero > .chat-smart-layout:has(> .smart-badge)) {
-  display:flex; flex-wrap:wrap; justify-content:inherit;
-}
-:deep(.smart-hero > .chat-smart-layout > :not(.smart-badge)) {
-  box-sizing:border-box; flex:1 0 100%;
-}
 :deep(.smart-hero > .chat-smart-layout > .chat-smart-text > span) { text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere }
 :deep(.smart-hero > .chat-smart-layout > .smart-badge) { max-width:100%; overflow-wrap:anywhere }
 :deep(.smart-hero > .chat-smart-layout > :is(.smart-cover,.smart-vector):first-child) {
@@ -93,42 +82,6 @@
 :deep(.smart-ring small), :deep(.smart-spark small) { display:block; color:var(--content-secondary); font-size:var(--font-size-sm) }
 :deep(.smart-spark small) { display:flex; justify-content:space-between }
 :deep(.smart-spark > strong) { display:block; text-align:end; font-size:var(--font-size-sm) }
-:deep(.chat-smart-layout:has(> .smart-inline:first-child + .smart-spark:last-child:not([data-ui-surface],[data-ui-border],[data-ui-padding]))) {
-  align-self:center; grid-template-columns:minmax(0,1fr) auto; align-items:center;
-}
-:deep(.chat-smart-layout > .smart-inline:first-child + .smart-spark:last-child:not([data-ui-surface],[data-ui-border],[data-ui-padding])) {
-  display:contents;
-}
-:deep(.smart-inline:first-child + .smart-spark:last-child > :is(svg,small)) { grid-column:1 / -1 }
-:deep(.smart-inline:first-child + .smart-spark:last-child > strong) { overflow-wrap:anywhere; max-width:10em }
-
-
-/* 跨列网格按自身可用宽度收窄，避免嵌套栏新增隐式列。 */
-:deep(.chat-smart-layout[data-columns]:has(> [data-ui-span])) {
-  container:smart-spans / inline-size;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(112px,var(--smart-limit))),1fr));
-}
-:deep(.chat-smart-layout[data-columns="1"]:has(> [data-ui-span])) { --smart-limit:100% }
-:deep(.chat-smart-layout[data-columns="4"]:has(> [data-ui-span])) {
-  --smart-limit:calc((100% - 3 * var(--smart-gap)) / 4);
-}
-@container smart-spans (256px <= width < 528px) {
-  :deep(.chat-smart-layout[data-columns="4"]:has(> [data-ui-span="2"]:first-child) > [data-ui-span="2"]:first-child:nth-last-child(3)) {
-    grid-column:1 / -1;
-  }
-}
-@container smart-spans (width < 392px) {
-  :deep(.chat-smart-layout[data-columns="3"]:has(> [data-ui-span="2"]) > .smart-ring) { grid-column:1 / -1 }
-}
-@container smart-spans (width >= 256px) {
-  :deep(.chat-smart-layout > :is([data-ui-span="2"],[data-ui-span="3"],[data-ui-span="4"])) { grid-column:span 2 }
-}
-@container smart-spans (width >= 392px) {
-  :deep(.chat-smart-layout > :is([data-ui-span="3"],[data-ui-span="4"])) { grid-column:span 3 }
-}
-@container smart-spans (width >= 528px) {
-  :deep(.chat-smart-layout > [data-ui-span="4"]) { grid-column:span 4 }
-}
 :deep(.chat-smart-layout-view [data-ui-surface="none"]) { background:none; border:0; padding:0 }
 :deep(.chat-smart-layout-view [data-ui-surface="soft"]) { background:var(--surface-soft) }
 :deep(.chat-smart-layout-view [data-ui-surface="card"]) { background:var(--surface-card-solid) }
@@ -165,7 +118,7 @@
 :deep([data-ui-align="start"]) { text-align:start; justify-content:start }
 :deep([data-ui-align="center"]) { text-align:center; justify-content:center }
 :deep([data-ui-align="end"]) { text-align:end; justify-content:end }
-:deep(.chat-smart-layout-view .chat-smart-layout > .chat-smart-metric[data-ui-align]) { align-self:stretch; align-content:center }
+:deep(.chat-smart-layout-view .chat-smart-layout:not(.is-packed) > .chat-smart-metric[data-ui-align]) { align-self:stretch; align-content:center }
 :deep([data-ui-size="xs"]) { --ui-size:var(--font-size-xs) }
 :deep([data-ui-size="sm"]) { --ui-size:var(--font-size-sm) }
 :deep([data-ui-size="md"]) { --ui-size:var(--font-size-md) }

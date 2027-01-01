@@ -1,7 +1,7 @@
 @state(mode: a)
 @stack {
   @section("交付检查 · 计数 / 权重 / 换算") {
-    @grid(3) {
+    @grid(2) {
       @checklist("动画剪辑 · 交付前检查项", id: gate) {
         @item("素材确认", value: 1)
         @item("剪辑制作", value: 2)
@@ -25,7 +25,7 @@
   @section("业务对象 · 视角切换") {
     @switch("视角", state: mode) {
       @option("对象总览", id: a) {
-        @row {
+        @grid(2) {
           @projects([14,17], density: compact)
           @events([21,22], density: compact)
           @notes([32], density: compact)

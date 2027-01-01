@@ -1,10 +1,9 @@
 import { iconSlot, smartHeading, smartNotice } from './smartPresentation'
 import { iconExamples } from './smartIcons'
-import { arrangeGroup, expandSplit, isFlowObject, mergeObjectRows, objectRow } from './smartAutoLayout'
 import { svgSlot } from '@/utils/chart/chatSvg'
 import { parseSmartSvg } from './smartSvg'
 import { renderFigure } from './smartFigures'
-import { isPresentationField, presentationAttributes, splitWeights, checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
+import { isPresentationField, presentationAttributes, checkCount, componentId, isSmartNumber, SmartIssue, type Hint } from './smartValidation'
 import { chartColors, colorAttribute, smartColorNames } from './smartColors'
 import { parseObjectBlock } from './objectBlock'
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -75,8 +74,6 @@ function actionTarget(value: unknown) {
 }
 
 export function renderSmartLayout({ layout, state: initialState, lines, warnings }: SmartTree, t: Translate, partial = false): string {
-  const fragments = new WeakMap<SmartNode,string>()
-  const diagnosed = new WeakSet<SmartNode>()
   let count = 0
   let objects = 0
   const state = new Map(Object.entries(initialState))
@@ -119,7 +116,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     controlIds.add(key)
     return key
   }
-  function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false, parent?: Extract<SmartNode,{type:'stack'|'grid'|'section'}>) {
+  function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false) {
     if (partial && children == null) return ''
     if (!Array.isArray(children)) throw new SmartIssue('childrenHint')
     const items = children
@@ -134,7 +131,6 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       try {
         const component = render(child, depth + 1, columns)
         if (component) {
-          if (!partial && !diagnosed.has(child)) fragments.set(child,component)
           parts.push(component)
           continue
         }
@@ -147,11 +143,6 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       dependentBlocks.length = previousDependencies
       if (!partial) parts.push(failure(child, issue))
     }
-    if (!partial && !inline && parent?.type!=='grid') mergeObjectRows(items,parts,fragments)
-    if (!partial && parent) {
-      const arranged = arrangeGroup(parent, parts, fragments, columns)
-      if (arranged) return arranged
-    }
     const html = parts.join('')
     if (inline) return html
     return html ? `<div class="chat-smart-layout" data-columns="${columns}">${html}</div>` : ''
@@ -159,26 +150,17 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
 
   function render(component: SmartNode, depth: number, columns = 1): string {
     if (depth > 6 || ++count > 80) throw new SmartIssue('limitHint')
-    const ignored: string[] = []
-    const attrs = presentationAttributes(component, ignored)
-    let spanAttr = ''
-    const span = component.span
-    if (span !== undefined) {
-      if (!isSmartNumber(span) || !Number.isInteger(span) || span < 1 || span > columns)
-        ignored.push('span')
-      else spanAttr = ` data-ui-span="${span}"`
-    }
-    let html = renderComponent(component, depth, ignored)
+    const attrs = presentationAttributes(component)
+    const spanAttr = columns === 2 && component.span === 2 ? ' data-ui-span="2"' : ''
+    let html = renderComponent(component, depth)
     if (attrs) html = html.replace(/^<([a-z0-9]+)/, `<$1${attrs}`)
     const notices = warnings.get(component)
-    for (const issue of notices ?? []) if (issue.kind === 'layout') ignored.push(issue.field)
-    if (html && !partial && (ignored.length || notices?.length)) {
-      diagnosed.add(component)
+    if (html && !partial && notices?.length) {
       const diagnostics: string[] = []
-      if (ignored.length) diagnostics.push(smartNotice('warning', 'layout',
-        t('layoutWarning', { line: lines.get(component), fields: ignored.join(', ') })))
+      const ignored = notices.flatMap(issue => issue.kind === 'layout' ? [issue.field] : [])
+      if (ignored.length) diagnostics.push(t('layoutWarning', { line: lines.get(component), fields: ignored.join(', ') }))
       for (const kind of ['color', 'icon', 'row'] as const) {
-        const issues = notices?.filter(issue => issue.kind === kind) ?? []
+        const issues = notices.filter(issue => issue.kind === kind)
         if (!issues.length) continue
         const messages: string[] = []
         const rows: number[] = []
@@ -188,9 +170,10 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           } else rows.push(issue.line)
         }
         if (rows.length) messages.push(t(kind + 'Warning', { lines: rows.join(', '), colors: smartColorNames, icons: iconExamples }))
-        diagnostics.push(smartNotice('warning', kind, messages.join(' ')))
+        diagnostics.push(...messages)
       }
-      html = `<div class="smart-with-notices">${html}${diagnostics.join('')}</div>`
+      const kinds = [...new Set(notices.map(issue => issue.kind))]
+      html = `<div class="smart-with-notices">${smartNotice('warning', kinds, diagnostics.join(' '))}${html}</div>`
     }
     let result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
     if (!result) return result
@@ -218,7 +201,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     return `<!--smart-dependency-${dependentBlocks.push({ component, html: result, ready }) - 1}-->`
   }
 
-  function renderComponent(component: SmartNode, depth: number, ignored: string[]): string {
+  function renderComponent(component: SmartNode, depth: number): string {
     switch (component.type) {
       case 'svg': {
         if (!parseSmartSvg(component.drawing)) throw new SmartIssue('svgHint')
@@ -244,17 +227,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         const body = renderGroup(component.children,1,depth)
         return `<details class="smart-collapse">${smartHeading(component, 'summary', t('detailsLabel'))}${body}</details>`
       }
-      case 'row': {
-        const items = component.children ?? []
-        const body = renderGroup(items,1,depth,true)
-        // 纯指标行按容器宽度均分，保留显式对齐、条件分支和局部诊断。
-        if (!partial && items.length>1 && component.align==null &&
-            items.every(item=>item.type==='metric' && item.when==null && item.span==null && fragments.has(item))) {
-          return `<div class="chat-smart-layout smart-metric-grid" data-columns="${Math.min(4,items.length)}">${body}</div>`
-        }
-        const pack = !partial && items.every(item=>isFlowObject(item,fragments))
-        return objectRow(body,pack ? items.length : 0)
-      }
+      case 'row':
+        return `<div class="smart-inline">${renderGroup(component.children, 1, depth, true)}</div>`
       case 'callout': {
         const icon = iconSlot(component.icon)
         return `<div class="smart-callout"${colorAttribute(component.color)}>${icon}${renderGroup(component.children,1,depth)}</div>`
@@ -275,26 +249,6 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         if (image) return `<div class="smart-cover" data-smart-alt="${text(component.alt)}" data-smart-objects="${escapeHtml(JSON.stringify(payload))}"></div>`
         const layout = component.kind === 'file' || component.kind === 'folder' ? 'files' : block.density
         return `<div class="chat-smart-objects is-${layout}" data-smart-objects="${escapeHtml(JSON.stringify(payload))}"></div>`
-      }
-      case 'split': {
-        const weights = splitWeights(component.ratio)
-        if (!weights && component.ratio !== undefined) ignored.push('ratio')
-        const [left, right] = weights ?? [1, 1]
-        const ratioAttrs = `data-smart-ratio="${left}:${right}" style="--smart-left:${left}fr;--smart-right:${right}fr"`
-        if (!partial && !component.primary?.length && !component.secondary?.length) throw new SmartIssue('childrenHint')
-        const primary = component.primary?.length ? renderGroup(component.primary, 1, depth) : ''
-        const secondary = component.secondary?.length ? renderGroup(component.secondary, 1, depth) : ''
-        const fixed = component.fixed == null ? null : fields(component.fixed)
-        if (fixed && ((fixed.side !== 'primary' && fixed.side !== 'secondary')
-          || (fixed.width !== 'rail' && fixed.width !== 'compact'))) throw new Error()
-        if (!partial && primary && secondary && expandSplit(component))
-          return `<div class="chat-smart-layout" data-columns="1">${primary}${secondary}</div>`
-        const fixedAttrs = fixed ? ` data-smart-fixed="${fixed.side}" data-smart-width="${fixed.width}"` : ''
-        // 空栏不占网格列，另一栏可使用完整宽度。
-        const primaryColumn = `<div${primary ? '' : ' hidden'}>${primary}</div>`
-        const secondaryColumn = `<div${secondary ? condition(component.secondaryWhen) : ' hidden'}>${secondary}</div>`
-        return primary || secondary
-          ? `<div class="chat-smart-split"><div class="chat-smart-split-track" ${ratioAttrs}${fixedAttrs}>${primaryColumn}${secondaryColumn}</div></div>` : ''
       }
       case 'panel': {
         const height = component.height ?? 'auto'
@@ -399,17 +353,9 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'stack':
       case 'section':
       case 'grid': {
-        let columns = 1
-        if (component.type === 'grid') {
-          if (!partial && !component.children?.length) throw new SmartIssue('gridHint')
-          const value = component.columns
-          if (isSmartNumber(value) && Number.isInteger(value) && value >= 1 && value <= 4) columns = value
-          else {
-            if (value !== undefined) ignored.push('columns')
-            columns = 2
-          }
-        }
-        const group = renderGroup(component.children, columns, depth, false, component)
+        if (component.type === 'grid' && !partial && !component.children?.length) throw new SmartIssue('gridHint')
+        const columns = component.type === 'grid' && component.columns === 2 ? 2 : 1
+        const group = renderGroup(component.children, columns, depth)
         if (!group) return ''
         if (component.type !== 'section') return group
         const heading = smartHeading(component)

@@ -16,7 +16,15 @@
 }
 :deep(.chat-smart-view-notice) { font-size:var(--font-size-sm); color:var(--content-secondary); overflow-wrap:anywhere }
 /* 诊断仅占一枚图标。悬停使用原生提示，触屏和键盘可展开完整说明。 */
-:deep(.smart-with-notices) { min-width:0; }
+/* 同一组件只显示一个提示，说明在正文上方展开，不遮挡控件。 */
+:deep(.smart-with-notices) {
+  position:relative; min-width:0; min-height:22px; padding-inline-end:calc(22px + var(--space-xs));
+}
+:deep(.smart-with-notices > details.smart-diagnostic > summary) {
+  position:absolute; inset-block-start:0; inset-inline-end:0;
+}
+:deep(.smart-with-notices > details.smart-diagnostic:not([open])) { display:contents; }
+:deep(.smart-with-notices > details.smart-diagnostic[open]) { margin-block-end:var(--space-xs); }
 :deep(.md-view details.smart-diagnostic) {
   display:inline-block; vertical-align:middle; max-width:100%; margin:0; padding:0;
   color:var(--content-secondary); font-size:var(--font-size-xs); overflow-wrap:anywhere;
@@ -60,13 +68,15 @@
 }
 :deep(.md-view :is(a,button).chat-smart-row:hover) { background: var(--surface-soft); }
 :deep(.md-view :is(a,button).chat-smart-row:focus-visible) { outline: 2px solid var(--border-focus); outline-offset: -2px; }
-:deep(.chat-smart-layout) { display: grid; align-content:start; align-items:start; gap: var(--smart-gap); min-width: 0; }
-:deep(.chat-smart-layout:has(> .chat-smart-button):not(:has(> :not(.chat-smart-button)))) {
-  --smart-button-basis: min(100%, max(140px, (100% - 24px) / 4));
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
+:deep(.chat-smart-layout) { display: grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start; gap: var(--smart-gap); min-width: 0; }
+
+:deep(.chat-smart-layout.is-packed) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:deep(.chat-smart-layout.is-packed > [data-ui-span="2"]) { grid-column:1/-1; }
+:deep(.chat-smart-layout.is-packed > *) {
+  grid-row:1; grid-column:var(--flow-column); margin-block-start:var(--flow-start);
+  min-width:0; align-self:start;
 }
+
 :deep(.chat-smart-section) {
   display:grid; align-content:start; gap:var(--smart-gap);
 }
@@ -198,7 +208,7 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   }
 }
 :deep(.md-view .chat-smart-button) {
-  justify-self: stretch; flex: 1 0 var(--smart-button-basis, auto);
+  justify-self: stretch; flex: 1 0 auto;
   display: flex; align-items: center; gap: var(--space-sm); text-align: start;
   padding: 6px 10px; border: 1px solid var(--action-outline);
   box-sizing: border-box; max-inline-size: 100%; font: inherit; font-size: var(--font-size-sm);
@@ -227,22 +237,6 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(.md-view .chat-smart-button .chat-smart-icon) { align-self: auto; }
 :deep(.md-view .chat-smart-button[data-smart-button-variant="tile"] .chat-smart-icon) { flex: none; }
 :deep(.chat-smart-layout-view [hidden]) { display: none; }
-:deep(.chat-smart-split) { min-width: 0; container: chat-smart-split / inline-size; }
-:deep(.chat-smart-split-track) { display: grid; gap: var(--space-sm); }
-:deep(.chat-smart-split-track > div) { min-width: 0; }
-@container chat-smart-split (min-width: 450px) {
-  :deep(.chat-smart-split-track:not(:has(> div[hidden]))) {
-    grid-template-columns: minmax(0, var(--smart-left, 1fr)) minmax(0, var(--smart-right, 1fr));
-  }
-}
-@container chat-smart-split (min-width: 220px) {
-  :deep(.chat-smart-split-track[data-smart-width="rail"][data-smart-fixed="primary"]:not(:has(> div[hidden]))) { grid-template-columns: 48px minmax(0, 1fr); }
-  :deep(.chat-smart-split-track[data-smart-width="rail"][data-smart-fixed="secondary"]:not(:has(> div[hidden]))) { grid-template-columns: minmax(0, 1fr) 48px; }
-}
-@container chat-smart-split (min-width: 420px) {
-  :deep(.chat-smart-split-track[data-smart-width="compact"][data-smart-fixed="primary"]:not(:has(> div[hidden]))) { grid-template-columns: 160px minmax(0, 1fr); }
-  :deep(.chat-smart-split-track[data-smart-width="compact"][data-smart-fixed="secondary"]:not(:has(> div[hidden]))) { grid-template-columns: minmax(0, 1fr) 160px; }
-}
 :deep(.chat-smart-panel) {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0;
   overflow: hidden;
@@ -397,7 +391,7 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 :deep(.chat-smart-checklist-item > span) { min-width: 0; overflow-wrap: anywhere; }
 :deep(.chat-smart-checklist-item .chat-smart-list-detail) { display: block; }
 :deep(.chat-smart-metric > strong) { min-width: 0; overflow-wrap: anywhere; }
-:deep(.chat-smart-switch) { display: grid; align-content:start; align-items:start; gap: var(--smart-gap); min-width: 0; }
+:deep(.chat-smart-switch) { display: grid; grid-template-columns:minmax(0,1fr); align-content:start; align-items:start; gap: var(--smart-gap); min-width: 0; }
 :deep(.chat-smart-switch > [data-smart-panel] > .chat-smart-layout:not(:has(> :not(.chat-smart-text.is-body))) > .chat-smart-text.is-body) {
   padding: var(--space-sm) 10px;
   border-radius: var(--radius-xs);
@@ -452,70 +446,6 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   color:var(--content-primary);
 }
 :deep(.chat-smart-switch-options > button:focus-visible) { outline: 2px solid var(--border-focus); }
-:deep(.chat-smart-layout[data-columns]:not([data-columns="1"]) > .chat-smart-metric) {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-xs);
-}
-:deep(.chat-smart-layout:is([data-columns="2"],[data-columns="3"])) {
-  --smart-floor:140px;
-  --smart-limit:calc((100% - var(--smart-gap)) / 2);
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(var(--smart-floor),var(--smart-limit))),1fr));
-}
-/* 列数是上限。详情列预留标题和进度空间，纯指标允许更紧凑。 */
-:deep(.chat-smart-layout[data-columns="3"]) {
-  --smart-limit:calc((100% - 2 * var(--smart-gap)) / 3);
-}
-:deep(.chat-smart-layout[data-columns="2"]:has(> .chat-smart-objects, > .chat-smart-section, > .chat-smart-layout .chat-smart-objects.is-detail)) {
-  --smart-floor:276px;
-}
-:deep(.chat-smart-layout[data-columns="3"]:has(.chat-smart-objects)) {
-  --smart-floor:260px;
-  container:smart-mixed / inline-size;
-}
-/* 三列降为两列时，最后一个落单的对象栈占满一行。 */
-@container smart-mixed (528px <= width < 796px) {
-  :deep(.chat-smart-layout[data-columns="3"] > .chat-smart-layout:nth-child(odd):last-child:has(> .is-detail + .chat-smart-progress-block)) {
-    grid-column:1/-1;
-  }
-  :deep(.chat-smart-layout[data-columns="3"] > .chat-smart-layout[data-columns="1"]:nth-child(odd):last-child:not(:has(> :not(.chat-smart-objects)))) {
-    grid-column:1/-1;
-    grid-template-columns:repeat(2,minmax(0,1fr));
-  }
-  :deep(.chat-smart-layout[data-columns="3"] > .chat-smart-layout[data-columns="1"]:nth-child(odd):last-child:has(> .chat-smart-objects:nth-child(4):last-child):not(:has(> :not(.chat-smart-objects)))) {
-    grid-template-rows:auto auto;
-    grid-auto-flow:column;
-  }
-}
-:deep(.chat-smart-layout[data-columns="4"]) {
-  grid-template-columns:repeat(4,minmax(0,1fr));
-}
-@container (width < 584px) {
-  :deep(.chat-smart-layout[data-columns="4"]) { grid-template-columns:repeat(2,minmax(0,1fr)) }
-}
-@container (width < 288px) {
-  :deep(.chat-smart-layout[data-columns="4"]) { grid-template-columns:minmax(0,1fr) }
-}
-/* 指标行按自身宽度降列，嵌套分栏也给每项保留可读宽度。 */
-:deep(.chat-smart-layout.smart-metric-grid[data-columns="4"]) {
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(140px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
-}
-:deep(.smart-metric-grid > .chat-smart-metric) { align-self:stretch; align-content:space-between }
-:deep(.chat-smart-layout[data-columns="4"]:has(.chat-smart-objects)) {
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(260px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
-}
-:deep(.chat-smart-layout[data-columns]:has(> .chat-smart-chart)) {
-  --smart-floor:320px;
-}
-:deep(.chat-smart-layout[data-columns="2"]:has(> .chat-smart-progress-block):has(> .chat-smart-chart):has(> :nth-child(2):last-child)) {
-  grid-template-columns:minmax(0,1fr);
-}
-@container chat-smart-split (width < 950px) {
-  :deep(.chat-smart-split-track[data-smart-ratio]:has(.chat-smart-objects.is-detail):not([data-smart-fixed])) {
-    grid-template-columns:minmax(0,1fr);
-  }
-}
-:deep(.chat-smart-layout:not([data-columns="1"]) > .chat-smart-objects.is-detail:has(.entry:only-child)) {
-  display:grid; align-self:stretch;
-}
 
 :deep(.chat-assistant-block .md-view > .chat-smart-view) {
   margin-block: 0; padding: 0; border: 0; background: none; box-shadow: none;
@@ -545,97 +475,4 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
 }
 :deep(.chat-smart-layout[data-columns="1"]:not(:has(> :not(.chat-smart-objects.is-compact))) > .is-compact + .is-compact) {
   border-block-start:1px solid var(--content-divider);
-}
-
-/* 文件组保持原顺序，组内按卡片宽度换行。 */
-:deep(.chat-smart-layout[data-columns="2"]:has(> .chat-smart-layout > .is-files):not(:has(> :not(.chat-smart-layout), > .chat-smart-layout > :not(.is-files)))) {
-  grid-template-columns:minmax(0,1fr);
-}
-:deep(.chat-smart-layout[data-columns="1"]:not(:has(> :not(.chat-smart-objects.is-files)))) {
-  display:flex; flex-wrap:wrap;
-}
-:deep(.chat-smart-layout[data-columns="1"]:not(:has(> :not(.chat-smart-objects.is-files))) :is(.is-files,.objects.files)) {
-  display:contents;
-}
-
-:deep(.smart-analysis) {
-  padding:var(--space-md);
-  border:1px solid var(--border-default);
-  border-radius:var(--card-radius);
-  background:var(--surface-card);
-}
-:deep(.chat-smart-layout[data-columns="3"]:has(> .is-files)) { --smart-floor:220px }
-:deep(.chat-smart-layout:not([data-columns="1"]) > .chat-smart-layout:has(> .is-detail:first-child + .chat-smart-progress-block:last-child)) {
-  align-self:stretch;
-  grid-template-rows:1fr auto;
-}
-
-/* 字段按自身可用宽度换行，避免在分栏和悬浮窗里挤压输入框。 */
-:deep(.smart-field-pair) {
-  display:grid; gap:var(--smart-gap); min-width:0;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr));
-}
-:deep(.smart-field-pair > *) { min-width:0; overflow-wrap:anywhere }
-:deep(.chat-smart-layout.smart-control-grid) { container:smart-controls / inline-size }
-@container smart-controls (648px <= width < 976px) {
-  :deep(.smart-control-grid.is-tall > .chat-smart-layout) { grid-area:1/2/3/3 }
-  :deep(.smart-control-grid:not(.is-tall) > .chat-smart-chart) {
-    grid-area:1/2/3/3; align-self:stretch; display:flex; flex-direction:column;
-  }
-  :deep(.smart-control-grid:not(.is-tall) > .chat-smart-chart > .chat-smart-chart-canvas) { flex:1 0 198px; min-height:0 }
-}
-/* 图表列至少 320px。仅让单独占末行的图表铺满，三列足够宽时保留并排。 */
-:deep(.chat-smart-layout.smart-chart-grid) { container:smart-charts / inline-size }
-:deep(.chat-smart-layout.smart-chart-grid[data-columns="4"]) {
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(320px,(100% - 3 * var(--smart-gap)) / 4)),1fr));
-}
-:deep(.smart-chart-grid[data-columns="2"] > .chat-smart-chart:last-child:nth-child(odd)),
-:deep(.smart-chart-grid[data-columns="3"] > .chat-smart-chart:only-child) { grid-column:1/-1 }
-@container smart-charts (648px <= width < 976px) {
-  :deep(.smart-chart-grid > .chat-smart-chart:last-child:nth-child(odd)) { grid-column:1/-1 }
-}
-@container smart-charts (976px <= width < 1304px) {
-  :deep(.smart-chart-grid:not([data-columns="2"]) > .chat-smart-chart:last-child:nth-child(3n+1)) { grid-column:1/-1 }
-}
-@container smart-charts (width >= 1304px) {
-  :deep(.smart-chart-grid[data-columns="3"] > .chat-smart-chart:last-child:nth-child(3n+1)),
-  :deep(.smart-chart-grid[data-columns="4"] > .chat-smart-chart:last-child:nth-child(4n+1)) { grid-column:1/-1 }
-}
-@container smart-charts (width >= 648px) {
-  :deep(.smart-chart-grid > .chat-smart-layout:has(> .chat-smart-checklist:first-child + .smart-field-pair:last-child)),
-  :deep(.smart-chart-grid > .chat-smart-layout:has(> .smart-field-pair:first-child + .chat-smart-metric:last-child)) {
-    align-self:stretch; grid-template-rows:1fr auto;
-  }
-  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair:has(> .chat-smart-input)) {
-    grid-template-columns:1fr; align-self:stretch; border:1px solid var(--border-default);
-    background:var(--surface-card-solid); padding:var(--space-md); border-radius:var(--radius-md);
-  }
-  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair > .chat-smart-input) {
-    display:grid; grid-template-columns:minmax(0,1fr) 40%; align-items:center; padding:0; border:none; background:transparent;
-  }
-  :deep(.smart-chart-grid > .chat-smart-layout > .smart-field-pair > .chat-smart-input input) { text-align:end; min-width:0 }
-}
-:deep(.chat-smart-layout-view .smart-object-flow.is-packed) {
-  display:grid; grid-template-columns:repeat(var(--flow-columns),minmax(0,1fr));
-}
-:deep(.smart-object-flow.is-packed > .chat-smart-objects) {
-  grid-row:1; grid-column:var(--flow-column); margin-block-start:var(--flow-start);
-}
-
-/* 空间不足时按 DOM 顺序纵排，不移动条件栏、固定侧栏或交互控件。 */
-@container chat-smart-split (width < 960px) {
-  :deep(.chat-smart-split-track:not([data-smart-fixed]):has(.smart-table th:nth-child(4))) {
-    grid-template-columns:minmax(0,1fr);
-  }
-}
-@container chat-smart-split (width < 720px) {
-  :deep(.chat-smart-split-track:not([data-smart-fixed]):has(.chat-smart-rows > li:nth-child(5))) {
-    grid-template-columns:minmax(0,1fr);
-  }
-}
-@container (width < 960px) {
-  :deep(.chat-smart-layout > .smart-table:not([data-ui-span]):has(th:nth-child(4))),
-  :deep(.chat-smart-layout > .smart-with-notices:not([data-ui-span]):has(> .smart-table th:nth-child(4))) {
-    grid-column:1/-1;
-  }
 }

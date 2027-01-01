@@ -4,8 +4,6 @@ import type { ObjectKind } from './objectBlock'
 // 解析器负责树结构。模型提供的属性值仍需在渲染时校验，不能直接当作可信数据。
 export type Branches = {
   children: SmartNode[]
-  primary: SmartNode[]
-  secondary: SmartNode[]
   header: SmartNode[]
   footer: SmartNode[]
   options: { id?: unknown; label?: unknown; children?: SmartNode[] }[]
@@ -25,7 +23,7 @@ export const branches = {
   hero: ['children'], row: ['children'], callout: ['children'], collapse: ['children'], table: ['rows'],
   svg: [], divider: [], image: [], icon: [], badge: [], avatar: [], ring: [], sparkline: [],
   stack: ['children'], grid: ['children'], section: ['children'], toolbar: ['children'],
-  panel: ['header', 'children', 'footer'], split: ['primary', 'secondary'],
+  panel: ['header', 'children', 'footer'],
   switch: ['options'], wizard: ['steps'], ranking: ['criteria', 'items'],
   list: ['items'], checklist: ['items'], timeline: ['items'], chart: ['points', 'series'],
   text: [], metric: [], progress: [], slider: [], input: [], button: [],
@@ -36,7 +34,7 @@ export type SmartStateValue = boolean | string
 type Attributes = Partial<Record<
   'surface' | 'border' | 'radius' | 'gap' | 'padding' | 'align' | 'size' | 'weight' | 'span'
   | 'src' | 'alt' | 'name' | 'values' | 'when' | 'bind' | 'filter' | 'id' | 'icon' | 'label' | 'color' | 'unit' | 'value' | 'variant'
-  | 'detail' | 'text' | 'columns' | 'height' | 'orientation' | 'ratio' | 'fixed' | 'secondaryWhen'
+  | 'detail' | 'text' | 'columns' | 'height' | 'orientation'
   | 'action' | 'state' | 'default' | 'min' | 'max' | 'step' | 'inputType' | 'labels' | 'kind', unknown>>
 
 export type SmartNode = Attributes & (

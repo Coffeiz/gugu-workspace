@@ -55,7 +55,7 @@ import { handleSmartInteractiveClick, selectSmartViewOption } from './smart/chat
 import { applySmartColors } from './smart/smartColors'
 import { createObjectPool } from './smart/objectData'
 import { PhMapPin, PhTrendUp } from '@phosphor-icons/vue'
-import { observeObjectFlow } from './smart/smartObjectFlow'
+import { observeSmartLayout } from './smart/smartLayoutFlow'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
 
@@ -130,7 +130,7 @@ watch(renderedBlocks, (_, __, onCleanup) => {
     } catch { target.textContent = t('smartView.unavailable') }
   }
   if (old.size || next.length) objectSlots.value = next
-  if (next.length && messageContent.value) onCleanup(observeObjectFlow(messageContent.value))
+  if (messageContent.value) onCleanup(observeSmartLayout(messageContent.value))
 }, { flush: 'post' })
 const chartSlots = new Map<HTMLElement, () => void>()
 watch(renderedBlocks, async (_, __, onCleanup) => {

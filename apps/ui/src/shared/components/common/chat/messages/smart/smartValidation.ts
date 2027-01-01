@@ -46,7 +46,6 @@ const components: Record<keyof typeof branches, Schema> = {
   stack: { fields: {} },
   section: { fields: heading },
   grid: { fields: { columns: 'custom' } },
-  split: { fields: { ratio: 'custom', fixed: 'custom', secondaryWhen: 'group' } },
   panel: { fields: { ...heading, color:'color', height: ['auto','compact','regular','tall'] } },
   toolbar: { fields: { label: 'text', orientation: ['horizontal','vertical'] } },
   text: { fields: { text: 'text', icon: 'text', variant: ['body','title','hint'], color: 'color' }, required: ['text'] },
@@ -98,7 +97,7 @@ function matches(rule: Rule, value: unknown) {
 }
 
 const groups: Record<string, string[]> = {
-  when: ['state','equals'], secondaryWhen: ['state','equals'], fixed: ['side','width'],
+  when: ['state','equals'],
   action: ['type','kind','id','url','platform','state','value'],
   bind: ['type','source','numerator','denominator'], filter: ['source','slider','operator'],
 }
@@ -110,27 +109,13 @@ const presentation = {
   size:['xs','sm','md','lg','xl','2xl'], weight:['normal','medium','bold'],
 } as const
 
-// 权重直接作为网格份数，禁止将模型提供的原始字符串插入 CSS。
-export function splitWeights(value: unknown): [number, number] | undefined {
-  const pair = typeof value === 'string' && /^([1-9])\s*[:：]\s*([1-9])$/u.exec(value.trim())
-  return pair ? [Number(pair[1]), Number(pair[2])] : undefined
-}
-
-function validFixed(value: unknown) {
-  return group(value) && (value.side === 'primary' || value.side === 'secondary') &&
-    (value.width === 'rail' || value.width === 'compact')
-}
-
 // 仅生成固定枚举对应的属性。对象引用也走此校验，展示字段不传给文件和业务数据接口。
-export function presentationAttributes(node: Fields, ignored: string[]) {
+export function presentationAttributes(node: Fields) {
   let attrs = ''
   for (const [field, options] of Object.entries(presentation)) {
     if (!Object.hasOwn(node, field)) continue
     const value = node[field]
-    if (!matches(options, value)) {
-      ignored.push(field)
-      continue
-    }
+    if (!matches(options, value)) continue
     attrs += ` data-ui-${field}="${value}"`
   }
   return attrs
@@ -203,9 +188,7 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
         continue
       }
       // 只允许已知的展示字段恢复默认值。条件、绑定、操作、业务数据仍严格校验。
-      if ((name === 'split' && field === 'fixed' && !validFixed(value)) ||
-          (['height', 'orientation', 'variant'].includes(field) && !matches(rule, value))) {
-        warnings.push({ kind: 'layout', line, field })
+      if (['height', 'orientation', 'variant'].includes(field) && !matches(rule, value)) {
         delete data[field]
         continue
       }

@@ -55,14 +55,6 @@ function parameters(source: string, scope: Scope, component?: string): Argument[
   }
   const args: Argument[] = []
   while (pos < source.length) {
-    // 仅在分栏首参数或 ratio 值处接受未加引号的数字比例，避免把左栏宽度当作字段名。
-    const ratio = component === 'split' && /^\s*(ratio\s*:\s*)?(\d+\s*[:：]\s*\d+)\s*(?=,|$)/u.exec(source.slice(pos))
-    if (ratio && (ratio[1] || !args.length)) {
-      args.push({ key: ratio[1] ? 'ratio' : undefined, value: ratio[2] })
-      pos += ratio[0].length
-      if (!eat(',')) break
-      continue
-    }
     const field = /^\s*([\w.-]+)\s*:/u.exec(source.slice(pos))
     if (field) pos += field[0].length
     args.push({ key: field?.[1], value: value(field?.[1]) })

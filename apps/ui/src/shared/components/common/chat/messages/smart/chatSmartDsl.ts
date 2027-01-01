@@ -7,7 +7,7 @@ import { branches, type Branches, type SmartNode, type SmartTree } from './smart
 import { parseLines, scalar, type Line } from './smartSyntax'
 
 type DslFields = Record<string, unknown>
-const slots = ['primary', 'secondary', 'header', 'footer'] as const
+const slots = ['header', 'footer'] as const
 type Slot = typeof slots[number]
 type RowField = Exclude<keyof Branches, Slot | 'children'>
 const dslRows = new Map(Object.entries({
@@ -39,7 +39,7 @@ const references = new Map<string, ObjectKind>(objectKinds.flatMap(kind => [
   [kind, kind], [plurals[kind], kind],
 ] as const))
 const positions = new Map(Object.entries({
-  grid: 'columns', text: 'text', split: 'ratio', icon: 'name', row: 'values', svg:'alt',
+  grid: 'columns', text: 'text', icon: 'name', row: 'values', svg:'alt',
 } as const))
 const structuralKeys = new Set(['children', ...slots, ...dslRows.values()])
 const namePattern = /^[a-zA-Z][\w-]*$/u
@@ -71,7 +71,7 @@ function readFields(line: Line, node: DslFields, first?: string) {
     if (key === 'type' || (node.type && structuralKeys.has(key))) invalidDsl()
     if (key.includes('.')) {
       const [group, field, extra] = key.split('.')
-      if (!group || !field || extra !== undefined || !['action', 'bind', 'filter', 'fixed', 'when', 'secondaryWhen', 'scores'].includes(group)) invalidDsl()
+      if (!group || !field || extra !== undefined || !['action', 'bind', 'filter', 'when', 'scores'].includes(group)) invalidDsl()
       if (!Object.hasOwn(node, group)) assign(node, group, Object.create(null))
       const sub = node[group]
       if (!sub || typeof sub !== 'object' || Array.isArray(sub)) invalidDsl()
@@ -94,9 +94,7 @@ function expandField(node: DslFields, key: string, value: string): boolean {
     const target = right === 'true' || right === 'false' ? right === 'true' : right
     if (key === 'open') action('open-object', { kind: left, id: scalar(right) })
     else if (key === 'set') action('set-state', { state: left, value: target })
-    else if ((key === 'when' && node.type !== 'item') || key === 'secondaryWhen') {
-      assign(node, key, { state: left, equals: target })
-    } else if (key === 'fixed') assign(node, key, { side: left, width: right })
+    else if (key === 'when' && node.type !== 'item') assign(node, key, { state: left, equals: target })
     else return false
   }
   return true

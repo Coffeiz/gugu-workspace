@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test.use({ storageState: { cookies: [], origins: [] } })
 
 // 真实聊天窗口与合成业务数据。防止样式只在设计预览中生效。
-for (const [width, columns] of [[390, 1], [800, 2], [1020, 3]] as const) {
+for (const [width, columns] of [[390, 1], [800, 2], [1020, 2]] as const) {
   test(`工作台根据内容宽度降列，保留对象与交互 · ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/references/smart-compare.html')
@@ -20,7 +20,8 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 3]] as const) {
     expect(cover.height).toBeCloseTo(Math.max(96,cover.width / 4), 0)
     expect(await hero.evaluate(el => getComputedStyle(el).borderStyle)).toBe('solid')
     await expect(view.locator('.chat-smart-section').first()).toHaveCSS('border-top-width','0px')
-    const stacks = view.locator('[data-columns="3"] > .chat-smart-layout')
+    const stacks = view.locator('.chat-smart-section').filter({ hasText:'跨类型业务组合' })
+      .locator('[data-columns="2"] > .chat-smart-layout')
     await expect(stacks).toHaveCount(3)
     const tops = await stacks.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
     expect(tops.filter(y => y === tops[0])).toHaveLength(columns)
@@ -31,7 +32,7 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 3]] as const) {
     const chart = view.locator('.chat-smart-switch .chat-smart-chart')
     const progressBox = (await progress.boundingBox())!
     expect(progressBox.y + progressBox.height).toBeLessThan((await chart.boundingBox())!.y)
-    const row = view.locator('.chat-smart-split .compact button').last()
+    const row = view.locator('.compact button').last()
     await row.hover()
     await expect.poll(() => row.evaluate(el => getComputedStyle(el, '::after').opacity)).toBe('1')
     expect(await row.evaluate(el => el.offsetWidth === el.parentElement!.clientWidth)).toBe(true)
@@ -153,7 +154,7 @@ test('内嵌插画随主题更新，可放大和查看 DSL，窄屏不溢出', a
   expect(await card.evaluate(el=>el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })
 
-test('项目工作台保留项目配对、折叠流程图和联动筛选', async ({ page }) => {
+test('嵌套网格限制为两列并保留项目顺序、折叠流程图和联动筛选', async ({ page }) => {
   await page.setViewportSize({width:1192,height:954})
   await page.goto('/references/smart-compare.html')
   const auto = page.locator('#dashboard')
@@ -165,7 +166,7 @@ test('项目工作台保留项目配对、折叠流程图和联动筛选', async
   await expect(auto.locator('.smart-vector img').last()).toBeVisible()
   const positions = async () => auto.locator('.chat-smart-objects.is-detail').evaluateAll(cards =>
     cards.map(card => card.getBoundingClientRect().top))
-  await expect.poll(async()=>new Set(await positions()).size).toBe(1)
+  await expect.poll(async()=>new Set(await positions()).size).toBe(3)
   expect(await positions()).toHaveLength(3)
   await auto.getByRole('slider').fill('40')
   await expect(auto.locator('[data-smart-filter] li:visible')).toHaveCount(1)
@@ -176,10 +177,10 @@ test('项目工作台保留项目配对、折叠流程图和联动筛选', async
   await expect.poll(()=>auto.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
 })
 
-test('切换视角时同一行的十类对象按容器换行，不塌缩成竖线', async ({ page }) => {
+test('切换视角后十类对象重新按容器宽度补位，不塌缩成竖线', async ({ page }) => {
   await page.goto('/references/smart-compare.html')
   const overview = page.locator('#packing')
-  const row = overview.locator('.smart-inline')
+  const row = overview.locator('[data-columns="2"]:has(> .chat-smart-objects)')
   await expect(row.locator('.chat-smart-object,.artifact-file')).toHaveCount(19)
   for (const width of [1192,390,800]) {
     await page.setViewportSize({width,height:900})
@@ -187,6 +188,8 @@ test('切换视角时同一行的十类对象按容器换行，不塌缩成竖�
     await expect(overview.getByText('未来 120 天到期 · 最近 3 项')).toBeVisible()
     await overview.getByRole('button',{name:'对象总览'}).click()
     await expect(row).toBeVisible()
+    await expect.poll(() => row.evaluate(el => new Set(Array.from(el.children, c => c.getBoundingClientRect().x)).size))
+      .toBe(width > 390 ? 2 : 1)
     const boxes = await row.locator(':scope > .chat-smart-objects').evaluateAll(nodes =>
       nodes.map(n => {
         const {width,top,height} = n.getBoundingClientRect()
@@ -213,12 +216,12 @@ test('对象等待期间预留卡片空间，完成后可打开，重新加载�
     await expect(preview.getByRole('button')).toHaveCount(0)
     const columns = () => preview.locator('[data-smart-objects]').evaluateAll(nodes =>
       new Set(nodes.map(node=>node.getBoundingClientRect().left)).size)
-    await expect.poll(columns).toBe(width===1300 ? 2 : 1)
+    await expect.poll(columns).toBe(1)
     const height = (await preview.boundingBox())!.height
     await demo.getByRole('button', { name:'完成加载' }).click()
     await expect(preview.locator('[aria-busy=true], .skeleton-block')).toHaveCount(0)
     await expect(preview.locator('.chat-smart-object,.artifact-file')).toHaveCount(6)
-    await expect.poll(columns).toBe(width===1300 ? 2 : 1)
+    await expect.poll(columns).toBe(1)
     await expect.poll(async()=>Math.abs((await preview.boundingBox())!.height - height)).toBeLessThan(12)
     await preview.getByRole('button', { name:/海岸线摄影展/ }).first().click()
     await expect(page.getByRole('dialog')).toContainText('海岸线摄影展')
@@ -227,7 +230,7 @@ test('对象等待期间预留卡片空间，完成后可打开，重新加载�
   }
 })
 
-test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
+test('双列自动补位时对象不重叠且保留输入', async ({page}) => {
   await page.setViewportSize({width:1100,height:960})
   await page.goto('/references/smart-compare.html#packing')
   const paired = page.locator('#packing')
@@ -238,8 +241,8 @@ test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
   await expect(paired).not.toContainText(/参数无效|无法显示|格式有误/)
   const chart = (await paired.locator('figure').boundingBox())!
   const check = (await paired.locator('fieldset').boundingBox())!
-  expect(chart.x).toBeGreaterThanOrEqual(check.x+check.width)
-  expect(Math.abs(chart.y-check.y)).toBeLessThan(12)
+  expect(chart.y).toBeGreaterThan(check.y + check.height)
+  expect(chart.x).toBe(check.x)
   await paired.getByRole('checkbox').last().check()
   await expect(paired.getByText('3分',{exact:true})).toBeVisible()
   await paired.getByRole('spinbutton').first().fill('9')
@@ -251,7 +254,7 @@ test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
   await first.focus()
   for (const width of [1100,760,390,310,1100]) {
     await page.setViewportSize({width,height:960})
-    await expect.poll(()=>paired.locator('.smart-inline').evaluate(row=>{
+    await expect.poll(()=>paired.locator('[data-columns="2"]:has(> .chat-smart-objects)').evaluate(row=>{
       const outer = row.getBoundingClientRect()
       const boxes = Array.from(row.children,child=>child.getBoundingClientRect())
       return boxes.length===10 && boxes.every((b,i)=>b.width>200 && b.height>20 &&
@@ -264,11 +267,11 @@ test('多列自动补位时对象不重叠且保留输入', async ({page}) => {
     await expect.poll(()=>paired.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
     const [left,right] = await paired.getByRole('spinbutton').evaluateAll(inputs =>
       inputs.map(el=>el.getBoundingClientRect().top))
-    expect(left===right).toBe(width!==310)
+    expect(right).toBeGreaterThan(left)
   }
 })
 
-test('交付检查双栏结果对齐，跨行补位和窄窗切换保留控件状态', async ({ page }) => {
+test('交付检查跨列图表、双列补位和窄窗切换保留控件状态', async ({ page }) => {
   await page.setViewportSize({width:1100,height:960})
   await page.goto('/references/smart-compare.html#delivery')
   const demo = page.locator('#delivery')
@@ -284,7 +287,7 @@ test('交付检查双栏结果对齐，跨行补位和窄窗切换保留控件�
   expect(await checklist.evaluate(el=>el.querySelector('legend')!.getBoundingClientRect().top-el.getBoundingClientRect().top)).toBeGreaterThan(0)
   const tops = await demo.locator('.chat-smart-metric').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top))
   expect(tops).toHaveLength(3)
-  expect(Math.max(...tops)-Math.min(...tops)).toBeLessThan(1)
+  expect(chart.y).toBeGreaterThan(Math.max(...tops))
   await expect.poll(()=>demo.locator('.chat-smart-objects').evaluateAll(nodes=>{
     const boxes = nodes.map(n=>n.getBoundingClientRect())
     return boxes[5]!.top < Math.max(...boxes.slice(0,5).map(b=>b.bottom))
@@ -303,6 +306,49 @@ test('交付检查双栏结果对齐，跨行补位和窄窗切换保留控件�
       const boxes = nodes.map(n=>n.getBoundingClientRect())
       return boxes.every((b,i)=>boxes.slice(0,i).every(a=>a.bottom<=b.top || b.bottom<=a.top || a.right<=b.left || b.right<=a.left))
         ? new Set(boxes.map(b=>b.x)).size : 0
-    })).toBe(width===1100?3:1)
+    })).toBe(width===1100?2:1)
   }
+})
+
+test('按网格自身宽度切换，只有显式双列允许补位', async ({page}) => {
+  await page.setViewportSize({width:1200,height:900})
+  await page.goto('/references/smart-compare.html#delivery')
+  const grid = page.locator('#delivery [data-columns="2"]:has(> .chat-smart-objects)')
+  await expect(grid.locator('.chat-smart-object,.artifact-file')).toHaveCount(15)
+  for (const width of [719,720,719]) {
+    await grid.evaluate((el, w) => { el.style.width = w + 'px' }, width)
+    await expect.poll(() => grid.evaluate(el => {
+      const cards = Array.from(el.children, child => child.getBoundingClientRect())
+      const bottoms = [0,0]
+      const gap = parseFloat(getComputedStyle(el).rowGap)
+      return cards.every(card => {
+        const lane = el.clientWidth < 720 || bottoms[0]! <= bottoms[1]! ? 0 : 1
+        const top = bottoms[lane] || cards[0]!.top
+        bottoms[lane] = card.bottom + gap
+        return Math.abs(card.top - top) < 1 && (card.left === cards[0]!.left) === (lane === 0)
+      })
+    })).toBe(true)
+  }
+})
+
+test('局部警告跟随表格右上角，键盘展开时位置稳定', async ({page}) => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({
+    json: new URL(route.request().url()).pathname.endsWith('/auth/me')
+      ? {id:1, username:'demo', timezone:'UTC'} : {},
+  }))
+  await page.goto('/design')
+  const guide = page.locator('#gugu-ui')
+  await guide.getByText('局部警告', {exact:true}).click()
+  const preview = guide.locator('.preview')
+  const warning = preview.locator('details[data-smart-warning] > summary')
+  await warning.scrollIntoViewIfNeeded()
+  const button = (await warning.boundingBox())!
+  const title = (await preview.locator('caption').boundingBox())!
+  expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
+  expect(button.y).toBeLessThan(title.y + title.height)
+  await warning.focus()
+  await page.keyboard.press('Enter')
+  await expect(preview.locator('details[open] > div')).toHaveText((await warning.getAttribute('title'))!)
+  await expect(preview.locator('tbody tr')).toHaveCount(2)
+  expect((await warning.boundingBox())!.y).toBeCloseTo(button.y, 0)
 })

@@ -134,19 +134,21 @@ const source = `@state(more: false, mode: a)
     }
     @text("咕咕 · 个人工作台", size: xl, weight: bold)
     @text("2026-12-30 · 进行中 7 个项目 · 未来 120 天内 10 项到期", variant: hint)
-    @badge(label: "进行中", color: teal)
-    @badge(label: "临近截止", color: amber)
+    @row {
+      @badge(label: "进行中", color: teal)
+      @badge(label: "临近截止", color: amber)
+    }
   }
   @section(项目总览) {
-    @grid(4) {
+    @grid(2) {
       @metric(label: "项目总数", value: 72, unit: "个")
       @metric(label: "进行中", value: 7, unit: "个")
       @metric(label: "120 天内到期", value: 10, unit: "项")
       @metric(label: "启用定时任务", value: 6, unit: "个")
     }
   }
-  @split("3:2") {
-    @primary {
+  @grid(2) {
+    @stack {
       @section(label: "重点对象 · 详情卡") {
         @grid(2) {
           @project(11)
@@ -156,7 +158,7 @@ const source = `@state(more: false, mode: a)
         }
       }
     }
-    @secondary {
+    @stack {
       @section(label: "次要对象 · 紧凑列表") {
         @projects([13], density: compact)
         @notes([31], density: compact)
@@ -173,7 +175,7 @@ const source = `@state(more: false, mode: a)
     }
   }
   @section(label: "跨类型业务组合") {
-    @grid(3) {
+    @grid(2) {
       @stack {
         @note(32)
         @sticky(81)
@@ -206,7 +208,7 @@ const source = `@state(more: false, mode: a)
   @section(label: "交互看板") {
     @switch(label: "视图", state: mode) {
       @option(id: a, label: "总览") {
-        @grid(2) {
+        @stack {
           @progress(label: "编程数学第0段", value: 12, max: 24, unit: "条", color: info)
           @chart(kind: bar, label: "车队积分", unit: "分", color: sky) {
             @point(label: "Mercedes", value: 43)
@@ -267,7 +269,7 @@ const source = `@state(more: false, mode: a)
     }
   }
 }`
-const sample = ['```gugu-ui', `@row {
+const sample = ['```gugu-ui', `@grid(2) {
   @project(11)
   @projects([12,13])
   @files(["/personal/布展资料/展览标识.svg","/personal/布展资料/branding-guide.pdf"])
@@ -326,7 +328,7 @@ function inspect(event: MouseEvent) {
       </button>
     </header>
     <SmartViewExample id="delivery" title="交付检查与跨行补位" :body="delivery" resizable @click.capture="inspect" />
-    <SmartViewExample id="packing" title="多列排版与业务对象" :body="packing" resizable @click.capture="inspect" />
+    <SmartViewExample id="packing" title="双列补位与业务对象" :body="packing" resizable @click.capture="inspect" />
     <SmartViewExample id="dashboard" title="项目进度与筛选" :body="dashboard" resizable @click.capture="inspect" />
     <SmartStylePreview />
     <section id="loading" ref="loadingPreview">
