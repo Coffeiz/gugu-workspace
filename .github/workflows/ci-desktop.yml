@@ -79,8 +79,17 @@ jobs:
               ($entries -match '^Path = .*app-(x64|arm64|ia32)\.(7z|zip)$')) {
             throw '安装器必须直接包含应用文件，禁止固实压缩或嵌套应用归档'
           }
+      - name: Test packaged macOS Core sidecar
+        if: inputs.artifact != 'none' && runner.os == 'macOS'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
+          test -n "$application"
+          node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
       - name: Test app creation, restart, receipts and renderer isolation
         if: inputs.artifact != 'none'
+        timeout-minutes: 5
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -89,7 +98,6 @@ jobs:
             application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
             test -n "$application"
             executable="$application/Contents/MacOS/咕咕"
-            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
           fi
           test -n "$executable"
           node apps/desktop/scripts/verify/smoke.ts --app "$executable"
