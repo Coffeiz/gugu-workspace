@@ -6,7 +6,7 @@ import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electro
 import { desktopPreviewBounds } from './preview-window-bounds.js'
 import { previewWindowChannels as channels, type DesktopPreviewFile, type DesktopPreviewMetadata, type DesktopPreviewRequest, type DesktopPreviewWindowFile } from '@gugu/desktop-contracts'
 import { DesktopError, desktopReply } from '../core-host.js'
-import { createMainWindowSizeStore, desktopWindowMaterial, presentDesktopSecondaryWindow, secureWindow, trustedCaller, windowOptions } from './windows.js'
+import { createMainWindowSizeStore, desktopWindowMaterial, presentDesktopSecondaryWindow, resolveMainWindowBoundsToSave, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 export function registerPreviewWindows(options: {
   ipc?: Pick<typeof ipcMain, 'handle'>
@@ -29,12 +29,30 @@ export function registerPreviewWindows(options: {
   const sizeStore = options.dataDirectory ? createMainWindowSizeStore(options.dataDirectory, 'preview-window-size.json') : undefined
   let lastSize = sizeStore?.read()
   let sizeSaveTimer: ReturnType<typeof setTimeout> | undefined
-  function saveSize() {
-    if (!sizeSaveTimer) return
+  function persistBounds() {
     clearTimeout(sizeSaveTimer)
     sizeSaveTimer = undefined
     try { if (lastSize) sizeStore?.save(lastSize) }
-    catch { console.warn('无法保存文件预览窗口尺寸') }
+    catch { console.warn('无法保存文件预览窗口位置和尺寸') }
+  }
+  function captureBounds(window: BrowserWindow, immediate = false) {
+    if (!sizeStore || window.isDestroyed()) return
+    const next = resolveMainWindowBoundsToSave({
+      bounds: window.getBounds(),
+      normalBounds: window.getNormalBounds(),
+      minimized: window.isMinimized(),
+      maximized: window.isMaximized(),
+      fullScreen: window.isFullScreen(),
+      displayIdFor: rect => screen.getDisplayMatching(rect).id,
+    })
+    if (!next) return
+    lastSize = next
+    if (immediate) {
+      persistBounds()
+      return
+    }
+    clearTimeout(sizeSaveTimer)
+    sizeSaveTimer = setTimeout(persistBounds, 150)
   }
 
   const url = new URL(options.uiUrl)
@@ -102,7 +120,9 @@ export function registerPreviewWindows(options: {
   async function openWindow(key: string, metadata: Pick<DesktopPreviewMetadata, 'ext' | 'mimeType'>,
     prepare: (window: BrowserWindow) => Promise<DesktopPreviewWindowFile>, reveal?: () => Promise<unknown>, onClose?: () => void) {
     if (focusExisting(key)) return null
-    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+    const area = (lastSize && lastSize.x !== undefined && lastSize.y !== undefined
+      ? screen.getDisplayMatching({ x: lastSize.x, y: lastSize.y, width: lastSize.width, height: lastSize.height })
+      : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea
     const window = new BrowserWindow({
       ...desktopWindowMaterial(),
       ...desktopPreviewBounds(metadata, area, lastSize),
@@ -112,20 +132,16 @@ export function registerPreviewWindows(options: {
       show: false,
       webPreferences: windowOptions(options.preload).webPreferences,
     })
+    if (lastSize?.maximized) window.maximize()
     options.trackWindow?.(window)
     secureWindow(window, options.openExternalLink)
     const publishState = () => {
       if (!window.isDestroyed()) window.webContents.send(channels.stateChanged, readState(window))
     }
     if (sizeStore) {
-      window.on('resize', () => {
-        if (window.isFullScreen() || window.isMaximized() || window.isMinimized()) return
-        const { width, height } = window.getNormalBounds()
-        lastSize = { width, height }
-        clearTimeout(sizeSaveTimer)
-        sizeSaveTimer = setTimeout(saveSize, 150)
-      })
-      window.on('close', saveSize)
+      window.on('resize', () => captureBounds(window))
+      window.on('move', () => captureBounds(window))
+      window.on('close', () => captureBounds(window, true))
     }
     window.on('enter-full-screen', publishState)
     window.on('leave-full-screen', publishState)

@@ -32,9 +32,10 @@ export function createCanonicalHistoryWriter(resolveConfig: (identity: RunIdenti
   commitContinuation?(client: PoolClient, identity: RunIdentity, context: CanonicalRunContext): Promise<void>
   afterSuccess?(client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>): Promise<void>
 }) {
-  return async (client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>): Promise<void> => {
+  return async (client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>,
+    projection = projectCanonicalRunHistory(identity, history, checkpoint)): Promise<void> => {
     const context = history.context
-    const { delta, failed, anchorEntry, batches, display, outcome, receipt: receiptDigest } = projectCanonicalRunHistory(identity, history, checkpoint)
+    const { delta, failed, anchorEntry, batches, display, outcome, receipt: receiptDigest } = projection
     // 原生续接引用属于本次运行，由 Provider 管理，聊天历史仅提交可持久化的消息。
     const config = await resolveConfig(identity, context.modelIdentity, client)
     if (context.continuationRef && history.outcome === 'success') await options?.commitContinuation?.(client, identity, context)
@@ -104,9 +105,9 @@ export function createCanonicalHistoryWriter(resolveConfig: (identity: RunIdenti
     }
     if (!failed && ((context.compactions.length === 0 && !context.overflowTrimmed) || compacted) && context.providerCacheAnchor) await client.query(`UPDATE agent_sessions SET session_context = jsonb_set(coalesce(session_context::jsonb,'{}'::jsonb), '{provider_cache_anchor}', $3::jsonb)
       WHERE id = $1 AND user_id = $2`, [identity.sessionId, identity.ownerId, JSON.stringify(context.providerCacheAnchor.anchor)])
-    if (total > 0) await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')
     const source = typeof options?.usageSource === 'function' ? await options.usageSource(identity, client) : options?.usageSource ?? 'web'
     await recordAgentUsage(client, identity, checkpoint.totalUsage, config, checkpoint.providerRounds, canonicalToolsUsed(checkpoint, delta.entries), { scenario: 'chat', source })
+    if (total > 0) await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation', { sessionId: Number(identity.sessionId), previousBaseline: context.historyBaseline?.baselineSeq ?? 0 })
     if (history.outcome === 'success') await options?.afterSuccess?.(client, identity, history, checkpoint)
   }
 }

@@ -1,0 +1,10 @@
+{
+  "apps/ui/tests/mail/mailReadingDocument.test.ts": {
+    "domain": "mail",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/views/Mail",
+    "productionEntry": "apps/ui/src/shared/views/Mail/mailReadingDocument.ts",
+    "keyBehavior": "暗色主题下保留模板邮件配色且不直接加载外部图片，正文与阅读区样式隔离",
+    "ci": "frontend"
+  }
+}

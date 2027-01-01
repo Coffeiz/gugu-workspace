@@ -68,26 +68,23 @@ const variants = [{ key: 'secondary', label: '查看' }, { key: 'danger', label:
         <span class="pm-field-hint" role="status">{{ action ? `已点击「${action}」，仅作演示。` : '可试点按钮，不会修改数据。' }}</span>
       </article>
       <article class="settings-controls">
-        <h3 class="pm-section-label">个人设置表单</h3>
-        <span class="pm-field-hint">文字输入和同行按钮用 MD，设置下拉框与独立操作用 SM。同组按钮间距用 XS（4px），普通表单用 MD。</span>
-        <div class="pm-field-row">
-          <span class="pm-field-name">保存位置</span>
-          <div class="actions">
-            <SelectPopup v-model="folder" :options="folders" aria-label="保存位置" />
-            <ActionButton fit variant="secondary" :disabled="folder === 'personal'" @click="folder = 'personal'">恢复默认</ActionButton>
-          </div>
-        </div>
+        <h3 class="pm-section-label">设置表单 · Desktop / Web / Admin</h3>
+        <span class="pm-field-hint">设置区单行输入、下拉和操作统一 SM，同组间距 XS（4px）。窄屏允许换行，普通表单与独立登录输入框保留 MD。</span>
         <div class="pm-field-desc">
-          <label class="form-field-title" for="guide-workspace-name">工作区名称</label>
+          <span class="form-field-title">工作区名称与保存位置</span>
           <div class="actions">
-            <input id="guide-workspace-name" v-model="name" class="form-input" />
-            <ActionButton fit variant="secondary" @click="name = '工作台'">重置</ActionButton>
+            <SelectPopup v-model="folder" :options="folders" aria-label="工作区保存位置" />
+            <input aria-label="工作区名称" id="guide-workspace-name" v-model="name" class="form-input" />
+            <div class="edit-buttons">
+              <ActionButton fit variant="secondary" @click="name = '工作台'">重置</ActionButton>
+              <ActionButton fit :disabled="!name.trim() || name === saved" @click="saved = name">保存</ActionButton>
+            </div>
           </div>
         </div>
         <span class="pm-field-hint">编辑名称后可试用保存或取消，刷新页面即恢复。</span>
         <div class="actions">
+          <ActionButton fit variant="secondary" :disabled="folder === 'personal'" @click="folder = 'personal'">恢复默认位置</ActionButton>
           <ActionButton fit variant="secondary" @click="name = saved">取消</ActionButton>
-          <ActionButton fit :disabled="!name.trim() || name === saved" @click="saved = name">保存</ActionButton>
         </div>
       </article>
     </div>
@@ -108,5 +105,6 @@ article { container-type: inline-size; gap: var(--space-sm); }
 .pm-field-row { flex-wrap: wrap; row-gap: var(--space-sm); }
 .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-xs); }
 article > .actions:last-child { margin-top: auto; padding-top: var(--settings-divider-gap); border-top: 1px solid var(--panel-divider); }
+.edit-buttons { display: flex; gap: var(--space-xs); }
 .actions input { flex: 1 1 100px; min-width: 0; }
 </style>

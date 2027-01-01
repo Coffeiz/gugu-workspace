@@ -256,7 +256,7 @@ input.text-input { padding-block: 0; }
 .pv-head { display: flex; align-items: center; gap: var(--space-sm); padding-right: 28px; }
 .pv-dot {
   width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
 }
 .pv-title { flex: 1; min-width: 0; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: #2b2d3c; line-height: 1.3; }
 .pv-content { font-size: var(--font-size-sm); color: rgba(40,44,62,0.62); line-height: 1.5; word-break: break-word; overflow-wrap: break-word; }
@@ -311,7 +311,7 @@ input.text-input { padding-block: 0; }
   transition: background 0.12s;
 }
 .history-row:hover { background: rgba(255,255,255,0.06); }
-.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover)); }
+.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover)); }
 .hr-body { flex: 1; min-width: 0; }
 .hr-title { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-heading); }
 .hr-content { font-size: var(--font-size-sm); color: var(--content-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

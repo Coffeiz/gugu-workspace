@@ -48,11 +48,12 @@ export async function recordAgentUsage(
   const input = count(usage.input), output = count(usage.output)
   const read = count(usage.cacheRead), write = count(usage.cacheWrite)
   if (!config.model || !config.provider || typeof config.isByok !== 'boolean') throw new TypeError('Agent 记账配置无效')
+  // 用量只追加到账本，保护账号引用即可，避免与会话索引入队相互等待。
   const owner = await client.query(
     sessionless
-      ? 'SELECT 1 FROM users u WHERE u.id = $1 FOR UPDATE OF u'
+      ? 'SELECT 1 FROM users u WHERE u.id = $1 FOR KEY SHARE OF u'
       : `SELECT 1 FROM users u
-      JOIN agent_sessions s ON s.user_id = u.id WHERE u.id = $1 AND s.id = $2 FOR UPDATE OF u`,
+      JOIN agent_sessions s ON s.user_id = u.id WHERE u.id = $1 AND s.id = $2 FOR KEY SHARE OF u`,
     sessionless ? [identity.ownerId] : [identity.ownerId, identity.sessionId],
   )
   if (!owner.rows[0]) throw new Error(sessionless ? '账号不存在' : 'Agent 会话不存在')

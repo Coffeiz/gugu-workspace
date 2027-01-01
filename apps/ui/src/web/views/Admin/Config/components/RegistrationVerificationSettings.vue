@@ -45,12 +45,6 @@ const { t } = useI18n()
 .card-title-block { min-width: 0; flex: 1; }
 .card-title-block h3 { margin: 0; color: var(--content-heading); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); line-height: 1.4; }
 .card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; }
-.toggle-group { display: flex; gap: var(--space-sm); }
-.compact-toggle { flex-shrink: 0; }
-.toggle-btn { padding: 6px 18px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-secondary); cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
-.toggle-btn.active { background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent); color: var(--content-primary); }
-.toggle-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.toggle-btn:hover:not(.active):not(:disabled) { background: rgba(255,255,255,0.08); color: var(--content-primary); }
 .setting-note { margin: 0; color: var(--content-tertiary); font-size: var(--font-size-sm); line-height: 1.5; }
 @media (max-width: 640px) { .registration-verification-card .card-head { align-items: flex-start; flex-wrap: wrap; } .compact-toggle { margin-left: 51px; } }
 </style>

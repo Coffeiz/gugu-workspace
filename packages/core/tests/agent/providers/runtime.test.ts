@@ -7,7 +7,7 @@ import { formatSqliteAgentOverview } from '../../../src/runtime/context-sqlite-o
 import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
 import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '@gugu/agent/models'
 import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/runtime/agent-index.js'
-import { connectProviderHarness } from '@gugu/agent/providers/runtime'
+import { DEFAULT_PROVIDER_CONTINUATION_TTL_MS, connectProviderHarness } from '@gugu/agent/providers/runtime'
 import { ProviderError, classifyProviderError, providerErrorMessage } from '@gugu/model-gateway/providers/errors'
 import { openaiPolicy } from '@gugu/model-gateway/providers/openai/driver'
 import { streamWithRetry } from '@gugu/model-gateway/providers/retry'
@@ -164,6 +164,78 @@ function chat(data: JsonObject) { return `data: ${JSON.stringify(data)}\n\ndata:
 const tool = (raw: string) => chat({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-a', function: { name: 'lookup', arguments: raw } }] }, finish_reason: 'tool_calls' }] })
 const final = chat({ choices: [{ delta: { content: '已整理合成结果。' }, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 3 } })
 
+it('提问恢复后只精简模型请求，单选使用选项列表且原回执不变', async () => {
+  const value = setup([final])
+  const context = createCanonicalContextPort({ ...value.context, currentRequest: value.provider.currentRequest })
+  const signal = new AbortController().signal
+  const initial = await context.prepare(identity, signal)
+  if (isEarlyExit(initial)) throw new Error('合成提问应准备成功')
+  const call = { id: 'ask-one', name: 'ask_user', input: { title: '合成选择' } }
+  let state = await context.afterRound(initial, { text: '', calls: [call] }, 1)
+  const pending = { id: 'question-test', kind: 'question' as const, toolCall: call }
+  state = await context.afterTool(state, call, { kind: 'waiting', interaction: pending }, 1)
+  const answer = { kind: 'choice', option_id: 'c', prompt_id: 328, status: 'selected', text: '选项 C', value: 'c' }
+  state = await context.resumeInteraction(state, pending, {
+    interactionId: pending.id, receiptId: 'test', status: 'answered', value: answer,
+  })
+  const original = structuredClone(state)
+  await all(value.provider.stream({ identity, context: state, round: 2, replyChoice: 'reply', signal }))
+  const body = value.sent[0]!.body as { messages: { tool_call_id?: string; content: string | { text: string }[] }[] }
+  const content = body.messages.find(message => message.tool_call_id === call.id)!.content
+  expect(typeof content === 'string' ? content : content[0]!.text)
+    .toBe('[tool_result]ask_user · success\n[kind]choice\n[option_ids]c\n[text]选项 C')
+  expect(state).toEqual(original)
+  expect(JSON.stringify(state)).toContain('prompt_id')
+})
+
+it('提问的多选补充、纯自定义和多题按调用匹配，不重复拼接或误拆选项', () => {
+  const receipt = (value: Json) => JSON.stringify({ status: 'answered', interaction_id: 'internal', value })
+  const base = { kind: 'choice', status: 'selected', prompt_id: 1 }
+  const multi = receipt({ ...base, option_id: 'a', selected_option_ids: ['a', 'c'], value: ['a', 'c'],
+    text: '甲、丙\n补充', custom_answer: '补充' })
+  const custom = receipt({ ...base, option_id: '__custom_reply__', value: '自填', text: '自填', custom_answer: '自填' })
+  const batch = receipt({ kind: 'question', status: 'answered', prompt_id: 2, option_id: '__submit_questions__',
+    value: null, text: '已提交全部答案', answers: [
+      { question_id: 'color', option_ids: ['blue', 'red'] }, { question_id: 'note', text: '第一行\n第二行' },
+    ] })
+  const messages: CanonicalMessage[] = [
+    { role: 'tool', tool_name: 'ask_user', content: multi },
+    { role: 'tool', tool_name: 'ask_user', content: custom },
+    { role: 'assistant', content: [{ type: 'tool_call', id: 'batch', name: 'ask_user', arguments: JSON.stringify({
+      questions: [{ id: 'color', options: [{ id: 'red', label: '红' }, { id: 'blue', label: '蓝' }] }],
+    }) }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_call_id: 'batch', content: batch }] },
+  ]
+  const original = structuredClone(messages)
+  const result = formatToolResults(messages)
+  expect(result[0]?.content).toBe('[tool_result]ask_user · success\n[kind]choice\n[option_ids]a,c\n[text]甲、丙\n[custom_answer]补充')
+  expect(result[1]?.content).toBe('[tool_result]ask_user · success\n[kind]choice\n[custom_answer]自填')
+  expect(result[3]?.content).toMatchObject([{ content: expect.stringContaining(
+    'success\n[answers]\n  [1]\n    [question_id]color\n    [option_ids]blue,red\n    [text]蓝、红\n  [2]\n    [question_id]note\n    [text]\n',
+  ) }])
+  expect(result[3]?.content).toMatchObject([{ content: expect.stringContaining('第一行\n第二行') }])
+  expect(messages).toEqual(original)
+  expect(formatToolResult('ask_user', multi, false)).toContain('[selected_option_ids]')
+  const project = (content: string) => formatToolResults([{ role: 'tool', tool_name: 'ask_user', content }])[0]?.content
+  expect(project(receipt({ ...base, option_id: 'x,y', value: false }))).toContain('[option_ids]\n  [1]x,y\n[value]false')
+  expect(project(receipt({ kind: 'question', status: 'answered', option_id: null, value: null, text: '自由回答' })))
+    .toBe('[tool_result]ask_user · success\n[kind]question\n[text]自由回答')
+  expect(project('{"status":"cancelled","interaction_id":"internal","code":"user_denied"}'))
+    .toBe('[tool_result]ask_user · cancelled\n[code]user_denied')
+})
+
+it('提问未成功时保留终态和诊断，不把同形的第三方回执当作问答', () => {
+  for (const status of ['expired', 'aborted', 'failed', 'error']) {
+    const content = JSON.stringify({ status, interaction_id: 'internal', code: 'reason',
+      value: { kind: 'question', prompt_id: 2, status } })
+    const [ask, other] = formatToolResults(['ask_user', 'mcp_test_ask_user'].map(tool_name => ({ role: 'tool', tool_name, content })))
+    expect(ask?.content).toContain('[tool_result]ask_user · ' + status + '\n[code]reason')
+    expect(ask?.content).not.toMatch(/interaction_id|prompt_id/)
+    expect(other?.content).toContain('[interaction_id]internal')
+    expect(other?.content).toContain('[prompt_id]2')
+  }
+})
+
 it('两次压缩后主模型请求按原工具回执填入合成表单，摘要和探针不含字段值', async () => {
   const fields = { phone: '00087654321', documentNumber: '00000019000202000X' }
   const observations: AgentObservation[] = []
@@ -203,9 +275,9 @@ it('两次压缩后主模型请求按原工具回执填入合成表单，摘要�
   const body = value.sent[0]?.body as { messages: { role: string; tool_call_id?: string; content: string }[] }
   const receipt = body.messages.find(message => message.role === 'tool' && message.tool_call_id === call.id)
   for (const [key, text] of Object.entries(fields))
-    expect(receipt!.content).toContain('[question_id]' + key + '\n      [text]' + text)
+    expect(receipt!.content).toContain('[question_id]' + key + '\n    [text]' + text)
   expect(body.messages.some(message => message.tool_call_id === oldCall.id)).toBe(false)
-  expect(JSON.stringify(body.messages)).not.toMatch(/session_read|session_search/)
+  expect(JSON.stringify(body.messages)).not.toMatch(/agent_read|session_search/)
   expect(summarize).toHaveBeenCalledTimes(2)
   expect(probes).toEqual([])
   for (const field of [oldAnswer, ...Object.values(fields)]) {
@@ -261,9 +333,13 @@ describe('真实Provider到Canonical Harness组合', () => {
       { type: 'message_stop' },
     )],
   ])('%s 的思考流在正文前只发布一次无正文的状态事件', async (protocol, script) => {
-    const value = setup([script], { config: protocolFixture(protocol).config })
+    const observations: AgentObservation[] = []
+    const value = setup([script], { config: protocolFixture(protocol).config, observation: { record: event => observations.push(event) } })
     const { events, state } = await collect(value.harness.start(identity))
     expect(state.status).toBe('completed')
+    const timing = observations.find(event => event.kind === 'provider' && event.name === 'timing')
+    expect(timing?.attributes).toMatchObject({ firstThinkingMs: expect.any(Number), firstVisibleTokenMs: expect.any(Number) })
+    expect(Number(timing?.attributes?.firstThinkingMs)).toBeLessThanOrEqual(Number(timing?.attributes?.firstVisibleTokenMs))
     const thinking = events.filter(event => event.type === 'provider_thinking')
     expect(thinking).toHaveLength(1)
     expect(thinking[0]?.payload).toEqual({})
@@ -305,7 +381,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const request = requests[0]!
     const timings = observations.filter(event => event.kind === 'provider' && event.name === 'timing')
     expect(timings).toHaveLength(2)
-    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
+    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', requestStartMs: expect.any(Number), firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
     expect(timings[0]?.attributes).not.toHaveProperty('firstVisibleTokenMs')
     expect(timings[1]?.attributes).toMatchObject({ firstVisibleTokenMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
     expect(requests).toHaveLength(2)
@@ -512,7 +588,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const context = await createCanonicalContextPort(value.context).prepare(identity, new AbortController().signal)
     if (isEarlyExit(context)) throw new Error('合成上下文不应早退')
     const continuationRef = await value.provider.stageContinuation({ identity, round: 1, modelIdentity: context.modelIdentity, accessScopeHash: context.accessScopeHash, areaDigest: context.prepared.digest, value: { private: '合成私有续接' } })
-    if (kind === '过期') now = 15 * 60_000
+    if (kind === '过期') now = DEFAULT_PROVIDER_CONTINUATION_TTL_MS
     if (kind === '成功收尾') value.provider.finishRun(identity)
     const target = kind === '跨Run' ? { ...identity, runId: 'other-run' } : identity
     const stream = value.provider.stream({ identity: target, context: { ...context, identity: target, continuationRef }, round: 2, replyChoice: 'reply', signal: new AbortController().signal })

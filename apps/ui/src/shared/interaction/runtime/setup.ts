@@ -53,10 +53,12 @@ export function setupInteractionRuntime(): void {
   // 抓取代理收成紧凑行。工作区行由自身的标记提供紧凑样式，
   // 这样 Runtime 在落位时清掉紧凑覆盖后，前后轨道数量和类型一致。
   // 只匹配文件库列表行，网格卡片与项目编辑卡使用各自的布局。
+  // 收窄时的居中和缓动由 Runtime 统一处理，宿主只声明行宽和列布局。
+  const compactWidth = 'min(300px, 100%)'
   const fileLibraryProxyLayout = {
     compact: {
       selector: '.file-list .list-row, .list-row[data-path-list-row]',
-      width: 'min(300px, 100%)',
+      width: compactWidth,
       gridTemplateColumns: 'var(--file-list-compact-columns, 1.3fr 36px 1fr 44px 0px 0px)',
     },
   }
@@ -66,7 +68,7 @@ export function setupInteractionRuntime(): void {
   const projectEditProxyLayout = {
     compact: {
       selector: '.file-list-view .list-row',
-      width: 'min(300px, 100%)',
+      width: compactWidth,
       gridTemplateColumns: '1.3fr 36px 1fr 0px 0px',
     },
   }

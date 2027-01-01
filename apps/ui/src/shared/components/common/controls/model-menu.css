@@ -6,4 +6,5 @@
 .chat-model-section { padding: 6px 10px; color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .chat-model-section.chat-model-group-title--divided { padding-top: 10px; }
 .chat-composer-option { display: flex; align-items: center; gap: var(--space-sm); }
+.chat-composer-option > svg { flex: none; }
 .chat-composer-option > span { white-space: normal; overflow-wrap: anywhere; }

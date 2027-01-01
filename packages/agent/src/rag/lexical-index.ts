@@ -200,12 +200,13 @@ export function rerankRagLexicalResults(
 }
 
 /** 每个实例仅绑定一个可信 owner；来源装载和 ACL 仍由 Host 承担。 */
-export function createRagLexicalIndex(ownerId:string) {
+export function createRagLexicalIndex(ownerId:string, options?: { immutableWorkerInput: true }) {
+ const own = (documents: Document[]) => options?.immutableWorkerInput ? documents.slice() : structuredClone(documents)
  if (!ownerId.trim()) throw new Error('RAG owner 未指定')
  let state:State={revision:'',documents:[],documentsById:new Map(),postings:new Map(),lengths:new Map(),docFreq:new Map(),avgLength:0,totalLength:0}
  function authorize(owner:string){if(owner!==ownerId)throw new Error('RAG owner 不匹配')}
  return {
-  replace(owner:string,revision:string,documents:Document[]){authorize(owner);const next:State={revision:'',documents:[],documentsById:new Map(),postings:new Map(),lengths:new Map(),docFreq:new Map(),avgLength:0,totalLength:0};replaceInMemory(next,revision,structuredClone(documents));state=next},
+  replace(owner:string,revision:string,documents:Document[]){authorize(owner);const next:State={revision:'',documents:[],documentsById:new Map(),postings:new Map(),lengths:new Map(),docFreq:new Map(),avgLength:0,totalLength:0};replaceInMemory(next,revision,own(documents));state=next},
   async warm(owner: string, revision: string, documents: readonly Document[]) {
    authorize(owner)
    const next: State = { revision, documents: [], documentsById: new Map(), postings: new Map(),
@@ -227,10 +228,10 @@ export function createRagLexicalIndex(ownerId:string) {
    for (const document of documents) {
     const previous = state.documentsById.get(document.id)
     if (isDeepStrictEqual(document, previous)) continue
-    if (previous && rankingText(previous) === rankingText(document)) refreshed.set(document.id, structuredClone(document))
+    if (previous && rankingText(previous) === rankingText(document)) refreshed.set(document.id, options?.immutableWorkerInput ? document : structuredClone(document))
     else upserts.push(document)
    }
-   if (upserts.length || deletes.length) patchInMemory(state, revision, structuredClone(upserts), deletes)
+   if (upserts.length || deletes.length) patchInMemory(state, revision, own(upserts), deletes)
    else state.revision = revision
    if (refreshed.size) {
     state.documents = state.documents.map(document => refreshed.get(document.id) ?? document)

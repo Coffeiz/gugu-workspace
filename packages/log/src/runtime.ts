@@ -5,7 +5,7 @@ export type RuntimeEvent =
   | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
   | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
   | 'host.database_unavailable' | 'host.rag_unavailable'
-  | 'external.preconnect_failed' | 'external.probe_failed' | 'external.creation_failed'
+  | 'external.recovery_failed' | 'external.probe_failed' | 'external.creation_failed'
   | 'scheduled_tasks.check_failed'
   | 'calendar.sync_failed'
   | 'web_push.failed'
@@ -16,7 +16,7 @@ export type RuntimeEvent =
   | 'sandbox.probe_failed' | 'sandbox.command_failed' | 'sandbox.system_completed'
 
 export type ShutdownPhase = 'http' | 'gateway' | 'account_memory' | 'web_push' | 'workers' | 'scheduled_runs' | 'agent_runs'
-  | 'mcp' | 'embedding_rebuild' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
+  | 'mcp' | 'embedding_rebuild' | 'model_transports' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
   | 'im_delivery_pool' | 'project_journal_pool' | 'core' | 'postgres_pool'
 
 export type RuntimeLog = (event: RuntimeEvent, details?: {
@@ -54,7 +54,7 @@ const levels = new Map(Object.entries({
   'host.shutdown_phase_slow': 'warn', 'host.shutdown_phase_failed': 'error',
   'host.core_worker_exit': 'error', 'host.core_timeout': 'warn',
   'host.core_recovered': 'info', 'host.core_recovery_failed': 'error',
-  'external.preconnect_failed': 'warn', 'external.probe_failed': 'warn', 'external.creation_failed': 'warn',
+  'external.recovery_failed': 'warn', 'external.probe_failed': 'warn', 'external.creation_failed': 'warn',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
   'calendar.sync_failed': 'warn',
@@ -102,7 +102,7 @@ const migrationEvents = new Set(['host.rag_unavailable', 'host.trash_purge_unava
 
 const shutdownPhases = new Set([
   'http', 'gateway', 'account_memory', 'web_push', 'workers', 'scheduled_runs', 'agent_runs', 'mcp',
-  'embedding_rebuild', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
+  'embedding_rebuild', 'model_transports', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
   'im_delivery_pool', 'project_journal_pool', 'core', 'postgres_pool',
 ])
 const signals = new Set(['SIGINT', 'SIGTERM'])

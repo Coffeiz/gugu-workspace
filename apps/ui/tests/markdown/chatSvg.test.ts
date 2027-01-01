@@ -10,7 +10,7 @@ import { desktopMindAccess } from '@desktop/mind/access'
 import { i18n } from '@/i18n'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
-import { renderChatMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
+import { renderChatMd, renderMdStream } from '@/components/common/chat/messages/markdown'
 import { parseChatSvg } from '@/utils/chart/chatSvg'
 
 const drawing = '<svg viewBox="0 0 40 30">\n<circle r="8" fill="red"/>\n</svg>'

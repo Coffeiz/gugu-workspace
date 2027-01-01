@@ -22,7 +22,7 @@ export async function noteLifecycleContract(db:Kysely<Database>,backend:'sqlite'
  const beforeItem=(before as {items:Record<string,{deleted_at:unknown}>}).items[`note:${node.id}`],afterItem=(after as {items:Record<string,{deleted_at:unknown}>}).items[`note:${node.id}`]
  assert.ok(beforeItem);assert.ok(afterItem);assert.ok(beforeItem.deleted_at);assert.equal(afterItem.deleted_at,null)
  const shape={before_state:before,after_state:after} as {before_state:{items:Record<string,Record<string,unknown>>};after_state:{items:Record<string,Record<string,unknown>>}}
- assert.equal(shape.after_state.items[`note:${node.id}`]!.captured_at,'2026-11-15T00:00:00.123456+00:00')
+ assert.equal('captured_at' in shape.after_state.items[`note:${node.id}`]!,false)
  await assert.rejects(db.transaction().execute(async tx=>{
    await applyMindUndoInTransaction(tx,backend,owner,{id:undo.id,action:undo.action,...shape},'undo')
    const captured=backend==='postgres'?sql<string>`to_char(captured_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00:00'`:sql<string>`captured_at`

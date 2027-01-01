@@ -14,5 +14,37 @@
     "productionEntry": "apps/ui/scripts/ui-release.ts",
     "keyBehavior": "横幅与构建版本文件使用根包版本，产物写入当前输出目录。",
     "ci": "frontend"
+  },
+  "apps/ui/tests/design/controlGuide.test.ts": {
+    "domain": "frontend-ui",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/views/Design/components",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/ControlGuide.vue",
+    "keyBehavior": "设计页的模式与配色选择分别通知页面切换，控件示例取消编辑后恢复刚保存的内容",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/design/smartViewGuide.test.ts": {
+    "domain": "frontend-ui",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/views/Design/components",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/SmartViewGuide.vue",
+    "keyBehavior": "智能视图示例切换后展示对应源码，返回预览时保留表单联动结果",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/design/typeSpacingGuide.test.ts": {
+    "domain": "frontend-ui",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/views/Design/components",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/TypeSpacingGuide.vue",
+    "keyBehavior": "设计页按当前主题读取字号、字重与行距令牌，示例数值与设计令牌保持同步",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/design/styles/floating-table-head-markdown.test.ts": {
+    "domain": "design",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/assets/styles",
+    "productionEntry": "apps/ui/src/shared/assets/styles/components/markdown.css",
+    "keyBehavior": "浮动表头克隆 thead 后沿用 Markdown 行内格式契约（加粗、斜体、行内代码与链接）",
+    "ci": "frontend"
   }
 }

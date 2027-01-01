@@ -82,6 +82,9 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --progress-track-bg: color-mix(in srgb,var(--action-primary) 14%,transparent);
   --progress-fill-bg: var(--action-primary);
   --option-gap: 1px;
+  /* 文件列表行的唯一高度来源：普通行、文件夹行、树内子行、上传入口行共用，
+     由紧凑操作按钮高（30px）+ 行上下内边距（2×8px）派生为 46px。行距一律走 --option-gap。 */
+  --file-list-row-height: calc(var(--control-height-sm) + 2 * var(--space-sm));
   --settings-divider-gap: var(--space-md);
   --sidebar-tab-height: var(--control-height-md);
   --segmented-track-bg: var(--action-soft);
@@ -110,7 +113,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --sidebar-user-bg: color-mix(in srgb,var(--surface-glass) 78%,transparent);
   --sidebar-user-bg-hover: var(--surface-glass);
   --sidebar-user-border: var(--border-strong);
-  --avatar-fallback-bg: var(--action-primary);
+  --avatar-fallback-bg: var(--action-primary-fill);
 
   /* Topbar uses its own static tint; no separately composited glass background layer. */
   --topbar-bg: var(--theme-topbar-bg);
@@ -125,6 +128,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --page-content-inset: var(--space-md);
   --toolbar-compact-control-height: var(--control-height-sm);
   --toolbar-row-height: calc(var(--toolbar-compact-control-height) + 2 * var(--toolbar-inset));
+  --canvas-toolbar-height: calc(var(--toolbar-compact-control-height) + 2 * var(--space-sm) + 2px);
   --panel-toolbar-height: calc(var(--toolbar-row-height) + 1px);
   --toolbar-action-min-width: 96px;
   --web-workspace-top-inset: 20px;
@@ -167,8 +171,8 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
 
   /* Calendar: preserve the original light grid/weekend character while giving dark mode its own
      values through theme-refinements.css. These roles must not reuse generic glass borders/status BG. */
-  --calendar-grid-line: color-mix(in srgb,var(--action-primary) 15%,transparent);
-  --calendar-grid-line-strong: color-mix(in srgb,var(--action-primary) 18%,transparent);
+  --calendar-grid-line: color-mix(in srgb, var(--content-primary) 14%, transparent);
+  --calendar-grid-line-strong: color-mix(in srgb, var(--content-primary) 18%, transparent);
   --calendar-cell-bg: transparent;
   --calendar-cell-hover-bg: color-mix(in srgb,var(--action-primary) 10%,transparent);
   --calendar-today-cell-bg: var(--calendar-cell-bg);
@@ -219,10 +223,10 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --gugu-chat-session-active-fg: var(--sidebar-item-active-fg);
   --gugu-chat-caption: var(--theme-content-tertiary);
   --gugu-chat-header-height: 50px;
-  --gugu-chat-composer-height: 50px;
+  --chat-composer-height: 50px;
   --gugu-chat-tool-capsule-min-height: 26px;
-  --gugu-chat-user-bg: var(--action-primary);
-  --gugu-chat-composer-bg: color-mix(in srgb,var(--surface-raised) 90%,transparent);
+  --gugu-chat-user-bg: color-mix(in srgb,var(--action-primary-fill) 85%,#000);
+  --chat-composer-bg: color-mix(in srgb,var(--surface-raised) 90%,transparent);
   --gugu-chat-drop-bg: color-mix(in srgb,var(--action-primary) 16%,transparent);
   --gugu-chat-drop-border: color-mix(in srgb,var(--action-primary) 60%,transparent);
 
@@ -240,8 +244,6 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
 }
 
 html[data-theme='dark'][data-family] {
-  /* 默认头像保留配色色相，使用实色底与深色容器拉开层次。 */
-  --avatar-fallback-bg: color-mix(in srgb, var(--action-primary) 48%, rgb(from var(--surface-card-solid) r g b));
   --sidebar-bg: color-mix(in srgb, var(--palette-surface) 42%, var(--palette-page-end));
   /* 给大块面板保留中性灰层次，用柔和的外框避免亮边抢眼。 */
   --glass-card-background: color-mix(in srgb, var(--palette-surface) 60%, var(--palette-page-end));

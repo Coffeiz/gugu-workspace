@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
+import { quotaPercent, resetParts, windowDuration } from '@gugu/external-agents/contracts'
 import { getLocale } from '@/i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -22,43 +23,56 @@ const active = computed(() => {
   const family = props.model?.match(/gemini|claude|gpt/i)?.[0]?.toLowerCase()
   return groups.value.find(group => family && group.name.toLowerCase().includes(family)) ?? groups.value[0]
 })
-const remaining = computed(() => Math.min(100, ...(active.value?.windows.map(w => w.remaining) ?? [])))
-const percent = (n: number) => n > 0 && n < 1 ? '<1%' : Math.floor(n) + '%'
+const remaining = computed(() => {
+  const windows = active.value?.windows.filter(w => !w.disabled)
+  return windows?.length ? Math.min(...windows.map(w => w.remaining_percent)) : undefined
+})
+const credits = computed(() => {
+  const credit = usage.value?.type === 'quota' && usage.value.credits
+  if (!credit) return
+  if (credit.unlimited) return local('无限', 'Unlimited', '無制限')
+  if (credit.balance !== undefined) return credit.balance
+  if (credit.has_credits !== undefined) return credit.has_credits
+    ? local('可用', 'Available', '利用可能') : local('不可用', 'Unavailable', '利用不可')
+})
+const hasCredits = computed(() => credits.value !== undefined ||
+  (usage.value?.type === 'quota' && usage.value.reset_credits !== undefined))
 const period = (n: number) => n === 10080 ? local('每周', 'Weekly', '週間')
-  : n % 60 === 0 ? local(n / 60 + ' 小时', n / 60 + 'h', n / 60 + ' 時間') : n + ' min'
+  : n % 60 === 0 ? local(n / 60 + ' 小时', windowDuration(n), n / 60 + ' 時間')
+    : local(n + ' 分钟', windowDuration(n), n + ' 分')
 const formatUpdatedAt = (time: number) => new Date(time).toLocaleString(local('zh-CN', 'en-US', 'ja-JP'), {
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
 const now = ref(Date.now())
-const showResetCountdown = computed(() => (props.inline || open.value)
-  && groups.value.some(group => group.windows.some(window => Number.isFinite(window.resetsAt))))
-watch(showResetCountdown, (visible, _, cleanup) => {
-  if (!visible) return
-  const tick = () => { now.value = Date.now() }
+// 隐藏面板不计时。仅在一小时内按秒更新，不触发客户端额度查询。
+watch(() => (props.inline || open.value) ? groups.value : [], (visible, _, cleanup) => {
+  let timeout: ReturnType<typeof setTimeout>
+  const tick = () => {
+    now.value = Date.now()
+    const next = Math.min(...visible.flatMap(group => group.windows.map(w => Date.parse(w.reset_at ?? '') - now.value))
+      .filter(ms => ms > 0))
+    if (!Number.isFinite(next)) return
+    const delay = next <= 3_600_000 ? Math.min(next, 1000) : Math.min(next - 3_600_000, 60_000)
+    timeout = setTimeout(tick, delay)
+  }
   tick()
-  const countdown = setInterval(tick, 60_000)
-  cleanup(() => clearInterval(countdown))
+  cleanup(() => clearTimeout(timeout))
 }, { immediate: true })
 
 const durationUnits = computed(() => {
   const locale = getLocale()
   return {
+    second: new Intl.NumberFormat(locale, { style: 'unit', unit: 'second', unitDisplay: 'long' }),
     day: new Intl.NumberFormat(locale, { style: 'unit', unit: 'day', unitDisplay: 'long' }),
     hour: new Intl.NumberFormat(locale, { style: 'unit', unit: 'hour', unitDisplay: 'long' }),
     minute: new Intl.NumberFormat(locale, { style: 'unit', unit: 'minute', unitDisplay: 'long' }),
   }
 })
 
-function resetRemaining(time: number) {
-  const remaining = Math.max(0, time - now.value)
-  const { day, hour, minute } = durationUnits.value
-  if (remaining < 3_600_000) return minute.format(Math.ceil(remaining / 60_000))
-  const minutes = Math.floor(remaining / 60_000)
-  const hours = Math.floor(minutes / 60)
-  const days = Math.floor(hours / 24)
-  return days
-    ? `${day.format(days)} ${hour.format(hours % 24)}`
-    : `${hour.format(hours)} ${minute.format(minutes % 60)}`
+function resetRemaining(time: string) {
+  const duration = resetParts(time, now.value).map(([unit, n]) => durationUnits.value[unit].format(n)).join(' ')
+  return duration ? local('距重置', 'Resets in', 'リセットまで') + ' · ' + duration
+    : local('已到重置时间', 'Reset due', 'リセット時刻に到達')
 }
 const money = (amount: number, currency: string) => new Intl.NumberFormat(local('zh-CN', 'en-US', 'ja-JP'),
   { style: 'currency', currency, maximumFractionDigits: 6 }).format(amount)
@@ -103,14 +117,14 @@ onScopeDispose(() => clearTimeout(timer))
 
 <template>
   <button v-if="!inline" ref="anchor" type="button" class="usage-trigger" :aria-expanded="open"
-    :aria-label="name + ' · ' + (active ? local('剩余', 'Remaining ', '残り') + percent(remaining) : kind)" :class="{ warning: state?.expired }"
+    :aria-label="name + ' · ' + (remaining !== undefined ? local('剩余', 'Remaining ', '残り') + quotaPercent(remaining) : kind)" :class="{ warning: state?.expired }"
     @mouseenter="enter" @mouseleave="leave" @focus="enter" @blur="leave" @click.stop="toggle">
-    <svg v-if="active" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <svg v-if="remaining !== undefined" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <circle cx="8" cy="8" r="6" :opacity="remaining === 0 ? 1 : 0.22" :class="{ danger: remaining === 0 }" />
       <circle cx="8" cy="8" r="6" pathLength="100" transform="rotate(-90 8 8)"
         :stroke-dasharray="remaining + ' 100'" :class="{ danger: remaining < 5, warning: remaining >= 5 && remaining <= 20 }" />
     </svg>
-    <Icon v-else :name="wallet ? 'resource.wallet' : loading ? 'status.loading' : 'status.warning'" :size="14" />
+    <Icon v-else :name="wallet || hasCredits ? 'resource.wallet' : loading ? 'status.loading' : 'status.warning'" :size="14" />
   </button>
   <component :is="inline ? 'div' : PopupMenu" v-bind="inline ? {} : { show: open, anchor, placement: 'top' }">
     <div ref="panel" class="usage-detail" :class="{ inline }" @mouseenter="!inline && enter()" @mouseleave="!inline && leave()">
@@ -129,13 +143,24 @@ onScopeDispose(() => clearTimeout(timer))
       <template v-else-if="usage.type === 'quota'">
         <section v-for="group in groups" :key="group.name">
           <strong>{{ group.name }}</strong>
-          <div v-for="item in group.windows" :key="item.minutes" class="usage-window">
+          <div v-for="item in group.windows" :key="item.window_minutes" class="usage-window">
             <div class="usage-line">
-              <span>{{ period(item.minutes) }}</span>
-              <span>{{ local('剩余', 'Remaining', '残り') }} {{ percent(item.remaining) }}</span>
+              <span>{{ period(item.window_minutes) }}</span>
+              <span v-if="item.disabled">{{ local('已停用', 'Disabled', '無効') }}</span>
+              <span v-else>{{ local('剩余', 'Remaining', '残り') }} {{ quotaPercent(item.remaining_percent) }}</span>
             </div>
-            <div class="track"><div :style="{ width: item.remaining + '%' }" /></div>
-            <small v-if="item.resetsAt">{{ local('距重置', 'Resets in', 'リセットまで') }} · {{ resetRemaining(item.resetsAt) }}</small>
+            <div v-if="!item.disabled" class="track"><div :style="{ width: item.remaining_percent + '%' }" /></div>
+            <small v-if="item.reset_at">{{ resetRemaining(item.reset_at) }}</small>
+          </div>
+        </section>
+        <section v-if="hasCredits">
+          <div v-if="credits !== undefined" class="usage-line">
+            <span>{{ local('额外积分', 'Credits', 'クレジット') }}</span>
+            <strong>{{ credits }}</strong>
+          </div>
+          <div v-if="usage.reset_credits !== undefined" class="usage-line">
+            <span>{{ local('可用重置券', 'Available resets', 'リセット可能回数') }}</span>
+            <strong>{{ usage.reset_credits }}</strong>
           </div>
         </section>
       </template>
@@ -185,7 +210,7 @@ section + section { border-top: 1px solid var(--content-divider); margin-top: va
   margin-top: var(--settings-divider-gap);
   padding-top: var(--settings-divider-gap);
 }
-.usage-window, section > .usage-line { margin-top: var(--space-sm); }
+.usage-window, section > .usage-line:not(:first-child) { margin-top: var(--space-sm); }
 .usage-line { display: flex; justify-content: space-between; gap: var(--space-sm); }
 .track { height: 4px; margin: 5px 0; background: var(--content-divider); border-radius: var(--radius-pill); }
 .track > div { height: 100%; background: var(--content-secondary); border-radius: inherit; }

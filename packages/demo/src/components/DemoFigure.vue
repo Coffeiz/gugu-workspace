@@ -558,10 +558,11 @@ async function loop() {
     }
   } finally {
     looping = false
-    if (finished || retries > 30) showReplay.value = true
+    const done = finished || retries > 30
+    if (done) showReplay.value = true
     releaseDrag()
     cursor.value?.hide()
-    props.lock?.(false)
+    if (done || !props.once) props.lock?.(false)
   }
 }
 
@@ -570,11 +571,14 @@ const KEEP_RATIO = 0.3
 const RATIOS = Array.from({ length: 51 }, (_, index) => index / 50)
 
 onMounted(() => {
-  // 用户要求减少动效时不播演示，界面保持静态。
+  // 用户要求减少动效时不播演示，界面保持静态并立即放开交互。
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     showReplay.value = true
+    finished = true
+    props.lock?.(false)
     return
   }
+  props.lock?.(true)
   observeStage()
 })
 
@@ -618,6 +622,7 @@ async function replay() {
   const stage = figure.value
   if (looping || !showReplay.value || !stage) return
   showReplay.value = false
+  props.lock?.(true)
   observer?.disconnect()
   const still = captureReplayFrame(stage)
   stage.style.opacity = '0'
@@ -655,7 +660,7 @@ async function replay() {
 
 function takeOver(event: Event) {
   if (!event.isTrusted || finished || showReplay.value) return
-  if (props.kind !== 'chat') return
+  if (props.kind !== 'chat' || props.once) return
   if (!looping) showReplay.value = true
   finished = true
   alive = false

@@ -15,4 +15,8 @@ export const products: Record<NativeDriver, Product> = {
     app: 'WorkBuddy', bundle: 'com.tencent.workbuddy.mac',
     macEntry: 'app.asar.unpacked/cli/bin/codebuddy', windowsEntry: 'resources/app.asar.unpacked/cli/bin/codebuddy',
   },
+  minimax: {
+    app: 'MiniMax Code', bundle: 'com.minimax.agent.cn',
+    macEntry: 'mcode', windowsEntry: 'mcode.exe',
+  },
 }

@@ -18,7 +18,7 @@ import { test, expect } from '@playwright/test'
  * 人工过一遍。
  *
  * 选择器注意：不能直接用 `.msg.ai .msg-bubble` 断言"收到 AI 回复"——生成中的
- * 思考/工具状态气泡（GuguChatMessageList.vue 里 `v-if="statusKind"` 那个
+ * 思考/工具状态气泡（ChatMessageList.vue 里 `v-if="statusKind"` 那个
  * `class="msg ai"` 元素）也匹配这个选择器，会导致断言在真正的回复到达之前
  * 就"假绿"通过。真实的历史消息渲染在虚拟列表的 `.msg-virtual-row` 里，状态
  * 气泡是虚拟列表外的兄弟节点，用 AI_REPLY 这个更窄的选择器排除掉它。
@@ -153,7 +153,7 @@ test.describe('GuguChat 悬浮窗', () => {
     // 不等第一条回复完成，立刻发第二条——streaming 标志在 fetch 发出前就已同步置位，
     // 这条必然会走排队分支，不依赖真实模型/mock 回复有多快。注意这里必须用回车提交，
     // 不能点发送按钮：生成中 .send-btn 会切换成"停止生成"，点它会中止流式而不是排队
-    // （排队入口是 GuguChatComposer.vue 的 v-enter，无论是否在生成中都调 onSend()）。
+    // （排队入口是 ChatComposer.vue 的 v-enter，无论是否在生成中都调 onSend()）。
     const queuedText = `e2e-queue-should-not-leak-${Date.now()}`
     await textarea.fill(queuedText)
     // ProseMirror 的 DOM 变更经 MutationObserver 异步落成事务；不等文本落地就按
@@ -274,6 +274,7 @@ test.describe('GuguChat 悬浮窗', () => {
     const session = { id, title: '后台等待会话', source: 'web', chatType: 'private', updatedAt: createdAt, createdAt }
     const reply = { kind: 'assistant', runId, roundId: 'round-1', eventId: 'synthetic-reply',
       messageId: 2, text: '合成后台结果', sequence: 1, timelineOrder: '2000000', createdAt, updatedAt: createdAt }
+    let awake = false
     let complete = false
     let publishWake!: () => void
     const opened = new Promise<void>(resolve => { publishWake = resolve })
@@ -292,13 +293,18 @@ test.describe('GuguChat 悬浮窗', () => {
     })
     await page.route(`**/api/v1/agent/sessions/${id}/interactions`, route => route.fulfill({ json: { items: [] } }))
     await page.route(`**/api/v1/agent/sessions/${id}/pins`, route => route.fulfill({ json: { items: [] } }))
+    await page.route(`**/api/v1/agent/sessions/${id}/state`, route => route.fulfill({ json: {
+      active: awake && !complete, executionState: awake && !complete ? 'running' : 'idle', pendingMessageCount: 0,
+    } }))
     await page.route('**/api/v1/live/stream', async route => {
       await opened
       const event = { protocol_version: 'live-event-v1', event_id: 'evt-background-start',
         type: 'agent.run.changed', session_id: id, run_id: runId, status: 'running', created_at: createdAt }
       await route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` })
     })
-    await page.route(`**/api/v1/agent/sessions/${id}/stream?run_id=${runId}`, route => {
+    const isResumeUrl = (url: URL) => url.pathname === `/api/v1/agent/sessions/${id}/stream`
+      && (!url.searchParams.has('run_id') || url.searchParams.get('run_id') === runId)
+    await page.route(isResumeUrl, route => {
       complete = true
       const events = [
         { type: 'display_event', item: reply },
@@ -313,7 +319,8 @@ test.describe('GuguChat 悬浮窗', () => {
     await chatWindow.locator('.popup-icon-btn[title="展开"]').click()
     await page.locator(`.exp-session-item[data-session-id="${id}"] .exp-session-title`).click()
     await expect(chatWindow.getByText('合成等待请求')).toBeVisible()
-    const resumed = page.waitForRequest(request => request.url().includes(`/sessions/${id}/stream?run_id=${runId}`))
+    const resumed = page.waitForRequest(request => isResumeUrl(new URL(request.url())))
+    awake = true
     publishWake()
     await resumed
     await expect(chatWindow.locator(AI_REPLY).filter({ hasText: '合成后台结果' })).toHaveCount(1)

@@ -1,3 +1,4 @@
+import { pendingQuestion, replayQuestions } from './questions.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { object } from '../../../rpc.js'
@@ -7,6 +8,7 @@ import { LoginRequired } from '../../../codex-home.js'
 import type { AcpProvider, Command } from '../providers.js'
 
 export const antigravity: AcpProvider = {
+  pendingQuestion, replayQuestions,
   requireReplay: true,
   profile: () => join(homedir(), '.gemini', 'antigravity-cli'),
   conversations,
@@ -25,7 +27,8 @@ export const antigravity: AcpProvider = {
   async usage(_, command) {
     return agyUsage(object(JSON.parse((await command(['usage', '--json'], 20000)).stdout)))
   },
-  args: automatic => automatic ? ['acp', '--sandbox', '--dangerously-skip-permissions'] : ['acp', '--sandbox'],
+  permission: { confirm: 'default', smart: 'auto' },
+  args: mode => mode === 'full' ? ['acp', '--sandbox', '--dangerously-skip-permissions'] : ['acp', '--sandbox'],
   identity: readAccount,
 }
 

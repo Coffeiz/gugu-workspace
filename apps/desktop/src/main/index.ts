@@ -1,3 +1,4 @@
+import { watchMemoryPressure } from './platform/memory-pressure.js'
 import {localTools} from './modules/external-agents/local-tools.js'
 import { externalChannel } from '@gugu/external-agents/contracts'
 import { desktopExternalAgents } from './modules/external-agents/index.js'
@@ -29,7 +30,7 @@ import { createDesktopRecordingTranscriber } from './modules/agent/voice-recordi
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './modules/im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
+import { readDesktopQqFormat, createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
 import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
 import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
@@ -123,6 +124,7 @@ import { getDesktopDeviceId } from './modules/auth/device-id.js'
 import { DesktopLifecycle } from './startup/lifecycle.js'
 import {
   createMainWindowSizeStore,
+  resolveMainWindowBoundsToSave,
   secureWindow,
   setDesktopWindowSession,
   trustedCaller,
@@ -912,6 +914,7 @@ else {
         },
         'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
         'agent.im.replyWake': (params, signal) => imAttachments.replyWake(params, signal),
+        'agent.im.wakeStream': (params, signal) => imAttachments.wakeStream(params, signal),
         'agent.im.sendPrompt': params => imAttachments.sendPrompt(params.platform, params.connectionId, params.prompt),
         'agent.im.resolveGroupTarget': params => imAttachments.resolveGroupTarget(params.platform, params.connectionId),
         'agent.im.sendAttachment': async (params, signal) => {
@@ -935,6 +938,7 @@ else {
           const groupGateway = params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : params.platform === 'qq' ? qqGateway : undefined
           return groupGateway && 'readGroupMemoryContext' in groupGateway ? groupGateway.readGroupMemoryContext(params, signal) : null
         },
+        'agent.im.qqFormat': params => readDesktopQqFormat(qqPairing, params.chatType),
         'agent.im.snapshot': async params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           // 单个 IM 通道凭据损坏或为旧格式时仅将该通道视为未连接，避免阻塞对话 prepare 阶段。
@@ -1012,7 +1016,7 @@ else {
       })
       sendToChatPanel = chatFab.sendToPanel
       gateway.onConnectionChanged(() => broadcastChatEvent(DESKTOP_CHANNELS.telegramConnectionChanged))
-      host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
+      host.onAgentSessionChanged((sessionId, runId, interactionChanged) => {
         if (runId) void desktopTrack?.uploadAiActivity(
           () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
@@ -1025,13 +1029,15 @@ else {
       const workspaceWindowOrder = createWorkspaceWindowOrder()
       scope.add(workspaceWindowOrder.dispose)
       const createWindow = async (staging = false) => {
-        const size = staging ? previousBounds : smoke ? undefined : mainWindowSize.read()
+        const savedSize = staging || smoke ? undefined : mainWindowSize.read()
+        const size = staging ? previousBounds : savedSize
         const display = size?.x !== undefined && size.y !== undefined
           ? screen.getDisplayMatching({ ...size, x: size.x, y: size.y })
           : screen.getPrimaryDisplay()
         const window = new BrowserWindow(
           { ...windowOptions(preload, smoke, size ? { size, workArea: display.workArea } : undefined), ...(staging ? { show: false } : {}) },
         )
+        if (!smoke && !staging && savedSize?.maximized) window.maximize()
         if (process.platform === 'win32') window.setMenuBarVisibility(false)
         mainWindow = window
         workspaceWindow = window
@@ -1039,15 +1045,39 @@ else {
         observeMainRenderer(window.webContents, report)
         workspaceWindowOrder.track(window, true)
         if (!smoke) {
+          let boundsTimer: ReturnType<typeof setTimeout> | undefined
           const saveBounds = () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+            if (window.isDestroyed()) return
             try {
-              mainWindowSize.save(window.getNormalBounds())
+              const next = resolveMainWindowBoundsToSave({
+                bounds: window.getBounds(),
+                normalBounds: window.getNormalBounds(),
+                minimized: window.isMinimized(),
+                maximized: window.isMaximized(),
+                fullScreen: window.isFullScreen(),
+                displayIdFor: rect => screen.getDisplayMatching(rect).id,
+              })
+              if (next) mainWindowSize.save(next)
             } catch {
               console.warn('无法保存主窗口位置和尺寸')
             }
           }
+          const scheduleSaveBounds = () => {
+            if (boundsTimer !== undefined) clearTimeout(boundsTimer)
+            boundsTimer = setTimeout(saveBounds, 250)
+          }
+          window.on('moved', scheduleSaveBounds)
+          window.on('resized', scheduleSaveBounds)
+          window.on('maximize', scheduleSaveBounds)
+          window.on('unmaximize', scheduleSaveBounds)
+          window.on('hide', saveBounds)
           window.on('close', saveBounds)
-          window.on('minimize', saveBounds)
+          // Cmd+Q 等退出路径会直接 window.destroy() 而跳过 close 事件，必须在 scope 释放（窗口销毁前）兜底落盘。
+          scope.add(saveBounds)
+          window.once('closed', () => {
+            if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
+          })
         }
         if (desktopPlatform().mac) {
           window.on('close', event => {
@@ -1387,7 +1417,7 @@ else {
             ready()
             app.quit()
           }, signal, external.hasActiveWork),
-          listener => host.onAgentRunChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
+          listener => host.onAgentSessionChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
           devNode ? signal => host.whenIdle(async () => {
             if (closing) throw new DesktopError('closed', '桌面应用正在退出')
             stopReminders?.()
@@ -1619,6 +1649,8 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          external.sweepIdleProcesses()
+          chatFab.releaseHidden()
           updateSchedule?.wake()
           const session = await remoteSessionStore.read().catch(() => null)
           memorySync.setSession(session)
@@ -1637,10 +1669,17 @@ else {
         else openMainWindow()
       }
       powerMonitor.on('suspend', onSuspend)
+      const stopPressure = watchMemoryPressure(level => {
+        if (closing) return
+        external.setMemoryPressure(level)
+        if (level) chatFab.releaseHidden(true)
+        if (level === 2 && !suspended) void host.request('agent.rag.releaseSnapshot').catch(() => {})
+      })
       powerMonitor.on('resume', onResume)
       app.on('activate', onActivate)
       scope.add(() => {
         powerMonitor.off('suspend', onSuspend)
+        stopPressure()
         powerMonitor.off('resume', onResume)
         app.off('activate', onActivate)
       })
@@ -1688,8 +1727,8 @@ else {
         startReminders()
         report('host.started')
         if (!smoke && !closing) {
-          // 切换账号时，等当前回调退出、旧工作区释放后再探测。
-          setImmediate(() => void external.preconnect().catch(() => report('external.preconnect_failed')))
+          // 切换账号时，等旧工作区释放后再恢复持久化投递。
+          setImmediate(() => void external.startRecovery().catch(error => report('external.recovery_failed', { error })))
           for (const gateway of gateways)
             void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
         }

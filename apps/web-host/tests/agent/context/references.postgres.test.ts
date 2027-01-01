@@ -58,7 +58,7 @@ test('磁盘文件引用和正文组装在同一条消息中，沙盒路径从�
     assert.match((content[0] as { text: string }).text, /\[路径\]"\/personal\/资料\/会议记录\.md"/)
     assert.match((content[0] as { text: string }).text, /\[相对路径\]"资料\/会议记录\.md"/)
     assert.doesNotMatch(JSON.stringify(content), /客户端伪造|个人文件/)
-    assert.match((content[0] as { text: string }).text, /gugu:\/\/open-object\/file\/\/personal\//)
+    assert.match((content[0] as { text: string }).text, /\[路径类型\]"sandbox"/)
     assert.deepEqual(content[1], { type: 'text', text: message })
   } finally {
     await rm(root, { recursive: true, force: true })

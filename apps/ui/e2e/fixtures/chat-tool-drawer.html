@@ -3,12 +3,12 @@
 <head><meta charset="UTF-8"><title>会话底部工具抽屉</title></head>
 <body><div id="app"></div>
 <script type="module">
-import { createApp, h, ref } from 'vue'
+import { createApp, h, onMounted, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import '/src/shared/assets/styles/global.css'
 import { installOverlayScrollbars } from '/src/shared/utils/overlayScrollbars.ts'
-import { useMessageBottom } from '/src/desktop/external-agents/composables/useMessageBottom.ts'
-import Activity from '/src/shared/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import { createBottomFollow } from '/src/shared/components/common/chat/messages/bottomFollow.ts'
+import Activity from '/src/shared/components/common/chat/messages/tools/ChatToolActivity.vue'
 
 const tools = [1, 2].map(id => ({ id, role: 'assistant', toolName: 'read_file', toolStatus: 'success' }))
 createApp({
@@ -16,7 +16,16 @@ createApp({
     const viewport = ref(null)
     const content = ref(null)
     const expanded = ref(true)
-    useMessageBottom(viewport, content, () => '1')
+    const bottom = createBottomFollow()
+    onMounted(() => {
+      const el = viewport.value
+      const body = content.value
+      if (!el || !body) return
+      el.scrollTop = el.scrollHeight
+      bottom.pin(el)
+      new ResizeObserver(() => bottom.reconcile(el)).observe(body)
+      el.addEventListener('scroll', () => bottom.record(el))
+    })
     return () => h('div', {
       ref: viewport, class: 'scroll-surface',
       style: 'height: 300px; overflow-y: auto; overflow-anchor: none; padding: var(--space-md)',

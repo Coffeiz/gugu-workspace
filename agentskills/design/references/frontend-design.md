@@ -90,7 +90,7 @@ packages/
 
 ### 表格与网格
 
-- **保留底色**。表头、隔行纹理、日期和数据颜色属于静态底层。交互样式统一由 `apps/ui/src/shared/assets/styles/components/cell-overlay.css` 提供。单元格用 `isolation: isolate` 把两个覆盖层放在底色与内容之间，保留表格边线、文字、光标和点击目标。
+- **保留底色**。表头、日期和数据颜色属于静态底层。交互样式统一由 `apps/ui/src/shared/assets/styles/components/cell-overlay.css` 提供。单元格用 `isolation: isolate` 把两个覆盖层放在底色与内容之间，保留表格边线、文字、光标和点击目标。
 - **分别显示选中与悬停**。`::before` 使用 `--cell-selected-overlay`，`::after` 使用 `--cell-hover-overlay`。两层均为半透明，关闭指针命中，只对透明度应用 `--hover-motion-micro`。移出时选区保持，开启减少动态效果时立即切换。
 - **接入方式**。Markdown 编辑器直接识别 `.selectedCell`。新网格给单元格加 `.cell-overlay`，用 `aria-selected` 或现有选中类表达状态。按行交互的表格用 `.cell-table-rows`，在行上标记选中，每个单元格独立绘制。大型只读工作表仅为命中格创建覆盖层。
 - **日历**。月视图需要跨事件条跟踪日期，用 `.cell-hover-managed` 配合 `.cell-hovered`。周末、框选范围和周视图表头通过令牌定制颜色、内缩和圆角，范围首尾仍由日期数字强调。跨小时的连续时间段沿用独立定位的区域层。
@@ -538,7 +538,7 @@ function darkenHex(hex, amount = 0.60) {
 ### 卡片与弹窗的独立底部操作区
 
 - 提交表单、确认操作，以及卡片底部固定展示的详情、安装、编辑等操作，统一使用 `assets/styles/components/card-actions.css` 中的 `.app-card-actions`。
-- 顶部分割线为 **1 px**，从卡片内边缘延伸至另一侧内边缘。按钮的左右、上下留白统一使用关闭按钮的 `--card-close-inset`，正文保留独立内边距。如果底栏在带水平内边距的容器里，在直接外层设置 `--card-actions-inset`，其值与该容器的水平内边距一致。
+- 顶部分割线为 **1 px**，从卡片内边缘延伸至另一侧内边缘。按钮的左右、上下留白统一使用关闭按钮的 `--card-close-inset`（`var(--space-md)`，12px）；`BaseModal` 居中模态框的内容区与 `--card-actions-inset` 也一并跟随 `--card-close-inset`，确保标题、右上角关闭按钮、正文与底栏按钮四边对齐。
 - 表单和标准按钮的单行底栏为 **59 px**，包含 34 px 控件高度、上下各 12 px 留白和 1 px 分割线。连接器、技能和定时任务等卡片的小型文字操作加用 `.app-card-actions--compact`，单行高 **37 px**，包含 24 px 控件、上下各 6 px 留白和 1 px 分割线，水平内边距沿用共享规则。底栏与卡片下沿之间不再叠加容器底部内边距。窄窗口、多语言长文案允许换行，底栏随内容增高，按钮保持同一高度。
 - 列表行尾、悬浮按钮、信息卡的纯信息页脚和正文中的内联操作沿用各自的布局。
 
@@ -564,6 +564,6 @@ function darkenHex(hex, amount = 0.60) {
 
 ### 会话顶部浮动控件
 
-咕咕与外部智能体复用 `gugu-chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
+咕咕与外部智能体复用 `chat/common/PersistentRunIndicator.vue`、`composables/usePersistentTimer.ts` 和 `window/chatFloat.css`。计时胶囊位于消息区顶部中央，窄窗与右侧操作冲突时靠起始侧。胶囊和置顶使用 `--control-height-md`，间距沿用 `--space-xs`。悬浮层空白区域透传鼠标事件。
 
 胶囊仅展示 ∞ 和等宽时间。用鸢尾色渐变区分图标与数字，胶囊采用均匀的浅鸢尾色混合浮层底色，不使用背景渐变。柔光沿 ∞ 路径循环，数字不动，暂停、到期、减少动态效果时静止。悬停与读屏说明倒计时或已运行时间。会话查找仅通过 Cmd/Ctrl+F 唤起共享文档查找面板，不显示常驻放大镜按钮，面板置于浮动控件上方。

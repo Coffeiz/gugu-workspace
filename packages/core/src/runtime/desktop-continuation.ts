@@ -71,10 +71,12 @@ export function createDesktopContinuationStore(db: Kysely<Database>, secret: str
     const { owner, session, run } = sqliteAgentRunScope(identity)
     if (terminalRunStates.has(next.status)) {
       if (next.status !== 'completed' || !replay) return false
+      // 从少量续接记录按主键核对终态，避免逐轮读取整个会话的检查点。
       await sql`DELETE FROM desktop_agent_continuations
         WHERE user_id=${owner} AND session_id=${session} AND run_id<>${run}
-          AND run_id IN (SELECT run_id FROM agent_run_checkpoints
-            WHERE user_id=${owner} AND session_id=${session} AND status='completed')`.execute(tx)
+          AND EXISTS (SELECT 1 FROM agent_run_checkpoints c
+            WHERE c.user_id=${owner} AND c.session_id=${session}
+              AND c.run_id=desktop_agent_continuations.run_id AND c.status='completed')`.execute(tx)
       if (!reference || !next.context || next.context.prepared.area.entries.some(isRunQuestionAnswer)) return false
       const { rows: [row] } = await sql<{ nonce: Uint8Array; payload: Uint8Array }>`
         SELECT nonce,payload FROM desktop_agent_continuations

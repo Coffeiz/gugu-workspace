@@ -47,6 +47,8 @@ export interface ProviderRuntimeOptions extends ContextServices {
   readonly transport?: ProviderTransport
   readonly createTransport?: (config: ProviderConfig) => ProviderTransport & { close(): Promise<void> }
   readonly transportFactory?: ProviderTransportFactory
+  /** 每次租用后绑定本轮授权，池中永远只保存底层连接。 */
+  readonly bindTransport?: (transport: ProviderTransport) => ProviderTransport
   /** 可选宿主连接池。宿主负责关闭，运行时只借用传输，协议上下文仍由 Run 私有。 */
   readonly sharedTransportPool?: ProviderClientPool<ProviderTransport & { close(): Promise<void> }>
   readonly networkIdentity?: string
@@ -62,6 +64,10 @@ export interface ProviderRuntimeOptions extends ContextServices {
   readonly invalidateContinuation?: (context: CanonicalRunContext, signal: AbortSignal) => Promise<void>
   readonly ensureContinuation?: (context: CanonicalRunContext, signal: AbortSignal) => Promise<void>
 }
+/** 所有宿主（WebHost / Desktop / Subagent）共用的默认续接 TTL。 */
+export const DEFAULT_PROVIDER_CONTINUATION_TTL_MS = 35 * 60_000
+export const PERSISTENT_PROVIDER_CONTINUATION_TTL_MS = 86_400_000
+
 interface PrivateContinuation { identity: RunIdentity; modelIdentity: string; accessScopeHash: string; round: number; areaDigest: string; value: unknown; expiresAt: number; bytes: number }
 type ContinuationScope = Pick<PrivateContinuation, 'identity' | 'modelIdentity' | 'accessScopeHash'>
 export interface ProviderContinuationStore {
@@ -109,12 +115,16 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const stored = this.#continuations.get(reference)
     if (stored) { this.#continuationBytes -= stored.bytes; this.#continuations.delete(reference) }
   }
+  #continuationTtl(value: unknown): number {
+    return this.options.continuationTtlMs ?? (record(value).state_kind === 'responses_persistent_v1'
+      ? PERSISTENT_PROVIDER_CONTINUATION_TTL_MS : DEFAULT_PROVIDER_CONTINUATION_TTL_MS)
+  }
   #observeContinuation(identity: RunIdentity, phase: 'restore' | 'stage', round: number, startedAt: number,
     status: 'success' | 'error', attributes: Readonly<Record<string, string | number | boolean>> = {}): void {
     const endedAt = this.#now()
     recordAgentObservation(this.options.observation, {
       identity, kind: 'state', name: phase === 'restore' ? 'Provider continuation restore' : 'Provider continuation stage',
-      at: endedAt, round, spanId: `${identity.runId}:continuation:${phase}:${round}`,
+      at: endedAt, round, spanId: `${identity.runId}:continuation:${phase}:${round}:${this.options.nextId()}`,
       parentSpanId: identity.runId, status, startedAt, endedAt, durationMs: Math.max(0, endedAt - startedAt),
       attributes: {
         phase,
@@ -156,9 +166,9 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const snapshot = this.options.transportFactory?.snapshot(config)
     const key = providerConfigKey(policy.protocol(config), { baseUrl: policy.baseUrl(config), apiKey: config.api_key ?? '', headers: policy.headers(config), timeout: config.timeout_ms, networkIdentity: snapshot?.networkIdentity ?? this.options.networkIdentity }, this.options.digest)
     const create = () => snapshot ? snapshot.create() : this.options.createTransport!(config)
-    if (this.options.sharedTransportPool)
-      return this.options.sharedTransportPool.get(this.#sharedScope, this.options.digest([identity.ownerId, key]), create)
-    return this.#pool.get(scope, key, create)
+    const transport = this.options.sharedTransportPool?.acquire(this.#sharedScope, identity.ownerId, key, create)
+      ?? this.#pool.get(scope, key, create)
+    return this.options.bindTransport?.(transport) ?? transport
   }
   async #shortCall(identity: RunIdentity, config: ProviderConfig, policy: ProviderInvocation['policy'], operation: (dependencies: ProviderDriverDependencies) => Promise<ProviderCompletion>, dynamicRows = 0): Promise<ProviderCompletion> {
     const scope = `short:${this.options.nextId()}`
@@ -200,6 +210,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
         this.#diagnose('provider_continuation_unavailable', { modelIdentity: context.modelIdentity })
         throw new ProviderError('input_rejected', { stage: 'prepare', prepareReason: 'continuation_unavailable' })
       }
+      if (local) local.expiresAt = this.#now() + this.#continuationTtl(local.value)
       this.#observeContinuation(context.identity, 'restore', stored.round, startedAt, 'success', {
         source: local ? 'memory' : 'store', state_digest: stored.areaDigest,
       })
@@ -225,8 +236,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       }
       const reference = `provider:${this.options.nextId()}`
       if (!/^[A-Za-z0-9:._-]{1,256}$/.test(reference)) throw new ProviderError('protocol')
-      const ttlMs = this.options.continuationTtlMs ?? (record(input.value).state_kind === 'responses_persistent_v1'
-        ? 86_400_000 : 15 * 60_000)
+      const ttlMs = this.#continuationTtl(input.value)
       const { round, areaDigest, value } = input
       failureReason = 'persistence_failed'
       await this.options.continuationStore?.save(input, reference, { round, areaDigest, value }, ttlMs)
@@ -262,7 +272,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     while(this.#continuations.size>=(this.options.maxContinuationEntries??256)||this.#continuationBytes+bytes>(this.options.maxContinuationTotalBytes??64*1024*1024))
       this.#dropContinuation(this.#continuations.keys().next().value!)
     this.#continuations.set(input.reference,{identity:clone(input.identity),modelIdentity:input.modelIdentity,accessScopeHash:input.accessScopeHash,
-      round:input.round,areaDigest:input.areaDigest,value:clone(input.value),bytes,expiresAt:this.#now()+(this.options.continuationTtlMs??15*60_000)})
+      round:input.round,areaDigest:input.areaDigest,value:clone(input.value),bytes,expiresAt:this.#now()+this.#continuationTtl(input.value)})
     this.#continuationBytes+=bytes
   }
   /** 仅供 Host 事务回调访问私有值；失败不消费暂存记录，不能把结果写入 checkpoint。 */
@@ -287,6 +297,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
   }
   async *#stream(request: ProviderRequest<CanonicalRunContext>): AsyncGenerator<ProviderEvent> {
     const { context, identity, signal } = request
+    const streamStarted = performance.now()
     const preparationStartedAt = this.#now()
     let preparationObserved = false
     let responseStatus: number | undefined
@@ -336,7 +347,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const transport = this.#transport(identity, config, policy)
     const probe: { current: RequestProbe | null } = { current: null }
     let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null as number | null }
-    let attemptTiming: (ProviderConnectionTiming & { firstStreamEventMs?: number; firstVisibleTokenMs?: number }) | undefined
+    let attemptTiming: (ProviderConnectionTiming & { requestStartMs: number; firstStreamEventMs?: number; firstThinkingMs?: number; firstVisibleTokenMs?: number }) | undefined
     let attemptStarted = 0
     const finishTiming = (outcome: 'completed' | 'retry' | 'error' | 'cancelled') => {
       if (!attemptTiming) return
@@ -357,9 +368,18 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       transport: {
         request: async (outbound, outgoingSignal) => {
           let body = record(outbound.body), outgoing = outbound
+          const rawRows = body.messages ?? body.input
+          let protectedPrefixRowCount: number | undefined
+          const same = (left: unknown, right: unknown) => this.options.digest(comparableWire((left ?? null) as Json)) === this.options.digest(comparableWire((right ?? null) as Json))
+          if (!privateRun && Array.isArray(rawRows)) {
+            const prefix = driver.project(formatToolResults(area.requestPrefix), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
+            const prefixRows = driver.protocol === 'responses' ? prefix.filter(row => row.role !== 'system')
+              : record(driver.buildRequest({ ...input, history: prefix, continuation: undefined, stableHistoryCount: prefix.length }, dependencies, true).body).messages
+            protectedPrefixRowCount = Array.isArray(prefixRows) && same(rawRows.slice(0, prefixRows.length), prefixRows) ? prefixRows.length : undefined
+          }
           if (driver.protocol === 'anthropic' && Array.isArray(body.messages)) {
             const stableCount = body.messages.length - Math.max(0, history.length - stableHistory.length)
-            const cached = prepareAnthropicCache(body.messages as JsonObject[], policy, config, this.options.digest, stableCount, anchor, cacheScope, context.providerCacheAnchor === null)
+            const cached = prepareAnthropicCache(body.messages as JsonObject[], policy, config, this.options.digest, stableCount, anchor, cacheScope, context.providerCacheAnchor === null, protectedPrefixRowCount)
             body = { ...body, messages: cached.messages }
             outgoing = { ...outbound, body: body as JsonObject }
             actualCacheAnchor = { modelIdentity: context.modelIdentity, anchor: cached.anchor }
@@ -371,13 +391,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             const stableBody = record(driver.buildRequest({ ...input, history: stableHistory, stableHistoryCount: stableHistory.length }, dependencies, true).body)
             const stableRows = stableBody.messages ?? stableBody.input
             const stableSystem = stableBody.system ?? stableBody.instructions
-            const same = (left: unknown, right: unknown) => this.options.digest(comparableWire((left ?? null) as Json)) === this.options.digest(comparableWire((right ?? null) as Json))
             const stableRowCount = Array.isArray(stableRows) && stableRows.length <= rows.length
               && same(rows.slice(0, stableRows.length), stableRows) && same(wireSystem, stableSystem) ? stableRows.length : null
-            const prefix = driver.project(formatToolResults(area.requestPrefix), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
-            const prefixRows = driver.protocol === 'responses' ? prefix.filter(row => row.role !== 'system')
-              : record(driver.buildRequest({ ...input, history: prefix, continuation: undefined, stableHistoryCount: prefix.length }, dependencies, true).body).messages
-            const protectedPrefixRowCount = Array.isArray(prefixRows) && same(rows.slice(0, prefixRows.length), prefixRows) ? prefixRows.length : undefined
             diagnosticStableRows = stableRowCount ?? undefined
             const projection: ProviderProjection = { ...area.identity(context.modelIdentity), dynamicTailSize: area.dynamicTail.length, wire: { protocol: driver.protocol, provider: policy.name, identity: { ownerId: identity.ownerId, sessionId: identity.sessionId }, accessScopeHash, messages: clone(rows) as JsonObject[], ...(stableRowCount === null ? {} : { stableRowCount }), ...(protectedPrefixRowCount === undefined ? {} : { protectedPrefixRowCount }), ...(wireSystem === undefined ? {} : { system: clone(wireSystem) as Json }) } }
             this.#requests.delete(this.#key(identity))
@@ -432,7 +447,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           })
           responseStatus = undefined
           try {
-            const timing: NonNullable<typeof attemptTiming> = {}
+            const timing: NonNullable<typeof attemptTiming> = { requestStartMs: performance.now() - streamStarted }
             attemptTiming = timing
             attemptStarted = performance.now()
             const response = await transport.request({
@@ -459,6 +474,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           const text = filter.feed(event.text)
           hasVisibleText ||= Boolean(text.trim())
           if (!hasVisibleText && !thinkingAnnounced && filter.isThinking) {
+            if (attemptTiming) attemptTiming.firstThinkingMs ??= performance.now() - attemptStarted
             thinkingAnnounced = true
             yield { type: 'thinking' }
           }
@@ -469,6 +485,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
         }
         else if (event.type === 'thinking') {
           if (!hasVisibleText && !thinkingAnnounced) {
+            if (attemptTiming) attemptTiming.firstThinkingMs ??= performance.now() - attemptStarted
             thinkingAnnounced = true
             yield event
           }

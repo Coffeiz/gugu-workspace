@@ -24,7 +24,7 @@ import { createDesktopImInbox } from '../../src/main/modules/im/gateway/inbound/
 import { createDesktopImDispatch } from '../../src/main/modules/im/gateway/delivery/dispatch.ts'
 import { createDesktopImAttachmentSender } from '../../src/main/modules/im/gateway/delivery/attachments.ts'
 import { createDesktopImCallback } from '../../src/main/modules/im/gateway/interactions/callback.ts'
-import { createDesktopQqPairing } from '../../src/main/modules/im/connect/platforms/qq/index.ts'
+import { readDesktopQqFormat, createDesktopQqPairing } from '../../src/main/modules/im/connect/platforms/qq/index.ts'
 import { createDesktopQqGateway } from '../../src/main/modules/im/gateway/platforms/qq/index.ts'
 import { createDesktopQqReferences } from '../../src/main/modules/im/gateway/platforms/qq/references.ts'
 import { createDesktopFeishuPairing } from '../../src/main/modules/im/connect/platforms/feishu/index.ts'
@@ -212,6 +212,7 @@ export function desktopCorePreview(desktopRoot: string) {
               await groupGateway(params.platform)?.authorizeGroupTool(params, signal) ?? false,
             'agent.im.readGroupMemoryContext': async (params, signal) =>
               await groupGateway(params.platform)?.readGroupMemoryContext(params, signal) ?? null,
+            'agent.im.qqFormat': params => readDesktopQqFormat(qqPairing, params.chatType),
             'agent.im.snapshot': async (_params, signal) => {
               const channels = await Promise.all(['feishu', 'qq', 'wechat', 'telegram'].map(async platform =>
                 [platform, Boolean(await scheduledImRpc({ platform }, signal, 'agent.schedules.im.privateTarget'))]))

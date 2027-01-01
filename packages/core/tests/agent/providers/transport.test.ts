@@ -223,7 +223,7 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     const input = { url: test.base, method: 'GET' as const, headers: {}, allowLocal: true, onTiming: (sample: ProviderConnectionTiming) => Object.assign(timing, sample) }
     try {
       await requestJson(deps(transport), input, new AbortController().signal)
-      expect(timing).toMatchObject({ proxied: false, reusedSocket: false, dnsMs: expect.any(Number), poolWaitMs: expect.any(Number), tcpConnectMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
+      expect(timing).toMatchObject({ proxied: false, reusedSocket: false, proxyResolutionMs: expect.any(Number), dnsMs: expect.any(Number), poolWaitMs: expect.any(Number), tcpConnectMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
       timing = {}
       await requestJson(deps(transport), input, new AbortController().signal)
       expect(sockets.size).toBe(1)
@@ -297,11 +297,14 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     try {
       const base = target.base.replace('http:', 'https:')
       await expect(requestJson(deps(transport), { url: base, method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).resolves.toEqual({ tls: true })
-      const pooled = { url: base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
+      const timings: ProviderConnectionTiming[] = []
+      const pooled = { onTiming: (value: ProviderConnectionTiming) => timings.push(value), url: base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
       for (let i = 0; i < 3; i++) {
         await expect(requestJson(deps(transport), pooled, new AbortController().signal)).resolves.toEqual({ tls: true })
       }
       expect(connects).toBe(2)
+      expect(timings.filter(value => value.dnsLoopActiveMs !== undefined)).toHaveLength(3)
+      expect(timings.filter(value => value.tunnelLoopActiveMs !== undefined)).toHaveLength(1)
       // 通过真实 CONNECT 验证网页抓取和下载保留签名，普通模型请求仍拒绝同一地址。
       const signed = '/detail?token=a%2Fb%3D&acToken=sample&dep=SHA'
       const url = base + signed
@@ -604,7 +607,9 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
   const node = createNodeProviderTransportFactory({
     environment: () => environment, allowLocal: true, resolve: async () => [{ address: '127.0.0.1', family: 4 }],
   })
+  const guards = new Set<symbol>()
   async function run(ownerId: string, apiKey: string) {
+    const lease = Symbol()
     const runtime = new ProviderRuntime({
       digest, nextId: () => `合成编号-${++serial}`,
       prepareRequest: async () => ({ prefix: [], dynamicTail: [] }),
@@ -613,6 +618,12 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
         config: { provider: 'local', model: 'synthetic', base_url: test.base, api_key: apiKey } }),
       transportFactory: node,
       sharedTransportPool: pool,
+      bindTransport: transport => ({
+        request(request, signal) {
+          guards.add(lease)
+          return transport.request(request, signal)
+        },
+      }),
     })
     try {
       expect(await runtime.completeText({ ownerId, sessionId: 'session', runId: `run-${++serial}` },
@@ -627,6 +638,40 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
     environment = { NO_PROXY: 'second.example' }
     await run('合成账号甲', 'synthetic-key-a')
     expect(sockets[1] === sockets[0]).toBe(true)
+    expect(guards.size).toBe(5)
     expect(new Set([sockets[0], ...sockets.slice(2)]).size).toBe(4)
   } finally { await pool.close(); await close(test.value) }
+})
+
+it('宿主代理查询失败时仍记录等待和事件循环耗时，不转为直连', async () => {
+  const timing: ProviderConnectionTiming = {}
+  const resolve = vi.fn(async () => [])
+  const transport = createNodeProviderTransport({
+    resolve,
+    resolveProxy: async () => { throw new Error('代理查询失败') },
+  })
+  try {
+    await expect(transport.request({
+      url: 'https://model.example', method: 'GET', headers: {},
+      onTiming: sample => Object.assign(timing, sample),
+    }, new AbortController().signal)).rejects.toThrow('代理查询失败')
+    expect(resolve).not.toHaveBeenCalled()
+    expect(timing.proxyResolutionMs).toBeGreaterThanOrEqual(0)
+    expect(timing.proxyLoopActiveMs).toBeGreaterThanOrEqual(0)
+    expect(timing.proxied).toBeUndefined()
+  } finally { await transport.close() }
+})
+
+it('跨轮池按账号和总容量限制租用，容量打满时不关闭在用连接', async () => {
+  const pool = new ProviderClientPool({ maxEntries: 2, maxPerOwner: 1 })
+  const close = vi.fn(async () => {})
+  const create = () => ({ close })
+  const a = pool.acquire('first', 'a', 'config', create)
+  expect(pool.acquire('second', 'a', 'config', create)).toBe(a)
+  expect(pool.acquire('third', 'a', 'other', create)).toBeUndefined()
+  expect(pool.acquire('fourth', 'b', 'config', create)).not.toBe(a)
+  expect(pool.acquire('fifth', 'c', 'config', create)).toBeUndefined()
+  expect(close).not.toHaveBeenCalled()
+  await pool.close()
+  expect(close).toHaveBeenCalledTimes(2)
 })

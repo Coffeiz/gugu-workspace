@@ -63,7 +63,16 @@ export class UsageCache {
 
   publish(usage: HarnessUsage) {
     if (this.closed) return
-    this.save(usage)
+    // Codex 的窗口推送可能没有积分或重置券。只复用同一连接、当前刷新周期内的读数，
+    // 且推送不能不断推迟下一次完整查询。
+    const prior = this.last?.usage
+    const due = this.nextAt
+    if (usage.type === 'quota' && prior?.type === 'quota' && Date.now() < due &&
+        ((usage.reset_credits === undefined && prior.reset_credits !== undefined) ||
+         (usage.credits === undefined && prior.credits !== undefined))) {
+      this.save({ ...prior, ...usage })
+      this.nextAt = due
+    } else this.save(usage)
     this.changed()
   }
 

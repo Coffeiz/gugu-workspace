@@ -10,6 +10,7 @@
      .tv-md                    文件预览器（长文阅读档）
      .md-preview               思维笔记只读预览 + 画布便签（密集卡片档）
      .ne-body .ProseMirror     思维笔记编辑态 TipTap（密集卡片档）
+     .md-floating-table-head   表格滚动浮动表头（克隆 thead 的浮层，仅共享行内格式，不参与密度变量）
 
    不在契约内（不是 Markdown 渲染，各有手写模板）：
      .legal-body               隐私政策 / 服务条款（LegalBody.vue 按空行切块直接渲染 h1/h2/p）
@@ -22,7 +23,8 @@
 
    ── 契约常量：容器不得覆盖 ──
      标题与加粗字重 600、行内代码底色/文字色、链接下划线、
-     表格边框与字号、语法高亮令牌（--syntax-*）。
+     表格边框与字号、代码块容器（.md-code-block 边框/头部条/语言标签/复制按钮）、
+     语法高亮令牌（--syntax-*）。
    ══════════════════════════════════════════════════════════════════════════ */
 
 /* 默认密度档 = 聊天气泡。各容器只覆盖自己不同的变量。
@@ -44,6 +46,7 @@
    字体属性会因特异度 0 被容器的 scoped 规则整条替换掉。 */
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) {
   font-size: var(--md-body-size);
+  font-weight: var(--font-weight-regular);
   line-height: var(--md-line-height);
   word-break: break-word;
   overflow-wrap: break-word;
@@ -81,17 +84,13 @@
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) h3 { font-size: var(--md-h3-size); }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) :is(h4, h5, h6) { font-size: var(--md-h4-size); }
 
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) strong { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) em { font-style: italic; }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) strong { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) em { font-style: italic; }
 
 /* 表格只定义基础表面，交互由 cell-overlay.css 叠加。编辑态的表头与正文同在 tbody。 */
 :where(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .clawhub-markdown) th {
   background-color: var(--table-header-bg);
   font-weight: var(--font-weight-semibold);
-}
-:where(.md-view, .tv-md, .md-preview, .clawhub-markdown) tbody tr:nth-child(even) td,
-.ne-body .ProseMirror tbody tr:nth-child(odd):not(:first-child) td {
-  background-color: var(--table-row-stripe);
 }
 :is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) table {
   border-collapse: collapse;
@@ -104,43 +103,121 @@
 }
 
 /* Markdown 行内代码由各渲染容器共享。使用透明叠加 5.5%，在普通行、斑马纹和引用块上都能稳定区分。 */
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) code:not(pre code) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) code:not(pre code) {
   font-family: var(--font-mono, var(--font-family-mono));
   font-size: 0.9em;
   color: color-mix(in srgb, var(--action-primary) 55%, var(--content-primary));
   background: color-mix(in srgb, var(--content-primary) 5.5%, transparent);
   border-radius: 5px; padding: 1px 6px;
+  vertical-align: 0.07em;
 }
 
+/* ── 代码块契约（.md-code-block）──
+   结构：.md-code-block > .md-code-header(.md-code-lang + button.md-copy-btn) + pre > code
+   聊天正文（MarkdownView / GuguChat）、思维笔记只读预览（mdToPreviewHtml）与编辑态
+   （CodeBlockView NodeView）共用同一套容器/头部/复制按钮样式。文件预览器（.tv-md）的
+   .md-pre 结构自带图标复制按钮，不在此列。
+   换行：默认横向滚动（聊天）；密集卡片容器在下方单独允许折行，避免撑破卡片宽度。 */
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block {
+  margin: 8px 0;
+  border: 1px solid color-mix(in srgb, var(--action-primary) 22%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  font-size: 0.9em;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 16%, transparent);
+}
+html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-header {
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+}
+html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-lang {
+  margin-right: auto;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  opacity: 0.85;
+  text-transform: lowercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) :is(.md-copy-btn, .md-run-btn) {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) :is(.md-copy-btn, .md-run-btn):hover { opacity: 1; }
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block pre {
+  margin: 0;
+  padding: 9px 12px;
+  overflow-x: auto;
+  background: none;
+  border-radius: 0;
+  font-family: var(--font-family-mono);
+  font-size: 1em;
+  line-height: 1.5;
+}
+:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: inherit;
+}
+/* 密集卡片（笔记 / 画布便签）折行显示，不出现横向滚动条，避免撑破卡片宽度。 */
+:is(.md-preview, .ne-body .ProseMirror) .md-code-block pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+
 /* 正文链接保留常驻下划线，单色配色下也能和周围文字区分。 */
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object) {
   color: var(--action-primary);
   text-decoration: underline;
   text-underline-offset: .18em;
   text-decoration-thickness: 1px;
 }
-:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object):is(:hover, :focus-visible) {
+:is(.md-view, .tv-md, .md-preview, .ne-body .ProseMirror, .md-floating-table-head) a[href]:not(.chat-inline-link, .chat-smart-row, .chat-smart-button, .chat-smart-object):is(:hover, :focus-visible) {
   text-decoration-thickness: 2px;
 }
 
 /* 聊天行内链接共用图标和语义色，键盘焦点沿用焦点描边。 */
-.md-view a[href].chat-inline-link {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link {
   color: var(--content-link);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.md-view a[href].chat-inline-link:hover {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link:hover {
   text-decoration: underline;
   text-decoration-thickness: 1px;
 }
-.md-view a[href].chat-inline-link:focus-visible {
+:is(.md-view, .md-floating-table-head) a[href].chat-inline-link:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
-.md-view .chat-inline-link :is(strong, code) { color: inherit; }
+:is(.md-view, .md-floating-table-head) .chat-inline-link :is(strong, code) { color: inherit; }
 .chat-inline-link-icon {
   display: inline-flex;
-  margin-inline-end: .3em;
+  margin-inline-end: var(--option-gap);
   vertical-align: -.14em;
 }
 .chat-inline-link-icon > svg { inline-size: 1em; block-size: 1em; }
@@ -200,3 +277,5 @@
 .cm-content .document-find-current {
   background-color: color-mix(in srgb, var(--status-warning) 64%, transparent);
 }
+
+.md-code-header .md-run-btn { margin-inline-end:var(--space-md); }

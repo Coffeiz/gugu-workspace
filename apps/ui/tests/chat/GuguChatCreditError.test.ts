@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { createApp, reactive, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import { chatBillingUrlKey, chatRetryKey, latestRetryCandidate } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
+import { chatBillingUrlKey, chatRetryKey, latestRetryCandidate } from '@/components/common/chat/messages/chatPresentationAccess'
 
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -12,7 +12,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 
 it.each(['user', 'ai'])('余额不足使用专属气泡，并链接到账单页（%s）', role => {
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role, text: role === 'user' ? '测试' : '', time: '',
       runOutcome: { status: 'failed', runId: 'run', errorCode: 'insufficient_credits' } },
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
@@ -32,7 +32,7 @@ it.each(['user', 'ai'])('余额不足使用专属气泡，并链接到账单页�
 
 it('MiniMax 余额不足显示厂商提示且不展示云账单链接', () => {
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'user', text: '测试', time: '',
       runOutcome: { status: 'failed', runId: 'run', errorCode: 'minimax_balance_insufficient' } },
     sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
@@ -52,7 +52,7 @@ it('新消息发送后隐藏旧重试入口，回复完成后也不恢复', asyn
     { id: 1, role: 'user', text: '第一条', time: '', runOutcome: { status: 'failed' } },
   ])
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: messages[0], sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
     copiedId: null, voicePlayingId: null, voiceBars: [],
   })
@@ -83,7 +83,7 @@ it.each([
   const msg: ChatMessage = { id: 1, role: 'user', text: '测试', time: '',
     runOutcome: { status, errorCode } }
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg, sessionId: 1, isGroupSession: false, interactionAnswerMode: 'inline',
     copiedId: null, voicePlayingId: null, voiceBars: [],
   })

@@ -86,24 +86,24 @@
 
 :root[data-palette='red'][data-theme='light'] {
   --theme-action-primary-fg: #ffffff;
-  --theme-action-primary: #a66e73;
-  --theme-action-hover: #925d63;
-  --theme-action-pressed: #7e4e54;
-  --theme-selection: rgba(166, 110, 115, .14);
-  --theme-focus: rgba(166, 110, 115, .38);
+  --theme-action-primary: #925d63;
+  --theme-action-hover: #7f4e54;
+  --theme-action-pressed: #6c4146;
+  --theme-selection: rgba(146, 93, 99, .14);
+  --theme-focus: rgba(146, 93, 99, .38);
   --theme-sidebar-active-bg: var(--theme-card-solid);
-  --theme-sidebar-active-fg: #925d63;
-  --theme-brand-logo-color: #a66e73;
+  --theme-sidebar-active-fg: #7f4e54;
+  --theme-brand-logo-color: #925d63;
   --theme-divider: rgba(115, 67, 72, .09);
   --theme-divider-color: rgba(115, 67, 72, .09);
   --theme-success: #778a7d;
   --theme-warning: #9a8465;
-  --theme-danger: #a66e73;
+  --theme-danger: #925d63;
   --theme-info: #718995;
-  --theme-brand-gradient: #a66e73;
-  --theme-fab-gradient: #925d63;
-  --theme-scrollbar-thumb: rgba(166, 110, 115, .27);
-  --theme-scrollbar-thumb-hover: rgba(166, 110, 115, .38);
+  --theme-brand-gradient: #925d63;
+  --theme-fab-gradient: #7f4e54;
+  --theme-scrollbar-thumb: rgba(146, 93, 99, .27);
+  --theme-scrollbar-thumb-hover: rgba(146, 93, 99, .38);
 }
 :root[data-palette='red'][data-theme='dark'] {
   --theme-action-primary-fg: #ffffff;
@@ -129,24 +129,24 @@
 
 :root[data-palette='blue'][data-theme='light'] {
   --theme-action-primary-fg: #ffffff;
-  --theme-action-primary: #65789a;
-  --theme-action-hover: #566b88;
-  --theme-action-pressed: #485a75;
-  --theme-selection: rgba(101, 120, 154, .14);
-  --theme-focus: rgba(101, 120, 154, .38);
+  --theme-action-primary: #536685;
+  --theme-action-hover: #465773;
+  --theme-action-pressed: #394861;
+  --theme-selection: rgba(83, 102, 133, .14);
+  --theme-focus: rgba(83, 102, 133, .38);
   --theme-sidebar-active-bg: var(--theme-card-solid);
-  --theme-sidebar-active-fg: #566b88;
-  --theme-brand-logo-color: #65789a;
+  --theme-sidebar-active-fg: #465773;
+  --theme-brand-logo-color: #536685;
   --theme-divider: rgba(66, 87, 107, .09);
   --theme-divider-color: rgba(66, 87, 107, .09);
   --theme-success: #718a7f;
   --theme-warning: #988563;
   --theme-danger: #a77578;
-  --theme-info: #65789a;
-  --theme-brand-gradient: #65789a;
-  --theme-fab-gradient: #566b88;
-  --theme-scrollbar-thumb: rgba(101, 120, 154, .27);
-  --theme-scrollbar-thumb-hover: rgba(101, 120, 154, .38);
+  --theme-info: #536685;
+  --theme-brand-gradient: #536685;
+  --theme-fab-gradient: #465773;
+  --theme-scrollbar-thumb: rgba(83, 102, 133, .27);
+  --theme-scrollbar-thumb-hover: rgba(83, 102, 133, .38);
 }
 :root[data-palette='blue'][data-theme='dark'] {
   --theme-action-primary-fg: #ffffff;
@@ -172,24 +172,24 @@
 
 :root[data-palette='green'][data-theme='light'] {
   --theme-action-primary-fg: #ffffff;
-  --theme-action-primary: #718a7e;
-  --theme-action-hover: #5e766a;
-  --theme-action-pressed: #4e645a;
-  --theme-selection: rgba(113, 138, 126, .14);
-  --theme-focus: rgba(113, 138, 126, .38);
+  --theme-action-primary: #587266;
+  --theme-action-hover: #4a6257;
+  --theme-action-pressed: #3d5248;
+  --theme-selection: rgba(88, 114, 102, .14);
+  --theme-focus: rgba(88, 114, 102, .38);
   --theme-sidebar-active-bg: var(--theme-card-solid);
-  --theme-sidebar-active-fg: #5e766a;
-  --theme-brand-logo-color: #718a7e;
+  --theme-sidebar-active-fg: #4a6257;
+  --theme-brand-logo-color: #587266;
   --theme-divider: rgba(63, 91, 78, .09);
   --theme-divider-color: rgba(63, 91, 78, .09);
-  --theme-success: #718a7e;
+  --theme-success: #587266;
   --theme-warning: #978363;
   --theme-danger: #a77578;
   --theme-info: #6d8990;
-  --theme-brand-gradient: #718a7e;
-  --theme-fab-gradient: #5e766a;
-  --theme-scrollbar-thumb: rgba(113, 138, 126, .27);
-  --theme-scrollbar-thumb-hover: rgba(113, 138, 126, .38);
+  --theme-brand-gradient: #587266;
+  --theme-fab-gradient: #4a6257;
+  --theme-scrollbar-thumb: rgba(88, 114, 102, .27);
+  --theme-scrollbar-thumb-hover: rgba(88, 114, 102, .38);
 }
 :root[data-palette='green'][data-theme='dark'] {
   --theme-action-primary-fg: #ffffff;

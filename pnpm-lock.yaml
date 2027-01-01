@@ -472,8 +472,8 @@ importers:
         specifier: 3.5.1
         version: 3.5.1
       gugu-interaction-runtime:
-        specifier: ^3.0.8
-        version: 3.0.8(vue@3.5.42(typescript@5.6.3))
+        specifier: ^3.0.11
+        version: 3.0.11(vue@3.5.42(typescript@5.6.3))
       highlight.js:
         specifier: ^11.11.1
         version: 11.12.0
@@ -507,6 +507,9 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
+      unbash:
+        specifier: 6.0.6
+        version: 6.0.6
       vue:
         specifier: ^3.5.42
         version: 3.5.42(typescript@5.6.3)
@@ -704,8 +707,8 @@ importers:
         specifier: ^4.0.0
         version: 4.0.0(supports-color@7.2.0)
       ws:
-        specifier: 8.23.2
-        version: 8.23.2
+        specifier: 8.23.4
+        version: 8.23.4
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -861,6 +864,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
+      '@lezer/markdown':
+        specifier: 1.7.2
+        version: 1.7.2
       '@node-rs/jieba':
         specifier: 2.0.1
         version: 2.0.1
@@ -994,6 +1000,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
+      '@gugu/subagent-store':
+        specifier: workspace:*
+        version: link:../subagent-store
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1201,8 +1210,8 @@ importers:
         specifier: 2.1.35
         version: 2.1.35
       ws:
-        specifier: 8.23.2
-        version: 8.23.2
+        specifier: 8.23.4
+        version: 8.23.4
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1280,6 +1289,31 @@ importers:
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/subagent-store:
+    dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../database
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      kysely:
+        specifier: 0.29.8
+        version: 0.29.8
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -4790,8 +4824,8 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  gugu-interaction-runtime@3.0.8:
-    resolution: {integrity: sha512-REpAfHWr80oQZuX2JIQo4PQSm7xbbPsH91pEW4/lzFVN1lt7DuzM7Jim0KvW/Edl8se/HYhQH2xRuWtOiAr9kQ==}
+  gugu-interaction-runtime@3.0.11:
+    resolution: {integrity: sha512-0b0G+xlWH07hxXLZ+4tk8vwAQHFLexfT/3P08Wt1woG3EU5WGO/osUJVmBhwH+D+bK6e3qRxyqxr/05EGuvi+Q==}
     peerDependencies:
       vue: ^3.5.0
 
@@ -6336,6 +6370,10 @@ packages:
   ufo@1.6.4:
     resolution: {integrity: sha512-JFNbkD1Svwe0KvGi8GOeLcP4kAWQ609twvCdcHxq1oSL8svv39ZuSvajcD8B+5D0eL4+s1Is2D/O6KN3qcTeRA==}
 
+  unbash@6.0.6:
+    resolution: {integrity: sha512-1PnNuUgmJofwJNBuwpzV2EbopxyF+Y2lx25oQQ/PnVHGXLrWKUOQKrZXK7es5eg1vPjprbpu7NBDSegtfryHdw==}
+    engines: {node: '>=14'}
+
   underscore@1.13.8:
     resolution: {integrity: sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ==}
 
@@ -6632,8 +6670,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -7967,7 +8005,7 @@ snapshots:
       lodash.pickby: 4.6.0
       protobufjs: 7.6.6
       qs: 6.16.0
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -10439,7 +10477,7 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  gugu-interaction-runtime@3.0.8(vue@3.5.42(typescript@5.6.3)):
+  gugu-interaction-runtime@3.0.11(vue@3.5.42(typescript@5.6.3)):
     dependencies:
       vue: 3.5.42(typescript@5.6.3)
 
@@ -11943,6 +11981,8 @@ snapshots:
 
   ufo@1.6.4: {}
 
+  unbash@6.0.6: {}
+
   underscore@1.13.8: {}
 
   undici-types@6.21.0: {}
@@ -12242,7 +12282,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.2: {}
+  ws@8.23.4: {}
 
   xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz: {}
 

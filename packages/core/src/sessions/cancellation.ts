@@ -14,6 +14,28 @@ export function sessionDecisionDigest(approval: boolean, input: unknown) {
   return createHash('sha256').update(JSON.stringify([approval, stableJson(input)])).digest('hex')
 }
 
+// 来源按会话而非本轮运行匹配，允许后台续跑管理原派单。关联回报不授予停止权。
+export function ownsDispatch(source: number, rows: readonly { session_id: number; dispatch: string }[], queued: boolean) {
+  const row = rows[0]
+  return rows.length === 1 && row?.session_id === source &&
+    (row.dispatch === 'queued' || (!queued && row.dispatch === 'started'))
+}
+
+export async function ownsSessionDispatch(db: Db, backend: 'sqlite' | 'postgres', owner: string,
+  source: number, target: number, run: string, queued: boolean) {
+  if (!Number.isSafeInteger(source) || source <= 0 || source === target) return false
+  const native = backend === 'sqlite' && source > 2147483647
+  const { rows } = await sql<{ session_id: number; dispatch: string }>`
+    SELECT d.session_id,d.dispatch FROM agent_inbox_deliveries d
+    JOIN agent_sessions t ON t.id=d.target_session_id AND t.user_id=${owner}
+    WHERE d.target_session_id=${target} AND d.target_run_id=${run}
+      AND ${native ? sql`d.native_owner=${owner}` : sql`EXISTS (
+        SELECT 1 FROM agent_sessions s WHERE s.id=d.session_id AND s.user_id=${owner})`}
+    LIMIT 2`.execute(db)
+  // PostgreSQL 的领取状态由 dispatch 表维护，收据可仍为 queued。
+  return ownsDispatch(source, rows, queued)
+}
+
 // 与领取共用写事务。保留队首直至确认提交，拒绝、过期或来源运行结束后自动释放。
 export async function withdrawalPending(tx: Db, owner: string, target: number, delivery: string) {
   const digest = sessionDecisionDigest(true, { action: 'cancel', session_id: target, run_id: delivery })
@@ -22,7 +44,7 @@ export async function withdrawalPending(tx: Db, owner: string, target: number, d
     LEFT JOIN agent_interaction_bindings b ON b.user_id=i.user_id AND b.session_id=i.session_id
       AND b.run_id=i.run_id AND b.interaction_id=i.interaction_id
     LEFT JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=i.user_id AND p.session_id=i.session_id
-    WHERE i.user_id=${owner} AND i.action='session_set' AND i.targets_digest=${digest}
+    WHERE i.user_id=${owner} AND i.action='agent_set' AND i.targets_digest=${digest}
       AND i.expires_at>${Date.now()} AND c.status IN ('waiting','running') AND c.phase='tools'
       AND (b.prompt_id IS NULL OR p.status='active' OR i.receipt_id IS NOT NULL)
     LIMIT 1`.execute(tx)

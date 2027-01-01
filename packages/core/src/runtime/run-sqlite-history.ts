@@ -1,4 +1,4 @@
-import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
+import { backgroundWaitAnchorKind } from '@gugu/subagent-store/ports'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { databaseTime, nowUtc } from '../data/codec.js'
 import type { Database } from '../data/schema.js'
@@ -7,7 +7,7 @@ import { sanitizeMediaPayload } from '@gugu/agent/context/messages/media'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/agent/models'
 import { hasDurableHistoryCompaction, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, type HistoryCompactionRow } from '@gugu/agent/run/history-compaction'
 import { projectCanonicalRunHistory, type CanonicalRunHistory } from '@gugu/agent/run/history-projection'
-import { enqueueSqliteSessionIndex } from '../rag/rebuild-worker.js'
+import { enqueueSessionIndex } from '../rag/rebuild-worker.js'
 import { sqliteAgentRunScope } from './run-sqlite-store.js'
 
 async function readCompactionRows(connection: Kysely<Database>, session: number, baselineSeq: number) {
@@ -45,9 +45,9 @@ export class SqliteAgentHistoryAnchorMismatch extends Error {}
 /** 在 RunStore 终态事务中保存续聊批次和用户可见的回复。 */
 export async function writeSqliteAgentHistory(
   tx: Transaction<Database>, identity: RunIdentity, history: CanonicalRunHistory, checkpoint: RunCheckpoint<CanonicalRunContext>,
+  projection = projectCanonicalRunHistory(identity, history, checkpoint),
   stageSharedCompaction?: (tx: Transaction<Database>, session: number, throughRun: string) => Promise<void>,
 ) {
-  const projection = projectCanonicalRunHistory(identity, history, checkpoint)
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const { rows } = await sql<{ last_message_seq: number; baseline_message_seq: number; user_message_id: number; anchor_sequence: number; anchor_role: string }>`
     SELECT s.last_message_seq,s.baseline_message_seq,a.user_message_id,m.message_seq AS anchor_sequence,m.role AS anchor_role
@@ -126,6 +126,6 @@ export async function writeSqliteAgentHistory(
   if (total) {
     await sql`UPDATE agent_sessions SET last_message_seq=${sequence},updated_at=${at}
       WHERE id=${session} AND user_id=${owner}`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, identity.ownerId, session, current.baseline_message_seq ?? 0)
+    await enqueueSessionIndex(tx, 'sqlite', identity.ownerId, session, current.baseline_message_seq ?? 0)
   }
 }

@@ -70,7 +70,8 @@ export async function contract(db: Kysely<MindDatabase>, backend: 'sqlite' | 'po
   const beforeUpdate = typeof updateUndo.before_state === 'string' ? JSON.parse(updateUndo.before_state) : updateUndo.before_state as any
   assert.equal(beforeUpdate.items[`note:${note.id}`].content_md, '# 标题\n正文')
   const afterUpdate = typeof updateUndo.after_state === 'string' ? JSON.parse(updateUndo.after_state) : updateUndo.after_state as any
-  assert.equal(afterUpdate.items[`note:${note.id}`].content_plain, '新正文')
+  assert.equal(afterUpdate.items[`note:${note.id}`].content_md, '**新正文**')
+  assert.equal(Object.hasOwn(afterUpdate.items[`note:${note.id}`], 'content_plain'), false)
   const events: string[] = []
   const app = createMindNoteMutations({ ...mutator,
     async publishUpdated() { events.push('updated'); throw new Error('notification failure') },

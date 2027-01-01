@@ -1,15 +1,31 @@
+import { imPlatformNames, type ImPromptFacts } from '../scenes/im/prompt.js'
 import { agentMessagePolicy } from '@gugu/model-gateway/projection'
 import { sceneAllowsPrompt, sceneChannelPrompt, type AgentScene } from '../scenes/policy.js'
 import type { ContextData, ContextLoadPolicy, Json } from '../models.js'
 
 /** 提示词字段由可信 Host 提供，不从用户正文推导工具权限。 */
+export function projectChatFileWorkspace(selection: {
+  groupChat: boolean
+  contextPolicy?: { loadOwnerContext?: boolean }
+  workspaceBinding?: Record<string, Json> | null
+}): AgentStaticPromptInput['chatFileWorkspace'] {
+  if (selection.groupChat || selection.contextPolicy?.loadOwnerContext === false) return undefined
+  const binding = selection.workspaceBinding
+  if (!binding) return null
+  return {
+    name: String(binding.workspace_name),
+    space: typeof binding.space === 'string' ? binding.space : 'workspace',
+    ...(typeof binding.project_id === 'number' ? { projectId: binding.project_id } : {}),
+  }
+}
+
 export interface AgentStaticPromptInput {
   /** 默认人格模板。所有对话及任务场景统一在这里传入模板，由共享构建器按当前会话范围选择人格。 */
   persona: string
   base: string; skills: string; policy: string; skillIndex: string
   smartView?: string
   chatFileWorkspace?: { name: string; space: string; projectId?: number } | null
-  afterBasePrompt?: string; locale?: string; groupChat?: boolean; scene?: AgentScene
+  imFacts?: ImPromptFacts; imGroupRules?: string; locale?: string; groupChat?: boolean; scene?: AgentScene
   personalityPreferenceEnabled?: boolean; personalityPreference?: string
   groupPersonalityPreferenceEnabled?: boolean; groupPersonalityPreference?: string
   customReplyStyleEnabled?: boolean; customReplyStyle?: string; timezone: string; now: Date
@@ -62,15 +78,19 @@ export function buildAgentStaticPrompt(input: AgentStaticPromptInput): string {
   const skills = input.skills.replace(/<!-- scene:([a-z_]+) -->\s*([\s\S]*?)\s*<!-- \/scene -->/gu,
     (_, block: string, body: string) => sceneAllowsPrompt(scene, block)
       && (block !== 'skill_loading' || input.skillIndex.trim()) ? body : '').replace(/\n{3,}/gu, '\n\n').trim()
-  const channel = sceneChannelPrompt(scene, input.smartView)
+  if (scene === 'im' && input.imFacts && Boolean(input.groupChat) !== (input.imFacts.chatType === 'group'))
+    throw new TypeError('IM 提示词会话范围不一致')
+  const channel = sceneChannelPrompt(scene, input.smartView, input.imFacts)
   const workspace = input.chatFileWorkspace
   const fileScope = workspace === undefined ? '' : workspace === null
     ? '## 当前文件工作区\n默认工作区是个人文件库。未指定目标的文件操作使用 personal。'
     : '## 当前文件工作区\n会话已绑定工作区：' + JSON.stringify(workspace.name)
       + '。未指定目标的文件操作优先使用此工作区，space=' + workspace.space
       + (workspace.projectId === undefined ? '' : '，project_id=' + workspace.projectId) + '。'
-  const fileDelivery = scene === 'im' ? '交付文件时用 send_item 发送原生附件，以工具回执为准。' : '交付文件或文件夹时优先用 send_item，产物区自动展示，不重复出卡。'
-  const prompt = [base, input.afterBasePrompt?.trim(), channel, fileScope, fileDelivery, agentMessagePolicy, lang, persona, skills, input.policy.trim(), custom, input.skillIndex.trim()].filter(Boolean).join('\n\n---\n\n')
+  const fileDelivery = scene === 'im'
+    ? '本轮有权限时用 send_item 发送原生附件，只交付本轮最终成品，以工具回执为准（确认成功才说已发送）。'
+    : '交付文件或文件夹时优先用 send_item，只交付本轮最终成品，产物区自动展示，不重复出卡；确认发送成功才说已发送。'
+  const prompt = [base, scene === 'im' && input.groupChat ? input.imGroupRules?.trim() : '', channel, fileScope, fileDelivery, agentMessagePolicy, lang, persona, skills, input.policy.trim(), custom, input.skillIndex.trim()].filter(Boolean).join('\n\n---\n\n')
   // 限制单条大小，避免用户偏好或技能内容长期占用过多内存。
   if (key.length <= 128 * 1024) {
     staticPrompts.set(key, prompt)
@@ -114,7 +134,7 @@ export function formatAgentMemory(memory: AgentMemorySnapshot, nowMs: number, in
 }
 
 const platforms = ['feishu', 'qq', 'wechat', 'telegram'] as const
-const names: Record<string, string> = { qq: 'QQ', feishu: '飞书', wechat: '微信', telegram: 'Telegram', web: '网页' }
+const names: Record<string, string> = { ...imPlatformNames, web: '网页' }
 
 /** 渠道状态来自可信连接服务；当前 IM 来源自身必定可达。 */
 export function formatAgentSource(source: string | null, channels: Readonly<Record<string, boolean>>,

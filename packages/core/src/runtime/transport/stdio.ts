@@ -93,8 +93,8 @@ async function main(): Promise<number> {
         }
       : {}),
   })
-  const unsubscribe = protocol === 2 ? runtime.onAgentRunChanged((sessionId, runId, interactionChanged) => {
-    void send({ v: protocol, event: 'agent_run_changed', sessionId, runId, interactionChanged }).catch(() => {})
+  const unsubscribe = protocol === 2 ? runtime.onAgentRunChanged((sessionId, runId, interactionChanged, tokenOnly) => {
+    void send({ v: protocol, event: 'agent_run_changed', sessionId, runId, interactionChanged, tokenOnly }).catch(() => {})
   }) : undefined
   const unsubscribeMemory = protocol === 2 ? runtime.onAgentMemoryChanged(() => {
     void send({ v: protocol, event: 'agent_memory_changed' }).catch(() => {})

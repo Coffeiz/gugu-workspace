@@ -8,7 +8,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { createSqlRagPersistentIndexWriter } from '../../../src/rag/persistent-writer.js'
 import { createSqlRagPersistentIndexReader } from '../../../src/rag/persistent-index.js'
 import { createAgentRagContextBuilder } from '../../../src/rag/context-builder.js'
-import { startSqliteOwnerCorpus, createMemoryRagSource, createSqlMemoryScopeStateReader, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '../../../src/rag/index.js'
+import { reconcileSqliteMemoryIndex, startSqliteOwnerCorpus, createMemoryRagSource, createSqlMemoryScopeStateReader, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '../../../src/rag/index.js'
 import { createSqliteAgentMemoryRagStorage } from '../../../src/memory/agent-sqlite.js'
 import type { RagDocument } from '@gugu/agent/rag/contracts'
 
@@ -89,6 +89,8 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
       expect(result.tail).toEqual(original.tail)
       expect(result.scope_hits).toEqual(original.scope_hits)
     }
+    await corpus.releaseSnapshot()
+    expect((await build(input)).tail).toEqual(original.tail)
     await expect(corpus.search(randomUUID(), input.query, { sourceTypes: ['project'], limit: 5 })).rejects.toThrow()
     await expect(db.transaction().execute(async tx => {
       await sql`DELETE FROM knowledge_index_entries`.execute(tx)
@@ -96,7 +98,10 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
     })).rejects.toThrow('回滚')
     expect((await build(input)).tail).toEqual(original.tail)
     await sql`UPDATE knowledge_index_entries SET content='星云项目部署计划 第二版'`.execute(db)
+    await corpus.refreshAfterWrite()
     expect(JSON.stringify((await build(input)).tail)).toContain('第二版')
+    // 后台同步之后的权限变化必须在下一次查询重新校验。
+    await corpus.refreshAfterWrite()
     permitted = false
     expect((await build(input)).reason).toBe('no_eligible_scope')
     permitted = true
@@ -192,17 +197,37 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
     await sql`INSERT INTO desktop_agent_memory(user_id,target,body)
       VALUES (${owner},'profile',${JSON.stringify([{ text: 'The desktop owner prefers concise project status updates.' }])})`.execute(runtime.db)
 
+    const storage = await createSqliteAgentMemoryRagStorage(runtime.db, ownerId)
+    const read = createMemoryRagSource({
+      storage, scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(runtime.db) },
+      scopes: async () => [],
+    })
     const sources = {
-      memory: createMemoryRagSource({
-        storage: createSqliteAgentMemoryRagStorage(runtime.db),
-        scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(runtime.db) },
-        scopes: async () => [],
-      }),
+      memory: async (id: string, sourceId: string | null, signal?: AbortSignal, report?: (revision: string) => void) => {
+        const docs = await read(id, sourceId, signal)
+        report?.(storage.revision)
+        return docs
+      },
     }
     expect(await enqueueMissingAgentRagBaselines(runtime.db, 'sqlite', Object.keys(sources))).toBe(1)
     expect(await createSqlRagRebuildWorker(runtime.db, 'sqlite', sources)()).toBe('ready')
     const indexed = await createSqlRagPersistentIndexReader(runtime.db, 'sqlite').snapshot(ownerId)
     expect(indexed.documents.some(document => document.content?.includes('prefers concise project status updates'))).toBe(true)
+    const reconcile = (revision: string, warm = false) => runtime.db.transaction().execute(tx =>
+      reconcileSqliteMemoryIndex(tx, ownerId, revision, warm))
+    const snapshot = () => createSqlRagPersistentIndexReader(runtime.db, 'sqlite').snapshot(ownerId)
+    const rebuild = createSqlRagRebuildWorker(runtime.db, 'sqlite', sources)
+    await reconcile(storage.revision)
+    expect(await rebuild()).toBe('idle')
+    expect(await snapshot()).toEqual(indexed)
+    await reconcile(storage.revision, true)
+    expect(await snapshot()).toEqual(indexed)
+    expect(await rebuild()).toBe('ready')
+    expect(await snapshot()).toEqual(indexed)
+    await reconcile('changed')
+    expect((await snapshot()).documents).toEqual([])
+    const other = randomUUID()
+    expect(await storage.readText({ ownerId: other, key: other + '/.agent/memories/profile.json', maxChars: 500 })).toBeNull()
   })
 
   it('自动召回开启 staleWhileRevalidate 时跳过同步扫表并在后台刷新供下轮使用', async () => {

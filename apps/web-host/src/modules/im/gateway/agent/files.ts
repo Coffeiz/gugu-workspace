@@ -1,5 +1,5 @@
 import { deliveryCallKey, deliveryFile, imFailure, type DeliveryFile } from '@gugu/agent/tools/files/delivery-file'
-import { imOutboundMediaLimits } from '@gugu/gateway'
+import { imOutboundMediaLimits } from '@gugu/gateway/media/limits'
 import { downloadCandidates } from '@gugu/agent/shared/library-paths'
 import { preflightImPath } from '@gugu/agent/tools/files/send-file'
 import { CoreError } from '@gugu/core'

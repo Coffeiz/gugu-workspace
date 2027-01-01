@@ -2,10 +2,6 @@
    mind-content.css; theme-sensitive color/surface roles live here. */
 html[data-theme][data-family] .md-preview .np-quote,
 html[data-theme][data-family] .ne-body .ProseMirror blockquote { border-left-color: var(--action-outline); }
-html[data-theme][data-family] .md-preview .np-code-block,
-html[data-theme][data-family] .ne-body .ProseMirror .ne-codeblock { background: var(--surface-soft); }
-html[data-theme][data-family] .md-preview .np-code-lang,
-html[data-theme][data-family] .ne-body .ProseMirror .ne-codeblock-lang { border-bottom-color: var(--content-divider); }
 html[data-theme][data-family] .md-preview .np-hr,
 html[data-theme][data-family] .ne-body .ProseMirror hr { background: var(--note-divider); }
 html[data-theme][data-family] .mind-ref {

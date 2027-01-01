@@ -36,6 +36,24 @@ describe('FLIP 协调器', () => {
     vi.useRealTimers()
   })
 
+  it('虚拟列表行已有 translateY 时，FLIP 叠加位移而不清空基础定位', async () => {
+    vi.useFakeTimers()
+    const row = document.createElement('div')
+    document.body.append(row)
+    row.style.transform = 'translateY(650px)'
+    const tx = createFlipTransaction({ verticalOnly: true, easing: 'linear', duration: 100 })
+    tx.capture([{ key: 'row', element: row }], [rect(0, 690)])
+    tx.measure([{ key: 'row', element: row }], [rect(0, 650)])
+    const play = tx.play()
+    expect(row.style.transform).toBe('translate(0.00px, 40.00px) translateY(650px)')
+    vi.advanceTimersByTime(16)
+    expect(row.style.transform).toBe('translateY(650px)')
+    tx.cancel()
+    expect(row.style.transform).toBe('translateY(650px)')
+    expect(await play).toBe('cancelled')
+    vi.useRealTimers()
+  })
+
   it('旧事务不会覆盖新事务接管的 transform', async () => {
     const element = document.createElement('div')
     document.body.appendChild(element)

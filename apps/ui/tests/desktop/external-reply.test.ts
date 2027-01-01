@@ -10,9 +10,11 @@ import { expect, it, vi } from 'vitest'
 import { toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
 import { getLocale, i18n } from '@/i18n'
 import { installEnterDirective } from '@/directives/enter'
-import { toolActivityLabel } from '@/components/common/gugu-chat/messages/tools/toolActivity'
-import { externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
-import { useMessageBottom } from '@desktop/external-agents/composables/useMessageBottom'
+import { planChatWorkSummaries } from '@/components/common/chat/messages/tools/turnSummary'
+import { projectChatRows, toolActivityLabel } from '@/components/common/chat/messages/tools/toolActivity'
+import { externalChatMessages, externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
+import { label as externalLabel, local as externalLocal } from '@desktop/external-agents/utils/locale'
+import { createBottomFollow } from '@/components/common/chat/messages/bottomFollow'
 import ExternalReply from '@desktop/external-agents/components/ExternalReply.vue'
 import type { ExternalMessage } from '@desktop/external-agents/types'
 
@@ -87,7 +89,7 @@ it.each(replyCases)('$driverId 新回复分批高亮，历史不重播（流式 
     await nextTick()
     const reply = () => host.querySelector('.msg.ai .msg-bubble')?.textContent?.trim()
     expect(reply()).toBe('正')
-    expect(frames.some(keys => keys.some(k => k.opacity === 1 && k.color && k.textShadow && k.textShadow !== 'none'))).toBe(true)
+    expect(frames.some(keys => keys.some(k => k.opacity === 1 && k.color && k.filter && k.filter !== 'none'))).toBe(true)
     if (streaming) {
       await vi.advanceTimersByTimeAsync(25)
       finished.value = true
@@ -137,6 +139,356 @@ it('连续工具共用一组，回复、用户消息和生图结果分隔后续�
   expect(rows.map(r => r.tools?.length ?? r.msg.role)).toEqual([4, 'assistant', 1, 1, 'user', 1])
   expect(rows[0]?.tools?.map(t => t.toolResult)).toEqual(['1', '2', '3', '4'])
   expect(rows[1]?.msg).toBe(reply)
+})
+
+it('等待回执投影为系统提示文本，跨会话回报保留来源正文，普通消息不变', () => {
+  const wait = {
+    id: 'wait', role: 'user' as const, createdAt: '2026-01-01T09:00:00Z',
+    text: '智能体等待回执\n[tool_result]agent_wait · success',
+    notice: { kind: 'agent-wait' as const, text: '智能体等待回执 · 等待超时（进行中 1）' },
+  }
+  const task = {
+    id: 'task', role: 'user' as const, createdAt: '',
+    text: 'Background task “watch full CI”: succeeded.',
+    notice: { kind: 'background-task' as const, text: '后台任务“watch full CI”已完成' },
+  }
+  const projected = externalChatMessages([
+    { id: 'report', role: 'user', createdAt: '', text: '**回报正文**', handoffFrom: { sessionNumber: 8, sessionTitle: '项目周报', driverId: 'codex' } },
+    wait, task,
+    { id: 'plain', role: 'user', createdAt: '', text: '普通消息' },
+  ])
+  expect(projected.messages.map(message => ({ role: message.role, text: message.text }))).toEqual([
+    { role: 'user', text: '**回报正文**' },
+    { role: 'system', text: '智能体等待回执 · 等待超时（进行中 1）' },
+    { role: 'system', text: '后台任务“watch full CI”已完成' },
+    { role: 'user', text: '普通消息' },
+  ])
+  expect(projected.messages[0]?.agentMessage).toMatchObject({ from_session_title: '项目周报', from_agent: 'codex' })
+  expect(projected.messages[1]?.html).toBeUndefined()
+  expect(projected.messages[1]?._syncKey).toBe('wait')
+  expect(projected.messages[2]?._syncKey).toBe('task')
+  expect(projected.sourceById.get(2)?.id).toBe('wait')
+  expect(projected.sourceById.get(3)?.id).toBe('task')
+  expect(projected.messages.map(message => message.text).join('\n')).not.toMatch(/\[tool_result\]agent_wait|Background task/)
+  const rows = externalChatRows([wait, task, { id: 'system', role: 'system', createdAt: '', text: '系统提示' }])
+  expect(rows.map(row => row.body)).toEqual([
+    '智能体等待回执 · 等待超时（进行中 1）', '后台任务“watch full CI”已完成', '系统提示',
+  ])
+})
+
+it('外部智能体历史问答前后的导航和智能视图保留在摘要外', () => {
+  const { messages } = externalChatMessages([
+    { id: 'user', role: 'user', createdAt: '', text: '查看结果' },
+    { id: 'step', role: 'assistant', createdAt: '', text: '正在整理' },
+    { id: 'view', role: 'assistant', createdAt: '', text: '```gugu-ui\n@metric("总数", 3)\n```' },
+    { id: 'answer', role: 'user', createdAt: '', text: '', questionRecord: { items: [{ question: '继续吗', answer: '继续' }] } },
+    { id: 'link', role: 'assistant', createdAt: '', text: '[查看详情](https://example.org)' },
+    { id: 'finish', role: 'assistant', createdAt: '', text: '完成' },
+  ])
+  const { rows } = projectChatRows(messages)
+  expect(planChatWorkSummaries(rows, false)).toEqual([
+    expect.objectContaining({ startIndex: 1, endIndex: 1, finalIndex: 4 }),
+  ])
+})
+
+it('MiniMax 问卷作答历史投影为咕咕原生问答摘要，不渲染原始记录', () => {
+  const projected = externalChatMessages([
+    {
+      id: 'answer', role: 'user', createdAt: '',
+      text: '<questionnaire-response>\n  <requestId>ask-1</requestId>\n</questionnaire-response>\n\nQ: 要选哪个？  \nA: 选项 A',
+      questionRecord: { items: [{ question: '要选哪个？', answer: '选项 A' }] },
+    },
+    { id: 'reply', role: 'assistant', createdAt: '', text: '你选的是「选项 A」。' },
+  ])
+  expect(projected.messages[0]).toMatchObject({
+    role: 'interaction',
+    text: '',
+    interaction: {
+      kind: 'question',
+      title: externalLocal('需要回答', 'Question', '質問'),
+      resolved: true,
+      questions: [{ title: '要选哪个？' }],
+      questionAnswers: [{ text: '选项 A' }],
+    },
+  })
+  expect(projected.messages[0]?.html).toBeUndefined()
+  expect(projected.messages[0]?._syncKey).toBe('answer')
+  expect(projected.sourceById.get(1)?.id).toBe('answer')
+  expect(projected.messages[1]).toMatchObject({ role: 'ai', text: '你选的是「选项 A」。' })
+})
+
+it('MiniMax 问卷作答历史按咕咕原生已提交问答卡片渲染', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'target', driverId: 'minimax', title: '目标', workspace: 'personal', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 2, hasPendingInteraction: false, lastPreview: '',
+      messages: [
+        {
+          id: 'answer', role: 'user', createdAt: '',
+          text: '<questionnaire-response>\n  <requestId>ask-1</requestId>\n</questionnaire-response>\n\nQ: 要选哪个？  \nA: 选项 A',
+          questionRecord: { items: [{ question: '要选哪个？', answer: '选项 A' }] },
+        },
+        { id: 'reply', role: 'assistant', createdAt: '', text: '你选的是「选项 A」。' },
+      ],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  installEnterDirective(app)
+  app.provide('agentSessionLink', (id: number) => () => id)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    expect(host.textContent).not.toContain('questionnaire-response')
+    expect(host.querySelectorAll('.msg.user')).toHaveLength(0)
+    const card = host.querySelector('.msg.interaction')
+    expect(card?.querySelector('.interaction-question-label')?.textContent?.trim()).toBe('要选哪个？')
+    expect(card?.querySelector('.interaction-question-answers li')?.textContent?.trim()).toBe('选项 A')
+    expect(card?.querySelector('.interaction-resolved')?.textContent?.trim()).toBe(i18n.global.t('chatUi.submitted'))
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('外部提问卡直接复用原生交互卡，选项、控制项与自定义回复保持原生样式', async () => {
+  const { default: Card } = await import('@desktop/external-agents/components/InteractionPromptCard.vue')
+  const host = document.createElement('div')
+  const respond = vi.fn().mockResolvedValue(false)
+  const flush = async () => { for (let i = 0; i < 3; i++) await nextTick() }
+  const app = createApp(() => h(Card, {
+    driverId: 'minimax',
+    interaction: {
+      requestId: 'r1', deliveryId: 'd1', kind: 'question', title: '需要回答', description: '请选择方案', createdAt: '',
+      options: [
+        { id: 'questionnaire:ask-1:a', label: '选项 A', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:b', label: '选项 B', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:done', label: '提交所选', kind: 'allow_once', control: 'submit' },
+        { id: 'questionnaire:ask-1:cancel', label: '在对话中回复', kind: 'deny' },
+      ],
+    },
+    respond,
+  })).use(i18n)
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelector('.interaction-bubble.is-choice')).toBeTruthy()
+    expect(host.querySelector('.confirmation-gate-card')).toBeNull()
+    expect(host.querySelector('.question-selection-mode')).toBeNull()
+    expect(host.querySelector('.question-controls')).toBeNull()
+    expect(host.textContent).not.toContain('在对话中回复')
+    const rows = Array.from(host.querySelectorAll<HTMLButtonElement>('.interaction-actions .interaction-option'))
+    expect(rows.map(row => row.querySelector('.interaction-choice-label')?.textContent?.trim()))
+      .toEqual(['选项 A', '选项 B', externalLabel('提交所选'), i18n.global.t('chatUi.customReply')])
+    expect(rows.filter(row => row.classList.contains('is-custom-choice'))).toHaveLength(1)
+    for (const row of rows) {
+      expect(row.querySelector('.interaction-choice-marker')).toBeTruthy()
+      expect(row.querySelector('.interaction-choice-arrow')).toBeTruthy()
+    }
+    rows[1]!.click()
+    await flush()
+    expect(respond).toHaveBeenCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:b' })
+    expect(rows[1]!.disabled).toBe(false)
+    rows[2]!.click()
+    await flush()
+    expect(respond).toHaveBeenLastCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:done' })
+    // 自定义回复沿用原生折叠输入框；提交时携带取消项编号和原文，由响应层续发消息。
+    const customRow = rows[3]!
+    expect(customRow.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('textarea.interaction-answer-input')).toBeNull()
+    customRow.click()
+    await nextTick()
+    expect(customRow.getAttribute('aria-expanded')).toBe('true')
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea.interaction-answer-input')
+    expect(textarea?.getAttribute('placeholder')).toBe(i18n.global.t('chatUi.interactionAnswerPlaceholder'))
+    const submitCustom = host.querySelector<HTMLButtonElement>('.interaction-answer button')
+    expect(submitCustom?.textContent?.trim()).toBe(i18n.global.t('chatUi.interactionAnswerSubmit'))
+    expect(submitCustom?.disabled).toBe(true)
+    textarea!.value = ' 自定义答案 '
+    textarea!.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(submitCustom?.disabled).toBe(false)
+    textarea!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flush()
+    expect(respond).toHaveBeenLastCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:cancel', followUp: '自定义答案' })
+  } finally {
+    app.unmount()
+  }
+})
+
+it('无选项外部提问自动展开原生行内输入，提交文本按协议回传', async () => {
+  const { default: Card } = await import('@desktop/external-agents/components/InteractionPromptCard.vue')
+  const mount = (options: { id: string; label: string; kind: 'allow_once' | 'deny' }[]) => {
+    const host = document.createElement('div')
+    const respond = vi.fn().mockResolvedValue(false)
+    const app = createApp(() => h(Card, {
+      driverId: 'minimax',
+      interaction: { requestId: 'r2', deliveryId: 'd2', kind: 'question', title: '需要回答', description: '请补充说明', createdAt: '', options },
+      respond,
+    })).use(i18n)
+    app.mount(host)
+    return { host, respond, app }
+  }
+  const submit = async (host: HTMLElement, text: string) => {
+    const input = host.querySelector<HTMLTextAreaElement>('textarea.interaction-answer-input')!
+    expect(input).not.toBeNull()
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(host.querySelector<HTMLButtonElement>('.interaction-answer button')!.disabled).toBe(false)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    for (let i = 0; i < 3; i++) await nextTick()
+  }
+  const withCancel = mount([{ id: 'questionnaire:ask-2:cancel', label: '取消', kind: 'deny' }])
+  try {
+    await nextTick()
+    await submit(withCancel.host, '补充说明')
+    expect(withCancel.respond).toHaveBeenCalledWith({ requestId: 'r2', optionId: 'questionnaire:ask-2:cancel', followUp: '补充说明' })
+  } finally {
+    withCancel.app.unmount()
+  }
+  const plain = mount([])
+  try {
+    await nextTick()
+    await submit(plain.host, '直接回答')
+    expect(plain.respond).toHaveBeenCalledWith({ requestId: 'r2', answer: '直接回答' })
+  } finally {
+    plain.app.unmount()
+  }
+})
+
+it('外部权限确认卡保留风险徽标与确认门样式', async () => {
+  const { default: Card } = await import('@desktop/external-agents/components/InteractionPromptCard.vue')
+  const host = document.createElement('div')
+  const respond = vi.fn().mockResolvedValue(false)
+  const app = createApp(() => h(Card, {
+    driverId: 'minimax',
+    interaction: {
+      requestId: 'p1', deliveryId: 'd3', kind: 'permission', title: '请求执行操作', description: '请核对操作范围，仅本次有效。', createdAt: '', risk: 'high',
+      target: 'rm -rf /tmp/demo',
+      options: [
+        { id: 'allow', label: '仅本次允许', kind: 'allow_once' },
+        { id: 'deny', label: '拒绝', kind: 'deny' },
+      ],
+    },
+    respond,
+  })).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.querySelector('.confirmation-gate-card.ea-interaction')).toBeTruthy()
+    expect(host.querySelector('.ea-interaction-source')?.textContent?.trim()).toBeTruthy()
+    expect(host.querySelector('.ea-interaction-risk')?.textContent?.trim()).toBe(externalLabel('高风险'))
+    expect(host.querySelector('.confirmation-gate-command')?.textContent?.trim()).toBe('rm -rf /tmp/demo')
+    const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.confirmation-gate-actions button'))
+    expect(buttons.map(button => button.textContent?.trim())).toEqual([externalLabel('仅本次允许'), externalLabel('拒绝')])
+    buttons[0]!.click()
+    await nextTick()
+    expect(respond).toHaveBeenCalledWith({ optionId: 'allow' })
+  } finally {
+    app.unmount()
+  }
+})
+
+it('自定义答案提交后先取消提问，再把输入文本入队发送', async () => {
+  const { useExternalAgents } = await import('@desktop/external-agents/composables/useExternalAgents')
+  const { createExternalClient } = await import('@desktop/external-agents/client')
+  const { createGuguConnection } = await import('@desktop/external-agents/guguService')
+  const waiting = {
+    id: 'sample', sessionNumber: 2147483650, driverId: 'minimax', title: '测试', workspace: 'personal', directoryId: 'personal',
+    state: 'waiting', updatedAt: '', messageCount: 1, hasPendingInteraction: true, lastPreview: '', messages: [],
+    pendingInteraction: {
+      requestId: 'r1', deliveryId: 'd1', kind: 'question', title: '需要回答', description: '请选择方案', createdAt: '',
+      options: [
+        { id: 'questionnaire:ask-1:a', label: '选项 A', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:cancel', label: '在对话中回复', kind: 'deny' },
+      ],
+    },
+  }
+  const responded = { ...waiting, pendingInteraction: null }
+  const queued = { ...responded, queue: [{ key: 1, version: 1, clientId: 'c', text: '自定义答案', attachments: 0 }] }
+  const detail = vi.fn().mockResolvedValueOnce(responded).mockResolvedValueOnce(queued)
+  const scope = effectScope()
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    agents.selectedSessionId.value = waiting.id
+    agents.selectedDetail.value = waiting
+    agents.connections.value = [{ ...createGuguConnection(), driverId: 'minimax' }]
+    expect(await agents.respondInteraction({ optionId: 'questionnaire:ask-1:cancel', followUp: ' 自定义答案 ' })).toBe(true)
+    expect(detail).toHaveBeenNthCalledWith(1, {
+      action: 'respond', id: 'sample', requestId: 'r1', payload: { optionId: 'questionnaire:ask-1:cancel' },
+    })
+    expect(detail).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      action: 'send', id: 'sample', directoryId: 'personal', text: '自定义答案', enqueue: true,
+    }))
+  } finally { scope.stop() }
+})
+
+it('响应提问失败时返回 false，供交互卡复位提交态', async () => {
+  const { useExternalAgents } = await import('@desktop/external-agents/composables/useExternalAgents')
+  const { createExternalClient } = await import('@desktop/external-agents/client')
+  const { createGuguConnection } = await import('@desktop/external-agents/guguService')
+  const waiting = {
+    id: 'sample', sessionNumber: 2147483651, driverId: 'minimax', title: '测试', workspace: 'personal', directoryId: 'personal',
+    state: 'waiting', updatedAt: '', messageCount: 1, hasPendingInteraction: true, lastPreview: '', messages: [],
+    pendingInteraction: {
+      requestId: 'r2', deliveryId: 'd2', kind: 'question', title: '需要回答', description: '请选择方案', createdAt: '',
+      options: [
+        { id: 'questionnaire:ask-2:a', label: '选项 A', kind: 'allow_once' },
+        { id: 'questionnaire:ask-2:cancel', label: '取消', kind: 'deny' },
+      ],
+    },
+  }
+  const detail = vi.fn().mockRejectedValueOnce(new Error('连接断开'))
+  const scope = effectScope()
+  const agents = scope.run(() => useExternalAgents({ ...createExternalClient(), detail }))!
+  try {
+    agents.selectedSessionId.value = waiting.id
+    agents.selectedDetail.value = waiting
+    agents.connections.value = [{ ...createGuguConnection(), driverId: 'minimax' }]
+    expect(await agents.respondInteraction({ optionId: 'questionnaire:ask-2:a' })).toBe(false)
+  } finally { scope.stop() }
+})
+
+it('等待回执在会话详情中显示为居中系统胶囊，跨会话回报保留来源头', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const select = vi.fn()
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id: 'target', driverId: 'codex', title: '目标', workspace: 'personal', state: 'idle',
+      pendingInteraction: null, updatedAt: '', messageCount: 4, hasPendingInteraction: false, lastPreview: '',
+      messages: [
+        { id: 'report', role: 'user', createdAt: '', text: '**回报正文**', handoffFrom: { sessionNumber: 8, sessionTitle: '项目周报', driverId: 'codex' } },
+        { id: 'wait', role: 'user', createdAt: '', text: '智能体等待回执\n[tool_result]agent_wait · success',
+          notice: { kind: 'agent-wait', text: '智能体等待回执 · 等待超时（进行中 1）' } },
+        { id: 'task', role: 'user', createdAt: '', text: 'Background task “watch full CI”: succeeded.',
+          notice: { kind: 'background-task', text: '后台任务“watch full CI”已完成' } },
+        { id: 'plain', role: 'user', createdAt: '', text: '普通消息' },
+      ],
+    },
+    draftText: '', send: async () => false,
+  })).use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  installEnterDirective(app)
+  app.provide('agentSessionLink', (id: number) => () => select(id))
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    app.mount(host)
+    expect(Array.from(host.querySelectorAll('.ea-msg-system')).map(el => el.textContent?.trim())).toEqual([
+      '智能体等待回执 · 等待超时（进行中 1）',
+      '后台任务“watch full CI”已完成',
+    ])
+    expect(host.querySelector('.msg.member .msg-bubble')?.textContent).toContain('回报正文')
+    expect(host.querySelector('.msg.member button')?.textContent).toContain('项目周报')
+    expect(host.querySelectorAll('.msg.user')).toHaveLength(1)
+    expect(host.querySelector('.msg.user')?.textContent).toContain('普通消息')
+    expect(host.textContent).not.toMatch(/\[tool_result\]agent_wait|Background task/)
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
 })
 
 const insertQuote = vi.fn()
@@ -229,63 +581,42 @@ it('纯图片消息保留缩略图，文本文件可展开且不解析为网页'
   }
 })
 
-it('打开会话后跟随内容和视口变高，向上阅读时不抢位置，切换会话重新贴底', async () => {
-  const scope = effectScope()
-  const viewport = ref<HTMLElement | null>(null)
-  const content = ref<HTMLElement | null>(null)
-  const session = ref('one')
+it('createBottomFollow 跟随内容和视口变高，向上阅读时不抢位置', () => {
   const el = document.createElement('div')
   let height = 900
   let size = 400
-  let top = 0
+  let top = 500
   Object.defineProperties(el, {
     scrollHeight: { get: () => height },
     clientHeight: { get: () => size },
     scrollTop: { get: () => top, set: (n: number) => { top = Math.min(n, height - size) } },
   })
-  const callbacks = new Map<Element, () => void>()
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(readonly callback: () => void) {}
-    observe(node: Element) { callbacks.set(node, this.callback) }
-    disconnect() { callbacks.clear() }
-  })
-  try {
-    const bottom = scope.run(() => useMessageBottom(viewport, content, () => session.value))!
-    viewport.value = el
-    content.value = document.createElement('div')
-    await nextTick()
-    expect(top).toBe(500)
-    // 热更新或 Markdown 重绘先截短列表，再于同帧撑开。
-    height += 240
-    el.scrollTop = 120
-    el.dispatchEvent(new Event('scroll'))
-    callbacks.get(content.value)!()
-    expect(top).toBe(740)
-    size -= 30
-    callbacks.get(el)!()
-    expect(top).toBe(770)
-    el.scrollTop -= 40
-    el.dispatchEvent(new Event('scroll'))
-    height += 100
-    callbacks.get(content.value)!()
-    expect(top).toBe(730)
-    expect(bottom.showScrollToBottom.value).toBe(false)
-    el.scrollTop = 100
-    el.dispatchEvent(new Event('scroll'))
-    expect(bottom.showScrollToBottom.value).toBe(true)
-    bottom.scrollToBottom()
-    expect(top).toBe(870)
-    expect(bottom.showScrollToBottom.value).toBe(false)
-    height += 100
-    callbacks.get(content.value)!()
-    expect(top).toBe(970)
-    session.value = 'two'
-    await nextTick()
-    expect(top).toBe(970)
-  } finally {
-    scope.stop()
-    vi.unstubAllGlobals()
-  }
+  const bottom = createBottomFollow()
+  bottom.pin(el)
+  expect(bottom.isPinned()).toBe(true)
+  // 热更新或 Markdown 重绘先截短列表，再于同帧撑开。
+  height += 240
+  el.scrollTop = 120
+  bottom.record(el)
+  bottom.reconcile(el)
+  expect(top).toBe(740)
+  size -= 30
+  bottom.reconcile(el)
+  expect(top).toBe(770)
+  // 滚动范围没变、用户主动上翻 → 解除跟随。
+  el.scrollTop -= 40
+  bottom.record(el)
+  expect(bottom.isPinned()).toBe(false)
+  height += 100
+  bottom.reconcile(el)
+  expect(top).toBe(730)
+  // 手动跳回底部后重新锁定。
+  el.scrollTop = height - size
+  bottom.pin(el)
+  expect(bottom.isPinned()).toBe(true)
+  height += 100
+  bottom.reconcile(el)
+  expect(top).toBe(height - size)
 })
 
 it('外部会话顶部显示会话名，单击改名只提交当前会话，切换后退出编辑', async () => {
@@ -437,7 +768,7 @@ it('会话中的绝对路径先解析授权引用，相对路径跟随会话工�
 it('外部消息中的活动、笔记、画布便签、目录和拖入文件通过桌面入口定位', async () => {
   const { createPinia } = await import('pinia')
   const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
-  const { chatCalendarEventsKey } = await import('@/components/common/gugu-chat/messages/chatPresentationAccess')
+  const { chatCalendarEventsKey } = await import('@/components/common/chat/messages/chatPresentationAccess')
   const { fileOpenAccessKey } = await import('@/services/fileOpenAccess')
   const { pathFileAccessKey } = await import('@/services/pathFileAccess')
   const { pathFilesApi } = await import('@/services/api')
@@ -498,7 +829,7 @@ it('本地文件识别拒绝远程地址、越界路径和无效行号，保留�
 
 it('原生历史中的文件引用只显示一次，独立附件和额外的同名标签仍保留', async () => {
   const { default: ExternalAttachments } = await import('@desktop/external-agents/components/ExternalAttachments.vue')
-  const { renderChatMd } = await import('@/components/common/gugu-chat/messages/markdown')
+  const { renderChatMd } = await import('@/components/common/chat/messages/markdown')
   const message = reactive<ExternalMessage>({
     id: 'sample', role: 'user', createdAt: '', text: '我@的是什么',
     references: [{ id: 'history-0', type: 'file', label: 'README.md' }],
@@ -738,4 +1069,53 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染隐式�
     expect(count()).toBe('2')
     expect(host.textContent).not.toContain('gugu-ui')
   } finally { app.unmount() }
+})
+
+it('原轮已完成时仍可在卡片答复，投递未知后显示核对提示并移除提交入口', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const waiting = ref(true)
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id:'test', driverId:'codex', title:'示例', workspace:'personal', state:'completed',
+      pendingInteraction:waiting.value ? {
+        requestId:'q',deliveryId:'d',kind:'question',title:'需要回答',description:'请选择配色',createdAt:'',
+        dynamicQuestion:true,continuation:true,options:[{id:'0',kind:'allow_once',label:'浅蓝'}],
+      } : null,
+      answerDelivery: waiting.value ? undefined : 'unknown',
+      updatedAt:'', messageCount:1, hasPendingInteraction:waiting.value, lastPreview:'',
+      messages:[{id:'a',role:'assistant',text:'等待回答',createdAt:''}],
+    },draftText:'',send:async()=>false,
+  })).use(createPinia()).use(i18n).provide(mindAccessKey,desktopMindAccess).provide(projectAccessKey,desktopProjectAccess)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener(){},removeEventListener(){}}))
+  try {
+    app.mount(host)
+    await vi.waitFor(()=>expect(host.textContent).toContain('浅蓝'))
+    waiting.value=false
+    await nextTick()
+    expect(host.textContent).not.toContain('浅蓝')
+    expect(host.textContent).toMatch(/送达未确认|delivery unconfirmed|到達を確認できません/)
+  } finally { app.unmount(); vi.unstubAllGlobals() }
+})
+
+it('外部智能体无搜索回执时复用跨行来源胶囊，随后导航仍为普通链接', async () => {
+  const message: ExternalMessage = {
+    id: 'sources', role: 'assistant', createdAt: '',
+    text: '**来源**：\n[报道](https://example.test/a)｜[分析](https://example.test/b)\n另见 [目录](https://example.test/index)',
+  }
+  const host = document.createElement('div')
+  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false }))
+    .use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    app.mount(host)
+    await nextTick()
+    expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['报道', '分析'])
+    expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
 })

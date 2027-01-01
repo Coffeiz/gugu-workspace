@@ -188,18 +188,21 @@ it('MCP 与内置会话共享消息序列、来源与截断，排除 IM、摘要
   const content = JSON.stringify([{ type: 'agent-message', from_session_id: 7, from_session_title: '来源', from_agent: 'Codex' }])
   await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at)
     VALUES(21,1,5,'user',${'😀'.repeat(1201)},${content},'2026-11-01 00:00:00.000000'),(25,1,8,'assistant','完成',NULL,'2026-11-02')`.execute(core.db)
-  const sessions = await read('session_list')
+  const sessions = await read('agent_list')
   expect(sessions).toMatchObject([{ session_id: 1 }])
   expect(JSON.stringify(sessions)).not.toContain('私有摘要')
   expect(await readExternalTool(core, owner, { name: 'session_target', args: 2 }, scope().signal)).toBeNull()
   expect(await readExternalTool(core, owner, { name: 'session_target', args: 1 }, scope().signal)).toMatchObject({ session_id: 1 })
-  expect(await read('session_read', { session_id: 2 })).toHaveProperty('error')
-  expect(await readExternalTool(core, other, { name: 'session_read', args: { session_id: 1 } }, scope().signal)).toHaveProperty('error')
+  expect(await read('agent_read', { session_id: 2 })).toHaveProperty('error')
+  expect(await readExternalTool(core, other, { name: 'agent_read', args: { session_id: 1 } }, scope().signal)).toHaveProperty('error')
   const args = { session_id: 1, before_seq: 8, limit: 1 }
-  const result = await read('session_read', args)
+  const result = await read('agent_read', args)
   expect(result).toMatchObject({ messages: [{ message_id: 21, seq: 5, received_from_session_id: 7,
     received_from_session_title: '来源', received_from_agent: 'Codex', content: '😀'.repeat(1200) }], has_more: false })
   expect(result).not.toBeNull()
   if (result === null) throw new Error('会话读取返回空结果')
-  expect(await createSqlAgentSessionDirectoryReader(core.db, 'sqlite').read(identity(), args, scope().signal)).toMatchObject(result)
+  // reader 已把 platform 迁移为 driver，除该字段外应与 agent_read 返回一致
+  const { platform: legacyPlatform, ...expected } = result as Record<string, unknown> & { platform?: string }
+  expect(await createSqlAgentSessionDirectoryReader(core.db, 'sqlite').read(identity(), args, scope().signal))
+    .toMatchObject({ ...expected, driver: legacyPlatform })
 })

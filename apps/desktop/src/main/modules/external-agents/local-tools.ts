@@ -69,7 +69,7 @@ export function localTools(
       if ('error' in r) throw new Error()
       return { name: r.call.name, args: r.call.input as Row }
     },
-    wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,args.background===true),
+    wait:(args,source,read,signal)=>waitForAgents(args,'desktop','session:'+source,signal,read,false,true),
     waitState, historyPage, pendingInteraction: publicPendingInteraction,
     creationBatch, catalog: externalBusinessCatalog, collaboration:resolveCollaboration, result:projectAgentResult,
     parse: parseExternalTool, invalidInput: externalInputError,
@@ -122,7 +122,7 @@ export function localTools(
         valid()
         return entry
       }
-      if (isExternalIndex(name) || name === 'session_list' || name === 'session_read') {
+      if (isExternalIndex(name) || name === 'agent_list' || name === 'agent_read') {
         const value = await host.request('external.read', { name, args })
         valid()
         return value
@@ -162,7 +162,7 @@ export function localTools(
           if(!args.task)return result
           try{
             valid()
-            const receipt=await this.call('session_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
+            const receipt=await this.call('agent_send',{session_id:target,message:args.task},key,valid,permissions,origin,selfRun)
             if (typeof receipt === 'object' && receipt !== null && 'error' in receipt)
               return { ...result, dispatch_error: { code: 'outcome_unknown', message: '已建会话，请核对首发结果' } }
             return { ...result, first_dispatch: receipt }
@@ -171,14 +171,17 @@ export function localTools(
         const id=Number(args.session_id)
         if(!origin||args.action!=='cancel'||id===origin.sessionNumber)throw new Error()
         const { snapshot } = await host.request<{snapshot?:{revision:string,run_id:string,status:string}}>('external.read',
-          {name:'session_read',args:{session_id:id,view:'status',run_id:args.run_id}})
+          {name:'agent_read',args:{session_id:id,view:'status',run_id:args.run_id}})
         valid()
         const stale = { code: 'stale_target', error: '运行已变化，请重新读取状态' }
         if (!snapshot || snapshot.run_id !== args.run_id || snapshot.status === 'stopping' || (args.revision !== undefined && snapshot.revision !== args.revision)) return stale
         const summary = snapshot.status === 'queued'
           ? '撤回咕咕会话 #' + id + ' 中指定的排队投递'
           : '停止咕咕会话 #' + id + ' 中指定的运行，已产生的操作无法回滚'
-        if (!await permissions.write(summary, true)) return { code: 'denied', error: '未确认停止' }
+        const policy = await inbox({ op: 'local_cancel_policy', source: origin.sessionNumber,
+          target: id, id: snapshot.run_id, queued: snapshot.status === 'queued' })
+        valid()
+        if (!await permissions.write(summary, policy.ownDispatch !== true)) return { code: 'denied', error: '未确认停止' }
         valid()
         const result = await host.request<{outcome:string}>('agent.sessions.cancelRun',
           {id,runId:args.run_id,revision:snapshot.revision})
@@ -187,10 +190,10 @@ export function localTools(
         if (result.outcome === 'already_completed') return {state:'already_terminal',run_id:args.run_id}
         return stale
       }
-      if (name !== 'session_send' && name !== 'session_set') throw new Error()
+      if (name !== 'agent_send' && name !== 'agent_set') throw new Error()
       const id = Number(args.session_id)
       const requestId = createHash('sha256').update(key).digest('hex')
-      if(name==='session_send' && origin && origin.driverId!=='gugu' && permissions && origin.sessionNumber!==id) {
+      if(name==='agent_send' && origin && origin.driverId!=='gugu' && permissions && origin.sessionNumber!==id) {
         if(!selfRun) return {code:'source_unavailable',error:'来源运行已失效'}
         permissions.validateSend()
         const input = { op:'local', source:origin.sessionNumber, target:id, run:selfRun, key:requestId,
@@ -203,7 +206,7 @@ export function localTools(
       valid()
       if (!entry || entry.session_id !== id) return {
         code: 'target_unavailable',
-        error: '会话不存在或不可访问。主人通过 IM 派发任务时，仅可向原派单会话提交内部回报，不能直接发送 IM 消息、查看或修改 IM 会话。请用 session_list 核对目标。',
+        error: '会话不存在或不可访问。主人通过 IM 派发任务时，仅可向原派单会话提交内部回报，不能直接发送 IM 消息、查看或修改 IM 会话。请用 agent_list 核对目标。',
       }
       const approve = confirmChange ?? permissions?.settings
       const settingsRevision = (target: Target, version: number) => createHash('sha256')
@@ -218,7 +221,7 @@ export function localTools(
       }
       const selfRunId = origin?.driverId === 'gugu' && origin.sessionNumber === id ? selfRun : undefined
       const canSwitchWorkspace = !!selfRunId || entry.execution_phase === 'idle'
-      if (name === 'session_set' && args.workspace_id !== undefined) {
+      if (name === 'agent_set' && args.workspace_id !== undefined) {
         type Plan = Awaited<ReturnType<typeof sessionWorkspaceChange>> | ReturnType<typeof workspaceChangeRejection>
         if (!await validateRevision()) return stale
         const params = { id, directoryId: args.workspace_id, requestId,
@@ -238,7 +241,7 @@ export function localTools(
       const settings = await host.request<SessionSettings>('agent.sessions.model', {
         id,
         full: true,
-        ...(name === 'session_set' && args.action === 'set' ? { requestId } : {}),
+        ...(name === 'agent_set' && args.action === 'set' ? { requestId } : {}),
       })
       const receipt = (result: SessionSettings) => {
         return {
@@ -256,7 +259,7 @@ export function localTools(
       if (permissions && args.revision !== undefined && settingsRevision(entry, settings.version) !== args.revision)
         return stale
       const pinned = settings.modelId
-      if (name === 'session_send') {
+      if (name === 'agent_send') {
         if (!permissions?.cli || origin)
           return { error: '未获授权，消息未发送' }
         valid()

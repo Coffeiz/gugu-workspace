@@ -118,6 +118,15 @@ function createCorpus(db: Database, ownerId: string) {
     if (version !== await dataVersion()) throw new Error('检索期间数据库已变更')
   }
 
+  async function refresh() {
+    try { return await sync() }
+    catch (reason) {
+      // 任务中断时变动行可能已经出队，下一次必须重新读取，不能返回旧快照。
+      version = -1
+      throw reason
+    }
+  }
+
   let ready = false
   let error: unknown
   let queue = (async () => {
@@ -132,13 +141,15 @@ function createCorpus(db: Database, ownerId: string) {
     const task = queue.then(async () => {
       abort?.throwIfAborted()
       if (error) throw error
-      try { await sync() }
-      catch (reason) { version = -1; throw reason }
+      const acquired = performance.now()
+      await refresh()
       abort?.throwIfAborted()
       const synced = performance.now()
       const result = await send({ kind: 'search', query, options })
       if (!result) throw failure()
       abort?.throwIfAborted()
+      result.stageMs.owner_queue_ms = Math.round(acquired - started)
+      result.stageMs.owner_refresh_ms = Math.round(synced - acquired)
       result.stageMs.owner_sync_ms = Math.round(synced - started)
       result.stageMs.owner_worker_ms = Math.round(performance.now() - synced)
       return result
@@ -148,6 +159,21 @@ function createCorpus(db: Database, ownerId: string) {
   }
   return {
     ownerId, search,
+    // 索引写事务提交后提前消化增量。查询仍在同一队列中重新校验版本和后续变更。
+    refreshAfterWrite() {
+      const task = queue.then(async () => {
+        if (!signal.aborted && ready && !failed) await refresh()
+      })
+      queue = task.catch(() => {})
+      return task
+    },
+    releaseSnapshot() {
+      const task = queue.then(async () => {
+        if (!signal.aborted && ready && !failed) await send({ kind: 'release' })
+      })
+      queue = task.catch(() => {})
+      return task
+    },
     get ready() {
       if (error) throw error
       if (failed) throw failure()

@@ -3,10 +3,10 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
 import { DesktopBridgeError, type DesktopAgentMessage, type DesktopAgentSession } from '@desktop/bridge/bridge'
 import { requestDesktopAgentSessions, streamDesktopAgentMessage } from '../agent-session-transport'
-import { useChatHistoryPagination } from '@/components/common/gugu-chat/sessions/useChatHistoryPagination'
-import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { useChatHistoryPagination } from '@/components/common/chat/sessions/useChatHistoryPagination'
+import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/chat/sessions/sessionMessageSync'
+import { localizedToolStatusLabel } from '@/components/common/chat/messages/messageDisplay'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
 type DisplayEvent = NonNullable<DesktopAgentMessage['toolTimeline']>[number]
 type StreamStatus = { type: 'retry'; recovering: boolean; attempt: number; maxRetries: number; seconds: number }

@@ -1,6 +1,6 @@
 import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
-import { flushBackgroundWaits, registerBackgroundWait } from '../../../src/subagent/background-wait.js'
-import { createAgentInbox } from '../../../src/subagent/inbox.js'
+import { flushBackgroundWaits, registerBackgroundWait } from '@gugu/subagent-store/background-wait'
+import { createAgentInbox } from '@gugu/subagent-store/inbox'
 import { desktopFileReferenceKey, readDesktopTurnReferences, resolveDesktopChatReferences } from '../../../src/sessions/desktop-references.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
@@ -10,7 +10,7 @@ import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/sessions/desktop.js'
-import { createSubagentDeliveryStore } from '../../../src/subagent/delivery-store.js'
+import { createSubagentDeliveryStore } from '../../../src/runtime/subagent-delivery.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/runtime/run-sqlite-store.js'
 import { createAgentRunCodec } from '@gugu/agent/run/codec'
 import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
@@ -1218,7 +1218,7 @@ it('写入完成事件时磁盘满，保留已提交的发送结果，未确认�
         const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
         const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, { session_id: session.id, message: '合成消息' })
         const lease = (await leases.acquire(identity))!
-        const call = { id: 'send', name: 'session_send', input: {} }
+        const call = { id: 'send', name: 'agent_send', input: {} }
         await store.create({
           identity, version: 0, sequence: 1, status: 'running', phase: 'tools', round: 2, context: null,
           calls: [call], inflightCall: known ? null : call,

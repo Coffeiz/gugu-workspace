@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.ac { --card-actions-inset: 22px; padding: var(--space-lg) var(--card-actions-inset) 0; display: flex; flex-direction: column; align-items: center; }
+.ac { --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; display: flex; flex-direction: column; align-items: center; }
 .ac-title { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); color: var(--text-primary); align-self: flex-start; }
 .ac-hint { font-size: var(--font-size-sm); color: var(--text-secondary); margin: var(--space-xs) 0 var(--space-md); align-self: flex-start; }
 

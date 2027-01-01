@@ -69,6 +69,10 @@ Desktop / Web Host
 - `createAgentWorker` 和 `runAgentWorkerStdio` 提供可选的 JSONL 传输。宿主必须提供可信授权和租约端口。内存事件只用于当前进程内续订。产品运行沿用各宿主的持久事件库。
 - 业务工具由宿主注入授权后的实现。Core 仍依赖本包的运行契约和共享实现，Agent 不反向加载 Core。
 
+## 图片回放
+
+[共享缩放缓存](src/attachments/fitted-image-reader.ts)默认最多保留 20 项、合计 32 MiB，超预算按最近最少使用顺序淘汰。单张超限时只返回本次处理结果。每次命中前仍须按账号和会话授权、打开文件并核对大小与指纹。桌面运行时跨轮复用时还按扩展名和模型图片处理规格区分。上下文组装计时中的 `image_replay` 与 `build_area` 是 `assemble_messages` 的分项，统计时避免重复相加。
+
 ## 构建与测试
 
 ```bash

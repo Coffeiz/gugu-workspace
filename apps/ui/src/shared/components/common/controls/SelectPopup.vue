@@ -17,7 +17,7 @@
       </slot>
     </button>
 
-    <PopupMenu :show="open" :anchor="triggerRef" :placement="preferredPlacement ?? placement" :horizontal-align="horizontalAlign" :popup-class="popupClass ? `select-popup-host ${popupClass}` : 'select-popup-host'">
+    <PopupMenu :show="open" :anchor="triggerRef" :placement="preferredPlacement ?? placement" :horizontal-align="horizontalAlign" min-anchor-width :popup-class="popupClass ? `select-popup-host ${popupClass}` : 'select-popup-host'">
       <slot name="options" :select="select" :close="close" :open="open">
         <button
           v-for="option in options"

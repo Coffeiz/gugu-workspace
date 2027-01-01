@@ -49,11 +49,11 @@ it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => 
     await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({version:2})
     await expect(settings({modelId:'two',version:1,requestId:'once'})).resolves.toMatchObject({replayed:true,version:2})
     await expect(settings({modelId:'one'})).resolves.toMatchObject({preferences:{one:'high'}})
-    await expect(reader.list(identity,{platform:'gugu',query:'本人',limit:5},signal)).resolves.toMatchObject([{platform:'gugu',model_id:'one',reasoning_effort:'high'}])
+    await expect(reader.list(identity,{driver:'gugu',query:'本人',limit:5},signal)).resolves.toMatchObject([{driver:'gugu',model_id:'one',reasoning_effort:'high'}])
     await expect(settings({modelId:'one',effort:'default'})).resolves.toMatchObject({version:4})
     await expect(settings({modelId:'one',effort:'high',importOnly:true})).resolves.toEqual({modelId:'one',version:4,preferences:{}})
     // 工具执行成功后还要写入严格 JSON 快照，缺省的模型与档位不能携带 undefined。
-    const sessions = await reader.list(identity, { platform: 'gugu', limit: 6 }, signal)
+    const sessions = await reader.list(identity, { driver: 'gugu', limit: 6 }, signal)
     const detail = await reader.read(identity, { session_id: 1, limit: 2 }, signal)
     expect(sessions).toHaveLength(3)
     expect({ sessions, detail }).toStrictEqual(JSON.parse(JSON.stringify({ sessions, detail })))
@@ -110,7 +110,7 @@ it('当前轮检索区分咕咕转交资料与普通用户输入', () => {
   expect(currentRunQuery({ currentUser: { message: { role: 'user', content: '检查项目' } } })).toBe('检查项目')
 })
 
-it('桌面阶段按持久确认状态读取，过期后恢复运行态', async () => {
+it.each(['choice', 'question', 'confirm'])('桌面 %s 交互从过期到持久结算都投影为空闲', async kind => {
   const { createSqliteAgentExecutionPhaseReader } = await import('../../../src/sessions/desktop.js')
   const { conversationMessageOrigin } = await import('../../../../database/src/migrations/0079_conversation_message_origin.js')
   const sqlite = new SQLite(':memory:')
@@ -122,10 +122,11 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
       CREATE TABLE agent_inbox_deliveries(target_session_id integer,dispatch text);
       CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,updated_at_ms integer);
       CREATE TABLE agent_interaction_bindings(user_id text,session_id integer,run_id text,prompt_id integer);
-      CREATE TABLE interaction_prompts(id integer,user_id text,session_id integer,status text,expires_at text);
+      CREATE TABLE interaction_prompts(id integer,user_id text,session_id integer,status text,expires_at text,kind text);
       INSERT INTO agent_sessions VALUES (1,'11111111111141118111111111111111','r');
       INSERT INTO agent_interaction_bindings VALUES ('11111111111141118111111111111111',1,'r',1);
-      INSERT INTO interaction_prompts VALUES (1,'11111111111141118111111111111111',1,'active','2999-01-01');`)
+      INSERT INTO agent_run_checkpoints VALUES ('11111111111141118111111111111111',1,'r','waiting',1);
+      INSERT INTO interaction_prompts VALUES (1,'11111111111141118111111111111111',1,'active','2999-01-01','${kind}');`)
     for (const migration of conversationMessageOrigin.build(db)) await db.executeQuery(migration.compile())
     expect(sqlite.pragma('table_info(conversation_messages)')).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'origin' })]))
     const read = createSqliteAgentExecutionPhaseReader(db)
@@ -135,10 +136,16 @@ it('桌面阶段按持久确认状态读取，过期后恢复运行态', async (
     sqlite.exec("UPDATE interaction_prompts SET expires_at='2000-01-01'")
     sqlite.exec("INSERT INTO agent_inbox_deliveries VALUES (1,'queued'),(1,'started'),(1,'queued')")
     const queued = new Map<number, number>()
-    expect((await read([1], owner, queued)).get(1)).toBe('running')
+    expect((await read([1], owner, queued)).get(1)).toBe('idle')
     expect(queued.get(1)).toBe(2)
-    sqlite.exec("UPDATE agent_sessions SET active_run_id=NULL")
+    sqlite.exec("UPDATE interaction_prompts SET status='expired'; UPDATE agent_sessions SET active_run_id=NULL")
+    expect((await read([1], owner)).get(1)).toBe('idle')
+    sqlite.exec("UPDATE agent_run_checkpoints SET status='failed'; DELETE FROM agent_inbox_deliveries")
+    expect((await read([1], owner)).get(1)).toBe('idle')
+    sqlite.exec("INSERT INTO agent_inbox_deliveries VALUES (1,'queued')")
     expect((await read([1], owner)).get(1)).toBe('queued')
+    sqlite.exec("UPDATE agent_sessions SET active_run_id='next'")
+    expect((await read([1], owner)).get(1)).toBe('running')
   } finally { await db.destroy() }
 })
 

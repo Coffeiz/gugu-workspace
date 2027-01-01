@@ -69,8 +69,8 @@ export function createCalendarUndoAdapter(backend: Backend): UndoResourceAdapter
       }
 
       if (operation.action === 'update') {
-        for (const ref of Object.keys(mode === 'undo' ? after : before)) {
-          if (ref.startsWith('task:')) {
+        for (const [ref, target] of Object.entries(mode === 'undo' ? before : after)) {
+          if (ref.startsWith('task:') && 'cron' in target) {
             const id = Number(ref.slice('task:'.length))
             await sql`UPDATE scheduled_tasks SET cron=${`@once:undo-reschedule-${randomUUID().replaceAll('-', '')}`} WHERE id=${id} AND user_id=${owner}`.execute(tx)
           }

@@ -536,8 +536,21 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
     await pool.query("UPDATE interaction_prompts SET kind='choice',schema_json=$1",[{context:{tool_name:'ask_user'}}])
     assert.deepEqual((await reader.list(identity,{status:'waiting_input',limit:10},signal)).map(r=>r.session_id),[1])
     assert.equal((await reader.list(identity,{status:'waiting_confirmation',limit:10},signal)).length,0)
-    await pool.query("UPDATE interaction_prompts SET expires_at=now()-interval '1 minute'")
-    assert.equal((await reader.list(identity, { status: 'running', limit: 10 }, signal))[0]?.session_id, 1)
+    await pool.query("DELETE FROM agent_run_dispatch")
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,'synthetic','selected',false,now()+interval '5 minutes')",[ownerId])
+    const phases = createPostgresAgentExecutionPhaseReader(pool)
+    await pool.query("INSERT INTO agent_run_checkpoints VALUES ($1,1,'synthetic','waiting',now())", [ownerId])
+    for (const kind of ['choice', 'question', 'confirm']) {
+      await pool.query("UPDATE agent_run_checkpoints SET status='waiting'")
+      await pool.query("UPDATE agent_run_dispatch SET cancel_requested=false")
+      await pool.query("UPDATE interaction_prompts SET kind=$1,status='active',expires_at=now()-interval '1 second'", [kind])
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+      await pool.query("UPDATE interaction_prompts SET status='expired'")
+      await pool.query("UPDATE agent_run_dispatch SET cancel_requested=true")
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+      await pool.query("UPDATE agent_run_checkpoints SET status='failed'")
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+    }
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
@@ -558,7 +571,9 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
       CREATE TABLE agent_messages(id serial,origin text,session_id integer,message_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));
-      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
+      CREATE TABLE agent_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id));
+      CREATE TABLE agent_subagent_bindings(owner_id text NOT NULL,parent_session_id text NOT NULL,child_id text NOT NULL,
+        child_session_id integer NOT NULL UNIQUE,current_run_id text NOT NULL UNIQUE,PRIMARY KEY(owner_id,parent_session_id,child_id))`)
     await pool.query('ALTER TABLE agent_sessions ADD PRIMARY KEY(id)')
     const { compileLogicalMigrations } = await import('../../../../../packages/database/src/migrations/plan.js')
     const { sessionDecisions } = await import('../../../../../packages/database/src/migrations/0097_session_decisions.js')

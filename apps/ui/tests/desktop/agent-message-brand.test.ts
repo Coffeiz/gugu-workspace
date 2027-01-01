@@ -7,8 +7,8 @@ import { createApp } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { desktopAgentBrand } from '@desktop/external-agents/agentBrand'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
-import { chatAgentBrandKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
+import { chatAgentBrandKey } from '@/components/common/chat/messages/chatPresentationAccess'
 
 vi.mock('vue-i18n', async original => ({
   ...await original<typeof import('vue-i18n')>(),
@@ -20,7 +20,7 @@ it.each([
   ['codex', 'Codex', codexIcon],
   ['dsh', 'DeepSeek Harness', deepseekIcon],
   ['WorkBuddy', 'WorkBuddy', workbuddyIcon],
-  ['qq', 'chatUi.agentMessage', ''],
+  ['qq', 'chatUi.gugu', ''],
 ])('跨会话消息显示来源 %s 的品牌并保留会话跳转', (source, label, logo) => {
   const id = logo ? 2147483650 : 42
   const agentMessage = agentMessageSource({
@@ -28,7 +28,7 @@ it.each([
     from_source: source, ...(source === 'dsh' && { from_agent: source }),
   })
   const host = document.createElement('div')
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: { id: 1, role: 'user', text: '测试回报', time: '', agentMessage },
     sessionId: 1, isGroupSession: true, interactionAnswerMode: 'inline',
     copiedId: null, voicePlayingId: null, voiceBars: [],

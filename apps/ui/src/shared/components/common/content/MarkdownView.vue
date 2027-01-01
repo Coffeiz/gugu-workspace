@@ -1,6 +1,9 @@
 <template>
   <div ref="tableHost" class="md-table-host">
     <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" @click="copyCodeBlock" />
+    <Teleport v-for="image in images" :key="image.key" :to="image.target">
+      <MarkdownImage :src="image.src" :alt="image.alt" :title="image.title" />
+    </Teleport>
     <Teleport v-for="(slot, index) in drawings" :key="index" :to="slot.target">
       <ChatSvg :source="slot.source" :smart-alt="slot.smartAlt" :streaming="streamMotion" />
     </Teleport>
@@ -8,11 +11,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import MarkdownImage from './MarkdownImage.vue'
 import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
-import { showAppError } from '@/composables/core/useAppToast'
-import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
+import { handleMarkdownCodeCopyClick } from './markdownCodeBlock'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
@@ -38,18 +41,10 @@ const root = ref<HTMLElement | null>(null)
 const tableHost = ref<HTMLElement | null>(null)
 const mermaidReady = ref(false)
 const { t, locale } = useI18n()
-async function copyCodeBlock(event: MouseEvent): Promise<void> {
-  if (!(event.target instanceof Element)) return
-  const button = event.target.closest<HTMLButtonElement>('button.md-copy-btn')
-  const code = button?.closest('.md-code-block')?.querySelector('pre > code')
-  if (!button || !code || !root.value?.contains(code)) return
-  event.preventDefault()
-  if (!await copyTextToClipboard(code.textContent ?? '')) {
-    showAppError(t('chatUi.copyFailed'))
-    return
-  }
-  button.textContent = `${t('chatUi.copied')} ✓`
-  setTimeout(() => { button.textContent = t('chatUi.copy') }, 1200)
+function copyCodeBlock(event: MouseEvent): void {
+  handleMarkdownCodeCopyClick(event, root.value, {
+    copy: t('chatUi.copy'), copied: t('chatUi.copied'), copyFailed: t('chatUi.copyFailed'),
+  })
 }
 
 function createMathLabels(): MarkdownMathLabels {
@@ -67,8 +62,8 @@ function wrapMarkdownTables(): void {
   if (!root.value || !tableHost.value) return
   wrapMarkdownTablesForScroll(root.value)
   if (root.value.querySelector('.md-table-scroll > table')) {
-    tableControls ??= createMarkdownTableViewport(tableHost.value, root.value)
-    tableControls.refresh()
+    if (tableControls) tableControls.refresh()
+    else tableControls = createMarkdownTableViewport(tableHost.value, root.value)
   } else {
     tableControls?.dispose()
     tableControls = undefined
@@ -87,15 +82,51 @@ async function renderMermaidBlocks(): Promise<void> {
   }
 }
 // html 预渲染 prop 同样不可信（来自后端/流式），也必须消毒——不能因「已是 HTML」就跳过
-const rendered = computed(() =>
-  props.html != null
-    ? (props.chat ? sanitizeChatHtml(props.html) : sanitizeHtml(props.html))
-    : renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text))
+const rendered = computed(() => {
+  const html = props.html ?? renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text)
+  if (!props.chat) return props.html == null ? html : sanitizeHtml(html)
+  return sanitizeChatHtml(html)
+})
+
+// 在惰性模板内替换图片，避免先由浏览器发起一次请求，再由组件重复加载。
+const images = shallowRef<{ target: HTMLElement; key: number; src?: string; alt: string; title?: string }[]>([])
+const imageKeys = new WeakMap<HTMLElement, number>()
+let imageKey = 0
+function syncImages(element: HTMLElement) {
+  if (!props.chat) { images.value = []; return }
+  const slots = element.querySelectorAll<HTMLElement>('span[data-md-image-slot]')
+  if (!slots.length && !images.value.length) return
+  images.value = Array.from(slots, target => {
+    const key = imageKeys.get(target) ?? ++imageKey
+    imageKeys.set(target, key)
+    return { target, key, src: target.dataset.mdImageSlot || undefined,
+      alt: target.dataset.alt ?? '', title: target.dataset.title }
+  })
+}
 
 // 用上一份已消毒的 HTML 快照做增量 patch：
 // 1. preserveSmartBlocks：保留图表、输入框和展开区域的实时 DOM 状态；
 // 2. streamMotion（流式回复）：保持已生成的段落、代码块、表格节点不被重建，支持边生成边选中与操作。
 let previousMarkup: HTMLTemplateElement | undefined
+// 流式收尾可能将同一组控件提升到网格外层。只复用同一视图内、前后消毒快照一致的控件。
+function patchSmartView(live: HTMLElement, previous: HTMLElement, next: HTMLElement) {
+  const selector = 'input[data-smart-input], input[data-smart-slider], .chat-smart-switch'
+  const before = previous.querySelectorAll<HTMLElement>(selector)
+  const controls = live.querySelectorAll<HTMLElement>(selector)
+  const focus = live.ownerDocument.activeElement
+  patchMarkdownChildren(live, previous, next)
+  const after = next.querySelectorAll<HTMLElement>(selector)
+  const mounted = live.querySelectorAll<HTMLElement>(selector)
+  controls.forEach((control, i) => {
+    const old = before[i], updated = after[i], replacement = mounted[i]
+    if (!old || !updated || !replacement || live.contains(control)) return
+    if (old.isEqualNode(updated)) replacement.replaceWith(control)
+  })
+  if (focus instanceof HTMLElement && live.contains(focus) && focus !== live.ownerDocument.activeElement) {
+    focus.focus({ preventScroll: true })
+  }
+}
+
 function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
   const oldChildren = [...previous.childNodes]
   const newChildren = [...next.childNodes]
@@ -123,7 +154,8 @@ function patchMarkdownChildren(live: Node, previous: Node, next: Node) {
         && !current.classList.contains('md-table-scroll')
         && !current.classList.contains('md-mermaid')
         && old.cloneNode().isEqualNode(child.cloneNode())) {
-        patchMarkdownChildren(current, old, child)
+        if (current.classList.contains('chat-smart-layout-view')) patchSmartView(current, old, child)
+        else patchMarkdownChildren(current, old, child)
         return
       }
     }
@@ -147,12 +179,17 @@ function syncDrawings(element: HTMLElement) {
 }
 
 const vMarkdownHtml = {
-  mounted(element: HTMLElement, { value }: { value: string }) { updateMarkup(element, value); syncDrawings(element) },
+  mounted(element: HTMLElement, { value }: { value: string }) {
+    updateMarkup(element, value)
+    syncImages(element)
+    syncDrawings(element)
+  },
   updated(element: HTMLElement, { value, oldValue }: { value: string; oldValue: string }) {
     if (value === oldValue) return
     clearStreamMotion?.()
     clearStreamMotion = undefined
     updateMarkup(element, value)
+    syncImages(element)
     syncDrawings(element)
     wrapMarkdownTables()
     // 在本次 DOM 写入后附加动画，避免指令随后替换刚创建的动画节点。
@@ -160,13 +197,23 @@ const vMarkdownHtml = {
   },
 }
 function updateMarkup(element: HTMLElement, value: string) {
-  if (!props.preserveSmartBlocks && !props.streamMotion) {
+  if (!props.preserveSmartBlocks && !props.streamMotion && !(props.chat && /<img[\s>]/i.test(value))) {
     element.innerHTML = value
     previousMarkup = undefined
     return
   }
   const next = document.createElement('template')
   next.innerHTML = value
+  if (props.chat) {
+    for (const image of next.content.querySelectorAll('img')) {
+      if (image.parentElement?.classList.contains('chat-source-icon')) continue
+      const slot = document.createElement('span')
+      slot.dataset.mdImageSlot = image.getAttribute('src') ?? ''
+      slot.dataset.alt = image.alt
+      if (image.title) slot.dataset.title = image.title
+      image.replaceWith(slot)
+    }
+  }
   if (previousMarkup) patchMarkdownChildren(element, previousMarkup.content, next.content)
   else element.replaceChildren(next.content.cloneNode(true))
   previousMarkup = next
@@ -184,6 +231,8 @@ watch([rendered, locale, () => props.renderMath, () => props.streamMotion], asyn
   if (props.renderMath) await renderMarkdownMath(root.value, createMathLabels())
   await renderMermaidBlocks()
 }, { flush: 'post' })
+
+onActivated(() => tableControls?.invalidateViewport())
 
 onMounted(() => {
   wrapMarkdownTables()
@@ -246,8 +295,8 @@ onBeforeUnmount(() => {
 
 .md-view :deep(img) { max-width: 100%; max-height: 240px; border-radius: 8px; object-fit: contain; display: block; margin: 4px 0; }
 
-/* 代码块：GuguChat 的 hljs 渲染产物（.md-code-block + 头部语言标签 + 复制按钮 + token 配色）。
-   轻量 renderMarkdown 产出的是裸 <pre><code>，由下面的 pre 兜底样式接管。 */
+/* 代码块容器（.md-code-block + 头部语言标签 + 复制按钮）由 components/markdown.css 契约统一。
+   下面两条只是轻量 renderMarkdown 产出裸 <pre><code> 的兜底样式。 */
 .md-view :deep(pre) { margin: 7px 0; padding: 9px 12px; overflow-x: auto; background: rgba(20,22,40,0.05); border-radius: 8px; }
 .md-view :deep(pre code) { font-family: var(--font-mono, var(--font-family-mono)); background: none; color: var(--text-primary); padding: 0; border-radius: 0; font-size: 0.9em; }
 .md-view :deep(.md-mermaid) {
@@ -261,14 +310,6 @@ onBeforeUnmount(() => {
 .md-view :deep(.md-mermaid-error) {
   white-space: pre-wrap; color: var(--text-secondary); font-family: var(--font-family-mono, monospace);
 }
-.md-view :deep(.md-code-block) { margin: 8px 0; border: 1px solid color-mix(in srgb, var(--action-primary) 22%, transparent); border-radius: 8px; overflow: hidden; background: transparent; font-size: 0.9em; }
-.md-view :deep(.md-code-block pre) { margin: 0; background: none; border-radius: 0; }
-.md-view :deep(.md-code-header) { display: flex; align-items: center; justify-content: space-between; min-height: 28px; box-sizing: border-box; padding: 5px 12px; background: color-mix(in srgb, var(--action-primary) 10%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 16%, transparent); }
-html[data-theme='dark'] .md-view:deep(.md-code-header) { background: rgba(255,255,255,0.05); border-bottom-color: rgba(255,255,255,0.09); }
-html[data-theme='dark'] .md-view:deep(.md-code-block) { border-color: rgba(255,255,255,0.12); }
-.md-view :deep(.md-code-lang) { margin-right: auto; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); opacity: 0.85; text-transform: lowercase; letter-spacing: 0.04em; }
-.md-view :deep(.md-copy-btn) { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); background: none; border: none; cursor: pointer; padding: 0; opacity: 0.7; transition: opacity 0.15s; }
-.md-view :deep(.md-copy-btn:hover) { opacity: 1; }
 /* Diff/patch 保持整行淡底色，长行横向滚动时底色也覆盖完整代码宽度。 */
 .md-view :deep(pre:has(> code:is(.language-diff, .language-patch))) {
   background: var(--diff-code-bg);

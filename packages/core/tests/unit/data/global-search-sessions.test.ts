@@ -218,7 +218,7 @@ it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读�
    const directory=createSqlAgentSessionDirectoryReader(runtime.db,'sqlite')
    const registry=createToolRegistry({tools:[createSessionReadTool(directory),createSessionListTool(directory)],authorize:async()=>true})
    const identity={ownerId,sessionId:'9',runId:'run'},scope={identity,roundId:'1',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不可执行')}}
-   const call={id:'read',name:'session_read',input:{session_id:1,limit:2}}
+   const call={id:'read',name:'agent_read',input:{session_id:1,limit:2}}
    const result=await registry.tools.dispatch(call,scope)
    expect(result).toMatchObject({successful:true,value:{session_id:1,title:'原对话',messages:[{role:'user',content:'最近'},{role:'assistant',content:'😀'.repeat(1200)}]}})
    await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,content_json,created_at) VALUES (6,1,6,'assistant','',NULL,${stamp})`.execute(runtime.db)
@@ -239,7 +239,7 @@ it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读�
    expect(await source.resolve(ownerId,{source_id:'４'})).toBe(1)
    expect(await source.resolve(ownerId,{session_id:999,message_id:4})).toBeNull()
    const search=createToolRegistry({tools:[createSessionSearchTool({resolve:(who,hit,signal)=>source.resolve(who.ownerId,hit,signal),search:async()=>[{message_id:4,source_id:'4',text:'最近',role:'user'},{session_id:999,text:'不应显示'}]})],authorize:async()=>true})
-   expect(await registry.tools.dispatch({id:'recent',name:'session_list',input:{}},scope)).toMatchObject({successful:true,value:{sessions:[{session_id:1,title:'原对话'}]}})
+   expect(await registry.tools.dispatch({id:'recent',name:'agent_list',input:{}},scope)).toMatchObject({successful:true,value:{sessions:[{session_id:1,title:'原对话'}]}})
    await sql`INSERT INTO agent_sessions(id,user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (2,${owner},'更新对话',0,'','web',1,${stamp},'2026-01-01 00:00:00.000001')`.execute(runtime.db)
    expect((await directory.list(identity,{limit:2},scope.signal)).map(row=>row.session_id)).toEqual([2,1])
    expect(await search.tools.dispatch({id:'search',name:'session_search',input:{query:'最近'}},scope)).toMatchObject({successful:true,value:{matches:[{session_id:1,match:{role:'你',snippet:'最近'}}]}})
@@ -829,7 +829,7 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
 
 it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
  const {createSessionRagSource}=await import('../../../src/rag/session-index-source.js')
- const {createSqlRagRebuildWorker,enqueueSqliteSessionIndex}=await import('../../../src/rag/rebuild-worker.js')
+ const {createSqlRagRebuildWorker,enqueueSessionIndex}=await import('../../../src/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-conversation-index-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -862,14 +862,24 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
    const aborted=new AbortController();aborted.abort();await expect(source(ownerId,null,aborted.signal)).rejects.toThrow()
    expect((await sql<{status:string}>`SELECT status FROM rag_index_jobs WHERE source_type='conversation'`.execute(runtime.db)).rows[0]?.status).toBe('ready')
    const refresh = createSqlRagRebuildWorker(runtime.db, 'sqlite', { conversation: source })
+   // 只改变会话更新时间，不应重写所有消息分块。后续编辑和压缩仍要更新邻接上下文。
+   const messageStamps = async () => (await sql`SELECT source_id,indexed_at FROM knowledge_index_entries
+     WHERE source_id IN ('302','303') AND deleted_at IS NULL ORDER BY source_id`.execute(runtime.db)).rows
+   const before = await messageStamps()
+   await runtime.db.transaction().execute(async tx => {
+    await sql`UPDATE agent_sessions SET updated_at='2026-01-02 00:00:00.000000' WHERE id=31`.execute(tx)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 1)
+   })
+   expect(await refresh()).toBe('ready')
+   expect(await messageStamps()).toEqual(before)
    await runtime.db.transaction().execute(async tx => {
     await sql`UPDATE agent_sessions SET baseline_message_seq=2 WHERE id=31`.execute(tx)
     await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
       VALUES(305,31,5,'user','新消息',${stamp})`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, ownerId, 31, 1)
-    await enqueueSqliteSessionIndex(tx, ownerId, 31, 2)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 1)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 2)
     await sql`UPDATE agent_messages SET content='群内新回答' WHERE id=322`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, ownerId, 32, 0)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 32, 0)
    })
    expect(await refresh()).toBe('ready')
    const active = await sql<{source_id:string; metadata_json:string}>`SELECT source_id,metadata_json

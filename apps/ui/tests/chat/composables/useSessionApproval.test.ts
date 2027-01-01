@@ -1,7 +1,7 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import type { SessionApproval } from '@gugu/core/agent-sessions'
-import { useSessionApproval, type ApprovalAccess } from '@/components/common/gugu-chat/sessions/useSessionApproval'
+import { useSessionApproval, type ApprovalAccess } from '@/components/common/chat/sessions/useSessionApproval'
 
 const defaults: SessionApproval = {
   default_mode: 'auto', effective_mode: 'auto', effective_scope: 'default',

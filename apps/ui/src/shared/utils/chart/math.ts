@@ -252,7 +252,10 @@ async function ensureMathAssets() {
 /** 只在挂载完成、HTML 已经消毒后调用；公式通过 KaTeX 的不信任输入模式排版。 */
 export async function renderMarkdownMath(root: HTMLElement | null, labels: MarkdownMathLabels) {
   if (!root?.isConnected) return
-  protectNonMathInlineDollarPairs(root)
+  // 普通流式表格没有公式起始符，无需逐个文本节点向上查找排除元素。
+  const text = root.textContent ?? ''
+  if (!/[$\\\[]/.test(text)) return
+  if (text.includes('$')) protectNonMathInlineDollarPairs(root)
   if (!hasMathCandidate(root)) return
   await ensureMathAssets()
   if (!root.isConnected || !renderMathInElement) return

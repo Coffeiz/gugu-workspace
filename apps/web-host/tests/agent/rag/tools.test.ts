@@ -315,7 +315,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   assert.equal(await authorization.authorize(identity, 'search_tools', signal), true)
   assert.equal(await authorization.authorize(identity, 'list_scheduled_tasks', signal), false)
   assert.equal(await authorization.authorize(identity, 'restore_item', signal), false)
-  assert.equal(await authorization.authorize(identity, 'session_read', signal), false)
+  assert.equal(await authorization.authorize(identity, 'agent_read', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_current_time', signal), false)
   assert.equal(await authorization.authorize(identity, 'list_events', signal), false)
   assert.equal(await authorization.authorize(identity, 'get_upcoming', signal), false)
@@ -331,9 +331,9 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
   const conversationRead = createWebAgentRagRunAuthorization({ async query() {
     return { rowCount: isActive ? 1 : 0, rows: [] }
   } } as never, lease, { enabledSessions: true })
-  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('session_read'))
-  assert.equal(await conversationRead.authorize(identity, 'session_read', signal), true)
-  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'session_read', signal), false)
+  assert.ok((await conversationRead.configuration(identity, signal)).toolNames.includes('agent_read'))
+  assert.equal(await conversationRead.authorize(identity, 'agent_read', signal), true)
+  assert.equal(await conversationRead.authorize({ ...identity, ownerId: 'other-owner' }, 'agent_read', signal), false)
   assert.equal(configuration.source, 'web')
   assert.equal(await authorization.authorize(identity, 'session_search', signal), true)
   assert.equal(await authorization.authorize(identity, 'delete_project', signal), false)
@@ -722,7 +722,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       ).agent(candidate.ownerId, signal) },
     })
     const configuration = await withHistory.configuration(identity, new AbortController().signal)
-    assert.ok(configuration.toolNames.includes('session_read'))
+    assert.ok(configuration.toolNames.includes('agent_read'))
     assert.ok(configuration.toolNames.includes('get_current_time'))
     assert.ok(configuration.toolNames.includes('list_contacts'))
     assert.ok(configuration.toolNames.includes('list_projects'))
@@ -738,7 +738,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     assert.ok(configuration.toolNames.includes('get_project'))
     assert.ok(configuration.toolNames.includes('list_scheduled_tasks'))
     const definitions = await withHistory.toolRegistry.capabilities(identity)
-    assert.ok(definitions.some(tool => tool.name === 'session_read'))
+    assert.ok(definitions.some(tool => tool.name === 'agent_read'))
     assert.ok(definitions.some(tool => tool.name === 'get_current_time'))
     assert.ok(definitions.some(tool => tool.name === 'list_contacts'))
     assert.ok(definitions.some(tool => tool.name === 'list_projects'))
@@ -770,7 +770,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
     leaseActive = true
     assert.ok(definitions.some(tool => tool.name === 'get_project'))
     assert.ok(definitions.some(tool => tool.name === 'list_scheduled_tasks'))
-    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'session_read', input: { session_id: 71 } }, {
+    const result = await withHistory.toolRegistry.tools.dispatch({ id: 'read', name: 'agent_read', input: { session_id: 71 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('历史读取不能调用执行后端') },
     })
@@ -1060,7 +1060,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     } }
     const preparation = { async configuration(input: typeof identity) {
       assert.deepEqual(input, identity)
-      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'session_search', 'session_read'] }
+      return { identity: { ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }, source: 'web', toolNames: ['search_memory', 'session_search', 'agent_read'] }
     } }
     const leaseBoundPorts = createWebAgentProductionRagToolPorts({
       core: runtime,
@@ -1084,7 +1084,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
         signal.throwIfAborted()
         assert.equal(candidate.ownerId, ownerId)
         assert.equal(sessionId, 71)
-        assert.equal(limit, 20)
+        assert.equal(limit, 5)
         return { session_id: 71, title: '目标对话', source: 'web', execution_phase: 'idle', has_more: false, messages: [{ message_id: 1, seq: 1, created_at: '', role: 'user', content: '合成历史正文' }] }
       } },
       embedding: {
@@ -1103,7 +1103,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
           } }
         },
       },
-      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'session_search', 'session_read'].includes(name) })
+      authorize: async (input, name) => input.ownerId === ownerId && ['search_memory', 'session_search', 'agent_read'].includes(name) })
 
     const webRunTools = createWebAgentToolPorts(lease, registry, {
       configuration: preparation.configuration,
@@ -1122,9 +1122,9 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
       execute: async () => { throw new Error('memory 查询不得调用执行后端') } }
     const discovered = await webRunTools.preparation.discover({
       identity: { ownerId, subject: { kind: 'session', id: identity.sessionId }, workspaceId: null },
-      toolNames: ['session_search', 'search_memory', 'session_read', 'read_knowledge'],
+      toolNames: ['session_search', 'search_memory', 'agent_read', 'read_knowledge'],
     }, scope.signal)
-    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['search_memory', 'session_read', 'session_search'])
+    assert.deepEqual(discovered.map(tool => tool.name).sort(), ['agent_read', 'search_memory', 'session_search'])
     const composed = createMcpAgentToolPorts({
       base: registry,
       async directory(owner) {
@@ -1161,7 +1161,7 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     const conversationResult = await webRunTools.tools.dispatch({ id: 'conversation-run', name: 'session_search', input: { query: '会话召回' } }, scope)
     assert.ok(conversationResult.kind === 'completed' && conversationResult.successful, JSON.stringify(conversationResult))
     assert.match(JSON.stringify(conversationResult), /生产注册器会话召回/u)
-    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'session_read', input: { session_id: 71 } }, scope)
+    const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'agent_read', input: { session_id: 71 } }, scope)
     assert.ok(historyResult.kind === 'completed' && historyResult.successful, JSON.stringify(historyResult))
     assert.match(JSON.stringify(historyResult), /合成历史正文/u)
     const mcpResult = await composed.tools.dispatch({ id: 'mcp-run', name: 'mcp_lookup', input: { query: '杭州' } }, scope)

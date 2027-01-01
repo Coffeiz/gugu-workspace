@@ -21,7 +21,7 @@ test('Core observations replay as Collector snapshots with request context, usag
     model: 'fixture-model', system: 'system fixture', messages: [{ role: 'user', content: 'synthetic user text' }],
     tools: [{ name: 'lookup', parameters: { type: 'object' } }], headers: { authorization: 'never persist' },
   }, attributes: { provider: 'fixture', protocol: 'openai' } })
-  emit({ kind: 'provider', name: 'timing', round: 1, attributes: { attempt: 1, outcome: 'retry', streamEndMs: 50 } })
+  emit({ kind: 'provider', name: 'timing', round: 1, attributes: { attempt: 1, outcome: 'retry', dnsLoopActiveMs: 2, tunnelLoopActiveMs: 8, streamEndMs: 50 } })
   emit({ kind: 'provider', name: 'request', round: 1, input: { model: 'fixture-model', messages: [{ role: 'user', content: 'synthetic user text' }] } })
   emit({ kind: 'provider', name: 'timing', round: 1, attributes: { attempt: 2, outcome: 'completed', reusedSocket: true, streamEndMs: 100 } })
   emit({ kind: 'provider', name: 'usage', round: 1, usage: { input: 7, output: 3, cacheRead: 2, cacheWrite: 1 } })
@@ -40,7 +40,7 @@ test('Core observations replay as Collector snapshots with request context, usag
   assert.equal(snapshot.spans.find(span => span.kind === 'llm')?.output, 'synthetic assistant output')
   assert.deepEqual(snapshot.spans.find(span => span.kind === 'tool')?.output, { result: 'synthetic result' })
   assert.deepEqual(snapshot.spans.find(span => span.kind === 'llm')?.attributes.request_timings, [
-    { attempt: 1, outcome: 'retry', streamEndMs: 50 },
+    { attempt: 1, outcome: 'retry', dnsLoopActiveMs: 2, tunnelLoopActiveMs: 8, streamEndMs: 50 },
     { attempt: 2, outcome: 'completed', reusedSocket: true, streamEndMs: 100 },
   ])
   assert.equal(snapshot.usage.cache_read, 2)

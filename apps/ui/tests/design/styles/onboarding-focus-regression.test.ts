@@ -32,9 +32,14 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
     expect(onboarding).toContain('width: var(--icon-size-xs);')
   })
 
-  it('onboarding visual 通过媒体 mask 淡出到统一面板背景', () => {
+  it('onboarding visual 通过底部遮罩淡出到统一面板背景', () => {
     expect(onboarding).toContain('z-index: 4;')
-    expect(onboarding).toMatch(/mask-image: linear-gradient\(to bottom, .+transparent 100%\)/)
+    // 淡出由 .onboarding-visual::after 的渐变遮罩完成，终色是面板底色。
+    const fadeStart = onboarding.indexOf('.onboarding-visual::after {')
+    const fadeBlock = onboarding.slice(fadeStart, onboarding.indexOf('}', fadeStart))
+    expect(fadeBlock).toContain('linear-gradient(')
+    expect(fadeBlock).toContain('to bottom')
+    expect(fadeBlock).toContain('var(--panel-bg) 100%')
     expect(onboarding).toContain('class="theme-preview-host"')
     expect(onboarding).toContain('background="var(--panel-bg)"')
     expect(onboarding).toContain('margin-top: -28px;')
@@ -91,12 +96,15 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
   })
 
   it('完成页摘要卡片复用 onboarding 公共卡片契约', () => {
-    const start = onboarding.indexOf('.complete-option-row {')
-    const end = onboarding.indexOf('}', start)
-    const block = onboarding.slice(start, end)
-    expect(block).toContain('border: 1px solid var(--workspace-card-border);')
-    expect(block).toContain('background: var(--workspace-card-bg);')
-    expect(block).toContain('box-shadow: var(--workspace-card-shadow);')
+    // 卡片契约落在列表容器上，行按钮本身透明，由容器统一绘制描边与阴影。
+    const containerStart = onboarding.indexOf('.complete-options {')
+    const containerBlock = onboarding.slice(containerStart, onboarding.indexOf('}', containerStart))
+    expect(containerBlock).toContain('border: 1px solid var(--workspace-card-border);')
+    expect(containerBlock).toContain('background: var(--workspace-card-bg);')
+    expect(containerBlock).toContain('box-shadow: var(--workspace-card-shadow);')
+    const rowStart = onboarding.indexOf('.complete-option-row {')
+    const rowBlock = onboarding.slice(rowStart, onboarding.indexOf('}', rowStart))
+    expect(rowBlock).toContain('background: transparent;')
   })
 
   it('onboarding 模型页只展示添加入口与工作区卡片', () => {
@@ -134,15 +142,13 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
       expect(onboardingImSetup).toContain('<RiChat1Fill v-if=')
   })
 
-  it('主题预览 topbar 使用独立公共卡片样式', () => {
-    const start = themePreview.indexOf('.preview-topbar {')
-    const end = themePreview.indexOf('}', start)
-    const block = themePreview.slice(start, end)
-    expect(block).toContain('border: 1px solid var(--glass-card-border);')
-    expect(block).toContain('border-radius: var(--card-radius);')
-    expect(block).toContain('background: var(--glass-card-background);')
-    expect(block).toContain('box-shadow: var(--glass-card-shadow);')
-    expect(block).not.toContain('border-bottom:')
+  it('主题预览复用真实应用，不再自带 mock 桌面外壳', () => {
+    expect(themePreview).toContain('<RealApp')
+    expect(themePreview).toContain('preview-only')
+    expect(themePreview).not.toContain('preview-topbar')
+    // 弹窗内无原生 vibrancy：透出氛围背景的 L0 底色与毛玻璃必须在预览里显式声明。
+    expect(themePreview).toContain('--desktop-l0-surface')
+    expect(themePreview).toContain('backdrop-filter: blur(24px) saturate(1.25);')
   })
 
   it('导航按钮不把持久化状态展示成保存中', () => {

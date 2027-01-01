@@ -29,8 +29,8 @@
   }
 }
 
-/* 按行交互的表格也由每个单元格绘制，避免行底色被 th/td 遮住。 */
-.cell-table-rows tbody tr:hover > :is(th, td)::after {
+/* 按行交互的表格也由每个单元格绘制，避免行底色被 th/td 遮住。只读 Markdown/智能界面表格同样按行悬停，便于横向对照。 */
+:is(.cell-table-rows, .md-view, .md-preview, .tv-md, .clawhub-markdown) tbody tr:hover > :is(th, td)::after {
   opacity: 1;
 }
 .cell-table-rows tr:is(.selected, [aria-selected='true']) > :is(th, td)::before {

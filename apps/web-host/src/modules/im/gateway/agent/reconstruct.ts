@@ -1,3 +1,4 @@
+import { observeContextLoad } from '@gugu/agent/observation'
 import { projectAgentSessionGoal, readAgentSessionContext } from '@gugu/core/agent-sessions'
 import { createAgentRunToolPorts, contextAccessScopeHash, stableJson, type CanonicalContextPorts, type CanonicalRunContext, type ContextSourcePorts, type RunEvent, type RunIdentity } from '@gugu/core/agent'
 import type { ProviderContextFactoryInput, ProviderFactoryContext } from '@gugu/agent/providers/index'
@@ -193,22 +194,24 @@ export function createImAgentReconstructor(options: ImAgentReconstructorOptions)
       }, undefined, resources.source.skillDataRoot)
       const configured = resources.preparation.configuration
       const load: CanonicalContextPorts['load'] = async (identity, signal) => {
-        try {
-          const loaded = await source.load(identity, signal)
-          if (actor.role === 'owner' && actor.verifiedOwner && 'input' in loaded
-            && (await resources.toolRegistry.capabilities(identity)).some(tool => tool.name === 'agent_message')) {
-            loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+        return observeContextLoad(identity, signal, options.observation, async timed => {
+          try {
+            const loaded = await timed('source_ms', () => source.load(identity, signal, timed))
+            if (actor.role === 'owner' && actor.verifiedOwner && 'input' in loaded
+              && (await timed('tools_ms', () => resources.toolRegistry.capabilities(identity))).some(tool => tool.name === 'agent_message')) {
+              loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+            }
+            return loaded
           }
-          return loaded
-        }
-        catch (error) {
-          if (!(error instanceof ImVoiceUnavailableError)) throw error
-          signal?.throwIfAborted()
-          if (!await authorizeCurrent()) throw new Error('IM 运行授权已变更')
-          return { kind: 'early_exit', reason: 'voice_unsupported', response: {
-            text: '抱歉，我现在还不能处理语音 / 音视频消息哦，打字告诉我就行～',
-          } }
-        }
+          catch (error) {
+            if (!(error instanceof ImVoiceUnavailableError)) throw error
+            signal?.throwIfAborted()
+            if (!await authorizeCurrent()) throw new Error('IM 运行授权已变更')
+            return { kind: 'early_exit', reason: 'voice_unsupported', response: {
+              text: '抱歉，我现在还不能处理语音 / 音视频消息哦，打字告诉我就行～',
+            } }
+          }
+        })
       }
       const toolPorts = createAgentRunToolPorts({
         identity: id,

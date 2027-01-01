@@ -15,7 +15,7 @@ import Brand from '@/components/common/layout/Brand.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useProjectStore } from '@/stores/projects'
 import { useI18n } from 'vue-i18n'
-import RunningWaveText from '@/components/common/gugu-chat/sessions/RunningWaveText.vue'
+import RunningWaveText from '@/components/common/chat/sessions/RunningWaveText.vue'
 import { useAnyAgentRunning } from '../composables/useAnyAgentRunning'
 
 const { t } = useI18n()

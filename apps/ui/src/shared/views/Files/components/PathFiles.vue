@@ -44,6 +44,8 @@
                 <component v-else :is="directoryIcon" :size="16" :style="{ color: directoryAccent }" />
               </button>
               <Icon v-else-if="isDownloads(entry)" name="action.download" class="lr-folder-icon" :size="16" />
+              <Icon v-else-if="entry.kind === 'directory' && openPaths.has(entry.relativePath)" name="file.folder-open"
+                class="lr-folder-icon" :size="16" :style="{ color: directoryAccent }" />
               <component v-else-if="entry.kind === 'directory'" :is="directoryIcon" class="lr-folder-icon" :size="16"
                 :style="{ color: directoryAccent }" />
               <component v-else :is="fileListIcon(fileName(entry).ext)" class="lr-file-icon" size="16"
@@ -836,7 +838,7 @@ function previewFile(entry: PathFileEntry) {
   max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit;
   text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.fc-card:focus-within .file-card-hover-actions { opacity: 1; pointer-events: auto; }
-.folder-card:focus-within :deep(.file-card-hover-actions) { opacity: 1; pointer-events: auto; }
-.list-row:focus-within .file-list-btn { opacity: 1; }
+.fc-card:has(:focus-visible) .file-card-hover-actions { opacity: 1; pointer-events: auto; }
+.folder-card:has(:focus-visible) :deep(.file-card-hover-actions) { opacity: 1; pointer-events: auto; }
+.list-row:has(:focus-visible) .file-list-btn { opacity: 1; }
 </style>

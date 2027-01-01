@@ -1,3 +1,4 @@
+import { purgeUndoSnapshots, removeHeldUndoSkill, skillArtifactsCleaned } from '../undo/retention.js'
 import { externalCanvasBatch, canvasOperationReceipt } from '../mind/external-batch.js'
 import { applyCanvasEditBatch } from '../mind/canvas-edits.js'
 import { initializeManualApproval, createSessionApprovalCommand, initializeSessionApproval } from '../sessions/approval.js'
@@ -41,6 +42,7 @@ import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } fr
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../sessions/tool-event-details.js'
 import { removeChatImageFile } from '../attachments/viewed-image-retention.js'
+import { sqliteOwnerCorpus } from '../rag/sqlite-owner.js'
 import { resetAgentSessionContext } from '../sessions/delete-data.js'
 import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../sessions/desktop.js'
 import { createAgentSessionApplication } from '@gugu/agent/sessions/application'
@@ -94,6 +96,7 @@ import { desktopMcp } from './desktop-resources.js'
 import { createDesktopMcpAgentRuntime } from '../mcp/desktop-agent-runtime.js'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '@gugu/model-gateway/providers/transport/node'
 import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
+import { shareDesktopProxyRequests } from './desktop-proxy-requests.js'
 import { desktopHostTimeoutMs, isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
 import { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
 import { desktopScheduledTaskId, desktopScheduledTasks } from '../tasks/desktop.js'
@@ -165,7 +168,7 @@ try {
   const transferImProjection = createDesktopImProjectionTransfer()
   let hostRequestSequence = 0
   const pendingHostRequests = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; cleanup(): void }>()
-  const hostRequest = (method: string, params: Fields, signal?: AbortSignal): Promise<unknown> => {
+  const hostRequest = shareDesktopProxyRequests((method: string, params: Fields, signal?: AbortSignal): Promise<unknown> => {
     if (!isAllowedDesktopAgentHostRequest(method))
       return Promise.reject(new CoreError('invalid_request', '桌面 Agent 宿主能力未开放'))
     signal?.throwIfAborted()
@@ -196,7 +199,7 @@ try {
         reject(new CoreError('storage_error', '桌面 Agent 宿主请求无法传输'))
       }
     })
-  }
+  })
   const memoryRoot = config.exclusive ? process.env.GUGU_DESKTOP_MEMORY_ROOT : undefined
   const ownerFilesRoot = memoryRoot ? await prepareDesktopOwnerFiles(memoryRoot, dirname(config.database), ownerId) : undefined
   // 独占宿主尚未接收请求时完成一次性迁移，避免旧表写入与目录写入并行。
@@ -206,8 +209,8 @@ try {
   const memoryTransfer = memoryFiles && createDesktopMemoryTransfer(memoryFiles)
   await memoryFiles?.initialize()
   await memoryFiles?.flushImportedIm()
-  const notifyAgentRunChanged = (sessionId: number, runId?: string, interactionChanged?: true) => {
-    port.postMessage({ event: 'agent_run_changed', sessionId, runId, interactionChanged })
+  const notifyAgentRunChanged = (sessionId: number, runId?: string, interactionChanged?: true, tokenOnly?: true) => {
+    port.postMessage({ event: 'agent_run_changed', sessionId, runId, interactionChanged, tokenOnly })
   }
   const loopScope = config.exclusive ? createDesktopLoopScope(process.env, runtime.db, ownerId) : undefined
   const agentModule: unknown = config.agentRuntimeModule
@@ -296,6 +299,24 @@ try {
   function recoverStartup() {
     if (config.exclusive) return agentRuns?.reconcileInterruptedRuns()
   }
+  const cleanupUndo = async () => {
+    await purgeUndoSnapshots(runtime.db, runtime.backend)
+    if (!ownerFilesRoot) return
+    const parked = await runtime.db.selectFrom('undo_operations').select('id')
+      .where('user_id', '=', ownerId.replaceAll('-', '')).where('status', '=', 'expired')
+      .where('resource', '=', 'skills').where('action', 'in', ['install', 'remove'])
+      .where(eb => eb.or([eb('failure_code', 'is', null), eb('failure_code', '!=', skillArtifactsCleaned)]))
+      .orderBy('created_at', 'asc').limit(100).execute()
+    for (const { id } of parked) {
+      await removeHeldUndoSkill(ownerFilesRoot, id)
+      await runtime.db.updateTable('undo_operations').set({ failure_code: skillArtifactsCleaned })
+        .where('id', '=', id).where('status', '=', 'expired').execute()
+    }
+  }
+  if (config.exclusive) await cleanupUndo().catch(() => { console.warn('撤销快照清理失败，将在下次定时维护时重试') })
+  const undoRetentionTimer = config.exclusive ? setInterval(() => {
+    queue = queue.then(cleanupUndo).catch(() => { console.warn('撤销快照清理失败，将在下次定时维护时重试') })
+  }, 60 * 60_000).unref() : undefined
   port.on('message', (message: Job | HostResponse) => {
     if ('event' in message) {
       if (message.event !== 'host_response') return
@@ -311,6 +332,7 @@ try {
     queue = queue.then(async () => {
       try {
         if (job.method === 'runtime.close') {
+          clearInterval(undoRetentionTimer)
           for (const operation of compactions.values()) operation.controller.abort()
           await Promise.allSettled([...compactions.values()].map(operation => operation.done))
           try { await agentRuns?.close() } finally { await loopScope?.close() }
@@ -443,6 +465,10 @@ try {
           validateCommandParams(job.method, job.params)
           result = await forgetSqliteAgentMemory(runtime.db, ownerId, (job.params.query as string).trim(),
             job.params.revision as string | undefined, memoryFiles)
+        } else if (job.method === 'agent.rag.releaseSnapshot') {
+          validateCommandParams(job.method, job.params)
+          await sqliteOwnerCorpus(runtime.db, ownerId)?.releaseSnapshot()
+          result = null
         } else if (job.method === 'agent.memory.resumeReflections') {
           validateCommandParams(job.method, job.params)
           await recoverStartup()
@@ -838,7 +864,7 @@ try {
               result = outcome.result
             }
           }
-        } else if (job.method === 'notifications.list' || job.method === 'notifications.countUnread' || job.method === 'notifications.read') {
+        } else if (job.method === 'notifications.list' || job.method === 'notifications.countUnread' || job.method === 'notifications.read' || job.method === 'notifications.clear') {
           validateCommandParams(job.method, job.params)
           const notifications = createKyselyNotificationOperations(runtime.db, 'sqlite')
           const registered = '1970-01-01T00:00:00.000Z'
@@ -848,6 +874,13 @@ try {
             const before = job.params.before === undefined ? undefined : safeInteger(job.params.before)
             const unreadOnly = job.params.unreadOnly === true
             result = await notifications.list(ownerId, registered, unreadOnly ? 1 : 20, before, unreadOnly)
+          } else if (job.method === 'notifications.clear') {
+            const id = job.params.id === undefined ? undefined : safeInteger(job.params.id)
+            const source = job.params.source
+            if (id !== undefined && id <= 0) throw new CoreError('invalid_request', '通知标识无效')
+            if (source !== undefined && source !== 'system' && source !== 'scheduled_task')
+              throw new CoreError('invalid_request', '通知分类无效')
+            result = { dismissed: await notifications.clear(ownerId, registered, id, source) }
           } else {
             const ids = job.params.ids
             if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every(id => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))

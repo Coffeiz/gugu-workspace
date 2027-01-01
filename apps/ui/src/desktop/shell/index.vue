@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useWindowTitle } from '@desktop/useWindowTitle'
+import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import DesktopWindowsChrome from './components/DesktopWindowsChrome.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 useWindowTitle('Workbench')
@@ -57,7 +58,7 @@ import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
 import DesktopResources from '../resources/index.vue'
-const DesktopExternalAgents = defineAsyncComponent(() => import('../external-agents/index.vue'))
+import DesktopExternalAgents from '../external-agents/AgentsPage.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
@@ -467,7 +468,9 @@ onMounted(() => perform(async () => {
       <DesktopResources v-if="activeSection === 'terminals'" />
     </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
-    <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @settings="openPersonalSettings('agents', $event)" @navigated="consumeAgentSessionTarget" />
+    <KeepAlive :key="accountBoundaryEpoch">
+      <DesktopExternalAgents v-if="activeSection === 'agents'" :target-session="agentSessionTarget" @settings="openPersonalSettings('agents', $event)" @navigated="consumeAgentSessionTarget" />
+    </KeepAlive>
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>
     </main>

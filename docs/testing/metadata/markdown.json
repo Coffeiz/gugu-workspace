@@ -30,5 +30,21 @@
     "productionEntry": "apps/ui/src/shared/components/common/content/MarkdownView.vue",
     "keyBehavior": "聊天 Markdown 内联 SVG 渲染与安全边界",
     "ci": "frontend"
+  },
+  "apps/ui/tests/markdown/markdownCodeCopy.test.ts": {
+    "domain": "markdown-code",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/content",
+    "productionEntry": "apps/ui/src/shared/components/common/content/markdownCodeBlock.ts",
+    "keyBehavior": "思维笔记只读预览代码块复制按钮经事件委托消费点击并显示成功/失败反馈，点击正文不触发复制",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/markdown/chat-images.test.ts": {
+    "domain": "markdown",
+    "layer": "L2",
+    "owner": "apps/ui/src/shared/components/common/content/MarkdownView.vue",
+    "productionEntry": "apps/ui/src/shared/components/common/content/MarkdownView.vue",
+    "keyBehavior": "聊天图片安全渲染与失败重试",
+    "ci": "ui"
   }
 }

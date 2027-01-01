@@ -54,13 +54,16 @@ Enable background waiting only when supported. On `registered`, end the turn and
 | Discover, read and send | Check account, current binding and action. Read does not imply send. Self-send is blocked, incoming work is allowed. Verify the owner per IM turn in direct and group chats. Members cannot borrow owner rights. |
 | Create, change model or workspace, answer a question | Apply the source’s effective turn mode. A new persistent session inherits automatic approval only when both the saved and effective modes are automatic. One-off approval does not propagate. |
 | Linked report or internal assignment | Commit after validation. Cross-session text supplies context and grants no execution authority. |
-| Stop a persistent run, withdraw queued work or decide a permission request | Require confirmation and recheck the revision. Stale requests cannot affect a later run. |
+| Withdraw your own queued delivery or stop your own independent run | Apply the source session’s current run policy, including when a later run resumes the work. |
+| Other or unknown sources, the original run after a join, or permission decisions | Require confirmation. Deny if no confirmation channel exists. A joined delivery cannot stop the shared run. |
+
+[Core](../../../packages/core/src/sessions/cancellation.ts) checks for a unique dispatch receipt matching the account, source session, target and reference. A report grants no control. [Session decisions](../../../packages/core/src/sessions/decisions.ts) recheck automatic approval in the commit transaction. The [native directory](../../../packages/external-agents/src/server/directory.ts) binds ownership and sharing to the plan revision. MCP applies the bound run’s policy. A queue claim, a new run or a join invalidates the previous plan.
 
 Built-in tools depend on host wiring. External MCP operates on authorized persistent targets only. It cannot enumerate IM chats or change approval mode. The CLI exposes a subset via the [local service](../../../packages/cli/README.md). Without a trusted run, the host does not infer a reporting relationship.
 
 ## Inbox and recovery
 
-The [shared inbox](../../../packages/core/src/subagent/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
+The [shared inbox](../../../packages/subagent-store/src/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
 
 [Native claiming](../../../packages/core/src/sessions/native-inbox.ts) freezes a batch transactionally. The [Desktop scheduler](../../../packages/external-agents/src/server/inbox.ts) serializes each target. Assignments run separately. Reports group by target, original run and binding. User input has priority. Suppose the original run finished successfully and the source is idle. Reports arriving at 0 and 700 ms are eligible together from 800 ms. The second does not restart the timer. Of 17 matching reports at claim time, up to 16 enter the first batch and one remains.
 
@@ -73,7 +76,7 @@ flowchart TD
   C -->|unknown| F[Keep receipt and reconcile history]
 ```
 
-[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 60 seconds. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/core/src/subagent/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
+[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 600 seconds. A group can include authorized child and session executions. Set `timeout` at the top level. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/subagent-store/src/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
 
 ## When a group sees no reply
 

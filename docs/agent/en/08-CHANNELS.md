@@ -19,6 +19,14 @@ Web and Desktop are chat clients and can each host IM bots. The tables describe 
 | [Telegram](../../../packages/gateway/src/platforms/telegram/) | Bot API long polling | Messages and inline keyboards | Opt in |
 | [WeChat](../../../packages/gateway/src/platforms/wechat/) | iLink long polling | Bound direct chat context | Use direct chat. No shared group attention gate |
 
+## How the model learns the current channel
+
+1. Desktop checks the binding and sealed inbound event. WebHost checks the bot and actor. QQ reads separate settings for direct and group messages.
+2. The [shared projection](../../../packages/agent/src/scenes/im/prompt.ts) keeps only the platform, conversation type, speaker category, message format, confirmation method and group chart support. Credentials, message content and member IDs stay out of these fields.
+3. The [prompt builder](../../../packages/agent/src/context/prompt-format.ts) uses the current run's facts and loads [group rules](../../../packages/core/resources/prompts/im/group_chat.md) only for groups. Changes to the speaker or message format apply on the next run. Groups and restricted direct chats omit the owner's other connections.
+
+QQ compatibility mode requests plain text and directs verified owners to the system's numeric confirmation flow. Tool discovery, execution, approval and delivery enforce their own checks. WeChat only supports direct chats here. Local replies in a linked desktop conversation use the app presentation. Scheduled deliveries with multiple destinations use generic instructions without assuming a speaker.
+
 ## IM feature matrix
 
 | Feature | QQ | Feishu | Telegram | WeChat |

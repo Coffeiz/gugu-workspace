@@ -1,6 +1,6 @@
 # 测试维护配置
 
-[性能对照](performance.md) · [跨请求推理状态验收](llm23-provider-state-validation.md) · [CI 模式](../ops/ci.md)
+[性能技能](../../agentskills/performance/SKILL.md) · [性能对照](performance.md) · [跨请求推理状态验收](llm23-provider-state-validation.md) · [CI 模式](../ops/ci.md)
 
 ## 回归测试与主动验证脚本
 

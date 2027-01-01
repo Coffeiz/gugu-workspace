@@ -151,7 +151,7 @@ function goLogin() { router.push('/login') }
 
 .btn-primary {
   width: 100%; padding: 11px; margin-top: 4px;
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   border: none; border-radius: 11px;
   font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: white;
   cursor: pointer; transition: opacity 0.15s, transform 0.15s;

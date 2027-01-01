@@ -77,9 +77,9 @@ const activeIndex = computed(() => Math.max(0, props.tabs.findIndex(tab => tab.k
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard);
+  transition: color var(--motion-hover-control) var(--motion-ease-standard);
 }
-.segment-tab:hover:not(.active) { color: var(--content-primary); background: var(--surface-soft-hover); }
+.segment-tab:hover:not(.active) { color: var(--content-primary); }
 .segment-tab.active { color: var(--content-primary); }
 .segment-tabs.compact {
   height: var(--segment-compact-height, var(--control-height-sm));

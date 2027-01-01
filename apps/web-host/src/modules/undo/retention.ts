@@ -1,6 +1,6 @@
 import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import { createHash } from 'node:crypto'
-import { undoRetentionCompletion } from '@gugu/core/undo'
+import { undoRetentionCompletion, skillArtifactsCleaned } from '@gugu/core/undo'
 import { normalizeFileOwnerId } from '../files/store.js'
 
 type Candidate = QueryResultRow & {
@@ -8,15 +8,20 @@ type Candidate = QueryResultRow & {
   user_id: string
   artifact_refs: unknown
   failure_code: string | null
+  resource?: string
+  action?: string
 }
-type RetentionStorage = { removePrefix(ownerId: string, prefix: string): Promise<number> }
+type RetentionStorage = {
+  removePrefix(ownerId: string, prefix: string): Promise<number>
+  removeSkillPackage?(ownerId: string, operationId: string): Promise<void>
+}
 
 function artifactOperationIds(ownerId: string, row: Candidate): Set<string> {
   const owner = normalizeFileOwnerId(ownerId)
   const ids = new Set<string>()
-  if (/^op-[0-9a-f]{32}$/.test(row.id)) ids.add(row.id)
   const refs = typeof row.artifact_refs === 'string' ? JSON.parse(row.artifact_refs) : row.artifact_refs
   if (!refs || typeof refs !== 'object' || Array.isArray(refs)) return ids
+  if (Object.keys(refs).length && /^op-[0-9a-f]{32}$/.test(row.id)) ids.add(row.id)
   for (const [ref, value] of Object.entries(refs)) {
     if (!ref.startsWith('file:') || !value || typeof value !== 'object' || Array.isArray(value)) continue
     const fileKey = createHash('sha256').update(ref.slice('file:'.length)).digest('hex').slice(0, 24)
@@ -33,7 +38,9 @@ function artifactOperationIds(ownerId: string, row: Candidate): Set<string> {
 
 async function cleanCandidate(client: PoolClient, row: Candidate, storage: RetentionStorage): Promise<{ artifacts: number; cleaned: boolean }> {
   let artifacts = 0
+  const skill = row.resource === 'skills' && (row.action === 'remove' || row.action === 'install')
   try {
+    if (skill) await storage.removeSkillPackage?.(row.user_id, row.id)
     const prefixes = artifactOperationIds(row.user_id, row)
     for (const operationId of prefixes) artifacts += await storage.removePrefix(row.user_id, `${row.user_id}/.undo/${operationId}`)
   } catch {
@@ -41,8 +48,8 @@ async function cleanCandidate(client: PoolClient, row: Candidate, storage: Reten
   }
   const completed = undoRetentionCompletion(row.failure_code)
   await client.query(
-    'UPDATE undo_operations SET status=$3,failure_code=$4,artifact_refs=$5::json WHERE id=$1 AND user_id=$2',
-    [row.id, row.user_id, completed.status, completed.failureCode, JSON.stringify({})],
+    `UPDATE undo_operations SET status=$3,failure_code=$4,artifact_refs=$5::json,before_state='{}',after_state='{}',base_versions='{}' WHERE id=$1 AND user_id=$2`,
+    [row.id, row.user_id, completed.status, skill && storage.removeSkillPackage ? skillArtifactsCleaned : completed.failureCode, JSON.stringify({})],
   )
   return { artifacts, cleaned: true }
 }
@@ -62,12 +69,16 @@ export async function cleanupExpiredUndoArtifacts(
     await client.query('BEGIN')
     begun = true
     const selected = await client.query<Candidate>(
-      `SELECT id,user_id,artifact_refs,failure_code FROM undo_operations
-       WHERE (expires_at IS NOT NULL AND expires_at <= $1 AND status <> 'expired')
+      `SELECT id,user_id,artifact_refs,failure_code,resource,action FROM undo_operations
+       WHERE ((expires_at IS NOT NULL AND expires_at <= $1 AND status <> 'expired')
           OR (status = 'expired' AND failure_code = 'redo_cleared_by_new_operation')
-          OR (status = 'expired' AND failure_code = 'retention_expired' AND artifact_refs::jsonb <> '{}'::jsonb)
+          OR (status = 'expired' AND (artifact_refs::jsonb <> '{}'::jsonb
+            OR before_state::jsonb <> '{}'::jsonb OR after_state::jsonb <> '{}'::jsonb OR base_versions::jsonb <> '{}'::jsonb))
+          OR ($3 AND status='expired' AND resource='skills' AND action IN ('install','remove')
+            AND failure_code IS DISTINCT FROM $4))
+         AND NOT EXISTS (SELECT 1 FROM project_undo_journals j WHERE j.user_id=undo_operations.user_id AND j.operation_id=undo_operations.id)
        ORDER BY expires_at ASC NULLS LAST LIMIT $2 FOR UPDATE SKIP LOCKED`,
-      [now, limit],
+      [now, limit, !!storage.removeSkillPackage, skillArtifactsCleaned],
     )
     let expired = 0, artifacts = 0, failed = 0
     for (const row of selected.rows) {

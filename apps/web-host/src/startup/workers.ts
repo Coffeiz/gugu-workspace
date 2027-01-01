@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { removeHeldUndoSkill } from '@gugu/core/undo'
 import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
 import { createSessionAttachmentCleanup } from '../modules/agent/attachments/retention.js'
 import { createBackgroundWorkerLifecycle } from '../workers/lifecycle.js'
@@ -43,7 +45,10 @@ export function createWebWorkers(options: {
     () => process.platform === 'linux' ? startDiskTrashRetentionWorker(pool, config.storageLocalPath,
       () => { console.error('磁盘回收站过期清理失败') }) : null,
     () => startUndoRetentionWorker({
-      pool, storage: createLocalUndoRetentionStorage(config.storageLocalPath),
+      pool, storage: {
+        ...createLocalUndoRetentionStorage(config.storageLocalPath),
+        removeSkillPackage: (owner, operationId) => removeHeldUndoSkill(join(config.storageLocalPath, owner), operationId),
+      },
       onError: () => { console.error('撤销操作正文过期清理失败') },
     }),
     () => projectJournalPool ? startProjectDeleteRecoveryWorker({

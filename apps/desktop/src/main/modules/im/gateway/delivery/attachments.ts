@@ -1,4 +1,6 @@
 import { downloadSendFileImage, type LinkButton } from '@gugu/core/tools'
+import type { DesktopAppearancePreferences } from '@gugu/core/desktop'
+import type { RunEvent } from '@gugu/core/agent'
 import type { safeStorage } from 'electron'
 import { createImEventReply, imOutboundMediaLimits, parseImReceivedMessage, sendImMedia, sendImLinkButtons, type ImConnectionIdentity, type ImLinkButtonWire } from '@gugu/gateway'
 import { readDesktopAgentAttachmentContent } from '../../../agent/attachments.js'
@@ -14,6 +16,8 @@ type DesktopImMediaRouteBase = {
   linkMedia?: ImLinkButtonWire
   sendReply?: (reply: NonNullable<ReturnType<typeof createImEventReply>>, replyContext?: string, senderName?: string) => Promise<string | { outcome: string }>
   sendPrompt?: (prompt: { prompt_id: number; title?: string; body?: string; options: { id: string; label: string; token: string }[] }, recipient: string) => Promise<string | null>
+  createStream?: (target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences; inMemory?: boolean }) => Promise<{ project(event: RunEvent): Promise<'accepted' | 'rejected' | 'unknown'>; close(): Promise<void> } | undefined>
+  readPreferences?: () => Promise<DesktopAppearancePreferences>
 }
 export type DesktopImMediaRoute = DesktopImMediaRouteBase & (
   | { userId: string; group?: never }
@@ -27,6 +31,7 @@ export function createDesktopImAttachmentSender(directory: string,
   onQqUploadFailure?: Parameters<typeof sendImMedia>[0]['onQqUploadFailure'],
   onQqMessageFailure?: Parameters<typeof sendImMedia>[0]['onQqMessageFailure']) {
   const routes = new Map<string, DesktopImMediaRoute>()
+  const wakeStreams = new Map<string, { stream: { project(event: RunEvent): Promise<'accepted' | 'rejected' | 'unknown'>; close(): Promise<void> } | null; outcome?: 'accepted' | 'rejected' | 'unknown' }>()
   const key = (platform: string, connectionId: string) => `${platform}:${connectionId}`
   return {
     register(route: DesktopImMediaRoute) {
@@ -73,6 +78,48 @@ export function createDesktopImAttachmentSender(directory: string,
         ? await route.sendReply(reply, context, event.platformUserName)
         : await route.sendReply(reply, context)
       return typeof result === 'string' ? result : result.outcome
+    },
+    async wakeStream(params: Record<string, unknown>, signal: AbortSignal): Promise<'accepted' | 'rejected' | 'unknown' | 'unavailable'> {
+      const { platform, connectionId, eventKey, sealedEvent, runId, sessionId, action, runEvent } = params
+      if (typeof platform !== 'string' || typeof connectionId !== 'string' || typeof runId !== 'string'
+        || (action !== 'project' && action !== 'close')) return 'unavailable'
+      const streamKey = `${platform}:${connectionId}:${runId}`
+      if (action === 'close') {
+        const entry = wakeStreams.get(streamKey)
+        wakeStreams.delete(streamKey)
+        await entry?.stream?.close().catch(() => {})
+        return entry?.outcome ?? 'unavailable'
+      }
+      if (typeof eventKey !== 'string' || typeof sealedEvent !== 'string' || sealedEvent.length > 48_000
+        || typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId)
+        || !runEvent || typeof runEvent !== 'object' || Array.isArray(runEvent)) return 'unavailable'
+      const id = key(platform, connectionId)
+      const route = routes.get(id)
+      if (!route?.createStream || route.group || signal.aborted || route.signal.aborted) return 'unavailable'
+      let entry = wakeStreams.get(streamKey)
+      if (!entry) {
+        const sealed = await encryption.decryptStringAsync(Buffer.from(sealedEvent, 'base64'))
+        const envelope = JSON.parse(sealed.result) as { event: unknown }
+        const event = parseImReceivedMessage(route.connection, envelope.event)
+        if (desktopImEventKey(event) !== eventKey || event.scope.chatType !== 'c2c' || event.scope.platformUserId !== route.userId)
+          return 'unavailable'
+        if (!await route.authorize() || signal.aborted || route.signal.aborted || routes.get(id) !== route)
+          return 'unavailable'
+        const preferences = await route.readPreferences?.().catch(() => undefined)
+        const stream = await route.createStream({
+          eventKey, runId, sessionId, messageId: event.eventId, referenceMessageId: event.platformMessageId,
+          preferences, inMemory: true,
+        })
+        entry = { stream: stream ?? null }
+        wakeStreams.set(streamKey, entry)
+      }
+      if (!entry.stream) return 'unavailable'
+      if (entry.outcome === 'rejected' || entry.outcome === 'unknown') return entry.outcome
+      if (!await route.authorize() || signal.aborted || route.signal.aborted || routes.get(id) !== route)
+        return 'rejected'
+      const outcome = await entry.stream.project(runEvent as RunEvent)
+      entry.outcome = outcome
+      return outcome
     },
     async sendPrompt(platform: unknown, connectionId: unknown, prompt: unknown): Promise<string | null> {
       if (typeof platform !== 'string' || typeof connectionId !== 'string' || !prompt || typeof prompt !== 'object') return null

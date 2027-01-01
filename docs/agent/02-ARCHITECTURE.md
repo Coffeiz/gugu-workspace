@@ -14,8 +14,8 @@ Web Host 与桌面共享内置 Agent 和协作契约。桌面另装配原生客�
 
 | 定位目标 | 共享实现 |
 | --- | --- |
-| 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/gugu-chat/sessions/useChatSessions.ts) 管理列表与切换 |
-| 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/gugu-chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/gugu-chat/messages/) |
+| 当前会话、列表与切换 | [useChatSession](../../apps/ui/src/shared/components/common/chat/sessions/useChatSession.ts) 编排状态，[useChatSessions](../../apps/ui/src/shared/components/common/chat/sessions/useChatSessions.ts) 管理列表与切换 |
+| 发送、停止、恢复与事件消费 | [run](../../apps/ui/src/shared/components/common/chat/run/useChatStream.ts) 消费 Run 事件，消息展示与用户操作归入 [messages](../../apps/ui/src/shared/components/common/chat/messages/) |
 | 会话目录与跨会话投递 | [SessionDirectoryPort](../../packages/agent/src/tools/sessions/directory.ts) 适配持久目标的目录、读取和投递 |
 | 历史消息与搜索 | [SessionSearchPort](../../packages/agent/src/tools/sessions/index.ts) 提供内部检索，公开历史读取使用 `agent_read`。[协作目录](../../packages/agent/src/tools/agents/directory.ts)校验目标和分页参数，[检索适配器](../../packages/agent/src/rag/adapters/sessions.ts) 生成索引文档 |
 
@@ -55,9 +55,9 @@ flowchart TD
 
 [共享运行层](../../packages/agent/src/runner/loop.ts)将工具返回且已校验的文件、文件夹引用写入助手展示事件的 `files`。每项带有类型、名称、引用和来源工具调用编号。它们只用于展示，不进入待投递附件队列。实时事件与恢复后的时间线使用相同结构。
 
-[共享产物提取](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
+[共享产物提取](../../apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
 
-咕咕与桌面 Codex、Antigravity、DeepSeek Harness、WorkBuddy 复用[文件卡](../../apps/ui/src/shared/components/common/gugu-chat/messages/tools/FileCardSurface.vue)。仅有原生标签时不从名称推断本机路径或投递成功。打开与下载沿用宿主文件访问和权限检查。
+咕咕与桌面 Codex、Antigravity、DeepSeek Harness、WorkBuddy 复用[文件卡](../../apps/ui/src/shared/components/common/chat/messages/tools/FileCardSurface.vue)。仅有原生标签时不从名称推断本机路径或投递成功。打开与下载沿用宿主文件访问和权限检查。
 
 ## 例子：同一项目在两端都可见，文件却打不开
 
@@ -98,8 +98,18 @@ flowchart TD
 
 ### 智能视图与对象引用
 
-工作台在生成和显示时分别控制密度。共享提示默认选取重点对象，避免重复图表，次要资料按需展开。完整围栏通过校验后，共享渲染器按组件组合调整布局，保留原文、对象权限、筛选绑定与显式折叠。流式生成中维持原布局。IM 不注入此规范。
+共享提示默认选取重点对象，避免重复图表，次要资料按需展开。流式与完整消息采用相同布局。IM 不注入此规范。
 
-完整视图先由 `smartAutoLayout.ts` 配对短指标、数字输入框并识别控件与图表组合。共享渲染器合并同一纵向容器中连续的无修饰纯对象行，保留显式分组、条件和诊断边界。普通网格按容器宽度对齐控件结果，允许落单的末尾图表跨列。`GuguChatCitations.vue` 在纯对象行挂载后调用 `smartObjectFlow.ts`，根据可用宽度和每组实际高度补位。占位替换、窗口缩放和隐藏面板重新显示均触发测量，卸载时取消观察。重排保留 DOM、键盘顺序和交互状态。
+标题与说明由 `smartValidation.ts` 声明，`smartPresentation.ts` 统一转义并按场景生成标题、表格题注、图注和折叠摘要。表格首参数只作标题，列名用 `columns`。编译器先校验列定义，再逐行检查值和列数。列表、表格和图表单行无效时跳过该行，保留其余数据和源行号。全部无效时只对当前组件报错。警告可悬停查看，也可点击或用键盘展开。流式阶段不插入诊断，收尾后再显示。未知行为字段、条件、对象和路径仍严格校验。
 
-Web 和桌面咕咕、Codex、Antigravity、DSH、WorkBuddy 的回复共用 Markdown 解析、布局校验、对象读取和导航。咕咕在支持智能视图的场景加载 `smart_view.md`，外部 MCP 初始化说明引导按需读取同一指南。顶层、section 和 stack 的连续普通 item 编译为标准 list，保留原行号、字段校验、操作限制与条数上限。错误条目单独提示，显式列表和专用组件保持原语义。仅识别 `gugu-ui` 围栏内的括号式 DSL，编译为内存中的强类型组件树。客户端直接校验，无需调用智能体工具。JSON 数据不再解析，其他围栏按普通代码处理。流式只处理已换行的内容，收尾校验最后一行。局部错误按围栏内行号提示原因与写法，非法颜色仅提示警告并保留组件，分区标题错误保留正文，条件无效时不展开。绑定按视图内唯一 id 解析。应用内导航使用结构化按钮。聊天 Markdown 不放行 `gugu://`，不恢复旧链接、快照或固定模板。IM 私聊、群聊均不装配智能视图提示。客户端按当前账号读取，消息内合并重复请求。模型提供的详情和样式不进入对象卡。文件与产物共用文件卡，文件卡本身不代表已经发送。
+共享布局引擎位于 `apps/ui/src/shared/components/common/chat/messages/smart/layout/`。编译和校验仍按原始 DSL 处理深度、数量、顺序、对象授权与控件绑定。流式阶段先按原结构显示，完整后由 `semantics.ts` 识别独立卡片、资源组、关联控件与连续正文，展开双列内仅用于包装独立卡片的无样式栈。标题跟随首组，条件块、面板、显式外观和交互边界保留。分区中的连续详情卡无需手写网格。显式网格仅接受 `@grid(2)` 分栏，缺省或无效列数保持纵排。
+
+`plan.ts` 只接收布局单元的宽度偏好、高度与跨度。每个网格独立判断可用宽度，低于 720 CSS 像素时还原单列。先满足最小宽度和 `span: 2`，再比较行对齐、短列补位、混合跨列、末组跨列和单列。评分计入总高度、空白、高度差、宽度不足和切换代价。跨列前等待较长一列产生的中间空白另计成本。相邻同类详情和紧凑列表进入双列流时形成软分组，优先同行或同列相邻，错开时计入分组代价。规划与实测定位共用同一放置规则。绑定控件、条件容器和显式跨列仍保持完整。内层网格可在父级整行展开后恢复分栏。显式跨列从两列下方开始，后续重新从左排起。
+
+`GuguChatCitations.vue` 通过 `layout/observe.ts` 观察尺寸。每帧合并变化，只更新相关网格和祖先，重复尺寸复用已有结果。用子项实测值同时估算内层单列与双列高度，列宽确定后按真实高度定位。异步加载、筛选、切换和折叠只改变 CSS 位置，保持 DOM 阅读顺序、焦点和输入值。视图更换时断开观察并取消排队帧。
+
+Web 和桌面端的咕咕与外部智能体回复共用 Markdown 解析、布局校验、对象读取和导航。咕咕在支持智能视图的场景加载 `smart_view.md`，外部 MCP 初始化说明引导按需读取同一指南。顶层、section 和 stack 的连续普通 item 编译为标准 list，保留原行号、字段校验、操作限制与条数上限。错误条目单独提示，显式列表和专用组件保持原语义。仅识别 `gugu-ui` 围栏内的括号式 DSL，编译为内存中的强类型组件树。客户端直接校验，无需调用智能体工具。JSON 数据不再解析，其他围栏按普通代码处理。流式仅提交已换行且参数完整的调用，收尾时再处理末行。跨行调用保留起始行号。缺少右括号时，仅允许单字符串展示组件恢复为纯文本。局部错误按围栏内行号提示原因与写法，非法颜色仅提示警告并保留组件，分区标题错误保留正文，条件无效时不展开。绑定按视图内唯一 id 解析。应用内导航使用结构化按钮。聊天 Markdown 不放行 `gugu://`，不恢复旧链接、快照或固定模板。IM 私聊、群聊均不装配智能视图提示。客户端按当前账号读取，消息内合并重复请求。模型提供的详情和样式不进入对象卡。文件与产物共用文件卡，文件卡本身不代表已经发送。
+
+未知容器只触发只读恢复。智能视图编译器先用 `smartRecovery.ts` 筛选静态文本、分区、列表、表格、图表和简单数值，再用正常字段与数量校验按原序纵排。它不解释未知参数或旧布局，不注册列表 ID，不穿透条件、选项、控件和对象引用。恢复文本中的链接仅显示为文字。无法恢复的节点保留局部提示，不影响相邻正常组件。普通样式修正可静默完成，布局恢复在内容右上角提示，部分内容缺失时显示可展开的摘要。诊断只包含行号、受控字段和修正说明。
+
+连续短静态指标按容器宽度自然换行，不改变正文列数。显式网格、绑定、条件和独立样式保留原布局。`/design` 的「布局恢复」和「局部警告」用例用于核对窄窗和键盘操作。桌面开发构建将共享指南复制到运行目录。绑定 IM 的会话从客户端直接发起时仍使用默认场景，来自 IM 的轮次不注入该指南。

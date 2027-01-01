@@ -91,6 +91,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
   const pool = new Pool({ connectionString: url.toString() })
   const root = await mkdtemp(join(tmpdir(), 'gugu-agent-chat-main-'))
   const requests: string[] = []
+  let parallelArrivals = 0
+  let overlapped = false
+  const parallelGate = Promise.withResolvers<void>()
   let ordinaryNoteId: number | undefined
   let agentCreatedClientId: number | undefined
   let scheduledTaskId: number | undefined
@@ -118,6 +121,15 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const turnStart = messages.findLastIndex(message => message.role === 'user'
       && !JSON.stringify(message.content).includes('[system-reminder]'))
     const input = JSON.stringify(messages.slice(Math.max(0, turnStart)))
+    if (stream && input.includes('跨会话并发合成输入')) {
+      if (++parallelArrivals === 2) parallelGate.resolve()
+      if (parallelArrivals === 1) {
+        overlapped = await Promise.race([
+          parallelGate.promise.then(() => true),
+          new Promise<boolean>(resolve => setTimeout(() => resolve(false), 5000).unref()),
+        ])
+      }
+    }
     const afterCancellation = input.includes('取消后继续的合成输入')
     if (input.includes('等待取消的合成输入') && !afterCancellation) {
       response.once('close', () => { cancelledProviderClosed = true })
@@ -836,8 +848,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(historyContent))
     const historyText = (historyContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof historyText, 'string')
-    const historyResult = (await decodeToolValue(historyText as string)) as { items: Array<{ role?: string; content?: string }> }
-    assert.deepEqual(historyResult.items.filter(item => item.role).map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
+    const historyResult = (await decodeToolValue(historyText as string)) as { rounds: Array<{ messages: Array<{ role?: string; content?: string }> }> }
+    assert.deepEqual(historyResult.rounds.flatMap(round => round.messages).filter(item => item.role).map(({ role, content }) => ({ role, content })), [{ role: 'user', content: '月球校验：己方合成报告状态已完成。' }])
     assert.ok(searchRequests.every(body => !body.includes('异主机密标记')))
     assert.deepEqual((await pool.query("SELECT status FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY session_id", [owner])).rows,
       [{ status: 'completed' }, { status: 'completed' }, { status: 'completed' }])
@@ -1865,6 +1877,18 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       assert.equal(reflection.userMessageId, String(archiveUserMessageId), '队列锚点必须指向本 Run 已提交的 owner 消息')
       assert.equal('userMessage' in reflection, false, '队列只保存已提交消息锚点，不复制聊天正文')
       assert.equal(JSON.stringify(reflection).includes('查找我之前的合成报告'), false)
+    }
+
+    // 两个独立会话必须在首个流结束前都进入模型，并且都能提交终态。
+    const parallelReplies = await Promise.all([1, 2].map(async index => {
+      const reply = await chat('跨会话并发合成输入' + index)
+      assert.equal(reply.status, 200)
+      return reply.text()
+    }))
+    assert.equal(overlapped, true)
+    for (const reply of parallelReplies) {
+      assert.match(reply, /"type":"done"/u)
+      assert.doesNotMatch(reply, /"type":"error"/u)
     }
 
     await host.close()

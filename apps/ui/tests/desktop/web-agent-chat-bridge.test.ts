@@ -1,4 +1,4 @@
-import { listRealGuguSessions, getRealGuguSession } from '@desktop/external-agents/guguService'
+import { listRealGuguSessions } from '@desktop/external-agents/guguService'
 import { effectScope, ref } from 'vue'
 import { useExternalAgents } from '@desktop/external-agents/composables/useExternalAgents'
 import { getLocale, setLocale } from '@/i18n'
@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest'
 import type { DesktopAgentChatEvent, DesktopAgentHistoryPage, DesktopAgentSessionCommand } from '@gugu/core/desktop'
 import { createDesktopChatEventStream, desktopHistoryToWebShape, getDesktopChatHistory, getDesktopChatHistoryThroughMessage } from '../../src/desktop/shell/agent-chat'
 import { createDesktopChatCommandAccess, listDesktopChatCommands } from '../../src/desktop/shell/chat-command-access'
-import { subscribeDesktopAgentRunChanges } from '../../src/desktop/shell/agent-session-transport'
+import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../../src/desktop/shell/agent-session-transport'
 import { requestDesktopAgentModel, requestDesktopAuxiliaryModel } from '../../src/desktop/account/agent-model-transport'
 import { downloadDesktopAgentAttachment, uploadDesktopAgentAttachment } from '../../src/desktop/shell/agent-attachment-transport'
 
@@ -517,17 +517,24 @@ it('系统续跑提问没有可见用户消息，聊天首屏和智能体列表�
   const item = { id: 8, run_id: 'synthetic', kind: 'question', resolved: false }
   const page = { messages: [], active: false, interactions: [item], pagination: { hasMore: false, oldestId: null } }
   const session = { id: 7, title: '测试会话', isRunning: false, executionPhase: 'waiting_confirmation' }
-  vi.stubGlobal('guguDesktop', {
-    agentSessions: async ({ action }: DesktopAgentSessionCommand) => ({ ok: true, result: action === 'list' ? [session] : page }),
-  })
+  const read = vi.fn(async ({ action }: DesktopAgentSessionCommand) => ({ ok: true, result: action === 'list' ? [session] : page }))
+  vi.stubGlobal('guguDesktop', { agentSessions: read })
   try {
     expect(desktopHistoryToWebShape(page).interactions).toEqual([item])
     expect(await listRealGuguSessions()).toMatchObject([{ state: 'waiting', hasPendingInteraction: true }])
-    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'waiting', hasPendingInteraction: true })
+    const scope = effectScope()
+    try {
+      const agents = scope.run(() => useExternalAgents())!
+      agents.sessions.value = await listRealGuguSessions()
+      read.mockClear()
+      await agents.selectSession('gugu:7')
+      expect(agents.selectedSessionId.value).toBe('gugu:7')
+      expect(read).not.toHaveBeenCalled()
+    } finally { scope.stop() }
     session.executionPhase = 'idle'
     item.resolved = true
     expect(await listRealGuguSessions()).toMatchObject([{ state: 'completed', hasPendingInteraction: false }])
-    expect(await getRealGuguSession('gugu:7')).toMatchObject({ state: 'completed', hasPendingInteraction: false })
+    expect(desktopHistoryToWebShape(page).interactions[0]?.resolved).toBe(true)
   } finally { vi.unstubAllGlobals() }
 })
 
@@ -598,5 +605,84 @@ it('智能体列表在连续输出期间显示运行，收到回复后按终态�
     scope.stop()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  }
+})
+
+it('桌面并发读取按会话合并，副本互不影响，完成后重新读取', async () => {
+  const agentSessions = vi.fn(async (command: DesktopAgentSessionCommand) => ({
+    ok: true, result: command.action === 'list' ? [{ id: 1, title: '原始' }] : { messages: [] },
+  }))
+  vi.stubGlobal('guguDesktop', { agentSessions })
+  try {
+    const list = () => requestDesktopAgentSessions({ action: 'list' })
+    const history = (id: number) => requestDesktopAgentSessions({ action: 'history', id })
+    const [a, b] = await Promise.all([list(), list(), list(), history(1), history(1), history(2)] as const)
+    expect(agentSessions).toHaveBeenCalledTimes(3)
+    a[0]!.title = '本地修改'
+    expect(b[0]!.title).toBe('原始')
+    await list()
+    expect(agentSessions).toHaveBeenCalledTimes(4)
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('并发状态查询不打断列表和历史合并，其他会话的变化只使列表失效', async () => {
+  let changed!: (id: number) => void
+  const calls: string[] = []
+  const gate = Promise.withResolvers<void>()
+  vi.stubGlobal('guguDesktop', {
+    onAgentRunChanged(listener: typeof changed) { changed = listener; return () => {} },
+    async agentSessions(command: DesktopAgentSessionCommand) {
+      calls.push(command.action)
+      await gate.promise
+      return { ok: true, result: command.action === 'list' ? [] : { messages: [] } }
+    },
+  })
+  const stop = subscribeDesktopAgentRunChanges(() => {})
+  try {
+    const read = () => [requestDesktopAgentSessions({ action: 'list' }), requestDesktopAgentSessions({ action: 'history', id: 7 })]
+    const tasks = [...read(), requestDesktopAgentSessions({ action: 'events', id: 9, stateOnly: true }), ...read()]
+    changed(9)
+    gate.resolve()
+    await Promise.all([...tasks, ...read()])
+    expect(calls).toEqual(['list', 'history', 'events', 'list'])
+  } finally { stop(); vi.unstubAllGlobals() }
+})
+
+it('一次原生运行通知的多个消费者共享新读取，下一次通知不得沿用上次在途结果', async () => {
+  const callbacks = new Set<(id: number, interaction?: true, run?: string) => void>()
+  const gate = Promise.withResolvers<void>()
+  const agentSessions = vi.fn(async () => {
+    await gate.promise
+    return { ok: true, result: [] }
+  })
+  vi.stubGlobal('guguDesktop', {
+    agentSessions,
+    onAgentRunChanged(cb: (id: number, interaction?: true, run?: string) => void) {
+      callbacks.add(cb)
+      return () => callbacks.delete(cb)
+    },
+  })
+  const read = () => requestDesktopAgentSessions({ action: 'list' })
+  const reads = [read()]
+  const refresh = vi.fn(() => { reads.push(read()) })
+  const a = subscribeDesktopAgentRunChanges(refresh)
+  const b = subscribeDesktopAgentRunChanges(refresh)
+  try {
+    for (const cb of callbacks) cb(7, true, 'test-run')
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledWith(7, true, 'test-run')
+    expect(agentSessions).toHaveBeenCalledTimes(2)
+    a()
+    for (const cb of callbacks) cb(7)
+    expect(refresh).toHaveBeenCalledTimes(3)
+    expect(agentSessions).toHaveBeenCalledTimes(3)
+    b()
+    expect(callbacks.size).toBe(0)
+  } finally {
+    gate.resolve()
+    a()
+    b()
+    vi.unstubAllGlobals()
+    await Promise.all(reads)
   }
 })

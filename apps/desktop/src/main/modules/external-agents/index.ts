@@ -21,7 +21,7 @@ interface DesktopAgentPorts {
   publish(update: { id: string; delivery: string; seq: number; generation: string }): void
 }
 
-// 每个桌面账号共享一个实例。后台预连接和页面请求共用账本与管理连接。
+// 每个桌面账号共享一个实例。后台恢复和页面请求共用账本。
 export function desktopExternalAgents(ports: DesktopAgentPorts) {
   let active: ExternalService | undefined
   let hub: ExternalDirectory | undefined
@@ -88,7 +88,9 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       })
       active!.resetApprovals()
     },
-    async preconnect() {
+    setMemoryPressure: (level: number) => active?.setMemoryPressure(level),
+    sweepIdleProcesses: () => active?.sweepIdleProcesses(),
+    async startRecovery() {
       if (disposed || !ports.available()) return
       await ensure()
       await active?.preconnect()
@@ -120,7 +122,7 @@ export function desktopExternalAgents(ports: DesktopAgentPorts) {
       )
         throw new Error()
       const source = params.source as { session_id: number; title: string; runId?: string } | undefined
-      if (params.name === 'session_send' && (!source || !Number.isSafeInteger(source.session_id) ||
+      if (params.name === 'agent_send' && (!source || !Number.isSafeInteger(source.session_id) ||
           source.session_id <= 0 || typeof source.title !== 'string')) throw new Error('来源会话无效')
       const args = params.args as Record<string, unknown>
       // 回报通过共享收件箱的可信派单关系核验原 IM，不从工具参数接收回信地址。

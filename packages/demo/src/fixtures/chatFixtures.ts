@@ -2,10 +2,10 @@ import { provide } from 'vue'
 import {
   chatAttachmentImageKey, chatBillingUrlKey, chatCalendarEventsKey, chatCitationSiteKey, chatCommandCatalogKey,
   chatModelCatalogKey, chatSubagentSnapshotKey, chatToolDetailsKey,
-} from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import type { ApprovalAccess } from '@/components/common/gugu-chat/sessions/useSessionApproval'
-import type { ChatSessionAccess, ChatGreetingAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
-import type { ChatImAccess } from '@/components/common/gugu-chat/im/useChatImConnect'
+} from '@/components/common/chat/messages/chatPresentationAccess'
+import type { ApprovalAccess } from '@/components/common/chat/sessions/useSessionApproval'
+import type { ChatSessionAccess, ChatGreetingAccess } from '@/components/common/chat/sessions/useChatSession'
+import type { ChatImAccess } from '@/components/common/chat/im/useChatImConnect'
 import { getDemoLocale, previewText, demoI18n } from '../i18n'
 import { demoEventDate } from './workspaceFixtures'
 import { workflowPace } from '../motion/pace'
@@ -184,20 +184,34 @@ function scriptedRun(text: string, signal?: AbortSignal): ReadableStream<Uint8Ar
         toolStartedAt: startedAt,
       }))
       await wait(workflowPace.toolReply)
-      push({
-        type: 'display_event',
-        item: {
-          kind: 'assistant',
-          eventId: `site-ai-${seq}`,
-          messageId: 9001 + seq * 2,
-          text: reply,
-          runId,
-          roundId,
-          createdAt: new Date().toISOString(),
-          completedAt: new Date().toISOString(),
-          timelineOrder: 2,
-        },
-      })
+      const eventId = `site-ai-${seq}`
+      const messageId = 9001 + seq * 2
+      const replyStartedAt = new Date().toISOString()
+      const chars = Array.from(reply)
+      let partial = ''
+      for (let i = 0; i < chars.length; i += 1) {
+        if (signal?.aborted) {
+          try { controller.close() } catch { /* 上游已经关过 */ }
+          return
+        }
+        partial += chars[i]
+        const done = i === chars.length - 1
+        push({
+          type: 'display_event',
+          item: {
+            kind: 'assistant',
+            eventId,
+            messageId,
+            text: partial,
+            runId,
+            roundId,
+            createdAt: replyStartedAt,
+            ...(done ? { completedAt: new Date().toISOString() } : {}),
+            timelineOrder: 2,
+          },
+        })
+        if (!done) await wait(workflowPace.typeCharacter)
+      }
       push({ type: 'done', core_run_id: runId, run_id: runId })
       controller.close()
     },

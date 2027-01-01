@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { RunIdentity } from '@gugu/agent/models'
 import { desktopImGroupRunEvent } from '../im/desktop-inbox.js'
 import { desktopScheduleImConnection, desktopScheduleImTarget, desktopSchedulePrivateBinding } from '../tasks/desktop-im.js'
-import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
+import { backgroundWaitAnchorKind } from '@gugu/subagent-store/ports'
 import type { Database } from '../data/schema.js'
 
 const destination = z.union([desktopSchedulePrivateBinding, desktopScheduleImTarget.options[1]])

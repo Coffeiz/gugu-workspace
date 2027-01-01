@@ -114,7 +114,7 @@ test('日历侧栏的组间分隔线跟随主题内容色，不受卡片描边�
 test.describe('笔记表格', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test('Markdown 预览的边线、表头与隔行底色跟随主题，悬停不改写底色', async ({ page }) => {
+  test('Markdown 预览的边线、表头与行底色跟随主题，无隔行斑马纹，悬停不改写底色', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/e2e/fixtures/mind-table.html')
     const cells = page.locator('#preview tr > :first-child')
@@ -124,7 +124,7 @@ test.describe('笔记表格', () => {
       const colors = await cells.evaluateAll((nodes, mode) => {
         document.documentElement.dataset.theme = mode
         const sample = document.createElement('span')
-        sample.style.cssText = 'border: 1px solid var(--border-document-table); background: var(--table-header-bg); color: var(--table-row-stripe)'
+        sample.style.cssText = 'border: 1px solid var(--border-document-table); background: var(--table-header-bg)'
         nodes[0].append(sample)
         const reference = getComputedStyle(sample)
         const result = {
@@ -134,7 +134,6 @@ test.describe('笔记表格', () => {
           hover: nodes.map(node => getComputedStyle(node, '::after').opacity),
           border: reference.borderTopColor,
           header: reference.backgroundColor,
-          stripe: reference.color,
         }
         sample.remove()
         return result
@@ -142,21 +141,24 @@ test.describe('笔记表格', () => {
       expect(colors.widths).toEqual(Array(4).fill('1px'))
       expect(colors.borders).toEqual(Array(4).fill(colors.border))
       expect(colors.fills[0]).toBe(colors.header)
-      expect(colors.fills[1]).toBe(colors.fills[3])
-      expect(colors.fills[2]).toBe(colors.stripe)
-      expect(colors.fills[1]).not.toBe(colors.fills[2])
+      // 隔行斑马纹已移除：正文行底色一致，且不与表头同色。
+      expect(colors.fills[1]).toBe(colors.fills[2])
+      expect(colors.fills[2]).toBe(colors.fills[3])
+      expect(colors.fills[1]).not.toBe(colors.fills[0])
       expect(colors.hover).toEqual(['0', '0', '1', '0'])
     }
   })
 
-  test('跨表头、普通行与深色条纹拖选，悬停和选区各自保留，取消后恢复底色', async ({ page }) => {
+  test('跨表头与正文行拖选，悬停和选区各自保留，取消后恢复底色', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/e2e/fixtures/mind-table.html')
     const cells = page.locator('.ne-body tr > :first-child')
     await expect(cells).toHaveCount(4)
     const backgrounds = () => cells.evaluateAll(nodes => nodes.map(cell => getComputedStyle(cell).backgroundColor))
     const initial = await backgrounds()
-    expect(initial[1]).not.toBe(initial[2])
+    // 斑马纹已移除，正文行底色一致，仅表头与正文不同。
+    expect(initial[1]).toBe(initial[2])
+    expect(initial[2]).toBe(initial[3])
     await cells.first().hover()
     await page.mouse.down()
     await cells.nth(2).hover()

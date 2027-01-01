@@ -1,3 +1,4 @@
+import { quotaPercent, resetDuration, windowDuration } from '@gugu/model-gateway/providers/usage-quota'
 import { discoveryText } from '../tools/meta/parameter-summary.js'
 import { tableSegments, supportsTables, tableField } from './tool-table.js'
 import { stableJson, textFence } from '@gugu/model-gateway/projection'
@@ -29,6 +30,51 @@ function numberedNoteDetail(value: Json): Json {
 function shellReceipt(fields: Fields): Fields {
   const { run_id, tool_call_id, max_runtime_seconds, idle_timeout_seconds, ...task } = fields
   return task
+}
+
+// 仅投影本次查询记录的时间。历史重放不能用当前时钟重新计算。
+function usageFields(fields: Fields): Fields {
+  const { items, ...meta } = fields
+  if (!Array.isArray(items)) return fields
+  const now = typeof meta.queried_at === 'string' ? Date.parse(meta.queried_at) : NaN
+  const rows = items.map(item => {
+    const row = object(item)
+    if (!row) return item
+    const { usage, ...out } = row
+    for (const key of ['expired', 'refreshing', 'failed']) if (out[key] === false) delete out[key]
+    const data = object(usage)
+    if (!data) return out
+    if (data.type === 'balance' && Array.isArray(data.wallets)) return { ...out, wallets: data.wallets }
+    if (data.type !== 'quota' || !Array.isArray(data.groups)) return row
+    const credits = object(data.credits)
+    if (credits?.unlimited === true) out.credits = 'unlimited'
+    else if (credits?.balance != null) out.credits = credits.balance
+    else if (typeof credits?.has_credits === 'boolean') out.has_credits = credits.has_credits
+    if (data.reset_credits != null) out.reset_credits = data.reset_credits
+    const windows: Fields[] = []
+    for (const group of data.groups) {
+      const g = object(group)
+      if (!g || !Array.isArray(g.windows) || typeof g.name !== 'string') return row
+      for (const window of g.windows) {
+        const w = object(window)
+        if (!w || typeof w.window_minutes !== 'number' || typeof w.remaining_percent !== 'number') return row
+        const entry: Fields = {}
+        if (g.name.toLowerCase() !== row.driver || data.groups.length > 1) entry.group = g.name
+        entry.window = windowDuration(w.window_minutes)
+        entry.remaining = quotaPercent(w.remaining_percent)
+        if (w.disabled) entry.disabled = true
+        if (typeof w.reset_at === 'string' && Number.isFinite(Date.parse(w.reset_at))) {
+          if (Number.isFinite(now)) entry.reset_in = resetDuration(w.reset_at, now)
+          entry.reset_at = w.reset_at
+        }
+        windows.push(entry)
+      }
+    }
+    if (windows.length) out.windows = windows
+    return out
+  })
+  const single = rows.length === 1 && object(rows[0])
+  return single ? { ...single, ...meta } : { ...meta, items: rows }
 }
 
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
@@ -142,7 +188,7 @@ function scalar(value: Json, prefix: string, lines: string[]): void {
 }
 
 // 只展开协作工具的成功协议外壳。嵌套业务 data、第三方工具和错误详情保持原样。
-const collaborationTools = new Set(['agent_create', 'agent_list', 'agent_read', 'agent_send',
+const collaborationTools = new Set(['agent_usage', 'agent_create', 'agent_list', 'agent_read', 'agent_send',
   'agent_wait', 'agent_cancel', 'agent_respond', 'agent_set'])
 
 export function formatReceiptFields(fields: Record<string, unknown>): string {
@@ -181,7 +227,56 @@ function batchSummary(fields: Fields): string[] | undefined {
   return lines
 }
 
-function projectText(name: string, content: Json, isError: boolean, hostProjected = false, discovered?: Map<string, string>) {
+// 只在模型请求中解释交互协议。题目标签必须来自同一个调用，不能从相邻卡片推测。
+function questionDefinitions(input: Json | undefined): Json[] {
+  if (typeof input === 'string') {
+    try { input = JSON.parse(input) as Json } catch { return [] }
+  }
+  const questions = object(input)?.questions
+  return Array.isArray(questions) ? questions : []
+}
+
+function answerFields(answer: Fields, options?: Json): Fields {
+  const { option_id, selected_option_ids, option_ids, custom_answer, text, value, ...rest } = answer
+  const ids = selected_option_ids ?? option_ids ?? (option_id == null || option_id === '__custom_reply__' ? [] : [option_id])
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) return answer
+  // 含分隔符的 ID 保留逐项编号，避免误读成多个选项。
+  if (ids.length) rest.option_ids = ids.some(id => /[,\r\n]/u.test(id)) ? ids : ids.join(',')
+  let label = text
+  if (typeof text === 'string' && typeof custom_answer === 'string' && text.endsWith('\n' + custom_answer))
+    label = text.slice(0, -custom_answer.length - 1)
+  if (label == null && ids.length && Array.isArray(options)) {
+    const labels = ids.map(id => object(options.find(item => object(item)?.id === id))?.label)
+    if (labels.every(item => typeof item === 'string')) label = labels.join('、')
+  }
+  if (label != null && (ids.length || label !== custom_answer)) rest.text = label
+  if (custom_answer != null) rest.custom_answer = custom_answer
+  if (value != null && value !== option_id && value !== custom_answer && value !== text &&
+    !(Array.isArray(value) && value.length === ids.length && value.every((id, i) => id === ids[i]))) rest.value = value
+  return rest
+}
+
+function askUserFields(fields: Fields, input: Json | undefined, failed: boolean): Fields {
+  const { interaction_id, prompt_id, ...receipt } = fields
+  const result = object(receipt.value)
+  if (!result || (result.kind !== 'choice' && result.kind !== 'question')) return receipt
+  const { prompt_id: prompt, ...detail } = result
+  if (failed || receipt.status !== 'answered' || (detail.status !== 'selected' && detail.status !== 'answered'))
+    return { ...receipt, value: detail }
+  const { status, value, ...metadata } = receipt
+  const { status: selection, answers, ...answer } = detail
+  if (!Array.isArray(answers)) return { ...metadata, ...answerFields(answer) }
+  const questions = questionDefinitions(input)
+  return { ...metadata, answers: answers.map(item => {
+    const row = object(item)
+    if (!row) return item
+    const question = object(questions.find(q => object(q)?.id === row.question_id))
+    return answerFields(row, question?.options)
+  }) }
+}
+
+function projectText(name: string, content: Json, isError: boolean, hostProjected = false, model?: { discovered: Map<string, string>; input?: Json }) {
+  const discovered = model?.discovered
   name = canonicalAgentToolName(name)
   const builtin = !name.startsWith('mcp_') && filterConfiguredAgentTools([name]).length > 0
   let value = content
@@ -206,14 +301,19 @@ function projectText(name: string, content: Json, isError: boolean, hostProjecte
     return { content: JSON.stringify(Array.isArray(results)
       ? { ...fields, results: results.map(discoveryText) } : fields) }
   }
+  const askUser = model && builtin && name === 'ask_user'
+  const projected = askUser && fields ? askUserFields(fields, model.input, failed) : fields
   const state = builtin && fields?.pending === true ? 'waiting'
     : fields?.status ?? (name === 'send_item' && fields?.delivery_status === 'partial' ? 'partial' : undefined)
-  const outcome = typeof state === 'string' && ['partial', 'unknown', 'cancelled', 'waiting', 'deferred'].includes(state)
+  const outcome = typeof state === 'string' && (['partial', 'unknown', 'cancelled', 'waiting', 'deferred'].includes(state)
+    || askUser && ['expired', 'aborted', 'failed', 'error'].includes(state))
     ? state : failed ? 'error' : 'success'
   const lines = ['[tool_result]' + name + ' · ' + outcome]
   const payload = !failed && collaborationTools.has(name) && fields?.ok === true && Object.keys(fields).length === 2
     ? object(fields.data) : undefined
-  const visible = payload ?? (fields && builtin ? visibleFields(name, fields, failed, outcome) : value)
+  const visible = name === 'agent_usage' && builtin && !failed && fields
+    ? usageFields(payload ?? fields)
+    : payload ?? (projected && builtin ? visibleFields(name, projected, failed, outcome) : value)
   const tables = (builtin || hostProjected) && !failed && supportsTables(name)
     && state !== 'failed' && state !== 'error' && fields?.success !== false && fields?.ok !== false
     && fields?.delivery_status !== 'failed' && fields?.delivery_status !== 'unknown'
@@ -240,27 +340,35 @@ export function formatToolResult(name: string, content: string, isError: boolean
 
 /** 只改变模型投影中的文本，保留历史 JSON、原生媒体块和工具调用关联。 */
 export function formatToolResults(messages: readonly CanonicalMessage[]): CanonicalMessage[] {
-  const names = new Map<string, string>()
+  const calls = new Map<string, Fields>()
   // 保留历史事件和消息边界。只有同轮结果已经携带完全相同的契约时，才把事件投影成引用。
   const discovered = new Map<string, string>()
+  function projectCall(id: Json | undefined, name: Json | undefined, content: Json, isError: boolean) {
+    const call = calls.get(String(id))
+    return projectText(String(name ?? call?.name ?? 'tool'), content, isError, false,
+      { discovered, input: call?.arguments ?? call?.input })
+  }
   return messages.map(message => {
     if (message.role === 'assistant') discovered.clear()
     if (message.role === 'tool' && typeof message.content === 'string') {
-      const name = message.tool_name ?? message.name ?? names.get(String(message.tool_call_id))
-      return { ...message, ...projectText(String(name ?? 'tool'), message.content, message.is_error === true, false, discovered) }
+      return { ...message, ...projectCall(message.tool_call_id, message.tool_name ?? message.name,
+        message.content, message.is_error === true) }
     }
     if (!Array.isArray(message.content)) return message
     return { ...message, content: message.content.map(value => {
       const block = object(value)
       if (!block) return value
       if ((block.type === 'tool_call' || block.type === 'tool_use') && typeof block.id === 'string' && typeof block.name === 'string')
-        names.set(block.id, block.name)
+        calls.set(block.id, block)
       if (block.type === 'tool-schema' && typeof block.tool_name === 'string' && block.schema
         && discovered.get(block.tool_name) === stableJson(block.schema))
         return { type: 'text', text: '工具定义见本轮 search_tools 回执，工具名：' + block.tool_name }
       if (block.type !== 'tool_result') return value
-      const name = typeof block.tool_name === 'string' ? block.tool_name : names.get(String(block.tool_call_id ?? block.tool_use_id))
-      if (!Array.isArray(block.content)) return { ...block, ...projectText(name ?? 'tool', block.content ?? '', block.is_error === true, false, discovered) }
+      const id = block.tool_call_id ?? block.tool_use_id
+      const toolName = typeof block.tool_name === 'string' ? block.tool_name : undefined
+      if (!Array.isArray(block.content))
+        return { ...block, ...projectCall(id, toolName, block.content ?? '', block.is_error === true) }
+      const name = toolName ?? String(calls.get(String(id))?.name ?? 'tool')
       // 媒体引用由宿主重新授权和还原，只为文字说明添加字段标记。
       return { ...block, content: block.content.map(item => {
         const part = object(item)

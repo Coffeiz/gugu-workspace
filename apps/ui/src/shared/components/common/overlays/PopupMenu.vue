@@ -22,8 +22,9 @@ const props = defineProps({
   placement: { type: String as PropType<'bottom' | 'top' | 'auto'>, default: 'bottom' },
   position: { type: Object as PropType<{ x: number; y: number } | null>, default: null },
   centered: { type: Boolean, default: false },
-  horizontalAlign: { type: String as PropType<'start' | 'center'>, default: 'center' },
+  horizontalAlign: { type: String as PropType<'start' | 'center' | 'end'>, default: 'center' },
   matchAnchorWidth: { type: Boolean, default: false },
+  minAnchorWidth: { type: Boolean, default: false },
   style: { type: Object as PropType<Record<string, string | number | undefined>>, default: () => ({}) },
 })
 const emit = defineEmits<{ 'after-leave': [] }>()
@@ -68,11 +69,12 @@ function position() {
   if (!rect) return
   const measuredWidth = popupRef.value?.offsetWidth || rect.width
   const anchorWidth = props.matchAnchorWidth ? Math.min(rect.width, Math.max(0, window.innerWidth - 12)) : undefined
-  const popupWidth = anchorWidth ?? (props.placement === 'bottom' ? Math.max(rect.width, measuredWidth) : measuredWidth)
+  const enforceMinWidth = anchorWidth === undefined && (props.minAnchorWidth || props.placement === 'bottom')
+  const popupWidth = anchorWidth ?? (enforceMinWidth ? Math.max(rect.width, measuredWidth) : measuredWidth)
   const popupHeight = popupRef.value?.offsetHeight || 0
   const rawLeft = props.horizontalAlign === 'center'
     ? rect.left + (rect.width - popupWidth) / 2
-    : rect.left
+    : props.horizontalAlign === 'end' ? rect.right - popupWidth : rect.left
   const placeAbove = props.placement === 'top' || (
     props.placement === 'auto' && rect.bottom + 5 + popupHeight > window.innerHeight - 6
   )
@@ -87,8 +89,9 @@ function position() {
     : Math.max(6, Math.min(rawTop, window.innerHeight - popupHeight - 6))
   popupStyle.value = {
     ...popupStyle.value, ...props.style, left: `${left}px`, top: `${top}px`,
+    '--popup-anchor-width': `${rect.width}px`,
     width: anchorWidth === undefined ? props.style.width : `${anchorWidth}px`,
-    minWidth: anchorWidth === undefined && props.placement === 'bottom' ? `${rect.width}px` : undefined,
+    minWidth: enforceMinWidth ? `${rect.width}px` : undefined,
     visibility: undefined,
     zIndex: popupZ.value || nextZ(),
   }
@@ -110,7 +113,7 @@ watch(() => props.style, (value, oldValue) => {
   popupStyle.value = next
   if (props.show) refresh()
 }, { deep: true })
-watch(() => [props.anchor, props.position, props.placement, props.centered, props.horizontalAlign, props.matchAnchorWidth], () => {
+watch(() => [props.anchor, props.position, props.placement, props.centered, props.horizontalAlign, props.matchAnchorWidth, props.minAnchorWidth], () => {
   if (props.show) refresh()
 })
 watch(() => props.anchor, () => { if (props.show) void nextTick(observePopupSize) })
@@ -146,7 +149,7 @@ defineExpose({ contains: (target: Node) => !!popupRef.value?.contains(target), e
 <style scoped>
 /* 内容超过一屏时限制在视口内并内部滚动（如模型列表 7000px+），否则定位钳位会把
    弹层整个推到视口外且无法滚动查看；transparent 变体同样受此兜底。 */
-.popup-menu-host { max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; padding: var(--popup-surface-padding); border: 1px solid var(--popup-surface-border); border-radius: var(--popup-surface-radius); background: var(--popup-surface-bg); box-shadow: var(--popup-surface-shadow), inset 0 1px 0 var(--popup-surface-highlight); backdrop-filter: var(--popup-surface-blur); -webkit-backdrop-filter: var(--popup-surface-blur); }
+.popup-menu-host { box-sizing: border-box; max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; padding: var(--popup-surface-padding); border: 1px solid var(--popup-surface-border); border-radius: var(--popup-surface-radius); background: var(--popup-surface-bg); box-shadow: var(--popup-surface-shadow), inset 0 1px 0 var(--popup-surface-highlight); backdrop-filter: var(--popup-surface-blur); -webkit-backdrop-filter: var(--popup-surface-blur); }
 :global(.popup-menu-host.popup-menu-host--transparent) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; overflow: visible; }
 /* 动画期间宿主参与合成，结束后由内部 surface 独自绘制模糊。 */
 :global(.popup-menu-host--transparent.popup-menu-host--animated-blur:is(.menu-pop-enter-active, .menu-pop-leave-active)) { border-radius: var(--popup-surface-radius); backdrop-filter: var(--popup-surface-blur); -webkit-backdrop-filter: var(--popup-surface-blur); }

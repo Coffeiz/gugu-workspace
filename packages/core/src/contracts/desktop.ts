@@ -70,6 +70,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.cancelRun',
   'agent.sessions.startRun',
   'agent.memory.invalidateEmbedding',
+  'agent.rag.releaseSnapshot',
   'agent.memory.resumeReflections',
   'agent.memory.read',
   'agent.memory.sync',
@@ -102,6 +103,7 @@ export const DESKTOP_METHODS = [
   'notifications.list',
   'notifications.countUnread',
   'notifications.read',
+  'notifications.clear',
   'schedules.list',
   'schedules.get',
   'schedules.create',
@@ -510,7 +512,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'tracking'; id: number; command: import('../sessions/tracking.js').TrackingCommand }
   | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
-  | { action: 'resume'; id: number; runId: string; operationId: string }
+  | { action: 'resume'; id: number; runId: string; operationId: string; eventsOnly?: boolean }
   | { action: 'disconnect'; operationId: string }
   | { action: 'cancelRun'; id: number; runId: string }
   | ({ action: 'respond'; id: number; runId: string; promptId: number } &
@@ -525,7 +527,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
   | { action: 'check-send-credits'; id?: number; modelId?: string }
-  | { action: 'send'; stream?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
+  | { action: 'send'; stream?: boolean; eventsOnly?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
   contextTokens?: number
@@ -747,6 +749,7 @@ export type DesktopScheduleCommand =
   | { action: 'count-unread-notifications' }
   | { action: 'list-notifications'; before?: number; unreadOnly?: boolean }
   | { action: 'read-notifications'; ids: number[] }
+  | { action: 'clear-notifications'; id?: number; source?: 'system' | 'scheduled_task' }
   | { action: 'channels' }
   | { action: 'targets'; platform: string }
   | { action: 'list'; before?: number; eventId?: number }

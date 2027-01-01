@@ -352,8 +352,8 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
           continue
         }
         const delta = record(event.delta), deltaType = text(delta.type)
-        // MiniMax 偶尔把工具参数增量发到思考块，旧 Anthropic SDK 会跳过该增量。
-        if (input.policy.name === 'minimax' && deltaType === 'input_json_delta' && block.block.type === 'thinking') continue
+        // MiniMax 偶尔把工具参数增量发到非工具块（思考块或文本块），旧 Anthropic SDK 会跳过该增量。
+        if (input.policy.name === 'minimax' && deltaType === 'input_json_delta' && block.block.type !== 'tool_use') continue
         if (deltaType === 'text_delta' && block.block.type === 'text') {
           const addition = text(delta.text)
           block.block.text = text(block.block.text) + addition

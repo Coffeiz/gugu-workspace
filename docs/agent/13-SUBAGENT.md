@@ -94,8 +94,10 @@ flowchart TB
 - 桌面主会话和已验证的 IM 主人会话可启用后台等待。Web Host 按委派端口装配。后台等待和父 Run 终态同事务保存，领取和唤醒入队也在同一事务内完成。重放不会延长原期限。
 - 短 ID 默认指向最新执行。同一账号和父会话可跨父 Run 查已结束的执行。仍在运行时，跨父 Run 等待要求原派单启用 `allow_background_report`。后台等待绑定登记时的执行，宿主是否支持后台等待另行检查。
 - 续聊复核工作区和资源授权，沿用子会话检查点中可持久化的历史及压缩摘要。按当前授权重建工具目录，复用共享上下文预算和摘要服务。相同条件下保持系统指令、工具和历史前缀稳定，压缩或授权变化可能改变前缀。实际命中和计费由模型服务决定。
-- `childId` 为 8 位小写十六进制。每次派单最多附 32 个资源引用。`agent_read` 可用 limit 和 cursor 分页查看消息与已结束工具摘要。`timeout` 为 1–600 的整数秒，统一工具省略时默认 60 秒。
-- 例如等待 30 秒，到期时仍在运行就返回超时，不能据此重新派单。若领取后台记录时已进入终态，则按完成处理，再区分 `completed`、`partial`、`failed` 和 `cancelled`。授权被拒时检查角色与资源引用，回执丢失时先检查原执行。
+- `childId` 为 8 位小写十六进制。每次派单最多附 32 个资源引用。`agent_read` 可用 `limit` 和 `cursor` 分页查看消息与已结束工具摘要，用 `run_id` 筛选轮次。查旧执行时以 `rounds` 内的编号为准，顶层仍描述当前执行。`timeout` 为 1–600 的整数秒，放在 targets 同级，省略时默认 600 秒。空对象等待收件箱不带超时。
+- 新运行中父会话追加的指令与收件箱消费标记在同一检查点事务提交。`agent_read` 按顺序返回标记为 `source=parent_agent` 的消息，时间为消费时间。后续执行恢复指令文本，不继承临时提醒或附件授权。已完成答复后再追加时，保留前段答复并交付增补。
+- 批量等待按登记时的运行编号观察子任务，续聊不会替换目标。读取终态可以重复，唤醒领取和加密回执入箱同事务提交。
+- 例如等待 30 秒，到期时仍在运行就返回超时，不能据此重新派单。单目标子任务按持久化完成时间与截止时间比较，按时完成才按终态处理，再区分 `completed`、`partial`、`failed` 和 `cancelled`。授权被拒时检查角色与资源引用，回执丢失时先检查原执行。
 
 子任务终态和加密报告随持久化提交。未读报告和子 Agent 发给父会话的进度消息按 owner 和会话读取，来源 Run 仍用于授权、追溯和解密。发给子 Agent 的追加指令仍绑定目标执行。父 Agent 保存已吸收结果的 checkpoint 时，同事务登记已读，已读条目自动退出未读索引，加密报告和防重记录继续保留。
 
@@ -111,12 +113,12 @@ Desktop 继续观察处于内部等待的 Run，直到终态、需要用户处�
 
 ## 源码入口
 
-- [工具与输入限制](../../packages/core/src/subagent/tools.ts)
+- [工具与输入限制](../../packages/agent/src/subagent/tools.ts)
 - [角色预设](../../packages/agent/src/subagent/searcher/definition.ts)
-- [委派与续聊](../../packages/core/src/subagent/service.ts)
-- [交付与等待目标](../../packages/core/src/subagent/delivery-store.ts)
+- [委派与续聊](../../packages/agent/src/subagent/service.ts)
+- [交付与等待目标](../../packages/subagent-store/src/delivery-store.ts)
 - [运行循环](../../packages/agent/src/runner/loop.ts)
-- [后台等待](../../packages/core/src/subagent/background-wait.ts)
-- [清理条件](../../packages/core/src/subagent/retention.ts)
+- [后台等待](../../packages/subagent-store/src/background-wait.ts)
+- [清理条件](../../packages/subagent-store/src/retention.ts)
 - [服务端装配](../../apps/web-host/src/startup/agent.ts)
 - [桌面调度](../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)

@@ -1,4 +1,9 @@
 {
+  "tests/sessions/session-rename-and-usage.test.ts": {
+    "markers": [],
+    "layer": "L2",
+    "purpose": "contract"
+  },
   "tests/agent/subagent/delivery-store.test.ts": {
     "markers": [],
     "layer": "L2",
@@ -1399,6 +1404,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/rag/session-index-plan.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/rag/ttl-cache.test.ts": {
     "markers": [],
     "layer": "L1",
@@ -1607,6 +1617,11 @@
     "purpose": "contract"
   },
   "tests/scheduled-tasks/owner-context.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
+  "tests/scheduled-tasks/scene-tools.test.ts": {
     "markers": [],
     "layer": "L1",
     "purpose": "contract"

@@ -4,6 +4,7 @@ import {
   buildCron,
   combineScheduleDateTime,
   cronLabel,
+  formatScheduleDateTime,
   normalizeWeeklyDays,
   parseCron,
   scheduleDateTimeValue,
@@ -76,6 +77,8 @@ describe('scheduleCron', () => {
     expect(combineScheduleDateTime('2026-09-05', '18:30')).toBe('2026-09-05T18:30:00')
     expect(combineScheduleDateTime('2026-09-05', '')).toBeNull()
     expect(splitScheduleDateTime('2026-09-05T10:30:00Z')).toEqual({ date: '2026-09-05', time: '18:30' })
+    // 跨日边界：UTC 深夜仍属于 Asia/Shanghai 的次日
+    expect(formatScheduleDateTime(Date.UTC(2026, 11, 31, 23, 56))).toEqual({ date: '2027-01-01', time: '07:56' })
     expect(scheduleDateTimeValue('2026-09-05', '18:30')).toBeLessThan(scheduleDateTimeValue('2026-09-05', '19:30')!)
   })
 })

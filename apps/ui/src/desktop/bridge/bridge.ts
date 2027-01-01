@@ -333,60 +333,89 @@ function scheduleFields(data: Record<string, unknown>) {
     .filter(([, value]) => value !== undefined))
 }
 
+type PreviewWatcher = {
+  subscribers: Set<{ listeners: Record<string, () => void>; background: boolean }>
+  stop: () => void
+}
+const previewWatchers = new Map<string, PreviewWatcher>()
+
 function watchPreviewChanges(action: string, listeners: Record<string, () => void>, background = false) {
   if (!createPreviewBridge()) return
-  const controller = new AbortController()
-  let retry: number | undefined
-  let delay = 1_000
-  const pending = new Set<() => void>()
-  const flush = () => {
-    if (!background && document.visibilityState !== 'visible') return
-    for (const listener of pending) listener()
-    pending.clear()
-  }
-  async function connect() {
-    try {
-      const response = await fetch(agentSessionPreviewPath, {
-        method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-        body: JSON.stringify({ method: 'agentSessions', args: [{ action }] }),
-      })
-      if (!currentPreviewWorkspace(response) || !response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-        await response.body?.cancel()
-        return
-      }
-      const reader = response.body.getReader()
-      const decoder = createAgentChatSseDecoder()
+  const subscriber = { listeners, background }
+  let watcher = previewWatchers.get(action)
+  if (!watcher) {
+    const subscribers: PreviewWatcher['subscribers'] = new Set()
+    const controller = new AbortController()
+    let retry: number | undefined
+    let delay = 1_000
+    const pending = new Set<() => void>()
+    const flush = () => {
+      if (document.visibilityState !== 'visible') return
+      for (const listener of [...pending]) listener()
+      pending.clear()
+    }
+    async function connect() {
       try {
-        while (!controller.signal.aborted) {
-          const { done, value } = await reader.read()
-          if (done || controller.signal.aborted) break
-          for (const raw of decoder.push(value)) {
-            const event = JSON.parse(raw)
-            if (!Object.hasOwn(listeners, event.type)) continue
-            delay = 1_000
-            pending.add(listeners[event.type]!)
-            flush()
-          }
+        const response = await fetch(agentSessionPreviewPath, {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({ method: 'agentSessions', args: [{ action }] }),
+        })
+        if (!currentPreviewWorkspace(response) || !response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+          await response.body?.cancel()
+          return
         }
-      } finally {
-        await reader.cancel().catch(() => {})
-        reader.releaseLock()
-      }
-    } catch { /* 重连后重新读取当前数据。 */ }
-    finally {
-      if (!controller.signal.aborted) {
-        retry = window.setTimeout(() => void connect(), delay)
-        delay = Math.min(delay * 2, 30_000)
+        const reader = response.body.getReader()
+        const decoder = createAgentChatSseDecoder()
+        try {
+          while (!controller.signal.aborted) {
+            const { done, value } = await reader.read()
+            if (done || controller.signal.aborted) break
+            for (const raw of decoder.push(value)) {
+              const event = JSON.parse(raw)
+              let matched = false
+              for (const sub of subscribers) {
+                if (!Object.hasOwn(sub.listeners, event.type)) continue
+                matched = true
+                const cb = sub.listeners[event.type]!
+                if (sub.background || document.visibilityState === 'visible') cb()
+                else pending.add(cb)
+              }
+              if (matched) delay = 1_000
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
+        }
+      } catch { /* 重连后重新读取当前数据。 */ }
+      finally {
+        if (!controller.signal.aborted) {
+          retry = window.setTimeout(() => void connect(), delay)
+          delay = Math.min(delay * 2, 30_000)
+        }
       }
     }
+    document.addEventListener('visibilitychange', flush)
+    void connect()
+    watcher = {
+      subscribers,
+      stop: () => {
+        controller.abort()
+        window.clearTimeout(retry)
+        document.removeEventListener('visibilitychange', flush)
+      },
+    }
+    previewWatchers.set(action, watcher)
   }
-  document.addEventListener('visibilitychange', flush)
-  void connect()
+  const current = watcher
+  current.subscribers.add(subscriber)
   return () => {
-    controller.abort()
-    window.clearTimeout(retry)
-    document.removeEventListener('visibilitychange', flush)
+    current.subscribers.delete(subscriber)
+    if (current.subscribers.size === 0 && previewWatchers.get(action) === current) {
+      previewWatchers.delete(action)
+      current.stop()
+    }
   }
 }
 
@@ -426,6 +455,11 @@ export const desktopNotifications = {
     }
   },
   markRead: (ids: number[]) => requestSchedule({ action: 'read-notifications', ids }),
+  clear: (id?: number, source?: 'system' | 'scheduled_task') => requestSchedule({
+    action: 'clear-notifications',
+    ...(id === undefined ? {} : { id }),
+    ...(source === undefined ? {} : { source }),
+  }),
   onChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onScheduleChanged?.(listener),
 }
 

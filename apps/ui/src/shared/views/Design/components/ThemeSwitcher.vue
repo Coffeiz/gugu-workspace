@@ -6,7 +6,7 @@
     </div>
     <div v-if="!fixedSystemTheme" class="control-cluster">
       <span class="control-label">{{ t('onboardingUi.style.mode') }}</span>
-      <SegmentedTabs :tabs="tabs" :aria-label="t('onboardingUi.style.mode')" :model-value="modelValue"
+      <SegmentedTabs :tabs="tabs" size="compact" :aria-label="t('onboardingUi.style.mode')" :model-value="modelValue"
         @update:model-value="selectTheme" />
     </div>
   </div>

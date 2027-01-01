@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
-import FileCardSurface from '@/components/common/gugu-chat/messages/tools/FileCardSurface.vue'
+import FileCardSurface from '@/components/common/chat/messages/tools/FileCardSurface.vue'
 import { label, local } from '../utils/locale'
 import type { ExternalMessage, MediaContent } from '../types'
 

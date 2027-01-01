@@ -4,6 +4,8 @@
   textarea,
   [contenteditable]:not([contenteditable='false'])
 ) {
+  /* 表单控件不继承正文的字重，显式绑定 regular 令牌，改令牌即可全站生效。 */
+  font-weight: var(--font-weight-regular);
   caret-color: var(--input-caret-color);
 }
 
@@ -51,12 +53,10 @@
   border-color: var(--input-border-focus);
 }
 
-/* 设置中的选择和操作保持紧凑，文字输入与紧随其后的操作沿用标准表单高度。 */
-:is(.pm-content-body, .settings-controls) :is(.select-popup-trigger, .app-action-button) {
+/* 设置区整组继承紧凑尺寸，控件顺序、换行和禁用状态不影响高度。 */
+.pm-content-body, .settings-controls {
   --input-control-height: var(--control-height-sm);
-}
-:is(.pm-content-body, .settings-controls) input.form-input + .app-action-button {
-  --input-control-height: var(--control-height-md);
+  --input-text-line-height: var(--input-control-height);
 }
 
 :is(.auth-page, .notif-page) .field > label.form-field-title {
@@ -75,7 +75,7 @@
   width: 100%; padding: var(--space-sm) var(--space-md); border-radius: 9px;
   border: 1px solid var(--input-border);
   background: var(--input-bg);
-  min-height: var(--control-height-md); box-sizing: border-box;
+  min-height: var(--input-control-height); box-sizing: border-box;
   font-size: var(--font-size-ui); line-height: var(--line-height-ui); font-family: var(--font-sans);
   color: var(--text-primary); outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -132,7 +132,7 @@ select { line-height: var(--line-height-body); vertical-align: middle; }
 /* 个人设置、接入面板与设计页复用相同的字段排版。 */
 .pm-section-label { line-height: var(--line-height-ui); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); color: var(--content-heading); text-transform: uppercase; letter-spacing: var(--tracking-label); margin-bottom: 0; }
 .pm-field label, .pm-field-name { line-height: var(--line-height-ui); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-primary); }
-.pm-field-row { min-height: var(--control-height-md); display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.pm-field-row { min-height: var(--input-control-height); display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
 .pm-field-desc { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-xs); }
 .pm-field-hint { font-size: var(--font-size-sm); line-height: var(--line-height-body); color: var(--content-secondary); }
 .pm-style-group { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-xs); max-width: 100%; }

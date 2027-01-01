@@ -24,7 +24,7 @@ import type { AgentPromptSpec } from '@gugu/agent/interactions/prompt-descriptio
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'session_set' | 'session_interact' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
+  action: 'image_search' | 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'organize_mail' | 'unpin_message' | 'agent_set' | 'session_interact' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'background_task' | 'open_item' | 'send_item' | 'delete_item' | 'delete_project' | 'view_media' | 'send_email' | 'note_delete' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -121,7 +121,19 @@ export function createSqliteToolConfirmation(
       let context: AgentPromptSpec['context'] = {}
       if (action === 'note_delete') {
         const nodeId = (input as { node_id?: unknown } | null)?.node_id
-        summary = `删除笔记 #${typeof nodeId === 'number' ? nodeId : '未知'}（软删除，可恢复）`
+        if (typeof nodeId === 'number' && Number.isSafeInteger(nodeId) && nodeId > 0) {
+          const row = await tx.selectFrom('mind_nodes')
+            .select(['id', 'title', 'content_plain'])
+            .where('user_id', '=', owner(identity))
+            .where('id', '=', nodeId)
+            .where('deleted_at', 'is', null)
+            .executeTakeFirst()
+          const raw = (row?.title?.trim() || row?.content_plain?.trim()?.split('\n')[0] || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim()
+          const label = Array.from(raw).slice(0, 60).join('') || `未命名笔记 #${nodeId}`
+          summary = `将删除笔记：${label}，共 1 篇，此操作可恢复`
+        } else {
+          summary = '将删除笔记（目标未能解析，请重新指定）'
+        }
       } else if (action === 'background_task') {
         if (!input || typeof input !== 'object' || !('task_id' in input) || typeof input.task_id !== 'string')
           throw new CoreError('invalid_request', '后台任务无效')
@@ -217,7 +229,7 @@ export function createSqliteToolConfirmation(
         const item = input as { target: 'trash' | 'archive' | 'read' | 'unread'; uid: number; account: string }
         const label = { trash: '移入垃圾箱', archive: '归档', read: '标为已读', unread: '标为未读' }[item.target]
         summary = `${label} · 邮箱 ${item.account} · 邮件 UID ${item.uid}`
-      } else if (action === 'unpin_message' || action === 'session_set' || action === 'session_interact') {
+      } else if (action === 'unpin_message' || action === 'agent_set' || action === 'session_interact') {
         if (!describeTarget) throw new CoreError('conflict', '会话确认不可用')
         const description = await describeTarget(tx, identity, input, snapshot)
         summary = typeof description === 'string' ? description : description.body
@@ -238,7 +250,7 @@ export function createSqliteToolConfirmation(
         summary = canvasConfirmationLabels[action]
       }
       return { kind: 'confirm', title: action === 'send_email' ? '请确认发送邮件' : '请确认操作', body: summary, context, options: [
-        { id: 'confirm', label: action === 'send_email' ? '确认发送' : action === 'session_set' ? '确认修改' : '确认', actionType: 'confirm' },
+        { id: 'confirm', label: action === 'send_email' ? '确认发送' : action === 'agent_set' ? '确认修改' : '确认', actionType: 'confirm' },
         { id: 'cancel', label: '取消', actionType: 'cancel' },
       ], expiresMinutes: 5 }
     },

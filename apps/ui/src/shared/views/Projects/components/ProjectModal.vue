@@ -206,7 +206,7 @@ function setStage(key: string) {
 }
 .modal button { outline: none; }
 .modal.project-modal-no-files .modal-left { width: 100%; flex: 1; }
-.modal.project-modal-native .modal-left { width: var(--desktop-project-sidebar-width); }
+.modal.project-modal-native .modal-left { width: var(--desktop-project-sidebar-width, 300px); }
 
 /* ── 左栏 ── */
 .modal-left {

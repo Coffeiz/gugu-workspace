@@ -8,6 +8,11 @@ export function manual(id: ExternalAgentDriverId) {
 
 export function loginLabel(conn: ExternalAgentConnection) {
   const { state } = conn
+  if (conn.driverId === 'minimax') {
+    if (state === 'error') return local('重试', 'Retry', '再試行')
+    if (state === 'needs_login') return local('重新登录', 'Sign in again', '再ログイン')
+    return local('登录', 'Sign in', 'ログイン')
+  }
   if (!manual(conn.driverId)) return local('连接', 'Connect', '接続')
   if (state === 'error') return local('重试', 'Retry', '再試行')
   if (state === 'needs_login') return local('重新登录', 'Sign in again', '再ログイン')

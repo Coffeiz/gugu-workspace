@@ -4,28 +4,26 @@ import { projectSkillDirectoryEntry } from '../../skills/bundle.js'
 import { createFileSkillDefinitions, isUserSkillBundleEnabled } from '../../skills/bundle-store.js'
 import type { SkillMetadata } from '../../skills/contracts.js'
 import { createAgentSkillRuntimePorts } from '../../skills/runtime.js'
-import { imAllowsBuiltinSkill } from '../im/tools.js'
-import { selectScheduledAgentScene } from '../policy.js'
+import { sceneAllowsBuiltinSkill, selectScheduledAgentScene } from '../policy.js'
 
 /** 技能索引和正文读取使用同一份任务技能注册器。 */
 export async function createScheduledTaskSkillRuntime(options: {
   identity: RunIdentity
   channels?: readonly string[]
-  groupChat: boolean
   builtins: readonly BuiltinSkillDefinition[]
   dataRoot?: string
   mapPath?: Parameters<typeof createFileSkillDefinitions>[0]['mapPath']
   fingerprint(ownerId: string): string
 }) {
   const { identity, dataRoot } = options
-  const scene = selectScheduledAgentScene(options.channels, options.groupChat)
-  const builtins = scene === 'im' ? options.builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : options.builtins
+  const scene = selectScheduledAgentScene(options.channels)
+  const builtins = options.builtins.filter(skill => sceneAllowsBuiltinSkill(scene, skill.key))
   const isFileSkillEnabled = dataRoot
     ? (ownerId: string, id: string, source?: SkillMetadata['storage_source']) => isUserSkillBundleEnabled(dataRoot, ownerId, id, source)
     : undefined
   const fileSkills = dataRoot && isFileSkillEnabled ? (await createFileSkillDefinitions({
     dataRoot, ownerId: identity.ownerId,
-    mapPath: options.groupChat ? () => undefined : options.mapPath ?? (() => undefined),
+    mapPath: options.mapPath ?? (() => undefined),
     isEnabled: isFileSkillEnabled,
   })).definitions : []
   return createAgentSkillRuntimePorts({

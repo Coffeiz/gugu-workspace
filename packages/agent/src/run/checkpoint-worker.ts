@@ -39,7 +39,7 @@ function getWorker() {
         } else {
           const { nonce, payload: source } = operation.kind === 'encrypt'
             ? codec.encryptCheckpoint(operation.checkpoint, operation.split)
-            : codec.encryptCheckpointContext(operation.identity, operation.version, operation.context)
+            : codec.encryptCheckpointContext(operation.identity, operation.version, operation.context, true)
           const payload = source.byteOffset === 0 && source.byteLength === source.buffer.byteLength
             ? source : new Uint8Array(source)
           parentPort.postMessage({ id, result: { nonce, payload } }, [payload.buffer])

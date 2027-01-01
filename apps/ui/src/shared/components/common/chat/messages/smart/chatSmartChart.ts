@@ -1,0 +1,316 @@
+import { watch } from 'vue'
+import {
+  ArcElement, BarController, BarElement, CategoryScale, Chart, Legend, LineController, LineElement, LinearScale, PieController, PointElement, Tooltip, type Plugin, type TooltipItem,
+} from 'chart.js'
+import { barChartOptions, chartThemeKey, lineChartOptions } from '@/utils/chartKit'
+
+declare module 'chart.js' {
+  interface ChartTypeRegistry {
+    smartPie: ChartTypeRegistry['pie']
+  }
+}
+
+class SmartPieArc extends ArcElement {
+  static id = 'smartPieArc'
+
+  draw(ctx: CanvasRenderingContext2D) {
+    if (this.circumference <= 0 || this.circumference >= 2 * Math.PI - 1e-10) {
+      super.draw(ctx)
+      return
+    }
+
+    const { x, y, outerRadius } = this
+    const reach = outerRadius + 8
+    const halfGap = 1.5
+    const halfPlane = (angle: number) => {
+      const dx = Math.cos(angle)
+      const dy = Math.sin(angle)
+      ctx.moveTo(x - dx * reach - dy * halfGap, y - dy * reach + dx * halfGap)
+      ctx.lineTo(x + dx * reach - dy * halfGap, y + dy * reach + dx * halfGap)
+      ctx.lineTo(x + dx * reach - dy * reach, y + dy * reach + dx * reach)
+      ctx.lineTo(x - dx * reach - dy * reach, y - dy * reach + dx * reach)
+      ctx.closePath()
+    }
+
+    // 半圆以内取两侧的交集，超过半圆取并集。每侧让出相同的像素宽度。
+    ctx.save()
+    ctx.beginPath()
+    halfPlane(this.startAngle)
+    if (this.circumference <= Math.PI) {
+      ctx.clip()
+      ctx.beginPath()
+    }
+    halfPlane(this.endAngle + Math.PI)
+    ctx.clip()
+    super.draw(ctx)
+    ctx.restore()
+  }
+}
+
+class SmartPieController extends PieController {
+  static id = 'smartPie'
+  static defaults = { ...PieController.defaults, dataElementType: SmartPieArc.id }
+
+  setHoverStyle(arc: ArcElement, datasetIndex: number, index: number) {
+    super.setHoverStyle(arc, datasetIndex, index)
+    this.updateElement(arc, index, { outerRadius: this.outerRadius + 4 }, 'active')
+  }
+
+  removeHoverStyle(arc: ArcElement, datasetIndex: number, index: number) {
+    super.removeHoverStyle(arc, datasetIndex, index)
+    this.updateElement(arc, index, { outerRadius: this.outerRadius }, 'active')
+  }
+}
+
+Chart.register(SmartPieArc, ArcElement, BarController, BarElement, CategoryScale, Legend, LineController, LineElement, LinearScale, SmartPieController, PointElement, Tooltip)
+
+type SmartChartKind = 'line' | 'bar' | 'smartPie'
+
+const barValueLabels: Plugin<SmartChartKind> = {
+  id: 'smart-view-bar-values',
+  afterDatasetsDraw(chart) {
+    const dataset = chart.data.datasets[0]
+    if (chart.data.datasets.length !== 1 || dataset?.type !== 'bar' || dataset.data.length > 8) return
+    const { ctx, chartArea } = chart
+    const bars = chart.getDatasetMeta(0).data
+    const style = getComputedStyle(chart.canvas)
+    ctx.save()
+    ctx.font = `600 11px ${style.fontFamily}`
+    ctx.fillStyle = style.getPropertyValue('--content-secondary').trim()
+    ctx.textAlign = 'center'
+    for (const [index, bar] of bars.entries()) {
+      const value = dataset.data[index]
+      if (typeof value !== 'number') continue
+      const label = String(value)
+      if (ctx.measureText(label).width + 8 > chartArea.width / bars.length) continue
+      ctx.textBaseline = value < 0 ? 'top' : 'bottom'
+      ctx.fillText(label, bar.x, bar.y + (value < 0 ? 5 : -5))
+    }
+    ctx.restore()
+  },
+}
+
+const lineHoverGuide: Plugin<SmartChartKind> = {
+  id: 'smart-view-line-hover-guide',
+  beforeDatasetsDraw(chart) {
+    const active = chart.getActiveElements()[0]
+    if (!active) return
+    const { ctx, chartArea } = chart
+    const x = active.element.x
+    const color = getComputedStyle(chart.canvas).getPropertyValue('--content-secondary').trim()
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2
+    ctx.setLineDash([4, 3])
+    ctx.beginPath()
+    ctx.moveTo(x, chartArea.top)
+    ctx.lineTo(x, chartArea.bottom)
+    ctx.stroke()
+    ctx.restore()
+  },
+}
+
+export function mountSmartChart(root: HTMLElement) {
+  const canvas = root.querySelector('canvas')
+  const frame = canvas?.parentElement
+  const context = canvas?.getContext('2d')
+  if (!canvas || !context || !frame) {
+    if (frame) frame.hidden = true
+    return () => {}
+  }
+  const kind = root.dataset.smartChart === 'pie' ? 'smartPie' : root.dataset.smartChart === 'line' ? 'line' : 'bar'
+  const compact = root.hasAttribute('data-smart-compact')
+  const unit = root.dataset.smartChartUnit ?? ''
+  const legend = root.querySelector<HTMLElement>('[data-smart-pie-legend]')
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
+  const color = (element: Element = canvas) => {
+    const computed = getComputedStyle(element).color
+    // 主题混色可能带透明度，Chart.js 的悬停计算需要传统 RGB 格式。
+    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(computed)
+    if (!srgb) return computed
+    const rgb = srgb.slice(1, 4).map(channel => Math.round(Number(channel) * 255)).join(', ')
+    return `rgba(${rgb}, ${srgb[4] ?? '1'})`
+  }
+  const multi = Boolean(root.querySelector('[data-smart-series-label]'))
+  const options = () => {
+    const tooltipLabel = ({ raw, dataset }: Pick<TooltipItem<SmartChartKind>, 'raw' | 'dataset'>) => {
+      const value = raw == null ? '—' : `${raw}${unit}`
+      return multi ? `${dataset.label} · ${value}` : value
+    }
+    if (kind === 'smartPie') return {
+      responsive: true, maintainAspectRatio: false,
+      layout: { padding: 7 },
+      animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? false as const : { duration: 0, animateRotate: false, animateScale: false },
+      transitions: { active: { animation: { duration: 180, easing: 'easeOutCubic' as const } } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: ({ raw, dataset }: TooltipItem<SmartChartKind>) => {
+          const total = dataset.data.reduce<number>((sum, value) => sum + (typeof value === 'number' ? value : 0), 0)
+          if (typeof raw !== 'number' || total <= 0) return tooltipLabel({ raw, dataset })
+          return `${tooltipLabel({ raw, dataset })} (${(raw / total * 100).toFixed(1)}%)`
+        },
+      } } },
+    }
+    if (compact) {
+      const base = kind === 'line' ? lineChartOptions({ tooltipLabel }) : barChartOptions({ tooltipLabel })
+      return {
+        responsive: true, maintainAspectRatio: false, animation: false as const,
+        interaction: { mode: 'index' as const, intersect: false },
+        layout: { padding: 6 },
+        plugins: { legend: { display: false }, tooltip: { ...base.plugins.tooltip, intersect: false } },
+        scales: { x: { display: false }, y: { display: false, beginAtZero: true } },
+      }
+    }
+    if (kind === 'line') {
+      const line = lineChartOptions({ tooltipLabel })
+      return {
+        ...line,
+        plugins: { ...line.plugins, legend: { ...line.plugins.legend, display: multi } },
+        scales: { ...line.scales, x: { ...line.scales.x, ticks: { ...line.scales.x.ticks, maxRotation: 0, autoSkip: true } } },
+      }
+    }
+    const bar = barChartOptions({ tooltipLabel })
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    return {
+      ...bar,
+      animation: reduceMotion ? false as const : { duration: 0 },
+      transitions: { active: { animation: { duration: reduceMotion ? 0 : 160 } } },
+      plugins: {
+        ...bar.plugins,
+        legend: { ...bar.plugins.legend, display: multi },
+        tooltip: {
+          ...bar.plugins.tooltip,
+          animations: { opacity: { duration: reduceMotion ? 0 : 160, easing: 'easeOutQuad' as const } },
+        },
+      },
+      layout: { padding: { top: 8, right: 6 } },
+      scales: {
+        ...bar.scales,
+        x: { ...bar.scales.x, ticks: { ...bar.scales.x.ticks, maxRotation: 90, autoSkip: false } },
+        y: {
+          ...bar.scales.y, grace: '15%',
+          border: { ...bar.scales.y.border, dash: [3, 4] },
+          ticks: { ...bar.scales.y.ticks, precision: undefined, maxTicksLimit: 5 },
+        },
+      },
+    }
+  }
+  const chart = new Chart<SmartChartKind, (number | null)[], string>(context, {
+    type: kind,
+    data: { labels: [], datasets: [{
+      type: kind, data: [], backgroundColor: color(), borderColor: color(),
+      ...(kind === 'bar'
+        ? { borderWidth: 0, borderRadius: 6, maxBarThickness: 48, categoryPercentage: 0.72 }
+        : kind === 'smartPie' ? { spacing: 0, offset: 0, hoverOffset: 0, borderWidth: 0, hoverBorderWidth: 0 }
+          : { borderWidth: 2, pointRadius: 3, spanGaps: false }),
+    }] },
+    options: options(),
+    plugins: kind === 'line' ? [lineHoverGuide] : compact ? [] : [barValueLabels],
+  })
+  function highlightSlice(index?: number) {
+    chart.setActiveElements(index === undefined ? [] : [{ datasetIndex: 0, index }])
+    chart.render()
+  }
+
+  function refresh() {
+    if (legend) chart.setActiveElements([])
+    const rows = [...root.querySelectorAll<HTMLElement>(':scope > details > ul > li[data-smart-point]')]
+    const points = kind === 'line' ? rows : rows.filter(row => !row.hidden)
+    if (multi) {
+      const cells = points.map(row => [...row.querySelectorAll<HTMLElement>('[data-smart-series-label]')])
+      chart.data.labels = points.map(row => row.firstElementChild?.textContent ?? '')
+      const colors = Array.from(points[0]?.querySelectorAll('.chat-smart-swatch') ?? [], colorNode => color(colorNode))
+      chart.data.datasets = (cells[0] ?? []).map((cell, index) => ({
+        type: kind,
+        label: cell.dataset.smartSeriesLabel,
+        data: cells.map(row => row[index]?.dataset.smartValue === undefined ? null : Number(row[index].dataset.smartValue)),
+        borderColor: colors[index],
+        backgroundColor: colors[index],
+        ...(kind === 'line' ? { borderWidth: 2, pointRadius: 3, spanGaps: false } : { borderRadius: 6, grouped: true }),
+      }))
+      finish(!chart.data.datasets.some(series => series.data.some(value => value !== null)))
+      return
+    }
+    const dataset = chart.data.datasets[0]
+    const seriesColor = color()
+    chart.data.labels = points.map(row => row.firstElementChild?.textContent ?? '')
+    dataset.data = points.map(row => row.hidden || row.dataset.smartCompare === undefined ? null : Number(row.dataset.smartCompare))
+    dataset.borderColor = seriesColor
+    dataset.backgroundColor = kind === 'smartPie'
+      ? points.map(row => color(row.querySelector('.chat-smart-swatch') ?? canvas))
+      : seriesColor
+    if (dataset.type === 'line') {
+      dataset.pointBackgroundColor = seriesColor
+      dataset.pointBorderColor = seriesColor
+    }
+    const empty = !dataset.data.some(value => value !== null && (kind !== 'smartPie' || value > 0))
+    if (legend && Array.isArray(dataset.backgroundColor)) {
+      const colors = dataset.backgroundColor
+      const total = dataset.data.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+      legend.hidden = empty
+      legend.replaceChildren(...points.map((_, index) => {
+        const item = document.createElement('li')
+        const dot = document.createElement('span')
+        dot.setAttribute('aria-hidden', 'true')
+        dot.style.backgroundColor = String(colors[index])
+        const label = document.createElement('span')
+        label.textContent = chart.data.labels?.[index] ?? ''
+        const share = document.createElement('strong')
+        const value = dataset.data[index]
+        share.textContent = value == null || total === 0 ? '—' : percent.format(value / total)
+        if (value != null && value > 0) {
+          item.addEventListener('pointerenter', () => highlightSlice(index))
+          item.addEventListener('pointerleave', () => highlightSlice())
+        }
+        item.append(dot, label, share)
+        return item
+      }))
+    }
+    finish(empty)
+  }
+
+  function finish(empty: boolean) {
+    if (compact) {
+      const range = root.querySelector<HTMLElement>('.smart-chart-range')!
+      const labels = chart.data.labels ?? []
+      range.hidden = empty
+      range.firstElementChild!.textContent = labels[0] ?? ''
+      range.lastElementChild!.textContent = labels.length > 1 ? labels[labels.length - 1]! : ''
+      const totals = root.querySelectorAll('[data-smart-last]')
+      chart.data.datasets.forEach((series, index) => {
+        const values = series.data
+        let last = values.length - 1
+        while (last >= 0 && values[last] == null) last--
+        const total = totals[index]
+        if (total) total.textContent = last < 0 ? '—' : `${values[last]}${unit}`
+        if (series.type === 'line') {
+          // 断点之间的孤立值也要保留圆点，否则筛选后可能整条线不可见。
+          series.pointRadius = values.map((v,i) =>
+            v != null && (i === last || (values[i-1] == null && values[i+1] == null)) ? 3 : 0)
+          series.pointHoverRadius = 4
+        } else if (series.type === 'bar') {
+          series.maxBarThickness = 32
+          series.borderRadius = 4
+        }
+      })
+    }
+    frame.hidden = empty
+    const notice = root.querySelector<HTMLElement>(':scope > [data-smart-empty]')
+    if (notice) notice.hidden = !empty
+    chart.options = options()
+    chart.update('none')
+  }
+  refresh()
+  // 流式补齐数据行时 Markdown 会复用图表。只跟踪数据区，避免图例重绘触发自身。
+  const data = root.querySelector(':scope > details > ul')
+  const updates = new MutationObserver(refresh)
+  if (data) updates.observe(data, { childList: true, characterData: true, subtree: true })
+  root.addEventListener('smart-chart-update', refresh)
+  const stop = watch(chartThemeKey, refresh, { flush: 'post' })
+  return () => {
+    stop()
+    updates.disconnect()
+    root.removeEventListener('smart-chart-update', refresh)
+    chart.destroy()
+  }
+}

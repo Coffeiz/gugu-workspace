@@ -2,7 +2,7 @@ export type { LoadedSkill, SkillConfiguration, SkillDefinition, SkillMetadata, S
 export { createSkillRegistry, SkillRegistryError } from '@gugu/agent/skills/registry'
 export { createAgentSkillRuntimePorts } from '@gugu/agent/skills/runtime'
 export type { AgentSkillRuntimeOptions, AgentSkillRuntimePorts } from '@gugu/agent/skills/runtime'
-export { createBuiltinSkillDefinitions, filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools, formatBuiltinSkillIndex } from '@gugu/agent/skills/builtin'
+export { createBuiltinSkillDefinitions, filterBuiltinSkillsByAvailableTools, filterBuiltinSkillsByDisabledTools, formatBuiltinSkillIndex, formatFileSkillIndex } from '@gugu/agent/skills/builtin'
 export type { BuiltinSkillDocument, BuiltinSkillDefinition } from '@gugu/agent/skills/builtin'
 export { createBuiltinSkillMetadataReader } from '@gugu/agent/skills/user-read'
 export { UserSkillValidationError } from '@gugu/agent/skills/user-validation'

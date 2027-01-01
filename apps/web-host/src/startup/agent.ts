@@ -24,7 +24,6 @@ import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools
 import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
-import { sceneAllowsPrompt } from '@gugu/core/agent'
 import { createWebProjectWorkspaceBinding } from '../modules/workspaces/project-links.js'
 import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
@@ -40,7 +39,7 @@ import { createPostgresAgentRunLeasePort } from '../modules/agent/run/lease.js'
 import { recordAgentUsage } from '../modules/agent/run/usage.js'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { canvasConfirmationLabels, createPresentFileTool, createSaveAttachmentTool } from '@gugu/core/tools'
-import { type SerialWorker } from '../workers/admission.js'
+import { type SessionWorker } from '../workers/admission.js'
 import { createOwnerFileTools } from '../modules/agent/tools/owner.js'
 import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 import type { ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
@@ -51,7 +50,7 @@ import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
-import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
+import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, projectChatFileWorkspace, stableJson } from '@gugu/core/agent'
 import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/model-gateway/providers'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -98,7 +97,7 @@ import { withHistoryImageReferences } from '@gugu/core/agent'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
-import { agentPromptDefaults, readAgentPrompt } from '@gugu/agent/context/prompts'
+import { agentPromptDefaults, readAgentPrompt, readAgentSmartViewPrompt } from '@gugu/agent/context/prompts'
 import { createWebAgentPromptReader } from '../modules/agent/context/prompts.js'
 import { createWebAgentMcpProductionPorts } from '../modules/agent/tools/mcp/production.js'
 import { createWebAgentRunLifecycle } from '../modules/agent/run/lifecycle.js'
@@ -122,6 +121,7 @@ import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createWebMediaReaders, createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
+import { createModelTransportPool, modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
@@ -196,7 +196,7 @@ export interface AgentDependencies {
   scheduledAttachments: ReturnType<typeof createWebScheduledAttachmentResources>
   downloadAttachment: Parameters<typeof createWebAgentSaveAttachmentPort>[0]["downloadAttachment"]
   scheduledTaskWriteOptions: TaskWriteOptions
-  runAgent: SerialWorker
+  runAgent: SessionWorker
   scheduledWorkers(): { once: boolean; repeating: boolean }
   refreshScheduledWorkers(): Promise<void>
   readStateLabelOverrides: ReturnType<typeof createAgentStateLabelOverrides>
@@ -216,6 +216,7 @@ export async function createAgentServices(options: AgentDependencies) {
     bindImSubagentParent = binder
     wakeImSubagentParent = wake
   }
+  const sharedTransportPool = createModelTransportPool()
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
@@ -318,7 +319,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
           if (action === 'image_search' || action === 'generate_image' || action === 'call_mcp_tool' || action === 'organize_mail' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'session_interact' || action === 'session_set' || action === 'session_send' || action === 'permanent_delete'
+            || action === 'session_interact' || action === 'agent_set' || action === 'agent_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_item'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell' || action === 'background_task') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -352,6 +353,27 @@ export async function createAgentServices(options: AgentDependencies) {
             const ids = snapshot.targetRefs?.skill
             if (ids?.length !== 1) throw new Error('技能删除确认目标无效')
             return { summary: await describeFileSkillDeleteTarget(config.storageLocalPath, _binding.ownerId, { id: ids[0] }, snapshot) }
+          }
+          if (action === 'note_delete' || action === 'canvas_delete_note') {
+            const ids = snapshot.targetIds?.nodeIds
+            if (!ids?.length) throw new Error('笔记删除确认目标无效')
+            const result = await pool.query<{ id: number; title: string | null; content_plain: string | null }>(
+              'SELECT id,title,content_plain FROM mind_nodes WHERE user_id=$1 AND deleted_at IS NULL AND id=ANY($2::int[]) ORDER BY id',
+              [_binding.ownerId, [...ids]],
+            )
+            const labelOf = (row: { id: number; title: string | null; content_plain: string | null }) => {
+              const raw = (row.title?.trim() || row.content_plain?.trim()?.split('\n')[0] || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim()
+              const clipped = Array.from(raw).slice(0, 60).join('')
+              return clipped || `未命名笔记 #${row.id}`
+            }
+            const byId = new Map(result.rows.map(row => [Number(row.id), labelOf(row)]))
+            const names = ids.map(id => byId.get(Number(id)) ?? `未命名笔记 #${id}`)
+            const visible = names.slice(0, 10).join('、') + (names.length > 10 ? `等 ${names.length} 篇` : '')
+            return {
+              summary: action === 'canvas_delete_note'
+                ? `将删除画布便签：${visible}，共 ${ids.length} 篇，并移除对应画布视图`
+                : `将删除笔记：${visible}，共 ${ids.length} 篇，此操作可恢复`,
+            }
           }
           if (action === 'delete_scheduled_task') {
             const ids = snapshot.targetIds?.task_id
@@ -656,8 +678,8 @@ export async function createAgentServices(options: AgentDependencies) {
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const automaticSessionWrite: NonNullable<Parameters<typeof configureSession>[3]> = async (tx, identity, signal) =>
         !!await authorizeRunWrite(tx, identity, signal) && await sessionAutomaticMode(identity, tx)
-      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_set')
-        ? makeConfirmation(lease, 'session_set', imAuthorize) : confirmation('session_set')
+      const sessionConfirmation = imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'agent_set')
+        ? makeConfirmation(lease, 'agent_set', imAuthorize) : confirmation('agent_set')
       const calendarConfirmation = confirmation('delete_event')
       const mailConfirmation = confirmation('organize_mail')
       const unpinConfirmation = confirmation('unpin_message')
@@ -708,7 +730,7 @@ export async function createAgentServices(options: AgentDependencies) {
           confirm: sessionConfirmation, respond: imOwner && imOwnerCanConfirm(imOwner, !!imAuthorize, 'session_interact')
             ? makeConfirmation(lease,'session_interact',imAuthorize) : confirmation('session_interact'),
           firstSend:delivery?.sessionSend,
-          automaticCreate: automaticSessionWrite,
+          automaticSessionWrite,
           initialSettings: { models: () => sessionCatalog(core.db,pool,env,lease.identity.ownerId) },
           async cancelRun(identity, revision, signal, status){
             signal.throwIfAborted()
@@ -893,12 +915,8 @@ export async function createAgentServices(options: AgentDependencies) {
           const prompts = readPrompts()
           return {
             ...prompts,
-            chatFileWorkspace: selection.groupChat || !selection.contextPolicy.loadOwnerContext ? undefined
-              : selection.workspaceBinding ? {
-                name: String(selection.workspaceBinding.workspace_name), space: String(selection.workspaceBinding.space),
-                projectId: typeof selection.workspaceBinding.project_id === 'number' ? selection.workspaceBinding.project_id : undefined,
-              } : null,
-            smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view') ? readAgentPrompt('smart_view.md', promptRoot) : undefined, skillIndex,
+            chatFileWorkspace: projectChatFileWorkspace(selection),
+            smartView: readAgentSmartViewPrompt(selection.scene, promptRoot), skillIndex,
             locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
             ...agentPromptPreferenceFields(style),
             timezone: timezone || serverTimezone,
@@ -915,7 +933,9 @@ export async function createAgentServices(options: AgentDependencies) {
         storageRoot: config.storageLocalPath,
         embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
       }),
-      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform), staticPrompt: source.builder.staticPrompt,
+      now: Date.now, imPlatformEnabled: platform => imPlatforms().includes(platform),
+      // 定时任务是后台非交互执行，不组装 smart_view 提示词，避免污染通知/邮件/日志正文。
+      staticPrompt: (...args) => ({ ...source.builder.staticPrompt(...args), smartView: undefined }),
     })
     const scheduledTools = createWebScheduledTaskToolResources({
       core, now: () => new Date(), timezone: identity => scheduledContext.data.loadTimezone(identity),
@@ -944,13 +964,13 @@ export async function createAgentServices(options: AgentDependencies) {
           identity, binding: { resolve: model.resolve, selection: {
             modelIdentity: model.modelIdentity, contextWindow: model.contextWindow, locale: 'zh-CN',
             groupChat: Boolean(task.groupScope), workspaceBinding: null,
-            contextPolicy: { loadOwnerContext: !task.groupScope, memoryEnabled: memoryEnabled && !task.groupScope },
+            contextPolicy: { loadOwnerContext: true, memoryEnabled },
           } },
           readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const { tools, preparation, readSkillIndex } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
           additionalReadTools: [...(toolsForRun?.(identity) ?? []), ...(webSearch ? [webSearch] : []),
-            ...(httpGet && !task.groupScope ? [createHttpGetTool(httpGet)] : [])],
+            ...(httpGet ? [createHttpGetTool(httpGet)] : [])],
           sendFile: scheduledTaskSupportsFileDelivery(task.channels)
             ? assertCurrent => options.scheduledAttachments.toolForRun(assertCurrent, task.channels.every(channel => ['im', 'feishu', 'qq', 'wechat', 'telegram'].includes(channel))) : undefined })
         return {
@@ -962,8 +982,9 @@ export async function createAgentServices(options: AgentDependencies) {
           } },
           runPreparation: preparation, runtime: { ...runtime, tools }, executor: noUnisolatedExecution,
           provider: {
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !model.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !model.usageConfig.isByok,
             }),
             diagnose() { writeTimestampedAgentDiagnostic('定时任务模型调用失败') },
           },
@@ -1110,7 +1131,7 @@ export async function createAgentServices(options: AgentDependencies) {
         runtime,
         interactionActivation,
         executor: noUnisolatedExecution,
-        provider: { continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
+        provider: { continuationStore: providerContinuationStore, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
         mcp: createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }),
       },
     })
@@ -1261,8 +1282,8 @@ export async function createAgentServices(options: AgentDependencies) {
               contextWindow: binding.contextWindow, capabilities: { tools: available, toolNames: available.map(tool => tool.name) } }
           },
           async prepareRequest() { return { prefix: [], dynamicTail: [] } },
-        }, { resolve, continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, transportFactory: createNodeProviderTransportFactory({
-          ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+        }, { resolve, sharedTransportPool, continuationStore: providerContinuationStore, transportFactory: createNodeProviderTransportFactory({
+          ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
         }) })
         const cancellation = {
           ...childCancellation,
@@ -1334,8 +1355,9 @@ export async function createAgentServices(options: AgentDependencies) {
           runtime: { ...resources.runtime, toolLabelOverride: createAgentToolLabelPicker(() => labels) },
           provider: {
             ...resources.provider,
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
             }),
           },
         }
@@ -1396,6 +1418,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { sharedTransportPool, scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

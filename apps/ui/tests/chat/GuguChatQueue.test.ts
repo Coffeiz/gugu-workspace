@@ -2,9 +2,9 @@
 import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
-import GuguChatQueue from '@/components/common/gugu-chat/queue/GuguChatQueue.vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import type { QueuedMessage } from '@/components/common/gugu-chat/queue/useChatQueue'
+import ChatQueue from '@/components/common/chat/queue/ChatQueue.vue'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
+import type { QueuedMessage } from '@/components/common/chat/queue/useChatQueue'
 
 it('从第二条的把手拖到第一条旁的空白处时，以整条气泡为预览并完成排序', async () => {
   const items = ref<QueuedMessage[]>([1, 2].map(key => ({
@@ -22,7 +22,7 @@ it('从第二条的把手拖到第一条旁的空白处时，以整条气泡为�
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
-    render: () => h(GuguChatQueue, {
+    render: () => h(ChatQueue, {
       pendingQueue: items.value, sessionId: 1, messages: [], editing: false,
       editable: true, expanded: false, streaming: true, onChangeQueued: move,
       onOpenFile: () => {},
@@ -82,7 +82,7 @@ it('单附件直接打开，多附件合并在一个可展开的入口', async (
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({
-    render: () => h(GuguChatQueue, {
+    render: () => h(ChatQueue, {
       pendingQueue: items.value, sessionId: 1, messages: [], editing: false,
       editable: true, expanded: false, streaming: true, onOpenFile: openFile,
     }),
@@ -123,7 +123,7 @@ it('引导消息进入对话后，队列只保留可见项，最后一项消失�
   const messages = ref<ChatMessage[]>([])
   const host = document.createElement('div')
   const app = createApp({
-    render: () => h(GuguChatQueue, {
+    render: () => h(ChatQueue, {
       pendingQueue: items.value, messages: messages.value, sessionId: 1,
       editing: false, editable: true, expanded: false, streaming: true, onOpenFile: () => {},
     }),

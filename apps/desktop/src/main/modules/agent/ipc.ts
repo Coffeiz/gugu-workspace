@@ -22,7 +22,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   const observers = new Map<string, AbortController>()
   async function observeRun(id: number, runId: string, operationId: string,
     streaming: ((event: DesktopAgentChatEvent) => void) | undefined, connection: unknown,
-    replaying = false, releaseSend?: () => void) {
+    replaying = false, releaseSend?: () => void, eventsOnly = false) {
     const observed = connection instanceof AbortSignal ? connection : undefined
     // 和 Web SSE 一样，持续观察直到 Run 终态或 Renderer 断开，不用固定时限截断长任务。
     if (observers.has(operationId)) throw new DesktopError('conflict', '聊天事件连接已存在')
@@ -33,6 +33,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
     let cursor = 0
     let error: string | undefined
     let awaitingUserInteraction = false
+    let forwardedDone = false
     let changed = new AbortController()
     const unsubscribe = host.onAgentRunChanged?.((sessionId, changedRunId) => {
       if (sessionId === id && changedRunId === runId) changed.abort()
@@ -68,6 +69,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             'interaction_resolved', '_context_compaction', 'retry', 'notice', 'error', 'done', 'session_title', 'session_goal']
             .includes(event.type)) streaming({ type: 'projected', operationId,
               event: replaying && event.type === 'display_event' ? { ...event, replayed: true } : event })
+          if (streaming && !signal.aborted && event.type === 'done' && !event.interrupted)
+            forwardedDone = true
           if (event.type !== 'display_event' || !event.item || typeof event.item !== 'object') continue
           const item = event.item as { kind?: string; eventId?: string; text?: string }
           if (item.kind !== 'assistant' || typeof item.eventId !== 'string' || typeof item.text !== 'string') continue
@@ -81,6 +84,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
         if (page.status === 'cancelled') throw new DesktopError('cancelled', '操作已取消')
         if (['failed', 'startup_failed', 'unknown'].includes(page.status))
           throw new DesktopError('model_unavailable', error ?? '生成失败，请稍后重试')
+        // 仅明确消费事件的调用方可省略历史。等待交互、缺少终态和旧客户端仍返回完整结果。
+        if (eventsOnly && forwardedDone && page.status === 'completed') return []
         if (page.status === 'completed' || (page.status === 'waiting' && awaitingUserInteraction)
           || page.events.some(event => event.type === 'done' && event.interrupted === true))
           return host.request('agent.sessions.messages', { id })
@@ -230,7 +235,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               ...(clientMessageId ? { client_message_id: clientMessageId } : {}),
             })
             if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId })
-            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal, false, releaseSend)
+            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal, false, releaseSend,
+              'eventsOnly' in command && command.eventsOnly === true && started.session_id === id)
           } finally {
             opening.delete(operationId)
             releaseSend()
@@ -240,7 +246,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           && 'runId' in command && typeof command.runId === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(command.runId)
           && 'operationId' in command && typeof command.operationId === 'string' && /^[0-9a-f-]{36}$/i.test(command.operationId)) {
           const sink = typeof responseSink === 'function' ? responseSink as (event: DesktopAgentChatEvent) => void : publish
-          return observeRun(command.id, command.runId, command.operationId, sink, connection, true)
+          return observeRun(command.id, command.runId, command.operationId, sink, connection, true, undefined,
+            'eventsOnly' in command && command.eventsOnly === true)
         }
         if ((command.action === 'rename' || command.action === 'delete') && 'id' in command
           && 'operationId' in command && typeof command.operationId === 'string') {

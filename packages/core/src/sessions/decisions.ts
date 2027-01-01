@@ -1,9 +1,9 @@
 import { batchApprovalMode, confirmBatch } from '@gugu/agent/tools/confirmation'
 import { creationBatch, type CreationPlan, publicPendingInteraction } from '@gugu/agent/tools/agents/directory'
 import { applyInitialSessionSettings, planInitialSessionSettings, type InitialSessionPorts } from './creation-settings.js'
-import { sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
+import { ownsSessionDispatch, sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
 import type { ControlRequest } from '@gugu/agent/tools/agents/directory'
-import {createDesktopAgentSession} from './desktop.js'
+import { createDesktopAgentSession, renameDesktopAgentSession } from './desktop.js'
 import {readActivity} from './activity.js'
 import { sessionShellGrants } from '@gugu/agent/security/shell-policy'
 import type { SessionDirectoryEntry } from '@gugu/agent/tools/sessions/directory'
@@ -39,7 +39,7 @@ type Options = {
   firstSend?:import('@gugu/agent/tools/sessions/directory').SessionSendGatePort
   automaticEnabled: boolean
   authorizeCreate?(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
-  automaticCreate?(tx: import('kysely').Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  automaticSessionWrite?(tx: import('kysely').Transaction<Database>, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   desktopSettings?(tx: Db, identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   baseline(owner: string): Promise<boolean>
   confirm?: Gate
@@ -56,7 +56,7 @@ const ownerKey = (owner: string, dialect: Dialect) => {
 const done = (value: Data): ToolResult => ({ kind: 'completed', successful: !value.error,
   mutated: !!value.changed && !value.replayed, value })
 const unavailable = { error: '请在目标会话处理此请求', code: 'unsupported' }
-const stale = { error: '请求已变化、已处理或已失效，请重新查询', status: 'expired' }
+const stale = { error: '请求已变化、已处理或已失效', status: 'expired', next_action: '用 agent_read 的 view=interaction 读取当前请求，勿重发旧答案。' }
 async function activePrompt(options: Options, identity: RunIdentity, input: SessionInteractionInput) {
   const { db, backend } = options
   const owner = ownerKey(identity.ownerId, backend)
@@ -69,7 +69,7 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
     ${input.delivery_id ? sql`AND b.run_id=${input.delivery_id} AND EXISTS (
       SELECT 1 FROM agent_inbox_deliveries r WHERE r.dispatch IN ('queued','started') AND r.session_id=${Number(identity.sessionId)}
       AND r.target_session_id=b.session_id AND r.target_run_id=b.run_id)` : sql``}`.execute(db)
-  const ids = rows.map(row => ({ ...row, id: hash([owner,input.session_id,row.run_id,row.interaction_id,row.prompt_id]) }))
+  const ids = rows.map(row => ({ ...row, id: hash(['numbered',owner,identity.sessionId,input.session_id,row.run_id,row.interaction_id,row.prompt_id]) }))
   const row = input.interaction_id ? ids.find(r => r.id === input.interaction_id) : ids.length === 1 ? ids[0] : undefined
   if (!row) return { result: input.interaction_id ? stale : ids.length ? { status: 'waiting', interactions: ids.map(r => ({ interaction_id: r.id })) } : { status: 'none' } }
   const [prompt] = await createSqlAgentInteractionHistory(db, backend, undefined, options.secret)(
@@ -78,35 +78,41 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
   const permission = prompt.kind === 'confirm'
   const kind = permission ? 'permission' : prompt.kind === 'form' ? 'credential' :
     prompt.selection_mode === 'multiple' ? 'multi_choice' : prompt.options.some(o => o.id !== '__custom_reply__') ? 'choice' : 'text'
-  const restricted = !prompt.tool_name || ['session_set','session_interact','agent_respond','send_email'].includes(prompt.tool_name)
+  const restricted = !prompt.tool_name || ['agent_set','session_interact','agent_respond','send_email'].includes(prompt.tool_name)
     || (!permission && prompt.tool_name !== 'ask_user')
   if(input.revision!==undefined && input.revision!==row.id)return {result:stale}
   const meta = { status: 'waiting', revision:row.id, interaction_id: row.id, kind, expires_at: prompt.expires_at, requires_owner: true }
   if (kind === 'credential' || restricted || prompt.email_compose || prompt.secret_fields.length ||
       !['choice','question','confirm'].includes(prompt.kind) || prompt.body.length > 600 ||
-      /password|credential|token|secret|口令|验证码|密码|密钥|凭据/i.test(JSON.stringify([prompt.title,prompt.body,prompt.options.map(o => [o.id,o.label]),prompt.questions])))
+      /password|credential|token|secret|口令|验证码|密码|密钥|凭据|api[_ -]?key/i.test(JSON.stringify([prompt.title,prompt.body,prompt.options.map(o => [o.id,o.label]),prompt.questions])))
     return { result: input.action === 'get' ? { ...meta, can_respond: false,
-      ...(prompt.tool_name === 'session_set' && { purpose: 'approval_change' }) } : unavailable }
-  const invalid = { result: { error: '请选择当前有效的答案', code: 'invalid_answer' } }
+      ...(prompt.tool_name === 'agent_set' && { purpose: 'approval_change' }) } : unavailable }
+  const invalid = { result: { error: '答案与本题不符，请原样使用当前选项编号', code: 'invalid_answer',
+    next_action: '用 agent_read 的 view=interaction 核对题型，按 response_format 作答。' } }
+  const numbered = (options: {id:string;label:string}[]) => options.map(({label},i) => ({id:String(i+1),label}))
   const ordinary = !permission && prompt.tool_name === 'ask_user' &&
     isOrdinarySessionQuestion(JSON.stringify([prompt.title, prompt.body, prompt.options.map(o => o.label), prompt.questions]))
+  if (input.answers && !prompt.questions) return {result:{...invalid.result,error:'当前为单题，请按题型用 option_ids 或 text，不传 answers。'}}
   if (prompt.questions) {
     const questions = readQuestionBatch({questions:prompt.questions})
     const option = prompt.options.find(o => o.id === QUESTION_BATCH_SUBMIT)
     if (!questions || !option || permission || prompt.options.some(o => /^__question_\d+_\d+__$/.test(o.id))) return {result:unavailable}
-    if (input.action === 'get') return {result:{...meta,kind:'questions',questions,
-      format:'answer 传完整 JSON 数组，每题提供 question_id 和 option_ids 或 text'}}
-    let raw: unknown
-    try { raw = JSON.parse(input.answer ?? '') } catch { return invalid }
-    const answers = validateQuestionAnswers(questions,raw)
-    if (!answers) return invalid
+    const publicQuestions = questions.map(q => ({...q,options:numbered(q.options ?? [])}))
+    if (input.action === 'get') return {result:{...meta,kind:'questions',questions:publicQuestions,
+      format:'response.answers 每题提供 question_id 和 option_ids 或 text'}}
+    if (!input.answers || input.answers.some((a,i) => a.question_id !== questions[i]?.id)) return invalid
+    const selectedAnswers = validateQuestionAnswers(publicQuestions,input.answers)
+    if (!selectedAnswers) return invalid
+    const answers = selectedAnswers.map((a,i) => a.option_ids ? {
+      ...a, option_ids:a.option_ids.map(id => questions[i]!.options![Number(id)-1]!.id),
+    } : a)
     const lines = questions.map((q,i) => {
       const a = answers[i]!
       const value = a.text ?? a.option_ids?.map(id => q.options?.find(o => o.id === id)?.label).join('、')
       return [q.title,q.body,'答复【' + value + '】'].filter(Boolean).join(' · ')
     })
     const summary = [`会话 #${identity.sessionId} → 咕咕 #${input.session_id} · ${prompt.title}`,...lines].join('\n')
-    return {ordinary,summary,version:hash([row.id,questions,answers,prompt.expires_at]),async commit(event:string) {
+    return {ordinary: ordinary && isOrdinarySessionQuestion(lines.join('\n')),summary,version:hash([row.id,questions,answers,prompt.expires_at]),async commit(event:string) {
       await options.submit(identity.ownerId,input.session_id,row.run_id,row.prompt_id,event,
         {token:option.token,customAnswer:JSON.stringify(answers)})
       return {status:'submitted',interaction_id:row.id,session_id:input.session_id,changed:true,resumed:false}
@@ -119,14 +125,17 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
     new Set(choices.map(o => o.label)).size === choices.length && choices.every(o => !/[\r\n]/.test(o.label))
   const prefix = `代答 #${input.session_id} ${row.prompt_id} `
   if (input.action === 'get') return { result: { ...meta, ...(canRelay && {delegation_format:prefix + '选项原文'}), summary: prompt.body, title: prompt.title,
-    options: choices, allow_custom_answer: prompt.allow_text_input } }
+    options: numbered(choices), allow_custom_answer: prompt.allow_text_input } }
   if (input.decision && !permission) return invalid
   const decisionId = input.decision === 'allow_once' ? 'confirm' : 'cancel'
-  const selected = input.decision ? [decisionId] : input.option_ids ?? (input.option_id ? [input.option_id] : [])
-  if (permission && input.option_ids) return invalid
+  if (permission && !input.decision) return invalid
+  const choiceIds = input.option_ids ?? (input.option_id ? [input.option_id] : [])
+  const visible = numbered(choices)
+  if (choiceIds.some(id => !visible.some(o => o.id === id))) return invalid
+  const selected = input.decision ? [decisionId] : choiceIds.map(id => choices[Number(id)-1]!.id)
   const multiple = kind === 'multi_choice'
   if (!multiple && selected.length > 1)
-    return { result: { code: 'invalid_answer', error: '当前请求为单选，option_ids 只能提交一个选项。仅 multi_choice 支持多选' } }
+    return { result: { ...invalid.result, error: '当前请求为单选，option_ids 只能提交一个选项。仅 multi_choice 支持多选' } }
   if (selected.some(id => !choices.some(choice => choice.id === id)) ||
       (selected.length && multiple && !input.option_ids) ||
       (input.answer && (!prompt.allow_text_input || permission || input.answer.length > 240))) return invalid
@@ -135,14 +144,14 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
   const answer = input.answer ?? selected.map(id => choices.find(o => o.id === id)!.label).join('、')
   const summary = `会话 #${identity.sessionId} → 咕咕 #${input.session_id}\n目标请求：${prompt.title} · ${prompt.body}\n本次答复【${answer}】`
   if (summary.length > 950) return { result: unavailable }
-  return { ordinary, summary, version: hash([row.id, summary, choices, prompt.expires_at]),
+  return { ordinary: ordinary && isOrdinarySessionQuestion(answer), summary, version: hash([row.id, summary, choices, prompt.expires_at]),
     relay: canRelay && input.option_id && !prompt.custom_input_active ? prefix + answer : null,
     async commit(event: string) {
       const submit = (reply: Reply) => options.submit(identity.ownerId, input.session_id, row.run_id, row.prompt_id, event, reply)
       if (input.answer && kind !== 'multi_choice') {
         if (!prompt.custom_input_active) await submit({ token: option!.token })
         await options.submit(identity.ownerId, input.session_id, row.run_id, row.prompt_id, event + '-text', { text: input.answer })
-      } else await submit({ token: option!.token, selectedOptionIds: multiple ? input.option_ids : undefined, customAnswer: input.answer })
+      } else await submit({ token: option!.token, selectedOptionIds: multiple && selected.length ? selected : undefined, customAnswer: input.answer })
       return { status: 'submitted', session_id: input.session_id, interaction_id: row.id, changed: true, resumed: false }
     } }
 }
@@ -151,9 +160,11 @@ function directoryAccess(entry: SessionDirectoryEntry, current: boolean, options
   const external = entry.session_id > 2147483647
   const writable = options.enabled && bound
   const change = writable && !!options.confirm && (!external || entry.capabilities?.change_approval_mode === true)
+  const canRename = writable && !!options.confirm && (external ? entry.capabilities?.rename !== false : (entry.source === null || entry.source === 'web'))
   return {
     read: true, send: !current && writable,
     get_settings: writable,
+    rename: canRename,
     change_approval_mode: change,
     approval_scopes: change ? (external ? ['session'] : ['run','session']) : [],
     ...(current && writable && { restriction_reason: '当前会话不能向自身发送消息' }),
@@ -185,6 +196,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     const id = input.session_id
     const source = Number(identity.sessionId)
     const external = id > 2147483647
+    const renaming = !control && approval && input.action === 'rename'
     const changeSettings = !control && approval && input.action === 'set' && !('approval_mode' in input && input.approval_mode)
     if (changeSettings && (!options.external || !options.desktopSettings)) return done(unavailable)
     const creating = control?.action === 'create'
@@ -198,7 +210,12 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     const { rows: [prior] } = await sql<{ intent: string; result: string }>`SELECT d.intent,d.result
       FROM agent_session_decisions d JOIN agent_sessions s ON s.id=d.session_id
       WHERE s.user_id=${owner} AND s.id=${source} AND d.request_id=${key}`.execute(db)
-    if (prior) return done(prior.intent === intent ? { ...JSON.parse(prior.result), replayed: true } : stale)
+    if (prior) {
+      if (prior.intent !== intent) return done(stale)
+      const replay = JSON.parse(prior.result)
+      delete replay.pending_interaction
+      return done({ ...replay, replayed: true })
+    }
     if(!external && approval && !control && 'revision' in input && input.revision!==undefined){
       const current=await settings(db,backend,identity.ownerId,id,false,undefined,true)
       if(!current)return done(stale)
@@ -208,6 +225,8 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     let version: string, summary: string
     let relay: string | null = null
     let ordinary = false
+    let ownCancellation: ((client: Db) => Promise<boolean>) | undefined
+    let withdrawing = false
     let apply: ((tx: Db) => Promise<Data>) | undefined
     let forward: (() => Promise<Data>) | undefined
     if (control?.action === 'create') {
@@ -294,7 +313,9 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       if(['failed','completed','cancelled'].includes(snapshot.status))return done({state:'already_terminal',status:snapshot.status,run_id:control.run_id,changed:false})
       if((control.revision!==undefined&&snapshot.revision!==control.revision)||snapshot.stale||snapshot.status==='stopping')return done(stale)
       version=hash([control.run_id,snapshot.revision])
-      if(snapshot.status==='queued'){
+      withdrawing = snapshot.status === 'queued'
+      ownCancellation = client => ownsSessionDispatch(client, backend, owner, source, id, control.run_id, withdrawing)
+      if(withdrawing){
         summary='撤回咕咕会话 #'+id+' 的排队投递 '+control.run_id+'，其他任务不受影响'
         apply=async tx=>{
           if (!await withdrawQueuedDelivery(tx, backend, owner, id, control.run_id)) return stale
@@ -307,14 +328,47 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         forward=async()=>await options.cancelRun!({...identity,sessionId:String(id),runId:control.run_id},snapshot.revision,signal,snapshot.status)
           ?{changed:true,state:'requested',status:'stopping',run_id:control.run_id}:stale
       }
+    }else if(renaming){
+      const title = 'title' in input && typeof input.title === 'string' ? input.title.trim() : ''
+      if (!title || Array.from(title).length > 200) return done({ error: '标题长度须为 1–200 字符', code: 'invalid_title' })
+      if (external) {
+        if (!options.external) return done(unavailable)
+        const invoke = (expected?: string) => options.external!('agent_set',
+          { action: 'rename', session_id: id, title, ...(expected && { expected }) }, key, identity, signal)
+        const result = await invoke()
+        if (typeof result.version !== 'string' || typeof result.summary !== 'string') return done(result)
+        version = result.version
+        summary = result.summary
+        forward = () => invoke(version)
+      } else {
+        const entry = await base.lookup?.(identity.ownerId, id, signal)
+        if (!entry) return done(unavailable)
+        if (entry.source !== null && entry.source !== 'web')
+          return done({ error: 'IM 来源的会话不支持改名', code: 'unsupported' })
+        if (backend !== 'sqlite') return done(unavailable)
+        version = hash([id, entry.title, entry.updated_at, title])
+        summary = `将会话 #${id}「${entry.title}」重命名为「${title}」（仅咕咕侧标题）。`
+        apply = async tx => {
+          try {
+            const renamed = await renameDesktopAgentSession(tx as import('kysely').Transaction<Database>, identity.ownerId, id, title)
+            return { session_id: id, title: renamed.title, title_sync: 'local', changed: true }
+          } catch {
+            return { error: '会话不存在或不允许改名', code: 'unsupported' }
+          }
+        }
+      }
     }else if(control||external||changeSettings){
       if(control&&!options.external)return done(unavailable)
-      const invoke = (expected?: string) => options.external!(control?'session_control':changeSettings ? 'session_set' : approval ? 'session_approval' : 'session_interact',
+      const invoke = (expected?: string) => options.external!(control?'session_control':changeSettings ? 'agent_set' : approval ? 'session_approval' : 'session_interact',
         { ...(control??input), ...(expected && { expected }) }, key, identity, signal)
       const result = await invoke()
       if (scope.resolution && control?.action === 'cancel' && result.state === 'already_terminal') return done(stale)
       if (input.action === 'get' || typeof result.version !== 'string' || typeof result.summary !== 'string') return done(result)
-      ordinary = !approval && result.ordinary === true
+      if (control?.action === 'cancel') {
+        // 原生端把归属及共享状态绑定到版本，提交时再次校验。
+        withdrawing = result.withdrawal === true
+        ordinary = result.ownDispatch === true
+      } else ordinary = !approval && result.ordinary === true
       version = result.version
       summary = result.summary
       forward = () => invoke(version)
@@ -351,7 +405,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     }
     // 群内只展示操作范围，审批仍绑定完整参数及版本。
     if (options.groupChat && !creating) {
-      summary = `会话 #${source} → #${id} · ${control ? '停止指定任务' : changeSettings ? '变更会话设置' :
+      summary = `会话 #${source} → #${id} · ${withdrawing ? '撤回指定排队消息' : control ? '停止指定任务' : renaming ? '重命名会话' : changeSettings ? '变更会话设置' :
         approval && 'approval_mode' in input ? '修改权限为 ' + input.approval_mode : '提交待答请求'}。请核对目标后确认。`
     }
     const gate = approval ? options.confirm : options.respond
@@ -369,10 +423,10 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
           AND coalesce(s.chat_type,'c2c')='c2c' AND m.role='user' AND m.origin IS NULL AND m.content=${relay}`.execute(client)
       return rows.length === 1
     }
-    // 创建、普通问答与普通设置可沿用发起方的自动模式，修改权限本身始终需要主人确认。
-    const checkAutomatic = control?.action === 'create' || ordinary ? options.automaticCreate : changeSettings ? options.desktopSettings : undefined
+    // 创建、自派任务取消、普通问答与普通设置可沿用发起方的自动模式，修改权限本身始终需要主人确认。
+    const checkAutomatic = creating || ordinary || ownCancellation ? options.automaticSessionWrite : changeSettings ? options.desktopSettings : undefined
     const automatic = async (client: import('kysely').Transaction<Database>) => !scope.resolution && options.automaticEnabled &&
-      !!checkAutomatic && await checkAutomatic(client, identity, signal)
+      !!checkAutomatic && await checkAutomatic(client, identity, signal) && (!ownCancellation || await ownCancellation(client))
     const auto = await batchApprovalMode(scope, [checkAutomatic ? 'session' : 'always'],
       () => db.transaction().execute(automatic)) === 'execute'
     if (!auto && (!gate || summary.length > 1000)) return done(unavailable)
@@ -417,7 +471,10 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     signal.throwIfAborted()
     // 认领后跨进程投递失败只能核对，不再次向原生客户端发送。
     const receipt = await forward().then(value => delegated ? {...value,answered_by:'gugu',label:'咕咕代答'} : value).catch(() => unknown)
-    await sql`UPDATE agent_session_decisions SET result=${JSON.stringify(receipt)}
+    // 下一步只在本次回执中展示，持久化收据不缓存后续题目。
+    const stored: Data = { ...receipt }
+    delete stored.pending_interaction
+    await sql`UPDATE agent_session_decisions SET result=${JSON.stringify(stored)}
       WHERE session_id=${source} AND request_id=${key} AND intent=${intent}`.execute(db)
     return done(receipt)
   }
@@ -433,19 +490,24 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
     async creationPermission(identity, signal) {
       if (!await allowed(identity,signal)) return 'deny'
       if (options.authorizeCreate && !await options.authorizeCreate(identity, signal)) return 'deny'
-      const check = options.automaticCreate
+      const check = options.automaticSessionWrite
       if (options.automaticEnabled && check && await db.transaction().execute(tx => check(tx, identity, signal))) return 'allow'
       return options.confirm ? 'confirm' : 'deny'
     },
-    control:(options.enabled && options.confirm || options.authorizeCreate)?(control,scope,call)=>
-      control.action !== 'create' && (!options.enabled || !options.confirm) ? Promise.resolve(done(unavailable)) :
-      perform({action:'set',session_id:control.action==='create'?Number(scope.identity.sessionId):control.session_id},scope,call,true,control):undefined,
+    // 缺少确认通道时只允许通过自动授权的操作，perform 对其余请求拒绝执行。
+    control: (options.enabled && (options.confirm || options.automaticSessionWrite) || options.authorizeCreate)
+      ? (control, scope, call) => perform({
+          action: 'set', session_id: control.action === 'create' ? Number(scope.identity.sessionId) : control.session_id,
+        }, scope, call, true, control)
+      : undefined,
     async read(identity, input, signal) {
       if (!await allowed(identity,signal)) return null
       const result = await base.read(identity, input, signal)
       const external = input.session_id > 2147483647
-      if (!result || !('items' in result) || input.view !== 'timeline' || !options.enabled ||
-          !['waiting_input', 'waiting_confirmation'].includes(String(result.snapshot?.status ?? result.execution_phase)) ||
+      // 只查交互时直接核对当前请求，历史页则按等待状态或异步卡标志补读。
+      const timeline = result as { snapshot?: { status?: string }; execution_phase?: string; has_pending_interaction?: boolean }
+      if (!result || 'error' in result || (input.view !== 'interaction' && input.view !== 'timeline') || !options.enabled ||
+          (input.view !== 'interaction' && !timeline.has_pending_interaction && !['waiting_input', 'waiting_confirmation'].includes(String(timeline.snapshot?.status ?? timeline.execution_phase))) ||
           !options.respond || !identity.runId || !identity.sessionId || Number(identity.sessionId) === input.session_id ||
           !await base.target?.(identity as RunIdentity, input.session_id, signal)) return result
       const request: SessionInteractionInput = { action: 'get', session_id: input.session_id }
@@ -488,6 +550,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         const current=await settings(db,backend,scope.identity.ownerId,id,false,undefined,true)
         if(!current||input.revision!==hash([current.version,(await sessionSettings(db,backend,scope.identity.ownerId,id)).version]))return done(stale)
       }
+      if (input.action === 'rename') return perform(input, scope, call, true)
       if (input.approval_mode || (input.action === 'set' && options.desktopSettings)) return perform(input,scope,call,true)
       // 本机 IM 会话不在外部智能体可见目录中。用主人目录和实时绑定校验，不能放宽外部入口。
       const state = input.action === 'get' && input.session_id <= 2147483647 && options.enabled
@@ -497,7 +560,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
         const target = await base.target?.(scope.identity,input.session_id,scope.signal)
         if (!target) return done(unavailable)
         const config = await sessionSettings(db,backend,scope.identity.ownerId,input.session_id)
-        result = done({ session_id:input.session_id, platform:'gugu', title:target.title,
+        result = done({ session_id:input.session_id, driver:'gugu', title:target.title,
           workspace_id:state.workspace ?? 'personal',version:config.version,
           model:{id:config.modelId, reasoning_effort:config.preferences[config.modelId ?? ''] ?? 'default'},
           capabilities:{change_workspace:false,change_model:false,change_reasoning:false} })
@@ -510,8 +573,9 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       const capabilities = data.capabilities as Data | undefined
       const { enabled } = options
       const access = {
-        can_interact: enabled,
-        can_respond: enabled && !!options.respond,
+        can_interact: enabled && !current,
+        can_respond: enabled && !current && !!options.respond,
+        interaction_kinds: enabled && !current && options.respond ? ['permission', 'text', 'choice', 'multi_choice', 'questions'] : [],
         change_approval_mode: enabled && !!options.confirm,
       }
       if (input.session_id > 2147483647) {
@@ -519,14 +583,15 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
           supports_remote_interaction: access.can_respond && data.supports_remote_interaction === true,
           capabilities: { ...capabilities,
           can_interact: access.can_interact && capabilities?.can_interact === true,
-          can_respond: access.can_respond && capabilities?.can_interact === true,
+          can_respond: access.can_respond && capabilities?.can_respond === true,
+          interaction_kinds: access.can_respond && capabilities?.can_respond === true ? capabilities.interaction_kinds : [],
           change_approval_mode: access.change_approval_mode && capabilities?.change_approval_mode === true,
         } })
       }
       if (!enabled) return result
       if (!state) return result
       const automatic = await options.baseline(scope.identity.ownerId)
-      return done({ ...data, queued_count:entry?.queued_count, title:entry?.title ?? data.title, execution_phase:entry?.execution_phase ?? data.execution_phase,
+      return done({ ...data, supports_remote_interaction: access.can_respond, queued_count:entry?.queued_count, title:entry?.title ?? data.title, execution_phase:entry?.execution_phase ?? data.execution_phase,
         is_current:current, source:entry?.source ?? data.source, chat_type:entry?.chat_type ?? null,
         ...permissionState(options,scope.identity,id,automatic,state),
         revision:hash([state.version,(await sessionSettings(db,backend,scope.identity.ownerId,id)).version]),

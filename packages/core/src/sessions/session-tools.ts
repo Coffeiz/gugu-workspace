@@ -1,7 +1,9 @@
 import { historyCursor, historyMessage, invalidHistoryCursor, readHistoryCursor } from '@gugu/agent/sessions/history-page'
-import {publicActivityToolName,readActivity} from './activity.js'
+import { buildToolSummary, parseToolError, publicActivityToolName, readActivity, type ToolSummary } from './activity.js'
 import { agentMessageSource } from '@gugu/agent/sessions/message-projection'
 import { sql, type Kysely } from 'kysely'
+import { boundPostgresSession } from '@gugu/subagent-store/session-binding'
+export { boundPostgresSession }
 import { dataContext } from '../contracts/index.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type {
@@ -9,7 +11,7 @@ import type {
 } from '@gugu/agent/tools/sessions/directory'
 
 interface SessionRow { chat_type: string | null; workspace_id?: number | string | null; model_id:string|null; reasoning_effort:string|null; id: number; title: string | null; source: string | null; summary: string | null; updated_at: string | null }
-interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null }
+interface MessageRow { id: number; message_seq: number | string; role: string; content: string | null; content_json: unknown; created_at: string | null; sent_at: string | null; run_id?: string | null; round_id?: string | null; display_timeline?: unknown }
 
 function ownerKey(raw: string, backend: 'postgres' | 'sqlite'): string {
   const owner = dataContext(raw).ownerId
@@ -57,24 +59,6 @@ export function projectSessionMessageContent(row: Pick<MessageRow, 'content' | '
 export const desktopSessionDeliveryTarget = sql`(s.source IS NULL OR s.source='web')
   AND (coalesce(s.chat_type,'c2c')='c2c' OR (s.chat_type='group' AND EXISTS (
     SELECT 1 FROM desktop_im_sessions im WHERE im.owner_id=s.user_id AND im.session_id=s.id)))`
-
-/** 跨会话协作只使用当前绑定。工具投递是内部事件，不能伪造 IM 主人来信。 */
-export async function boundPostgresSession(db: Kysely<any>, owner: string, id: number,
-  origin?: { platform: string; botId: string; platformUserId: string; chatType: 'c2c' | 'group'; chatId: string | null }) {
-  // 以 IM 身份发起协作时，另核对密封调度记录里的原始发言人和路由。
-  const sender = origin ? sql`AND b.platform=${origin.platform} AND s.bot_id=${origin.botId}
-    AND b.owner_platform_user_id=${origin.platformUserId} AND s.chat_type=${origin.chatType}
-    ${origin.chatType === 'group' ? sql`AND s.chat_id=${origin.chatId}` : sql``}` : sql``
-  const { rows } = await sql`SELECT 1 FROM agent_sessions s JOIN user_bots b
-    ON b.user_id=s.user_id AND b.id::text=s.bot_id AND b.platform=s.source
-    WHERE s.user_id=${owner} AND s.id=${id} ${sender} AND b.enabled AND b.owner_platform_user_id IS NOT NULL
-      AND b.owner_platform_user_id<>'' AND (
-        (s.chat_type='c2c' AND s.platform_user_id=b.owner_platform_user_id)
-        OR (s.chat_type='group' AND s.chat_id IS NOT NULL AND s.chat_id<>'' AND
-          CASE WHEN b.platform='feishu' THEN b.feishu_group_chat_enabled IS DISTINCT FROM FALSE
-            ELSE b.group_chat_enabled IS TRUE END))`.execute(db)
-  return rows.length === 1
-}
 
 export async function canRegisterPeerWait(db: Kysely<import('../data/schema.js').Database>, identity: Pick<RunIdentity, 'ownerId'> & Partial<RunIdentity>, backend: 'postgres' | 'sqlite') {
   if (!identity.sessionId || !identity.runId) return false
@@ -153,54 +137,161 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
     const scope = 'session:' + session.id
     let before = readHistoryCursor(scope, input.cursor)
     if (input.cursor && !before) return invalidHistoryCursor
-    type TimelineRow = MessageRow & { at_ms: number | string; item_key: string; tool_name: string | null;
-      tool_state: string | null; tool_started: number | string | null; tool_updated: number | string | null }
-    const entries = []
-    const milliseconds = backend === 'postgres'
-      ? sql`CAST(floor(extract(epoch FROM m.created_at)*1000) AS bigint)`
-      : sql`CAST(round(unixepoch(m.created_at,'subsec')*1000) AS integer)`
-    const messageKey = backend === 'postgres' ? sql`lpad(CAST(m.id AS text),16,'0')` : sql`printf('%016d',m.id)`
-    while (entries.length <= input.limit) {
+    const limit = Math.min(20, Math.max(1, input.limit ?? 5))
+    const timelineSize = backend === 'postgres' ? sql`pg_column_size(m.display_timeline)` : sql`length(CAST(m.display_timeline AS TEXT))`
+    const activeRunId = (await sql<{ active_run_id: string | null }>`SELECT active_run_id FROM agent_sessions WHERE id=${session.id} AND user_id=${owner}`.execute(db)).rows[0]?.active_run_id ?? null
+
+    type RoundKeyRow = { round_key: string; run_id: string | null; first_seq: number | string; last_seq: number | string }
+    const selected: Array<{ round_key: string; run_id: string | null; first_seq: number; last_seq: number; messages: MessageRow[] }> = []
+    let beforeSeq = before?.time
+
+    while (selected.length <= limit) {
       signal.throwIfAborted()
-      const { rows } = await sql<TimelineRow>`WITH history AS (
-        SELECT ${milliseconds} AS at_ms,
-          (CASE WHEN m.role='user' THEN '0:' ELSE '2:' END) || ${messageKey} AS item_key,
-          m.id, NULL AS tool_name,NULL AS tool_state,CAST(NULL AS bigint) AS tool_started,CAST(NULL AS bigint) AS tool_updated
-        FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
+      const keyRows = (await sql<RoundKeyRow>`WITH msg_rounds AS (
+        SELECT COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) AS round_key,
+               m.run_id,
+               MIN(m.message_seq) AS first_seq,
+               MAX(m.message_seq) AS last_seq
+        FROM agent_messages m
+        JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=${owner}
         WHERE m.session_id=${session.id} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL
-        UNION ALL
-        SELECT t.started,'1:' || t.run_id || ':' || CAST(t.seq AS text),NULL,t.name,t.state,t.started,t.updated
-        FROM agent_activity t JOIN agent_sessions s ON s.id=t.session_id AND s.user_id=${owner}
-        WHERE t.session_id=${session.id} AND t.state IN ('success','error','cancelled')
-      ), page AS (
-        SELECT * FROM history
-        ${before ? sql`WHERE at_ms<${before.time} OR (at_ms=${before.time} AND item_key<${before.key})` : sql``}
-        ORDER BY at_ms DESC,item_key DESC LIMIT ${input.limit + 1}
+        GROUP BY COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)), m.run_id
       )
-      SELECT page.*,m.message_seq,m.role,m.content,CAST(m.content_json AS text) AS content_json,
-        ${stamp('m.created_at')} AS created_at,${stamp('m.sent_at')} AS sent_at
-      FROM page LEFT JOIN agent_messages m ON m.id=page.id
-      ORDER BY page.at_ms DESC,page.item_key DESC`.execute(db)
-      for (const row of rows) {
-        if (!row.tool_name && !usable(row, 'all')) continue
-        const position = { time: Number(row.at_ms), key: row.item_key }
-        const item = row.tool_name ? {
-          type: 'tool', name: publicActivityToolName(row.tool_name), status: row.tool_state,
-          created_at: new Date(Number(row.tool_started)).toISOString(),
-          elapsed_ms: Math.max(0, Number(row.tool_updated) - Number(row.tool_started)),
-        } : historyMessage(row.role, projectSessionMessageContent(row).text, {
-          ...toEntry(row), message_id: String(row.id),
-        })
-        entries.push({ position, item })
-        if (entries.length > input.limit) break
+      SELECT round_key, run_id, first_seq, last_seq FROM msg_rounds
+      ${beforeSeq !== undefined ? sql`WHERE last_seq < ${beforeSeq}` : sql``}
+      ORDER BY last_seq DESC LIMIT ${limit + 1}`.execute(db)).rows
+      if (!keyRows.length) break
+
+      const keys = keyRows.map(r => r.round_key)
+      const msgRows = (await sql<MessageRow & { round_key: string }>`SELECT
+        COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) AS round_key,
+        m.id, m.message_seq, m.role, m.run_id, m.round_id, m.content,
+        CAST(m.content_json AS text) AS content_json,
+        CASE WHEN ${timelineSize} > 1048576 THEN NULL ELSE m.display_timeline END AS display_timeline,
+        ${stamp('m.created_at')} AS created_at, ${stamp('m.sent_at')} AS sent_at
+        FROM agent_messages m
+        WHERE m.session_id=${session.id} AND m.role IN ('user','assistant') AND m.canonical_batch_id IS NULL
+          AND COALESCE('run:' || m.run_id, 'msg:' || CAST(m.id AS text)) IN (${sql.join(keys)})
+        ORDER BY m.message_seq ASC`.execute(db)).rows
+      const byKey = new Map<string, MessageRow[]>()
+      for (const row of msgRows) {
+        const list = byKey.get(row.round_key) ?? []
+        list.push(row)
+        byKey.set(row.round_key, list)
       }
-      const last = rows.at(-1)
-      if (rows.length <= input.limit || !last) break
-      before = { time: Number(last.at_ms), key: last.item_key }
+      for (const round of keyRows) {
+        const messages = (byKey.get(round.round_key) ?? []).filter(row => usable(row, 'all'))
+        if (!messages.length) continue
+        selected.push({
+          round_key: round.round_key,
+          run_id: round.run_id,
+          first_seq: Number(round.first_seq),
+          last_seq: Number(round.last_seq),
+          messages,
+        })
+        if (selected.length > limit) break
+      }
+      const oldest = keyRows.at(-1)!
+      beforeSeq = Number(oldest.last_seq)
+      if (keyRows.length <= limit) break
     }
-    const page = entries.slice(0, input.limit).reverse()
-    return { items: page.map(row => row.item),
-      next_cursor: entries.length > input.limit ? historyCursor(scope, page[0]!.position) : null }
+
+    const hasMore = selected.length > limit
+    const page = selected.slice(0, limit).reverse()
+    const runIds = [...new Set(page.map(r => r.run_id).filter((id): id is string => typeof id === 'string' && id.length > 0))]
+    const activityByRun = new Map<string, { tool_id: string; name: string; state: string; started: number | string; updated: number | string }[]>()
+    if (runIds.length) {
+      const actRows = (await sql<{ run_id: string; tool_id: string; name: string; state: string; started: number | string; updated: number | string }>`
+        SELECT run_id, tool_id, name, state, started, updated
+        FROM agent_activity
+        WHERE session_id=${session.id} AND run_id IN (${sql.join(runIds)})
+        ORDER BY started ASC, seq ASC, tool_id ASC`.execute(db)).rows
+      for (const act of actRows) {
+        const list = activityByRun.get(act.run_id) ?? []
+        list.push(act)
+        activityByRun.set(act.run_id, list)
+      }
+    }
+
+    const now = Date.now()
+    const rounds = page.map(round => {
+      const isTerminal = !round.run_id || round.run_id !== activeRunId
+      let toolSummary: ToolSummary | null = null
+      const timelineTools: {
+        id: string; name: string; status: string; startedMs: number; updatedMs: number
+        elapsedMs?: number; error_code?: string; error_excerpt?: string
+      }[] = []
+      const seenToolIds = new Set<string>()
+      for (const msg of round.messages) {
+        let rawTimeline = msg.display_timeline
+        if (backend === 'sqlite' && typeof rawTimeline === 'string') {
+          try { rawTimeline = JSON.parse(rawTimeline) } catch { rawTimeline = null }
+        }
+        if (!Array.isArray(rawTimeline)) continue
+        for (const [idx, entry] of rawTimeline.entries()) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+          const ev = entry as Record<string, unknown>
+          if (ev.kind !== 'tool') continue
+          const id = typeof ev.toolCallId === 'string' && ev.toolCallId ? ev.toolCallId
+            : typeof ev.eventId === 'string' && ev.eventId ? ev.eventId : `${msg.id}:${idx}`
+          if (seenToolIds.has(id)) continue
+          seenToolIds.add(id)
+          const status = typeof ev.toolStatus === 'string' ? ev.toolStatus : 'unknown'
+          const startedMs = typeof ev.toolStartedAt === 'string' ? Date.parse(ev.toolStartedAt)
+            : typeof ev.createdAt === 'string' ? Date.parse(ev.createdAt) : NaN
+          const updatedMs = typeof ev.updatedAt === 'string' ? Date.parse(ev.updatedAt) : NaN
+          const elapsedMs = typeof ev.toolDurationMs === 'number' && Number.isFinite(ev.toolDurationMs)
+            ? Math.max(0, ev.toolDurationMs) : undefined
+          const err = status === 'error' || status === 'failed' ? parseToolError(ev.toolResult) : {}
+          timelineTools.push({
+            id,
+            name: typeof ev.toolName === 'string' && ev.toolName ? ev.toolName : 'tool',
+            status,
+            startedMs,
+            updatedMs,
+            elapsedMs,
+            ...err,
+          })
+        }
+      }
+      if (timelineTools.length) {
+        toolSummary = buildToolSummary(timelineTools, isTerminal)
+      } else if (round.run_id) {
+        const activities = activityByRun.get(round.run_id) ?? []
+        if (activities.length) {
+          toolSummary = buildToolSummary(activities.map(act => {
+            const startedMs = Number(act.started)
+            const live = ['running', 'waiting', 'queued'].includes(act.state)
+            const updatedMs = live && !isTerminal ? now : Number(act.updated)
+            return {
+              id: act.tool_id,
+              name: act.name,
+              status: act.state,
+              startedMs,
+              updatedMs,
+            }
+          }), isTerminal)
+        }
+      }
+      const roundId = [...round.messages].reverse().find(m => typeof m.round_id === 'string' && m.round_id)?.round_id ?? null
+      return {
+        run_id: round.run_id ?? null,
+        round_id: roundId,
+        anchor_seq: round.first_seq,
+        messages: round.messages.map(row => historyMessage(
+          row.role,
+          projectSessionMessageContent(row).text,
+          { ...toEntry(row), message_id: String(row.id) },
+          4000,
+        )),
+        ...(toolSummary ? { tool_summary: toolSummary } : {}),
+      }
+    })
+    return {
+      rounds,
+      next_cursor: hasMore && page.length ? historyCursor(scope, { time: page[0]!.first_seq, key: page[0]!.round_key }) : null,
+      has_more: hasMore,
+    }
   }
 
   async function fetchWindow(sessionId: number, options: { before?: number; after?: number; limit: number; role?: 'all' | 'user' | 'assistant' }): Promise<MessageRow[]> {
@@ -260,7 +351,7 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
 
   const sessionEntry = (row: SessionRow, phase: AgentSessionPhase = 'idle', queued?: Map<number, number>): SessionDirectoryEntry => ({
     ...(queued?.has(Number(row.id)) && { queued_count: queued.get(Number(row.id)) }),
-    platform: 'gugu',
+    driver: 'gugu',
     workspace_id: row.workspace_id ?? 'personal',
     ...(row.model_id != null ? { model_id: row.model_id } : {}),
     ...(row.reasoning_effort != null ? { reasoning_effort: row.reasoning_effort } : {}),
@@ -319,6 +410,8 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
       const session = await sessionOf(owner, input.session_id)
       if (!session) return null
       const phase = (await directoryPhases([session.id], identity.ownerId))?.get(session.id)
+      if (input.view === 'interaction') return { ...sessionEntry({...session,summary:null},phase),
+        view: 'interaction', messages: [], has_more: false }
       const snapshot=input.view&&input.view!=='history'||input.include_tools
         ? await readActivity(db,backend,owner,input.session_id,phase??'idle',input.run_id??input.delivery_id,input.view!=='timeline'):undefined
       if (input.view === 'timeline') {

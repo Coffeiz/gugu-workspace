@@ -196,7 +196,7 @@ onMounted(load)
 .lat-row { display: flex; align-items: center; gap: var(--space-sm); }
 .lat-label { width: 64px; font-size: var(--font-size-sm); color: var(--content-secondary); text-align: right; flex-shrink: 0; }
 .lat-track { flex: 1; height: 18px; background: rgba(255,255,255,0.05); border-radius: 5px; overflow: hidden; }
-.lat-fill { height: 100%; background: linear-gradient(90deg, var(--action-primary), var(--action-primary-hover)); border-radius: 5px; transition: width 0.3s; }
+.lat-fill { height: 100%; background: linear-gradient(90deg, var(--action-primary-fill), var(--action-primary-fill-hover)); border-radius: 5px; transition: width 0.3s; }
 .lat-cnt { width: 48px; font-size: var(--font-size-sm); color: var(--content-body); flex-shrink: 0; }
 
 /* 明细表 */

@@ -12,7 +12,7 @@ export function missingRollout(target: string | undefined, error: unknown) {
   const e = object(error)
   return !!target && e.code === -32600 && e.message === 'no rollout found for thread id ' + target
 }
-export function sanitizeErrorText(value: unknown): string | undefined {
+function sanitizeErrorText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const text = value
     .replace(/(bearer\s+|(?:password|api[_-]?key|token|secret)["']?\s*[:=]\s*["']?)[^\s"']+/gi, '$1***')
@@ -71,7 +71,7 @@ export class Rpc {
   private child: ChildProcessWithoutNullStreams
   private pending = new Map<
     number,
-    { threadTarget?: string; deleting: boolean; resolve: (v: Frame) => void; reject: (e: Error) => void }
+    { threadTarget?: string; deleting: boolean; acpSessionTarget?: boolean; resolve: (v: Frame) => void; reject: (e: Error) => void }
   >()
   failure?: 'timeout' | 'process_exited'
   receivedFrame = false
@@ -143,7 +143,7 @@ export class Rpc {
             if (p.threadTarget && !p.deleting && object(f.error).code === -32600 &&
                 object(f.error).message === 'thread not loaded: ' + p.threadTarget)
               return p.reject(new UnloadedThread())
-            const missing = this.acp && p.deleting ? object(f.error).code === -32002 : missingRollout(p.threadTarget, f.error)
+            const missing = this.acp && (p.deleting || p.acpSessionTarget) ? object(f.error).code === -32002 : missingRollout(p.threadTarget, f.error)
             // 仅删除可幂等成功，恢复失败必须告知调用方。
             if (f.error && !(missing && p.deleting)) p.reject(missing ? new MissingHistory() : new Rejected(sanitizeErrorText(object(f.error).message), classifyRunFailure(f.error)))
             else p.resolve(object(f.result))
@@ -169,9 +169,10 @@ export class Rpc {
       return await new Promise<Frame>((resolve, reject) => {
         if (this.pending.size >= 32) return reject(new Error())
         const deleting = method === 'thread/delete' || method === 'session/delete'
+        const acpSessionTarget = this.acp && (method === 'session/load' || method === 'session/resume')
         const threadTarget =
           !this.acp && (deleting || method === 'thread/resume' || method === 'thread/read') ? str(params.threadId) : undefined
-        this.pending.set(id, { resolve, reject, threadTarget, deleting })
+        this.pending.set(id, { resolve, reject, threadTarget, deleting, acpSessionTarget })
         this.write({ id, method, params })
       })
     } finally {

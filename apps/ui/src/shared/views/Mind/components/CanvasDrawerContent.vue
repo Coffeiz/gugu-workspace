@@ -2,8 +2,8 @@
   <div class="canvas-list">
     <DrawerTrack class="canvas-track" data-drawer-scroll="canvases">
       <div ref="listRef" data-layout-collection="mind:drawer:canvases">
-        <div v-for="canvas in canvases" :key="canvas.id" class="canvas-item" :class="{ active: canvas.id === activeId, selected: selectedIds.has(canvas.id) }" data-layout-role="card" data-layout-group="mind:drawer:canvases" :data-layout-key="`canvas-${canvas.id}`" @click="open(canvas.id)">
-          <button type="button" class="ci-select" :aria-label="selectedIds.has(canvas.id) ? t('mindUi.clearSelection') : t('mindUi.selectCanvas')" @click.stop="toggleSelected(canvas.id)"><Icon v-if="selectedIds.has(canvas.id)" name="status.success" :size="11" /></button>
+        <div v-for="canvas in canvases" :key="canvas.id" class="canvas-item" :class="{ active: canvas.id === activeId, selected: selectedIds.has(canvas.id) }" data-layout-role="card" data-layout-group="mind:drawer:canvases" :data-layout-key="`canvas-${canvas.id}`" @click="onItemClick(canvas.id, $event)">
+          <button type="button" class="ci-select" :aria-label="selectedIds.has(canvas.id) ? t('mindUi.clearSelection') : t('mindUi.selectCanvas')" @click.stop="toggleSelected(canvas.id, $event)"><Icon v-if="selectedIds.has(canvas.id)" name="status.success" :size="11" /></button>
           <span v-if="editingId === canvas.id" class="rename-sizer" @click.stop>
             <span class="rename-ghost">{{ editingText || ' ' }}</span>
             <input
@@ -15,7 +15,7 @@
               @focus="($event.target as HTMLInputElement).select()"
             />
           </span>
-          <span v-else class="ci-title">{{ (localTitles.get(canvas.id) ?? canvas.title) || t('mindUi.unnamedCanvas') }}</span>
+          <span v-else class="ci-title" @dblclick.stop="!savingIds.has(canvas.id) && startRename(canvas)">{{ (localTitles.get(canvas.id) ?? canvas.title) || t('mindUi.unnamedCanvas') }}</span>
           <div class="ci-actions">
             <button :disabled="savingIds.has(canvas.id)" :title="editingId === canvas.id ? t('mindUi.confirm') : t('mindUi.rename')" class="ci-btn" @mousedown.prevent @click.stop="editingId === canvas.id ? commitRename(canvas.id) : startRename(canvas)">
               <Icon v-if="editingId === canvas.id" name="status.success" :size="11" />
@@ -60,9 +60,13 @@ const editingText = ref('')
 const savingIds = ref(new Set<number>())
 const localTitles = ref(new Map<number, string>())
 const selectedIds = ref(new Set<number>())
+const selectionAnchorId = ref<number | null>(null)
 watch(() => props.canvases, canvases => {
   const validIds = new Set(canvases.map(canvas => canvas.id))
   selectedIds.value = new Set([...selectedIds.value].filter(id => validIds.has(id)))
+  if (selectionAnchorId.value !== null && !validIds.has(selectionAnchorId.value)) {
+    selectionAnchorId.value = null
+  }
 })
 let pendingLayout: ReturnType<typeof createFlipTransaction> | null = null
 let pendingLayoutItems: ReturnType<typeof createLayoutItems> = []
@@ -101,13 +105,55 @@ onUpdated(() => {
 })
 
 function open(id: number) { emit('open', id) }
-function toggleSelected(id: number) {
+function selectRange(id: number) {
+  const anchor = selectionAnchorId.value ?? props.activeId
+  const ids = props.canvases.map(canvas => canvas.id)
+  const from = anchor !== null ? ids.indexOf(anchor) : -1
+  const to = ids.indexOf(id)
+  if (from === -1 || to === -1) {
+    const next = new Set(selectedIds.value)
+    next.add(id)
+    selectedIds.value = next
+    selectionAnchorId.value = id
+    return
+  }
+  const [start, end] = from <= to ? [from, to] : [to, from]
+  const next = new Set(selectedIds.value)
+  for (let i = start; i <= end; i += 1) next.add(ids[i]!)
+  selectedIds.value = next
+  selectionAnchorId.value = anchor
+}
+function onItemClick(id: number, event: MouseEvent) {
+  if (event.shiftKey) {
+    event.preventDefault()
+    window.getSelection()?.removeAllRanges()
+    selectRange(id)
+    return
+  }
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault()
+    toggleSelected(id)
+    return
+  }
+  open(id)
+}
+function toggleSelected(id: number, event?: MouseEvent) {
+  if (event?.shiftKey) {
+    event.preventDefault()
+    window.getSelection()?.removeAllRanges()
+    selectRange(id)
+    return
+  }
   const next = new Set(selectedIds.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
   selectedIds.value = next
+  selectionAnchorId.value = id
 }
-function clearSelection() { selectedIds.value = new Set() }
+function clearSelection() {
+  selectedIds.value = new Set()
+  selectionAnchorId.value = null
+}
 async function remove(canvas: MindCanvas) {
   if (selectedIds.value.has(canvas.id) && selectedIds.value.size > 1) return removeSelected()
   if (await confirmDialog({ title: t('mindUi.deleteCanvas'), message: t('mindUi.deleteCanvasMessage', { name: canvas.title || t('mindUi.unnamedCanvas') }), tone: 'danger', confirmText: t('mindUi.deleteCanvas') })) {
@@ -179,11 +225,11 @@ defineExpose({ listRef })
    （宽度随文字自适应），这里不再重新定义一套固定宽度的输入框——之前各画各的，
    跟文件库/项目卡的重命名输入框手感对不上（2026-07-17 复现：画布重命名样式跟别处不一致）。 */
 .canvas-list { --canvas-row-height: 32px; display: flex; flex-direction: column; gap: var(--option-gap); min-height: 0; }
-.canvas-track { flex: 1 1 auto; box-sizing: border-box; padding-inline: 9px; overflow: hidden auto; scrollbar-gutter: auto; }
-.canvas-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; box-sizing: border-box; min-height: var(--canvas-row-height); padding: 0 var(--space-xs) 0 var(--space-sm); border-radius: 6px; background: none; color: var(--text-secondary); font-size: var(--font-size-sm); cursor: pointer; }
+.canvas-track { flex: 1 1 auto; max-height: 55vh; box-sizing: border-box; padding-inline: 9px; overflow: hidden auto; scrollbar-gutter: auto; }
+.canvas-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; box-sizing: border-box; min-height: var(--canvas-row-height); padding: 0 var(--space-xs) 0 var(--space-sm); border-radius: 6px; background: none; color: var(--text-secondary); font-size: var(--font-size-sm); cursor: pointer; user-select: none; -webkit-user-select: none; }
 .canvas-item + .canvas-item { margin-top: var(--option-gap); }
 .ci-select { width: 16px; height: 16px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--action-outline); border-radius: 4px; background: var(--control-bg); color: var(--content-secondary); cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
-.canvas-item.selected .ci-select { border-color: var(--action-primary); background: var(--action-primary); color: var(--content-on-accent); }
+.canvas-item.selected .ci-select { border-color: var(--action-primary-fill); background: var(--action-primary-fill); color: var(--content-on-accent); }
 .canvas-item:hover { background: var(--surface-soft); }
 .canvas-item.active { background: var(--sidebar-item-active); color: var(--sidebar-item-active-fg); font-weight: var(--font-weight-medium); box-shadow: var(--elevation-card); }
 .ci-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: var(--line-height-ui); }

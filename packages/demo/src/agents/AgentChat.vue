@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useStory, time } from './agentFixtures'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import {
   chatApprovalAccess,
   provideDemoChat,
@@ -21,7 +21,7 @@ const readHistory = async () => ({
     ...agents.slice(1, 3).map((a, i) => ({
       kind: 'tool',
       eventId: a.id,
-      toolName: 'session_send',
+      toolName: 'agent_send',
       toolCallId: a.id,
       createdAt,
       timelineOrder: 3 + i,

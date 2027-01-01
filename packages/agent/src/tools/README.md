@@ -27,6 +27,43 @@
 - 后台唤醒等直接进入上下文的通知使用 `projectToolResult`。无工具调用的异步正文使用 `formatReceiptFields`，保留来源与授权提示。不要将用户或模型正文解析成协议字段。多行正文、嵌套列表和空值由公共渲染器处理。
 - 仅移除[协作工具](./sessions/README.md)的成功协议外壳。业务 `data`、工具 Schema、原生媒体、MCP 结构化返回和持久化记录按各自契约保留。新增入口应验证模型实际收到的文本，兼测错误脱敏和恢复投递。
 
+### ask_user 答案投影
+
+只有模型消息投影 `formatToolResults` 解开已回答的交互回执。禁止改写交互存储、检查点、历史 JSON、卡片恢复或单条展示接口。等待、取消和错误保留处置语义。工具实现不要提前拼接格式化文本。
+
+- 单题保留 `kind`。单选和多选统一为 `option_ids`，按提交顺序用逗号连接。ID 本身含逗号或换行时逐项编号。自由回答使用 `text`，多选补充单列 `custom_answer`，不重复拼入标签。纯自定义回答不输出伪选项。
+- 多题按 `answers` 顺序逐题编号，保留 `question_id`。只用同一调用、同一题的选项补全标签。无法匹配时只保留原答案。
+- 省略交互内部 ID、已由成功头表达的状态和重复值。不同于选项或正文的业务值必须保留。多行回答沿用文本围栏。
+
+```text
+[tool_result]ask_user · success
+[kind]choice
+[option_ids]a,c
+[text]甲、丙
+[custom_answer]请附说明
+```
+
+### agent_usage 额度快照
+
+只读工具仅在宿主注入端口且有在线支持驱动时可用，不对外部 MCP 开放。不得强制刷新、查询其他账号或用零填补缺失值。没有可用快照时区分 `pending`、`unsupported`、`unavailable`，已缓存的实际零值必须保留。
+
+- [共享额度契约](../../../model-gateway/src/providers/usage-quota.ts)用 `window_minutes` 标记完整周期，`remaining_percent` 是 0–100 的剩余百分比。`reset_at` 为 UTC ISO 时间。禁止用剩余百分比除以周期分钟数。
+- 工具在执行时固定 `queried_at`，按该时刻计算 `reset_in`。日时、时分、分秒、秒分别写作 `6d16h`、`2h05m`、`3m08s`、`42s`。`due` 只表示已到重置时间，不能推断额度已恢复。`updated_at` 是快照更新时间。过期、刷新中和刷新失败标志仅为真时显示。
+- `credits` 为额外积分余额或 `unlimited`，只有可用性时展示 `has_credits`。`reset_credits` 为可用重置券次数。钱包保留币种、余额和赠金标志。禁止根据说明文字推算积分或把积分换算成金额。
+- 单驱动展开，多个驱动按 `items` 隔离。将各模型组的窗口展开为 `windows`，交给通用自适应列表处理。停用窗口带 `disabled`，不能作为可用额度。以下为合成数据节选。
+
+```text
+[driver]codex
+[status]ok
+[credits]120
+[reset_credits]2
+[windows:2]
+window|remaining|reset_in|reset_at
+5h|85%|2h35m|2027-01-01T12:23:00Z
+7d|70%|6d16h|2027-01-08T02:29:00Z
+[queried_at]2027-01-01T09:48:00Z
+```
+
 ### 自适应列表
 
 Desktop、Web 的模型请求和咕咕对外 MCP 文本共用[列表格式化器](../providers/tool-table.ts)。先授权、脱敏和投影，再按每个数组单独判断。工具只返回已授权的结构化数据，无需自行拼表或添加模板。以下为合成回执。

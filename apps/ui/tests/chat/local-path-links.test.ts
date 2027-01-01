@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { decorateLocalLinks } from '@desktop/external-agents/utils/localFileLinks'
 

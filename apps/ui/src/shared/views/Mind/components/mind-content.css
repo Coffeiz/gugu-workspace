@@ -15,7 +15,7 @@
 /* 字号 / 行高 / 标题 / 加粗 / 行内代码 / 表格 / 语法高亮由
    components/markdown.css 契约层提供，密度档也在那里登记（.md-preview 与
    .ne-body .ProseMirror 同为「密集卡片」档）。本文件只留契约未覆盖的间距、
-   待办/列表/引用/代码块结构。 */
+   待办/列表/引用结构；代码块容器与复制按钮也由契约层统一。 */
 .md-preview,
 .ne-body .ProseMirror {
   color: var(--text-primary);
@@ -80,7 +80,7 @@
 /* 加粗/斜体/删除线/行内代码/链接：2026-07-11 起支持。两套渲染出的都是标准 HTML 标签
    （TipTap marks 默认渲染 strong/em/s/code/a，mdToPreviewHtml 手写的标签名跟它一致），
    一份选择器两边都生效，不用再分开写 .md-preview/.ne-body 两套。
-   行内 code 排除 pre 里的那个——代码块自己有单独一套样式（不要行内代码的"小药丸"底色）。 */
+   行内 code 排除 pre 里的那个——代码块由契约层单独定义（不要行内代码的"小药丸"底色）。 */
 /* strong(600) / em 由契约层提供；删除线契约未覆盖，留本地。 */
 .md-preview s, .ne-body .ProseMirror s { text-decoration: line-through; opacity: 0.75; }
 .md-preview a, .ne-body .ProseMirror a {
@@ -121,38 +121,9 @@
 .md-preview .np-quote p + p,
 .ne-body .ProseMirror blockquote p + p { margin-top: 0.2em; }
 
-/* 代码块：2026-07-11 起支持，等宽字体 + 浅底色块，跟行内代码的"小药丸"样式区分开。
-   语法高亮 2026-07-11 补上（原来判断"窄口径不引额外的高亮库"，但 highlight.js 其实
-   已经是项目依赖——GuguChat 聊天代码块就在用）。只读预览走 hljs.highlightAuto()（「插入」
-   菜单没有语言选择器，代码块基本都没写语言，所以两边都是"没语言就自动猜"）；编辑态走
-   @tiptap/extension-code-block-lowlight（同一个 highlight.js 内核，包成 ProseMirror
-   装饰），两边 class 命名一致，这份配色两边通用。
-   语言名标签行：光靠颜色猜不出自动识别到底生没生效，加一行文字。预览是
-   mdToPreviewHtml 自己拼的 <div class="np-code-block">，编辑态是 CodeBlockView.vue 的
-   Vue NodeView（NodeViewWrapper 默认渲染成 <div class="ne-codeblock">），结构不完全一样
-   但两边的外层容器/标签行/代码区三段职责对应，选择器分开写、数值保持一致。 */
-.md-preview .np-code-block,
-.ne-body .ProseMirror .ne-codeblock {
-  border-radius: 8px; overflow: hidden;
-  background: rgba(60,70,100,0.06);
-}
-.md-preview .np-code-lang,
-.ne-body .ProseMirror .ne-codeblock-lang {
-  padding: var(--space-xs) var(--space-md); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold);
-  color: var(--content-tertiary); text-transform: lowercase; letter-spacing: 0.03em;
-  border-bottom: 1px solid color-mix(in srgb, var(--action-primary) 14%, transparent);
-  user-select: none;
-}
-.md-preview .np-code,
-.ne-body .ProseMirror .ne-codeblock pre {
-  padding: var(--space-sm) var(--space-md); margin: 0;
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-sm); line-height: 1.5; white-space: pre-wrap; word-break: break-word;
-}
-.md-preview .np-code code,
-.ne-body .ProseMirror .ne-codeblock pre code {
-  padding: 0; background: none; font-size: inherit;
-}
+/* 代码块（.md-code-block 容器 / 头部语言标签 / 复制按钮 / 横向折行）与语法高亮配色
+   由 components/markdown.css 契约层统一提供，只读预览和编辑态共用同一套类名，
+   这里不再重复定义。 */
 /* 分割线：2026-07-11 起支持。轻玻璃语言下的柔和分隔，不用默认的一条硬灰线 */
 .md-preview .np-hr,
 .ne-body .ProseMirror hr {

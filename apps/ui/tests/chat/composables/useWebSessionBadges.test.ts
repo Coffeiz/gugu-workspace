@@ -1,8 +1,8 @@
-import { setSidebarPhase } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { setSidebarPhase } from '@/components/common/chat/sessions/sessionLifecycle'
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useWebSessionBadges } from '@/components/common/gugu-chat/sessions/useWebSessionBadges'
-import type { ChatSession } from '@/components/common/gugu-chat/chatTypes'
+import { useWebSessionBadges } from '@/components/common/chat/sessions/useWebSessionBadges'
+import type { ChatSession } from '@/components/common/chat/chatTypes'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 beforeEach(() => localStorage.clear())

@@ -155,8 +155,8 @@
     "domain": "chat",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "apps/ui/src/web/main.ts",
-    "keyBehavior": "项目概览按截止日排序，保留进度并仅生成允许的项目入口；今日日程把全天项排在最前面，时间段和详情入口可用；空结果有提示，未知模板与未闭合围栏保留正文",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/smart/chatSmartLayout.ts",
+    "keyBehavior": "智能视图 DSL 的校验与隔离、语义分组、布局候选选择、对象引用、流式状态和控件联动",
     "ci": "frontend"
   },
   "apps/ui/tests/chat/chatRuntimeReference.test.ts": {

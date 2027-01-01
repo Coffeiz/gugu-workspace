@@ -1,4 +1,20 @@
 {
+  "packages/external-agents/tests/acp/minimax.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/server/drivers/acp/minimax/index.ts",
+    "keyBehavior": "校验 MiniMax Code ACP 驱动注册与元数据契约",
+    "ci": "manual"
+  },
+  "packages/external-agents/tests/approval-mode.test.ts": {
+    "domain": "external-agents",
+    "layer": "L1",
+    "owner": "packages/external-agents",
+    "productionEntry": "packages/external-agents/src/shared/ui.ts",
+    "keyBehavior": "校验三档审批 IR 驱动声明、合法性校验与旧版 auto 迁移",
+    "ci": "manual"
+  },
   "packages/external-agents/tests/acp/dsh-rename.test.ts": {
     "domain": "external-agents",
     "layer": "L2",
@@ -110,5 +126,13 @@
     "productionEntry": "packages/external-agents/src/server/session-pool.ts",
     "keyBehavior": "外部智能体会话池 TTL 过期与回收",
     "ci": "manual"
+  },
+  "packages/external-agents/tests/questions.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents/src/server/drivers/",
+    "productionEntry": "packages/external-agents/src/server/drivers/",
+    "keyBehavior": "外部智能体提问适配、响应及状态",
+    "ci": "runtime"
   }
 }

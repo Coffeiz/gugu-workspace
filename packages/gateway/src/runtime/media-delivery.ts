@@ -1,6 +1,7 @@
 import type { ImConversationScope } from '../ir/inbound.js'
 import type { createFeishuSender } from '../platforms/feishu/sender.js'
-import { QQ_ATTACHMENT_MAX_BYTES, QQ_IMAGE_MAX_BYTES, QqMediaUploadError, type createQqMediaUploader } from '../platforms/qq/media-upload.js'
+import { QQ_IMAGE_MAX_BYTES, imOutboundMediaLimits } from './media/limits.js'
+import { QqMediaUploadError, type createQqMediaUploader } from '../platforms/qq/media-upload.js'
 import type { createQqSender } from '../platforms/qq/sender.js'
 import type { createTelegramSender } from '../platforms/telegram/sender.js'
 import type { createWechatSender } from '../platforms/wechat/sender.js'
@@ -12,12 +13,7 @@ type MediaSender =
   | { platform: 'telegram'; sender: Pick<ReturnType<typeof createTelegramSender>, 'file'> }
   | { platform: 'wechat'; sender: Pick<ReturnType<typeof createWechatSender>, 'image' | 'file'> }
 
-export const imOutboundMediaLimits = Object.freeze({
-  qq: QQ_ATTACHMENT_MAX_BYTES,
-  wechat: 20 * 1024 * 1024,
-  telegram: 50_000_000,
-  feishu: 100 * 1024 * 1024,
-} satisfies Record<ImConversationScope['platform'], number>)
+export { imOutboundMediaLimits }
 
 export function validateImOutboundFile(platform: ImConversationScope['platform'],
   file: { name: unknown; ext: unknown; mime: unknown; size: number }): file is { name: string; ext: string; mime: string; size: number } {

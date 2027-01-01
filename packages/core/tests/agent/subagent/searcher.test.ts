@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { projectAgentRunEvent } from '@gugu/agent/run/event-projection'
 import { createCanonicalRunner } from '@gugu/agent/runner'
-import type { createSubagentService } from '../../../src/subagent/service.js'
+import type { createSubagentService } from '@gugu/agent/subagent/service'
 import { createSearcherReferenceShell } from '@gugu/agent/subagent/searcher/references'
 import { createDelegatedAgentHarness } from '@gugu/agent/subagent/runner'
 import { searcherPreset } from '@gugu/agent/subagent/searcher/context'
-import { createSubagentServiceTools } from '../../../src/subagent/tools.js'
+import { createSubagentServiceTools } from '@gugu/subagent-store/tools'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { AgentRunnerPorts, ToolPort } from '@gugu/agent/ports'
 import type { CanonicalRunContext, ProviderEvent, RunIdentity, ToolCall } from '@gugu/agent/models'
@@ -41,7 +41,7 @@ function runtime(tools: ToolPort, provider: Ports['runtime']['provider'],
   }
 }
 
-it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
+it('Searcher 只保留预设与宿主放行的工具，并能完成多轮调查', async () => {
   const rounds: number[] = []
   const options = runtime({
     async dispatch() { return { kind: 'completed', successful: true, mutated: false, value: '合成证据' } },
@@ -71,6 +71,25 @@ it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
     agent_id: 'builtin:searcher', child_id: 'aabbccdd',
     parent_session_id: identity.sessionId, parent_run_id: identity.runId,
   })
+})
+
+it('Searcher 按宿主授权继承父会话的 shell 工具', async () => {
+  const options = runtime({
+    async dispatch() { return { kind: 'completed', successful: true, mutated: false, value: '合成证据' } },
+    async reconcile() { return { kind: 'unknown' } },
+  }, {
+    async *stream() { yield* events('已核对合成资料') },
+  }, async candidate => ({
+    modelIdentity: '合成模型', contextWindow: 100_000, accessScopeHash: '合成授权',
+    input: { ...candidate, fixedPrefix: [], history: [] },
+    capabilities: { toolNames: ['web_search', 'shell', 'mcp_places_lookup'],
+      tools: [{ name: 'web_search', schema: {} }, { name: 'shell', schema: {} }, { name: 'mcp_places_lookup', schema: {} }] },
+  }))
+  const child = { ...identity, sessionId: '2', runId: '继承 shell 子运行' }
+  const harness = createDelegatedAgentHarness(searcherPreset,
+    { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '执行只读检查' } },
+    options, prepared => expect(prepared).toEqual(['web_search', 'shell']))
+  expect((await collect(harness.start(child))).state).toMatchObject({ status: 'completed', text: '已核对合成资料' })
 })
 
 it('显式委派的 Shell 只处理单个文件引用', async () => {
@@ -223,10 +242,10 @@ it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前�
   expect(texts[2]).toContain('[target]child:' + childId)
 })
 
-it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单', '登记后释放会话'] as const)('父 Run 的子任务处理：%s', async mode => {
+it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释放会话', '重复等待'] as const)('父 Run 的子任务处理：%s', async mode => {
   const detached = mode === '登记后释放会话'
+  const duplicate = mode === '重复等待'
   const any = mode === '空参数收件箱'
-  const timed = mode === '等待超时'
   const background = mode === '后台派单'
   let now = Date.parse('2026-01-01T00:00:00.000Z')
   const childId = '01234567'
@@ -235,6 +254,9 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   let waitCalls = 0
   const consumed: string[] = []
   let completedHistory: string | undefined
+  let detachedContext = ''
+  let duplicateContext = ''
+  let rounds = 0
   // 指定子任务和空参数等待均走生产工具校验。
   const parentTools = createSubagentServiceTools(toolContracts)
   expect(parentTools.some(tool => tool.definition.name === 'agent_inbox')).toBe(false)
@@ -244,18 +266,29 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
     async execute() {
       if (tool.definition.name === 'agent_wait') waitCalls++
       return { kind: 'completed', successful: true, mutated: false,
-        value: tool.definition.name === 'agent_wait' ? (any ? { finals: [{ childId, status: 'completed' }] } : { childId, status: detached ? 'queued' : 'completed' }) :
+        value: tool.definition.name === 'agent_wait' ? (any ? { finals: [{ childId, status: 'completed' }] } : { childId, status: detached || duplicate ? 'queued' : 'completed' }) :
           { action: 'spawn', run: { childId, status: 'queued' } } }
     },
   })), authorize: async () => true })
   const options = runtime(registry.tools, {
     async *stream({ round, context }) {
+      rounds = round
       if (round === 1) yield* events('', [{ id: 'start', name: 'agent_create',
         input: { type: 'subagent', agent_id: 'builtin:searcher', task: '合成研究', ...(background ? { allow_background_report: true } : {}) } }])
-      else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { targets: [{ target: 'child:' + childId }], ...(timed || detached ? { timeout: 10 } : {}) } }])
-      else if (background || timed) {
-        if (timed) expect(JSON.stringify(context.prepared.area.entries)).toContain('timed_out')
+      else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { targets: [{ target: 'child:' + childId }] } }])
+      else if (background) {
         yield* events('继续处理其他事务')
+      }
+      else if (duplicate) {
+        if (round === 3) yield* events('', [{ id: 'wait-again', name: 'agent_wait', input: { targets: [{ target: 'child:' + childId }] } }])
+        else {
+          duplicateContext = JSON.stringify(context.prepared.area.entries)
+          yield* events('已登记后台等待，完成后会回来汇报')
+        }
+      }
+      else if (detached) {
+        detachedContext = JSON.stringify(context.prepared.area.entries)
+        yield* events('已登记后台等待，完成后会回来汇报')
       }
       else {
         expect(JSON.stringify(context.prepared.area.entries).split(finalMessage)).toHaveLength(2)
@@ -274,7 +307,7 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
     ...store,
     async hasPendingSubagents(_id: RunIdentity, excluded?: readonly string[]) { return !ready && !excluded?.includes(childId) },
     async readAgentInbox() { return [] },
-    ...(detached ? { async readBackgroundWaitTarget(_id: RunIdentity, child: string) {
+    ...(detached || duplicate ? { async readBackgroundWaitTarget(_id: RunIdentity, child: string) {
       return child === childId && !ready ? { parentRunId: identity.runId, status: 'queued' as const } : null
     } } : {}),
     async isSubagentPending(_id: RunIdentity, child: string) { return child === childId && !ready },
@@ -287,12 +320,19 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   } } }
   const { state: started, events: runEvents } = await collect(createCanonicalRunner(binding).start(identity))
   if (detached) {
+    expect(started.status).toBe('completed')
+    expect(rounds).toBe(3)
+    expect(detachedContext).toContain('agent_wait')
+    expect(detachedContext).toContain('不要再次调用 agent_wait 或 agent_read')
+    expect(detachedContext).not.toContain(finalMessage)
     expect(completedHistory).toBe('success')
     expect(started).toMatchObject({ status: 'completed', backgroundWaits: [{
-      childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: now + 10_000,
+      childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: now + 600_000,
     }] })
     expect(started.displayTimeline).toEqual(expect.arrayContaining([
-      expect.objectContaining({ toolName: 'agent_wait', toolResult: { childId, status: 'queued' } }),
+      expect.objectContaining({ toolName: 'agent_wait',
+        toolResult: expect.objectContaining({ childId, status: 'queued', state: 'registered', background_wait: true,
+          next_action: expect.stringContaining('结束本轮回复') }) }),
     ]))
     expect(waitCalls).toBe(1)
     expect(consumed).toEqual([])
@@ -301,6 +341,14 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
       async interaction() { throw new Error('后台等待不需要用户交互') },
     })
     expect(projected).toContainEqual(expect.objectContaining({ type: 'done', background_wait: true }))
+    return
+  }
+  if (duplicate) {
+    expect(started).toMatchObject({ status: 'completed', text: '已登记后台等待，完成后会回来汇报' })
+    expect(started.backgroundWaits).toEqual([expect.objectContaining({ childId, toolCallId: 'wait' })])
+    expect(duplicateContext).toContain('无需再等待或查看')
+    expect(waitCalls).toBe(2)
+    expect(consumed).toEqual([])
     return
   }
   if (background) {
@@ -312,16 +360,6 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
   const restarted = createCanonicalRunner(binding)
   expect((await collect(restarted.resume(identity))).state.status).toBe('waiting')
   expect(waitCalls).toBe(0)
-  if (timed) {
-    expect(started.subagentWaitDeadline).toBe(now + 10_000)
-    now += 10_000
-    expect((await collect(restarted.resume(identity))).state).toMatchObject({
-      status: 'completed', text: '继续处理其他事务', subagentWaitDeadline: null,
-    })
-    expect(waitCalls).toBe(0)
-    expect(consumed).toEqual([])
-    return
-  }
   ready = true
   expect((await collect(restarted.resume(identity))).state).toMatchObject({ status: 'completed', ...(any ? { agentInboxWaiting: false } : { subagentWaitChildId: null }) })
   expect(waitCalls).toBe(1)
@@ -394,4 +432,91 @@ it('技能目录和运行授权都按统一动作裁剪，禁用派生仍允许�
   const names = collaborationDirectory(await registry.capabilities(identity)).tools.map(t => t.name)
   expect(names).toContain('agent_send')
   expect(names).not.toContain('agent_create')
+})
+
+it('父指令在正文后同批到达，回复分段交付一次，续聊保留指令而不带临时提醒', async () => {
+  const child = { ...identity, sessionId: '2', runId: '子运行甲' }
+  let arrived = false
+  const consumed: string[] = []
+  const input = ['甲指令', '乙指令', '丙指令'].map((message, i) => ({ message, id: String(i), target: { childId: 'aabbccdd' } }))
+  const options = runtime(fixture().ports.tools, {
+    async *stream({ round, context }) {
+      if (context.identity.runId !== child.runId) {
+        const restored = JSON.stringify(context.prepared.area.entries)
+        for (const text of ['首答', '甲指令', '乙指令', '丙指令', '增补']) expect(restored.split(text)).toHaveLength(2)
+        expect(restored).not.toContain('上一段答复已保存')
+        yield* events('续答')
+      } else if (round === 1) {
+        arrived = true
+        yield* events('首答')
+      } else {
+        expect(JSON.stringify(context.prepared.area.entries)).toContain('上一段答复已保存')
+        yield* events('增补')
+      }
+    },
+  }, async candidate => ({
+    modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
+    input: { ...candidate, fixedPrefix: [], history: [] },
+  }))
+  const store = options.runtime.store
+  const delivered: string[] = []
+  const configured: Ports = { ...options, runtime: { ...options.runtime, store: { ...store,
+    async readAgentInbox() { return arrived && !consumed.length ? input : [] },
+    async commit(change) {
+      await store.commit(change)
+      consumed.push(...change.inboxMessageIds ?? [])
+      const outcome = change.subagentTerminalDelivery?.outcome
+      if (outcome?.status === 'completed') delivered.push(outcome.finalMessage)
+    },
+  } } }
+  const launch = { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '初始' } }
+  const first = await collect(createDelegatedAgentHarness(searcherPreset, launch, configured).start(child))
+  expect(first.state.status).toBe('completed')
+  expect(consumed).toEqual(['0', '1', '2'])
+  expect(first.state.childFollowups?.map(item => item.text)).toEqual(input.map(item => item.message))
+  expect(delivered).toEqual(['首答\n\n增补'])
+  const next = { ...child, runId: '子运行乙' }
+  expect((await collect(createDelegatedAgentHarness(searcherPreset, {
+    ...launch, previousRunId: child.runId, identity: next, input: { task: '继续' },
+  }, configured).start(next))).state.status).toBe('completed')
+  expect(delivered).toEqual(['首答\n\n增补', '续答'])
+})
+
+it('批量等待已结束与运行中的子任务，检查点锁定原执行并合并重复登记', async () => {
+  const targets = [{ target: 'child:00000001' }, { target: 'child:00000002' }]
+  const options = runtime({
+    async dispatch(call) {
+      const first = JSON.stringify(call.input).includes('00000001')
+      return { kind: 'completed', successful: true, mutated: false, value: {
+        snapshot: { status: first ? 'completed' : 'running', run_id: first ? '甲' : '乙' },
+      } }
+    },
+    async reconcile() { return { kind: 'unknown' } },
+  }, {
+    async *stream({ round }) {
+      yield* round <= 2 ? events('', [{ id: '批次' + round, name: 'agent_wait', input: { targets, mode: 'all', timeout: 5 } }]) : events('已登记')
+    },
+  }, async candidate => {
+    const { tools, grants } = collaborationDirectory(['agent_wait', 'agent_read', 'agent_inspect'].map(name => ({ name, schema: {} })))
+    return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
+      input: { ...candidate, fixedPrefix: [], history: [] },
+      capabilities: { tools, collaborationGrants: grants, toolNames: tools.map(item => item.name) } }
+  })
+  const before = Date.now()
+  const harness = createCanonicalRunner({ ...options, runtime: { ...options.runtime, store: {
+    ...options.runtime.store,
+    async readBackgroundWaitTarget() { return null },
+  } } })
+  const { state } = await collect(harness.start(identity))
+  expect(state.status).toBe('completed')
+  expect(state.backgroundWaits).toMatchObject([{ mode: 'all', targets: [
+    { target: targets[0]!.target, run_id: '甲' }, { target: targets[1]!.target, run_id: '乙' },
+  ] }])
+  expect(state.backgroundWaits?.[0]).toHaveProperty('deadlineMs', expect.any(Number))
+  const wait = state.backgroundWaits?.[0]
+  if (!wait || !('waitId' in wait)) throw new Error('缺少批量登记')
+  expect(wait.deadlineMs).toBeGreaterThanOrEqual(before + 5000)
+  expect(wait.deadlineMs).toBeLessThanOrEqual(Date.now() + 5000)
+  expect(state.displayTimeline.filter(item => item.toolName === 'agent_wait').map(item => item.toolResult))
+    .toMatchObject([{ wait_id: wait.waitId }, { already_registered: true, wait_id: wait.waitId }])
 })

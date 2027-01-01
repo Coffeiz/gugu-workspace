@@ -1,15 +1,20 @@
+import { createInFlightReads } from '@/utils/inFlightReads'
 import { agentChatSessionReceiptSchema } from '@gugu/core/contracts'
 import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import type { DesktopAgentChatEvent, DesktopAgentMessage, DesktopAgentSession, DesktopBridge, DesktopReply } from '@gugu/core/desktop'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { getLocale } from '@/i18n'
 import { DesktopBridgeError } from '@desktop/bridge/bridge'
 
 import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
 
+// 只合并同时发起的读取。会话变更和账号切换后的请求必须重新读取。
+const pendingReads = createInFlightReads()
+
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
 export function requestDesktopAgentSessions(command: { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }): Promise<{ mode: 'local' | 'isolated' }>
-export function requestDesktopAgentSessions(command: { action: 'model'; id:number;full:true; modelId?:string;version?:number;effort?:string;importOnly?:boolean }): Promise<import('@/components/common/gugu-chat/messages/chatPresentationAccess').ChatPreferences>
+export function requestDesktopAgentSessions(command: { action: 'model'; id:number;full:true; modelId?:string;version?:number;effort?:string;importOnly?:boolean }): Promise<import('@/components/common/chat/messages/chatPresentationAccess').ChatPreferences>
 export function requestDesktopAgentSessions(command: { action: 'model'; id: number; modelId?: string }): Promise<string | null>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'pins' }>): Promise<{ items: import('@gugu/core/agent-sessions').SessionPin[] }>
 export function requestDesktopAgentSessions(command: { action: 'forgetMemory'; query: string; revision?: string }): Promise<{ count: number; revision: string }>
@@ -35,6 +40,17 @@ export function requestDesktopAgentSessions(command: { action: 'cancel'; id: num
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'create' | 'rename' }>): Promise<DesktopAgentSession>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'delete' }>): Promise<null>
 export async function requestDesktopAgentSessions(command: Parameters<DesktopBridge['agentSessions']>[0]) {
+  const send = () => sendSessionCommand(command)
+  if (command.action === 'list' || command.action === 'history' || command.action === 'events'
+    || (command.action === 'queue' && command.queueAction === 'read')) {
+    const scope = 'id' in command ? command.id : 'global'
+    return pendingReads.read(scope + ':' + JSON.stringify([getAccountBoundaryEpoch(), command]), send)
+  }
+  if (command.action === 'queue' && command.queueAction === 'imports') return send()
+  return pendingReads.mutate(send)
+}
+
+async function sendSessionCommand(command: Parameters<DesktopBridge['agentSessions']>[0]) {
   const native = (window as DesktopWindow).guguDesktop
   if (native) {
     if (typeof native.agentSessions !== 'function')
@@ -72,55 +88,108 @@ function openPreviewSession(
   })
 }
 
-export function subscribeDesktopAgentRunChanges(listener: (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void): () => void {
-  const native = (window as DesktopWindow).guguDesktop
-  if (native) return native.onAgentRunChanged?.(listener) ?? (() => {})
-  if (!isDesktopSessionPreview()) return () => {}
+type RunChangeListener = (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void
+const nativeRunStreams = new WeakMap<DesktopBridge, { listeners: Set<RunChangeListener>; stop: () => void }>()
+let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | undefined
 
-  const connection = new AbortController()
-  let retry: ReturnType<typeof setTimeout> | undefined
-  let delay = 1000
-  async function connect() {
-    try {
-      const response = await openPreviewSession({ action: 'watchRuns' }, 'text/event-stream', connection.signal)
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-        await response.body?.cancel()
-        return
-      }
-      const reader = response.body.getReader()
-      const decoder = createAgentChatSseDecoder()
-      try {
-        while (!connection.signal.aborted) {
-          const { done, value } = await reader.read()
-          if (done || connection.signal.aborted) break
-          for (const raw of decoder.push(value)) {
-            const event = JSON.parse(raw) as { type?: string; session_id?: number; interaction_changed?: boolean }
-            if (event.type === 'ready') {
-              delay = 1000
-              listener()
-            }
-            if (event.type === 'run_changed' && typeof event.session_id === 'number'
-              && Number.isSafeInteger(event.session_id) && event.session_id > 0)
-              listener(event.session_id, event.interaction_changed === true ? true : undefined)
-          }
+function invalidateRunReads(id?: number) {
+  if (id === undefined) return pendingReads.clear()
+  pendingReads.invalidate(key => !key.startsWith('global:') && !key.startsWith(id + ':'))
+}
+
+export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
+  const native = (window as DesktopWindow).guguDesktop
+  if (native) {
+    if (!native.onAgentRunChanged) return () => {}
+    // 每个桥只失效一次。后续订阅者共享本次通知发起的新读取。
+    let stream = nativeRunStreams.get(native)
+    if (!stream) {
+      const listeners = new Set<RunChangeListener>()
+      const stop = native.onAgentRunChanged((...args) => {
+        invalidateRunReads(args[0])
+        for (const cb of [...listeners]) {
+          try { cb(...args) }
+          catch (error) { window.reportError(error) }
         }
-      } finally {
-        await reader.cancel().catch(() => {})
-        reader.releaseLock()
-      }
-    } catch {
-      // 重连成功后会补读持久状态。
-    } finally {
-      if (!connection.signal.aborted) {
-        retry = setTimeout(() => void connect(), delay)
-        delay = Math.min(delay * 2, 30_000)
+      })
+      stream = { listeners, stop }
+      nativeRunStreams.set(native, stream)
+    }
+    const callback: RunChangeListener = (...args) => listener(...args)
+    stream.listeners.add(callback)
+    return () => {
+      if (stream.listeners.delete(callback) && !stream.listeners.size) {
+        nativeRunStreams.delete(native)
+        stream.stop()
       }
     }
   }
-  void connect()
+  if (!isDesktopSessionPreview()) return () => {}
+
+  // 浏览器预览共享同一条 watchRuns SSE，避免多处订阅耗尽 HTTP/1.1 同源并发连接上限。
+  if (!previewRunStream) {
+    const listeners = new Set<RunChangeListener>()
+    const connection = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let delay = 1000
+    async function connect() {
+      try {
+        const response = await openPreviewSession({ action: 'watchRuns' }, 'text/event-stream', connection.signal)
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+          await response.body?.cancel()
+          return
+        }
+        const reader = response.body.getReader()
+        const decoder = createAgentChatSseDecoder()
+        try {
+          while (!connection.signal.aborted) {
+            const { done, value } = await reader.read()
+            if (done || connection.signal.aborted) break
+            for (const raw of decoder.push(value)) {
+              const event = JSON.parse(raw) as { type?: string; session_id?: number; interaction_changed?: boolean }
+              if (event.type === 'ready') {
+                delay = 1000
+                for (const cb of [...listeners]) cb()
+              }
+              if (event.type === 'run_changed' && typeof event.session_id === 'number'
+                && Number.isSafeInteger(event.session_id) && event.session_id > 0) {
+                invalidateRunReads(event.session_id)
+                const changed = event.interaction_changed === true ? true : undefined
+                for (const cb of [...listeners]) cb(event.session_id, changed)
+              }
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
+        }
+      } catch {
+        // 重连成功后会补读持久状态。
+      } finally {
+        if (!connection.signal.aborted) {
+          retry = setTimeout(() => void connect(), delay)
+          delay = Math.min(delay * 2, 30_000)
+        }
+      }
+    }
+    void connect()
+    previewRunStream = {
+      listeners,
+      stop: () => {
+        connection.abort()
+        clearTimeout(retry)
+      },
+    }
+  }
+
+  const stream = previewRunStream
+  stream.listeners.add(listener)
   return () => {
-    connection.abort()
-    clearTimeout(retry)
+    stream.listeners.delete(listener)
+    if (stream.listeners.size === 0 && previewRunStream === stream) {
+      previewRunStream = undefined
+      stream.stop()
+    }
   }
 }
 

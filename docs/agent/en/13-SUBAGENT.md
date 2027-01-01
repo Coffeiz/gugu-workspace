@@ -67,7 +67,7 @@ sequenceDiagram
 | Operation | Result |
 | --- | --- |
 | `agent_create` / `agent_send` | Delegate with up to 32 resource references. Send to append instructions or continue a finished conversation in a new execution. |
-| `agent_list` / `agent_read` | List children or page through history and tool summaries without consuming reports. |
+| `agent_list` / `agent_read` | List children or page through history and tool summaries without consuming reports. For a matching historical `run_id`, read the filtered `rounds`. The top level still describes the current execution. |
 | `agent_wait` | Wait for the latest execution. For a single child, include its `run_id` alongside `target` to check a specific receipt. |
 | `agent_cancel` | Pass the child target and `run_id` to request cancellation while preserving history. Parent cancellation may cascade. |
 
@@ -90,7 +90,11 @@ The child target stays stable across executions within the same owner and parent
 
 Continuation rechecks workspace and resource access. It restores the child's durable context and summaries from its checkpoint and uses the shared compaction budget. Stable instructions, tools and history allow provider prefix reuse. Compaction and permission changes can alter the prefix. Cache hits and pricing depend on the provider.
 
-An optional integer `timeout` accepts 1–600 seconds. The public tool defaults to 60 seconds. If the child is still running after a 30-second wait, a timeout leaves it running. Avoid dispatching a duplicate. A terminal child at background claim time resolves the wait as finished. Check the actual outcome for `completed`, `partial`, `failed` or `cancelled`. For denied requests check the role and references. For lost receipts inspect the original execution.
+An optional integer `timeout` accepts 1–600 seconds. Specify it alongside `targets`. The default is 600 seconds. Empty inbox waits take no timeout.
+
+Follow-up messages appear in consumption order with `source=parent_agent`. Consumption and the checkpoint commit together. Subsequent runs restore the instructions without carrying over attachment permissions. Late follow-ups add to the earlier answer. Group waits track the original executions across later turns.
+
+If the child is still running after a 30-second wait, a timeout leaves it running. Avoid dispatching a duplicate. Single-child waits compare the recorded completion time with the deadline. Check the actual outcome for `completed`, `partial`, `failed` or `cancelled`. For denied requests check the role and references. For lost receipts inspect the original execution.
 
 ## Inbox and retention
 
@@ -104,12 +108,12 @@ The app shows delegation activity and separate reports. IM delivers the main age
 
 ## Source guide
 
-- [Tools and input limits](../../../packages/core/src/subagent/tools.ts)
+- [Tools and input limits](../../../packages/agent/src/subagent/tools.ts)
 - [Role preset](../../../packages/agent/src/subagent/searcher/definition.ts)
-- [Delegation and follow-ups](../../../packages/core/src/subagent/service.ts)
-- [Delivery and wait targets](../../../packages/core/src/subagent/delivery-store.ts)
+- [Delegation and follow-ups](../../../packages/agent/src/subagent/service.ts)
+- [Delivery and wait targets](../../../packages/subagent-store/src/delivery-store.ts)
 - [Run loop](../../../packages/agent/src/runner/loop.ts)
-- [Background waits](../../../packages/core/src/subagent/background-wait.ts)
-- [Retention checks](../../../packages/core/src/subagent/retention.ts)
+- [Background waits](../../../packages/subagent-store/src/background-wait.ts)
+- [Retention checks](../../../packages/subagent-store/src/retention.ts)
 - [Web Host integration](../../../apps/web-host/src/startup/agent.ts)
 - [Desktop scheduling](../../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)

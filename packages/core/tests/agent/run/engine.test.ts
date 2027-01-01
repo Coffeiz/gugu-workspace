@@ -14,6 +14,22 @@ import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
 describe('Harness Run生命周期与持久化边界', () => {
+  it('无追加输入时沿用已提交上下文，首轮准备耗时不包含模型生成', async () => {
+    const f = fixture()
+    const record = vi.fn()
+    f.ports.observation = { record }
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('completed')
+    const start = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) =>
+      change.events.some(event => event.type === 'round_start'))?.[0]
+    expect(start?.reuseCheckpointContext).toBe(true)
+    expect(start?.checkpoint.context).toEqual(vi.mocked(f.ports.provider.stream).mock.calls[0]?.[0].context)
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Agent round preparation', round: 1,
+      attributes: expect.objectContaining({ inbox_ms: expect.any(Number), commit_publish_ms: expect.any(Number) }),
+    }))
+  })
+
   it('引导提前结束慢模型输出，并在同一运行的下一轮读入', async () => {
     const f = fixture()
     const input = { key: 1, text: '调整方向', attachments: [], references: [] }
@@ -39,6 +55,9 @@ describe('Harness Run生命周期与持久化边界', () => {
       },
     }))
     const result = await collect(f.harness.start(identity))
+    const steered = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) => change.steeredInputKeys?.includes(input.key))?.[0]
+    expect(steered?.reuseCheckpointContext).toBe(false)
+    expect(steered?.checkpoint.context).toContain(input.text)
     expect(aborted).toBe(true)
     expect(result.state.status).toBe('completed')
     expect(result.events.filter(event => event.type === 'round_start').at(-1)?.payload.steered)
@@ -515,6 +534,22 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.reconcileAfterUnknown).toHaveBeenCalledExactlyOnceWith(toolCall, { ...identity, roundId: 'run-synthetic:1' }, expect.any(AbortSignal))
   })
 
+  it('实时回复只在历史提交后通知一次，不等待反思、不随恢复重放', async () => {
+    const f = fixture()
+    const gate = deferred<void>()
+    const entered = deferred<void>()
+    f.ports.onReplyCommitted = vi.fn(() => { f.order.push('reply') })
+    f.ports.context.afterFinal = async () => { entered.resolve(); await gate.promise }
+    const run = collect(f.harness.start(identity))
+    try {
+      await entered.promise
+      expect(f.order.filter(item => item === 'history' || item === 'reply')).toEqual(['history', 'reply'])
+    } finally { gate.resolve() }
+    await run
+    await collect(createAgentRunner(f.ports).resume(identity))
+    expect(f.ports.onReplyCommitted).toHaveBeenCalledExactlyOnceWith(identity)
+  })
+
   it('成功提交与发布后才安排反思，hook失败保持权威终态且不重放业务；error/cancel不反思', async () => {
     const f = fixture()
     f.ports.context.afterFinal = vi.fn(async () => {
@@ -531,8 +566,10 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.context.afterFinal).toHaveBeenCalledTimes(1)
     expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
     const error = fixture([[{ type: 'error', error: new Error('合成错误') }]])
+    error.ports.onReplyCommitted = vi.fn()
     error.ports.context.afterFinal = vi.fn()
     await collect(error.harness.start(identity))
+    expect(error.ports.onReplyCommitted).not.toHaveBeenCalled()
     expect(error.ports.context.afterFinal).not.toHaveBeenCalled()
   })
 
@@ -1133,12 +1170,12 @@ it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const call={id:'read-history',name:'agent_read',input:{target:'session:7'}}
  const f=fixture([[{type:'complete',text:'',calls:[call]}],[{type:'complete',text:'完成',calls:[]}]])
- f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['session_read']}})
+ f.ports.context.prepare=async id=>Object.assign([f.idKey(id),'prepared'],{capabilities:{collaborationGrants:['agent_read']}})
  const read=vi.fn(async()=>({session_id:7,title:'合成历史',source:'web',execution_phase:'idle' as const,has_more:false,messages:[{role:'user' as const,content:'合成正文',message_id:1,seq:1,created_at:''}]}))
  f.ports.tools=createToolRegistry({tools:[createSessionReadTool({read,async list(){return []}})],authorize:async()=>true}).tools
  f.ports.context.afterTool=async(context,_call,result)=>[...context,result.kind==='completed'?JSON.stringify(result.value):'unknown']
  const {state}=await collect(f.harness.start(identity))
  expect(state.status).toBe('completed')
- expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:20}),expect.any(AbortSignal))
+ expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:5,view:'timeline',role:'all'}),expect.any(AbortSignal))
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('合成正文')
 })

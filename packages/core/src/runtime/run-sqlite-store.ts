@@ -1,18 +1,21 @@
+import type { HistoryProjection } from '@gugu/agent/run/history-projection'
 import { bindConsumedReports } from '../sessions/reports.js'
 import { wakeSessionTracking } from '../sessions/tracking.js'
 import { finishWorkspaceChange } from '../sessions/workspace-change.js'
 import { randomUUID } from 'node:crypto'
-import { registerBackgroundWait } from '../subagent/background-wait.js'
+import { registerBackgroundWait } from '@gugu/subagent-store/ports'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
 import { RunStoreRejected, type Lease, type RunCheckpoint, type RunEvent, type RunIdentity } from '@gugu/agent/models'
 import { terminalRunStates } from '@gugu/agent/run/lifecycle'
 import type { LeasePort, RunStore } from '@gugu/agent/ports'
-import { createAgentInbox } from '../subagent/inbox.js'
+import { createAgentInbox } from '@gugu/subagent-store/inbox'
 import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
 import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
-import { markSubagentExecutionRunning, createSubagentDeliveryStore } from '../subagent/delivery-store.js'
+import { markSubagentExecutionRunning, createSubagentDeliveryStore } from '@gugu/subagent-store/delivery-store'
+import type { SubagentDeliveryStatePort } from '@gugu/agent/subagent/state/delivery'
+import type { SubagentInboxStatePort } from '@gugu/agent/subagent/state/inbox'
 import { createBackgroundCheckpointCodec, type EncodedCheckpointContext } from '@gugu/agent/run/checkpoint-worker'
 import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec, sameRunIdentity } from '@gugu/agent/run/codec'
 import { createSqliteAgentEvents } from './run-sqlite-events.js'
@@ -68,7 +71,8 @@ export function createSqliteAgentRunStore<C>(
     onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
     applyPreparedContext?: (tx: Transaction<Database>, identity: RunIdentity, context: C) => Promise<void>
     persistPrivateContext?: (tx: Transaction<Database>, identity: RunIdentity, next: RunCheckpoint<C>, previous: PreviousSqliteCheckpoint | null) => Promise<void | boolean>
-    writeHistory: (tx: Transaction<Database>, identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>) => Promise<void>
+    projectHistory?: (identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>) => HistoryProjection
+    writeHistory: (tx: Transaction<Database>, identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>, projection?: HistoryProjection) => Promise<void>
   },
 ): RunStore<C> & Required<Pick<RunStore<C>, 'isSubagentPending'>> & {
   readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>
@@ -76,8 +80,10 @@ export function createSqliteAgentRunStore<C>(
 } {
   const codec = createAgentRunCodec(secret)
   const checkpoints = createBackgroundCheckpointCodec(secret)
-  const deliveries = createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
-  const inbox = createAgentInbox(db, secret)
+  // 读端口按 @gugu/agent 声明的状态端口装配，宿主不再直接依赖 core 的实现形状。
+  const deliveries: SubagentDeliveryStatePort<Transaction<Database>, Kysely<Database>> =
+    createSubagentDeliveryStore(db, secret, undefined, 'sqlite')
+  const inbox: SubagentInboxStatePort<Kysely<Database>> = createAgentInbox(db, secret)
   const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
   const outbox = createSqliteAgentEvents(db, codec, now, sqliteAgentRunScope)
@@ -195,6 +201,9 @@ export function createSqliteAgentRunStore<C>(
         ?? (readContext?.version === expectedVersion && sameRunIdentity(readContext.identity, identity) ? readContext.contextVersion : undefined)
       const { nonce, payload, context, contextVersion } = await encode(checkpoint,
         change.reuseCheckpointContext ? cachedContextVersion : undefined)
+      change.markFinalStage?.('checkpoint_ms')
+      const projection = change.history ? options.projectHistory?.(identity, change.history, change.checkpoint) : undefined
+      change.markFinalStage?.('projection_ms')
       const token = await transaction(async tx => {
         await assertLease(tx, identity, change.lease, now())
         const { rows: [current] } = await sql<Pick<CheckpointRow, 'status' | 'version' | 'sequence'>>`
@@ -222,51 +231,44 @@ export function createSqliteAgentRunStore<C>(
         if (change.steeredInputKeys?.length)
           await pendingQueue.consumeSteered(tx, identity.ownerId, Number(identity.sessionId), run, change.steeredInputKeys,
             (messageId, ids) => claimDesktopChatAttachments(tx, identity.ownerId, messageId, ids, Number(identity.sessionId)))
-        if (change.agentInboxWaiting === true) await sql`
-          INSERT INTO agent_inbox_waits(owner_id,session_id,run_id) VALUES(${identity.ownerId},${identity.sessionId},${run})
-          ON CONFLICT(owner_id,session_id,run_id) DO NOTHING`.execute(tx)
-        else if (change.agentInboxWaiting === false) await sql`DELETE FROM agent_inbox_waits
-          WHERE owner_id=${identity.ownerId} AND session_id=${identity.sessionId} AND run_id=${run}`.execute(tx)
-        if (change.subagentWaitChildId === null) await sql`DELETE FROM agent_subagent_waits
-          WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}`.execute(tx)
-        else if (change.subagentWaitChildId !== undefined) await sql`
-          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id)
-          SELECT owner_id,parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries
-          WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}
-            AND substr(child_id,1,8)=${change.subagentWaitChildId}
-          ORDER BY CASE WHEN status IN ('queued','running') THEN 0 ELSE 1 END, updated_at DESC,child_id DESC LIMIT 1
-          ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id`.execute(tx)
-        for (const childId of new Set(change.subagentFinalIds ?? []))
-          if (!await deliveries.markConsumed(tx, identity, childId, checkpoint.version))
-            throw new RunStoreRejected('conflict')
+        if (change.agentInboxWaiting !== undefined)
+          await inbox.setInboxWait(tx, identity, change.agentInboxWaiting)
+        if (change.subagentWaitChildId !== undefined)
+          await deliveries.setChildWait(tx, identity, change.subagentWaitChildId, checkpoint.subagentWaitDeadline ?? null)
+        if (change.subagentFinalIds?.length &&
+          !await deliveries.markConsumedBatch(tx, identity, change.subagentFinalIds, checkpoint.version))
+          throw new RunStoreRejected('conflict')
         const messages = [...new Set(change.inboxMessageIds ?? [])]
         if (messages.length) {
-          const consumed = await sql`UPDATE agent_inbox_messages SET consumed_checkpoint_version=${checkpoint.version}
-            WHERE owner_id=${identity.ownerId} AND recipient_session_id=${identity.sessionId}
-              AND message_id IN (${sql.join(messages)}) AND consumed_checkpoint_version IS NULL RETURNING message_id`.execute(tx)
-          if (consumed.rows.length !== messages.length) throw new RunStoreRejected('conflict')
+          if (!await inbox.consumeMessages(tx, identity, messages, checkpoint.version)) throw new RunStoreRejected('conflict')
           await bindConsumedReports(tx, identity, messages)
         }
         const terminal = change.subagentTerminalDelivery
         if (terminal && !await deliveries.commitTerminal(tx, identity, terminal.parent, terminal.outcome))
           throw new RunStoreRejected('conflict')
+        change.markFinalStage?.('transaction_setup_ms')
         const cursor = await outbox.append(tx, identity, change.events, change.displayTextOffset, previousCommit?.token)
+        change.markFinalStage?.('outbox_ms')
         let retainContinuation = false
         if (previous) {
           if (!previous.hasContext && checkpoint.context !== null)
             await options.applyPreparedContext?.(tx, identity, checkpoint.context)
           retainContinuation = await options.persistPrivateContext?.(tx, identity, checkpoint, previous) === true
         }
-        if (change.history !== null) await options.writeHistory(tx, identity, change.history, checkpoint)
+        change.markFinalStage?.('continuation_ms')
+        if (change.history !== null) await options.writeHistory(tx, identity, change.history, checkpoint, projection)
         if (terminalRunStates.has(checkpoint.status)) {
+          change.markFinalStage?.('history_ms')
           await finishWorkspaceChange(tx, 'sqlite', owner, session, run)
           if (!retainContinuation) await sql`DELETE FROM desktop_agent_continuations
             WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
           await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
         }
+        change.markFinalStage?.('release_ms')
         return cursor
       })
+      change.markFinalStage?.('commit_ms')
       remember(checkpoint, contextVersion, token)
       if (checkpoint.status === 'waiting' || terminalRunStates.has(checkpoint.status)) wakeSessionTracking('sqlite')
       if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)

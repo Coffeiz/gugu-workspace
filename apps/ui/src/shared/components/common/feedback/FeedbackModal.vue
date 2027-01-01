@@ -117,7 +117,7 @@ async function submit() {
 </script>
 
 <style scoped>
-.feedback-modal { --card-actions-inset: var(--space-xl); padding: 20px var(--card-actions-inset) 24px; }
+.feedback-modal { --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) var(--card-close-inset); }
 .modal-header {
   display: flex; align-items: center; justify-content: space-between;
   min-height: var(--control-height-sm);

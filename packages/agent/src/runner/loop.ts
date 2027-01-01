@@ -2,12 +2,7 @@ import { formatReceiptFields } from '../providers/tool-result-format.js'
 import { agentFields } from '../tools/agents/receipt.js'
 import { collaborationInputError, collaborationCall, projectAgentResult, collaborationEventName } from '../tools/agents/directory.js'
 import { repeatedInputHint, repeatedSearchHint } from '../tools/input-errors.js'
-import { z as _waitZ } from 'zod'
-const waitInput = _waitZ.strictObject({
-  runId: _waitZ.string().uuid().optional(),
-  childId: _waitZ.string().regex(/^[0-9a-f]{8}$/u),
-  timeout: _waitZ.number().int().min(1).max(600).optional(),
-})
+import { waitDeadline, waitInput } from '../tools/agents/wait.js'
 import { ProviderError, providerFailureFields } from '@gugu/model-gateway/providers/errors'
 import { mergeUsage } from '../context/budget.js'
 import type { DisplayItem,DispatchOutcome,InteractionResolution,Lease,ProviderCursor,ReplyChoice,ReplyGateCall,RunCheckpoint,RunEvent,AgentRunner,RunIdentity,SanitizerCheckpoint,ToolCall,ToolPlan,ToolResult } from '../models.js'
@@ -51,6 +46,16 @@ function artifactFiles(artifact: ReturnType<typeof portableSnapshot>) {
   return null
 }
 
+
+/** 同一后台等待目标只登记一次；登记后的续轮重复调用 agent_wait 不重复唤醒。 */
+function backgroundWaitKey(wait: NonNullable<RunCheckpoint<unknown>['backgroundWaits']>[number]) {
+  if ('waitId' in wait) return 'peer:' + JSON.stringify([
+    wait.targets.map(item => [item.target, item.run_id ?? null, item.delivery_id ?? null]).sort(),
+    wait.mode, wait.onInteraction,
+  ])
+  if ('shell' in wait) return 'shell'
+  return 'child:' + wait.childParentRunId + ':' + wait.childId
+}
 
 /**
  * 可移植 Run 编排。DB/Redis、Provider wire、交互授权与调度均由显式端口注入。
@@ -209,9 +214,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             ? { persistentUntil: next.persistentUntil } : {}),
           ...(sealedTools.length ? { sealedTools } : {}) }),
       }) : null
+      const timing = type === 'final' ? observation.finalCommit(identity, next.round) : undefined
       try {
         const subagentTerminalDelivery = terminalRunStates.has(next.status) ? ports.subagentTerminalDelivery?.(next) : undefined
         await ports.store.commit({ identity, expectedVersion: state.version, lease, checkpoint: next,
+          ...(timing && { markFinalStage: timing.mark }),
           reuseCheckpointContext: !('context' in patch), displayTextOffset,
           events: event ? [event] : [], history, interactionReceipt, ...(subagentFinalIds?.length ? { subagentFinalIds } : {}),
           ...(inboxMessageIds?.length ? { inboxMessageIds } : {}),
@@ -221,6 +228,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           ...(patch.subagentWaitChildId !== undefined ? { subagentWaitChildId: patch.subagentWaitChildId } : {}) })
       }
       catch (error) {
+        timing?.finish('error')
         try { ports.diagnose('run_failed', { identity, phase: next.phase, error }) }
         catch { /* 持久化故障仍按原错误退出。 */ }
         if (error instanceof RunStoreRejected) {
@@ -232,6 +240,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         controller.abort()
         throw new AgentRunError('persistence_unknown', '运行提交结果未知，请重新查询状态', { cause: error })
       }
+      timing?.finish('success')
       const previousContext = state.context
       state = next
       if (patch.context !== undefined && patch.context !== null && patch.context !== previousContext) {
@@ -243,6 +252,12 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         })
       }
       if (event) observeEvent(event)
+      if (event?.type === 'final' && history?.outcome === 'success' && payload.backgroundWait !== true) {
+        try { ports.onReplyCommitted?.(identity) }
+        catch {
+          try { ports.diagnose('publish_failed') } catch { /* 完成提醒失败不能阻断终态发布。 */ }
+        }
+      }
       if (event)
         await publish(event, controller.signal)
       return event
@@ -319,10 +334,53 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const value = repeatedInputHint(result.value, state.displayTimeline, identity.runId)
         if (value !== result.value) result = { ...result, value }
       }
+      const wait = call.name === 'agent_wait' && result.successful && !call.parseError
+        && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
+        ? waitInput.safeParse(call.input) : null
+      const waitedRun = result.value && typeof result.value === 'object' && 'run_id' in result.value
+        && typeof result.value.run_id === 'string' ? result.value.run_id : undefined
+      const waitTarget = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId, waitedRun)
+      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
+        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
+        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
+      const peer=call.name==='agent_wait'&&result.successful&&result.value&&typeof result.value==='object'
+        && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
+        ? result.value:null
+      const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
+      const pendingWaits = state.backgroundWaits ?? []
+      const backgroundWait = peer ? {
+        toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
+        ...(result.waitBindings && { bindings: result.waitBindings }),
+        targets: watch.targets.map((target, index) => {
+          if (!target.target.startsWith('child:')) return target
+          const result = 'results' in peer && Array.isArray(peer.results) ? peer.results[index] : undefined
+          if (result?.target !== target.target || typeof result.run_id !== 'string')
+            throw new AgentRunError('invalid_state', '等待缺少子运行绑定')
+          return { target: target.target, run_id: result.run_id }
+        }), mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
+      } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && waitTarget ? {
+        toolCallId: call.id, childId: waitTarget.deliveryKey ?? wait.data.childId, childParentRunId: waitTarget.parentRunId,
+        deadlineMs: waitDeadline(Date.parse(ports.clock.now()), wait.data.timeout),
+      } : null
+      const repeatedWait = backgroundWait && pendingWaits.find(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait))
+      // 子任务、会话间与后台 Shell 等待共用同一回执：标明已登记，命中 registered 的 next_action，避免就绪轮询。
+      if (backgroundWait && result.value && typeof result.value === 'object' && !Array.isArray(result.value)) {
+        result = { ...result, value: {
+          ...(result.value as Record<string, unknown>),
+          ...(peer ? {} : { state: 'registered' }),
+          background_wait: true,
+          ...(repeatedWait && { already_registered: true }),
+          ...(repeatedWait && 'waitId' in repeatedWait && {
+            wait_id: repeatedWait.waitId, deadline: new Date(repeatedWait.deadlineMs).toISOString(),
+          }),
+        } }
+      }
       const unified=(state.context as {capabilities?:{collaborationGrants?:readonly string[]}}|null)?.capabilities?.collaborationGrants
       const collaboration = unified?.includes(call.name) || (call.name === 'agent_message' && unified?.includes('parent'))
+      const projected = collaboration && result.successful
+        ? projectAgentResult(collaborationEventName(call.name, call.input), result.value, call.input) : undefined
       const visibleResult = collaboration && result.successful
-        ? {...result,value:{ok:true,data:projectAgentResult(collaborationEventName(call.name, call.input), result.value, call.input)}}:result
+        ? {...result,value:{ok:true,data:projected}}:result
       const context = await ports.context.afterTool(state.context, call, visibleResult, state.round)
       const storedResult = state.toolResults.find((item) => item.callId === call.id)?.result
       let artifact
@@ -375,28 +433,12 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && 'timedOut' in result.value && result.value.timedOut === true && 'childId' in result.value
         && typeof result.value.childId === 'string' ? result.value.childId : undefined
       const releasedChildId = backgroundChildId || timedOutChildId
-      const wait = call.name === 'agent_wait' && result.successful && !call.parseError
-        && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
-        ? waitInput.safeParse(call.input) : null
-      const waitedRun = result.value && typeof result.value === 'object' && 'run_id' in result.value
-        && typeof result.value.run_id === 'string' ? result.value.run_id : undefined
-      const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId, waitedRun)
-      const shellWait = call.name === 'agent_wait' && result.successful && ports.store.readBackgroundWaitTarget
-        && !call.parseError && call.input && typeof call.input === 'object' && !Array.isArray(call.input)
-        && !Object.keys(call.input).length && await ports.store.hasPendingShell?.(identity)
-      const peer=call.name==='agent_wait'&&result.successful&&result.value&&typeof result.value==='object'
-        && 'state' in result.value && result.value.state==='registered'&&'wait_id' in result.value&&'deadline' in result.value
-        ? result.value:null
-      const watch = call.input as import('../models.js').PeerWait & {on_interaction?:'return'|'continue'}
-      const backgroundWait = peer ? {
-        toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
-        ...(result.waitBindings && { bindings: result.waitBindings }),
-        targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
-      } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && target ? {
-        toolCallId: call.id, childId: target.deliveryKey ?? wait.data.childId, childParentRunId: target.parentRunId,
-        deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
-      } : null
-      const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
+      const rawPresented = await ports.presentToolResult(result.value, { identity, round: state.round, call })
+      const nextAction = projected && typeof projected === 'object' && !Array.isArray(projected)
+        && typeof (projected as Record<string, unknown>).next_action === 'string'
+        ? (projected as Record<string, unknown>).next_action as string : undefined
+      const presented = projectPersistentToolResult(nextAction && rawPresented && typeof rawPresented === 'object' && !Array.isArray(rawPresented)
+        ? { ...(rawPresented as Record<string, unknown>), next_action: nextAction } : rawPresented, true)
       const additions = artifact === undefined || isDisplayOnlyArtifact ? [] : artifactFiles(artifact) ?? [artifact]
       const seen = call.name === 'send_item' && additions.length ? new Set(state.files.map(fileKey)) : null
       const files = additions.filter(file => {
@@ -409,7 +451,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       })
       return (await commit({
         context,
-        ...(backgroundWait ? { backgroundWaits: [...(state.backgroundWaits ?? []), backgroundWait] } : {}),
+        ...(backgroundWait && !repeatedWait ? { backgroundWaits: [...pendingWaits, backgroundWait] } : {}),
         ...(resumedChildId && state.backgroundSubagentIds?.includes(resumedChildId)
           ? { backgroundSubagentIds: state.backgroundSubagentIds.filter(id => id !== resumedChildId) } : {}),
         ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),
@@ -547,7 +589,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               continue
             }
             yield (await commit({ status: 'waiting', subagentWaitChildId: childId,
-              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 },
+              subagentWaitDeadline: waitDeadline(Date.parse(ports.clock.now()), timeout) },
               'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }
@@ -751,6 +793,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             continue
           }
         }
+        const roundStarted = state.phase === 'idle' && ports.observation ? observedAt() : undefined
         if (state.phase === 'tools') {
           try {
             await checkCancellation()
@@ -865,10 +908,6 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           if (state.pending)
             return state
           if (state.callIndex >= state.calls.length) {
-            if (state.backgroundWaits?.length) {
-              yield await finish('completed', null, '')
-              return state
-            }
             if (state.calls.length > 0) {
               const transitionAt = observedAt()
               const nextRound = state.round + 1
@@ -893,6 +932,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         if (state.phase === 'decision') {
           const rawText = ports.sanitizeText(state.text).trim()
           const text = stripGoalMarker(rawText).trim()
+          // 后台等待已登记：无正文时静默收尾，避免落入挂起等待分支丢失 background_wait 标记。
+          if (!text && state.backgroundWaits?.length) {
+            yield await finish('completed', null, '')
+            return state
+          }
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && (state.maxRounds === null || state.round < state.maxRounds)) {
             // 无工具调用且已有回复时允许本轮收尾。显式 agent_wait 在工具阶段处理，迟到的结果留在会话收件箱。
             if (!text && state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) {
@@ -962,6 +1006,15 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           continue
         }
         if (state.phase === 'idle') {
+          let previous = roundStarted
+          const timings: Record<string, number> = {}
+          const mark = (key: string) => {
+            if (previous === undefined) return
+            const now = observedAt()
+            timings[key] = Math.max(0, now - previous)
+            previous = now
+          }
+          mark('cancel_lease_ms')
           if (state.maxRounds !== null && state.round >= state.maxRounds) {
             logRun(identity, 'warn', 'agent.run.round_limit', state.round, { used: state.round, limit: state.maxRounds })
             yield await finish('failed', 'round_limit', '运行已达到执行轮次上限。')
@@ -1040,18 +1093,35 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             else if (adjusted.context !== state.context)
               await commit({ context: adjusted.context })
           }
+          mark('compaction_ms')
           let nextContext: C = state.context
           const steered = ports.context.appendSteeredInput
             ? await ports.store.readSteeredInput?.(identity) ?? [] : []
+          mark('steering_ms')
           const finals = queuedFinals ?? (state.acceptsSubagentFinals ? await ports.store.readSubagentFinals?.(identity) : undefined) ?? []
           queuedFinals = undefined
+          mark('subagent_ms')
           // 已登记的回执由宿主按会话鉴权。后续禁用等待工具也必须消费，避免反复唤醒。
           const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox || ports.store.readBackgroundWaitTarget ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
           queuedInbox = undefined
+          mark('inbox_ms')
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')
-          for (const { message, files } of messages)
-            nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`, files)
+          const followups = [...(state.childFollowups ?? [])]
+          let priorAnswer = state.phase === 'idle' && !state.roundRequiresTools ? state.text.trim() : undefined
+          for (const { id, message, files, target } of messages) {
+            const fromParent = !!ports.subagentTerminalDelivery && target && 'childId' in target
+            if (fromParent) {
+              followups.push({ id, text: message, createdAt: ports.clock.now(), displayIndex: state.displayTimeline.length,
+                round: state.round + 1, ...(priorAnswer && { priorAnswer }) })
+              if (priorAnswer) {
+                nextContext = await ports.context.appendReminder!(nextContext,
+                  '上一段答复已保存并将随结果交付。仅处理以下追加指令，补充或更正新增内容，不复述已有正文。')
+                priorAnswer = undefined
+              }
+            }
+            nextContext = await ports.context.appendReminder!(nextContext, '【Agent 消息】\n' + message, files, fromParent ? id : undefined)
+          }
           for (const { deliveryRunId, ...result } of finals)
             nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${formatReceiptFields(agentFields({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }))}`)
           if (steered.length) {
@@ -1067,11 +1137,19 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               toolResult: projectPersistentToolResult({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }, true),
             }, { anchorMessageId: state.anchorMessageId, now: ports.clock.now() })
           }
-          yield (await commit({ context: nextContext, displayTimeline, phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
+          mark('append_ms')
+          // 空轮次只更新状态和事件，复用已持久化的上下文密文。追加输入时仍原子提交新上下文。
+          const changed = steered.length || messages.length || finals.length
+          const roundEvent = (await commit({ ...(changed ? { context: nextContext } : {}), displayTimeline, ...(followups.length && { childFollowups: followups }), phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
             ...(state.persistentUntil && { persistentUntil: state.round === 0 || state.persistentRenewal ? null : state.persistentUntil }),
             ...(finals.length ? { subagentDisplays: displayTimeline.slice(state.displayTimeline.length) } : {}),
             ...(steered.length ? { steered: steered.map(({ key, text }) => ({ key, text })) } : {}),
           }, null, null, finals.map(result => result.deliveryRunId ? `run:${result.deliveryRunId}` : result.childId), messages.map(item => item.id), steered.map(item => item.key)))!
+          mark('commit_publish_ms')
+          yield roundEvent
+          mark('consumer_ms')
+          if (roundStarted !== undefined)
+            observePhase(identity, 'Agent round preparation', roundStarted, roundEvent.round, 'success', timings)
           providerRecovery = false
         }
         const providerLifetime = providerStreamLifetime(controller.signal)

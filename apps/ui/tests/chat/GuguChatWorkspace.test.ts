@@ -5,7 +5,7 @@ import { PERSONAL_WORKSPACE_ID } from '@gugu/agent/commands/menu'
 import { expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
-import GuguChatWorkspace from '@/components/common/gugu-chat/sessions/GuguChatWorkspace.vue'
+import GuguChatWorkspace from '@/components/common/chat/sessions/GuguChatWorkspace.vue'
 
 it('会话顶栏通过同一个选择器切换已登记目录和个人文件', async () => {
   const list = vi.fn().mockResolvedValue([{ id: 7, name: '合成工作区' }])

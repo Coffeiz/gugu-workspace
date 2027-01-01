@@ -5,7 +5,7 @@ import { isTextExt } from '@gugu/desktop-contracts/file-preview'
 export function desktopPreviewBounds(
   file: Pick<DesktopPreviewMetadata, 'ext' | 'mimeType'>,
   area: { x: number; y: number; width: number; height: number },
-  saved?: { width: number; height: number },
+  saved?: { width: number; height: number; x?: number; y?: number },
 ) {
   const ext = file.ext.toLowerCase()
   const [preferredWidth, preferredHeight] = ['csv', 'xlsx', 'xls'].includes(ext) ? [1080, 660]
@@ -15,9 +15,15 @@ export function desktopPreviewBounds(
   const scale = Math.min(1, area.width / preferredWidth, area.height / preferredHeight)
   const width = saved ? Math.min(area.width, Math.max(360, saved.width)) : Math.floor(preferredWidth * scale)
   const height = saved ? Math.min(area.height, Math.max(260, saved.height)) : Math.floor(preferredHeight * scale)
+  const hasPosition = saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
+  const x = hasPosition
+    ? Math.min(Math.max(area.x, saved.x!), area.x + Math.max(0, area.width - width))
+    : area.x + Math.floor((area.width - width) / 2)
+  const y = hasPosition
+    ? Math.min(Math.max(area.y, saved.y!), area.y + Math.max(0, area.height - height))
+    : area.y + Math.floor((area.height - height) / 2)
   return {
     width, height, minWidth: Math.min(360, width), minHeight: Math.min(260, height),
-    x: area.x + Math.floor((area.width - width) / 2),
-    y: area.y + Math.floor((area.height - height) / 2),
+    x, y,
   }
 }

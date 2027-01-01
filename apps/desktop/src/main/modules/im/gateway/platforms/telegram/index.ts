@@ -8,7 +8,7 @@ import { readImAddressedCommand } from '@gugu/gateway'
 import { desktopImGroupToolAllowed } from '@gugu/agent/scenes/im/index'
 import { redactToolError } from '@gugu/core/agent'
 import { attentionSourceKind } from '@gugu/core/im/attention/directive'
-import { createDesktopImChartRenderer, createDesktopImProjectionReceipts } from '../../delivery/projection.js'
+import { createDesktopImChartRenderer, createDesktopImProjectionReceipts, createMemoryImProjectionReceipts } from '../../delivery/projection.js'
 import { readDesktopAgentAttachmentContent } from '../../../../agent/attachments.js'
 import type { IpcHost } from '../../../../../adapters/ipc/types.js'
 import { transcribeDesktopImFile, type DesktopImVoice } from '../../inbound/voice.js'
@@ -429,9 +429,11 @@ export function createDesktopTelegramGateway(directory: string, encryption: Desk
         signal: dispatchSignal, authorize, media: { platform: 'telegram', sender: adapter.sender },
         ...(attachmentHost && bot.privateStreamingEnabled ? { async createStream(target) {
           if (!target.referenceMessageId || !/^[1-9]\d*$/.test(target.referenceMessageId)) return
-          const receipts = createDesktopImProjectionReceipts(attachmentHost, encryption, {
-            platform: 'telegram', connectionId: connectionId(bot), eventKey: target.eventKey, runId: target.runId,
-          })
+          const receipts = target.inMemory
+            ? createMemoryImProjectionReceipts('telegram')
+            : createDesktopImProjectionReceipts(attachmentHost, encryption, {
+                platform: 'telegram', connectionId: connectionId(bot), eventKey: target.eventKey, runId: target.runId,
+              })
           const checkpoint = await receipts.projection.read()
           if (!checkpoint.version && checkpoint.plain) return
           const recipient = { chatId: bot.chatId!, chatType: 'c2c', replyToMessageId: target.referenceMessageId } as const

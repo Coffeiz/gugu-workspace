@@ -1,14 +1,17 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { ref, watch } from 'vue'
+import { createApp, h, ref, watch } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
-import { useChatStream } from '@/components/common/gugu-chat/run/useChatStream'
-import { takeGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
-import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { useChatStream } from '@/components/common/chat/run/useChatStream'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { chatCitationSiteKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { readChatSources } from '@/components/common/chat/sessions/chatSources'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
+import { takeGeneratedImageMotion } from '@/components/common/chat/messages/generatedImageMotion'
+import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
-vi.mock('@/services/sfx', () => ({ playGuguSfx: vi.fn() }))
 
 function createOptions(messages: ChatMessage[], sessionId = ref<number | null>(42)) {
   let nextId = 100
@@ -133,7 +136,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     try {
       expect(options.messages.value[0]).toMatchObject({ role: 'user', text: '测试消息' })
       expect(options.setStatus).toHaveBeenCalledWith({ kind: 'text', label: i18n.global.t('chatUi.preparingReply') })
-      expect(options.scrollBottom).toHaveBeenCalledWith(true)
+      expect(options.scrollBottom).toHaveBeenCalledWith()
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       scroll.resolve()
@@ -525,6 +528,41 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).resumeStream(42)
 
     expect(options.fetchSessions).toHaveBeenCalledOnce()
+  })
+
+  it('站点名查询未返回时，已结束的回复流释放生成态并展示可点击的域名', async () => {
+    const options = createOptions([])
+    const url = 'https://pending.test/article'
+    const text = `[${url}](${url})`
+    const sources = readChatSources([{ url, title: '测试报道' }])
+    const pending = Promise.withResolvers<{ name: string | null }>()
+    const read = vi.fn(() => pending.promise)
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'display_event', item: item('text-a', 'assistant', 1, { text }) },
+      { type: 'done', run_id: 'run-a' },
+    ])))
+    const stream = useChatStream(options)
+    const host = document.createElement('div')
+    const app = createApp({ render() {
+      const reply = options.messages.value.find(message => message.role === 'ai')
+      return reply && h(GuguChatCitations, {
+        text: reply.text, html: renderChatMd(reply.text), presenting: !!reply.streaming, sources,
+      })
+    } }).use(i18n).provide(chatCitationSiteKey, read)
+    app.mount(host)
+    try {
+      const observing = stream.resumeStream(42, 'run-a')
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      await observing
+      expect(stream.streaming.value).toBe(false)
+      expect(stream.abortCtrl.value).toBeNull()
+      const link = host.querySelector<HTMLAnchorElement>('.chat-source-pill')
+      expect(link?.href).toBe(url)
+      expect(link?.textContent).toBe('pending.test')
+    } finally {
+      pending.resolve({ name: null })
+      app.unmount()
+    }
   })
 
   it('已收到终态时立即退出生成态，历史尚未返回且传输未关闭也能继续输入', async () => {
@@ -1024,6 +1062,65 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).resumeStream(42, 'run-a')
     expect(options.messages.value.map(message => message.toolStatus)).toEqual(['success', 'cancelled'])
     expect(agentApi.getMessages).toHaveBeenCalledExactlyOnceWith(42, { runId: 'run-a', limit: 200 })
+  })
+
+  it.each(['completed', 'failed', 'cancelled', 'waiting', 'unknown', 'changed', 'offline', 'running'])(
+    '续看断联核对原运行，只有同轮失败才响失败音（%s）', async status => {
+      const options = createOptions([])
+      const resume = vi.fn(() => sseResponse([
+        { type: 'error', message: '连接中断', delivery_interrupted: true },
+      ]).body!)
+      const send = vi.fn()
+      const readState = vi.fn(async () => {
+        if (status === 'offline') throw new Error('合成断网')
+        return status === 'changed' ? { runId: 'run-b', status: 'failed' } : { runId: 'run-a', status }
+      })
+      options.syncResumedHistory = vi.fn(async () => {})
+      options.runAccess = { resume, send, readState, readHistory: async () => ({ messages: [] }),
+        createSession: async () => ({ id: 42 }), cancel: async () => ({ outcome: 'already_completed' }) }
+      await useChatStream(options).resumeStream(42, 'run-a')
+      expect(readState).toHaveBeenCalledWith(42)
+      expect(send).not.toHaveBeenCalled()
+      expect(resume).toHaveBeenCalledTimes(status === 'running' ? 2 : 1)
+      expect(options.messages.value).toEqual([])
+      if (status === 'failed') expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+      else expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+    })
+
+  it.each(['failed', 'unknown', 'interrupted'])('流终态按明确结果提醒（%s）', async status => {
+    const options = createOptions([])
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'error', run_outcome: { status, runId: 'run-a' } },
+      { type: 'done', run_id: 'run-a' },
+    ])))
+    await useChatStream(options).resumeStream(42, 'run-a')
+    if (status === 'failed') expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+    else expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+  })
+
+  it('历史补回的 done 携带失败结果时，即使已有部分正文也只提示失败', async () => {
+    const options = createOptions([])
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'content', text: '合成片段' },
+      { type: 'done', run_id: 'run-a', run_outcome: { status: 'failed', runId: 'run-a' } },
+    ])))
+    await useChatStream(options).resumeStream(42, 'run-a')
+    expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+  })
+
+  it('断联补查期间已切换会话，迟到的失败不提醒、不覆盖当前会话', async () => {
+    const options = createOptions([])
+    const readState = vi.fn(async () => {
+      options.sessionId.value = 43
+      return { runId: 'run-a', status: 'failed' }
+    })
+    options.runAccess = { readState, send: vi.fn(), readHistory: async () => ({ messages: [] }),
+      resume: () => sseResponse([{ type: 'error', delivery_interrupted: true }]).body!,
+      createSession: async () => ({ id: 42 }), cancel: async () => ({ outcome: 'already_completed' }) }
+    await useChatStream(options).resumeStream(42, 'run-a')
+    expect(readState).toHaveBeenCalledOnce()
+    expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+    expect(options.messages.value).toEqual([])
   })
 
   it.each(['run-a', 'another-run'])('发送确认后流断开，仅续看匹配的持久运行（%s）', async persistedRunId => {

@@ -36,7 +36,7 @@ onUnmounted(() => stopValidation?.())
   align-items: center;
   justify-content: center;
   width: fit-content;
-  max-width: min(440px, calc(100vw - 32px));
+  max-width: min(340px, calc(100vw - 32px));
   padding: 9px 13px;
   border: 1px solid rgba(190, 95, 75, 0.3);
   border-radius: var(--radius-xs);
@@ -49,7 +49,7 @@ onUnmounted(() => stopValidation?.())
   transform: translateX(-50%);
 }
 
-.app-toast__message { overflow-wrap: anywhere; white-space: pre-line; text-wrap: balance; }
+.app-toast__message { overflow-wrap: anywhere; white-space: pre-line; }
 
 .app-toast--success {
   border-color: rgba(78, 137, 104, 0.3);

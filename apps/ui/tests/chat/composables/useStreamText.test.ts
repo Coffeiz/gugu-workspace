@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, reactive } from 'vue'
 import { createMarkdownStreamMotion } from '@/components/common/content/markdownStreamMotion'
-import { useStreamText } from '@/components/common/gugu-chat/run/useStreamText'
+import { createStreamMarkdownRenderer, renderMdStream } from '@/components/common/chat/messages/markdown'
+import { useStreamText } from '@/components/common/chat/run/useStreamText'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 function mount() {
@@ -144,5 +145,80 @@ describe('流式正文展示', () => {
     scope.stop()
     vi.advanceTimersByTime(500)
     expect(displayed.value).toBe('新的会话')
+  })
+})
+
+describe('长回复增量展示', () => {
+  it('长回复合并相邻刷新，保留完整字素并在后续消息到来时立即结算', async () => {
+    const { message, displayed } = mount()
+    message.text = '甲'.repeat(2049)
+    await nextTick()
+    vi.advanceTimersByTime(3000)
+    expect(displayed.value).toBe(message.text)
+    const prefix = message.text
+    message.text += '👩‍💻'.repeat(60)
+    await nextTick()
+    vi.advanceTimersByTime(25)
+    expect(displayed.value).toBe(prefix)
+    vi.advanceTimersByTime(25)
+    expect(displayed.value).toMatch(/^甲+(?:👩‍💻)+$/u)
+    message.hasFollowingMessage = true
+    await nextTick()
+    expect(displayed.value).toBe(message.text)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('独立段落复用已显示的前缀，追加、更正和跨段语法与完整渲染一致', () => {
+    const render = createStreamMarkdownRenderer()
+    const prefix = '### 合成标题\n\n- 第一项\n- **第二项**\n\n'.repeat(80)
+    const initial = render(prefix + '尾段')
+    expect(initial.length).toBeGreaterThan(1)
+    expect(initial.join('')).toBe(renderMdStream(prefix + '尾段'))
+    for (const text of [prefix + '尾段追加', prefix.replace('第一项', '第一项更正'),
+      prefix + '```ts\n' + prefix, prefix + '[链接][目标]\n\n[目标]: https://example.com',
+      prefix + '```gugu-ui\n', '新回复']) {
+      expect(render(text).join('')).toBe(renderMdStream(text))
+    }
+  })
+
+  it('恢复长回复时保留全部内容，仅末尾少量片段播放动画，后续增量正常淡入', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const root = document.createElement('div')
+      const animate = createMarkdownStreamMotion()
+      root.innerHTML = '<strong>历史</strong>'.repeat(500) + '<em>末尾</em>'
+      const original = root.innerHTML
+      const clear = animate(root, true)
+      expect(root.firstElementChild?.innerHTML).toBe('历史')
+      expect(root.querySelectorAll('span').length).toBeLessThanOrEqual(24)
+      expect(root.querySelector('em span')?.textContent).toBe('末尾')
+      clear?.()
+      expect(root.innerHTML).toBe(original)
+      root.append('新增')
+      const finish = animate(root, true)
+      expect(root.lastElementChild?.textContent).toBe('新增')
+      finish?.()
+      expect(root.innerHTML).toBe(original + '新增')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('仅新增字素淡入，跳过尾部空白和旧段落，清理后保留内联结构', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const root = document.createElement('div')
+      const animate = createMarkdownStreamMotion()
+      root.innerHTML = '<p>历史</p>\n'
+      animate(root, false)
+      root.innerHTML += '<p><strong>新增</strong>🙂</p>\n'
+      const original = root.innerHTML
+      const clear = animate(root, true)
+      expect([...root.querySelectorAll('span')].map(node => node.textContent)).toEqual(['新增', '🙂'])
+      clear?.()
+      expect(root.innerHTML).toBe(original)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

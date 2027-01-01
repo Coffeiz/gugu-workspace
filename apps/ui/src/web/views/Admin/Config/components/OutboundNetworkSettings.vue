@@ -161,7 +161,7 @@ onMounted(load)
 .field { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .field .form-input { width: 100%; min-width: 0; }
 .span2 { grid-column: span 2; }
-.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); flex-wrap: wrap; }
 .proxy-toggle { display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
 .result { margin-right: auto; color: var(--status-success); font-size: var(--font-size-sm); line-height: 1.45; }
 .result.error { color: var(--status-danger); }

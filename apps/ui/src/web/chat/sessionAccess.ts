@@ -1,6 +1,6 @@
-import { webWorkspaceAccess } from '@/components/common/gugu-chat/composer/chatCommands'
+import { webWorkspaceAccess } from '@/components/common/chat/composer/chatCommands'
 import { agentApi } from '@/services/api'
-import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
+import type { ChatSessionAccess } from '@/components/common/chat/sessions/useChatSession'
 
 export const webChatSessionAccess: ChatSessionAccess = {
   workspace: webWorkspaceAccess,

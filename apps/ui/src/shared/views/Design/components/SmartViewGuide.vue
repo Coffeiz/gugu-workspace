@@ -6,9 +6,9 @@ import { projectAccessKey } from '@/api/projects'
 import { mindAccessKey } from '@/services/mindAccess'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { chatCalendarEventsKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import { renderMd } from '@/components/common/gugu-chat/messages/markdown'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { chatCalendarEventsKey } from '@/components/common/chat/messages/chatPresentationAccess'
+import { renderMd } from '@/components/common/chat/messages/markdown'
 
 // 只在本样板内解析示例引用，避免同页的其他组件读取演示数据。
 const calendar = createCalendarFixture()
@@ -20,8 +20,8 @@ const examples = [
   {
     key: 'dashboard', label: '看板',
     body: `@stack {
-  @grid(3) {
-    @metric(label: "交付总数", value: 24, unit: "件")
+  @grid(2) {
+    @metric(label: "交付总数", value: 24, unit: "件", span: 2)
     @metric(label: "已确认", value: 18, unit: "件")
     @metric(label: "待确认", value: 6, unit: "件")
   }
@@ -37,6 +37,59 @@ const examples = [
       @progress(label: "邀请函", value: 3, max: 4)
     }
   }
+}`,
+  },
+  {
+    key: 'review', label: '复测报告',
+    body: `@panel("交付复测", detail: "本轮共 6 项 · 5 项通过", icon: check) {
+  @table("抽检记录", detail: "按交付顺序列出", columns: [编号,项目,检查项,结论]) {
+    @row("A01","海报","出血范围","通过")
+    @row("A02","邀请函","纸张克重","通过")
+    @row("A03","导览页","文字校对","待修改")
+  }
+  @grid(2) {
+    @list("待处理", detail: "交付前复核") {
+      @item("导览页", detail: "核对开放时间和入口编号")
+    }
+    @chart("检查结果", kind: pie, detail: "全部交付件") {
+      @point("通过",5)
+      @point("待修改",1)
+    }
+    @list("复核安排") {
+      @item("文案校对", detail: "核对修改后的导览页")
+      @item("印前检查", detail: "确认文件版本和出血范围")
+    }
+  }
+  @collapse("复核说明", detail: "展开查看标准") {
+    @section("抽检标准", icon: info) {
+      @text("按印刷文件、纸张和文案逐项核对。")
+    }
+  }
+}`,
+  },
+  {
+    key: 'recovery', label: '布局恢复',
+    body: `@panel {
+  @header {
+    @title("交付概览")
+    @metric("设计稿", 24, unit: "份")
+    @metric("已确认", 18, unit: "份")
+    @metric("待确认", 6, unit: "份")
+  }
+  @unknownLayout {
+    @section("待确认事项") {
+      @item("导览页", detail: "复核文字与配色")
+      @item("邀请函", detail: "核对印刷尺寸")
+    }
+  }
+}`,
+  },
+  {
+    key: 'diagnostic', label: '局部警告',
+    body: `@table("行校验示例", detail: "第二条记录缺列。展开警告查看原因。", columns: [交付件,数量]) {
+  @row("海报",8)
+  @row(values: ["缺少数量"])
+  @row("邀请函",12)
 }`,
   },
   {
@@ -61,16 +114,18 @@ const examples = [
     body: `@panel(surface: card, border: subtle, padding: md) {
   @row {
     @badge(label: "进行中", color: teal)
-    @text("本周交付", size: lg, weight: bold)
+    @title("本周交付", size: lg, weight: bold)
   }
-  @grid(3) {
+  @grid(2) {
     @ring(label: "完成率", value: 75, unit: "%", color: teal)
-    @stack(span: 2) {
-      @row {
-        @icon(name: trend-up)
-        @text("近七天累计完成")
-      }
-      @sparkline(values: [2,5,6,10,11,15,18], color: teal, unit: "件")
+    @chart("近七天累计完成", kind: line, compact: true, color: teal, unit: "项") {
+      @point("周一", 2)
+      @point("周二", 5)
+      @point("周三", 6)
+      @point("周四", 10)
+      @point("周五", 11)
+      @point("周六", 15)
+      @point("周日", 18)
     }
   }
   @divider
@@ -115,6 +170,7 @@ const html = computed(() => renderMd(text.value))
       {{ showSource ? '返回预览' : '查看源码' }}
     </ActionButton>
   </div>
+  <p v-if="selected === 'recovery'">此例故意使用未知容器，演示如何按原顺序保留只读内容。编写视图时请用 @stack 或 @grid(2)。</p>
   <div v-show="!showSource" class="preview" :inert="selected === 'objects'">
     <GuguChatCitations :key="selected" :text="text" :html="html" :presenting="false" />
   </div>

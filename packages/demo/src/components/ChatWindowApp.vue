@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { provideMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import {
   chatApprovalAccess, provideDemoChat, chatGreeting, chatImAccess, chatStartup, chatSessionAccess, chatUiLabels,
 } from '../fixtures/chatFixtures'

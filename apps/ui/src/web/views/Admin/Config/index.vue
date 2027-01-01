@@ -1,5 +1,5 @@
 <template>
-  <div class="config-page">
+  <div class="config-page settings-controls">
 
     <!-- 页面标题栏 -->
     <div class="page-header">
@@ -411,22 +411,7 @@ async function testSmtp() {
 
 #sec-storage :deep(.config-card-note) { margin: 0; color: var(--content-secondary); font-size: var(--font-size-sm); line-height: 1.5; text-align: right; }
 
-.toggle-group { display: flex; gap: var(--space-sm); margin-bottom: var(--space-lg); }
-.provider-grid { flex-wrap: wrap; }
-.toggle-btn {
-  padding: 6px 18px; border-radius: 9px;
-  border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05);
-  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); color: var(--content-secondary);
-  cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard), filter var(--motion-hover-control) var(--motion-ease-standard);
-}
-.toggle-btn.active {
-  background: color-mix(in srgb, var(--action-primary) 20%, transparent); border-color: color-mix(in srgb, var(--action-primary) 35%, transparent);
-  color: var(--content-primary);
-}
-.toggle-btn { display: inline-flex; flex-direction: column; align-items: center; }
-.toggle-btn[data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: var(--font-weight-medium); }
-.toggle-btn:hover:not(.active) { background: rgba(255,255,255,0.08); color: var(--content-primary); }
-.toggle-btn.active:hover { filter: brightness(1.12); }
+.toggle-group { margin-bottom: var(--space-lg); }
 
 /* ── 卡片底栏 ── */
 .card-footer {
@@ -449,7 +434,7 @@ async function testSmtp() {
 .test-result.fail { color: #e07878; background: rgba(224,120,120,0.1); border: 1px solid rgba(224,120,120,0.15); }
 .btn-test {
   display: flex; align-items: center; gap: var(--space-xs);
-  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); padding: 6px 14px; border-radius: 8px;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.07);
   color: var(--content-secondary); cursor: pointer; transition: all 0.15s; white-space: nowrap;
 }
@@ -458,7 +443,7 @@ async function testSmtp() {
 
 /* ── 保存栏 ── */
 .save-bar {
-  display: flex; align-items: center; gap: var(--space-sm); padding: 14px calc(var(--space-lg) + var(--space-xs));
+  display: flex; align-items: center; gap: var(--space-xs); padding: 14px calc(var(--space-lg) + var(--space-xs));
   background: rgba(255,255,255,0.05);
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 14px;
@@ -470,7 +455,7 @@ async function testSmtp() {
 .save-hint.error { color: #e07878; }
 
 .btn-ghost {
-  padding: 7px var(--space-lg); border-radius: 9px;
+  border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
   color: var(--content-secondary); font-size: var(--font-size-ui); cursor: pointer; transition: all 0.15s;
 }
@@ -478,7 +463,7 @@ async function testSmtp() {
 
 .btn-primary {
   display: flex; align-items: center; gap: var(--space-sm);
-  padding: 7px 18px; border-radius: 9px; border: none;
+  border-radius: 9px; border: none;
   background: var(--action-primary-bg);
   color: white; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
   cursor: pointer; transition: filter var(--motion-hover-control) var(--motion-ease-standard);

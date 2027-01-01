@@ -17,7 +17,7 @@ function fixture() {
 
 it('按授权目录搜索原名，拒绝额外参数，六类查询按同一契约校验，工作区去重并剔除路径', async () => {
   const tools = fixture()
-  const catalog = tools.catalog(['gugu'])
+  const catalog = tools.catalog(['gugu'], true)
   expect(tools.search(catalog, { names: ['note_search', 'shell'] }))
     .toMatchObject({ results: [{ schema: { function: { name: 'note_search' } } }], rejected: ['shell'] })
   expect(catalog.filter(t=>t.name.startsWith('agent_')).map(t=>t.name).sort()).toEqual(
@@ -32,12 +32,12 @@ it('按授权目录搜索原名，拒绝额外参数，六类查询按同一契�
   expect(tools.collaboration?.('agent_list', { type: 'subagent' })).toBeNull()
   expect(tools.collaboration?.('agent_create', { type: 'subagent', agent_id: 'builtin:searcher', task: '核对' })).toBeNull()
   expect(catalog.some(t=>t.name.startsWith('session_'))).toBe(false)
-  expect(tools.collaboration?.('agent_set',{target:'session:3'})).toEqual({action:'getSessionSettings',name:'session_set',args:{session_id:3,action:'get'}})
+  expect(tools.collaboration?.('agent_set',{target:'session:3'})).toEqual({action:'getSessionSettings',name:'agent_set',args:{session_id:3,action:'get'}})
   expect(tools.collaboration?.('agent_set',{target:'session:3',action:'set',approval_mode:'auto',approval_scope:'session',revision:'1'})).toBeNull()
-  expect(tools.parse('session_set', { action: 'set', workspace_id: 'personal' })).toEqual({ action: 'set', workspace_id: 'personal' })
+  expect(tools.parse('agent_set', { action: 'set', workspace_id: 'personal' })).toEqual({ action: 'set', workspace_id: 'personal' })
   for (const args of [{ action: 'get', workspace_id: 1 }, { action: 'set', workspace_id: '/tmp' },
     { action: 'set', workspace_id: 'personal', model_id: 'other' }])
-    expect(() => tools.parse('session_set', args)).toThrow()
+    expect(() => tools.parse('agent_set', args)).toThrow()
   for (const name of ['list_projects', 'note_search', 'canvas_list', 'list_events', 'list_scheduled_tasks', 'list_workspaces']) {
     expect(catalog.some(t => t.name === name)).toBe(true)
     expect(() => tools.parse(name, { owner: 'other' })).toThrow()
@@ -71,7 +71,7 @@ it('四个驱动只携带宿主签发的当轮来源进入共享投递，缺少�
   const tools=localTools({request},{resolveRunModelSelection:unused,listForChat:unused},async()=>[])
   const permissions={validateSend:vi.fn(),settings:unused,detail:unused,root:unused}
   for(const driverId of ['codex','antigravity','workbuddy','dsh'] as const) {
-    const send=(run?:string)=>tools.call('session_send',{session_id:1,message:'合成任务',if_busy:'queue'},'key',
+    const send=(run?:string)=>tools.call('agent_send',{session_id:1,message:'合成任务',if_busy:'queue'},'key',
       ()=>{},permissions,{driverId,sessionTitle:'合成会话',sessionNumber:2147483649},run)
     await expect(send()).resolves.toMatchObject({code:'source_unavailable'})
     await expect(send('source-run')).resolves.toMatchObject({dispatch:'queued'})
@@ -95,7 +95,7 @@ it('其他会话运行时不宣称可切换，确认期间开始运行返回忙�
     },
   }
   const tools = localTools(host, { resolveRunModelSelection: vi.fn(), listForChat: vi.fn().mockResolvedValue({ items: [] }) }, async () => [])
-  const call = (args: object) => tools.call('session_set', { session_id: 1, ...args }, 'req', () => {}, undefined,
+  const call = (args: object) => tools.call('agent_set', { session_id: 1, ...args }, 'req', () => {}, undefined,
     { driverId: 'gugu', sessionTitle: '合成来源', sessionNumber: 2 }, 'run', async () => true)
   expect(await call({ action: 'get' })).toMatchObject({ capabilities: { change_workspace: false } })
   const set = { action: 'set', workspace_id: 'personal' }
@@ -123,7 +123,7 @@ it('咕咕自身切换携带可信运行标识，外部 MCP 切换咕咕只允�
   const settings = vi.fn(async () => true).mockResolvedValueOnce(false)
   const permissions = { settings, validateSend() { throw new Error() }, detail: unused, root: unused }
   const tools = localTools(host, { resolveRunModelSelection: unused, listForChat: unused }, async () => [])
-  const set = (driverId: 'gugu' | 'codex') => tools.call('session_set',
+  const set = (driverId: 'gugu' | 'codex') => tools.call('agent_set',
     { action: 'set', session_id: 1, workspace_id: 'personal' }, driverId, () => {}, driverId === 'codex' ? permissions : undefined,
     { driverId, sessionNumber: driverId === 'gugu' ? 1 : 2147483649, sessionTitle: '会话' }, 'run', driverId === 'gugu' ? confirm : undefined)
   expect(await set('codex')).toHaveProperty('error')
@@ -153,7 +153,7 @@ it('外部修改咕咕模型与档位仅走发起会话权限，查询和无变�
   const tools = localTools(host, { resolveRunModelSelection: unused,
     listForChat: vi.fn().mockResolvedValue({ items: [{ id: 'first' }, { id: 'second', reasoningEfforts: ['high'] }] }),
   }, async () => [])
-  const call = (args: Record<string, unknown>) => tools.call('session_set', { session_id: 1, ...args },
+  const call = (args: Record<string, unknown>) => tools.call('agent_set', { session_id: 1, ...args },
     'request', () => {}, { settings, validateSend() { throw new Error() }, detail: unused, root: unused },
     { driverId: 'codex', sessionNumber: 2147483649, sessionTitle: '月报' })
   const initial = await call({ action: 'get' }) as { revision: string }
@@ -330,7 +330,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   ] as const) {
     const read = await call('gugu_call_tool', { tool_name:'agent_read', arguments:{ ...reference, limit:1 } })
     const wait = await call('gugu_call_tool', { tool_name:'agent_wait', arguments:{
-      targets:[reference], background:true, timeout:1,
+      targets:[reference],
     } })
     for (const response of [read, wait]) {
       expect(response.result).toMatchObject({isError:true, structuredContent:{code}})
@@ -347,7 +347,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
     ]),
   })
   gate.mockClear()
-  await expect(directory.route('session_read', { session_id: peer.number + 2147483647,
+  await expect(directory.route('agent_read', { session_id: peer.number + 2147483647,
     view: 'status', delivery_id: delivery }, 'internal-status')).resolves.toMatchObject({
     messages: [], snapshot: { run_id: delivery, delivery_id: delivery, status: 'running' },
   })
@@ -361,13 +361,16 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
     { id:'output', role:'assistant', text:'合成结果', createdAt:date(2) },
   ] }
   const invokeDriver = vi.spyOn(service, 'invoke').mockResolvedValueOnce(detail).mockResolvedValueOnce(detail)
-  const recent = await invoke('agent_read', { target, limit: 1 }) as { items: unknown[]; next_cursor: string }
-  expect(recent.items).toMatchObject([{ type:'message', content:'合成结果' }])
-  const older = await invoke('agent_read', { target, cursor: recent.next_cursor })
-  expect(older).toMatchObject({ items: [{ type:'message', content:'合成提问' },
-    { type:'tool', name:'shell', status:'success' }], next_cursor:null })
-  expect(JSON.stringify(older)).not.toContain('合成不得外露参数')
-  expect(gate).toHaveBeenCalledTimes(2)
+  const recent = await invoke('agent_read', { target, limit: 1 }) as {
+    rounds: { messages: { content: string }[]; tool_summary?: { total: number; success: number; tools: { name: string; count: number }[] } }[]
+    next_cursor: string | null
+  }
+  expect(recent.rounds).toHaveLength(1)
+  expect(recent.rounds[0]!.messages.map(m => m.content)).toEqual(['合成提问', '合成结果'])
+  expect(recent.rounds[0]!.tool_summary).toMatchObject({ total: 1, success: 1, tools: [{ name: 'shell', count: 1 }] })
+  expect(recent.next_cursor).toBeNull()
+  expect(JSON.stringify(recent)).not.toContain('合成不得外露参数')
+  expect(gate).toHaveBeenCalledTimes(1)
   gate.mockClear()
   invokeDriver.mockResolvedValueOnce(detail)
   const { writeFile: writeTransfer, mkdir, realpath } = await import('node:fs/promises')
@@ -419,12 +422,17 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   expect(queued.result?.content[0].text).toContain('[dispatch]queued')
   const queuedId=/\[delivery_id\]([a-f0-9-]+)/.exec(queued.result.content[0].text)?.[1]
   expect(queuedId).toBeTruthy()
-  expect(await directory.route('session_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'queued'))
+  expect(await directory.route('agent_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'queued'))
     .toMatchObject({snapshot:{status:'queued',delivery_id:queuedId}})
+  const withdrawn = await call('gugu_call_tool', { tool_name:'agent_cancel', arguments:{ target, delivery_id:queuedId } })
+  expect(withdrawn.result.content[0].text).toContain('[state]removed')
+  expect(await directory.route('agent_read',{session_id:peer.number+2147483647,view:'status',delivery_id:queuedId},'removed'))
+    .toMatchObject({snapshot:{status:'cancelled'}})
+  expect(gate).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.stringContaining('撤回'), 'write', false)
   invokeDriver.mockRestore()
   expect(gate).toHaveBeenCalled()
   gate.mockClear()
-  const wake = { targets: [{ target, delivery_id: delivery }], background: true, timeout: 30 }
+  const wake = { targets: [{ target, delivery_id: delivery }] }
   gate.mockResolvedValueOnce(false)
   await expect(invoke('agent_wait', wake)).resolves.toMatchObject({ code: 'denied' })
   expect(store.pendingWaits()).toEqual([])
@@ -501,15 +509,15 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
 
 it('模型投影保留等待、部分成功与未知状态，不把错误和内部字段重复注入文本', () => {
   const tools = fixture()
-  expect(tools.project('session_send', { dispatch: 'replayed', run_id: undefined }).text)
-    .toBe('[tool_result]session_send · success\n[dispatch]replayed')
+  expect(tools.project('agent_send', { dispatch: 'replayed', run_id: undefined }).text)
+    .toBe('[tool_result]agent_send · success\n[dispatch]replayed')
   for (const status of ['partial', 'unknown']) {
-    const result = tools.project('session_set', { status, error: '需要核对', _schema_recovery: true })
-    expect(result).toEqual({ text: '[tool_result]session_set · ' + status + '\n[error]需要核对', isError: true })
+    const result = tools.project('agent_set', { status, error: '需要核对', _schema_recovery: true })
+    expect(result).toEqual({ text: '[tool_result]agent_set · ' + status + '\n[error]需要核对', isError: true })
   }
-  expect(tools.project('session_send', { pending: true, interaction_id: 'private' }))
-    .toEqual({ text: '[tool_result]session_send · waiting', isError: false })
-  expect(tools.project('session_read', { messages: [{ content: '第一行\n第二行' }] }).text)
+  expect(tools.project('agent_send', { pending: true, interaction_id: 'private' }))
+    .toEqual({ text: '[tool_result]agent_send · waiting', isError: false })
+  expect(tools.project('agent_read', { messages: [{ content: '第一行\n第二行' }] }).text)
     .toContain('[content]\n```')
 })
 
@@ -537,7 +545,7 @@ it('五个业务域在隔离 Core 写入，保留版本、原文、画布原子�
   const call = async (name: string, args: Record<string, unknown>) => tools.call(name, args, 'test',
     () => { if (!active) throw new Error('已撤权') },
     { write, detail: async () => true, settings: unused, validateSend() { throw new Error() }, root: unused }) as Promise<Record<string, number>>
-  const catalog = tools.catalog(['gugu'])
+  const catalog = tools.catalog(['gugu'], true)
   const summary = tools.search(catalog, { module: 'note' }) as { results: { name: string }[] }
   expect(summary.results.map(r => r.name)).toContain('note_append')
   expect(JSON.stringify(summary)).not.toContain('inputSchema')
@@ -626,6 +634,7 @@ it('MCP 撤回按引用展示确认，并将原始版本交给执行端复核', 
   const revision = 'a'.repeat(64)
   const request = vi.fn(async (method: string, _params?: unknown): Promise<unknown> => {
     if (method === 'external.read') return { snapshot: { run_id: runId, revision, status: 'queued' } }
+    if (method === 'external.inbox') return { ownDispatch: false }
     if (method === 'agent.sessions.cancelRun') return { outcome: 'stale_target' }
     throw new Error('未配置测试入口')
   })
@@ -637,16 +646,19 @@ it('MCP 撤回按引用展示确认，并将原始版本交给执行端复核', 
     'cancel', () => {}, { write, settings: unused, detail: unused, root: unused, validateSend: unused },
     { driverId: 'codex', sessionNumber: 2147483649, sessionTitle: '合成外部会话' })
   expect(await cancel()).toMatchObject({ code: 'denied' })
-  expect(request.mock.calls.map(([method]) => method)).toEqual(['external.read'])
+  expect(request.mock.calls.map(([method]) => method)).toEqual(['external.read', 'external.inbox'])
   expect(await cancel()).toMatchObject({ code: 'stale_target' })
   expect(write).toHaveBeenCalledWith(expect.stringContaining('排队投递'), true)
-  expect(request.mock.calls.slice(1)).toEqual([
-    ['external.read', { name: 'session_read', args: { session_id: id, view: 'status', run_id: runId } }],
+  expect(request.mock.calls.slice(2)).toEqual([
+    ['external.read', { name: 'agent_read', args: { session_id: id, view: 'status', run_id: runId } }],
+    ['external.inbox', { input: { op:'local_cancel_policy', source:2147483649, target:id, id:runId, queued:true } }],
     ['agent.sessions.cancelRun', { id, runId, revision }],
   ])
   request.mockResolvedValueOnce({ snapshot: { run_id: runId, revision, status: 'queued' } })
+  request.mockResolvedValueOnce({ ownDispatch:true })
   request.mockResolvedValueOnce({ outcome: 'removed' })
   expect(await cancel()).toMatchObject({ state: 'removed', status: 'cancelled', delivery_id: runId })
+  expect(write).toHaveBeenLastCalledWith(expect.stringContaining('排队投递'), false)
 })
 
 it.each(['codex','antigravity','workbuddy','dsh'] as const)('%s 向原 IM 会话回报只提交一次内部投递', async driverId => {
@@ -654,7 +666,7 @@ it.each(['codex','antigravity','workbuddy','dsh'] as const)('%s 向原 IM 会话
   const unused = async (): Promise<never> => { throw new Error() }
   const tools = localTools({request}, {resolveRunModelSelection:unused,listForChat:unused}, async () => [])
   const validateSend = vi.fn()
-  const send = () => tools.call('session_send', {session_id:1,message:'合成回报'}, 'key', () => {},
+  const send = () => tools.call('agent_send', {session_id:1,message:'合成回报'}, 'key', () => {},
     {validateSend,settings:unused,detail:unused,root:unused},
     {driverId,sessionTitle:'合成会话',sessionNumber:2147483649}, 'source-run')
   expect(await send()).toEqual({dispatch:'reported', tracking:false})

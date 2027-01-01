@@ -54,21 +54,21 @@
         </g>
       </svg>
     }
-    @text("咕咕 · 个人工作台", size: xl, weight: bold)
-    @text("2026-12-30 · 进行中 7 个项目 · 未来 120 天 10 项到期", variant: hint)
+    @title("咕咕 · 个人工作台", size: xl, weight: bold)
+    @hint("2026-12-30 · 进行中 7 个项目 · 未来 120 天 10 项到期")
     @badge("进行中", color: teal)
     @badge("临近截止", color: warning)
   }
   @section("项目总览") {
-    @grid(4) {
+    @grid(2) {
       @metric("项目总数", 72, unit: "个")
       @metric("进行中", 7, unit: "个")
       @metric("待开始", 6, unit: "个")
       @metric("已完成", 59, unit: "个")
     }
   }
-  @split("60:40") {
-    @primary {
+  @grid(2) {
+    @stack {
       @section("重点项目 · 阶段与待办") {
         @grid(2) {
           @project(74, density: detail)
@@ -80,7 +80,7 @@
         @progress("2027小祥 · 镜头表", 8, max: 27, unit: "条", color: success)
       }
     }
-    @secondary {
+    @stack {
       @section("状态与到期") {
         @chart("项目状态分布", kind: pie) {
           @point("进行中", 7, color: teal)
@@ -98,7 +98,7 @@
     }
   }
   @section("业务对象") {
-    @grid(4) {
+    @grid(2) {
       @stack {
         @section("日程与笔记") {
           @events([21,22], density: compact)
@@ -211,6 +211,6 @@
         </g>
       </svg>
     }
-    @text("阶段名与两条压测待办均取自项目 76「接稿代理 MVP」；报价与档位为代码层硬约束，摘要注明商业假设尚未验证。", variant: hint)
+    @hint("阶段名与两条压测待办均取自项目 76「接稿代理 MVP」；报价与档位为代码层硬约束，摘要注明商业假设尚未验证。")
   }
 }

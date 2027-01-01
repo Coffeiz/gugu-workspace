@@ -119,7 +119,7 @@ it('悬浮球为阴影留出空间，透明留边可穿透且拖动期间保留�
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -168,7 +168,7 @@ it('独立聊天面板跟随悬浮球，拖回后交给主窗', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  const manager = registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  const manager = registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true,
     mainWindow: () => main.asWindow() })
   manager.watchMain(main.asWindow())
   const attaching = state.attach.get(channels.attach)!(main.sender())
@@ -302,7 +302,7 @@ it.each([true, false])('从主窗拖出紧凑聊天后复用原生视口并播�
   await main.loadURL(uiUrl)
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -357,7 +357,7 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -400,6 +400,29 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   notify(channels.panelClosing)
   notify(channels.panelClose)
   expect(panel.visible).toBe(false)
+  vi.useFakeTimers()
+  vi.advanceTimersByTime(600000)
+  expect(panel.destroyed).toBe(false)
+  gesture('open')
+  notify(channels.panelClosing)
+  const empty = { version: 1, session: 7, text: '', references: [], expanded: false }
+  for (const unsafe of [{ ...empty, version: 2 }, { ...empty, text: '未发送' }, { ...empty, references: ['file'] }]) {
+    state.events.get(channels.panelClose)!(panel.sender(), JSON.stringify(unsafe))
+    vi.advanceTimersByTime(600000)
+    expect(panel.destroyed).toBe(false)
+    gesture('open')
+    notify(channels.panelClosing)
+  }
+  const snapshot = JSON.stringify(empty)
+  state.events.get(channels.panelClose)!(panel.sender(), snapshot)
+  vi.advanceTimersByTime(599999)
+  expect(panel.destroyed).toBe(false)
+  vi.advanceTimersByTime(1)
+  expect(panel.destroyed).toBe(true)
+  gesture('open')
+  const reopened = state.windows[2]!
+  state.events.get(channels.panelReady)!(reopened.sender())
+  expect(reopened.webContents.send).toHaveBeenCalledWith(channels.openChat, undefined, snapshot)
 })
 
 it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
@@ -407,7 +430,7 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   await main.loadURL(uiUrl)
   main.visible = true
   const preview = new WindowStub()
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     enabled: () => true, mainWindow: () => main.asWindow(),
     trustsSelectionSource: event => event.sender === preview.asWindow().webContents })
   const attaching = state.attach.get(channels.attach)!(main.sender())
@@ -483,7 +506,7 @@ it('拖到屏幕上方后，首次展开复用松手时准备的原生视口', a
   await main.loadURL(uiUrl)
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -517,7 +540,7 @@ it('停靠的紧凑聊天首次展开时复用已准备的原生视口', async (
   main.x = 100
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -546,7 +569,7 @@ it('只有独立聊天面板可以把有效的对象引用交给主窗口', asyn
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -587,7 +610,7 @@ it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用'
   main.visible = true
   const reference = { type: 'file' as const, id: 'drop-example', label: '说明.md' }
   const createDroppedReference = vi.fn(async () => reference)
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     enabled: () => true, mainWindow: () => main.asWindow(), createDroppedReference })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -629,7 +652,7 @@ it('独立窗口未就绪时保留主界面入口，其他渲染器无法冒充�
   vi.useFakeTimers()
   const main = new WindowStub()
   await main.loadURL(uiUrl)
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   state.events.get(channels.gesture)!(main.sender(), 'ready')
@@ -650,7 +673,7 @@ it('重开后恢复分离位置，屏幕移除时将球收回到可用区域', a
     await main.loadURL(uiUrl)
     main.visible = true
     const manager = registerChatFabWindow({ openExternalLink, dataDirectory, uiUrl, preload: '合成预加载',
-      panelPreload: '合成面板预加载', prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+      panelPreload: '合成面板预加载', enabled: () => true, mainWindow: () => main.asWindow() })
     const attaching = state.attach.get(channels.attach)!(main.sender())
     const ball = state.windows[0]!
     state.events.get(channels.gesture)!(ball.sender(), 'ready')
@@ -671,7 +694,7 @@ it('仅转发可信来源的选区草稿，拒绝超长内容', async () => {
   await main.loadURL(uiUrl)
   const preview = new WindowStub()
   registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
-    prewarm: false, enabled: () => true, mainWindow: () => main.asWindow(),
+    enabled: () => true, mainWindow: () => main.asWindow(),
     trustsSelectionSource: event => event.sender === preview.asWindow().webContents })
   const drop = state.events.get(channels.dropReferences)!
   const reference = [{ type: 'file', id: 'personal/配置.yml', label: '配置.yml' }]
@@ -688,7 +711,7 @@ it('仅转发可信来源的选区草稿，拒绝超长内容', async () => {
 it('主窗口 WebContents 先销毁时，关闭悬浮球不再发送消息或抛异常', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
-  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
   state.events.get(channels.gesture)!(ball.sender(), 'ready', 0, 0)
@@ -785,7 +808,7 @@ it('分离模式点击通知等待面板就绪，保留主窗最小化状态', a
   await main.loadURL(uiUrl)
   main.visible = true
   registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
-    prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+    enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
   const gesture = (action: string, x: number) => state.events.get(channels.gesture)!(ball.sender(), action, x, 350)
@@ -813,7 +836,7 @@ it('分离面板拖动或缩放越过屏幕边缘时，咕咕球钳制在可见�
     await main.loadURL(uiUrl)
     main.visible = true
     registerChatFabWindow({ openExternalLink, dataDirectory, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
-      prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+      enabled: () => true, mainWindow: () => main.asWindow() })
     const attaching = state.attach.get(channels.attach)!(main.sender())
     const ball = state.windows[0]!
     const gesture = (action: string) => state.events.get(channels.gesture)!(ball.sender(), action, state.cursor.x, state.cursor.y)
@@ -862,7 +885,7 @@ it('分离窗口完全落在显示器可见区域外时不算可见，让 Dock �
   await main.loadURL(uiUrl)
   main.visible = true
   const manager = registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
-    prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+    enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
   const gesture = (action: string) => state.events.get(channels.gesture)!(ball.sender(), action, state.cursor.x, state.cursor.y)
@@ -879,4 +902,20 @@ it('分离窗口完全落在显示器可见区域外时不算可见，让 Dock �
   expect(manager.hasVisibleDetachedWindow()).toBe(false)
   ball.x = 1600 - 128
   expect(manager.hasVisibleDetachedWindow()).toBe(true)
+})
+
+it('悬浮球就绪后不会创建隐藏的聊天面板', async () => {
+  vi.useFakeTimers()
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  main.visible = true
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    enabled: () => true, mainWindow: () => main.asWindow() })
+  const attaching = state.attach.get(channels.attach)!(main.sender())
+  const ball = state.windows[0]!
+  state.events.get(channels.gesture)!(ball.sender(), 'ready')
+  await expect(attaching).resolves.toBe(true)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(state.windows).toEqual([ball])
+  ball.destroy()
 })

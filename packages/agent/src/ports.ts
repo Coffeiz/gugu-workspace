@@ -184,6 +184,8 @@ export interface CapabilityPreparationPorts {
   }>
   /** 唯一允许注入的实时权限说明：现有系统范围 Shell 环境说明。 */
   shellState(identity: PreparationIdentity, signal?: AbortSignal): Promise<string | null>
+  /** 返回当前在线且支持额度查询的驱动 ID 列表；null 或空数组时不暴露 agent_usage。 */
+  usageDrivers?(identity: PreparationIdentity, signal?: AbortSignal): Promise<string[] | null>
   appendShellProtocol(system: string): string
   /** 只返回目录元数据，不允许把工具权限范围写进提示词。 */
   catalog(names: readonly string[], identity: PreparationIdentity, tools?: readonly PreparedToolDefinition[], signal?: AbortSignal, context?: {
@@ -284,7 +286,7 @@ export type SubagentFinal = { childId: string; deliveryRunId?: string } & import
 
 export interface RunStore<C> {
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
-  readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string; files?: TransferFile[] }[]>
+  readAgentInbox?(identity: RunIdentity): Promise<readonly { target?: import('./subagent/state/common.js').AgentInboxTarget; id: string; message: string; files?: TransferFile[] }[]>
   hasPendingShell?(identity: RunIdentity): Promise<boolean>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
   /** 仅在宿主已接通后台等待唤醒时提供。 */
@@ -300,6 +302,8 @@ export interface RunStore<C> {
   create(checkpoint: RunCheckpoint<C>, lease: Lease, events: readonly RunEvent[]): Promise<void>
   commit(change: {
     readonly identity: RunIdentity
+    /** 只在终态且开启观测时记录相邻阶段耗时，不进入检查点。 */
+    readonly markFinalStage?: (stage: `${string}_ms`) => void
     readonly expectedVersion: number
     readonly lease: Lease
     readonly checkpoint: RunCheckpoint<C>
@@ -395,7 +399,7 @@ export interface ContextPort<C> {
     readonly applied: boolean
     readonly reason?: 'below_threshold' | 'retry_deferred' | 'failed' | 'no_change' | 'applied' | 'not_applied'
   }>
-  appendReminder?(context: C, prompt: string, files?: TransferFile[]): Promise<C>
+  appendReminder?(context: C, prompt: string, files?: TransferFile[], followupId?: string): Promise<C>
   appendSteeredInput?(context: C, input: NonNullable<Awaited<ReturnType<NonNullable<RunStore<C>['readSteeredInput']>>>>, signal?: AbortSignal): Promise<C>
   release?(identity: RunIdentity): Promise<void>
   /**
@@ -462,6 +466,8 @@ export interface ReplyPolicy<C> {
 }
 
 export interface AgentRunnerPorts<C> {
+  /** 仅实时成功回复在持久化后触发，不随 outbox 重放。 */
+  onReplyCommitted?(identity: RunIdentity): void
   acceptsAgentInbox?: boolean
   subagentTerminalDelivery?(checkpoint: RunCheckpoint<C>): { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome } | undefined
   /** 独立执行场景的轮次上限和可信收件箱。 */

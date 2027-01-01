@@ -11,7 +11,7 @@ import { redactToolError } from '@gugu/core/agent'
 import { attentionSourceKind } from '@gugu/core/im/attention/directive'
 import { resolveImActor } from '@gugu/core/im/access'
 import { userBotGroupFileToolsAllowed } from '@gugu/core/im/user-bots'
-import { createDesktopImChartRenderer, createDesktopImProjectionReceipts } from '../../delivery/projection.js'
+import { createDesktopImChartRenderer, createDesktopImProjectionReceipts, createMemoryImProjectionReceipts } from '../../delivery/projection.js'
 import type { IpcHost } from '../../../../../adapters/ipc/types.js'
 import type { safeStorage } from 'electron'
 import { DesktopError } from '../../../../../core-host.js'
@@ -330,9 +330,11 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
         if (projection) recovery = recoverGroups().catch(() => {}).finally(() => { recovery = undefined })
         const delivery = dispatch({ connection, connectionId, userId: bot.userId, signal: active, authorize, media: { platform: 'feishu', sender },
           ...(projection && bot.privateStreamingEnabled ? { async createStream(target) {
-            const receipts = createDesktopImProjectionReceipts(projection.host, projection.encryption, {
-              platform: 'feishu', connectionId, eventKey: target.eventKey, runId: target.runId,
-            })
+            const receipts = target.inMemory
+              ? createMemoryImProjectionReceipts('feishu')
+              : createDesktopImProjectionReceipts(projection.host, projection.encryption, {
+                  platform: 'feishu', connectionId, eventKey: target.eventKey, runId: target.runId,
+                })
             const checkpoint = await receipts.projection.read()
             if (!checkpoint.version && checkpoint.plain) return
             let stream: ReturnType<typeof createPersistentFeishuProjection> | undefined

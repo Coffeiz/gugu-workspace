@@ -389,7 +389,7 @@ async function doDeleteAccount() {
   display: flex; align-items: center; justify-content: center; padding: var(--space-xl);
 }
 .pm-confirm-box {
-  width: 100%; max-width: 380px; --card-actions-inset: 22px; padding: var(--space-xl) var(--card-actions-inset) 0; display: flex; flex-direction: column; gap: var(--space-md);
+  width: 100%; max-width: 380px; --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0; display: flex; flex-direction: column; gap: var(--space-md);
   background: var(--modal-card-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--modal-card-border); border-radius: var(--card-radius);
   box-shadow: var(--modal-card-shadow), inset 0 1px 0 var(--modal-card-highlight);

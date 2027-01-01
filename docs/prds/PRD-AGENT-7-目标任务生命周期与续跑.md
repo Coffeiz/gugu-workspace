@@ -4,7 +4,7 @@
 > 创建：2026-11-14
 > 最近更新：2026-12-26
 > 所属层：共享 Core、双宿主、GuguChat 与 IM
-> 关联模块：[命令](../../packages/agent/src/commands/help.ts)、[会话](../../packages/core/src/sessions/list.ts)、[运行入口](../../packages/agent/src/chat-service.ts)、[Runner](../../packages/agent/src/runner/loop.ts)、[聊天窗口](../../apps/ui/src/shared/components/common/gugu-chat/window/GuguChatWindow.vue)
+> 关联模块：[命令](../../packages/agent/src/commands/help.ts)、[会话](../../packages/core/src/sessions/list.ts)、[运行入口](../../packages/agent/src/chat-service.ts)、[Runner](../../packages/agent/src/runner/loop.ts)、[聊天窗口](../../apps/ui/src/shared/components/common/chat/window/GuguChatWindow.vue)
 > 关联文档：[上下文与子 Agent](PRD-AGENT-8-可组合上下文与子Agent运行时.md)、[后台 Shell](PRD-SHELL-7-后台shell长任务与死任务退出.md)、[可选持久推理](PRD-LLM-36-Responses持久推理与时限续接.md)、[双库迁移](../../packages/database/README.md)
 
 ## 0. 实际状态

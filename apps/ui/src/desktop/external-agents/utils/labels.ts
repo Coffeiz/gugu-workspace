@@ -11,6 +11,7 @@ export function driverLabel(id: ExternalAgentDriverId) {
 }
 
 export const CONNECTION_STATE_LABELS: Record<ExternalAgentConnectionState, string> = {
+  get unchecked() { return local('待检测', 'Not checked', '未確認') },
   get available() { return label('可用') },
   get installed() { return local('已安装', 'Installed', 'インストール済み') },
   get needs_login() { return label('待登录') },

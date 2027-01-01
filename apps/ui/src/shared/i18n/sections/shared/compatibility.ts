@@ -225,9 +225,9 @@ Object.assign((messages['en-US'] as Record<string, any>).chatUi, { desktopStorag
 Object.assign((messages['zh-CN'] as Record<string, any>).chatUi, { qqOffline: 'QQ 离线', wechatOffline: '微信离线', feishuOffline: '飞书离线', telegramOffline: 'Telegram 离线', online: '在线', onlineHint: '咕咕在线', offlineHint: '咕咕还没接到你的微信 / QQ / 飞书 / Telegram——点一下接上，随时随地找它', voice: '语音' })
 Object.assign((messages['ja-JP'] as Record<string, any>).chatUi, { qqOffline: 'QQ オフライン', wechatOffline: 'WeChat オフライン', feishuOffline: 'Feishu オフライン', telegramOffline: 'Telegram オフライン', online: 'オンライン', onlineHint: 'GUGU はオンラインです', offlineHint: 'WeChat / QQ / Feishu / Telegram に未接続です。タップして接続してください', voice: '音声' })
 Object.assign((messages['en-US'] as Record<string, any>).chatUi, { qqOffline: 'QQ offline', wechatOffline: 'WeChat offline', feishuOffline: 'Feishu offline', telegramOffline: 'Telegram offline', online: 'Online', onlineHint: 'GUGU is online', offlineHint: 'GUGU is not connected to WeChat, QQ, Feishu, or Telegram. Tap to connect', voice: 'Voice' })
-Object.assign((messages['zh-CN'] as Record<string, any>).chatUi, { conversation: '对话', waitingConfirmation: '等待你的确认', taskPausedWaiting: '任务已暂停，等待确认', contextCompacting: '正在整理上下文…', streamRecovery: '模型响应中断，正在尝试恢复…', retrying: '模型服务繁忙，{seconds}s 后自动重试（{n}/{max}）…', providerBusyExhausted: '模型服务过载（上游 {tag}），已自动重试 {attempts} 次仍未恢复，请稍后再试 🙏', providerUnavailable: '模型服务暂时不可用（上游 {tag}），请稍后重试。', genericError: '咕咕开小差了 😵‍💫 麻烦再说一遍好吗？', groupReplyFailed: '这条咕咕没接上 😅 稍后再看看。', noReply: '收到，但没有收到回复，请稍后再试。', serviceUnavailable: '咕咕服务暂不可用，未收到发送回执，请稍后重试。', networkError: '咕咕网络不太好 📡 可以再发一遍吗？', messageUnavailable: '没有找到这条搜索命中的消息，或暂时无法加载。', pendingQueue: '排队中', removeQueued: '移除这条排队消息', pendingQueuePersistFailed: '排队消息未能保存到服务器，暂时只保留在当前页面；请勿刷新，稍后重试。', pendingQueueDispatchConflict: '这条排队消息已被其他页面处理，请刷新队列后再试。' })
-Object.assign((messages['ja-JP'] as Record<string, any>).chatUi, { conversation: '会話', waitingConfirmation: '確認を待っています', taskPausedWaiting: 'タスクを一時停止中。確認を待っています', contextCompacting: 'コンテキストを整理中…', streamRecovery: 'モデルの応答が途切れました。復旧を試みています…', retrying: 'モデルが混み合っています。{seconds}秒後に自動再試行（{n}/{max}）…', providerBusyExhausted: 'モデルサービスが過負荷です（上流 {tag}）。自動再試行 {attempts} 回でも回復しませんでした。しばらくしてからお試しください 🙏', providerUnavailable: 'モデルサービスが一時的に利用できません（上流 {tag}）。後でもう一度お試しください。', genericError: 'GUGU に問題が発生しました。もう一度お試しください', groupReplyFailed: '届かなくてごめんね😅 あとで見直しますね。', noReply: '受信しましたが返信がありません。後でもう一度お試しください', serviceUnavailable: 'サービスに接続できず、送信を確認できませんでした。しばらくしてから再試行してください。', networkError: 'GUGU のネットワークが不安定です。もう一度送信してください', messageUnavailable: '検索結果のメッセージが見つからないか、読み込めません。', pendingQueue: '待機中', removeQueued: 'この待機メッセージを削除', pendingQueuePersistFailed: 'キューのメッセージをサーバーに保存できませんでした。現在のページにのみ保持されています。更新せず、後でもう一度お試しください。', pendingQueueDispatchConflict: 'この待機メッセージは別のページで処理されました。キューを更新して再試行してください。' })
-Object.assign((messages['en-US'] as Record<string, any>).chatUi, { conversation: 'Conversation', waitingConfirmation: 'Waiting for your confirmation', taskPausedWaiting: 'Task paused; waiting for confirmation', contextCompacting: 'Organizing context…', streamRecovery: 'Model response interrupted. Trying to recover…', retrying: 'Model busy, retrying in {seconds}s ({n}/{max})…', providerBusyExhausted: 'Model service overloaded (upstream {tag}); {attempts} automatic retries failed. Please try again shortly 🙏', providerUnavailable: 'Model service temporarily unavailable (upstream {tag}). Please retry later.', genericError: 'GUGU had a hiccup. Please try again', groupReplyFailed: "GUGU didn't catch that one 😅 I'll take another look later.", noReply: 'Received, but no reply arrived. Please try again later.', serviceUnavailable: 'The service is unavailable and sending could not be confirmed. Please try again shortly.', networkError: 'GUGU is having network trouble. Please send it again.', messageUnavailable: 'The message from this search result could not be found or loaded.', pendingQueue: 'Queued', removeQueued: 'Remove this queued message', pendingQueuePersistFailed: 'Could not save the queued message to the server. It is only on this page for now; do not refresh, and try again later.', pendingQueueDispatchConflict: 'Another page already handled this queued message. Refresh the queue and try again.' })
+Object.assign((messages['zh-CN'] as Record<string, any>).chatUi, { conversation: '对话', waitingConfirmation: '等待你的确认', taskPausedWaiting: '任务已暂停，等待确认', contextCompacting: '正在整理上下文…', contextCompacted: '上下文已整理', contextCompactionFailed: '整理上下文失败，已跳过', streamRecovery: '模型响应中断，正在尝试恢复…', retrying: '模型服务繁忙，{seconds}s 后自动重试（{n}/{max}）…', providerBusyExhausted: '模型服务过载（上游 {tag}），已自动重试 {attempts} 次仍未恢复，请稍后再试 🙏', providerUnavailable: '模型服务暂时不可用（上游 {tag}），请稍后重试。', genericError: '咕咕开小差了 😵‍💫 麻烦再说一遍好吗？', groupReplyFailed: '这条咕咕没接上 😅 稍后再看看。', noReply: '收到，但没有收到回复，请稍后再试。', serviceUnavailable: '咕咕服务暂不可用，未收到发送回执，请稍后重试。', networkError: '咕咕网络不太好 📡 可以再发一遍吗？', messageUnavailable: '没有找到这条搜索命中的消息，或暂时无法加载。', pendingQueue: '排队中', removeQueued: '移除这条排队消息', pendingQueuePersistFailed: '排队消息未能保存到服务器，暂时只保留在当前页面；请勿刷新，稍后重试。', pendingQueueDispatchConflict: '这条排队消息已被其他页面处理，请刷新队列后再试。' })
+Object.assign((messages['ja-JP'] as Record<string, any>).chatUi, { conversation: '会話', waitingConfirmation: '確認を待っています', taskPausedWaiting: 'タスクを一時停止中。確認を待っています', contextCompacting: 'コンテキストを整理中…', contextCompacted: 'コンテキストを整理しました', contextCompactionFailed: 'コンテキストの整理に失敗したためスキップしました', streamRecovery: 'モデルの応答が途切れました。復旧を試みています…', retrying: 'モデルが混み合っています。{seconds}秒後に自動再試行（{n}/{max}）…', providerBusyExhausted: 'モデルサービスが過負荷です（上流 {tag}）。自動再試行 {attempts} 回でも回復しませんでした。しばらくしてからお試しください 🙏', providerUnavailable: 'モデルサービスが一時的に利用できません（上流 {tag}）。後でもう一度お試しください。', genericError: 'GUGU に問題が発生しました。もう一度お試しください', groupReplyFailed: '届かなくてごめんね😅 あとで見直しますね。', noReply: '受信しましたが返信がありません。後でもう一度お試しください', serviceUnavailable: 'サービスに接続できず、送信を確認できませんでした。しばらくしてから再試行してください。', networkError: 'GUGU のネットワークが不安定です。もう一度送信してください', messageUnavailable: '検索結果のメッセージが見つからないか、読み込めません。', pendingQueue: '待機中', removeQueued: 'この待機メッセージを削除', pendingQueuePersistFailed: 'キューのメッセージをサーバーに保存できませんでした。現在のページにのみ保持されています。更新せず、後でもう一度お試しください。', pendingQueueDispatchConflict: 'この待機メッセージは別のページで処理されました。キューを更新して再試行してください。' })
+Object.assign((messages['en-US'] as Record<string, any>).chatUi, { conversation: 'Conversation', waitingConfirmation: 'Waiting for your confirmation', taskPausedWaiting: 'Task paused; waiting for confirmation', contextCompacting: 'Organizing context…', contextCompacted: 'Context organized', contextCompactionFailed: 'Context compaction failed, skipped', streamRecovery: 'Model response interrupted. Trying to recover…', retrying: 'Model busy, retrying in {seconds}s ({n}/{max})…', providerBusyExhausted: 'Model service overloaded (upstream {tag}); {attempts} automatic retries failed. Please try again shortly 🙏', providerUnavailable: 'Model service temporarily unavailable (upstream {tag}). Please retry later.', genericError: 'GUGU had a hiccup. Please try again', groupReplyFailed: "GUGU didn't catch that one 😅 I'll take another look later.", noReply: 'Received, but no reply arrived. Please try again later.', serviceUnavailable: 'The service is unavailable and sending could not be confirmed. Please try again shortly.', networkError: 'GUGU is having network trouble. Please send it again.', messageUnavailable: 'The message from this search result could not be found or loaded.', pendingQueue: 'Queued', removeQueued: 'Remove this queued message', pendingQueuePersistFailed: 'Could not save the queued message to the server. It is only on this page for now; do not refresh, and try again later.', pendingQueueDispatchConflict: 'Another page already handled this queued message. Refresh the queue and try again.' })
 Object.assign((messages['zh-CN'] as Record<string, any>).chatUi, { providerBusy: '上游模型服务过载（{tag}），请稍后重试。', providerRateLimited: '模型供应商触发请求限流（上游 {tag}）。请稍后重试；若持续出现，请检查供应商限额。', providerRateLimitedExhausted: '模型供应商触发请求限流（上游 {tag}），已自动重试 {attempts} 次仍未恢复。请稍后重试；若持续出现，请检查供应商限额。', providerRejected: '模型供应商拒绝了请求（上游 {tag}）。请检查模型名称、接口格式和请求参数。', providerAuthFailed: '模型供应商鉴权失败（上游 {tag}）。请检查 API Key 和模型访问权限。', providerUnavailable: '上游模型服务返回错误（{tag}）。这是供应商服务端错误，请稍后重试。', providerUnavailableExhausted: '上游模型服务返回错误（{tag}），已自动重试 {attempts} 次仍失败。这是供应商服务端错误，请稍后重试。' })
 Object.assign((messages['ja-JP'] as Record<string, any>).chatUi, { providerBusy: '上流モデルサービスが過負荷です（{tag}）。しばらくしてから再試行してください。', providerRateLimited: 'モデルプロバイダーのレート制限に達しました（上流 {tag}）。しばらくしてから再試行してください。続く場合はプロバイダーの制限を確認してください。', providerRateLimitedExhausted: 'モデルプロバイダーのレート制限に達しました（上流 {tag}）。自動再試行 {attempts} 回でも回復しませんでした。しばらくしてから再試行してください。続く場合はプロバイダーの制限を確認してください。', providerRejected: 'モデルプロバイダーがリクエストを拒否しました（上流 {tag}）。モデル名、API 形式、リクエストパラメーターを確認してください。', providerAuthFailed: 'モデルプロバイダーの認証に失敗しました（上流 {tag}）。API Key とモデルへのアクセス権限を確認してください。', providerUnavailable: '上流モデルサービスでエラーが発生しました（{tag}）。プロバイダー側のサーバーエラーです。しばらくしてから再試行してください。', providerUnavailableExhausted: '上流モデルサービスでエラーが発生しました（{tag}）。自動再試行 {attempts} 回でも失敗しました。プロバイダー側のサーバーエラーです。しばらくしてから再試行してください。' })
 Object.assign((messages['en-US'] as Record<string, any>).chatUi, { providerBusy: 'The upstream model service is overloaded ({tag}). Please try again later.', providerRateLimited: 'The model provider rate limited this request (upstream {tag}). Please try again later or check your provider limits.', providerRateLimitedExhausted: 'The model provider rate limited this request (upstream {tag}). {attempts} automatic retries did not recover it. Please try again later or check your provider limits.', providerRejected: 'The model provider rejected the request (upstream {tag}). Check the model name, API format, and request parameters.', providerAuthFailed: 'Authentication with the model provider failed (upstream {tag}). Check the API key and model access permissions.', providerUnavailable: 'The upstream model service returned an error ({tag}). This is a provider-side server error; please try again later.', providerUnavailableExhausted: 'The upstream model service returned an error ({tag}). {attempts} automatic retries failed. This is a provider-side server error; please try again later.' })
@@ -456,13 +456,13 @@ Object.assign((messages['ja-JP'] as Record<string, any>).profileImUi, { replyMen
 Object.assign((messages['en-US'] as Record<string, any>).profileImUi, { replyMentions: "Reply only to {'@'}mentions", fullMessageNote: "When disabled, the bot receives only {'@'}mentions; other messages are not added to conversation history" })
 applyGreetingPatches(messages)
 Object.assign(messages['zh-CN'], { onboardingUi: {
-  kicker: '首次设置', next: '下一步', previous: '上一步', later: '稍后设置', finish: '开始使用', saving: '保存中…', model: '模型', systemDefault: '系统默认模型', available: '可直接使用', connected: '已连接', notConnected: '未连接', completeTitle: '准备好了', completeHint: '你可以随时在个人设置中修改模型和 IM 配置。', modelHint: '用于对话、文件理解和工具操作', imHint: '连接后可在聊天软件中接收提醒并和咕咕对话', openModelSettings: '打开模型配置', openImSettings: '打开 IM 配置', steps: { locale: '选择语言', features: '探索咕咕的工作方式', model: '配置模型', im: '连接聊天软件', complete: '完成设置' }, copy: { locale: '先选择你希望使用的界面和交流语言。之后可以随时在个人设置中修改。', features: '从项目、文件到日程与日常协作，了解咕咕如何融入你的生活与工作。', model: '配置你的模型后，咕咕就可以开始工作了。', im: '连接飞书、QQ 或微信，在常用聊天软件中接收提醒并与咕咕对话。', complete: '基础设置已完成，接下来可以浏览演示内容或进入工作区体验。' }, features: { project: { title: '项目与文件', description: '整理阶段、待办和资料' }, calendar: { title: '日历与提醒', description: '查看日程并接收提醒' }, im: { title: 'Web 与 IM 协作', description: '在对话中查询和执行操作' } }, demo: { project: '项目', calendar: '日历', files: '文件', stage: '阶段', todo: '待办', calendarEvent: '和咕咕的第一天', reminder: '日程', seededProject: '项目演示', optional: '可选', ready: '可以开始了', locale: { chrome: '语言设置', screen: '语言', title: '选择语言', description: '界面语言立即生效' }, features: { chrome: '工作区', screen: '项目总览', title: '看看你的工作区', description: '点击卡片切换演示内容' }, model: { chrome: '模型设置', screen: '模型配置', title: '选择可靠的模型', description: '请先配置模型' }, im: { chrome: '连接设置', screen: 'IM 连接', title: '把咕咕带到聊天软件', description: '连接后即可接收提醒' }, complete: { chrome: '咕咕工作台', screen: '准备完成', title: '从一个小目标开始', description: '项目、日历和对话都已就绪' } }
+  kicker: '首次设置', next: '下一步', previous: '上一步', later: '稍后设置', finish: '开始使用', saving: '保存中…', model: '模型', systemDefault: '系统默认模型', available: '可直接使用', connected: '已连接', notConnected: '未连接', completeTitle: '准备好了', completeHint: '你可以随时在个人设置中修改模型和 IM 配置。', modelHint: '用于对话、文件理解和工具操作', imHint: '连接后可在聊天软件中接收提醒并和咕咕对话', openModelSettings: '打开模型配置', openImSettings: '打开 IM 配置', steps: { locale: '选择语言', features: '探索咕咕的工作方式', model: '配置模型', im: '连接聊天软件', complete: '完成设置' }, copy: { locale: '选择界面和交流语言，之后可在设置中更改。', features: '快速了解项目、日程与日常协作。', model: '配置模型后，咕咕即可开始工作。', im: '连接常用聊天软件，接收提醒与对话。', complete: '基础设置已完成，随时开始使用。' }, features: { project: { title: '项目与文件', description: '整理阶段、待办和资料' }, calendar: { title: '日历与提醒', description: '查看日程并接收提醒' }, im: { title: 'Web 与 IM 协作', description: '在对话中查询和执行操作' } }, demo: { project: '项目', calendar: '日历', files: '文件', stage: '阶段', todo: '待办', calendarEvent: '和咕咕的第一天', reminder: '日程', seededProject: '项目演示', optional: '可选', ready: '可以开始了', locale: { chrome: '语言设置', screen: '语言', title: '选择语言', description: '界面语言立即生效' }, features: { chrome: '工作区', screen: '项目总览', title: '看看你的工作区', description: '点击卡片切换演示内容' }, model: { chrome: '模型设置', screen: '模型配置', title: '选择可靠的模型', description: '请先配置模型' }, im: { chrome: '连接设置', screen: 'IM 连接', title: '把咕咕带到聊天软件', description: '连接后即可接收提醒' }, complete: { chrome: '咕咕工作台', screen: '准备完成', title: '从一个小目标开始', description: '项目、日历和对话都已就绪' } }
 } })
 Object.assign(messages['ja-JP'], { onboardingUi: {
-  kicker: '初期設定', next: '次へ', previous: '戻る', later: '後で設定', finish: '始める', saving: '保存中…', model: 'モデル', systemDefault: 'システム既定モデル', available: 'すぐに利用可能', connected: '接続済み', notConnected: '未接続', completeTitle: '準備ができました', completeHint: 'モデルと IM はいつでも個人設定から変更できます。', modelHint: '会話、ファイル理解、ツール操作に使用', imHint: '接続するとチャットアプリで通知と会話を利用できます', openModelSettings: 'モデル設定を開く', openImSettings: 'IM 設定を開く', steps: { locale: '言語を選択', features: 'GUGU の使い方を知る', model: 'モデルを設定', im: 'チャットアプリを接続', complete: '設定完了' }, copy: { locale: '使いたい表示と会話の言語を選択してください。個人設定からいつでも変更できます。', features: 'プロジェクト、ファイル、予定、日常の連携を通して、GUGU が生活と仕事にどう役立つかをご紹介します。', model: 'モデルを設定すると、GUGU が使えるようになります。', im: 'Feishu、QQ、WeChat に接続すると、普段のチャットアプリで通知を受け取り、GUGU と会話できます。', complete: '基本設定が完了しました。デモを確認するか、ワークスペースを始めましょう。' }, features: { project: { title: 'プロジェクトとファイル', description: 'ステージ、タスク、資料を整理' }, calendar: { title: 'カレンダーと通知', description: '予定を確認して通知を受信' }, im: { title: 'Web と IM の連携', description: '会話から検索と操作を実行' } }, demo: { project: 'プロジェクト', calendar: 'カレンダー', files: 'ファイル', stage: 'ステージ', todo: 'タスク', calendarEvent: 'GUGU との最初の日', reminder: '予定', seededProject: 'プロジェクトデモ', optional: '任意', ready: '始められます', locale: { chrome: '言語設定', screen: '言語', title: '言語を選択', description: '表示言語はすぐに反映されます' }, features: { chrome: 'ワークスペース', screen: 'プロジェクト概要', title: 'ワークスペースを見る', description: 'カードをクリックしてデモを切り替えます' }, model: { chrome: 'モデル設定', screen: 'モデル設定', title: 'モデルを選択', description: 'モデルを設定すると利用できます' }, im: { chrome: '接続設定', screen: 'IM 接続', title: 'GUGU をチャットへ', description: '接続すると通知を受け取れます' }, complete: { chrome: 'GUGU ワークスペース', screen: '準備完了', title: '小さな目標から始める', description: 'プロジェクト、予定、会話の準備が完了しました' } }
+  kicker: '初期設定', next: '次へ', previous: '戻る', later: '後で設定', finish: '始める', saving: '保存中…', model: 'モデル', systemDefault: 'システム既定モデル', available: 'すぐに利用可能', connected: '接続済み', notConnected: '未接続', completeTitle: '準備ができました', completeHint: 'モデルと IM はいつでも個人設定から変更できます。', modelHint: '会話、ファイル理解、ツール操作に使用', imHint: '接続するとチャットアプリで通知と会話を利用できます', openModelSettings: 'モデル設定を開く', openImSettings: 'IM 設定を開く', steps: { locale: '言語を選択', features: 'GUGU の使い方を知る', model: 'モデルを設定', im: 'チャットアプリを接続', complete: '設定完了' }, copy: { locale: '表示と会話の言語を選択します。', features: 'プロジェクト、予定、連携を一覧します。', model: 'モデルを設定して利用を始めます。', im: 'チャットアプリで通知と会話を利用します。', complete: '基本設定が完了しました。' }, features: { project: { title: 'プロジェクトとファイル', description: 'ステージ、タスク、資料を整理' }, calendar: { title: 'カレンダーと通知', description: '予定を確認して通知を受信' }, im: { title: 'Web と IM の連携', description: '会話から検索と操作を実行' } }, demo: { project: 'プロジェクト', calendar: 'カレンダー', files: 'ファイル', stage: 'ステージ', todo: 'タスク', calendarEvent: 'GUGU との最初の日', reminder: '予定', seededProject: 'プロジェクトデモ', optional: '任意', ready: '始められます', locale: { chrome: '言語設定', screen: '言語', title: '言語を選択', description: '表示言語はすぐに反映されます' }, features: { chrome: 'ワークスペース', screen: 'プロジェクト概要', title: 'ワークスペースを見る', description: 'カードをクリックしてデモを切り替えます' }, model: { chrome: 'モデル設定', screen: 'モデル設定', title: 'モデルを選択', description: 'モデルを設定すると利用できます' }, im: { chrome: '接続設定', screen: 'IM 接続', title: 'GUGU をチャットへ', description: '接続すると通知を受け取れます' }, complete: { chrome: 'GUGU ワークスペース', screen: '準備完了', title: '小さな目標から始める', description: 'プロジェクト、予定、会話の準備が完了しました' } }
 } })
 Object.assign(messages['en-US'], { onboardingUi: {
-  kicker: 'GETTING STARTED', next: 'Next', previous: 'Back', later: 'Set up later', finish: 'Get started', saving: 'Saving…', model: 'Model', systemDefault: 'System default', available: 'Ready to use', connected: 'Connected', notConnected: 'Not connected', completeTitle: 'You are ready', completeHint: 'You can change model and IM settings anytime in Personal settings.', modelHint: 'Used for chat, file understanding, and tool actions', imHint: 'Connect to receive reminders and chat with GUGU in your messaging apps', openModelSettings: 'Open model settings', openImSettings: 'Open IM settings', steps: { locale: 'Choose language', features: 'Explore how GUGU works', model: 'Set up a model', im: 'Connect messaging apps', complete: 'Finish setup' }, copy: { locale: 'Choose the language you want to use for the interface and conversations. You can change it anytime in Personal settings.', features: 'See how GUGU fits into life and work, from projects and files to calendars and everyday collaboration.', model: 'Configure your model and GUGU will be ready to work.', im: 'Connect Feishu, QQ, or WeChat to receive reminders and chat with GUGU in the messaging apps you use every day.', complete: 'The basics are ready. Explore the demos or open your workspace.' }, features: { project: { title: 'Projects and files', description: 'Organize stages, tasks, and materials' }, calendar: { title: 'Calendar and reminders', description: 'View events and receive reminders' }, im: { title: 'Web and IM collaboration', description: 'Search and take action from chat' } }, demo: { project: 'Projects', calendar: 'Calendar', files: 'Files', stage: 'Stage', todo: 'To-do', calendarEvent: 'Your first day with GUGU', reminder: 'Event', seededProject: 'Project demo', optional: 'Optional', ready: 'Ready to begin', locale: { chrome: 'Language settings', screen: 'Language', title: 'Choose a language', description: 'The interface updates immediately' }, features: { chrome: 'Workspace', screen: 'Project overview', title: 'Explore your workspace', description: 'Click a card to switch demos' }, model: { chrome: 'Model settings', screen: 'Model configuration', title: 'Choose a reliable model', description: 'Configure a model to get started' }, im: { chrome: 'Connection settings', screen: 'IM connection', title: 'Bring GUGU to chat', description: 'Connect to receive reminders' }, complete: { chrome: 'GUGU workspace', screen: 'Ready', title: 'Start with one small goal', description: 'Projects, events, and chat are ready' } }
+  kicker: 'GETTING STARTED', next: 'Next', previous: 'Back', later: 'Set up later', finish: 'Get started', saving: 'Saving…', model: 'Model', systemDefault: 'System default', available: 'Ready to use', connected: 'Connected', notConnected: 'Not connected', completeTitle: 'You are ready', completeHint: 'You can change model and IM settings anytime in Personal settings.', modelHint: 'Used for chat, file understanding, and tool actions', imHint: 'Connect to receive reminders and chat with GUGU in your messaging apps', openModelSettings: 'Open model settings', openImSettings: 'Open IM settings', steps: { locale: 'Choose language', features: 'Explore how GUGU works', model: 'Set up a model', im: 'Connect messaging apps', complete: 'Finish setup' }, copy: { locale: 'Choose your interface and chat language.', features: 'Explore projects, calendars, and daily chat.', model: 'Configure a model to get started.', im: 'Connect chat apps for reminders and replies.', complete: 'All set — jump into your workspace.' }, features: { project: { title: 'Projects and files', description: 'Organize stages, tasks, and materials' }, calendar: { title: 'Calendar and reminders', description: 'View events and receive reminders' }, im: { title: 'Web and IM collaboration', description: 'Search and take action from chat' } }, demo: { project: 'Projects', calendar: 'Calendar', files: 'Files', stage: 'Stage', todo: 'To-do', calendarEvent: 'Your first day with GUGU', reminder: 'Event', seededProject: 'Project demo', optional: 'Optional', ready: 'Ready to begin', locale: { chrome: 'Language settings', screen: 'Language', title: 'Choose a language', description: 'The interface updates immediately' }, features: { chrome: 'Workspace', screen: 'Project overview', title: 'Explore your workspace', description: 'Click a card to switch demos' }, model: { chrome: 'Model settings', screen: 'Model configuration', title: 'Choose a reliable model', description: 'Configure a model to get started' }, im: { chrome: 'Connection settings', screen: 'IM connection', title: 'Bring GUGU to chat', description: 'Connect to receive reminders' }, complete: { chrome: 'GUGU workspace', screen: 'Ready', title: 'Start with one small goal', description: 'Projects, events, and chat are ready' } }
 } })
 applyOnboardingPatches(messages)
 Object.assign((messages['zh-CN'] as Record<string, any>).profileByokUi, { statusSupported: '支持', statusUnsupported: '不支持', statusUnknown: '未知' })
@@ -630,7 +630,7 @@ Object.assign(messages['en-US'].common, { desktopSearchPlaceholder: 'Search proj
 
 Object.assign(messages['zh-CN'], { smartView: {
   svgHint: '在 svg 块中放一个带有效 viewBox 的完整静态 SVG。只用基础图形、内联展示属性和已知颜色令牌，禁止脚本、事件与外链。',
-  jsonHint: 'gugu-ui 只接受括号式 DSL。请将 JSON 改成每行一个组件。',
+  jsonHint: 'gugu-ui 只接受括号式 DSL。请将 JSON 改为组件调用，每个组件另起一行。',
   fieldHint: '存在不支持的字段。请核对可用字段 {fields}。',
   requiredHint: '缺少必填字段 {field}。',
   typeHint: '请检查 {field} 的类型和取值。',
@@ -641,10 +641,11 @@ Object.assign(messages['zh-CN'], { smartView: {
   sliderValueHint: 'slider 的 value 必须在 min 和 max 之间，含两端。',
   progressHint: 'progress 和 ring 的 max 必须大于 0，value 必须在 0 到 max 之间。',
   labelsHint: '使用 series 时，chart 必须提供 1–40 个非空文本标签，例如 labels: [甲,乙]。',
-  seriesHint: 'series 的 values 必须与 labels 等长，每项为数值或 null。',
+  seriesHint: 'series 的 values 需与横轴 labels（不是系列名）等长（期望 {expected} 项，实际 {actual} 项），每项为数值或 null。',
   pieHint: '饼图只支持 point，请将 series 改为逐行的 point。',
   pointHint: 'point 需要数值 value，缺测用 null，饼图不能用负数。',
   chartHint: 'chart 使用 1–40 个 point 或 1–6 个 series。仅 point 支持筛选，仅 series 使用 labels。',
+  compactChartHint: 'compact: true 仅支持折线图和柱状图。饼图请移除 compact。',
   rowParentHint: '{child} 不能直接放在 {parent} 中，请用 {target} 包裹。',
   rowRootHint: '{child} 不能单独使用，请放在 {target} 中。',
   itemOwnerHint: '普通列表不支持 {field}，请把这条放到 {target} 中。',
@@ -655,23 +656,36 @@ Object.assign(messages['zh-CN'], { smartView: {
   stateHint: '请检查 state 声明和引用。使用唯一的英文标识，值为布尔值或短文本。',
   iconWarning: '第 {lines} 行已省略无效装饰图标，正文保留。请用 icon: check 等图标名，成功色用 color: success。可用图标示例有 {icons}。',
   iconHint: '请用内置图标名，例如 {icons}。',
+  rowSkipped: '第 {line} 行子项已省略，其余内容保留。',
+  rowWarning: '第 {lines} 行子项无法解析，已省略，其余内容保留。请检查括号是否成对，例如 {\'@\'}item("标题", detail: "说明")。',
+  layoutRecovered: '部分布局已自动调整，正文按原顺序显示',
+  contentLost: '部分内容无法展示',
+  styleAdjusted: '已调整显示样式',
+  recoveryHint: '第 {line} 行的容器无法识别，已改用单列。',
+  omittedHint: '已跳过第 {lines} 行的交互、引用或无效内容。',
+  syntaxAdjusted: '已调整括号',
+  syntaxWarning: '第 {lines} 行已补全或忽略多余的右括号，补全的文字仅按纯文本显示。',
+  linkDisabled: '链接已禁用',
+  linkWarning: '第 {lines} 行的链接已禁用。请使用有效且不含凭据的 HTTP(S) 地址。',
+  layoutWarning: '第 {line} 行的 {fields} 参数无效，已使用默认布局或样式。',
   colorWarning: '第 {lines} 行配色警告。已使用默认配色，color 可选 {colors}。',
   countHint: '{field} 需要 {min}–{max} 个子项。',
-  sectionHint: '分区标题缺失或格式错误，请用 {\'@\'}section("标题")。',
+  detailsLabel: '查看详情',
+  columnsHint: '表格需要 {expected} 列，此行有 {actual} 列。',
   sourceHint: 'bind 需要有效的控件 id。用 bind: x 引用输入框或滑块，bind: ratio(x,y) 只接受数字控件。',
   sumHint: 'bind: sum(tasks) 需要给 checklist 设置 id: tasks，每项请填写数值 value。',
   bindingHint: 'bind 找不到匹配的数据源。计数请为 list 或 checklist 声明 id: rows，再用 bind: count(rows)。',
   filterHint: '筛选或权重缺少对应控件。给 slider 设置 id: x，筛选写 filter: lte(x)。',
   whenHint: '条件无效，先声明 {\'@\'}state(more: false)，再用 when: "more:true"。',
   referenceHint: '对象编号或路径无效，请用 {\'@\'}project(1) 或 {\'@\'}file("/personal/a.pdf") 等真实引用。',
-  gridHint: 'grid 需要 1–4 列和花括号内的子组件，例如 {\'@\'}grid(2)。',
+  gridHint: '请在 grid 的花括号内添加子组件，例如 {\'@\'}grid(2)。',
   actionHint: '按钮缺少有效动作。请核对 label 和 open: "project:1" 等动作。',
-  syntaxHint: '请用 {\'@\'}组件(参数, 字段: 值)，文本加双引号，子项放在花括号内，右花括号独占一行。',
+  syntaxHint: '请用 {\'@\'}组件(参数, 字段: 值)，括号配对，参数可跨行，双引号文本不拆行。子项放在花括号内，右花括号独占一行。',
   idHint: 'id 无效或重复。请用唯一的英文标识符，如 id: rows。',
   timeline_done: '已完成', timeline_current: '当前', timeline_planned: '计划', resetWeights: '恢复默认权重', previousStep: '上一步', nextStep: '下一步', requiredStep: '请填写本步必填项。', stepPosition: '步骤 {current}/{total}', dueIn: '{count} 天后到期', reminder: '提醒', nextTodo: '下一步 · {text}', checks: '已完成 {done}/{total}', nextRun: '下次 {time}', entries: '文件夹 · {count} 项', allDay: '全天', progress: '项目进度', empty: '暂无符合条件的记录', invalidLine: '第 {line} 行的组件或参数无效。', invalidRegion: '此区域的界面数据格式有误，请查看正文摘要。', chartData: '查看图表数据', generating: '正在生成智能界面…', unavailable: '此视图暂无法显示，请查看正文摘要' } })
 Object.assign(messages['ja-JP'], { smartView: {
   svgHint: 'svg ブロック内に有効な viewBox 付きの静的 SVG を配置してください。スクリプト、イベント、外部参照は使えません。',
-  jsonHint: 'gugu-ui は括弧式 DSL 専用です。JSON を使わず、1 行に 1 部品を書いてください。',
+  jsonHint: 'gugu-ui は括弧式 DSL 専用です。JSON を使わず、各部品を新しい行から始めてください。',
   fieldHint: '未対応の項目です。使用可能な項目は {fields} です。',
   requiredHint: '必須項目 {field} がありません。',
   typeHint: '{field} の型と値を確認してください。',
@@ -682,10 +696,11 @@ Object.assign(messages['ja-JP'], { smartView: {
   sliderValueHint: 'slider の value は min 以上 max 以下にしてください。',
   progressHint: 'progress と ring は max を正数にし、value を 0 以上 max 以下にしてください。',
   labelsHint: 'series を使う chart には labels: [甲,乙] のように 1～40 個の空でない文字列が必要です。',
-  seriesHint: 'series の values は labels と同じ長さで、各値は数値または null です。',
+  seriesHint: 'series の values は横軸 labels（系列名ではなく）と同じ長さ（期待 {expected} 件、実際 {actual} 件）で、各値は数値または null です。',
   pieHint: '円グラフには series ではなく point を 1 行ずつ指定してください。',
   pointHint: 'point の value は数値、欠測は null です。円グラフには負数を使えません。',
   chartHint: 'chart には point を 1～40 個または series を 1～6 個指定します。filter は point、labels は series 専用です。',
+  compactChartHint: 'compact: true は折れ線・棒グラフ専用です。円グラフでは compact を削除してください。',
   rowParentHint: '{child} は {parent} の直下に置けません。{target} で囲んでください。',
   rowRootHint: '{child} は単独では使えません。{target} の中に置いてください。',
   itemOwnerHint: '通常のリストでは {field} を使えません。この項目は {target} に移してください。',
@@ -696,23 +711,36 @@ Object.assign(messages['ja-JP'], { smartView: {
   stateHint: 'state の宣言と参照を確認してください。一意の ID と真偽値または短い文字列を使います。',
   iconWarning: '{lines} 行目の装飾アイコンを省略しました。icon: check や color: success を使ってください。例は {icons} です。',
   iconHint: '内蔵アイコンを指定してください。例は {icons} です。',
+  rowSkipped: '{line} 行目の子項目を省略しました。残りは保持されます。',
+  rowWarning: '{lines} 行目の子項目を解析できず省略しました。括弧が対になっているか確認してください。例: {\'@\'}item("タイトル", detail: "説明")。',
+  layoutRecovered: 'レイアウトを調整し、本文を元の順序で表示しています',
+  contentLost: '一部の内容を表示できません',
+  styleAdjusted: '表示スタイルを調整しました',
+  recoveryHint: '{line} 行目のコンテナを認識できないため、1 列で表示しています。',
+  omittedHint: '{lines} 行目の操作、参照または無効な内容を省略しました。',
+  syntaxAdjusted: '括弧を調整しました',
+  syntaxWarning: '{lines} 行目の閉じ括弧を調整しました。復元した文字列はプレーンテキストです。',
+  linkDisabled: 'リンクを無効化しました',
+  linkWarning: '{lines} 行目のリンクは無効です。認証情報を含まない HTTP(S) URL を使用してください。',
+  layoutWarning: '{line} 行目の {fields} が無効なため、既定のレイアウトまたはスタイルを使用しました。',
   colorWarning: '{lines} 行目の配色に既定色を使用しました。color は {colors} から選択してください。',
   countHint: '{field} には {min}～{max} 個の子項目が必要です。',
-  sectionHint: '見出しが無効です。{\'@\'}section("見出し") と記述してください。',
+  detailsLabel: '詳細を表示',
+  columnsHint: '表には {expected} 列が必要ですが、この行は {actual} 列です。',
   sourceHint: 'bind に有効な入力またはスライダーの id を指定してください。bind: ratio(x,y) は数値のみです。',
   sumHint: 'bind: sum(tasks) には checklist の id: tasks と各項目の数値 value が必要です。',
   bindingHint: 'bind の参照先がありません。list または checklist に id: rows を指定し、bind: count(rows) を使います。',
   filterHint: '絞り込みまたは重みの参照先がありません。filter: lte(x) には id: x を指定した slider が必要です。',
   whenHint: '条件が無効です。when: "more:true" の前に {\'@\'}state(more: false) を宣言してください。',
   referenceHint: '参照が無効です。{\'@\'}project(1) や {\'@\'}file("/personal/a.pdf") のように確認済みの値を使います。',
-  gridHint: '{\'@\'}grid(2) のように1～4列を指定し、子要素を波括弧で囲んで配置してください。',
+  gridHint: '{\'@\'}grid(2) のように子要素を波括弧で囲んで配置してください。',
   actionHint: 'ボタンの label と open: "project:1" などの操作を確認してください。',
-  syntaxHint: 'コンポーネント名と key: value を確認し、特殊文字は二重引用符で囲んでください。',
+  syntaxHint: 'コンポーネント名と key: value を確認し、括弧を閉じてください。引数は改行できますが、引用符内の文字列は改行できません。',
   idHint: 'id が無効または重複しています。id: rows のような一意の識別子を使います。',
   timeline_done: '完了', timeline_current: '進行中', timeline_planned: '予定', resetWeights: '既定の重みに戻す', previousStep: '前へ', nextStep: '次へ', requiredStep: 'このステップの必須項目を入力してください。', stepPosition: 'ステップ {current}/{total}', dueIn: 'あと {count} 日', reminder: 'リマインダー', nextTodo: '次の作業 · {text}', checks: '完了 {done}/{total}', nextRun: '次回 {time}', entries: 'フォルダー · {count} 件', allDay: '終日', progress: '進捗', empty: '該当する項目がありません', invalidLine: '{line} 行目のコンポーネントまたは引数が無効です。', invalidRegion: 'この領域のデータ形式に問題があります。本文の概要をご覧ください。', chartData: 'グラフのデータを表示', generating: 'スマートビューを生成中…', unavailable: 'ビューを表示できません。本文の概要をご覧ください' } })
 Object.assign(messages['en-US'], { smartView: {
   svgHint: 'Place one static SVG with a valid viewBox inside the svg block. Use basic shapes, presentation attributes and known color tokens. No scripts, events or external links.',
-  jsonHint: 'Use parenthesized DSL inside gugu-ui. Replace JSON with one component per line.',
+  jsonHint: 'Use parenthesized DSL inside gugu-ui. Replace JSON with component calls, each starting on a new line.',
   fieldHint: 'Unsupported field. Check the allowed fields {fields}.',
   requiredHint: 'Missing required field {field}.',
   typeHint: 'Check the type and value of {field}.',
@@ -723,10 +751,11 @@ Object.assign(messages['en-US'], { smartView: {
   sliderValueHint: 'Set slider value between min and max, inclusive.',
   progressHint: 'For progress and ring, use a positive max and a value from 0 through max.',
   labelsHint: 'A chart with series needs 1–40 nonempty text labels, e.g. labels: [A,B].',
-  seriesHint: 'Use one number or null per label in series values.',
+  seriesHint: 'series values must match x-axis labels (not series names): expected {expected}, got {actual}. Use numbers or null.',
   pieHint: 'Pie charts require point rows. Replace series with one point per slice.',
   pointHint: 'Use a numeric point value or null for missing data. Pie values cannot be negative.',
   chartHint: 'Use 1–40 points or 1–6 series. Only points support filters. Only series use labels.',
+  compactChartHint: 'Only line and bar charts support compact: true. Remove compact for a pie chart.',
   rowParentHint: '{child} cannot go directly inside {parent}. Wrap it in {target}.',
   rowRootHint: '{child} cannot stand alone. Place it inside {target}.',
   itemOwnerHint: 'Plain lists do not support {field}. Move this item into {target}.',
@@ -737,18 +766,31 @@ Object.assign(messages['en-US'], { smartView: {
   stateHint: 'Check state declarations and references. Use unique IDs and boolean or short text values.',
   iconWarning: 'Ignored invalid decorative icons on line(s) {lines}. Use icon: check or color: success. Examples include {icons}.',
   iconHint: 'Use a built-in icon such as {icons}.',
+  rowSkipped: 'Skipped the child on line {line}; the rest is kept.',
+  rowWarning: 'Skipped an unparseable child on line(s) {lines}; the rest is kept. Check that parentheses are paired, e.g. {\'@\'}item("Title", detail: "Note").',
+  layoutRecovered: 'Layout adjusted. Text appears in its original order.',
+  contentLost: 'Some content could not be displayed',
+  styleAdjusted: 'Display styles adjusted',
+  recoveryHint: 'Unrecognized container on line {line}. Showing one column.',
+  omittedHint: 'Skipped controls, references or invalid content on lines {lines}.',
+  syntaxAdjusted: 'Parentheses adjusted',
+  syntaxWarning: 'Adjusted closing parentheses on lines {lines}. Recovered text is plain text.',
+  linkDisabled: 'Link disabled',
+  linkWarning: 'Links on lines {lines} were disabled. Use valid HTTP(S) URLs without credentials.',
+  layoutWarning: 'Invalid {fields} on line {line}. Using the default layout or style.',
   colorWarning: 'Color warning on line(s) {lines}. Using default colors. Choose from {colors}.',
   countHint: '{field} needs {min}–{max} rows.',
-  sectionHint: 'Missing or invalid heading. Use {\'@\'}section("Title").',
+  detailsLabel: 'View details',
+  columnsHint: 'Expected {expected} columns, received {actual}.',
   sourceHint: 'Use bind: x with an input or slider ID. Both sources in bind: ratio(x,y) must be numeric.',
   sumHint: 'Use bind: sum(tasks) with a checklist that has id: tasks and numeric item values.',
   bindingHint: 'No matching bind source. Use id: rows on a list or checklist with bind: count(rows).',
   filterHint: 'Missing filter or weight control. Set id: x on the slider for filter: lte(x).',
   whenHint: 'Invalid condition. Declare {\'@\'}state(more: false) before when: "more:true".',
   referenceHint: 'Invalid reference. Use a verified ID or path, e.g. {\'@\'}project(1) or {\'@\'}file("/personal/a.pdf").',
-  gridHint: 'Use {\'@\'}grid(2) with children in braces and 1–4 columns.',
+  gridHint: 'Use {\'@\'}grid(2) with children in braces.',
   actionHint: 'Check the button label and action, e.g. open: "project:1".',
-  syntaxHint: 'Check the component and key: value syntax. Double-quote special characters.',
+  syntaxHint: 'Check the component and key: value syntax. Match parentheses. Arguments may span lines, but quoted strings must stay on one line.',
   idHint: 'Invalid or duplicate id. Use a unique identifier such as id: rows.',
   timeline_done: 'Done', timeline_current: 'Current', timeline_planned: 'Planned', resetWeights: 'Reset weights', previousStep: 'Previous', nextStep: 'Next', requiredStep: 'Complete the required fields in this step.', stepPosition: 'Step {current}/{total}', dueIn: 'Due in {count} days', reminder: 'Reminder', nextTodo: 'Next · {text}', checks: 'Done {done}/{total}', nextRun: 'Next {time}', entries: 'Folder · {count} items', allDay: 'All day', progress: 'Project progress', empty: 'No matching items', invalidLine: 'Invalid component or parameters on line {line}.', invalidRegion: 'This section has invalid interface data. See the summary in the reply.', chartData: 'View chart data', generating: 'Generating smart view…', unavailable: 'This view is unavailable. See the summary in the reply.' } })
 

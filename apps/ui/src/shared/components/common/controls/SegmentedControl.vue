@@ -44,11 +44,15 @@ function measure() {
   // 的是容器的内边距盒（边框以内）——直接拿两个矩形做差会把边框厚度重复算一次（有边框的
   // 轨道，比如 Mind 的 .mind-tabs，药丸会整体多偏移一个边框宽度）。减掉 clientLeft/clientTop
   // （= 边框厚度，无边框时天然是 0）把参照系对齐成同一个基准。
-  const dx = rect.left - rootRect.left - root.clientLeft
-  const dy = rect.top - rootRect.top - root.clientTop
+  // 祖先存在 transform: scale(...) 时（如 RealApp / 新手引导预览），getBoundingClientRect
+  // 返回缩放后的屏幕像素，而 CSS 宽高与 translate 使用元素自身的本地像素，需除以当前缩放比还原。
+  const scaleX = root.offsetWidth > 0 ? rootRect.width / root.offsetWidth : 1
+  const scaleY = root.offsetHeight > 0 ? rootRect.height / root.offsetHeight : 1
+  const dx = (rect.left - rootRect.left) / scaleX - root.clientLeft
+  const dy = (rect.top - rootRect.top) / scaleY - root.clientTop
   pillStyle.value = {
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    width: `${rect.width / scaleX}px`,
+    height: `${rect.height / scaleY}px`,
     transform: `translate(${dx}px, ${dy}px)`,
   }
 }

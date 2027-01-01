@@ -1,13 +1,21 @@
 /* 页面栏包含上下两条边框，面板栏复用面板顶边。允许操作换行时自然增高。 */
-:is(.page-toolbar, .files-toolbar, .route-toolbar, .canvas-toolbar, .canvas-route-toolbar) {
+:is(.page-toolbar, .files-toolbar, .route-toolbar) {
   min-height: calc(var(--toolbar-row-height) + 2px);
+}
+:is(.canvas-toolbar, .canvas-route-toolbar) {
+  min-height: var(--canvas-toolbar-height);
 }
 :is(.mail-pane-toolbar, .terminal-main-head) {
   min-height: var(--panel-toolbar-height);
 }
-:is(.page-toolbar, .file-browser-toolbar, .route-toolbar, .canvas-toolbar, .mail-pane-toolbar, .terminal-main-head) {
+:is(.page-toolbar, .file-browser-toolbar, .route-toolbar, .mail-pane-toolbar, .terminal-main-head) {
   box-sizing: border-box;
   padding: var(--toolbar-inset);
+}
+.canvas-toolbar {
+  box-sizing: border-box;
+  /* 与右侧收起抽屉的 36px 圆形按钮保持同心圆与等距边距。 */
+  padding: calc((var(--canvas-toolbar-height) - var(--control-height-md) - 2px) / 2);
 }
 :is(.page-toolbar, .files-toolbar) {
   --segment-compact-height: var(--toolbar-compact-control-height);
@@ -19,6 +27,11 @@
   font-size: var(--font-size-sm);
 }
 header.mail-pane-toolbar > .search-input {
+  height: var(--toolbar-compact-control-height);
+  min-height: var(--toolbar-compact-control-height);
+}
+/* 工具栏内的搜索框与日期触发器统一收口到紧凑控件高度，避免默认 36px 撑高整栏。 */
+:is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) :is(.search-input, .dp-input) {
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);
 }

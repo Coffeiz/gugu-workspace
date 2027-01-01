@@ -1,4 +1,4 @@
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatReference } from '@/components/common/chat/chatTypes'
 
 export const selectionDraftEvent = 'gugu:selection-draft'
 export const maxSelectionLength = 8000

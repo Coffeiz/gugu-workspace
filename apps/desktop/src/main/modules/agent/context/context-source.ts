@@ -1,8 +1,9 @@
+import { observeContextLoad } from '@gugu/agent/observation'
 import { createAgentRagContextBuilder } from '@gugu/core/agent/rag'
 import { createImMemoryContextSource } from '@gugu/core/im/memory-source'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import type { ImActor } from '@gugu/core/im/access'
-import { imCanUseGroupOwnerMemory } from '@gugu/agent/scenes/im/index'
+import { imCanUseGroupOwnerMemory, projectImPromptFacts, type ImPromptFacts } from '@gugu/agent/scenes/im/index'
 import { desktopGroupMemoryContext } from '../memory/im-memory-context.js'
 import type { AgentRuntimeOptions } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
@@ -10,7 +11,7 @@ import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import type { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences'
-import { formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '@gugu/core/skills'
+import { formatBuiltinSkillIndex, formatFileSkillIndex, type BuiltinSkillDefinition } from '@gugu/core/skills'
 import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/core/agent'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
@@ -37,6 +38,7 @@ interface DesktopContextState {
   ownerMemory: Awaited<ReturnType<typeof readSqliteAgentMemory>>['memory'] | undefined
   stylePreferences: Record<string, Json>
   filesOverview: Record<string, Json>
+  imFacts?: ImPromptFacts
   imChannels: Record<string, boolean> | undefined
   memoryRevision: string | number
   contextRevision: number
@@ -88,7 +90,7 @@ export function createDesktopContextSource(options: {
       const knowledgeRows = Array.isArray(data.knowledge)
         ? data.knowledge.filter((item): item is Record<string, Json> => !!item && typeof item === 'object' && !Array.isArray(item))
         : []
-      const snapshotContext = formatSqliteAgentOverview(contextState.overviewData, formatAgentMemory(contextState.ownerMemory, Date.now()), contextState.filesOverview, knowledgeRows, contextState.imChannels)
+      const snapshotContext = formatSqliteAgentOverview(contextState.overviewData, formatAgentMemory(contextState.ownerMemory, Date.now()), contextState.filesOverview, knowledgeRows, contextState.imChannels, contextState.imFacts?.platform)
       contextState.systemPrompt = buildSystemPrompt(preferences)
       return { systemPrompt: contextState.systemPrompt, snapshotContext, sessionInfo: { stylePreferences: preferences }, userTimezone: data.userTimezone, locale: selection.locale }
     },
@@ -164,6 +166,7 @@ export function createDesktopContextSource(options: {
 }
 
 export function createDesktopRunContextLoader(options: {
+  observation: AgentObservationPort | undefined
   db: SqlDataRuntime['db']
   ownerId: string
   contextState: DesktopContextState
@@ -171,7 +174,7 @@ export function createDesktopRunContextLoader(options: {
   source: ReturnType<typeof createCanonicalSourceLoader>
   contextBuilder: ContextSourcePorts['builder']
   sessionSource: Pick<ContextSourcePorts, 'currentTurn'>
-  privateImChat: boolean
+  imPlatform: ImPromptFacts['platform'] | undefined
   groupChat: boolean
   canDelegate: boolean
   desktopPrivateImOwner: (identity: RunIdentity, signal?: AbortSignal) => Promise<unknown>
@@ -193,87 +196,106 @@ export function createDesktopRunContextLoader(options: {
   readMcpServices: (ownerId: string) => Promise<Parameters<typeof mcpServiceReminder>[0]>
   digest: (value: unknown) => string
 }) {
-  const { db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat, groupChat, canDelegate,
+  const { db, ownerId, contextState, selection, source, contextBuilder, sessionSource, imPlatform, groupChat, canDelegate,
     desktopPrivateImOwner, authorizeContext, readImChannels, readRequestReminders, hostRequest, preferenceFiles,
     preferences, embedding, memoryFiles, resolveProxy, recordMemoryRevision, buildSystemPrompt, sceneBuiltins,
     configuredTools, groupSkillRegistry, loadMailPrompt, readMcpServices, digest } = options
-  const load: AgentRuntimeOptions['context']['load'] = async (identity, signal) => {
-    contextState.boundIdentity = identity
-    if (privateImChat && !await desktopPrivateImOwner(identity, signal))
-      throw new CoreError('conflict', 'IM 私聊绑定已变更')
+  // 绑定当前运行，恢复请求也须重建。不能从同一群上一条消息的快照继承发言人。
+  async function prepareIm(identity: RunIdentity, signal?: AbortSignal) {
+    if (!imPlatform) return
+    if (!await authorizeContext(identity)) throw new CoreError('conflict', 'IM 运行已变化')
+    let actor: Pick<ImActor, 'role' | 'verifiedOwner'>
     if (groupChat) {
-      contextState.stylePreferences = await readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles, true)
-      if (contextState.stylePreferences.group_personality_preference_enabled) {
-        const fingerprint = digest(contextState.stylePreferences)
-        contextState.contextRevision = Number.parseInt(fingerprint.slice(0, 12), 16)
-        selection.contextScopeKey = `desktop-im-group:${fingerprint}`
+      const receipt = await desktopImGroupRunEvent(db, identity)
+      const scope = receipt && desktopGroupMemoryContext(
+        await hostRequest('agent.im.readGroupMemoryContext', { ...receipt, ownerId }, signal), ownerId)
+      actor = scope?.platform === imPlatform ? scope.actor : { role: 'unknown', verifiedOwner: false }
+    } else {
+      if (!await desktopPrivateImOwner(identity, signal)) throw new CoreError('conflict', 'IM 私聊绑定已变更')
+      actor = { role: 'owner', verifiedOwner: true }
+    }
+    const chatType = groupChat ? 'group' : 'c2c'
+    const format = imPlatform === 'qq' ? await hostRequest('agent.im.qqFormat', { chatType }, signal) : undefined
+    contextState.imFacts = projectImPromptFacts({ ...actor, platform: imPlatform, chatType }, format)
+  }
+  const load: AgentRuntimeOptions['context']['load'] = async (identity, signal) => {
+    return observeContextLoad(identity, signal, options.observation, async timed => {
+      contextState.boundIdentity = identity
+      if (imPlatform) await timed('im_owner_ms', () => prepareIm(identity, signal))
+      if (groupChat) {
+        contextState.stylePreferences = await readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles, true)
+        if (contextState.stylePreferences.group_personality_preference_enabled) {
+          const fingerprint = digest(contextState.stylePreferences)
+          contextState.contextRevision = Number.parseInt(fingerprint.slice(0, 12), 16)
+          selection.contextScopeKey = `desktop-im-group:${fingerprint}`
+        }
+        const loaded = await source.load(identity, signal, timed)
+        const tools = await timed('tools_ms', () => configuredTools(identity))
+        const catalog = await groupSkillRegistry.catalog(identity)
+        const visibleSkills = new Set(catalog.map(skill => skill.id))
+        const builtinIndex = formatBuiltinSkillIndex(sceneBuiltins.filter(skill => visibleSkills.has(skill.id)), false)
+        const userSkills = catalog.filter(skill => skill.source === 'user')
+        const userIndex = formatFileSkillIndex(userSkills, { includeHint: false })
+        contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences, [builtinIndex, userIndex].filter(Boolean).join('\n\n'))
+        const reminders = await readRequestReminders(identity, signal)
+        const {tools:visible,grants}=collaborationDirectory(tools)
+        return { ...loaded, capabilities: { toolNames: visible.map(tool => tool.name), tools:visible, collaborationGrants:grants },
+          input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
       }
-      const loaded = await source.load(identity, signal)
-      const tools = await configuredTools(identity)
-      const catalog = await groupSkillRegistry.catalog(identity)
-      const visibleSkills = new Set(catalog.map(skill => skill.id))
-      const builtinIndex = formatBuiltinSkillIndex(sceneBuiltins.filter(skill => visibleSkills.has(skill.id)), false)
-      const userSkills = catalog.filter(skill => skill.source === 'user')
-      const userIndex = userSkills.length ? ['## 可用文件技能', ...userSkills.map(({ id, name, description }) =>
-        JSON.stringify({ id, name, description }))].join('\n') : ''
-      contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences, [builtinIndex, userIndex].filter(Boolean).join('\n\n'))
-      const reminders = await readRequestReminders(identity, signal)
-      const {tools:visible,grants}=collaborationDirectory(tools)
-      return { ...loaded, capabilities: { toolNames: visible.map(tool => tool.name), tools:visible, collaborationGrants:grants },
-        input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
-    }
-    const turn = await sessionSource.currentTurn(identity, signal)
-    // 并行读取彼此独立的上下文段（记忆、概览、偏好、IM 渠道与邮箱提示），缩短首轮准备耗时。
-    const [memoryResult, overviewData, stylePreferences, imChannels, mailPrompt] = await Promise.all([
-      readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy),
-      readSqliteAgentOverviewData(db, identity, contextState.timezone, signal),
-      readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles),
-      selection.contextPolicy.loadOwnerContext
-        ? (async () => {
-          if (!await authorizeContext(identity)) throw new CoreError('conflict', '当前运行无权读取 IM 渠道')
-          return readImChannels(signal)
-        })()
-        : Promise.resolve(undefined),
-      loadMailPrompt(identity, signal),
-    ])
-    const { memory, revision } = memoryResult
-    recordMemoryRevision(revision)
-    contextState.ownerMemory = memory
-    contextState.memoryRevision = revision
-    contextState.overviewData = overviewData
-    contextState.stylePreferences = stylePreferences
-    if (imChannels !== undefined) contextState.imChannels = imChannels
-    contextState.contextRevision = Number.parseInt(digest([revision, mailPrompt, contextState.overviewData, contextState.filesOverview, contextState.stylePreferences, contextState.imChannels, contextState.timezone]).slice(0, 12), 16)
-    const directoryId = selection.workspaceBinding?.directory_id
-    const [loaded, instructions, tools, reminders] = await Promise.all([
-      source.load(identity, signal),
-      typeof directoryId === 'string'
-        ? hostRequest('agent.files.workspaceInstructions', { directoryId }, signal)
-        : Promise.resolve(undefined),
-      configuredTools(identity),
-      readRequestReminders(identity, signal),
-    ])
-    signal?.throwIfAborted()
-    if (typeof instructions === 'string')
-      loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
-    const toolNames = tools.map(tool => tool.name)
-    if (canDelegate && toolNames.includes('agent_message')) {
-      loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
-    }
-    const mcpReminder = ['search_tools', 'call_tool'].every(name => toolNames.includes(name))
-      ? mcpServiceReminder(await readMcpServices(identity.ownerId)) : ''
-    const { capabilities, visible } = projectToolCatalog(preferences, tools, mcpReminder)
-    return { ...loaded, capabilities, input: {
-      ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders],
-      ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),
-      latestToolSchemas: visible.map(tool => ({
-        type: 'tool-schema' as const, tool_name: tool.name, schema_digest: digest(tool.schema), schema: tool.schema,
-      })),
-    } }
+      const turn = await timed('turn_ms', () => sessionSource.currentTurn(identity, signal))
+      // 并行读取彼此独立的上下文段（记忆、概览、偏好、IM 渠道与邮箱提示），缩短首轮准备耗时。
+      const [memoryResult, overviewData, stylePreferences, imChannels, mailPrompt] = await Promise.all([
+        timed('memory_ms', () => readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy)),
+        timed('overview_ms', () => readSqliteAgentOverviewData(db, identity, contextState.timezone, signal)),
+        timed('style_ms', () => readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles)),
+        selection.contextPolicy.loadOwnerContext
+          ? (async () => {
+            if (!await authorizeContext(identity)) throw new CoreError('conflict', '当前运行无权读取 IM 渠道')
+            return timed('im_ms', () => readImChannels(signal))
+          })()
+          : Promise.resolve(undefined),
+        timed('mail_ms', () => loadMailPrompt(identity, signal)),
+      ])
+      const { memory, revision } = memoryResult
+      recordMemoryRevision(revision)
+      contextState.ownerMemory = memory
+      contextState.memoryRevision = revision
+      contextState.overviewData = overviewData
+      contextState.stylePreferences = stylePreferences
+      if (imChannels !== undefined) contextState.imChannels = imChannels
+      contextState.contextRevision = Number.parseInt(digest([revision, mailPrompt, contextState.overviewData, contextState.filesOverview, contextState.stylePreferences, contextState.imChannels, contextState.timezone]).slice(0, 12), 16)
+      const directoryId = selection.workspaceBinding?.directory_id
+      const [loaded, instructions, tools, reminders] = await Promise.all([
+        timed('source_ms', () => source.load(identity, signal, timed)),
+        typeof directoryId === 'string'
+          ? timed('instructions_ms', () => hostRequest('agent.files.workspaceInstructions', { directoryId }, signal))
+          : Promise.resolve(undefined),
+        timed('tools_ms', () => configuredTools(identity)),
+        timed('reminders_ms', () => readRequestReminders(identity, signal)),
+      ])
+      signal?.throwIfAborted()
+      if (typeof instructions === 'string')
+        loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
+      const toolNames = tools.map(tool => tool.name)
+      if (canDelegate && toolNames.includes('agent_message')) {
+        loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+      }
+      const mcpReminder = ['search_tools', 'call_tool'].every(name => toolNames.includes(name))
+        ? mcpServiceReminder(await timed('mcp_ms', () => readMcpServices(identity.ownerId))) : ''
+      const { capabilities, visible } = projectToolCatalog(preferences, tools, mcpReminder)
+      return { ...loaded, capabilities, input: {
+        ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders],
+        ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),
+        latestToolSchemas: visible.map(tool => ({
+          type: 'tool-schema' as const, tool_name: tool.name, schema_digest: digest(tool.schema), schema: tool.schema,
+        })),
+      } }
+    })
   }
   const prepareRequest: NonNullable<AgentRuntimeOptions['context']['prepareRequest']> = async (identity, signal, context) => {
     const snapshot = context?.sourceEffects?.sessionSnapshot.state
     if (!snapshot) throw new Error('运行缺少会话快照')
+    if (imPlatform && !contextState.imFacts) await prepareIm(identity, signal)
     const prepared = contextBuilder.buildRequest(readSessionSnapshot(snapshot), selection, identity)
     const prefix = buildFixedRequestPrefix(prepared)
     const reminders = await readRequestReminders(identity, signal)

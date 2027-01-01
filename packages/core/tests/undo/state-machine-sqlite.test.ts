@@ -10,7 +10,7 @@ import { sql } from 'kysely'
 import assert from 'node:assert/strict'
 import SQLite from 'better-sqlite3'
 import { runtimeOperationContract } from './runtime-operation.fixture.js'
-import { contract } from './state-machine.fixture.js'
+import { contract, retainedUndoContract } from './state-machine.fixture.js'
 
 test('正式 SQLite Mind Undo 状态机和跨资源预览', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-undo-sqlite-')), path = join(dir, 'core.db')
@@ -19,6 +19,40 @@ test('正式 SQLite Mind Undo 状态机和跨资源预览', async () => {
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try { await contract(runtime.db, 'sqlite', ownerId, createRuntimeUndoTransactionPort(runtime)); await runtimeOperationContract(runtime, ownerId) } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('SQLite 同库执行撤销限额、连续双向操作与批量冲突', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-undo-retained-')), path = join(dir, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try { await retainedUndoContract(runtime.db, 'sqlite', ownerId, createRuntimeUndoTransactionPort(runtime)) }
+    finally { await runtime.close() }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('SQLite 旧撤销记录原地压缩并清除失效快照', async () => {
+  const { tablesSql } = await import('../../src/data/schema.js')
+  const { undoRetention } = await import('../../../database/src/migrations/0109_undo_retention.js')
+  const { compileLogicalMigrations } = await import('../../../database/src/migrations/plan.js')
+  const db = new SQLite(':memory:')
+  try {
+    db.exec(tablesSql('sqlite').undo)
+    const snapshot = (title: string, version: number) => JSON.stringify({ items: {
+      'note:5': { title, version, color:null, content_md:'**原文**', content_plain:'原文' },
+    } })
+    const insert = db.prepare(`INSERT INTO undo_operations (id,user_id,undo_context_id,group_id,resource,action,target_refs,
+      before_state,after_state,base_versions,artifact_refs,actor_type,status,created_at,expires_at)
+      VALUES (?,?, 'migration',?,'mind','update','[]',?,?,'{}','{}','web','active',datetime('now'),?)`)
+    for (const [id, expiry] of [['recent','2099-01-01'],['expired','2000-01-01']])
+      insert.run(id, '11111111111141118111111111111111', id, snapshot('前',1), snapshot('后',2), expiry)
+    for (const part of compileLogicalMigrations('sqlite',[undoRetention])[0]!.statements) db.exec(part.sql)
+    const get = db.prepare('SELECT status,after_state FROM undo_operations WHERE id=?')
+    const live = get.get('recent') as { status: string; after_state: string }
+    assert.equal(live.status, 'active')
+    assert.deepEqual(JSON.parse(live.after_state), { items: { 'note:5': { title:'后', version:2 } } })
+    assert.deepEqual(get.get('expired'), { status:'expired', after_state:'{}' })
+  } finally { db.close() }
 })
 
 test('正式 SQLite 独立进程并发认领只执行一次', async () => {

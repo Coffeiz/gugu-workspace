@@ -89,13 +89,13 @@ const transport = vi.hoisted(() => ({
   hasDesktopAgentAttachmentBridge: () => false,
 }))
 vi.mock('@desktop/shell/agent-attachment-transport', () => transport)
-vi.mock('@/components/common/gugu-chat/composer/GuguChatComposer.vue', () => ({
+vi.mock('@/components/common/chat/composer/ChatComposer.vue', () => ({
   default: {
-    props: ['pendingAtt', 'references', 'onFilePicked', 'onSend', 'attUploading'],
+    props: ['pendingAtt', 'references', 'onFilePicked', 'onSend', 'attUploading', 'sendDisabled'],
     emits: ['update:references'],
     template: `<div>
       <input type="file" @change="onFilePicked" />
-      <button :disabled="attUploading" @click="onSend()">发送</button>
+      <button :disabled="attUploading || sendDisabled" @click="onSend()">发送</button>
       <button @click="$emit('update:references', [{type: 'folder', label: '资料', id: 'drop-folder'}])">引用</button>
       <span v-for="f in pendingAtt">{{ f.name }}</span>
       <span v-for="r in references">{{ r.label }}</span>

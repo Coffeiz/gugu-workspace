@@ -11,17 +11,17 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
-import { trackingRequest } from '@/components/common/gugu-chat/messages/tools/tracking'
-import { backgroundRequest } from '@/components/common/gugu-chat/messages/tools/background'
+import { trackingRequest } from '@/components/common/chat/messages/tools/tracking'
+import { backgroundRequest } from '@/components/common/chat/messages/tools/background'
 import { desktopAgentBrand } from '../../external-agents/agentBrand'
-import { chatAgentBrandKey, chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
+import { chatAgentBrandKey, chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { fileBridge, referenceDroppedFile } from '../droppedReference'
 import type { DesktopChatModelList } from '@gugu/core/desktop'
-import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
-import type { ChatSessionAccess } from '@/components/common/gugu-chat/sessions/useChatSession'
+import { type ChatReference, type QueuedMessagePayload } from '@/components/common/chat/chatTypes'
+import type { ChatSessionAccess } from '@/components/common/chat/sessions/useChatSession'
 import { createDesktopChatImAccess } from '../../im/chat-access'
-import type { ChatInteractionAccess } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import type { ChatInteractionAccess } from '@/components/common/chat/interactions/chatInteractionAccess'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import GlobalPreviewLightbox from '@/components/common/viewers/GlobalPreviewLightbox.vue'
@@ -171,11 +171,6 @@ async function readImportedQueues() {
   return { queues: queues.map(({ items }) => ({ items: items as QueuedMessagePayload[] })) }
 }
 
-async function readHistory(id: number, before?: number) {
-  const { pendingQueue, ...history } = await getDesktopChatHistory(id, before)
-  return { ...history, pendingQueue: pendingQueue as QueuedMessagePayload[] }
-}
-
 const sessionAccess: ChatSessionAccess = {
   workspace: {
     async list(id) {
@@ -195,7 +190,7 @@ const sessionAccess: ChatSessionAccess = {
     checkSendCredits: (id, modelId) => requestDesktopAgentSessions({
       action: 'check-send-credits', id: id ?? undefined, modelId,
     }),
-    readHistory,
+    readHistory: getDesktopChatHistory,
     async readState(id) {
       const { runId, status } = await getDesktopRunState(id)
       return { runId: runId ?? undefined, status }
@@ -225,7 +220,7 @@ const sessionAccess: ChatSessionAccess = {
   deleteSession: deleteDesktopChatSession,
   renameSession: renameDesktopChatSession,
   readPendingQueue,
-  readHistory,
+  readHistory: getDesktopChatHistory,
   async readRunState(id: number) {
     const { runId, status } = await getDesktopRunState(id)
     return { runId: runId ?? undefined, active: Boolean(runId && ['running', 'preparing'].includes(status)) }
@@ -298,8 +293,8 @@ let disposeFab: (() => void) | undefined
 
 onMounted(() => {
   if (props.embedded || !chatFabHost) return
-  const offOpen = chatFabHost.onOpenChat(id => {
-    const raw = localStorage.getItem(handoffKey)
+  const offOpen = chatFabHost.onOpenChat((id, restored) => {
+    const raw = localStorage.getItem(handoffKey) ?? restored
     localStorage.removeItem(handoffKey)
     let handoff: Parameters<InstanceType<typeof GuguChat>['openFromFab']>[0]
     if (raw) {
@@ -381,7 +376,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
 
 <template>
   <GuguChat ref="chat" :embedded="embedded" :embedded-session-id="embeddedSessionId" :standalone="standalone" :hide-fab="embedded || ballDetached || hideInlineFab" :drag-fab="!embedded && nativeFab ? chatFabHost?.dragDockedBall : undefined" @visibility="onVisibility" @presentation="val => !embedded && chatFabHost?.setExpanded(val)"
-    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose()"
+    @entered="standalone && chatFabHost?.panelEntered()" @left="standalone && chatFabHost?.panelClose(chat?.idlePanelState())"
     :forward-fab-references="ballDetached ? chatFabHost?.dropReferences : undefined"
     :im-access="imAccess"
     :greeting-access="greetingAccess"

@@ -1,5 +1,6 @@
-import { readBackgroundWakeCandidates } from '../subagent/background-wait.js'
-import { writeBackgroundWakeAnchor } from '../subagent/wake-anchor.js'
+import { readBackgroundWakeCandidates, writeBackgroundWakeAnchor } from '@gugu/subagent-store/ports'
+import { registerSqliteAgentRun, sessionScope } from './sqlite-admission.js'
+export { registerSqliteAgentRun }
 import { selectionSnapshotSchema } from '@gugu/agent/sessions/selection-reference'
 import { agentChatReceiptKey, readAgentChatReceipt, writeAgentChatReceipt } from './run-chat-receipt.js'
 import { parseAgentCommand, parseAgentGoalArgument } from '@gugu/agent/commands/menu'
@@ -51,12 +52,6 @@ export interface SqliteAgentChatInput {
 }
 
 interface SessionRow { chat_type: string | null; platform_user_id: string | null; session_context: string | null; active_run_id: string | null; execution_state: string; last_message_seq: number }
-
-function sessionScope(ownerId: string, session: number) {
-  const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-  if (!Number.isSafeInteger(session) || session < 1) throw new CoreError('invalid_request', '会话 ID 无效')
-  return { owner, session }
-}
 
 async function readSession(db: Kysely<Database>, owner: string, session: number) {
   // 旧版可能写入问候却遗漏更新会话序号，入队时以已提交消息补齐序号。
@@ -110,16 +105,6 @@ export async function listActiveSqliteAgentRuns(db: Kysely<Database>, ownerId: s
   return rows.map(row => ({ identity: { ownerId, sessionId: String(row.session_id), runId: row.run_id }, source: row.source }))
 }
 
-/** 调用方已在同一事务验证会话归属并写入本次输入消息。 */
-export async function registerSqliteAgentRun(tx: Transaction<Database>, identity: RunIdentity,
-  userMessageId: number, sequence: number, timestamp: string) {
-  const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
-  await sql`INSERT INTO agent_run_admissions(user_id,session_id,run_id,user_message_id)
-    VALUES(${owner},${session},${identity.runId},${userMessageId})`.execute(tx)
-  await sql`UPDATE agent_sessions SET active_run_id=${identity.runId},execution_state='running',
-    last_message_seq=max(last_message_seq,${sequence}),updated_at=${timestamp} WHERE id=${session} AND user_id=${owner}`.execute(tx)
-}
-
 /**
  * 为已入箱的后台等待回执占用空闲会话。调用方在同一事务绑定模型等启动信息。
  */
@@ -127,7 +112,7 @@ export async function admitSqliteBackgroundWake(tx: Transaction<Database>, ident
   const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
   const current = await readSession(tx, owner, session)
   if (!current || current.active_run_id !== null || current.execution_state !== 'idle') return null
-  const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)
+  const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId, 'sqlite')
   if (!candidate) return null
   const now = nowUtc()
   const sequence = current.last_message_seq + 1

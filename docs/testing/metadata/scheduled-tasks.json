@@ -7,6 +7,14 @@
     "keyBehavior": "按任务 owner 与运行身份读取业务上下文，沿用共享快照 builder，拒绝身份漂移与取消并按配置省略记忆",
     "ci": "core-node"
   },
+  "packages/core/tests/scheduled-tasks/scene-tools.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "packages/core/src/tasks/scene-tools.ts",
+    "productionEntry": "packages/core/src/tasks/scene-tools.ts；packages/agent/src/scenes/task/owner-context.ts",
+    "keyBehavior": "群投递与 owner 定时任务发现同一批工具并可执行写工具与 shell；同名工具以群范围定义为准不因重名失败；群历史与群记忆按当前群授权可见且撤权不影响 owner 能力",
+    "ci": "core-node"
+  },
   "packages/core/tests/scheduled-tasks/run-now.test.ts": {
     "domain": "scheduled-tasks",
     "layer": "L1",

@@ -8,17 +8,17 @@ import { skillAccessKey } from '@/services/resourceAccess'
 import { webMindAccess } from '@web/mind/access'
 import { projectAccessKey } from '@/api/projects'
 import { webProjectAccess } from '@web/projects/access'
-import { splitChatMessageQuotes } from '@/components/common/gugu-chat/messages/cards/chatDocText'
-import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import { splitChatMessageQuotes } from '@/components/common/chat/messages/cards/chatDocText'
+import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import { createWebChatModelCatalog } from '@web/chat/modelCatalog'
-import { chatAttachmentImageKey, chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/messages/chatPresentationAccess'
-import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { decorateChatSources, readChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
-import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
-import { findClickedChatReference, type ChatMessage, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
-import { useChatSources } from '@/components/common/gugu-chat/sessions/useChatSources'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
+import { chatAttachmentImageKey, chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/chat/messages/chatPresentationAccess'
+import ChatMessageRow from '@/components/common/chat/messages/ChatMessageRow.vue'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { decorateChatSources, readChatSources } from '@/components/common/chat/sessions/chatSources'
+import { mapSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
+import { findClickedChatReference, type ChatMessage, type ChatReference } from '@/components/common/chat/chatTypes'
+import { useChatSources } from '@/components/common/chat/sessions/useChatSources'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { projectDeadlinePresentation } from '@/composables/shared/useProjectCardBasics'
 import { runtime } from '@/interaction/runtime'
@@ -57,7 +57,7 @@ it('文件和网页链接使用共用图标样式，保留点击目标及图片�
 })
 
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
-  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
+  overrides: Partial<InstanceType<typeof ChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -70,11 +70,11 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
     onToggleAutomaticMode: noop, onRemoveAtt: noop, onOpenFile: noop, onStartRecord: noop, onCancelRecord: noop,
     onStopRecord: noop, onFilePicked: noop, onPaste: noop, onReferenceClick, onSend: noop, onStopStreaming: noop,
   }
-  const composer = shallowRef<InstanceType<typeof GuguChatComposer>>()
+  const composer = shallowRef<InstanceType<typeof ChatComposer>>()
   const app = createApp({
     setup() {
       provideRuntime(runtime)
-      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer })
+      return () => h(ChatComposer, { ...props, ...overrides, ref: composer })
     },
   }).use(createPinia()).use(i18n)
   app.provide(mindAccessKey, webMindAccess)
@@ -351,6 +351,38 @@ it('来源胶囊保留 Markdown 名称，仅裸地址随站点查询更新', asy
   } finally { app.unmount() }
 })
 
+it('收尾只查询正文引用的站点，慢站点不阻塞其他胶囊，也不替换已聚焦的链接', async () => {
+  const links = ['https://slow.test/a', 'https://fast.test/b', 'https://unused.test/c']
+  const sources = readChatSources(links.map(url => ({ url, title: '报道' })))
+  const slow = Promise.withResolvers<{ name: string }>()
+  const read = vi.fn((url: string) => url === links[0] ? slow.promise : Promise.resolve({ name: '快站点' }))
+  const text = links.slice(0, 2).map(url => `[${url}](${url})`).join('，')
+  const host = document.body.appendChild(document.createElement('div'))
+  const presenting = shallowRef(true)
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, sources, presenting: presenting.value,
+  }) }).use(i18n).provide(chatCitationSiteKey, read)
+  app.mount(host)
+  const labels = () => [...host.querySelectorAll('.chat-source-pill')].map(link => link.textContent)
+  try {
+    expect(read).not.toHaveBeenCalled()
+    presenting.value = false
+    await nextTick()
+    const first = host.querySelector<HTMLAnchorElement>('.chat-source-pill')!
+    first.focus()
+    await vi.waitFor(() => expect(labels()).toEqual(['slow.test', '快站点']))
+    expect(document.activeElement === first).toBe(true)
+    expect(read).toHaveBeenCalledTimes(2)
+    slow.resolve({ name: '慢站点' })
+    await vi.waitFor(() => expect(labels()).toEqual(['慢站点', '快站点']))
+    expect(document.activeElement === first).toBe(true)
+  } finally {
+    slow.resolve({ name: '慢站点' })
+    app.unmount()
+    host.remove()
+  }
+})
+
 it('联网来源忽略带凭据和非网页协议的地址', () => {
   const results = ['https://user:pass@example.test/', 'javascript:alert(1)', 'gugu://open-object/project/1', 'https://example.test/']
     .map(url => ({ url, title: '示例标题' }))
@@ -415,7 +447,7 @@ it('从历史响应恢复只含引用的消息后，可从消息行打开引用'
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const app = createApp(GuguChatMessageRow, {
+  const app = createApp(ChatMessageRow, {
     msg: msg!, sessionId: 17, isGroupSession: false, interactionAnswerMode: 'composer',
     copiedId: null, voicePlayingId: null, voiceBars: [], onReferenceClick,
   }).use(i18n)
@@ -671,7 +703,7 @@ it('单图附件按原始比例预留高度，旧附件重新挂载时复用已�
   const readImage = vi.fn(async () => new Blob())
   const mountImage = (attachment: typeof file & { _thumbUrl?: string; img_width?: number; img_height?: number }) => {
     const host = document.createElement('div')
-    const app = createApp(GuguChatMessageRow, {
+    const app = createApp(ChatMessageRow, {
       msg: { id: 1, role: 'user', time: '', text: '', files: [attachment] },
       sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer',
       copiedId: null, voicePlayingId: null, voiceBars: [],
@@ -721,4 +753,285 @@ it('仅目标草稿可独立开启持续模式，无常规档位也能选择，�
     expect(composer.value?.persistentGoal()).toBe(false)
     expect(document.querySelector('.effort-persistent')).toBeNull()
   } finally { app.unmount(); host.remove() }
+})
+
+it('段后来源单独成行并合并相邻引用，换行前后的导航链接保持原位', () => {
+  const host = document.createElement('div')
+  const result = decorateChatSources(renderChatMd([
+    '参见 [帮助](https://example.test/help)。',
+    '来源：[甲](https://example.test/a) [乙](https://example.test/b) [甲](https://example.test/a)',
+    '下一步 [导航](https://example.test/next)。',
+  ].join('\n')), [])
+  host.innerHTML = sanitizeChatHtml(result.html)
+  expect(result.groups.map(group => group.map(source => source.title))).toEqual([['甲','乙']])
+  expect(host.querySelector('.chat-source-line')?.textContent?.trim()).toBe('来源：甲 +1')
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a => a.textContent)).toEqual(['帮助','导航'])
+})
+
+it('配对引用只去掉紧邻的外括号，保留普通括号和链接外的文字', () => {
+  const host = document.createElement('div')
+  host.innerHTML = decorateChatSources(renderChatMd('事实（[甲](https://example.test/a)），补充[[乙](https://example.test/b)]。（见 [导航](https://example.test/help)）'), []).html
+  expect(host.textContent?.trim()).toBe('事实甲，补充乙。（见 导航）')
+  expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
+})
+
+it('数字脚注支持短注、链接和重复引用，未匹配、重复定义及代码保留原文', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd('正文[^1]与[^1]、[^2]、[^3]、[^4]、`[^1]`。\n\n[^1]: 解释\n\n[^2]: [报告](https://example.test/doc)\n\n[^4]: 甲\n\n[^4]: 乙')
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect([...host.querySelectorAll('sup')].map(n => n.textContent)).toEqual(['1','1','2','1','2'])
+  expect(host.textContent).toContain('解释')
+  expect(host.querySelector('.chat-note a.chat-source-pill')?.textContent).toBe('报告')
+  expect(host.querySelector('code')?.textContent).toBe('[^1]')
+  expect(host.textContent).toContain('[^3]')
+  expect(host.textContent).toContain('[^4]: 甲')
+  expect(host.querySelectorAll('a')).toHaveLength(1)
+})
+
+it('智能视图仅显式来源说明与来源列复用胶囊，不改普通导航、动作和安全降级', () => {
+  const host = document.createElement('div')
+  const url = 'https://example.test/doc'
+  const html = renderChatMd(['```gugu-ui', '@panel {',
+    `  @hint("来源：[报告](${url}) [禁用](javascript:alert(1))")`,
+    `  @text("[普通](${url})")`, `  @button("操作", url: "${url}")`,
+    '  @table(columns: ["来源"]) {', `    @row(values: ["[数据](${url})"])`, '  }','}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html,readChatSources([{url,title:'报告'}])).html)
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a=>a.textContent)).toEqual(['报告','数据'])
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a=>a.textContent)).toEqual(['普通','操作'])
+})
+
+it('说明末尾连续来源使用胶囊，前后导航仍可预览，动作行不嵌套链接', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['```gugu-ui', '@list {',
+    '  @item("新闻", detail: "见[原文](https://example.test/doc)。**来源：**[甲](https://example.test/a)、[乙](https://example.test/b)。另见[导航](https://example.test/help)")',
+    '  @item("打开", detail: "来源：[不可点击](https://example.test/x)", open: "project:7")',
+    '}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['甲', '乙'])
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)[data-chat-source]')].map(a => a.textContent)).toEqual(['原文', '导航'])
+  expect(host.querySelectorAll('a')).toHaveLength(4)
+  expect(host.querySelector('[data-smart-id="7"]')?.textContent).toContain('不可点击')
+})
+
+it('英文来源仅延续到连续链接，普通数字导航保留原位', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['```gugu-ui', '@text("News. Sources: [Report](https://example.test/r), [Data](https://example.test/d). Page [2](https://example.test/p)")', '```'].join('\n'))
+  host.innerHTML = decorateChatSources(html, []).html
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['Report', 'Data'])
+  expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('2')
+})
+
+it('智能视图内数字脚注只和本围栏中的唯一定义配对', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd(['正文[^1]', '', '```gugu-ui', '@panel {', '  @text("说明[^1]")',
+    '  @hint("[^1]: 资料")', '}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect(host.querySelectorAll('.chat-smart-view sup')).toHaveLength(2)
+  expect(host.textContent).toContain('正文[^1]')
+})
+
+it('智能视图收尾后普通表格链接可聚焦查看真实网址并复制', async () => {
+  const url = 'https://example.test/path?q=1'
+  const text = ['```gugu-ui', '@table(columns: ["名称"]) {', `  @row(values: ["[完整标题](${url})"])`, '}', '```'].join('\n')
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia())
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  try {
+    document.body.append(host)
+    app.mount(host)
+    expect(host.querySelector('[data-chat-source]')).toBeNull()
+    presenting.value = false
+    await nextTick()
+    const link = host.querySelector<HTMLAnchorElement>('td a')!
+    expect(link.classList.contains('chat-source-pill')).toBe(false)
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    const preview = document.body.querySelector('.chat-citation-preview')!
+    expect(preview.textContent).toContain('完整标题')
+    expect(preview.textContent).toContain(url)
+    preview.querySelector('button')!.click()
+    expect(writeText).toHaveBeenCalledWith(url)
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('生成时智能视图提前排版来源与脚注，保留展开状态，收尾才请求站点和图标', async () => {
+  const url = 'https://example.org/news'
+  const sources = readChatSources([{ url, title: '报道' }])
+  const read = vi.fn(async () => ({ name: '示例站点' }))
+  const text = ['来源：[正文](https://example.test/other)', '', '~~~gugu-ui', '@collapse("资料") {',
+    `  @text("消息[^1]。来源：[报道](${url})")`, '  @hint("[^1]: 注解")', '}', '~~~'].join('\n')
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, sources, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia()).provide(chatCitationSiteKey, read)
+  try {
+    app.mount(host)
+    await nextTick()
+    const details = host.querySelector('details')!
+    details.open = true
+    expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(1)
+    expect(details.querySelector('.chat-source-pill')?.textContent).toBe('报道')
+    expect(details.querySelectorAll('sup')).toHaveLength(2)
+    expect(details.querySelector('img')).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    presenting.value = false
+    await nextTick()
+    await vi.waitFor(() => expect(read).toHaveBeenCalledExactlyOnceWith(url))
+    expect(host.querySelector('details[open]')).toBe(details)
+    expect(details.querySelector('.chat-source-pill img')).toBeTruthy()
+    expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
+  } finally { app.unmount() }
+})
+
+it('助手代码块只在输出结束后提供运行入口，路由中不放命令', async () => {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { terminalsApi } = await import('@/services/api')
+  const previousLocale = i18n.global.locale.value
+  const list = vi.spyOn(terminalsApi, 'list').mockResolvedValue({ enabled: true, ptyEnabled: true, items: [] })
+  const { takeShellCommand, terminalInput } = await import('@/views/Terminals/shellCommand')
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/terminals', name: 'Terminals', component: {} },
+  ] })
+  await router.push('/')
+  const source = shallowRef(['```sh', 'echo sample', '```', '', '```js', 'echo other', '```'].join('\n'))
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(source.value), text: source.value, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia()).use(router)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelector('.md-run-btn')).toBeNull()
+    presenting.value = false
+    await nextTick()
+    expect(host.querySelectorAll('.md-copy-btn')).toHaveLength(2)
+    expect(host.querySelectorAll('.md-run-btn')).toHaveLength(1)
+    for (const [locale, label] of [['en-US', 'Run'], ['ja-JP', '実行'], ['zh-CN', '运行']] as const) {
+      i18n.global.locale.value = locale
+      await nextTick()
+      expect(host.querySelector('.md-run-btn')?.textContent).toBe(label)
+    }
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe('echo sample'), { timeout: 8000 })
+    expect(router.currentRoute.value.path).toBe('/')
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-cancel')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.confirm-dialog-confirm')).toBeNull())
+    expect(router.currentRoute.value.path).toBe('/')
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.disabled).toBe(false))
+    expect(list).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(router.currentRoute.value.fullPath).not.toContain('sample')
+    const key = router.currentRoute.value.query.shellDraft
+    expect(takeShellCommand(router, key)).toEqual({ key, command: 'echo sample', target: { directory: 'personal' } })
+    expect(takeShellCommand(router, key)).toBeUndefined()
+    await router.push('/')
+    list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: [{
+      id: 'live', mode: 'interactive-pty', source: 'user', status: 'running', name: '本地服务', workspaceId: null,
+    } as import('@/services/api').TerminalItem] })
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+    const running = document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!
+    expect(document.querySelector('.shell-targets')?.textContent?.replace(/\s+/g, '')).toBe('新建终端本地服务')
+    expect(running.title).toContain('个人文件')
+    running.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.target).toEqual({ id: 'live', directory: 'personal' })
+    await router.push('/')
+    source.value = '```sh\npwd  # 目录\necho "hello world"\n```'
+    await nextTick()
+    for (const [choice, expected] of [['.shell-line', 'pwd'], ['button', terminalInput('pwd  # 目录\necho "hello world"')]] as const) {
+      host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+      await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(2))
+      document.querySelector<HTMLButtonElement>('.shell-targets ' + choice)!.click()
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+      document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!.click()
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+      expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command).toBe(expected)
+      await router.push('/')
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    }
+    const loop = 'for p in a b; do\n  echo "$p"\ndone'
+    source.value = '```sh\n' + loop + '\n```'
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(1))
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-new')?.disabled).toBe(false))
+    document.querySelector<HTMLButtonElement>('.shell-new')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe(loop))
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    const input = takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command
+    expect(input).toContain('for p in a b')
+    expect(input).not.toMatch(/[\r\n]/)
+  } finally {
+    i18n.global.locale.value = previousLocale
+    list.mockRestore()
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+// 复现实际回复的结构，使用合成网址，不写入用户的搜索记录。
+it.each([true, false])('加粗来源标题单换行后十个全角竖线分隔的引用都可预览，搜索元数据 %s', withSearch => {
+  const urls = Array.from({ length: 10 }, (_, i) => `https://news.example.test/story/${i}?id=${i}`)
+  const sources = withSearch ? readChatSources(urls.map((url, i) => ({
+    link: i === 6 ? url + '&path=sample&app=reader&redirect_pc=1' : url,
+    title: '搜索标题', snippet: '搜索摘要',
+  }))) : []
+  const row = urls.map((url, i) => `[报道${i}](${url})`).join('｜')
+  const { html, groups } = decorateChatSources(renderChatMd('**来源**：\n' + row + '\n继续阅读 [目录](https://example.test/index)'), sources)
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(html)
+  expect([...host.querySelectorAll<HTMLAnchorElement>('.chat-source-pill')].map(a => a.href)).toEqual(urls)
+  expect(groups.flat()[6]).toMatchObject({ title: '报道6', summary: '', url: urls[6] })
+  expect(groups.flat()[7]?.summary).toBe(withSearch ? '搜索摘要' : '')
+  expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
+})
+
+it('跨段标题可跟加粗链接或多行引用，正文和下一段恢复导航样式', () => {
+  const md = '### 参考文献\n\n**[甲](https://example.test/a)** ｜ [乙](https://example.test/b)\n[丙](https://example.test/c)\n\n[普通](https://example.test/d)'
+  expect(decorateChatSources(renderChatMd(md), []).groups.flat().map(s => s.title)).toEqual(['甲', '乙', '丙'])
+})
+
+it('纯链接行可由相邻的已知来源带出简版胶囊，不扩散至操作、正文或无证据的导航组', () => {
+  const sources = readChatSources([{ url: 'https://example.test/a', snippet: '已知' }])
+  const md = ['[左](https://example.test/b)｜[甲](https://example.test/a) · [右](https://example.test/c)',
+    '[甲](https://example.test/a)｜[下载](https://example.test/d)',
+    '点这里 [甲](https://example.test/a)｜[帮助](https://example.test/help)',
+    '[目录](https://example.test/index)｜[设置](https://example.test/settings)'].join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.title)).toEqual(['左', '甲', '右', '甲', '甲'])
+})
+
+it('追踪参数只影响外观匹配，业务参数、片段和原始目标保留，摘要只给精确网址', () => {
+  const page = 'https://example.test/detail'
+  const exact = page + '?id=42&utm_source=news'
+  const sources = readChatSources([{ url: exact, title: '原始标题', snippet: '摘要', date: '2026-01-01' }])
+  const hrefs = [exact, page + '?id=42', page + '?gclid=x&id=42', page + '?id=43', page, page + '?id=42#section', page + '?id=42&path=other']
+  const md = hrefs.map((url, i) => `查看 [链接${i}](${url})`).join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.url)).toEqual(hrefs.slice(0, 3))
+  expect(groups.flat().map(s => [s.title, s.summary, s.date])).toEqual([
+    ['原始标题', '摘要', '2026-01-01'], ['链接1', '', ''], ['链接2', '', ''],
+  ])
 })

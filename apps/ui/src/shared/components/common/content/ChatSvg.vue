@@ -3,10 +3,10 @@ import { computed, ref, watchPostEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bindImageDiagram } from '@/utils/chart/mermaidInteraction'
 import { createMermaidRenderLabels } from '@/utils/chart/mermaidRenderer'
-import { parseSmartSvg } from '../gugu-chat/messages/smart/smartSvg'
+import { parseSmartSvg } from '../chat/messages/smart/smartSvg'
 import { parseChatSvg } from '@/utils/chart/chatSvg'
 import { downloadChatSvg } from '@/utils/chart/mermaidPng'
-import { copyTextToClipboard } from '../gugu-chat/messages/copyTextToClipboard'
+import { copyTextToClipboard } from '../chat/messages/copyTextToClipboard'
 import { showAppError, showAppSuccess } from '@/composables/core/useAppToast'
 
 const props = defineProps({ source: { type: String, required: true }, streaming: Boolean, smartAlt: String })

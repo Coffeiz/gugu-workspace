@@ -101,8 +101,8 @@ it('跨驱动派发、合并、领取重放、多轮委派、撤回及本机消�
     await sql`INSERT INTO desktop_agent_confirmation_intents
       (user_id,session_id,run_id,interaction_id,intent_id,operation_id,round_id,tool_call_id,tool_name,
        input_digest,action,targets_digest,versions_digest,authorization_epoch,expires_at)
-      VALUES(${owner},${session.id},'withdraw','prompt','intent','op','1','call','session_set',
-        'input','session_set','target','version','epoch',0)`.execute(db)
+      VALUES(${owner},${session.id},'withdraw','prompt','intent','op','1','call','agent_set',
+        'input','agent_set','target','version','epoch',0)`.execute(db)
     await hold(queued.delivery_id)
     expect(await call({ op: 'claim', target: second })).toEqual({})
     await stage(second, first, 'other-run', '其他目标')

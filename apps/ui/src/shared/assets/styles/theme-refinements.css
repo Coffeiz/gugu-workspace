@@ -41,6 +41,8 @@ html[data-theme='dark'][data-family] {
   /* Dark primary fills remain quieter than the foreground accent while retaining the shared gradient. */
   --action-primary-fill: color-mix(in srgb,var(--action-primary) 46%,var(--surface-base));
   --action-primary-fill-hover: color-mix(in srgb,var(--action-primary) 54%,var(--surface-base));
+  /* 暗色用户气泡独立压低亮度与饱和度，避免大面积正文块过于抢眼。 */
+  --gugu-chat-user-bg: color-mix(in srgb, var(--action-primary) 28%, var(--surface-base));
 
   /* Dark secondary actions use surface-based fills instead of the light glass literals. */
   --action-secondary-fill: var(--surface-soft);
@@ -56,8 +58,8 @@ html[data-theme='dark'][data-family] {
 
   /* Keep the previous dark calendar grid treatment while light mode restores the original
      purple-grey main-branch lines. Capsule/chip/cell hover brightening is disabled with surfaces. */
-  --calendar-grid-line: var(--border-subtle);
-  --calendar-grid-line-strong: var(--border-subtle);
+  --calendar-grid-line: color-mix(in srgb, var(--content-primary) 13%, transparent);
+  --calendar-grid-line-strong: color-mix(in srgb, var(--content-primary) 17%, transparent);
   --calendar-cell-bg: transparent;
   --calendar-cell-hover-bg: color-mix(in srgb,var(--action-primary) 10%,transparent);
   --calendar-today-cell-bg: var(--calendar-cell-bg);

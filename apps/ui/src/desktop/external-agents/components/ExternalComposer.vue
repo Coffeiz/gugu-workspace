@@ -1,28 +1,30 @@
 <script setup lang="ts">
-import { nativeProviders } from '@gugu/external-agents/contracts'
+import { nativeProviders, normalizeApprovalMode, type ApprovalMode } from '@gugu/external-agents/contracts'
+import { chatPageActiveKey } from '@/components/common/chat/sessions/sessionLifecycle'
 import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
-import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import ChatComposer from '@/components/common/chat/composer/ChatComposer.vue'
 import { openPreviewLightbox } from '@/composables/shared/usePreviewLightbox'
-import ChatModelPicker from '@/components/common/gugu-chat/composer/ChatModelPicker.vue'
-import { useVoiceAvailability } from '@/components/common/gugu-chat/composer/useVoiceAvailability'
-import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
+import ChatModelPicker from '@/components/common/chat/composer/ChatModelPicker.vue'
+import { useVoiceAvailability } from '@/components/common/chat/composer/useVoiceAvailability'
+import { useChatAttachments } from '@/components/common/chat/composer/useChatAttachments'
 import { buildThinkingOptions } from '@/utils/llmThinkingOptions'
 import { showAppError } from '@/composables/core/useAppToast'
 import { readVoiceAvailability, transcribeDesktopRecording } from '../../shell/voice-input'
 import { externalDraftKey } from '../composables/useExternalDrafts'
 import { uploadDesktopAgentAttachment, downloadDesktopAgentAttachment, deleteDesktopDraftAttachment } from '../../shell/agent-attachment-transport'
 import { useDesktopReference, referenceDroppedFile } from '../../shell/droppedReference'
-import type { ChatReference } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatMessage, ChatReference } from '@/components/common/chat/chatTypes'
 import { suggestReferences, turnReferences } from '../utils/turnReferences'
 import { groupModelOptions, modelChoices } from '../utils/modelGroups'
 import { local, label } from '../utils/locale'
-import type { ChatFile } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatFile } from '@/components/common/chat/chatTypes'
 import type { ExternalSessionDetail, MediaContent, ModelChoice } from '../types'
 
 const props = defineProps<{
   detail: ExternalSessionDetail
+  messages?: ChatMessage[]
   draft: string
   canConfigure: boolean
   savingPreference?: boolean
@@ -34,7 +36,7 @@ const emit = defineEmits<{
   draft: [text: string]
   files: [pending: boolean]
   model: [id: string, effort?: string]
-  toggle: []
+  toggle: [mode?: ApprovalMode]
   cancel: []
 }>()
 const { t } = useI18n()
@@ -101,7 +103,8 @@ const accept = computed(() =>
     '.md',
     '.csv',
     '.json',
-    ...(selected.value?.image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : []),
+    // 会话详情加载中尚未拿到模型目录时允许先粘贴/添加图片，发送前仍由模型能力校验。
+    ...(!models.value.length || selected.value?.image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : []),
     ...(selected.value?.audio
       ? [
           'audio/mp4',
@@ -123,7 +126,7 @@ let disposed = false
 const sending = ref(false)
 const { voiceInputAvailable, loadVoiceAvailability } = useVoiceAvailability(readVoiceAvailability)
 void loadVoiceAvailability()
-const composer = ref<InstanceType<typeof GuguChatComposer>>()
+const composer = ref<InstanceType<typeof ChatComposer>>()
 const openReference = useDesktopReference()
 const drafts = inject(externalDraftKey, null)
 const sessionId = props.detail.id
@@ -324,7 +327,10 @@ async function restoreQueuedDraft(taken: { text: string; files: MediaContent[]; 
 function insertMessageQuote(text: string, author: ExternalSessionDetail['driverId'] | 'self') {
   composer.value?.insertMessageQuote(text, author === 'self', author === 'self' ? undefined : author)
 }
-defineExpose({ insertMessageQuote, restoreQueuedDraft, hasComposerDraft, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
+function focus() {
+  composer.value?.focus?.()
+}
+defineExpose({ focus, insertMessageQuote, restoreQueuedDraft, hasComposerDraft, onChatDrop, isChatDragging, onChatDragEnter, onChatDragOver, onChatDragLeave })
 const hasFiles = computed(() => !!pendingAtt.value.length || !!references.value.length || attUploading.value || recording.value || voicePending.value)
 watch(hasFiles, (value) => emit('files', value), { immediate: true })
 const disabled = computed(
@@ -420,7 +426,9 @@ function previewAttachment(file: ChatFile) {
     closeLabel: label('关闭'),
   })
 }
+const pageActive = inject(chatPageActiveKey, ref(true))
 function onSelectionDraft(event: Event) {
+  if (!pageActive.value) return
   const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
   if (!reference || disposed) return
   if (references.value.length >= 50) return
@@ -436,7 +444,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <GuguChatComposer
+  <ChatComposer
     text-only
     :suggest-objects="suggestReferences"
     :command-options="commands"
@@ -447,9 +455,10 @@ onBeforeUnmount(() => {
     ref="composer"
     v-model:references="references"
     :model-value="draft"
+    :messages="messages"
     @update:model-value="emit('draft', $event)"
     :pending-att="pendingAtt"
-    :att-uploading="attUploading || restoring"
+    :att-uploading="attUploading"
     :voice-pending="voicePending"
     :file-accept="accept"
     :on-file-picked="onFilePicked"
@@ -465,13 +474,17 @@ onBeforeUnmount(() => {
     :on-start-record="startRecord"
     :on-stop-record="stopRecord"
     :on-cancel-record="cancelRecord"
-    :approval-title="detail.approval === 'auto'
-      ? local('自动批准按客户端策略执行，咕咕 MCP 自动批准可授权操作。切换从下一轮生效。', 'Auto approval follows client policy. Gugu MCP approves eligible actions automatically. Changes apply next turn.', '自動承認はクライアントの設定に従い、咕咕 MCP は許可可能な操作を自動承認します。変更は次のターンから有効です。')
-      : local('原生客户端请求审批时才会询问，部分命令可直接执行。咕咕 MCP 单独审批。切换从下一轮生效。', 'Only client approval requests prompt you. Some commands run directly. Gugu MCP approvals are separate. Changes apply next turn.', 'クライアントが承認を求めた場合のみ確認します。一部のコマンドは直接実行されます。咕咕 MCP は別途承認します。変更は次のターンから有効です。')"
-    :automatic-mode-available="!!provider?.automatic"
-    :automatic-mode-enabled="detail.approval === 'auto'"
+    :approval-title="detail.approval === 'smart'
+      ? local('自动判断风险，低风险放行（下一轮生效）', 'Auto-reviews risk; low-risk actions run automatically (next turn)', 'リスクを自動判定し、安全な操作を承認（次のターンから）')
+      : detail.approval === 'full'
+        ? local('不再逐项确认，MCP 删除仍需确认（下一轮生效）', 'Skips confirmations; MCP deletes still ask (next turn)', '確認なしで実行。MCP 削除は確認あり（次のターンから）')
+        : local('操作前询问确认（下一轮生效）', 'Asks before running actions (next turn)', '操作前に確認（次のターンから）')"
+    :approval-mode="detail.approval"
+    :approval-modes="provider?.approvals"
+    :automatic-mode-available="(provider?.approvals?.length ?? 0) > 1"
+    :automatic-mode-enabled="detail.approval !== 'confirm'"
     :automatic-mode-saving="Boolean(savingPreference)"
-    :on-toggle-automatic-mode="() => emit('toggle')"
+    :on-toggle-automatic-mode="mode => emit('toggle', mode === 'auto' ? (detail.driverId === 'gugu' ? 'full' : normalizeApprovalMode(detail.driverId, 'auto')) : mode)"
     :streaming="busy"
     :send-disabled="disabled"
     :on-send="submit"
@@ -484,5 +497,5 @@ onBeforeUnmount(() => {
         :persistent="supportsPersistent ? persistent : undefined" @toggle-persistent="togglePersistent"
         @update:effort-index="changeLevel" @reselect-effort="persistent && changeLevel($event)" />
     </template>
-  </GuguChatComposer>
+  </ChatComposer>
 </template>

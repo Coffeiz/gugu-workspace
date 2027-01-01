@@ -1,13 +1,17 @@
+import { asyncCard, asyncReply, readAsyncReply, readContinuation } from './drivers/codex/questions.js'
+import { validateCardAnswer } from './drivers/questions.js'
 import { classifyRunFailure, publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
 import { CreationDiagnostics, type CreationFailure } from './creation-diagnostics.js'
 import type { QueuedSend } from './queue.js'
 import { AcpProfiles } from './drivers/acp/profile.js'
-import { isExternalRunActive, nativeDrivers, nativeProviders } from '../shared/ui.js'
+import { isExternalRunActive, nativeDrivers, nativeProviders, supportsApprovalMode } from '../shared/ui.js'
 import { Discovery } from './discovery/index.js'
 import { DiscoveryCache } from './discovery/cache.js'
 import { ConnectionManager, connectionStatus } from './connection-manager.js'
 import { CodexHome, LoginRequired } from './codex-home.js'
-import { SessionPool, type WarmSessionScope } from './session-pool.js'
+import { SessionCache } from './session-cache.js'
+import { IdleResources } from './idle-resources.js'
+import { SESSION_IDLE_TTL_MS, SessionPool, type WarmSessionScope } from './session-pool.js'
 import { agentMessagePolicy, formatAgentMessageText, unwrapDeliveredText } from '@gugu/model-gateway/projection'
 import { SessionCatalog, validNativeId } from './catalog.js'
 import { PartialSelection, resolveInitialNativeModel } from './drivers/models.js'
@@ -15,7 +19,8 @@ import { mergeTool, settleTool } from './drivers/tools.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { displayTurn, splitTurnContext, turnContextSuffix } from '../shared/turn-context.js'
-import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, handoffDisplay, historyText, referenceLabel } from './input.js'
+import { type HistoryLocations, type HistoryEvent, displayContent, promptInput, withPaths, handoffDisplay, historyText, referenceLabel, waitNoticeDisplay } from './input.js'
+import { driverHistoryNotice, driverHistoryQuestion } from './drivers/acp/providers.js'
 import type { ApprovalMode, AgentContent, AgentMessage, AgentRunEvent, MediaContent } from '../shared/ir.js'
 import type { ExternalSessionRef } from '../shared/contracts.js'
 import type {
@@ -27,7 +32,7 @@ import type {
   NativeDriver,
   ExternalDeliveryState,
 } from '../shared/ui.js'
-import { Registry, deliveryFailure, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
+import { Registry, waitBinding, deliveryFailure, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
 import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
 import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
 export { Registry }
@@ -66,6 +71,8 @@ function shortTitle(text: string) {
 }
 
 type Live = {
+  answering?: Promise<void>
+  lastChoice?: { group: string; requestId: string }
   persistentStartedAt?: number
   approval: ApprovalMode
   poolScope: WarmSessionScope
@@ -108,7 +115,6 @@ export class ExternalService {
     const snapshot = this.managers.get(id)?.snapshot
     if (!snapshot?.instance || !snapshot.status.version || snapshot.instance !== this.identities.get(id)) return
     const client = this.pool.take(id)
-    this.pool.warm(id, snapshot.instance, snapshot.status.version)
     if (client) this.clients.add(client)
     return client
   }
@@ -134,7 +140,38 @@ export class ExternalService {
   }
   private clients = new Set<NativeDriverClient>()
   private historyLocations: HistoryLocations = new WeakMap()
-  private cache = new Map<string, ExternalSessionDetail>()
+  private pressure = 0
+  private readonly uses = new Map<string, number>()
+  private readonly cache = new SessionCache(key =>
+    this.uses.has(key) || this.active.has(key) || this.starting.has(key) || this.restoring.has(key) ||
+    this.configuring.has(key) || this.deleting.has(key) || this.draining.has(key) || this.steering.has(key))
+
+  private parkDetail(key: string) {
+    if (!this.closed) this.cache.park(key, this.pressure >= 2)
+  }
+
+  private readonly idleManagers = new IdleResources<NativeDriver, NativeDriver>(nativeDrivers.length, SESSION_IDLE_TTL_MS, id => {
+    const manager = this.managers.get(id)
+    if (!manager || this.closed || this.uses.has(id)) return
+    // 正常内存压力下保留轻量管理连接，避免 Codex 等驱动切换时反复冷启动；仅压力升高或退出时回收。
+    if (this.pressure < 2 || manager.busy || manager.usageState?.refreshing || this.changing.has(id) ||
+        [...this.active.keys()].some(key => this.cache.get(key)?.driverId === id)) {
+      this.idleManagers.park(id, id)
+      return
+    }
+    this.managers.delete(id)
+    manager.close()
+    this.changed('idle:' + id, randomUUID(), 1, this.store.generation)
+  })
+
+  setMemoryPressure(level: number) {
+    this.pressure = level
+    this.pool.setPressure(level)
+    if (level >= 2) {
+      this.cache.trim()
+      this.idleManagers.clear()
+    }
+  }
   private identities = new Map<string, string>()
   private closed = false
   private deleting = new Set<string>()
@@ -240,6 +277,7 @@ export class ExternalService {
     this.clients.clear()
     this.checked.clear()
     this.cache.clear()
+    this.idleManagers.clear()
     this.store.close()
   }
   private readonly catalog = new SessionCatalog()
@@ -330,7 +368,7 @@ export class ExternalService {
     this.identities.delete(id)
   }
 
-  // 主窗口就绪后仅启动管理连接，执行进程等进入智能体页面再预热。
+  // 主窗口就绪后仅预热轻量管理连接（不预热执行进程），避免首次切入外部 Agent 时冷启动卡顿。
   async preconnect() {
     if (this.closed) return
     await Promise.all(nativeDrivers.map(async id => {
@@ -340,6 +378,13 @@ export class ExternalService {
       if (!this.closed && manager.snapshot === snapshot) manager.usage()
     }))
   }
+
+  sweepIdleProcesses() {
+    this.pool.sweep()
+    this.idleManagers.sweep()
+    this.cache.sweep()
+  }
+
   resetApprovals() {
     for (const id of nativeDrivers) if (this.discovery.cache.read(id).lastApproval)
       this.discovery.cache.save(id, { lastApproval: undefined })
@@ -377,6 +422,7 @@ export class ExternalService {
       this.pool.discard(id)
     }, this.reportProbeFailure)
     this.managers.set(id, manager)
+    if (!this.uses.has(id)) this.idleManagers.park(id, id)
     return manager
   }
   private invalidateAccount(id: NativeDriver) {
@@ -410,12 +456,32 @@ export class ExternalService {
     return projectToolActivity(this.cache.get(b.id)?.messages, b.latest)
   }
   waitingForInput(b: Binding) {
+    return !!this.waitingQuestion(b)
+  }
+  waitingQuestion(b: Binding) {
     const card = this.cache.get(b.id)?.pendingInteraction
     return b.state === 'waiting' && card?.kind === 'question' && !card.expired &&
-      card.deliveryId === b.latest && !!b.latest && this.store.pendingRequest(b.latest,card.requestId)
+      card.deliveryId === b.latest && !!b.latest && this.store.pendingRequest(b.latest,card.requestId) ? card : undefined
+  }
+  // 异步提问不是阻塞中的 RPC。只在对外展示时投影，不改变运行状态或占用同步请求槽。
+  private asyncPending(b: Binding) {
+    if (b.driver !== 'codex' || (blocked(b.state) && !(b.state === 'running' && b.run &&
+        this.active.get(b.id)?.delivery === b.latest))) return
+    const detail = this.cache.get(b.id)
+    if (detail?.pendingInteraction || detail?.lastError) return
+    if (!blocked(b.state)) {
+      const restored = this.store.questions.pending(b.id, waitBinding(b))
+      if (restored && !this.store.receipt(b.id, restored.requestId)) return restored
+    }
+    for (const msg of detail?.messages ?? []) {
+      if (!msg.asyncQuestion) continue
+      const card = asyncCard(b.id, b.latest ?? '', msg.createdAt, msg.asyncQuestion)
+      if (!this.store.receipt(b.id, card.requestId)) return card
+    }
   }
   private view(b: Binding, summaryOnly = false): ExternalSessionDetail {
     const cached = this.cache.get(b.id)
+    const preview = this.cache.preview(b.id)
     const persistentStartedAt = summaryOnly ? undefined : this.active.get(b.id)?.persistentStartedAt
     return {
       id: b.id,
@@ -424,23 +490,23 @@ export class ExternalService {
       persistentRun: persistentStartedAt !== undefined, persistentStartedAt,
       steerDelivery: !summaryOnly && b.driver === 'codex' && b.state === 'running' && b.run &&
         this.active.get(b.id)?.delivery === b.latest ? b.latest ?? undefined : undefined,
-      titleSync: cached?.titleSync,
+      titleSync: cached?.titleSync ?? preview?.titleSync,
       draftSession: draftSession(b),
       sessionNumber: b.number + 2147483647,
       driverId: b.driver,
       workspace: b.workspace,
       directoryId: b.directory,
       approval: b.approval,
-      effort: b.effort ?? (nativeProviders[b.driver].effort === 'config' ? cached?.effort : undefined),
+      effort: b.effort ?? (nativeProviders[b.driver].effort === 'config' ? cached?.effort ?? preview?.effort : undefined),
       revision: b.revision,
       updatedAt: b.updated,
       state: b.state,
-      messageCount: cached?.messages.length ?? 0,
-      hasPendingInteraction: b.state === 'waiting',
-      lastPreview: cached?.messages.at(-1)?.text.slice(0, 80) ?? '',
-      selectedModelId: b.model ?? cached?.selectedModelId,
+      messageCount: cached?.messages.length ?? preview?.messageCount ?? 0,
+      hasPendingInteraction: b.state === 'waiting' || (summaryOnly && !!this.asyncPending(b)),
+      lastPreview: cached ? (cached.messages.at(-1)?.notice?.text ?? cached.messages.at(-1)?.text ?? '').slice(0, 80) : preview?.lastPreview ?? '',
+      selectedModelId: b.model ?? cached?.selectedModelId ?? preview?.selectedModelId,
       commands: summaryOnly ? undefined : cached?.commands,
-      models: cached?.models,
+      models: summaryOnly ? undefined : cached?.models,
       messages: cached?.messages ?? [],
       pendingInteraction: cached?.pendingInteraction ?? null,
       lastError: b.intent ? '模型修改结果待核对' : cached?.lastError,
@@ -513,10 +579,12 @@ export class ExternalService {
     // 原生历史只有 user 角色。仅凭当前账号、目标会话的投递凭证恢复来源，旧版 UUID 不猜测归属。
     const targets = new Map<string, string[]>()
     const origins = new Map<string, MessageOrigin>()
+    const continuations = new Set<string>()
     const wakes = new Set<string>()
     for (const { source } of this.store.deliverySources(b.id)) {
       if (typeof source !== 'string' || !source.startsWith('{')) continue
       const record = JSON.parse(source)
+      if (record.continuation === true) continuations.add(record.digest)
       if (record.origin) origins.set(record.digest, record.origin)
       if (record.background_wait && typeof record.digest === 'string') wakes.add(record.digest)
       if (Array.isArray(record.targets)) {
@@ -540,6 +608,7 @@ export class ExternalService {
       else timingByDigest.set(key, [entry])
     }
     let activeTiming: { startedAt: string | null; completedAt: string | null } | undefined
+    const pending = new Map<string, NonNullable<ExternalMessage['asyncQuestion']>>()
     return items.map<ExternalMessage>((m) => {
       if (m.role === 'context_compacted') {
         return {
@@ -559,6 +628,18 @@ export class ExternalService {
       const wake = m.role === 'user' ? wakes.delete(digest) : false
       const wakePrefix = agentMessagePolicy + '\n[agent_wait_result]\n'
       const fallbackTime = m.role === 'user' ? activeTiming?.startedAt : activeTiming?.completedAt
+      const rawUser = wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text
+      const notice = wake ? waitNoticeDisplay(rawUser)
+        : handoffFrom ? undefined
+        : m.role === 'user' ? driverHistoryNotice(b.driver, text) : undefined
+      if (m.asyncQuestion) pending.set(m.asyncQuestion.itemId, m.asyncQuestion)
+      const reply = m.role === 'user' && !handoffFrom && !wake
+        ? continuations.delete(digest) ? readContinuation(text) : pending.size ? readAsyncReply(text, pending) : undefined
+        : undefined
+      const questionRecord = m.questionRecord ?? reply ?? (m.role === 'user' && !handoffFrom && !wake
+        ? driverHistoryQuestion(b.driver, text) : undefined)
+      const display = handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
+        : m.role === 'user' ? historyText(rawUser, this.historyLocations, targets.get(digest)) : { text }
       return {
         id: m.id,
         ...attachments,
@@ -566,10 +647,13 @@ export class ExternalService {
         role: m.role === 'user' ? 'user' : 'assistant',
         createdAt: m.createdAt || fallbackTime || '',
         tools: m.tools?.map((t) => settleTool(t)),
-        ...(handoffFrom ? handoffDisplay(unwrapDeliveredText(text), this.historyLocations, targets.get(digest))
-          : m.role === 'user' ? historyText(wake && text.startsWith(wakePrefix) ? text.slice(wakePrefix.length) : text, this.historyLocations, targets.get(digest)) : { text }),
+        ...display,
+        ...(notice ? { notice } : {}),
+        ...(m.asyncQuestion && { asyncQuestion: m.asyncQuestion }),
+        ...(reply && { text: reply.items.map(i => i.answer).join('\n') }),
+        ...(questionRecord ? { questionRecord } : {}),
       }
-    })
+    }).filter(m => !m.asyncQuestion || pending.has(m.asyncQuestion.itemId))
   }
   private checkHistory(b: Binding, items: readonly AgentMessage[]) {
     if (b.driver === 'workbuddy' && !items.length && this.store.hasCompletedDelivery(b.id))
@@ -579,7 +663,7 @@ export class ExternalService {
     const reconcile = check && b.driver === 'codex' && b.state === 'unknown' ? b.run : null
     const shared = b.driver === 'codex' && !reconcile
     let dedicated: NativeDriverClient | undefined
-    let historyLoaded = false
+    let canWarmWorkspace = false
     try {
       const path = await this.root(b)
       if (this.closed) return
@@ -666,6 +750,7 @@ export class ExternalService {
           current = this.store.get(b.id)
         }
       }
+      this.cache.setReplayable(b.id, client.readHistory)
       const messages = !client.readHistory
         ? this.cache.get(b.id)?.messages ?? [] : this.historyMessages(b, history.items)
       this.cache.set(b.id, {
@@ -677,7 +762,7 @@ export class ExternalService {
         selectedModelId: current.model ?? history.models.current,
         lastError: undefined,
       })
-      historyLoaded = true
+      canWarmWorkspace = !warm
     } catch (error) {
       if (!this.closed && error instanceof MissingHistory && validNativeId(b.native))
         void this.syncCatalog(b.driver, true).catch(() => {})
@@ -696,7 +781,7 @@ export class ExternalService {
       if (dedicated) this.release(dedicated)
       // 读取完成后再补位，避免后台启动与前台的历史插件争用资源。
       const snapshot = this.managers.get(b.driver)?.snapshot
-      if (dedicated && historyLoaded && this.connected(b) && snapshot?.instance === b.instance && snapshot.status.version)
+      if (dedicated && canWarmWorkspace && this.connected(b) && snapshot?.instance === b.instance && snapshot.status.version)
         this.pool.warmAfterHistory(b, snapshot.status.version)
     }
   }
@@ -842,7 +927,7 @@ ${b.workspace} → ${target.path}
   }
   async peerVersion(id: keyof typeof nativeProviders, workspace: string) {
     if (!this.enabled(id) || this.closed) return null
-    if (!this.identities.has(id)) await this.manager(id).get(false, false, false)
+    if (!this.managers.has(id) || !this.identities.has(id)) await this.manager(id).get(false, false, false)
     const instance = this.identities.get(id)
     if (!instance || !this.enabled(id) || this.closed) return null
     const dir = await this.directory(workspace)
@@ -858,7 +943,7 @@ ${b.workspace} → ${target.path}
     const { driverId, workspace, title, approval = 'confirm' } = c.input
     if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200)) throw new Error()
     const id = driver(driverId)
-    if (approval !== 'confirm' && (approval !== 'auto' || !nativeProviders[id].automatic)) throw new Error('无效的会话权限')
+    if (!supportsApprovalMode(id, approval)) throw new Error('无效的会话权限')
     if (this.closed || !this.enabled(id) || this.deleting.has(c.id) || this.configuring.has(c.id)) throw new Error()
     if (!str(workspace).trim() || !/^[a-f0-9-]{36}$/.test(str(c.id)) ||
         this.starting.has(c.id) || this.store.has(c.id)) throw new Error()
@@ -947,6 +1032,7 @@ ${b.workspace} → ${target.path}
     } finally {
       if (client) this.release(client)
       this.starting.delete(c.id)
+      this.parkDetail(c.id)
     }
   }
   // 同轮只有输入栏写入的下一轮偏好可以推进版本，撤权和身份变化仍会使旧授权失效。
@@ -989,7 +1075,7 @@ ${b.workspace} → ${target.path}
     const { live, view } = run
     const counter = live.client.permissions.mcp
     counter.requests++
-    if (!force && live.approval === 'auto') {
+    if (!force && live.approval !== 'confirm') {
       counter.finish('auto_allowed')
       return true
     }
@@ -1071,9 +1157,58 @@ ${b.workspace} → ${target.path}
       this.configuring.delete(b.id)
     }
   }
+  renameSession(b: Binding, title: string, revalidate?: () => void) {
+    return this.rename(b, title, revalidate)
+  }
+  /** 返回当前在线且支持 usage 采集的驱动列表；不以 showUsage 或已有快照作为前提。 */
+  usageDrivers(): NativeDriver[] {
+    const out: NativeDriver[] = []
+    for (const id of nativeDrivers) {
+      if (nativeProviders[id].usageInterval <= 0) continue
+      this.idleManagers.peek(id)
+      if (this.managers.get(id)?.snapshot?.status.state === 'available') out.push(id)
+    }
+    return out
+  }
+  /** 只读缓存快照（仅调用 manager.usage(false)，禁止 force 刷新），严格区分 ok / pending / unavailable / unsupported。 */
+  readUsage(requested?: string | string[]) {
+    const targets = requested === undefined
+      ? this.usageDrivers()
+      : [...new Set(Array.isArray(requested) ? requested : [requested])]
+    const items = targets.map(id => {
+      if (!Object.hasOwn(nativeProviders, id)) return { driver: id, status: 'unsupported' as const }
+      const native = id as NativeDriver
+      if (nativeProviders[native].usageInterval <= 0) return { driver: id, status: 'unsupported' as const }
+      this.idleManagers.peek(native)
+      const manager = this.managers.get(native)
+      if (!manager || manager.snapshot?.status.state !== 'available') {
+        return { driver: id, status: 'unavailable' as const }
+      }
+      const snap = manager.usage(false)
+      if (snap?.usage) {
+        return {
+          driver: id,
+          status: 'ok' as const,
+          usage: snap.usage,
+          ...(snap.updatedAt !== undefined ? { updated_at: new Date(snap.updatedAt).toISOString() } : {}),
+          expired: snap.expired,
+          refreshing: snap.refreshing,
+          failed: snap.failed,
+        }
+      }
+      return {
+        driver: id,
+        status: 'pending' as const,
+        refreshing: snap?.refreshing ?? true,
+        ...(snap?.failed ? { failed: true } : {}),
+        message: '正在刷新，请稍后重试',
+      }
+    })
+    return { items }
+  }
   applySessionApproval(b: Binding, mode: ApprovalMode, request: string, value: string) {
     if (this.closed || this.deleting.has(b.id) || this.configuring.has(b.id) ||
-        !this.connected(b) || !nativeProviders[b.driver].automatic) throw new Error()
+        !this.connected(b) || !supportsApprovalMode(b.driver, mode)) throw new Error()
     const live = this.preferenceRun(b)
     this.store.applySessionApproval(b, mode, request, value)
     if (live) live.preferenceRevision = b.revision + 1
@@ -1085,6 +1220,59 @@ ${b.workspace} → ${target.path}
     if ('id' in c && this.configuring.has(c.id) && c.action !== 'read') throw new Error()
     if ('id' in c && c.action !== 'create' && !this.visible(this.store.get(c.id)))
       throw new Error('会话已归档')
+    if (c.action === 'probe' && c.cached) {
+      const id = driver(c.driverId)
+      this.idleManagers.peek(id)
+      const prefs = this.discovery.cache.read(id)
+      const manager = this.managers.get(id)
+      return { ...(manager?.snapshot?.status ?? { ...connectionStatus(id), state: 'unchecked' }),
+        enabled: prefs.enabled !== false, showUsage: prefs.showUsage !== false, lastApproval: prefs.lastApproval,
+        customLocation: !!prefs.preferred, usageState: manager?.usageState, mcpEnabled: this.store.mcpEnabled(id) }
+    }
+    if (c.action === 'usage' && !c.force) {
+      this.idleManagers.peek(c.driverId)
+      return this.managers.get(driver(c.driverId))?.usage(false)
+    }
+    const key = 'id' in c ? c.id : undefined
+    const id = c.action === 'create' ? driver(c.input.driverId) : 'driverId' in c ? driver(c.driverId) :
+      key ? this.store.get(key).driver : undefined
+    if (!id) return this.executeCommand(c, revalidate, origin)
+    this.idleManagers.take(id)
+    if (key) this.cache.acquire(key)
+    const keys = key ? [id, key] : [id]
+    for (const name of keys) this.uses.set(name, (this.uses.get(name) ?? 0) + 1)
+    try {
+      if (key && !this.cache.has(key) && this.cache.preview(key) &&
+          ['model', 'approval', 'historyReference', 'viewedImage', 'workspace', 'respond'].includes(c.action)) {
+        await this.read(this.store.get(key))
+        revalidate?.()
+      }
+      const result = await this.executeCommand(c, revalidate, origin)
+      if (key && id === 'codex' && result && typeof result === 'object' && 'messages' in result &&
+          'pendingInteraction' in result) {
+        const current = this.store.get(key)
+        const answerDelivery = current.latest ? this.store.questions.delivery(key, current.latest) : undefined
+        const pendingInteraction = result.pendingInteraction && this.store.pendingRequest(result.pendingInteraction.deliveryId, result.pendingInteraction.requestId)
+          ? result.pendingInteraction : this.asyncPending(current) ?? null
+        return { ...result, answerDelivery, pendingInteraction, hasPendingInteraction: !!pendingInteraction,
+          messages: result.messages.filter(m => !m.asyncQuestion) }
+      }
+      return result
+    } finally {
+      for (const name of keys) {
+        const count = this.uses.get(name)! - 1
+        if (count) this.uses.set(name, count)
+        else this.uses.delete(name)
+      }
+      if (key) this.parkDetail(key)
+      if (!this.closed && !this.uses.has(id) && this.managers.has(id)) {
+        this.idleManagers.park(id, id)
+        if (this.pressure >= 2) this.idleManagers.discard(id)
+      }
+    }
+  }
+
+  private async executeCommand(c: Command, revalidate?: () => void, origin?: MessageOrigin) {
     switch (c.action) {
       case 'configure':
       case 'signOut':
@@ -1094,23 +1282,26 @@ ${b.workspace} → ${target.path}
         const manager = this.manager(id)
         const cached = this.sessionModels(id)
         if (cached) return cached
-        const snapshot = id === 'codex' ? await manager.get() : manager.snapshot
+        const snapshot = await manager.get()
         if (!snapshot?.client) throw new Error()
         const choices = await snapshot.client.listModels()
         revalidate?.()
         if (this.closed || manager.snapshot !== snapshot) throw new Error()
         return choices
       }
-      case 'usage':
-        return this.manager(driver(c.driverId)).usage(c.force === true)
+      case 'usage': {
+        const manager = this.manager(driver(c.driverId))
+        await manager.get()
+        return manager.usage(true)
+      }
       case 'probe': {
         const id = driver(c.driverId)
         const prefs = this.discovery.cache.read(id)
         const options = { enabled: prefs.enabled !== false, showUsage: prefs.showUsage !== false }
         if (!options.enabled) return { ...connectionStatus(id), ...options, state: 'installed' }
-        const login = nativeProviders[id].activation === 'manual' && c.login === true
+        const login = (nativeProviders[id].activation === 'manual' || id === 'minimax') && c.login === true
         const { status, instance } = await this.manager(id).get(login || c.force === true, false, login)
-        if (!this.closed && instance && status.version) this.pool.warm(id, instance, status.version)
+        if (!this.closed && c.force && instance && status.version) this.pool.warm(id, instance, status.version)
         return { ...status, ...options, lastApproval: this.discovery.cache.read(id).lastApproval, customLocation: !!this.discovery.cache.read(id).preferred, usageState: this.manager(id).usageState, mcpEnabled: this.store.mcpEnabled(id) }
       }
       case 'catalog':
@@ -1208,8 +1399,7 @@ ${b.workspace} → ${target.path}
         const detail = this.cache.get(b.id)
         revalidate?.()
         if (c.action === 'approval') {
-          if (!nativeProviders[b.driver].automatic || c.revision !== b.revision ||
-              !['auto', 'confirm'].includes(c.mode)) throw new Error()
+          if (c.revision !== b.revision || !supportsApprovalMode(b.driver, c.mode)) throw new Error()
           this.store.setApproval(b.id, c.mode, c.revision)
           this.discovery.cache.save(b.driver, { lastApproval: c.mode })
         } else {
@@ -1325,24 +1515,49 @@ ${b.workspace} → ${target.path}
       case 'cancel': {
         const b = this.store.get(c.id)
         const live = this.active.get(b.id)
+        if (c.action === 'respond' && b.driver === 'codex') {
+          const card = this.asyncPending(b)
+          if (card && card.requestId === c.requestId) {
+            if (origin) throw new Error()
+            const reply = asyncReply(card, c.payload)
+            if (live && b.state === 'running') {
+              await this.steer(b.id, { delivery: card.deliveryId, reply, clientId: card.requestId }, revalidate)
+              return this.view(this.store.get(b.id))
+            }
+            this.pendingSends++
+            try {
+              return await this.send({ action: 'send', id: b.id, clientId: card.requestId,
+                directoryId: b.directory, text: reply.text }, revalidate, undefined, undefined, undefined, reply)
+            } finally { this.pendingSends-- }
+          }
+        }
         if (!live || live.delivery !== b.latest || live.stop) throw new Error()
         if (c.action === 'respond') {
           const card = this.cache.get(b.id)?.pendingInteraction
           if (!card || card.requestId !== c.requestId || b.state !== 'waiting') throw new Error()
-          if (
-            card.kind === 'question'
-              ? !str(c.payload.answer).trim() || str(c.payload.answer).length > 8000
-              : !card.options?.some((o) => o.id === c.payload.optionId)
-          )
-            throw new Error()
+          const record = validateCardAnswer(card, c.payload)
+          revalidate?.()
           this.store.consume(live.delivery, c.requestId)
           if (live.toolGate?.requestId === c.requestId) {
+            this.store.questions.settle(b.id, c.requestId, 'confirmed')
             live.toolGate.settle(c.payload.optionId === 'allow')
             this.commit(b, live, 'running')
             return this.view(this.store.get(b.id))
           }
           try {
-            live.client.respond(c.requestId, c.payload)
+            const pending = live.client.respond(c.requestId, c.payload)
+            if (pending) {
+              live.answering = pending
+              try { await pending } finally { live.answering = undefined }
+            }
+            this.store.questions.settle(b.id, c.requestId, 'submitted')
+            const cached = this.cache.get(b.id)
+            if (cached && record?.length && this.active.get(b.id) === live) {
+              cached.messages = [...cached.messages, {
+                id: c.requestId, role: 'user', text: '', questionRecord: { items: record }, createdAt: now(),
+              }]
+              if (card.answerGroup) live.lastChoice = { group: card.answerGroup.id, requestId: c.requestId }
+            }
           } catch {
             live.client.close()
             throw new Error()
@@ -1397,16 +1612,20 @@ ${b.workspace} → ${target.path}
       }
     } finally {
       this.draining.delete(id)
+      this.parkDetail(id)
     }
   }
-  private async steer(id: string, change: Extract<QueueChange, { kind: 'steer' }>, validate?: () => void) {
+  private async steer(id: string, change: Extract<QueueChange, { kind: 'steer' }> |
+    { delivery: string; reply: ReturnType<typeof asyncReply>; clientId: string }, validate?: () => void) {
     const live = this.active.get(id)
     const b = this.store.get(id)
     if (b.driver !== 'codex' || !live || !b.run || live.delivery !== change.delivery ||
         this.steering.has(id) || b.state !== 'running') throw new Error()
     this.steering.add(id)
     try {
-      const item = this.store.next(id, change)
+      const direct = 'kind' in change ? undefined : change
+      const item = 'kind' in change ? this.store.next(id, change) :
+        { clientId: change.clientId, text: change.reply.text, files: [], references: [] }
       if (!item) throw new Error()
       const paths = await this.paths(item.references)
       await this.root(b)
@@ -1417,18 +1636,25 @@ ${b.workspace} → ${target.path}
       const display = displayContent(promptInput(item.text, item.files, model))
       validate?.()
       if (this.closed || this.active.get(id) !== live || live.stop || !this.connected(b)) throw new Error()
-      this.store.claimSteer(id, live.delivery, item, fingerprint(JSON.stringify(input)), outgoing.source)
+      if (direct) {
+        const current = this.store.get(id)
+        if (current.run !== b.run || current.revision !== b.revision ||
+            this.asyncPending(current)?.requestId !== direct.clientId) throw new Error()
+      }
+      const claim = 'key' in item ? item : item.clientId
+      this.store.claimSteer(id, live.delivery, claim, fingerprint(JSON.stringify(input)), outgoing.source)
       try {
         await live.client.steer(ref(b), b.run, input)
       } catch (error) {
-        if (!this.closed) this.store.settleSteer(id, item, error instanceof Rejected ? 'rejected' : 'unknown')
+        if (!this.closed) this.store.settleSteer(id, claim, error instanceof Rejected ? 'rejected' : 'unknown')
         throw error
       }
       if (this.closed) return
-      this.store.settleSteer(id, item, 'accepted')
+      this.store.settleSteer(id, claim, 'accepted')
       const view = this.cache.get(id)
       if (view) view.messages = [...view.messages, { id: item.clientId, role: 'user', ...display,
         ...displayTurn(display.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) }))),
+        ...(direct && answerDisplay(direct.reply)),
         createdAt: now() }]
     } finally {
       this.steering.delete(id)
@@ -1441,7 +1667,7 @@ ${b.workspace} → ${target.path}
     return this.send({ action: 'send', id: wait.session, clientId: wait.id, text }, validate, undefined, undefined, wait)
   }
   private async send(c: Extract<Command, {action: 'send'}>, revalidate?: () => void, origin?: MessageOrigin,
-    queued?: QueuedSend, backgroundWait?: ExternalWait) {
+    queued?: QueuedSend, backgroundWait?: ExternalWait, reply?: ReturnType<typeof asyncReply>) {
     if (!/^[a-f0-9-]{36}$/.test(str(c.clientId))) throw new Error()
     // 来源只能由宿主的会话工具传入，拒绝界面冒充其他会话。
     if ('source' in c) throw new Error()
@@ -1454,6 +1680,7 @@ ${b.workspace} → ${target.path}
         this.store.get(b.id).revision !== b.revision)
       throw new Error()
     const current = this.view(this.store.get(b.id))
+    if (reply && this.asyncPending(b)?.requestId !== c.clientId) throw new Error()
     if (current.lastError === missingWorkBuddyHistory || (!current.models?.length && current.lastError)) throw new Error()
     const model = current.models?.find((m) => m.id === current.selectedModelId)
     const displayInput = promptInput(c.text, c.files, model)
@@ -1485,11 +1712,12 @@ ${b.workspace} → ${target.path}
       origin ? JSON.stringify({ origin, digest: fingerprint(body),
         intent: fingerprint(JSON.stringify([origin.driverId, origin.sessionNumber, c.text])) })
         : backgroundWait ? JSON.stringify({ background_wait: backgroundWait.id, digest: fingerprint(body) })
-        : source ?? JSON.stringify({ digest: fingerprint(body) }),
+        : source ?? JSON.stringify({ digest: fingerprint(body), ...(reply && { question_reply: true, continuation: reply.continuation }) }),
       queued,
       backgroundWait,
       origin && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(c.clientId)
         ? c.clientId : undefined,
+      !!reply && !!reply.continuation,
     )
     if (delivery) {
       const mcpEnabled = this.store.mcpEnabled(b.driver)
@@ -1514,7 +1742,7 @@ ${b.workspace} → ${target.path}
         poolScope: sessionScope,
         initialRevision: b.revision,
         preferenceRevision: b.revision,
-        firstTitle: b.unnamed && !origin ? shortTitle(c.text) : undefined,
+        firstTitle: b.unnamed && !origin && !reply ? shortTitle(c.text) : undefined,
         warm: !!warm,
         reused: !!reused,
         client: reused ?? warm ?? this.client(b.driver, current.approval, b.id),
@@ -1525,6 +1753,7 @@ ${b.workspace} → ${target.path}
       }
       this.active.set(b.id, live)
       this.approvals.set(b.id, { delivery, mode: live.approval, stats: live.client.permissions })
+      const notice = backgroundWait ? waitNoticeDisplay(c.text) : undefined
       const detail = this.view(this.store.get(b.id))
       detail.messages = [
         ...detail.messages,
@@ -1534,6 +1763,8 @@ ${b.workspace} → ${target.path}
           ...displayContent(displayInput),
           ...(origin ? handoffDisplay(c.text)
             : displayTurn(c.text, paths.map(({ type, id, path }) => ({ type, id: id.replace(/^library:/, ''), label: referenceLabel(path) })))),
+          ...(notice ? { notice } : {}),
+          ...(reply && answerDisplay(reply)),
           createdAt: sentAt,
           handoffFrom: origin,
         },
@@ -1554,13 +1785,14 @@ ${b.workspace} → ${target.path}
       this.store.get(b.id).mcpGeneration === live.workspace.before.mcpGeneration ? live.workspace : undefined
     const title = state === 'completed' && live.firstTitle !== undefined
       ? shortTitle(live.client.suggestedTitle) || live.firstTitle : undefined
-    this.store.advance(live.delivery, state, ++live.seq, run, request, workspace, title, failure)
     const view = this.cache.get(b.id)
+    this.store.advance(live.delivery, state, ++live.seq, run, request, workspace, title, failure, view?.pendingInteraction ?? undefined)
     if (view) {
       if (workspace) view.approval = 'confirm'
       view.state = state
       if (state !== 'waiting') view.pendingInteraction = null
       else if (request && view.lastError === expiredInteraction) view.lastError = undefined
+      if (state === 'completed' && view.lastError === expiredInteraction) view.lastError = undefined
       if (!blocked(state) || state === 'unknown')
         for (const m of view.messages) {
           m.streaming = false
@@ -1607,6 +1839,14 @@ ${b.workspace} → ${target.path}
             await client.resume(ref(b), path)
             break
           } catch (error) {
+            if (b.driver === 'minimax' && error instanceof MissingHistory && !this.store.hasCompletedDelivery(b.id)) {
+              // MiniMax Code 在首轮消息发出前不会跨进程持久化空会话；重新创建并原地重绑。
+              const { session } = await client.create(path)
+              if (this.closed || this.active.get(b.id) !== live) return
+              b = this.store.rebindEmptyNative(b, session.ref.nativeSessionId)
+              if (!b.unnamed) live.syncTitle = true
+              break
+            }
             const delay = delays.shift()
             if (!(error instanceof WriterBusy) || b.driver !== 'codex' || !delay) throw error
             await new Promise(resolve => setTimeout(resolve, delay))
@@ -1649,6 +1889,8 @@ ${b.workspace} → ${target.path}
       this.commit(b, live, live.stop ? 'stopping' : live.toolGate ? 'waiting' : 'running', turn.nativeRunId)
       if (live.stop) await client.cancel(ref(b)).catch(() => client.close())
       for await (const event of turn.events) {
+        // 扩展问答可能先收到下一题或轮次结束，先等原回答确认并写入摘要。
+        if (live.answering) await live.answering
         if (this.closed || this.active.get(b.id) !== live) return
         this.apply(b, live, event)
       }
@@ -1674,13 +1916,16 @@ ${b.workspace} → ${target.path}
       const state = live.sent && !(e instanceof Rejected) ? 'unknown' : 'failed'
       const failure = e instanceof Rejected ? e.failure : classifyRunFailure(e)
       const known = state === 'failed' && failure.code !== 'internal_error' ? failure : undefined
+      if (view && !view.lastError && e instanceof MissingHistory)
+        view.lastError = '原生会话不存在或已被移除，请新建会话后继续。'
       if (view && !view.lastError && !known) view.lastError = '请求未能执行，请检查原生账号、目录授权及客户端版本。'
       this.commit(b, live, state, undefined, undefined, known)
     } finally {
       if (this.active.get(b.id) === live) this.active.delete(b.id)
-      // 回合结束立即撤销本轮 MCP 代理权限；仅在正常完成且绑定仍有效时按 30 分钟空闲 TTL 保活进程。
+      // 回合结束立即撤销本轮 MCP 代理权限；仅在正常完成且绑定仍有效时按空闲回收策略保活进程。
       client.setAccess(undefined)
       const latest = !this.closed && this.store.has(b.id) ? this.store.get(b.id) : undefined
+      if (latest && !client.readHistory) this.cache.setReplayable(b.id, false)
       const state = this.cache.get(b.id)?.state
       if (
         latest &&
@@ -1714,6 +1959,7 @@ ${b.workspace} → ${target.path}
           }
         }
       }
+      this.parkDetail(b.id)
       if (!this.closed && this.store.has(b.id) && ['completed', 'cancelled'].includes(this.store.get(b.id).state))
         void this.drain(b.id)
       // 等待断开的客户端释放写锁。仅为本次断线补查一次，不重新投递。
@@ -1753,6 +1999,8 @@ ${b.workspace} → ${target.path}
         } else {
           msg.streaming = false
           Object.assign(msg, displayContent(event.message.content))
+          if (event.message.asyncQuestion) msg.asyncQuestion = event.message.asyncQuestion
+          if (event.message.questionRecord) msg.questionRecord = event.message.questionRecord
         }
         break
       }
@@ -1776,11 +2024,23 @@ ${b.workspace} → ${target.path}
           live.client.respond(event.interaction.requestId, {}, true)
           return
         }
+        if (live.lastChoice && event.interaction.answerGroup?.selected &&
+            live.lastChoice.group === event.interaction.answerGroup.id) {
+          const previous = live.lastChoice.requestId
+          view.messages = view.messages.filter(m => m.id !== previous)
+        }
+        live.lastChoice = undefined
         view.pendingInteraction = { ...event.interaction, deliveryId: live.delivery }
         return this.commit(b, live, 'waiting', undefined, event.interaction.requestId)
+      case 'answer.confirmed':
+        this.store.questions.settle(b.id, event.requestId, 'confirmed')
+        break
       case 'interaction.closed':
-        if (live.toolGate) return
-        if (event.expired) view.lastError = expiredInteraction
+        if (live.toolGate || view.pendingInteraction?.requestId !== event.requestId) return
+        if (event.expired) {
+          this.store.questions.settle(b.id, event.requestId, 'expired')
+          view.lastError = expiredInteraction
+        }
         state = live.stop ? 'stopping' : 'running'
         break
       case 'context.compaction':
@@ -1821,7 +2081,7 @@ ${b.workspace} → ${target.path}
 
 export function publicNativeToolName(card: import('../shared/ui.js').ExternalToolCard) {
   const key = card.businessToolName ?? card.toolName ?? card.action ?? 'tool'
-  return /^(read|write|edit|search|shell|execute|command|file|web|agent_(list|read|create|wait|send|cancel|set))$/.test(key) ? key : 'tool'
+  return /^(read|write|edit|search|shell|execute|command|file|web|read_file|write_file|edit_file|run_command|agent_(list|read|create|wait|send|cancel|set|respond))$/.test(key) ? key : 'tool'
 }
 
 // 以投递和工具调用为单位合并重复卡片。原生 ID 可能包含用户数据，对外只给稳定指纹。
@@ -1858,4 +2118,8 @@ export function projectToolActivity(messages: readonly ExternalMessage[] | undef
     truncated: truncated || active.length > 16,
     active_tools: active.slice(0, 16), recent_tools: tools.filter(t => t.status !== 'running').slice(0, 5),
   }
+}
+
+function answerDisplay({ items }: ReturnType<typeof asyncReply>) {
+  return { text: items.map(i => i.answer).join('\n'), questionRecord: { items } }
 }

@@ -26,7 +26,7 @@ test('只接受原卡数字，不接受旧指令、失效动作和秘密请求',
 
 test('群确认只显示一次数字选项，明确拒绝才退到文字，撤权和送达未知不得重发', async () => {
   const { deliverImConfirmation, formatImChoiceText } = await import('../dist/runtime/delivery/prompt.js')
-  const prompt = projectImChoiceButtons({ kind: 'confirm', tool_name:'session_set', prompt_id: 19, body: '敏感命令内容', options: [
+  const prompt = projectImChoiceButtons({ kind: 'confirm', tool_name:'agent_set', prompt_id: 19, body: '敏感命令内容', options: [
     { id: 'confirm', token: 'synthetic-confirm' }, { id: 'cancel', token: 'synthetic-cancel' },
   ] }, true, true)!
   const expected = '请确认操作\n智能体设置，请在咕咕客户端核对详情。\n\n1. 确认\n2. 取消\n\n请发起人 @机器人 回复序号。'

@@ -40,6 +40,24 @@ The [registry](../../../packages/agent/src/tools/registry.ts) classifies each ca
 
 For six eligible lookups and one `ask_user`, at most five lookups run concurrently by default. The sixth waits for a slot and the question stays in the serial set. An entirely serial set produces a serial plan. If an action depends on a lookup, obtain its result before requesting the action in another round.
 
+## Answers to ask_user
+
+Desktop, WebHost and IM share the same model projection. Single and multiple selections use `[option_ids]` and `[text]`. Additional input appears once under `[custom_answer]`. Free text uses `[text]`. A single submission can include several questions.
+
+```text
+[tool_result]ask_user · success
+[answers]
+  [1]
+    [question_id]color
+    [option_ids]blue
+    [text]Blue
+  [2]
+    [question_id]note
+    [text]Include a description
+```
+
+The model receives answers without internal interaction IDs or redundant status fields. Interaction recovery still uses the original receipt. See the [tool conventions](../../../packages/agent/src/tools/README.md#ask_user-答案投影).
+
 ## File skills
 
 [Skills](../../../packages/core/resources/skills/README.md) use `SKILL.md` frontmatter for discovery and `use_skill` to load authorized instructions. `related_tools` grants no permissions. Under the account data root, user packages live in `.agent/skills/user/<slug>/` and market packages in `.agent/skills/clawhub/<slug>/`. Web Shell sees a read-only `/skills/user/` or `/skills/clawhub/` path. Desktop uses the actual account directory. Group chat must not load private owner file skills.
@@ -49,6 +67,12 @@ Verify discovery, schema, execution and revocation across hosts and IM identitie
 ## Media tools
 
 Use `view_media` for existing media. Transcription depends on host configuration. Image generation uses `generate_image` and requires an available image model. If the tool is missing, check the account’s active model, host capabilities and session permissions. Reference images require access to the attachment or file.
+
+### Remote Markdown images
+
+Desktop and WebHost share `http_get`. For successful Markdown responses and Markdown files served as plain text or generic binary data, the tool resolves inline and reference images within the visible excerpt against each source URL. Links, code examples, source files and stored replies stay intact. The tool neither downloads images nor forwards request headers. The model should preserve full HTTPS image URLs.
+
+Chat loads eligible HTTPS images without a referrer. Relative paths, IP literals, local domain suffixes, user info and common credential parameters yield a text placeholder. URL checks do not perform DNS lookups or replace host egress controls. Users can retry failed loads manually. Read the original document again for older replies without provenance. File previews keep their own local resource rules.
 
 ### Batch file delivery
 
@@ -83,7 +107,13 @@ Follow plan and dispatch from the registry to one invocation.
 
 ### Object presentation
 
-Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest `@point` and `@series` under `@chart`, `@option` under `@switch`, `@step` under `@wizard` and data rows with `values` under `@table`. Use `@primary` and `@secondary` for splits and `@header` and `@footer` for panels.
+Gugu and external agents all use the parenthesized DSL inside a `gugu-ui` fence in the app. JSON and legacy fences cannot create smart views. The component tree stays internal to the client. Nest `@point` and `@series` under `@chart`, `@option` under `@switch`, `@step` under `@wizard` and data rows with `values` under `@table`. Use `@header` and `@footer` for panels.
+
+Use `@title("Delivery")`, `@text("Body")` and `@hint("Updated today")` for text. Replace old text variants with these components. Use `@quote("Keep the light", source: "Curator", color: teal)` for a quote with optional attribution. Within these strings use `**bold**`, `*italic*`, `~~deleted~~`, backtick code, `[label](https://example.org)` or `==highlight==`. Use `@highlight("Ready", color: teal)` for a separate highlight. Only explicit HTTP(S) links without credentials are clickable. HTML and Markdown images stay literal.
+
+List and timeline labels and descriptions, table headers and cells, and quote attributions support inline formatting. Buttons, badges, metric names, checklists and rows with actions display link labels without activating them. Values, identifiers and bindings remain plain. Link destinations have a separate 4096-character limit. End a description with “Sources: [Report](https://example.test/news), [Data](https://example.test/data)” to display citation pills. Ordinary links stay inline. Hover or focus to preview and copy the URL. Display text wraps in full without length warnings or automatic folding. The existing fence size limit applies.
+
+Use `@list("Summary", density: compact)` for tighter spacing or `density: detail` for more space. Omit density for standard spacing. Invalid density uses the default with a diagnostic. Set density on the list. The typography lab shows all three spacings.
 
 **Plain lists** — Consecutive `@item` lines at the top level or directly in `@section` or `@stack` form one list. Other components break the group. Use `detail` for text and omit placeholder values. Wrap items directly in a grid cell with `@list("Title")`. Use an explicit `@list(id: rows)` for filtering or counting and provide numeric `value` on filtered items. Use `@checklist` for `checked`, `@timeline` for `when` or `status` and `@ranking` for `scores`.
 
@@ -94,14 +124,22 @@ Gugu, Codex, Antigravity, DSH and WorkBuddy all use the parenthesized DSL inside
 }
 ```
 
+**Container arguments** — For `@panel`, `@section`, `@collapse`, `@table`, `@list` and `@chart`, provide an optional title as the first argument or as `label`, once only. Add `detail` and `icon` as needed. Use `@table("Samples", columns: ["Item","Count"])`. Place independent detail cards directly in a section for automatic layout. Use `@grid(2)` to request columns. At 720px of available width, the renderer evaluates aligned rows, shorter-column packing and full-width groups. Narrow views stack. Hover or expand a warning to inspect omitted fields and rows.
+
+**Timelines and control groups** — `@timeline("Milestones")` defaults to `orientation: auto`. At least 720px of local width and 2–5 short entries produce evenly spaced milestones. Spacing does not represent elapsed time. Dates and titles may each contain up to 16 characters and details up to 28. Use `orientation: horizontal` to relax the text limits or `orientation: vertical` to keep a vertical list. Narrow timelines and other entry counts always stack.
+
+Plain card stacks in a grid can split into independent units. A detail card followed by a compact list of the same kind favors adjacent placement. Two columns can stagger the pair to fill gaps. Narrow layouts restore source order. Consecutive files and folders can span the grid. Keep ordered content together in a section or panel. Short timelines, switches and ratio groups can span both columns. Keep two numeric inputs adjacent to their `@metric` with `bind: ratio(done,total)`. A slider, its bound metric, filtered list and count metric form a group in that order. Resizing keeps input values and selections.
+
 **Progressive disclosure** — Start with a self-contained summary. Use the [shared prompt](../../../packages/core/resources/prompts/smart_view.md) for in-app views only. Put secondary information under `@collapse("Details")`. Folding is a local display preference and provides no access control. IM conversations omit the view prompt.
 
-- Use token names only. Choose `surface: none/soft/card/accent`, `border: none/subtle/strong`, `radius: none/xs/sm/md/lg/full`, `gap` and `padding` from `none/xs/sm/md/lg`, `align: start/center/end`, `size: xs/sm/md/lg/xl/2xl` and `weight: normal/medium/bold`. A direct grid child can span 1–4 columns within the declared grid width. The client reduces spans on narrow screens.
+- Use token names only. Choose `surface: none/soft/card/accent`, `border: none/subtle/strong`, `radius: none/xs/sm/md/lg/full`, `gap` and `padding` from `none/xs/sm/md/lg`, `align: start/center/end`, `size: xs/sm/md/lg/xl/2xl` and `weight: normal/medium/bold`. Use `span: 2` on a direct child of `@grid(2)` for a full row.
 - A `hero` has a card surface, subtle border and medium corners by default. A leading `image` or `svg` is center-cropped as a banner (4:1 on wide screens). Adjacent direct `badge` children wrap horizontally. Use `surface: none, border: none` for a flat layout and `divider` for an explicit section rule. Combine a wrapping `row`, `divider`, `@badge("Review")`, `@avatar("Alex")`, `@icon("clock")` and `@callout(icon: info)` with nested content. Supported names include clock, calendar-blank, map-pin, trend-up, info, check, warning and user.
 - `@image(src: "/personal/cover.png", alt: "Coast")` uses an authorized library thumbnail and counts toward the 30-reference limit. Use PNG, JPEG, GIF, WebP, AVIF or SVG. External URLs, HTML, scripts and custom CSS are excluded.
-- `@ring("Done", 3, max: 4)` follows progress bounds. `@sparkline(values: [2,4,3])` takes 2–40 numbers and optional matching labels. Under `@table(columns: ["Step","Count"])` use `@row(values: ["Print",2])` with exactly one string or number per column. Limit tables to 8 columns and 24 rows.
+- Use `@chart("Deliveries", kind: line, compact: true)` with `@point("Mon", 2)` children for summaries. Line and bar charts share the same point, series, color and hover behavior in both modes. Compact charts show endpoint labels and the last non-null visible value per series. Use the default mode for axes and data details. Only single-series points support filtering. Pie charts do not accept compact mode.
+- Open [the smart view reference](../../../apps/ui/references/smart-compare.html) through the UI dev server. Scroll through the centered examples on one page or use the in-page navigation. Inspect and copy the full DSL for each example. Switching the theme or preview width preserves inputs and filters.
+- `@ring("Done", 3, max: 4)` follows progress bounds. Under `@table(columns: ["Step","Count"])` use `@row(values: ["Print",2])` with exactly one string or number per column. Limit tables to 8 columns and 24 rows.
 
-**Icons and wrapping** — Use `@callout(icon: check, color: success)`. Icon aliases `success` and `error` resolve to `check` and `warning`. An unknown decorative icon produces a line warning while preserving content and actions. An invalid standalone `@icon` still produces an error. A plain `@row` of multiple metrics uses up to four equal columns and wraps on narrow screens. Keep sample counts separate from totals and group stage progress with its project in one `@stack`. Adjacent plain object-only `@row` blocks in a vertical stack share columns. With at least three groups, each goes in the shortest column. Use headings or sections to separate topics. Use `@grid(2)` for an explicit column limit. Adjacent short metrics or numeric inputs in a stack can share a line and wrap in narrow panels. Avoid spacer components. Distinguish recommendations from facts. A completion percentage alone cannot establish a delay.
+**Icons and wrapping** — Use `@callout(icon: check, color: success)`. Icon aliases `success` and `error` resolve to `check` and `warning`. An unknown decorative icon produces a line warning while preserving content and actions. An invalid standalone `@icon` still produces an error. Use `@row` for short badges and buttons. Keep sample counts separate from totals and group stage progress with its project in one `@stack`. Distinguish recommendations from facts. A completion percentage alone cannot establish a delay.
 
 **Inline illustrations** — For an original cover or diagram, put `@svg(alt: "Sunset")` under a hero, a collapse or another layout. Wrap a single complete static `<svg viewBox="0 0 800 200">…</svg>` in braces. Do not nest fences. XML nesting does not consume DSL levels. Standalone SVG fences remain available. See the [shared example](../../../packages/core/resources/prompts/smart_view.md).
 
@@ -117,7 +155,7 @@ Use `@section("Title")`. Put positional arguments first and separate named field
 
 `bind: count(rows)` counts matching items in `@list(id: rows, filter: lte(x))`, where x is a slider and each item supplies a numeric value. Checklist count and sum use checked items. Ratios such as `bind: ratio(x,y)` accept sliders and numeric inputs. IDs may be declared later in the same view. Missing sources produce a diagnostic.
 
-Write a summary before a `gugu-ui` fence. Use one component per line with parenthesized arguments and braces around children. Put closing braces on separate lines. Stack multiple roots, e.g. `@project(11)` and `@notes([3,7])`. Group sections inside `@grid(2)` for responsive columns. The column count is a maximum. Put related cards side by side and use separate stacks for groups of different lengths. Group files and folders separately. Use `@grid(4)` for short metrics and place a single progress bar above or below a chart. Keep the 2–6 switch labels short. Use verified paths like `@file("/personal/report.pdf")`. Buttons support `open: "project:11"` or `bind-im: qq`. Host file references are not logical paths. Use `send_item` for delivery and avoid duplicate cards. IM uses channel text and attachments.
+Write a summary before a `gugu-ui` fence. Start each component on a new line. Arguments, arrays and bindings may span lines, including trailing commas and a separate closing parenthesis. Keep quoted strings on one line. Streaming waits for complete calls. Diagnostics cite the first physical line of the call. Only single-string display text can recover a missing closing parenthesis as plain text after streaming ends. Actions, conditions and references require complete syntax. Invalid action URLs in lists and timelines are disabled with a warning. Wrap children in braces. Put closing braces on separate lines. Stack multiple roots, e.g. `@project(11)` and `@notes([3,7])`. Keep steps, long text and wide tables in one column. Place independent sections directly inside the grid. Keep the 2–6 switch labels short. Use verified paths like `@file("/personal/report.pdf")`. Buttons support `open: "project:11"` or `bind-im: qq`. Host file references are not logical paths. Use `send_item` for delivery and avoid duplicate cards. IM uses channel text and attachments.
 
 Use `color` on text, metrics, progress bars, sliders and single-series line or bar charts. For grouped charts use `@series("Plan", [2,3], color: indigo)`. For pie slices use `@point("Done", 6, color: teal)`. Choose a project color (`amber/sage/teal/sky/indigo/lavender/rose`) or a theme role (`accent/info/success/warning/danger`). Missing or unknown names use defaults. Filtering keeps slice and legend colors aligned. See the [component contract](../../../packages/core/resources/prompts/smart_view.md).
 

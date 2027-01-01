@@ -4,6 +4,8 @@ import { databaseTime, nowUtc, type Clock } from '../data/codec.js'
 import type { Backend } from '../data/repositories.js'
 import type { SqlDataRuntime } from '../data/runtime.js'
 import type { Database, UndoTable } from '../data/schema.js'
+import { expiredUndoSnapshots } from './retention.js'
+import { undoObject } from './snapshots.js'
 import { applyMindUndoInTransaction, MindUndoConflict, MindUndoUnsupported } from '../mind/undo-adapter.js'
 
 export type UndoRow = Selectable<UndoTable>
@@ -55,8 +57,8 @@ export function createRuntimeUndoTransactionPort(runtime: SqlDataRuntime): UndoT
 }
 const context = (value: string) => value.trim().slice(0, 128) || null
 const json = (value: unknown): any => typeof value === 'string' ? JSON.parse(value) : value
-const date = (value: unknown) => new Date(value as string | Date).getTime()
-function shape(row: Row) {
+type SummaryRow = Pick<Row, 'id' | 'group_id' | 'resource' | 'action' | 'target_refs' | 'created_at' | 'status'>
+function shape(row: SummaryRow) {
   const refs = json(row.target_refs), count = Array.isArray(refs) ? refs.length : 0
   return { operation_id: row.id, group_id: row.group_id, resource: row.resource, action: row.action,
     target_count: count, summary: `${row.action} ${count} 个对象`, created_at: new Date(row.created_at).toISOString(),
@@ -81,10 +83,8 @@ export async function applyUndoInTransaction(
   if (backend === 'postgres') query = query.forUpdate()
   const row = await query.executeTakeFirst()
   if (!row) throw new UndoError('undo.not_found', '撤销操作不存在或不属于当前用户', 404)
-  const adapterContext = { tx, owner, row, mode }
-  await hooks.validateClaim?.(adapterContext)
-  if (row.expires_at && date(row.expires_at) <= date(clock())) {
-    await tx.updateTable('undo_operations').set({ status: 'expired', failure_code: 'retention_expired' }).where('id', '=', row.id).execute()
+  if (row.status === 'expired' || (row.expires_at && new Date(row.expires_at) <= new Date(clock()))) {
+    await tx.updateTable('undo_operations').set(expiredUndoSnapshots(row.failure_code ?? 'retention_expired')).where('id', '=', row.id).execute()
     return { error: { code: 'undo.expired', message: '撤销操作已超过保留期限', statusCode: 409 } }
   }
   const expected = mode === 'undo' ? 'active' : 'undone'
@@ -92,11 +92,23 @@ export async function applyUndoInTransaction(
     if ((mode === 'undo' && row.status === 'undone') || (mode === 'redo' && row.status === 'active')) return { result: { operation: shape(row), idempotent: true, events: [] as Event[] } }
     throw new UndoError('undo.already_processed', '撤销操作已经处理、冲突或过期')
   }
+  const state = undoObject(json(row.after_state))
+  const initialItems = undoObject(state.items)
+  const immutableVersions = undoObject(state.source_versions)
+  const sourceVersions = Object.fromEntries(Object.entries(initialItems).map(([ref, value]) =>
+    [ref, immutableVersions[ref] ?? undoObject(value).version]))
+  const expectedVersions = undoObject(state.expected_versions)
+  const adapterRow = mode === 'undo' ? { ...row, after_state: JSON.stringify({ ...state,
+    items: Object.fromEntries(Object.entries(initialItems).map(([ref, value]) =>
+      [ref, typeof expectedVersions[ref] === 'number' ? { ...undoObject(value), version: expectedVersions[ref] } : value])),
+  }) } : row
+  const adapterContext = { tx, owner, row: adapterRow, mode }
+  await hooks.validateClaim?.(adapterContext)
   const adapter = (Object.hasOwn(adapters, row.resource) ? adapters[row.resource] : undefined) ?? (row.resource === 'mind' ? { apply: ({ tx, owner, row, mode }: UndoAdapterContext) => applyMindUndoInTransaction(tx, backend, owner, { id: row.id, action: row.action, before_state: json(row.before_state), after_state: json(row.after_state) }, mode, clock) } : undefined)
   if (!adapter) throw new UndoError('undo.unsupported', '该资源尚未接入统一撤销适配器')
   await hooks.prepare?.(adapterContext)
   await sql`SAVEPOINT undo_apply`.execute(tx)
-  let applied
+  let applied: Awaited<ReturnType<UndoResourceAdapter['apply']>>
   try {
     applied = await adapter.apply(adapterContext)
     await sql`RELEASE SAVEPOINT undo_apply`.execute(tx)
@@ -108,15 +120,55 @@ export async function applyUndoInTransaction(
     await tx.updateTable('undo_operations').set({ status: error instanceof MindUndoConflict || error instanceof UndoAdapterConflict ? 'conflicted' : 'failed', failure_code: error.code }).where('id', '=', row.id).execute()
     return { error: { code: error.code, message: error.message, statusCode: 409 } }
   }
-  const state = json(row.after_state)
   const nextAfterState = mode === 'undo'
-    ? { ...state, undo_versions: applied.versions }
-    : ('afterState' in applied && applied.afterState ? applied.afterState : state)
+    ? { ...state, undo_versions: applied.versions, source_versions: sourceVersions }
+    : { ...(applied.afterState ?? state), expected_versions: applied.versions, source_versions: sourceVersions }
   const changed = await tx.updateTable('undo_operations').set({ status: mode === 'undo' ? 'undone' : 'active', undone_at: mode === 'undo' ? (backend === 'postgres' ? sql<string>`CURRENT_TIMESTAMP` : databaseTime(clock(), backend)) : null, failure_code: null,
     after_state: JSON.stringify(nextAfterState) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+  await advanceAdjacentVersions(tx, row, mode, sourceVersions, applied.versions, databaseTime(clock(), backend))
   hooks.beforeCommit?.(adapterContext)
   return { result: { operation: shape(changed), idempotent: false, events: applied.events } }
 }
+/** 只沿同一撤销上下文中证据连续的版本链传递新版本。其他上下文仍会冲突。 */
+async function advanceAdjacentVersions(tx: Kysely<Database>, row: Row, mode: UndoMode,
+  sourceVersions: Record<string, unknown>, versions: Record<string, unknown>, now: string) {
+  const pending = new Set(Object.keys(versions).filter(ref => typeof versions[ref] === 'number' && typeof sourceVersions[ref] === 'number'))
+  if (!pending.size) return
+  const beforeItems = undoObject(undoObject(json(row.before_state)).items)
+  const afterUndo = mode === 'undo'
+  const ordered = await tx.selectFrom('undo_operations').select(['id', 'before_state', 'after_state'])
+    .where('user_id', '=', row.user_id).where('undo_context_id', '=', row.undo_context_id)
+    .where('actor_type', '=', row.actor_type).where('status', '=', afterUndo ? 'active' : 'undone')
+    .where(eb => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]))
+    .where(eb => eb.or([
+      eb('created_at', afterUndo ? '<' : '>', row.created_at),
+      eb.and([eb('created_at', '=', row.created_at), eb('id', afterUndo ? '<' : '>', row.id)]),
+    ]))
+    .orderBy('created_at', afterUndo ? 'desc' : 'asc').orderBy('id', afterUndo ? 'desc' : 'asc')
+    .limit(10).execute()
+  for (const candidate of ordered) {
+    const state = undoObject(json(candidate.after_state))
+    const items = undoObject(state.items)
+    const seen = undoObject(state.source_versions)
+    const before = undoObject(undoObject(json(candidate.before_state)).items)
+    const name = afterUndo ? 'expected_versions' : 'undo_versions'
+    const expectations = { ...undoObject(state[name]) }
+    let changed = false
+    for (const ref of pending) {
+      if (!Object.hasOwn(items, ref)) continue
+      pending.delete(ref)
+      const left = afterUndo ? undoObject(beforeItems[ref]).version : sourceVersions[ref]
+      const right = afterUndo ? seen[ref] ?? undoObject(items[ref]).version : undoObject(before[ref]).version
+      if (typeof left !== 'number' || (left !== right && !(afterUndo && left === expectations[ref]))) continue
+      expectations[ref] = versions[ref]
+      changed = true
+    }
+    if (changed) await tx.updateTable('undo_operations').set({ after_state: JSON.stringify({ ...state, [name]: expectations }) })
+      .where('id', '=', candidate.id).where('status', '=', afterUndo ? 'active' : 'undone').execute()
+    if (!pending.size) break
+  }
+}
+
 export function createUndoStateMachine(port: UndoTransactionPort, publish: (owner: string, event: Event) => Promise<void>, clock: Clock = nowUtc, adapters: UndoAdapterRegistry = {}) {
   const ownerKey = (owner: string) => { const id = dataContext(owner).ownerId; return port.backend === 'sqlite' ? id.replaceAll('-', '') : id }
   return {
@@ -124,10 +176,14 @@ export function createUndoStateMachine(port: UndoTransactionPort, publish: (owne
       const ctx = context(rawContext)
       if (!ctx) return { available: false, redo_available: false, undo: null, redo: null }
       return port.read(async db => {
-        const rows = await db.selectFrom('undo_operations').selectAll().where('user_id', '=', ownerKey(owner)).where('undo_context_id', '=', ctx)
-          .where('actor_type', '=', 'web').where('status', 'in', ['active', 'undone']).orderBy('created_at', 'desc').execute()
-        const active = rows.find(row => row.status === 'active')
-        const undone = rows.filter(row => row.status === 'undone').sort((a, b) => date(b.undone_at) - date(a.undone_at) || date(b.created_at) - date(a.created_at))[0]
+        const available = db.selectFrom('undo_operations')
+          .select(['id', 'group_id', 'resource', 'action', 'target_refs', 'created_at', 'status'])
+          .where('user_id', '=', ownerKey(owner)).where('undo_context_id', '=', ctx)
+          .where('actor_type', '=', 'web')
+          .where(eb => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', databaseTime(clock(), port.backend))]))
+        const active = await available.where('status', '=', 'active').orderBy('created_at', 'desc').orderBy('id', 'desc').limit(1).executeTakeFirst()
+        const undone = await available.where('status', '=', 'undone').orderBy('undone_at', 'desc').orderBy('created_at', 'asc')
+          .orderBy('id', 'asc').limit(1).executeTakeFirst()
         return { available: !!active, redo_available: !!undone, undo: active ? shape(active) : null, redo: undone ? shape(undone) : null }
       })
     },
@@ -140,3 +196,5 @@ export function createUndoStateMachine(port: UndoTransactionPort, publish: (owne
     },
   }
 }
+
+export { removeHeldUndoSkill, skillArtifactsCleaned } from './retention.js'

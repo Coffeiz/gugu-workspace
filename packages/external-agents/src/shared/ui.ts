@@ -1,33 +1,58 @@
+import type { HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
+export { quotaPercent, resetParts, windowDuration, type QuotaWindow, type HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
 import type { ApprovalMode, MediaContent } from './ir.js'
 import type { DisplayReference } from './turn-context.js'
 export { displayTurn, splitTurnContext, turnContextSuffix } from './turn-context.js'
 export const nativeProviders = {
   codex: {
     usageInterval: 120_000,
-    name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI 后运行 codex login',
-    effort: 'turn', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
+    name: 'Codex', command: 'codex', protocol: 'app-server', activation: 'automatic', install: '安装 Codex CLI（npm i -g @openai/codex）后运行 codex login，完成后点击「重新检测」',
+    effort: 'turn', switchWorkspace: true, approvals: ['confirm', 'smart', 'full'] as readonly ApprovalMode[], nativeDelete: true, syncCatalog: true,
   },
   antigravity: {
     usageInterval: 300_000,
-    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'manual', install: '安装 Antigravity CLI，首次使用需 Google 登录',
-    effort: 'variant', switchWorkspace: true, automatic: true, nativeDelete: true, syncCatalog: true,
+    name: 'Antigravity', command: 'agy', protocol: 'acp', activation: 'manual', install: '安装 Antigravity CLI（agy）后点击「重新检测」，首次使用需 Google 登录',
+    effort: 'variant', switchWorkspace: true, approvals: ['confirm', 'smart', 'full'] as readonly ApprovalMode[], nativeDelete: true, syncCatalog: true,
   },
   workbuddy: {
     usageInterval: 0,
-    name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版，首次使用需微信登录',
+    name: 'WorkBuddy', command: 'WorkBuddy', protocol: 'acp', activation: 'manual', install: '安装 WorkBuddy 桌面版后点击「重新检测」，首次使用需微信登录',
     // 原生会话按目录存储，草稿仍可在首次投递前更换目录。
-    effort: 'variant', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
+    effort: 'variant', switchWorkspace: false, approvals: ['confirm', 'smart'] as readonly ApprovalMode[], nativeDelete: true, syncCatalog: false,
   },
   dsh: {
     usageInterval: 180_000,
-    name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness 并配置 ACP 模型',
-    effort: 'config', switchWorkspace: false, automatic: true, nativeDelete: true, syncCatalog: false,
+    name: 'DeepSeek Harness', command: 'dsh', protocol: 'acp', activation: 'automatic', install: '安装 DeepSeek Harness（dsh）并配置 ACP 模型后，点击「重新检测」',
+    effort: 'config', switchWorkspace: false, approvals: ['confirm', 'full'] as readonly ApprovalMode[], nativeDelete: true, syncCatalog: false,
+  },
+  minimax: {
+    usageInterval: 0,
+    name: 'MiniMax Code', command: 'mcode', protocol: 'acp', activation: 'automatic', install: '安装独立 CLI（npm i -g @minimax-ai/code）后运行 mcode login --profile gugu，完成后点击「重新检测」（桌面版不包含 mcode）',
+    effort: 'config', switchWorkspace: false, approvals: ['confirm', 'smart', 'full'] as readonly ApprovalMode[], nativeDelete: false, syncCatalog: false,
   },
 } as const
 export const nativeDrivers = Object.keys(nativeProviders) as NativeDriver[]
 export type ExternalAgentDriverId = 'gugu' | keyof typeof nativeProviders
 
+export function supportsApprovalMode(driver: NativeDriver, mode: unknown): mode is ApprovalMode {
+  return (mode === 'confirm' || mode === 'smart' || mode === 'full') &&
+    nativeProviders[driver].approvals.includes(mode)
+}
+
+/** 将历史持久化值（含旧版 'auto'）归一化为当前驱动声明支持的审批档位。 */
+export function normalizeApprovalMode(driver: NativeDriver, value: unknown): ApprovalMode {
+  const supported = nativeProviders[driver].approvals
+  if (value === 'auto') {
+    return supported.includes('smart') && !supported.includes('full') ? 'smart'
+      : supported.includes('full') ? 'full'
+      : supported.includes('smart') ? 'smart'
+      : 'confirm'
+  }
+  return supportsApprovalMode(driver, value) ? value : 'confirm'
+}
+
 export type ExternalAgentConnectionState =
+  | 'unchecked'
   | 'not_installed'
   | 'incompatible'
   | 'installed'
@@ -48,11 +73,6 @@ export interface ExternalAgentCapabilities {
   audio: boolean
   embeddedContext: boolean
 }
-
-export type QuotaWindow = { minutes: number; remaining: number; resetsAt?: number }
-export type HarnessUsage =
-  | { type: 'quota'; groups: { name: string; windows: QuotaWindow[] }[] }
-  | { type: 'balance'; wallets: { currency: 'CNY' | 'USD'; balance: number; bonus: boolean }[] }
 
 export interface UsageSnapshot {
   usage?: HarnessUsage
@@ -135,9 +155,26 @@ export interface ExternalInteractionOption {
   id: string
   label: string
   kind: 'allow_once' | 'deny'
+  /** 问卷的控制项（提交所选、跳过），不是可选答案，界面按控制按钮展示。 */
+  control?: 'submit' | 'skip'
+}
+
+export interface ExternalQuestion {
+  multiple?: boolean
+  id: string
+  title: string
+  options: string[]
+  descriptions?: string[]
+  allowCustom: boolean
 }
 
 export interface ExternalInteraction {
+  cancelOptionId?: string
+  answerGroup?: { id: string; question: string; selected?: string }
+  questions?: ExternalQuestion[]
+  dynamicQuestion?: boolean
+  continuation?: boolean
+  asyncItemId?: string
   requestId: string
   deliveryId: string
   kind: 'permission' | 'question'
@@ -149,6 +186,14 @@ export interface ExternalInteraction {
   placeholder?: string
   createdAt: string
   expired?: boolean
+}
+
+/** 历史回放的展示摘要：只替换气泡呈现，不改变原生记录、模型输入和消息角色。 */
+export type AgentNotice = { kind: 'agent-wait' | 'background-task'; text: string }
+
+/** 原生历史里的问卷作答记录，由展示层还原为咕咕原生问答摘要。 */
+export interface AgentQuestionRecord {
+  items: readonly { question: string; answer: string }[]
 }
 
 export interface ExternalMessage {
@@ -163,6 +208,9 @@ export interface ExternalMessage {
   streaming?: boolean
   tools?: readonly ExternalToolCard[]
   handoffFrom?: MessageOrigin
+  notice?: AgentNotice
+  questionRecord?: AgentQuestionRecord
+  asyncQuestion?: { itemId: string; questions: ExternalQuestion[] }
 }
 
 export interface MessageOrigin {
@@ -222,6 +270,7 @@ export type QueueChange =
   | { kind: 'steer'; key: number; version: number; delivery: string }
 
 export interface ExternalSessionDetail extends ExternalSessionSummary {
+  answerDelivery?: 'submitted' | 'confirmed' | 'unknown'
   queue?: QueuedInput[]
   queuePaused?: boolean
   compacting?: boolean
@@ -262,7 +311,7 @@ export type Command =
   | { action: 'usage'; driverId: NativeDriver; force?: boolean }
   | { action: 'locate' | 'installations'; driverId: NativeDriver }
   | { action: 'selectInstallation'; driverId: NativeDriver; key: string }
-  | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean }
+  | { action: 'probe'; driverId: NativeDriver; force?: boolean; login?: boolean; cached?: boolean }
   | { action: 'create'; id: string; input: CreateExternalSessionInput }
   | { action: 'list' }
   | { action: 'catalog'; driverId: NativeDriver; force?: boolean }

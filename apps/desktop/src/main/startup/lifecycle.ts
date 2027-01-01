@@ -7,7 +7,7 @@ export class DesktopLifecycle {
   private hostRequestHandler?: Parameters<NonNullable<Host['setHostRequestHandler']>>[0]
   private current?: Host
   private subscription?: symbol
-  private readonly runListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
+  private readonly runListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void>()
   private detachRunListener?: () => void
   private readonly memoryListeners = new Set<() => void>()
   private detachMemoryListener?: () => void
@@ -30,9 +30,9 @@ export class DesktopLifecycle {
         this.subscription = subscription
         try {
           if (this.hostRequestHandler) host.setHostRequestHandler?.(this.hostRequestHandler)
-          this.detachRunListener = host.onAgentRunChanged?.((sessionId, runId, interactionChanged) => {
+          this.detachRunListener = host.onAgentRunChanged?.((sessionId, runId, interactionChanged, tokenOnly) => {
             if (this.subscription !== subscription) return
-            for (const listener of this.runListeners) listener(sessionId, runId, interactionChanged)
+            for (const listener of this.runListeners) listener(sessionId, runId, interactionChanged, tokenOnly)
           })
           this.detachMemoryListener = host.onAgentMemoryChanged?.(() => {
             if (this.subscription !== subscription) return
@@ -58,9 +58,15 @@ export class DesktopLifecycle {
       })
     return this.starting
   }
-  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
+  onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true, tokenOnly?: true) => void): () => void {
     this.runListeners.add(listener)
     return () => { this.runListeners.delete(listener) }
+  }
+  // 事件流和 IM 仍逐次唤醒。普通窗口和共享预览只需重读会话状态变化。
+  onAgentSessionChanged(listener: (id: number, runId?: string, interactionChanged?: true) => void): () => void {
+    return this.onAgentRunChanged((id, runId, interactionChanged, tokenOnly) => {
+      if (!tokenOnly || interactionChanged) listener(id, runId, interactionChanged)
+    })
   }
   onAgentMemoryChanged(listener: () => void): () => void {
     this.memoryListeners.add(listener)

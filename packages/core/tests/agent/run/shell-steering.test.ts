@@ -19,7 +19,7 @@ it.each([
     [{ type: 'complete', text: '继续完成', calls: [] }],
   ])
   if (name === 'agent_send') f.ports.context.prepare = async id =>
-    Object.assign([f.idKey(id), 'prepared'], { capabilities: { collaborationGrants: ['session_send'] } })
+    Object.assign([f.idKey(id), 'prepared'], { capabilities: { collaborationGrants: ['agent_send'] } })
   let queued = false
   let cleaned = false
   f.ports.store.readSteeredInput = async () => queued ? [{ key: 9, text: '修改方向', attachments: [], references: [] }] : []

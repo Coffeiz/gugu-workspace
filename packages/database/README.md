@@ -4,7 +4,9 @@ Database 负责类型化表访问的基础设施。职责包括 Kysely 实例装
 
 ## 外部智能体投递错误
 
-桌面端沿用外部智能体 SQLite 账本。迁移 `0107_external_failure` 为 `external_deliveries` 增加可空的 `failure_code`。状态与错误码在同一次终态更新中写入。按会话和投递号校验归属后读取，展示文案从共享目录重建。已知的 WorkBuddy 业务码 `11134` 可独立还原对应分类。旧记录留空，不从历史日志补写，不保存异常正文。详见[运行失败与重试](../external-agents/README.md#运行失败与重试)。
+桌面外部智能体使用独立 SQLite 账本。`0110_external_questions` 增加临时普通问题表和来源限定的请求索引，随目标会话级联删除。`0111_external_question_indexes` 单独为待答查询和请求状态同步建索引，已应用 0110 的账本可直接升级。原 RPC 认领或续接登记时同事务清除题面，不保存答案正文，过期索引在启动与登记时回收。主库和 PostgreSQL 无结构变化。
+
+迁移 `0107_external_failure` 为 `external_deliveries` 增加可空的 `failure_code`。状态与错误码在同一次终态更新中写入。按会话和投递号校验归属后读取，展示文案从共享目录重建。已知的 WorkBuddy 业务码 `11134` 可独立还原对应分类。旧记录留空，不从历史日志补写，不保存异常正文。详见[运行失败与重试](../external-agents/README.md#运行失败与重试)。
 
 ## 现有入口
 

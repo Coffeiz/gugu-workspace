@@ -37,9 +37,9 @@ describe('owner私聊显式绑定网页会话',()=>{
 it('会话工具只向已验证主人开放，旧名仅用于历史标签', async () => {
   const { filterConfiguredAgentTools } = await import('@gugu/agent/tools/configuration')
   const { toolDisplayIdentity } = await import('@gugu/agent/sessions/tool-labels')
-  const names = ['session_list', 'session_search', 'session_read', 'session_send', 'session_set']
+  const names = ['agent_list', 'session_search', 'agent_read', 'agent_send', 'agent_set']
   expect(filterConfiguredAgentTools([...names, 'search_conversations', 'read_conversation'])).toEqual(names)
-  expect(toolDisplayIdentity('read_conversation').name).toBe('session_read')
+  expect(toolDisplayIdentity('read_conversation').name).toBe('agent_read')
   expect(toolDisplayIdentity('call_tool', { tool_name: 'search_conversations' }).name).toBe('session_search')
   for (const platform of ['qq', 'telegram', 'feishu', 'wechat'] as const)
     for (const chatType of ['c2c', 'group'] as const)

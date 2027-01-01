@@ -49,6 +49,24 @@ Desktop、Web 和 IM 使用同一套[中英文检索规则](../../packages/agent
 
 例如同一轮包含 6 个符合并行条件的查询和 1 个 `ask_user`。默认配置下最多同时执行 5 个查询，第六个等待空位，提问留在串行集合。只有串行项时整轮采用串行计划。若后一个调用依赖前一次读取结果，应先取得该结果再发起下一轮。
 
+## 提问后模型看到什么
+
+`ask_user` 等待用户提交后，桌面端、WebHost 和 IM 通过共享模型投影读取答案。单选与多选统一使用 `[option_ids]` 和 `[text]`，补充说明单独放在 `[custom_answer]`。自由回答只需正文。多题一次回传，示例如下。
+
+```text
+[tool_result]ask_user · success
+[answers]
+  [1]
+    [question_id]color
+    [option_ids]blue
+    [text]蓝色
+  [2]
+    [question_id]note
+    [text]请附说明
+```
+
+模型无需处理内部交互 ID 或重复状态。原始回执仍用于恢复交互。详见[工具规范](../../packages/agent/src/tools/README.md#ask_user-答案投影)。
+
 ## 技能来源与目录
 
 [技能规范](../../packages/core/resources/skills/README.md)约定内置技能随 Core 发布。文件技能以 `SKILL.md` 为入口，通过 frontmatter 声明 `name`、`description` 等信息。`use_skill` 按需读取已授权正文；`related_tools` 提供提示，不能授权工具。
@@ -63,6 +81,12 @@ Desktop、Web 和 IM 使用同一套[中英文检索规则](../../packages/agent
 ## 媒体工具
 
 读取已有媒体用 `view_media`，语音转写依赖宿主的转写配置。生成图片用 `generate_image`，需要配置可用的生图模型。排查工具缺失时，先检查当前账号启用的模型、宿主注入的能力和会话权限。参考图仍需校验附件或文件访问权。
+
+### 远程 Markdown 图片
+
+桌面和 WebHost 共用 `http_get`。成功读取 Markdown MIME 或以纯文本、二进制通用类型返回的 Markdown 文件时，工具按每份原文 URL 展开可见窗口内的行内图片和引用式图片。普通链接、代码示例、原文件和历史消息保持原样。工具不下载图片，不转发请求头。模型应保留完整 HTTPS 直链。
+
+聊天仅加载符合地址规则的 HTTPS 图片，不发送页面来源。相对地址、IP 字面量、本地域名、带用户信息或常见凭据参数的地址只显示说明。地址检查不做 DNS 探测，也不替代宿主出站校验。已允许的图片加载失败时可手动重试。旧消息缺少来源时，请重新读取原文。文件预览仍使用独立的本地资源解析规则。
 
 ### 批量发送文件
 
@@ -101,7 +125,13 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 ### 业务对象展示
 
-咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。双栏用 `@primary` 和 `@secondary`，面板用 `@header` 和 `@footer`。
+咕咕和外部智能体 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。面板用 `@header` 和 `@footer`。
+
+文字用 `@title("交付进度")`、`@text("正文")`、`@hint("今日更新")`，替代原来的文字 `variant` 写法。引用用 `@quote("保留暖光", source: "策展人", color: teal)`，署名可省略。文字字符串内可用 `**粗体**`、`*斜体*`、`~~删除线~~`、反引号代码、`[说明](https://example.org)` 和 `==重点==`。独立高亮用 `@highlight("已确认", color: teal)`。仅显式书写且不含账号密码的 HTTP(S) 链接可点击。HTML 和 Markdown 图片按原文显示。
+
+行内格式也适用于列表和时间线的标题与说明、表头、单元格及引文署名。按钮、徽标、指标名、清单和已有操作的条目只保留链接文字。数值、标识符与绑定不解析富文本。在说明末尾写「。来源：[报道](https://example.test/news)、[数据](https://example.test/data)」可显示来源胶囊。普通链接保持文字样式，悬停或聚焦可预览并复制网址。展示文字直接换行并保留全文，不按字数警告或折叠。链接地址上限为 4096 个字符，整块围栏仍受容量限制。
+
+列表默认使用标准间距。`@list("摘要", density: compact)` 收紧行距，`density: detail` 加大行距。无效密度回到默认值并提示。不要给每条 `@item` 单独配置密度。可在参考页「文字测试台」对照三档行距与行内格式。
 
 **普通列表**　在围栏顶层、`@section` 或 `@stack` 直接连续写 `@item`，每段自动形成一个列表。其他组件会结束当前列表。说明文字用 `detail`，不需要填充数值。网格单元中直接放列表时用 `@list("标题")`。筛选和计数用显式 `@list(id: rows)`，筛选项提供数值 `value`。`checked` 属于 `@checklist`，`when`、`status` 属于 `@timeline`，`scores` 属于 `@ranking`。
 
@@ -112,14 +142,22 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 }
 ```
 
+**容器参数**　`@panel`、`@section`、`@collapse`、`@table`、`@list`、`@chart` 共用可选的首参数标题或 `label`，不要重复传入。用 `detail` 补充说明，`icon` 选择内置图标。表格用 `@table("抽检", columns: ["项目","数量"])`。按主题写分区，直接连续放入独立详情卡即可自动排版。也可用 `@grid(2)` 表达分栏意图。容器达到 720px 后按实际空间选择对齐、短列补位或跨列，窄窗恢复单列。悬停或展开警告可定位被忽略的字段和数据行。
+
+**时间线与控件组合**　`@timeline("里程碑")` 默认 `orientation: auto`。容器宽度达到 720px，且有 2–5 个短节点时等距横排，间距不表示时长。日期、标题各不超过 16 个字符，说明不超过 28 个字符。`orientation: horizontal` 可放宽文字长度限制，窄窗或节点数超出范围仍纵排。`orientation: vertical` 始终纵排。
+
+双列内的普通卡片栈可以拆分补位。同类详情卡后紧跟紧凑列表时优先相邻，双列可错开补位，窄窗恢复原顺序，连续文件与文件夹可以整行展示。带条件、外观或阅读顺序要求的内容应保留在各自分区或面板内。环形进度和图表按实际高度补位，短时间线、视图切换和换算组可跨列。相邻的两个数字输入和绑定它们的 `@metric`（`bind: ratio(done,total)`）自动组合。滑块、绑定阈值、筛选列表和列表计数按此顺序连续写，宽窗下两项指标并排。缩放、切换与筛选只改变布局，保留输入。参考页的「项目看板」可验证自动排版，「交互控件」和「完整工作台」分别演示横排和纵排。
+
 **按需增强**　基础与增强写法共用 [智能视图提示词](../../packages/core/resources/prompts/smart_view.md)。先给摘要，常用信息直接展示，低频明细放在默认关闭的 `@collapse("交付明细")` 中。折叠只改变展示，不能用来隐藏敏感数据。普通回答无需围栏。IM 私聊和群聊不注入这份提示词。
 
-- 样式只接受令牌名。背景 `surface: none/soft/card/accent`，描边 `border: none/subtle/strong`，圆角 `radius: none/xs/sm/md/lg/full`。`padding`、`gap` 使用 `none/xs/sm/md/lg`，`align: start/center/end`，`size: xs/sm/md/lg/xl/2xl`，`weight: normal/medium/bold`。`grid` 直接子项可用整数 `span: 1–4`，不超过声明列数，窄栏自动缩减。业务引用的展示字段不参与对象读取。
+- 样式只接受令牌名。背景 `surface: none/soft/card/accent`，描边 `border: none/subtle/strong`，圆角 `radius: none/xs/sm/md/lg/full`。`padding`、`gap` 使用 `none/xs/sm/md/lg`，`align: start/center/end`，`size: xs/sm/md/lg/xl/2xl`，`weight: normal/medium/bold`。`@grid(2)` 的直接子项可用 `span: 2` 占整行。业务引用的展示字段不参与对象读取。
 - `hero` 默认使用卡片底色、细描边和中等圆角。首项 `image` 或 `svg` 作居中裁切的横幅，宽屏建议 4:1。连续的直接子项 `badge` 自动横排换行。无框展示用 `surface: none, border: none`。分区默认用间距，显式分隔用 `divider`。`row` 横排并自动换行，`divider` 分隔。`badge`、`avatar` 使用 `label`，头像取首字符。`@icon("clock")` 与 `@callout(icon: clock)` 使用内置图标，提示内容放在 callout 块内。常用名称有 clock、calendar-blank、map-pin、trend-up、info、check、warning 和 user。
 - `@image(src: "/personal/封面.png", alt: "海岸")` 只读授权文件库缩略图，支持 PNG、JPEG、GIF、WebP、AVIF、SVG。图片与业务引用共用 30 项上限。不可用时显示替代文本。禁止外链、HTML、脚本及自定义 CSS。
-- `@ring("进度", 3, max: 4)` 与 progress 共用范围检查。`@sparkline(values: [2,4,3], labels: ["甲","乙","丙"])` 接受 2–40 个数值，可选等长标签，显示末值。`@table(columns: ["步骤","数量"])` 下写 `@row(values: ["打样",2])`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
+- 趋势概览用 `@chart("累计交付", kind: line, compact: true)`，子项写 `@point("周一", 2)`。折线和柱状图都支持紧凑模式，展示首尾标签和每个系列最后一个可见的非空值。保留悬停读数与配色，需要完整坐标轴和数据明细时省略 `compact`。多系列仍用 `labels` 与 `@series`，筛选仅用于单系列 `@point`。饼图不支持紧凑模式。
+- 在 UI 开发服务打开[智能视图参考页](../../apps/ui/references/smart-compare.html)，所有场景在同一页居中连续排列，顶部目录只做页内定位。每个样板可查看并复制完整 DSL。窄窗切换作用于整页，保留已输入的值和筛选状态。
+- `@ring("进度", 3, max: 4)` 与 progress 共用范围检查。`@table(columns: ["步骤","数量"])` 下写 `@row(values: ["打样",2])`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
 
-**图标与排版**　`@callout(icon: check, color: success)` 分别指定图标和颜色。`success`、`error` 用作图标时分别映射为 `check`、`warning`。未知装饰图标仅省略图标，保留正文和操作，并按行提示可用名称。独立 `@icon` 缺少有效图标时仍报错。`@row` 横排短内容，多个纯指标自动等宽，最多四列，窄栏换行。汇总与样本分开统计，阶段进度和对应项目放在同一 `@stack`。纵向相邻的普通纯对象行可连续补位，合计至少三组时按组补入最短列。用标题或分区分隔不同主题。需限制列数用 `@grid(2)`。纵排时相邻短指标、相邻短数字框可各自并排，窄栏自动换行。无需空白组件占位。建议与事实分开，缺少计划和截止日时不凭完成率断言延期。
+**图标与排版**　`@callout(icon: check, color: success)` 分别指定图标和颜色。`success`、`error` 用作图标时分别映射为 `check`、`warning`。未知装饰图标仅省略图标，保留正文和操作，并按行提示可用名称。独立 `@icon` 缺少有效图标时仍报错。`@row` 横排短标签和按钮。汇总与样本分开统计，阶段进度和对应项目放在同一 `@stack`。建议与事实分开，缺少计划和截止日时不凭完成率断言延期。
 
 **即时插画**　需要原创示意图或封面时用 `@svg(alt: "图意")`，在花括号中放一个完整的静态 SVG，带正宽高的 `viewBox`。XML 内部不占 DSL 层级，不再套围栏。可放在 hero 首项或 collapse 内。单独出图仍可用 svg 围栏。
 
@@ -132,7 +170,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
       <path d="M0 60L360 180L800 80V200H0Z" fill="token:indigo"/>
     </svg>
   }
-  @text("沿海采风", size: lg, weight: bold)
+  @title("沿海采风", size: lg, weight: bold)
 }
 ```
 
@@ -148,7 +186,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 `@metric("数量", bind: count(rows))` 可前向引用同视图的 `@list(id: rows, filter: lte(x))`，其中 x 是滑块 id，每个 item 提供数值 value。统计的是当前通过筛选的行数。checklist 的 count 和 sum 统计已勾选项。比例 `bind: ratio(x,y)` 支持滑块与数字输入，分母为零时显示破折号。缺失引用会提示修正，不按邻近关系推断。
 
-先写摘要，随后用 `gugu-ui` 围栏。每行一个组件，圆括号传参，花括号包裹子项，右花括号独占一行，缩进只影响阅读。多根纵排，主对象用 `@project(11)`，同类列表用 `@projects([11,12])`，可加 `density: detail`。`@grid(2)` 内放多个 `@section("标题")`，列数为上限，窄窗自动降列。相近的详情卡并排，长短不同的分组各用一个 `stack`。文件和文件夹分组换行。短指标可用 `@grid(4)`，进度条与图表上下排。`switch` 使用 2–6 个短标题选项。文件用 `@file("/personal/评审/清单.pdf")`，文件夹列表用 `@folders(["/personal/评审"])`。跳转用 `@button("查看", open: "project:11")`，扫码用 `bind-im: qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。
+先写摘要，随后用 `gugu-ui` 围栏。每个组件另起一行，圆括号内的参数、数组和绑定可跨行，允许尾逗号和右圆括号单独成行。双引号字符串本身不可跨行。流式按完整调用显示，错误定位到调用起始行。终稿仅为单字符串展示文字补缺失的右括号，恢复为纯文本，动作、条件和引用不补全。列表或时间线的无效外链禁用并提示。花括号包裹子项，右花括号独占一行，缩进只影响阅读。多根纵排，主对象用 `@project(11)`，同类列表用 `@projects([11,12])`，可加 `density: detail`。步骤、长文和宽表保持单列。将独立分区直接放入双列网格，避免手动分组为左右两栏。`switch` 使用 2–6 个短标题选项。文件用 `@file("/personal/评审/清单.pdf")`，文件夹列表用 `@folders(["/personal/评审"])`。跳转用 `@button("查看", open: "project:11")`，扫码用 `bind-im: qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。
 
 `color` 可选项目色 `amber / sage / teal / sky / indigo / lavender / rose` 或主题语义色 `accent / info / success / warning / danger`。文本、指标、进度条、滑块及单系列折线图或柱图直接设置。多系列图逐个写 `@series("计划", [2,3], color: indigo)`，饼图逐个写 `@point("已完成", 6, color: teal)`。同类跨图可显式复用同色。省略或未知颜色按默认规则处理，筛选不改变扇区与图例的对应关系。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。
 

@@ -7,7 +7,7 @@ const { parse, compileStyle } = createRequire(import.meta.url)('vue/compiler-sfc
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test('咕咕球的编译样式随主题切换鸟形图标且不影响页面背景', async ({ page }) => {
-  const source = readFileSync(new URL('../src/shared/components/common/gugu-chat/window/GuguChatFab.vue', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/shared/components/common/chat/window/GuguChatFab.vue', import.meta.url), 'utf8')
   const style = parse(source).descriptor.styles[0]!
   const compiled = compileStyle({ source: style.content, filename: 'GuguChatFab.vue', id: 'data-v-fab-test', scoped: true })
   expect(compiled.errors).toEqual([])

@@ -4,6 +4,7 @@ import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, type Clock } from './codec.js'
 import type { Backend } from './repositories.js'
 import type { Database } from './schema.js'
+import { compactUndoSnapshots } from '../undo/snapshots.js'
 
 export interface ForwardUndoOperation {
   userId: string
@@ -36,10 +37,11 @@ export async function recordForwardUndoOperation(
   await tx.updateTable('undo_operations').set({ status: 'expired', failure_code: 'redo_cleared_by_new_operation' })
     .where('user_id', '=', userId).where('undo_context_id', '=', contextId)
     .where('actor_type', '=', 'web').where('status', '=', 'undone').execute()
+  const { beforeState, afterState } = compactUndoSnapshots(record.resource, record.action, record.beforeState, record.afterState)
   await tx.insertInto('undo_operations').values({
     id: `op-${randomUUID().replaceAll('-', '')}`, user_id: userId, undo_context_id: contextId,
     group_id: `group-${randomUUID().replaceAll('-', '')}`, resource: record.resource, action: record.action,
-    target_refs: encode(record.targetRefs), before_state: encode(record.beforeState), after_state: encode(record.afterState),
+    target_refs: encode(record.targetRefs), before_state: encode(beforeState), after_state: encode(afterState),
     base_versions: encode(record.baseVersions), artifact_refs: '{}', actor_type: 'web', status: 'active',
     created_at: databaseTime(now, backend), expires_at: databaseTime(expiry, backend), undone_at: null, failure_code: null,
   }).execute()

@@ -30,7 +30,7 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     }
     walk(parsed)
     for (const dependency of dependencies) {
-      if (dependency === 'zod') continue
+      if (dependency === 'zod' || dependency === 'node:crypto') continue
       if (dependency.startsWith('@gugu/agent/')) {
         const resolved = load.resolve(dependency)
         expect(resolved.startsWith(agentDist + sep), dependency).toBe(true)

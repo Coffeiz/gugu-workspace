@@ -69,7 +69,7 @@
         </div>
 
         <div class="product-frame">
-          <RealApp mode="shell" view="projects" :fit="narrowPreview ? 'native' : 'scale'" interactive preview-only />
+          <RealApp mode="shell" view="projects" :fit="narrowPreview ? 'native' : 'scale'" :fixtures="designFixtures" interactive preview-only />
           <GuguChatFab :fab-z="16" :ripple-active="false" :has-audio-file="false" :spinning-back="false"
             :fab-jumping="false" :audio-playing="false" @click="chatOpen = !chatOpen" />
           <GuguChatMock :open="chatOpen" @close="chatOpen = false" />
@@ -101,6 +101,16 @@
           </div>
         </div>
         <ImageGenerationPreview />
+      </section>
+
+      <section id="tool-icons" class="design-section">
+        <div class="section-heading">
+          <div>
+            <h2>工具调用图标与对齐</h2>
+            <p>直接使用真实的活动行与工具行组件渲染，统一 16px 图标槽和 --space-xs（4px）间距，含全部 12 类图标、admin.wrench 兜底及运行/成功/失败/等待/跳过状态色。</p>
+          </div>
+        </div>
+        <ToolCallIconsPreview />
       </section>
 
       <section class="design-section">
@@ -356,11 +366,23 @@ import { textRoles } from '../data/tokenCatalog'
 import TextHierarchy from './TextHierarchy.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import RealApp from '@gugu/demo/RealApp'
-import GuguChatFab from '@/components/common/gugu-chat/window/GuguChatFab.vue'
+import { createProjectFixture } from '@gugu/demo/projectFixtures'
+import { createPathFileFixture } from '@gugu/demo/pathFileFixtures'
+import { createCalendarFixture, mindAccess, scheduleAccess } from '@gugu/demo/workspaceFixtures'
+
+const designFixtures = {
+  projects: createProjectFixture,
+  pathFiles: createPathFileFixture,
+  calendar: createCalendarFixture,
+  mind: mindAccess,
+  schedule: scheduleAccess,
+}
+import GuguChatFab from '@/components/common/chat/window/GuguChatFab.vue'
 import GuguChatMock from './GuguChatMock.vue'
 import SmartViewGuide from './SmartViewGuide.vue'
 import GuguChatStreamPreview from './GuguChatStreamPreview.vue'
 import ImageGenerationPreview from './ImageGenerationPreview.vue'
+import ToolCallIconsPreview from './ToolCallIconsPreview.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ControlGuide from './ControlGuide.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'

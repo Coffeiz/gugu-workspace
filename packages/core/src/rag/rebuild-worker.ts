@@ -2,10 +2,10 @@ import { sessionIndexTarget } from '@gugu/agent/rag/session-index-target'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../data/schema.js'
 import { dataContext } from '../contracts/index.js'
-import { createSqlRagPersistentIndexWriter } from './persistent-writer.js'
+import { createSqlRagPersistentIndexWriter, type RagIndexWriteFence } from './persistent-writer.js'
 import type { RagDocument } from '@gugu/agent/rag/contracts'
 
-export type RagRebuildSource = (owner:string,sourceId:string|null,signal?:AbortSignal)=>Promise<readonly RagDocument[]>
+export type RagRebuildSource = (owner:string,sourceId:string|null,signal?:AbortSignal,reportSnapshot?:(revision:string)=>void)=>Promise<readonly RagDocument[]>
 type Job={id:number;user_id:string;source_type:string;source_id:string;pending_source_ids:unknown;generation:number;attempts:number;lease_until:string}
 function ids(value:unknown):string[] {
  const parsed=typeof value==='string'?JSON.parse(value):value
@@ -38,13 +38,22 @@ export function createSqlRagRebuildWorker(db:Kysely<any>,backend:'postgres'|'sql
   const rawOwner=String(job.user_id)
   const owner=backend==='sqlite'&&/^[0-9a-f]{32}$/iu.test(rawOwner)?rawOwner.replace(/^(........)(....)(....)(....)(............)$/u,'$1-$2-$3-$4-$5'):rawOwner
   try{
-   const sourceId=ids(job.pending_source_ids)[0]||job.source_id||null
-   const documents=await sources[job.source_type]!(owner,sourceId,signal)
+   const queued=ids(job.pending_source_ids)
+   const sourceId=queued[0]||job.source_id||null
+   // PostgreSQL 每次提交可能等待 WAL。小批量共用租约和收据，SQLite 仍逐会话让出执行权。
+   const batch = backend==='postgres' && job.source_type==='conversation' && sessionIndexTarget(sourceId)
+     ? queued.slice(0,8).filter(id=>sessionIndexTarget(id)) : []
+   const consumed = new Set(batch.length ? batch : [sourceId])
+   let snapshotRevision: string | undefined
+   const source = sources[job.source_type]!
+   const documents = backend === 'sqlite' && job.source_type === 'memory'
+     ? await source(owner, sourceId, signal, revision => { snapshotRevision = revision })
+     : await source(owner, sourceId, signal)
    signal?.throwIfAborted()
    // Memory rebuild reads the complete owner index, so its write must replace the whole
    // owner/source projection even when an upstream event carries one leaf source id.
    const writeSourceId=job.source_type==='memory'?null:sourceId
-   await writer.replaceFenced(owner,job.source_type,writeSourceId,documents,{
+   const fence:RagIndexWriteFence={
     before:async tx=>{
      const checkTime=stamp(clock())
      const lock=backend==='postgres'?sql`FOR UPDATE`:sql``
@@ -54,10 +63,20 @@ export function createSqlRagRebuildWorker(db:Kysely<any>,backend:'postgres'|'sql
     after:async tx=>{
      const finish=stamp(clock())
      if(finish>=lease)throw new Error('RAG 任务租约已失效')
-     const pending=ids(job.pending_source_ids).filter(id=>id!==sourceId),next=pending.length?'queued':'ready'
-     await sql`UPDATE rag_index_jobs SET status=${next},completed_generation=${job.generation},pending_source_ids=${JSON.stringify(pending)},next_attempt_at=${pending.length?finish:null},lease_until=NULL,last_error_code=NULL,last_succeeded_at=${finish},updated_at=${finish} WHERE id=${job.id} AND generation=${job.generation}`.execute(tx)
+     const pending=queued.filter(id=>!consumed.has(id)),next=pending.length?'queued':'ready'
+     // 只在同一份快照的投影和任务收据共同提交时记录版本；失败、过期或撤回不发布。
+     const snapshot = snapshotRevision === undefined ? sql`` : sql`version=${snapshotRevision},`
+     await sql`UPDATE rag_index_jobs SET ${snapshot} status=${next},completed_generation=${job.generation},pending_source_ids=${JSON.stringify(pending)},next_attempt_at=${pending.length?finish:null},lease_until=NULL,last_error_code=NULL,last_succeeded_at=${finish},updated_at=${finish} WHERE id=${job.id} AND generation=${job.generation}`.execute(tx)
     },
-   },signal)
+   }
+   if (batch.length > 1) {
+    const targets = [{ id:batch[0]!, documents }]
+    for (const id of batch.slice(1)) {
+     signal?.throwIfAborted()
+     targets.push({ id, documents:await source(owner,id,signal) })
+    }
+    await writer.replaceSessionBatch(owner,targets,fence,signal)
+   } else await writer.replaceFenced(owner,job.source_type,writeSourceId,documents,fence,signal)
    return 'ready'
   }catch(error){
    const failed=stamp(clock()),retry=stamp(new Date(clock().getTime()+Math.min(300,5*2**Math.min(Math.max(job.attempts-1,0),6))*1000))
@@ -111,13 +130,27 @@ export async function enqueueAgentRagRebuildInTransaction(db:Kysely<any>,backend
  await enqueueAgentRagRebuildTx(db,owner,sourceType)
 }
 
-/** 普通回复只重建发生变化的会话。首次建库和已排队的完整重建必须覆盖所有会话。 */
-export async function enqueueSqliteSessionIndex(tx: Transaction<Database>, rawOwner: string, sessionId: number, previousBaseline: number) {
+// 仅用于运行时观察到的本地记忆快照。显式修改、撤回与忘记仍走原来的即时失效事务。
+export async function reconcileSqliteMemoryIndex(tx: Transaction<any>, rawOwner: string, revision: string | number, warmVectors: boolean) {
  const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
+ const { rows } = await sql`SELECT 1 FROM rag_index_jobs WHERE user_id=${owner} AND source_type='memory'
+   AND status='ready' AND generation=completed_generation AND version=${String(revision)} AND version<>''`.execute(tx)
+ if (!rows.length) return enqueueAgentRagRebuildTx(tx, owner, 'memory')
+ // 向量配置变化只需要预热；相同版本的词法投影在此期间仍有效。
+ if (warmVectors) await sql`UPDATE rag_index_jobs SET status='queued',generation=generation+1,
+   next_attempt_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,attempts=0
+   WHERE user_id=${owner} AND source_type='memory'`.execute(tx)
+}
+
+/** 普通回复只重建发生变化的会话。首次建库和已排队的完整重建必须覆盖所有会话。 */
+export async function enqueueSessionIndex(tx: Kysely<Database>, backend: 'sqlite' | 'postgres', rawOwner: string, sessionId: number, previousBaseline: number) {
+ const normalized = dataContext(rawOwner).ownerId
+ const owner = backend === 'sqlite' ? normalized.replaceAll('-', '') : normalized
+ const lock = backend === 'postgres' ? sql`FOR UPDATE` : sql``
  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) throw new Error('会话标识无效')
  const { rows } = await sql<{ status: string; pending_source_ids: string | null; source_id: string }>
   `SELECT status,pending_source_ids,source_id FROM rag_index_jobs
-   WHERE user_id=${owner} AND source_type='conversation'`.execute(tx)
+   WHERE user_id=${owner} AND source_type='conversation' ${lock}`.execute(tx)
  const current = rows[0]
  const pending = new Set(ids(current?.pending_source_ids))
  if (current && current.status !== 'ready' && !pending.size && current.source_id) pending.add(current.source_id)

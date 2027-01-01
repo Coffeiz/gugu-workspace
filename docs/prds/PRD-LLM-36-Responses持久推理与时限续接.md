@@ -4,7 +4,7 @@
 > 创建：2026-12-26
 > 最近更新：2026-12-28
 > 所属层：Model Gateway、Core 执行上下文、GuguChat
-> 关联模块：[Gateway](../../packages/model-gateway/README.md)、[Responses](../../packages/model-gateway/src/providers/openai/responses.ts)、[历史投影](../../packages/model-gateway/src/providers/openai/history.ts)、[推理强度](../../apps/ui/src/shared/components/common/gugu-chat/composer/useChatReasoning.ts)、[推理等级滑条](../../apps/ui/src/shared/components/common/gugu-chat/composer/ChatEffortSlider.vue)
+> 关联模块：[Gateway](../../packages/model-gateway/README.md)、[Responses](../../packages/model-gateway/src/providers/openai/responses.ts)、[历史投影](../../packages/model-gateway/src/providers/openai/history.ts)、[推理强度](../../apps/ui/src/shared/components/common/chat/composer/useChatReasoning.ts)、[推理等级滑条](../../apps/ui/src/shared/components/common/chat/composer/ChatEffortSlider.vue)
 > 关联文档：[目标任务生命周期与续跑](PRD-AGENT-7-目标任务生命周期与续跑.md)、[上下文与子 Agent](PRD-AGENT-8-可组合上下文与子Agent运行时.md)
 > 协议依据：[OpenAI Persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning)，2026-12-26 核对。此能力处于 Beta，发布前须复核。
 

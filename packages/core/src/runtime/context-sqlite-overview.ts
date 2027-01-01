@@ -113,9 +113,9 @@ export async function readSqliteAgentOverviewData(db: Kysely<Database>, identity
 /** 桌面与 Web 共用 Core 的动态快照格式化规则。 */
 export function formatSqliteAgentOverview(data: SqliteAgentOverviewData, memoryBlock: string,
   files: Record<string, Json> = {}, knowledge: readonly Record<string, unknown>[] = [],
-  channels?: Readonly<Record<string, boolean>>): string {
+  channels?: Readonly<Record<string, boolean>>, source: string | null = null): string {
   return buildAgentDynamicSnapshot({
-    memoryBlock, sourceBlock: channels ? formatAgentSource(null, channels, false) : '', projectBlock: formatAgentProjects(data.projects),
+    memoryBlock, sourceBlock: channels ? formatAgentSource(source, channels, false) : '', projectBlock: formatAgentProjects(data.projects),
     events: data.events as Array<{ date: string; title: string }>,
     notes: data.notes as Array<{ title: string | null; content: string; capturedAt: string }>,
     files: files as unknown as Parameters<typeof buildAgentDynamicSnapshot>[0]['files'], knowledge,

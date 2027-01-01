@@ -38,6 +38,8 @@ function scheduledPrompt(request: string): string {
 
 test('生产 Host 立即运行经真实模型协议和任务工具续轮投递，试运行保留原任务', {
   skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis',
+  // 多个真实 Host 投递场景串行运行，较慢主机上的整组耗时可超过默认 120 秒。
+  timeout: 360_000,
 }, async () => {
   const schema = `scheduled_main_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: pgUrl })
@@ -309,7 +311,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
         last_run_at timestamptz,last_run_failed boolean,cron text DEFAULT '* * * * *',interval_minutes integer,
         event_id integer,reminder_lead_minutes integer,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),execution_mode text DEFAULT 'agent');
       CREATE TABLE projects(id int PRIMARY KEY,user_id uuid,name text,status text,priority text,start_date date,deadline date,
-        done_at timestamptz,contact_name text,summary text,stages_json text,deleted_at timestamptz,archived boolean,created_at timestamptz DEFAULT now());
+        done_at timestamptz,contact_name text,summary text,current_stage text,stages_json text,deleted_at timestamptz,archived boolean,created_at timestamptz DEFAULT now());
       CREATE TABLE calendar_events(user_id uuid,date text,title text,deleted_at timestamptz,id serial,time text);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,display_name text,ext text,space text,project_id int,
         deleted_at timestamptz,updated_at timestamptz,storage_key text,storage_backend text,size_bytes int,mime_type text,path text,version int DEFAULT 1,created_at timestamptz DEFAULT now());

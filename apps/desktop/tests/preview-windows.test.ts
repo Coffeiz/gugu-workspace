@@ -48,11 +48,13 @@ vi.mock('electron', () => ({
   screen: {
     getCursorScreenPoint: () => ({ x: -500, y: 250 }),
     getDisplayNearestPoint: () => ({ workArea: { x: -900, y: 40, width: 900, height: 760 } }),
+    getDisplayMatching: () => ({ id: 1, workArea: { x: -900, y: 40, width: 900, height: 760 } }),
   },
 }))
 
 vi.mock('../src/main/platform/windows.js', () => ({
   desktopWindowMaterial: () => ({}), secureWindow: vi.fn(),
+  resolveMainWindowBoundsToSave: (input: { bounds: { x: number; y: number; width: number; height: number } }) => input.bounds,
   presentDesktopSecondaryWindow: async (window: { loadURL(url: string): Promise<void>; show(): void }, url: string) => {
     await window.loadURL(url)
     window.show()
@@ -316,6 +318,14 @@ it('原生预览尺寸跨文件格式复用并限制在当前屏幕内', () => {
   const lastSize = { width: 920, height: 510 }
   for (const ext of ['png', 'pdf', 'xlsx'])
     expect(desktopPreviewBounds({ ext }, area, lastSize)).toMatchObject({ x: 100, y: 95, width: 800, height: 510 })
+})
+
+it('原生预览保留已保存的跨屏位置并夹在所在屏幕可用范围内', () => {
+  const secondary = { x: 1440, y: 25, width: 1200, height: 800 }
+  expect(desktopPreviewBounds({ ext: 'pdf' }, secondary, { x: 1620, y: 110, width: 700, height: 600 }))
+    .toMatchObject({ x: 1620, y: 110, width: 700, height: 600 })
+  expect(desktopPreviewBounds({ ext: 'pdf' }, secondary, { x: 2500, y: 900, width: 700, height: 600 }))
+    .toMatchObject({ x: 1940, y: 225, width: 700, height: 600 })
 })
 
 it('独立预览窗只切换同目录的图片，定位操作跟随当前图片', async () => {

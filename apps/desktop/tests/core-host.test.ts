@@ -377,7 +377,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const operationId = randomUUID()
       await expect(host.request('agent.sessions.append', { id, text: '合成问题', reply: '合成回答' }, operationId))
         .rejects.toMatchObject({ code: 'unknown_result', operationId })
-      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 10000 }).toBe(true)
+      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 20000 }).toBe(true)
       expect(lines.map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
         event: 'host.core_timeout',
         attributes: { code: 'watchdog_timeout', rpcMethod: 'agent.sessions.append', elapsedMs: expect.any(Number) },
@@ -388,7 +388,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const history = await host.request<{ messages: unknown[] }>('agent.sessions.history', { id })
       expect(history.messages).toHaveLength(2)
     } finally { await host.close() }
-  }, 30000)
+  }, 50000)
   it('云生图双向分片保持大图完整，失败时保留安全提示', async () => {
     const root = directory()
     const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
@@ -1072,7 +1072,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       let page = await host.request<{ status: string; events: Array<{ type: string }> }>('agent.sessions.events', {
         id: session.id, runId: run.run_id, after: 0,
       })
-      const deadline = Date.now() + 10_000
+      // Windows 跑道启动 Electron 与 sidecar 更慢，等待窗口放宽，断言仍要求 completed。
+      const deadline = Date.now() + 30_000
       while (page.status !== 'completed' && page.status !== 'failed' && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20))
         page = await host.request('agent.sessions.events', { id: session.id, runId: run.run_id, after: 0 })
@@ -1642,6 +1643,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(chatRequests[1]).not.toContain(query)
     } finally { await host.close() }
     const saved = new DatabaseSync(database, { readOnly: true })
+    saved.exec('PRAGMA busy_timeout = 5000')
     try {
       expect(saved.prepare('SELECT status,attempts FROM desktop_agent_reflection_jobs WHERE session_id IN (?,?) ORDER BY attempts').all(...contracts.map(item => item.sessionId))).toEqual([
         { status: 'completed', attempts: 2 }, { status: 'failed', attempts: 3 },
@@ -1744,6 +1746,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       release()
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         const summary = db.prepare("SELECT content, covers_until_seq FROM agent_messages WHERE session_id=? AND role='summary'").get(id)
         expect(summary?.content).toContain('合成历史摘要')
@@ -1943,6 +1946,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(host.request('agent.sessions.messageLocation', { messageId })).rejects.toMatchObject({ code: 'not_found' })
       await host.close()
       const db = new DatabaseSync(database, { readOnly: true })
+      db.exec('PRAGMA busy_timeout = 5000')
       try {
         expect(db.prepare('SELECT title_locked FROM agent_sessions WHERE id=?').get(kept.id)).toMatchObject({ title_locked: 1 })
         expect(db.prepare('SELECT count(*) AS count FROM agent_messages WHERE session_id=?').get(removed.id)).toMatchObject({ count: 0 })

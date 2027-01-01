@@ -300,7 +300,8 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('列表 compact proxy 只会收窄，窄项目文件区不会抓起一帧反向变宽', () => {
-    expect((runtimeSetup.match(/width: 'min\(300px, 100%\)'/g) ?? []).length).toBe(2)
+    expect(runtimeSetup).toContain("const compactWidth = 'min(300px, 100%)'")
+    expect(runtimeSetup.match(/width: compactWidth\b/g)).toHaveLength(2)
     expect(runtimeSetup).not.toContain("width: 'min(300px, calc(100vw - 48px))'")
   })
 

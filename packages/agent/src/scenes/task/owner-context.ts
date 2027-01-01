@@ -1,8 +1,13 @@
 import { selectScheduledAgentScene } from '../policy.js'
 import { loadContextData } from '../../context/prepare.js'
 import { assembleScheduledTaskContext } from './context.js'
-import type { ContextSourceSelection, RunIdentity } from '../../models.js'
+import type { ContextSourceSelection, Json, RunIdentity } from '../../models.js'
 import type { ContextDataPorts, ContextSourcePorts } from '../../ports.js'
+
+function preferences(value: Json | undefined): Record<string, Json> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, Json> : {}
+}
+
 type ScheduledTaskExecutionPlan = {
   id: string
   ownerId: string
@@ -48,8 +53,8 @@ export function createScheduledTaskContextLoader(options: {
 
   const selection: ContextSourceSelection = {
     modelIdentity, contextWindow, locale: 'zh-CN', groupChat: Boolean(options.task.groupScope), workspaceBinding: null,
-    scene: selectScheduledAgentScene(task.channels, Boolean(task.groupScope)),
-    contextPolicy: { loadOwnerContext: !options.task.groupScope, memoryEnabled: options.memoryEnabled && !options.task.groupScope },
+    scene: selectScheduledAgentScene(task.channels),
+    contextPolicy: { loadOwnerContext: true, memoryEnabled: options.memoryEnabled },
   }
   const dataPorts: ContextDataPorts = {
     async loadProjects() { return [] },
@@ -67,10 +72,9 @@ export function createScheduledTaskContextLoader(options: {
       throw new Error('定时任务上下文身份不匹配')
 
     const data = await loadContextData(identity, selection.contextPolicy, dataPorts, signal, options.task.payload)
-    if (task.groupScope) {
-      data.imChannels = { [task.groupScope.platform]: true }
-      if (options.loadGroupStyle) data.stylePreferences = await options.loadGroupStyle(identity, signal)
-    }
+    // 群投递与 owner 任务读取同一份资料，只在已有人格设置上叠加群人格。
+    if (task.groupScope && options.loadGroupStyle)
+      data.stylePreferences = { ...preferences(data.stylePreferences), ...preferences(await options.loadGroupStyle(identity, signal)) }
     const style = data.stylePreferences
     const locale = style && typeof style === 'object' && !Array.isArray(style) ? style.locale : undefined
     const selected = typeof locale === 'string' ? { ...selection, locale } : selection

@@ -20,7 +20,7 @@
         </div>
         <div class="provider-input-row">
           <span v-if="test.msg" :title="test.msg" class="test-message" :class="{ success: test.ok, error: !test.ok }">{{ test.msg }}</span>
-          <button class="btn-ghost" :title="t('profileToolUi.testCurrent')" :disabled="test.loading" @click="$emit('test')">{{ test.loading ? t('searchConfigUi.saving') : t('searchConfigUi.testConnection') }}</button>
+          <ActionButton fit variant="secondary" :title="t('profileToolUi.testCurrent')" :disabled="test.loading" @click="$emit('test')">{{ test.loading ? t('searchConfigUi.saving') : t('searchConfigUi.testConnection') }}</ActionButton>
           <AdminSelect
             :model-value="draft.image_search_provider"
             :options="providerOptions"
@@ -30,7 +30,7 @@
           <input
             v-model="draft[draft.image_search_provider === 'deepseek' ? 'image_search_deepseek_api_key' : 'baidu_qianfan_api_key']"
             type="password"
-            class="behavior-input provider-key-input"
+            class="form-input provider-key-input"
             autocomplete="new-password"
             :placeholder="t('searchConfigUi.providerKeyPlaceholder')"
           />
@@ -39,15 +39,15 @@
 
       <div class="behavior-item">
         <div class="behavior-label"><span>{{ t('searchConfigUi.defaultCount') }}</span><span class="behavior-desc">{{ t('searchConfigUi.countHint') }}</span></div>
-        <input v-model.number="draft.image_search_default_count" type="number" class="behavior-input number-input" min="1" max="20" />
+        <input v-model.number="draft.image_search_default_count" type="number" class="form-input number-input" min="1" max="20" />
       </div>
       <div class="behavior-item">
         <div class="behavior-label"><span>{{ t('searchConfigUi.dailyLimit') }}</span><span class="behavior-desc">{{ t('searchConfigUi.byUser') }}</span></div>
-        <input v-model.number="draft.image_search_limit_daily" type="number" class="behavior-input number-input" min="1" />
+        <input v-model.number="draft.image_search_limit_daily" type="number" class="form-input number-input" min="1" />
       </div>
       <div class="behavior-item">
         <div class="behavior-label"><span>{{ t('searchConfigUi.timeout') }}</span><span class="behavior-desc">{{ t('searchConfigUi.timeoutHint') }}</span></div>
-        <input v-model.number="draft.image_search_timeout_seconds" type="number" class="behavior-input number-input" min="5" max="60" />
+        <input v-model.number="draft.image_search_timeout_seconds" type="number" class="form-input number-input" min="5" max="60" />
       </div>
     </div>
 
@@ -55,13 +55,14 @@
       <span class="save-hint" :class="{ error: !!error }">
         <template v-if="saved">{{ t('searchConfigUi.saved') }}</template><template v-else-if="error">{{ error }}</template>
       </span>
-      <button class="btn-ghost" @click="$emit('reset')">{{ t('searchConfigUi.undo') }}</button>
-      <button class="btn-primary" :disabled="saving" @click="$emit('save')">{{ saving ? t('searchConfigUi.saving') : t('searchConfigUi.save') }}</button>
+      <ActionButton fit variant="secondary" @click="$emit('reset')">{{ t('searchConfigUi.undo') }}</ActionButton>
+      <ActionButton fit :disabled="saving" @click="$emit('save')">{{ saving ? t('searchConfigUi.saving') : t('searchConfigUi.save') }}</ActionButton>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -94,20 +95,16 @@ const { t } = useI18n()
 .image-search-card .behavior-label { display:flex; flex:1; min-width:0; flex-direction:column; gap:var(--space-xs); }
 .image-search-card .behavior-label span:first-child { font-size:var(--font-size-ui); font-weight:var(--font-weight-medium); color: var(--content-secondary); }
 .image-search-card .behavior-desc { font-size:var(--font-size-sm); line-height:1.45; color: var(--content-secondary); }
-.provider-input-row { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-sm); min-width:0; }
-.provider-input-row > .btn-ghost,
-.provider-input-row > .behavior-input { min-height: var(--control-height-md); box-sizing:border-box; }
-.provider-key-input { width:280px; flex:0 0 280px; }
-.image-search-card .behavior-input { border-radius:8px; padding:6px 10px; font-size:var(--font-size-ui); font-weight:var(--font-weight-medium); text-align:center; outline:none; }
+.provider-input-row { flex:0 1 500px; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--space-xs); min-width:0; }
+.provider-key-input { min-width:0; flex:1 1 160px; }
 .image-search-card .test-message { max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--font-size-sm); }
 .test-message.success { color:#4caf7d; }.test-message.error { color:#e07070; }
-.image-search-card .card-actions { display:flex; align-items:center; gap:var(--space-sm); margin-top:0; padding-top:14px; border-top:1px solid var(--panel-divider); }
-.image-search-card .card-actions > .btn-ghost,
-.image-search-card .card-actions > .btn-primary { min-height: var(--control-height-md); box-sizing:border-box; }
+.image-search-card .card-actions { display:flex; align-items:center; gap:var(--space-xs); margin-top:0; padding-top:14px; border-top:1px solid var(--panel-divider); }
 .image-search-card .save-hint { flex:1; font-size:var(--font-size-sm); color:#5ab899; }.image-search-card .save-hint.error { color:#e07878; }
-.image-search-card .btn-ghost,.image-search-card .btn-primary { padding:6px 14px; border-radius:9px; font-size:var(--font-size-ui); cursor:pointer; }
-.image-search-card .btn-ghost { border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.06); color: var(--content-secondary); }
-.image-search-card .btn-primary { border:0; background:var(--action-primary-bg); color:#fff; font-weight:var(--font-weight-medium); transition:filter var(--motion-hover-control) var(--motion-ease-standard); }
-.image-search-card .btn-primary:hover:not(:disabled) { filter:brightness(1.1); }
-.image-search-card button:disabled { opacity:.5; cursor:default; }
+@media (max-width: 760px) {
+  .image-search-card .behavior-item:has(.provider-input-row) { align-items:stretch; flex-direction:column; }
+  .provider-input-row { flex-basis:auto; }
+  .image-search-card .card-actions { flex-wrap:wrap; }
+  .image-search-card .save-hint { flex-basis:100%; }
+}
 </style>

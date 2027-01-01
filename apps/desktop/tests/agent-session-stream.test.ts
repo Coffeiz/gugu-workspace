@@ -247,3 +247,27 @@ it('桌面发送回执后断开，再续看同一个 Run，不重新提交或取
   expect(request.mock.calls.filter(([method]) => method === 'agent.sessions.startRun')).toHaveLength(1)
   expect(request.mock.calls.some(([method]) => method === 'agent.sessions.cancelRun')).toBe(false)
 })
+
+it.each([
+  { eventsOnly: true, confirmed: true, done: true, reads: 0 },
+  { eventsOnly: false, confirmed: true, done: true, reads: 1 },
+  { eventsOnly: true, confirmed: false, done: true, reads: 1 },
+  { eventsOnly: true, confirmed: true, done: false, reads: 1 },
+])('桌面流只在消费完整事件后省略历史回填 $eventsOnly/$confirmed/$done', async ({ eventsOnly, confirmed, done, reads }) => {
+  const request = vi.fn(async <T,>(method: string): Promise<T> => {
+    if (method === 'agent.sessions.startRun')
+      return { run_id: 'synthetic-run', ...(confirmed ? { session_id: 7, user_message_id: 42 } : {}) } as T
+    if (method === 'agent.sessions.events') return {
+      events: done ? [{ type: 'done', run_id: 'synthetic-run' }] : [], cursor: 2, status: 'completed', hasMore: false,
+    } as T
+    if (method === 'agent.sessions.messages') return [{ id: 42 }] as T
+    return null as T
+  })
+  const model = { resolveRunModelSelection: async () => ({ id: 'model-1', config: {} }) } as unknown as ReturnType<typeof createDesktopAgentModelService>
+  const handler = agentSessionHandlers({ request }, model)[DESKTOP_CHANNELS.agentSessions]
+  const received = vi.fn()
+  const result = await handler({ action: 'send', id: 7, operationId: crypto.randomUUID(), text: '合成请求', stream: true, eventsOnly }, received)
+  expect(request.mock.calls.filter(([method]) => method === 'agent.sessions.messages')).toHaveLength(reads)
+  expect(result).toEqual(reads ? [{ id: 42 }] : [])
+  if (done) expect(received).toHaveBeenCalledWith(expect.objectContaining({ event: { type: 'done', run_id: 'synthetic-run' } }))
+})

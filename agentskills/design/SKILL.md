@@ -62,7 +62,9 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 纯图标操作使用 `ActionButton icon-only`，提供本地化 `aria-label`，刷新使用 `RefreshButton`。紧凑行用 SM 方形，表单同行用 MD 方形。禁止用 `fit` 或在调用处补宽高和内边距。
 
-控件按所在行选尺寸。行内操作、胶囊和常规分段内项用 SM（30px，12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。表单、下拉触发器、侧栏导航和弹窗底部操作用 MD（36px，13px）。个人设置的文字输入和同行操作用 MD（36px）。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。设置下拉触发器与独立操作按钮用 SM 高度（30px），宽度按内容自适应。桌面独立登录和注册的底部按钮同样用 SM，标题与关闭按钮放在同一行居中对齐。普通表单输入框、选择器、日期控件与同行操作统一 MD，高度和上下沿都要对齐。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。复用 ActionButton、SegmentedTabs、SelectPopup 与共享胶囊，禁止用页面局部高度覆盖组件。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
+控件按使用场景选尺寸。Desktop、Web 的个人设置和 Admin 设置区统一 SM（30px），单行输入、下拉触发器、同行及独立操作等高，同组控件间距 XS（4px）。个人设置由 `.pm-content-body` 提供尺寸，其他设置区在容器上使用 `.settings-controls`，复用 `.form-input`、`SelectPopup` 和 `ActionButton`。禁止按控件顺序、相邻选择器或局部固定高度修补尺寸。新增组合需验证「下拉 + 输入 + 测试 + 保存」在正常、禁用和换行时上下沿对齐。
+
+普通业务表单、独立登录与注册输入框、侧栏和普通弹窗底部操作用 MD（36px，13px）。桌面独立登录与注册的底部按钮保留 SM。上置字段标题用 `.form-field-title`（12px、600、`--content-heading`）。胶囊和常规分段内项用 SM（12px medium），下拉菜单、右键菜单和普通单行选项用 SM 高度配 13px regular，选中用 medium。互斥模式优先用 SegmentedTabs，等宽铺满用 stretch。详见[控件尺寸与组合](references/typography-spacing.md#控件尺寸与组合)，同步维护 `/design` 第 05 节的真实组件示例。
 
 个人设置、邮箱、联系人和智能体的侧栏选项共用组件令牌 `--sidebar-tab-height`，默认引用 `--control-height-md`（36px）。使用 `border-box` 与 `min-height`，双行账号信息或放大字体时允许撑高。同组行距使用 `--option-gap`。保留各自的选中和焦点状态，主导航和工具栏沿用各自的尺寸。调整后在开发环境 `/design` 的「侧栏导航」面板检查四组示例，并核对实际邮箱双行账号。
 
@@ -93,8 +95,8 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
 
 ### 表格与网格的交互层
 
-- 表头、隔行纹理和周末颜色保留在单元格底层。选中与悬停复用 `components/cell-overlay.css`，只切换各自覆盖层的透明度，避免相互覆盖。
-- 新网格挂 `.cell-overlay`，按行反馈的表格挂 `.cell-table-rows`。变更后在亮暗主题中跨表头、普通行和条纹行拖选，同时检查取消、链接点击与减少动态效果。详见 [前端设计规范](references/frontend-design.md#表格与网格)。
+- 表头和周末颜色保留在单元格底层。选中与悬停复用 `components/cell-overlay.css`，只切换各自覆盖层的透明度，避免相互覆盖。
+- 新网格挂 `.cell-overlay`，按行反馈的表格挂 `.cell-table-rows`。变更后在亮暗主题中跨表头与正文行拖选，同时检查取消、链接点击与减少动态效果。详见 [前端设计规范](references/frontend-design.md#表格与网格)。
 
 ### 玻璃主题的边框令牌陷阱（多次踩坑）
 
@@ -127,3 +129,12 @@ Desktop、Web Host、SaaS Web 和两套 Admin 统一使用 [文字令牌](../../
   而不是去改公共组件的默认值——默认值方向改动曾导致全站回归，不允许再动。
 - 见到旧代码里遗留的 `.xxx-chev { transform: rotate(-90deg) }` 手写箭头，顺手替换为
   FlipChevron；替换时注意保留原尺寸（`size`）与过渡时长（`transition`）。
+
+### 同类工具栏、浮动条与抽屉的尺寸对齐
+
+历史上多次出现「不同页面工具栏高度不一致」「画布底部工具栏与右侧抽屉厚度、按钮圆、图标、间距和 hover/active 态不一致」的漂移。新增或修改同类容器时遵循以下约束：
+
+- **单一派生令牌驱动尺寸**：禁止把同一几何尺寸在多处写死成裸像素（如 `50px`、`36px`、`18px`、`7px`）。外框厚度由内部控件尺寸与间距派生，或反向由同一令牌（如 `--toolbar-row-height`、`--canvas-toolbar-height`）计算内边距；收起态/展开态、以及对应的加载骨架屏必须引用同一公式。
+- **同心圆角与等距边距**：圆形/药丸按钮放在带 `1px` 边框的药丸容器内时，内边距统一按 `calc((容器厚度 - 按钮尺寸 - 2px) / 2)` 计算，保证上下左右边距相等且内外圆角同心；不要用 `space-evenly` 导致某一边比另一边宽。
+- **图标、间距与状态成组同步**：成对出现的工具栏/抽屉必须同时对齐 **按钮尺寸**（如 `--control-height-md`）、**图标令牌**（如 `--icon-size-md`）、**相邻间距**（如 `--space-xs`）、**圆角令牌**（如 `--radius-pill`）、**hover/active 浓度** 与 **过渡令牌**（`--motion-hover-control` / `--motion-ease-standard`）。改动其中一处时，顺手对照相邻同类组件及 `WorkspaceRouteSkeleton.vue` 一起核对。
+- **跨层滚动与浮层归属**：带 `overflow: hidden` 的浮动壳层内的滚动容器必须显式约束 `max-height`（与运行时 `maxHeight` 一致），固定区（搜索框/页脚）放在滚动容器之外作为兄弟节点；覆盖层滚动条使用负向偏移将滑块收在壳层内侧，并核对明暗主题下选中控件使用填充令牌（`--action-primary-fill`）而非前景令牌（`--action-primary`）。

@@ -6,7 +6,7 @@ import { imagePreviewSource } from './image-preview.js'
 /** Agent 工具气泡的稳定名称映射。工具事件只保存 toolName，显示文案随界面语言变化。 */
 export const toolNames = {
   'zh-CN': {
-    agent_list: '列出智能体', agent_create: '创建智能体', agent_read: '查看智能体', agent_send: '发送消息', agent_set: '智能体设置',
+    agent_list: '列出智能体', agent_create: '创建智能体', agent_read: '查看智能体', agent_send: '发送消息', agent_set: '智能体设置', agent_usage: '查询额度',
     agent_respond: '答复智能体',
     agent_create_target: '创建 {target}',
     agent_send_target: '联系 {target}',
@@ -43,7 +43,7 @@ export const toolNames = {
     list_scheduled_tasks: '查看定时任务', create_scheduled_task: '新建定时任务', update_scheduled_task: '更新定时任务', delete_scheduled_task: '删除定时任务', list_trash: '查看回收站', restore_item: '还原回收项', permanent_delete: '永久删除', background_task: '管理后台任务', shell: '执行终端操作', web_download: '下载到文件库', http_get: '抓取网页', list_recent_attachments: '查最近暂存的附件',
   },
   'ja-JP': {
-    agent_list: 'エージェント一覧', agent_create: 'エージェント作成', agent_read: '状態を確認', agent_send: 'メッセージ送信', agent_set: 'エージェント設定',
+    agent_list: 'エージェント一覧', agent_create: 'エージェント作成', agent_read: '状態を確認', agent_send: 'メッセージ送信', agent_set: 'エージェント設定', agent_usage: '利用枠を確認',
     agent_respond: 'エージェントに回答',
     agent_create_target: '{target} を作成',
     agent_send_target: '{target} に連絡',
@@ -80,7 +80,7 @@ export const toolNames = {
     list_scheduled_tasks: '定期タスクを表示', create_scheduled_task: '定期タスクを作成', update_scheduled_task: '定期タスクを更新', delete_scheduled_task: '定期タスクを削除', list_trash: 'ごみ箱を表示', restore_item: 'ごみ箱から復元', permanent_delete: '完全に削除', background_task: 'バックグラウンドタスクを管理', shell: 'ターミナル操作を実行', web_download: 'ファイル庫にダウンロード', http_get: 'ウェブから取得 / ページを読む', list_recent_attachments: '最近の一時添付を検索',
   },
   'en-US': {
-    agent_list: 'List agents', agent_create: 'Create agent', agent_read: 'Read agent', agent_send: 'Send message', agent_set: 'Agent settings',
+    agent_list: 'List agents', agent_create: 'Create agent', agent_read: 'Read agent', agent_send: 'Send message', agent_set: 'Agent settings', agent_usage: 'Check usage',
     agent_respond: 'Respond to agent',
     agent_create_target: 'Create {target}',
     agent_send_target: 'Contact {target}',
@@ -127,7 +127,10 @@ export function toolLabelLocale(locale?: string | null): ToolLabelLocale {
 /** 固定工具适配器只在展示时解包，保持调用和收据的实际工具名称。 */
 function displayName(name: string) {
   // 旧会话记录仅转换展示名，不把旧工具名重新注册为可执行入口。
-  if (name === 'read_conversation') return 'session_read'
+  if (name === 'session_list') return 'agent_list'
+  if (name === 'session_read' || name === 'read_conversation') return 'agent_read'
+  if (name === 'session_set') return 'agent_set'
+  if (name === 'session_send') return 'agent_send'
   if (name === 'search_conversations') return 'session_search'
   return name === 'send_file' ? 'send_item' : canonicalAgentToolName(name)
 }

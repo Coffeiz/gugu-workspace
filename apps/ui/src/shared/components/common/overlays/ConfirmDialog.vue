@@ -17,9 +17,10 @@
           <p>{{ active.message }}</p>
         </div>
       </div>
+      <slot />
       <div class="confirm-dialog-actions app-card-actions">
         <button type="button" class="confirm-dialog-cancel" @click="settle(false)">{{ active.cancelText }}</button>
-        <button type="button" class="confirm-dialog-confirm" @click="settle(true)">{{ active.confirmText }}</button>
+        <button type="button" class="confirm-dialog-confirm" :disabled="confirmDisabled" @click="settle(true)">{{ active.confirmText }}</button>
       </div>
     </div>
   </BaseModal>
@@ -30,7 +31,7 @@ import BaseModal from './BaseModal.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 
-const props = defineProps<{ teleportTo?: string; scope?: ReturnType<typeof useConfirmDialog> }>()
+const props = defineProps<{ confirmDisabled?: boolean; teleportTo?: string; scope?: ReturnType<typeof useConfirmDialog> }>()
 const { active, settle } = props.scope ?? useConfirmDialog()
 </script>
 
@@ -39,7 +40,7 @@ const { active, settle } = props.scope ?? useConfirmDialog()
   display: flex;
   flex-direction: column;
   gap: var(--confirm-dialog-gap);
-  --card-actions-inset: var(--confirm-dialog-padding); padding: var(--confirm-dialog-padding) var(--card-actions-inset) 0;
+  --card-actions-inset: var(--card-close-inset); padding: var(--card-close-inset) var(--card-actions-inset) 0;
   color: var(--confirm-dialog-fg);
 }
 .confirm-dialog-head { display: flex; gap: var(--confirm-dialog-gap); align-items: flex-start; }

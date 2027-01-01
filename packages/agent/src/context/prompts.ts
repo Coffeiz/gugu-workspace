@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sceneAllowsPrompt, type AgentScene } from '../scenes/policy.js'
 
 export const agentPromptDefaults = fileURLToPath(new URL('../../../core/resources/prompts/', import.meta.url))
 export const agentPromptFiles = {
@@ -30,4 +31,13 @@ export function readAgentPromptSet(overrides?: string) {
     skills: readAgentPrompt(skills, overrides),
     policy: readAgentPrompt(policy, overrides),
   }
+}
+
+/** 按场景读取智能界面提示词；不支持的呈现场景直接返回 undefined。 */
+export function readAgentSmartViewPrompt(scene: AgentScene = 'default', overrides?: string): string | undefined {
+  return sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', overrides) : undefined
+}
+
+export function readImGroupRules(groupChat: boolean, overrides?: string): string | undefined {
+  return groupChat ? readAgentPrompt('im/group_chat.md', overrides) : undefined
 }

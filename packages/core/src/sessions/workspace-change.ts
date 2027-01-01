@@ -16,7 +16,7 @@ type Input = {
 }
 type Result = {
   session_id: number
-  platform: 'gugu'
+  driver: 'gugu'
   previous: Workspace
   current: Workspace
   changed: boolean
@@ -104,7 +104,7 @@ export async function sessionWorkspaceChange(db: Kysely<Database>, backend: Back
   const previous = await resolveSessionWorkspace(db, backend, user, original, input.directories) ?? { workspace_id: String(original), workspace_name: '已失效' }
   const current = await resolveSessionWorkspace(db, backend, user, input.workspace, input.directories)
   if (!current) throw new CoreError('not_found', '工作区不存在或不可用')
-  const result: Result = { session_id: id, platform: 'gugu', previous, current,
+  const result: Result = { session_id: id, driver: 'gugu', previous, current,
     changed: previous.workspace_id !== current.workspace_id, effective_from: 'next_run', active_run_affected: false }
   const version = JSON.stringify([row.title, row.context_epoch, previous, current, input.selfRun])
   if (!input.confirmed || !result.changed) return { result, version, title: row.title }

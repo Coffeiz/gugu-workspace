@@ -19,7 +19,7 @@ import { CONNECTION_STATE_LABELS } from '../utils/labels'
 import type { NativeDriver } from '../types'
 
 const props = defineProps<{ initialDriver?: NativeDriver }>()
-const drivers: NativeDriver[] = ['codex', 'antigravity', 'dsh', 'workbuddy']
+const drivers: NativeDriver[] = ['codex', 'antigravity', 'dsh', 'minimax', 'workbuddy']
 const id = ref<NativeDriver>(props.initialDriver ?? 'codex')
 const service = createExternalClient()
 const agents = useExternalAgents(service, true)
@@ -146,6 +146,8 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
             <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('switch')">{{ change }}</ActionButton>
             <ActionButton size="sm" fit variant="secondary" :disabled="busy" @click="apply('logout')">{{ signOut }}</ActionButton>
           </template>
+          <ActionButton size="sm" v-else-if="id === 'minimax' && (['installed', 'needs_login', 'available'].includes(conn.state) || conn.failureStage === 'login')" fit :variant="conn.state === 'available' ? 'secondary' : 'primary'" :disabled="busy"
+            @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : conn.state === 'available' ? local('重新登录', 'Sign in again', '再ログイン') : loginLabel(conn) }}</ActionButton>
           <ActionButton size="sm" v-else-if="manual(id) && (['installed', 'needs_login'].includes(conn.state) || conn.failureStage === 'login')" fit :disabled="busy"
             @click="run(() => agents.probe(id,true,true))">{{ agents.loggingIn.value ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}</ActionButton>
         </div>
@@ -184,7 +186,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .driver-picker button { display: flex; align-items: center; justify-content: center; gap: var(--space-xs); flex: 1 0 auto; padding-inline: var(--space-md); min-height: var(--control-height-sm); border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; font: inherit; color: var(--content-secondary); cursor: pointer; }
 .driver-picker button:hover:not([aria-pressed=true]) { background: var(--surface-soft); }
 .driver-picker button[aria-pressed=true] { color: var(--content-primary); font-weight: var(--font-weight-medium); }
-.setting { display: flex; gap: var(--space-sm); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
+.setting { display: flex; gap: var(--space-xs); align-items: center; padding-block: var(--settings-divider-gap); border-bottom: 1px solid var(--panel-divider); }
 .setting > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @container (max-width: 460px) {
   .installation-setting { flex-wrap: wrap; }
@@ -199,8 +201,8 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: var(--control-height-sm);
-  padding-inline: var(--space-xs);
+  min-height: 0;
+  padding: 2px var(--space-xs);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -212,7 +214,7 @@ function apply(action: 'enabled' | 'showUsage' | 'switch' | 'logout', value = fa
 .detect-button::before {
   content: '';
   position: absolute;
-  inset: var(--space-xs) 0;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   border-radius: var(--radius-xs);

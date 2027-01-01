@@ -12,7 +12,7 @@ import { databaseTime, nowUtc, utc } from '../data/codec.js'
 import { normalizeAgentSessionTitle } from '@gugu/agent/sessions/application'
 import { createSqliteAgentAdmission } from '../runtime/run-sqlite-admission.js'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
-import { applyAgentGoalCommand, createSqlAgentSessionLister, projectAgentSessionGoal, readAgentSessionContext } from './list.js'
+import { applyAgentGoalCommand, createSqlAgentSessionLister, projectAgentSessionGoal, readAgentSessionContext, readSqliteSessionSummary, sqliteSessionSummary } from './list.js'
 import { createSqlAgentInteractionHistory, readDelegatedPromptBindings } from './interaction-history.js'
 import { agentMessageSource, projectAgentTimelineEvents } from '@gugu/agent/sessions/message-projection'
 import { extractPlatformMentionIds, replacePlatformMentionIds } from '@gugu/agent/context/messages/mentions'
@@ -47,21 +47,34 @@ const isRunning = sql<boolean>`((s.execution_state='baseline_updating' AND s.act
       )))
 ))`
 
+function boundInteraction(condition: ReturnType<typeof sql>) {
+  return sql`EXISTS (
+    SELECT 1 FROM agent_interaction_bindings b
+    JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+    WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
+      AND (${condition}))`
+}
+
+const activeInteraction = boundInteraction(sql`p.status='active' AND julianday(p.expires_at)>julianday('now')`)
+// 等待中的交互到期即停止展示运行态，结算仍由运行所有者按租约完成。
+const expiredInteraction = sql`EXISTS (
+  SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
+    AND c.run_id=${currentRun} AND c.status='waiting')
+  AND ${boundInteraction(sql`p.status='expired' OR (p.status='active' AND julianday(p.expires_at)<=julianday('now'))`)}
+  AND NOT ${activeInteraction}`
+
 /** 桌面会话工具和列表共用当前运行与有效确认的阶段口径。 */
 export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
   return async (ids: number[], owner: string, queued?: Map<number, number>) => {
     if (!ids.length) return new Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>()
     const user = dataContext(owner).ownerId.replaceAll('-', '')
     const { rows } = await sql<{ id: number; queued_count: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>`
-      SELECT s.id, coalesce(q.total, 0) AS queued_count, CASE WHEN EXISTS (
+      SELECT s.id, coalesce(q.total, 0) AS queued_count, CASE
+      WHEN ${expiredInteraction} THEN 'idle'
+      WHEN EXISTS (
         SELECT 1 FROM agent_run_controls c WHERE c.user_id=s.user_id AND c.session_id=s.id
           AND c.run_id=${currentRun} AND c.cancel_requested=1
-      ) THEN 'stopping' WHEN EXISTS (
-        SELECT 1 FROM agent_interaction_bindings b
-        JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
-        WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
-          AND p.status='active' AND julianday(p.expires_at)>julianday('now')
-      ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
+      ) THEN 'stopping' WHEN ${activeInteraction} THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
       WHEN q.total > 0 THEN 'queued' ELSE 'idle' END AS phase
       FROM agent_sessions s LEFT JOIN (
         SELECT target_session_id, count(*) AS total FROM agent_inbox_deliveries
@@ -87,23 +100,12 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
     desktopImSessions: true,
   })
   const sessions = await list(owner)
-  const ids = sessions.map(row => Number(row.id)).filter(Number.isSafeInteger)
-  const bindings = ids.length ? (await sql<{ id: number; session_context: string | null }>`SELECT id,session_context
-    FROM agent_sessions WHERE user_id=${dataContext(owner).ownerId.replaceAll('-', '')} AND id IN (${sql.join(ids)})`.execute(db)).rows : []
-  const workspaceNames = new Map(bindings.map(row => {
-    const state = readAgentSessionContext(row.session_context, 'sqlite')
-    const binding = state.workspace_binding
-    const name = binding && typeof binding === 'object' && !Array.isArray(binding)
-      && typeof (binding as Record<string, unknown>).workspace_name === 'string'
-      ? (binding as Record<string, unknown>).workspace_name as string : null
-    const directory = binding && typeof binding === 'object' && 'directory_id' in binding ? binding.directory_id : undefined
-    return [row.id, { workspaceName: name, workspaceId: typeof directory === 'string' ? directory : 'personal' }] as const
-  }))
   return sessions.map(row => ({
     id: Number(row.id), title: String(row.title), updatedAt: String(row.updatedAt),
     ...(typeof row.source === 'string' ? { source: row.source } : {}),
     ...(typeof row.chatType === 'string' ? { chatType: row.chatType } : {}),
-    ...workspaceNames.get(Number(row.id)),
+    workspaceName: typeof row.workspaceName === 'string' ? row.workspaceName : null,
+    workspaceId: typeof row.workspaceId === 'string' ? row.workspaceId : 'personal',
     goalActive: row.goalActive === true,
     goalStatus: row.goalStatus === 'active' || row.goalStatus === 'paused' ? row.goalStatus : null,
     executionPhase: row.executionPhase === 'waiting_confirmation' || row.executionPhase === 'running' || row.executionPhase === 'queued' || row.executionPhase === 'stopping' ? row.executionPhase : 'idle',
@@ -296,6 +298,11 @@ export async function readDesktopAgentHistoryPage(
     agent_message: string | null; files: string | null; references_json: string | null; quoted_text: string | null; is_im: number
     chat_type: string | null; owner_platform_user_id: string | null; platform_user_id: string | null; platform_user_name: string | null
   }>`
+    WITH selected AS MATERIALIZED (
+      SELECT s.id,s.user_id,s.execution_state,s.active_run_id,s.chat_type,s.platform_user_id,
+        ${before === undefined ? sqliteSessionSummary : sql`NULL`} AS session_context
+      FROM agent_sessions s WHERE s.user_id = ${user} AND s.id = ${id} AND (s.source IS NULL OR s.source = 'web')
+    )
     SELECT s.execution_state, s.session_context, ${isRunning} AS active, m.id, m.message_seq AS seq, m.role, m.content AS text, m.created_at AS "createdAt", m.display_timeline AS timeline,
       s.chat_type, CASE WHEN s.chat_type='group' AND EXISTS (SELECT 1 FROM desktop_im_sessions im
         WHERE im.session_id=s.id AND im.owner_id=s.user_id AND im.platform='qq') THEN s.platform_user_id END AS owner_platform_user_id,
@@ -304,15 +311,18 @@ export async function readDesktopAgentHistoryPage(
       EXISTS (SELECT 1 FROM desktop_im_sessions im WHERE im.session_id=s.id AND im.owner_id=s.user_id) AS is_im,
       m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status,
       json_extract(CASE WHEN json_valid(m.run_outcome) THEN m.run_outcome END,'$.errorCode') AS error_code
-    FROM agent_sessions s
-    LEFT JOIN agent_messages m ON m.session_id = s.id
-      AND ${desktopDisplayMessage}
-      AND (${before ?? null} IS NULL OR m.message_seq < ${before ?? null})
+    FROM selected s
+    -- 先按会话序号倒序取一页及探测行，避免把全部历史关联运行记录后再排序。
+    LEFT JOIN agent_messages m ON m.id IN (
+      SELECT m.id FROM agent_messages m
+      WHERE m.session_id = s.id AND ${desktopDisplayMessage}
+        ${before === undefined ? sql`` : sql`AND m.message_seq < ${before}`}
+      ORDER BY m.message_seq DESC LIMIT 21
+    )
     LEFT JOIN agent_run_admissions a ON a.user_id=s.user_id AND a.session_id=s.id AND a.user_message_id=m.id
     LEFT JOIN agent_run_checkpoints c ON (c.user_id,c.session_id,c.run_id)=(a.user_id,a.session_id,a.run_id)
     LEFT JOIN agent_run_controls d ON (d.user_id,d.session_id,d.run_id)=(a.user_id,a.session_id,a.run_id)
-    WHERE s.user_id = ${user} AND s.id = ${id} AND (s.source IS NULL OR s.source = 'web')
-    ORDER BY m.message_seq DESC LIMIT 21`.execute(db)
+    ORDER BY m.message_seq DESC`.execute(db)
   if (!result.rows.length) throw new CoreError('not_found', '会话不存在')
   const page = result.rows.slice(0, 20)
   const mentionNames = new Map<string, string>()
@@ -417,12 +427,11 @@ export async function readDesktopAgentHistoryPage(
     }
     messages.push({ message, sequence: row.seq })
   }
+  const summary = readSqliteSessionSummary(result.rows[0]!.session_context)
   const history = projectAgentHistoryPage(messages, 'desc', entry => entry.sequence)
   return {
     ...(before === undefined ? { active: Boolean(result.rows[0]!.active), executionState: result.rows[0]!.execution_state,
-      session: { ...projectAgentSessionGoal(readAgentSessionContext(result.rows[0]!.session_context, 'sqlite')),
-        workspaceName: typeof (readAgentSessionContext(result.rows[0]!.session_context, 'sqlite').workspace_binding as Record<string, unknown> | undefined)?.workspace_name === 'string'
-          ? (readAgentSessionContext(result.rows[0]!.session_context, 'sqlite').workspace_binding as Record<string, unknown>).workspace_name as string : null,
+      session: { goalActive: summary.goalActive, goalStatus: summary.goalStatus, workspaceName: summary.workspaceName,
         ...(result.rows[0]!.chat_type ? { chatType: result.rows[0]!.chat_type } : {}),
         ...(result.rows[0]!.owner_platform_user_id ? { ownerPlatformUserId: result.rows[0]!.owner_platform_user_id } : {}) } } : {}),
     ...(detached.length ? { interactions: detached } : {}),

@@ -32,7 +32,7 @@
 | 定时任务 | `schedule list/get/create/update/delete` | `list_scheduled_tasks`、`get_scheduled_task` | MCP 按名称匹配独立任务，包含计划和状态，隐藏指令 |
 | 图片 | 无 | `view_media` | 仅当前会话授权工作区内的相对路径图片 |
 | 工作区 | 无 | `list_workspaces` | 只列可用工作区，以 `workspace_id` 为唯一编号，不公开本机路径 |
-| 智能体协作 | `agent create --fields JSON --yes` | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond` | MCP 限持久目标。创建、跨会话历史读取及可用的一次后台续跑按来源模式审批，停止需确认。仅可处理授权的外部交互，不能代批内置会话或修改审批模式。详见[协作契约](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md)。 |
+| 智能体协作 | `agent create --fields JSON --yes` | `agent_list`、`agent_create`、`agent_read`、`agent_send`、`agent_wait`、`agent_cancel`、`agent_set`、`agent_respond` | MCP 限持久目标。创建、跨会话历史读取及可用的一次后台续跑按来源模式审批，自派排队撤回和独立运行停止同样跟随来源模式，其他来源强制确认。仅可处理授权的外部交互，不能代批内置会话或修改审批模式。详见[协作契约](completed/%5B已完成%5DPRD-AGENT-13-统一智能体协作与运行控制.md)。 |
 
 以上六个索引均接受可选的 `query` 和 `limit`，最多返回 50 条，不含正文。两种入口的权限不同，表格不能用作自动开放清单。
 

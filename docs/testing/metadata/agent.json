@@ -1718,5 +1718,37 @@
     "productionEntry": "apps/web-host/src/startup/agent.ts",
     "keyBehavior": "跨会话权限作用域、归属校验和静默跟踪",
     "ci": "web-host"
+  },
+  "packages/core/tests/sessions/session-rename-and-usage.test.ts": {
+    "domain": "agent-sessions",
+    "layer": "L2",
+    "owner": "packages/core/src/sessions",
+    "productionEntry": "packages/core/src/runtime/agent-tools-owner.ts",
+    "keyBehavior": "宿主注入才注册用量工具，会话改名按来源隔离，外部会话回传 title_sync",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/send-batch.test.ts": {
+    "domain": "agent-worker",
+    "layer": "L2",
+    "owner": "packages/agent/src/tools/files",
+    "productionEntry": "packages/agent/src/tools/files/send-file.ts",
+    "keyBehavior": "IM 按序逐项发送并保留部分失败与未知状态，越界批次在首项发送前拒绝，受限 IM 不获得本机路径权限",
+    "ci": "core-node"
+  },
+  "packages/agent/tests/im-prompt.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "packages/agent/src/scenes/im/prompt.ts",
+    "productionEntry": "packages/agent/src/scenes/im/prompt.ts",
+    "keyBehavior": "按 IM 渠道能力投影场景提示",
+    "ci": "core"
+  },
+  "packages/core/tests/agent/rag/session-index-plan.test.ts": {
+    "domain": "agent",
+    "layer": "L2",
+    "owner": "packages/core/src/rag/persistent-writer.ts",
+    "productionEntry": "packages/core/src/rag/persistent-writer.ts",
+    "keyBehavior": "SQLite 会话索引查询计划与持久化写入",
+    "ci": "core"
   }
 }

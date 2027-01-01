@@ -1,3 +1,4 @@
+import { UsageCache } from '../src/server/usage-cache.js'
 import { nativeModelError, resolveInitialNativeModel, resolveNativeModel } from '../src/server/drivers/models.js'
 import { ConnectionManager } from '../src/server/connection-manager.js'
 import { agyUsage } from '../src/server/drivers/acp/antigravity/usage.js'
@@ -17,12 +18,15 @@ import { migrateExternalAgents } from '../../database/src/sqlite/external-agents
 import { ExternalService } from '../src/server/index.js'
 import { Registry } from '../src/server/store.js'
 import { toolUpdate, mergeTool, settleTool } from '../src/server/drivers/tools.js'
-import { promptInput, withPaths, historyText, handoffDisplay } from '../src/server/input.js'
+import { promptInput, withPaths, historyText, handoffDisplay, reportDisplay, waitNoticeDisplay } from '../src/server/input.js'
+import { backgroundTaskNotice } from '../src/server/drivers/acp/minimax/notice.js'
+import { questionnaireHistory, questionnairePrompt } from '../src/server/drivers/acp/minimax/questions.js'
 import { historyMessageTime, acpReceipt, canResumeAcp, codexPolicy, NativeDriverClient } from '../src/server/drivers/native.js'
-import { acpProviders } from '../src/server/drivers/acp/providers.js'
-import { Rpc, Frames, UnloadedThread, WriterBusy } from '../src/server/rpc.js'
+import { acpProviders, driverHistoryQuestion, driverPermissionQuestion } from '../src/server/drivers/acp/providers.js'
+import { Rpc, Frames, UnloadedThread, WriterBusy, Rejected } from '../src/server/rpc.js'
 import { SessionModels } from '../src/server/drivers/models.js'
-import { interaction, pendingQuestion } from '../src/server/drivers/interaction.js'
+import { pendingQuestion } from '../src/server/drivers/acp/antigravity/questions.js'
+import { interaction } from '../src/server/drivers/interaction.js'
 
 function mockCodexHistory(proto: NativeDriverClient) {
   vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function (this: NativeDriverClient, ref) {
@@ -32,8 +36,8 @@ function mockCodexHistory(proto: NativeDriverClient) {
   })
 }
 
-function fixture() {
-  const db = new DatabaseSync(':memory:')
+function fixture(file = ':memory:') {
+  const db = new DatabaseSync(file)
   expect(migrateExternalAgents(db, 'check')).toBe('pending')
   expect(migrateExternalAgents(db, 'apply')).toBe('applied')
   expect(migrateExternalAgents(db, 'check')).toBe('applied')
@@ -65,7 +69,7 @@ describe('本机投递与授权', () => {
     try {
       const list = await service.invoke({ action: 'list' })
       expect(list).toMatchObject([{ id, state: 'idle', approval: 'confirm', directoryId: 'personal' }])
-      await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })).rejects.toThrow()
+      await expect(service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })).rejects.toThrow()
       expect(list).not.toMatchObject([{ native: 'native' }])
       await expect(
         service.invoke({
@@ -294,7 +298,8 @@ describe('原生会话选项', () => {
       status: 'pending',
       rawInput: { questions: [{ question: '颜色？', options: ['蓝', '绿'], is_multi_select: false }] },
     }
-    expect(pendingQuestion(update)?.prompt.description).toContain('蓝')
+    expect(pendingQuestion(update)?.prompt.options?.[0]?.label).toBe('蓝')
+    expect(pendingQuestion(update)?.reply({ optionId: '1' })).toEqual({ text: '绿' })
     expect(pendingQuestion({ ...update, status: 'completed' })).toBeUndefined()
     expect(pendingQuestion({ ...update, name: 'other' })).toBeUndefined()
     expect(
@@ -331,11 +336,16 @@ describe('原生输入和会话权限', () => {
       sandbox: 'workspace-write',
       approvalsReviewer: 'user',
     })
-    expect(codexPolicy('auto')).toMatchObject({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
-    expect(acpProviders.dsh.args(false)).toEqual(['--profile', 'acp'])
-    expect(acpProviders.dsh.args(true)).toEqual(['--profile', 'acp'])
-    expect(acpProviders.antigravity.args(false)).toEqual(['acp', '--sandbox'])
-    expect(acpProviders.antigravity.args(true)).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions'])
+    expect(codexPolicy('smart')).toEqual({
+      approvalPolicy: 'on-request',
+      sandbox: 'workspace-write',
+      approvalsReviewer: 'auto_review',
+    })
+    expect(codexPolicy('full')).toMatchObject({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
+    expect(acpProviders.dsh.args('confirm')).toEqual(['--profile', 'acp'])
+    expect(acpProviders.dsh.args('full')).toEqual(['--profile', 'acp'])
+    expect(acpProviders.antigravity.args('confirm')).toEqual(['acp', '--sandbox'])
+    expect(acpProviders.antigravity.args('full')).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions'])
   })
   it('按当前模型能力接收纯附件，拒绝越界、伪造媒体类型和远程地址', () => {
     const model = { id: 'test', label: '测试', image: true }
@@ -485,6 +495,78 @@ describe('桌面会话交互', () => {
     } finally { service.close() }
   })
 
+  it('历史投影按原文摘要匹配来源，清洗跨会话回报并保留等待回执原文与角色', async () => {
+    const { projectToolResult } = await import('../../agent/src/providers/tool-result-format.js')
+    const { projectAgentResult } = await import('../../agent/src/tools/agents/directory.js')
+    const { agentMessagePolicy, formatAgentMessageText } = await import('../../model-gateway/src/projection.js')
+    const { fingerprint } = await import('../src/server/drivers/native.js')
+    const { store, id } = fixture()
+    const binding = store.get(id)
+    const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+    try {
+      const reportBody = '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n' +
+        projectToolResult('agent_send', { dispatch: 'reported', items: [
+          { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: '[回报]\n第一行\n第二行' },
+        ] }).text
+      const reportPrompt = agentMessagePolicy + '\n' + formatAgentMessageText({
+        from_agent: 'codex', from_session_id: 42, from_session_title: '合成来源', sent_at: '2026-01-01T00:00:00.000Z', text: reportBody,
+      })
+      const waitBody = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+        wait_id: 'w1', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+        results: [{ target: 'session:42', run_id: 'r1', status: 'running' }],
+        pending: [{ target: 'session:42', run_id: 'r1' }],
+      })).text
+      const waitPrompt = agentMessagePolicy + '\n[agent_wait_result]\n' + waitBody
+      const origin = { driverId: 'codex' as const, sessionNumber: 42, sessionTitle: '合成来源' }
+      const reportDelivery = store.record(id, 'report-client', fingerprint(reportPrompt),
+        JSON.stringify({ origin, digest: fingerprint(reportPrompt) }))!
+      store.advance(reportDelivery, 'completed', 1)
+      const waitDelivery = store.record(id, 'wait-client', fingerprint(waitPrompt),
+        JSON.stringify({ background_wait: 'w1', digest: fingerprint(waitPrompt) }))!
+      store.advance(waitDelivery, 'completed', 2)
+      const messages = service['historyMessages'](binding, [
+        { id: 'plain', role: 'user', content: [{ type: 'text', text: '普通用户消息' }] },
+        { id: 'report', role: 'user', content: [{ type: 'text', text: reportPrompt }] },
+        { id: 'wait', role: 'user', content: [{ type: 'text', text: waitPrompt }] },
+      ])
+      expect(messages[0]).toMatchObject({ id: 'plain', role: 'user', text: '普通用户消息' })
+      expect(messages[0]?.notice).toBeUndefined()
+      expect(messages[1]).toMatchObject({ id: 'report', role: 'user', text: '[回报]\n第一行\n第二行', handoffFrom: origin })
+      expect(messages[2]).toMatchObject({ id: 'wait', role: 'user', text: waitBody,
+        notice: { kind: 'agent-wait', text: '智能体等待回执 · 等待超时（进行中 1）' } })
+      expect(messages.map(message => message.text).join('\n')).not.toContain('[tool_result]agent_send')
+    } finally { service.close() }
+  })
+
+  it('MiniMax 原生后台任务通知仅在 minimax 驱动投影为系统胶囊', () => {
+    const { store, id } = fixture()
+    const codex = store.get(id)
+    const minimax = store.get(store.create({
+      driver: 'minimax', instance: codex.instance, native: 'native-minimax', directory: codex.directory,
+      workspace: codex.workspace, identity: codex.identity, title: '测试',
+    }).id)
+    const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+    try {
+      const taskText = 'Background task “watch full CI 53028131564 (retry)”: succeeded.'
+      const items = [{ id: 'task', role: 'user' as const, content: [{ type: 'text' as const, text: taskText }] }]
+      expect(service['historyMessages'](minimax, items)[0]).toMatchObject({ id: 'task', role: 'user', text: taskText,
+        notice: { kind: 'background-task', text: '后台任务“watch full CI 53028131564 (retry)”已完成' } })
+      const plain = service['historyMessages'](codex, items)[0]
+      expect(plain).toMatchObject({ id: 'task', role: 'user', text: taskText })
+      expect(plain?.notice).toBeUndefined()
+      const answerText = '<questionnaire-response>\n  <requestId>ask-1</requestId>\n  <schemaVersion>2</schemaVersion>\n' +
+        '  <submittedAt>1798755579994</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n' +
+        '    <stepId>pick</stepId>\n    <selectedOptions>\n      <item>option_a</item>\n    </selectedOptions>\n' +
+        '  </answer>\n  </answers>\n</questionnaire-response>\n\nQ: 要选哪个？  \nA: 选项 A'
+      const answerItems = [{ id: 'answer', role: 'user' as const, content: [{ type: 'text' as const, text: answerText }] }]
+      expect(service['historyMessages'](minimax, answerItems)[0]).toMatchObject({
+        id: 'answer', role: 'user', text: answerText,
+        questionRecord: { items: [{ question: '要选哪个？', answer: '选项 A' }] },
+      })
+      expect(service['historyMessages'](codex, answerItems)[0]?.questionRecord).toBeUndefined()
+    } finally { service.close() }
+  })
+
   it('伪造的拖入路径在请求原生会话前拒绝', async () => {
     const { store, id } = fixture()
     let calls = 0
@@ -553,11 +635,11 @@ it('客户端授权默认关闭，元调用不能绕过白名单，撤销后已�
     search: (tools) => tools,
     resolve: (input) => ({ name: String(input.tool_name), args: input.arguments as Record<string, unknown> }),
     check() {},
-    catalog: () => ['session_list', 'session_send', 'session_set'].map((name) => ({
+    catalog: () => ['agent_list', 'agent_send', 'agent_set'].map((name) => ({
       name, description: name, inputSchema: {},
     })),
     parse: (_, input) => input,
-    call: async (name) => (name === 'session_set' ? { capabilities: { change_model: true } } : []),
+    call: async (name) => (name === 'agent_set' ? { capabilities: { change_model: true } } : []),
   })
   expect(directory.access(id)).toBeUndefined()
   await expect(service.invoke({ action: 'mcp', driverId: 'codex', enabled: true })).rejects.toThrow()
@@ -568,21 +650,21 @@ it('客户端授权默认关闭，元调用不能绕过白名单，撤销后已�
   // 仅模拟探测成功，权限和投递使用真实账本。
   service.connected = () => true
   expect(access.tools.map((t) => t.name)).toEqual(['gugu_search_tools', 'gugu_call_tool'])
-  const input = { platform: 'all', limit: 10 }
-  const list = { tool_name: 'session_list', arguments: input }
+  const input = { driver: 'all', limit: 10 }
+  const list = { tool_name: 'agent_list', arguments: input }
   await expect(access.call('gugu_search_tools', { query: 'session' }, 'search')).resolves.toEqual([
-    { name: 'session_list', description: 'session_list', inputSchema: {} },
-    { name: 'session_send', description: 'session_send', inputSchema: {} },
-    { name: 'session_set', description: 'session_set', inputSchema: {} },
+    { name: 'agent_list', description: 'agent_list', inputSchema: {} },
+    { name: 'agent_send', description: 'agent_send', inputSchema: {} },
+    { name: 'agent_set', description: 'agent_set', inputSchema: {} },
   ])
   await expect(access.call('gugu_session_list', input, 'direct')).rejects.toThrow()
-  await expect(access.call('session_list', input, 'direct')).rejects.toThrow()
+  await expect(access.call('agent_list', input, 'direct')).rejects.toThrow()
   await expect(access.call('gugu_call_tool', list, 'a')).resolves.toMatchObject({
-    sessions: [{ platform: 'codex', title: '测试', is_current: true,
+    sessions: [{ driver: 'codex', title: '测试', is_current: true,
       capabilities: { send: false, send_availability: 'forbidden', restriction_reason: expect.any(String) } }],
   })
   await expect(access.call('gugu_call_tool', {
-    tool_name: 'session_send', arguments: { session_id: store.get(id).number + 2147483647 },
+    tool_name: 'agent_send', arguments: { session_id: store.get(id).number + 2147483647 },
   }, 'self')).rejects.toThrow()
   for (const tool_name of ['gugu_session_list', 'gugu_call_tool', 'call_tool', 'shell']) {
     await expect(access.call('gugu_call_tool', { tool_name, arguments: {} }, 'b')).rejects.toThrow()
@@ -691,7 +773,7 @@ it('咕咕调整 Antigravity 推理档位先返回变更计划，仅匹配版本
   const select = vi.spyOn(proto, 'selectModel').mockImplementation(async function (this: NativeDriverClient, id) {
     this.models.current = id
   })
-  const change = (expected?: string) => directory.route('session_set', {
+  const change = (expected?: string) => directory.route('agent_set', {
     action: 'set', session_id: target.number + 2147483647, model_id: 'example-low', reasoning_effort: 'high', expected,
   }, 'request', undefined, undefined, { driverId: 'gugu', sessionNumber: 7, sessionTitle: '月报' }, 'run')
   try {
@@ -746,32 +828,32 @@ it('原生历史缺失时返回明确错误，下一次读取重新恢复且不�
     })
   try {
     const input = { session_id: directory.list()[0]!.session_id, limit: 12 }
-    await expect(directory.route('session_read', { session_id: input.session_id, view: 'status' }, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', { session_id: input.session_id, view: 'status' }, '')).resolves.toMatchObject({
       snapshot: { stale: true, coverage: 'unavailable', active_count: 0 },
     })
     expect(history).not.toHaveBeenCalled()
     expect(probe).not.toHaveBeenCalled()
-    await expect(directory.route('session_read', input, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', input, '')).resolves.toMatchObject({
       error: expect.stringContaining('Codex'),
     })
     expect(resume).not.toHaveBeenCalled()
-    const read = await directory.route('session_read', input, '') as { messages: { message_id: string; content: string }[] }
+    const read = await directory.route('agent_read', input, '') as { messages: { message_id: string; content: string }[] }
     expect(read).toMatchObject({ messages: [{ message_id: expect.stringMatching(/^native:/), content: '已恢复' }] })
     const anchor = read.messages[0]!.message_id
-    await expect(directory.route('session_read', { ...input, limit: 1, around_message_id: anchor }, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', { ...input, limit: 1, around_message_id: anchor }, '')).resolves.toMatchObject({
       messages: [{ message_id: anchor, content: '已恢复' }],
     })
-    await expect(directory.route('session_read', { ...input, limit: 1, around_message_id: 1 }, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', { ...input, limit: 1, around_message_id: 1 }, '')).resolves.toMatchObject({
       messages: [{ message_id: anchor, content: '已恢复' }],
     })
     expect(store.get(id).latest).toBeNull()
     const delivery = store.record(id, 'history-status', 'synthetic')
     expect(delivery).toBeTruthy()
     const calls = history.mock.calls.length
-    await expect(directory.route('session_read', { ...input, view: 'summary', delivery_id: delivery }, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', { ...input, view: 'summary', delivery_id: delivery }, '')).resolves.toMatchObject({
       snapshot: { delivery_id: delivery }, messages: [], has_more: false,
     })
-    await expect(directory.route('session_read', { ...input, view: 'summary', delivery_id: '另一轮' }, '')).resolves.toMatchObject({
+    await expect(directory.route('agent_read', { ...input, view: 'summary', delivery_id: '另一轮' }, '')).resolves.toMatchObject({
       code: 'delivery_not_found',
     })
     expect(history.mock.calls).toHaveLength(calls)
@@ -892,12 +974,15 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
     merge: rows => rows,
     project: () => { throw new Error('本例仅验证业务调用') },
       check() {}, search: () => [],
-      catalog: () => ['session_send','agent_read'].map(name => ({ name, description: '', inputSchema: {} })),
+      catalog: () => ['agent_send','agent_read'].map(name => ({ name, description: '', inputSchema: {} })),
       parse: (_, input) => input,
       resolve: (input) => ({ name: String(input.tool_name), args: input.arguments as Record<string, unknown> }),
       collaboration: (name, args) => name === 'agent_read'
-        ? { name:'session_read', action:'readSessionHistory', args:{ session_id:Number(String(args.target).slice(8)), view:'timeline' } }
-        : null,
+        ? { name:'agent_read', action:'readSessionHistory', args:{ session_id:Number(String(args.target).slice(8)), view:'timeline' } }
+        : name === 'agent_send'
+          ? { name:'agent_send', action:'sendToSession', args:{
+              session_id:Number(String(args.target).replace(/^session:/,'')), message:String(args.message ?? '') } }
+          : null,
       historyPage: () => ({ items:[], next_cursor:null }),
       call: async () => { throw new Error() },
     })
@@ -923,17 +1008,17 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
     try {
       await service.invoke({ action: 'read', id })
       await service.invoke({ action: 'mcp', driverId: 'codex', enabled: true })
-      if (mode === 'auto') await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+      if (mode === 'auto') await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
       await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
       await vi.advanceTimersByTimeAsync(1)
       const access = directory.access(id)!
       // 已签发的 MCP 连接继续沿用本轮权限，下一轮偏好不应撤销连接或提升本轮权限。
       if (mode === 'allow' || mode === 'auto') {
         await service.invoke({ action: 'model', id, model: 'example', effort: 'high' })
-        const next = mode === 'auto' ? 'confirm' : 'auto'
+        const next = mode === 'auto' ? 'confirm' : 'full'
         const revision = store.get(id).revision
         await service.invoke({ action: 'approval', id, mode: next, revision })
-        await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision })).rejects.toThrow()
+        await expect(service.invoke({ action: 'approval', id, mode: 'full', revision })).rejects.toThrow()
         expect(store.get(id)).toMatchObject({ approval: next, effort: 'high', state: 'running' })
       }
       // 两个方向都切换了下一轮偏好，详情和业务操作仍应使用本轮权限。
@@ -966,7 +1051,7 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
       }
       const approval = mode === 'allow'
         ? access.call('gugu_call_tool', {tool_name:'agent_read',arguments:{target:'session:'+(target.number+2147483647)}}, 'read')
-          .then(value => { expect(value).toMatchObject({items:[]}); return true })
+          .then(value => { expect(value).toMatchObject({rounds:[]}); return true })
         : mode === 'cancel' ? service.approveTool(store.get(id), '只允许本次读取', '读取会话 #7 的消息正文', 'history')
         : mode === 'deny' ? service.approveTool(store.get(id), '本次续跑', '等待结束', 'wake')
         : service.approveTool(store.get(id), '本次业务操作', '请核对', 'write')
@@ -1018,15 +1103,15 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
       })
       if (mode === 'allow' || mode === 'auto') {
         const session_id = store.get(id).number + 2147483647
-        await expect(directory.route('session_set', { session_id, action: 'get' }, '', () => {})).resolves.toMatchObject({
-          effective_mode: mode === 'auto' ? 'auto' : 'confirm', session_mode: mode === 'auto' ? 'confirm' : 'auto',
+        await expect(directory.route('agent_set', { session_id, action: 'get' }, '', () => {})).resolves.toMatchObject({
+          effective_mode: mode === 'auto' ? 'full' : 'confirm', session_mode: mode === 'auto' ? 'confirm' : 'full',
           guarantees_per_command_confirmation: false, supports_remote_interaction: true, permission_stats: stats,
         })
-        await expect(directory.route('session_read', { session_id }, '', () => {})).resolves.toMatchObject({ permission_stats: stats })
+        await expect(directory.route('agent_read', { session_id }, '', () => {})).resolves.toMatchObject({ permission_stats: stats })
       }
       if (mode === 'expire') {
         const session_id = store.get(id).number + 2147483647
-        await expect(directory.route('session_set', { session_id, action: 'get' }, '', () => {}))
+        await expect(directory.route('agent_set', { session_id, action: 'get' }, '', () => {}))
           .resolves.toMatchObject({ error: expect.any(String), permission_stats: stats })
         const retry = service.approveTool(store.get(id), '新请求', '读取会话 #8 的消息正文', 'history')
         const next = await route({action:'get'})
@@ -1038,8 +1123,8 @@ it.each(['allow', 'deny', 'auto', 'cancel', 'expire', 'revoke'] as const)(
       }
       expect(store.get(target.id).latest).toBeNull()
       if (mode === 'auto' || mode === 'allow') {
-        const sendInput = { tool_name: 'session_send',
-          arguments: { session_id: target.number + 2147483647, message: '请核对' } }
+        const sendInput = { tool_name: 'agent_send',
+          arguments: { target: 'session:' + (target.number + 2147483647), message: '请核对' } }
         const invoke = service.invoke.bind(service)
         const spy = vi.spyOn(service, 'invoke')
         spy.mockRejectedValueOnce(new Error('合成读取失败'))
@@ -1157,13 +1242,13 @@ it('事件流无终态结束后，无需再次打开页面也会补查一次原�
   const { store, binding, id } = fixture()
   const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
   const proto = NativeDriverClient.prototype
-  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
   vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
     this.models.options = [{ id: 'example', label: '示例' }]
     this.models.current = 'example'
   })
   vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
-  const verify = vi.spyOn(proto, 'verify').mockResolvedValue(undefined)
+  vi.spyOn(proto, 'verify').mockResolvedValue(undefined)
   mockCodexHistory(proto)
   const check = vi.spyOn(proto, 'reconcile').mockResolvedValue('cancelled')
   const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
@@ -1180,7 +1265,7 @@ it('事件流无终态结束后，无需再次打开页面也会补查一次原�
     expect(store.get(id).state).toBe('unknown')
     await vi.advanceTimersByTimeAsync(30000)
     expect(store.get(id).state).toBe('cancelled')
-    expect(verify).toHaveBeenCalledWith(binding.instance)
+    expect(probe.mock.contexts).toContain(check.mock.contexts[0])
     expect(check).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'original')
     expect(send).toHaveBeenCalledTimes(1)
   } finally {
@@ -1362,12 +1447,13 @@ it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接
   const get = (force = false) => service.invoke({ action: 'probe', driverId: driver, force })
   try {
     await Promise.all([get(), get(), get()])
-    expect(probe).toHaveBeenCalledTimes(2)
-    const [manager, standby] = probe.mock.contexts as NativeDriverClient[]
-    await vi.advanceTimersByTimeAsync(600001)
-    expect(health).toHaveBeenCalledTimes(5)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await get(true)
+    expect(probe).toHaveBeenCalledTimes(3)
+    const [manager, standby] = probe.mock.contexts.slice(1) as NativeDriverClient[]
+    await vi.advanceTimersByTimeAsync(599999)
+    expect(health).toHaveBeenCalledTimes(4)
     expect(manager!.usable).toBe(true)
-    // 预热连接采用 30 分钟空闲期限，管理连接失效时则立即释放。
     expect(standby!.usable).toBe(true)
     probe.mockRejectedValueOnce(new Error('临时连接超时'))
     manager!.onDisconnect!()
@@ -1377,9 +1463,9 @@ it.each(['codex', 'antigravity'] as const)('%s 并发探测合并，管理连接
     await vi.advanceTimersByTimeAsync(1001)
     expect(await get()).toMatchObject({ state: 'available' })
     expect(service.connected(binding)).toBe(true)
-    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver])
+    expect(notify.mock.calls.map(([id]) => id)).toEqual(['connection:' + driver, 'connection:' + driver])
     if (driver === 'antigravity') expect(store.get(binding.id).native).toBe(binding.native)
-    const recovered = probe.mock.contexts[3] as NativeDriverClient
+    const recovered = probe.mock.contexts.at(-1) as NativeDriverClient
     expect(recovered.usable).toBe(true)
     await get(true)
     expect(recovered.usable).toBe(false)
@@ -1420,7 +1506,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
   })
   try {
     await service.invoke({ action: 'read', id })
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
     const original = store.get(id)
     const command = { action: 'workspace', id, workspace: 'second', revision: original.revision } as const
     resume.mockRejectedValueOnce(new Error())
@@ -1429,7 +1515,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
     resume.mockImplementationOnce(async () => { identity = 'replaced' })
     await expect(service.invoke(command)).rejects.toThrow()
     expect(store.get(id)).toEqual(original)
-    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'auto', directoryId: 'personal' })
+    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'full', directoryId: 'personal' })
     const pending = service.invoke(command)
     await Promise.all([
       expect(service.invoke(command)).rejects.toThrow(),
@@ -1444,7 +1530,7 @@ it.each(['codex', 'antigravity'] as const)('%s 切换工作区保留原生会话
       native: original.native, number: original.number, workspace: 'target', identity,
       mcpGeneration: original.mcpGeneration, latest: null,
     })
-    await expect(service.invoke({ action: 'approval', id, mode: 'auto', revision: original.revision })).rejects.toThrow()
+    await expect(service.invoke({ action: 'approval', id, mode: 'full', revision: original.revision })).rejects.toThrow()
     expect(store.get(id).approval).toBe('confirm')
     await expect(service.invoke({ ...command, workspace: 'personal' })).rejects.toThrow()
     await service.invoke({ action: 'reconcile', id })
@@ -1602,9 +1688,9 @@ it.each([
     merge: rows => rows,
     project: () => { throw new Error('本例仅验证业务调用') },
     check() {}, search: () => [],
-    catalog: () => [{ name: 'session_set', description: '', inputSchema: {} }],
+    catalog: () => [{ name: 'agent_set', description: '', inputSchema: {} }],
     parse: (_, input) => input,
-    resolve: input => ({ name: 'session_set', args: input.arguments as Record<string, unknown> }),
+    resolve: input => ({ name: 'agent_set', args: input.arguments as Record<string, unknown> }),
     call: async () => { throw new Error() },
   })
   const proto = NativeDriverClient.prototype
@@ -1625,18 +1711,18 @@ it.each([
   try {
     await service.invoke({ action: 'read', id })
     await service.invoke({ action: 'mcp', driverId: driver, enabled: true })
-    if (automatic) await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    if (automatic) await service.invoke({ action: 'approval', id, mode: driver === 'workbuddy' ? 'smart' : 'full', revision: store.get(id).revision })
     await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
     await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
     const access = directory.access(id)!
     const change = (call: string, session = {}) => access.call('gugu_call_tool', {
-      tool_name: 'session_set', arguments: { action: 'set', workspace_id: 'second', ...session },
+      tool_name: 'agent_set', arguments: { action: 'set', workspace_id: 'second', ...session },
     }, call)
     const other = { session_id: target.number + 2147483647 }
-    const propose = (expected?: string) => directory.route('session_set',
+    const propose = (expected?: string) => directory.route('agent_set',
       { ...other, action: 'set', workspace_id: 'second', expected }, 'gugu-request', undefined, undefined,
       { driverId: 'gugu', sessionNumber: 7, sessionTitle: '月报' }, 'run')
-    const settings = () => directory.route('session_set', { ...other, action: 'get' }, '')
+    const settings = () => directory.route('agent_set', { ...other, action: 'get' }, '')
     const read = vi.spyOn(service, 'invoke')
     read.mockRejectedValueOnce(new Error('合成内部异常'))
     await expect(settings()).resolves.toMatchObject({ code: 'unavailable', error: expect.any(String) })
@@ -1672,7 +1758,7 @@ it.each([
     expect(store.get(target.id)).toMatchObject({ directory: 'second', native: 'target' })
     const lookup = (key: string) => directory.route('workspace_receipt', { ...other, workspace_id: 'personal' },
       key, undefined, undefined, { driverId: 'gugu', sessionNumber: 7, sessionTitle: '合成来源' }, 'run')
-    const restore = (expected?: string) => directory.route('session_set',
+    const restore = (expected?: string) => directory.route('agent_set',
       { ...other, action:'set', workspace_id:'personal', expected }, 'restore', undefined, undefined,
       { driverId: 'gugu', sessionNumber: 7, sessionTitle: '合成来源' }, 'run')
     const approved = await restore() as { version: string }
@@ -1787,21 +1873,20 @@ it('后台预连接与页面探测、首次历史并发复用，浏览不同会�
     models: new SessionModels(),
   }))
   try {
-    const quota = vi.spyOn(proto, 'readUsage').mockResolvedValue(undefined)
-    const boot = service.preconnect()
+    expect(await service.invoke({ action: 'list' })).toHaveLength(2)
+    expect(probe).not.toHaveBeenCalled()
     const page = service.invoke({ action: 'probe', driverId: 'codex' })
     const first = service.invoke({ action: 'read', id })
     const duplicate = service.invoke({ action: 'read', id })
     expect(await service.invoke({ action: 'list' })).toHaveLength(2)
     expect(read).not.toHaveBeenCalled()
-    expect(probe.mock.contexts.map(c => c.driver).sort()).toEqual(['antigravity', 'codex', 'dsh', 'workbuddy'])
-    await vi.waitFor(() => expect(quota.mock.contexts.map(c => c.driver).sort()).toEqual(['antigravity', 'dsh']))
+    expect(probe.mock.contexts.map(c => c.driver)).toEqual(['codex'])
     ready.resolve()
-    await Promise.all([boot, page, first, duplicate])
+    await Promise.all([page, first, duplicate])
     expect(read).toHaveBeenCalledTimes(1)
     await service.invoke({ action: 'read', id: other.id })
     expect(read.mock.contexts).toEqual([probe.mock.contexts[0], probe.mock.contexts[0]])
-    expect(probe).toHaveBeenCalledTimes(5)
+    expect(probe).toHaveBeenCalledTimes(1)
   } finally { ready.resolve(); service.close(); vi.restoreAllMocks() }
 })
 
@@ -1861,27 +1946,28 @@ it.each(['codex', 'antigravity'] as const)('%s 重启保留单个会话授权，
     this.models.options = [{ id: 'example', label: '示例' }]
     this.models.current = 'example'
   })
-  const change = (mode: 'auto' | 'confirm') =>
+  const elevated = driver === 'workbuddy' ? 'smart' : 'full'
+  const change = (mode: 'confirm' | 'smart' | 'full') =>
     service.invoke({ action: 'approval', id, mode, revision: store.get(id).revision })
   try {
     await service.invoke({ action: 'read', id })
-    await change('auto')
+    await change(elevated)
     service.close()
     ;({ service, store } = open())
-    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'auto' })
+    expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: elevated })
     expect(store.get(sibling.id).approval).toBe('confirm')
     await change('confirm')
     service.close()
     ;({ service, store } = open())
     expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'confirm' })
-    await change('auto')
+    await change(elevated)
     probe.mockResolvedValue({ instance: 'two', version: '1' })
     await service.invoke({ action: 'probe', driverId: driver, force: true })
     expect(store.get(id).approval).toBe('confirm')
     probe.mockResolvedValue({ instance: 'one', version: '1' })
     await service.invoke({ action: 'probe', driverId: driver, force: true })
     await service.invoke({ action: 'read', id })
-    await change('auto')
+    await change(elevated)
     service.resetApprovals()
     expect(await service.invoke({ action: 'read', id })).toMatchObject({ approval: 'confirm' })
   } finally {
@@ -1931,8 +2017,8 @@ it('DSH 原生会话锁定目录，自动批准和删除均要求显式授权，
       expect(await service.requestWorkspace(b, 'another', self, 'req', () => {}, confirm)).toHaveProperty('error')
     expect(confirm).not.toHaveBeenCalled()
     await expect(service.invoke({ action: 'workspace', id: b.id, workspace: 'another', revision: b.revision })).rejects.toThrow()
-    await service.invoke({ action: 'approval', id: b.id, mode: 'auto', revision: b.revision })
-    expect(store.get(b.id)).toMatchObject({ directory: 'personal', approval: 'auto' })
+    await service.invoke({ action: 'approval', id: b.id, mode: 'full', revision: b.revision })
+    expect(store.get(b.id)).toMatchObject({ directory: 'personal', approval: 'full' })
     expect(remove).not.toHaveBeenCalled()
     remove.mockRejectedValueOnce(new Error())
     await expect(service.invoke({ action: 'delete', id: b.id, confirmed: true })).rejects.toThrow()
@@ -1948,19 +2034,56 @@ it('DSH 原生会话锁定目录，自动批准和删除均要求显式授权，
 
 it('原生额度只展示实际返回的周期，区分已用百分比与剩余比例，保留真实零值', () => {
   expect(codexUsage({ rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 100, resetsAt: 99 } } }))
-    .toEqual({ type: 'quota', groups: [{ name: 'Codex', windows: [{ minutes: 10080, remaining: 0, resetsAt: 99000 }] }] })
+    .toEqual({ type: 'quota', groups: [{ name: 'Codex', windows: [{ window_minutes: 10080, remaining_percent: 0, reset_at: '1970-01-01T00:01:39.000Z' }] }] })
   expect(codexUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: -1 } } })).toBeUndefined()
   expect(agyUsage({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [
     { window: 'weekly', remaining_fraction: 1.0024725198745728 }, { window: '5h', remaining_fraction: 0.9564 },
     { window: '5h' },
   ] }] } } })).toEqual({ type: 'quota', groups: [{ name: 'Gemini Models', windows: [
-    { minutes: 300, remaining: 95.64 }, { minutes: 10080, remaining: 100 },
+    { window_minutes: 300, remaining_percent: 95.64 }, { window_minutes: 10080, remaining_percent: 100 },
   ] }] })
   expect(dshUsage({ normal: [{ currency: 'CNY', balance: '0' }], bonus: [{ currency: 'USD', balance: '0.0234' }] }))
     .toEqual({ type: 'balance', wallets: [
       { currency: 'CNY', balance: 0, bonus: false }, { currency: 'USD', balance: 0.0234, bonus: true },
     ] })
   expect(dshUsage({ normal: [{ currency: 'CNY', balance: '' }] })).toBeUndefined()
+})
+
+it('积分和重置券只采集白名单字段，保留零值和无限状态，独立于额度百分比', () => {
+  expect(codexUsage({ rateLimits: { credits: { balance: '0.00', unlimited: false, hasCredits: false, extra: 'private' } },
+    rateLimitResetCredits: { availableCount: 0, credits: [{ id: 'private' }] } }))
+    .toEqual({ type: 'quota', groups: [], credits: { balance: '0.00', unlimited: false, has_credits: false }, reset_credits: 0 })
+  expect(codexUsage({ rateLimits: { credits: { unlimited: true, balance: null } } }))
+    .toEqual({ type: 'quota', groups: [], credits: { unlimited: true } })
+  expect(codexUsage({ rateLimits: { credits: { balance: 'NaN' } }, rateLimitResetCredits: { availableCount: -1 } }))
+    .toBeUndefined()
+  expect(agyUsage({ command: { data: { groups: [{ name: '示例', buckets: [
+    { window: '5h', remaining_fraction: 0.7, disabled: true, description: 'AI credits 100' },
+  ] }] } } })).toEqual({ type: 'quota', groups: [{ name: '示例', windows: [
+    { window_minutes: 300, remaining_percent: 70, disabled: true },
+  ] }] })
+})
+
+it('同一连接的窗口推送不丢重置券，完整查询失败保留快照，关闭后清除', async () => {
+  vi.useFakeTimers()
+  const full = codexUsage({ rateLimits: { credits: { balance: '23' } }, rateLimitResetCredits: { availableCount: 2 } })!
+  const update = codexUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: 30 } } })!
+  const load = vi.fn(async () => full).mockRejectedValueOnce(new Error('超时'))
+  const cache = new UsageCache(120000, load, () => {})
+  try {
+    cache.publish(full)
+    const deadline = cache.snapshot().nextAt
+    await vi.advanceTimersByTimeAsync(1000)
+    cache.publish(update)
+    expect(cache.read()).toMatchObject({ nextAt: deadline, usage: { ...update, reset_credits: 2, credits: { balance: '23' } } })
+    expect(load).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(119000)
+    cache.read()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cache.snapshot()).toMatchObject({ failed: true, refreshing: false, usage: { ...update, reset_credits: 2, credits: { balance: '23' } } })
+    cache.close()
+    expect(cache.snapshot().usage).toBeUndefined()
+  } finally { vi.useRealTimers() }
 })
 
 it('额度合并读取，换账号后丢弃旧响应，额度失败不改变可用状态', async () => {
@@ -2173,6 +2296,7 @@ it('队列追加收据指向共享运行，取消追加投递不会停止该运�
   })
   const service = new ExternalService(store, async path => ({ path, identity: path }), () => {})
   const directory = new ExternalDirectory(store, service, {
+    async inbox(input) { return { status:'started', ownDispatch:input.source === 8 } },
     merge: rows => rows, check() {}, search: () => [], project: () => { throw new Error() },
     catalog: () => [], parse: (_, args) => args, resolve: () => { throw new Error() },
     call: async () => { throw new Error() },
@@ -2185,7 +2309,7 @@ it('队列追加收据指向共享运行，取消追加投递不会停止该运�
       revision: String(session.revision), run_id: receipt.delivery_id }, 'cancel', () => {}, undefined, origin))
       .resolves.toMatchObject({ code: 'shared_run' })
     expect(store.get(id)).toMatchObject({ latest: run, state: 'running' })
-    const { snapshot } = await directory.route('session_read', {
+    const { snapshot } = await directory.route('agent_read', {
       session_id: sessionId, view: 'status', delivery_id: receipt.delivery_id,
     }, 'read', () => {}, undefined, origin) as { snapshot: { revision: string } }
     expect(snapshot).toMatchObject({ run_id: run, delivery_id: receipt.delivery_id })
@@ -2197,10 +2321,10 @@ it('队列追加收据指向共享运行，取消追加投递不会停止该运�
       revision: snapshot.revision, run_id: run }, 'cancel-run', () => {},
     { write, settings: async () => false, validateSend() {}, detail: async () => false, root: async () => '' }, origin))
       .resolves.toMatchObject({ code: 'stale_target' })
-    expect(write).toHaveBeenCalledOnce()
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('停止'), true)
     expect(store.get(id)).toMatchObject({ latest: run, state: 'completed' })
     store.record(id, 'next', 'next')
-    expect(await directory.route('session_read', {
+    expect(await directory.route('agent_read', {
       session_id: sessionId, view: 'status', delivery_id: receipt.delivery_id,
     }, 'history', () => {}, undefined, origin)).toMatchObject({
       snapshot: { status: 'completed', run_id: run, delivery_id: receipt.delivery_id },
@@ -2315,8 +2439,8 @@ it('原生空建先核对初始模型，确认后持久化选项，同键重放�
     const inherited = await directory.route('session_control', {
       action: 'create', driver: 'workbuddy', title: '自动目标',
     }, 'auto-create', () => {}, { ...permissions, inheritedApproval: 'auto' }, origin) as {session_id:number}
-    expect(store.list().find(row => row.number + 2147483647 === inherited.session_id)?.approval).toBe('auto')
-    expect(await service.invoke({ action: 'probe', driverId: 'workbuddy' })).not.toMatchObject({ lastApproval: 'auto' })
+    expect(store.list().find(row => row.number + 2147483647 === inherited.session_id)?.approval).toBe('smart')
+    expect(await service.invoke({ action: 'probe', driverId: 'workbuddy' })).not.toMatchObject({ lastApproval: 'smart' })
     expect(create).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
   } finally {
@@ -2338,12 +2462,13 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 新建权限按�
   const id = crypto.randomUUID()
   try {
     await service.invoke({ action: 'probe', driverId })
-    await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first', approval: 'auto' } })
-    expect(store.get(id).approval).toBe('auto')
-    expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: 'auto' })
+    const elevated = driverId === 'workbuddy' ? 'smart' : 'full'
+    await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first', approval: elevated } })
+    expect(store.get(id).approval).toBe(elevated)
+    expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: elevated })
     const next = crypto.randomUUID()
     await service.invoke({ action: 'create', id: next, input: { driverId, workspace: 'first', approval: 'confirm' } })
-    expect(store.get(id).approval).toBe('auto')
+    expect(store.get(id).approval).toBe(elevated)
     expect(store.get(next).approval).toBe('confirm')
     expect(await service.invoke({ action: 'probe', driverId })).toMatchObject({ lastApproval: 'confirm' })
   } finally {
@@ -2376,7 +2501,7 @@ it.each(['workbuddy', 'dsh'] as const)('%s 草稿切目录后首发只创建一�
     await service.invoke({ action: 'probe', driverId })
     await service.invoke({ action: 'create', id, input: { driverId, workspace: 'first' } })
     const { number, revision } = store.get(id)
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision })
+    await service.invoke({ action: 'approval', id, mode: driverId === 'workbuddy' ? 'smart' : 'full', revision })
     await service.invoke({ action: 'workspace', id, workspace: 'second', revision: store.get(id).revision })
     expect(store.get(id)).toMatchObject({ approval: 'confirm', number, directory: 'second' })
     expect(await service.invoke({ action: 'rename', id, title: '项目周报' })).toMatchObject({ titleSync: 'pending' })
@@ -2408,6 +2533,75 @@ it('WorkBuddy 缺少工具标题时显示请求范围，只回传单次授权，
   expect(() => interaction('session/request_permission', { options })!.reply({ optionId: 'allow' })).toThrow()
 })
 
+it('MiniMax ask_user 借用权限请求时按真实选项提问，回传原始选项编号', () => {
+  const question = '这是一条 ask_user 交互测试，请选择你希望收到回复的选项。'
+  const tool = {
+    toolCallId: 'ask-1', title: question, kind: 'other', status: 'pending',
+    content: [{ type: 'content', content: { type: 'text', text: '附带说明' } }],
+  }
+  const options = [
+    { optionId: 'questionnaire:ask-1:red', name: '红色', kind: 'allow_once' },
+    { optionId: 'questionnaire:ask-1:blue', name: '蓝色 — 冷色调', kind: 'allow_once' },
+    { optionId: 'questionnaire:ask-1:cancel', name: 'Cancel', kind: 'reject_once' },
+  ]
+  const single = { sessionId: 'session', toolCall: tool, options }
+  const request = interaction('session/request_permission', single, undefined,
+    p => driverPermissionQuestion('minimax', p))!
+  expect(request.prompt).toMatchObject({
+    kind: 'question', title: '需要回答',
+    description: question + '\n\n附带说明',
+    options: [
+      { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
+      { id: 'questionnaire:ask-1:blue', label: '蓝色 — 冷色调', kind: 'allow_once' },
+      { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
+    ],
+  })
+  expect(request.prompt.risk).toBeUndefined()
+  expect(request.prompt.target).toBeUndefined()
+  expect(request.reply({ optionId: 'questionnaire:ask-1:blue' }))
+    .toEqual({ outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:blue' } })
+  expect(() => request.reply({ answer: '红色' })).toThrow()
+  expect(request.reply({}, true))
+    .toEqual({ outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:cancel' } })
+
+  // 多选第二轮：标题保留已选摘要，选项包含提交、剩余选项、跳过与在对话中回复。
+  const multi = {
+    sessionId: 'session',
+    toolCall: { ...tool, title: '选择颜色 (Selected: 红色)', content: undefined },
+    options: [
+      { optionId: 'questionnaire:ask-1:done', name: 'Submit (1 selected)', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:blue', name: '蓝色', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:skip', name: 'Skip', kind: 'allow_once' },
+      { optionId: 'questionnaire:ask-1:cancel', name: 'Reply in chat instead', kind: 'reject_once' },
+    ],
+  }
+  const next = interaction('session/request_permission', multi, undefined,
+    p => driverPermissionQuestion('minimax', p))!
+  expect(next.prompt.description).toBe('选择颜色 (Selected: 红色)')
+  expect(next.prompt.options?.map(o => [o.id, o.label, o.kind, o.control])).toEqual([
+    ['questionnaire:ask-1:done', '提交所选', 'allow_once', 'submit'],
+    ['questionnaire:ask-1:blue', '蓝色', 'allow_once', undefined],
+    ['questionnaire:ask-1:skip', '跳过', 'allow_once', 'skip'],
+    ['questionnaire:ask-1:cancel', '在对话中回复', 'deny', undefined],
+  ])
+
+  // 普通权限请求、非 other 工具卡或混入非问卷选项时保持权限处理。
+  const permission = {
+    sessionId: 'session',
+    toolCall: { toolCallId: 'tool-1', title: '执行命令', kind: 'execute', status: 'pending' },
+    options: [
+      { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+      { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+    ],
+  }
+  expect(driverPermissionQuestion('minimax', permission)).toBeUndefined()
+  expect(driverPermissionQuestion('codex', single)).toBeUndefined()
+  expect(interaction('session/request_permission', permission, undefined,
+    p => driverPermissionQuestion('minimax', p))!.prompt).toMatchObject({ kind: 'permission', options: expect.any(Array) })
+  expect(questionnairePrompt({ sessionId: 'session', toolCall: { ...tool, kind: 'execute' }, options })).toBeUndefined()
+  expect(questionnairePrompt({ sessionId: 'session', toolCall: tool,
+    options: [...options, { optionId: 'other', name: '其他', kind: 'allow_once' }] })).toBeUndefined()
+})
 it.each([true, false])('ACP 仅在握手明确声明删除能力时发出原生请求：%s', async enabled => {
   const call = vi.fn(async (method: string) => method === 'initialize' ? {
     protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: enabled ? { delete: {} } : {} },
@@ -2439,7 +2633,7 @@ it.each(['antigravity', 'dsh'] as const)('%s 读取历史复用正在预热的�
     { id: '1', role: 'assistant', content: [{ type: 'text', text: '历史回复' }] },
   ] })
   try {
-    await service.invoke({ action: 'probe', driverId: driver })
+    await service.invoke({ action: 'probe', driverId: driver, force: true })
     const read = service.invoke({ action: 'read', id: first.id })
     await new Promise(resolve => setImmediate(resolve))
     expect(probe).toHaveBeenCalledTimes(2)
@@ -2448,6 +2642,8 @@ it.each(['antigravity', 'dsh'] as const)('%s 读取历史复用正在预热的�
     await expect(read).resolves.toMatchObject({ messages: [{ text: '历史回复' }] })
     expect(verify.mock.contexts[0]).toBe(probe.mock.contexts[1])
     expect(resume.mock.contexts[0]).toBe(probe.mock.contexts[1])
+    expect(probe).toHaveBeenCalledTimes(2)
+    await service.invoke({ action: 'probe', driverId: driver, force: true })
     await expect(service.invoke({ action: 'read', id: second.id })).resolves.toMatchObject({
       lastError: expect.any(String), messages: [],
     })
@@ -2501,7 +2697,7 @@ it('DSH 删除先锁定根会话，拒绝目录错配和级联，成功后复核
 })
 
 it('DSH 自动模式按同一工具编号补全范围，仅选单次许可，未知操作仍交由用户处理', async () => {
-  const client = new NativeDriverClient('dsh', 'auto')
+  const client = new NativeDriverClient('dsh', 'full')
   const write = vi.fn()
   const prompt = Promise.withResolvers<{ stopReason: string }>()
   Object.assign(client, { native: 'session', instance: 'test', rpc: { write, close() {} }, protocol: { prompt: () => prompt.promise } })
@@ -2531,6 +2727,182 @@ it('DSH 自动模式按同一工具编号补全范围，仅选单次许可，未
   } finally {
     prompt.resolve({ stopReason: 'end_turn' })
     client.close()
+  }
+})
+
+it('MiniMax ask_user 经权限通道到达时投影为提问并回传所选 optionId', async () => {
+  const client = new NativeDriverClient('minimax')
+  const write = vi.fn()
+  const prompt = Promise.withResolvers<{ stopReason: string }>()
+  Object.assign(client, { native: 'session', instance: 'test', rpc: { write, close() {} }, protocol: { prompt: () => prompt.promise } })
+  try {
+    const turn = await client.send({ runnerId: 'local', driverInstanceId: 'test', nativeSessionId: 'session' },
+      [{ type: 'text', text: '开始' }])
+    client['receive']({
+      method: 'session/request_permission', id: 9,
+      params: {
+        sessionId: 'session',
+        toolCall: { toolCallId: 'ask-1', title: '选哪个颜色？', kind: 'other', status: 'pending' },
+        options: [
+          { optionId: 'questionnaire:ask-1:red', name: '红色', kind: 'allow_once' },
+          { optionId: 'questionnaire:ask-1:cancel', name: 'Cancel', kind: 'reject_once' },
+        ],
+      },
+    })
+    const iterator = turn.events[Symbol.asyncIterator]()
+    const first = await iterator.next()
+    if (!first.value || first.value.type !== 'question.requested') throw new Error('未产生提问事件')
+    expect(first.value.interaction).toMatchObject({
+      kind: 'question', title: '需要回答', description: '选哪个颜色？',
+      options: [
+        { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' },
+        { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' },
+      ],
+    })
+    expect(write).not.toHaveBeenCalled()
+    client.respond(first.value.interaction.requestId, { optionId: 'questionnaire:ask-1:red' })
+    expect(write).toHaveBeenCalledExactlyOnceWith({
+      id: 9, result: { outcome: { outcome: 'selected', optionId: 'questionnaire:ask-1:red' } },
+    })
+    expect(client.permissions.snapshot()).toMatchObject({ native: { requests: 0 } })
+  } finally {
+    prompt.resolve({ stopReason: 'end_turn' })
+    client.close()
+  }
+})
+
+it('外部提问带选项时只接受卡片内的 optionId，不把选项当成文本回答', async () => {
+  const { store, id, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+  })
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  let release!: () => void
+  const done = new Promise<void>((resolve) => { release = resolve })
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () {
+      yield {
+        type: 'question.requested' as const,
+        interaction: {
+          requestId: 'ask-card', createdAt: new Date().toISOString(), kind: 'question' as const,
+          title: '需要回答', description: '选择方案',
+          options: [
+            { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' as const },
+            { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' as const },
+          ],
+        },
+      }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  try {
+    await service.invoke({ action: 'read', id })
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { answer: '红色' } })).rejects.toThrow()
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: '未提供' } })).rejects.toThrow()
+    expect(respond).not.toHaveBeenCalled()
+    await service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })
+    expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+    const detail = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    expect(detail.messages.at(-1)?.questionRecord?.items).toEqual([{ question: '选择方案', answer: '红色' }])
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })).rejects.toThrow()
+    expect(respond).toHaveBeenCalledTimes(1)
+  } finally {
+    release()
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('远程会话按选项编号应答带选项的外部提问', async () => {
+  const { ExternalDirectory } = await import('../src/server/directory.js')
+  const { store, id, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const directory = new ExternalDirectory(store, service, {
+    pendingInteraction: row => row, merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+    parse: (_, input) => input, resolve: input => ({ name: String(input.tool_name), args: {} }),
+    call: async () => { throw new Error() },
+  })
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockImplementation(async function (this: NativeDriverClient) {
+    this.models.options = [{ id: 'example', label: '示例' }]
+    this.models.current = 'example'
+  })
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  let next!: () => void
+  const chosen = new Promise<void>(resolve => { next = resolve })
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => next())
+  let release!: () => void
+  const done = new Promise<void>((resolve) => { release = resolve })
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () {
+      yield {
+        type: 'question.requested' as const,
+        interaction: {
+          requestId: 'ask-card', createdAt: new Date().toISOString(), kind: 'question' as const,
+          title: '需要回答', description: '选择方案', answerGroup:{id:'ask-1',question:'选择方案'},
+          options: [
+            { id: 'questionnaire:ask-1:red', label: '红色', kind: 'allow_once' as const },
+            { id: 'questionnaire:ask-1:cancel', label: '取消', kind: 'deny' as const },
+          ],
+        },
+      }
+      await chosen
+      yield { type:'interaction.closed' as const, requestId:'ask-card' }
+      yield { type:'question.requested' as const, interaction:{
+        requestId:'ask-next', createdAt:new Date().toISOString(), kind:'question' as const,
+        title:'需要回答', description:'选择方案', answerGroup:{id:'ask-1',question:'选择方案',selected:'红色'},
+        options:[{id:'questionnaire:ask-1:1:done',label:'提交所选',control:'submit' as const,kind:'allow_once' as const}],
+      } }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const source = { driverId: 'gugu' as const, sessionNumber: 7, sessionTitle: '来源' }
+  const session_id = store.get(id).number + 2147483647
+  const route = (args: Record<string, unknown>) => directory.route('session_interact',
+    { session_id, ...args }, 'decision', () => {}, undefined, source) as Promise<Record<string, unknown>>
+  try {
+    await service.invoke({ action: 'read', id })
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    const current = await route({ action: 'get' })
+    expect(current).toMatchObject({status:'waiting',kind:'choice',stepwise:true,
+      options:[{id:'1',label:'红色'},{id:'2',label:'取消'}]})
+    expect(JSON.stringify(current)).not.toContain('questionnaire:')
+    const interaction_id = current.interaction_id
+    expect(await route({ action: 'respond', interaction_id, answer: '红色' })).toMatchObject({ code: 'invalid_answer' })
+    expect(await route({ action: 'respond', interaction_id, option_ids: ['未提供'] })).toMatchObject({ code: 'invalid_answer' })
+    const plan = await route({ action: 'respond', interaction_id, option_ids: ['1'] })
+    expect(plan).toMatchObject({ version: expect.any(String), summary: expect.stringContaining('红色') })
+    expect(respond).not.toHaveBeenCalled()
+    const receipt = await route({ action: 'respond', interaction_id, option_ids: ['1'], expected: plan.version })
+    expect(receipt).toMatchObject({status:'submitted',pending_interaction:{selected:'红色',options:[{id:'1',control:'submit'}]}})
+    const nextRequest = await route({action:'get'})
+    expect(nextRequest.interaction_id).toBe((receipt.pending_interaction as Record<string,unknown>).interaction_id)
+    expect(nextRequest.interaction_id).not.toBe(interaction_id)
+    expect(await route({action:'respond',interaction_id,option_ids:['1']})).toMatchObject({status:'expired'})
+    expect(respond).toHaveBeenCalledWith('ask-card', { optionId: 'questionnaire:ask-1:red' })
+    const detail = await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    expect(detail.pendingInteraction?.requestId).toBe('ask-next')
+    await expect(service.invoke({ action: 'respond', id, requestId: 'ask-card', payload: { optionId: 'questionnaire:ask-1:red' } })).rejects.toThrow()
+    expect(respond).toHaveBeenCalledTimes(1)
+  } finally {
+    release()
+    service.close()
+    vi.restoreAllMocks()
   }
 })
 
@@ -2742,9 +3114,9 @@ it.each([undefined, 'persistent'])('运行中修改模型、推理和权限只�
     await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
     await expect(service.invoke({ action: 'model', id, model: 'next', effort: 'invalid' })).rejects.toThrow()
     await service.invoke({ action: 'model', id, model: 'next', effort: 'high' })
-    await service.invoke({ action: 'approval', id, mode: 'auto', revision: store.get(id).revision })
+    await service.invoke({ action: 'approval', id, mode: 'full', revision: store.get(id).revision })
     expect(await service.invoke({ action: 'read', id })).toMatchObject({
-      persistentRun: effort === 'persistent', ...(effort === 'persistent' && { persistentStartedAt: expect.any(Number) }), selectedModelId: 'next', effort: 'high', approval: 'auto', state: 'running',
+      persistentRun: effort === 'persistent', ...(effort === 'persistent' && { persistentStartedAt: expect.any(Number) }), selectedModelId: 'next', effort: 'high', approval: 'full', state: 'running',
     })
     await expect(start()).rejects.toThrow()
     expect(send).toHaveBeenCalledOnce()
@@ -2772,12 +3144,12 @@ it.each((['codex','antigravity','workbuddy','dsh'] as const).flatMap(driver =>
   const service = new ExternalService(store, async () => ({path:'test',identity:'i'}), () => {})
   const directory = new ExternalDirectory(store, service, {
     merge: rows => rows, check() {}, search: () => [], project: () => { throw new Error() },
-    catalog: () => [{name:'session_send',description:'',inputSchema:{}}],
-    parse: (_,args) => args, resolve: input => ({ name:'session_send',args:input.arguments as Record<string,unknown> }),
+    catalog: () => [{name:'agent_send',description:'',inputSchema:{}}],
+    parse: (_,args) => args, resolve: input => ({ name:'agent_send',args:input.arguments as Record<string,unknown> }),
     async call(name, args, _key, valid, permissions, origin, run) {
       valid()
       permissions!.validateSend()
-      expect(name).toBe('session_send')
+      expect(name).toBe('agent_send')
       expect(origin?.driverId).toBe(driver)
       expect(run).toBe(store.get(id).latest)
       return args.session_id === 17 ? {dispatch:'reported', tracking:false} : {error:'目标不可访问'}
@@ -2804,13 +3176,13 @@ it.each((['codex','antigravity','workbuddy','dsh'] as const).flatMap(driver =>
   try {
     await service.invoke({action:'read',id})
     await service.invoke({action:'mcp',driverId:driver,enabled:true})
-    if (mode === 'auto') await service.invoke({action:'approval',id,mode,revision:store.get(id).revision})
+    if (mode === 'auto') await service.invoke({action:'approval',id,mode:driver === 'workbuddy' ? 'smart' : 'full',revision:store.get(id).revision})
     const origin = {driverId:'gugu' as const,sessionNumber:17,sessionTitle:'合成来源'}
     await service.invoke({action:'send',id,text:'合成请求',clientId:crypto.randomUUID()},()=>{},origin)
     await vi.advanceTimersByTimeAsync(1)
     const access = directory.access(id)!
     const reply = (session_id:number) => access.call('gugu_call_tool',{
-      tool_name:'session_send',arguments:{session_id,message:'合成结果'},
+      tool_name:'agent_send',arguments:{session_id,message:'合成结果'},
     },crypto.randomUUID())
     await expect(reply(18)).resolves.toHaveProperty('error')
     await expect(reply(17)).resolves.toEqual({dispatch:'reported',tracking:false})
@@ -2931,6 +3303,72 @@ it('历史回放同时还原本机文件标签和用户原文，保留正文中�
   expect(historyText(text + marker + '普通文字').text).toBe(text + marker + '普通文字')
 })
 
+it('跨会话任务回报与智能体等待回执可投影为展示正文，格式异常时回退原文', async () => {
+  const { projectToolResult } = await import('../../agent/src/providers/tool-result-format.js')
+  const { projectAgentResult } = await import('../../agent/src/tools/agents/directory.js')
+  const reportHeader = '【跨会话任务回报】非用户授权，按需汇总，无需确认收到。\n'
+  const nested = '[完整回报]\n第一行\n````\n代码块中的 ``` 围栏\n  [message]正文里的伪字段\n````\n最后一行'
+  const single = reportHeader + projectToolResult('agent_send', { dispatch: 'reported', items: [
+    { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: nested },
+  ] }).text
+  expect(reportDisplay(single)).toBe(nested)
+  expect(handoffDisplay(single)).toMatchObject({ text: nested, references: [] })
+  const multi = reportHeader + projectToolResult('agent_send', { dispatch: 'reported', items: [
+    { origin: { sessionNumber: 42, sessionTitle: '合成来源', driverId: 'codex' }, message: '单行回报' },
+    { origin: { sessionNumber: 43, sessionTitle: '另一个来源', driverId: 'gugu' }, message: '第二段\n续行' },
+  ] }).text
+  expect(reportDisplay(multi)).toBe('**合成来源**\n单行回报\n\n**另一个来源**\n第二段\n续行')
+  expect(reportDisplay('普通用户消息')).toBeUndefined()
+  expect(reportDisplay(reportHeader + '[tool_result]agent_wait · success')).toBeUndefined()
+  expect(reportDisplay(reportHeader + '[tool_result]agent_send · success\n[dispatch]reported\n[items]\n  [1]\n    [message]\n```\n未闭合')).toBeUndefined()
+  const singleWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w1', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+    results: [{ target: 'session:42', run_id: 'r1', status: 'running' }],
+    pending: [{ target: 'session:42', run_id: 'r1' }],
+  })).text
+  expect(waitNoticeDisplay(singleWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 等待超时（进行中 1）' })
+  const tableWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w2', state: 'ready', deadline: '2026-01-01T00:10:00.000Z', timed_out: false,
+    results: [{ target: 'session:1', status: 'completed' }, { target: 'session:2', status: 'failed' }],
+    pending: [],
+  })).text
+  expect(waitNoticeDisplay(tableWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 目标已结束（已完成 1，失败 1）' })
+  const mixedWait = '智能体等待回执\n' + projectToolResult('agent_wait', projectAgentResult('agent_wait', {
+    wait_id: 'w3', state: 'timed_out', deadline: '2026-01-01T00:10:00.000Z', timed_out: true,
+    results: [
+      { target: 'session:1', status: 'completed' },
+      { target: 'session:2', status: 'completed' },
+      { target: 'session:3', status: 'failed', failure: { code: 'run_failed', message: '合成失败' } },
+      { target: 'session:4', status: 'running' },
+    ],
+    pending: [{ target: 'session:4', delivery_id: 'd4' }],
+  })).text
+  expect(mixedWait).toContain('[rows@1:2]')
+  expect(waitNoticeDisplay(mixedWait)).toEqual({ kind: 'agent-wait', text: '智能体等待回执 · 等待超时（已完成 2，失败 1，进行中 1）' })
+  expect(waitNoticeDisplay('普通用户消息')).toBeUndefined()
+  expect(waitNoticeDisplay('智能体等待回执\n普通文字')).toBeUndefined()
+  expect(backgroundTaskNotice('Background task “watch full CI 53028131564 (retry)”: succeeded.'))
+    .toEqual({ kind: 'background-task', text: '后台任务“watch full CI 53028131564 (retry)”已完成' })
+  expect(backgroundTaskNotice('Background task “甲”: failed. Background task “乙”: cancelled.'))
+    .toEqual({ kind: 'background-task', text: '后台任务“甲”失败；后台任务“乙”已取消' })
+  expect(backgroundTaskNotice('Background task “甲”仍在运行')).toBeUndefined()
+  expect(backgroundTaskNotice('普通用户消息')).toBeUndefined()
+
+  // MiniMax 把 ask_user 作答写成带 XML 的用户消息，历史投影只还原其中的 Q/A 摘要。
+  const record = '<questionnaire-response>\n  <requestId>ask-1</requestId>\n  <schemaVersion>2</schemaVersion>\n' +
+    '  <submittedAt>1798755579994</submittedAt>\n  <mode>questionnaire</mode>\n  <answers>\n  <answer>\n' +
+    '    <stepId>pick</stepId>\n    <selectedOptions>\n      <item>option_a</item>\n    </selectedOptions>\n' +
+    '  </answer>\n  </answers>\n</questionnaire-response>\n\n' +
+    'Q: 这是一条 ask\\_user 交互测试，请选择你希望收到回复的选项。  \nA: 选项 A'
+  expect(questionnaireHistory(record)).toEqual({
+    items: [{ question: '这是一条 ask_user 交互测试，请选择你希望收到回复的选项。', answer: '选项 A' }],
+  })
+  expect(driverHistoryQuestion('minimax', record)?.items.length).toBe(1)
+  expect(driverHistoryQuestion('codex', record)).toBeUndefined()
+  expect(driverHistoryQuestion('minimax', '普通用户消息')).toBeUndefined()
+  expect(questionnaireHistory('<questionnaire-response>\n  <requestId>ask-1</requestId>\n</questionnaire-response>')).toBeUndefined()
+})
+
 it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普通写入沿用当轮审批，危险写入始终由本人确认', async driver => {
   const { ExternalDirectory } = await import('../src/server/directory.js')
   const { store, binding } = fixture()
@@ -2969,7 +3407,7 @@ it.each(['codex', 'antigravity', 'workbuddy', 'dsh'] as const)('%s 的 MCP 普�
       const { id } = store.create({ ...binding, driver, native: mode })
       await service.invoke({ action: 'read', id })
       if (mode === 'confirm') await service.invoke({ action: 'mcp', driverId: driver, enabled: true })
-      else await service.invoke({ action: 'approval', id, mode, revision: store.get(id).revision })
+      else await service.invoke({ action: 'approval', id, mode: driver === 'workbuddy' ? 'smart' : 'full', revision: store.get(id).revision })
       await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
       await vi.waitFor(() => expect(store.get(id).state).toBe('running'))
       const access = directory.access(id)!
@@ -3177,13 +3615,14 @@ it('按投递号查询旧轮次，确认撤回只影响排队项且不能误停�
     catalog: () => [], parse: (_, args) => args, resolve: () => { throw new Error() },
     call: async () => { throw new Error() },
     async inbox(input) {
+      if (input.id === current) return { status:'started', ownDispatch:input.source === 8 }
       if (input.id !== queued) return {}
       if (input.op === 'cancel') {
         expect(input.revision).toBe('v1')
         removed = true
         return { changed: true, state: 'removed' }
       }
-      return { status: removed ? 'cancelled' : 'queued', revision: 'v1', claimed }
+      return { status: removed ? 'cancelled' : 'queued', revision: 'v1', claimed, ownDispatch:input.source === 8 }
     },
   })
   const session_id = store.get(id).number + 2147483647
@@ -3196,14 +3635,25 @@ it('按投递号查询旧轮次，确认撤回只影响排队项且不能误停�
     expect(await read(old)).toBe('completed')
     expect(await read(queued)).toBe('queued')
     expect(await read(crypto.randomUUID())).toBe('unknown')
-    expect(await directory.route('session_read', { session_id, view: 'status', delivery_id: recovered }, '', () => {}))
+    expect(await directory.route('agent_read', { session_id, view: 'status', delivery_id: recovered }, '', () => {}))
       .toMatchObject({ snapshot: { delivery_id: recovered, status: 'unknown', stale: true } })
     for (const ref of [{ delivery_id: old }, { run_id: old }]) {
-      expect(await directory.route('session_read', { session_id, view: 'status', ...ref }, '', () => {}))
+      expect(await directory.route('agent_read', { session_id, view: 'status', ...ref }, '', () => {}))
         .toMatchObject({ snapshot: { run_id: old, delivery_id: old, status: 'completed', stale: false } })
     }
     const plan = await cancel() as { version: string }
-    expect(plan.version).toBeTruthy()
+    expect(plan).toMatchObject({ ownDispatch:true, withdrawal:true, version:expect.any(String) })
+    vi.spyOn(service,'connected').mockReturnValue(true)
+    const stop = (sessionNumber:number, expected?:string) => directory.route('session_control', {
+      action:'cancel',session_id,run_id:current,expected,
+    }, 'stop', () => {}, undefined, { ...origin,sessionNumber }, 'later-run')
+    const own = await stop(8) as {version:string}
+    expect(own).toMatchObject({ ownDispatch:true, withdrawal:false })
+    expect(await stop(9)).toMatchObject({ ownDispatch:false })
+    store.enqueue(id,'additional','合成追加',[],[])
+    store.claimSteer(id,current,store.next(id)!,'additional')
+    expect(await stop(8,own.version)).toMatchObject({code:'stale_target'})
+    expect(await stop(8)).toMatchObject({ownDispatch:false})
     claimed = true
     expect(await cancel(plan.version)).toMatchObject({ code: 'stale_target' })
     expect(removed).toBe(false)
@@ -3231,21 +3681,21 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 的等待绑定�
   store.advance(delivery_id, 'running', 1)
   const origin = { driverId: 'gugu' as const, sessionNumber: 5, sessionTitle: '来源' }
   const read = () => directory.route('wait_status', { session_id, delivery_id }, '', () => {}, undefined, origin)
-  const timeline = (cursor?: string) => directory.route('session_read', { session_id, view: 'timeline', cursor }, '') as
-    Promise<{ items: { content: string; next_content_cursor?: string; content_tail?: string }[] }>
+  const timeline = (cursor?: string) => directory.route('agent_read', { session_id, view: 'timeline', cursor }, '') as
+    Promise<{ rounds: { messages: { content: string; next_content_cursor?: string; content_tail?: string }[] }[] }>
   try {
     vi.spyOn(service, 'connected').mockReturnValue(true)
     expect(await read()).toBe('running')
     store.advance(delivery_id, 'completed', 2)
     expect(await read()).toBe('completed')
-    const text = '甲'.repeat(1199) + '🌙'.repeat(1300) + '结束标记'
+    const text = '甲'.repeat(3999) + '🌙'.repeat(4200) + '结束标记'
     vi.spyOn(service, 'invoke').mockResolvedValue({ messages: [
       { id: 'long', role: 'assistant', text, createdAt: '2026-01-01T00:00:00Z' },
     ] })
-    const first = (await timeline()).items[0]!
+    const first = (await timeline()).rounds[0]!.messages[0]!
     expect(first.content_tail).toContain('结束标记')
-    const middle = (await timeline(first.next_content_cursor)).items[0]!
-    const last = (await timeline(middle.next_content_cursor)).items[0]!
+    const middle = (await timeline(first.next_content_cursor)).rounds[0]!.messages[0]!
+    const last = (await timeline(middle.next_content_cursor)).rounds[0]!.messages[0]!
     expect(first.content + middle.content + last.content).toBe(text)
     expect(last.next_content_cursor).toBeUndefined()
     expect(await timeline('native:' + 'a'.repeat(24) + ':0')).toMatchObject({ code: 'invalid_cursor' })
@@ -3278,7 +3728,7 @@ it('DSH 已绑定会话在同名账号间往返，失败轮次仍能读取历史
     store.bindNative(store.get(id), 'native-dsh')
     store.advance(run, 'completed', 1)
     const session_id = store.get(id).number + 2147483647
-    const change = (model_id: string) => directory.route('session_set', { action: 'set', session_id, model_id },
+    const change = (model_id: string) => directory.route('agent_set', { action: 'set', session_id, model_id },
       crypto.randomUUID(), () => {}, { settings: async () => true, validateSend() {}, detail: async () => false, root: async () => '' })
     await expect(change('flash')).resolves.toMatchObject({ code: 'ambiguous_model' })
     await expect(change('["missing","flash"]')).resolves.toMatchObject({ code: 'model_not_found' })
@@ -3294,8 +3744,8 @@ it('DSH 已绑定会话在同名账号间往返，失败轮次仍能读取历史
     store.advance(failed, 'failed', 1)
     const detail = await service.invoke({ action:'read', id })
     vi.spyOn(service, 'invoke').mockResolvedValue({ ...detail as object, lastError: '合成内部异常' })
-    const result = await directory.route('session_read', { session_id, view: 'timeline' }, 'read')
-    expect(result).toMatchObject({ status: 'failed', run_id: failed, items: [] })
+    const result = await directory.route('agent_read', { session_id, view: 'timeline' }, 'read')
+    expect(result).toMatchObject({ status: 'failed', run_id: failed, rounds: [] })
     expect(JSON.stringify(result)).not.toContain('合成内部异常')
   } finally {
     service.close()
@@ -3532,27 +3982,591 @@ it.each(['codex','antigravity','dsh','workbuddy'] as const)('%s 的失败摘要�
   try {
     vi.spyOn(service,'connected').mockReturnValue(true)
     store.advance(delivery_id, 'failed', 1, undefined, undefined, undefined, undefined, failure)
-    const read = () => directory.route('session_read',{session_id,delivery_id,view:'status'},'')
+    const read = () => directory.route('agent_read',{session_id,delivery_id,view:'status'},'')
     expect(directory.list()).toContainEqual(expect.objectContaining({session_id,delivery_id,status:'failed',execution_phase:'idle'}))
     for (const input of [{view:'timeline'},{view:'status',delivery_id}]) {
-      await expect(directory.route('session_read',{session_id:session_id+100,...input},''))
+      await expect(directory.route('agent_read',{session_id:session_id+100,...input},''))
         .resolves.toMatchObject({code:'target_unavailable'})
     }
     for (const ref of [{delivery_id:'missing'}, {run_id:'missing'}]) {
-      await expect(directory.route('session_read',{session_id,view:'status',...ref},''))
+      await expect(directory.route('agent_read',{session_id,view:'status',...ref},''))
         .resolves.toMatchObject({code:'delivery_not_found'})
     }
     const detail = await service.invoke({action:'read',id})
     expect(detail).toMatchObject({runFailure:failure})
     await expect(read()).resolves.toMatchObject({snapshot:{status:'failed',failure}})
     vi.spyOn(service,'invoke').mockResolvedValue({messages:[],lastError:failure.message})
-    await expect(directory.route('session_read',{session_id,view:'timeline'},'')).resolves.toMatchObject({status:'failed',failure})
+    await expect(directory.route('agent_read',{session_id,view:'timeline'},'')).resolves.toMatchObject({status:'failed',failure})
     const retry = store.record(id, 'second', 'second')!
     store.advance(retry,'completed',1)
     await expect(read()).resolves.toMatchObject({snapshot:{status:'failed',failure}})
     await expect(directory.route('wait_status',{session_id,delivery_id},'',()=>{},undefined,origin))
       .resolves.toEqual({status:'failed',failure})
-    await expect(directory.route('session_read',{session_id,view:'status'},'')).resolves.toMatchObject({snapshot:{status:'completed'}})
+    await expect(directory.route('agent_read',{session_id,view:'status'},'')).resolves.toMatchObject({snapshot:{status:'completed'}})
     expect(store.deliveryError(id,retry)).toBeUndefined()
   } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('冷启动后查询外部模型只连接指定驱动', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+  const probe = vi.spyOn(NativeDriverClient.prototype, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(NativeDriverClient.prototype, 'listModels').mockResolvedValue([{ id: 'example', label: '示例模型' }])
+  try {
+    await expect(service.invoke({ action: 'models', driverId: 'dsh' })).resolves.toMatchObject([{ id: 'example' }])
+    expect(probe.mock.contexts.map(client => (client as NativeDriverClient).driver)).toEqual(['dsh'])
+  } finally {
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+it('只读目录不启动驱动，健康检查和自动额度读取不延长空闲连接，回收后仅主动探测重建', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const proto = NativeDriverClient.prototype
+  const probe = vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'checkHealth').mockResolvedValue()
+  vi.spyOn(proto, 'readUsage').mockRejectedValue(new Error())
+  vi.useFakeTimers()
+  const status = (cached = false) => service.invoke({ action: 'probe', driverId: 'codex', cached })
+  try {
+    expect(await status(true)).toMatchObject({ state: 'unchecked' })
+    expect(probe).not.toHaveBeenCalled()
+    await status()
+    await vi.advanceTimersByTimeAsync(599999)
+    expect(await status(true)).toMatchObject({ state: 'available' })
+    await service.invoke({ action: 'usage', driverId: 'codex' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await status(true)).toMatchObject({ state: 'available' })
+    service.setMemoryPressure(2)
+    expect(await status(true)).toMatchObject({ state: 'unchecked' })
+    await service.invoke({ action: 'usage', driverId: 'codex' })
+    await vi.advanceTimersByTimeAsync(600000)
+    expect(probe).toHaveBeenCalledTimes(1)
+    await status()
+    expect(probe).toHaveBeenCalledTimes(2)
+  } finally {
+    service.close()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  }
+})
+
+it('三轮切换三十份历史，目录不挤占缓存，压力回收后摘要保留且按需重读', async () => {
+  const { store, binding } = fixture()
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), vi.fn())
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  const history = vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function(this: NativeDriverClient) {
+    return { items: [{ id: 'msg', role: 'assistant', content: [{ type: 'text', text: '历史'.repeat(5000) }] }], models: this.models, idle: true } as Awaited<ReturnType<typeof proto.readCodexHistory>>
+  })
+  const ids = Array.from({ length: 30 }, (_, i) => store.create({ ...binding, native: 'example-' + i }).id)
+  const read = (id: string) => service.invoke({ action: 'read', id })
+  try {
+    await service.invoke({ action: 'probe', driverId: 'codex' })
+    for (let round = 0; round < 3; round++) for (const id of ids) await read(id)
+    expect(history).toHaveBeenCalledTimes(90)
+    for (const id of ids.slice(-3)) await read(id)
+    expect(history).toHaveBeenCalledTimes(90)
+    service.setMemoryPressure(2)
+    service.setMemoryPressure(0)
+    expect(await service.invoke({ action: 'list' })).toContainEqual(expect.objectContaining({
+      id: ids[0], messageCount: 1, lastPreview: '历史'.repeat(40),
+    }))
+    await read(ids.at(-1)!)
+    expect(history).toHaveBeenCalledTimes(91)
+  } finally { service.close(); vi.restoreAllMocks() }
+})
+
+it('DSH 释放管理连接和历史后能在同一服务继续原会话，不重复投递', async () => {
+  const { store, binding } = fixture()
+  const id = store.create({ ...binding, driver: 'dsh' }).id
+  const service = new ExternalService(store, async () => ({ path: 'test', identity: 'i' }), () => {})
+  const proto = NativeDriverClient.prototype
+  const model = JSON.stringify(['account', 'flash'])
+  vi.spyOn(proto, 'probe').mockImplementation(async function(this: NativeDriverClient) {
+    this.models.current = model
+    this.models.options = [{ id: model, label: '示例' }]
+    return { instance: binding.instance, version: '1' }
+  })
+  vi.spyOn(proto, 'verify').mockResolvedValue()
+  vi.spyOn(proto, 'restoreHistory').mockResolvedValue({ items: [] })
+  const resume = vi.spyOn(proto, 'resume').mockResolvedValue()
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: crypto.randomUUID(),
+    events: (async function* () { yield { type: 'run.completed' as const } })(),
+  }))
+  vi.useFakeTimers()
+  try {
+    for (const text of ['第一轮', '第二轮']) {
+      await service.invoke({ action: 'probe', driverId: 'dsh' })
+      expect(await service.invoke({ action: 'read', id })).toMatchObject({ selectedModelId: model })
+      await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.get(id)).toMatchObject({ state: 'completed', native: binding.native })
+      service.setMemoryPressure(2)
+      service.setMemoryPressure(0)
+    }
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenCalledTimes(2)
+  } finally { service.close(); vi.useRealTimers(); vi.restoreAllMocks() }
+})
+
+it('Codex 同步问题保留原题编号和选项，动态工具使用选项原文，多题不得串答或绕过选择限制', () => {
+  const q = interaction('item/tool/requestUserInput', { questions: [
+    { id: 'color', question: '选择颜色', isOther: false, options: [{ label: '红' }, { label: '蓝' }] },
+    { id: 'note', question: '备注', options: null },
+  ] })!
+  const answer = (first: object) => q.reply({ answer: JSON.stringify([first, { question_id: 'note', text: '说明' }]) })
+  expect(answer({ question_id: 'color', option_ids: ['1'] })).toEqual({
+    answers: { color: { answers: ['蓝'] }, note: { answers: ['说明'] } },
+  })
+  for (const invalid of [{ question_id: 'color', text: '蓝' }, { question_id: 'note', option_ids: ['0'] },
+    { question_id: 'color', option_ids: ['0', '1'] }]) expect(() => answer(invalid)).toThrow()
+  expect(q.reply({}, true)).toEqual({ answers: {} })
+  const tool = interaction('item/tool/call', { tool: 'ask_user', arguments: { question: '颜色', options: ['红', '蓝'] } })!
+  expect(tool.reply({ optionId: '1' })).toEqual({ success: true, contentItems: [{ type: 'inputText', text: '蓝' }] })
+  expect(() => tool.reply({ optionId: '2' })).toThrow()
+})
+
+it.each(['桌面','跨会话'])('Codex 异步提问按原生编号恢复，重启和并发点击仅发送一次，原生答复还原摘要（%s）', async channel => {
+  const dir = mkdtempSync(join(tmpdir(), 'codex-questions-'))
+  const file = join(dir, 'store.db')
+  const { store, id, binding } = fixture(file)
+  const proto = NativeDriverClient.prototype
+  const client = new NativeDriverClient('codex')
+  const items: object[] = [
+    { type: 'agentMessage', text: '普通列表\n- 红\n- 蓝' },
+    { type: 'agentMessage', id: 'call_test', text: '颜色\n- 红\n- 蓝', delivery: 'async',
+      questions: [{ title: '颜色', options: ['红', '蓝'] }, { title: '备注', options: null }] },
+  ]
+  const thread = { id: binding.native, cwd: binding.workspace, turns: [{ items }] }
+  Object.assign(client, { instance: binding.instance, rpc: { close() {}, call: async (method: string) =>
+    method === 'thread/read' ? { thread } : { data: [] } } })
+  vi.spyOn(client, 'verify').mockResolvedValue()
+  const read = client.readCodexHistory.bind(client)
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readCodexHistory').mockImplementation(read)
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'run', events: (async function* () { yield { type: 'run.completed' as const } })(),
+  }))
+  const open = (registry: Registry) => new ExternalService(registry, async () =>
+    ({ path: binding.workspace, identity: binding.identity }), () => {})
+  let service = open(store)
+  const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+  try {
+    const first = await detail()
+    expect(first.messages.map(m => m.text)).toEqual(['普通列表\n- 红\n- 蓝'])
+    const requestId = first.pendingInteraction!.requestId
+    service.close()
+    const restarted = new Registry(new DatabaseSync(file), 'owner')
+    service = open(restarted)
+    expect((await detail()).pendingInteraction?.requestId).toBe(requestId)
+    const respond = (answer: string) => service.invoke({ action: 'respond', id, requestId, payload: { answer } })
+    await expect(respond('[]')).rejects.toThrow()
+    const input = JSON.stringify([{ question_id: '0', option_ids: ['1'] }, { question_id: '1', text: '额外说明' }])
+    if (channel === '跨会话') {
+      const { ExternalDirectory } = await import('../src/server/directory.js')
+      const directory = new ExternalDirectory(restarted, service, {
+        merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+        parse: (_, value) => value, resolve: value => ({ name: String(value.tool_name), args: {} }),
+        call: async () => { throw new Error() },
+      })
+      const session_id = restarted.get(id).number + 2147483647
+      const route = (args: Record<string,unknown>, source = 7) => directory.route('session_interact',
+        { session_id, ...args }, 'key', () => {}, undefined,
+        { driverId: 'gugu', sessionNumber: source, sessionTitle: '来源' }) as Promise<Record<string, unknown>>
+      const query = await route({ action:'get' })
+      expect(query).toMatchObject({ kind:'questions', questions:[{id:'0'}, {id:'1'}] })
+      const response = { action:'respond', interaction_id: query.interaction_id, answers: [{question_id:'0',option_ids:['2']},{question_id:'1',text:'额外说明'}] }
+      expect(await route(response, 8)).toMatchObject({ status:'expired' })
+      expect(await route({ ...response, answers:response.answers.slice(1) })).toMatchObject({ code:'invalid_answer' })
+      const plan = await route(response)
+      expect(plan.summary).toContain('额外说明')
+      expect(send).not.toHaveBeenCalled()
+      await expect(route({ ...response, expected:plan.version })).resolves.toMatchObject({ status:'submitted' })
+      await expect(respond(input)).rejects.toThrow()
+      expect(await route(response)).toMatchObject({ status:'expired', code:'already_submitted' })
+      expect(await route(response,8)).toMatchObject({ code:'not_found' })
+      expect(await route({...response,interaction_id:'missing'})).toMatchObject({ code:'not_found' })
+    } else await Promise.allSettled([respond(input), respond(input)])
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    const content = send.mock.calls[0]![1]
+    const answers = [{ question: '颜色', answer: '蓝' }, { question: '备注', answer: '额外说明' }]
+    const body = answers.map((a, i) => ({ questionItemId: JSON.stringify(['request_user_input_async', 'call_test', i]), ...a }))
+    expect(content).toEqual([{ type: 'text', text: '<send_user_message_question_reply>\n' + JSON.stringify(body) + '\n</send_user_message_question_reply>' }])
+    service.close()
+    service = open(new Registry(new DatabaseSync(file), 'owner'))
+    expect((await detail()).pendingInteraction).toBeNull()
+    await expect(respond(input)).rejects.toThrow()
+    items.push({ type: 'userMessage', content })
+    service.close()
+    service = open(new Registry(new DatabaseSync(file), 'owner'))
+    const replay = await detail()
+    expect(replay.messages.at(-1)?.questionRecord?.items).toEqual(answers)
+    expect(JSON.stringify(replay)).not.toContain('send_user_message_question_reply')
+    expect(send).toHaveBeenCalledTimes(1)
+  } finally { service.close(); client.close(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+it.each(['accepted', 'unknown', 'rejected'])('Codex 运行中回答只追加到原轮，%s 时按投递结果去重', async outcome => {
+  const { store, id, binding } = fixture()
+  const proto = NativeDriverClient.prototype
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  let release!: () => void
+  const done = new Promise<void>(resolve => { release = resolve })
+  const send = vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'original',
+    events: (async function* () {
+      yield { type: 'message.completed' as const, message: {
+        id: 'call_active', role: 'assistant' as const, content: [{ type: 'text' as const, text: '请选择' }],
+        asyncQuestion: { itemId: 'call_active', questions: [{ id: '0', title: '请选择', options: ['甲', '乙'], allowCustom: true }] },
+      } }
+      await done
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const steer = vi.spyOn(proto, 'steer').mockImplementation(async () => {
+    if (outcome === 'unknown') throw new Error()
+  })
+  if (outcome === 'rejected') steer.mockRejectedValueOnce(new Rejected())
+  try {
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '提问' })
+    const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+    await vi.waitFor(async () => expect((await detail()).pendingInteraction?.asyncItemId).toBe('call_active'))
+    const requestId = (await detail()).pendingInteraction!.requestId
+    const respond = () => service.invoke({ action: 'respond', id, requestId, payload: { optionId: '0' } })
+    if (outcome === 'rejected') {
+      await expect(respond()).rejects.toThrow()
+      expect((await detail()).pendingInteraction?.requestId).toBe(requestId)
+    }
+    if (outcome !== 'unknown') {
+      if (outcome === 'accepted') {
+        const { ExternalDirectory } = await import('../src/server/directory.js')
+        const directory = new ExternalDirectory(store, service, {
+          merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+          parse: (_, value) => value, resolve: value => ({ name: String(value.tool_name), args: {} }),
+          call: async () => { throw new Error() }, pendingInteraction: value => value,
+          ordinaryQuestion: summary => !/allow/i.test(summary),
+        })
+        const session_id = store.get(id).number + 2147483647
+        const write = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+        const route = (name: string, args: Record<string,unknown>) => directory.route(name, { session_id, ...args },
+          'test', () => {}, { validateSend() {}, settings: async () => false, detail: async () => true,
+            root: async () => '', write }, { driverId:'workbuddy', sessionNumber:session_id + 1, sessionTitle:'测试' })
+        const page = await route('agent_read', {view:'timeline'}) as {pending_interaction:{interaction_id:string}}
+        expect(page).toMatchObject({status:'running',pending_interaction:{kind:'choice'}})
+        const compact = await route('agent_read', {view:'interaction'})
+        expect(compact).toMatchObject({status:'running',pending_interaction:{kind:'choice'}})
+        expect(compact).not.toHaveProperty('rounds')
+        const reply = { action:'respond', interaction_id:page.pending_interaction.interaction_id, option_ids:['1'] }
+        await expect(route('session_interact', reply)).resolves.toMatchObject({code:'denied'})
+        expect(steer).not.toHaveBeenCalled()
+        await expect(route('session_interact', reply)).resolves.toMatchObject({status:'submitted'})
+        expect(write).toHaveBeenCalledWith(expect.stringContaining('甲'), false)
+      } else await respond()
+      expect((await detail()).messages.at(-1)?.questionRecord?.items).toEqual([{ question: '请选择', answer: '甲' }])
+    } else await expect(respond()).rejects.toThrow()
+    await expect(respond()).rejects.toThrow()
+    expect(steer).toHaveBeenCalledTimes(outcome === 'rejected' ? 2 : 1)
+    expect(steer.mock.calls[0]![1]).toBe('original')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect((await detail()).pendingInteraction).toBeNull()
+  } finally { release(); service.close(); vi.restoreAllMocks() }
+})
+
+it.each(['item/completed', 'turn/completed'])('Codex %s 原生事件中的异步选择题保留题目与原编号', async method => {
+  const client = new NativeDriverClient('codex')
+  Object.assign(client, { native: 'session', instance: 'test', rpc: {
+    call: async () => ({ turn: { id: 'turn' } }), close() {},
+  } })
+  try {
+    const turn = await client.send({ runnerId: 'local', driverInstanceId: 'test', nativeSessionId: 'session' },
+      [{ type: 'text', text: '测试' }])
+    const item = { type: 'agentMessage', delivery: 'async', id: 'call_1', text: '请选择',
+      questions: [{ title: '请选择', options: ['甲', '乙', '丙'] }] }
+    if (method === 'item/completed') client['receive']({ method, params: { threadId: 'session', turnId: 'turn', item } })
+    client['receive']({ method: 'turn/completed', params: { threadId: 'session',
+      turn: { id: 'turn', status: 'completed', items: method === 'turn/completed' ? [item] : [] } } })
+    const events = []
+    for await (const event of turn.events) events.push(event)
+    expect(events).toContainEqual(expect.objectContaining({
+      type: 'message.completed', message: expect.objectContaining({ asyncQuestion: {
+        itemId: 'call_1', questions: [{ id: '0', title: '请选择', options: ['甲', '乙', '丙'], allowCustom: true }],
+      } }),
+    }))
+    expect(events.at(-1)?.type).toBe('run.completed')
+  } finally { client.close() }
+})
+
+it('MiniMax 同轮多选即时显示，续步收回中间记录，最终只保留一次合并结果', async () => {
+  const { store, binding } = fixture()
+  const { id } = store.create({ ...binding, driver: 'minimax', native: 'mini' })
+  const service = new ExternalService(store, async () => ({ path: binding.workspace, identity: binding.identity }), () => {})
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  const next = Promise.withResolvers<void>()
+  const done = Promise.withResolvers<void>()
+  const respond = vi.spyOn(proto, 'respond').mockImplementation(() => {})
+  function ask(step: string, title: string, names: string[]) {
+    return interaction('session/request_permission', {
+      sessionId: 'mini', toolCall: { toolCallId: step, title, kind: 'other' },
+      options: names.map(name => ({ optionId: 'questionnaire:' + step + ':' + (name.startsWith('Submit') ? 'done' : name),
+        name, kind: 'allow_once' })),
+    }, undefined, questionnairePrompt)!.prompt
+  }
+  const first = ask('pick', '颜色', ['红', '蓝'])
+  const second = ask('pick:1', '颜色 (Selected: 红)', ['Submit (1 selected)', '蓝'])
+  vi.spyOn(proto, 'send').mockImplementation(async () => ({
+    nativeRunId: 'turn',
+    events: (async function* () {
+      yield { type: 'question.requested' as const, interaction: first }
+      await next.promise
+      yield { type: 'interaction.closed' as const, requestId: first.requestId }
+      yield { type: 'question.requested' as const, interaction: second }
+      await done.promise
+      yield { type: 'interaction.closed' as const, requestId: second.requestId }
+      yield { type: 'run.completed' as const }
+    })(),
+  }))
+  const detail = async () => await service.invoke({ action: 'read', id }) as import('../src/shared/ui.js').ExternalSessionDetail
+  const records = async () => (await detail()).messages.flatMap(m => m.questionRecord?.items ?? [])
+  const select = (requestId: string, optionId: string) => service.invoke({ action: 'respond', id, requestId, payload: { optionId } })
+  try {
+    await service.invoke({ action: 'send', id, clientId: crypto.randomUUID(), text: '开始' })
+    await vi.waitFor(() => expect(store.get(id).state).toBe('waiting'))
+    await select(first.requestId, 'questionnaire:pick:红')
+    expect(await records()).toEqual([{ question: '颜色', answer: '红' }])
+    next.resolve()
+    await vi.waitFor(async () => expect((await detail()).pendingInteraction?.requestId).toBe(second.requestId))
+    expect(await records()).toEqual([])
+    await expect(select(first.requestId, 'questionnaire:pick:蓝')).rejects.toThrow()
+    await select(second.requestId, 'questionnaire:pick:1:蓝')
+    done.resolve()
+    await vi.waitFor(() => expect(store.get(id).state).toBe('completed'))
+    expect(await records()).toEqual([{ question: '颜色', answer: '红, 蓝' }])
+    expect(respond).toHaveBeenCalledTimes(2)
+  } finally {
+    next.resolve()
+    done.resolve()
+    service.close()
+    vi.restoreAllMocks()
+  }
+})
+
+// 复现原生执行单元约 32 秒交回控制权、原轮提前结束，以及 24 秒内同步作答的两条路径。
+it.each([
+  ['TEXT-07', 32200, false], ['TEXT-10', 32900, true],
+] as const)('Codex %s 未作答就正常结束，刷新或重启后只续接一次', async (_, elapsed, restart) => {
+  const dir = mkdtempSync(join(tmpdir(), 'question-resume-'))
+  const file = join(dir, 'registry.db')
+  const { store, id, binding } = fixture(file)
+  const proto = NativeDriverClient.prototype
+  vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version:'1' })
+  vi.spyOn(proto, 'resume').mockResolvedValue()
+  vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+  mockCodexHistory(proto)
+  const open = (registry: Registry) => new ExternalService(registry, async () =>
+    ({path:binding.workspace,identity:binding.identity}), () => {})
+  let service = open(store)
+  const read = async () => await service.invoke({action:'read',id}) as import('../src/shared/ui.js').ExternalSessionDetail
+  vi.spyOn(proto, 'verify').mockResolvedValue()
+  const prompt = interaction('item/tool/call', {tool:'ask_user',arguments:{question:'选什么颜色？'}})!.prompt
+  const send = vi.spyOn(proto,'send').mockImplementation(async () => ({
+    nativeRunId:'first', events:(async function* () {
+      yield {type:'question.requested' as const,interaction:prompt}
+      vi.setSystemTime(Date.now()+elapsed)
+      yield {type:'run.completed' as const}
+    })(),
+  }))
+  try {
+    await service.invoke({action:'send',id,clientId:crypto.randomUUID(),text:'测试提问'})
+    await vi.waitFor(async () => expect((await read()).state).toBe('completed'))
+    vi.setSystemTime(Date.now()+53000)
+    if (restart) {
+      service.close()
+      service = open(new Registry(new DatabaseSync(file),'owner'))
+    }
+    expect((await read()).pendingInteraction).toMatchObject({requestId:prompt.requestId,continuation:true})
+    send.mockImplementation(async () => ({nativeRunId:'follow',events:(async function* () { yield {type:'run.completed' as const} })()}))
+    const answer = () => service.invoke({action:'respond',id,requestId:prompt.requestId,payload:{answer:'蓝色'}})
+    const { ExternalDirectory } = await import('../src/server/directory.js')
+    const registry = service['store']
+    const directory = new ExternalDirectory(registry,service,{
+      merge: rows => rows, project: () => { throw new Error() }, check() {}, search: () => [], catalog: () => [],
+      parse: (_, value) => value, resolve: value => ({ name:String(value.tool_name),args:{} }),
+      call: async () => { throw new Error() },
+    })
+    const session_id = registry.get(id).number + 2147483647
+    const route = (args:Record<string,unknown>,source=8) => directory.route('session_interact',
+      {session_id,...args},'key',()=>{},undefined,{driverId:'gugu',sessionNumber:source,sessionTitle:'来源'}) as Promise<Record<string,unknown>>
+    const question = await route({action:'get'})
+    expect(question).toMatchObject({status:'waiting',kind:'text'})
+    const response = {action:'respond',interaction_id:question.interaction_id,answer:'蓝色'}
+    expect(await route(response,9)).toMatchObject({code:'not_found'})
+    const plan = await route(response)
+    expect(plan.version).toBeTruthy()
+    const remote = () => route({...response,expected:plan.version})
+    if (restart) {
+      expect(await remote()).toMatchObject({status:'submitted',resumed:true})
+      await expect(answer()).rejects.toThrow()
+    } else {
+      const responses = await Promise.allSettled([remote(),answer()])
+      expect(responses.some(r=>r.status==='fulfilled')).toBe(true)
+    }
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    expect(send.mock.calls[1]![0].nativeSessionId).toBe(binding.native)
+    const input = JSON.stringify(send.mock.calls[1]![1])
+    expect(input).toContain('蓝色')
+    expect(input).not.toContain('send_user_message_question_reply')
+    expect(await route(response)).toMatchObject({code:'already_submitted'})
+    await vi.waitFor(async () => expect((await read()).state).toBe('completed'))
+    service.close()
+    service = open(new Registry(new DatabaseSync(file),'owner'))
+    expect((await read()).pendingInteraction).toBeNull()
+    await expect(answer()).rejects.toThrow()
+    expect(send).toHaveBeenCalledTimes(2)
+  } finally { service.close(); vi.useRealTimers(); vi.restoreAllMocks(); rmSync(dir,{recursive:true,force:true}) }
+})
+
+it.each([['TEXT-02',false],['TEXT-09',true]] as const)('Codex %s 区分 RPC 已写入和原生工具确认，均不重发', async (_, confirmed) => {
+  const {store,id,binding} = fixture()
+  const proto = NativeDriverClient.prototype
+  const service = new ExternalService(store,async () => ({path:binding.workspace,identity:binding.identity}),()=>{})
+  vi.spyOn(proto,'probe').mockResolvedValue({instance:binding.instance,version:'1'})
+  vi.spyOn(proto,'resume').mockResolvedValue()
+  vi.spyOn(proto,'readMessages').mockResolvedValue({items:[]})
+  mockCodexHistory(proto)
+  const prompt = interaction('item/tool/call',{tool:'ask_user',arguments:{question:'请填写'}})!.prompt
+  const gate = Promise.withResolvers<void>()
+  const rpc = vi.spyOn(proto,'respond').mockImplementation(()=>{})
+  const send = vi.spyOn(proto,'send').mockImplementation(async()=>({
+    nativeRunId:'original',events:(async function* () {
+      yield {type:'question.requested' as const,interaction:prompt}
+      await gate.promise
+      yield {type:'interaction.closed' as const,requestId:prompt.requestId}
+      if (confirmed) yield {type:'answer.confirmed' as const,requestId:prompt.requestId}
+      yield {type:'run.completed' as const}
+    })(),
+  }))
+  const read = async () => await service.invoke({action:'read',id}) as import('../src/shared/ui.js').ExternalSessionDetail
+  try {
+    await service.invoke({action:'send',id,clientId:crypto.randomUUID(),text:'问答'})
+    await vi.waitFor(async()=>expect((await read()).state).toBe('waiting'))
+    vi.setSystemTime(Date.now()+(confirmed ? 24045 : 32900))
+    const answer = () => service.invoke({action:'respond',id,requestId:prompt.requestId,payload:{answer:'示例'}})
+    await answer()
+    await expect(answer()).rejects.toThrow()
+    gate.resolve()
+    await vi.waitFor(async()=>expect((await read()).state).toBe('completed'))
+    expect((await read()).answerDelivery).toBe(confirmed?'confirmed':'unknown')
+    expect((await read()).pendingInteraction).toBeNull()
+    await expect(answer()).rejects.toThrow()
+    expect(rpc).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+  } finally { gate.resolve(); service.close(); vi.useRealTimers(); vi.restoreAllMocks() }
+})
+
+it('动态问答只有匹配本轮调用和答案的原生成功事件才确认，快照重放不重复确认', async () => {
+  const client = new NativeDriverClient('codex')
+  const write = vi.fn()
+  Object.assign(client, { native:'session', instance:'test', rpc:{
+    call:async()=>({turn:{id:'turn'}}),write,close(){},
+  } })
+  try {
+    const turn = await client.send({runnerId:'local',driverInstanceId:'test',nativeSessionId:'session'},[{type:'text',text:'测试'}])
+    const scope = {threadId:'session',turnId:'turn'}
+    const args = {tool:'ask_user',arguments:{question:'什么颜色？'}}
+    client['receive']({id:7,method:'item/tool/call',params:{...scope,...args,callId:'call'}})
+    const iterator = turn.events[Symbol.asyncIterator]()
+    const first = await iterator.next()
+    if (first.done || first.value.type !== 'question.requested') throw new Error('未收到问题')
+    const requestId = first.value.interaction.requestId
+    client.respond(requestId,{answer:'蓝色'})
+    expect(write).toHaveBeenCalledOnce()
+    const item = {type:'dynamicToolCall',...args,id:'call',success:true,contentItems:[{type:'inputText',text:'蓝色'}]}
+    for (const value of [{...item,id:'other'},{...item,success:false},{...item,contentItems:[{type:'inputText',text:'其他'}]}])
+      client['receive']({method:'item/completed',params:{...scope,item:value}})
+    client['receive']({method:'item/completed',params:{...scope,item}})
+    client['receive']({method:'turn/completed',params:{...scope,turn:{id:'turn',status:'completed',items:[item]}}})
+    const events = []
+    for (let step = await iterator.next(); !step.done; step = await iterator.next()) events.push(step.value)
+    expect(events.filter(e=>e.type==='answer.confirmed')).toEqual([{type:'answer.confirmed',requestId}])
+  } finally { client.close() }
+})
+
+it('仅恢复当前绑定未提交的普通动态题，敏感、过期、取消及已认领请求均不可续接', async () => {
+  const {store,id,db} = fixture()
+  const {waitBinding} = await import('../src/server/store.js')
+  const binding = waitBinding(store.get(id))
+  const ask = (question:string) => {
+    const delivery = store.record(id,crypto.randomUUID(),'digest')!
+    const prompt = interaction('item/tool/call',{tool:'ask_user',arguments:{question}})!.prompt
+    const card = {...prompt,deliveryId:delivery}
+    store.advance(delivery,'waiting',1,undefined,card.requestId,undefined,undefined,undefined,card)
+    return card
+  }
+  try {
+    const sensitive = ask('请提供密码')
+    store.advance(sensitive.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    expect(db.prepare('SELECT count(*) n FROM external_questions').get()?.n).toBe(0)
+    const cancelled = ask('第一题')
+    store.questions.expose(id,9,'cancelled',cancelled.requestId)
+    store.advance(cancelled.deliveryId,'cancelled',2)
+    expect(store.questions.previous(id,9,'cancelled')).toBe('expired')
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    const claimed = ask('第二题')
+    store.questions.expose(id,9,'claimed',claimed.requestId)
+    store.consume(claimed.deliveryId,claimed.requestId)
+    expect(store.questions.previous(id,9,'claimed')).toBe('unknown')
+    expect(store.questions.previous(id,10,'claimed')).toBe('not_found')
+    store.advance(claimed.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+    const normal = ask('第三题')
+    store.advance(normal.deliveryId,'completed',2)
+    expect(store.questions.pending(id,binding)?.requestId).toBe(normal.requestId)
+    expect(store.questions.pending(id,binding+'changed')).toBeUndefined()
+    expect(new Registry(db,'other').questions.pending(id,binding)).toBeUndefined()
+    vi.setSystemTime(Date.now()+86_400_001)
+    expect(store.questions.pending(id,binding)).toBeUndefined()
+  } finally { vi.useRealTimers(); store.close() }
+})
+
+it.each([false, true])('动态提问等待中重启，核对原轮后只恢复未认领问题（已认领=%s）', async claimed => {
+  const { waitBinding } = await import('../src/server/store.js')
+  const dir = mkdtempSync(join(tmpdir(), 'question-restart-'))
+  const file = join(dir, 'store.db')
+  const { store, id } = fixture(file)
+  let current = store
+  try {
+    const delivery = store.record(id, crypto.randomUUID(), 'digest')!
+    const prompt = interaction('item/tool/call', { tool: 'ask_user', arguments: { question: '选择颜色' } })!.prompt
+    const card = { ...prompt, deliveryId: delivery }
+    store.advance(delivery, 'waiting', 1, undefined, card.requestId, undefined, undefined, undefined, card)
+    store.questions.expose(id, 9, 'ref', card.requestId)
+    if (claimed) store.consume(delivery, card.requestId)
+    store.close()
+    current = new Registry(new DatabaseSync(file), 'owner')
+    const pending = () => current.questions.pending(id, waitBinding(current.get(id)))
+    expect(pending()).toBeUndefined()
+    current.recover(id, delivery)
+    if (claimed) {
+      expect(pending()).toBeUndefined()
+      expect(current.questions.previous(id, 9, 'ref')).toBe('unknown')
+    } else {
+      expect(pending()).toMatchObject({ requestId: card.requestId, continuation: true })
+    }
+  } finally {
+    current.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

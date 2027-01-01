@@ -30,6 +30,16 @@ function commandAction(item: Frame, acp: boolean, command: string): ExternalTool
   }
 }
 
+function parseObject(value: unknown): Frame {
+  if (typeof value === 'string' && value.length <= 16384) {
+    const trimmed = value.trim()
+    if (trimmed.startsWith('{')) {
+      try { return object(JSON.parse(trimmed)) } catch { return {} }
+    }
+  }
+  return object(value)
+}
+
 function identifier(value: unknown) {
   const name = str(value)
   return /^[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}$/.test(name) ? name : undefined
@@ -51,7 +61,7 @@ export function toolIdentity(item: Frame, acp: boolean, driver?: NativeDriver): 
   const name = acp ? raw.ToolName ?? args.ToolName ?? qualified?.[2] ?? raw.toolName ?? item.name ?? item.tool ?? dshName : qualified?.[2] ?? item.tool ?? item.name
   const serverName = identifier(server)
   const toolName = identifier(name)
-  const businessArgs = acp ? object(raw.Arguments ?? args.Arguments ?? raw.params) : object(item.arguments)
+  const businessArgs = acp ? parseObject(raw.Arguments ?? args.Arguments ?? raw.params) : parseObject(item.arguments)
   const businessToolName = serverName === 'gugu' && toolName === 'gugu_call_tool'
     ? identifier(businessArgs.tool_name ?? businessArgs.name) : undefined
   const kind = str(acp ? item.kind : item.type)
@@ -152,6 +162,11 @@ export function toolUpdate(method: string, p: Frame, driver?: NativeDriver): Upd
 export function mergeTool(e: Update, old?: ExternalToolCard): ExternalToolCard {
   const updatedAt = new Date().toISOString()
   if (old && old.status !== 'running' && e.status === 'running') return old
+  const startedAt = old?.startedAt ?? updatedAt
+  const elapsed = old?.status === 'running' && e.status !== 'running'
+    ? Date.parse(updatedAt) - Date.parse(startedAt)
+    : NaN
+  const durationMs = e.durationMs ?? old?.durationMs ?? (Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined)
   return {
     toolId: e.toolId,
     toolName: e.identity?.toolName ?? old?.toolName,
@@ -165,8 +180,8 @@ export function mergeTool(e: Update, old?: ExternalToolCard): ExternalToolCard {
     input: e.input || old?.input,
     summary: e.summary || old?.summary,
     status: e.status,
-    durationMs: e.durationMs ?? old?.durationMs,
-    startedAt: old?.startedAt ?? updatedAt,
+    durationMs,
+    startedAt,
     updatedAt,
   }
 }

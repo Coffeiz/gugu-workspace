@@ -10,7 +10,6 @@
   width: var(--control-height-md); height: var(--control-height-md); border-radius: 50%; flex-shrink: 0;
   background: var(--profile-avatar-bg); display: flex; align-items: center; justify-content: center;
   font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: var(--content-on-accent); position: relative; cursor: pointer; overflow: hidden;
-  box-shadow: 0 2px 6px color-mix(in srgb,var(--profile-avatar-bg) 20%,transparent);
 }
 .pm-avatar.avatar--fallback { --profile-avatar-bg: var(--avatar-fallback-bg); }
 

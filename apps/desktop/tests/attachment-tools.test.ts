@@ -124,8 +124,8 @@ it('桌面 IM 自动模式逐项投递，手动模式整批确认，授权绑定
     if (waiting.kind !== 'waiting') throw Error('没有发起合并确认')
     expect(sent).toHaveLength(0)
     const prompt = await db.transaction().execute(tx => files.sendItemConfirmation.describe(tx, scope.identity, waiting.interaction))
-    expect(prompt.body).toContain(a)
-    expect(prompt.body).toContain(b)
+    expect(prompt.body).toContain(JSON.stringify(a))
+    expect(prompt.body).toContain(JSON.stringify(b))
     const groupPrompt = projectImChoiceButtons({ kind: 'confirm', tool_name: 'send_item', body: prompt.body,
       options: [{ id: 'confirm', token: 'synthetic' }] }, true, true)
     expect(groupPrompt?.body).toBeTruthy()

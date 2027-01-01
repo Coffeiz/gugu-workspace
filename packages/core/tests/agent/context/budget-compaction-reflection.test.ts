@@ -174,7 +174,7 @@ describe('实际Provider用量和超限预算', () => {
   })
 })
 describe('压缩候选、并发和完整轮边界', () => {
-  it('真正compact的branch从固定prefix起连续包含全部原历史和保留尾部，工具和输出预算原样传递', async () => {
+  it('真正compact的branch从固定prefix起连续包含全部原历史和保留尾部，fallback路径不发送全量工具', async () => {
     const service = services(), area = new MessageArea(service, [user('## 项目\n- 合成项目'), ...history(13)])
     const prefix: CanonicalMessage[] = [{ role: 'system', content: '快照固定前缀' }], seen: unknown[] = []
     const tools: Json[] = [{ name: 'read', input_schema: { type: 'object' } }]
@@ -184,7 +184,7 @@ describe('压缩候选、并发和完整轮边界', () => {
       ...service, pauseBeforeRetry: async () => { }, diagnostic: () => { },
       transformProjection: () => { throw new Error('小历史不裁切') }, provider: {
         isInputRejected: () => false, complete: async request => {
-          seen.push(structuredClone(request)); expect(request.stableSystem).toBe('独立稳定system'); expect(request.tools).toEqual(tools)
+          seen.push(structuredClone(request)); expect(request.stableSystem).toBe('独立稳定system'); expect(request.tools).toEqual([])
           expect(request.maxOutputTokens).toBe(321); expect(request.canonicalHistory).toEqual([...prefix, ...fullHistory])
           expect(request.canonicalHistory!.at(-1)).toEqual(fullHistory.at(-1)); expect(request.delta).toContain('压缩任务')
           return { output: '有效摘要', usage: { output: 5, finish_reason: 'stop' } }

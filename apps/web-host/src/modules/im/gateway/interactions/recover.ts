@@ -1,4 +1,4 @@
-import { createSerialWorker, type SerialWorker } from '../../../../workers/admission.js'
+import { createSessionWorker, type SessionWorker } from '../../../../workers/admission.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { CanonicalRunContext, InteractionResolution, RunIdentity } from '@gugu/core/agent'
@@ -17,11 +17,11 @@ export function createImInteractionRecovery(options: { pool: Pick<Pool, 'query' 
   dispatch: ReturnType<typeof createPostgresAgentDispatch>
   store: Pick<ReturnType<typeof createPostgresAgentRunStore<CanonicalRunContext>>, 'read' | 'readForUpdate'>
   reconstruct: ReturnType<typeof createImAgentReconstructor>
-  runAgent?: SerialWorker
+  runAgent?: SessionWorker
   invalidateCredential(ownerId: string, serverId: string): Promise<void>
 }) {
   const queue = createPostgresInteractionResumeQueue(options.pool)
-  const runAgent = options.runAgent ?? createSerialWorker()
+  const runAgent = options.runAgent ?? createSessionWorker()
   let closing = false
   const activeWorkers = new Set<{ close(): Promise<void> }>()
   async function acquire(identity: RunIdentity, cancelledOnly: boolean, receipt?: { promptId: number; interactionId: string; receipt: string }) {
@@ -103,7 +103,7 @@ export function createImInteractionRecovery(options: { pool: Pick<Pool, 'query' 
           signal.throwIfAborted(); if (closing) return
           const claimed = await acquire({ ownerId: row.user_id, sessionId: String(row.session_id), runId: row.run_id }, true)
           if (claimed) await execute(claimed.lease)
-        })
+        }, row.user_id, String(row.session_id))
       }
       const rows = await options.pool.query<{ user_id: string; session_id: number; run_id: string; prompt_id: number; interaction_id: string; receipt: string; nonce: Buffer; payload: Buffer }>(`SELECT r.user_id::text,r.session_id,r.run_id,r.prompt_id,r.interaction_id,r.receipt,d.nonce,d.payload
         FROM agent_interaction_resumes r JOIN agent_run_dispatch d USING(user_id,session_id,run_id) WHERE r.completed_at IS NULL AND (r.claim_expires_at IS NULL OR r.claim_expires_at<=clock_timestamp())
@@ -134,7 +134,7 @@ export function createImInteractionRecovery(options: { pool: Pick<Pool, 'query' 
             if (after && (terminal.has(after.status) || after.status === 'waiting' && await queue.isConsumed(identity, row.receipt)))
               await queue.finishClaim(identity, item.promptId, item.claimToken)
           } finally { await queue.releaseClaim(identity, item.promptId, item.claimToken) }
-        })
+        }, row.user_id, String(row.session_id))
       }
     },
     async close() {

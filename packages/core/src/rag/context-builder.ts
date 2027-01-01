@@ -80,7 +80,7 @@ export function createAgentRagContextBuilder(options: {
       signal?.throwIfAborted()
       const search = createScopedRagSearch({
         ...('ownerLexical' in corpus ? { ownerLexical: corpus.ownerLexical }
-          : { index, lexicalCorpus: corpus.lexicalCorpus, staleWhileRevalidate: true }),
+          : { index, lexicalCorpus: corpus.lexicalCorpus }),
         authorize: async (owner, scope, authSignal) => owner.toLowerCase() === bound.ownerId.toLowerCase()
           && scope.scope_type === 'owner' && (scope.scope_id ?? '') === ''
           && await options.authorize(bound, scope, authSignal),

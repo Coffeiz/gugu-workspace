@@ -8,7 +8,7 @@ import { provideMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import type { SelectionDraft } from '@/components/common/selection/selectionDraft'
-import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
+import GuguChat from '@/components/common/chat/GuguChat.vue'
 import {
   chatApprovalAccess, provideDemoChat, chatGreeting, chatImAccess, chatStartup, chatSessionAccess, chatUiLabels,
 } from '../fixtures/chatFixtures'
@@ -288,7 +288,8 @@ provideRuntime(runtime)
   color: var(--text-primary);
   background: var(--desktop-l0-surface);
 }
-/* 演示进行中：点不动，光标也不再显示成可点，免得访客以为页面卡死。 */
+/* 演示进行中：禁用鼠标命中与悬停高亮，避免访客在播完前误点；脚本的合成事件与页面滚动不受影响。 */
+.desktop-shell.is-demo-locked { pointer-events: none; }
 .desktop-shell.is-demo-locked,
 .desktop-shell.is-demo-locked :deep(*) { cursor: default; }
 .window-controls {

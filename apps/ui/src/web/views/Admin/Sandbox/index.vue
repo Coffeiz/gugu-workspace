@@ -15,7 +15,7 @@
 
     <SandboxRuntimeStatus :status="status" :offline-only="offlineOnly" />
 
-    <section class="sandbox-config-section">
+    <section class="sandbox-config-section settings-controls">
       <div class="sandbox-config-section__head">
         <span class="sandbox-config-section__label">{{ t('adminSandbox.config') }}</span>
         <span class="sandbox-config-section__desc">{{ t('adminSandbox.configHint') }}</span>
@@ -41,8 +41,8 @@
         />
       </div>
       <div class="quota-editor">
-        <div v-if="configStore.cfg.storage.backend === 'oss'" class="quota-field"><span>{{ t('adminSandbox.persistentMb') }}</span><input v-model.number="quotaDraft.persistentMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.persistentMb')" /></div>
-        <div class="quota-field"><span>{{ t('adminSandbox.ephemeralMb') }}</span><input v-model.number="quotaDraft.ephemeralMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.ephemeralMb')" /></div>
+        <div v-if="configStore.cfg.storage.backend === 'oss'" class="quota-field"><span>{{ t('adminSandbox.persistentMb') }}</span><input class="form-input" v-model.number="quotaDraft.persistentMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.persistentMb')" /></div>
+        <div class="quota-field"><span>{{ t('adminSandbox.ephemeralMb') }}</span><input class="form-input" v-model.number="quotaDraft.ephemeralMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.ephemeralMb')" /></div>
         <div class="quota-actions"><span v-if="quotaMessage" class="action-message" :class="{ error: quotaError }">{{ quotaMessage }}</span><ActionButton variant="secondary" fit :disabled="quotaSaving" @click="resetQuotaDraft">{{ t('adminSandbox.undo') }}</ActionButton><ActionButton fit :disabled="quotaSaving" @click="saveQuotas">{{ quotaSaving ? t('adminSandbox.saving') : t('adminSandbox.saveRuntimeConfig') }}</ActionButton></div>
       </div>
       </div>
@@ -204,9 +204,8 @@ onMounted(async () => {
 .quota-editor { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--panel-divider); }
 .terminal-mode-row + .quota-editor { margin-top: 0; border-top: 0; }
 .quota-editor .quota-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: var(--space-sm) 0; color: var(--content-secondary); font-size: var(--font-size-sm); }
-.quota-editor input { width: 150px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-primary); outline: none; }
-.quota-editor input:focus { border-color: var(--action-primary); }
-.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-md); }
+.quota-editor input { width: 150px; }
+.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); margin-top: var(--space-md); }
 .action-message { margin-right: auto; color: var(--status-success); font-size: var(--font-size-sm); }
 .action-message.error { color: var(--status-danger); }
 .error-message { margin: var(--space-lg) var(--admin-page-inset) 0; color: var(--status-danger); font-size: var(--font-size-sm); }

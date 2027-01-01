@@ -89,8 +89,8 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
       return { ...page, items: page.items.map(({ id, name, when, schedule_status }) => ({ id, name, when, schedule_status })) }
     }
     case 'session_target':
-    case 'session_read':
-    case 'session_list': {
+    case 'agent_read':
+    case 'agent_list': {
       const reader = sessionQueries(db, backend, createSqliteAgentExecutionPhaseReader(db), true)
       // 写入前用同一可见性约束定位目标。此操作不在对外工具目录中。
       if (name === 'session_target') {
@@ -99,9 +99,9 @@ export async function readExternalTool(core: SqlDataRuntime, ownerId: string,
         const target = await reader.lookup(ownerId, args, signal)
         return target && publicSession(target)
       }
-      const scan=name==='session_list'&&args&&typeof args==='object'&&'scan' in args?args.scan:undefined
+      const scan=name==='agent_list'&&args&&typeof args==='object'&&'scan' in args?args.scan:undefined
       const input = parseExternalOperation(name, scan===undefined?args:Object.fromEntries(Object.entries(args as object).filter(([key])=>key!=='scan')))
-      if (name === 'session_list') {
+      if (name === 'agent_list') {
         const rows = await reader.list({ ownerId }, {...input,...(typeof scan==='number'&&Number.isSafeInteger(scan)&&scan>0&&scan<=100000?{limit:scan}:{})} as Parameters<SessionDirectoryPort['list']>[1], signal)
         return rows.map(publicSession)
       }

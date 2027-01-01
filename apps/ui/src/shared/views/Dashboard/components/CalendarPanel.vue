@@ -425,7 +425,7 @@ function openProject(e: any) {
 .cal-day:hover { background: color-mix(in srgb, var(--action-primary) 10%, transparent); }
 .cal-day.other-month { color: var(--text-secondary); opacity: 0.38; }
 .cal-day.today {
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   color: white; font-weight: var(--font-weight-semibold);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--action-primary) 28%, transparent);
 }
@@ -502,7 +502,7 @@ function openProject(e: any) {
 }
 .picker-month:hover { background: color-mix(in srgb, var(--action-primary) 14%, transparent); }
 .picker-month.active {
-  background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  background: linear-gradient(135deg, var(--action-primary-fill), var(--action-primary-fill-hover));
   color: white; font-weight: var(--font-weight-medium);
   box-shadow: 0 2px 6px color-mix(in srgb, var(--action-primary) 30%, transparent);
 }

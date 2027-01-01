@@ -246,7 +246,9 @@ export function definePostgresMigration(migration: PostgresMigrationDefinition) 
       if (migration.functions?.length) {
         const { rows: [scope] } = await client.query<{ path: string }>("SELECT current_setting('search_path') AS path")
         await client.query("SELECT set_config('search_path',format('%I, pg_temp',current_schema()),true)")
-        await client.query(sql)
+        if (migration.statements) {
+          for (const statement of migration.statements) await client.query(statement.sql, [...statement.parameters])
+        } else await client.query(sql)
         await client.query("SELECT set_config('search_path',$1,true)", [scope!.path])
       } else if (migration.statements) {
         for (const statement of migration.statements) await client.query(statement.sql, [...statement.parameters])

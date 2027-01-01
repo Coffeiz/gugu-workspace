@@ -150,6 +150,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
             if (body.includes('合成子会话续聊完成')) {
               followupReplies++
               choice = { delta: { content: 'Web 父会话收到续聊结果' }, finish_reason: 'stop' }
+            } else if (body.includes('synthetic-followup-wait')) {
+              choice = { delta: { content: '已登记后台等待，完成后会回来汇报' }, finish_reason: 'stop' }
             } else {
               const childId = (await pool.query('SELECT child_id FROM agent_subagent_bindings')).rows[0]?.child_id
               const started = body.includes('synthetic-followup-send')
@@ -160,6 +162,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
             }
           } else if (body.includes(final)) {
             choice = { delta: { content: '父 Run 汇总了子任务' }, finish_reason: 'stop' }
+          } else if (body.includes('synthetic-wait')) {
+            choice = { delta: { content: '已登记后台等待，完成后会汇总' }, finish_reason: 'stop' }
           } else {
             const started = body.includes('synthetic-delegate')
             if (started && cancellation) {
@@ -489,7 +493,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         const admission = await pool.query('SELECT run_id FROM agent_run_startups WHERE run_id=$1', [originalChildId])
         assert.deepEqual(admission.rows, [{ run_id: originalChildId }])
         assert.equal(childRequests, 1)
-        assert.equal(parentRequests, 3)
+        assert.equal(parentRequests, 4)
       }
     } finally {
       releaseChild()

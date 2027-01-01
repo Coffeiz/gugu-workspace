@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import type { ChatMessage } from '@/components/common/chat/chatTypes'
 import { agentApi } from '@/services/api'
-import { createSessionMessageSynchronizer, ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, mergeSessionMessageDelta, replaceRunHistory, sortSessionTimelineMessages } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
+import { createSessionMessageSynchronizer, ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, mergeSessionMessageDelta, replaceRunHistory, sortSessionTimelineMessages } from '@/components/common/chat/sessions/sessionMessageSync'
 
 vi.mock('@/services/api', () => ({ agentApi: { getMessages: vi.fn() } }))
 
@@ -196,7 +196,7 @@ describe('session message refresh', () => {
     } as any)
     const sync = createSessionMessageSynchronizer({
       messages, sessionId, mkid: (() => { let id = 10; return () => id++ })(),
-      resolveSpeaker: role => ({ role }), scrollBottom: async () => {},
+      resolveSpeaker: role => ({ role }),
     })
     sync.setCursor(12, 40)
 
@@ -215,7 +215,7 @@ describe('session message refresh', () => {
     vi.mocked(agentApi.getMessages).mockReturnValue(new Promise(resolve => { resolveRequest = resolve }))
     const sync = createSessionMessageSynchronizer({
       messages, sessionId, mkid: () => 2,
-      resolveSpeaker: role => ({ role }), scrollBottom: async () => {},
+      resolveSpeaker: role => ({ role }),
     })
     const pending = sync.refresh(12)
     sessionId.value = 13

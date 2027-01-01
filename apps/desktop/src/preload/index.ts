@@ -356,7 +356,7 @@ contextBridge.exposeInMainWorld('guguChatFabHost', {
   panelReady: () => ipcRenderer.send(chatFabChannels.panelReady),
   panelEntered: () => ipcRenderer.send(chatFabChannels.panelEntered),
   panelClosing: () => ipcRenderer.send(chatFabChannels.panelClosing),
-  panelClose: () => ipcRenderer.send(chatFabChannels.panelClose),
+  panelClose: (state?: string) => ipcRenderer.send(chatFabChannels.panelClose, state),
   dragDockedBall: (action: string, x: number, y: number) => ipcRenderer.send(chatFabChannels.gesture, action, x, y),
   onBallDetached(listener: (detached: boolean) => void) {
     const receive = (_event: unknown, detached: unknown) => listener(detached === true)
@@ -394,8 +394,8 @@ contextBridge.exposeInMainWorld('guguChatFabHost', {
     ipcRenderer.on(chatFabChannels.openNotifications, receive)
     return () => ipcRenderer.removeListener(chatFabChannels.openNotifications, receive)
   },
-  onOpenChat(listener: (id?: number) => void) {
-    const receive = (_event: unknown, id?: number) => listener(id)
+  onOpenChat(listener: (id?: number, restored?: string) => void) {
+    const receive = (_event: unknown, id?: number, restored?: string) => listener(id, restored)
     ipcRenderer.on(chatFabChannels.openChat, receive)
     return () => ipcRenderer.removeListener(chatFabChannels.openChat, receive)
   },

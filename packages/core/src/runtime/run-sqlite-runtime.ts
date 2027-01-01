@@ -8,6 +8,7 @@ import { createAgentRuntime, type AgentRuntimeOptions } from '@gugu/agent/runtim
 import { projectAgentRunEvent, type AgentRunEventProjection } from '@gugu/agent/run/event-projection'
 import { createSqliteAgentAdmission } from './run-sqlite-admission.js'
 import { hasDurableHistoryCompaction } from '@gugu/agent/run/history-compaction'
+import { projectCanonicalRunHistory } from '@gugu/agent/run/history-projection'
 import { writeSqliteAgentHistory } from './run-sqlite-history.js'
 import { createSqliteAgentRunCoordination } from './run-sqlite-coordination.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from './run-sqlite-store.js'
@@ -70,8 +71,9 @@ export function createSqliteAgentRuntime(options: SqliteAgentRuntimeOptions) {
     ...options,
     diagnose: options.diagnose ?? options.runtime.diagnose,
     history: { ...options.history, applyPreparedContext: applySqliteAgentSnapshot,
-      writeHistory: (tx, identity, history, checkpoint) =>
-        writeSqliteAgentHistory(tx, identity, history, checkpoint,
+      projectHistory: projectCanonicalRunHistory,
+      writeHistory: (tx, identity, history, checkpoint, projection) =>
+        writeSqliteAgentHistory(tx, identity, history, checkpoint, projection,
           delegated.has(history.context) ? options.sharedHistoryCompaction?.stage : undefined),
     },
   })

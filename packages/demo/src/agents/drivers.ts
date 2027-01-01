@@ -5,4 +5,5 @@ export const demoDrivers = [
   { id: 'antigravity', name: 'Antigravity' },
   { id: 'workbuddy', name: 'WorkBuddy' },
   { id: 'dsh', name: 'DeepSeek Harness' },
+  { id: 'minimax', name: 'MiniMax Code' },
 ] as const

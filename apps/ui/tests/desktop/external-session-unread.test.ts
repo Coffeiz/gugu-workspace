@@ -36,13 +36,29 @@ function guguSummary(overrides: Partial<ExternalSessionSummary> = {}): ExternalS
   }
 }
 
-function openAgents() {
+function openAgents(pageActive = ref(true)) {
   const scope = effectScope()
   scopes.push(scope)
   return scope.run(() => useExternalAgents({
     ...createExternalClient(), list: async () => [], subscribe: undefined,
-  }))!
+  }, false, pageActive))!
 }
+
+it('切走智能体页后保留选择，后台回复在重新进入时才标为已读', async () => {
+  const active = ref(true)
+  const agents = openAgents(active)
+  agents.sessions.value = [guguSummary()]
+  await agents.selectSession('gugu:1')
+  active.value = false
+  await nextTick()
+  agents.sessions.value = [guguSummary({ lastAssistantId: 12 })]
+  await nextTick()
+  expect(agents.sessionBadges.value['gugu:1']).toBe('unread')
+  active.value = true
+  await nextTick()
+  expect(agents.selectedSessionId.value).toBe('gugu:1')
+  expect(agents.sessionBadges.value['gugu:1']).toBeUndefined()
+})
 
 it('内置咕咕会话后台收到新助手回复时标记未读，选中后清除', async () => {
   const agents = openAgents()

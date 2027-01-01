@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { decorateLocalLinks, localFileLink, type LocalFileLink } from '../utils/localFileLinks'
-import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
-import { useChatObjectNavigation } from '@/components/common/gugu-chat/messages/useChatObjectNavigation'
-import { useChatActions } from '@/components/common/gugu-chat/messages/useChatActions'
+import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
+import { useChatObjectNavigation } from '@/components/common/chat/messages/useChatObjectNavigation'
+import { useChatActions } from '@/components/common/chat/messages/useChatActions'
 import { useRouter } from 'vue-router'
 import { showAppNotice } from '@/composables/core/useAppToast'
-import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
-import { useAssistantMarkdown } from '@/components/common/gugu-chat/run/useStreamText'
+import { renderChatMd } from '@/components/common/chat/messages/markdown'
+import { useAssistantMarkdown } from '@/components/common/chat/run/useStreamText'
 import type { ExternalMessage } from '../types'
 
 const props = defineProps<{ message: ExternalMessage; hasFollowingMessage: boolean; revealOnArrival?: boolean }>()
-const { displayed, presenting, assistantHtml } = useAssistantMarkdown(
+const { displayed, presenting, assistantHtml, streamBlocks } = useAssistantMarkdown(
   () => ({
     key: props.message.id,
     text: props.message.text,
@@ -21,7 +21,8 @@ const { displayed, presenting, assistantHtml } = useAssistantMarkdown(
   }),
   () => renderChatMd(props.message.text),
 )
-const html = computed(() => decorateLocalLinks(assistantHtml.value))
+const decoratedBlocks = computed(() => streamBlocks.value?.map(decorateLocalLinks))
+const html = computed(() => decoratedBlocks.value?.join('') ?? decorateLocalLinks(assistantHtml.value))
 const emit = defineEmits<{ openFile: [link: LocalFileLink] }>()
 const router = useRouter()
 const { openChatObject } = useChatObjectNavigation({}, router, showAppNotice)
@@ -41,5 +42,5 @@ function openLink(event: MouseEvent) {
 </script>
 
 <template>
-  <GuguChatCitations :text="displayed" :html="html" :presenting="presenting" @body-click="openLink" />
+  <GuguChatCitations :text="displayed" :html="html" :stream-blocks="decoratedBlocks" :presenting="presenting" @body-click="openLink" />
 </template>

@@ -21,17 +21,17 @@ export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFil
     resolveProxy: NodeProviderTransportOptions['resolveProxy']
     controller: AbortController
   } | undefined
-  const memorySource = createMemoryRagSource({
-    storage: createSqliteAgentMemoryRagStorage(db, memoryFiles),
-    scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(db) },
-    scopes: async () => [],
-  })
   let memoryWarmup: Promise<void> | undefined
   const ragSources = {
     ...createHostRagSources(core),
-    memory: async (...args: Parameters<typeof memorySource>) => {
-      const documents = await memorySource(...args)
-      const [owner, , signal] = args
+    memory: async (owner: string, source: string | null, signal?: AbortSignal, reportSnapshot?: (revision: string) => void) => {
+      const storage = await createSqliteAgentMemoryRagStorage(db, owner, signal, memoryFiles)
+      const memorySource = createMemoryRagSource({
+        storage, scopeState: { getMemoryScopeState: createSqlMemoryScopeStateReader(db) },
+        scopes: async () => [],
+      })
+      const documents = await memorySource(owner, source, signal)
+      reportSnapshot?.(storage.revision)
       const config = memoryEmbedding
       if (config && signal && owner === ownerId && memoryFiles && !signal.aborted) {
         const warmupSignal = AbortSignal.any([signal, config.controller.signal])
@@ -46,7 +46,7 @@ export function startAccountRag(core: SqlDataRuntime, ownerId: string, memoryFil
     },
     knowledge: createKnowledgeRagSource(knowledgeStore),
   }
-  const ragWorker = startDesktopRagWorker(db, ownerId, ragSources, () => embeddingGeneration)
+  const ragWorker = startDesktopRagWorker(db, ownerId, ragSources, () => embeddingGeneration, corpus.refreshAfterWrite)
 
   function invalidateEmbedding() {
     embeddingGeneration++

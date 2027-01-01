@@ -5,6 +5,8 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 
 # 测试约定
 
+设计性能对照时使用[性能技能](../performance/SKILL.md)选择基准和报告模板，功能回归仍按本文件选层。
+
 ## 远端测试分层
 
 手动触发须获授权，按[运行指南](../../docs/ops/ci.md)指定目标分支。开发默认 `quick`，只跑受影响模块，桌面跳过制品步骤。合并前显式指定 `full`，检查最新 SHA，确认 Windows 和 macOS 各自的桌面任务都完成回归及目录制品冒烟。main 自动执行相同范围。安装脚本、更新器、原生依赖专项可选择 `package`，正式 tag 使用该模式。检查 Windows 直接解压时必须使用真实安装器。

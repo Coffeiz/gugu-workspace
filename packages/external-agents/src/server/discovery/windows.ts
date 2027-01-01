@@ -75,7 +75,7 @@ export function registeredPaths(id: NativeDriver, output: string) {
   return result
 }
 
-export async function windowsRoots(id: NativeDriver, links: boolean) {
+async function windowsRoots(id: NativeDriver, links: boolean) {
   return registeredPaths(id, await inventory(links))
 }
 
@@ -105,7 +105,7 @@ export function windowsSelectedEntries(id: NativeDriver, file: string) {
   return name === products[id].windowsEntry ? [file] : []
 }
 
-export function commonRoots(id: NativeDriver, env: NodeJS.ProcessEnv) {
+function commonRoots(id: NativeDriver, env: NodeJS.ProcessEnv) {
   const { app } = products[id]
   const roots = [env.LOCALAPPDATA, env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramW6432]
     .filter((r): r is string => !!r && localPath(r))

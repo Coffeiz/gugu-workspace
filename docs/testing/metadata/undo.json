@@ -4,7 +4,7 @@
     "layer": "L2",
     "owner": "packages/core/src/undo",
     "productionEntry": "packages/core/src/undo/state-machine.ts",
-    "keyBehavior": "SQLite 撤销状态机跨资源预览、冲突和幂等",
+    "keyBehavior": "SQLite 迁移、撤销限额、连续撤销重做及批量冲突",
     "ci": "core-node"
   },
   "packages/core/tests/undo/state-machine-postgres.test.ts": {
@@ -12,7 +12,7 @@
     "layer": "L2",
     "owner": "packages/core/src/undo",
     "productionEntry": "packages/core/src/undo/state-machine.ts",
-    "keyBehavior": "PostgreSQL 撤销状态机事务、并发和归属隔离",
+    "keyBehavior": "PostgreSQL 迁移、撤销限额、连续撤销重做、事务和归属隔离",
     "ci": "core-node"
   }
 }

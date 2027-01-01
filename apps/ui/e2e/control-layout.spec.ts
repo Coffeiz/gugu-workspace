@@ -30,12 +30,13 @@ for (const width of [360, 1280]) {
       await expect(server.first()).toHaveCSS('height', '30px')
       await server.last().click()
       await expect(server.last()).toHaveAttribute('aria-selected', 'true')
-      await expect(page.locator('.account-panel input[inputmode=url]')).toHaveCSS('height', '36px')
+      await expect(page.locator('.account-panel input[inputmode=url]')).toHaveCSS('height', '30px')
       const label = page.locator('.account-login-field').first().locator('.form-field-title')
       await expect(label).toHaveCSS('font-size', '12px')
       await expect(label).toHaveCSS('font-weight', '600')
       const sample = page.locator('.settings-controls .actions').filter({ has: page.locator('input') })
-      await aligned(sample.locator('input'), sample.locator('button'))
+      await aligned(sample.locator('.app-action-button').first(), sample.locator('.app-action-button').last(), 30)
+      if (width > 360) await aligned(sample.locator('input'), sample.locator('.select-popup-trigger'), 30)
       await server.first().click()
       await expect(page.locator('.account-panel input[inputmode=url]')).toHaveCount(0)
       const auth = page.locator('.account-auth-buttons button')
@@ -73,7 +74,7 @@ test('右键和搜索单行选项紧凑对齐，选中不跳动，长菜单允�
   expect(await items.last().evaluate(el => el.clientHeight)).toBeGreaterThan(30)
 })
 
-test('个人设置在长短页面间切换时对齐右边缘，输入框标准高度与紧凑操作分开验证', async ({ page }) => {
+test('个人设置在长短页面间切换时对齐右边缘，输入和操作统一紧凑高度', async ({ page }) => {
   await page.goto('/e2e/fixtures/control-layout.html?settings')
   const auth = page.locator('.account-auth-buttons button')
   const password = page.locator('form.pm-section .pm-save-btn')
@@ -89,7 +90,7 @@ test('个人设置在长短页面间切换时对齐右边缘，输入框标准�
     expect(register.width).toBe(login.width)
     expect(login.x - register.x - register.width).toBe(4)
     for (const input of await page.locator('.pm-content-body input.form-input').all()) {
-      await expect(input).toHaveCSS('height', '36px')
+      await expect(input).toHaveCSS('height', '30px')
     }
     for (const box of [change, select]) {
       expect(Math.abs(box.x + box.width - login.x - login.width)).toBeLessThan(1)
@@ -109,6 +110,7 @@ test('独立登录和注册标题与关闭按钮居中，操作按钮紧凑等�
     const close = (await dialog.locator('.app-close-button').boundingBox())!
     expect(Math.abs(heading.y + heading.height / 2 - close.y - close.height / 2)).toBeLessThan(1)
     await aligned(actions.first(), actions.last(), 30)
+    await expect(dialog.locator('input.form-input').first()).toHaveCSS('height', '36px')
     const [left, right] = await actions.evaluateAll(items => items.map(el => el.getBoundingClientRect()))
     expect(right.left - left.right).toBe(4)
     if (name === '登录') await actions.first().click()
@@ -169,7 +171,7 @@ test('桌面、Web 和管理端的上置标题与单行输入复用同一排版'
       await expect(label).toHaveCSS('color', heading)
       const [top, bottom] = await Promise.all([label.boundingBox(), input.boundingBox()])
       expect(bottom!.y - top!.y - top!.height).toBeCloseTo(4, 0)
-      await expect(input).toHaveCSS('height', '36px')
+      await expect(input).toHaveCSS('height', ['config', 'settings'].includes(query) ? '30px' : '36px')
       await expect(input).toHaveCSS('font-size', '13px')
       await expect(input).toHaveCSS('font-weight', '400')
     }
@@ -225,3 +227,41 @@ test('纯图标操作保持方形，悬停、禁用和翻页不改变尺寸', as
   await previous.click()
   await expect(refresh).toBeEnabled()
 })
+
+for (const host of ['desktop', 'web', 'admin']) {
+  test(`${host} 能力设置的选择器、输入和多个操作等高，窄屏换行后保持间距`, async ({ page }) => {
+    await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({ json: { items: [] } }))
+    const admin = host === 'admin'
+    await page.goto('/e2e/fixtures/control-layout.html?' + (admin ? 'config' : host + '-permissions'))
+    const rows = page.locator(admin ? '.provider-input-row, .card-actions, .toggle-group' : '.capability-editor')
+    await expect(rows).toHaveCount(admin ? 4 : 2)
+    if (!admin) {
+      await expect(page.locator('.smtp-section')).toHaveCount(host === 'web' ? 1 : 0)
+      await page.locator('.capability-editor .select-popup-trigger').last().click()
+      await page.getByText('DeepSeek', { exact: true }).click()
+      await page.locator('.capability-editor input').last().fill('example')
+    }
+    for (const width of [1000, 420, 350]) {
+      await page.setViewportSize({ width, height: 1100 })
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+        const controls = page.locator('input.form-input, button.select-popup-trigger, button.app-action-button')
+        for (const control of await controls.all()) await expect(control).toHaveCSS('height', '30px')
+        for (const row of await rows.all()) {
+          const boxes = await row.locator('button, input').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+          expect(boxes.length).toBeGreaterThanOrEqual(2)
+          for (const [i, box] of boxes.entries()) {
+            expect(box.right).toBeLessThanOrEqual(width)
+            expect(box.height).toBe(30)
+            if (!i) continue
+            const prev = boxes[i - 1]
+            if (width === 1000 || box.top < prev.bottom) {
+              expect(box.top).toBeCloseTo(prev.top, 0)
+              expect(box.left - prev.right).toBeCloseTo(4, 0)
+            }
+          }
+        }
+      }
+    }
+  })
+}

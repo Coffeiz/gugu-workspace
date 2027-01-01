@@ -1,3 +1,4 @@
+import HarnessUsageIndicator from '@desktop/external-agents/components/HarnessUsageIndicator.vue'
 // @vitest-environment jsdom
 import { local } from '@desktop/external-agents/utils/locale'
 import AgentSettings from '@desktop/external-agents/components/AgentSettings.vue'
@@ -243,7 +244,7 @@ it('待核对的外部会话可确认清理孤儿，取消不请求，确认也�
   }
 })
 
-it('后台移除选中的外部会话后清空详情，切回应用触发核对，离开页面后停止监听', async () => {
+it('后台移除选中的外部会话后清空详情，切回应用不唤醒闲置驱动，离开页面后停止监听', async () => {
   const scope = effectScope()
   let publish!: (id: string) => void
   const syncCatalog = vi.fn().mockResolvedValue(undefined)
@@ -255,7 +256,7 @@ it('后台移除选中的外部会话后清空详情，切回应用触发核对�
   try {
     agents.selectedSessionId.value = 'removed'
     window.dispatchEvent(new Event('focus'))
-    expect(syncCatalog.mock.calls.map(([driver]) => driver)).toEqual(['codex', 'antigravity', 'workbuddy', 'dsh'])
+    expect(syncCatalog).not.toHaveBeenCalled()
     publish('removed')
     await vi.waitFor(() => expect(agents.selectedSessionId.value).toBeNull())
     expect(agents.selectedDetail.value).toBeNull()
@@ -263,7 +264,7 @@ it('后台移除选中的外部会话后清空详情，切回应用触发核对�
     scope.stop()
   }
   window.dispatchEvent(new Event('focus'))
-  expect(syncCatalog).toHaveBeenCalledTimes(4)
+  expect(syncCatalog).not.toHaveBeenCalled()
 })
 
 it.each(['writer_busy', 'failed'])('原生删除返回 %s 后可独立取消或确认仅从咕咕移除', async reason => {
@@ -375,6 +376,7 @@ it('回执在列表加载前到达时直接打开目标，后续跳转解除遮�
   }))
   const agents = scope.run(() => useExternalAgents({
     ...createExternalClient(), subscribe: () => () => {}, list: async () => [row, target],
+    cached: async driverId => ({ ...createGuguConnection(), driverId, state: 'unchecked' }),
     syncCatalog: async () => {}, probe: async driverId => ({ ...createGuguConnection(), driverId }), detail,
   }))!
   try {
@@ -404,6 +406,7 @@ it('连接与历史仍在等待时，智能体页面已展示本地列表', asyn
     ...createExternalClient(),
     subscribe: () => () => {},
     list: async () => [row],
+    cached: async driverId => ({ ...createGuguConnection(), driverId, state: 'unchecked' }),
     syncCatalog: async () => {},
     probe: async driverId => {
       await gate.promise
@@ -419,10 +422,11 @@ it('连接与历史仍在等待时，智能体页面已展示本地列表', asyn
     await vi.waitFor(() => expect(agents.initialLoading.value).toBe(false))
     expect(agents.sessions.value).toContainEqual(row)
     expect(agents.detailLoading.value).toBe(true)
-    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(false)
+    expect(agents.connections.value.find(c => c.driverId === 'codex')?.state).toBe('unchecked')
     gate.resolve()
     await loading
-    expect(agents.connections.value.some(c => c.driverId === 'codex')).toBe(true)
+    await vi.waitFor(() => expect(agents.connections.value.find(c => c.driverId === 'codex')?.state).toBe('available'))
+    expect(agents.connections.value.filter(c => c.state === 'unchecked')).toHaveLength(0)
   } finally { gate.resolve(); scope.stop() }
 })
 
@@ -441,16 +445,16 @@ it.each(['codex', 'antigravity'] as const)('%s 取消或工作区已变时不保
     agents.selectedSessionId.value = row.id
     agents.selectedDetail.value = row
     for (const action of ['cancel', 'changed', 'allow']) {
-      const pending = agents.toggleApproval()
-      await vi.waitFor(() => expect(dialog.active.value?.tone).toBe('danger'))
+      const pending = agents.toggleApproval('full')
+      await vi.waitFor(() => expect(dialog.active.value?.tone).toBe('neutral'))
       if (action === 'changed') agents.selectedDetail.value = { ...row, revision: 2, workspace: 'next' }
-      detail.mockResolvedValue({ ...agents.selectedDetail.value, revision: 3, approval: 'auto' })
+      detail.mockResolvedValue({ ...agents.selectedDetail.value, revision: 3, approval: 'full' })
       dialog.settle(action !== 'cancel')
       await pending
       if (action !== 'allow') expect(detail).not.toHaveBeenCalled()
     }
-    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'approval', id: row.id, mode: 'auto', revision: 2 })
-    expect(agents.selectedDetail.value?.approval).toBe('auto')
+    expect(detail).toHaveBeenCalledExactlyOnceWith({ action: 'approval', id: row.id, mode: 'full', revision: 2 })
+    expect(agents.selectedDetail.value?.approval).toBe('full')
   } finally {
     dialog.cancelAll()
     scope.stop()
@@ -513,8 +517,8 @@ it('额度环按当前模型组显示最少剩余量，悬停后可固定，外�
     connections: [{
       ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity',
       usageState: { nextAt: 0, failed: false, expired: false, refreshing: false, usage: { type: 'quota', groups: [
-        { name: 'Gemini Models', windows: [{ minutes: 300, remaining: 90 }] },
-        { name: 'Claude and GPT models', windows: [{ minutes: 300, remaining: 55 }, { minutes: 10080, remaining: 12 }] },
+        { name: 'Gemini Models', windows: [{ window_minutes: 300, remaining_percent: 90 }] },
+        { name: 'Claude and GPT models', windows: [{ window_minutes: 300, remaining_percent: 55 }, { window_minutes: 10080, remaining_percent: 12 }] },
       ] } },
     }],
     selected: { id: 'one', driverId: 'antigravity', selectedModelId: 'claude-test', approval: 'confirm',
@@ -715,16 +719,17 @@ it('创建时把模型写入新会话，展示服务确认的模型且不提前�
   }
 })
 
-it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模型只创建一次', async () => {
+it('新建弹层忽略前一智能体迟到的目录，所有智能体统一单步创建并立即关闭', async () => {
   const { default: Modal } = await import('@desktop/external-agents/components/NewSessionModal.vue')
   const slow = Promise.withResolvers<{ id: string; label: string }[]>()
   const listModels = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue([])
   const create = vi.fn().mockResolvedValue({ id: 'one', models: [{ id: 'fast', label: 'Fast' }] })
   const applyModel = vi.fn()
+  const onClose = vi.fn()
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(() => h(Modal, {
-    show: true, listModels, create, applyModel,
+    show: true, listModels, create, applyModel, onClose,
     connections: (['codex', 'workbuddy'] as const).map(driverId => ({
       ...createGuguConnection('available'), driverId, displayName: driverId,
     })),
@@ -741,15 +746,10 @@ it('新建弹层忽略前一智能体迟到的目录，首次 ACP 会话选模�
     expect(trigger().disabled).toBe(true)
     expect(create).not.toHaveBeenCalled()
     submit()
-    await vi.waitFor(() => expect(trigger().disabled).toBe(false))
-    trigger().click()
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Fast'))
-    const option = [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Fast')
-    option!.click()
     await nextTick()
-    submit()
     expect(create).toHaveBeenCalledTimes(1)
-    expect(applyModel).toHaveBeenCalledWith(expect.objectContaining({ id: 'one' }), 'fast')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(applyModel).not.toHaveBeenCalled()
   } finally {
     app.unmount()
     host.remove()
@@ -937,5 +937,34 @@ it.each([
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
+  }
+})
+
+it('额度详情区分积分和重置券，停用窗口不参与百分比，倒计时到期后停止', async () => {
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  const state = { nextAt: 0, failed: false, expired: false, refreshing: false, usage: {
+    type: 'quota' as const, credits: { balance: '0.00' }, reset_credits: 2, groups: [{ name: 'Codex', windows: [
+      { window_minutes: 300, remaining_percent: 70, reset_at: new Date(Date.now() + 2000).toISOString() },
+      { window_minutes: 10080, remaining_percent: 12, disabled: true },
+    ] }],
+  } }
+  const app = createApp(() => h(HarnessUsageIndicator, { inline: true, state, wallet: false, name: 'Codex' })).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.textContent).toContain('70%')
+    expect(host.textContent).not.toContain('12%')
+    expect(host.textContent).toContain(local('已停用', 'Disabled', '無効'))
+    expect(host.textContent).toContain(local('额外积分', 'Credits', 'クレジット') + '0.00')
+    expect(host.textContent).toContain(local('可用重置券', 'Available resets', 'リセット可能回数') + '2')
+    const countdown = host.querySelector('small')!.textContent
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(host.querySelector('small')!.textContent).not.toBe(countdown)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(host.textContent).toContain(local('已到重置时间', 'Reset due', 'リセット時刻に到達'))
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
   }
 })

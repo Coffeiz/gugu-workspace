@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createDesktopQqPairing } from '../src/main/modules/im/connect/platforms/qq/index.js'
+import { createDesktopQqPairing, readDesktopQqFormat } from '../src/main/modules/im/connect/platforms/qq/index.js'
 
 it('QQ 扫码替换旧任务，保存凭据后无需等待网关重连即可返回成功', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-qq-'))
@@ -69,6 +69,7 @@ it('QQ 扫码替换旧任务，保存凭据后无需等待网关重连即可返�
     const waiting = await pairing.start()
     expect(await pairing.setEnabled(false)).toEqual({ configured: true, enabled: false, bound: true, privateMessageFormat: 'markdown', groupMessageFormat: 'compat', privateStreamingEnabled: true, groupChatEnabled: false, groupReplyMode: 'reply_mentions', groupHistorySearchEnabled: true, groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupOwnerMemoryEnabled: false, groupMemoryEnabled: true, memberMemoryEnabled: true })
     expect(await pairing.poll(waiting.task_id)).toEqual({ status: 'expired' })
+    expect(await readDesktopQqFormat(pairing, 'c2c')).toBeNull()
     const reopened = createDesktopQqPairing(directory, encryption, owner, transport)
     expect(await reopened.status()).toEqual({ configured: true, enabled: false, bound: true, privateMessageFormat: 'markdown', groupMessageFormat: 'compat', privateStreamingEnabled: true, groupChatEnabled: false, groupReplyMode: 'reply_mentions', groupHistorySearchEnabled: true, groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupOwnerMemoryEnabled: false, groupMemoryEnabled: true, memberMemoryEnabled: true })
     expect(await reopened.setEnabled(true)).toEqual({ configured: true, enabled: true, bound: true, privateMessageFormat: 'markdown', groupMessageFormat: 'compat', privateStreamingEnabled: true, groupChatEnabled: false, groupReplyMode: 'reply_mentions', groupHistorySearchEnabled: true, groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupOwnerMemoryEnabled: false, groupMemoryEnabled: true, memberMemoryEnabled: true })
@@ -89,10 +90,14 @@ it('QQ 扫码替换旧任务，保存凭据后无需等待网关重连即可返�
     expect(await reopened.updateGroupSettings({ groupChatEnabled: true, groupReplyMode: 'reply_mentions' })).toMatchObject({ groupChatEnabled: true, groupReplyMode: 'reply_mentions' })
     const memorySettings = createDesktopQqPairing(directory, encryption, owner, transport)
     expect(await memorySettings.status()).toMatchObject({ groupOwnerMemoryEnabled: true, groupMemoryEnabled: false, memberMemoryEnabled: false })
+    expect(await readDesktopQqFormat(reopened, 'group')).toBe('compat')
+    expect(await readDesktopQqFormat(reopened, 'c2c')).toBe('markdown')
     expect(await reopened.setPrivateStreaming(true)).toMatchObject({ privateStreamingEnabled: true })
     expect(await reopened.setPrivateMessageFormat('compat')).toMatchObject({ privateStreamingEnabled: false })
     await expect(reopened.setPrivateStreaming(true)).rejects.toMatchObject({ code: 'invalid_request' })
     expect(await reopened.setGroupMessageFormat('markdown')).toMatchObject({ groupMessageFormat: 'markdown', privateMessageFormat: 'compat' })
+    expect(await readDesktopQqFormat(reopened, 'group')).toBe('markdown')
+    expect(await readDesktopQqFormat(reopened, 'c2c')).toBe('compat')
     expect(await reopened.unbind()).toMatchObject({ bound: false, privateMessageFormat: 'compat' })
     const afterUnbind = createDesktopQqPairing(directory, encryption, owner, transport)
     expect(await afterUnbind.status()).toMatchObject({ bound: false, privateMessageFormat: 'compat' })

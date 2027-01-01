@@ -21,10 +21,10 @@ const props = defineProps({
   selected: Object as PropType<ExternalSessionDetail | null>,
 })
 
-// 仅展示外部智能体，按名称字母序固定排列，避免随探测完成时间跳动。
+// 仅展示本地存在的外部智能体（排除未安装），按名称字母序固定排列，避免随探测完成时间跳动。
 const sortedConnections = computed(() =>
   props.connections
-    .filter(conn => conn.driverId !== 'gugu')
+    .filter(conn => conn.driverId !== 'gugu' && conn.state !== 'not_installed')
     .sort((a, b) => a.displayName.localeCompare(b.displayName, 'en', { sensitivity: 'base' })),
 )
 
@@ -69,13 +69,19 @@ function mcpLabel(conn: ExternalAgentConnection) {
           :state="conn.usageState" :name="conn.displayName"
           :model="selected?.driverId === conn.driverId ? selected.selectedModelId : undefined" />
       </div>
+      <div v-else-if="conn.state === 'unchecked' && refreshing" class="ea-conn-actions">
+        <small class="ea-conn-meta">
+          <Icon name="status.loading" :size="12" aria-hidden="true" />
+          {{ local('检测中…', 'Checking…', '確認中…') }}
+        </small>
+      </div>
       <div v-else-if="conn.state === 'not_installed' || conn.state === 'incompatible' || conn.state === 'error'" class="ea-conn-actions">
         <small class="ea-conn-meta" :title="label(conn.installHint)">{{ CONNECTION_STATE_LABELS[conn.state] }}</small>
       </div>
       <ActionButton v-else fit variant="secondary" class="ea-connect"
         :title="[CONNECTION_STATE_LABELS[conn.state], label(conn.installHint)].filter(Boolean).join(' · ')"
-        :disabled="refreshing || (manual(conn.driverId) && !!loggingIn)"
-        @click="manual(conn.driverId) ? emit('login', conn.driverId) : emit('reconnect', conn.driverId)">
+        :disabled="refreshing || ((manual(conn.driverId) || conn.driverId === 'minimax') && !!loggingIn)"
+        @click="conn.state !== 'unchecked' && (manual(conn.driverId) || conn.driverId === 'minimax') ? emit('login', conn.driverId) : emit('reconnect', conn.driverId)">
         {{ loggingIn === conn.driverId ? local('等待授权', 'Authorizing…', '認証中') : loginLabel(conn) }}
       </ActionButton>
     </div>

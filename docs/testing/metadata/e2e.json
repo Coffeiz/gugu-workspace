@@ -1,0 +1,42 @@
+{
+  "apps/ui/e2e/control-layout.spec.ts": {
+    "domain": "frontend-ui",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/components/common/controls/RefreshButton.vue",
+    "keyBehavior": "项目、设置与管理表单同行等高，菜单行高、字号与间距按统一控件规范渲染",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/smart-workbench.spec.ts": {
+    "domain": "frontend-ui",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/SmartViewReference.vue",
+    "keyBehavior": "智能视图在真实容器内按内容分列、补位和跨列，主题切换、加载、筛选和窄窗重排不丢交互状态",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/turn-collapse.spec.ts": {
+    "domain": "chat-tools",
+    "layer": "L3",
+    "owner": "apps/ui/e2e",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue",
+    "keyBehavior": "整轮工作过程自动收纳后最终答复与正在阅读的消息保持稳定，减少动态效果时直接展示摘要",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/chat-session-scroll.spec.ts": {
+    "domain": "ui",
+    "layer": "L3",
+    "owner": "apps/ui/src/shared/components/common/chat/",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/",
+    "keyBehavior": "会话切换后恢复滚动并显示消息",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/preview-window-boot.spec.ts": {
+    "domain": "ui",
+    "layer": "L3",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "预览窗口启动并展示内容",
+    "ci": "e2e"
+  }
+}

@@ -52,6 +52,14 @@ export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInst
           onRead?.()
           return result
         }
+        case 'clear-notifications': {
+          const result = await host.request('notifications.clear', {
+            ...('id' in command && command.id !== undefined ? { id: command.id } : {}),
+            ...('source' in command && command.source !== undefined ? { source: command.source } : {}),
+          })
+          onRead?.()
+          return result
+        }
         case 'channels': return host.request('schedules.channels')
         case 'targets': return host.request('schedules.targets', { platform: 'platform' in command ? command.platform : null })
         case 'list': return host.request('schedules.list', { ...event, ...('before' in command ? { before: command.before } : {}) })

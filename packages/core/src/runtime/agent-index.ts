@@ -11,7 +11,7 @@ export { isRunQuestionAnswer } from '@gugu/agent/context/history/canonical-histo
 export { DEFAULT_IDLE_TTL_MS,SNAPSHOT_CONTEXT_VERSION,assertRunCapabilities,contextAccessScopeHash,createCanonicalRunLoader,createCanonicalSourceLoader,discoverToolsAndRecall,ensureSessionSnapshot,invalidateSessionSnapshot,loadContextData,prepareRunCapabilities,prepareRunContextSources,readSessionSnapshot,sessionSnapshotHash,snapshotHistoryBaseline,snapshotIsUsable,snapshotMessageHash,updateBaselineSnapshot,validateSessionSnapshotState,workspaceBindingKey } from '@gugu/agent/context/prepare'
 export { agentContextPolicy } from '@gugu/agent/scenes/source-policy'
 export type { AgentContextPolicy, AgentContextPolicyInput } from '@gugu/agent/scenes/source-policy'
-export { agentPromptPreferenceFields, agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentDynamicSnapshotInput, formatAgentMemory, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
+export { agentPromptPreferenceFields, agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentDynamicSnapshotInput, formatAgentMemory, formatAgentProjects, formatAgentSource, projectChatFileWorkspace } from '@gugu/agent/context/prompt-format'
 export { appendWorkspaceAgentInstructions } from '@gugu/agent/context/modules/workspace-instructions'
 export type { AgentDynamicSnapshotInput, AgentMemorySnapshot, AgentStaticPromptInput } from '@gugu/agent/context/prompt-format'
 export { agentContextSnapshotPrefix, agentCurrentTimeReminderBody, createAgentContextBuilder, createWebAgentContextBuilder, type AgentContextBuilderPorts } from '@gugu/agent/context/builder'
@@ -90,32 +90,34 @@ export { createContextFragmentPlan } from '@gugu/agent/context/fragment-plan'
 export type { ContextFragment, ContextModule, ContextRegion } from '@gugu/agent/context/fragments'
 export { createGreetingScene, type GreetingSourceId, type GreetingSourceReaders } from '@gugu/agent/scenes/greeting/index'
 export { formatOwnerReflectionEvidence } from '@gugu/agent/scenes/reflection/index'
-export { createSubagentService } from '../subagent/service.js'
-export { createSubagentServiceTools } from '../subagent/tools.js'
+export { createSubagentService } from '@gugu/agent/subagent/service'
+export { createSubagentServiceTools } from '@gugu/subagent-store/tools'
 export { createDelegatedAgentHarness } from '@gugu/agent/subagent/runner'
 export { searcherPreset } from '@gugu/agent/subagent/searcher/context'
 export { searcherDefinition } from '@gugu/agent/subagent/searcher/definition'
-export { createSubagentDeliveryStore, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow } from '../subagent/delivery-store.js'
+export { createSubagentDeliveryStore } from './subagent-delivery.js'
+export { createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow } from '@gugu/subagent-store/delivery-store'
 
-export { createAgentInbox, createAgentInboxDecoder, type AgentInboxRow } from '../subagent/inbox.js'
+export { createAgentInbox, createAgentInboxDecoder, type AgentInboxRow } from '@gugu/subagent-store/inbox'
 
 export { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
 
 export { createSearcherReferenceSearch, createSearcherReferenceShell } from '@gugu/agent/subagent/searcher/references'
 
-export { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
+export { resolveSessionTurnScene, sceneAllowsBuiltinSkill, sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from './scenes-index.js'
 
 export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapshot } from '@gugu/agent/sessions/selection-reference'
 
 export { describeQuestionBatch, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
 export { questionBatchText, questionStepOptionId, readQuestionBatch, type AskQuestion, type AskQuestionAnswer } from '@gugu/agent/interactions/question-batch'
 
-export { expediteExternalWaits } from '../subagent/peer-wait.js'
-export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from '../subagent/background-wait.js'
+export { expediteExternalWaits } from '@gugu/subagent-store/ports'
+export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates } from '@gugu/subagent-store/ports'
+export type { BackgroundWaitWake, BackgroundWait } from '@gugu/agent/subagent/state/background-wait'
 
-export { readDesktopImDelivery, backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '../subagent/wake-anchor.js'
+export { readDesktopImDelivery, backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from '@gugu/subagent-store/ports'
 
-export { markSubagentExecutionRunning } from '../subagent/delivery-store.js'
+export { markSubagentExecutionRunning } from '@gugu/subagent-store/delivery-store'
 export { BackgroundShell, taskQuery, taskViewQuery } from '../terminals/agent-shell-tasks.js'
 export { manageBackground } from '../terminals/agent-shell-manage.js'
 

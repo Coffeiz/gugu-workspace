@@ -20,11 +20,11 @@
   white-space: nowrap;
 }
 .md-mermaid:hover > .md-chart-controls,
-.md-mermaid:focus-within > .md-chart-controls,
+.md-mermaid:has(:focus-visible) > .md-chart-controls,
 .md-math-block:hover > .md-chart-controls,
-.md-math-block:focus-within > .md-chart-controls,
+.md-math-block:has(:focus-visible) > .md-chart-controls,
 .md-math-copy-wrap:hover > .md-chart-controls,
-.md-math-copy-wrap:focus-within > .md-chart-controls {
+.md-math-copy-wrap:has(:focus-visible) > .md-chart-controls {
   opacity: 1;
   pointer-events: auto;
 }

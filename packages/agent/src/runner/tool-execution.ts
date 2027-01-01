@@ -83,7 +83,7 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
         identity,
         loadedSkills,
         onInputAdapted(name) { if (name === call.name) inputAdapted = true },
-        ...(call.name==='session_list'&&grants?.includes('agent_inspect')?{async listDelegated(){
+        ...(call.name==='agent_list'&&grants?.includes('agent_inspect')?{async listDelegated(){
           const result=await ports.tools.dispatch({name:'agent_inspect',input:{},id:call.id},toolScope)
           if(result.kind!=='completed'||!result.successful)return []
           return (result.value as {runs:{childId:string,agentId:string,status:string,updatedAt:string}[]}).runs
@@ -111,13 +111,13 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
           return executing
         },
       }
-      if(grants?.includes('session_read')&&call.name==='agent_wait'&&call.input&&typeof call.input==='object'&&'targets' in call.input){
+      if(grants?.includes('agent_read')&&call.name==='agent_wait'&&call.input&&typeof call.input==='object'&&'targets' in call.input){
         const waitBindings: Record<string,string> = {}
         dispatched=waitForAgents(call.input,identity.ownerId,'session:'+identity.sessionId,toolSignal,async (watch, waitSignal)=>{
           await options.assertCurrentRun()
           const child=watch.target.startsWith('child:')
           const probe=child?{name:'agent_inspect',input:{childId:watch.target.slice(6),statusOnly:true}}:
-            {name:'session_read',input:{session_id:Number(watch.target.slice(8)),view:'status',...(watch.run_id?{run_id:watch.run_id}:{delivery_id:watch.delivery_id})}}
+            {name:'agent_read',input:{session_id:Number(watch.target.slice(8)),view:'status',...(watch.run_id?{run_id:watch.run_id}:{delivery_id:watch.delivery_id})}}
           const result=await ports.tools.dispatch({...probe,id:call.id},{...toolScope,signal:waitSignal})
           if (result.kind !== 'completed') return null
           if (!result.successful) {
@@ -131,7 +131,11 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
             if (waitBindings[watch.target] && waitBindings[watch.target] !== binding) return null
             waitBindings[watch.target] = binding
           }
-          return item.snapshot ?? (child ? item.run ?? null : null)
+          if (!child) return item.snapshot ?? null
+          // statusOnly 已经由 resolveWaitTarget 检查父会话与跨轮授权。沿用该快照，避免两次读取间目标转为终态。
+          const snapshot = item.snapshot
+          if (!snapshot?.run_id) return null
+          return { ...snapshot, can_wake: !!ports.store.readBackgroundWaitTarget }
         },grants.includes('agent_inspect')&&grants.includes('agent_wait'),!!ports.store.readBackgroundWaitTarget&&grants.includes('agent_wait')).then<ToolResult>(value=>({
           kind:'completed',successful:!('error' in value),mutated:false,value,
           ...(Object.keys(waitBindings).length && { waitBindings }),

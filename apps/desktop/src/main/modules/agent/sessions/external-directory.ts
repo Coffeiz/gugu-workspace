@@ -25,22 +25,22 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
   imSource?: (identity: Parameters<SessionSendGatePort['commit']>[0], signal: AbortSignal) => ReturnType<typeof ownerImReplySource>) {
   const route = <T>(name: string, args: object, key = '', signal?: AbortSignal, source?: { session_id: number; title: string; runId?: string }) =>
     host('agent.external.sessions', { name, args, key, source }, signal) as Promise<T>
-  const platforms = await route<string[]>('platforms', {})
+  const drivers = await route<string[]>('platforms', {})
   const list = () => route<Row[]>('list', {})
   const key = (identity: { sessionId: string; runId: string }, call: string) =>
     JSON.stringify([identity.sessionId, identity.runId, call])
   const sessions: SessionDirectoryPort = {
     ...base,
-    platforms,
+    drivers,
     async list(identity, input, signal) {
-      const platform = input.platform ?? 'all'
-      const own = platform === 'all' || platform === 'gugu' ? await base.list(identity, input, signal) : []
-      if (platform === 'gugu' || platforms.length === 1) return own
+      const driver = input.driver ?? 'all'
+      const own = driver === 'all' || driver === 'gugu' ? await base.list(identity, input, signal) : []
+      if (driver === 'gugu' || drivers.length === 1) return own
       return mergeSessionDirectory([...own, ...await list()], input)
     },
     async read(identity, input, signal) {
       if (!external(input.session_id)) return base.read(identity, input, signal)
-      const result = await route<Awaited<ReturnType<SessionDirectoryPort['read']>>>('session_read', input, '', signal)
+      const result = await route<Awaited<ReturnType<SessionDirectoryPort['read']>>>('agent_read', input, '', signal)
       if (db && input.view === 'status' && (input.run_id || input.delivery_id) && result && 'snapshot' in result &&
           result.snapshot && !result.snapshot.stale) {
         result.snapshot.can_wake = typeof result.snapshot.wake_binding === 'string' &&
@@ -60,7 +60,7 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
     async configure(input, scope, call) {
       if (input.action !== 'get') throw new Error('设置变更必须通过会话权限门')
       const value = await route<Record<string, unknown>>(
-        'session_set',
+        'agent_set',
         input,
         key(scope.identity, call.id),
         scope.signal,
@@ -91,7 +91,7 @@ export async function bindSessionDirectory(base: SessionDirectoryPort, send: Ses
       const sender = { ...source, runId: identity.runId }
       let value: Record<string, unknown>
       try {
-        value = await route('session_send', request.files ? { ...input, files: request.files } : input, requestKey, signal, sender)
+        value = await route('agent_send', request.files ? { ...input, files: request.files } : input, requestKey, signal, sender)
       } catch {
         signal.throwIfAborted()
         // 宿主响应中断时可能已经入队。只按原请求键核对，不重放写入，也不把缺少回执当成未发送。

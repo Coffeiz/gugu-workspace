@@ -2,31 +2,40 @@
 import { useI18n } from 'vue-i18n'
 import { nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
 import { label } from './utils/locale'
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, provide, ref, watch } from 'vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import ConnectionCards from './components/ConnectionCards.vue'
 import AgentDriverIcon from './components/AgentDriverIcon.vue'
 import SessionListPane from './components/SessionListPane.vue'
 import SessionDetailPane from './components/SessionDetailPane.vue'
 import DesktopGuguChat from '../shell/components/DesktopGuguChat.vue'
 import NewSessionModal from './components/NewSessionModal.vue'
-import { sidebarPhaseKey } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
+import { chatHistorySnapshotsKey, useChatHistorySnapshots } from '@/components/common/chat/sessions/useChatSessions'
+import { useSessionSnapshots } from '@/components/common/chat/sessions/useSessionSnapshots'
+import { externalScrollKey, type SessionScrollAnchor, chatPageActiveKey, sidebarPhaseKey, sessionDraftKey } from '@/components/common/chat/sessions/sessionLifecycle'
 import { externalDraftKey } from './composables/useExternalDrafts'
 import { useExternalAgents } from './composables/useExternalAgents'
 import { CONNECTION_STATE_LABELS } from './utils/labels'
 import type { ExternalAgentDriverId, NativeDriver } from './types'
 
 const { t } = useI18n()
-const agents = useExternalAgents()
+const pageActive = ref(true)
+const agents = useExternalAgents(undefined, false, pageActive)
 
+provide(chatPageActiveKey, pageActive)
+provide(externalScrollKey, useSessionSnapshots<string, SessionScrollAnchor | null>(24))
+provide(chatHistorySnapshotsKey, useChatHistorySnapshots())
 provide(externalDraftKey, agents.drafts)
 provide(sidebarPhaseKey, agents.syncGuguPhase)
+provide(sessionDraftKey, (id, text) => agents.drafts.patch(`gugu:${id}`, { text }))
 provide('agentSessionLink', (number: number) => () => agents.openSessionNumber(number))
 const props = defineProps<{ targetSession?: number }>()
-const emit = defineEmits<{ navigated: [number]; settings: [NativeDriver] }>()
+const emit = defineEmits<{ ready: []; navigated: [number]; settings: [NativeDriver] }>()
+watch(agents.initialLoading, loading => {
+  if (!loading) emit('ready')
+}, { once: true })
 watch(() => props.targetSession, id => {
   if (id === undefined) return
   agents.openSessionNumber(id)
@@ -34,6 +43,12 @@ watch(() => props.targetSession, id => {
 }, { immediate: true })
 
 const newSessionOpen = ref(false)
+
+onDeactivated(() => {
+  pageActive.value = false
+  newSessionOpen.value = false
+})
+onActivated(() => { pageActive.value = true })
 
 onMounted(() => {
   void agents.loadInitial()
@@ -50,6 +65,7 @@ const counts = computed<Record<'all' | ExternalAgentDriverId, number>>(() => ({
   gugu: agents.sessions.value.filter(item => item.driverId === 'gugu').length,
   workbuddy: agents.sessions.value.filter(item => item.driverId === 'workbuddy').length,
   dsh: agents.sessions.value.filter(item => item.driverId === 'dsh').length,
+  minimax: agents.sessions.value.filter(item => item.driverId === 'minimax').length,
   codex: agents.sessions.value.filter(item => item.driverId === 'codex').length,
   antigravity: agents.sessions.value.filter(item => item.driverId === 'antigravity').length,
 }))
@@ -73,11 +89,9 @@ const selectedGuguId = computed<number | null>(() => {
 </script>
 
 <template>
-  <section id="desktop-external-agents" class="mail-page ea-page" :aria-label="label('外部智能体')">
-    <PageLoadingState v-if="agents.initialLoading.value" />
-
+  <section v-if="!agents.initialLoading.value" id="desktop-external-agents" class="mail-page ea-page" :aria-label="label('外部智能体')">
     <!-- 三栏布局（复用 Mail/Contacts 容器）：左栏快速切换不同 Agent，中栏 GuguChat 会话列表，右栏对话详情 -->
-    <div v-else class="mail-columns" :class="{ 'show-reading': agents.showDetailOnNarrow.value }">
+    <div class="mail-columns" :class="{ 'show-reading': agents.showDetailOnNarrow.value }">
       <nav class="glass-card mail-folders" data-overlay-scrollbar-owner :aria-label="label('智能体分类与连接')">
         <header class="mail-pane-toolbar ea-nav-toolbar">
           <h2>{{ t('navigation.agents') }}</h2>
@@ -148,6 +162,8 @@ const selectedGuguId = computed<number | null>(() => {
       <SessionDetailPane
         v-else
         :detail="agents.displayedDetail.value"
+        :summary="agents.sessions.value.find(item => item.id === agents.selectedSessionId.value) ?? null"
+        :detail-from-cache="agents.detailFromCache.value"
         :connection="agents.selectedConnection.value"
         :loading="agents.detailLoading.value"
         v-model:draft-text="agents.draftText.value"
@@ -166,7 +182,7 @@ const selectedGuguId = computed<number | null>(() => {
         @workspace="agents.switchWorkspace"
         @cancel="agents.cancelCurrentTurn"
         @reconcile="agents.reconcileCurrentSession"
-        @respond="agents.respondInteraction"
+        :respond="agents.respondInteraction"
       />
     </div>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { MODEL_PROVIDERS } from '@/utils/modelProviders'
 
 interface PresetAction {
@@ -43,15 +44,14 @@ const providerLabel = computed(() => {
       </div>
     </div>
     <div class="preset-card-actions">
-      <button
+      <ActionButton fit size="sm" variant="secondary"
         v-for="action in actions"
         :key="action.id"
         type="button"
-        class="pca-btn"
         :class="[action.variant && `pca-btn--${action.variant}`, { 'pca-btn--pending': action.pending }]"
         :disabled="action.disabled"
         @click="action.run()"
-      >{{ action.label }}</button>
+      >{{ action.label }}</ActionButton>
     </div>
   </article>
 </template>
@@ -97,15 +97,7 @@ const providerLabel = computed(() => {
 .preset-key   { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--font-size-xs); line-height: 18px; color: var(--content-secondary); font-family: var(--font-family-mono); }
 
-.preset-card-actions { display: flex; gap: var(--space-sm); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.pca-btn {
-  padding: 5px 12px; border-radius: 8px; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
-  border: 1px solid var(--control-border); background: var(--control-bg);
-  color: var(--text-primary); cursor: pointer; transition: all 0.15s;
-}
-.pca-btn:hover:not(:disabled) { background: var(--control-bg-hover); color: var(--text-primary); }
-.pca-btn:disabled { opacity: 0.5; cursor: default; }
-
+.preset-card-actions { display: flex; gap: var(--space-xs); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .pca-btn--activate {
   border-color: var(--input-border-focus); background: var(--action-soft);
   color: var(--action-primary);
