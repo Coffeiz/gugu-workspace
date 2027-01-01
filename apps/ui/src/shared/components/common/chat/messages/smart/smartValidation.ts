@@ -1,3 +1,4 @@
+import { smartUrlTarget } from './smartText'
 import { resolveSmartIcon } from './smartIcons'
 import type { branches } from './smartTree'
 import { isSmartColor } from './smartColors'
@@ -5,7 +6,7 @@ import { isSmartColor } from './smartColors'
 export type SmartWarning =
   | { kind: 'recovery'; line: number; omitted: number[] }
   | { kind: 'layout'; line: number; field: string }
-  | { kind: 'icon' | 'color' | 'length'; line: number }
+  | { kind: 'icon' | 'color' | 'length' | 'syntax' | 'link'; line: number }
   | { kind: 'row'; line: number; hint?: Hint; params?: Record<string, string> }
 export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
@@ -217,7 +218,11 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
       throw new SmartIssue('typeHint', line, { field })
     }
   }
-  if (parent) return
+  if (parent) {
+    const action = data.action
+    if (group(action) && action.type === 'open-url' && !smartUrlTarget(action.url)) warnings.push({kind:'link', line})
+    return
+  }
   if (name === 'table') {
     const cols = data.columns
     if (!Array.isArray(cols) || !cols.length || cols.length > 8 ||

@@ -1,7 +1,7 @@
 // 只解析字面量与白名单调用。模板参数按值传递，不拼接或执行生成的源码。
 type Argument = { key?: string; value: unknown }
-type Block = { source: string; index: number; children: Block[]; drawing?: string }
-export type Line = { content: string; index: number; children: Line[]; args: Argument[]; drawing?: string }
+type Block = { source: string; index: number; children: Block[]; drawing?: string; repaired?: boolean }
+export type Line = { content: string; index: number; children: Line[]; args: Argument[]; drawing?: string; repaired?: boolean }
 type Scope = Map<string, unknown>
 
 function invalid(): never { throw new Error('智能视图语法无效') }
@@ -32,9 +32,11 @@ function parameters(source: string, scope: Scope, component?: string): Argument[
   }
   function sequence(end: string): unknown[] {
     const values: unknown[] = []
-    if (eat(end)) return values
-    do { values.push(take()) } while (eat(','))
-    if (!eat(end)) invalid()
+    while (!eat(end)) {
+      values.push(take())
+      if (eat(end)) break
+      if (!eat(',')) invalid()
+    }
     return values
   }
   function value(key?: string) {
@@ -90,19 +92,63 @@ function matchSingleLineBlock(text: string): [string, string] | null {
   return [head, inner]
 }
 
-function blocks(source: string, partial: boolean) {
+// 只合并参数间的换行。引号内保持单行 JSON 字符串，花括号和下一条指令始终是边界。
+function readCall(rows: string[], start: number, first: string) {
+  const head = /^(?:@[a-z][\w-]*|#(?:let\s+)?[a-z][\w-]*)\(/iu.exec(first)
+  if (!head) return { text: first, end: start }
+  const parts = [first]
+  const closing = [')']
+  let end = start
+  for (let row = start; row < rows.length; row++) {
+    const part = rows[row]!.trim()
+    if (row > start) {
+      if (!part || part.startsWith('//')) { end = row; continue }
+      if (/^[@#{}]/u.test(part)) break
+      parts.push(part)
+      end = row
+    }
+    let quoted = false
+    for (let i = row === start ? head[0].length : 0; i < part.length; i++) {
+      const ch = part[i]
+      if (quoted && ch === '\\') { i++; continue }
+      if (ch === '"') { quoted = !quoted; continue }
+      if (quoted) continue
+      if (ch === '(' || ch === '[') closing.push(ch === '(' ? ')' : ']')
+      else if (ch === ')' || ch === ']') {
+        if (closing.pop() !== ch || !closing.length) return { text: parts.join(' '), end }
+      } else if (ch === '{' || ch === '}') return { text: parts.join(' '), end }
+    }
+    if (quoted) return { text: parts.join(' '), end }
+  }
+  return { text: parts.join(' '), end, unfinished: true }
+}
+
+function blocks(source: string, partial: boolean, adjustments: number[]) {
   const rows = source.split('\n')
   const root: Block = { source: '', index: 0, children: [] }
   const stack = [root]
   for (let i = 0; i < rows.length; i++) {
-    const text = rows[i]!.trim()
-    if (!text || text.startsWith('//')) continue
-    if (text === '}' && stack.length > 1) { stack.pop(); continue }
+    const first = rows[i]!.trim()
+    if (!first || first.startsWith('//')) continue
+    if (first === '}' && stack.length > 1) { stack.pop(); continue }
+    const index = i + 1
+    if (/^\)+$/u.test(first)) {
+      if (!partial) adjustments.push(index)
+      continue
+    }
+    const call = readCall(rows, i, first)
+    i = call.end
+    if (partial && call.unfinished && i === rows.length - 1) break
+    // 仅终稿中单一完整字符串的展示节点可以补右括号，恢复后禁用行内链接。
+    const repaired = !!call.unfinished && !partial && rows[i+1]?.trim() !== '{' &&
+      /^@(text|title|hint|quote|highlight)\(\s*"(?:\\.|[^"\\])*"$/u.test(call.text)
+    if (repaired) adjustments.push(index)
+    const text = repaired ? call.text + ')' : call.text
     const singleLine = matchSingleLineBlock(text)
     if (singleLine) {
       stack.at(-1)!.children.push({
         source: singleLine[0],
-        index: i + 1,
+        index,
         children: [{ source: singleLine[1], index: i + 1, children: [] }],
       })
       continue
@@ -111,7 +157,7 @@ function blocks(source: string, partial: boolean) {
     const cleanText = /^[#@][a-z][\w-]*\(.*\)\s*\}$/iu.test(text) && !text.endsWith('{')
       ? text.slice(0, -1).trimEnd()
       : text
-    const block: Block = { source: cleanText, index: i + 1, children: [] }
+    const block: Block = { source: cleanText, index, repaired, children: [] }
     stack.at(-1)!.children.push(block)
     if (cleanText.endsWith('{')) block.source = cleanText.slice(0,-1).trimEnd()
     else if (rows[i+1]?.trim() === '{') i++
@@ -127,7 +173,7 @@ function blocks(source: string, partial: boolean) {
   return root.children
 }
 
-export function parseLines(source: string, partial: boolean) {
+export function parseLines(source: string, partial: boolean, adjustments: number[] = []) {
   if (source.length > 24000) invalid()
   const constants: Scope = new Map()
   const templates = new Map<string, { params: string[]; body: Block[] }>()
@@ -143,7 +189,7 @@ export function parseLines(source: string, partial: boolean) {
       const [, name, signature, literal] = definition
       if (!name || ['true','false','null'].includes(name) || constants.has(name) || templates.has(name)) return bad
       if (signature !== undefined) {
-        const params = signature.trim() ? signature.split(',').map(p => p.trim()) : []
+        const params = signature.trim() ? signature.replace(/,\s*$/u, '').split(',').map(p => p.trim()) : []
         if (literal || !children.length || new Set(params).size !== params.length ||
           params.some(p => ['true','false','null'].includes(p) || !/^[a-z][\w-]*$/iu.test(p))) return bad
         templates.set(name, { params, body: children })
@@ -175,7 +221,7 @@ export function parseLines(source: string, partial: boolean) {
       def.params.forEach((p,i) => local.set(p,args[i]!.value))
       return def.body.flatMap(b => expand({ ...b, index }, local, depth+1, true))
     }
-    return [{ content: name, index, args, drawing, children: children.flatMap(c => expand(c, scope, depth+1, template)) }]
+    return [{ content: name, index, args, drawing, repaired: block.repaired, children: children.flatMap(c => expand(c, scope, depth+1, template)) }]
   }
-  return blocks(source, partial).flatMap(block => expand(block, constants, 0))
+  return blocks(source, partial, adjustments).flatMap(block => expand(block, constants, 0))
 }

@@ -129,7 +129,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
         notices.push({ kind: 'recovery', line: line.index, omitted })
       } else {
         node = parseComponent(line, notices)
-        if (recovering) plainText.add(node)
+        if (recovering || line.repaired) plainText.add(node)
       }
       if (notices.length) warnings.set(node, notices)
     } catch (error) {
@@ -262,9 +262,16 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
     return nodes
   }
 
-  const nodes = sequence(parseLines(source, partial))
+  const adjustments: number[] = []
+  const nodes = sequence(parseLines(source, partial, adjustments))
   if (!nodes.length) invalidDsl()
-  return { state, lines, warnings, plainText, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
+  const layout: SmartNode = nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes }
+  if (adjustments.length) {
+    const notices = warnings.get(layout) ?? []
+    for (const line of adjustments) notices.push({kind:'syntax', line})
+    warnings.set(layout, notices)
+  }
+  return { state, lines, warnings, plainText, layout }
 }
 
 export function renderSmartDsl(source: string, partial = false) {

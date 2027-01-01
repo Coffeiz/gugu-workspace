@@ -1942,3 +1942,99 @@ it('已知行样式降级保留内容，错误行为字段仍然隔离，超限�
   expect(host.querySelector('a')).toBeNull()
   expect(host.textContent).toContain('超长地址')
 })
+
+it('黑盒复测稿第 52–53 行完整显示，与单行结果一致，保留原文行号和安全链接边界', () => {
+  const body = readFileSync(resolve(import.meta.dirname,'fixtures/smart-typography-multiline.dsl'),'utf8')
+  const host = render(body)
+  expect([...host.querySelectorAll('[data-smart-error]')].map(e => e.textContent)).toEqual([])
+  expect(host.textContent).toContain('无换行超长中文段落')
+  expect(host.textContent).toContain('以及中英混排时基线是否对齐得整齐。')
+  expect(host.textContent).toContain('条件栈内的列表项')
+  expect(host.textContent).toContain('密度值非法时的渲染结果')
+  expect(host.querySelector('td strong')?.textContent).toBe('缩短两到三圈')
+  expect(host.querySelector('.chat-smart-timeline mark')?.textContent).toBe('新的混动功率分配')
+  expect(host.querySelectorAll('a[href="https://example.com/rich-text-action"]')).toHaveLength(2)
+  expect(host.querySelector('a[href^="javascript:"],a[href*="reader@"]')).toBeNull()
+  expect(host.querySelector('[data-smart-warning~="link"]')?.textContent).toContain(String(body.split('\n').findIndex(line => line.includes('不安全跳转地址'))+1))
+  expect(host.querySelector('[data-smart-warning~="syntax"]')).toBeNull()
+  expect(host.innerHTML).toBe(render(body.replace('"\n    )','")\n')).innerHTML)
+})
+
+it('跨行数组、嵌套调用、模板、转义和尾逗号沿用相同的字段校验', async () => {
+  const body = String.raw`#let example(
+    name,
+) = {
+  @text(name)
+}
+#example(
+  "示例 \" ) [ { //",
+)
+@table(
+  columns: [
+    "一",
+    // 行间说明
+    "二",
+  ],
+) {
+  @row(values: [
+    "甲", "乙",
+  ])
+}
+@input(label: "已完成", id: x, inputType: number, value: 1)
+@input(label: "合计", id: y, inputType: number, value: 2)
+@metric("比例", bind: ratio(
+  x,
+  y,
+), unit: "%",)`
+  const host = render(body)
+  expect([...host.querySelectorAll('[data-smart-error]')].map(e => e.textContent)).toEqual([])
+  expect(host.textContent).toContain('示例 " ) [ { //')
+  const { updateSmartViewControl } = await import('@/components/common/chat/messages/smart/chatSmartLayout')
+  const input = host.querySelector<HTMLInputElement>('input[data-smart-input="x"]')!
+  updateSmartViewControl(input)
+  expect(host.textContent).toContain('50%')
+  input.value = '2'
+  updateSmartViewControl(input)
+  expect(host.textContent).toContain('100%')
+  expect(host.querySelectorAll('td')).toHaveLength(2)
+  expect(render(body.replace('"甲",','"甲",,')).querySelector('[data-smart-error]')).not.toBeNull()
+})
+
+it('流式未闭合调用不显示半截内容或修复提示，闭合后只出现一次', () => {
+  const prefix = '```gugu-ui\n@text("已完成")\n@text(\n  "等待闭合"\n'
+  const html = renderMdStream(prefix)
+  expect(html).toContain('已完成')
+  expect(html).not.toMatch(/等待闭合|data-smart-(warning|error)/)
+  expect(renderMdStream(prefix + ')\n').match(/等待闭合/g)).toHaveLength(1)
+})
+
+it('只补全纯展示文字并合并孤立右括号提示，后续错误仍指向原始行', () => {
+  const host = render('@text(\n"[文档](https://example.org)"\n@hint("后续")\n)\n)\n@project(0)')
+  expect(host.querySelector('a')).toBeNull()
+  expect(host.textContent).toContain('文档')
+  expect(host.textContent).toContain('后续')
+  expect(host.querySelectorAll('[data-smart-warning~="syntax"]')).toHaveLength(1)
+  expect(host.textContent).toContain('1, 4, 5')
+  expect(host.querySelector('[data-smart-error]')?.textContent).toContain('6')
+})
+
+it('残缺动作、条件、对象及断裂字符串不恢复，不吞掉下一条有效调用', () => {
+  for (const head of ['@button("跳转",\n url: "https://example.org"', '@project(1', '@stack(when: "on:true" {\n@project(2)\n}', '@text("未闭合\n正文")', '@text("标题", when: "on:true"', '@projects([1,2)']) {
+    const host = render(head+'\n@text("后续")')
+    expect(host.textContent).toContain('后续')
+    expect(host.querySelector('a,[data-smart-objects],[data-smart-action]')).toBeNull()
+    expect(host.querySelector('[data-smart-error]')).not.toBeNull()
+  }
+})
+
+it('时间线跨行动作禁用无效链接并保留标题，邻项仍能跳转', () => {
+  const host = render(`@timeline {
+  @item("受限 [内链](https://example.org/inside)",
+    when: "周一",
+    url: "javascript:alert(1)")
+  @item("正常", when: "周二", url: "https://example.org/next")
+}`)
+  expect(host.querySelector('[data-smart-warning~="link"]')?.textContent).toContain('2')
+  expect(host.querySelector('li')?.textContent).toContain('受限 内链')
+  expect([...host.querySelectorAll('a')].map(a => a.href)).toEqual(['https://example.org/next'])
+})

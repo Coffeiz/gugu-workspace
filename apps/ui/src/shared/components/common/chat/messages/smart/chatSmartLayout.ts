@@ -178,7 +178,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         ignored.get(issue.field)!.add(issue.line)
       }
       for (const [fields, rows] of ignored) diagnostics.push(t('layoutWarning', {line:[...rows].join(', '), fields}))
-      for (const kind of ['color', 'icon', 'row'] as const) {
+      for (const kind of ['color', 'icon', 'row', 'syntax', 'link'] as const) {
         const issues = notices.filter(issue => issue.kind === kind)
         if (!issues.length) continue
         const messages: string[] = []
@@ -193,7 +193,8 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       }
       const kinds = [...new Set(notices.map(issue => issue.kind))]
       const lost = kinds.includes('row') || recovery?.omitted.length
-      const summary = t(lost ? 'contentLost' : recovery ? 'layoutRecovered' : 'styleAdjusted')
+      const adjustment = kinds.includes('link') ? 'linkDisabled' : kinds.includes('syntax') ? 'syntaxAdjusted' : 'styleAdjusted'
+      const summary = t(lost ? 'contentLost' : recovery ? 'layoutRecovered' : adjustment)
       html = `<div class="smart-with-notices">${smartNotice('warning', kinds, summary, diagnostics.join(' '), Boolean(lost))}${html}</div>`
     }
     let result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
