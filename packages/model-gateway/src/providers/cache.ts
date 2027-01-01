@@ -18,7 +18,7 @@ function volatile(value: unknown): boolean {
 }
 
 /** Anthropic历史只在稳定prefix放锚点，不改变原wire的native块或边界。 */
-export function prepareAnthropicCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previous?: unknown, scopeDigest?: string, newRun = false) {
+export function prepareAnthropicCache(history: readonly JsonObject[], policy: ProviderPolicy, config: ProviderConfig, digest: (value: unknown) => string, stableCount: number, previous?: unknown, scopeDigest?: string, newRun = false, fixedPrefixCount = 0) {
   const messages = strip(clone(history)) as JsonObject[]
   const strategy = policy.singleHistoryCacheAnchor(config) ? 'single' : 'multi'
   const old = record(previous), limit = Math.max(0, Math.min(stableCount, messages.length))
@@ -31,6 +31,9 @@ export function prepareAnthropicCache(history: readonly JsonObject[], policy: Pr
   let baseline = -1
   if (compatible) baseline = typeof old.baseline_prefix_digest === 'string'
     ? prefixDigests.indexOf(old.baseline_prefix_digest) : hashes.indexOf(String(old.baseline_digest ?? ''))
+  // 固定前缀已经过协议投影比对。首轮把基线留在检索内容之前，后续沿用已验证的旧基线。
+  if (baseline < 0 && Number.isSafeInteger(fixedPrefixCount) && fixedPrefixCount > 0 && fixedPrefixCount <= stable)
+    baseline = fixedPrefixCount - 1
   if (baseline < 0) {
     baseline = stable - 1
     for (let index = stable - 2; index >= 0; index--) {

@@ -96,6 +96,7 @@ import { desktopMcp } from './desktop-resources.js'
 import { createDesktopMcpAgentRuntime } from '../mcp/desktop-agent-runtime.js'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions, type ProxyEndpoint } from '@gugu/model-gateway/providers/transport/node'
 import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
+import { shareDesktopProxyRequests } from './desktop-proxy-requests.js'
 import { desktopHostTimeoutMs, isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
 import { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
 import { desktopScheduledTaskId, desktopScheduledTasks } from '../tasks/desktop.js'
@@ -167,7 +168,7 @@ try {
   const transferImProjection = createDesktopImProjectionTransfer()
   let hostRequestSequence = 0
   const pendingHostRequests = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; cleanup(): void }>()
-  const hostRequest = (method: string, params: Fields, signal?: AbortSignal): Promise<unknown> => {
+  const hostRequest = shareDesktopProxyRequests((method: string, params: Fields, signal?: AbortSignal): Promise<unknown> => {
     if (!isAllowedDesktopAgentHostRequest(method))
       return Promise.reject(new CoreError('invalid_request', '桌面 Agent 宿主能力未开放'))
     signal?.throwIfAborted()
@@ -198,7 +199,7 @@ try {
         reject(new CoreError('storage_error', '桌面 Agent 宿主请求无法传输'))
       }
     })
-  }
+  })
   const memoryRoot = config.exclusive ? process.env.GUGU_DESKTOP_MEMORY_ROOT : undefined
   const ownerFilesRoot = memoryRoot ? await prepareDesktopOwnerFiles(memoryRoot, dirname(config.database), ownerId) : undefined
   // 独占宿主尚未接收请求时完成一次性迁移，避免旧表写入与目录写入并行。

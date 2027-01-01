@@ -223,7 +223,7 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     const input = { url: test.base, method: 'GET' as const, headers: {}, allowLocal: true, onTiming: (sample: ProviderConnectionTiming) => Object.assign(timing, sample) }
     try {
       await requestJson(deps(transport), input, new AbortController().signal)
-      expect(timing).toMatchObject({ proxied: false, reusedSocket: false, dnsMs: expect.any(Number), poolWaitMs: expect.any(Number), tcpConnectMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
+      expect(timing).toMatchObject({ proxied: false, reusedSocket: false, proxyResolutionMs: expect.any(Number), dnsMs: expect.any(Number), poolWaitMs: expect.any(Number), tcpConnectMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
       timing = {}
       await requestJson(deps(transport), input, new AbortController().signal)
       expect(sockets.size).toBe(1)
@@ -629,4 +629,23 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
     expect(sockets[1] === sockets[0]).toBe(true)
     expect(new Set([sockets[0], ...sockets.slice(2)]).size).toBe(4)
   } finally { await pool.close(); await close(test.value) }
+})
+
+it('宿主代理查询失败时仍记录等待和事件循环耗时，不转为直连', async () => {
+  const timing: ProviderConnectionTiming = {}
+  const resolve = vi.fn(async () => [])
+  const transport = createNodeProviderTransport({
+    resolve,
+    resolveProxy: async () => { throw new Error('代理查询失败') },
+  })
+  try {
+    await expect(transport.request({
+      url: 'https://model.example', method: 'GET', headers: {},
+      onTiming: sample => Object.assign(timing, sample),
+    }, new AbortController().signal)).rejects.toThrow('代理查询失败')
+    expect(resolve).not.toHaveBeenCalled()
+    expect(timing.proxyResolutionMs).toBeGreaterThanOrEqual(0)
+    expect(timing.proxyLoopActiveMs).toBeGreaterThanOrEqual(0)
+    expect(timing.proxied).toBeUndefined()
+  } finally { await transport.close() }
 })

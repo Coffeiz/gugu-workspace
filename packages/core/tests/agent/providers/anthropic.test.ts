@@ -880,3 +880,20 @@ it('跨 Run 复用完整的旧缓存前缀，并拒绝正文已经变化的旧�
   const rejected = prepareAnthropicCache(changed, minimaxPolicy, config, digest, changed.length, previous.anchor, undefined, true)
   expect((rejected.messages[3]?.content as JsonObject[])[0]).not.toHaveProperty('cache_control')
 })
+
+it('检索结果变化时仍在已验证的固定前缀末尾保留缓存标记', () => {
+  const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }
+  const { dependencies: { digest } } = fixture([])
+  const assemble = (knowledge: string) => {
+    const rows = ['固定规则', '固定工具简介', knowledge, '合成问题'].map(text =>
+      ({ role: 'user', content: [{ type: 'text', text }] }))
+    return prepareAnthropicCache(rows, minimaxPolicy, config, digest, rows.length, undefined, undefined, true, 2)
+  }
+  const first = assemble('检索甲'), second = assemble('检索乙')
+  expect(first.anchor.baseline_prefix_digest).toBeTruthy()
+  expect(first.anchor.baseline_prefix_digest).toBe(second.anchor.baseline_prefix_digest)
+  expect(first.anchor.latest_prefix_digest).not.toBe(second.anchor.latest_prefix_digest)
+  expect((first.messages[1]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
+  expect((first.messages[2]!.content as JsonObject[])[0]).not.toHaveProperty('cache_control')
+  expect((first.messages[3]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
+})

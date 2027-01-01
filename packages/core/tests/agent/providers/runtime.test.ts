@@ -261,9 +261,13 @@ describe('真实Provider到Canonical Harness组合', () => {
       { type: 'message_stop' },
     )],
   ])('%s 的思考流在正文前只发布一次无正文的状态事件', async (protocol, script) => {
-    const value = setup([script], { config: protocolFixture(protocol).config })
+    const observations: AgentObservation[] = []
+    const value = setup([script], { config: protocolFixture(protocol).config, observation: { record: event => observations.push(event) } })
     const { events, state } = await collect(value.harness.start(identity))
     expect(state.status).toBe('completed')
+    const timing = observations.find(event => event.kind === 'provider' && event.name === 'timing')
+    expect(timing?.attributes).toMatchObject({ firstThinkingMs: expect.any(Number), firstVisibleTokenMs: expect.any(Number) })
+    expect(Number(timing?.attributes?.firstThinkingMs)).toBeLessThanOrEqual(Number(timing?.attributes?.firstVisibleTokenMs))
     const thinking = events.filter(event => event.type === 'provider_thinking')
     expect(thinking).toHaveLength(1)
     expect(thinking[0]?.payload).toEqual({})
@@ -305,7 +309,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     const request = requests[0]!
     const timings = observations.filter(event => event.kind === 'provider' && event.name === 'timing')
     expect(timings).toHaveLength(2)
-    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
+    expect(timings[0]?.attributes).toMatchObject({ attempt: 1, outcome: 'completed', requestStartMs: expect.any(Number), firstStreamEventMs: expect.any(Number), streamEndMs: expect.any(Number) })
     expect(timings[0]?.attributes).not.toHaveProperty('firstVisibleTokenMs')
     expect(timings[1]?.attributes).toMatchObject({ firstVisibleTokenMs: expect.any(Number), responseHeadersMs: expect.any(Number) })
     expect(requests).toHaveLength(2)

@@ -133,6 +133,9 @@ export interface ProviderHttpRequest {
   readonly signedWebGet?: boolean
 }
 export interface ProviderConnectionTiming {
+  proxyResolutionMs?: number
+  /** 代理等待期间本线程事件循环的活跃时间，包含同步阻塞，不等同于 CPU 时间。 */
+  proxyLoopActiveMs?: number
   dnsMs?: number
   poolWaitMs?: number
   proxyTunnelMs?: number

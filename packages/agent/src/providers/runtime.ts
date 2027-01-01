@@ -295,6 +295,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
   }
   async *#stream(request: ProviderRequest<CanonicalRunContext>): AsyncGenerator<ProviderEvent> {
     const { context, identity, signal } = request
+    const streamStarted = performance.now()
     const preparationStartedAt = this.#now()
     let preparationObserved = false
     let responseStatus: number | undefined
@@ -344,7 +345,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const transport = this.#transport(identity, config, policy)
     const probe: { current: RequestProbe | null } = { current: null }
     let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null as number | null }
-    let attemptTiming: (ProviderConnectionTiming & { firstStreamEventMs?: number; firstVisibleTokenMs?: number }) | undefined
+    let attemptTiming: (ProviderConnectionTiming & { requestStartMs: number; firstStreamEventMs?: number; firstThinkingMs?: number; firstVisibleTokenMs?: number }) | undefined
     let attemptStarted = 0
     const finishTiming = (outcome: 'completed' | 'retry' | 'error' | 'cancelled') => {
       if (!attemptTiming) return
@@ -365,9 +366,18 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       transport: {
         request: async (outbound, outgoingSignal) => {
           let body = record(outbound.body), outgoing = outbound
+          const rawRows = body.messages ?? body.input
+          let protectedPrefixRowCount: number | undefined
+          const same = (left: unknown, right: unknown) => this.options.digest(comparableWire((left ?? null) as Json)) === this.options.digest(comparableWire((right ?? null) as Json))
+          if (!privateRun && Array.isArray(rawRows)) {
+            const prefix = driver.project(formatToolResults(area.requestPrefix), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
+            const prefixRows = driver.protocol === 'responses' ? prefix.filter(row => row.role !== 'system')
+              : record(driver.buildRequest({ ...input, history: prefix, continuation: undefined, stableHistoryCount: prefix.length }, dependencies, true).body).messages
+            protectedPrefixRowCount = Array.isArray(prefixRows) && same(rawRows.slice(0, prefixRows.length), prefixRows) ? prefixRows.length : undefined
+          }
           if (driver.protocol === 'anthropic' && Array.isArray(body.messages)) {
             const stableCount = body.messages.length - Math.max(0, history.length - stableHistory.length)
-            const cached = prepareAnthropicCache(body.messages as JsonObject[], policy, config, this.options.digest, stableCount, anchor, cacheScope, context.providerCacheAnchor === null)
+            const cached = prepareAnthropicCache(body.messages as JsonObject[], policy, config, this.options.digest, stableCount, anchor, cacheScope, context.providerCacheAnchor === null, protectedPrefixRowCount)
             body = { ...body, messages: cached.messages }
             outgoing = { ...outbound, body: body as JsonObject }
             actualCacheAnchor = { modelIdentity: context.modelIdentity, anchor: cached.anchor }
@@ -379,13 +389,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             const stableBody = record(driver.buildRequest({ ...input, history: stableHistory, stableHistoryCount: stableHistory.length }, dependencies, true).body)
             const stableRows = stableBody.messages ?? stableBody.input
             const stableSystem = stableBody.system ?? stableBody.instructions
-            const same = (left: unknown, right: unknown) => this.options.digest(comparableWire((left ?? null) as Json)) === this.options.digest(comparableWire((right ?? null) as Json))
             const stableRowCount = Array.isArray(stableRows) && stableRows.length <= rows.length
               && same(rows.slice(0, stableRows.length), stableRows) && same(wireSystem, stableSystem) ? stableRows.length : null
-            const prefix = driver.project(formatToolResults(area.requestPrefix), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
-            const prefixRows = driver.protocol === 'responses' ? prefix.filter(row => row.role !== 'system')
-              : record(driver.buildRequest({ ...input, history: prefix, continuation: undefined, stableHistoryCount: prefix.length }, dependencies, true).body).messages
-            const protectedPrefixRowCount = Array.isArray(prefixRows) && same(rows.slice(0, prefixRows.length), prefixRows) ? prefixRows.length : undefined
             diagnosticStableRows = stableRowCount ?? undefined
             const projection: ProviderProjection = { ...area.identity(context.modelIdentity), dynamicTailSize: area.dynamicTail.length, wire: { protocol: driver.protocol, provider: policy.name, identity: { ownerId: identity.ownerId, sessionId: identity.sessionId }, accessScopeHash, messages: clone(rows) as JsonObject[], ...(stableRowCount === null ? {} : { stableRowCount }), ...(protectedPrefixRowCount === undefined ? {} : { protectedPrefixRowCount }), ...(wireSystem === undefined ? {} : { system: clone(wireSystem) as Json }) } }
             this.#requests.delete(this.#key(identity))
@@ -440,7 +445,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           })
           responseStatus = undefined
           try {
-            const timing: NonNullable<typeof attemptTiming> = {}
+            const timing: NonNullable<typeof attemptTiming> = { requestStartMs: performance.now() - streamStarted }
             attemptTiming = timing
             attemptStarted = performance.now()
             const response = await transport.request({
@@ -467,6 +472,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           const text = filter.feed(event.text)
           hasVisibleText ||= Boolean(text.trim())
           if (!hasVisibleText && !thinkingAnnounced && filter.isThinking) {
+            if (attemptTiming) attemptTiming.firstThinkingMs ??= performance.now() - attemptStarted
             thinkingAnnounced = true
             yield { type: 'thinking' }
           }
@@ -477,6 +483,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
         }
         else if (event.type === 'thinking') {
           if (!hasVisibleText && !thinkingAnnounced) {
+            if (attemptTiming) attemptTiming.firstThinkingMs ??= performance.now() - attemptStarted
             thinkingAnnounced = true
             yield event
           }

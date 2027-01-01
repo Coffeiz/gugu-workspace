@@ -41,7 +41,7 @@
           <span>连接</span><strong>{{ timing.proxied ? '代理' : '直连' }}{{ timing.reusedSocket === true ? ' · 复用' : timing.reusedSocket === false ? ' · 新建' : '' }}</strong>
         </div>
         <template v-for="[key, label] in timingFields" :key="key">
-          <div v-if="typeof timing[key] === 'number'"><span>{{ label }}</span><strong>{{ fmtMs(timing[key]) }}</strong></div>
+          <div v-if="typeof timing[key] === 'number'"><span>{{ key === 'dnsMs' && timing.proxyResolutionMs == null ? '代理选择与 DNS 校验' : label }}</span><strong>{{ fmtMs(timing[key]) }}</strong></div>
         </template>
       </div>
     </section>
@@ -204,10 +204,12 @@ const timingOutcome: Record<string, string> = {
   completed: '完成', retry: '将重试', error: '失败', cancelled: '取消',
 }
 const timingFields = [
+  ['requestStartMs', '进入模型流程至本次请求'], ['proxyResolutionMs', '代理选择（含宿主往返）'],
+  ['proxyLoopActiveMs', '其中请求线程事件循环活跃'],
   ['dnsMs', 'DNS 解析与校验'], ['poolWaitMs', '连接池等待'],
   ['proxyTunnelMs', '代理隧道建立（含握手）'], ['tcpConnectMs', 'TCP 建连'], ['tlsHandshakeMs', 'TLS 握手'],
   ['responseHeadersMs', '请求至响应头'], ['firstStreamEventMs', '请求至首个流事件'],
-  ['firstVisibleTokenMs', '请求至首个可见文本'], ['streamEndMs', '请求至流处理结束'],
+  ['firstThinkingMs', '请求至首次思考'], ['firstVisibleTokenMs', '请求至首个可见文本'], ['streamEndMs', '请求至流处理结束'],
 ] as const
 
 function toggle(key: string) {

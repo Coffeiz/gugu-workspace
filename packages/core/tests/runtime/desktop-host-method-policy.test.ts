@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { shareDesktopProxyRequests } from '../../src/runtime/desktop-proxy-requests.js'
 import { desktopHostTimeoutMs, createDesktopHostRpcDispatcher, isAllowedDesktopAgentHostRequest } from '../../src/runtime/desktop-host-method-policy.js'
 
 it('仅放行桌面 Agent 明确声明的宿主请求', () => {
@@ -64,4 +65,44 @@ it('外部发送与创建共用原生连接预算，短查询不延长', () => {
   expect(timeout('agent_send')).toBe(timeout('session_control'))
   expect(timeout('receipt')).toBe(15_000)
   expect(timeout('list')).toBe(15_000)
+})
+
+it('同源代理查询只合并在途请求，单个取消不影响其他会话，后续重新读取系统代理', async () => {
+  const host = vi.fn(async (_method: string, _params: unknown, signal?: AbortSignal) => {
+    signal?.throwIfAborted()
+    return null
+  })
+  const request = shareDesktopProxyRequests(host)
+  const first = new AbortController()
+  const params = { origin: 'https://model.example' }
+  const cancelled = request('network.resolveProxy', params, first.signal)
+  const other = request('network.resolveProxy', params, new AbortController().signal)
+  first.abort()
+  expect(host).toHaveBeenCalledTimes(1)
+  expect(host.mock.calls[0]![2]!.aborted).toBe(false)
+  await expect(cancelled).rejects.toMatchObject({ code: 'cancelled' })
+  await expect(other).resolves.toBeNull()
+  await Promise.all([request('network.resolveProxy', params),
+    request('network.resolveProxy', { origin: 'https://other.example' }),
+    request('agent.tools.policy', params), request('agent.tools.policy', params)])
+  expect(host).toHaveBeenCalledTimes(5)
+})
+
+it('最后一个会话取消时中止宿主请求，旧请求失败不清除新一轮查询', async () => {
+  const host = vi.fn((_method: string, _params: unknown, signal?: AbortSignal) =>
+    new Promise<null>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason))))
+  const request = shareDesktopProxyRequests(host)
+  const query = (controller: AbortController) =>
+    request('network.resolveProxy', { origin: 'https://model.example' }, controller.signal)
+  const first = new AbortController()
+  const next = new AbortController()
+  const old = query(first)
+  first.abort()
+  const current = query(next)
+  await expect(old).rejects.toMatchObject({ code: 'cancelled' })
+  expect(host.mock.calls[0]![2]!.aborted).toBe(true)
+  const joined = query(next)
+  expect(host).toHaveBeenCalledTimes(2)
+  next.abort()
+  await Promise.all([current, joined].map(p => expect(p).rejects.toMatchObject({ code: 'cancelled' })))
 })

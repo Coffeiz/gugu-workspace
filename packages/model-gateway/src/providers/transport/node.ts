@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks'
 import { finished } from 'node:stream/promises'
 import { throwIfCancelled } from '../errors.js'
 import { Agent as HttpAgent, request as httpRequest } from 'node:http'
@@ -161,10 +162,18 @@ export class NodeProviderTransport implements ProviderTransport {
     }
     // 普通代理由代理端解析域名以兼容 Fake IP；权威解析由本端固定目标地址。
     const requestedUrl = new URL(input.url)
-    const proxy = this.options.resolveProxy
-      ? await this.options.resolveProxy(requestedUrl, signal)
-      : proxyFor(requestedUrl, this.options.proxy)
+    const loop = this.options.resolveProxy && performance.eventLoopUtilization()
+    let proxy: ProxyEndpoint | undefined
+    try {
+      proxy = this.options.resolveProxy
+        ? await this.options.resolveProxy(requestedUrl, signal)
+        : proxyFor(requestedUrl, this.options.proxy)
+    } finally {
+      report({ proxyResolutionMs: performance.now() - started,
+        ...(loop && { proxyLoopActiveMs: performance.eventLoopUtilization(loop).active }) })
+    }
     report({ proxied: !!proxy })
+    const dnsStarted = performance.now()
     const proxyResolvesTarget = !!proxy && this.options.localResolution !== 'authoritative'
     const { url, target } = await resolvePinnedTarget(input.url, {
       resolve: this.options.resolve,
@@ -177,7 +186,7 @@ export class NodeProviderTransport implements ProviderTransport {
       proxyResolved: proxy !== undefined,
       localResolution: this.options.localResolution,
     })
-    report({ dnsMs: performance.now() - started })
+    report({ dnsMs: performance.now() - dnsStarted })
     const headers: Record<string, string> = {}
     for (const [name, value] of Object.entries(input.headers)) {
       if (['host', 'connection', 'content-length', 'transfer-encoding', 'proxy-authorization'].includes(name.toLowerCase()) || /[\r\n]/.test(name + value))
