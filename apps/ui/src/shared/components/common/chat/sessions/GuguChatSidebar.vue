@@ -131,6 +131,7 @@ const imConnectRef = ref<InstanceType<typeof GuguChatImConnect> | null>(null)
 defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) })
 </script>
 
+<style scoped src="./session-row-actions.css"></style>
 <style scoped>
 .exp-sidebar {
   width: 210px;
@@ -241,32 +242,5 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
 :deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-medium); }
 .is-unread :deep(.exp-session-title) { font-weight:var(--font-weight-semibold); color:var(--content-primary); }
 .session-meta-row { display:flex; align-items:center; gap:var(--space-xs); min-width:0; min-height:12px; padding-right:26px; }
-:deep(.exp-session-del) {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-compact);
-  border: none;
-  background: transparent;
-  color: var(--content-tertiary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  inset-inline-end: var(--space-sm);
-  top: 50%;
-  transform: translateY(-50%);
-}
-:deep(.exp-session-item:is(:hover, :has(:focus-visible), :has(.is-editing)) .exp-session-title-wrap) {
-  padding-inline-end: 52px;
-}
-:deep(.exp-session-item:is(:hover, :has(:focus-visible)) .exp-session-rename-btn),
-:deep(.exp-session-item:is(:hover, :has(:focus-visible)) .exp-session-del) {
-  opacity: 1;
-  pointer-events: auto;
-}
-:deep(.exp-session-del:hover) { background: var(--status-danger-bg); color: var(--status-danger); }
 :deep(.exp-session-empty) { font-size: var(--font-size-xs); color: var(--content-tertiary); padding: var(--space-sm); }
 </style>

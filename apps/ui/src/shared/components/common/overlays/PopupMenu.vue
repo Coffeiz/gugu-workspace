@@ -22,7 +22,7 @@ const props = defineProps({
   placement: { type: String as PropType<'bottom' | 'top' | 'auto'>, default: 'bottom' },
   position: { type: Object as PropType<{ x: number; y: number } | null>, default: null },
   centered: { type: Boolean, default: false },
-  horizontalAlign: { type: String as PropType<'start' | 'center'>, default: 'center' },
+  horizontalAlign: { type: String as PropType<'start' | 'center' | 'end'>, default: 'center' },
   matchAnchorWidth: { type: Boolean, default: false },
   minAnchorWidth: { type: Boolean, default: false },
   style: { type: Object as PropType<Record<string, string | number | undefined>>, default: () => ({}) },
@@ -74,7 +74,7 @@ function position() {
   const popupHeight = popupRef.value?.offsetHeight || 0
   const rawLeft = props.horizontalAlign === 'center'
     ? rect.left + (rect.width - popupWidth) / 2
-    : rect.left
+    : props.horizontalAlign === 'end' ? rect.right - popupWidth : rect.left
   const placeAbove = props.placement === 'top' || (
     props.placement === 'auto' && rect.bottom + 5 + popupHeight > window.innerHeight - 6
   )
@@ -89,6 +89,7 @@ function position() {
     : Math.max(6, Math.min(rawTop, window.innerHeight - popupHeight - 6))
   popupStyle.value = {
     ...popupStyle.value, ...props.style, left: `${left}px`, top: `${top}px`,
+    '--popup-anchor-width': `${rect.width}px`,
     width: anchorWidth === undefined ? props.style.width : `${anchorWidth}px`,
     minWidth: enforceMinWidth ? `${rect.width}px` : undefined,
     visibility: undefined,

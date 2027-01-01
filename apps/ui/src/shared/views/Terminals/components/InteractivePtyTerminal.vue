@@ -9,7 +9,8 @@
 </template>
 
 <script setup lang="ts">
-import { inject, onActivated, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
+import { showAppError } from '@/composables/core/useAppToast'
+import { type PropType, inject, onActivated, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from 'xterm'
 import 'xterm/css/xterm.css'
@@ -21,6 +22,8 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps({
   terminalId: { type: String, required: true },
   restartToken: Number,
+  insertToken: String,
+  takeCommand: Function as PropType<(id: string) => { command: string; execute: boolean } | undefined>,
   directoryId: String,
   desktop: Boolean,
   paused: Boolean,
@@ -51,6 +54,64 @@ let terminalResizeObserver: ResizeObserver | null = null
 let resizeFrame: number | null = null
 let viewActive = true
 
+// 只从新实例领取一次。任何首次连接失败、切换、重连都不得重放输入。
+let initialCommand = props.takeCommand?.(props.terminalId)
+let promptTail = ''
+let promptReady = false
+const commandTimer = initialCommand ? window.setTimeout(cancelInitial, 15000) : undefined
+function cancelInitial() {
+  promptTail = ''
+  if (!initialCommand) return
+  initialCommand = undefined
+  window.clearTimeout(commandTimer)
+  showAppError(t('terminalUi.notSent'))
+}
+// 连接就绪可能早于行编辑器。保留短尾部以识别分包的括号粘贴开启信号或常规提示符。
+function writeOutput(data: string) {
+  terminal?.write(data)
+  if (!initialCommand) return
+  promptTail = (promptTail + data).slice(-512)
+  const line = promptTail.split(/[\r\n]/).pop() ?? ''
+  promptReady = line.includes('\x1b[?2004h') ||
+    /(?:[$#] |\S.*% |[A-Za-z]:\\[^<>]*> ?)$/.test(line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, ''))
+  submitInitial()
+}
+function submitInitial() {
+  if (!initialCommand || !connected.value || !promptReady) return
+  if (!viewActive || !props.active || props.paused || (!desktopTransport && socket?.readyState !== WebSocket.OPEN)) {
+    cancelInitial()
+    return
+  }
+  promptTail = ''
+  const data = initialCommand.command + (initialCommand.execute ? '\r' : '')
+  initialCommand = undefined
+  window.clearTimeout(commandTimer)
+  userInputSinceConnect = true
+  try { send({ type: 'input', data }) }
+  catch { showAppError(t('terminalUi.notSent')) }
+}
+
+// 正在运行的终端复用当前连接。仅写入单行文本，不发回车、清行或中断信号。
+watch(() => props.insertToken, token => {
+  if (!token) return
+  const input = props.takeCommand?.(props.terminalId)
+  if (!input || input.execute) return
+  if (initialCommand) {
+    showAppError(t('terminalUi.notSent'))
+    return
+  }
+  if (!connected.value || !viewActive || !props.active || props.paused ||
+      (!desktopTransport && socket?.readyState !== WebSocket.OPEN)) {
+    showAppError(t('terminalUi.notSent'))
+    return
+  }
+  userInputSinceConnect = true
+  try {
+    send({ type: 'input', data: input.command })
+    terminal?.focus()
+  } catch { showAppError(t('terminalUi.notSent')) }
+}, { flush: 'post' })
+
 function socketUrl(id: string): string {
   const configured = import.meta.env.VITE_API_URL ?? '/api/v1'
   const base = configured.startsWith('/')
@@ -66,7 +127,7 @@ function send(value: { type: 'input'; data: string } | { type: 'resize'; cols: n
   } else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value))
 }
 function resize() {
-  if (!terminal || !fitAddon || (props.desktop && (!viewActive || !props.active))) return
+  if (!terminal || !fitAddon || !viewActive || !props.active) return
   fitAddon.fit()
   send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
 }
@@ -95,19 +156,22 @@ function connectDesktop() {
   }
   const transport = createLocalPty(props.terminalId, {
     foreground: () => viewActive && props.active,
-    output: data => terminal?.write(data),
+    output: writeOutput,
     ready() {
       connected.value = true
       statusText.value = ''
+      submitInitial()
       emit('status', { terminalId: props.terminalId })
       if (props.active) resize()
     },
     exit() {
+      cancelInitial()
       connected.value = false
       statusText.value = t('terminalUi.exited')
       emit('exit', props.terminalId)
     },
     error(cause) {
+      cancelInitial()
       connected.value = false
       statusText.value = cause instanceof Error ? cause.message : t('terminalUi.connectionFailed')
       retryAvailable.value = true
@@ -153,37 +217,44 @@ function connect(forcePromptRecovery = false) {
         // `/workspace/default$`), so match the stable prefix rather than an exact
         // `/workspace$` suffix. Never inject Ctrl-L after the user has started typing:
         // that would clear an in-progress command if prompt detection races input.
-        const shouldRecover = isCurrent() && !userInputSinceConnect && !hasWorkspacePrompt()
+        const shouldRecover = !initialCommand && isCurrent() && !userInputSinceConnect && !hasWorkspacePrompt()
         if (shouldRecover) send({ type: 'input', data: '\u000c' })
       }, 700)
     }
+    submitInitial()
     hasEstablishedConnection = true
   }
   current.onmessage = (event) => {
     if (!isCurrent()) return
     try {
-      const message = JSON.parse(event.data) as { type?: string; data?: string; cols?: number; rows?: number; message?: string; errorCode?: string }
+      const message = JSON.parse(event.data) as { type?: string; fresh?: boolean; data?: string; cols?: number; rows?: number; message?: string; errorCode?: string }
       if (message.type === 'output' && message.data) {
         const bytes = Uint8Array.from(atob(message.data), char => char.charCodeAt(0))
-        terminal?.write((outputDecoder ??= new TextDecoder()).decode(bytes, { stream: true }))
+        writeOutput((outputDecoder ??= new TextDecoder()).decode(bytes, { stream: true }))
       } else if (message.type === 'ready' || message.type === 'status') {
-        if (message.type === 'ready') acceptReady()
+        if (message.type === 'ready') {
+          if (initialCommand?.execute && message.fresh !== true) cancelInitial()
+          acceptReady()
+        }
         emit('status', { terminalId: props.terminalId, cols: message.cols, rows: message.rows })
       } else if (message.type === 'exit') {
+        cancelInitial()
         if (outputDecoder) terminal?.write(outputDecoder.decode())
         outputDecoder = null
         statusText.value = t('terminalUi.exited'); connected.value = false; intentionalClose = true; emit('exit', props.terminalId)
       }
       else if (message.type === 'error') {
+        cancelInitial()
         const detail = message.message ?? t('terminalUi.connectionFailed')
         if (message.errorCode === 'pty_setup_failed') startupError = detail
         emit('error', detail)
       }
     } catch { emit('error', t('terminalUi.invalidOutput')) }
   }
-  current.onerror = () => { if (isCurrent()) connected.value = false }
+  current.onerror = () => { if (isCurrent()) { cancelInitial(); connected.value = false } }
   current.onclose = (event) => {
     if (!isCurrent()) return
+    cancelInitial()
     if (promptRecoveryTimer !== null) { window.clearTimeout(promptRecoveryTimer); promptRecoveryTimer = null }
     socket = null
     connected.value = false
@@ -224,6 +295,7 @@ function handlePaste(event: ClipboardEvent) {
   // 显式使用 bracketed paste，让 readline 把多行内容当作一次编辑输入。
   event.preventDefault()
   event.stopImmediatePropagation()
+  cancelInitial()
   if (props.desktop) {
     send({ type: 'input', data: text.replace(/[\r\n]/g, ' ') })
     suppressPasteSubmitUntil = performance.now() + 250
@@ -268,6 +340,7 @@ onMounted(() => {
   terminalRef.value?.addEventListener('click', () => terminal?.focus())
   terminalRef.value?.addEventListener('paste', handlePaste, true)
   terminal.onData(data => {
+    cancelInitial()
     if (performance.now() < suppressPasteSubmitUntil && (data === '\r' || data === '\n')) {
       suppressPasteSubmitUntil = 0
       return
@@ -286,10 +359,11 @@ watch(connected, (ready) => {
   if (!ready) terminal.blur()
 })
 onActivated(() => { viewActive = true; activateTerminal() })
-watch(() => props.active, active => { if (active) activateTerminal() }, { flush: 'post' })
-onDeactivated(() => { viewActive = false })
+watch(() => props.active, active => { if (active) activateTerminal(); else cancelInitial() }, { flush: 'post' })
+onDeactivated(() => { viewActive = false; cancelInitial() })
 watch(() => [props.terminalId, props.restartToken, props.paused], ([terminalId, restartToken, paused], previous) => {
   if (terminalId === previous?.[0] && restartToken === previous?.[1] && paused === previous?.[2]) return
+  cancelInitial()
   void desktopTransport?.close()
   desktopTransport = undefined
   intentionalClose = true
@@ -306,6 +380,7 @@ watch(() => [props.terminalId, props.restartToken, props.paused], ([terminalId, 
   connect()
 })
 onUnmounted(() => {
+  cancelInitial()
   void desktopTransport?.close()
   desktopTransport = undefined
   intentionalClose = true

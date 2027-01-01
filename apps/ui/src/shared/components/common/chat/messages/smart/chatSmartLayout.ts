@@ -301,7 +301,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           const target = actionTarget(item.action)
           const title = `${iconSlot(item.icon)}${rich(item.label, 'label', item, !!item.action)}`
           const detail = item.detail == null ? '' : `<span class="chat-smart-list-detail">${rich(item.detail, 'detail', item, !!item.action)}</span>`
-          return `<li data-smart-time-state="${state}"><span class="chat-smart-list-detail">${text(item.when, 80)}${state ? ` · ${t(`timeline_${state}`)}` : ''}</span>
+          return `<li data-smart-time-state="${state}"><span class="chat-smart-meta">${text(item.when, 80)}${state ? ` · ${t(`timeline_${state}`)}` : ''}</span>
             <strong class="chat-smart-label">${target ? `<${target.tag}${target.attrs}>${title}</${target.tag}>` : title}</strong>${detail}</li>`
         }).join('')
         const heading = component.label == null ? '' : `<h4>${rich(component.label, 'label')}</h4>`
@@ -326,7 +326,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           const breakdown = values.map((score, position) => `${labels[position]} ${score}`).join(' · ')
           return `<li data-smart-scores="${values.join(' ')}" data-smart-order="${index}">
             <div class="chat-smart-ranking-label"><strong>${title}</strong><span data-smart-score>—</span></div>
-            <progress value="0" max="10" aria-label="${title}"></progress><span class="chat-smart-list-detail">${breakdown}</span></li>`
+            <progress value="0" max="10" aria-label="${title}"></progress><span class="chat-smart-meta">${breakdown}</span></li>`
         }).join('')
         const heading = component.label == null ? '' : `<h4>${rich(component.label, 'label')}</h4>`
         return `<section class="chat-smart-section chat-smart-ranking" data-smart-ranking="${weights.join(' ')}">${heading}<ol>${items}</ol>
@@ -349,7 +349,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
           const previous = index ? `<button class="chat-smart-local-button" type="button" data-smart-step="previous">${t('previousStep')}</button>` : ''
           const next = index + 1 < steps.length ? `<button class="chat-smart-local-button" type="button" data-smart-step="next">${t('nextStep')}</button>` : ''
           return `<div class="chat-smart-wizard-panel" data-smart-step-panel="${keys[index]}" data-smart-required="${required.join(' ')}"${index ? ' hidden' : ''}>
-            <div class="chat-smart-wizard-heading"><h4 tabindex="-1">${text(step.label)}</h4><span class="chat-smart-list-detail">${t('stepPosition', { current: index + 1, total: steps.length })}</span></div>
+            <div class="chat-smart-wizard-heading"><h4 tabindex="-1">${text(step.label)}</h4><span class="chat-smart-meta">${t('stepPosition', { current: index + 1, total: steps.length })}</span></div>
             ${content}<div class="chat-smart-wizard-actions">${previous}${next}</div></div>`
         }).join('')
         return `<section class="chat-smart-section chat-smart-wizard">${heading}

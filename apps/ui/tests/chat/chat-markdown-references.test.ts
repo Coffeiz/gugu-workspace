@@ -892,3 +892,146 @@ it('生成时智能视图提前排版来源与脚注，保留展开状态，收�
     expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
   } finally { app.unmount() }
 })
+
+it('助手代码块只在输出结束后提供运行入口，路由中不放命令', async () => {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { terminalsApi } = await import('@/services/api')
+  const previousLocale = i18n.global.locale.value
+  const list = vi.spyOn(terminalsApi, 'list').mockResolvedValue({ enabled: true, ptyEnabled: true, items: [] })
+  const { takeShellCommand, terminalInput } = await import('@/views/Terminals/shellCommand')
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/terminals', name: 'Terminals', component: {} },
+  ] })
+  await router.push('/')
+  const source = shallowRef(['```sh', 'echo sample', '```', '', '```js', 'echo other', '```'].join('\n'))
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(source.value), text: source.value, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia()).use(router)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelector('.md-run-btn')).toBeNull()
+    presenting.value = false
+    await nextTick()
+    expect(host.querySelectorAll('.md-copy-btn')).toHaveLength(2)
+    expect(host.querySelectorAll('.md-run-btn')).toHaveLength(1)
+    for (const [locale, label] of [['en-US', 'Run'], ['ja-JP', '実行'], ['zh-CN', '运行']] as const) {
+      i18n.global.locale.value = locale
+      await nextTick()
+      expect(host.querySelector('.md-run-btn')?.textContent).toBe(label)
+    }
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe('echo sample'), { timeout: 8000 })
+    expect(router.currentRoute.value.path).toBe('/')
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-cancel')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.confirm-dialog-confirm')).toBeNull())
+    expect(router.currentRoute.value.path).toBe('/')
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.disabled).toBe(false))
+    expect(list).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(router.currentRoute.value.fullPath).not.toContain('sample')
+    const key = router.currentRoute.value.query.shellDraft
+    expect(takeShellCommand(router, key)).toEqual({ key, command: 'echo sample', target: { directory: 'personal' } })
+    expect(takeShellCommand(router, key)).toBeUndefined()
+    await router.push('/')
+    list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: [{
+      id: 'live', mode: 'interactive-pty', source: 'user', status: 'running', name: '本地服务', workspaceId: null,
+    } as import('@/services/api').TerminalItem] })
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+    const running = document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!
+    expect(document.querySelector('.shell-targets')?.textContent?.replace(/\s+/g, '')).toBe('新建终端本地服务')
+    expect(running.title).toContain('个人文件')
+    running.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.target).toEqual({ id: 'live', directory: 'personal' })
+    await router.push('/')
+    source.value = '```sh\npwd  # 目录\necho "hello world"\n```'
+    await nextTick()
+    for (const [choice, expected] of [['.shell-line', 'pwd'], ['button', terminalInput('pwd  # 目录\necho "hello world"')]] as const) {
+      host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+      await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(2))
+      document.querySelector<HTMLButtonElement>('.shell-targets ' + choice)!.click()
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+      document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!.click()
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+      expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command).toBe(expected)
+      await router.push('/')
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    }
+    const loop = 'for p in a b; do\n  echo "$p"\ndone'
+    source.value = '```sh\n' + loop + '\n```'
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(1))
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-new')?.disabled).toBe(false))
+    document.querySelector<HTMLButtonElement>('.shell-new')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe(loop))
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    const input = takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command
+    expect(input).toContain('for p in a b')
+    expect(input).not.toMatch(/[\r\n]/)
+  } finally {
+    i18n.global.locale.value = previousLocale
+    list.mockRestore()
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+// 复现实际回复的结构，使用合成网址，不写入用户的搜索记录。
+it.each([true, false])('加粗来源标题单换行后十个全角竖线分隔的引用都可预览，搜索元数据 %s', withSearch => {
+  const urls = Array.from({ length: 10 }, (_, i) => `https://news.example.test/story/${i}?id=${i}`)
+  const sources = withSearch ? readChatSources(urls.map((url, i) => ({
+    link: i === 6 ? url + '&path=sample&app=reader&redirect_pc=1' : url,
+    title: '搜索标题', snippet: '搜索摘要',
+  }))) : []
+  const row = urls.map((url, i) => `[报道${i}](${url})`).join('｜')
+  const { html, groups } = decorateChatSources(renderChatMd('**来源**：\n' + row + '\n继续阅读 [目录](https://example.test/index)'), sources)
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(html)
+  expect([...host.querySelectorAll<HTMLAnchorElement>('.chat-source-pill')].map(a => a.href)).toEqual(urls)
+  expect(groups.flat()[6]).toMatchObject({ title: '报道6', summary: '', url: urls[6] })
+  expect(groups.flat()[7]?.summary).toBe(withSearch ? '搜索摘要' : '')
+  expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
+})
+
+it('跨段标题可跟加粗链接或多行引用，正文和下一段恢复导航样式', () => {
+  const md = '### 参考文献\n\n**[甲](https://example.test/a)** ｜ [乙](https://example.test/b)\n[丙](https://example.test/c)\n\n[普通](https://example.test/d)'
+  expect(decorateChatSources(renderChatMd(md), []).groups.flat().map(s => s.title)).toEqual(['甲', '乙', '丙'])
+})
+
+it('纯链接行可由相邻的已知来源带出简版胶囊，不扩散至操作、正文或无证据的导航组', () => {
+  const sources = readChatSources([{ url: 'https://example.test/a', snippet: '已知' }])
+  const md = ['[左](https://example.test/b)｜[甲](https://example.test/a) · [右](https://example.test/c)',
+    '[甲](https://example.test/a)｜[下载](https://example.test/d)',
+    '点这里 [甲](https://example.test/a)｜[帮助](https://example.test/help)',
+    '[目录](https://example.test/index)｜[设置](https://example.test/settings)'].join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.title)).toEqual(['左', '甲', '右', '甲', '甲'])
+})
+
+it('追踪参数只影响外观匹配，业务参数、片段和原始目标保留，摘要只给精确网址', () => {
+  const page = 'https://example.test/detail'
+  const exact = page + '?id=42&utm_source=news'
+  const sources = readChatSources([{ url: exact, title: '原始标题', snippet: '摘要', date: '2026-01-01' }])
+  const hrefs = [exact, page + '?id=42', page + '?gclid=x&id=42', page + '?id=43', page, page + '?id=42#section', page + '?id=42&path=other']
+  const md = hrefs.map((url, i) => `查看 [链接${i}](${url})`).join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.url)).toEqual(hrefs.slice(0, 3))
+  expect(groups.flat().map(s => [s.title, s.summary, s.date])).toEqual([
+    ['原始标题', '摘要', '2026-01-01'], ['链接1', '', ''], ['链接2', '', ''],
+  ])
+})

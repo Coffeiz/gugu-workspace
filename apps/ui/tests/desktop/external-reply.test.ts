@@ -1099,3 +1099,23 @@ it('原轮已完成时仍可在卡片答复，投递未知后显示核对提示�
     expect(host.textContent).toMatch(/送达未确认|delivery unconfirmed|到達を確認できません/)
   } finally { app.unmount(); vi.unstubAllGlobals() }
 })
+
+it('外部智能体无搜索回执时复用跨行来源胶囊，随后导航仍为普通链接', async () => {
+  const message: ExternalMessage = {
+    id: 'sources', role: 'assistant', createdAt: '',
+    text: '**来源**：\n[报道](https://example.test/a)｜[分析](https://example.test/b)\n另见 [目录](https://example.test/index)',
+  }
+  const host = document.createElement('div')
+  const app = createApp(() => h(ExternalReply, { message, hasFollowingMessage: false }))
+    .use(createPinia()).use(i18n).provide(mindAccessKey, desktopMindAccess).provide(projectAccessKey, desktopProjectAccess)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    app.mount(host)
+    await nextTick()
+    expect([...host.querySelectorAll('.chat-source-pill')].map(a => a.textContent)).toEqual(['报道', '分析'])
+    expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})

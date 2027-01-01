@@ -10,6 +10,7 @@
       </div>
     </div>
   </div>
+  <ShellTargetDialog v-if="shellCommand" :command="shellCommand.command" :anchor="shellCommand.anchor" @close="shellCommand = undefined" />
   <Teleport to="body">
     <Transition name="citation-preview">
       <aside v-if="active && source" ref="card" class="chat-citation-preview" role="dialog" :aria-label="t('chatUi.citationPreview')"
@@ -44,7 +45,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, render, shallowRef, watch } from 'vue'
+import { useShellButtons } from '@/views/Terminals/useShellButtons'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, render, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
@@ -127,6 +129,8 @@ const messageContent = ref<HTMLElement>()
 // MarkdownView 在子组件的指令钩子中写入 HTML。父级 post watcher 可能先于指令执行，
 // 因此等子树完成更新后再发布本轮挂载点；Teleport 自身更新不会改变 blocks。
 const renderedBlocks = shallowRef<typeof blocks.value>()
+const ShellTargetDialog = defineAsyncComponent(() => import('@/views/Terminals/components/ShellTargetDialog.vue'))
+const shellCommand = useShellButtons(messageContent, renderedBlocks, props)
 function publishMarkup() { renderedBlocks.value = blocks.value }
 onMounted(publishMarkup)
 onUpdated(publishMarkup)
