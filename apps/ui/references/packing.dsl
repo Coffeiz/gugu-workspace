@@ -1,28 +1,28 @@
 @state(mode: a)
 @stack {
-  @section("交付检查 · 计数 / 权重 / 换算") {
+  @section("展陈执行计划") {
     @grid(2) {
-      @checklist("动画剪辑 · 交付前检查项", id: gate) {
-        @item("素材确认", value: 1)
-        @item("剪辑制作", value: 2)
-        @item("交付与修改", value: 3)
+      @checklist("布展检查项", id: gate) {
+        @item("作品签收", value: 1)
+        @item("展签安装", value: 2)
+        @item("灯光校准", value: 3)
       }
       @stack {
         @metric("已勾选检查项", bind: count(gate), unit: "项")
         @metric("勾选权重合计", bind: sum(gate), unit: "分")
-        @input("demo 镜头表已完成", id: demoDone, inputType: number, value: 8)
-        @input("demo 镜头表总数", id: demoAll, inputType: number, value: 27)
-        @metric("demo 镜头表完成率", bind: ratio(demoDone, demoAll), unit: "%")
+        @input("展品安装已完成", id: demoDone, inputType: number, value: 8)
+        @input("展品安装总数", id: demoAll, inputType: number, value: 27)
+        @metric("展品安装完成率", bind: ratio(demoDone, demoAll), unit: "%")
       }
-      @chart("2026 F1 两站车队积分", kind: line, labels: ["卢赛尔", "亚斯码头"]) {
-        @series("Mercedes", [43, 27], color: indigo)
-        @series("McLaren", [25, 28], color: teal)
-        @series("Red Bull Racing", [16, 29], color: rose)
+      @chart("展厅每日客流", kind: line, labels: ["周六", "周日"]) {
+        @series("主展厅", [43, 27], color: indigo)
+        @series("影像厅", [25, 28], color: teal)
+        @series("互动区", [16, 29], color: rose)
       }
     }
   }
 
-  @section("业务对象 · 视角切换") {
+  @section("执行资料与节点") {
     @switch("视角", state: mode) {
       @option("对象总览", id: a) {
         @grid(2) {
@@ -39,7 +39,7 @@
         }
       }
       @option("到期时间轴", id: b) {
-        @timeline("未来 120 天到期 · 最近 3 项") {
+        @timeline("未来 120 天到期 · 最近 3 项", orientation: horizontal) {
           @item("动画剪辑 · 交付截止", when: "2026-12-31", detail: "项目 14 · 日程 21")
           @item("demo 分镜脚本 交付截止", when: "2027-02-14", detail: "项目 17 · 日程 22")
           @item("编程数学三个月", when: "2027-03-10", detail: "项目 74")

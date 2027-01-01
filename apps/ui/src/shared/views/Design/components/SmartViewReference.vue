@@ -3,12 +3,14 @@ import delivery from '../../../../../references/delivery.dsl?raw'
 import SmartViewExample from './SmartViewExample.vue'
 import packing from '../../../../../references/packing.dsl?raw'
 import dashboard from '../../../../../references/dashboard.dsl?raw'
-import SmartStylePreview from './SmartStylePreview.vue'
+import brief from '../../../../../references/brief.dsl?raw'
+import charts from '../../../../../references/charts.dsl?raw'
+import exhibition from '../../../../../references/exhibition.dsl?raw'
 import { PhSun, PhMoon } from '@phosphor-icons/vue'
-import { defineComponent, getCurrentInstance, inject, provide, ref } from 'vue'
+import { defineComponent, getCurrentInstance, inject, provide, ref, onMounted, nextTick } from 'vue'
 import { PROJECT_COLOR_OPTIONS } from '@/utils/projectColors'
-import GuguChatCitations from '@/components/common/chat/messages/GuguChatCitations.vue'
-import { renderMd } from '@/components/common/chat/messages/markdown'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import source from '../../../../../references/workbench.dsl?raw'
 import coast from '../../../../../references/coast.svg'
 import { chatCalendarEventsKey } from '@/components/common/chat/messages/chatPresentationAccess'
 import { projectAccessKey, type ProjectAccess } from '@/api/projects'
@@ -107,175 +109,24 @@ app.provide(mindAccessKey, {
   },
 } as unknown as MindAccess)
 
-const source = `@state(more: false, mode: a)
-@stack {
-  @hero {
-    @svg(alt: "山海日落") {
-      <svg viewBox="0 0 800 300">
-        <defs>
-          <linearGradient id="dusk" x2="0" y2="1">
-            <stop stop-color="token:indigo"/>
-            <stop offset=".7" stop-color="token:lavender"/>
-            <stop offset="1" stop-color="#f9d5b9"/>
-          </linearGradient>
-          <linearGradient id="sea" x2="0" y2="1">
-            <stop stop-color="#c9acc1"/>
-            <stop offset="1" stop-color="#5275a4"/>
-          </linearGradient>
-        </defs>
-        <rect width="800" height="214" fill="url(#dusk)"/>
-        <circle cx="405" cy="156" r="55" fill="#ffda93"/>
-        <path d="M0 178L94 134 180 168 288 105 367 171 458 114 553 163 645 119 753 171 800 146V214H0Z" fill="#9484aa"/>
-        <path d="M0 209L88 167 173 201 278 151 354 203 480 158 579 195 666 156 800 204V214H0Z" fill="#56799d"/>
-        <rect y="210" width="800" height="90" fill="url(#sea)"/>
-        <path d="M389 216h32m-49 8h68m-58 8h42m-16 8h15" stroke="#ffe1b4" stroke-width="2" stroke-linecap="round"/>
-        <path d="M198 94q8-9 16 0 8-9 16 0m305-15q6-7 12 0 6-7 12 0" stroke="#fff" opacity=".7" fill="none"/>
-      </svg>
-    }
-    @text("咕咕 · 个人工作台", size: xl, weight: bold)
-    @text("2026-12-30 · 进行中 7 个项目 · 未来 120 天内 10 项到期", variant: hint)
-    @row {
-      @badge(label: "进行中", color: teal)
-      @badge(label: "临近截止", color: amber)
-    }
-  }
-  @section(项目总览) {
-    @grid(2) {
-      @metric(label: "项目总数", value: 72, unit: "个")
-      @metric(label: "进行中", value: 7, unit: "个")
-      @metric(label: "120 天内到期", value: 10, unit: "项")
-      @metric(label: "启用定时任务", value: 6, unit: "个")
-    }
-  }
-  @grid(2) {
-    @stack {
-      @section(label: "重点对象 · 详情卡") {
-        @grid(2) {
-          @project(11)
-          @project(12)
-          @event(21)
-          @event(22)
-        }
-      }
-    }
-    @stack {
-      @section(label: "次要对象 · 紧凑列表") {
-        @projects([13], density: compact)
-        @notes([31], density: compact)
-        @canvases([41], density: compact)
-      }
-    }
-  }
-  @section(label: "多项目进度概览") {
-    @grid(2) {
-      @project(14)
-      @project(15)
-      @project(16)
-      @project(17)
-    }
-  }
-  @section(label: "跨类型业务组合") {
-    @grid(2) {
-      @stack {
-        @note(32)
-        @sticky(81)
-        @canvas(42)
-      }
-      @stack {
-        @scheduled-task(51)
-        @scheduled-task(52)
-      }
-      @stack {
-        @client(61)
-        @clients([62], density: compact)
-        @skill("U71")
-        @skills(["U72","U73"], density: compact)
-      }
-    }
-  }
-  @section(label: "文件与文件夹") {
-    @grid(2) {
-      @stack {
-        @file("/personal/布展资料/展览标识.svg")
-        @files(["/personal/布展资料/branding-guide.pdf","/personal/布展资料/布展检查清单.md"], density: compact)
-      }
-      @stack {
-        @folder("/personal/印刷样张")
-        @folders(["/personal/现场照片"], density: compact)
-      }
-    }
-  }
-  @section(label: "交互看板") {
-    @switch(label: "视图", state: mode) {
-      @option(id: a, label: "总览") {
-        @stack {
-          @progress(label: "编程数学第0段", value: 12, max: 24, unit: "条", color: info)
-          @chart(kind: bar, label: "车队积分", unit: "分", color: sky) {
-            @point(label: "Mercedes", value: 43)
-            @point(label: "McLaren", value: 25)
-          }
-        }
-      }
-      @option(id: b, label: "明细") {
-        @slider(id: ptsW, label: "积分权重", min: 0, max: 10, value: 5)
-        @metric(label: "当前权重", value: 5, unit: "分", bind: ptsW)
-        @input(id: budget, label: "顾客预算元", inputType: number, value: 200)
-        @input(id: minPrice, label: "最低档价元", inputType: number, value: 450)
-        @metric(label: "预算占最低档比", unit: "%", bind: ratio(budget, minPrice))
-        @checklist(id: reqFields, label: "头像类必填字段") {
-          @item(label: "尺寸")
-          @item(label: "用途")
-          @item(label: "是否商用")
-        }
-        @metric(label: "已确认必填项", value: 0, unit: "项", bind: count(reqFields))
-      }
-    }
-    @slider(id: lapGate, label: "最快圈门槛", min: 85, max: 90, value: 87, color: teal)
-    @metric(label: "门槛内车手", value: 5, unit: "位", bind: count(gateList))
-    @list(id: gateList, label: "门槛内最快圈", filter: lte(lapGate)) {
-      @item(label: "Ari NORTH", detail: "Mercedes", value: 85.407)
-      @item(label: "Bo SOUTH", detail: "Red Bull Racing", value: 86.142)
-      @item(label: "Lin WEST", detail: "McLaren", value: 86.171)
-      @item(label: "Lee EAST", detail: "Mercedes", value: 86.444)
-    }
-  }
-  @section(图表配色) {
-    @grid(2) {
-      @chart(kind: line, label: "每周进度", labels: [周一,周二,周三]) {
-        @series(label: "计划", values: [8,12,16], color: indigo)
-        @series(label: "实际", values: [6,11,15], color: amber)
-      }
-      @chart(kind: bar, label: "印刷数量", labels: [首批,加印]) {
-        @series(label: "手册", values: [80,40], color: teal)
-        @series(label: "海报", values: [50,30], color: rose)
-      }
-    }
-    @slider(id: pieces, label: "最少件数", min: 0, max: 6, value: 0, color: lavender)
-    @chart(kind: pie, label: "交付构成", filter: gte(pieces)) {
-      @point(label: "样张", value: 2, color: rose)
-      @point(label: "手册", value: 6, color: teal)
-      @point(label: "海报", value: 5, color: info)
-      @point(label: "展签", value: 4)
-    }
-  }
-  @section(label: "更多") {
-    @button(label: "展开更多", toggle: more)
-    @stack(when: "more:true") {
-      @timeline(label: "到期时间轴") {
-        @item(when: "2026-12-31", label: "动画剪辑交付截止", detail: "项目 14 / 日程 21")
-        @item(when: "2027-01-01", label: "示例一 截止", detail: "项目 70")
-        @item(when: "2027-02-14", label: "示例二 分镜脚本", detail: "项目 15 / 日程 22")
-      }
-    }
-  }
-}`
-const sample = ['```gugu-ui', `@grid(2) {
+const sample = `@title("海岸线摄影展 · 布展资料")
+@grid(2) {
   @project(11)
   @projects([12,13])
   @files(["/personal/布展资料/展览标识.svg","/personal/布展资料/branding-guide.pdf"])
   @folder("/personal/现场照片")
-}`, '```'].join('\n')
-const sampleHtml = renderMd(sample)
+}
+@collapse("查看关联对象") {
+  @grid(2) {
+    @event(21)
+    @note(32)
+    @canvas(41)
+    @sticky(81)
+    @scheduled-task(51)
+    @client(61)
+    @skill("U71")
+  }
+}`
 const paused = ref(true)
 const previewKey = ref(0)
 function togglePreview(release: () => void) {
@@ -283,7 +134,7 @@ function togglePreview(release: () => void) {
   else previewKey.value++
   paused.value = !paused.value
 }
-// 只暂停左侧示例的数据读取，保留真实的对象挂载、缓存与渲染路径。
+// 只暂停当前示例的数据读取，保留真实的对象挂载、缓存与渲染路径。
 const PendingPreview = defineComponent({
   setup(_, { slots }) {
     const projects = inject(projectAccessKey)!
@@ -296,11 +147,55 @@ const PendingPreview = defineComponent({
   },
 })
 
-const loadingPreview = ref<HTMLElement>()
-const workbench = ref<HTMLElement>()
+const chapters = [
+  { id:'typography', label:'文字排版', title:'布展简报', body:brief },
+  { id:'charts', label:'图表', title:'交付分析', body:charts },
+  { id:'cards', label:'卡片与插画', title:'展览周报', body:exhibition },
+  { id:'loading', label:'业务对象', title:'项目资料', body:sample },
+  { id:'delivery', label:'交付检查', title:'交付进度与权重', body:delivery },
+  { id:'packing', label:'交互控件', title:'控件联动与视角切换', body:packing },
+  { id:'dashboard', label:'项目看板', title:'项目看板 · 资源跨列与控件组合', body:dashboard },
+  { id:'review', label:'完整工作台', title:'个人工作台 · 分区自适应与软分组补位', body:source },
+]
+const narrow = ref(false)
+const viewport = ref<HTMLElement>()
+const active = ref(chapters[0]!.id)
+function trackChapter() {
+  const root = viewport.value!
+  const top = root.getBoundingClientRect().top + root.clientHeight * 0.2
+  const current = Array.from(root.children).reverse().find(section => section.getBoundingClientRect().top <= top)
+  active.value = current?.id ?? chapters[0]!.id
+}
+function jumpTo(id: string) {
+  if (chapters.some(chapter => chapter.id === id)) document.getElementById(id)?.scrollIntoView()
+}
+async function toggleWidth() {
+  const id = active.value
+  const root = viewport.value!
+  const top = root.getBoundingClientRect().top
+  // 对比同一段内容时跟随可见卡片，避免在长工作台里重新找位置。
+  const anchor = Array.from(root.querySelectorAll<HTMLElement>('.chat-smart-objects, .chat-smart-timeline, .smart-ratio, .chat-smart-chart'))
+    .find(el => {
+      const box = el.getBoundingClientRect()
+      return box.bottom > top && box.top < top + root.clientHeight / 3
+    })
+  const offset = anchor ? anchor.getBoundingClientRect().top - top : 0
+  narrow.value = !narrow.value
+  await nextTick()
+  if (!anchor) return jumpTo(id)
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  root.scrollTop += anchor.getBoundingClientRect().top - top - offset
+}
+onMounted(() => jumpTo(location.hash.slice(1)))
 const dialog = ref<HTMLDialogElement>()
 const detail = ref<string[]>([])
 function inspect(event: MouseEvent) {
+  if ((event.target as Element).closest('a[href="https://example.org/delivery"]')) {
+    event.preventDefault()
+    event.stopPropagation()
+    jumpTo('delivery')
+    return
+  }
   const target = (event.target as Element).closest<HTMLElement>('button[data-smart-kind], .artifact-file button')
   if (!target) return
   event.preventDefault()
@@ -317,71 +212,55 @@ function inspect(event: MouseEvent) {
 }
 </script>
 <template>
-  <main class="compare">
+  <div class="reference">
     <header>
-      <h1>智能视图 · 示例</h1>
-      <button class="switch" @click="loadingPreview?.scrollIntoView()">加载预览 ↓</button>
-      <button class="switch" @click="workbench?.scrollIntoView()">完整工作台 ↓</button>
-      <button class="switch" @click="setTheme(resolved === 'dark' ? 'light' : 'dark')">
-        <component :is="resolved === 'dark' ? PhSun : PhMoon" :size="16" />
-        {{ resolved === 'dark' ? '浅色' : '深色' }}
-      </button>
-    </header>
-    <SmartViewExample id="delivery" title="交付检查与跨行补位" :body="delivery" resizable @click.capture="inspect" />
-    <SmartViewExample id="packing" title="双列补位与业务对象" :body="packing" resizable @click.capture="inspect" />
-    <SmartViewExample id="dashboard" title="项目进度与筛选" :body="dashboard" resizable @click.capture="inspect" />
-    <SmartStylePreview />
-    <section id="loading" ref="loadingPreview">
-      <div class="loading-pair" @click.capture="inspect">
-        <PendingPreview :key="previewKey" v-slot="{ release }">
-          <div>
-            <div class="workbench">
-              <h2>对象加载预览</h2>
-              <button class="switch" @click="togglePreview(release)">{{ paused ? '完成加载' : '重新加载' }}</button>
-            </div>
-            <div class="chat-host"><GuguChatCitations :html="sampleHtml" :text="sample" :presenting="false" /></div>
-          </div>
-        </PendingPreview>
-        <div>
-          <div class="workbench"><h2>加载完成</h2></div>
-          <div class="chat-host"><GuguChatCitations :html="sampleHtml" :text="sample" :presenting="false" /></div>
-        </div>
+      <div class="toolbar">
+        <h1>智能视图参考</h1>
+        <ActionButton fit size="sm" variant="secondary" :aria-pressed="narrow" @click="toggleWidth">
+          {{ narrow ? '还原宽度' : '窄窗' }}
+        </ActionButton>
+        <ActionButton fit size="sm" variant="secondary" @click="setTheme(resolved === 'dark' ? 'light' : 'dark')">
+          <component :is="resolved === 'dark' ? PhSun : PhMoon" :size="16" />
+          {{ resolved === 'dark' ? '浅色' : '深色' }}
+        </ActionButton>
       </div>
-    </section>
-    <div ref="workbench" class="workbench-host">
-      <SmartViewExample id="review" title="完整工作台 · 10 类对象 · 26 条引用" :body="source" resizable @click.capture="inspect" />
-    </div>
+      <nav aria-label="示例目录">
+        <a v-for="chapter in chapters" :key="chapter.id" :href="'#'+chapter.id"
+          :aria-current="active === chapter.id ? 'location' : undefined">{{ chapter.label }}</a>
+      </nav>
+    </header>
+    <main ref="viewport" @scroll.passive="trackChapter" :class="{ narrow }" @click.capture="inspect">
+      <section v-for="chapter in chapters" :id="chapter.id" :key="chapter.id" :aria-label="chapter.label">
+        <PendingPreview v-if="chapter.id === 'loading'" :key="previewKey" v-slot="{ release }">
+          <SmartViewExample :title="chapter.title" :body="chapter.body">
+            <template #actions>
+              <ActionButton fit size="sm" variant="secondary" @click="togglePreview(release)">{{ paused ? '完成加载' : '重新加载' }}</ActionButton>
+            </template>
+          </SmartViewExample>
+        </PendingPreview>
+        <SmartViewExample v-else :title="chapter.title" :body="chapter.body" />
+      </section>
+    </main>
     <dialog ref="dialog" @click.self="dialog?.close()">
       <h2>{{ detail[0] }}</h2><p v-for="line in detail.slice(1)" :key="line">{{ line }}</p>
-      <button class="switch" @click="dialog?.close()">关闭</button>
+      <ActionButton fit size="sm" variant="secondary" @click="dialog?.close()">关闭</ActionButton>
     </dialog>
-  </main>
+  </div>
 </template>
 <style scoped>
-.compare { height:100dvh; overflow:auto; box-sizing:border-box; background:var(--surface-soft); color:var(--content-primary); padding:clamp(12px, 2vw, 28px); }
-header {display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); position:sticky; top:0; background:var(--surface-soft); z-index:10; padding-block:var(--space-sm)}
-.compare > header, .workbench { max-width:1200px; margin-inline:auto; box-sizing:border-box }
-.workbench { display:flex; align-items:center; justify-content:space-between; scroll-margin-top:72px }
-button.switch { align-items:center; gap:var(--space-xs) }
-header h1 {margin-right:auto}
-#loading { scroll-margin-top:72px; max-width:1200px; margin:0 auto var(--space-xl) }
-.loading-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:var(--space-lg) }
-.loading-pair .workbench { min-height:var(--control-height-md); margin-bottom:var(--space-sm) }
-:is(#delivery,#packing):not(.narrow) { max-width:850px }
-.workbench-host { scroll-margin-top:90px }
-h1 { font-size:var(--font-size-xl); font-weight:var(--font-weight-semibold); margin:0 }
-.switch { display:flex; padding:3px; border-radius:var(--radius-md); border:1px solid var(--border-subtle); background:var(--surface-soft) }
-button { background:transparent; color:var(--content-secondary); cursor:pointer; border:0; font:inherit; font-size:var(--font-size-ui); padding:7px 12px; border-radius:var(--radius-sm) }
-button.switch { padding:7px 14px }
-button.switch:hover { color:var(--content-primary); background:var(--surface-soft-hover) }
-.chat-host { flex:1; display:flex; min-height:120px; background:var(--gugu-chat-bg); border:1px solid var(--border-default); border-radius:var(--gugu-chat-radius); overflow:hidden }
-#loading .chat-host { padding:var(--space-md) }
-#loading :deep(.msg-bubble) { width:100%; min-width:0 }
+.reference { height:100dvh; display:flex; flex-direction:column; background:var(--surface-soft); color:var(--content-primary) }
+header { padding:var(--space-md) var(--page-content-inset) var(--space-sm); background:var(--surface-card-solid); border-bottom:1px solid var(--border-subtle) }
+.toolbar,nav { display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap }
+h1 { margin:0 auto 0 0; font-size:var(--font-size-lg); font-weight:var(--font-weight-semibold) }
+nav { margin-top:var(--space-sm); gap:var(--space-xs) }
+nav a { padding:var(--space-xs) var(--space-sm); font-size:var(--font-size-ui); color:var(--content-secondary); border-radius:var(--radius-sm); text-decoration:none }
+nav a:hover,nav a[aria-current] { background:var(--surface-soft-hover); color:var(--content-primary) }
+nav a[aria-current] { font-weight:var(--font-weight-semibold) }
+main { scroll-padding-top:var(--space-lg); overflow:auto; min-height:0; flex:1; padding:var(--space-lg) var(--page-content-inset) }
+section,.toolbar,nav { max-width:1060px; margin-inline:auto; min-width:0 }
+section + section { margin-top:var(--space-xl) }
+main.narrow section { max-width:360px }
 dialog { margin:auto; max-width:min(92vw,440px); padding:var(--space-xl); border:1px solid var(--border-default); background:var(--surface-card-solid); color:inherit; border-radius:var(--radius-lg) }
-dialog::backdrop { background:rgba(0,0,0,.32) }
 dialog p { margin:var(--space-md) 0 }
-h2 { font-size:var(--font-size-lg); margin-bottom:5px; flex-wrap:wrap }
-@media(max-width:760px){header{gap:var(--space-xs)}h1{font-size:var(--font-size-md)}button.switch{padding:6px 9px}}
-.compare {padding-block-start:0}
-.compare > header {background:var(--surface-card-solid);padding-inline:var(--space-md);border-radius:0 0 var(--radius-md) var(--radius-md)}
+dialog h2 { font-size:var(--font-size-lg); margin:0 }
 </style>

@@ -6,7 +6,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 for (const [width, columns] of [[390, 1], [800, 2], [1020, 2]] as const) {
   test(`工作台根据内容宽度降列，保留对象与交互 · ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/references/smart-compare.html')
+    await page.goto('/references/smart-compare.html#review')
     const view = page.locator('#review .chat-smart-layout-view')
     await expect(view.locator('.chat-smart-object,.artifact-file')).toHaveCount(26)
     const hero = view.locator('.smart-hero')
@@ -20,11 +20,15 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 2]] as const) {
     expect(cover.height).toBeCloseTo(Math.max(96,cover.width / 4), 0)
     expect(await hero.evaluate(el => getComputedStyle(el).borderStyle)).toBe('solid')
     await expect(view.locator('.chat-smart-section').first()).toHaveCSS('border-top-width','0px')
-    const stacks = view.locator('.chat-smart-section').filter({ hasText:'跨类型业务组合' })
-      .locator('[data-columns="2"] > .chat-smart-layout')
-    await expect(stacks).toHaveCount(3)
-    const tops = await stacks.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
-    expect(tops.filter(y => y === tops[0])).toHaveLength(columns)
+    const mix = view.locator('.chat-smart-section').filter({hasText:'跨类型业务组合'})
+    const cards = mix.locator('.chat-smart-objects')
+    await expect(cards).toHaveCount(9)
+    await expect.poll(() => cards.evaluateAll(items => {
+      const boxes = items.map(item => item.getBoundingClientRect())
+      if (boxes.some((box,i) => boxes.slice(0,i).some(other =>
+        box.top < other.bottom && other.top < box.bottom && box.left < other.right && other.left < box.right))) return 0
+      return new Set(boxes.map(box => box.x)).size
+    })).toBe(columns)
     expect(await view.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 
     const tabs = view.getByRole('group', { name: '视图' })
@@ -66,13 +70,13 @@ for (const [width, columns] of [[390, 1], [800, 2], [1020, 2]] as const) {
     await more.click()
     await expect(view.getByText('动画剪辑交付截止', { exact:true })).toBeVisible()
     // 滚动页面自身，避免自动滚动把被虚拟窗口裁切的内容带入视区。
-    await page.locator('main.compare').evaluate(el => { el.scrollTop = el.scrollHeight })
+    await page.locator('main').evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect(view.getByText('示例二 分镜脚本', { exact:true })).toBeInViewport()
   })
 }
 
 test('画布使用项目色，饼图筛选保留颜色，主题切换更新语义色', async ({ page }) => {
-  await page.goto('/references/smart-compare.html')
+  await page.goto('/references/smart-compare.html#review')
   const pie = page.locator('#review [data-smart-chart="pie"]')
   const dots = pie.locator('[data-smart-pie-legend] li > span:first-child')
   await expect(dots).toHaveCount(4)
@@ -104,9 +108,9 @@ test('画布使用项目色，饼图筛选保留颜色，主题切换更新语�
 })
 
 test('组件示例独立展示原文、交互和主题', async ({ page }) => {
-  await page.goto('/references/smart-compare.html')
-  const samples = page.locator('.samples')
-  await expect(samples.getByRole('article')).toHaveCount(4)
+  await page.goto('/references/smart-compare.html#cards')
+  const samples = page.locator('#cards')
+  await expect(samples.getByRole('article')).toHaveCount(1)
   await expect(samples.getByText(/组件或参数无效|无法显示/)).toHaveCount(0)
   await expect(samples.locator('[data-smart-error]')).toHaveCount(0)
   await expect(samples.getByRole('meter')).toHaveAttribute('aria-valuenow','75')
@@ -114,25 +118,25 @@ test('组件示例独立展示原文、交互和主题', async ({ page }) => {
   await expect.poll(() => samples.getByAltText('海岸灯塔').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   const stats = samples.getByRole('article').last()
   await stats.getByText('查看交付明细').click()
-  await expect(stats.locator('summary svg')).toBeVisible()
+  await expect(stats.locator('.smart-collapse summary svg')).toBeVisible()
   await expect(stats.getByRole('row')).toHaveCount(4)
   await expect(stats.getByText('装裱交接')).toBeVisible()
   await stats.getByRole('button', {name:'查看原文'}).click()
   await expect(samples.locator('pre')).toHaveCount(1)
-  await expect(stats.locator('pre')).toContainText('sparkline')
+  await expect(stats.locator('pre')).toContainText('compact: true')
   await page.locator('header').getByRole('button',{name:/深色|浅色/}).click()
   await page.setViewportSize({width:390,height:844})
   await expect(stats.getByRole('table')).toBeVisible()
   const ring = (await samples.getByRole('meter').boundingBox())!
-  const frame = (await stats.boundingBox())!
+  const frame = (await stats.locator('.msg-bubble').boundingBox())!
   expect(Math.abs(ring.x + ring.width / 2 - frame.x - frame.width / 2)).toBeLessThan(2)
-  await stats.locator('summary').press('Enter')
+  await stats.locator('.smart-collapse summary').press('Enter')
   await expect(stats.getByRole('table')).not.toBeVisible()
   await expect.poll(() => samples.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })
 
 test('内嵌插画随主题更新，可放大和查看 DSL，窄屏不溢出', async ({page}) => {
-  await page.goto('/references/smart-compare.html')
+  await page.goto('/references/smart-compare.html#cards')
   const img = page.getByAltText('暮色群山与归帆')
   await img.scrollIntoViewIfNeeded()
   const source = async () => decodeURIComponent(await img.getAttribute('src') ?? '')
@@ -156,7 +160,7 @@ test('内嵌插画随主题更新，可放大和查看 DSL，窄屏不溢出', a
 
 test('嵌套网格限制为两列并保留项目顺序、折叠流程图和联动筛选', async ({ page }) => {
   await page.setViewportSize({width:1192,height:954})
-  await page.goto('/references/smart-compare.html')
+  await page.goto('/references/smart-compare.html#dashboard')
   const auto = page.locator('#dashboard')
   await expect(auto.locator('.chat-smart-object,.artifact-file')).toHaveCount(22)
   await expect(auto.locator('.smart-vector img')).toHaveCount(2)
@@ -178,7 +182,7 @@ test('嵌套网格限制为两列并保留项目顺序、折叠流程图和联�
 })
 
 test('切换视角后十类对象重新按容器宽度补位，不塌缩成竖线', async ({ page }) => {
-  await page.goto('/references/smart-compare.html')
+  await page.goto('/references/smart-compare.html#packing')
   const overview = page.locator('#packing')
   const row = overview.locator('[data-columns="2"]:has(> .chat-smart-objects)')
   await expect(row.locator('.chat-smart-object,.artifact-file')).toHaveCount(19)
@@ -188,8 +192,9 @@ test('切换视角后十类对象重新按容器宽度补位，不塌缩成竖�
     await expect(overview.getByText('未来 120 天到期 · 最近 3 项')).toBeVisible()
     await overview.getByRole('button',{name:'对象总览'}).click()
     await expect(row).toBeVisible()
+    const twoColumns = await row.evaluate(el => el.clientWidth >= 720)
     await expect.poll(() => row.evaluate(el => new Set(Array.from(el.children, c => c.getBoundingClientRect().x)).size))
-      .toBe(width > 390 ? 2 : 1)
+      .toBe(twoColumns ? 2 : 1)
     const boxes = await row.locator(':scope > .chat-smart-objects').evaluateAll(nodes =>
       nodes.map(n => {
         const {width,top,height} = n.getBoundingClientRect()
@@ -198,7 +203,7 @@ test('切换视角后十类对象重新按容器宽度补位，不塌缩成竖�
     expect(boxes).toHaveLength(10)
     expect(boxes.every(b=>b.width >= 200 && b.height > 20)).toBe(true)
     expect(new Set(boxes.map(b=>b.top)).size).toBeGreaterThan(1)
-    expect(boxes[0]!.top === boxes[1]!.top).toBe(width > 390)
+    expect(boxes[0]!.top === boxes[1]!.top).toBe(twoColumns)
     expect(await row.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
   }
 })
@@ -206,7 +211,7 @@ test('切换视角后十类对象重新按容器宽度补位，不塌缩成竖�
 test('对象等待期间预留卡片空间，完成后可打开，重新加载不堆叠文字', async ({ page }) => {
   await page.goto('/references/smart-compare.html#loading')
   const demo = page.locator('#loading')
-  const preview = demo.locator('.chat-host').first()
+  const preview = demo.locator('.sample [data-columns="2"]').first()
   for (const [width, theme] of [[390, 'dark'], [1060, 'light'], [1300, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
@@ -216,12 +221,12 @@ test('对象等待期间预留卡片空间，完成后可打开，重新加载�
     await expect(preview.getByRole('button')).toHaveCount(0)
     const columns = () => preview.locator('[data-smart-objects]').evaluateAll(nodes =>
       new Set(nodes.map(node=>node.getBoundingClientRect().left)).size)
-    await expect.poll(columns).toBe(1)
+    await expect.poll(columns).toBe(width === 390 ? 1 : 2)
     const height = (await preview.boundingBox())!.height
     await demo.getByRole('button', { name:'完成加载' }).click()
     await expect(preview.locator('[aria-busy=true], .skeleton-block')).toHaveCount(0)
     await expect(preview.locator('.chat-smart-object,.artifact-file')).toHaveCount(6)
-    await expect.poll(columns).toBe(1)
+    await expect.poll(columns).toBe(width === 390 ? 1 : 2)
     await expect.poll(async()=>Math.abs((await preview.boundingBox())!.height - height)).toBeLessThan(12)
     await preview.getByRole('button', { name:/海岸线摄影展/ }).first().click()
     await expect(page.getByRole('dialog')).toContainText('海岸线摄影展')
@@ -267,7 +272,8 @@ test('双列自动补位时对象不重叠且保留输入', async ({page}) => {
     await expect.poll(()=>paired.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
     const [left,right] = await paired.getByRole('spinbutton').evaluateAll(inputs =>
       inputs.map(el=>el.getBoundingClientRect().top))
-    expect(right).toBeGreaterThan(left)
+    if (width >= 760) expect(right).toBe(left)
+    else expect(right).toBeGreaterThan(left)
   }
 })
 
@@ -283,7 +289,8 @@ test('交付检查跨列图表、双列补位和窄窗切换保留控件状态',
   const fields = demo.getByRole('spinbutton')
   const inputs = await fields.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()))
   expect(inputs[0]!.x).toBeGreaterThan(check.x+check.width)
-  expect(inputs[1]!.y).toBeGreaterThan(inputs[0]!.y)
+  expect(inputs[1]!.y).toBe(inputs[0]!.y)
+  expect(inputs[1]!.x).toBeGreaterThan(inputs[0]!.x)
   expect(await checklist.evaluate(el=>el.querySelector('legend')!.getBoundingClientRect().top-el.getBoundingClientRect().top)).toBeGreaterThan(0)
   const tops = await demo.locator('.chat-smart-metric').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top))
   expect(tops).toHaveLength(3)
@@ -310,7 +317,7 @@ test('交付检查跨列图表、双列补位和窄窗切换保留控件状态',
   }
 })
 
-test('按网格自身宽度切换，只有显式双列允许补位', async ({page}) => {
+test('显式双列按网格自身宽度切换，窄窗恢复顺序', async ({page}) => {
   await page.setViewportSize({width:1200,height:900})
   await page.goto('/references/smart-compare.html#delivery')
   const grid = page.locator('#delivery [data-columns="2"]:has(> .chat-smart-objects)')
@@ -353,6 +360,117 @@ test('缺失内容在表格前提示，键盘展开时位置稳定', async ({pag
   expect((await warning.boundingBox())!.y).toBeCloseTo(button.y, 0)
 })
 
+test('整份简报共用一份原文，切换主题和窄窗保留内容', async ({ page }) => {
+  await page.goto('/references/smart-compare.html#typography')
+  const section = page.locator('#typography')
+  await expect(section.getByRole('article')).toHaveCount(1)
+  // 目录只定位，滚动时各场景始终在同一条文档流中。
+  const chapters = page.locator('main > section')
+  await expect(chapters).toHaveCount(await page.getByRole('navigation').getByRole('link').count())
+  expect(await chapters.evaluateAll(nodes => nodes.every((node,i) => {
+    const box = node.getBoundingClientRect()
+    return box.height > 0 && (!i || box.top >= nodes[i-1]!.getBoundingClientRect().bottom)
+  }))).toBe(true)
+  await expect(section.locator('code')).toHaveText('Print_V3')
+  await expect(section.locator('del')).toHaveText('Print_V2')
+  await expect(section.locator('blockquote cite')).toContainText('策展人')
+  await expect(section.locator('mark')).toHaveCount(2)
+  await section.getByRole('button',{name:'查看原文'}).click()
+  for (const name of ['@title','@quote','@highlight','@hint']) await expect(section.locator('pre')).toContainText(name)
+  await page.setViewportSize({ width:390, height:844 })
+  for (const theme of ['dark','light']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme)
+      await page.getByRole('button', { name: theme === 'dark' ? '深色' : '浅色', exact:true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+    await expect(section.locator('pre')).toBeVisible()
+    expect(await section.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await section.locator('.smart-collapse summary').click()
+  await expect(section.getByText('周五 16:00 前确认最终文件。',{exact:true})).toBeVisible()
+  await expect(section.locator('[data-smart-error]')).toHaveCount(0)
+  await section.getByRole('link',{name:'查看交付检查'}).click()
+  await expect(page.locator('#delivery h2')).toBeInViewport()
+})
+
+test('交付分析使用正式图表，支持悬停、缺值、多系列、筛选和窄窗', async ({page}) => {
+  await page.goto('/references/smart-compare.html#charts')
+  const section = page.locator('#charts')
+  await expect(section.locator('canvas')).toHaveCount(8)
+  await expect(section.locator('[data-smart-error],[data-smart-warning]')).toHaveCount(0)
+  const chart = (name:string) => section.locator('figure').filter({hasText:name})
+  const line = chart('累计交付')
+  const canvas = line.locator('canvas')
+  await expect(line.locator('[data-smart-last]')).toHaveText('18件')
+  const height = (await canvas.boundingBox())!.height
+  expect(height).toBeLessThan((await chart('分组累计').locator('canvas').boundingBox())!.height)
+  expect(height).toBeGreaterThanOrEqual(64)
+  expect(height).toBeLessThanOrEqual(88)
+  const snapshot = () => canvas.evaluate(el => (el as HTMLCanvasElement).toDataURL())
+  const before = await snapshot()
+  await canvas.hover()
+  await expect.poll(snapshot).not.toBe(before)
+  await section.getByText('查看两组复核记录').click()
+  await expect(chart('抽样复核率').locator('[data-smart-last]')).toHaveText(['100%','90%'])
+  await expect(chart('复核用时').locator('[data-smart-last]')).toHaveText(['12分钟','16分钟'])
+  const filter = chart('达标日期')
+  const slider = section.getByRole('slider')
+  await slider.press('ArrowRight')
+  await expect(filter.locator('[data-smart-last]')).toHaveText('4件')
+  await slider.press('End')
+  await expect(filter.locator('canvas')).toBeHidden()
+  await expect(filter.locator('[data-smart-empty]')).toBeVisible()
+  await slider.press('Home')
+  await expect(filter.locator('[data-smart-last]')).toHaveText('3件')
+  await section.getByRole('button',{name:'查看原文'}).click()
+  await expect(section.locator('pre')).toContainText('kind: line, compact: true')
+  await page.getByRole('button',{name:'窄窗',exact:true}).click()
+  await page.getByRole('link',{name:'文字排版'}).click()
+  await page.getByRole('link',{name:'图表',exact:true}).click()
+  await expect(section.locator('pre')).toBeVisible()
+  await expect(slider).toHaveValue('1')
+  await expect.poll(()=>section.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  const frame = (await section.boundingBox())!
+  expect(frame.width).toBeLessThanOrEqual(360)
+  expect(Math.abs(frame.x + frame.width/2 - page.viewportSize()!.width/2)).toBeLessThan(10)
+})
+
+test('看板时间线跨列后随宽度换向，筛选和换算保留当前输入', async ({page}) => {
+  await page.setViewportSize({ width: 1200, height: 960 })
+  await page.goto('/references/smart-compare.html#dashboard')
+  const board = page.locator('#dashboard')
+  const entries = board.locator('.chat-smart-timeline li')
+  const fields = board.getByRole('spinbutton')
+  await expect(entries).toHaveCount(4)
+  // 模拟图表明细展开后右列反超左列，完成率应自动换列，时间线仍从两列之后开始。
+  const chart = board.locator('figure').first()
+  const ring = board.locator('.smart-ring')
+  const onLeft = async () => (await ring.boundingBox())!.x < (await chart.boundingBox())!.x
+  await expect.poll(onLeft).toBe(false)
+  await chart.evaluate(el => { el.style.minHeight = '780px' })
+  await expect.poll(onLeft).toBe(true)
+  await expect.poll(async () => {
+    const box = (await chart.boundingBox())!
+    return (await entries.first().boundingBox())!.y >= box.y + box.height
+  }).toBe(true)
+  await chart.evaluate(el => { el.style.minHeight = '' })
+  await expect.poll(onLeft).toBe(false)
+  await board.getByRole('slider').fill('40')
+  await board.locator('.chat-smart-switch button').last().click()
+  await fields.last().fill('16')
+  for (const width of [1200, 360, 1200]) {
+    await page.setViewportSize({ width, height:960 })
+    await expect.poll(() => entries.evaluateAll(items => new Set(items.map(el=>el.getBoundingClientRect().top)).size))
+      .toBe(width === 360 ? 4 : 1)
+    await expect.poll(() => fields.evaluateAll(items => new Set(items.map(el=>el.getBoundingClientRect().top)).size))
+      .toBe(width === 360 ? 2 : 1)
+    await expect(fields.last()).toBeFocused()
+    await expect(board.locator('[data-smart-filter] li:visible')).toHaveCount(1)
+    await expect(board.locator('.chat-smart-switch [data-smart-panel]:visible')).toContainText('已完成项目')
+    await expect(board).toContainText('50%')
+    await expect.poll(()=>board.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+})
+
 test('布局恢复提示靠右，指标在宽屏同行、窄屏换行', async ({page}) => {
   await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({
     json: new URL(route.request().url()).pathname.endsWith('/auth/me')
@@ -373,4 +491,46 @@ test('布局恢复提示靠右，指标在宽屏同行、窄屏换行', async ({
   await page.setViewportSize({width:390,height:850})
   await expect.poll(rows).toBeGreaterThan(1)
   expect(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})
+
+test('详情分区恢复内层双列，跨类型组合和文件区利用剩余空间，窄窗顺序不变', async ({page}) => {
+  await page.setViewportSize({width:1132,height:954})
+  await page.goto('/references/smart-compare.html#review')
+  const review = page.locator('#review')
+  const details = review.locator('.chat-smart-section').filter({hasText:'重点对象 · 详情卡'})
+  const compact = review.locator('.chat-smart-section').filter({hasText:'次要对象 · 紧凑列表'})
+  const mix = review.locator('.chat-smart-section').filter({hasText:'跨类型业务组合'})
+  const projects = review.locator('.chat-smart-section').filter({hasText:'多项目进度概览'})
+  const files = page.locator('#dashboard .artifact-file')
+  const columns = (area: typeof review) => area.evaluateAll(cells =>
+    new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().x))).size)
+  const readOrder = () => review.locator('.chat-smart-objects').evaluateAll(items=>items.map(item=>item.getAttribute('data-smart-objects')))
+  await expect(review.locator('.chat-smart-object,.artifact-file')).toHaveCount(26)
+  const initial = await readOrder()
+  for (const width of [1132,915,360,915,1132]) {
+    await page.setViewportSize({width,height:954})
+    const wide = width > 720
+    await expect.poll(()=>columns(details.locator('.chat-smart-object'))).toBe(wide ? 2 : 1)
+    await expect.poll(()=>columns(projects.locator('.chat-smart-object'))).toBe(wide ? 2 : 1)
+    await expect.poll(()=>files.evaluateAll(items=>new Set(items.map(el=>el.getBoundingClientRect().top)).size))
+      .toBe(wide ? 2 : 5)
+    // 缩放会触发分帧排版与滚动锚定，在同一帧测量两个分区的实际间距。
+    await expect.poll(() => details.or(compact).evaluateAll(items => {
+      const [first,second] = items.map(item => item.getBoundingClientRect())
+      return items.length === 2 && second.top >= first.bottom - 1
+    })).toBe(true)
+    expect(await readOrder()).toEqual(initial)
+    if (wide) {
+      // 详情卡可先补短列，同时紧凑联系人应跟随对应联系人。两列不因技能组强行对齐。
+      await expect.poll(() => mix.locator('.chat-smart-objects').evaluateAll(items => {
+        const [report,client,contact,skill,list] = items.slice(-5).map(item => item.getBoundingClientRect())
+        return report.x === skill.x && client.x === contact.x && contact.x === list.x &&
+          skill.y >= report.bottom && skill.y - report.bottom <= 10 &&
+          list.y >= contact.bottom && list.y - contact.bottom <= 10
+      })).toBe(true)
+      const resources = await files.evaluateAll(items=>items.map(el=>el.getBoundingClientRect().top))
+      expect(new Set(resources.slice(0,3)).size).toBe(1)
+      expect(resources[3]).toBe(resources[4])
+    }
+  }
 })

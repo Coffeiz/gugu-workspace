@@ -71,7 +71,7 @@ const examples = [
     key: 'recovery', label: '布局恢复',
     body: `@panel {
   @header {
-    @text("交付概览", variant: title)
+    @title("交付概览")
     @metric("设计稿", 24, unit: "份")
     @metric("已确认", 18, unit: "份")
     @metric("待确认", 6, unit: "份")
@@ -114,16 +114,18 @@ const examples = [
     body: `@panel(surface: card, border: subtle, padding: md) {
   @row {
     @badge(label: "进行中", color: teal)
-    @text("本周交付", size: lg, weight: bold)
+    @title("本周交付", size: lg, weight: bold)
   }
   @grid(2) {
     @ring(label: "完成率", value: 75, unit: "%", color: teal)
-    @stack {
-      @row {
-        @icon(name: trend-up)
-        @text("近七天累计完成")
-      }
-      @sparkline(values: [2,5,6,10,11,15,18], color: teal, unit: "件")
+    @chart("近七天累计完成", kind: line, compact: true, color: teal, unit: "项") {
+      @point("周一", 2)
+      @point("周二", 5)
+      @point("周三", 6)
+      @point("周四", 10)
+      @point("周五", 11)
+      @point("周六", 15)
+      @point("周日", 18)
     }
   }
   @divider

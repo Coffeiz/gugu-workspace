@@ -11,8 +11,8 @@
     "domain": "frontend-ui",
     "layer": "L3",
     "owner": "apps/ui/e2e",
-    "productionEntry": "apps/ui/src/shared/views/Design/components/SmartViewComparison.vue",
-    "keyBehavior": "智能视图工作台按内容宽度降列，项目色与语义色随主题切换，窄屏换行不塌缩溢出",
+    "productionEntry": "apps/ui/src/shared/views/Design/components/SmartViewReference.vue",
+    "keyBehavior": "智能视图在真实容器内按内容分列、补位和跨列，主题切换、加载、筛选和窄窗重排不丢交互状态",
     "ci": "e2e"
   },
   "apps/ui/e2e/turn-collapse.spec.ts": {
