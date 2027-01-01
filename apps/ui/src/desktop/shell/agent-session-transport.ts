@@ -1,3 +1,4 @@
+import { createInFlightReads } from '@/utils/inFlightReads'
 import { agentChatSessionReceiptSchema } from '@gugu/core/contracts'
 import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import type { DesktopAgentChatEvent, DesktopAgentMessage, DesktopAgentSession, DesktopBridge, DesktopReply } from '@gugu/core/desktop'
@@ -8,7 +9,7 @@ import { DesktopBridgeError } from '@desktop/bridge/bridge'
 import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
 
 // 只合并同时发起的读取。会话变更和账号切换后的请求必须重新读取。
-const pendingReads = new Map<string, Promise<unknown>>()
+const pendingReads = createInFlightReads()
 
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
@@ -39,24 +40,14 @@ export function requestDesktopAgentSessions(command: { action: 'cancel'; id: num
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'create' | 'rename' }>): Promise<DesktopAgentSession>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'delete' }>): Promise<null>
 export async function requestDesktopAgentSessions(command: Parameters<DesktopBridge['agentSessions']>[0]) {
-  const key = command.action === 'list' ? 'list'
-    : command.action === 'history' && command.before === undefined ? 'history-' + command.id : null
-  if (!key) {
-    // 状态轮询与队列读取不会改变列表或历史，不能打断其他订阅者的在途合并。
-    if (command.action !== 'history' && command.action !== 'events'
-      && !(command.action === 'queue' && ['read', 'imports'].includes(command.queueAction))) pendingReads.clear()
-    return sendSessionCommand(command)
+  const send = () => sendSessionCommand(command)
+  if (command.action === 'list' || command.action === 'history' || command.action === 'events'
+    || (command.action === 'queue' && command.queueAction === 'read')) {
+    const scope = 'id' in command ? command.id : 'global'
+    return pendingReads.read(scope + ':' + JSON.stringify([getAccountBoundaryEpoch(), command]), send)
   }
-  const scoped = getAccountBoundaryEpoch() + '-' + key
-  const pending = pendingReads.get(scoped)
-  if (pending) return structuredClone(await pending)
-  const request = sendSessionCommand(command)
-  pendingReads.set(scoped, request)
-  try {
-    return await request
-  } finally {
-    if (pendingReads.get(scoped) === request) pendingReads.delete(scoped)
-  }
+  if (command.action === 'queue' && command.queueAction === 'imports') return send()
+  return pendingReads.mutate(send)
 }
 
 async function sendSessionCommand(command: Parameters<DesktopBridge['agentSessions']>[0]) {
@@ -102,9 +93,7 @@ let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | 
 
 function invalidateRunReads(id?: number) {
   if (id === undefined) return pendingReads.clear()
-  const epoch = getAccountBoundaryEpoch()
-  pendingReads.delete(epoch + '-list')
-  pendingReads.delete(epoch + '-history-' + id)
+  pendingReads.invalidate(key => !key.startsWith('global:') && !key.startsWith(id + ':'))
 }
 
 export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
