@@ -216,7 +216,7 @@ export function createChatReplySound(play: (kind: 'message' | 'error') => void, 
       if (host?.notifyReply && typeof id === 'number') host.notifyReply(id, locale)
       else browser(id, title ?? replyText(locale), open)
     }
-    if (!nativeHost() && navigator.locks?.request && globalThis.crypto?.subtle) {
+    if (!nativeHost() && typeof navigator.locks?.request === 'function' && globalThis.crypto?.subtle) {
       void claimBrowserReply(key, valid).then(accepted => {
         if (accepted) present()
         else traceChatSound(kind, 'duplicate')
