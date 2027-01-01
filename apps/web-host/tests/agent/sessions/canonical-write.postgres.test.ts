@@ -180,7 +180,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
 })
 
 test('基线或覆盖范围变化时保留旧历史并提交最终回复', async () => {
-  const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
+  const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'run' }
   const area = new MessageArea({ digest, nextId: randomUUID })
   area.append({ role: 'user', content: '当前问题' },
     { source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '4' })
@@ -230,7 +230,7 @@ test('摘要基线指纹与合成输入的完整 SHA-256 一致', () => {
 })
 
 test('仅供本次请求的摘要不会阻止保存回复，也不会推进持久水位', async () => {
-  const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
+  const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'run' }
   const area = new MessageArea({ digest, nextId: randomUUID })
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
   const writer = createCanonicalHistoryWriter(async () => ({ model: 'model', provider: 'provider', isByok: false }))
