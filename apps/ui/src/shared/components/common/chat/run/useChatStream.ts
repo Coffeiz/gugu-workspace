@@ -6,7 +6,7 @@ import { i18n, translateAgentError } from '@/i18n'
 import { agentApi, CLIENT_ID } from '@/services/api'
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { useLiveStore } from '@/stores/live'
-import { playGuguSfx } from '@/services/sfx'
+import { traceChatSound } from '@/utils/chatReplySound'
 import { showAppError } from '@/composables/core/useAppToast'
 import type { ChatMessage, ChatFile, ChatSession, ChatReference, ChatStatusItem } from '../chatTypes'
 import { renderMd } from '../messages/markdown'
@@ -113,7 +113,7 @@ export function useChatStream(options: {
   updateSidebarRun?: (sessionId: number, runId: string, running: boolean) => void
   syncResumedHistory?: (id: number) => Promise<void>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  playIncomingMessageSfx: (id: number, runId: string) => void
+  playIncomingMessageSfx: (id: number, runId: string, kind?: 'message' | 'error') => void
   onQueuePersistenceError?: (error: unknown) => void
   readPendingQueue?: (id: string) => Promise<{ items: import('../chatTypes').QueuedMessagePayload[] }>
   onQueueDispatchError?: (error: unknown) => void
@@ -331,6 +331,12 @@ export function useChatStream(options: {
 
     let settledRunId: string | undefined
     let sawStreamError = false
+    function notifyFailure(outcome: ChatMessage['runOutcome']) {
+      if (sid == null || outcome?.status !== 'failed') return
+      const failedId = outcome.runId || currentRunId
+      if (failedId && (!currentRunId || failedId === currentRunId))
+        options.playIncomingMessageSfx(sid, failedId, 'error')
+    }
     async function settleHistory() {
       if (!currentRunId || sid == null || currentRunId === settledRunId) return
       const finishingRun = currentRunId
@@ -363,7 +369,12 @@ export function useChatStream(options: {
       readEvents: while (true) {
         let chunk
         try { chunk = await reader.read() }
-        catch (e: any) { if (e?.name === 'AbortError') { aborted = true; break; } throw e }   // 切会话会 abort：优雅收尾，别当网络错
+        catch (error) {
+          if (runController?.signal.aborted || (error as Error)?.name === 'AbortError') { aborted = true; break }
+          if (!options.runAccess || !currentRunId || sawStreamError || interactionPaused) throw error
+          interruptedDelivery = { runId: currentRunId, message: '' }
+          break
+        }
         const { done, value } = chunk
         if (done) break
         for (const raw of decoder.push(value)) {
@@ -568,9 +579,13 @@ export function useChatStream(options: {
           } else if (evt.type === 'done') {
             const session = sessions.value.find(item => item.id === sid)
             if (session && !evt.waiting_for_interaction && !evt.background_wait) session.persistentUntil = undefined
-            if (sid != null && receivedAssistantContent && !sawStreamError && !interactionPaused &&
-              !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply)
-              options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
+            interruptedDelivery = undefined
+            if (sid != null && !sawStreamError && !interactionPaused && !evt.interrupted &&
+              !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply) {
+              if (evt.run_outcome) notifyFailure(evt.run_outcome)
+              else if (receivedAssistantContent)
+                options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
+            }
             if (evt.command_reply === true) receivedAssistantContent = true
             backgroundWait = evt.background_wait === true
             // 等待确认只结束本次观察；运行内的展示还未写入终态历史。
@@ -616,14 +631,16 @@ export function useChatStream(options: {
             // 失败流也可能先于/替代 completed live 通知结束；刷新列表以收敛运行态。
             void options.fetchSessions()
             if (live()) {
-              if (onSessionId && options.runAccess && currentRunId && evt.delivery_interrupted === true) {
+              if (options.runAccess && currentRunId && evt.delivery_interrupted === true) {
                 interruptedDelivery = { runId: currentRunId, message: evt.message }
                 continue
               }
+              interruptedDelivery = undefined
               sawStreamError = true
               awaitingProviderRound = ''
               options.clearStatus()
-              playGuguSfx('error')
+              // 连接错误、可恢复提示和结果未知都不能证明运行失败。
+              notifyFailure(evt.run_outcome)
               if (evt.run_outcome && typeof evt.run_outcome === 'object') {
                 const outcome = evt.run_outcome as NonNullable<ChatMessage['runOutcome']>
                 const applied = applyRunOutcome(
@@ -690,6 +707,25 @@ export function useChatStream(options: {
     return messages.value.some(message => message.role === 'user' && message.runId === runId)
   }
 
+  // 只核对已接收的运行。换轮、等待和未知结果都不能触发失败音或重发。
+  async function checkInterruptedRun(access: ChatRunAccess, id: number, runId: string, current: () => boolean) {
+    traceChatSound('transport', 'checking')
+    try {
+      const state = await access.readState(id)
+      if (!current()) return
+      if (state.runId === runId) {
+        if (state.status === 'running' || state.status === 'preparing') return 'active'
+        if (state.status === 'failed' || state.status === 'startup_failed')
+          options.playIncomingMessageSfx(id, runId, 'error')
+        if (['completed', 'failed', 'startup_failed', 'cancelled'].includes(state.status)) {
+          traceChatSound('transport', 'settled')
+          return 'settled'
+        }
+      }
+    } catch { /* 读取失败仍可从持久历史校准展示。 */ }
+    traceChatSound('transport', 'unconfirmed')
+  }
+
   // 续看：打开会话时若它正在生成（messages 接口返回 active），重连看后端跑完。
   async function resumeStream(id: number, runId?: string) {
     if (abortCtrl.value && (!runId || runIds.get(abortCtrl.value) === runId)) return
@@ -725,9 +761,24 @@ export function useChatStream(options: {
         if (!res.ok || !res.body) return
         body = res.body
       }
-      const r = await consumeStream(body.getReader(), id, viewGeneration, undefined, controller)
-      cancelledTerminal = r.cancelledTerminal
-      options.refreshAfterTools(r.usedTools)
+      const current = () => viewGeneration === options.getViewGeneration() && sessionId.value === id
+        && abortCtrl.value === controller && !controller.signal.aborted
+      // 每次续看最多立即重连一次，持续断联交给后续状态通知，避免空转。
+      for (let attempt = 0; current(); attempt++) {
+        const r = await consumeStream(body.getReader(), id, viewGeneration, undefined, controller)
+        cancelledTerminal = r.cancelledTerminal
+        options.refreshAfterTools(r.usedTools)
+        if (!current() || !r.interruptedDelivery || !options.runAccess) break
+        const interruptedId = r.interruptedDelivery.runId
+        const state = await checkInterruptedRun(options.runAccess, id, interruptedId, current)
+        if (!current()) break
+        if (state !== 'active' || attempt > 0) {
+          await options.syncResumedHistory?.(id)
+          break
+        }
+        traceChatSound('transport', 'resuming')
+        body = options.runAccess.resume(id, interruptedId, controller.signal)
+      }
     } catch { /* 续看失败/被切走中断都不打扰 */ }
     finally {
       const ownsResumedView = viewGeneration === options.getViewGeneration()
@@ -1154,8 +1205,9 @@ export function useChatStream(options: {
         const { runId, message } = interruptedDelivery
         let recovered = false
         try {
-          const state = await runAccess.readState(id)
-          if (ownsCurrentView() && state.runId === runId && ['preparing', 'running'].includes(state.status)) {
+          const state = await checkInterruptedRun(runAccess, id, runId, ownsCurrentView)
+          if (ownsCurrentView() && state === 'active') {
+            traceChatSound('transport', 'resuming')
             recovered = true
             await resumeStream(id, runId)
           } else if (ownsCurrentView() && options.syncResumedHistory) {

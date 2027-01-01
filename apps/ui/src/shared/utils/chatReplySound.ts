@@ -98,19 +98,29 @@ export function createBackgroundNotices(channel: 'inbox' | 'reply') {
   return show
 }
 
-/** 同一回复可能同时通过会话流和账号事件送达，已读的回复也要去重。 */
-export function createChatReplySound(play: () => void) {
+// 诊断只记录固定枚举，不带会话、运行标识、正文或异常。
+export function traceChatSound(kind: 'message' | 'error' | 'transport',
+  decision: 'duplicate' | 'focused' | 'muted' | 'requested' | 'checking' | 'resuming' | 'settled' | 'unconfirmed') {
+  console.debug('[聊天音效]', kind, decision)
+}
+
+// 同一运行的流和账号事件共享一次提醒机会，聚焦或静音时也标记为已处理。
+export function createChatReplySound(play: (kind: 'message' | 'error') => void) {
   const seen = new Set<string>()
   const browser = createBackgroundNotices('reply')
-  function notify(runId: string, visible: boolean, panel: HTMLElement | null, standalone = false, reply?: Reply) {
+  function notify(runId: string, visible: boolean, panel: HTMLElement | null, standalone = false, reply?: Reply, kind: 'message' | 'error' = 'message') {
     if (runId) {
-      if (seen.has(runId)) return
+      if (seen.has(runId)) return traceChatSound(kind, 'duplicate')
       seen.add(runId)
       if (seen.size > 256) seen.delete(seen.values().next().value!)
     }
     const focused = !document.hidden && document.hasFocus()
-    if (focused && visible && (standalone || panel?.contains(document.activeElement))) return
-    if (replyEnabled('sound')) play()
+    if (focused && visible && (standalone || panel?.contains(document.activeElement)))
+      return traceChatSound(kind, 'focused')
+    const enabled = replyEnabled('sound')
+    traceChatSound(kind, enabled ? 'requested' : 'muted')
+    if (enabled) play(kind)
+    if (kind === 'error') return
     if (focused || !reply || !replyEnabled('system')) return
     const { id, locale, open, title } = reply
     const host = nativeHost()

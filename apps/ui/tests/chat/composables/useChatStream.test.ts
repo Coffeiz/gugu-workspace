@@ -12,7 +12,6 @@ import { takeGeneratedImageMotion } from '@/components/common/chat/messages/gene
 import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/chat/sessions/sessionMessageSync'
 import type { ChatMessage } from '@/components/common/chat/chatTypes'
 
-vi.mock('@/services/sfx', () => ({ playGuguSfx: vi.fn() }))
 
 function createOptions(messages: ChatMessage[], sessionId = ref<number | null>(42)) {
   let nextId = 100
@@ -1063,6 +1062,65 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).resumeStream(42, 'run-a')
     expect(options.messages.value.map(message => message.toolStatus)).toEqual(['success', 'cancelled'])
     expect(agentApi.getMessages).toHaveBeenCalledExactlyOnceWith(42, { runId: 'run-a', limit: 200 })
+  })
+
+  it.each(['completed', 'failed', 'cancelled', 'waiting', 'unknown', 'changed', 'offline', 'running'])(
+    '续看断联核对原运行，只有同轮失败才响失败音（%s）', async status => {
+      const options = createOptions([])
+      const resume = vi.fn(() => sseResponse([
+        { type: 'error', message: '连接中断', delivery_interrupted: true },
+      ]).body!)
+      const send = vi.fn()
+      const readState = vi.fn(async () => {
+        if (status === 'offline') throw new Error('合成断网')
+        return status === 'changed' ? { runId: 'run-b', status: 'failed' } : { runId: 'run-a', status }
+      })
+      options.syncResumedHistory = vi.fn(async () => {})
+      options.runAccess = { resume, send, readState, readHistory: async () => ({ messages: [] }),
+        createSession: async () => ({ id: 42 }), cancel: async () => ({ outcome: 'already_completed' }) }
+      await useChatStream(options).resumeStream(42, 'run-a')
+      expect(readState).toHaveBeenCalledWith(42)
+      expect(send).not.toHaveBeenCalled()
+      expect(resume).toHaveBeenCalledTimes(status === 'running' ? 2 : 1)
+      expect(options.messages.value).toEqual([])
+      if (status === 'failed') expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+      else expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+    })
+
+  it.each(['failed', 'unknown', 'interrupted'])('流终态按明确结果提醒（%s）', async status => {
+    const options = createOptions([])
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'error', run_outcome: { status, runId: 'run-a' } },
+      { type: 'done', run_id: 'run-a' },
+    ])))
+    await useChatStream(options).resumeStream(42, 'run-a')
+    if (status === 'failed') expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+    else expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+  })
+
+  it('历史补回的 done 携带失败结果时，即使已有部分正文也只提示失败', async () => {
+    const options = createOptions([])
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'content', text: '合成片段' },
+      { type: 'done', run_id: 'run-a', run_outcome: { status: 'failed', runId: 'run-a' } },
+    ])))
+    await useChatStream(options).resumeStream(42, 'run-a')
+    expect(options.playIncomingMessageSfx).toHaveBeenCalledExactlyOnceWith(42, 'run-a', 'error')
+  })
+
+  it('断联补查期间已切换会话，迟到的失败不提醒、不覆盖当前会话', async () => {
+    const options = createOptions([])
+    const readState = vi.fn(async () => {
+      options.sessionId.value = 43
+      return { runId: 'run-a', status: 'failed' }
+    })
+    options.runAccess = { readState, send: vi.fn(), readHistory: async () => ({ messages: [] }),
+      resume: () => sseResponse([{ type: 'error', delivery_interrupted: true }]).body!,
+      createSession: async () => ({ id: 42 }), cancel: async () => ({ outcome: 'already_completed' }) }
+    await useChatStream(options).resumeStream(42, 'run-a')
+    expect(readState).toHaveBeenCalledOnce()
+    expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
+    expect(options.messages.value).toEqual([])
   })
 
   it.each(['run-a', 'another-run'])('发送确认后流断开，仅续看匹配的持久运行（%s）', async persistedRunId => {

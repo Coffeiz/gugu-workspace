@@ -64,7 +64,7 @@ export function useChatSession(options: {
   messageListRef: Ref<InstanceType<typeof ChatMessageList> | null>
   pendingAtt: Ref<ChatFile[]>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  playIncomingMessageSfx: (id: number, runId: string) => void
+  playIncomingMessageSfx: (id: number, runId: string, kind?: 'message' | 'error') => void
   onQueuePersistenceError?: (error: unknown) => void
   onQueueDispatchError?: (error: unknown) => void
   trackMessageSent?: (turn: number) => void
@@ -545,7 +545,9 @@ export function useChatSession(options: {
     scrollBottom, fetchSessions, updateSidebarRun,
     syncResumedHistory: (id) => sessionsApi.refreshSessionMessages(id),
     refreshAfterTools: options.refreshAfterTools,
-    playIncomingMessageSfx: platformAccess?.nativeReplyEvents ? () => {} : options.playIncomingMessageSfx,
+    playIncomingMessageSfx: platformAccess?.nativeReplyEvents
+      ? (id, runId, kind) => { if (kind === 'error') options.playIncomingMessageSfx(id, runId, kind) }
+      : options.playIncomingMessageSfx,
     onQueuePersistenceError: options.onQueuePersistenceError,
     onQueueDispatchError: options.onQueueDispatchError,
     readPendingQueue: id => options.sessionAccess ? options.sessionAccess.readPendingQueue(id) : agentApi.getPendingQueue(id),

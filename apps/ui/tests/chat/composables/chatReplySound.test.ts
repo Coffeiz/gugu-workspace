@@ -59,3 +59,39 @@ it('桌面端站内通知经主进程投递，权限状态从原生宿主刷新�
     delete (window as Window & { guguChatFabHost?: unknown }).guguChatFabHost
   }
 })
+
+it('同轮消息与失败互斥，失败遵守聚焦和静音设置，不触发回复通知或暴露运行标识', () => {
+  const play = vi.fn(), notifyReply = vi.fn()
+  const notify = createChatReplySound(play)
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  const reply = { id: 1, locale: 'zh-CN', open: vi.fn() }
+  const fail = (id: string) => notify(id, true, null, true, reply, 'error')
+  vi.stubGlobal('guguChatFabHost', { notifyReply })
+  try {
+    setReplyEnabled('sound', true)
+    setReplyEnabled('system', true)
+    notify('private-success', false, null)
+    fail('private-success')
+    fail('private-error')
+    fail('private-error')
+    notify('private-error', false, null, false, reply)
+    focus.mockReturnValue(true)
+    fail('private-focused')
+    focus.mockReturnValue(false)
+    setReplyEnabled('sound', false)
+    fail('private-muted')
+    expect(play.mock.calls).toEqual([['message'], ['error']])
+    expect(notifyReply).not.toHaveBeenCalled()
+    expect(JSON.stringify(debug.mock.calls)).not.toContain('private-')
+    notify.clear()
+    setReplyEnabled('sound', true)
+    fail('private-error')
+    expect(play.mock.calls).toEqual([['message'], ['error'], ['error']])
+  } finally {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+    focus.mockRestore()
+    debug.mockRestore()
+  }
+})

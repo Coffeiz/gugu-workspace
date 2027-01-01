@@ -255,13 +255,13 @@ export function useChatWindow(options: UseChatWindowOptions) {
     open.value = true
   }
 
-  const notifyReply = createChatReplySound(() => playGuguSfx('message'))
+  const notifyReply = createChatReplySound(playGuguSfx)
   watch(accountBoundaryEpoch, notifyReply.clear, { flush: 'sync' })
   onUnmounted(notifyReply.clear)
-  function playIncomingMessageSfx(runId: string, current: boolean, id: number, show: () => void, standalone = false) {
+  function playIncomingMessageSfx(runId: string, current: boolean, id: number, show: () => void, standalone = false, kind?: 'message' | 'error') {
     notifyReply(runId, current && open.value, options.windowRef.value, standalone, {
       id, locale: document.documentElement.lang, open: show,
-    })
+    }, kind)
   }
 
   // ── 持久化 ────────────────────────────────────────────
