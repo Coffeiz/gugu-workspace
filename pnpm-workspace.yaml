@@ -32,6 +32,10 @@ packages:
 # engine-strict 不在其中，必须在这里声明才会真正生效，否则换用 Node 24 也能装上依赖。
 engineStrict: true
 
+# 已核对自有交互库的发布提交和构建产物。仅豁免本次版本，后续升级仍检查发布时间。
+minimumReleaseAgeExclude:
+  - "gugu-interaction-runtime@3.0.11"
+
 # pnpm 10+ 默认禁止依赖跑安装脚本；pnpm 12 用 allowBuilds 显式放行（布尔值）。
 # pnpm 12 起未列入的包按「未审阅」处理，strictDepBuilds 默认开启会直接让安装失败，
 # 因此每个带构建脚本的依赖都必须显式表态。
