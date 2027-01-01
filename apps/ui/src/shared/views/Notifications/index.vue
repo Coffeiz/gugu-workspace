@@ -31,16 +31,18 @@
       <article v-for="notice in visible.slice(0, shown)" :key="notice.id" class="notification-entry glass-card">
         <header>
           <h2>{{ notice.title }}</h2>
-          <time :datetime="notice.time.toISOString()">{{ notice.time.toLocaleString(locale) }}</time>
-          <ActionButton v-if="notice.unread && notice.id != null" fit variant="secondary" @click="markRead(notice.id)">
-            <Icon name="status.check-circle" size="sm" />
-            {{ t('notificationCenter.markRead') }}
-          </ActionButton>
-          <ActionButton v-if="canDismiss && notice.id != null" fit variant="danger"
-            :disabled="dismissing" @click="dismissNotifications(notice.id)">
-            <Icon name="action.delete" size="sm" />
-            {{ t('common.actions.delete') }}
-          </ActionButton>
+          <div class="notification-meta">
+            <time :datetime="notice.time.toISOString()">{{ notice.time.toLocaleString(locale) }}</time>
+            <button v-if="notice.unread && notice.id != null" type="button" class="file-list-btn"
+              :aria-label="t('notificationCenter.markRead')" :title="t('notificationCenter.markRead')" @click="markRead(notice.id)">
+              <Icon name="status.check-circle" size="sm" />
+            </button>
+            <button v-if="canDismiss && notice.id != null" type="button" class="file-list-btn del"
+              :aria-label="t('common.actions.delete')" :title="t('common.actions.delete')"
+              :disabled="dismissing" @click="dismissNotifications(notice.id)">
+              <Icon name="action.delete" size="sm" />
+            </button>
+          </div>
         </header>
         <MarkdownView v-if="notice.content" class="notification-body" :text="notice.content" render-math />
       </article>
@@ -256,7 +258,7 @@ async function dismissNotifications(id?: number) {
 .notification-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .notifications-list { display: grid; gap: var(--space-xs); }
 .notification-entry { display: grid; gap: var(--space-sm); padding: var(--space-md); overflow-wrap: anywhere; }
-.notification-entry header { min-block-size: var(--control-height-md); column-gap: var(--space-xs); }
+.notification-entry header { column-gap: var(--space-xs); }
 .notification-entry h2 {
   min-width: 0;
   margin: 0;
@@ -271,6 +273,10 @@ async function dismissNotifications(id?: number) {
   color: var(--content-primary);
   font-size: var(--font-size-md);
 }
-.notification-entry time { color: var(--content-secondary); font-size: var(--font-size-sm); margin-inline-start: auto; }
+.notification-meta { display: flex; align-items: center; gap: var(--space-xs); margin-inline-start: auto; }
+.notification-meta time { color: var(--content-secondary); font-size: var(--font-size-sm); }
+.notification-meta .file-list-btn { opacity: 1; }
+.notification-meta .file-list-btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.notification-meta .file-list-btn:disabled { opacity: .5; pointer-events: none; }
 .notifications-more { justify-self: center; margin-block-start: var(--space-sm); }
 </style>
