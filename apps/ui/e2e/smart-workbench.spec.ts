@@ -534,3 +534,29 @@ test('详情分区恢复内层双列，跨类型组合和文件区利用剩余�
     }
   }
 })
+
+test('文字测试台的长链接、三档行距和对齐在明暗主题与窄窗均可读', async ({page}) => {
+  await page.goto('/references/smart-compare.html#text-lab')
+  const lab = page.locator('#text-lab')
+  await expect(lab.locator('.chat-smart-row')).toHaveCount(10)
+  for (const width of [1132,360]) {
+    await page.setViewportSize({width,height:954})
+    await page.getByRole('button',{name:/^(深色|浅色)$/}).click()
+    await expect(lab.locator('[data-smart-warning],[data-smart-error]')).toHaveCount(0)
+    await expect(lab.getByRole('link',{name:'Gartner 2027 趋势'})).toHaveAttribute('href',/^https:\/\/www\.gartner\.com\//)
+    const [normal,detail,compact] = await lab.locator('.chat-smart-row').evaluateAll(rows =>
+      rows.slice(-3).map(row=>parseFloat(getComputedStyle(row).paddingBlockStart)))
+    expect(detail).toBeGreaterThan(normal)
+    expect(normal).toBeGreaterThan(compact)
+    expect(await lab.locator('[data-ui-align]').evaluateAll(items=>items.map(item=>getComputedStyle(item).justifyContent))).toEqual(['start','center','end'])
+    const sizes = await lab.locator('[data-ui-size]').evaluateAll(nodes=>nodes.map(el=>parseFloat(getComputedStyle(el).fontSize)))
+    expect(sizes).toHaveLength(5)
+    expect(sizes.every((size,i)=>!i || size < sizes[i-1]!)).toBe(true)
+    const [medium,bold,normalWeight] = await lab.locator('[data-ui-weight]').evaluateAll(nodes=>nodes.map(el=>Number(getComputedStyle(el).fontWeight)))
+    expect(normalWeight).toBeLessThan(medium)
+    expect(medium).toBeLessThan(bold)
+    const strong = lab.locator('.chat-smart-row strong strong').first()
+    expect(await strong.evaluate(el=>Number(getComputedStyle(el).fontWeight) > Number(getComputedStyle(el.parentElement!).fontWeight))).toBe(true)
+    expect(await lab.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+})

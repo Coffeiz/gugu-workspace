@@ -39,7 +39,7 @@ type Attributes = Partial<Record<
   | 'action' | 'state' | 'default' | 'min' | 'max' | 'step' | 'inputType' | 'labels' | 'compact' | 'kind', unknown>>
 
 export type SmartNode = Attributes & (
-  | { [K in Component]: { type: K } & (K extends 'svg' ? { drawing: string } : unknown) & Partial<Pick<Branches, typeof branches[K][number]>> }[Component]
+  | { [K in Component]: { type: K } & (K extends 'svg' ? { drawing: string } : K extends 'list' ? { density?: 'compact' | 'detail' } : unknown) & Partial<Pick<Branches, typeof branches[K][number]>> }[Component]
   | { type: 'object' | 'object-list'; kind: ObjectKind; density?: unknown }
   | { type: 'invalid'; issue: SmartIssue }
 )

@@ -3,6 +3,7 @@ import delivery from '../../../../../references/delivery.dsl?raw'
 import SmartViewExample from './SmartViewExample.vue'
 import packing from '../../../../../references/packing.dsl?raw'
 import dashboard from '../../../../../references/dashboard.dsl?raw'
+import typography from '../../../../../references/typography.dsl?raw'
 import brief from '../../../../../references/brief.dsl?raw'
 import charts from '../../../../../references/charts.dsl?raw'
 import exhibition from '../../../../../references/exhibition.dsl?raw'
@@ -149,6 +150,7 @@ const PendingPreview = defineComponent({
 
 const chapters = [
   { id:'typography', label:'文字排版', title:'布展简报', body:brief },
+  { id:'text-lab', label:'文字测试台', title:'文字样式测试台 · 示例数据', body:typography },
   { id:'charts', label:'图表', title:'交付分析', body:charts },
   { id:'cards', label:'卡片与插画', title:'展览周报', body:exhibition },
   { id:'loading', label:'业务对象', title:'项目资料', body:sample },

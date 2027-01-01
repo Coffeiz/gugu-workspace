@@ -17,7 +17,7 @@ function safeFields(line: Line) {
     if (!key || displayFields.has(key) || isPresentationField(key)) return true
     if (line.content === 'chart') return ['kind', 'compact', 'labels'].includes(key)
     if (line.content === 'row' || line.content === 'series') return key === 'values'
-    return line.content === 'list' && key === 'id'
+    return line.content === 'list' && (key === 'id' || key === 'density')
   })
 }
 

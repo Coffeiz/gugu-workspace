@@ -5,7 +5,7 @@ import { isSmartColor } from './smartColors'
 export type SmartWarning =
   | { kind: 'recovery'; line: number; omitted: number[] }
   | { kind: 'layout'; line: number; field: string }
-  | { kind: 'icon' | 'color'; line: number }
+  | { kind: 'icon' | 'color' | 'length'; line: number }
   | { kind: 'row'; line: number; hint?: Hint; params?: Record<string, string> }
 export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
@@ -62,7 +62,7 @@ const components: Record<keyof typeof branches, Schema> = {
   button: { fields: { ...title, variant: ['tile','icon','default'], action: 'group' }, required: ['label','action'] },
   chart: { fields: { ...heading, kind: ['bar','line','pie'], compact: 'boolean', labels: 'custom', filter: 'custom', color: 'color', unit: 'text' },
     required: ['kind'] },
-  list: { fields: { ...heading, id: 'id', filter: 'custom' } },
+  list: { fields: { ...heading, id: 'id', filter: 'custom', density: ['compact','detail'] } },
   timeline: { fields: { label: 'text', orientation: ['auto','horizontal','vertical'] } },
   checklist: { fields: { label: 'text', id: 'id' }, required: ['id'] },
   switch: { fields: { label: 'text', state: 'id', default: 'id' }, required: ['label'] },
@@ -139,7 +139,7 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
     if (Array.isArray(parent.columns) && Array.isArray(values) && values.length !== parent.columns.length) {
       throw new SmartIssue('columnsHint', line, { expected: String(parent.columns.length), actual: String(values.length) })
     }
-    if (!Array.isArray(values) || values.some(v => !isSmartNumber(v) && (typeof v !== 'string' || v.length > 320))) {
+    if (!Array.isArray(values) || values.some(v => !isSmartNumber(v) && typeof v !== 'string')) {
       throw new SmartIssue('typeHint', line, { field: 'values' })
     }
   }
@@ -178,11 +178,12 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
       // 仅忽略已知展示属性。拼写错误、未知字段和行为字段不能自动放行。
       const supported = Object.hasOwn(fields, field)
       const caption = field === 'label' || field === 'detail'
-      const optionalStyle = ['color','icon','detail','height','orientation'].includes(field) ||
+      const optionalStyle = ['color','icon','detail','height','orientation','density'].includes(field) ||
         (field === 'variant' && !Object.hasOwn(fields, 'text'))
-      if (!parent && ((!supported && optionalStyle) ||
-          (caption && Object.hasOwn(fields, 'detail') && (typeof value !== 'string' || !value.trim() ||
-            value.length > (field === 'label' ? 160 : 320))))) {
+      const rowStyle = parent && !supported && (Object.hasOwn(presentation, field) || field === 'density' || field === 'color')
+      if (rowStyle || (!parent && ((!supported && optionalStyle) ||
+          (field === 'density' && supported && !matches(fields[field]!, value)) ||
+          (caption && Object.hasOwn(fields, 'detail') && (typeof value !== 'string' || !value.trim()))))) {
         warnings.push({kind:'layout', line, field})
         delete data[field]
         continue
@@ -206,6 +207,7 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
       }
       if (rule === 'color' && !isSmartColor(value)) warnings.push({kind: 'color', line})
       if (row && typeof value === 'string') {
+        if (row === 'item' && (name === 'list' || name === 'timeline' || name === 'checklist') && (field === 'label' || field === 'detail')) continue
         const limit = field === 'detail' ? 320 : field === 'when' ? 80 :
           field === 'label' ? (['option','series','point','criterion'].includes(row) ? 80 : 160) : undefined
         if (limit && value.length > limit) throw new SmartIssue('typeHint', line, { field })
@@ -219,7 +221,7 @@ export function validateFields(name: keyof typeof branches, data: Fields, line: 
   if (name === 'table') {
     const cols = data.columns
     if (!Array.isArray(cols) || !cols.length || cols.length > 8 ||
-        cols.some(v => typeof v !== 'string' || !v.trim() || v.length > 80))
+        cols.some(v => typeof v !== 'string' || !v.trim()))
       throw new SmartIssue('typeHint', line, { field:'columns' })
   }
   if (name === 'chart' && data.kind === 'pie' && data.compact === true)

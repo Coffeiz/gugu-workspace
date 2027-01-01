@@ -1842,3 +1842,103 @@ it('同类短列表优先跟随详情，跨列等待会留下明显空白时允�
   expect(positions[9]).toEqual({column:'1 / -1',top:Math.max(positions[7]!.top+129,positions[8]!.top+70)+8})
   expect(planLayout(cards,360,8).full.every(Boolean)).toBe(true)
 })
+
+it('文字测试台保留第 21 行长链接和第 77、80 行不同密度的完整列表', () => {
+  const host = render(readFileSync(resolve(import.meta.dirname,'../../references/typography.dsl'),'utf8'))
+  expect(host.querySelector('[data-smart-error],[data-smart-warning],[data-smart-expand]')).toBeNull()
+  expect(host.querySelectorAll('.chat-smart-row')).toHaveLength(10)
+  expect(host.querySelector('a[href^="https://www.gartner.com/"]')?.textContent).toBe('Gartner 2027 趋势')
+  expect(host.querySelector('code')?.textContent).toBe('run --release')
+  expect(host.querySelector('em')?.textContent).toBe('补充判断')
+  expect(host.querySelector('del')?.textContent).toBe('旧结论')
+  expect(host.querySelector('[data-smart-density="detail"]')?.textContent).toContain('行距更松')
+  expect(host.querySelector('[data-smart-density="compact"]')?.textContent).toContain('更紧')
+})
+
+it('表格、时间线、说明和署名使用相同的安全行内格式，数字列不丢失', () => {
+  const host = render(`@table("**表格**", columns: ["*名称*", "数量"]) {
+  @row(values: ["==已交付== [明细](https://example.org/report)", 8])
+}
+@timeline("时间线") {
+  @item("**复核**", when: "今日", detail: "[记录](https://example.org/log)")
+}
+@quote("原文", source: "*署名*")
+@list("项目") {
+  @item("详情", detail: "~~旧~~ [新](https://example.org/new)")
+}`)
+  expect(host.querySelectorAll('a')).toHaveLength(3)
+  expect(host.querySelector('caption strong')?.textContent).toBe('表格')
+  expect(host.querySelector('th em')?.textContent).toBe('名称')
+  expect(host.querySelector('td mark')?.textContent).toBe('已交付')
+  expect(host.querySelector('td[data-numeric]')?.textContent).toBe('8')
+  expect(host.querySelector('cite em')?.textContent).toBe('署名')
+  expect(host.querySelector('.chat-smart-timeline strong strong')?.textContent).toBe('复核')
+  expect(host.querySelector('.chat-smart-list-detail del')?.textContent).toBe('旧')
+})
+
+it('操作行、按钮、标签和恢复内容不激活内链，普通列表拒绝非网页链接和凭据', () => {
+  const link = '[说明](https://example.org/inside)'
+  const host = render(`@list {
+  @item("**标题** ${link}", detail: "${link}", url: "https://example.org/outer")
+  @item("${link}", open: "project:1")
+  @item("[跳转](javascript:alert(1)) [文件](file:///a) [对象](#local-file/x) [认证](https://user@example.org)")
+}
+@button("==操作== ${link}", open: "project:2")
+@badge("**标签** ${link}")
+@metric("*指标* ${link}", 10)
+@unknown {
+  @list {
+    @item("${link}")
+  }
+  @table(columns: ["标题"]) {
+    @row(values: ["${link}"])
+  }
+}`)
+  expect(host.querySelectorAll('a')).toHaveLength(1)
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://example.org/outer')
+  expect(host.querySelector('a a,button a,button button,a button,img,script')).toBeNull()
+  expect(host.querySelector('button mark')?.textContent).toBe('操作')
+  expect(host.querySelector('.smart-badge strong')?.textContent).toBe('标签')
+  expect(host.querySelector('.chat-smart-metric em')?.textContent).toBe('指标')
+  expect(host.querySelector('td')?.textContent).toBe(link)
+})
+
+it('长文本按可见字符计算，同类提示聚合，展开只影响当前条目且保留原文', async () => {
+  const {handleSmartInteractiveClick} = await import('@/components/common/chat/messages/smart/chatSmartInteractive')
+  const title = '展'.repeat(161)
+  const host = render(`@list("说明", density: dense) {
+  @item("**${title}**")
+  @item("${title}")
+  @item("${'🟢'.repeat(160)}")
+}`)
+  expect(host.querySelectorAll('.chat-smart-row')).toHaveLength(3)
+  expect(host.querySelector('[data-smart-density]')).toBeNull()
+  const warning = host.querySelector('[data-smart-warning]')!
+  expect(host.querySelectorAll('[data-smart-warning]')).toHaveLength(1)
+  for (const part of ['2, 3','label','161','160']) expect(warning.textContent).toContain(part)
+  expect(warning.textContent).toContain('density')
+  const buttons = host.querySelectorAll('button[data-smart-expand]')
+  expect(buttons).toHaveLength(2)
+  for (const expanded of ['true','false']) {
+    expect(handleSmartInteractiveClick(buttons[0]!)).toBe(true)
+    expect(buttons[0]!.getAttribute('aria-expanded')).toBe(expanded)
+    expect(buttons[1]!.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('.chat-smart-row strong strong')?.textContent).toBe(title)
+  }
+})
+
+it('已知行样式降级保留内容，错误行为字段仍然隔离，超限地址只保留文字', () => {
+  const host = render(`@list {
+  @item("保留甲", size: xl)
+  @item("保留乙", size: md)
+  @item("不可执行", badAction: true)
+  @item("[超长地址](https://example.org/${'a'.repeat(4096)})")
+}`)
+  expect(host.querySelectorAll('.chat-smart-row')).toHaveLength(3)
+  const diagnostic = host.querySelector('[data-smart-warning]')?.textContent
+  expect(diagnostic).toContain('2, 3')
+  expect(diagnostic).toContain('size')
+  expect(host.textContent).not.toContain('不可执行')
+  expect(host.querySelector('a')).toBeNull()
+  expect(host.textContent).toContain('超长地址')
+})
