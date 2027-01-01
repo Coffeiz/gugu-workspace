@@ -295,7 +295,7 @@ onUnmounted(clearQueueDrag)
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   width: fit-content;
   max-width: min(100%, 640px);
   min-width: 0;
