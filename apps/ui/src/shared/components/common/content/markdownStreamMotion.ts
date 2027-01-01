@@ -38,6 +38,9 @@ export function animateStreamFade(element: Element, elapsed = 0, mode: 'body' | 
   if (anim && elapsed > 0) anim.currentTime = elapsed
 }
 
+// 重新挂载流式长回复时，历史内容直接显示，动画只覆盖最近的行内片段。
+const maxAnimatedFragments = 24
+
 type Reveal = { start: number; end: number; time: number }
 
 export function createMarkdownStreamMotion() {
@@ -45,7 +48,8 @@ export function createMarkdownStreamMotion() {
   let pending: Reveal[] = []
 
   return (root: HTMLElement, animate: boolean): (() => void) | undefined => {
-    const text = (root.textContent ?? '').trimEnd()
+    const raw = root.textContent ?? ''
+    const text = raw.trimEnd()
     const start = previousText.length
     const appended = text.startsWith(previousText)
     previousText = text
@@ -63,17 +67,24 @@ export function createMarkdownStreamMotion() {
     // 增量更新前会撤掉动画包装。按文字偏移恢复仍在播放的批次及其进度。
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     const nodes: { node: Text; start: number; end: number }[] = []
-    let offset = 0
-    while (walker.nextNode()) {
-      const node = walker.currentNode as Text
-      const end = offset + node.length
-      if (end > pending[0].start && node.length && !node.parentElement?.closest('.md-svg-slot')) nodes.push({ node, start: offset, end })
-      offset = end
+    // 淡入批次都在末尾。包含尾部空白反向定位，避免每一帧遍历历史段落。
+    let last: Node = root
+    while (last.lastChild) last = last.lastChild
+    walker.currentNode = last
+    let end = raw.length
+    while (end > pending[0].start && nodes.length < maxAnimatedFragments) {
+      const node = walker.currentNode
+      if (node instanceof Text) {
+        const start = end - node.length
+        if (node.length && !node.parentElement?.closest('.md-svg-slot')) nodes.push({ node, start, end })
+        end = start
+      }
+      if (!walker.previousNode()) break
     }
 
     const wrappers: HTMLSpanElement[] = []
     for (const entry of nodes) {
-      for (let index = pending.length - 1; index >= 0; index--) {
+      for (let index = pending.length - 1; index >= 0 && wrappers.length < maxAnimatedFragments; index--) {
         const batch = pending[index]
         const from = Math.max(entry.start, batch.start) - entry.start
         const to = Math.min(entry.end, batch.end) - entry.start

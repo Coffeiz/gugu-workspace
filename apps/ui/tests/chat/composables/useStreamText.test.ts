@@ -145,4 +145,44 @@ describe('流式正文展示', () => {
     vi.advanceTimersByTime(500)
     expect(displayed.value).toBe('新的会话')
   })
+  it('恢复长回复时保留全部内容，仅末尾少量片段播放动画，后续增量正常淡入', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const root = document.createElement('div')
+      const animate = createMarkdownStreamMotion()
+      root.innerHTML = '<strong>历史</strong>'.repeat(500) + '<em>末尾</em>'
+      const original = root.innerHTML
+      const clear = animate(root, true)
+      expect(root.firstElementChild?.innerHTML).toBe('历史')
+      expect(root.querySelectorAll('span').length).toBeLessThanOrEqual(24)
+      expect(root.querySelector('em span')?.textContent).toBe('末尾')
+      clear?.()
+      expect(root.innerHTML).toBe(original)
+      root.append('新增')
+      const finish = animate(root, true)
+      expect(root.lastElementChild?.textContent).toBe('新增')
+      finish?.()
+      expect(root.innerHTML).toBe(original + '新增')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('仅新增字素淡入，跳过尾部空白和旧段落，清理后保留内联结构', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const root = document.createElement('div')
+      const animate = createMarkdownStreamMotion()
+      root.innerHTML = '<p>历史</p>\n'
+      animate(root, false)
+      root.innerHTML += '<p><strong>新增</strong>🙂</p>\n'
+      const original = root.innerHTML
+      const clear = animate(root, true)
+      expect([...root.querySelectorAll('span')].map(node => node.textContent)).toEqual(['新增', '🙂'])
+      clear?.()
+      expect(root.innerHTML).toBe(original)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
