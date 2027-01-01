@@ -74,16 +74,54 @@ export function readChatSources(result: unknown): ChatSource[] {
   return [...sources.values()]
 }
 
-const chatSourceLabel = /^\s*(?:(?:以下(?:是|为)|下列(?:是|为))\s*)?(?:(?:本次新增)?(?:主要|参考|数据|信息|引用|一手)?来源(?:\s*(?:与|及|和)\s*(?:不确定性|口径)(?:说明)?)?|参考(?:链接|资料)|(?:Data\s+)?Sources?)(?:\s*[（(][^\n（）()]{1,80}[）)])?\s*(?:[:：]|$)/iu
+const chatSourceLabel = /^\s*(?:(?:以下(?:是|为)|下列(?:是|为))\s*)?(?:(?:本次新增)?(?:主要|参考|数据|信息|引用|一手)?来源(?:\s*(?:与|及|和)\s*(?:不确定性|口径)(?:说明)?)?|出处|参考(?:链接|资料|文献)|References?|(?:Data\s+)?Sources?)(?:\s*[（(][^\n（）()]{1,80}[）)])?\s*(?:[:：]|$)/iu
 
 const noteStart = /^\s*\[\^(\d{1,6})\][:：]\s*/u
 const rowClass = 'chat-source-line'
 
-// Markdown 的单换行会成为 br，只提取当前行，避免相邻正文或导航链接继承引用样式。
-function markSourceLines(root: HTMLElement) {
+// 只用于判断外观。保留路径、片段和业务参数，绝不使用归一化结果取摘要或改写跳转地址。
+function citationKey(url: URL) {
+  const copy = new URL(url.href)
+  for (const name of Array.from(copy.searchParams.keys())) {
+    if (/^(?:utm_(?:source|medium|campaign|term|content|id)|fbclid|gclid|msclkid|mc_cid|mc_eid)$/i.test(name))
+      copy.searchParams.delete(name)
+  }
+  copy.searchParams.sort()
+  return copy.href
+}
+
+const sourceSeparator = /^[\s、,，·•|｜/;；]*$/u
+const headingOnly = (text: string) => chatSourceLabel.test(text) && !text.replace(chatSourceLabel, '').trim()
+
+function isAction(anchor: Element) {
+  return anchor.matches('[download], [role="button"]') ||
+    /^(?:下载(?:文件|附件|报告|原文|客户端)?|登录|注册|导航|首页|下一页|上一页|返回首页|打开应用|download|log in|sign in|sign up|next|previous)(?:$|\s)/iu.test(anchor.textContent?.trim() ?? '')
+}
+
+function continuesCitation(before: string, citing: boolean) {
+  if (citing && sourceSeparator.test(before)) return true
+  return headingOnly(before.split(/[。！？!?；;\n]|\.\s+/u).at(-1)?.trim() ?? '')
+}
+
+function styleSourceRow(paragraph: Element, row: Node[], count: number) {
+  if (count === 1) paragraph.classList.add(rowClass)
+  else {
+    const span = document.createElement('span')
+    span.className = rowClass
+    paragraph.insertBefore(span, row[0]!)
+    span.append(...row)
+  }
+}
+
+// 按视觉行扫描。独立来源标题可以跨 br 或段落，普通语句、导航、控件和新分区终止继承。
+function markSourceLines(root: HTMLElement, known: (url: URL) => boolean) {
+  const links = new Set<Element>()
   for (const paragraph of root.querySelectorAll('p, li')) {
     if (paragraph.closest('pre, code, button, a, summary, .chat-smart-view')) continue
     if (paragraph.matches('li') && paragraph.querySelector('p,ul,ol')) continue
+    const previous = paragraph.previousElementSibling
+    let following = !!previous && paragraph.matches('p') &&
+      previous.matches('p,h1,h2,h3,h4,h5,h6') && headingOnly(previous.textContent ?? '') && !previous.querySelector('a,code')
     if (!paragraph.querySelector('a[href]')) continue
     const rows: Node[][] = [[]]
     for (const node of paragraph.childNodes) {
@@ -91,16 +129,42 @@ function markSourceLines(root: HTMLElement) {
       else rows.at(-1)!.push(node)
     }
     for (const row of rows) {
-      if (!row.length || !chatSourceLabel.test(row.map(n => n.textContent).join(''))) continue
-      if (rows.length === 1) paragraph.classList.add(rowClass)
-      else {
-        const span = document.createElement('span')
-        span.className = rowClass
-        paragraph.insertBefore(span, row[0]!)
-        span.append(...row)
+      if (!row.length) continue
+      const anchors: Element[] = []
+      const gaps = ['']
+      function read(node: Node) {
+        if (node instanceof Element && node.matches('a[href]')) {
+          anchors.push(node)
+          gaps.push('')
+        } else if (node instanceof Element && node.matches('strong,b,em,i,span,small,del')) {
+          node.childNodes.forEach(read)
+        } else gaps[gaps.length - 1] += node instanceof Text ? node.data : '\uFFFC'
       }
+      row.forEach(read)
+      const prefix = gaps[0]!
+      const explicit = headingOnly(prefix)
+      if (!anchors.length) {
+        if (!prefix.trim()) continue
+        following = headingOnly(prefix)
+        if (following) styleSourceRow(paragraph, row, rows.length)
+        continue
+      }
+      const urls = anchors.map(a => isAction(a) || a.querySelector('img') ? undefined : sourceUrl(a.getAttribute('href')))
+      const plainRow = gaps.every(part => sourceSeparator.test(part))
+      // 无标题时，仅允许纯链接行中由明确分隔符连接、含本轮已知来源的一组链接互相补位。
+      const adjacent = plainRow && anchors.length > 1 && gaps.slice(1, -1).every(part => !!part.trim())
+        && urls.every(Boolean) && urls.some(url => url && known(url))
+      let citing = (following && plainRow) || adjacent
+      for (const [index, anchor] of anchors.entries()) {
+        citing = !!urls[index] && (continuesCitation(gaps[index]!, citing) ||
+          (index === 0 && chatSourceLabel.test(prefix) && !/[。！？!?；;]/u.test(prefix)))
+        if (citing) links.add(anchor)
+      }
+      following = (explicit || following) && anchors.every(a => links.has(a)) && sourceSeparator.test(gaps.at(-1)!)
+      if (following || adjacent) styleSourceRow(paragraph, row, rows.length)
     }
   }
+  return links
 }
 
 // 来源可出现在说明末尾。只延续到分隔符连接的下一条链接，正文和其他字段重新判定。
@@ -114,10 +178,7 @@ function smartSourceLinks(root: HTMLElement) {
       range.setEndBefore(anchor)
       const prefix = range.toString()
       range.setStartAfter(anchor)
-      const tail = prefix.split(/[。！？!?；;\n]|\.\s+/u).at(-1)?.trim() ?? ''
-      const label = chatSourceLabel.exec(tail)
-      citing = (label?.[0] === tail) ||
-        (citing && /^[\s、,，·|/;；]*$/u.test(prefix))
+      citing = !isAction(anchor) && !!sourceUrl(anchor.getAttribute('href')) && continuesCitation(prefix, citing)
       if (citing) links.add(anchor)
     }
   }
@@ -193,23 +254,21 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     for (const view of root.querySelectorAll<HTMLElement>('.chat-smart-view')) markFootnotes(view)
   }
   const smartSources = smartSourceLinks(root)
-  if (!streamingSmart) markSourceLines(root)
+  const byUrl = new Map<string, ChatSource>()
+  const keys = new Set<string>()
+  for (const source of sources) {
+    const url = sourceUrl(source.url)
+    if (!url) continue
+    byUrl.set(url.href, source)
+    keys.add(citationKey(url))
+  }
+  const known = (url: URL) => byUrl.has(url.href) || (keys.size > 0 && keys.has(citationKey(url)))
+  const proseSources = streamingSmart ? new Set<Element>() : markSourceLines(root, known)
   const sourceBlocks = new Set<Element>()
   for (const label of streamingSmart ? [] : root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')) {
-    const text = label.textContent ?? ''
-    const standaloneHeading = label.tagName !== 'P' && !`${text}：`.replace(chatSourceLabel, '').trim()
-    if (!standaloneHeading && !chatSourceLabel.test(text)) continue
     const next = label.nextElementSibling
-    if (next?.matches('ul, ol') || (next?.matches('p') && (standaloneHeading || !text.replace(chatSourceLabel, '').trim())
-      && next.firstElementChild?.matches('a[href]') && (next.firstChild === next.firstElementChild || !next.firstChild?.textContent?.trim())))
-      sourceBlocks.add(next)
+    if (next?.matches('ul, ol') && !label.querySelector('a,code') && headingOnly(label.textContent ?? '')) sourceBlocks.add(next)
   }
-  const byUrl = new Map(sources.map(source => [source.url, source]))
-  // 同路径的查询参数可能指向不同内容。仅复用胶囊外观，摘要和标题仍以精确匹配为准。
-  const pathsWithQuery = new Set(sources.flatMap(source => {
-    const url = sourceUrl(source.url)
-    return url?.search ? [url.origin + url.pathname] : []
-  }))
   function withLinkTitle(source: ChatSource, anchor: Element): ChatSource {
     const label = (anchor.textContent ?? '').trim()
     const title = source.title
@@ -231,21 +290,20 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     return byUrl.get(url.href) ?? { url: url.href, site: url.hostname, title: '', summary: '', date: '', icon: sourceIcon(url) }
   }
   function match(anchor: Element | null) {
-    if (anchor?.tagName !== 'A' || anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) return
+    if (anchor?.tagName !== 'A' || anchor.closest('pre, code, button, summary') || anchor.querySelector('img') || isAction(anchor)) return
     const url = sourceUrl(anchor.getAttribute('href'))
     if (!url) return
-    const inSourceParagraph = smartSources.has(anchor) || anchor.closest('.chat-source-line,.chat-note')
+    const inSourceParagraph = smartSources.has(anchor) || proseSources.has(anchor) || anchor.closest('.chat-note')
     if (anchor.closest('.chat-smart-view') && !inSourceParagraph && !inSourceColumn(anchor)) return
-    if (byUrl.has(url.href) || inSourceParagraph) return linkSource(url)
+    if (inSourceParagraph || known(url)) return linkSource(url)
     const paragraph = anchor.closest('p, li')
-    const matchesKnownPath = !url.search && !url.hash && pathsWithQuery.has(url.origin + url.pathname)
     const list = anchor.closest('ul, ol')
-    const inSourceBlock = (paragraph && sourceBlocks.has(paragraph)) || (list && sourceBlocks.has(list))
+    const inSourceBlock = list && sourceBlocks.has(list)
     const attribution = anchor.closest('blockquote')
       && anchor.previousSibling?.nodeType === Node.TEXT_NODE
       && /(?:^|\n)\s*(?:——|—|–|--|[-–—]{2,})\s*$/u.test(anchor.previousSibling.textContent ?? '')
     const parentheticalCitation = paragraph && citationBrackets(anchor)
-    if (!inSourceBlock && !matchesKnownPath && !inSourceColumn(anchor)
+    if (!inSourceBlock && !inSourceColumn(anchor)
       && !attribution && !parentheticalCitation) return
     return linkSource(url)
   }

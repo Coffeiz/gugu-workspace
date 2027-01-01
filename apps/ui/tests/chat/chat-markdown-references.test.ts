@@ -990,3 +990,48 @@ it('助手代码块只在输出结束后提供运行入口，路由中不放命�
     vi.unstubAllGlobals()
   }
 })
+
+// 复现实际回复的结构，使用合成网址，不写入用户的搜索记录。
+it.each([true, false])('加粗来源标题单换行后十个全角竖线分隔的引用都可预览，搜索元数据 %s', withSearch => {
+  const urls = Array.from({ length: 10 }, (_, i) => `https://news.example.test/story/${i}?id=${i}`)
+  const sources = withSearch ? readChatSources(urls.map((url, i) => ({
+    link: i === 6 ? url + '&path=sample&app=reader&redirect_pc=1' : url,
+    title: '搜索标题', snippet: '搜索摘要',
+  }))) : []
+  const row = urls.map((url, i) => `[报道${i}](${url})`).join('｜')
+  const { html, groups } = decorateChatSources(renderChatMd('**来源**：\n' + row + '\n继续阅读 [目录](https://example.test/index)'), sources)
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(html)
+  expect([...host.querySelectorAll<HTMLAnchorElement>('.chat-source-pill')].map(a => a.href)).toEqual(urls)
+  expect(groups.flat()[6]).toMatchObject({ title: '报道6', summary: '', url: urls[6] })
+  expect(groups.flat()[7]?.summary).toBe(withSearch ? '搜索摘要' : '')
+  expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
+})
+
+it('跨段标题可跟加粗链接或多行引用，正文和下一段恢复导航样式', () => {
+  const md = '### 参考文献\n\n**[甲](https://example.test/a)** ｜ [乙](https://example.test/b)\n[丙](https://example.test/c)\n\n[普通](https://example.test/d)'
+  expect(decorateChatSources(renderChatMd(md), []).groups.flat().map(s => s.title)).toEqual(['甲', '乙', '丙'])
+})
+
+it('纯链接行可由相邻的已知来源带出简版胶囊，不扩散至操作、正文或无证据的导航组', () => {
+  const sources = readChatSources([{ url: 'https://example.test/a', snippet: '已知' }])
+  const md = ['[左](https://example.test/b)｜[甲](https://example.test/a) · [右](https://example.test/c)',
+    '[甲](https://example.test/a)｜[下载](https://example.test/d)',
+    '点这里 [甲](https://example.test/a)｜[帮助](https://example.test/help)',
+    '[目录](https://example.test/index)｜[设置](https://example.test/settings)'].join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.title)).toEqual(['左', '甲', '右', '甲', '甲'])
+})
+
+it('追踪参数只影响外观匹配，业务参数、片段和原始目标保留，摘要只给精确网址', () => {
+  const page = 'https://example.test/detail'
+  const exact = page + '?id=42&utm_source=news'
+  const sources = readChatSources([{ url: exact, title: '原始标题', snippet: '摘要', date: '2026-01-01' }])
+  const hrefs = [exact, page + '?id=42', page + '?gclid=x&id=42', page + '?id=43', page, page + '?id=42#section', page + '?id=42&path=other']
+  const md = hrefs.map((url, i) => `查看 [链接${i}](${url})`).join('\n\n')
+  const { groups } = decorateChatSources(renderChatMd(md), sources)
+  expect(groups.flat().map(s => s.url)).toEqual(hrefs.slice(0, 3))
+  expect(groups.flat().map(s => [s.title, s.summary, s.date])).toEqual([
+    ['原始标题', '摘要', '2026-01-01'], ['链接1', '', ''], ['链接2', '', ''],
+  ])
+})
