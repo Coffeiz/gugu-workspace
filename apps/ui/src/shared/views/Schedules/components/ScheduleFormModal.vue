@@ -171,6 +171,7 @@ import { usePreferencesStore } from '@/stores/preferences'
 import {
   buildCron,
   combineScheduleDateTime,
+  formatScheduleDateTime,
   parseCron,
   scheduleDateTimeValue,
   splitScheduleDateTime,
@@ -252,19 +253,11 @@ const workspaceSelectValue = computed({
   set: (value: string) => { form.workspaceId = value ? Number(value) : null },
 })
 
-function pad(value: number) { return String(value).padStart(2, '0') }
 function todayIso() {
-  const date = new Date()
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return formatScheduleDateTime(Date.now()).date
 }
 function onceDefault() {
-  const date = new Date()
-  date.setSeconds(0, 0)
-  date.setMinutes(date.getMinutes() + 5)
-  return {
-    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
-  }
+  return formatScheduleDateTime(Date.now() + 5 * 60 * 1000)
 }
 function blankForm() {
   return {
