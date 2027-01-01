@@ -62,7 +62,7 @@ it('桌面大上下文后台压缩后可恢复，兼容旧密文并拒绝篡改�
   const codec = createAgentRunCodec(secret)
   const context = { history: '合成上下文'.repeat(20000) }
   const old = legacy(context, 'checkpoint_context', '2')
-  const packed = await background.encryptContext(identity, 2, context, true)
+  const packed = await background.encryptContext(identity, 2, context)
   expect(packed.payload.byteLength).toBeLessThan(old.payload.byteLength)
   for (const entry of [packed, old]) {
     expect(codec.decryptCheckpointContext(identity, 2, entry.nonce, entry.payload)).toEqual(context)

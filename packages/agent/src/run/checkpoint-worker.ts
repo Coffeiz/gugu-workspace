@@ -7,7 +7,7 @@ type EncodedCheckpoint = { nonce: Uint8Array; payload: Uint8Array }
 export type EncodedCheckpointContext = EncodedCheckpoint & { version: number }
 type Operation =
   | { kind: 'encrypt'; checkpoint: RunCheckpoint<unknown>; split?: boolean }
-  | { kind: 'encryptContext'; identity: RunIdentity; version: number; context: unknown; compress: boolean }
+  | { kind: 'encryptContext'; identity: RunIdentity; version: number; context: unknown }
   | ({ kind: 'decrypt'; identity: RunIdentity; version: number; context?: EncodedCheckpointContext; split?: boolean } & EncodedCheckpoint)
 type Result = EncodedCheckpoint | RunCheckpoint<unknown>
 
@@ -39,7 +39,7 @@ function getWorker() {
         } else {
           const { nonce, payload: source } = operation.kind === 'encrypt'
             ? codec.encryptCheckpoint(operation.checkpoint, operation.split)
-            : codec.encryptCheckpointContext(operation.identity, operation.version, operation.context, operation.compress)
+            : codec.encryptCheckpointContext(operation.identity, operation.version, operation.context, true)
           const payload = source.byteOffset === 0 && source.byteLength === source.buffer.byteLength
             ? source : new Uint8Array(source)
           parentPort.postMessage({ id, result: { nonce, payload } }, [payload.buffer])
@@ -93,8 +93,8 @@ export function createBackgroundCheckpointCodec(secret: string) {
         payload: Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength),
       }
     },
-    async encryptContext(identity: RunIdentity, version: number, context: unknown, compress = false) {
-      const result = await run<EncodedCheckpoint>({ kind: 'encryptContext', identity, version, context, compress })
+    async encryptContext(identity: RunIdentity, version: number, context: unknown) {
+      const result = await run<EncodedCheckpoint>({ kind: 'encryptContext', identity, version, context })
       return { ...result, version }
     },
     decrypt<C>(identity: RunIdentity, version: number, nonce: Uint8Array, payload: Uint8Array, context?: EncodedCheckpointContext, split?: boolean) {

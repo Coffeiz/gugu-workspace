@@ -34,7 +34,7 @@ export function createAgentRunCodec(secretKey: string) {
     if (json === undefined) throw new TypeError('Agent run 状态无法序列化')
     const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce)
     cipher.setAAD(aad(identity, kind, id))
-    // 仅桌面检查点后台线程启用。小记录和超出解压预算的记录沿用原格式。
+    // 双端检查点后台线程启用。小记录和超出解压预算的记录沿用原格式。
     let packed: Buffer | undefined
     if (compress && json.length >= 16_384) {
       const bytes = Buffer.byteLength(json)
