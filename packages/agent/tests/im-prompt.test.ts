@@ -22,6 +22,11 @@ test('渠道、发言人及格式变更不会复用上一轮提示，也不泄�
           assert.equal(prompt.includes('仅群聊可见'), chatType === 'group')
           assert.equal(prompt.includes('已验证的主人'), role === 'owner')
           assert.equal(prompt.includes('Markdown：未启用'), platform === 'wechat' || platform === 'qq' && mode === 'compat')
+          // 渠道切换时不能把命名链接带进纯文本消息，也不能把完整网址插在正文中间。
+          if (imFacts.format === 'plain') {
+            assert.match(prompt, /换行.*完整网址/)
+            assert.doesNotMatch(prompt, /命名链接/)
+          } else assert.match(prompt, /要点末尾.*命名链接/)
           if (role === 'member' || platform === 'wechat') assert.match(prompt, /不提供主人操作确认/)
           else if (platform === 'qq' && mode === 'compat') assert.match(prompt, /数字回复/)
           const local = buildAgentStaticPrompt({ ...input, scene: 'default' })
