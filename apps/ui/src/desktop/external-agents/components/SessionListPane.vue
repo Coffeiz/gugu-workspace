@@ -95,7 +95,7 @@ function onScroll(event: Event) {
         :class="{
           active: session.id === selectedSessionId,
           'is-running': session.state === 'running' || session.state === 'recorded' || session.state === 'stopping',
-          'is-waiting': session.state === 'waiting' || session.state === 'unknown',
+          'is-waiting': session.hasPendingInteraction || session.state === 'waiting' || session.state === 'unknown',
           'is-unread': props.sessionBadges[session.id] === 'unread',
         }"
         :aria-pressed="session.id === selectedSessionId"
@@ -111,7 +111,7 @@ function onScroll(event: Event) {
             <SessionSourceBadge v-if="session.driverId === 'gugu'" :source="session.guguSource" :group="session.guguGroup" />
             <span class="exp-session-time">{{ formatSessionTime(session.updatedAt) }}</span>
             <SessionStateIndicator v-if="props.sessionBadges[session.id] === 'unread'" state="unread" />
-            <SessionStateIndicator v-if="session.state === 'waiting'" state="waiting_confirmation" />
+            <SessionStateIndicator v-if="session.hasPendingInteraction || session.state === 'waiting'" state="waiting_confirmation" />
             <span
               v-else-if="SESSION_LIST_STATE_LABELS[session.state]"
               class="exp-session-state"

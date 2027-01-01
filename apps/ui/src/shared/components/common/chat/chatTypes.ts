@@ -1,6 +1,7 @@
 import type { SelectionSnapshot } from '../selection/selectionDraft'
 /** Agent ask_user 选择卡的协议保留 ID；系统确认卡不会生成这个选项。 */
 export interface ChatQuestion {
+  allowCustom?: boolean
   id: string
   title: string
   body?: string

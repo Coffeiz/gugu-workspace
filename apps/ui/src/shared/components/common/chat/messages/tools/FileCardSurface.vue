@@ -62,7 +62,7 @@ const details = computed(() => {
   min-block-size: 58px;
   border: 1px solid var(--gugu-chat-assistant-border);
   border-radius: var(--radius-sm);
-  background: var(--gugu-chat-assistant-bg);
+  background: var(--surface-card-solid);
   box-shadow: var(--card-shadow);
   transition: box-shadow var(--motion-hover-card) ease;
   color: var(--content-primary);

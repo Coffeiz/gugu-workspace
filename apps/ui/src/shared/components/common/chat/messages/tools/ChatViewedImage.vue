@@ -74,7 +74,7 @@ function open() {
 .viewed-image {
   display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; block-size: 80px; max-width: 100%; padding: 0;
   border: 1px solid var(--panel-divider); border-radius: var(--radius-sm);
-  background: var(--surface-soft-hover); background-clip: padding-box; color: var(--content-secondary); overflow: hidden; cursor: zoom-in;
+  background: var(--surface-card-solid); background-clip: padding-box; color: var(--content-secondary); overflow: hidden; cursor: zoom-in;
   transition: border-color var(--motion-hover-control) var(--motion-ease-standard);
 }
 .viewed-image > * { grid-area: 1 / 1; }
@@ -90,7 +90,7 @@ function open() {
   padding: var(--space-sm);
   border: 1px solid var(--panel-divider);
   border-radius: var(--radius-sm);
-  background: var(--surface-soft-hover);
+  background: var(--surface-card-solid);
   color: var(--content-primary);
   font-size: var(--font-size-xs);
 }

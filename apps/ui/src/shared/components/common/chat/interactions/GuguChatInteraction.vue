@@ -1,14 +1,16 @@
 <template>
-  <div class="interaction-bubble" :class="{ 'confirmation-gate-card': isConfirmationGate, 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
+  <div class="interaction-bubble" :class="{ 'confirmation-gate-card': isConfirmationGate, 'is-question-card': isQuestionCard, 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
     <div v-if="!msg.interaction?.emailCompose || !emailLocked" class="interaction-title" :class="{ 'confirmation-gate-title': isConfirmationGate }">
-      <span v-if="isChoice" class="interaction-choice-icon"><Icon name="action.list" :size="15" /></span>
+      <span v-if="isQuestionCard" class="interaction-choice-icon"><Icon :name="questionSubmitted ? 'status.success' : 'action.list'" :size="15" /></span>
       <span v-else-if="isConfirmationGate" class="confirmation-gate-icon" aria-hidden="true">
         <Icon name="status.warning" :size="15" />
       </span>
-      <span>{{ permission ? t('chatUi.permission.title') : confirmationDetail?.title || msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
+      <span v-if="questionSubmitted && questionSummary.length" class="interaction-resolved" role="status">{{ t('chatUi.submitted') }}</span>
+      <span v-else>{{ permission ? t('chatUi.permission.title') : confirmationDetail?.title || msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
     </div>
     <GuguChatQuestionBatch v-if="msg.interaction?.questions?.length && !resolved && !expired"
       :key="msg.interaction.promptId" :questions="msg.interaction.questions" :disabled="submitting"
+      :can-cancel="msg.interaction.options.some(option => option.id === '__cancel_questions__' && option.token)"
       @submit="submitQuestionBatch" @cancel="cancelQuestionBatch" />
     <GuguChatEmailCompose v-else-if="msg.interaction?.emailCompose" :key="msg.interaction.promptId"
       :initial="msg.interaction.emailCompose" :email-tool="emailTool" :disabled="emailLocked"
@@ -129,7 +131,7 @@
     <div v-else-if="!confirmationFeedback && resolved && isPausedConfirmation && msg.interaction?.selectedOptionId === 'cancel'" class="interaction-resolved">
       {{ t('chatUi.confirmationDeniedContinue') }}
     </div>
-    <div v-else-if="!confirmationFeedback && resolved && !msg.interaction?.submissionRejected && !(isPausedConfirmation && msg.interaction?.selectedOptionId === 'confirm')" class="interaction-resolved">{{ t('chatUi.submitted') }}</div>
+    <div v-else-if="!(questionSubmitted && questionSummary.length) && !confirmationFeedback && resolved && !msg.interaction?.submissionRejected && !(isPausedConfirmation && msg.interaction?.selectedOptionId === 'confirm')" class="interaction-resolved">{{ t('chatUi.submitted') }}</div>
   </div>
 </template>
 
@@ -170,8 +172,12 @@ const initiallyExpired = Boolean(
 )
 const expired = ref(initiallyExpired)
 const emailLocked = computed(() => resolved.value || submitting.value || expired.value)
+const isQuestionCard = computed(() => !secretFields.value.length && !props.msg.interaction?.emailCompose &&
+  (isChoice.value || props.msg.interaction?.kind === 'question'))
+const questionSubmitted = computed(() => isQuestionCard.value && resolved.value && !expired.value &&
+  !submitting.value && !props.msg.interaction?.submissionRejected)
 const isConfirmationGate = computed(() =>
-  !isChoice.value && !props.msg.interaction?.questions?.length && !props.msg.interaction?.emailCompose,
+  !isQuestionCard.value && !props.msg.interaction?.questions?.length && !props.msg.interaction?.emailCompose,
 )
 // 只排版本机确认服务生成的差异，原始风险说明保留供核对，提交仍使用原卡令牌。
 const permission = computed(() => {
@@ -567,19 +573,34 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.interaction-bubble.is-choice {
-  padding: 15px;
-  border-color: var(--action-outline);
-  background: var(--surface-card-solid);
+.interaction-bubble.is-question-card {
+  width: min(100%, var(--confirm-dialog-width, 420px));
+  max-width: 100%;
+  padding: var(--space-md);
+  border-color: var(--border-default);
+  box-shadow: none;
 }
-.is-choice .interaction-title { display: flex; align-items: center; gap: var(--space-sm); overflow-wrap: anywhere; }
+.is-question-card .interaction-title {
+  display: flex; align-items: center; gap: var(--space-sm); overflow-wrap: anywhere;
+}
+.is-question-card .interaction-title .interaction-resolved {
+  margin: 0; color: inherit; font: inherit;
+}
+.is-question-card .interaction-actions,
+.is-question-card .interaction-answer {
+  margin-top: var(--space-sm); padding-top: 0; border-top: 0;
+}
 .interaction-choice-icon {
   display: grid; place-items: center; flex: 0 0 28px; block-size: 28px;
   border-radius: var(--radius-xs); background: var(--action-soft); color: var(--action-primary);
 }
 .interaction-body-markdown { white-space: normal; }
 .interaction-body-markdown :deep(.md-view > :last-child) { margin-block-end: 0; }
-.is-choice .interaction-body { margin-top: var(--space-sm); }
+.is-question-card .interaction-body,
+.interaction-question-label {
+  margin-top: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm);
+  line-height: var(--line-height-body); overflow-wrap: anywhere;
+}
 .is-custom-choice[aria-expanded="true"] .interaction-choice-arrow { transform: rotate(90deg); }
 .interaction-choice-footer {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm);
@@ -596,15 +617,24 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 .interaction-secret-field input { width: 100%; box-sizing: border-box; min-height: var(--control-height-md); padding: 7px 9px; border: 1px solid var(--input-border); border-radius: var(--control-radius); background: var(--surface-input); color: var(--content-primary); }
 .interaction-secret-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs); max-width: 100%; margin-top: 2px; }
 .interaction-secret-actions :deep(.app-action-button) { width: 100%; min-width: 0; }
-.interaction-question-summary { display: grid; gap: var(--space-sm); margin: var(--space-sm) 0 0; padding-inline-start: var(--space-lg); }
-.interaction-question-label { font-weight: var(--font-weight-medium); }
-.interaction-question-answers { display: grid; gap: var(--space-xs); list-style: none; padding: 0; margin: var(--space-xs) 0 0; }
-.interaction-question-answers li { padding: 7px 9px; border-radius: var(--control-radius); background: var(--surface-soft); color: var(--content-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.interaction-question-summary {
+  display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none;
+}
+.interaction-question-summary > li + li {
+  margin-top: var(--space-sm); border-top: 1px solid var(--content-divider);
+}
+.interaction-question-answers {
+  display: grid; gap: var(--space-xs); list-style: none; padding: 0; margin: var(--space-sm) 0 0;
+}
+.interaction-question-answers li {
+  padding: var(--space-sm) var(--space-md); border-radius: var(--control-radius);
+  background: var(--surface-soft); color: var(--content-primary); white-space: pre-wrap; overflow-wrap: anywhere;
+}
 .interaction-response { margin-top: var(--space-sm); padding: 7px 9px; border-radius: var(--control-radius); background: var(--surface-soft); color: var(--content-secondary); font-size: var(--font-size-sm); white-space: pre-wrap; }
 .interaction-resolved { margin-top: var(--space-sm); color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .interaction-confirmation-feedback { display: flex; align-items: center; min-height: var(--control-height-md); margin-top: 0; }
 /* 已确认后只剩一行结果文字：收起按钮行高度和上下留白，避免卡片底部大片空白。 */
-.interaction-bubble.is-resolved { padding-bottom: 10px; }
+.interaction-bubble.is-resolved:not(.is-question-card) { padding-bottom: 10px; }
 .is-resolved .interaction-actions { margin-top: var(--space-sm); padding-top: 8px; }
 .is-resolved .interaction-confirmation-feedback { min-height: 0; }
 </style>

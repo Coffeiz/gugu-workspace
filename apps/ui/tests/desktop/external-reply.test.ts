@@ -273,11 +273,11 @@ it('外部提问卡直接复用原生交互卡，选项、控制项与自定义�
     }
     rows[1]!.click()
     await flush()
-    expect(respond).toHaveBeenCalledWith({ optionId: 'questionnaire:ask-1:b' })
+    expect(respond).toHaveBeenCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:b' })
     expect(rows[1]!.disabled).toBe(false)
     rows[2]!.click()
     await flush()
-    expect(respond).toHaveBeenLastCalledWith({ optionId: 'questionnaire:ask-1:done' })
+    expect(respond).toHaveBeenLastCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:done' })
     // 自定义回复沿用原生折叠输入框；提交时携带取消项编号和原文，由响应层续发消息。
     const customRow = rows[3]!
     expect(customRow.getAttribute('aria-expanded')).toBe('false')
@@ -296,7 +296,7 @@ it('外部提问卡直接复用原生交互卡，选项、控制项与自定义�
     expect(submitCustom?.disabled).toBe(false)
     textarea!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flush()
-    expect(respond).toHaveBeenLastCalledWith({ optionId: 'questionnaire:ask-1:cancel', followUp: '自定义答案' })
+    expect(respond).toHaveBeenLastCalledWith({ requestId: 'r1', optionId: 'questionnaire:ask-1:cancel', followUp: '自定义答案' })
   } finally {
     app.unmount()
   }
@@ -329,7 +329,7 @@ it('无选项外部提问自动展开原生行内输入，提交文本按协议�
   try {
     await nextTick()
     await submit(withCancel.host, '补充说明')
-    expect(withCancel.respond).toHaveBeenCalledWith({ optionId: 'questionnaire:ask-2:cancel', followUp: '补充说明' })
+    expect(withCancel.respond).toHaveBeenCalledWith({ requestId: 'r2', optionId: 'questionnaire:ask-2:cancel', followUp: '补充说明' })
   } finally {
     withCancel.app.unmount()
   }
@@ -337,7 +337,7 @@ it('无选项外部提问自动展开原生行内输入，提交文本按协议�
   try {
     await nextTick()
     await submit(plain.host, '直接回答')
-    expect(plain.respond).toHaveBeenCalledWith({ answer: '直接回答' })
+    expect(plain.respond).toHaveBeenCalledWith({ requestId: 'r2', answer: '直接回答' })
   } finally {
     plain.app.unmount()
   }
@@ -1053,4 +1053,33 @@ it.each(['codex','antigravity','dsh','workbuddy'])('%s 外部回复渲染隐式�
     expect(count()).toBe('2')
     expect(host.textContent).not.toContain('gugu-ui')
   } finally { app.unmount() }
+})
+
+it('原轮已完成时仍可在卡片答复，投递未知后显示核对提示并移除提交入口', async () => {
+  const { createPinia } = await import('pinia')
+  const { default: Pane } = await import('@desktop/external-agents/components/SessionDetailPane.vue')
+  const host = document.createElement('div')
+  const waiting = ref(true)
+  const app = createApp(() => h(Pane, {
+    detail: {
+      id:'test', driverId:'codex', title:'示例', workspace:'personal', state:'completed',
+      pendingInteraction:waiting.value ? {
+        requestId:'q',deliveryId:'d',kind:'question',title:'需要回答',description:'请选择配色',createdAt:'',
+        dynamicQuestion:true,continuation:true,options:[{id:'0',kind:'allow_once',label:'浅蓝'}],
+      } : null,
+      answerDelivery: waiting.value ? undefined : 'unknown',
+      updatedAt:'', messageCount:1, hasPendingInteraction:waiting.value, lastPreview:'',
+      messages:[{id:'a',role:'assistant',text:'等待回答',createdAt:''}],
+    },draftText:'',send:async()=>false,
+  })).use(createPinia()).use(i18n).provide(mindAccessKey,desktopMindAccess).provide(projectAccessKey,desktopProjectAccess)
+  installEnterDirective(app)
+  vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener(){},removeEventListener(){}}))
+  try {
+    app.mount(host)
+    await vi.waitFor(()=>expect(host.textContent).toContain('浅蓝'))
+    waiting.value=false
+    await nextTick()
+    expect(host.textContent).not.toContain('浅蓝')
+    expect(host.textContent).toMatch(/送达未确认|delivery unconfirmed|到達を確認できません/)
+  } finally { app.unmount(); vi.unstubAllGlobals() }
 })

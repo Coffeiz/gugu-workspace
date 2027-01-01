@@ -94,6 +94,20 @@ describe('GuguChatInteraction', () => {
     expect(body.querySelector('ul > li')?.textContent).toBe('保留原文件')
   })
 
+  it('已答问卷在标题处只显示一次提交状态，不再提示需要回答', () => {
+    const msg = interactionMessage()
+    Object.assign(msg.interaction!, {
+      kind: 'question', title: '需要回答', body: '', resolved: true,
+      questions: [{ id: 'color', title: '选择颜色' }],
+      questionAnswers: [{ question_id: 'color', text: '蓝色' }],
+    })
+    mounted = mountInteraction(msg)
+    expect(mounted.host.querySelector('[role="status"]')?.textContent).toBe('chatUi.submitted')
+    expect(mounted.host.textContent?.match(/chatUi\.submitted/g)).toHaveLength(1)
+    expect(mounted.host.textContent).not.toContain('需要回答')
+    expect(mounted.host.textContent).toContain('蓝色')
+  })
+
   it('已提交的问答按题目顺序展示所选标签及自定义回答', () => {
     const msg = interactionMessage()
     Object.assign(msg.interaction!, {

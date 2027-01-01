@@ -477,7 +477,7 @@ const projected = computed(() =>
           :status-kind="statusKind"
           :status-typed="activity"
           :session-settling="false"
-          :hide-empty-hero="Boolean(failureMessage)"
+          :hide-empty-hero="Boolean(failureMessage || detail.pendingInteraction)"
           @copy="handleCopy"
           @quote="handleQuote"
           @open-file="openViewedImageFile"
@@ -496,7 +496,7 @@ const projected = computed(() =>
             <p v-else-if="isUnknown && !detail.messages.length" class="ea-hint-center">
               {{ label(detail.lastError || '恢复中') }}
             </p>
-            <div v-else-if="!detail.messages.length && !failureMessage" class="ea-empty-overlay">
+            <div v-else-if="!detail.messages.length && !failureMessage && !detail.pendingInteraction" class="ea-empty-overlay">
               <div class="ea-empty-center">
                 <AgentDriverIcon :driver-id="detail.driverId" :size="44" />
                 <p class="ea-empty-title">{{ local(
@@ -521,6 +521,10 @@ const projected = computed(() =>
                 {{ local('重试', 'Retry', '再試行') }}
               </button>
               <span class="msg-run-detail">{{ label(failureMessage) }}</span>
+            </div>
+            <div v-if="detail.answerDelivery === 'unknown'" class="ea-run-outcome msg-run-outcome" role="status">
+              <Icon name="status.warning" :size="15" tone="muted" />
+              <span>{{ local('答复送达未确认，请核对原会话，勿重复发送。', 'Answer delivery unconfirmed. Check the thread before taking further action.', '回答の到達を確認できません。再送せず元の会話を確認してください。') }}</span>
             </div>
             <div v-if="detail.pendingInteraction && !detail.pendingInteraction.expired" class="ea-interaction-slot">
               <InteractionPromptCard

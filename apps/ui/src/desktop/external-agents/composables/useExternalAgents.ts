@@ -824,9 +824,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
-  async function respondInteraction(payload: { optionId?: string; answer?: string; followUp?: string }): Promise<boolean> {
+  async function respondInteraction(payload: { requestId?: string; optionId?: string; answer?: string; followUp?: string }): Promise<boolean> {
     const detail = selectedDetail.value
-    if (!detail?.pendingInteraction) return false
+    if (!detail?.pendingInteraction || (payload.requestId && payload.requestId !== detail.pendingInteraction.requestId)) return false
     const followUp = payload.followUp?.trim()
     try {
       const result = await service.detail({

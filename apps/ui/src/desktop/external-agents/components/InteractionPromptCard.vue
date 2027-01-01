@@ -8,7 +8,7 @@ import { label } from '../utils/locale'
 import { driverLabel } from '../utils/labels'
 import type { ExternalAgentDriverId, ExternalInteraction } from '../types'
 
-type RespondPayload = { optionId?: string; answer?: string; followUp?: string }
+type RespondPayload = { requestId?: string; optionId?: string; answer?: string; followUp?: string }
 
 const props = defineProps({
   interaction: {
@@ -27,6 +27,9 @@ const props = defineProps({
 
 const answer = ref('')
 
+const questions = props.interaction.questions
+const batch = questions && (questions.length > 1 || questions[0]?.multiple) ? questions : undefined
+const cancelId = props.interaction.cancelOptionId
 const rawOptions = props.interaction.options ?? []
 const choiceOptions = rawOptions.filter(option => option.kind === 'allow_once' && !option.control)
 const controlOptions = rawOptions.filter(option => option.control)
@@ -34,6 +37,7 @@ const controlOptions = rawOptions.filter(option => option.control)
 const cancelOption = rawOptions.find(option => option.kind === 'deny')
 
 // 提问卡交给原生交互卡渲染，宽度、选项行、箭头与自定义回复和原生会话保持一致。
+const allowCustom = questions?.[0]?.allowCustom ?? Boolean(cancelOption && !cancelId)
 const synthetic = reactive<ChatMessage>({
   id: 0,
   role: 'interaction',
@@ -43,15 +47,25 @@ const synthetic = reactive<ChatMessage>({
     promptId: 0,
     kind: 'question',
     title: label(props.interaction.title),
-    body: label(props.interaction.description),
-    options: choiceOptions.length
+    body: questions ? props.interaction.description : label(props.interaction.description),
+    questions: batch?.map(q => ({
+      id: q.id, title: q.title, allowCustom: q.allowCustom, selection_mode: q.multiple ? 'multiple' : 'single',
+      options: q.options.map((label, index) => ({
+        id: String(index), label: q.descriptions?.[index] ? label + ' · ' + q.descriptions[index] : label,
+      })),
+    })),
+    options: batch ? [
+      { id: '__submit_questions__', token: 'submit', label: '' },
+      ...(cancelId ? [{ id: '__cancel_questions__', token: 'cancel', label: '' }] : []),
+    ] : choiceOptions.length
       ? [
-          ...choiceOptions.map(option => ({ id: option.id, label: label(option.label), token: '' })),
+          ...choiceOptions.map(option => ({ id: option.id, label: questions ? option.label : label(option.label), token: '' })),
           ...controlOptions.map(option => ({ id: option.id, label: label(option.label), token: '' })),
-          ...(cancelOption ? [{ id: CUSTOM_REPLY_OPTION_ID, label: '', token: '' }] : []),
+          ...(cancelId ? [{ id: cancelId, label: label(cancelOption?.label ?? '跳过'), token: '' }] : []),
+          ...(allowCustom ? [{ id: CUSTOM_REPLY_OPTION_ID, label: '', token: '' }] : []),
         ]
       : [],
-    allowTextInput: Boolean(cancelOption) || !choiceOptions.length,
+    allowTextInput: !batch && (allowCustom || !choiceOptions.length),
     customInputActive: false,
     submitting: false,
     resolved: false,
@@ -63,7 +77,7 @@ async function submit(payload: RespondPayload) {
   if (!interaction || interaction.submitting || interaction.resolved) return
   interaction.submitting = true
   try {
-    if (await props.respond(payload)) interaction.resolved = true
+    if (await props.respond(props.interaction.kind === 'question' ? { ...payload, requestId: props.interaction.requestId } : payload)) interaction.resolved = true
   } catch {
     // 响应层已经提示错误，这里只复位提交态以便重试。
   } finally {
@@ -71,7 +85,9 @@ async function submit(payload: RespondPayload) {
   }
 }
 
-function onSelect(_msg: ChatMessage, option: { id: string }) {
+function onSelect(_msg: ChatMessage, option: { id: string; customAnswer?: string }) {
+  if (batch && cancelId && option.id === '__cancel_questions__') return void submit({ optionId: cancelId })
+  if (batch) return void submit({ answer: option.customAnswer })
   // 自定义回复行由原生卡本地展开输入框，不作为选项提交。
   if (option.id === CUSTOM_REPLY_OPTION_ID) return
   void submit({ optionId: option.id })

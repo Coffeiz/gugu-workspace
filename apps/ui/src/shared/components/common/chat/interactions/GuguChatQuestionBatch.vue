@@ -6,7 +6,7 @@ import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import type { ChatQuestion } from '../chatTypes'
 
-const props = defineProps<{ questions: ChatQuestion[]; disabled: boolean }>()
+const props = defineProps<{ questions: ChatQuestion[]; disabled: boolean; canCancel?: boolean }>()
 const emit = defineEmits<{ submit: [answers: string]; cancel: [] }>()
 const step = ref(0)
 const drafts = ref(props.questions.map(item => ({ ids: [] as string[], text: '', custom: !item.options?.length })))
@@ -69,7 +69,7 @@ function advance() {
         <Icon v-if="!multiple" class="interaction-choice-arrow"
           name="action.chevron-next" :size="15" aria-hidden="true" />
       </ActionButton>
-      <ActionButton class="interaction-option is-custom-choice" :class="{ 'is-selected': draft.custom }"
+      <ActionButton v-if="question.allowCustom !== false" class="interaction-option is-custom-choice" :class="{ 'is-selected': draft.custom }"
         type="button" fit variant="secondary" :disabled="disabled" :aria-pressed="draft.custom"
         :aria-expanded="draft.custom" @click="toggleCustom">
         <span class="interaction-choice-marker" aria-hidden="true">
@@ -83,7 +83,7 @@ function advance() {
       rows="2" maxlength="2000" :disabled="disabled"
       :aria-label="$t('pageUi.textAnswer', { title: question.title })" :placeholder="$t('pageUi.enterAnswer')" />
     <div class="question-controls">
-      <ActionButton type="button" fit variant="secondary" :disabled="disabled" @click="emit('cancel')">{{ $t('pageUi.cancelQuestions') }}</ActionButton>
+      <ActionButton v-if="canCancel" type="button" fit variant="secondary" :disabled="disabled" @click="emit('cancel')">{{ $t('pageUi.cancelQuestions') }}</ActionButton>
       <ActionButton v-if="step > 0" type="button" fit variant="secondary" :disabled="disabled" @click="step--">{{ $t('pageUi.previousQuestion') }}</ActionButton>
       <ActionButton type="submit" fit :disabled="disabled || !complete(draft)">{{ last ? $t('pageUi.submitAnswers') : $t('pageUi.nextQuestion') }}</ActionButton>
     </div>
