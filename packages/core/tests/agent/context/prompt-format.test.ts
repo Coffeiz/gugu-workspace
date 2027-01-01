@@ -1,6 +1,6 @@
 import { readAgentPrompt } from '@gugu/agent/context/prompts'
 import { describe, expect, it } from 'vitest'
-import { agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentMemory, formatAgentProjects, formatAgentSource } from '../../../src/runtime/agent-index.js'
+import { agentCurrentDate, agentCurrentTimeReminder, asAgentContextRecord, buildAgentDynamicSnapshot, buildAgentStaticPrompt, formatAgentMemory, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
 
 describe('共享 Agent 提示词和上下文格式', () => {
   it('按时区、语言和可信偏好组装静态提示，不把分钟时间写入稳定前缀', () => {

@@ -5,15 +5,16 @@ import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { createAgentRunner, type AgentRunnerPorts } from '@gugu/core/agent'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { type AgentRunnerPorts } from '@gugu/agent/ports'
 import { withPostgresTransaction } from '../../../../src/adapters/database/postgres-transaction.js'
-import { createAgentDispatchWorker } from '@gugu/agent/worker'
-import { enqueueAgentRunLocked, createPostgresAgentDispatch } from '../../../../src/modules/agent/run/dispatch.js'
-import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
-import { createPostgresAgentRunLeasePort } from '../../../../src/modules/agent/run/lease.js'
-import { createPostgresInteractionActivator } from '../../../../src/modules/agent/interactions/activate.js'
-import { createPostgresInteractionProjection } from '../../../../src/modules/agent/interactions/projection.js'
-import { createInteractionResumeEnqueuer } from '../../../../src/modules/agent/interactions/resume.js'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
+import { enqueueAgentRunLocked, createPostgresAgentDispatch } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
+import { createPostgresInteractionProjection } from '@gugu/agent-store/interaction/postgres/projection'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
 import { createAgentInteractionRespondService } from '../../../../src/modules/agent/interactions/respond.js'
 import { createImInteractionRecovery } from '../../../../src/modules/im/gateway/interactions/recover.js'
 
@@ -75,7 +76,7 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       execution: { async execute() { assert.fail('不应执行外部进程') } }, reply: { async evaluate() { return 'accept' } }, sanitizeText: v => v,
       createStreamSanitizer: () => ({ feed: v => v, flush: () => '' }), presentError: () => ({ code: 'failed', text: '合成失败' }), async presentToolResult(v) { return v }, async publish() {}, diagnose() {} }
     const harness = createAgentRunner(ports)
-    const reconstruct = async (lease: import('../../../../src/modules/agent/run/dispatch.js').AgentDispatchLease) => {
+    const reconstruct = async (lease: import('@gugu/agent-store/run/postgres/dispatch').AgentDispatchLease) => {
       activeLease = lease
       return { harness, cancellation: ports.cancellation, async close() { activeLease = null } }
     }

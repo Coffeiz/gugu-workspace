@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import {createPostgresImCompact,ImCompactError} from '../../../../src/modules/im/gateway/memory/store.js'
-import {createPostgresAgentRunLeasePort} from '../../../../src/modules/agent/run/lease.js'
-import {enqueueAgentRunLocked} from '../../../../src/modules/agent/run/dispatch.js'
+import {createPostgresAgentRunLeasePort} from '@gugu/agent-store/run/postgres/lease'
+import {enqueueAgentRunLocked} from '@gugu/agent-store/run/postgres/dispatch'
 import {createImProductionFixture} from '../production.fixtures.js'
 
 const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL

@@ -5,7 +5,7 @@ import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createDesktopAgentSession } from '../../../src/sessions/desktop.js'
-import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage, readSqliteFreeBytes } from '../../../src/runtime/run-sqlite-retention.js'
+import { cleanupSqliteAgentRunRetention, compactSqliteAgentRunStorage, readSqliteFreeBytes } from '@gugu/agent-store/run/sqlite/retention'
 
 const DAY = 24 * 60 * 60 * 1000
 

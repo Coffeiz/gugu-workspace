@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentDispatchWorker } from '@gugu/agent/worker'
-import { AgentRunReconstructionVersionError, initialReplyState } from '../../../src/runtime/agent-index.js'
-import type { AgentDispatchRuntimeLease, RunCheckpoint, RunEvent } from '../../../src/runtime/agent-index.js'
-import { emptyRunUsage } from '@gugu/agent/run/lifecycle'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
+import { AgentRunReconstructionVersionError } from '@gugu/agent/harness/scheduling/dispatch-worker'
+import { initialReplyState } from '@gugu/agent/harness/lifecycle/transition'
+import type { AgentDispatchRuntimeLease } from '@gugu/agent/harness/scheduling/dispatch-worker'
+import type { RunCheckpoint, RunEvent } from '@gugu/agent/models'
+import { emptyRunUsage } from '@gugu/agent/harness/lifecycle/transition'
 
 interface Lease extends AgentDispatchRuntimeLease {
   token: string

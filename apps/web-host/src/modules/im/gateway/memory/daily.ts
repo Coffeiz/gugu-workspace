@@ -1,5 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto'
-import {runContextBranch,stableJson,type Json} from '@gugu/core/agent'
+import { runContextBranch } from '@gugu/agent/memory/reflection'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type Json } from '@gugu/agent/models'
 import {prepareGroupDailyCompactionBatch,renderGroupDailyEntries,normalizeGroupEventMemory,deduplicateGroupEventMemory,groupDailyDatesPreserved} from '@gugu/core/im-group-daily-compaction'
 import {createImReflectionFiles,type ImReflectionFilePlan} from './files.js'
 import type {ImReflectionJob,ImReflectionRuntime} from './contracts.js'

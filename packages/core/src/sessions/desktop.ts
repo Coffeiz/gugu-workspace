@@ -1,3 +1,4 @@
+import type { AdmissionPort, DelegationPort, InteractionHistoryPort } from './agent-ports.js'
 import { initializeSessionApproval, revokeSessionApproval } from './approval.js'
 import { desktopBinding } from './workspace-change.js'
 import { clearSessionTasks } from './task-cleanup.js'
@@ -10,10 +11,8 @@ import { MAX_AGENT_RESPONSE, type DesktopAgentHistoryPage, type DesktopAgentMess
 import type { Database } from '../data/schema.js'
 import { databaseTime, nowUtc, utc } from '../data/codec.js'
 import { normalizeAgentSessionTitle } from '@gugu/agent/sessions/application'
-import { createSqliteAgentAdmission } from '../runtime/run-sqlite-admission.js'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 import { applyAgentGoalCommand, createSqlAgentSessionLister, projectAgentSessionGoal, readAgentSessionContext, readSqliteSessionSummary, sqliteSessionSummary } from './list.js'
-import { createSqlAgentInteractionHistory, readDelegatedPromptBindings } from './interaction-history.js'
 import { agentMessageSource, projectAgentTimelineEvents } from '@gugu/agent/sessions/message-projection'
 import { extractPlatformMentionIds, replacePlatformMentionIds } from '@gugu/agent/context/messages/mentions'
 import { createSqlAgentGroupNames } from './group-names.js'
@@ -113,7 +112,7 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
   }))
 }
 
-export async function manageDesktopSessionGoal(db: Kysely<Database>, owner: string, id: number,
+export async function manageDesktopSessionGoal({ createSqliteAgentAdmission }: AdmissionPort, db: Kysely<Database>, owner: string, id: number,
   action: 'status' | 'pause' | 'cancel' | 'resume', im?: { platform: string; connectionId: string; groupSenderId?: string }) {
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   return db.transaction().execute(async tx => {
@@ -270,8 +269,8 @@ export async function createDesktopAgentSession(tx: Transaction<Database>, owner
   return { id, title: title.trim(), updatedAt: utc(time).replace(' ', 'T') }
 }
 
-export async function readDesktopAgentMessages(db: Kysely<Database>, owner: string, id: number): Promise<DesktopAgentMessage[]> {
-  return (await readDesktopAgentHistoryPage(db, owner, id)).messages
+export async function readDesktopAgentMessages(ports: DelegationPort & InteractionHistoryPort, db: Kysely<Database>, owner: string, id: number): Promise<DesktopAgentMessage[]> {
+  return (await readDesktopAgentHistoryPage(ports, db, owner, id)).messages
 }
 
 /** 旧桌面 IM 消息把 JSON 引用拼到了正文开头。读取时拆开，保留原始历史。 */
@@ -288,6 +287,7 @@ function splitLegacyDesktopQuote(text: string) {
 }
 
 export async function readDesktopAgentHistoryPage(
+  { readDelegatedPromptBindings, createSqlAgentInteractionHistory }: DelegationPort & InteractionHistoryPort,
   db: Kysely<Database>, owner: string, id: number, before?: number,
   loadInteractionSecret?: () => Promise<string>,
 ): Promise<DesktopAgentHistoryPage> {
@@ -478,7 +478,7 @@ export async function renameDesktopAgentSession(tx: Transaction<Database>, owner
   return { id, title, updatedAt: utc(rows[0].updated_at).replace(' ', 'T') }
 }
 
-export async function deleteDesktopAgentSession(tx: Transaction<Database>, owner: string, id: number): Promise<null> {
+export async function deleteDesktopAgentSession({ createSqliteAgentAdmission }: AdmissionPort, tx: Transaction<Database>, owner: string, id: number): Promise<null> {
   const active = await createSqliteAgentAdmission(tx).active(owner, id)
   if (active?.identity) throw new CoreError('conflict', '请先停止会话中正在运行的任务')
   await clearSessionTasks(tx, owner, id)

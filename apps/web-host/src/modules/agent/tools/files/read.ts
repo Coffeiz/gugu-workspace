@@ -1,9 +1,9 @@
 import type { Pool, QueryResultRow } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import { openLocalFile } from '@gugu/fs/node'
 import type { FilePathLookup, ReadFilePorts } from '@gugu/core/tools'
 import { isOwnedFilePath } from '../../../files/store.js'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 const TEXT_EXTENSIONS = new Set([
   'md', 'txt', 'json', 'csv', 'yaml', 'yml', 'log', 'py', 'js', 'ts', 'tsx', 'jsx', 'vue', 'html', 'css', 'scss',

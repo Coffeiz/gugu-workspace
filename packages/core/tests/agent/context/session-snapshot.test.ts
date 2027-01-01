@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Json,SessionSnapshotPorts,SessionSnapshotState } from "../../../src/runtime/agent-index.js"
-import {
-DEFAULT_IDLE_TTL_MS,SNAPSHOT_CONTEXT_VERSION,ensureSessionSnapshot,invalidateSessionSnapshot,readSessionSnapshot,
-sessionSnapshotHash,snapshotHistoryBaseline,snapshotIsUsable,snapshotMessageHash,stableJson,updateBaselineSnapshot,workspaceBindingKey
-} from "../../../src/runtime/agent-index.js"
+import type { Json, SessionSnapshotState } from '@gugu/agent/models'
+import type { SessionSnapshotPorts } from '@gugu/agent/ports'
+import { DEFAULT_IDLE_TTL_MS, SNAPSHOT_CONTEXT_VERSION, ensureSessionSnapshot, invalidateSessionSnapshot, readSessionSnapshot, sessionSnapshotHash, snapshotHistoryBaseline, snapshotIsUsable, snapshotMessageHash, updateBaselineSnapshot, workspaceBindingKey } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 const identity = { ownerId: 'owner', sessionId: 'session' }
 function state(): SessionSnapshotState {
   return { ...identity, context: null, contextEpoch: 0, snapshotHash: null, sessionInfoHash: null, snapshotExpiresAt: null, baselineMessageSeq: 0 }

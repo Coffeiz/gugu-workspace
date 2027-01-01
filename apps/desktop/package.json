@@ -51,6 +51,8 @@
     "@gugu/scheduler": "workspace:*",
     "@gugu/auth": "workspace:*",
     "@gugu/agent": "workspace:*",
+    "@gugu/agent-host": "workspace:*",
+    "@gugu/agent-store": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/database": "workspace:*",
     "@gugu/external-agents": "workspace:*",

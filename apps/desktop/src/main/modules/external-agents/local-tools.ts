@@ -10,15 +10,15 @@ import { withChatReasoning } from '@gugu/model-gateway/providers'
 import { inheritedSessionApproval, isOrdinarySessionQuestion } from '@gugu/core/host/sessions'
 import type { SessionSettings, sessionWorkspaceChange, workspaceChangeRejection } from '@gugu/core/host/sessions'
 import { createHash } from 'node:crypto'
-import {
-  creationBatch, externalInputError, searchExternalTools, externalGuideResources, readExternalGuideResource, waitForAgents, waitState, historyPage, externalBusinessCatalog,resolveCollaboration,projectAgentResult,publicPendingInteraction, parseExternalTool,
-  isBusinessOperation, executeBusinessTool, type ExternalBusinessHost,
-  resolveCallTool,
-  parseExternalOperation,
-  isExternalIndex, isExternalDetail, detailPrompt, readViewMediaImage,
-  externalIndexPage, mergeSessionDirectory,listPage,
-  projectToolResult,
-} from '@gugu/core/host/tools'
+import { creationBatch } from '@gugu/agent/tools/agents/directory'
+import { externalInputError, searchExternalTools, externalGuideResources, readExternalGuideResource, externalBusinessCatalog, resolveCollaboration, projectAgentResult, publicPendingInteraction, parseExternalTool, isBusinessOperation, executeBusinessTool, type ExternalBusinessHost } from '@gugu/core/host/tools'
+import { waitForAgents, waitState } from '@gugu/agent/tools/agents/wait'
+import { historyPage } from '@gugu/agent/sessions/history-page'
+import { resolveCallTool } from '@gugu/agent/tools/meta/call-adapter'
+import { parseExternalOperation, isExternalIndex, isExternalDetail, detailPrompt, externalIndexPage, mergeSessionDirectory } from '@gugu/agent/tools/meta/external'
+import { readViewMediaImage } from '@gugu/agent/tools/files/view-media'
+import { listPage } from '@gugu/agent/tools/sessions/directory'
+import { projectToolResult } from '@gugu/agent/providers/tool-result-format'
 import type { LocalTools } from '@gugu/external-agents/server'
 import { DesktopError, type CoreHost } from '../../core-host.js'
 import type { createDesktopAgentModelService } from '../agent/model.js'

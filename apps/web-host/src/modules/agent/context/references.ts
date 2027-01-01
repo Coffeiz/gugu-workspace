@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { formatAgentReferenceBlock, selectionReferenceFields } from '@gugu/core/agent'
+import { formatAgentReferenceBlock } from '@gugu/agent/sessions/reference-context'
+import { selectionReferenceFields } from '@gugu/agent/sessions/selection-reference'
 import { CoreError } from '@gugu/core'
 import { decodeFileReferenceId, isWorkspaceFileReferenceId } from '@gugu/core/file-reference'
 import { readFileSkillReference } from '@gugu/core/skills'

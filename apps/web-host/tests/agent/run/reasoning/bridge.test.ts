@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { PoolClient } from 'pg'
-import type { CanonicalRunContext } from '@gugu/core/agent'
+import type { CanonicalRunContext } from '@gugu/agent/models'
 import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import { commitStagedResponsesReasoning, type ResponsesReasoningBinding } from '../../../../src/modules/agent/run/reasoning/bridge.js'
 
@@ -33,7 +33,7 @@ test('隔离 PostgreSQL 上 Responses 桥接与历史事务回滚、版本冲突
   const { randomUUID, createHash } = await import('node:crypto')
   const { Pool } = await import('pg')
   const { ProviderRuntime } = await import('@gugu/agent/providers/index')
-  const { stableJson } = await import('@gugu/core/agent')
+  const { stableJson } = await import('@gugu/agent/context/history/canonical-history')
   const { stageLoadedResponsesReasoning } = await import('../../../../src/modules/agent/run/reasoning/bridge.js')
   const { invalidateReasoningState } = await import('../../../../src/modules/agent/run/reasoning/state.js')
   const schema = `gugu_bridge_${randomUUID().replaceAll('-', '')}`

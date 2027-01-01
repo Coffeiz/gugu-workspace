@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createAgentRunEventStream } from '../../../src/modules/agent/run/stream.js'
-import { projectAgentRunEvent } from '../../../src/modules/agent/run/events.js'
-import type { RunEvent } from '@gugu/core/agent'
+import { createAgentRunEventStream } from '@gugu/agent-host/postgres/stream'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
+import type { RunEvent } from '@gugu/agent/models'
 const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }
 function event(sequence: number, type: RunEvent['type']): RunEvent { return { identity, id: `e${sequence}`, sequence, type, round: 0, payload: {} } }
 test('重建阻塞提示不伪装已提交终态，重连仍从原持久序号继续', async () => {

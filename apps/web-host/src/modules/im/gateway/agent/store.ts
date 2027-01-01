@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { stableJson, type RunIdentity } from '@gugu/core/agent'
-import type { AgentUsageConfig } from '../../../agent/run/usage.js'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type RunIdentity } from '@gugu/agent/models'
+import type { AgentUsageConfig } from '@gugu/agent-store/run/postgres/usage'
 
 type Binding = { v: 1; modelIdentity: string; accessVersion: string; usage: AgentUsageConfig }
 const failure = () => new Error('IM 持久模型绑定不可用')

@@ -5,7 +5,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import { Pool } from 'pg'
 import { createAgentSecretInteractionService, registerAgentSecretInteractionRoutes } from '../../../src/modules/agent/interactions/secret.js'
-import { createPostgresSecretInteraction, SecretInteractionError } from '../../../src/modules/agent/interactions/secrets.js'
+import { createPostgresSecretInteraction, SecretInteractionError } from '@gugu/agent-store/interaction/postgres/secrets'
 
 test('凭据路由认证、拒绝泄露与受控状态码', async () => {
   const app = Fastify(); let count = 0

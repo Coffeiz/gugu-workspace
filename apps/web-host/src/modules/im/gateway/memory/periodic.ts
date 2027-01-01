@@ -1,4 +1,4 @@
-import type {Json} from '@gugu/core/agent'
+import type { Json } from '@gugu/agent/models'
 import {parseStructuredJson} from '@gugu/model-gateway/providers'
 import {checkOwnerPeriodicOutput,type OwnerPeriodicField} from '@gugu/core/owner-periodic'
 import {imOwnerMemoryMaintenanceAllowed} from '@gugu/agent/scenes/im/index'

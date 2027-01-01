@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'vitest'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../../../src/sessions/tool-event-details.js'
+import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '@gugu/agent-store/sessions/tool-event-details'
 
 test('正式 SQLite schema 读取归属消息、脱敏及数据库侧字符阈值', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gugu-tool-details-')), path = join(dir, 'data.sqlite')
@@ -84,7 +84,7 @@ test('工作区切换校验归属，空闲目标原地切换，自身仅在对�
 })
 
 test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_activity 并严格分页', async () => {
-  const { createSqlAgentSessionDirectoryReader } = await import('../../../src/sessions/session-tools.js')
+  const { createSqlAgentSessionDirectoryReader } = await import('@gugu/agent-store/sessions/session-tools')
   const { resolveAgentAction } = await import('@gugu/agent/tools/agents/directory')
   const dir = mkdtempSync(join(tmpdir(), 'gugu-rounds-')), path = join(dir, 'data.sqlite')
   try {
@@ -192,8 +192,8 @@ test('timeline 按 run_id 聚合轮次、生成 tool_summary、降级 agent_acti
 })
 
 test('工具名白名单放行通用分类、拦截 mcp_ 与未知工具；缺测耗时省略而非返回 0', async () => {
-  const { publicActivityToolName } = await import('../../../src/sessions/activity.js')
-  const { createSqlAgentSessionDirectoryReader } = await import('../../../src/sessions/session-tools.js')
+  const { publicActivityToolName } = await import('@gugu/agent-store/sessions/activity')
+  const { createSqlAgentSessionDirectoryReader } = await import('@gugu/agent-store/sessions/session-tools')
   assert.equal(publicActivityToolName('read_file'), 'read_file')
   assert.equal(publicActivityToolName('execute'), 'execute')
   assert.equal(publicActivityToolName('agent_send'), 'agent_send')

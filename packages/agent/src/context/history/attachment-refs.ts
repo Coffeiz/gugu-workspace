@@ -1,6 +1,7 @@
+import { canonicalHistoryDigest } from './digest.js'
 import type { CanonicalAreaSnapshot,CanonicalMessage,Capsule,Digests,HistoryIdentity,Json,MessageEntry,PendingInteraction,PortableValue,PreparedContext,PreparedContextCheckpoint,ScopeMarker,ToolCall,ToolResult,ToolResultCheckpointScope } from '../../models.js'
 import { AgentRunError,ToolResultCheckpointUnavailable } from '../../models.js'
-import { sameToolResultControl,snapshotToolResult } from './canonical-history.js'
+import { digestPreparedState, sameToolResultControl,snapshotToolResult } from './canonical-history.js'
 
 import type { ContextReferenceCodec,ContextServices,RunCoordination } from '../../ports.js'
 
@@ -112,10 +113,17 @@ export function rebuildSnapshot(snapshot: CanonicalAreaSnapshot, entries: Messag
 }
 
 export function codecMessage(message: CanonicalMessage, expected: CanonicalMessage): CanonicalMessage {
-  const normalized = copy(portableSnapshot(message)) as Json
+  const validated = validateCodecMessage(message, expected)
+  return validated === expected ? copy(validated) : validated
+}
+
+function validateCodecMessage(message: CanonicalMessage, expected: CanonicalMessage): CanonicalMessage {
+  const normalized = portableSnapshot(message) as Json
   if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized) || typeof normalized.role !== 'string' || !('content' in normalized))
     throw new Error('引用编解码返回了无效Canonical消息')
   const result = normalized as CanonicalMessage
+  // portableSnapshot 创建无原型对象。对完整值做比较，未改变的文本块或工具块无需重建历史。
+  if (stableJson(result) === stableJson(expected)) return expected
   if (stableJson({ ...result, content: null }) !== stableJson({ ...expected, content: null }))
     throw new Error('引用编解码不能修改Canonical角色或消息元数据')
   const identity = (value: CanonicalMessage): Json[] => blocks(value.content).flatMap<Json>(block => block.type === 'tool_call'
@@ -123,37 +131,57 @@ export function codecMessage(message: CanonicalMessage, expected: CanonicalMessa
     : block.type === 'tool_result' ? [{ type: block.type, tool_call_id: block.tool_call_id ?? null, tool_use_id: block.tool_use_id ?? null, tool_name: block.tool_name ?? null }] : [])
   if (stableJson(identity(result)) !== stableJson(identity(expected)))
     throw new Error('引用编解码不能修改工具调用或回执身份')
-  return result
+  return copy(result)
 }
 
+// 文本块只接受 type、text 两个字段。任何嵌套引用、工具结果和未知字段都必须交给完整编解码。
+function onlyText(message: CanonicalMessage): boolean {
+  const content = message.content
+  return typeof content === 'string' || (Array.isArray(content) && content.every(item =>
+    item !== null && typeof item === 'object' && !Array.isArray(item) && item.type === 'text'
+    && typeof item.text === 'string' && Object.keys(item).length === 2))
+}
+
+// 只缓存不可变的本地检查点身份。引用端口仍按当前授权逐项运行。
+const sealedContexts = new WeakSet<PreparedContextCheckpoint>()
 export async function savePreparedContext(prepared: PreparedContext, identity: HistoryIdentity, codec: ContextReferenceCodec,
   signal?: AbortSignal, timing?: (stage: string, durationMs: number) => void): Promise<PreparedContextCheckpoint> {
   const started = performance.now()
-  const original = prepared.area.snapshot(), entries: MessageEntry[] = []
+  const original = prepared.area.checkpointSnapshot()
+  let changed: MessageEntry[] | undefined
   timing?.('snapshot', performance.now() - started)
   signal?.throwIfAborted()
-  const projected = await codec.dehydrateBatch?.(original.entries.map(copy), identity, signal, timing)
+  const inputs = codec.mediaOnly && !codec.dehydrateBatch ? undefined : copy(original.entries)
+  const projected = inputs && await codec.dehydrateBatch?.(inputs, identity, signal, timing)
   if (projected && projected.length !== original.entries.length) throw new Error('批量引用固化结果数量不匹配')
   const rebuildStarted = performance.now()
   for (const [index, entry] of original.entries.entries()) {
     signal?.throwIfAborted()
-    const message = codecMessage(projected ? projected[index]! : await codec.dehydrate(copy(entry), identity, signal), entry.message)
+    const message = !inputs && onlyText(entry.message) ? entry.message : validateCodecMessage(
+      projected ? projected[index]! : await codec.dehydrate(inputs?.[index] ?? copy(entry), identity, signal), entry.message,
+    )
     signal?.throwIfAborted()
     assertDurableCanonical(message)
-    entries.push({ ...copy(entry), message: copy(message) })
+    // snapshot() 已经与运行态隔离，既不把 ledger 传给编解码器，也不保留端口可修改的结果。
+    if (message !== entry.message) {
+      changed ??= original.entries.slice()
+      changed[index] = { ...entry, message }
+    }
   }
   // 异步引用固化期间ledger若变化，不能产生跨revision的混合checkpoint。
   if (prepared.area.revision !== original.revision || prepared.area.digest() !== original.digest)
     throw new Error('引用固化期间上下文已变化')
-  const rebuilt = rebuildSnapshot(original, entries, prepared.area.services)
-  MessageArea.restore(prepared.area.services, rebuilt)
+  const rebuilt = changed ? rebuildSnapshot(original, changed, prepared.area.services) : original
+  if (!Object.isFrozen(rebuilt)) MessageArea.validateShape(rebuilt)
   const state = {
     ...identity, schemaVersion: 1 as const, area: rebuilt,
     protectedHistoryStart: prepared.area.protectedHistoryStart, requestPrefixSize: prepared.area.fixedPrefixSize,
     requestDigest: prepared.area.services.digest({ prefix: prepared.area.requestPrefix, dynamicTail: prepared.area.dynamicTail }),
     stanceToPersist: prepared.stanceToPersist
   }
-  const checkpoint = { ...state, digest: prepared.area.services.digest(state) }
+  const checkpoint = { ...state, digest: digestPreparedState(state, prepared.area.services) }
+  if (Object.isFrozen(rebuilt) && prepared.area.services.digest === canonicalHistoryDigest)
+    sealedContexts.add(Object.freeze(checkpoint))
   if (projected) timing?.('rebuild_and_digest', performance.now() - rebuildStarted)
   return checkpoint
 }
@@ -167,24 +195,29 @@ export async function restorePreparedContext(checkpoint: PreparedContextCheckpoi
   if (checkpoint.schemaVersion !== 1 || checkpoint.ownerId !== identity.ownerId || checkpoint.sessionId !== identity.sessionId)
     throw new Error('上下文checkpoint版本或归属不匹配')
   const { digest, ...state } = checkpoint
-  if (ports.digest(state) !== digest)
+  if (!(ports.digest === canonicalHistoryDigest && sealedContexts.has(checkpoint)) && ports.digest(state) !== digest)
     throw new Error('上下文checkpoint指纹不匹配')
   if (!Number.isSafeInteger(checkpoint.requestPrefixSize) || checkpoint.requestPrefixSize < 0 || checkpoint.protectedHistoryStart != null
     && (!Number.isSafeInteger(checkpoint.protectedHistoryStart) || checkpoint.protectedHistoryStart < checkpoint.requestPrefixSize
       || checkpoint.protectedHistoryStart > checkpoint.requestPrefixSize + checkpoint.area.entries.length))
     throw new Error('上下文保护边界无效')
   // 先验证持久形状与指纹，再调用任何附件或授权端口。
-  MessageArea.restore(ports, checkpoint.area)
+  let area = MessageArea.restore(ports, checkpoint.area)
   for (const entry of checkpoint.area.entries)
     assertDurableCanonical(entry.message)
-  const entries: MessageEntry[] = []
-  for (const entry of checkpoint.area.entries) {
+  const inputs = codec.mediaOnly && !codec.dehydrateBatch ? undefined : area.entries
+  let entries: MessageEntry[] | undefined
+  for (const [index, entry] of checkpoint.area.entries.entries()) {
     signal?.throwIfAborted()
-    const message = codecMessage(await codec.hydrate(copy(entry), identity, signal), entry.message)
+    if (!inputs && onlyText(entry.message)) continue
+    const message = validateCodecMessage(await codec.hydrate(inputs?.[index] ?? copy(entry), identity, signal), entry.message)
     signal?.throwIfAborted()
-    entries.push({ ...copy(entry), message })
+    if (message !== entry.message) {
+      entries ??= area.entries
+      entries[index] = { ...entries[index]!, message }
+    }
   }
-  const area = MessageArea.restore(ports, rebuildSnapshot(checkpoint.area, entries, ports))
+  if (entries) area = MessageArea.restore(ports, rebuildSnapshot(checkpoint.area, entries, ports))
   const request = await ports.prepareRequest(identity, signal)
   signal?.throwIfAborted()
   area.configureRequest(request.prefix)
@@ -192,7 +225,7 @@ export async function restorePreparedContext(checkpoint: PreparedContextCheckpoi
   const protectedStart = checkpoint.protectedHistoryStart == null ? null : checkpoint.protectedHistoryStart - checkpoint.requestPrefixSize + request.prefix.length
   area.protectedHistoryStart = protectedStart
   return {
-    area, rag: { tail: area.entries.filter(entry => entry.source === 'rag').map(entry => entry.message) },
+    area, rag: { tail: area.ragMessages() },
     stanceToPersist: checkpoint.stanceToPersist, protectedHistoryStart: protectedStart
   }
 }

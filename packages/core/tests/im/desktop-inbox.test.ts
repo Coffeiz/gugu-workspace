@@ -1,17 +1,19 @@
+import { resetRunState } from '@gugu/agent-store/sessions/lifecycle'
 import { createHash } from 'node:crypto'
-import { deriveInteractionActionToken } from '../../src/sessions/interaction-history.js'
-import { consumeSqliteInteraction } from '../../src/runtime/interaction-sqlite-consume.js'
+import { deriveInteractionActionToken } from '@gugu/agent/interactions/action-token'
+import { consumeSqliteInteraction } from '@gugu/agent-host/sqlite/interaction-consume'
 import { createSqliteInboundStore } from '../../src/im/desktop-inbox-store.js'
 import { assertInboundRecordContract } from './inbox-contract.js'
 import { applyReflectionFileWrite } from '@gugu/agent/memory/reflection/window'
 import { createDesktopGroupContextSearch } from '../../src/im/desktop-group-context.js'
 import { createDesktopChatAttachmentStore } from '../../src/attachments/desktop-store.js'
 import { createDesktopImProjectionTransfer } from '../../src/runtime/desktop-im-projection-transfer.js'
-import { createSqliteAgentAdmission } from '../../src/runtime/run-sqlite-admission.js'
-import { createSqliteInteractionActivator } from '../../src/runtime/interaction-sqlite-activate.js'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
 import { resetAgentSessionContext } from '../../src/sessions/delete-data.js'
-import { clearDesktopWorkspaceBindings, createDesktopAgentSession, manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '../../src/sessions/desktop.js'
-import { createSqliteAgentSessionSource } from '../../src/runtime/context-sqlite-source.js'
+import { clearDesktopWorkspaceBindings, createDesktopAgentSession } from '../../src/sessions/desktop.js'
+import { manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '@gugu/agent-host/sessions/desktop'
+import { createSqliteAgentSessionSource } from '@gugu/agent-host/sqlite/source'
 import { selectSessionHistory } from '@gugu/agent/context/history/ordering'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,7 +21,8 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { readDesktopImAttachmentReference, desktopImAttachmentDelivery, desktopImGroupRunEvent, recordDesktopImGroupMessage, resumeDesktopImPendingAsk, readPendingDesktopImConnection, admitDesktopImEvent, prepareDesktopImEvent, updateDesktopImDelivery, nextDesktopQqSequence, desktopImProjection, desktopImPrompt, rejectDesktopImEvent } from '../../src/im/desktop-inbox.js'
+import { readDesktopImAttachmentReference, desktopImAttachmentDelivery, desktopImGroupRunEvent, recordDesktopImGroupMessage, resumeDesktopImPendingAsk, readPendingDesktopImConnection, updateDesktopImDelivery, nextDesktopQqSequence, desktopImProjection, rejectDesktopImEvent } from '../../src/im/desktop-inbox.js'
+import { admitDesktopImEvent, prepareDesktopImEvent, desktopImPrompt } from '@gugu/agent-host/sessions/im'
 
 it('QQ 群聊保存已确认的 Bot 身份并仅在历史展示映射提及', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-im-bot-mention-'))
@@ -635,7 +638,7 @@ it('/new 拒绝重置运行中的 IM 会话，空闲时清除旧对话并保留�
         summary='旧摘要',active_run_id='active',execution_state='running' WHERE id=${sessionId}`.execute(runtime.db)
       await sql`INSERT INTO agent_messages (session_id,message_seq,role,content,created_at)
         VALUES (${sessionId},1,'user','旧消息',CURRENT_TIMESTAMP)`.execute(runtime.db)
-      const reset = () => runtime.db.transaction().execute(tx => resetAgentSessionContext(tx, 'sqlite', ownerId, sessionId))
+      const reset = () => runtime.db.transaction().execute(tx => resetAgentSessionContext(resetRunState, tx, 'sqlite', ownerId, sessionId))
       expect(await reset()).toBeNull()
       await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle' WHERE id=${sessionId}`.execute(runtime.db)
       expect(await reset()).toEqual([])

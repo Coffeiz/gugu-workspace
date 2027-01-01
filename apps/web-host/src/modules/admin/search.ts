@@ -10,7 +10,7 @@ import type { ProviderTransport } from '@gugu/model-gateway/providers'
 
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
-import { redactToolError } from '@gugu/core/agent'
+import { redactToolError } from '@gugu/agent/harness/index'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 

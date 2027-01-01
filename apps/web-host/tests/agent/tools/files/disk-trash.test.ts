@@ -1,4 +1,4 @@
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import { createOwnerFileTools } from '../../../../src/modules/agent/tools/owner.js'
 import { createViewMediaTool } from '../../../../src/modules/agent/tools/files/media.js'
 import assert from 'node:assert/strict'

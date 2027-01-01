@@ -1,5 +1,5 @@
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines, reconcileSqliteMemoryIndex } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines, reconcileSqliteMemoryIndex } from '@gugu/core/rag'
 
 export type MemoryRebuild = { revision: string | number; generation: number; warmVectors: boolean }
 

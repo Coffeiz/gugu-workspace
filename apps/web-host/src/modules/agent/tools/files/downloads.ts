@@ -1,6 +1,7 @@
 import { downloadDirectory, personalLibraryPath } from '@gugu/agent/shared/library-paths'
-import { agentDownloadsLimit, saveAgentDownload as saveToDisk, type ToolScope } from '@gugu/core/tools'
-import type { ToolCall } from '@gugu/core/agent'
+import { agentDownloadsLimit, saveAgentDownload as saveToDisk } from '@gugu/agent/tools/web/download-to-disk'
+import { type ToolScope } from '@gugu/agent/tools/contracts'
+import type { ToolCall } from '@gugu/agent/models'
 import { personalFileRootPath } from '../../../workspaces/roots.js'
 
 export { agentDownloadsLimit }

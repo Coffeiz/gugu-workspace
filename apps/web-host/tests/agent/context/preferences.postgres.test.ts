@@ -7,7 +7,8 @@ import { test } from 'node:test'
 import { Pool } from 'pg'
 import { createLocalPreferenceTextFiles } from '../../../src/modules/preferences/persistence/personality-files.js'
 import { createAgentPreferenceContextSources } from '../../../src/modules/agent/context/preferences.js'
-import { ensureSessionSnapshot, stableJson } from '@gugu/core/agent'
+import { ensureSessionSnapshot } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
 test('时区、偏好文件与版本均绑定会话 owner，缺失偏好不读取其他用户数据', { skip: !url && '需要隔离 PostgreSQL' }, async () => {

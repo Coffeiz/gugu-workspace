@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import type { RagDocument } from '@gugu/core/agent/rag'
-import { createRagLexicalIndex } from '@gugu/core/host/memory'
-import { configureRagJieba } from '@gugu/core/host/memory'
+import type { RagDocument } from '@gugu/core/rag'
+import { createRagLexicalIndex } from '@gugu/agent/rag/lexical-index'
+import { configureRagJieba } from '@gugu/agent/rag/tokenizer'
 import { getAgentRagJieba } from '../../../src/modules/agent/rag/jieba.js'
 
 type Corpus = {

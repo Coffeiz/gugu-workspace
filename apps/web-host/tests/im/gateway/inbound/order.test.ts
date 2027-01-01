@@ -5,8 +5,8 @@ import {createPostgresImConversationStore} from '../../../../src/modules/im/gate
 import {createPostgresImAccess} from '../../../../src/modules/im/gateway/inbound/access.js'
 import {imActorInputFromPayload} from '@gugu/core/im/access'
 import {createImDispatchOrder} from '../../../../src/modules/im/gateway/inbound/order.js'
-import {createPostgresAgentDispatch,enqueueAgentRunLocked,type AgentDispatchInput} from '../../../../src/modules/agent/run/dispatch.js'
-import {registerAgentRunStartupLocked} from '../../../../src/modules/agent/run/start.js'
+import {createPostgresAgentDispatch,enqueueAgentRunLocked,type AgentDispatchInput} from '@gugu/agent-store/run/postgres/dispatch'
+import {registerAgentRunStartupLocked} from '@gugu/agent-store/run/postgres/start'
 import {createImProductionFixture} from '../production.fixtures.js'
 const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG跨会话IM顺序：同peer先入队先领取，其他Bot/群/peer隔离，完整密封证明和逆序early锚点保留',{

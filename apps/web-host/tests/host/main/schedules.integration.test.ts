@@ -38,6 +38,8 @@ function scheduledPrompt(request: string): string {
 
 test('生产 Host 立即运行经真实模型协议和任务工具续轮投递，试运行保留原任务', {
   skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis',
+  // 多个真实 Host 投递场景串行运行，较慢主机上的整组耗时可超过默认 120 秒。
+  timeout: 360_000,
 }, async () => {
   const schema = `scheduled_main_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: pgUrl })

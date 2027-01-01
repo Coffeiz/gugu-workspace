@@ -1,15 +1,15 @@
 import { validateTransferImage } from '@gugu/gateway/media/image'
 import { createCurrentMessageAttachmentReader } from '../../../src/modules/agent/context/attachments.js'
 import { createWebHistoryImageReplayPort } from '../../../src/modules/agent/context/history-images.js'
-import { withHistoryImageReferences } from '@gugu/core/agent'
+import { withHistoryImageReferences } from '@gugu/agent/context/history/image-replay'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readTransferFiles, transferSnapshot } from '@gugu/core/host/sessions'
-import { sessionRecipient } from '../../../src/modules/agent/run/session-recipient.js'
+import { sessionRecipient } from '@gugu/core/im/postgres-recipient'
 import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
 
-import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
@@ -19,17 +19,17 @@ import { test } from 'node:test'
 import { Pool, types } from 'pg'
 import { openPostgresKysely } from '@gugu/database/postgres/kysely'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch, enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
 import { createImHostScans } from '../../../src/modules/im/gateway/host-scans.js'
-import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
 import { subagentDeliverySchema } from '../../../../../packages/database/src/shared/subagent-deliveries.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
 import { subagentWaitSchema } from '../../../../../packages/database/src/shared/subagent-waits.js'
-import { createAgentRunCodec } from '@gugu/agent/run/codec'
-import { canonicalizeMessage, renderCanonicalEvents } from '@gugu/core/agent'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
+import { canonicalizeMessage, renderCanonicalEvents } from '@gugu/agent/context/history/canonical-history'
 import { materializeOwnedWebMessage } from '../../../src/modules/agent/context/message.js'
-import type { RunCheckpoint } from '@gugu/core/agent'
+import type { RunCheckpoint } from '@gugu/agent/models'
 
 test('聊天运行定位限定 owner，区分不存在、空闲及运行中会话', async () => {
   let rows: Array<{ run_id: string | null }> = []
@@ -727,8 +727,8 @@ test('跨会话发送原子投递，不设确认门，重放保持一条消息',
     await pool.query(`CREATE TABLE agent_shell_background_waits(task_id text);
       CREATE TABLE agent_background_tasks(id text,user_id text,session_id text,run_id text);
       CREATE TABLE agent_subagent_deliveries(owner_id text,parent_session_id text,parent_run_id text,child_run_id text)`)
-    const { createAgentInbox } = await import('@gugu/core/agent')
-    const { bindConsumedReports } = await import('@gugu/core/host/sessions')
+    const { createAgentInbox } = await import('@gugu/agent-store/subagent/inbox')
+    const { bindConsumedReports } = await import('@gugu/agent-store/sessions/reports')
     const inbox = createAgentInbox(db,'synthetic')
     const reports = await inbox.pending(sender)
     assert.equal(reports.length,2)

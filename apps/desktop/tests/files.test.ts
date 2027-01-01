@@ -8,7 +8,8 @@ import { skillPackageDigest } from '@gugu/core/skills'
 import { resourceHandlers } from '../src/main/modules/mcp/ipc.js'
 import type { IpcHost } from '../src/main/adapters/ipc/types.js'
 import { createProjectWorkspaceBindingTool } from '@gugu/core/host/tools'
-import { createImSendFileTool, createToolRegistry } from '@gugu/core/tools'
+import { createImSendFileTool } from '@gugu/agent/tools/files/send-file'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
@@ -195,7 +196,7 @@ it('桌面 Agent 技能收据提交后进入文件撤销栈', async () => {
 it('桌面 Agent 删除技能同步文件历史，撤销重做保留附属文件', async () => {
   const { initializeSqlite, openSqliteRuntime } = await import('@gugu/core/data')
   const { createDurableFileSkillDeletePort } = await import('@gugu/core/tools')
-  const { readFileSkillDeleteTarget } = await import('@gugu/core/tools')
+  const { readFileSkillDeleteTarget } = await import('@gugu/agent/tools/skill-management/file-delete-target')
   const { createDesktopAgentSkillDeleteStorage } = await import('../src/main/modules/agent/tools/skill-storage.js')
   const database = join(directory, 'core.db')
   await initializeSqlite(database)

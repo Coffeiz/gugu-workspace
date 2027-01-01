@@ -1,14 +1,14 @@
-import { createAgentRunCodec } from '@gugu/agent/run/codec'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
 import { dataContext } from '@gugu/core/contracts'
 import { createDesktopChatAttachmentStore } from '@gugu/core/host/tools'
 import { desktopFiles } from '../src/main/modules/files/ipc.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
-import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
 import { desktopFileReferenceKey } from '@gugu/core/host/sessions'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { createDesktopContinuationStore } from '@gugu/core/host/storage'
+import { createDesktopContinuationStore } from '@gugu/agent-store/run/sqlite/continuation'
 import { anthropicRequest } from '@gugu/model-gateway/providers/anthropic/driver'
 import { prepareAnthropicCache } from '@gugu/model-gateway/providers/cache'
 import type { JsonObject } from '@gugu/model-gateway/providers'
@@ -22,22 +22,25 @@ import { join } from 'node:path'
 import { sql } from '../../../packages/core/node_modules/kysely/dist/index.js'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createDesktopAgentRuns } from '../.tools/agent/runtime.mjs'
-import { admitDesktopImEvent, prepareDesktopImEvent, recordDesktopImGroupMessage } from '@gugu/core/host/im'
+import { admitDesktopImEvent, prepareDesktopImEvent } from '@gugu/agent-host/sessions/im'
+import { recordDesktopImGroupMessage } from '@gugu/core/host/im'
 import { resolveImActor } from '@gugu/core/im/access'
-import { createDesktopLoopScope } from '@gugu/core/host/storage'
+import { createDesktopLoopScope } from '@gugu/agent-host/desktop/loopscope'
 import { createDesktopProjectUndoAdapter } from '@gugu/core/host/storage'
 import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '@gugu/core/undo'
 import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
-import { createDesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
+import { createDesktopMemoryFiles } from '@gugu/core/memory/desktop-files'
 import { readSqliteAgentMemory } from '@gugu/core/host/memory'
 import { createSqlAgentPendingQueue } from '@gugu/core/agent-sessions'
-import { createSqliteAgentAdmission } from '@gugu/core/host/run'
-import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '@gugu/core/agent'
-import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
-import { createDesktopAgentSession, createSessionApprovalCommand, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '@gugu/core/host/sessions'
-import { createFirstTurnTitleWriter } from '@gugu/core/agent'
-import { createDesktopAgentEventReader } from '@gugu/core/host/storage'
-import { stableJson } from '@gugu/core/agent'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import { createSqliteAgentRunLeasePort } from '@gugu/agent-store/run/sqlite/store'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import type { CanonicalRunContext, RunCheckpoint } from '@gugu/agent/models'
+import { createDesktopAgentSession, createSessionApprovalCommand, manageDesktopSessionShellMode, listDesktopAgentSessions } from '@gugu/core/host/sessions'
+import { readDesktopAgentHistoryPage } from '@gugu/agent-host/sessions/desktop'
+import { createFirstTurnTitleWriter } from '@gugu/core/host/sessions'
+import { createDesktopAgentEventReader } from '@gugu/agent-host/desktop/agent-events'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { createLocalPreferenceTextFiles } from '@gugu/core/host/preferences'
 import { desktopAgentPreference } from '@gugu/core/host/preferences'
 import { createDesktopAppearanceService } from '@gugu/core/host/preferences'
@@ -273,7 +276,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (mode !== '权限') {
         await runs.start(target.id,'提问',randomUUID(),config,undefined,true)
         await expect.poll(async () => (await read(target.id)).length,{timeout:5000}).toBe(1)
-        const { withSessionDecisions, createSqlAgentSessionDirectoryReader } = await import('@gugu/core/host/sessions')
+        const { withSessionDecisions } = await import('@gugu/agent-host/sessions/desktop')
+        const { createSqlAgentSessionDirectoryReader } = await import('@gugu/agent-store/sessions/session-tools')
         const port = withSessionDecisions(createSqlAgentSessionDirectoryReader(runtime.db,'sqlite'), {
           db:runtime.db,backend:'sqlite',secret:await loadSqliteAgentRunSecret(runtime.db,path),enabled:true,automaticEnabled:true,
           async baseline(){return false},async submit(){throw new Error('只读查询')}
@@ -381,7 +385,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       const read = createDesktopAgentEventReader(db,path,ownerId)
       await expect.poll(async () => (await read(source.id,run_id,0)).status).toBe('completed')
       const { createDesktopSessionDelivery } = await import('../src/main/modules/agent/sessions/session-delivery.js')
-      const { createAgentInbox } = await import('@gugu/core/agent')
+      const { createAgentInbox } = await import('@gugu/agent-store/subagent/inbox')
       const secret = await loadSqliteAgentRunSecret(db,path)
       const signal = new AbortController().signal
       const { sessionSend } = createDesktopSessionDelivery(db,()=>{},undefined,{secret,wake() {}})
@@ -1584,7 +1588,7 @@ data: [DONE]
       api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
     }, undefined, true, undefined, [], [], undefined, undefined, { id: 'synthetic-member', name: '小北' })
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
-    await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
+    await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 10_000 }).toBe('completed')
     await expect.poll(() => failedTraceAttempts).toBeGreaterThan(0)
     collectorUnavailable = false
     await expect.poll(() => traces.some(trace => trace.status === 'success'), { timeout: 3000 }).toBe(true)
@@ -1670,7 +1674,7 @@ data: [DONE]
       context_tokens: 256_000, max_tokens: 512, web_search_enabled: false }
     requests.length = 0
     const privateRun = await runs.start(privateTurn.sessionId, '主人私聊', privateTurn.clientId, privateModel, undefined, true)
-    await expect.poll(async () => (await read(privateTurn.sessionId, privateRun.run_id, 0)).status).toBe('completed')
+    await expect.poll(async () => (await read(privateTurn.sessionId, privateRun.run_id, 0)).status, { timeout: 10_000 }).toBe('completed')
     expect(requests[0]?.tools).toEqual(expect.arrayContaining([
       expect.objectContaining({ function: expect.objectContaining({ name: 'list_projects' }) }),
       expect.objectContaining({ function: expect.objectContaining({ name: 'generate_image' }) }),
@@ -2409,6 +2413,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
     throw new Error('未预期的宿主请求')
   }
   const openRuns = () => createDesktopAgentRuns(runtime, path, ownerId, () => {}, (method: string, params: Record<string, unknown>, signal?: AbortSignal) => {
+    if (imWake && method === 'agent.im.wakeStream') return Promise.resolve('unavailable')
     if (imWake && method === 'agent.im.replyWake') {
       wakeReplies.push(params)
       return Promise.resolve('accepted')

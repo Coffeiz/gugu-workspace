@@ -1,4 +1,4 @@
-import { createCanonicalRunner } from './runner.js'
+import { createCanonicalRunner } from './harness/create-harness.js'
 import type { CanonicalRunContext } from './models.js'
 import type { CanonicalContextPorts, CanonicalRunPreparationPorts, AgentRunnerPorts } from './ports.js'
 import type { HarnessExecutorPorts } from '@gugu/sandbox/contracts'

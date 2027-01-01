@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { forgetMemoryEdit } from '@gugu/core/tools'
+import { forgetMemoryEdit } from '@gugu/agent/memory/remember'
 import { normalizeImWorkspaceArgument, parseImWorkspaceDeletion, runImAutomaticModeCommand, runImForgetCommand } from '@gugu/core/im/shortcut'
 import { createImInboundPreflight } from '@gugu/gateway'
 import type { ImPreflightPorts, ImPreflightScope } from '@gugu/gateway'

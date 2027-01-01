@@ -1,6 +1,6 @@
 import { type ByokCredential } from '../../byok/store.js'
 import { randomUUID } from 'node:crypto'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { resolveByokLlm } from './byok.js'

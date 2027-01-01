@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { Json } from '@gugu/core/agent'
-import { applyOwnerReflectionOutput } from '@gugu/core/agent'
+import type { Json } from '@gugu/agent/models'
+import { applyOwnerReflectionOutput } from '@gugu/agent/memory/owner-reflection'
 import { applyImMaintenanceOutput } from '@gugu/core/im-memory-maintenance-apply'
 import {normalizeOwnerPeriodicItems,ownerPeriodicAttemptState,ownerPeriodicSuccessState,type OwnerPeriodicField} from '@gugu/core/owner-periodic'
 import { createLocalImMemoryMaintenanceStorage, imMemoryMaintenanceScopeFileKey } from '../../../admin/memory-apply.js'

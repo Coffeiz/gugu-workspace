@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createInteractionRecoveryWorker, processOneInteraction, type InteractionRecoveryPorts } from '../../../src/runtime/agent-index.js'
+import { createInteractionRecoveryWorker, processOneInteraction, type InteractionRecoveryPorts } from '@gugu/agent/interactions/recovery-worker'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '1', runId: 'run-synthetic' }
 const item = { identity, promptId: 1, claimToken: 'claim-synthetic', secretServerId: null,

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool } from 'pg'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { claimOwnedChatAttachments, readOwnedChatAttachments } from '../../../src/modules/agent/chat/attachments.js'
+import { claimOwnedChatAttachments, readOwnedChatAttachments } from '@gugu/core/sessions/postgres-attachments'
 
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 

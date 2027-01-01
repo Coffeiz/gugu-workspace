@@ -1,13 +1,41 @@
 import type { Block, CanonicalMessage, Json } from './models.js'
 export function copy<T>(value: T): T { return structuredClone(value) }
 
+/**
+ * 历史与出站投影均为普通数据行。文本行只复制标量和空数组，嵌套块、工具、附件仍深复制。
+ * 检查展开后的副本，避免在读取属性时对同一字段取值两次。
+ */
+export function copyMessageRow<T extends object>(row: T): T {
+  const result = { ...row }
+  for (const key in result) {
+    const value = result[key]
+    if (value == null || ['string', 'number', 'boolean'].includes(typeof value)) continue
+    if (!Array.isArray(value) || value.length || Object.keys(value).length) return copy(result)
+    result[key] = [] as unknown as T[typeof key]
+  }
+  return result
+}
+
 export function stableJson(value: unknown): string {
   if (value === null || typeof value !== 'object')
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(stableJson).join(',')}]`
-  return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-    .filter(([, item]) => item !== undefined).map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(',')}}`
+  return stableJsonRecord(value)
+}
+
+/** 仅替换直接字段的编码器，键顺序和 undefined 规则始终与完整编码相同。 */
+export function stableJsonRecord(value: object, encode: (item: unknown) => string = stableJson): string {
+  // 只排序字段名，避免长消息数组的每个字段都生成键值对和多份临时数组。
+  const record = value as Record<string, unknown>
+  let result = '{'
+  for (const key of Object.keys(record).sort()) {
+    const item = record[key]
+    if (item === undefined) continue
+    if (result.length > 1) result += ','
+    result += JSON.stringify(key) + ':' + encode(item)
+  }
+  return result + '}'
 }
 
 export function blocks(value: Json | undefined): Block[] {
@@ -57,16 +85,16 @@ export function unwrapDeliveredText(text: string) {
 }
 
 export function renderCanonicalEvents(messages: readonly CanonicalMessage[]): CanonicalMessage[] {
-  return messages.map(message => {
-    if (!Array.isArray(message.content))
-      return copy(message)
+  return messages.map(input => {
+    const message = copyMessageRow(input)
+    if (!Array.isArray(message.content)) return message
     const source = blocks(message.content)
     const agentMeta = source.find(block => block.type === 'agent-message')
     if (agentMeta) {
       const text = typeof agentMeta.text === 'string' && agentMeta.text
         ? agentMeta.text
         : source.filter(block => block.type === 'text').map(block => String(block.text ?? '')).join('')
-      return { ...copy(message), content: [{ type: 'text', text: formatAgentMessageText({ ...agentMeta, text }) }, ...copy(source.filter(block => block.type === 'image'))] }
+      return { ...message, content: [{ type: 'text', text: formatAgentMessageText({ ...agentMeta, text }) }, ...source.filter(block => block.type === 'image')] }
     }
     const content = source.map(block => {
       const cleaned = Object.fromEntries(Object.entries(block).filter(([, value]) => value != null)) as Block
@@ -83,7 +111,7 @@ export function renderCanonicalEvents(messages: readonly CanonicalMessage[]): Ca
         text = formatAgentMessageText(cleaned)
       return text != null ? { type: 'text', text } : cleaned
     })
-    return { ...copy(message), content }
+    return { ...message, content }
   })
 }
 

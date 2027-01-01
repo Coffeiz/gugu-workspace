@@ -1,3 +1,4 @@
+import { resetRunState } from '@gugu/agent-store/sessions/lifecycle'
 import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { immediateImCommandReply, normalizeImWorkspaceArgument, parseImControlCommand, parseImWorkspaceDeletion, runImSessionApproval, runImForgetCommand } from '@gugu/core/im/shortcut'
 import { CoreError, createWorkspaceDeleter } from '@gugu/core'
@@ -10,18 +11,20 @@ import { createPersistentGoalConfirmation, canonicalAgentCommandName, createImMo
 import { imSessionScopeSql } from '../agent/conversations.js'
 import { createHash, createHmac } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { stableJson, type CanonicalRunContext, type CancellationPort } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CanonicalRunContext } from '@gugu/agent/models'
+import { type CancellationPort } from '@gugu/agent/ports'
 import { resolveImAccess, type ImActorInput } from '@gugu/core/im/access'
 import { imCanUseTool } from '@gugu/agent/scenes/im/index'
 import { submitImChoice, imNativeChoiceFeedback, replyToImMemoryCommand, createImInboundPreflight, type ImPreflightPorts, type ImPreflightScope } from '@gugu/gateway'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import { createAgentInteractionRespondService } from '../../../agent/interactions/respond.js'
-import { createPostgresAgentRunStore } from '../../../agent/run/store.js'
-import { createPostgresImSecretInput, type ImSecretInputPorts } from '../../../agent/interactions/im-secret.js'
-import { agentDispatchSource, decryptAgentDispatchInput, type ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { createInteractionResumeEnqueuer } from '../../../agent/interactions/resume.js'
-import type { InteractionSideEffects } from '../../../agent/interactions/consume.js'
-import { imInteractionScopeSql, imInteractionScopeParameters } from '../../../agent/interactions/replay.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresImSecretInput, type ImSecretInputPorts } from '@gugu/agent-store/interaction/postgres/im-secret'
+import { agentDispatchSource, decryptAgentDispatchInput, type ImAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
+import type { InteractionSideEffects } from '@gugu/agent-store/interaction/postgres/consume'
+import { imInteractionScopeSql, imInteractionScopeParameters } from '@gugu/agent-store/interaction/postgres/replay'
 import { createPostgresImAccess } from '../inbound/access.js'
 import { createPostgresRedisBindingConsumer } from '../inbound/binding.js'
 import { imActorInputForDispatch, type ImAgentReconstructorOptions } from '../agent/reconstruct.js'
@@ -166,7 +169,7 @@ export function createPostgresImControls(options: {
           `SELECT id FROM agent_sessions WHERE ${imSessionScopeSql} ORDER BY updated_at DESC,id DESC LIMIT 1 FOR UPDATE`,
           [scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId])).rows[0]?.id
         if (!session) return { reply: '当前还没有可重置的对话。' }
-        const keys = await resetPostgresImSessionLocked(client, scope.ownerId, session)
+        const keys = await resetPostgresImSessionLocked(resetRunState, client, scope.ownerId, session)
         return keys === null ? { reply: '请先等待当前任务结束或停止任务。' }
           : { reply: '已开启新对话，旧的对话上下文已清空。', keys }
       }, fail)

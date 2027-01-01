@@ -1,4 +1,4 @@
-import { changeAgentMemoryScopeAndEnqueue, invalidateAgentMemoryRag } from '@gugu/core/agent/rag'
+import { changeAgentMemoryScopeAndEnqueue, invalidateAgentMemoryRag } from '@gugu/core/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { normalizeOwnerId } from '../../../shared/owner-context.js'
 import type { ImMemoryMaintenanceApplyPorts } from '../../admin/memory-apply.js'

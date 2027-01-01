@@ -7,10 +7,10 @@ import Fastify from 'fastify'
 import { sql } from 'kysely'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createMemoryClearer } from '@gugu/agent/memory-clear'
-import { buildDocuments } from '@gugu/core/host/memory'
-import { createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
+import { buildDocuments } from '@gugu/agent/rag/adapters/base'
+import { createSqlRagPersistentIndexReader } from '@gugu/core/rag'
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
-import { createSqlRagRebuildWorker, enqueueAgentRagRebuild, invalidateAgentMemoryRag } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker, enqueueAgentRagRebuild, invalidateAgentMemoryRag } from '@gugu/core/rag'
 import { registerMemoryClearRoute } from '../../../src/modules/agent/memory.js'
 
 test('清除记忆只删除认证 owner 的 .agent 树并递增上下文版本', async () => {

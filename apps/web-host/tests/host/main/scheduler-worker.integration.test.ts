@@ -73,7 +73,12 @@ for (const external of [true, false]) test(external
     while (Date.now() < deadline) {
       const result = await pool.query<{ title: string }>(`SELECT title FROM site_notifications WHERE target=$1 ORDER BY title`, [ownerId])
       titles = result.rows.map(row => row.title)
-      if (titles.length >= 2) break
+      if (titles.length >= 2) {
+        // 通知可以先于调度收尾提交。等清理一次性任务和周期执行记录结算后再断言。
+        const once = await pool.query('SELECT id FROM scheduled_tasks WHERE id=1')
+        const recurring = await pool.query("SELECT task_id FROM scheduled_task_fires WHERE task_id=2 AND status='completed'")
+        if (once.rowCount === 0 && recurring.rowCount === 1) break
+      }
       await delay(100)
     }
     await Promise.all(workers.map(worker => worker.close()))

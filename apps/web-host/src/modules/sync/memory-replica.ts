@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import type { Database } from '@gugu/core/data'
-import { invalidateAgentMemoryRagInTransaction } from '@gugu/core/agent/rag'
+import { invalidateAgentMemoryRagInTransaction } from '@gugu/core/rag'
 import { openLocalFile, removeLocalFile, writeLocalFile } from '@gugu/fs/node'
 import { syncPersonalMemory, type MemoryReplicaState } from '@gugu/sync/memory/replica'
 import { maxMemoryValueBytes, personalMemoryFiles, type MemoryFile } from '@gugu/sync/memory/records'

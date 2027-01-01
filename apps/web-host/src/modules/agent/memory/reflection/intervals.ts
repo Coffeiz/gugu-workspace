@@ -1,7 +1,7 @@
 import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/agent/memory/reflection/window'
 import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/agent/memory/owner-reflection-edits'
 import { createHash, randomUUID } from 'node:crypto'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { Pool, PoolClient } from 'pg'
 import { decryptEncryptedString } from '../../../../adapters/security/encrypted-string.js'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
@@ -146,11 +146,11 @@ export function createPostgresWebReflectionIntervals(options: {
   const now = options.now ?? (() => new Date())
   const compactionEnabled = options.compactionEnabled ?? true
 
-  async function enqueue(input: AgentReflectionTurn): Promise<boolean> {
+  async function enqueue(input: AgentReflectionTurn, client: Pick<PoolClient, 'query'> = pool): Promise<boolean> {
     if (!qualifiesReflectionTurn(input)) return false
     const { ownerId, sessionId, runId } = input.identity
     const modelScope = options.modelScope(input.identity, input)
-    const result = await pool.query(`
+    const result = await client.query(`
       INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,pending,idle_due_at)
       SELECT s.id,s.user_id,m.message_seq,jsonb_build_array(jsonb_build_object(
         'userMessageId',m.id::text,'seq',m.message_seq::text,'runId',m.run_id,

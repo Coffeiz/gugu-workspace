@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import { createFileModelSnapshotBoundary, type EffectiveModelConfiguration } from './files.js'
 import { createAtomicAgentModelSnapshot } from './snapshot.js'
 import { bindRecoverableProvider } from './recovery.js'

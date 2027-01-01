@@ -1,4 +1,4 @@
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
 
 /** 精确 ID 只匹配当前 owner 的已挂载附件；无 ID 时仅查询当前会话最近一项。 */

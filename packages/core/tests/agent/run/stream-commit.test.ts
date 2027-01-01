@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ProviderEvent } from '@gugu/agent/models'
-import { projectAgentRunEvent } from '@gugu/agent/run/event-projection'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
 import { collect, deferred, fixture, identity, toolCall, usage } from './fixtures.js'
 
 const tokenEvents = (text: string): ProviderEvent[] =>

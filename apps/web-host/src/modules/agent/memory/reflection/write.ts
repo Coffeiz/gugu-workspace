@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Transaction } from 'kysely'
 import { dataContext } from '@gugu/core/contracts'
-import { enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction } from '@gugu/core/agent/rag'
+import { enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction } from '@gugu/core/rag'
 import { ownerReflectionFiles,
   planOwnerReflectionEdits, type OwnerReflectionFile, type OwnerReflectionFiles } from '@gugu/agent/memory/owner-reflection-edits'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import { openLocalFile, removeLocalTree, writeLocalFile } from '@gugu/fs/node'
 import { lockOwnerMemory, lockOwnerMemoryArchive } from '../../../../shared/owner-memory-lock.js'

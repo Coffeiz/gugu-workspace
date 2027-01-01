@@ -1,12 +1,12 @@
 import type { Pool, PoolClient } from 'pg'
-import type { AgentObservationPort } from '@gugu/core/agent'
+import type { AgentObservationPort } from '@gugu/agent/observation'
 import type { AgentChatInput } from './routes.js'
 import { resolveAgentChatReferences } from '../context/references.js'
 import { bindAgentChatPendingQueue } from './draft.js'
-import { claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from './attachments.js'
+import { claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '@gugu/core/sessions/postgres-attachments'
 import { createPostgresAgentChatPreparation, createPostgresWebChatSession } from './prepare.js'
-import { enqueueAgentRunLocked } from '../run/dispatch.js'
-import { registerAgentRunStartupLocked } from '../run/start.js'
+import { enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
+import { registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
 
 /**
  * Web 聊天的真实 PostgreSQL 准备链：会话、启动登记、消息、RAG job、附件认领、

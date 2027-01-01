@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fixture, collect } from './fixtures.js'
 
-import { createAgentRunToolPorts } from '../../../src/runtime/agent-index.js'
-import type { CanonicalRunPreparationPorts, RunIdentity, ToolPort } from '../../../src/runtime/agent-index.js'
+import { createAgentRunToolPorts } from '@gugu/agent/harness/execution/tool-ports'
+import type { CanonicalRunPreparationPorts, ToolPort } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 
 const capabilityPorts: CanonicalRunPreparationPorts['capabilities'] = {
   workspaceSupported: false,

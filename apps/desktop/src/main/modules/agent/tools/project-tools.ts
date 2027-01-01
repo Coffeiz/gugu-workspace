@@ -1,11 +1,9 @@
-import { confirmBatch } from '@gugu/core/agent'
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
 import { dataContext, type ProjectRecord } from '@gugu/core/contracts'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
-import {
-  describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME,
-  projectDeleteInputSchema, projectDeleteParameters, resolveProject,
-} from '@gugu/core/host/tools'
-import type { ToolDefinition } from '@gugu/core/tools'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { describeProjectDeleteTargets, PROJECT_DELETE_DESCRIPTION, PROJECT_DELETE_TOOL_NAME, projectDeleteInputSchema, projectDeleteParameters } from '@gugu/agent/tools/projects/delete-project'
+import { resolveProject } from '@gugu/agent/tools/projects/selector'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { SqlDataRuntime } from '@gugu/core/data'
 
 /**

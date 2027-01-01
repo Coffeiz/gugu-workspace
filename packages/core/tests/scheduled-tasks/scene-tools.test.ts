@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createScheduledTaskRunToolPorts } from '../../src/tasks/scene-tools.js'
+import { createScheduledTaskRunToolPorts } from '@gugu/agent-host/tools/scheduled'
 import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import type { ScheduledShellBinding } from '@gugu/agent/scenes/task/shell'
 

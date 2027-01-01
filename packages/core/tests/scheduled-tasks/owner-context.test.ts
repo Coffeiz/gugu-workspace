@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { agentPromptPreferenceFields, createWebAgentContextBuilder, type ContextDataPorts } from '../../src/runtime/agent-index.js'
+import { agentPromptPreferenceFields } from '@gugu/agent/context/prompt-format'
+import { createWebAgentContextBuilder } from '@gugu/agent/context/builder'
+import { type ContextDataPorts } from '@gugu/agent/ports'
 import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
 
 const identity = { ownerId: 'owner', sessionId: 'scheduled-task:7', runId: 'run' }

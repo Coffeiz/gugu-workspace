@@ -4,8 +4,8 @@ import { sql, type Kysely } from 'kysely'
 import { sampleShell, shellActivity } from '@gugu/sandbox/activity'
 import type { Database } from '../data/schema.js'
 import type { RunIdentity, ToolResult } from '@gugu/agent/models'
-import { createAgentRunCodec } from '@gugu/agent/run/codec'
-import { createAgentInbox } from '@gugu/subagent-store/inbox'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
+import type { SubagentInboxTransactionalPort } from '@gugu/agent/subagent/state/inbox'
 import { ShellLog, logText, pageLog } from '@gugu/agent/tools/shell/log'
 import { ShellWatchdog, quietSeconds } from '@gugu/agent/tools/shell/watchdog'
 import { backgroundTimeout, validBackgroundTimeout } from '@gugu/agent/tools/shell/limits'
@@ -70,17 +70,16 @@ export class BackgroundShell {
   // 只保留最近一次分页的已脱敏文本，每页仍从数据库验证任务归属和存在性。
   private page?: { key: string; text: string; timer: NodeJS.Timeout }
   private codec
-  private inbox
   private timer?: NodeJS.Timeout
   private closing = false
   constructor(
+    private inbox: Pick<SubagentInboxTransactionalPort<Db>, 'enqueueShell'>,
     private db: Db,
     secret: string,
     private wake: (who: RunIdentity) => void | Promise<void>,
     private engine: 'sqlite' | 'postgres' = 'sqlite',
   ) {
     this.codec = createAgentRunCodec(secret)
-    this.inbox = createAgentInbox(db, secret)
   }
   // 包括排队、运行和终态回执提交期间，防止开发热重载提前关闭宿主。
   hasLiveTasks() {

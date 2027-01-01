@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { CanonicalCompletionInput } from '@gugu/core/agent'
-import { clearRedisAgentReflectionSession, createRedisAgentReflectionInbox, createRedisAgentReflectionQueue, createWebAgentReflectionFinalizer } from '../../../src/modules/agent/memory/reflection/queue.js'
+import { clearRedisAgentReflectionSession, createRedisAgentReflectionInbox, createRedisAgentReflectionQueue, stageWebReflection } from '../../../src/modules/agent/memory/reflection/queue.js'
 
 import { createRedisLeaseCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createOwnerReflectionWork } from '../../../src/modules/agent/memory/reflection/work.js'
@@ -243,43 +242,39 @@ test('Owner 反思拆批后保持证据顺序，版本冲突时保留原证据�
   } finally { await clearRedisAgentReflectionSession(commands, ownerId, sessionId) }
 })
 
-test('Web reflection finalizer queues only the persisted anchor for the current Run', async () => {
-  const input = {
-    identity, modelIdentity: 'synthetic-model', accessScopeHash: 'synthetic-scope', requestSystemPrompt: '', requestTools: [],
-    request: { area: { entries: [
-      { source: 'restored_history', persistedMessageId: '40' },
-      { source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '41' },
-      { source: 'runtime', persistencePolicy: 'request_only', persistedMessageId: null },
-    ] } },
-    projection: null, text: '这次回复。', providerContextInput: null, providerCompacted: false, hadTools: true,
-  } as unknown as CanonicalCompletionInput
-  const queries: unknown[][] = []
-  const queued: unknown[][] = []
-  let diagnostics = 0
-  const complete = createWebAgentReflectionFinalizer({
-    pool: { async query(_sql: string, args: unknown[]) { queries.push(args); return { rows: [{ content: '用户的原始请求' }] } } } as never,
-    enqueue: async (...args) => { queued.push(args); return true }, diagnose: () => { diagnostics++ },
-  })
-
-  await complete(input, true)
-
-  assert.deepEqual(queries, [[identity.ownerId, '42', '41', identity.runId]])
-  assert.equal(queued.length, 1)
-  assert.deepEqual(queued[0]?.[0], { ...scope, identity, userMessageId: '41', userMessage: '用户的原始请求', usedTools: true })
-  assert.equal(diagnostics, 0)
+test('Web 反思只登记当前运行的可信原话并沿用提交事务，跳过无权限、临时、错位和未成功的锚点', async () => {
+  const client = {} as Parameters<ReturnType<typeof stageWebReflection>>[0]
+  const entries = [
+    { source: 'restored_history', persistedMessageId: '40' },
+    { source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '41' },
+    { source: 'runtime', persistencePolicy: 'request_only', persistedMessageId: null },
+  ]
+  const history = { context: { ...scope, identity, prepared: { area: { entries } } }, text: '这次回复。', outcome: 'success' } as unknown as Parameters<ReturnType<typeof stageWebReflection>>[2]
+  const checkpoint = { replyState: { anyToolCalled: true } } as Parameters<ReturnType<typeof stageWebReflection>>[3]
+  const anchor = { id: '41', content: '用户的原始请求' }
+  let enabled = false
+  const queued: unknown[] = []
+  const stage = stageWebReflection(async (turn, tx) => {
+    assert.equal(tx, client)
+    queued.push(turn)
+    return true
+  }, () => enabled)
+  await stage(client, identity, history, checkpoint, anchor)
+  enabled = true
+  await stage(client, identity, { ...history, outcome: 'interruption' }, checkpoint, anchor)
+  await stage(client, identity, { ...history, text: ' ' }, checkpoint, anchor)
+  await stage(client, identity, history, checkpoint, { ...anchor, id: '40' })
+  await stage(client, identity, history, checkpoint)
+  assert.equal(queued.length, 0)
+  await stage(client, identity, history, checkpoint, anchor)
+  assert.deepEqual(queued, [{ ...scope, identity, userMessageId: '41', userMessage: '用户的原始请求', usedTools: true }])
 })
 
-test('Web reflection finalizer skips restricted contexts and never fails a completed Run on queue errors', async () => {
-  let queries = 0, diagnostics = 0
-  const complete = createWebAgentReflectionFinalizer({
-    pool: { async query() { queries++; return { rows: [{ content: '请求' }] } } } as never,
-    enqueue: async () => { throw new Error('synthetic Redis failure') }, diagnose: () => { diagnostics++ },
-  })
-  const input = { identity, text: '回复', hadTools: false, request: { area: { entries: [{ source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '1' }] } } } as unknown as CanonicalCompletionInput
-
-  await complete(input, false)
-  assert.equal(queries, 0)
-  await complete(input, true)
-  assert.equal(queries, 1)
-  assert.equal(diagnostics, 1)
+test('Web 反思在终态事务内写入，存储失败时不能发布虚假的已提交回执', async () => {
+  const stage = stageWebReflection(async () => { throw new Error('合成数据库故障') }, () => true)
+  const history = { text: '回复', outcome: 'success', context: { ...scope, identity, prepared: { area: {
+    entries: [{ source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: '41' }],
+  } } } } as unknown as Parameters<typeof stage>[2]
+  await assert.rejects(stage({} as Parameters<typeof stage>[0], identity, history,
+    { replyState: { anyToolCalled: false } } as Parameters<typeof stage>[3], { id: '41', content: '原话' }), /合成数据库故障/)
 })

@@ -3,14 +3,17 @@ import { DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import { readTransferFiles } from '@gugu/core/host/sessions'
 import type { ReadTransfer } from '@gugu/agent/attachments/transfer'
 import { createWorkspaceFileReads } from '../modules/workspaces/files.js'
-import { boundPostgresSession, withSessionDecisions, sessionAutomatic } from '@gugu/core/host/sessions'
-import { createViewedImageCache } from '@gugu/core/agent'
+import { boundPostgresSession } from '@gugu/agent-store/subagent/session-binding'
+import { withSessionDecisions } from '@gugu/agent-host/sessions/desktop'
+import { sessionAutomatic } from '@gugu/core/host/sessions'
+import { createViewedImageCache } from '@gugu/core/host/tools'
 import { bindMediaSource } from '@gugu/agent/tools/files/media-source'
 import {sessionCatalog} from '../modules/byok/service.js'
 import {configureSession} from '../modules/agent/tools/session-settings.js'
-import { BackgroundShell, manageBackground } from '@gugu/core/agent'
+import { BackgroundShell } from '@gugu/agent-host/sessions/shell'
+import { manageBackground } from '@gugu/core/host/sessions'
 import { createWebReflection } from './reflection.js'
-import { filterConfiguredAgentTools } from '@gugu/core/agent'
+import { filterConfiguredAgentTools } from '@gugu/agent/tools/configuration'
 import { createWebOwnerTools } from './owner-tools.js'
 import { modelNetwork } from '@gugu/model-gateway'
 import { sessionModelChoice } from '../modules/byok/model-catalog.js'
@@ -21,22 +24,32 @@ import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
 import { createOrganizeMailTool, createUnpinMessageTool } from '@gugu/core/tools'
-import { createSessionPins, createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createSessionPins } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { createWebProjectWorkspaceBinding } from '../modules/workspaces/project-links.js'
-import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
+import { registerWebSubagentStartup } from '@gugu/agent-store/run/postgres/start'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
 import { createWebSearcherFileAccess } from '../modules/agent/tools/files/searcher.js'
-import { createPostgresInteractionActivator } from '../modules/agent/interactions/activate.js'
-import { agentDispatchReadyChannel } from '@gugu/agent/worker'
-import { createAgentInbox, createDelegatedAgentHarness, searcherPreset, createSubagentDeliveryStore, createSubagentService, createSubagentServiceTools } from '@gugu/core/agent'
-import type { CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
+import { agentDispatchReadyChannel } from '@gugu/agent-host/worker'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { createDelegatedAgentHarness } from '@gugu/agent/subagent/runner'
+import { searcherPreset } from '@gugu/agent/subagent/searcher/context'
+import { createSubagentDeliveryStore } from '@gugu/agent-store/subagent/registration'
+import { createSubagentService } from '@gugu/agent/subagent/service'
+import { createSubagentServiceTools } from '@gugu/agent-store/subagent/tools'
+import type { CanonicalRunContext, RunIdentity } from '@gugu/agent/models'
 import { connectProviderHarness } from '@gugu/agent/providers/index'
-import { createToolRegistry, createHttpGetTool, createAgentShellTool, createListMailTool } from '@gugu/core/tools'
-import { createRedisAgentRunCancellationPort, isWebSubagentParentCancelled } from '../modules/agent/run/cancel.js'
-import { createPostgresAgentRunLeasePort } from '../modules/agent/run/lease.js'
-import { recordAgentUsage } from '../modules/agent/run/usage.js'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createHttpGetTool } from '@gugu/agent/tools/web/index'
+import { createAgentShellTool } from '@gugu/agent/tools/shell/index'
+import { createListMailTool } from '@gugu/agent/tools/email/list'
+import { createRedisAgentRunCancellationPort } from '@gugu/agent-host/postgres/cancel'
+import { isWebSubagentParentCancelled } from '@gugu/agent-store/run/postgres/control'
+import { createPostgresAgentRunLeasePort } from '@gugu/agent-store/run/postgres/lease'
+import { recordAgentUsage } from '@gugu/agent-store/run/postgres/usage'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { canvasConfirmationLabels, createPresentFileTool, createSaveAttachmentTool } from '@gugu/core/tools'
 import { type SessionWorker } from '../workers/admission.js'
@@ -44,13 +57,16 @@ import { createOwnerFileTools } from '../modules/agent/tools/owner.js'
 import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 import type { ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { createNodeProviderTransport, createNodeProviderTransportFactory, isPublicAddress } from '@gugu/model-gateway/node'
 import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
-import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, projectChatFileWorkspace, stableJson } from '@gugu/core/agent'
+import { AgentRunError } from '@gugu/agent/models'
+import { agentPromptPreferenceFields, projectChatFileWorkspace } from '@gugu/agent/context/prompt-format'
+import { createFirstTurnTitleWriter } from '@gugu/core/host/sessions'
+import { canonicalHistoryDigest as digest } from '@gugu/agent/context/history/digest'
 import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/model-gateway/providers'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -62,7 +78,9 @@ import { createConfiguredByokEnvelope, readConfiguredByokMasterKeys } from '../m
 import { createPostgresAgentEmbeddingSettingsResolver } from '../modules/byok/store.js'
 import { createAgentRagEmbeddingTransportFactory } from '../modules/agent/rag/transport.js'
 import { createWebAgentSkillDeleteStorage } from '../modules/skills/agent-storage.js'
-import { createDurableFileSkillDeletePort, createFileSkillDeleteTool, describeFileSkillDeleteTarget } from '@gugu/core/tools'
+import { createDurableFileSkillDeletePort } from '@gugu/core/tools'
+import { createFileSkillDeleteTool } from '@gugu/agent/tools/skill-management/file-delete'
+import { describeFileSkillDeleteTarget } from '@gugu/agent/tools/skill-management/file-delete-target'
 import { createLocalAgentRememberPort } from '../modules/agent/tools/memory/write.js'
 import { createAgentSkillRuntimePorts, createBuiltinSkillDefinitions, createFileSkillDefinitions, formatBuiltinSkillIndex, isUserSkillBundleEnabled } from '@gugu/core/skills'
 import { createSafeEgressSettingsReader } from '../modules/admin/network.js'
@@ -72,13 +90,17 @@ import { createGlobalSearchOperations } from '@gugu/search'
 import { type WebUiConfig } from '../config.js'
 import { readConfigOverride, resolveConfigOverridePath } from '../adapters/config/config-override-file.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
-import { createKnowledgeDeleteTool, createProjectDeleteTool, createClientDeletePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary, createWebLinkButtonDeliveryPort, createUndoLastActionTool } from '@gugu/core/tools'
+import { createKnowledgeDeleteTool } from '@gugu/agent/tools/knowledge/index'
+import { createProjectDeleteTool, createClientDeletePort, createMcpManagementTool, createMcpManagementCreateOperations, createMcpManagementRemoveOperations, createMcpManagementEditOperations, createScheduledTaskDeleteTool, formatScheduledTaskDeleteSummary } from '@gugu/core/tools'
+import { createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createUndoLastActionTool } from '@gugu/agent/tools/undo/index'
 import { createHostCoreUndoOperations } from '../modules/undo/service.js'
 import { createLocalSkillUndoStorage } from '../modules/skills/undo-storage.js'
 import { createLocalFileUndoStorage } from '../modules/files/storage/undo.js'
 import { createRuntimeUndoTransactionPort } from '@gugu/core/undo'
 import { createAgentMemoryVectorSearchFactory } from '../modules/agent/memory/vectors.js'
-import { createScheduledTaskContextLoader, scheduledTaskSupportsFileDelivery } from '@gugu/core/agent/scenes/task'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
+import { scheduledTaskSupportsFileDelivery } from '@gugu/agent/scenes/task/execute'
 import { createWebScheduledTaskAgentAttempt } from '../modules/scheduled-tasks/run/attempt.js'
 import { createWebScheduledTaskContextSources } from '../modules/scheduled-tasks/run/context.js'
 import { createWebScheduledTaskToolResources } from '../modules/scheduled-tasks/run/tools.js'
@@ -93,7 +115,7 @@ import { createAgentImChannelLoader } from '../modules/agent/context/channels.js
 import { createLocalPreferenceTextFiles } from '../modules/preferences/persistence/personality-files.js'
 import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver } from '../modules/agent/context/message.js'
 import { createWebHistoryImageReplayPort } from '../modules/agent/context/history-images.js'
-import { withHistoryImageReferences } from '@gugu/core/agent'
+import { withHistoryImageReferences } from '@gugu/agent/context/history/image-replay'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
@@ -105,20 +127,20 @@ import { createConfiguredWebAgentProviderBinding } from '../modules/agent/llm/co
 import { createWebAgentSearchPorts } from '../modules/agent/tools/search.js'
 import { createWebAgentCanvasWritePorts } from '../modules/agent/tools/canvas.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation, createWebDelegatedConfirmationAuthorization } from '../modules/agent/tools/confirm.js'
-import type { AgentRunBinding } from '@gugu/core/agent'
+import type { AgentRunBinding } from '@gugu/agent/harness/lifecycle/reconstruct'
 import { createAgentShellSnapshotReader, readAgentSessionShell } from '../modules/agent/sandbox/snapshot.js'
 import { createPostgresTrustedIntentStore } from '../modules/agent/interactions/intents.js'
 import { createTrustedPromptDescriptions } from '../modules/agent/interactions/prompts.js'
-import { createAgentInteractionDescription } from '@gugu/core/agent'
-import { createPostgresInteractionProjection } from '../modules/agent/interactions/projection.js'
+import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
+import { createPostgresInteractionProjection } from '@gugu/agent-store/interaction/postgres/projection'
 import { createAgentInteractionRespondService } from '../modules/agent/interactions/respond.js'
 import { createRedisProviderContinuationStore } from '../modules/agent/run/continuation.js'
 import { createPostgresAgentInteractionCommandEffects } from '../modules/agent/interactions/effects.js'
 import { createAgentSecretInteractionService } from '../modules/agent/interactions/secret.js'
-import { createInteractionResumeEnqueuer } from '../modules/agent/interactions/resume.js'
-import { createPostgresSecretInteraction } from '../modules/agent/interactions/secrets.js'
-import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
-import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
+import { createInteractionResumeEnqueuer } from '@gugu/agent-store/interaction/postgres/resume'
+import { createPostgresSecretInteraction } from '@gugu/agent-store/interaction/postgres/secrets'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createWebMediaReaders, createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { createModelTransportPool, modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
@@ -127,7 +149,7 @@ import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
 import { createWebAgentSaveAttachmentPort } from '../modules/agent/tools/files/save.js'
 import { createWebAgentRecentAttachmentsPort } from '../modules/agent/tools/files/recent.js'
-import { projectAgentRunEvent } from '../modules/agent/run/events.js'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import {
 createPostgresProjectUpdateRuntime,
@@ -148,7 +170,8 @@ import { extractOfficeText } from '@gugu/core/files/office-text'
 import { createWebAgentDiskDownloadTool } from '../modules/agent/tools/files/download.js'
 import { createPublicAgentEgress } from '../adapters/network/safe-egress-proxy.js'
 import { createRedisAgentCancellationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
-import { createWebAgentLog, writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'
+import { createWebAgentLog } from '../modules/agent/run/diagnostics.js'
+import { writeTimestampedAgentDiagnostic } from '@gugu/agent-host/postgres/diagnostics'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import type { createMindServices } from './mind.js'
 import { booleanSetting, objectSetting, serverTimezoneSetting } from './settings.js'
@@ -290,7 +313,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const interactionActivation = {
       ...createAgentInteractionDescription(trustedPrompts),
       ...(readMcpSettings().enabled === true ? {
-        async cancelPendingSecrets(client: PoolClient, identity: import('@gugu/core/agent').RunIdentity) {
+        async cancelPendingSecrets(client: PoolClient, identity: import('@gugu/agent/models').RunIdentity) {
           await client.query(`UPDATE mcp_secret_inputs SET status='cancelled', encrypted_payload='', payload_nonce='', encrypted_data_key=''
             WHERE user_id=$1 AND session_id=$2 AND status IN ('pending_choice','awaiting_secret')`, [identity.ownerId, identity.sessionId])
         },
@@ -600,7 +623,7 @@ export async function createAgentServices(options: AgentDependencies) {
             event: 'agent.tools.shell_unavailable', attributes: { shellAvailabilityReason: reason } })
         } catch { /* 诊断日志不可影响工具装配。 */ }
       }
-      const authorizeFiles = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal,
+      const authorizeFiles = async (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal,
         report?: (reason: string) => void) => {
         signal.throwIfAborted()
         if (identity.ownerId !== lease.identity.ownerId || identity.sessionId !== lease.identity.sessionId
@@ -612,7 +635,7 @@ export async function createAgentServices(options: AgentDependencies) {
       }
       const readShell = (identity: RunIdentity, report?: typeof diagnose) =>
         readAgentSessionShell(readAgentShellSnapshot, identity, lease.input.source === 'web', sessionAutomaticMode, report)
-      const read = async (identity: import('@gugu/core/agent').RunIdentity, signal: AbortSignal) => {
+      const read = async (identity: import('@gugu/agent/models').RunIdentity, signal: AbortSignal) => {
         if (!await authorizeFiles(identity, signal, diagnose)) return null
         const snapshot = await readShell(identity)
         signal.throwIfAborted()
@@ -847,7 +870,6 @@ export async function createAgentServices(options: AgentDependencies) {
         describe: canConfirm ? interactionActivation.describe : undefined,
       }
     }
-    const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
     const noUnisolatedExecution = {
       async authorize() { throw Object.assign(new Error('Web Agent 执行能力未启用'), { code: 'denied' }) },
       executor: { async execute() { throw new Error('Web Agent 执行能力未启用') } },
@@ -856,10 +878,11 @@ export async function createAgentServices(options: AgentDependencies) {
     const baseContext = {
       digest,
       nextId: randomUUID,
-      finalization: { async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
+      finalization: { requestMode: 'summary' as const, async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
       references: withHistoryImageReferences(withViewMediaReferences({
-        async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
-        async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
+        mediaOnly: true,
+        async dehydrate(entry: import('@gugu/agent/models').MessageEntry) { return entry.message },
+        async hydrate(entry: import('@gugu/agent/models').MessageEntry) { return entry.message },
       }), replayImages),
       preparation: {
         async buildRag() { return { tail: [] } },
@@ -871,7 +894,7 @@ export async function createAgentServices(options: AgentDependencies) {
       currentRequest() { return null },
       async stageContinuation() { throw new Error('Web Agent Provider 续接服务未绑定') },
       async releaseContinuations() {},
-      diagnoseCompactionFailure(input: { identity: import('@gugu/core/agent').RunIdentity; revision: number; contextInput: number | null }) {
+      diagnoseCompactionFailure(input: { identity: import('@gugu/agent/models').RunIdentity; revision: number; contextInput: number | null }) {
         agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.context.compaction_failed',
           attributes: { reason: 'summary_failed', revision: input.revision, contextInput: input.contextInput } })
       },
@@ -911,7 +934,7 @@ export async function createAgentServices(options: AgentDependencies) {
       },
       builder: {
         now: Date.now,
-        staticPrompt(selection: import('@gugu/core/agent').ContextSourceSelection, _identity: import('@gugu/core/agent').RunIdentity, style: import('@gugu/core/agent').Json = {}, timezone?: string) {
+        staticPrompt(selection: import('@gugu/agent/models').ContextSourceSelection, _identity: import('@gugu/agent/models').RunIdentity, style: import('@gugu/agent/models').Json = {}, timezone?: string) {
           const prompts = readPrompts()
           return {
             ...prompts,
@@ -1068,7 +1091,7 @@ export async function createAgentServices(options: AgentDependencies) {
             saveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({ pool, core, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment, lease })),
             presentFile: createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }),
-            time: { now: () => new Date(), timezone: (identity: import('@gugu/core/agent').RunIdentity) => context.loadTimezone(identity) },
+            time: { now: () => new Date(), timezone: (identity: import('@gugu/agent/models').RunIdentity) => context.loadTimezone(identity) },
             linkButtons: createWebLinkButtonDeliveryPort(async candidate => candidate.ownerId === lease.identity.ownerId
               && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId),
             skills: await createAgentSkillRuntimePorts({
@@ -1088,7 +1111,6 @@ export async function createAgentServices(options: AgentDependencies) {
         enqueue: reflection.enqueue,
         stageCompaction: reflection.stageCompaction,
         enabled: () => !!ownerReflectionWork && canRebuildAgentMemoryIndex(),
-        diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思队列不可用'),
       },
       remaining: {
         context: {
@@ -1122,7 +1144,7 @@ export async function createAgentServices(options: AgentDependencies) {
               return { ...brief, mcpReminder: enabled ? mcpServiceReminder(await mcpSkillTools.services(identity.ownerId)) : '' }
             },
           },
-          formatPrefix({ original }: { original: import('@gugu/core/agent').PrepareContextInput }) { return original.fixedPrefix },
+          formatPrefix({ original }: { original: import('@gugu/agent/models').PrepareContextInput }) { return original.fixedPrefix },
         },
         materialize: createWebCurrentMessageMaterializer(pool, {
           storageRoot: config.storageLocalPath,
@@ -1375,7 +1397,7 @@ export async function createAgentServices(options: AgentDependencies) {
       project: event => projectAgentRunEvent(event, { interaction: event => interactionProjection.interaction(event) }),
       diagnose: code => writeTimestampedAgentDiagnostic('Web Agent 运行生命周期失败', code),
     })
-    const interactionRunStore = createPostgresAgentRunStore<import('@gugu/core/agent').CanonicalRunContext>(pool, config.secretKey, {
+    const interactionRunStore = createPostgresAgentRunStore<import('@gugu/agent/models').CanonicalRunContext>(pool, config.secretKey, {
       async writeHistory() { throw new Error('只读交互恢复 store 不接受历史写入') },
     })
     const enqueueInteractionResume = createInteractionResumeEnqueuer(interactionRunStore, true)

@@ -50,6 +50,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
       if (!action) {
         const account = JSON.stringify([session.origin, session.accountId])
         const current = await core.request<LocalStatus>('projects.sync.desktop', { action: 'status', account })
+        if (current.blocked) return current
         if (!current.bound) action = { action: session.workspaceSync ? 'enable-all' : 'enable-auto' }
       }
       if (!session.workspaceSync)

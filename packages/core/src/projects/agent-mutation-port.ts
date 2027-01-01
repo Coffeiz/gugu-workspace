@@ -13,7 +13,7 @@ import { applyAgentProjectUpdateInTransaction } from './project-update.js'
 import { createKyselyProjectUpdateTransaction } from './update-store.js'
 import { prepareProjectStageChange } from './stages.js'
 import { projectResponse } from './project-projection.js'
-import { projectPersistentToolResult, redactToolError } from '@gugu/agent/core'
+import { projectPersistentToolResult, redactToolError } from '@gugu/agent/harness/index'
 import { resolveProject } from '@gugu/agent/tools/projects/selector'
 import type { ProjectMutationIntent, ProjectMutationOutcome, ProjectMutationPort } from './agent-tools.js'
 

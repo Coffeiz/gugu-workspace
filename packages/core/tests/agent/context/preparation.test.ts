@@ -1,6 +1,10 @@
 import { describe,expect,it,vi } from 'vitest'
-import type { AgentObservation,CapabilityPreparationPorts,PreparationIdentity,RunIdentity } from "../../../src/runtime/agent-index.js"
-import { createCanonicalRunLoader,discoverToolsAndRecall,prepareContext,prepareRunCapabilities,stableJson } from "../../../src/runtime/agent-index.js"
+import type { AgentObservation } from '@gugu/agent/observation'
+import type { CapabilityPreparationPorts } from '@gugu/agent/ports'
+import type { PreparationIdentity, RunIdentity } from '@gugu/agent/models'
+import { createCanonicalRunLoader, discoverToolsAndRecall, prepareRunCapabilities } from '@gugu/agent/context/prepare'
+import { prepareContext } from '@gugu/agent/context/assemble'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 
 const identity: PreparationIdentity = {
   ownerId: '小北',

@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 
 import { dataContext } from '@gugu/core/contracts'
 
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 
-import { redactToolError } from '@gugu/core/agent'
+import { redactToolError } from '@gugu/agent/harness/index'
 
 import type { AdminIndexRedisCommands } from './index-rebuild.js'
 

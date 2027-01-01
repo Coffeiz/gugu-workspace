@@ -1,5 +1,6 @@
+import { pruneSettledPromptsLocked } from '@gugu/agent-store/interaction/postgres/recovery'
 import type {Pool,PoolClient} from 'pg'
-import type {RunIdentity} from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import {withBorrowedAgentPostgres} from '@gugu/core/data'
 import {enqueueAttachmentCleanup,processAttachmentCleanup} from '../../../agent/attachments/retention.js'
 import {normalizeFileOwnerId} from '../../../files/store.js'
@@ -141,8 +142,7 @@ export function createImHistoryRetention(options:ImHistoryRetentionOptions){
      const removed=await client.query('DELETE FROM agent_messages WHERE session_id=$1 AND id=ANY($2::integer[])',[target.session_id,ids]);if(removed.rowCount!==ids.length)throw invalid()
     }
     more=(await client.query(candidates,[target.user_id,target.session_id,summary.baseline])).rows.length>0
-    if(!more){const removed=await client.query(`DELETE FROM interaction_prompts WHERE user_id=$1 AND session_id=$2
-      AND status IN('resolved','expired','cancelled') AND created_at<(SELECT min(created_at) FROM agent_messages WHERE session_id=$2 AND role<>'summary')`,[target.user_id,target.session_id]);interactions=removed.rowCount??0}
+    if(!more){interactions = await pruneSettledPromptsLocked(client, target.user_id, target.session_id)}
    }
    await client.query(`UPDATE gugu_im_history_retention_targets SET completed_generation=CASE WHEN $3 THEN completed_generation ELSE generation END,
     attempts=0,next_attempt_at=clock_timestamp() WHERE user_id=$1 AND session_id=$2`,[target.user_id,target.session_id,more])

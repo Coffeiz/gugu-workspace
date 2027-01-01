@@ -1,7 +1,10 @@
 import { modelNetwork } from '@gugu/model-gateway'
 import { isVerifiedImOwner } from '@gugu/agent/scenes/im/index'
-import { createViewedImageCache, createViewMediaTool, describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/core/agent'
-import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
+import { createViewedImageCache } from '@gugu/core/host/tools'
+import { createViewMediaTool } from '@gugu/agent/tools/files/view-media'
+import { describeAskUserPrompt, privateImAskUserPolicy, imAskUserPolicy } from '@gugu/agent/interactions/prompt-description'
+import { createDurableImLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
+import { createImSendFileTool } from '@gugu/agent/tools/files/send-file'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createPostgresFileReadOperations } from '../../../files/browse.js'
 import { createPublicAgentEgress } from '../../../../adapters/network/safe-egress-proxy.js'
@@ -17,19 +20,24 @@ import type { ChartRequest } from '@gugu/charts/render'
 import { createAgentCalendarReader, createKyselyCalendarAgentReadPort, createKyselyCalendarReadPort } from '@gugu/core/calendar'
 import { createAgentMindReader, createSqlMindCanvasReader } from '@gugu/core/mind'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { buildAgentStaticPrompt, createCompactionSummarizer, projectPersistentToolResult, redactToolError, stableJson,
-  type AgentObservationPort, type PreparedToolDefinition, type CanonicalRunContext, type CanonicalRunPreparationPorts, type RunIdentity, type Json } from '@gugu/core/agent'
+import { buildAgentStaticPrompt } from '@gugu/agent/context/prompt-format'
+import { createCompactionSummarizer } from '@gugu/agent/context/compaction'
+import { projectPersistentToolResult, redactToolError } from '@gugu/agent/harness/index'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type AgentObservationPort } from '@gugu/agent/observation'
+import { type PreparedToolDefinition, type CanonicalRunContext, type RunIdentity, type Json } from '@gugu/agent/models'
+import { type CanonicalRunPreparationPorts } from '@gugu/agent/ports'
 import { ProviderError, ProviderStreamSanitizer, adapterFor, stripThinking, type ProviderWire, type ProviderTransport } from '@gugu/model-gateway/providers'
 import { modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 import { createNodeProviderTransportFactory } from '@gugu/model-gateway/node'
 import { imDisplayPolicy, imActorInputFromPayload, type ImActor } from '@gugu/core/im/access'
-import type { ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
+import type { ImAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
 import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '../../../agent/tools/mcp/ports.js'
 import type { createMcpRuntime } from '../../../mcp/runtime.js'
 import { createAgentToolRegistry, type ImOwnerToolFactory } from '../../../agent/tools/registry.js'
 import { withViewMediaReferences } from '../../../agent/tools/files/media.js'
 import { createProjectFileOverviewPort } from '../../../agent/tools/overview.js'
-import { agentContextSnapshotPrefix } from '@gugu/core/agent'
+import { agentContextSnapshotPrefix } from '@gugu/agent/context/builder'
 import { createRedisAgentCancellationCommands, createRedisEventPublisher } from '../../../../adapters/cache/redis-events.js'
 import { createLocalImMemorySource } from '../memory/source.js'
 import { createImMessageMaterializer } from '../inbound/message.js'
@@ -62,7 +70,7 @@ import type { ImAttachmentScope } from '../inbound/attachments.js'
 import { createImSaveAttachmentTool } from './downloads.js'
 import { createImHarnessExecutorPorts, type ImHarnessSandbox } from './execute.js'
 import { persistRunCompaction } from '../../../agent/chat/compact.js'
-import { createCanonicalHistoryWriter } from '../../../agent/chat/write.js'
+import { createCanonicalHistoryWriter } from '@gugu/agent-host/postgres/history'
 import { createProviderReasoningPersistence } from '../../../agent/run/reasoning/active.js'
 import type { PoolClient } from 'pg'
 import { createImRuntimeBindingStore } from './store.js'
@@ -534,7 +542,8 @@ export function createImProductionResources(options: ImProductionResourcesOption
           diagnoseCompactionFailure: () => options.diagnose('im_compaction_failed'),
         }
       } },
-      runtime: { clock: { now: () => new Date().toISOString() }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
+      runtime: { runOrigin: 'im', replyRoute: selection.contextPolicy.loadOwnerContext ? 'owner' : 'remote',
+        clock: { now: () => new Date().toISOString() }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
         presentError: error => error instanceof ProviderError && error.code === 'insufficient_credits'
           ? { code: error.code, text: '咕咕云余额不足，请在咕咕客户端查看额度。' }
           : ({ code: 'im_run_failed', text: '本次处理未完成，请稍后重试。' }), presentToolResult: async value => projectPersistentToolResult(value),
@@ -543,7 +552,8 @@ export function createImProductionResources(options: ImProductionResourcesOption
             const status = event.type === 'interaction_required' ? 'waiting'
               : event.type !== 'final' ? 'running' : event.payload.status === 'completed' ? 'completed' : 'failed'
             if (!await publisher.publishAgentRunChanged({ ownerId: identity.ownerId, sessionId: Number(identity.sessionId),
-              runId: identity.runId, status })) options.diagnose('im_runtime_event_pending')
+              runId: identity.runId, status,
+              ...(event.type === 'final' ? { notification: event.payload.notification === 'reply' ? 'reply' : 'none' } : {}) })) options.diagnose('im_runtime_event_pending')
           }
           if (['final', 'interaction_required', 'run_resumed'].includes(event.type)
             && !await publisher.publishResourceChanged({ ownerId: identity.ownerId, resource: 'sessions', operation: 'refresh',

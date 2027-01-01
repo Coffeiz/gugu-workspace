@@ -1,15 +1,15 @@
+import type { AdmissionPort, DelegationPort } from '../sessions/agent-ports.js'
+import { deriveInteractionActionToken } from '@gugu/agent/interactions/action-token'
+import { backgroundWaitAnchorKind, desktopImTimestamp, serializeDesktopOtherBotNames } from '@gugu/agent/sessions/ingress'
 import { deliveryCallKey, type DeliveryInvocation } from '@gugu/agent/tools/files/delivery-file'
 import { canAcceptInteractionText } from '@gugu/agent/interactions/consume-text'
 import { createSqliteInboundStore } from './desktop-inbox-store.js'
 import { claimDesktopChatAttachments, stageDesktopChatAttachment, type DesktopChatAttachmentInput } from '../attachments/desktop-store.js'
 import { IM_REFLECTION_IDLE_SECONDS, IM_REFLECTION_PASSIVE_THRESHOLD } from '@gugu/agent/memory/reflection/window'
-import { isAttentionSourceKind } from './attention/directive.js'
+import { isAttentionSourceKind } from '@gugu/agent/shared/im-attention'
 import type { RunIdentity } from '@gugu/agent/models'
 import { createHash } from 'node:crypto'
-import { deriveInteractionActionToken, readDelegatedPromptBindings } from '../sessions/interaction-history.js'
-import { backgroundWaitAnchorKind } from '@gugu/subagent-store/ports'
 import { createDesktopAgentSession } from '../sessions/desktop.js'
-import { createSqliteAgentAdmission } from '../runtime/run-sqlite-admission.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, dataContext, type Fields } from '../contracts/index.js'
 import { databaseTime, nowUtc } from '../data/codec.js'
@@ -27,7 +27,16 @@ function imClientId(platform: string, connectionId: string, eventKey: string) {
   return createHash('sha256').update(JSON.stringify([platform, connectionId, eventKey])).digest('hex')
 }
 
-export async function admitDesktopImEvent(db: Kysely<Database>, ownerId: string, fields: Fields,
+interface ImCancellationPort extends AdmissionPort {
+  cancelImConfirmation(tx: Kysely<Database>, owner: string, sessionId: number, promptId: number, at: string): Promise<void>
+}
+
+interface ImPromptPorts extends DelegationPort {
+  issueImSecret(tx: Kysely<Database>, owner: string, promptId: number, tokenHash: string): Promise<boolean>
+  startImSecret(db: Kysely<Database>, owner: string, promptId: number, event: string, tokenHash: string | null): Promise<boolean>
+}
+
+export async function admitDesktopImEvent({ createSqliteAgentAdmission, cancelImConfirmation }: ImCancellationPort, db: Kysely<Database>, ownerId: string, fields: Fields,
   notifyCancel?: (sessionId: number, runId: string) => Promise<void>): Promise<boolean> {
   const owner = ownerId.toLowerCase().replaceAll('-', '')
   const { platform, connectionId } = connectionScope(fields)
@@ -77,8 +86,7 @@ export async function admitDesktopImEvent(db: Kysely<Database>, ownerId: string,
     if (!target || rows.length !== 1) return true
     const cancel = await createSqliteAgentAdmission(tx).requestCancel(ownerId, sessionId, target.run_id)
     if (cancel.outcome !== 'requested') return true
-    await sql`UPDATE interaction_prompts SET status='cancelled',resolved_at=${at}
-      WHERE user_id=${owner} AND session_id=${sessionId} AND id=${target.prompt_id} AND status='active'`.execute(tx)
+    await cancelImConfirmation(tx, owner, sessionId, target.prompt_id, at)
     return { sessionId, runId: target.run_id }
   })
   if (typeof admitted === 'object') await notifyCancel?.(admitted.sessionId, admitted.runId)
@@ -304,7 +312,7 @@ export async function readDesktopImGroupAttentionHistory(db: Kysely<Database>, o
 }
 
 /** 只准备已持久化的收件。重试继续使用同一连接会话与 Agent 消息标识。 */
-export function prepareDesktopImEvent(db: Kysely<Database>, ownerId: string, fields: Fields) {
+export function prepareDesktopImEvent(ports: ImPromptPorts, db: Kysely<Database>, ownerId: string, fields: Fields) {
   const owner = ownerId.toLowerCase().replaceAll('-', '')
   const { platform, connectionId } = connectionScope(fields)
   const chatType = fields.chatType ?? 'c2c'
@@ -332,7 +340,7 @@ export function prepareDesktopImEvent(db: Kysely<Database>, ownerId: string, fie
           runId = admitted.run_id
           await storage.settleInbound({ ownerId: owner, platform, connectionId, eventKey: event.event_key, sessionId, runId })
         } else if (chatType === 'c2c') {
-          const prompt = await desktopImPrompt(tx, ownerId, {
+          const prompt = await desktopImPrompt(ports, tx, ownerId, {
             platform, connectionId, action: 'has-private-secret', queuedAt: event.received_at,
           }) as { pending: boolean }
           if (prompt.pending) {
@@ -373,7 +381,7 @@ export async function readDesktopImSessionId(db: Kysely<Database>, ownerId: stri
 }
 
 /** 只允许当前 IM 消息的原始发言人取消其自己发起的桌面 Run。 */
-export async function readDesktopImCancellationTarget(db: Kysely<Database>, ownerId: string, fields: Fields) {
+export async function readDesktopImCancellationTarget({ createSqliteAgentAdmission }: AdmissionPort, db: Kysely<Database>, ownerId: string, fields: Fields) {
   const sessionId = await readDesktopImSessionId(db, ownerId, fields)
   if (sessionId === null) return null
   const owner = ownerId.toLowerCase().replaceAll('-', '')
@@ -465,7 +473,7 @@ export function updateDesktopImDelivery(db: Kysely<Database>, ownerId: string, f
 }
 
 /** 确认提示独立于最终回复登记，绑定收件与同一 Run 的持久提示。 */
-export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fields: Fields, secret?: string): Promise<unknown> {
+export async function desktopImPrompt(ports: ImPromptPorts, db: Kysely<Database>, ownerId: string, fields: Fields, secret?: string): Promise<unknown> {
   const owner = ownerId.toLowerCase().replaceAll('-', '')
   const { platform, connectionId } = connectionScope(fields)
   const { action, promptId, messageId, eventKey, runId } = fields
@@ -476,7 +484,7 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
         const existing = await sql`SELECT 1 FROM desktop_im_prompts WHERE owner_id=${owner}
           AND platform=${platform} AND connection_id=${connectionId} AND prompt_id=${promptId}`.execute(tx)
         if (existing.rows.length) return false
-        const issued = await desktopImPrompt(tx, ownerId, { ...fields, action: 'issue-private-secret' })
+        const issued = await desktopImPrompt(ports, tx, ownerId, { ...fields, action: 'issue-private-secret' })
         if (issued !== true) throw unavailable
         const reserved = await sql`INSERT INTO desktop_im_prompts (owner_id,platform,connection_id,event_key,prompt_id,state)
           SELECT owner_id,platform,connection_id,event_key,${promptId},'sending' FROM desktop_im_inbox
@@ -508,7 +516,7 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
       WHERE i.owner_id=${owner} AND i.platform=${platform} AND i.connection_id=${connectionId}
         AND coalesce(s.chat_type,'c2c')='c2c'`.execute(db)
     if (!mapped) return action === 'has-private-secret' ? { pending: false } : false
-    const delegated = await readDelegatedPromptBindings(db, 'sqlite', dataContext(ownerId).ownerId, mapped.session_id)
+    const delegated = await ports.readDelegatedPromptBindings(db, 'sqlite', dataContext(ownerId).ownerId, mapped.session_id)
     const authorized = delegated.filter(binding => binding.authorized && binding.run_id === mapped.delivery_run_id)
       .map(binding => binding.prompt_id)
     const delegatedIds = delegated.map(binding => binding.prompt_id)
@@ -552,23 +560,12 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
     if (action === 'issue-private-secret') {
       if (!db.isTransaction || typeof runId !== 'string' || !target?.field ||
           target.awaiting || target.promptId !== promptId || target.runId !== runId || !tokenHash) return false
-      const result = await sql`UPDATE interaction_prompts
-        SET schema_json=json_set(schema_json,'$.desktop_secret_button_hash',${tokenHash})
-        WHERE id=${target.promptId} AND user_id=${owner} AND status='active'
-          AND julianday(expires_at)>julianday('now') RETURNING id`.execute(db)
-      return result.rows.length === 1
+      return ports.issueImSecret(db, owner, target.promptId, tokenHash)
     }
     if (action === 'start-private-secret') {
       if (token !== undefined && (!tokenHash || target?.promptId !== promptId)) return false
       if (!target?.field || target.replayed || target.awaiting || !secretEvent) return false
-      const result = await sql`UPDATE interaction_prompts
-        SET schema_json=json_set(schema_json,'$.desktop_secret_start_event',${secretEvent})
-        WHERE id=${target.promptId} AND user_id=${owner} AND status='active'
-          AND julianday(expires_at)>julianday('now')
-          AND json_type(schema_json,'$.desktop_secret_start_event') IS NULL
-          ${tokenHash ? sql`AND json_extract(schema_json,'$.desktop_secret_button_hash')=${tokenHash}` : sql``}
-        RETURNING id`.execute(db)
-      return result.rows.length === 1
+      return ports.startImSecret(db, owner, target.promptId, secretEvent, tokenHash)
     }
     return target ? { pending: true, ...target } : { pending: false }
   }
@@ -933,4 +930,3 @@ export async function readDesktopImAttachmentReference(db: Kysely<Database>, own
     LIMIT 2`.execute(db)
   return rows.length === 1 ? rows[0]! : null
 }
-import { desktopImTimestamp, serializeDesktopOtherBotNames } from '../runtime/run-sqlite-admission.js'

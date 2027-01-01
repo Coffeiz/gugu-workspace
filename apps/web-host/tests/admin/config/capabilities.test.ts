@@ -5,7 +5,7 @@ import { createApp } from '../../../src/app.js'
 import { registerAgentCapabilityCatalogRoute } from '../../../src/modules/admin/llm.js'
 import { createCapabilityCatalog } from '@gugu/agent/capabilities/catalog'
 import { createBuiltinSkillDefinitions } from '@gugu/core/skills'
-import { createBundledSkillDocuments } from '@gugu/core/agent/skills/bundled'
+import { createBundledSkillDocuments } from '@gugu/core/skills/bundled'
 
 test('Admin 能力目录要求管理员认证并只返回共享 Core 投影', async () => {
   const app = Fastify()

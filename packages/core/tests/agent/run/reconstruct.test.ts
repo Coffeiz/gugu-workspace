@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { AgentRunReconstructionVersionError, createAgentRunReconstructor, restoreAgentRequestPrefix, stableJson } from '../../../src/runtime/agent-index.js'
-import type { AgentRunBinding, ContextSourcePorts, RunIdentity } from '../../../src/runtime/agent-index.js'
+import { AgentRunReconstructionVersionError } from '@gugu/agent/harness/scheduling/dispatch-worker'
+import { createAgentRunReconstructor, restoreAgentRequestPrefix } from '@gugu/agent/harness/lifecycle/reconstruct'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { AgentRunBinding } from '@gugu/agent/harness/lifecycle/reconstruct'
+import type { ContextSourcePorts } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 
 const identity = { ownerId: '小北', sessionId: '会话', runId: '运行' }
 const lease = {
@@ -31,7 +35,7 @@ function fixture() {
   const resources = { context: { digest: () => '运行作用域' }, bindProvider: vi.fn() }
   const ports = {
     acceptsInput: (input: typeof lease.input) => input.source === 'desktop',
-    hasAnchor: vi.fn(async (_identity: RunIdentity, _messageId: number) => true),
+    readAnchor: vi.fn(async (_identity: RunIdentity, _messageId: number): Promise<'user' | 'background' | null> => 'user'),
     readCheckpoint: vi.fn(async () => null),
     bind: vi.fn(async (_lease: typeof lease) => binding),
     resources: vi.fn<() => Promise<typeof resources | null>>(async () => resources),
@@ -44,10 +48,10 @@ it('来源或消息锚点无效时不读取检查点或装配 Provider', async (
   const { ports } = fixture()
   const reconstruct = createAgentRunReconstructor(ports)
   await expect(reconstruct({ ...lease, input: { ...lease.input, source: 'web' } })).rejects.toBeInstanceOf(AgentRunReconstructionVersionError)
-  expect(ports.hasAnchor).not.toHaveBeenCalled()
-  ports.hasAnchor.mockResolvedValue(false)
+  expect(ports.readAnchor).not.toHaveBeenCalled()
+  ports.readAnchor.mockResolvedValue(null)
   await expect(reconstruct(lease)).rejects.toThrow('运行消息锚点不存在')
-  expect(ports.hasAnchor).toHaveBeenCalledWith(identity, 1)
+  expect(ports.readAnchor).toHaveBeenCalledWith(identity, 1)
   expect(ports.readCheckpoint).not.toHaveBeenCalled()
   expect(ports.bind).not.toHaveBeenCalled()
 })

@@ -2,12 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import test from 'node:test'
-import {
-  createPostgresAgentInteractionHistory,
-  projectAgentMessageBodies as projectMessageBodies,
-  projectAgentMessageBodiesWithMentions as projectMessageBodiesWithMentions,
-  projectAgentTimelineEvents as projectTimelineEvents,
-} from '@gugu/core/agent-sessions'
+import { createPostgresAgentInteractionHistory } from '@gugu/agent-store/sessions/interaction-history'
+import { projectAgentMessageBodies as projectMessageBodies, projectAgentMessageBodiesWithMentions as projectMessageBodiesWithMentions, projectAgentTimelineEvents as projectTimelineEvents } from '@gugu/core/agent-sessions'
 import {
   AgentSessionNotFoundError,
   createAgentMessageHistory,

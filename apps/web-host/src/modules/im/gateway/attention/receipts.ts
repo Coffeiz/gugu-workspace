@@ -1,12 +1,15 @@
+import { cancelDispatchAtSequence } from '@gugu/agent-store/run/postgres/control'
 import { createHmac, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { stableJson, type CancellationPort, type RunIdentity } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type CancellationPort } from '@gugu/agent/ports'
+import { type RunIdentity } from '@gugu/agent/models'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { resolveImAccess } from '@gugu/core/im/access'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
-import { agentDispatchSource, decryptAgentDispatchInput } from '../../../agent/run/dispatch.js'
-import { lockAgentRunSession } from '../../../agent/run/start.js'
+import { agentDispatchSource, decryptAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
 import { createPostgresImAccess } from '../inbound/access.js'
 
 export interface ImShortcutState {
@@ -138,11 +141,7 @@ export function createPostgresImShortcut(options: {
           const current = await facts(client,scope,target)
           if (current.digest !== receipt.facts_hash || !current.initiators.includes(scope.platformUserId)) return null
           // 等待Run可能已释放selected；仅把冻结的原Run恢复入队，不触碰新selected。
-          const changed = await client.query(`UPDATE agent_run_dispatch d SET cancel_requested=true,
-            state=CASE WHEN d.state='done' THEN CASE WHEN EXISTS(SELECT 1 FROM agent_run_dispatch other WHERE other.user_id=d.user_id AND other.session_id=d.session_id AND other.state='selected') THEN 'queued' ELSE 'selected' END ELSE d.state END,
-            token=CASE WHEN d.state='done' THEN NULL ELSE d.token END,lease_expires_at=CASE WHEN d.state='done' THEN NULL ELSE d.lease_expires_at END
-            WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND d.sequence=$4`,[scope.ownerId,receipt.session_id,receipt.run_id,receipt.dispatch_sequence])
-          if (changed.rowCount !== 1) throw fail()
+          if (!await cancelDispatchAtSequence(client, identity, receipt.dispatch_sequence)) throw fail()
           await client.query(`UPDATE agent_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='queued') WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id])
           await client.query(`UPDATE gugu_im_shortcut_controls SET state='requested',notification_pending=true WHERE user_id=$1 AND event_hash=$2`,[scope.ownerId,eventHash])
           return identity

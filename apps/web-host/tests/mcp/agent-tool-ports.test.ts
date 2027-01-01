@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createMcpAgentToolPorts } from '../../src/modules/agent/tools/mcp/ports.js'
-import type { RunIdentity, ToolCall } from '@gugu/core/agent'
+import type { RunIdentity, ToolCall } from '@gugu/agent/models'
 
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: '12', runId: 'run-a' }
 const directory = async (owner: string) => owner === 'owner-a' ? [{

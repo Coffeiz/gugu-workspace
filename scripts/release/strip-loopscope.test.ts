@@ -15,11 +15,11 @@ test('桌面和 Web 发布制品移除采集依赖，保留可装载的运行入
       writeFileSync(target, content)
     }
     const manifest = JSON.stringify({ type: 'module', dependencies: { '@gugu/loopscope': 'workspace:*', other: '1' },
-      exports: { './desktop/loopscope-worker': './dist/runtime/desktop-loopscope-worker.js' } })
-    for (const core of ['desktop', 'packages/core']) {
+      exports: { './observation/loopscope-worker': './dist/observation/loopscope-worker.js' } })
+    for (const core of ['desktop', 'packages/agent-host']) {
       file(`${core}/package.json`, manifest)
-      file(`${core}/dist/runtime/desktop-loopscope.js`, 'throw new Error("采集模块不能加载")')
-      file(`${core}/dist/runtime/desktop-loopscope-worker.js`)
+      file(`${core}/dist/desktop/loopscope.js`, 'throw new Error("采集模块不能加载")')
+      file(`${core}/dist/observation/loopscope-worker.js`)
       file(`${core}/node_modules/@gugu/loopscope/index.js`)
     }
     file('apps/web-host/package.json', manifest)
@@ -27,11 +27,11 @@ test('桌面和 Web 发布制品移除采集依赖，保留可装载的运行入
     file('apps/web-host/node_modules/@gugu/loopscope/index.js')
     stripCoreLoopScope(join(root, 'desktop'))
     stripWebLoopScope(root)
-    for (const core of ['desktop', 'packages/core']) {
-      assert.equal(existsSync(join(root, core, 'dist/runtime/desktop-loopscope-worker.js')), false)
+    for (const core of ['desktop', 'packages/agent-host']) {
+      assert.equal(existsSync(join(root, core, 'dist/observation/loopscope-worker.js')), false)
       assert.equal(existsSync(join(root, core, 'node_modules/@gugu/loopscope')), false)
       assert.deepEqual(JSON.parse(readFileSync(join(root, core, 'package.json'), 'utf8')).dependencies, { other: '1' })
-      const runtime = await import(pathToFileURL(join(root, core, 'dist/runtime/desktop-loopscope.js')).href)
+      const runtime = await import(pathToFileURL(join(root, core, 'dist/desktop/loopscope.js')).href)
       assert.equal(runtime.createDesktopLoopScope({ LOOPSCOPE_ENABLED: '1' }), undefined)
     }
     const proxy = await import(pathToFileURL(join(root, 'apps/web-host/dist/modules/loopscope/proxy.js')).href)

@@ -9,7 +9,7 @@ import { createDesktopProjectSync } from '../src/main/modules/auth/project-sync.
 
 it.each(['managed', 'self-hosted'] as const)('%s 桌面联系人双向同步，回执不会产生重复上传', async provider => {
   const root = await mkdtemp(join(tmpdir(), 'contact-sync-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
   try {
     const session = {

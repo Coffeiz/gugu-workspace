@@ -3,7 +3,7 @@ import { currentRunQuery } from '@gugu/agent/context/assemble'
 import { Kysely, SqliteDialect } from 'kysely'
 import SQLite from 'better-sqlite3'
 import { expect, it } from 'vitest'
-import { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from '../../../src/sessions/session-tools.js'
+import { createSqlAgentSessionDirectoryReader, projectSessionMessageContent } from '@gugu/agent-store/sessions/session-tools'
 
 it('按 owner 与阶段过滤，并按可展示消息探测分页', async () => {
   const owner = '11111111-1111-4111-8111-111111111111'

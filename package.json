@@ -37,6 +37,8 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "devDependencies": {
+    "@gugu/agent-host": "workspace:*",
+    "@gugu/agent-store": "workspace:*",
     "@changesets/apply-release-plan": "8.2.0",
     "@changesets/assemble-release-plan": "7.1.0",
     "@changesets/cli": "3.2.0",

@@ -2,7 +2,7 @@
   "apps/web-host/tests/interactions/secret-cancel.test.ts": {
     "domain": "api",
     "layer": "L2",
-    "owner": "packages/core/src/runtime/interaction-secret-cancel.ts",
+    "owner": "packages/agent-store/src/interaction/secret-cancel.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "凭据提示取消事务、用户隔离和等待者消费",
     "ci": "web-host"

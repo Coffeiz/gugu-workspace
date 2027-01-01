@@ -1,7 +1,8 @@
-import { canonicalAgentToolName } from '@gugu/core/agent'
-import type { CanonicalRunPreparationPorts, RunIdentity } from '@gugu/core/agent'
+import { canonicalAgentToolName } from '@gugu/agent/tools/configuration'
+import type { CanonicalRunPreparationPorts } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 const RAG_TOOLS = new Set(['session_search', 'search_memory', 'use_skill', 'list_skills'])
 const SKILL_WRITE_TOOLS = ['create_skill', 'update_skill'] as const

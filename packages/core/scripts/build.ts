@@ -52,7 +52,7 @@ export async function buildCore(consume?: () => Promise<unknown>) {
   })
   try {
     const tsc = require.resolve('typescript/bin/tsc')
-    for (const name of ['log', 'loopscope', 'charts', 'fs', 'scheduler', 'sandbox', 'database', 'search', 'email', 'model-gateway', 'business-contracts', 'agent', 'subagent-store'])
+    for (const name of ['log', 'loopscope', 'charts', 'fs', 'scheduler', 'sandbox', 'database', 'search', 'email', 'model-gateway', 'business-contracts', 'agent', 'agent-store'])
       await compile([tsc, '-p', resolve(coreRoot, `../${name}/tsconfig.json`)])
 
     await compile([resolve(coreRoot, '../charts/scripts/build.ts')])
@@ -70,6 +70,7 @@ export async function buildCore(consume?: () => Promise<unknown>) {
     } finally {
       rmSync(staged, { recursive: true, force: true })
     }
+    await compile([tsc, '-p', resolve(coreRoot, '../agent-host/tsconfig.json')])
     return await consume?.()
   } finally {
     await release()

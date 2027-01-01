@@ -9,7 +9,7 @@ import {createImProductionFixture} from '../production.fixtures.js'
 import {createPostgresImAccess} from '../../../../src/modules/im/gateway/inbound/access.js'
 import {imActorInputFromPayload} from '@gugu/core/im/access'
 import {createImInboundEnvelope} from '../../../../src/modules/im/gateway/inbound/envelope.js'
-import {decryptAgentDispatchInput} from '../../../../src/modules/agent/run/dispatch.js'
+import {decryptAgentDispatchInput} from '@gugu/agent-store/run/postgres/dispatch'
 
 const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})

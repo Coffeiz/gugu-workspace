@@ -1,4 +1,5 @@
-import { type SessionAttachmentCleanup, agentOwnerSessionKey, createSqlSessionHistoryTrimmer, createSqlImPushWriter } from '@gugu/core/agent-sessions'
+import { type SessionAttachmentCleanup, agentOwnerSessionKey, createSqlImPushWriter } from '@gugu/core/agent-sessions'
+import { createSqlSessionHistoryTrimmer } from '@gugu/agent-host/sessions/retention'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import type { ScheduledImRecipient, ScheduledTaskDeliveryPlan } from './targets.js'
 

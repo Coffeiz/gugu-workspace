@@ -1,8 +1,9 @@
 import { createAgentKnowledgeOverview, type AgentKnowledgeReadStore } from '@gugu/agent/knowledge/overview'
-import { createScopedRagSearch, createSqlRagPersistentIndexReader, parseAgentKnowledgeRecord, type RagSearchScope } from '@gugu/core/agent/rag'
-import { type ContextDataPorts, type Json, type RunIdentity } from '@gugu/core/agent'
+import { createScopedRagSearch, createSqlRagPersistentIndexReader, parseAgentKnowledgeRecord, type RagSearchScope } from '@gugu/core/rag'
+import { type ContextDataPorts } from '@gugu/agent/ports'
+import { type Json, type RunIdentity } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { KnowledgeReadPort, KnowledgeSearchHit } from '@gugu/core/tools'
+import type { KnowledgeReadPort, KnowledgeSearchHit } from '@gugu/agent/tools/knowledge/index'
 import { dataContext } from '@gugu/core/contracts'
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/u

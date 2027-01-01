@@ -8,14 +8,14 @@ import type { ImConversationAnchor, ImConversationAttachments } from '../../../.
 import { MissingImModel } from '../../../../src/modules/im/gateway/agent/provider.js'
 import { createPostgresImIngress } from '../../../../src/modules/im/gateway/inbound/ingress.js';
 import { createImInboundEnvelope } from '../../../../src/modules/im/gateway/inbound/envelope.js';
-import type { ImAttentionRecord } from '@gugu/core/im/attention/directive';
+import type { ImAttentionRecord } from '@gugu/agent/shared/im-attention';
 import { createRedisStreamCommands } from '../../../../src/adapters/cache/redis-stream-commands.js';
 import { createPostgresImAttentionRuntime } from '../../../../src/modules/im/gateway/attention/runtime.js';
 import { createPostgresRedisImAttentionSnapshot } from '../../../../src/modules/im/gateway/attention/snapshot.js';
 import { createPostgresImAcceptedFactsReader } from '../../../../src/modules/im/gateway/attention/ledger.js';
 import { createRedisImPendingAskStore } from '../../../../src/modules/im/gateway/interactions/ask.js';
 import { nodeImAttentionKeys } from '../../../../src/modules/im/gateway/inbound/inbox.js';
-import { decryptAgentDispatchInput } from '../../../../src/modules/agent/run/dispatch.js';
+import { decryptAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch';
 
 const owner = '00000000-0000-4000-8000-000000000071';
 const binding = { ownerId: owner, platform: 'telegram' as const, botId: '71' };

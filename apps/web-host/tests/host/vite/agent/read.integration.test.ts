@@ -8,7 +8,7 @@ import { createApp } from '../../../../src/app.js'
 import { createUserToken } from '../../../../src/modules/auth/session/token.js'
 import { createAgentSessionLister } from '../../../../src/modules/agent/sessions/read.js'
 import { createAgentMessageHistory } from '../../../../src/modules/agent/chat/read.js'
-import { createPostgresAgentOrphanRecovery } from '../../../../src/modules/agent/run/recovery.js'
+import { createPostgresAgentOrphanRecovery } from '@gugu/agent-store/run/postgres/recovery'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const ownerId = '00000000-0000-4000-8000-000000000081'

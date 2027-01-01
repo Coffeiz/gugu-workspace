@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { AskUserAuthorizationPort } from '@gugu/core/tools'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AskUserAuthorizationPort } from '@gugu/agent/tools/meta/index'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { readActiveSessionFilesystemGrant } from '../sandbox/authorization.js'
 import { createWebAgentRagRunAuthorization } from '../rag/authorize.js'
 

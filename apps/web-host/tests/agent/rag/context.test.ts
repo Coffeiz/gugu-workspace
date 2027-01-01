@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createPostgresWebAgentMemorySnapshotReader, createWebAgentMemoryAuthorizer } from '../../../src/modules/agent/rag/run.js'
 
 const lease: AgentDispatchLease = {

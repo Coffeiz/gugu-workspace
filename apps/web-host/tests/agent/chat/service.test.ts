@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { RunEvent, RunIdentity } from '@gugu/core/agent'
-import { createAgentChatService } from '@gugu/core/agent'
-import { createAgentRunEventStream } from '../../../src/modules/agent/run/stream.js'
-import { projectAgentRunEvent } from '../../../src/modules/agent/run/events.js'
+import type { RunEvent, RunIdentity } from '@gugu/agent/models'
+import { createAgentChatService } from '@gugu/agent/chat-service'
+import { createAgentRunEventStream } from '@gugu/agent-host/postgres/stream'
+import { projectAgentRunEvent } from '@gugu/agent/harness/events/event-projection'
 
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: '7', runId: 'run-a' }
 function event(sequence: number, type: RunEvent['type'], payload: RunEvent['payload'] = {}): RunEvent { return { id: `${sequence}`, identity, sequence, round: 1, type, payload } }

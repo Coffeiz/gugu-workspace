@@ -6,10 +6,11 @@ import { join } from 'node:path'
 import { DatabaseError } from 'pg'
 import { CoreError } from '@gugu/core'
 import { configureDiagnosticLog } from '../../../src/shared/log-files.js'
-import { createToolRegistry, createWorkspaceTool } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { createWorkspaceTool } from '@gugu/core/tools'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createWebAgentWorkspaceCreatePort } from '../../../src/modules/agent/tools/workspaces/create.js'
 
 const identity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '22', runId: 'workspace-create-run' }

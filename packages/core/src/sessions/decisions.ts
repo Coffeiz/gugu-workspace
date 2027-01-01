@@ -1,10 +1,10 @@
 import { batchApprovalMode, confirmBatch } from '@gugu/agent/tools/confirmation'
 import { creationBatch, type CreationPlan, publicPendingInteraction } from '@gugu/agent/tools/agents/directory'
 import { applyInitialSessionSettings, planInitialSessionSettings, type InitialSessionPorts } from './creation-settings.js'
-import { ownsSessionDispatch, sessionDecisionDigest, withdrawQueuedDelivery } from './cancellation.js'
+import type { SessionDecisionPorts } from './agent-ports.js'
+import { sessionDecisionDigest } from '@gugu/agent/sessions/decision'
 import type { ControlRequest } from '@gugu/agent/tools/agents/directory'
 import { createDesktopAgentSession, renameDesktopAgentSession } from './desktop.js'
-import {readActivity} from './activity.js'
 import { sessionShellGrants } from '@gugu/agent/security/shell-policy'
 import type { SessionDirectoryEntry } from '@gugu/agent/tools/sessions/directory'
 import { readQuestionBatch, validateQuestionAnswers, QUESTION_BATCH_SUBMIT } from '@gugu/agent/interactions/question-batch'
@@ -14,14 +14,13 @@ import { sql, type Kysely } from 'kysely'
 import type { RunIdentity, ToolResult } from '@gugu/agent/models'
 import type { SessionDirectoryPort, SessionInteractionInput } from '@gugu/agent/tools/sessions/directory'
 import type { Database } from '../data/schema.js'
-import type { createSqliteToolConfirmation } from '../runtime/interaction-sqlite-confirmation.js'
+import type { DesktopConfirmationGate } from './confirmation-description.js'
 import { dataContext } from '../contracts/index.js'
 import { sessionSettings } from './model-settings.js'
-import { createSqlAgentInteractionHistory } from './interaction-history.js'
 
 type Db = Kysely<Database>
 type Dialect = 'sqlite' | 'postgres'
-type Gate = Pick<ReturnType<typeof createSqliteToolConfirmation>, 'gate' | 'claim'>
+type Gate = DesktopConfirmationGate
 type Data = Record<string, unknown>
 type Interaction = NonNullable<SessionDirectoryPort['interact']>
 type Configuration = NonNullable<SessionDirectoryPort['configure']>
@@ -57,7 +56,7 @@ const done = (value: Data): ToolResult => ({ kind: 'completed', successful: !val
   mutated: !!value.changed && !value.replayed, value })
 const unavailable = { error: '请在目标会话处理此请求', code: 'unsupported' }
 const stale = { error: '请求已变化、已处理或已失效', status: 'expired', next_action: '用 agent_read 的 view=interaction 读取当前请求，勿重发旧答案。' }
-async function activePrompt(options: Options, identity: RunIdentity, input: SessionInteractionInput) {
+async function activePrompt(ports: SessionDecisionPorts, options: Options, identity: RunIdentity, input: SessionInteractionInput) {
   const { db, backend } = options
   const owner = ownerKey(identity.ownerId, backend)
   const { rows } = await sql<{ prompt_id: number; run_id: string; interaction_id: string }>
@@ -72,7 +71,7 @@ async function activePrompt(options: Options, identity: RunIdentity, input: Sess
   const ids = rows.map(row => ({ ...row, id: hash(['numbered',owner,identity.sessionId,input.session_id,row.run_id,row.interaction_id,row.prompt_id]) }))
   const row = input.interaction_id ? ids.find(r => r.id === input.interaction_id) : ids.length === 1 ? ids[0] : undefined
   if (!row) return { result: input.interaction_id ? stale : ids.length ? { status: 'waiting', interactions: ids.map(r => ({ interaction_id: r.id })) } : { status: 'none' } }
-  const [prompt] = await createSqlAgentInteractionHistory(db, backend, undefined, options.secret)(
+  const [prompt] = await ports.createSqlAgentInteractionHistory(db, backend, undefined, options.secret)(
     identity.ownerId, input.session_id, { restoreActive: true, includeToolName: true, promptId: row.prompt_id })
   if (!prompt || prompt.resolved) return { result: stale }
   const permission = prompt.kind === 'confirm'
@@ -184,8 +183,9 @@ function permissionState(options: Options, identity: RunIdentity, id: number, au
 }
 
 /** 只有此处可以把经一次性认领的决定提交给目标。模型无法传递 expected 或收据。 */
-export function withSessionDecisions(base: SessionDirectoryPort, options: Options): SessionDirectoryPort {
+export function withSessionDecisions(ports: SessionDecisionPorts, base: SessionDirectoryPort, options: Options): SessionDirectoryPort {
   const { db, backend } = options
+  const { ownsSessionDispatch, withdrawQueuedDelivery, readActivity } = ports
   function allowed(identity: {ownerId:string;sessionId?:string;runId?:string}, signal: AbortSignal) {
     if (!options.authorizeOwner) return !options.groupChat
     if (!identity.sessionId || !identity.runId) return false
@@ -395,7 +395,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
           effective_from: state.queued ? 'on_start' : 'subsequent_operations', pending_operation_approved: false, ...(run && { delivery_id: run }) }
       }
     } else {
-      const plan = await activePrompt(options,identity,input as SessionInteractionInput)
+      const plan = await activePrompt(ports, options,identity,input as SessionInteractionInput)
       if (plan.result) return done(plan.result)
       ordinary = plan.ordinary === true
       version = plan.version
@@ -513,7 +513,7 @@ export function withSessionDecisions(base: SessionDirectoryPort, options: Option
       const request: SessionInteractionInput = { action: 'get', session_id: input.session_id }
       const details = external
         ? await options.external?.('session_interact', request, hash([identity.runId, input.session_id]), identity as RunIdentity, signal)
-        : (await activePrompt(options, identity as RunIdentity, request)).result
+        : (await activePrompt(ports, options, identity as RunIdentity, request)).result
       const pending = details && publicPendingInteraction(details)
       return pending ? { ...result, pending_interaction: pending } : result
     },

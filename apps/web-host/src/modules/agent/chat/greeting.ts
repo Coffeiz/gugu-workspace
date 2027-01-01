@@ -4,12 +4,12 @@ import { readActiveLlmCredential } from '../../byok/store.js'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
-import { createGreetingScene, createGreetingGenerator } from '@gugu/core/agent'
-import { stableJson } from '@gugu/core/agent'
+import { createGreetingScene, createGreetingGenerator } from '@gugu/agent/scenes/greeting/index'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { capabilitySnapshot, completeStandaloneText } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 import type { ProviderConfig, ProviderTransport } from '@gugu/model-gateway/providers'
-import type { GreetingCache, GreetingGeneratorPorts, GreetingProject, GreetingSourceId } from '@gugu/core/agent'
+import type { GreetingCache, GreetingGeneratorPorts, GreetingProject, GreetingSourceId } from '@gugu/agent/scenes/greeting/index'
 import { createModelSelector } from '../llm/selection.js'
 import { resolveByokLlmAsync } from '../llm/byok.js'
 import { resolvePlatformModelSettings } from '../llm/platform.js'
@@ -168,7 +168,7 @@ export function createRedisGreetingCache(redis: RedisLeaseCommands, get: (key: s
   }
 }
 
-export type GreetingGenerator = ReturnType<typeof import('@gugu/core/agent').createGreetingGenerator>
+export type GreetingGenerator = ReturnType<typeof import('@gugu/agent/scenes/greeting/index').createGreetingGenerator>
 export type GreetingContextReader = ReturnType<typeof createPostgresGreetingContextReader>
 export type GreetingPorts = Omit<GreetingGeneratorPorts, 'readContext' | 'cache'>
 

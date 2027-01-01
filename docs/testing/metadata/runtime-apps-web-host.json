@@ -59,7 +59,7 @@
     "domain": "admin",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/core/agent/config",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/agent/config",
     "keyBehavior": "管理员预设连通性测试验证认证、预设不存在和兼容结果；预设连通性测试走 Provider 安全传输且不回显上游正文或密钥",
     "ci": "web-host"
   },
@@ -91,7 +91,7 @@
     "domain": "admin",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/core/agent/config",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/agent/config",
     "keyBehavior": "能力探测要求管理员权限，拒绝 Ollama native，并报告不存在预设；能力探测经真实 App、Core、持久化配置与安全 Provider transport 执行；能力探测期间预设目的地变化时拒绝回写探测结果",
     "ci": "web-host"
   },
@@ -331,7 +331,7 @@
     "domain": "agent-config",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/core/agent/config",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/agent/config",
     "keyBehavior": "Core 凭据列表使用 Python 合成信封校验状态且不返回密文或明文",
     "ci": "web-host"
   },
@@ -411,7 +411,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/adapters/database/postgres-transaction.ts；apps/web-host/src/modules/agent/chat/attachments.ts；@gugu/database/postgres/migrations/0001_initialize",
+    "productionEntry": "apps/web-host/src/adapters/database/postgres-transaction.ts；packages/core/src/sessions/postgres-attachments.ts；@gugu/database/postgres/migrations/0001_initialize",
     "keyBehavior": "附件按 owner 读取、重复 ID 只认领一次，任一冲突回滚此前认领",
     "ci": "web-host"
   },
@@ -427,7 +427,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/chat/mentions.ts；@gugu/core/agent/context/messages",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/mentions.ts；@gugu/agent/context/messages",
     "keyBehavior": "only extracts explicit platform mentions and replaces known IDs in both wire forms；private sessions do not query or rewrite group mentions；QQ 历史分页可识别本会话已见过的机器人提及，未知对象保留原样",
     "ci": "web-host"
   },
@@ -443,7 +443,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent-sessions",
+    "productionEntry": "@gugu/agent-sessions",
     "keyBehavior": "${dialect} 共享待发送队列事务、并发认领及用户隔离",
     "ci": "web-host"
   },
@@ -459,7 +459,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/database/postgres；apps/web-host/src/modules/agent/run/start.ts；apps/web-host/src/modules/agent/chat/prepare.ts",
+    "productionEntry": "@gugu/database/postgres；packages/agent-store/src/run/postgres/start.ts；apps/web-host/src/modules/agent/chat/prepare.ts",
     "keyBehavior": "隔离 PG 新会话和问候先于用户消息提交，附件或队列失败回滚所有数据",
     "ci": "web-host"
   },
@@ -491,7 +491,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/baseline.ts",
+    "productionEntry": "@gugu/agent；packages/core/src/sessions/postgres-baseline.ts",
     "keyBehavior": "事务锁校验基线和已提交的快照身份，拒绝并发变化与跨用户会话",
     "ci": "web-host"
   },
@@ -499,7 +499,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent",
+    "productionEntry": "@gugu/agent",
     "keyBehavior": "快照按业务顺序展示截断边界，当前时间只存在动态尾",
     "ci": "web-host"
   },
@@ -507,7 +507,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/history.ts；apps/web-host/src/modules/agent/context/references.ts",
+    "productionEntry": "@gugu/agent；apps/web-host/src/modules/agent/context/history.ts；apps/web-host/src/modules/agent/context/references.ts",
     "keyBehavior": "历史业务引用按 owner 水合且不写回，删除对象后不泄漏并保留正文顺序",
     "ci": "web-host"
   },
@@ -515,7 +515,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent/knowledge/overview；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
+    "productionEntry": "@gugu/agent/knowledge/overview；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
     "keyBehavior": "知识上下文只返回认证 owner 的活跃 owner scope 标题并按更新时间倒序；知识清单存储异常按上下文 loader 回退为空，取消仍然中断",
     "ci": "web-host"
   },
@@ -523,7 +523,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent",
+    "productionEntry": "@gugu/agent",
     "keyBehavior": "记忆衰减、时间锚点、字符预算和无依据声明保持业务语义；IM 状态尊重连接数据并保证当前来源可达",
     "ci": "web-host"
   },
@@ -539,7 +539,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/overview.ts",
+    "productionEntry": "@gugu/agent；apps/web-host/src/modules/agent/context/overview.ts",
     "keyBehavior": "上下文概览限定 owner、保留时区日期、项目排序及个人文件边界",
     "ci": "web-host"
   },
@@ -547,7 +547,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/preferences/persistence/personality-files.ts；apps/web-host/src/modules/agent/context/preferences.ts；@gugu/core/agent",
+    "productionEntry": "apps/web-host/src/modules/preferences/persistence/personality-files.ts；apps/web-host/src/modules/agent/context/preferences.ts；@gugu/agent",
     "keyBehavior": "时区、偏好文件与版本均绑定会话 owner，缺失偏好不读取其他用户数据",
     "ci": "web-host"
   },
@@ -563,7 +563,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；@gugu/core/skills；apps/web-host/src/modules/agent/context/history.ts",
+    "productionEntry": "@gugu/agent；@gugu/core/skills；apps/web-host/src/modules/agent/context/history.ts",
     "keyBehavior": "历史文件技能引用通过当前用户目录恢复，不能读取其他用户技能",
     "ci": "web-host"
   },
@@ -571,7 +571,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent",
+    "productionEntry": "@gugu/agent",
     "keyBehavior": "静态提示按用户时区和明确偏好组装，不把分钟时间放入前缀",
     "ci": "web-host"
   },
@@ -611,7 +611,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/core/agent/interactions/consume-action；@gugu/core/agent",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/agent/interactions/consume-action；@gugu/agent",
     "keyBehavior": "交互消费按 owner 和 token 限制，竞争只提交一次并保护副作用",
     "ci": "web-host"
   },
@@ -619,7 +619,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/confirm.ts；@gugu/core/agent-sessions",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/confirm.ts；@gugu/agent-sessions",
     "keyBehavior": "交互历史按账号隔离并恢复有效选项。父运行已完成但仍在后台等待时，可向对应子运行提交确认。等待结束或父运行取消后拒绝旧令牌。",
     "ci": "web-host"
   },
@@ -627,7 +627,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；@gugu/core/agent/interactions/consume-action；apps/web-host/src/modules/agent/interactions/respond.ts",
+    "productionEntry": "@gugu/agent；@gugu/agent/interactions/consume-action；apps/web-host/src/modules/agent/interactions/respond.ts",
     "keyBehavior": "路由认证、可信 owner、参数与错误脱敏；恢复选择与文本回答通过认证并只返回可恢复原 Run 的结果；真实事务提交一次并原子入恢复队列，唤醒失败不重复消费",
     "ci": "web-host"
   },
@@ -635,7 +635,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent-sessions；apps/web-host/src/modules/agent/interactions/routes.ts",
+    "productionEntry": "@gugu/agent-sessions；apps/web-host/src/modules/agent/interactions/routes.ts",
     "keyBehavior": "敏感交互深链路由先认证，不读取身份或查询 prompt；深链只使用可信 owner 并只返回所属 session_id；错误路径 ID 返回 422，owner 不匹配或非凭据交互映射为 404",
     "ci": "web-host"
   },
@@ -643,7 +643,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/agent/interactions/secret.ts；apps/web-host/src/modules/agent/interactions/secrets.ts",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/agent/interactions/secret.ts；packages/agent-store/src/interaction/postgres/secrets.ts",
     "keyBehavior": "凭据路由认证、拒绝泄露与受控状态码；失效记录和密文同事务提交，校验失败及失效失败可重试",
     "ci": "web-host"
   },
@@ -651,7 +651,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/interactions/session.ts；@gugu/core/agent-sessions",
+    "productionEntry": "apps/web-host/src/modules/agent/interactions/session.ts；@gugu/agent-sessions",
     "keyBehavior": "交互深链查询限定 owner 与 prompt，且不投影敏感字段；空 secret_fields 即使带有 MCP target 也按接口约定隐藏深链；凭据交互深链仅回显所属会话，不回显敏感字段；过期提示仍按路由解析",
     "ci": "web-host"
   },
@@ -675,7 +675,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/memory/reflection/queue.ts；apps/web-host/src/adapters/cache/redis-events.ts",
+    "productionEntry": "@gugu/agent；apps/web-host/src/modules/agent/memory/reflection/queue.ts；apps/web-host/src/adapters/cache/redis-events.ts",
     "keyBehavior": "trivial turns only enter the reflection queue when they used tools；Node 反思队列经实际 Redis 去重、领取、重试和回执，保留新追加内容；部署前轮数触发写入的提前到期分数按旧批次实际活动时间校正",
     "ci": "web-host"
   },
@@ -699,7 +699,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent/rag；@gugu/core/data；@gugu/core/contracts",
+    "productionEntry": "@gugu/core/rag；@gugu/core/data；@gugu/core/contracts",
     "keyBehavior": "生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类来源",
     "ci": "web-host"
   },
@@ -715,7 +715,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；@gugu/core/agent；@gugu/core/skills",
+    "productionEntry": "@gugu/core/data；@gugu/agent；@gugu/core/skills",
     "keyBehavior": "Web RAG resource factory 将 search_conversations 与 owner read_knowledge 接入实际注册器 dispatch；Web RAG resource factory formats conversation citations with the trusted owner timezone",
     "ci": "web-host"
   },
@@ -723,7 +723,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/adapters/cache/redis-live-subscription.ts；apps/web-host/src/modules/agent/run/cancel.ts；apps/web-host/src/adapters/cache/redis-events.ts",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-live-subscription.ts；packages/agent-host/src/postgres/cancel.ts；apps/web-host/src/adapters/cache/redis-events.ts",
     "keyBehavior": "run cancellation stores an owner/session/run marker before publishing a run-scoped wake-up；run cancellation subscription wakes only the exact owner, session, and run；run cancellation rejects malformed identities before touching Redis",
     "ci": "web-host"
   },
@@ -739,7 +739,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/adapters/cache/redis-live-subscription.ts；@gugu/core/agent",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/adapters/cache/redis-live-subscription.ts；@gugu/agent",
     "keyBehavior": "Redis 唤醒跨实例扫描，通知丢失时定期扫描仍恢复",
     "ci": "web-host"
   },
@@ -747,7 +747,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/events.ts",
+    "productionEntry": "@gugu/agent；packages/agent/src/harness/events/event-stream.ts",
     "keyBehavior": "流式投影保留显示顺序，不公开诊断及未授权内部字段；交互通过授权服务投影，取消与失败保留不同终态；未知执行结果仍在结束事件之前关闭原工具卡片",
     "ci": "web-host"
   },
@@ -763,7 +763,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/start.ts；apps/web-host/src/modules/agent/run/lease.ts",
+    "productionEntry": "@gugu/agent；packages/agent-store/src/run/postgres/start.ts；packages/agent-store/src/run/postgres/lease.ts",
     "keyBehavior": "acquire scopes by owner/session, returns a fence, asserts it and releases without resetting the fence；an occupied lease returns null and a lost fencing token fails closed；invalid session identities never reach PostgreSQL",
     "ci": "web-host"
   },
@@ -779,7 +779,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；@gugu/core/providers；apps/web-host/src/modules/agent/run/reasoning/bridge.ts",
+    "productionEntry": "@gugu/agent；@gugu/core/providers；apps/web-host/src/modules/agent/run/reasoning/bridge.ts",
     "keyBehavior": "Responses 私有值只经事务回调写入密文，拒绝跨运行身份及不支持的协议；隔离 PostgreSQL 上 Responses 桥接与历史事务回滚、版本冲突和重启恢复",
     "ci": "web-host"
   },
@@ -803,7 +803,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；@gugu/core/providers；apps/web-host/src/modules/agent/llm/access.ts",
+    "productionEntry": "@gugu/agent；@gugu/core/providers；apps/web-host/src/modules/agent/llm/access.ts",
     "keyBehavior": "Core Agent Runtime 使用 Host 注入端口请求 Provider 并持久化终态",
     "ci": "web-host"
   },
@@ -811,7 +811,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/effects.ts",
+    "productionEntry": "@gugu/agent；packages/core/src/sessions/postgres-snapshot.ts",
     "keyBehavior": "快照事务更新使用读取时的 owner、基线和旧快照身份，冲突即拒绝",
     "ci": "web-host"
   },
@@ -819,7 +819,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/run/start.ts",
+    "productionEntry": "packages/agent-store/src/run/postgres/start.ts",
     "keyBehavior": "只允许登记过的归属 run 在无活动租约或 checkpoint 时标记失败",
     "ci": "web-host"
   },
@@ -835,7 +835,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；@gugu/core/data；@gugu/database/postgres/migrations/0013_im_gateway",
+    "productionEntry": "@gugu/agent；@gugu/core/data；@gugu/database/postgres/migrations/0013_im_gateway",
     "keyBehavior": "PostgreSQL RunStore keeps checkpoints/events encrypted and supports ordered replay plus acknowledgement；RunStore binds encrypted checkpoint data to owner and fails closed on ciphertext tampering；隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认证",
     "ci": "web-host"
   },
@@ -843,7 +843,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/run/usage.ts",
+    "productionEntry": "packages/agent-store/src/run/postgres/usage.ts",
     "keyBehavior": "Web、IM 和定时任务用量全量入账，不查询账号限额；完整轮次匹配才写缓存统计，并保持模型来源和会话鉴权；隔离 PostgreSQL 中全量用量随调用方事务回滚，并按 owner 隔离",
     "ci": "web-host"
   },
@@ -891,7 +891,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/dispatch.ts；apps/web-host/src/modules/agent/run/store.ts",
+    "productionEntry": "@gugu/agent；packages/agent-store/src/run/postgres/dispatch.ts；packages/agent-store/src/run/postgres/store.ts",
     "keyBehavior": "Web 绑定历史 writer 使用同一 Provider 快照记账并拒绝身份漂移",
     "ci": "web-host"
   },
@@ -899,7 +899,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/canonical.ts",
+    "productionEntry": "@gugu/agent；packages/core/src/sessions/postgres-canonical.ts",
     "keyBehavior": "历史读取隔离 owner，并用摘要覆盖水位排除旧正文与待消费消息",
     "ci": "web-host"
   },
@@ -907,7 +907,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/write.ts；apps/web-host/src/modules/agent/chat/canonical.ts",
+    "productionEntry": "@gugu/agent；packages/core/src/sessions/postgres-history.ts；packages/core/src/sessions/postgres-canonical.ts",
     "keyBehavior": "历史增量与展示顺序同事务提交，回滚与重放不产生重复消息；基线或覆盖范围变化时保留旧历史并提交最终回复；摘要基线指纹与合成输入的完整 SHA-256 一致",
     "ci": "web-host"
   },
@@ -923,7 +923,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent-sessions；apps/web-host/src/modules/agent/chat/read.ts",
+    "productionEntry": "@gugu/agent-sessions；apps/web-host/src/modules/agent/chat/read.ts",
     "keyBehavior": "历史投影剥离工具内部输入输出与多媒体载荷；消息正文只返回展示正文，时间线过大时保留正文并标记省略；QQ 历史仅移除匹配同条附件的占位符并保留不匹配的用户文本",
     "ci": "web-host"
   },
@@ -995,7 +995,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent/search-contracts；apps/web-host/src/app.ts",
+    "productionEntry": "@gugu/agent/search-contracts；apps/web-host/src/app.ts",
     "keyBehavior": "桌面深度研究路由只使用认证 owner，并拒绝请求体里的 owner；桌面相似图片路由接受 URL 或有界图片数据并使用认证 owner；桌面深度研究在请求体已读完后仍响应客户端断开",
     "ci": "web-host"
   },
@@ -1003,7 +1003,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core；@gugu/core/tools；apps/web-host/src/modules/agent/run/dispatch.ts",
+    "productionEntry": "@gugu/core；@gugu/core/tools；packages/agent-store/src/run/postgres/dispatch.ts",
     "keyBehavior": "delete_file 经 Web lease 注册器只软删 owner 文件并保留 Undo 上下文；delete_file 通过当前 lease 的文件库清单解析逻辑路径，再调用 owner 删除事务；delete_file 提交结果未知后通过 owner 收据恢复结果并避免重复删除",
     "ci": "web-host"
   },
@@ -1035,7 +1035,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/tools；@gugu/core/agent；packages/model-gateway/src/providers/openai/history.ts",
+    "productionEntry": "@gugu/core/tools；@gugu/agent；packages/model-gateway/src/providers/openai/history.ts",
     "keyBehavior": "view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用；跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件；view_media 从已固定的会话挂载读取，拒绝符号链接及范围外路径",
     "ci": "web-host"
   },
@@ -1051,7 +1051,7 @@
     "domain": "agent",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；@gugu/core/agent/rag；@gugu/core/agent/knowledge/entry",
+    "productionEntry": "@gugu/core/data；@gugu/core/rag；@gugu/agent/knowledge/entry",
     "keyBehavior": "知识删除在文件发布后提交失败仍可恢复，保留历史并移除 PostgreSQL 索引；knowledge 文件变更先墓碑化旧索引并围栏已经读取旧文件的 Worker；生产 Host 工具调用写入 owner Markdown 并经持久 Worker 重建知识索引",
     "ci": "web-host"
   },
@@ -1059,7 +1059,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/agent/rag；@gugu/core/data；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
+    "productionEntry": "@gugu/core/rag；@gugu/core/data；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
     "keyBehavior": "Host read_knowledge dispatch reads the owner FS and searches the persistent BM25 index",
     "ci": "web-host"
   },
@@ -1115,7 +1115,7 @@
     "domain": "agent",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/data；@gugu/core/tools；apps/web-host/src/modules/agent/run/dispatch.ts",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；packages/agent-store/src/run/postgres/dispatch.ts",
     "keyBehavior": "undo_last_action 固定本次撤销目标，收据重放不重选下一条操作",
     "ci": "web-host"
   },
@@ -1683,7 +1683,7 @@
     "domain": "host",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/agent/context/prompts；apps/web-host/src/modules/agent/context/prompts.ts",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/agent/context/prompts；apps/web-host/src/modules/agent/context/prompts.ts",
     "keyBehavior": "Web Host 默认加载 Core 的完整对话提示词；Node IM 维护入口可读取随包发布的三种提示词；旧管理员提示词列表、读取和更新接口均不可访问",
     "ci": "web-host"
   },
@@ -1771,7 +1771,7 @@
     "domain": "host",
     "layer": "L1",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/run/store.ts；@gugu/database/postgres；apps/web-host/src/modules/files/trash/disk.ts",
+    "productionEntry": "packages/agent-store/src/run/postgres/store.ts；@gugu/database/postgres；apps/web-host/src/modules/files/trash/disk.ts",
     "keyBehavior": "生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮",
     "ci": "web-host"
   },
@@ -2051,7 +2051,7 @@
     "domain": "mcp",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/agent/tools/mcp/ports.ts；@gugu/core/agent",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/mcp/ports.ts；@gugu/agent",
     "keyBehavior": "Agent schema discovery combines current owner MCP declarations with built-ins；Agent dispatch binds MCP calls to the authenticated owner, discovered server and cancellation signal；Agent discovery and dispatch recheck permission, and uncertain remote outcomes stay unknown",
     "ci": "web-host"
   },

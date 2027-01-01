@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
-import type { RunEvent } from '@gugu/core/agent'
+import type { RunEvent } from '@gugu/agent/models'
 import { createImChartParser, validImChartPng, type ImChartRenderer } from '../../runtime/chart-parser.js'
 import type { QqProjectionOptions } from './persistent.js'
 import type { createQqSender, QqReceipt, QqTarget } from './sender.js'

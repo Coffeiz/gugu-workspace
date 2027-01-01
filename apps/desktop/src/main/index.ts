@@ -33,7 +33,7 @@ import { randomUUID } from 'node:crypto'
 import { readDesktopQqFormat, createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
 import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
 import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
-import { openStreamedAgentGet } from '@gugu/core/tools'
+import { openStreamedAgentGet } from '@gugu/agent/tools/web/streamed-http-get'
 import { createDesktopImDispatch, createImFinalDrain } from './modules/im/gateway/delivery/dispatch.js'
 import { createPreviewWorkspaceChanges } from './modules/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
@@ -62,7 +62,7 @@ import { bindDesktopScheduledIm } from './modules/scheduled-tasks/im.js'
 import { runExternalTask, scheduleHandlers } from './modules/scheduled-tasks/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './modules/scheduled-tasks/reminders.js'
 import { DESKTOP_CHANNELS, DESKTOP_PROJECTS_UNDO_CONTEXT, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
-import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
+import { allowsDesktopRequest, createDesktopReplyRouter, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './platform/chat-fab-window.js'
 import { registerPreviewWindows } from './platform/preview-windows.js'
 import { registerProjectWindows } from './platform/project-windows.js'
@@ -285,8 +285,8 @@ else {
       const runtime = devNode
         ? {
           node: devNode,
-          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/stdio'),
-          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/core/desktop/worker'),
+          entry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/agent-host/desktop/stdio'),
+          workerEntry: createRequire(join(app.getAppPath(), 'package.json')).resolve('@gugu/agent-host/desktop/worker'),
           agentRuntimeModule: resolve(app.getAppPath(), '.tools/agent/runtime.mjs'),
           manifest: undefined,
         }
@@ -430,6 +430,7 @@ else {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
       }
       let sendToChatPanel: ((channel: ChatEvent, ...args: unknown[]) => void) | undefined
+      const routeReply = createDesktopReplyRouter()
       function broadcastChatEvent(channel: ChatEvent, ...args: unknown[]) {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
         sendToChatPanel?.(channel, ...args)
@@ -675,10 +676,10 @@ else {
         'agent.chat.reply': ({ sessionId, runId }) => {
           if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
             typeof runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(runId)) return invalidHostRequest()
-          // 仅向一个窗口投递提醒，分离面板隐藏后由主窗播放。
-          if (chatFab.isPanelFocused() || !mainWindow || mainWindow.isDestroyed())
-            chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
-          else mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          const main = mainWindow
+          routeReply(sessionId, runId, chatFab.isPanelFocused(),
+            main && !main.isDestroyed() ? () => main.webContents.send(DESKTOP_CHANNELS.agentReplyCommitted, sessionId, runId) : undefined,
+            () => chatFab.sendToPanel(DESKTOP_CHANNELS.agentReplyCommitted, sessionId, runId))
           return null
         },
         'agent.external.sessions': (params, signal) => external.route(params, signal),

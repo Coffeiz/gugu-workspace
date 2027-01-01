@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { loadSessionHistory } from '@gugu/core/agent'
-import { createPostgresCanonicalHistoryReader } from '../../../src/modules/agent/chat/canonical.js'
+import { loadSessionHistory } from '@gugu/agent/context/history/ordering'
+import { createPostgresCanonicalHistoryReader } from '@gugu/core/sessions/postgres-canonical'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 

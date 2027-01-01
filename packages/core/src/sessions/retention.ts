@@ -2,6 +2,8 @@ import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { integer, uuid } from '../data/codec.js'
 
+type PrunePrompts<DB> = (tx: Kysely<DB>, owner: string, sessionId: number) => Promise<number>
+
 const retain = 2000
 const batchSize = 500
 const pendingRunPrefix = 'im-pending:'
@@ -13,7 +15,7 @@ export interface SessionAttachmentCleanup<DB> {
 }
 
 /** 分批裁剪摘要覆盖范围内的历史，每批提交后才尝试回收不再被引用的附件。 */
-export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
+export function createSqlSessionHistoryTrimmer<DB>(prunePrompts: PrunePrompts<DB>, db: Kysely<DB>, backend: 'postgres' | 'sqlite',
   cleanup?: SessionAttachmentCleanup<DB>,
   ordinaryOnly = false) {
   return async (rawOwnerId: string, sessionId: number): Promise<void> => {
@@ -53,10 +55,7 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
           ORDER BY ${order},CASE WHEN history_anchor_seq IS NOT NULL THEN 0 ELSE 1 END,message_seq
           LIMIT ${batchSize}`.execute(tx)
         if (!rows.length) {
-          await sql`DELETE FROM interaction_prompts
-            WHERE session_id=${sessionId} AND user_id=${storedOwner} AND status IN ('resolved','expired','cancelled')
-              AND created_at < (SELECT min(created_at) FROM agent_messages
-                WHERE session_id=${sessionId} AND role<>'summary')`.execute(tx)
+          await prunePrompts(tx, storedOwner, sessionId)
           return null
         }
         const ids = sql.join(rows.map(row => row.id))
@@ -79,9 +78,9 @@ export function createSqlSessionHistoryTrimmer<DB>(db: Kysely<DB>, backend: 'pos
 }
 
 /** 普通会话结束时按需清理，定期按主键分页补扫，IM 与子 Agent 由各自的生命周期负责。 */
-export function createSessionHistoryMaintenance<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite',
+export function createSessionHistoryMaintenance<DB>(prunePrompts: PrunePrompts<DB>, db: Kysely<DB>, backend: 'postgres' | 'sqlite',
   cleanup?: SessionAttachmentCleanup<DB>) {
-  const trim = createSqlSessionHistoryTrimmer(db, backend, cleanup, true)
+  const trim = createSqlSessionHistoryTrimmer(prunePrompts, db, backend, cleanup, true)
   async function sweep(shouldStop: () => boolean = () => false) {
     // 后续可能没有任何会话达到保留上限，仍须补扫先前的文件回收任务。
     if (!shouldStop()) await cleanup?.sweep(shouldStop)

@@ -2,7 +2,7 @@ import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { attentionSourceKind, parseImAttentionRecord } from '@gugu/core/im/attention/directive'
+import { attentionSourceKind, parseImAttentionRecord } from '@gugu/agent/shared/im-attention'
 import { createRedisStreamCommands } from '../../../../src/adapters/cache/redis-stream-commands.js'
 import { createPostgresImAttentionRuntime } from '../../../../src/modules/im/gateway/attention/runtime.js'
 import { createPostgresRedisImAttentionSnapshot } from '../../../../src/modules/im/gateway/attention/snapshot.js'
@@ -11,8 +11,8 @@ import { createPostgresImPendingAskDispatcher } from '../../../../src/modules/im
 import { createPostgresImConversationStore } from '../../../../src/modules/im/gateway/agent/conversations.js'
 import { createPostgresImAccess } from '../../../../src/modules/im/gateway/inbound/access.js'
 import { createImInboundEnvelope } from '../../../../src/modules/im/gateway/inbound/envelope.js'
-import { registerAgentRunStartupLocked } from '../../../../src/modules/agent/run/start.js'
-import { enqueueAgentRunLocked, decryptAgentDispatchInput } from '../../../../src/modules/agent/run/dispatch.js'
+import { registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
+import { enqueueAgentRunLocked, decryptAgentDispatchInput } from '@gugu/agent-store/run/postgres/dispatch'
 
 const pgUrl = process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL, redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 test('真实PG/Redis：正式attention被动ASK→内部唤醒→同事务startup/v3密封Run；并发重放一次、原被动段不升级、伪唤醒/撤权拒绝', {

@@ -1,1 +1,1 @@
-export { getAgentRagJieba } from '@gugu/core/agent/rag'
+export { getAgentRagJieba } from '@gugu/core/rag'

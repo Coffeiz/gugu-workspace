@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { LocalRuntime } from '../../src/runtime/local.js'
+import { LocalRuntime } from '@gugu/agent-host/desktop/local'
 
 const directories: string[] = []
 afterEach(async () => {

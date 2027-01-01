@@ -1,4 +1,4 @@
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { AgentMcpToolPortsOptions } from './ports.js'
 
 /** 为 Web Run 注入真实 owner 目录与 MCP runtime，并在调用前复核当前允许目录。 */

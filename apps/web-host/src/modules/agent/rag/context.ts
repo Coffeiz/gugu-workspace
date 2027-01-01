@@ -1,10 +1,10 @@
-import { createAgentRagContextBuilder } from '@gugu/core/agent/rag'
-import type { ContextSourceSelection, HistoryIdentity, RagContext, RunIdentity } from '@gugu/core/agent'
-import type { RagSearchScope } from '@gugu/core/agent/rag'
+import { createAgentRagContextBuilder } from '@gugu/core/rag'
+import type { ContextSourceSelection, HistoryIdentity, RagContext, RunIdentity } from '@gugu/agent/models'
+import type { RagSearchScope } from '@gugu/core/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { ProviderTransport } from '@gugu/model-gateway/providers'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createOwnerAgentRagVectorResolver } from './vectors.js'
 
 /**
@@ -19,8 +19,8 @@ export function createWebAgentRagContextBuilder(options: {
   selection: Pick<ContextSourceSelection, 'contextPolicy' | 'contextScopeKey' | 'modelIdentity'>
   enabled(lease: AgentDispatchLease): boolean | Promise<boolean>
   embedding?: {
-    resolve(ownerId: string, signal?: AbortSignal): Promise<import('@gugu/core/agent/rag').RagQueryEmbeddingSettings | null>
-    createTransport(settings: import('@gugu/core/agent/rag').RagQueryEmbeddingSettings): ProviderTransport
+    resolve(ownerId: string, signal?: AbortSignal): Promise<import('@gugu/core/rag').RagQueryEmbeddingSettings | null>
+    createTransport(settings: import('@gugu/core/rag').RagQueryEmbeddingSettings): ProviderTransport
   }
   sessionMessageTime?(identity: HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
@@ -67,7 +67,7 @@ export function createWebAgentRagContextBuilder(options: {
   })
   return (input: HistoryIdentity & {
     query: string
-    history: readonly import('@gugu/core/agent').PersistedHistoryRow[]
+    history: readonly import('@gugu/agent/models').PersistedHistoryRow[]
     beforeMessageId: string | null
     snapshotText: string
   }, signal?: AbortSignal): Promise<RagContext> => build(input, signal)

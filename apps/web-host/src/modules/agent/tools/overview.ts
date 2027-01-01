@@ -1,6 +1,6 @@
 import { readWebProjectWorkspaceLinks } from '../../workspaces/project-links.js'
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import { sandboxTarget } from '../../workspaces/roots.js'
 import { readPathDirectoryOverview, resolveFileDirectoryRoot } from '../../workspaces/files.js'
 

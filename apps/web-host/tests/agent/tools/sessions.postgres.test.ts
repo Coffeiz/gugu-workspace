@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { createPostgresAgentSessionDirectoryReader } from '@gugu/core/agent-sessions'
+import { createPostgresAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createAgentSessionSearchPort,createCoreAgentSessionSearchPort } from '../../../src/modules/agent/tools/sessions.js'
-import { createSqlRagSessionSource } from '@gugu/core/agent/rag'
+import { createSqlRagSessionSource } from '@gugu/core/rag'
 
 const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
@@ -132,19 +132,19 @@ test('真实历史工具读取当前 owner 最近普通消息，结构化消息�
  }finally{await core.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end()}
 })
 
-import { createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
+import { createSqlRagPersistentIndexReader } from '@gugu/core/rag'
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
-import { createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
-import { createProjectRagSource } from '@gugu/core/agent/rag'
-import { createCalendarRagSource } from '@gugu/core/agent/rag'
+import { createSqlRagRebuildWorker } from '@gugu/core/rag'
+import { createProjectRagSource } from '@gugu/core/rag'
+import { createCalendarRagSource } from '@gugu/core/rag'
 import { createKyselyCalendarReadPort } from '@gugu/core/calendar'
-import { createNoteRagSource } from '@gugu/core/agent/rag'
+import { createNoteRagSource } from '@gugu/core/rag'
 import { createSqlMindNoteReader } from '@gugu/core/mind'
-import { createScheduledTaskRagSource } from '@gugu/core/agent/rag'
+import { createScheduledTaskRagSource } from '@gugu/core/rag'
 import { createKyselyScheduledTaskRagReader } from '@gugu/core/tasks/list'
-import { buildDocuments } from '@gugu/core/host/memory'
+import { buildDocuments } from '@gugu/agent/rag/adapters/base'
 import { createOwnerRagVectorSource } from '../../../src/modules/agent/rag/vectors.js'
-import { readRagDocumentVectors } from '@gugu/core/agent/rag'
+import { readRagDocumentVectors } from '@gugu/core/rag'
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

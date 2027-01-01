@@ -1,19 +1,41 @@
 import { describe,expect,it,vi } from 'vitest'
 import { ExecutionError } from "@gugu/sandbox/contracts"
-import type {
-AgentRunnerPorts,
-ProviderEvent,
-RunEvent,
-ToolPort,
-ToolResult
-} from "../../../src/runtime/agent-index.js"
-import { createPortableReplyPolicy,createAgentRunner,AgentRunError,RunStoreRejected } from "../../../src/runtime/agent-index.js"
+import type { AgentRunnerPorts, ToolPort } from '@gugu/agent/ports'
+import type { ProviderEvent, RunEvent, ToolResult } from '@gugu/agent/models'
+import { createPortableReplyPolicy } from '@gugu/agent/harness/lifecycle/transition'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { AgentRunError, RunStoreRejected } from '@gugu/agent/models'
 import { createLinkButtonsTools, createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
 import { createToolRegistry } from '@gugu/agent/tools/registry'
 import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
 describe('Harness Run生命周期与持久化边界', () => {
+  it('未启用观测时不复制上下文，仍正常提交一轮回复', async () => {
+    const f = fixture()
+    const snapshot = vi.fn()
+    f.ports.observationSnapshot = snapshot
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('completed')
+    expect(snapshot).not.toHaveBeenCalled()
+  })
+
+  it('存储在事务中拒绝旧租约时不发布伪终态，也不再执行模型请求', async () => {
+    const f = fixture()
+    const write = f.ports.store.commit
+    f.ports.store = { ...f.ports.store, validatesLeaseOnCommit: true, commit: async change => {
+      if (change.events.some(event => event.type === 'final')) throw new RunStoreRejected('lease_lost')
+      await write(change)
+    } }
+    const events: RunEvent[] = []
+    const run = async () => {
+      for await (const event of createAgentRunner(f.ports).start(identity)) events.push(event)
+    }
+    await expect(run()).rejects.toMatchObject({ code: 'lease_lost' })
+    expect(events.some(event => event.type === 'final')).toBe(false)
+    expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
+  })
+
   it('无追加输入时沿用已提交上下文，首轮准备耗时不包含模型生成', async () => {
     const f = fixture()
     const record = vi.fn()
@@ -189,6 +211,37 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(31)
     expect(f.histories).toHaveLength(1)
   })
+  it('正文和用量游标一起持久化，最后一个增量后中断再续接只累计一次', async () => {
+    const f = fixture([[
+      { type: 'token', text: '本轮答复', cursor: { sequence: 1, reference: 'cursor-1' } },
+      { type: 'usage', usage, cursor: { sequence: 2, reference: 'cursor-2' } },
+    ]])
+    f.ports.createStreamSanitizer = () => ({ feed: text => text, flush: () => '', checkpoint: () => ({ kind: 'clean' }) })
+    const source = createAgentRunner(f.ports).start(identity)
+    for await (const event of source) {
+      if (event.type === 'token') break
+    }
+    const last = f.records.get(f.idKey(identity))!
+    expect(last).toMatchObject({ text: '本轮答复', providerCursor: { sequence: 2 }, usage })
+    f.ports.provider.recover = vi.fn(async (_request, boundary) => ({ boundary, stream: stream([
+      { type: 'complete', text: '本轮答复', calls: [], cursor: { sequence: 3, reference: 'cursor-3' } },
+    ]) }))
+    const result = await collect(createAgentRunner(f.ports).resume(identity))
+    expect(result.state).toMatchObject({ status: 'completed', totalUsage: usage })
+    expect(result.events.at(-1)?.payload.usage).toEqual(usage)
+    expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
+    expect(f.histories).toHaveLength(1)
+  })
+
+  it('用量已到而生成回合的上下文固化失败时，终态仍结算一次', async () => {
+    const f = fixture()
+    f.ports.context.afterRound = vi.fn(async () => { throw new Error('固化失败') })
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('failed')
+    expect(result.state.totalUsage).toEqual(usage)
+    expect(result.events.at(-1)?.payload.usage).toEqual(usage)
+  })
+
   it('成功历史与用量只提交一次，final在历史之后；重启读取终态不重跑模型', async () => {
     const f = fixture()
     const { state, events } = await collect(f.harness.start(identity))
@@ -538,6 +591,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     const f = fixture()
     const gate = deferred<void>()
     const entered = deferred<void>()
+    Object.assign(f.ports, { runOrigin: 'chat', replyRoute: 'local' })
     f.ports.onReplyCommitted = vi.fn(() => { f.order.push('reply') })
     f.ports.context.afterFinal = async () => { entered.resolve(); await gate.promise }
     const run = collect(f.harness.start(identity))
@@ -1178,4 +1232,23 @@ it('历史对话工具的实际结果进入 Agent 后续轮次',async()=>{
  expect(state.status).toBe('completed')
  expect(read).toHaveBeenCalledWith(identity,expect.objectContaining({session_id:7,limit:5,view:'timeline',role:'all'}),expect.any(AbortSignal))
  expect(vi.mocked(f.ports.provider.stream).mock.calls[1]![0].context.join('\n')).toContain('合成正文')
+})
+
+it('只提醒实时本地且确有正文的已提交回复，重放、无回执、静默和后台等待不误响', async () => {
+  const { resolveCompletion } = await import('@gugu/agent/harness/lifecycle/completion')
+  const { decideRunNotification } = await import('@gugu/agent/harness/notifications/policy')
+  const event = { identity, type: 'final' as const, payload: { status: 'completed', text: '合成回复' } }
+  const reply = resolveCompletion(event, 'success', 'chat')
+  expect(decideRunNotification(reply, 'local', 'live').kind).toBe('reply')
+  expect(decideRunNotification(reply, 'remote', 'live').kind).toBe('none')
+  expect(decideRunNotification(reply, 'local', 'replay').kind).toBe('none')
+  for (const fact of [
+    resolveCompletion(event, undefined, 'chat'),
+    ...(['im', 'scheduler', 'agent_inbox', 'subagent', 'unknown'] as const).map(origin => resolveCompletion(event, 'success', origin)), resolveCompletion(event, 'silent', 'chat'),
+    resolveCompletion({ ...event, payload: { ...event.payload, backgroundWait: true } }, 'success', 'chat'),
+    resolveCompletion({ ...event, payload: { ...event.payload, text: ' ' } }, 'success', 'chat'),
+    resolveCompletion({ ...event, type: 'tool_done' }, 'success', 'chat'),
+    ...['cancelled', 'unknown', 'failed'].map(status =>
+      resolveCompletion({ ...event, payload: { ...event.payload, status } }, 'success', 'chat')),
+  ]) expect(decideRunNotification(fact, 'local', 'live').kind).toBe('none')
 })

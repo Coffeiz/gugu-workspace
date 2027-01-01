@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentChatService } from '../../../src/runtime/agent-index.js'
-import type { AgentChatServicePorts } from '../../../src/runtime/agent-index.js'
+import { createAgentChatService } from '@gugu/agent/chat-service'
+import type { AgentChatServicePorts } from '@gugu/agent/chat-service'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '42', runId: 'run-synthetic' }
 
@@ -92,4 +92,15 @@ describe('Core Agent Chat service', () => {
       error: settleError,
     })
   })
+})
+
+it('恢复历史把终态和错误一起标成重放，旧客户端仍能按顺序消费消息', async () => {
+  const f = ports({
+    async active() { return { identity } },
+    async project() { return [{ type: 'display_event' }, { type: 'error' }, { type: 'done' }] },
+  })
+  const stream = await createAgentChatService(f.value).resume(identity.ownerId, 42, undefined, identity.runId)
+  expect(stream && await Array.fromAsync(stream)).toEqual([
+    { type: 'display_event', replayed: true }, { type: 'error', replayed: true }, { type: 'done', replayed: true },
+  ])
 })

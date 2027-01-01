@@ -5,12 +5,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { tablesSql } from '@gugu/core/data'
-import { createSessionRagSource, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
+import { createSessionRagSource, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '@gugu/core/rag'
 import { enqueueCalendarRagIndex } from '@gugu/core/calendar'
 import { enqueueMindRagIndex } from '@gugu/core/host/mind'
 import { createProjectPostCommitPublisher } from '../../../src/modules/projects/update.js'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { enqueuePostgresAgentRagRebuild } from '../../../src/modules/agent/rag/jobs.js'
+import { enqueuePostgresAgentRagRebuild } from '@gugu/core/rag/postgres-jobs'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const schema = `gugu_conversation_rag_${randomUUID().replaceAll('-', '')}`

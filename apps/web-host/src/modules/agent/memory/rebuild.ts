@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { randomUUID } from 'node:crypto'
-import { redactToolError } from '@gugu/core/agent'
+import { redactToolError } from '@gugu/agent/harness/index'
 import { dataContext } from '@gugu/core/contracts'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import type { UserMemoryVectorRebuildResult } from '@gugu/core/byok/vector-rebuild'
 import type { RedisLeaseCommands } from '../../../adapters/cache/redis-events.js'
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ProviderHttpRequest } from '@gugu/model-gateway/providers'
-import type { RunEvent } from '@gugu/core/agent'
+import type { RunEvent } from '@gugu/agent/models'
 import { formatImToolReceipt } from '@gugu/gateway'
 import { buildFeishuStreamingCard, createFeishuRunEventProjector, type FeishuStreamEvent } from '@gugu/gateway/feishu'
 import { FeishuPresentation, type FeishuToolSummaryPolicy } from '@gugu/gateway/feishu'

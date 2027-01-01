@@ -1,12 +1,13 @@
-import { transferDigest, withTransferStorage } from '@gugu/core/host/sessions'
-import { inboxReceipt, prepareInboxDelivery, saveInboxDelivery, saveSessionReport } from '@gugu/core/host/sessions'
-import { createSqliteAgentExecutionPhaseReader, subscribeSession, desktopSessionDeliveryTarget } from '@gugu/core/host/sessions'
+import { transferDigest, withTransferStorage } from '@gugu/agent-store/subagent/transfer'
+import { inboxReceipt, prepareInboxDelivery, saveInboxDelivery, saveSessionReport } from '@gugu/agent-store/sessions/reports'
+import { createSqliteAgentExecutionPhaseReader, subscribeSession } from '@gugu/core/host/sessions'
+import { desktopSessionDeliveryTarget } from '@gugu/agent-store/sessions/session-tools'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { CoreError, dataContext } from '@gugu/core/contracts'
 import { databaseTime, nowUtc } from '@gugu/core/data'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import { describeSessionSendTarget, type SessionDirectoryPort, type SessionSendGatePort } from '@gugu/core/host/tools'
+import { describeSessionSendTarget, type SessionDirectoryPort, type SessionSendGatePort } from '@gugu/agent/tools/sessions/directory'
 
 export function createDesktopSessionDelivery(db: SqlDataRuntime['db'],
   wake: () => void,

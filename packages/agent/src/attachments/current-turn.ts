@@ -208,6 +208,7 @@ export function createCurrentTurnImageReferences(
   }
 
   const codec: ContextReferenceCodec = {
+    mediaOnly: true,
     async dehydrate({ message }, identity) {
       if (!runIdentity(identity) || message.role !== 'user' || !Array.isArray(message.content)) return message
       const occurrences = new Map<string, number>()

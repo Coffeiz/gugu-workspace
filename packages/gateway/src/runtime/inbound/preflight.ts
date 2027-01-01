@@ -3,15 +3,10 @@ import type { ImTextChoiceResult } from '../interactions/text-choice.js'
 import { parseImControlCommand } from '@gugu/core/im/shortcut'
 import { handleQqBinding } from '../../platforms/qq/binding.js'
 import { handleTelegramBinding } from '../../platforms/telegram/binding.js'
-import type { ImConversationScope } from '../../ir/inbound.js'
 
-/** owner/Bot 必须来自连接配置；chat/user/event 必须来自已验证的平台事件。 */
-export interface ImPreflightScope extends ImConversationScope {
-  readonly eventId: string
-  readonly botMentioned?: boolean
-  /** 正式Gateway仅从永久准入收据的DB时刻注入；直接Host调用可显式不使用准入边界。 */
-  readonly admissionCutoff?: string
-}
+import type { ImPreflightScope } from '@gugu/agent/shared/im'
+export type { ImPreflightScope } from '@gugu/agent/shared/im'
+
 export interface ImPreflightMessage {
   readonly scope: ImPreflightScope
   readonly text: string
@@ -21,11 +16,9 @@ export interface ImPreflightMessage {
   /** 仅接受平台 parser 确认、且指向当前 Bot 的命令。 */
   readonly telegramCommand?: string | null
 }
-export type ImSecretStage = { readonly status: 'none' | 'replay' | 'ended' }
-  | { readonly status: 'pending_choice' | 'awaiting_secret'; readonly reference: string }
-export type ImSecretAction = { readonly action: 'start' } | { readonly action: 'cancel' }
-  | { readonly action: 'value'; readonly value: string }
-export type ImSecretResult = { readonly status: 'awaiting_secret' | 'completed' | 'cancelled' | 'replay' | 'failed'; readonly fieldLabel?: string }
+import type { ImSecretStage, ImSecretAction, ImSecretResult } from '@gugu/agent/shared/im'
+export type { ImSecretStage, ImSecretAction, ImSecretResult } from '@gugu/agent/shared/im'
+
 export type ImShortcut = { readonly action: 'run' | 'drop' }
   | { readonly action: 'cancel'; readonly reply: string; readonly reference: string }
   | { readonly action: 'no_permission' | 'reply'; readonly reply: string }

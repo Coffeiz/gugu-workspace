@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool, type PoolClient } from 'pg'
 import type { ImPreflightScope, ImSecretAction } from '@gugu/gateway'
-import { createPostgresImSecretInput, ImSecretInputError, stageImSecretPromptLocked, type ImSecretInputPorts } from '../../../../src/modules/agent/interactions/im-secret.js'
-import { createPostgresInteractionActivator } from '../../../../src/modules/agent/interactions/activate.js'
+import { createPostgresImSecretInput, ImSecretInputError, stageImSecretPromptLocked, type ImSecretInputPorts } from '@gugu/agent-store/interaction/postgres/im-secret'
+import { createPostgresInteractionActivator } from '@gugu/agent-store/interaction/postgres/activate'
 
 const owner = '11111111-1111-4111-8111-111111111111', server = '22222222-2222-4222-8222-222222222222'
 const scope: ImPreflightScope = { ownerId: owner, botId: '4', platform: 'telegram', chatType: 'c2c', chatId: null, platformUserId: 'member-a', eventId: 'start-a' }

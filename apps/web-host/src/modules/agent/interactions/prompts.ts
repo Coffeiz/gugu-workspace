@@ -1,19 +1,12 @@
+import { mcpCredentialConfigurationVersionSql } from '@gugu/agent-store/interaction/postgres/credential-version'
 import type { PoolClient } from 'pg'
-import type { PendingInteraction, RunIdentity } from '@gugu/core/agent'
-import { targetConfirmationIdentity, type ConfirmationContext, type ConfirmationTargetId } from '../tools/identity.js'
-import { describeMcpCredentialPrompt, type AgentPromptSpec } from '@gugu/core/agent'
-import type { ConfirmationIntent, ConfirmationTargetSnapshot } from '@gugu/core/tools'
+import type { PendingInteraction, RunIdentity } from '@gugu/agent/models'
+import { targetConfirmationIdentity } from '../tools/identity.js'
+import { describeMcpCredentialPrompt, type AgentPromptSpec } from '@gugu/agent/interactions/prompt-description'
+import type { TrustedPromptIntent } from '@gugu/agent/interactions/intent'
+export type { TrustedPromptIntent } from '@gugu/agent/interactions/intent'
 import { readActiveSessionFilesystemGrant } from '../sandbox/authorization.js'
 
-export type TrustedPromptIntent = {
-  kind: 'confirmation'; summary: string; action: string; targets: Readonly<Record<string, readonly ConfirmationTargetId[]>>; context?: ConfirmationContext; emailCompose?: Readonly<Record<string, unknown>>; ttlMinutes: number
-  /** 可供事务确认协议恢复的可信意图和领域目标；不来自模型输入。 */
-  operation?: { intent: ConfirmationIntent; snapshot: ConfirmationTargetSnapshot }
-} | { kind: 'credential'; serverId: string; action: string; configurationVersion?: string }
-
-/** 使用数据库规范 JSON 绑定地址、槽位及已有密文，避免连接时区影响摘要。 */
-export const mcpCredentialConfigurationVersionSql =
-  "encode(sha256(convert_to((to_jsonb(server)-'created_at'-'updated_at')::text,'UTF8')),'hex')"
 export interface TrustedPromptPorts {
   /** 必须由可信工具执行层写入并按 owner/session/run/interaction 读取，不能查询模型参数。 */
   loadIntent(client: PoolClient, identity: RunIdentity, request: PendingInteraction): Promise<TrustedPromptIntent | null>

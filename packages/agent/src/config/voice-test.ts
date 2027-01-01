@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { redactToolError } from '../core.js'
+import { redactToolError } from '../harness/index.js'
 import { classifyProviderError, ProviderError } from '@gugu/model-gateway/providers/errors'
 import { minimaxErrorDetails } from '@gugu/model-gateway/providers/minimax/errors'
 import { transcribeMiniMax } from '@gugu/model-gateway/providers/minimax/asr'

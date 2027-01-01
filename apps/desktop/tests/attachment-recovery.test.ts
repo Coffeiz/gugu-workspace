@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { admitDesktopImEvent, prepareDesktopImEvent } from '@gugu/core/host/im'
-import { createSqliteAgentAdmission } from '@gugu/core/host/run'
+import { admitDesktopImEvent, prepareDesktopImEvent } from '@gugu/agent-host/sessions/im'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
 import { createDesktopAttachmentTools } from '../src/main/modules/agent/tools/attachment-tools.js'
 
 it('桌面 IM 文件预检不占位，平台超时和回执写入失败后重开数据库不重复外发', async () => {

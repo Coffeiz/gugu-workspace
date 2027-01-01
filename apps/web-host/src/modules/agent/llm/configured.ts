@@ -2,14 +2,16 @@ import { readAgentPrompt, readAgentPromptSet } from '@gugu/agent/context/prompts
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { capabilitySnapshot } from '@gugu/model-gateway/providers'
-import { stableJson, DEFAULT_AGENT_COMPACTION_INSTRUCTION, type ContextLoadPolicy, type ContextSourceSelection, type RunIdentity } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { DEFAULT_AGENT_COMPACTION_INSTRUCTION } from '@gugu/agent/context/compaction-runtime'
+import { type ContextLoadPolicy, type ContextSourceSelection, type RunIdentity } from '@gugu/agent/models'
 import { resolveHostEffectiveModelConfiguration } from './resolve.js'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import { readConfiguredByokMasterKeys, decryptByokCredential } from '../../byok/crypto.js'
 import { resolvePlatformModelSettings } from './platform.js'
 import { agentContextAccessScope } from './access.js'
 import { createWebAgentProviderBinding } from './web.js'
-import type { AgentUsageConfig } from '../run/usage.js'
+import type { AgentUsageConfig } from '@gugu/agent-store/run/postgres/usage'
 
 function modelEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter(([key, value]) => value !== undefined

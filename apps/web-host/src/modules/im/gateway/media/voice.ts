@@ -1,4 +1,4 @@
-import type { Block } from '@gugu/core/agent'
+import type { Block } from '@gugu/agent/models'
 import { adapterFor, capabilitySnapshot, MIMO_AUDIO_NATIVE_EXTS, ProviderError,
   type AsrDependencies, type ProviderConfig } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransportFactory } from '@gugu/model-gateway/node'

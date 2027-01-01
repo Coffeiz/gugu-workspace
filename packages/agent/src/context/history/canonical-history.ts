@@ -1,4 +1,5 @@
-import { copy, stableJson, blocks, toolResultIsError } from '@gugu/model-gateway/projection'
+import { canonicalHistoryDigest, digestEncodedHistory } from './digest.js'
+import { copy, copyMessageRow, stableJson, stableJsonRecord, blocks, toolResultIsError } from '@gugu/model-gateway/projection'
 export { copy, stableJson, blocks, formatAgentMessageText, renderCanonicalEvents, toolResultIsError } from '@gugu/model-gateway/projection'
 import type { PendingInteraction,ToolResult } from '../../models.js';
 
@@ -6,10 +7,44 @@ import type { Block,CanonicalAreaSnapshot,CanonicalContext,CanonicalMessage,Cano
 import { AgentRunError } from '../../models.js';
 import type { ContextServices,ProviderProjectionPort } from '../../ports.js';
 
+// 只认本进程为标准摘要生成的不可变对象。复制、反序列化或更换摘要服务都会重新校验。
+interface EncodedHistory { messages: string; entries: string }
+// 仅不可变快照能复用编码。大快照只登记身份，不常驻两份文本。
+const sealedAreas = new WeakMap<CanonicalAreaSnapshot, EncodedHistory | null>()
+const maxEncodedCharacters = 2 * 1024 * 1024
+
+function encodeAppended(prefix: string | undefined, tail: unknown[]): string {
+  if (!prefix || prefix === '[]') return stableJson(tail)
+  if (!tail.length) return prefix
+  return prefix.slice(0, -1) + ',' + stableJson(tail).slice(1)
+}
+
+function encodeArea(area: object, entries: MessageEntry[], encoded: string): string {
+  return stableJsonRecord(area, item => item === entries ? encoded : stableJson(item))
+}
+
+/** 外层指纹覆盖完整快照。仅使用内部已验签、冻结的同一数组，复制或重载后需逐字段编码。 */
+export function digestPreparedState(state: { area: CanonicalAreaSnapshot }, services: ContextServices): string {
+  const area = state.area
+  const cached = services.digest === canonicalHistoryDigest && sealedAreas.get(area)
+  if (!cached) return services.digest(state)
+  return digestEncodedHistory(stableJsonRecord(state, item =>
+    item === area ? encodeArea(area, area.entries, cached.entries) : stableJson(item)))
+}
+
+function freezeOwned(value: unknown): void {
+  if (!value || typeof value !== 'object') return
+  for (const child of Object.values(value)) freezeOwned(child)
+  Object.freeze(value)
+}
+
 /** 一个 Run 的有序 ledger。公开读取均复制，避免异步 Provider 和持久化共享可变正文。 */
 export class MessageArea {
   #entries: MessageEntry[] = [];
   #revision = 0;
+  // 只有 ledger 自身拥有这些条目，所有改写都会推进 revision。外部快照仍逐次验签。
+  #checkpoint?: CanonicalAreaSnapshot
+  #messageDigest?: { revision: number; value: string; encoded?: string }
   #nextSequence = 0;
   #prefix: CanonicalMessage[] = [];
   #dynamicTail: CanonicalMessage[] = [];
@@ -24,9 +59,31 @@ export class MessageArea {
     this.#nextSequence = this.#entries.length
   }
   static restore(services: ContextServices, snapshot: CanonicalAreaSnapshot): MessageArea {
+    if (services.digest === canonicalHistoryDigest && sealedAreas.has(snapshot)) {
+      const area = new MessageArea(services)
+      area.#checkpoint = snapshot
+      area.#entries = snapshot.entries.slice()
+      area.#revision = snapshot.revision
+      area.#nextSequence = (snapshot.entries.at(-1)?.sequence ?? -1) + 1
+      area.#messageDigest = { revision: snapshot.revision, value: snapshot.digest, encoded: sealedAreas.get(snapshot)?.messages }
+      for (const batch of snapshot.batches) area.#batches.set(batch.batchId, batch.metadata)
+      return area
+    }
     const { checkpointDigest, ...checkpoint } = snapshot
     if (services.digest(checkpoint) !== checkpointDigest)
       throw new Error('Canonical 持久化快照指纹不匹配')
+    const previous = MessageArea.validateShape(snapshot)
+    const area = new MessageArea(services)
+    area.#entries = copy(snapshot.entries)
+    area.#revision = snapshot.revision
+    area.#nextSequence = previous + 1
+    for (const batch of snapshot.batches) area.#batches.set(batch.batchId, copy(batch.metadata))
+    if (area.digest() !== snapshot.digest)
+      throw new Error('Canonical 快照指纹不匹配')
+    return area
+  }
+  /** 本地新生成的快照仍需验证顺序、持久策略与批次。外部恢复另校验两份摘要。 */
+  static validateShape(snapshot: CanonicalAreaSnapshot): number {
     if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0)
       throw new Error('Canonical revision 无效')
     let previous = -1
@@ -43,33 +100,61 @@ export class MessageArea {
       ids.add(entry.entryId)
       previous = entry.sequence
     }
-    const area = new MessageArea(services)
-    area.#entries = copy(snapshot.entries)
-    area.#revision = snapshot.revision
-    area.#nextSequence = previous + 1
-    const active = new Set(area.#entries.map(entry => entry.batchId))
+    const active = new Set(snapshot.entries.map(entry => entry.batchId))
+    const batches = new Set<string>()
     for (const batch of snapshot.batches) {
-      if (!active.has(batch.batchId) || area.#batches.has(batch.batchId))
+      if (!active.has(batch.batchId) || batches.has(batch.batchId))
         throw new Error('Canonical batch 身份无效')
-      area.#batches.set(batch.batchId, copy(batch.metadata))
+      batches.add(batch.batchId)
     }
-    if (area.digest() !== snapshot.digest)
-      throw new Error('Canonical 快照指纹不匹配')
-    return area
+    return previous
   }
   get revision(): number { return this.#revision }
   get entries(): MessageEntry[] { return copy(this.#entries) }
-  get messages(): CanonicalMessage[] { return this.#entries.map(entry => copy(entry.message)) }
+  get messages(): CanonicalMessage[] { return this.#entries.map(entry => copyMessageRow(entry.message)) }
+  ragMessages(): CanonicalMessage[] { return copy(this.#entries.filter(entry => entry.source === 'rag').map(entry => entry.message)) }
   get fixedPrefixSize(): number { return this.#prefix.length }
   get requestPrefix(): CanonicalMessage[] { return copy(this.#prefix) }
   get dynamicTail(): CanonicalMessage[] { return copy(this.#dynamicTail) }
-  digest(): string { return this.services.digest(this.#entries.map(entry => ({ sequence: entry.sequence, message: entry.message }))) }
-  snapshot(): CanonicalAreaSnapshot {
+  digest(): string {
+    if (this.#messageDigest?.revision !== this.#revision) {
+      const canonical = this.services.digest === canonicalHistoryDigest
+      const prefix = canonical && this.#checkpoint && sealedAreas.get(this.#checkpoint)
+      const tail = prefix ? this.#entries.slice(this.#checkpoint!.entries.length) : this.#entries
+      const messages = tail.map(({ sequence, message }) => ({ sequence, message }))
+      const encoded = canonical ? encodeAppended(prefix ? prefix.messages : undefined, messages) : undefined
+      const value = encoded === undefined ? this.services.digest(messages) : digestEncodedHistory(encoded)
+      this.#messageDigest = { revision: this.#revision, value, encoded: encoded && encoded.length <= maxEncodedCharacters ? encoded : undefined }
+    }
+    return this.#messageDigest.value
+  }
+  snapshot(): CanonicalAreaSnapshot { return this.#snapshot(this.entries) }
+  // ledger 改写只替换条目。持久化可安全共享已冻结的旧条目，公开 snapshot() 仍返回可修改副本。
+  checkpointSnapshot(): CanonicalAreaSnapshot {
+    if (this.services.digest !== canonicalHistoryDigest) return this.snapshot()
+    if (this.#checkpoint?.revision === this.#revision) return this.#checkpoint
+    const entries = this.#entries.slice()
+    const prefix = this.#checkpoint && sealedAreas.get(this.#checkpoint)
+    const encoded = prefix ? encodeAppended(prefix.entries, entries.slice(this.#checkpoint!.entries.length)) : stableJson(entries)
+    const snapshot = this.#snapshot(entries, encoded)
+    MessageArea.validateShape(snapshot)
+    for (const entry of snapshot.entries) if (!Object.isFrozen(entry)) freezeOwned(entry)
+    Object.freeze(snapshot.entries)
+    freezeOwned(snapshot.batches)
+    const messages = this.#messageDigest?.encoded
+    sealedAreas.set(Object.freeze(snapshot), messages && messages.length + encoded.length <= maxEncodedCharacters
+      ? { messages, entries: encoded } : null)
+    this.#checkpoint = snapshot
+    return snapshot
+  }
+  #snapshot(entries: MessageEntry[], encoded?: string): CanonicalAreaSnapshot {
     const checkpoint = {
-      entries: this.entries, revision: this.#revision, digest: this.digest(),
+      entries, revision: this.#revision, digest: this.digest(),
       batches: [...this.#batches].map(([batchId, metadata]) => ({ batchId, metadata: copy(metadata) }))
     }
-    return { ...checkpoint, checkpointDigest: this.services.digest(checkpoint) }
+    const checkpointDigest = encoded === undefined ? this.services.digest(checkpoint)
+      : digestEncodedHistory(encodeArea(checkpoint, entries, encoded))
+    return { ...checkpoint, checkpointDigest }
   }
   configureRequest(prefix: readonly CanonicalMessage[]): void { this.#prefix = copy([...prefix]) }
   setDynamicTail(messages: readonly CanonicalMessage[]): void { this.#dynamicTail = copy([...messages]) }
@@ -109,6 +194,7 @@ export class MessageArea {
     }))
     this.#entries.push(...entries)
     this.#nextSequence += entries.length
+    // 追加保留上次快照作为只读前缀。修订和基线替换必须清除前缀。
     this.#revision = revision
     if (batchId && metadata)
       this.#batches.set(batchId, copy(metadata))
@@ -124,6 +210,7 @@ export class MessageArea {
     const result = { ...this.#entries[index]!, message: normalized, revision: this.#revision + 1,
       ...(persistencePolicy ? { persistencePolicy } : {}) }
     this.#entries[index] = result
+    this.#checkpoint = undefined
     this.#revision++
     return copy(result)
   }
@@ -155,6 +242,7 @@ export class MessageArea {
       return old ? { ...old, message, sequence, revision } : { entryId: this.services.nextId(), sequence, revision, message, source: 'unknown', persistencePolicy: 'request_only' }
     })
     this.#nextSequence = this.#entries.length
+    this.#checkpoint = undefined
     this.#revision = revision
     const active = new Set(this.#entries.map(entry => entry.batchId))
     for (const key of this.#batches.keys())
@@ -253,6 +341,8 @@ export function normalizeHistoryMessage(message: Record<string, Json | undefined
     }
     if (role === 'user' && type === 'text' && isLegacyTimeText(value.text))
       return { type: 'time-context', text: value.text! }
+    if (type === 'text' && typeof value.text === 'string' && value.type === 'text' && Object.keys(value).length === 2)
+      return { type, text: value.text }
     return copy(value) as Block
   })
   const rawAttachments = message.files || message.attachments || []

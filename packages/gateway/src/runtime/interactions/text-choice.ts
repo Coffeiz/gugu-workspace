@@ -1,5 +1,5 @@
 import { submitImChoice, type ImChoiceReceipt } from './lifecycle.js'
-import { canAcceptInteractionText } from '@gugu/core/agent'
+import { canAcceptInteractionText } from '@gugu/agent/interactions/consume-text'
 import { casefoldSearchText } from '@gugu/search'
 import { asciiDecimalDigits, isDecimalDigits } from '@gugu/core/shared/unicode-decimal'
 import { supportsImConfirmationText } from '../delivery/prompt.js'

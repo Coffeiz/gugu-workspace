@@ -1,0 +1,5 @@
+export { desktopAgentPreference } from '../preferences/desktop-agent.js'
+export { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
+export { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
+export { normalizeImChartAppearance } from '../preferences/palette.js'
+export { createLocalPreferenceTextFiles } from '../preferences/text-files.js'

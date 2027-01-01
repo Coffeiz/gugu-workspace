@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalMessage,ContextDataPorts,ContextServices } from "../../../src/runtime/agent-index.js"
-import { MessageArea,buildOwnerReflectionInput,loadContextData,stableJson } from "../../../src/runtime/agent-index.js"
+import type { CanonicalMessage } from '@gugu/agent/models'
+import type { ContextDataPorts, ContextServices } from '@gugu/agent/ports'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { buildOwnerReflectionInput } from '@gugu/agent/memory/reflection'
+import { loadContextData } from '@gugu/agent/context/prepare'
 const identity = { ownerId: 'owner', sessionId: 'session', accessScopeHash: 'scope-owner' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function services(): ContextServices {

@@ -7,11 +7,11 @@ import { Worker } from 'node:worker_threads'
 import { sql } from 'kysely'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import { createSqlAgentInteractionHistory } from '../../../src/sessions/interaction-history.js'
+import { createSqlAgentInteractionHistory } from '@gugu/agent-store/sessions/interaction-history'
 
-import { createSqliteInteractionActivator } from '../../../src/runtime/interaction-sqlite-activate.js'
-import { createSqliteInteractionProjection } from '../../../src/runtime/interaction-sqlite-projection.js'
-import { consumeSqliteInteraction, consumeSqliteInteractionChoice, consumeSqliteInteractionText } from '../../../src/runtime/interaction-sqlite-consume.js'
+import { createSqliteInteractionActivator } from '@gugu/agent-store/interaction/activate'
+import { createSqliteInteractionProjection } from '@gugu/agent-host/sqlite/interaction-projection'
+import { consumeSqliteInteraction, consumeSqliteInteractionChoice, consumeSqliteInteractionText } from '@gugu/agent-host/sqlite/interaction-consume'
 import { createAgentInteractionDescription } from '@gugu/agent/interactions/prompt-description'
 
 it('桌面交互提示绑定到运行，重复激活复用原选项且隔离其他 owner', async () => {

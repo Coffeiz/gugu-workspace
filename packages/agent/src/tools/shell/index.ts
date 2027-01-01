@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isShellSteeringInterrupt } from '../../run/cancellation.js'
+import { isShellSteeringInterrupt } from '../../harness/lifecycle/cancellation.js'
 import { MAX_SHELL_DESCRIPTION_LENGTH, shellOperationDescription } from '../../shell-activity.js'
 import { backgroundTimeout, syncTimeout, validBackgroundTimeout } from './limits.js'
 import type { ToolCall, ToolResult } from '../../models.js'

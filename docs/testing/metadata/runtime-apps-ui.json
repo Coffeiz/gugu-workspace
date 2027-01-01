@@ -179,7 +179,7 @@
     "domain": "chat",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "@gugu/core/agent/chat-sse",
+    "productionEntry": "@gugu/agent/chat-sse",
     "keyBehavior": "桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息；Web 接入会话接口后仍补读历史并续接实时运行；上翻立即取消待执行的贴底，回到底部后恢复跟随",
     "ci": "frontend"
   },
@@ -307,7 +307,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/ui",
-    "productionEntry": "@gugu/core/agent/commands/menu",
+    "productionEntry": "@gugu/agent/commands/menu",
     "keyBehavior": "桌面从 Core 目录展示入口已支持的命令；全角命令和别名使用同一帮助，需进入 Agent 的命令继续走发送流程；桌面独有的 Shell 命令由本地处理，支持全角输入和帮助",
     "ci": "frontend"
   },

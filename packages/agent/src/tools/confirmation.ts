@@ -25,9 +25,9 @@ export async function reversibleApprovalMode(action: TrashAction | 'delete_event
 }
 
 const text = z.string().min(1)
-const bindingSchema = z.object({ ownerId: text, sessionId: text, runId: text, roundId: text, toolCallId: text, toolName: text, normalizedInputDigest: text }).strict()
+export const bindingSchema = z.object({ ownerId: text, sessionId: text, runId: text, roundId: text, toolCallId: text, toolName: text, normalizedInputDigest: text }).strict()
 export type ConfirmationBinding = z.infer<typeof bindingSchema>
-const intentSchema = z.object({
+export const intentSchema = z.object({
   schemaVersion: z.literal(2), binding: bindingSchema,
   intentId: text, interactionId: text, operationId: text,
   purpose: z.enum(['action', 'authorization']), action: text,

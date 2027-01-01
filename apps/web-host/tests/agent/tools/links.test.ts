@@ -76,7 +76,7 @@ test('未知结果不降级重发，渠道变更和不安全 URL 不出站',asyn
 test('Host 注册器经实际 SQLite 收据调用飞书网关，重建后恢复而不重发',async()=>{
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const {initializeSqlite,openSqliteRuntime}=await import('@gugu/core/data')
- const {createDurableImLinkButtonDeliveryPort}=await import('@gugu/core/tools')
+ const { createDurableImLinkButtonDeliveryPort } = await import('@gugu/agent/tools/im/link-buttons')
  const {createAgentToolRegistry}=await import('../../../src/modules/agent/tools/registry.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-feishu-'))
  try{

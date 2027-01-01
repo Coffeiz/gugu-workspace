@@ -35,6 +35,18 @@ test('Web 反思冻结闲置区间，重启和失租后保持原窗口，并隔�
     await pool.query("INSERT INTO agent_sessions(id,user_id,execution_state) VALUES(10,$1,'idle')", [owner])
     for (const seq of [1, 2, 3, 4, 5, 6])
       await pool.query("INSERT INTO agent_messages(id,session_id,message_seq,role,run_id) VALUES($1::integer,10,$1::integer,'user',$2)", [seq, `run-${seq}`])
+    // 模拟终态事务失败，任务不能在其他连接提前可见，也不能在回滚后留存。
+    const rollback = await pool.connect()
+    try {
+      await rollback.query('BEGIN')
+      assert.equal(await pending.enqueue({
+        identity: { ownerId: owner, sessionId: '10', runId: 'run-1' }, userMessageId: '1',
+        modelIdentity: 'synthetic-model', accessScopeHash: 'synthetic-scope', userMessage: '合成回滚测试', usedTools: true,
+      }, rollback), true)
+      assert.equal((await rollback.query('SELECT 1 FROM web_reflection_intervals')).rowCount, 1)
+      assert.equal((await pool.query('SELECT 1 FROM web_reflection_intervals')).rowCount, 0)
+    } finally { await rollback.query('ROLLBACK'); rollback.release() }
+    assert.equal((await pool.query('SELECT 1 FROM web_reflection_intervals')).rowCount, 0)
     assert.equal(await enqueue(1, other), false)
     assert.equal(await enqueue(1), true)
     assert.equal(await enqueue(1), false)

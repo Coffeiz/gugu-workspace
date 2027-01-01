@@ -1,4 +1,4 @@
-import type { createScheduledTaskRunToolPorts } from '@gugu/core/agent/scenes/task'
+import type { createScheduledTaskRunToolPorts } from '@gugu/agent-host/tools/scheduled'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createKyselyScheduledTaskExecutionReader, type ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 import { executeAgentSystemShell } from '../../agent/tools/shell/system.js'

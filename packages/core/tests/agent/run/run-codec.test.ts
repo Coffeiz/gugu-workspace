@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createBackgroundCheckpointCodec } from '@gugu/agent/run/checkpoint-worker'
-import { createAgentRunCodec } from '@gugu/agent/run/codec'
+import { createBackgroundCheckpointCodec } from '@gugu/agent/harness/persistence/checkpoint-worker'
+import { createAgentRunCodec } from '@gugu/agent/harness/persistence/codec'
 import type { RunCheckpoint, RunEvent, RunIdentity } from '@gugu/agent/models'
 
 const identity: RunIdentity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }

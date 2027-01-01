@@ -144,6 +144,7 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
     ? { ...entry, message: { ...entry.message, content: convert(entry.message.content, scopeKey(identity as RunIdentity), false) } }
     : entry
   return {
+    mediaOnly: base.mediaOnly,
     ...(base.dehydrateBatch && { dehydrateBatch(entries, identity, signal, timing) {
       return base.dehydrateBatch!(entries.map(entry => project(entry, identity)), identity, signal, timing)
     } }),

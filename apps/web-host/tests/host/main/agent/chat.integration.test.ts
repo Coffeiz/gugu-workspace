@@ -1,4 +1,4 @@
-import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
 import { migratePostgres } from '@gugu/database/postgres'
 import { createDiskTrash } from '../../../../src/modules/files/trash/disk.js'
 import assert from 'node:assert/strict'

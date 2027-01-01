@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import type { CanonicalContextPorts, CanonicalRunContext, AgentRunnerPorts, RunCheckpoint, RunEvent } from '@gugu/core/agent'
-import { createCanonicalSourceLoader, stableJson } from '@gugu/core/agent'
+import type { CanonicalContextPorts, AgentRunnerPorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, RunCheckpoint, RunEvent } from '@gugu/agent/models'
+import { createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { ProviderError, ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
-import { createAgentRuntime } from '@gugu/core/agent'
+import { createAgentRuntime } from '@gugu/agent/runtime'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
-import { createAgentCompactionPort } from '@gugu/core/agent'
+import { createAgentCompactionPort } from '@gugu/agent/context/compaction-runtime'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '1', runId: 'run-synthetic' }
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')

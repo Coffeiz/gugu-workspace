@@ -1,13 +1,14 @@
+import { claimResumeLocked, selectResumeDispatchLocked, settleTerminalResume } from '@gugu/agent-store/interaction/postgres/recovery'
 import { createSessionWorker, type SessionWorker } from '../../../../workers/admission.js'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
-import type { CanonicalRunContext, InteractionResolution, RunIdentity } from '@gugu/core/agent'
-import { createAgentDispatchWorker } from '@gugu/agent/worker'
-import { agentDispatchSource, decryptAgentDispatchInput, type AgentDispatchLease, type createPostgresAgentDispatch } from '../../../agent/run/dispatch.js'
-import { createPostgresInteractionResumeQueue } from '../../../agent/interactions/resume.js'
-import { lockAgentRunSession } from '../../../agent/run/start.js'
+import type { CanonicalRunContext, InteractionResolution, RunIdentity } from '@gugu/agent/models'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
+import { agentDispatchSource, decryptAgentDispatchInput, type AgentDispatchLease, type createPostgresAgentDispatch } from '@gugu/agent-store/run/postgres/dispatch'
+import { createPostgresInteractionResumeQueue } from '@gugu/agent-store/interaction/postgres/resume'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
-import type { createPostgresAgentRunStore } from '../../../agent/run/store.js'
+import type { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
 import type { createImAgentReconstructor } from '../agent/reconstruct.js'
 
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
@@ -56,19 +57,12 @@ export function createImInteractionRecovery(options: { pool: Pick<Pool, 'query' 
         const secretServerId = Array.isArray(schema.secret_fields) && schema.secret_fields.length && status === 'answered'
           && target.kind === 'mcp_credentials' && typeof target.server_id === 'string' ? target.server_id : null
         const claimToken = randomUUID()
-        const claimed = await client.query(`UPDATE agent_interaction_resumes SET claim_token=$6,claim_expires_at=clock_timestamp()+interval '30 seconds'
-          WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND prompt_id=$4 AND receipt=$5 RETURNING prompt_id`,
-        [identity.ownerId, identity.sessionId, identity.runId, receipt.promptId, receipt.receipt, claimToken])
-        if (claimed.rowCount !== 1) throw new Error('IM 交互恢复认领失败')
+        await claimResumeLocked(client, identity, receipt, claimToken)
         item = { identity, promptId: receipt.promptId, claimToken, secretServerId,
           resolution: { interactionId: receipt.interactionId, receiptId: receipt.receipt, status, value: found.kind === 'confirm' || secretServerId ? null : answer } }
       }
       const token = randomUUID()
-      const updated = await client.query<{ fence: string | number }>(`UPDATE agent_run_dispatch SET state='selected',token=$4,fence=fence+1,
-        lease_expires_at=clock_timestamp()+interval '30 seconds',blocked_reason=NULL
-        WHERE user_id=$1 AND session_id=$2 AND run_id=$3 RETURNING fence`, [identity.ownerId, identity.sessionId, identity.runId, token])
-      const fence = Number(updated.rows[0]?.fence)
-      if (!Number.isSafeInteger(fence) || fence < 1) throw new Error('IM 交互调度认领失败')
+      const fence = await selectResumeDispatchLocked(client, identity, token)
       return { lease: { identity, input, token, fence, mode: 'resume', cancelRequested: row.cancel_requested } satisfies AgentDispatchLease, item }
     })
   }
@@ -116,10 +110,7 @@ export function createImInteractionRecovery(options: { pool: Pick<Pool, 'query' 
         // 已消费的原收据不能因Run后来再次waiting而重放旧回答。
         const state = await options.store.read(identity)
         if (terminal.has(state?.status ?? '')) {
-          await options.pool.query(`UPDATE agent_interaction_resumes r SET completed_at=COALESCE(completed_at,clock_timestamp()),claim_token=NULL,claim_expires_at=NULL
-            WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND prompt_id=$4 AND receipt=$5
-              AND EXISTS(SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=r.user_id AND c.session_id=r.session_id AND c.run_id=r.run_id AND c.status IN ('completed','cancelled','failed','unknown'))`,
-          [identity.ownerId, identity.sessionId, identity.runId, row.prompt_id, row.receipt]); continue
+          await settleTerminalResume(options.pool, identity, row.prompt_id, row.receipt); continue
         }
         if (await queue.isConsumed(identity, row.receipt)) { await queue.completeIfConsumed(identity, row.receipt); continue }
         await runAgent(async () => {

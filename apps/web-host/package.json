@@ -30,6 +30,8 @@
     "@gugu/charts": "workspace:*",
     "@gugu/sync": "workspace:*",
     "@gugu/agent": "workspace:*",
+    "@gugu/agent-host": "workspace:*",
+    "@gugu/agent-store": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/database": "workspace:*",
     "@gugu/email": "workspace:*",

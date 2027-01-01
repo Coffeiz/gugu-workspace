@@ -5,7 +5,8 @@ import { groupScopePrefix, type MemoryRagStorageReader } from '@gugu/agent/rag/m
 import { createSqlAgentGroupHistory } from '../sessions/im-tools.js'
 import { createAgentImTools, type AgentImToolPorts } from '@gugu/agent/tools/im/index'
 import { createMemorySearchTool } from '@gugu/agent/tools/memory/index'
-import type { MemorySearchPort, ToolDefinition } from '../runtime/agent-tools-index.js'
+import type { MemorySearchPort } from '@gugu/agent/tools/memory/index'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import { createImMaintenanceSource } from '../memory/im-maintenance-source.js'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskGroupScopeReader,
   type ScheduledTaskExecutionPlan } from './run-now-read.js'

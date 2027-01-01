@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/runtime/agent-index.js"
-import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectSessionHistory,stableJson } from "../../../src/runtime/agent-index.js"
+import type { Block, CanonicalMessage, PersistedHistoryRow, PrepareContextInput } from '@gugu/agent/models'
+import type { PreparationPorts } from '@gugu/agent/ports'
+import { buildRunRagContext, inlineMessageTime, prepareContext } from '@gugu/agent/context/assemble'
+import { canonicalToolRound, normalizeHistoryMessage, renderCanonicalEvents, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { compactContext } from '@gugu/agent/context/compaction'
+import { formatAttachmentReferences, formatGroupMessage, formatHistoricalText, loadSessionHistory, protectedMessageIds, restoreHistoryMessage, selectSessionHistory } from '@gugu/agent/context/history/ordering'
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function row(id: number, extra: Partial<PersistedHistoryRow> = {}): PersistedHistoryRow {
@@ -136,6 +140,25 @@ describe('历史加载的水位、所有权与顺序', () => {
     const current = next.area.messages[2]!.content as Block[]
     expect(current.findIndex(block => block.type === 'knowledge-context')).toBeLessThan(current.findIndex(block => block.type === 'text' && block.text === '当前问题'))
   })
+  it('自动召回的个人记忆只传给本轮，旧召回块不进入下一轮请求', async () => {
+    const memory: Block = {
+      type: 'knowledge-context', scope: 'owner-rag',
+      text: '[knowledge-context]\n[1] memory / 用户画像\n合成记忆\n[/knowledge-context]',
+    }
+    const reference: Block = { type: 'knowledge-context', scope: 'explicit-reference', text: '合成引用' }
+    const first = await prepareContext({
+      ...identity, fixedPrefix: [], history: [], preparedRag: { tail: [{ role: 'user', content: [memory] }] },
+    }, ports())
+    expect(first.area.messages).toContainEqual({ role: 'user', content: [memory] })
+    expect(first.area.persistenceDelta('success').entries).toEqual([])
+    const next = await prepareContext({
+      ...identity, fixedPrefix: [], history: [row(1, { contentJson: [memory] }),
+        row(2, { contentJson: [reference, { type: 'text', text: '合成提问' }] })], preparedRag: { tail: [] },
+    }, ports())
+    expect(stableJson(next.area.messages)).not.toContain('合成记忆')
+    expect(stableJson(next.area.messages)).toContain('合成引用')
+    expect(stableJson(next.area.messages)).toContain('合成提问')
+  })
   it('inline压缩摘要与下一Run正式summary恢复有相同Provider前缀和最近完整尾部', async () => {
     const port = ports(), first = await prepareContext({ ...identity, fixedPrefix: [], history: Array.from({ length: 12 }, (_, index) => row(index + 1)), preparedRag: { tail: [] } }, port)
     const candidate = await compactContext(first.area, { summarize: async () => '保留旧决定' }, { modelIdentity: 'model' })
@@ -189,6 +212,16 @@ describe('历史加载的水位、所有权与顺序', () => {
     expect(selected.effectiveBaselineSeq).toBe(expected)
     expect(selected.rows[0]!.role).toBe('summary')
     expect(selected.rows.slice(1).every(item => item.messageSeq > expected)).toBe(true)
+  })
+  it('选出的文本行、空附件列表与嵌套记录互相隔离', () => {
+    const attachment = { attach_id: 'synthetic', kind: 'text', ext: 'md' }
+    const original = [row(1, { files: [] }), row(2, { files: [attachment] })]
+    const before = structuredClone(original)
+    const selected = selectSessionHistory(identity, original, 0)
+    selected.rows[0]!.content = '改写'
+    selected.rows[0]!.files!.push(attachment)
+    Object.assign(selected.rows[1]!.files![0] as object, { ext: 'pdf' })
+    expect(original).toEqual(before)
   })
   it('连续正文无100/500条上限，不恢复尚未消费的早落库用户', () => {
     const rows = Array.from({ length: 601 }, (_, index) => row(index + 1))

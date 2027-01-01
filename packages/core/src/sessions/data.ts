@@ -3,7 +3,6 @@ import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../contracts/index.js'
 import type { AgentSessionRepository } from '@gugu/agent/sessions/application'
 import { asciiDecimalDigits, decimalDigitPattern } from '../shared/unicode-decimal.js'
-import { createSqlAgentSessionDirectoryReader } from './session-tools.js'
 
 // 桌面历史、跳转和引用正文使用同一条展示消息条件，查询统一使用 m 作为消息别名。
 export const desktopDisplayMessage = sql`m.role IN ('user','assistant')
@@ -44,11 +43,6 @@ export function createSqlAgentSessionRepository(db: Kysely<any>, backend: 'postg
 /** 复用 Host 的 PG 连接池；池的关闭仍由 Host 管理。 */
 export function createPostgresAgentSessionRepository(pool: Pick<Pool, 'query' | 'connect'>): AgentSessionRepository {
   return createSqlAgentSessionRepository(new Kysely<any>({ dialect: new PostgresDialect({ pool: pool as Pool }) }), 'postgres')
-}
-
-export function createPostgresAgentSessionDirectoryReader(pool: Pick<Pool, 'query' | 'connect'>,
-  executionPhases?: Parameters<typeof createSqlAgentSessionDirectoryReader>[2]) {
-  return createSqlAgentSessionDirectoryReader(new Kysely<any>({ dialect: new PostgresDialect({ pool: pool as Pool }) }), 'postgres', executionPhases)
 }
 
 export function createSqlAgentSessionSearchSources(db:Kysely<any>,backend:'postgres'|'sqlite') {

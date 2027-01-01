@@ -1,6 +1,6 @@
 import type {PoolClient} from 'pg'
-import type {RunIdentity} from '@gugu/core/agent'
-import {agentDispatchSource,decryptAgentDispatchInput,type AgentDispatchInput,type ImAgentDispatchInput} from '../../../agent/run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import {agentDispatchSource,decryptAgentDispatchInput,type AgentDispatchInput,type ImAgentDispatchInput} from '@gugu/agent-store/run/postgres/dispatch'
 import {createImInboundEnvelope} from './envelope.js'
 import {imConversationEventId,imConversationDigest,imConversationFingerprint,imConversationScopeHash} from '../agent/identity.js'
 

@@ -6,8 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from '../../../packages/core/node_modules/kysely/dist/index.js'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
-import { createAgentInbox, loadSqliteAgentRunSecret, readDesktopImDelivery } from '@gugu/core/agent'
-import { createDesktopAgentSession, nativeInbox } from '@gugu/core/host/sessions'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
+import { readDesktopImDelivery } from '@gugu/agent-store/subagent/ports'
+import { createDesktopAgentSession } from '@gugu/core/host/sessions'
+import { nativeInbox } from '@gugu/agent-store/sessions/native-inbox'
 import { createDesktopSessionDelivery } from '../src/main/modules/agent/sessions/session-delivery.js'
 
 const first = 2147483648,

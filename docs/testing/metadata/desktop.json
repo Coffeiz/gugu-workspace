@@ -83,7 +83,7 @@
     "domain": "desktop",
     "layer": "L1",
     "owner": "apps/desktop",
-    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts；packages/core/src/runtime/run-sqlite-admission.ts",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/sessions/desktop.ts；packages/agent-store/src/run/sqlite/admission.ts",
     "keyBehavior": "桌面聊天能读取已持久化的 MCP 确认，撤权后拒绝准备",
     "ci": "desktop-node"
   },

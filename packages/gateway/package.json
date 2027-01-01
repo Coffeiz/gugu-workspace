@@ -27,6 +27,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@gugu/agent": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/model-gateway": "workspace:*",
     "@gugu/search": "workspace:*",

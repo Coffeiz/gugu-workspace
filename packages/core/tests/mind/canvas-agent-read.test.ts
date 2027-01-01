@@ -38,7 +38,7 @@ it('真实 SQLite 注册器分页不截断总数且隔离 owner、软删和项�
     const tail = await registry.tools.dispatch({ id: 'tail', name: 'canvas_list', input: { limit: 20, offset: 200 } }, scope)
     expect(tail).toMatchObject({ value: { total: 205, canvases: [5,4,3,2,1].map(canvas_id => ({ canvas_id, node_count: 0 })) } })
     const { fixture, collect } = await import('../agent/run/fixtures.js')
-    const { createAgentRunner } = await import('../../src/runtime/agent-index.js')
+    const { createAgentRunner } = await import('@gugu/agent/harness/index')
     const f = fixture([
       [{ type: 'complete', text: '', calls: [{ id: 'canvas-call', name: 'canvas_list', input: { limit: 1 } }] }],
       [{ type: 'complete', text: '已读取画布', calls: [] }],

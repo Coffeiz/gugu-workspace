@@ -1,13 +1,12 @@
-import { stableJson } from '@gugu/core/agent'
-import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { DesktopMemoryFiles } from '@gugu/core/memory/desktop-files'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import {
   startSqliteOwnerCorpus, createHostRagSources, createKnowledgeRagSource, createMemoryRagSource, createSqlMemoryScopeStateReader,
-} from '@gugu/core/agent/rag'
+} from '@gugu/core/rag'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import {
-  createLocalAgentKnowledgeReadStore, createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors,
-} from '@gugu/core/host/memory'
+import { createLocalAgentKnowledgeReadStore } from '@gugu/agent/knowledge/local-store'
+import { createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors } from '@gugu/core/host/memory'
 import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { startDesktopRagWorker } from './rag-worker.js'
 

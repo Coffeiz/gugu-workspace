@@ -1,10 +1,8 @@
 import { describe,expect,it,vi } from 'vitest'
-import type {
-AgentRunnerPorts,
-ToolPort,
-ToolResult
-} from "../../../src/runtime/agent-index.js"
-import { createAgentRunner,AgentRunError } from "../../../src/runtime/agent-index.js"
+import type { AgentRunnerPorts, ToolPort } from '@gugu/agent/ports'
+import type { ToolResult } from '@gugu/agent/models'
+import { createAgentRunner } from '@gugu/agent/harness/index'
+import { AgentRunError } from '@gugu/agent/models'
 import type { Context } from '../run/fixtures.js'
 import { collect,deferred,fixture,identity,toolCall } from '../run/fixtures.js'
 

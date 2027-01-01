@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import type { Json,RunIdentity } from '@gugu/core/agent'
+import type { Json, RunIdentity } from '@gugu/agent/models'
 import { strip } from '@gugu/core/shared/values'
 import type { ImActor } from '@gugu/core/im/access'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'

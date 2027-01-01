@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg'
-import { withBorrowedMindPostgres } from '../data/borrowed-postgres.js'
+import { withBorrowedMindPostgres } from '@gugu/database/postgres/borrowed'
 import { applyMindUndoInTransaction } from './undo-adapter.js'
 
 /** 借用已开启事务、已认领 Undo 行的 pg client；连接与事务始终由调用方持有。 */

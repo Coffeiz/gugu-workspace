@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import type { SqlDataRuntime } from '../../../src/data/runtime.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
+import type { SqlDataRuntime } from '@gugu/core/host/worker-data'
 import { createAgentMindReader, extractMindReferences } from '../../../src/mind/note-read.js'
 import { createNoteReadTools } from '../../../src/mind/agent-note-tools.js'
 import { createSearchToolsTool } from '@gugu/agent/tools/meta/index'
@@ -127,7 +127,7 @@ it('实际Agent续轮接收笔记读取结果和Schema发现，Provider与RunSto
 })
 
 it('同一笔记按标题可发现，外部索引无法通过正文、通配符或画布便签探测内容', async () => {
-  const { readExternalTool } = await import('../../../src/runtime/external-read.js')
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
   const search = (query: string) => readExternalTool(core, owner, { name: 'note_search', args: { query } }, new AbortController().signal)
   await seed(10, owner, 'note', '月报', '正文线索', '正文线索')
   expect(await dispatch('note_search', { query: '正文线索' })).toMatchObject({ value: { matches: [{ node_id: 10 }] } })

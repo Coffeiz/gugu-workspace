@@ -11,12 +11,12 @@ import { createDesktopProjectSync, createProjectSyncSchedule } from '../src/main
 
 const origin = process.env.GUGU_PROJECT_SYNC_TEST_ORIGIN
 type Project = { id: number; name: string; version: number; deletedAt: string | null; progress: number }
-type Revision = { sync_id: string; version: number; operation: string; operated_at?: string; deleted_at?: string; deleted_data?: { name: string }; status?: string; data: { name: string } | null }
+type Revision = { project_id: number; sync_id: string; version: number; operation: string; operated_at?: string; deleted_at?: string; deleted_data?: { name: string }; status?: string; data: { name: string } | null }
 
 it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与并发编辑', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-project-sync-'))
   const database = join(root, 'project.db')
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, database)
   let desktop = await open()
   try {
@@ -32,7 +32,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     })
     expect(web.status).toBe(200)
     const cookie = web.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
-    const csrf = /(?:^|; )gugu_saas_csrf=([^;]+)/u.exec(cookie)?.[1]
+    const csrf = /(?:^|; )gugu_user_csrf_token=([^;]+)/u.exec(cookie)?.[1]
     expect(csrf).toBeTruthy()
     const auth = createRemoteAuthClient()
     const login = { ...credentials, server: origin! }
@@ -46,14 +46,26 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
       expect(reply.status).toBe(200)
       return await reply.json() as T
     }
-    const push = async (sync_id: string, base_version: number, name?: string, restore?: true, operated_at?: string) => {
+    const push = async (sync_id: string, base_version: number, name?: string, operated_at?: string) => {
       const { results: [result] } = await cloud<{ results: Revision[] }>('push', {
         mutations: [{ mutation_id: randomUUID(), sync_id, base_version, operated_at,
-          operation: name ? 'upsert' : 'delete', ...(name ? { data: { name } } : {}), ...(restore ? { restore } : {}) }],
+          operation: name ? 'upsert' : 'delete', ...(name ? { data: { name } } : {}) }],
       })
       expect(result?.status).toBe('applied')
     }
     const changes = async () => (await cloud<{ changes: Revision[] }>('pull')).changes
+    // 项目目录由宿主管理，恢复必须走 Web 的项目接口，不能用同步 upsert 绕过。
+    const restore = async (revision: Revision) => {
+      expect(await cloud('push', { mutations: [{
+        mutation_id: randomUUID(), sync_id: revision.sync_id, base_version: revision.version,
+        operation: 'upsert', restore: true, data: { name: revision.deleted_data!.name },
+      }] })).toMatchObject({ results: [{ status: 'conflict', code: 'project_storage_requires_host' }] })
+      const response = await fetch(origin + '/api/v1/projects/' + revision.project_id + '/restore', {
+        method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf! },
+      })
+      expect(response.status).toBe(200)
+      await response.body?.cancel()
+    }
     const create = (name: string) => desktop.request<Project>('projects.board.create', { fields: { name } }, randomUUID())
     const list = async (collection = 'active') => (await desktop.request<{ items: Project[] }>('projects.board.list', { collection, offset: 0 })).items
     const update = (row: Project, name: string) => desktop.request('projects.board.update', {
@@ -91,10 +103,12 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     const localTrash = await create('同步前已删除的项目')
     await desktop.request('projects.board.delete', { id: localTrash.id })
     const localDeletedAt = (await list('deleted')).find(row => row.id === localTrash.id)!.deletedAt!
-    expect(await synchronize(session)).toEqual({ bound: false, blocked: false })
+    // 查询绑定状态不会触发首次自动同步。显式绑定后单独验证只拉取和自动推送。
+    const account = JSON.stringify([session.origin, session.accountId])
+    expect(await desktop.request('projects.sync.desktop', { action: 'status', account })).toEqual({ bound: false, blocked: false })
     expect((await list()).map(row => row.name)).not.toContain('云端初始项目')
 
-    await desktop.request('projects.sync.desktop', { action: 'bind', account: JSON.stringify([session.origin, session.accountId]) })
+    await desktop.request('projects.sync.desktop', { action: 'bind', account })
     expect(await synchronize(session)).toMatchObject({ initialized: true, automatic: false })
     const imported = await find('云端初始项目')
     expect((await changes()).map(row => row.data?.name)).toEqual(['云端初始项目'])
@@ -115,15 +129,15 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
       const deleted = await replica.request<{ items: Project[] }>('projects.board.list', { collection: 'deleted', offset: 0 })
       expect(deleted.items).toEqual([expect.objectContaining({ name: '同步前已删除的项目' })])
       expect(Date.parse(deleted.items[0]!.deletedAt!)).toBe(Date.parse(localDeletedAt))
-      await push(trash.sync_id, 1, '从网页恢复的项目', true)
+      await restore(trash)
       await replicaSync(session)
       const restored = await replica.request<{ items: Project[] }>('projects.board.list', { collection: 'active', offset: 0 })
-      expect(restored.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: deleted.items[0]!.id, name: '从网页恢复的项目' })]))
+      expect(restored.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: deleted.items[0]!.id, name: '同步前已删除的项目' })]))
     } finally {
       await replica.close()
     }
     await synchronize(session)
-    expect((await find('从网页恢复的项目')).id).toBe(localTrash.id)
+    expect((await find('同步前已删除的项目')).id).toBe(localTrash.id)
 
     await push(seedId, 1, '网页修改')
     await synchronize(session)
@@ -152,15 +166,15 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     await desktop.request('projects.board.delete', { id: imported.id })
     await synchronize(session)
     expect((await changes()).at(-1)).toMatchObject({ sync_id: seedId, operation: 'delete', version: 5, deleted_at: expect.any(String), deleted_data: { name: '网页并发修改' } })
-    await push(seedId, 5, '网页恢复项目', true)
+    await restore((await changes()).at(-1)!)
     await synchronize(session)
-    expect((await find('网页恢复项目')).id).toBe(imported.id)
+    expect((await find('网页并发修改')).id).toBe(imported.id)
     await delay(15)
     const earlierCloudOperation = new Date().toISOString()
     await delay(20)
-    await update(await find('网页恢复项目'), '较新的桌面操作')
+    await update(await find('网页并发修改'), '较新的桌面操作')
     // 较早的网页操作先到服务器，但较新的桌面操作以过时基准到达时仍胜出。
-    beforePush = () => push(seedId, 6, '较早的网页操作', undefined, earlierCloudOperation)
+    beforePush = () => push(seedId, 6, '较早的网页操作', earlierCloudOperation)
     expect(await synchronize(session)).toMatchObject({ conflicts: [] })
     expect((await find('较新的桌面操作')).id).toBe(imported.id)
     const newest = (await changes()).at(-1)!
@@ -213,7 +227,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     await desktop.close()
     desktop = await CoreHost.launch(process.execPath, entry, join(root, 'fresh.db'))
     await create('首次绑定前已有项目')
-    expect(await synchronize(other.session, { action: 'enable-all' }))
+    expect(await synchronize(other.session))
       .toMatchObject({ initialized: true, automatic: true, workspace: { bound: true, initialized: true } })
     const otherChanges = async () => {
       const response = await fetch(origin + '/api/v1/sync/projects/pull', {
@@ -282,7 +296,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
 const webOrigin = process.env.GUGU_WEBHOST_SYNC_TEST_ORIGIN
 it.skipIf(!webOrigin)('WebHost 自动同步无联系人的新项目，回执丢失重试只创建一次', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-web-sync-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'project.db'))
   try {
     const username = 'sync_' + randomUUID().slice(0, 8)
