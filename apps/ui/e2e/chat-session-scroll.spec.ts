@@ -4,8 +4,11 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 type Position = { messageKey: string; offset: number }
 
+type Viewport = { key?: string; offset?: number; top: number; gap: number }
+
 declare global {
   interface Window {
+    switchPage(atBottom: boolean): Promise<{ before: Viewport; samples: Viewport[] }>
     returnToMiddle(continueReading?: boolean): Promise<{
       anchor: Position; samples: (Position | null)[]; cachedFrames: number; beforeMerge: Position; final: Position
     }>
@@ -77,5 +80,23 @@ for (const query of ['?native', '?external']) {
     expect(result.gap).toBeLessThanOrEqual(2)
     expect(Math.max(...result.tail)).toBeLessThanOrEqual(1)
     expect(Math.max(...result.tail) - Math.min(...result.tail)).toBeLessThanOrEqual(2)
+  })
+}
+
+for (const [name, query] of [['咕咕', '?native'], ['外部智能体', '']] as const) {
+  test(`切换页面后${name}的缓存列表首帧可读，保持阅读位置和贴底意图`, async ({ page }) => {
+    await page.goto('/e2e/fixtures/chat-session-scroll.html' + query)
+    for (const atBottom of [false, true]) {
+      const { before, samples } = await page.evaluate(value => window.switchPage(value), atBottom)
+      expect(before.key).toBeTruthy()
+      expect(before.top).toBeGreaterThan(500)
+      if (atBottom) expect(before.gap).toBeLessThanOrEqual(1)
+      else expect(before.gap).toBeGreaterThan(500)
+      for (const sample of samples) {
+        expect(sample.key).toBe(before.key)
+        expect(Math.abs(sample.offset! - before.offset!)).toBeLessThanOrEqual(2)
+        if (atBottom) expect(sample.gap).toBeLessThanOrEqual(1)
+      }
+    }
   })
 }

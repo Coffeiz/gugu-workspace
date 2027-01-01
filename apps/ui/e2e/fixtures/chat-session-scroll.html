@@ -5,7 +5,7 @@
 <div id="app" style="display:flex;width:800px;height:550px"></div>
 <style>.msg { white-space: pre-wrap; line-height: 24px; }</style>
 <script type="module">
-import { createApp, h, ref, nextTick } from 'vue'
+import { KeepAlive, createApp, h, ref, nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '/src/shared/i18n/index.ts'
 import { useChatSession } from '/src/shared/components/common/chat/sessions/useChatSession.ts'
@@ -23,7 +23,8 @@ let chat
 const native = location.search === '?native'
 let release
 let pause = false
-createApp({ setup() {
+const visible = ref(true)
+const Panel = { setup() {
   if (native) chat = useChatSession({
     messageListRef: list, composerRef: ref(null), pendingAtt: ref([]),
     refreshAfterTools: async () => {}, playIncomingMessageSfx() {}, onSyncSmallH() {},
@@ -47,7 +48,8 @@ createApp({ setup() {
     expanded: true, resizing: false, streaming: native ? chat.streaming.value : generating.value, statusKind: status.value || 'hide', statusTyped: '',
     isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null, voicePlayingId: null, voiceBars: [],
   })
-} }).use(i18n).use(createPinia()).mount('#app')
+} }
+createApp({ render: () => h(KeepAlive, null, {default: () => visible.value ? h(Panel) : null}) }).use(i18n).use(createPinia()).mount('#app')
 
 window.openHistory = async mode => {
   const rows = Array.from({ length: 80 }, (_, index) => ({
@@ -100,6 +102,38 @@ window.readEarlier = async () => {
   for (let i = 0; i < 5; i++) await frame()
   return { growth: el.scrollHeight - height, anchor, restored: list.value.captureScrollAnchor(), before, after: el.scrollTop }
 }
+window.switchPage = async (atBottom) => {
+  if (native) await chat.loadSession(11)
+  else await window.openHistory('external')
+  const el = list.value.el
+  if (atBottom) list.value.scrollToBottom()
+  else {
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -300 }))
+    el.scrollTop = Math.floor(el.scrollHeight / 2)
+  }
+  for (let i = 0; i < 8; i++) await frame()
+  function sample() {
+    const box = el.getBoundingClientRect()
+    const row = [...el.querySelectorAll('.msg-virtual-row')].find(node => {
+      const rect = node.getBoundingClientRect()
+      return rect.bottom > box.top && rect.top < box.bottom
+    })
+    return {
+      key: row?.dataset.messageId,
+      offset: row && row.getBoundingClientRect().top - box.top,
+      top: el.scrollTop, gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }
+  }
+  const before = sample()
+  visible.value = false
+  for (let i = 0; i < 5; i++) await frame()
+  visible.value = true
+  await nextTick()
+  const samples = [sample()]
+  for (let i = 0; i < 8; i++) { await frame(); samples.push(sample()) }
+  return {before,samples}
+}
+
 window.returnToMiddle = async (continueReading = false) => {
   await chat.loadSession(11)
   const el = list.value.el

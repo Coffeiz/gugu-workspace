@@ -152,9 +152,9 @@ import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { externalScrollKey, waitForMessageLayout, type SessionScrollAnchor } from '../sessions/sessionLifecycle'
-import { ref, computed, inject, provide, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, onUnmounted, type VNode } from 'vue'
+import { ref, computed, inject, provide, watch, watchEffect, nextTick, onActivated, onDeactivated, onMounted, onBeforeUnmount, onUnmounted, type VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { defaultRangeExtractor, elementScroll, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
+import { defaultRangeExtractor, elementScroll, observeElementOffset, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
 import ChatActivityLine from './tools/ChatActivityLine.vue'
 import ChatToolActivity from './tools/ChatToolActivity.vue'
 import TurnArtifacts from './tools/TurnArtifacts.vue'
@@ -590,7 +590,7 @@ const statusHeight = ref(0)
 // 偏移，再让虚拟列表按消息键计算新位置，避免前插把最后一次滚动抵消掉。
 watch([effectiveScopeKey, () => props.messages[0]?.id], ([scope, first], [previous, oldFirst]) => {
   const el = messagesEl.value
-  if (!el || scope !== previous || oldFirst == null || first === oldFirst || bottom.isPinned()) return
+  if (suspended || !el || scope !== previous || oldFirst == null || first === oldFirst || bottom.isPinned()) return
   if (!props.messages.some(message => message.id === oldFirst)) return
   const previousLimit = el.scrollHeight - el.clientHeight
   virtualizer.value.scrollOffset = el.scrollTop
@@ -603,6 +603,23 @@ watch([effectiveScopeKey, () => props.messages[0]?.id], ([scope, first], [previo
       el.scrollTop = target
   })
 })
+// KeepAlive 将整页移出文档后，滚动容器可能报告 0。保留虚拟窗口的阅读坐标。
+let suspended = false
+onDeactivated(() => { suspended = true })
+onActivated(() => {
+  if (!suspended) return
+  suspended = false
+  const el = messagesEl.value
+  if (!el) return
+  const list = virtualizer.value
+  if (bottom.isPinned()) el.scrollTop = el.scrollHeight
+  else if (list.scrollOffset != null) el.scrollTop = list.scrollOffset
+  // 虚拟列表会停止观察被移出文档的行，激活时 Vue 复用节点，不再触发 mounted。
+  for (const row of el.querySelectorAll<HTMLElement>('.msg-virtual-spacer > .msg-virtual-row'))
+    list.measureElement(row)
+  reconcileBottom()
+})
+
 const virtualizer = useVirtualizer({
   get paddingStart() { return msgsPadTop.value },
   get paddingEnd() { return statusHeight.value },
@@ -621,6 +638,9 @@ const virtualizer = useVirtualizer({
   },
   getScrollElement: () => messagesEl.value,
   initialRect: { width: 800, height: 600 },
+  observeElementOffset: (instance, cb) => observeElementOffset(instance, (offset, scrolling) => {
+    if (!suspended) cb(offset, scrolling)
+  }),
   observeElementRect: (instance, cb) => observeElementRect(instance, rect => {
     if (rect.height > 0 || rect.width > 0) cb(rect)
   }),
