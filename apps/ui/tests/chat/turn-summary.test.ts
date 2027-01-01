@@ -2,7 +2,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, watch } from 'vue'
 import { useTurnCollapse } from '@/components/common/chat/messages/tools/useTurnCollapse'
-import { computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries, resolveTurnSummaryRole, shouldKeepAssistantVisible } from '@/components/common/chat/messages/tools/turnSummary'
+import { mapSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/chat/sessions/sessionMessageSync'
+import { projectChatRows } from '@/components/common/chat/messages/tools/toolActivity'
+import { extractTurnArtifacts } from '@/components/common/chat/messages/tools/turnArtifacts'
+import { planChatWorkSummaries, computeTurnElapsedMs, formatTurnWorkedLabel, planTurnWorkSummaries, resolveTurnSummaryRole, shouldKeepAssistantVisible } from '@/components/common/chat/messages/tools/turnSummary'
 
 describe('整轮工作过程折叠计划', () => {
   it('有已确认的最终回复且存在中间过程时折叠，并按用户发消息到最终回复计算耗时', () => {
@@ -210,7 +213,7 @@ describe('整轮工作过程折叠计划', () => {
     expect(shouldKeepAssistantVisible('第一行\n\n第二行')).toBe(false)
     expect(shouldKeepAssistantVisible('第一行\n第二行\n第三行')).toBe(true)
     expect(shouldKeepAssistantVisible('```mermaid\ngraph TD; A-->B\n```')).toBe(true)
-    expect(shouldKeepAssistantVisible('```smart_view\n{}\n```')).toBe(true)
+    expect(shouldKeepAssistantVisible('```gugu-ui\n@metric("总数", 3)\n```')).toBe(true)
     expect(shouldKeepAssistantVisible('', '<table><tr><td>1</td></tr></table>')).toBe(true)
 
     expect(planTurnWorkSummaries([
@@ -233,6 +236,57 @@ describe('整轮工作过程折叠计划', () => {
     ])).toEqual([
       { key: 'u2', startIndex: 1, endIndex: 2, finalIndex: 3, elapsedMs: undefined },
     ])
+  })
+})
+
+describe('共享时间线分段保留交付内容', () => {
+  it('历史回填后保留问答前的智能视图、已答卡片和最终回复', () => {
+    let id = 1
+    const tool = (toolName: string) => ({ kind: 'tool', toolName, toolStatus: 'success' })
+    const reply = (text: string) => ({ kind: 'assistant', text })
+    const timelineEvents = [
+      tool('web_search'), tool('web_search'), reply('继续查询'),
+      tool('web_search'), tool('list_events'), reply('补充本地数据'),
+      tool('read_knowledge'), tool('list_scheduled_tasks'),
+      reply('整理完成\n```gugu-ui\n@metric("总数", 3)\n```'),
+      { ...tool('ask_user'), toolCallId: 'ask' }, reply('已按选择处理'),
+    ].map((event, i) => ({ ...event, eventId: String(i), runId: 'run', createdAt: new Date(i * 1000).toISOString() }))
+    const messages = mapSessionMessageDelta({
+      timelineEvents,
+      interactions: [{ id: 1, kind: 'choice', resolved: true, tool_call_id: 'ask', created_at: new Date(9500).toISOString() }],
+    }, () => ++id, () => ({ role: 'user' }))
+    const { rows } = projectChatRows([{ role: 'user', id: 1, text: '生成报告', time: '' }, ...sortSessionTimelineMessages(messages)])
+    const plans = planChatWorkSummaries(rows, false)
+    expect(plans).toHaveLength(2)
+    expect(rows.filter((_, i) => !plans.some(p => p.startIndex <= i && i <= p.endIndex)).map(r => r.msg.role))
+      .toEqual(['user', 'ai', 'interaction', 'ai'])
+    expect(rows[plans[0]!.endIndex + 1]!.msg.text).toContain('gugu-ui')
+    expect(plans.every(p => p.finalIndex === rows.length - 1)).toBe(true)
+  })
+
+  it('多次问答和引导前后保留显式链接与纯按钮，发送工具可折叠，产物区不重复提取', () => {
+    const button = { message: '', buttons: [{ id: 'go', label: '查看', url: 'https://example.org' }] }
+    const { rows } = projectChatRows([
+      { role: 'user' }, { role: 'tool', toolName: 'send_link_buttons' }, { role: 'ai', linkButtons: button },
+      { role: 'tool' }, { role: 'interaction' }, { role: 'ai', text: '[报告](https://example.org)' },
+      { role: 'interaction' }, { role: 'ai', text: '~~~gugu-ui' }, { role: 'tool' },
+      { role: 'user', clientMessageId: 'steer:run:1' },
+      { role: 'ai', text: '检索 https://example.org' }, { role: 'ai', linkButtons: button },
+      { role: 'tool' }, { role: 'ai', text: '完成' },
+    ].map((msg, id) => ({ text: '', time: '', id, ...msg })))
+    const ranges = (active: boolean) => planChatWorkSummaries(rows, active).map(p => [p.startIndex, p.endIndex, p.finalIndex])
+    const before = [[1, 1, 9], [3, 3, 9], [8, 8, 9]]
+    expect(ranges(true)).toEqual(before)
+    expect(ranges(false)).toEqual([...before, [10, 10, 13], [12, 12, 13]])
+    expect(extractTurnArtifacts(rows).artifacts).toEqual([])
+  })
+
+  it('区分 Markdown 导航与裸网址、图片、行内代码', () => {
+    expect(shouldKeepAssistantVisible('**[查看](https://example.org/a_(b))**')).toBe(true)
+    expect(shouldKeepAssistantVisible('[查看][a]\n\n[a]: https://example.org')).toBe(true)
+    expect(shouldKeepAssistantVisible('', '<section class="chat-smart-view"></section>')).toBe(true)
+    for (const text of ['https://example.org', '`[示例](https://example.org)`', '![图片](https://example.org)', '[x](javascript:void(0))'])
+      expect(shouldKeepAssistantVisible(text)).toBe(false)
   })
 })
 

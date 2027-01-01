@@ -10,7 +10,8 @@ import { expect, it, vi } from 'vitest'
 import { toolLabelLocale, toolNames } from '@gugu/agent/sessions/tool-labels'
 import { getLocale, i18n } from '@/i18n'
 import { installEnterDirective } from '@/directives/enter'
-import { toolActivityLabel } from '@/components/common/chat/messages/tools/toolActivity'
+import { planChatWorkSummaries } from '@/components/common/chat/messages/tools/turnSummary'
+import { projectChatRows, toolActivityLabel } from '@/components/common/chat/messages/tools/toolActivity'
 import { externalChatMessages, externalChatRows } from '@desktop/external-agents/utils/externalChatRows'
 import { label as externalLabel, local as externalLocal } from '@desktop/external-agents/utils/locale'
 import { createBottomFollow } from '@/components/common/chat/messages/bottomFollow'
@@ -172,6 +173,21 @@ it('等待回执投影为系统提示文本，跨会话回报保留来源正文�
   const rows = externalChatRows([wait, task, { id: 'system', role: 'system', createdAt: '', text: '系统提示' }])
   expect(rows.map(row => row.body)).toEqual([
     '智能体等待回执 · 等待超时（进行中 1）', '后台任务“watch full CI”已完成', '系统提示',
+  ])
+})
+
+it('外部智能体历史问答前后的导航和智能视图保留在摘要外', () => {
+  const { messages } = externalChatMessages([
+    { id: 'user', role: 'user', createdAt: '', text: '查看结果' },
+    { id: 'step', role: 'assistant', createdAt: '', text: '正在整理' },
+    { id: 'view', role: 'assistant', createdAt: '', text: '```gugu-ui\n@metric("总数", 3)\n```' },
+    { id: 'answer', role: 'user', createdAt: '', text: '', questionRecord: { items: [{ question: '继续吗', answer: '继续' }] } },
+    { id: 'link', role: 'assistant', createdAt: '', text: '[查看详情](https://example.org)' },
+    { id: 'finish', role: 'assistant', createdAt: '', text: '完成' },
+  ])
+  const { rows } = projectChatRows(messages)
+  expect(planChatWorkSummaries(rows, false)).toEqual([
+    expect.objectContaining({ startIndex: 1, endIndex: 1, finalIndex: 4 }),
   ])
 })
 

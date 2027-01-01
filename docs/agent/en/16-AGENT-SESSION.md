@@ -31,7 +31,9 @@ Folding uses a **keep-visible allowlist**: only explicitly listed rows remain ou
 - `user` (trigger message): marks the turn start and provides the stable summary key.
 - **Final Replies (consecutive trailing confirmed `assistant` text)**: scanning backward from the end of the turn, every completed assistant reply stays visible (1..N). A short follow-up after a background task—or multi-message replies—never hides the main answer.
 - `member` / `interaction`: inter-agent messages and confirmation cards stay visible and split adjacent segments.
-- `keepVisible`: media and file items grouped into Artifacts, plus intermediate assistant messages matching the delivery allowlist (containing fenced code blocks ` ``` ` such as Mermaid/smart view/code blocks, more than 2 non-empty lines for reports/tables/lists, or rendered HTML containing `<pre>`/`<table>`; inline code `` `...` `` does not qualify).
+- `keepVisible` preserves fenced code (including `gugu-ui` and Mermaid), reports with more than two non-empty lines, rendered smart views, tables and preformatted blocks, and explicit HTTP(S) Markdown links. Inline code and bare URLs alone do not qualify.
+- These rules apply to every segment, including before and after an `ask_user` card or a steering message. The card stays at its original position. A steering message closes the preceding turn and begins a new one.
+- `send_link_buttons` keeps its navigation buttons inline even without body text. The tool call can fold. Artifacts continues to collect images and files without duplicating the buttons.
 
 **Folded into Work Summary by default:**
 - Regular tool calls (file read/edit, commands, search)

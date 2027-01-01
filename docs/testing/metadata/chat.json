@@ -162,9 +162,9 @@
   "apps/ui/tests/chat/turn-summary.test.ts": {
     "domain": "chat-tools",
     "layer": "L1",
-    "owner": "apps/ui/src/shared/components/common/gugu-chat/messages/tools",
-    "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/messages/tools/turnSummary.ts",
-    "keyBehavior": "整轮工作过程折叠判定、白名单保留与耗时回退",
+    "owner": "apps/ui/src/shared/components/common/chat/messages/tools",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/messages/tools/turnSummary.ts",
+    "keyBehavior": "工作摘要分段、问答与引导前后保留智能视图和导航、耗时回退",
     "ci": "frontend"
   },
   "apps/ui/tests/chat/local-path-links.test.ts": {

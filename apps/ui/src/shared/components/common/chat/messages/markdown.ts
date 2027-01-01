@@ -320,6 +320,7 @@ export function renderChatMd(text: string, references: ChatReference[] = []) {
 export function scanChatMarkdownFences(lines: string[]) {
   const smartRanges: { start: number; end: number }[] = []
   let offset = 0
+  let hasFence = false
   let smartStart = 0
   let openFence: { char: string; size: number; line: number; info: string } | null = null
   for (let index = 0; index < lines.length; offset += lines[index++].length + 1) {
@@ -327,6 +328,7 @@ export function scanChatMarkdownFences(lines: string[]) {
     if (!match) continue
     const marker = match[1]
     if (!openFence) {
+      hasFence = true
       openFence = { char: marker[0], size: marker.length, line: index, info: match[2].trim() }
       if (isSmartFence(openFence.info)) smartStart = offset
     } else if (marker[0] === openFence.char && marker.length >= openFence.size && !match[2].trim()) {
@@ -335,7 +337,7 @@ export function scanChatMarkdownFences(lines: string[]) {
     }
   }
   if (isSmartFence(openFence?.info)) smartRanges.push({ start: smartStart, end: offset - 1 })
-  return { openFence, smartRanges }
+  return { openFence, smartRanges, hasFence }
 }
 
 function isSmartFence(info?: string) {
