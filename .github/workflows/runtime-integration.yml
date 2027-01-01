@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 开发用 quick，合并前用 full，安装包专项用 package
+        description: 开发用 quick，合入 main 前用 full，安装包专项用 package
         type: choice
         options: [quick, full, package]
         default: quick
