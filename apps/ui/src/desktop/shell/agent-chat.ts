@@ -1,3 +1,4 @@
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { DesktopBridgeError } from '@desktop/bridge/bridge'
 import { encodeAgentChatSse } from '@gugu/agent/chat-sse'
 import { parseAgentCommand } from '@gugu/agent/commands/menu'
@@ -13,14 +14,48 @@ function frame(event: Record<string, unknown>) {
   return encoder.encode(encodeAgentChatSse(event))
 }
 
-export async function listDesktopChatSessions() {
-  for (let attempt = 0; ; attempt++) {
+function checkAccount(epoch: number) {
+  if (epoch !== getAccountBoundaryEpoch()) throw new DesktopBridgeError('session_changed', '桌面工作区已切换')
+}
+
+async function retrySessionList(epoch: number) {
+  for (let attempt = 1; ; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    checkAccount(epoch)
     try {
-      return await requestDesktopAgentSessions({ action: 'list' })
+      const rows = await requestDesktopAgentSessions({ action: 'list' })
+      checkAccount(epoch)
+      return rows
     } catch (error) {
       if (attempt >= 5 || !(error instanceof DesktopBridgeError) || error.code !== 'closed') throw error
-      await new Promise(resolve => setTimeout(resolve, 1000))
     }
+  }
+}
+
+// 宿主重启时，侧栏、聊天窗和智能体页共用一个重试周期。正常读取仍由传输层按变更失效。
+let recovery: { epoch: number; request: ReturnType<typeof retrySessionList> } | undefined
+export async function listDesktopChatSessions() {
+  const epoch = getAccountBoundaryEpoch()
+  if (recovery?.epoch === epoch) return structuredClone(await recovery.request)
+  try {
+    const rows = await requestDesktopAgentSessions({ action: 'list' })
+    checkAccount(epoch)
+    return rows
+  } catch (error) {
+    if (!(error instanceof DesktopBridgeError) || error.code !== 'closed') throw error
+    checkAccount(epoch)
+    return recoverSessionList(epoch)
+  }
+}
+
+async function recoverSessionList(epoch: number) {
+  if (recovery?.epoch === epoch) return structuredClone(await recovery.request)
+  const request = retrySessionList(epoch)
+  recovery = { epoch, request }
+  try {
+    return await request
+  } finally {
+    if (recovery?.request === request) recovery = undefined
   }
 }
 

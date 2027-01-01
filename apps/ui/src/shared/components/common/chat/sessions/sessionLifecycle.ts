@@ -2,6 +2,9 @@ import type { ChatSession } from '../chatTypes'
 import { onScopeDispose, watch, type InjectionKey, type Ref } from 'vue'
 import type { SessionLoadOutcome } from './useChatSessions'
 
+// 内嵌聊天随智能体页缓存，离页期间不能消费全局选区或标记已读。
+export const chatPageActiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('chatPageActive')
+
 /** 等待目标会话正在进行的首次加载/布局结算结束；会话切走时也解除等待。 */
 export function waitForSessionSettlement(
   sessionId: Readonly<Ref<number | null>>,

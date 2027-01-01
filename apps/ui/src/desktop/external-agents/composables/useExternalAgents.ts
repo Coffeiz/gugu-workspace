@@ -37,7 +37,7 @@ import type {
   ExternalSessionSummary,
 } from '../types'
 
-export function useExternalAgents(service = createExternalClient(), settingsOnly = false) {
+export function useExternalAgents(service = createExternalClient(), settingsOnly = false, pageActive = ref(true)) {
   const initialLoading = ref(true)
   const refreshing = ref(false)
   const connections = ref<ExternalAgentConnection[]>([])
@@ -120,7 +120,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const guguBadges = useWebSessionBadges({
     sessions: guguChatSessions,
     sessionId: selectedGuguId,
-    visible: computed(() => true),
+    visible: pageActive,
     accountId: computed(() => settingsOnly ? null : 'desktop-local'),
     persist: false,
   })
@@ -141,8 +141,8 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     next.delete(id)
     externalUnread.value = next
   }
-  watch(selectedSessionId, (id) => {
-    if (document.visibilityState !== 'hidden') clearExternalUnread(id)
+  watch([selectedSessionId, pageActive], ([id, active]) => {
+    if (active && document.visibilityState !== 'hidden') clearExternalUnread(id)
   })
 
   const switchingIds = ref(new Set<string>())
@@ -220,7 +220,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   }
   async function refreshUsage(id: NativeDriver, force = false) {
     const connection = connections.value.find(c => c.driverId === id)
-    if (disposed || document.hidden || !nativeProviders[id].usageInterval || connection?.state !== 'available') return
+    if (disposed || !pageActive.value || document.hidden || !nativeProviders[id].usageInterval || connection?.state !== 'available') return
     clearUsageTimer(id)
     const revision = (usageReads.get(id) ?? 0) + 1
     usageReads.set(id, revision)
@@ -239,13 +239,13 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         failed: true, refreshing: false, nextAt: Date.now() + delay,
       }
     }
-    if (!document.hidden) usageTimers.set(id, setTimeout(() => void refreshUsage(id), delay))
+    if (pageActive.value && !document.hidden) usageTimers.set(id, setTimeout(() => void refreshUsage(id), delay))
   }
 
   const recoveryEpoch = ref(0)
   function foreground() {
     recoveryEpoch.value++
-    if (document.hidden) {
+    if (!pageActive.value || document.hidden) {
       nativeDrivers.forEach(clearUsageTimer)
       return
     }
@@ -256,6 +256,16 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   window.addEventListener('focus', foreground)
   document.addEventListener('visibilitychange', foreground)
 
+  // 保留会话订阅接收后台更新，离开页面后暂停额度轮询和异常会话核对。
+  watch(pageActive, active => {
+    recoveryEpoch.value++
+    if (!active) {
+      nativeDrivers.forEach(clearUsageTimer)
+      return
+    }
+    for (const id of nativeDrivers) void refreshUsage(id)
+    if (listFailed) void refreshAll(false)
+  })
   const loggingIn = ref<ExternalAgentDriverId | null>(null)
   const probing = new Set<ExternalAgentDriverId>()
   // 复用共享层的声音与系统通知（不向系统通知传正文），所有外部智能体驱动统一走此处。
@@ -277,7 +287,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       const title = needsInput
         ? (locale.startsWith('en') ? `${agent} is waiting for your confirmation` : locale.startsWith('ja') ? `${agent} が確認を待っています` : `${agent} 等待你确认`)
         : (locale.startsWith('en') ? `${agent} has a new reply` : locale.startsWith('ja') ? `${agent} から新しい返信があります` : `${agent} 有新回复`)
-      const visible = selectedSessionId.value === row.id
+      const visible = pageActive.value && selectedSessionId.value === row.id
       if (finished && (!visible || document.hidden || !document.hasFocus())) {
         const next = new Set(externalUnread.value)
         next.add(row.id)
@@ -450,6 +460,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
 
   async function refreshAll(force = true) {
     if (refreshing.value) return
+  let listFailed = false
     refreshing.value = true
     try {
       const connectionsReady = Promise.all(nativeDrivers.map(id => {
@@ -462,6 +473,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       if (disposed) return
       connections.value = [
         createGuguConnection(gugu.status === 'fulfilled' ? 'available' : 'error'),
+      listFailed = gugu.status === 'rejected' || native.status === 'rejected'
         ...connections.value.filter((c) => c.driverId !== 'gugu'),
       ]
       const applyNative = native.status === 'fulfilled' && request > appliedNativeRequest
@@ -872,7 +884,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     return detail?.state === 'unknown' && detail.driverId !== 'gugu' && detail.id === selectedSessionId.value
       ? detail.id : null
   }], ([, id], _, cleanup) => {
-    if (!id || document.hidden) return
+    if (!id || !pageActive.value || document.hidden) return
     let cancelled = false
     let timeout: ReturnType<typeof setTimeout>
     const retry = async (delay: number) => {

@@ -177,7 +177,7 @@ import { useChatSession, type ChatSessionAccess, type ChatGreetingAccess } from 
 import { useWebSessionBadges } from './sessions/useWebSessionBadges'
 import { useAuthStore } from '@/stores/auth'
 import { runChatNavigation } from './sessions/chatNavigation'
-import { restoreStartupSession, sessionDraftKey } from './sessions/sessionLifecycle'
+import { chatPageActiveKey, restoreStartupSession, sessionDraftKey } from './sessions/sessionLifecycle'
 import { useChatImConnect, type ChatImAccess } from './im/useChatImConnect'
 import { useChatWindow } from './window/useChatWindow'
 import { useChatObjectNavigation } from './messages/useChatObjectNavigation'
@@ -451,7 +451,9 @@ async function receiveSelectionDraft(selection: SelectionDraft) {
   composerRef.value?.focusEnd()
 }
 
+const pageActive = inject(chatPageActiveKey, ref(true))
 function onSelectionDraft(event: Event) {
+  if (!pageActive.value) return
   void receiveSelectionDraft((event as CustomEvent<SelectionDraft>).detail)
 }
 
@@ -708,7 +710,7 @@ const pinScrollTop = computed({
   },
 })
 const webSessionBadges = useWebSessionBadges({
-  sessions, sessionId, visible: open,
+  sessions, sessionId, visible: computed(() => pageActive.value && open.value),
   accountId: computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id ?? null),
   persist: !props.localSessionBadges,
 })

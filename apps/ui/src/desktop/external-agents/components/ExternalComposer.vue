@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nativeProviders, normalizeApprovalMode, type ApprovalMode } from '@gugu/external-agents/contracts'
+import { chatPageActiveKey } from '@/components/common/chat/sessions/sessionLifecycle'
 import { computed, inject, ref, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { useI18n } from 'vue-i18n'
@@ -424,7 +425,9 @@ function previewAttachment(file: ChatFile) {
     closeLabel: label('关闭'),
   })
 }
+const pageActive = inject(chatPageActiveKey, ref(true))
 function onSelectionDraft(event: Event) {
+  if (!pageActive.value) return
   const { reference, ...selection } = (event as CustomEvent<SelectionDraft>).detail
   if (!reference || disposed) return
   if (references.value.length >= 50) return
