@@ -19,7 +19,10 @@
           </button>
           <div class="terminal-item-copy">
             <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
-            <small><OverflowFadeText :title="terminalDescription(item)">{{ terminalDescription(item) }}</OverflowFadeText></small>
+            <small>
+              <OverflowFadeText :title="directoryLabel(item)">{{ directoryLabel(item) }}</OverflowFadeText>
+              <span>· {{ statusLabel(item.status) }}</span>
+            </small>
           </div>
           <span class="terminal-status" :class="item.status"></span>
           <button type="button" class="terminal-toggle" :class="{ 'is-start': stopped(item) }"
@@ -435,9 +438,8 @@ async function deleteTerminal(target: TerminalItem) {
     removeTerminal(target.id)
   } catch { showAppError(t('terminals.deleteError')) }
 }
-function terminalDescription(item: TerminalItem) {
-  const directory = item.source === 'agent' ? t('terminals.agentSource') : directories.label(item)
-  return `${directory} · ${statusLabel(item.status)}`
+function directoryLabel(item: TerminalItem) {
+  return item.source === 'agent' ? t('terminals.agentSource') : directories.label(item)
 }
 function statusLabel(status: string) { return t(`terminals.statuses.${status}`, status) }
 function formatTime(value: string) { return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }
@@ -492,7 +494,13 @@ onUnmounted(() => {
   min-height:50px;
   flex-shrink:0;
 }
-.terminal-item { --row-action-space:78px; display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm); }
+.terminal-item {
+  --status-dot:7px;
+  --action-width:22px;
+  /* 圆点隐藏后仍占位，按钮只需额外让出差额。 */
+  --row-action-space:calc(3 * var(--action-width) + var(--space-xs) - var(--status-dot) - var(--space-sm));
+  display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm);
+}
 .terminal-add {
   gap:var(--space-sm);
   font-size:var(--font-size-sm);
@@ -514,7 +522,8 @@ onUnmounted(() => {
 .terminal-item-icon { border:0; padding:0; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
 .terminal-item-copy { position:static; min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
 .terminal-item-copy :deep(.exp-session-title) { font-weight:var(--font-weight-medium); }
-.terminal-item .terminal-toggle { inset-inline-end:60px; }
+.terminal-item :deep(.exp-session-rename-btn) { right:calc(var(--space-sm) + var(--action-width)); }
+.terminal-item .terminal-toggle { inset-inline-end:calc(var(--space-sm) + 2 * var(--action-width)); }
 .terminal-toggle.is-start { color:var(--success-fg); }
 .terminal-toggle:enabled:hover { background:var(--surface-soft); }
 .terminal-toggle:disabled { cursor:default; }
@@ -525,8 +534,9 @@ onUnmounted(() => {
   .terminal-item :deep(.exp-session-title-wrap), .terminal-item small { padding-inline-end:var(--row-action-space); }
   .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del, .terminal-item .terminal-toggle { opacity:1; pointer-events:auto; }
 }
-.terminal-item-copy small { color:var(--content-tertiary); font-size:var(--font-size-xs); }
-.terminal-status { width:7px; height:7px; flex:none; border-radius:50%; background:var(--content-tertiary); }
+.terminal-item-copy small > span:last-child { flex:none; white-space:nowrap; }
+.terminal-item-copy small { display:flex; align-items:center; gap:var(--space-xs); overflow:hidden; color:var(--content-tertiary); font-size:var(--font-size-xs); }
+.terminal-status { width:var(--status-dot); height:var(--status-dot); flex:none; border-radius:50%; background:var(--content-tertiary); }
 .terminal-status.running { background:var(--success-fg); }
 .terminal-status.failed { background:var(--danger-fg); }
 .terminal-page-error { margin:0 0 var(--space-md); padding:var(--space-sm) var(--space-md); color:var(--danger-fg); font:var(--font-size-sm)/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
