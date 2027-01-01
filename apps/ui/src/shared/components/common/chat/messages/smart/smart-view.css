@@ -59,7 +59,8 @@
   color:var(--content-primary); background:var(--surface-card-solid);
 }
 /* 首尾行内边距计入卡片留白，保留可点击行的完整高度。 */
-:deep(.chat-smart-list) { --smart-row-inset: var(--space-sm); }
+/* 默认行距介于紧凑列表和常规分组之间。 */
+:deep(.chat-smart-list) { --smart-row-inset: calc((var(--space-xs) + var(--space-sm)) / 2); }
 :deep(.chat-smart-list[data-smart-density="compact"]) { --smart-row-inset: var(--space-xs); }
 :deep(.chat-smart-list[data-smart-density="detail"]) { --smart-row-inset: var(--space-md); }
 :deep(.md-view ul.chat-smart-rows) { list-style: none; margin: 0; padding: 0; }
@@ -112,7 +113,16 @@
 }
 :deep(.chat-smart-layout > *) { min-width: 0; }
 :deep(.chat-smart-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
-:deep(.chat-smart-text.is-title) { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); }
+:deep(.chat-smart-panel > header > h4),
+:deep(.chat-smart-text.is-title) {
+  color: var(--content-heading);
+  font-weight: var(--font-weight-semibold);
+}
+:deep(.chat-smart-text.is-title) { font-size: var(--font-size-lg); }
+/* 只收紧单列标题后紧跟的说明，保留显式 gap 和多列布局。 */
+:deep(.chat-smart-layout[data-columns="1"]:not([data-ui-gap], [data-ui-gap] *) > .chat-smart-text.is-title:not([hidden]) + .chat-smart-text:is(.is-body, .is-hint)) {
+  margin-block-start: calc(var(--space-xs) - var(--smart-gap));
+}
 :deep(.chat-smart-text.is-hint) { color: var(--content-secondary); font-size: var(--font-size-sm); }
 :deep(.chat-smart-text > span) { min-width: 0; }
 :deep(.chat-smart-text.is-quote) {
@@ -363,7 +373,8 @@ html[data-theme='light'] .chat-assistant-content :deep(.chat-smart-layout-view :
   background:var(--gugu-chat-assistant-bg);
 }
 :deep(:is(.chat-smart-chart,.chat-smart-slider,.chat-smart-progress-block,.chat-smart-input,
-  .chat-smart-checklist,.chat-smart-list,.chat-smart-metric)) { padding:var(--space-md) }
+  .chat-smart-checklist,.chat-smart-list)) { padding:var(--space-md) }
+:deep(.chat-smart-metric) { padding: var(--space-sm) var(--space-md); }
 :deep(.chat-smart-list:has(> .chat-smart-rows > li:not([hidden]))) {
   padding-block-end: calc(var(--space-md) - var(--smart-row-inset));
 }
