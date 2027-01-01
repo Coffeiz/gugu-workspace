@@ -754,3 +754,48 @@ it('仅目标草稿可独立开启持续模式，无常规档位也能选择，�
     expect(document.querySelector('.effort-persistent')).toBeNull()
   } finally { app.unmount(); host.remove() }
 })
+
+it('段后来源单独成行并合并相邻引用，换行前后的导航链接保持原位', () => {
+  const host = document.createElement('div')
+  const result = decorateChatSources(renderChatMd([
+    '参见 [帮助](https://example.test/help)。',
+    '来源：[甲](https://example.test/a) [乙](https://example.test/b) [甲](https://example.test/a)',
+    '下一步 [导航](https://example.test/next)。',
+  ].join('\n')), [])
+  host.innerHTML = sanitizeChatHtml(result.html)
+  expect(result.groups.map(group => group.map(source => source.title))).toEqual([['甲','乙']])
+  expect(host.querySelector('.chat-source-line')?.textContent?.trim()).toBe('来源：甲 +1')
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a => a.textContent)).toEqual(['帮助','导航'])
+})
+
+it('配对引用只去掉紧邻的外括号，保留普通括号和链接外的文字', () => {
+  const host = document.createElement('div')
+  host.innerHTML = decorateChatSources(renderChatMd('事实（[甲](https://example.test/a)），补充[[乙](https://example.test/b)]。（见 [导航](https://example.test/help)）'), []).html
+  expect(host.textContent?.trim()).toBe('事实甲，补充乙。（见 导航）')
+  expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
+})
+
+it('数字脚注支持短注、链接和重复引用，未匹配、重复定义及代码保留原文', () => {
+  const host = document.createElement('div')
+  const html = renderChatMd('正文[^1]与[^1]、[^2]、[^3]、[^4]、`[^1]`。\n\n[^1]: 解释\n\n[^2]: [报告](https://example.test/doc)\n\n[^4]: 甲\n\n[^4]: 乙')
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html, []).html)
+  expect([...host.querySelectorAll('sup')].map(n => n.textContent)).toEqual(['1','1','2','1','2'])
+  expect(host.textContent).toContain('解释')
+  expect(host.querySelector('.chat-note a.chat-source-pill')?.textContent).toBe('报告')
+  expect(host.querySelector('code')?.textContent).toBe('[^1]')
+  expect(host.textContent).toContain('[^3]')
+  expect(host.textContent).toContain('[^4]: 甲')
+  expect(host.querySelectorAll('a')).toHaveLength(1)
+})
+
+it('智能视图仅显式来源说明与来源列复用胶囊，不改普通导航、动作和安全降级', () => {
+  const host = document.createElement('div')
+  const url = 'https://example.test/doc'
+  const html = renderChatMd(['```gugu-ui', '@panel {',
+    `  @hint("来源：[报告](${url}) [禁用](javascript:alert(1))")`,
+    `  @text("[普通](${url})")`, `  @button("操作", url: "${url}")`,
+    '  @table(columns: ["来源"]) {', `    @row(values: ["[数据](${url})"])`, '  }','}', '```'].join('\n'))
+  host.innerHTML = sanitizeChatHtml(decorateChatSources(html,readChatSources([{url,title:'报告'}])).html)
+  expect([...host.querySelectorAll('.chat-source-pill')].map(a=>a.textContent)).toEqual(['报告','数据'])
+  expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a=>a.textContent)).toEqual(['普通','操作'])
+})

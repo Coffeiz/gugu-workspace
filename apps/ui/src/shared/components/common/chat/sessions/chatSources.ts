@@ -76,6 +76,89 @@ export function readChatSources(result: unknown): ChatSource[] {
 
 const chatSourceLabel = /^\s*(?:(?:以下(?:是|为)|下列(?:是|为))\s*)?(?:(?:本次新增)?(?:主要|参考|数据|信息|引用|一手)?来源(?:\s*(?:与|及|和)\s*(?:不确定性|口径)(?:说明)?)?|参考(?:链接|资料)|(?:Data\s+)?Sources?)(?:\s*[（(][^\n（）()]{1,80}[）)])?\s*(?:[:：]|$)/iu
 
+const noteStart = /^\s*\[\^(\d{1,6})\][:：]\s*/u
+const rowClass = 'chat-source-line'
+
+// Markdown 的单换行会成为 br，只提取当前行，避免相邻正文或导航链接继承引用样式。
+function markSourceLines(root: HTMLElement) {
+  for (const paragraph of root.querySelectorAll('p, li, .chat-smart-text.is-hint, .chat-smart-text.is-body, .chat-smart-list-detail')) {
+    if (paragraph.closest('pre, code, button, a, summary')) continue
+    if (paragraph.closest('.chat-smart-view')) {
+      if (chatSourceLabel.test(paragraph.textContent ?? '') && paragraph.querySelector('a[href]')) paragraph.classList.add(rowClass)
+      continue
+    }
+    if (paragraph.matches('li') && paragraph.querySelector('p,ul,ol')) continue
+    if (!paragraph.querySelector('a[href]')) continue
+    const rows: Node[][] = [[]]
+    for (const node of paragraph.childNodes) {
+      if (node.nodeName === 'BR') rows.push([])
+      else rows.at(-1)!.push(node)
+    }
+    for (const row of rows) {
+      if (!row.length || !chatSourceLabel.test(row.map(n => n.textContent).join(''))) continue
+      if (rows.length === 1) paragraph.classList.add(rowClass)
+      else {
+        const span = document.createElement('span')
+        span.className = rowClass
+        paragraph.insertBefore(span, row[0]!)
+        span.append(...row)
+      }
+    }
+  }
+}
+
+// 只格式化同一回复内唯一且被引用的数字注释，保留原位内容，不生成跨消息锚点。
+function markFootnotes(root: HTMLElement) {
+  const notes = new Map<string, Text | null>()
+  const refs: Text[] = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    if (!node.data.includes('[^') || node.parentElement?.closest('code,pre,a,button,.chat-smart-view')) continue
+    const id = noteStart.exec(node.data)?.[1]
+    if (id && node.parentElement?.matches('p,li') && (!node.previousSibling || node.previousSibling.nodeName === 'BR')) {
+      if (node.data.replace(noteStart, '').trim() || (node.nextSibling && node.nextSibling.nodeName !== 'BR')) {
+        notes.set(id, notes.has(id) ? null : node)
+      }
+    } else refs.push(node)
+  }
+  const used = new Set<string>()
+  function number(id: string) {
+    const badge = document.createElement('sup')
+    badge.className = 'chat-note-number'
+    badge.textContent = id
+    return badge
+  }
+  for (const ref of refs) {
+    let offset = 0
+    const parts: Node[] = []
+    for (const match of ref.data.matchAll(/\[\^(\d{1,6})\]/gu)) {
+      const id = match[1]!
+      if (!notes.get(id)) continue
+      used.add(id)
+      parts.push(document.createTextNode(ref.data.slice(offset, match.index)), number(id))
+      offset = match.index + match[0].length
+    }
+    if (offset) ref.replaceWith(...parts, document.createTextNode(ref.data.slice(offset)))
+  }
+  for (const id of used) {
+    const node = notes.get(id)!
+    node.data = node.data.replace(noteStart, ' ')
+    node.before(number(id))
+    if (!node.parentElement?.querySelector('br')) node.parentElement?.classList.add('chat-note')
+  }
+}
+
+function citationBrackets(anchor: Element) {
+  const before = anchor.previousSibling
+  const after = anchor.nextSibling
+  if (!(before instanceof Text && after instanceof Text)) return
+  const open = before.data.trimEnd().slice(-1)
+  const close = after.data.trimStart()[0]
+  if ((open === '（' && close === '）') || (open === '(' && close === ')') ||
+    (open === '[' && close === ']') || (open === '【' && close === '】')) return { before, after }
+}
+
 export function decorateChatSources(html: string, sources: readonly ChatSource[]) {
   const groups: ChatSource[][] = []
   const root = document.createElement('div')
@@ -84,6 +167,11 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     element.removeAttribute('data-chat-source')
     element.classList.remove('chat-source-pill')
   }
+  for (const el of root.querySelectorAll('.chat-source-line,.chat-note,.chat-note-number')) {
+    el.classList.remove(rowClass, 'chat-note', 'chat-note-number')
+  }
+  if (html.includes('[^')) markFootnotes(root)
+  markSourceLines(root)
   const sourceBlocks = new Set<Element>()
   for (const label of root.querySelectorAll('p, h1, h2, h3, h4, h5, h6')) {
     const text = label.textContent ?? ''
@@ -118,35 +206,35 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
   }
 
   function match(anchor: Element | null) {
-    if (anchor?.tagName !== 'A' || anchor.closest('pre, code, .chat-smart-view') || anchor.querySelector('img')) return
+    if (anchor?.tagName !== 'A' || anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) return
     const url = sourceUrl(anchor.getAttribute('href'))
     if (!url) return
+    const inSourceParagraph = anchor.closest('.chat-source-line,.chat-note')
+    if (anchor.closest('.chat-smart-view') && !inSourceParagraph && !inSourceColumn(anchor)) return
     const exact = byUrl.get(url.href)
     if (exact) return exact
     const paragraph = anchor.closest('p, li')
-    const inSourceParagraph = paragraph && chatSourceLabel.test(paragraph.textContent ?? '')
     const matchesKnownPath = !url.search && !url.hash && pathsWithQuery.has(url.origin + url.pathname)
     const list = anchor.closest('ul, ol')
     const inSourceBlock = (paragraph && sourceBlocks.has(paragraph)) || (list && sourceBlocks.has(list))
     const attribution = anchor.closest('blockquote')
       && anchor.previousSibling?.nodeType === Node.TEXT_NODE
       && /(?:^|\n)\s*(?:——|—|–|--|[-–—]{2,})\s*$/u.test(anchor.previousSibling.textContent ?? '')
-    const previous = anchor.previousSibling
-    const next = anchor.nextSibling
-    const parentheticalCitation = paragraph
-      && previous?.nodeType === Node.TEXT_NODE && next?.nodeType === Node.TEXT_NODE
-      && /（\s*$/u.test(previous.textContent ?? '') && /^\s*）/u.test(next.textContent ?? '')
-    const asciiParentheticalCitation = paragraph
-      && previous?.nodeType === Node.TEXT_NODE && next?.nodeType === Node.TEXT_NODE
-      && /\(\s*$/u.test(previous.textContent ?? '') && /^\s*\)/u.test(next.textContent ?? '')
+    const parentheticalCitation = paragraph && citationBrackets(anchor)
     if (!inSourceParagraph && !inSourceBlock && !matchesKnownPath && !inSourceColumn(anchor)
-      && !attribution && !parentheticalCitation && !asciiParentheticalCitation) return
+      && !attribution && !parentheticalCitation) return
     return { url: url.href, site: url.hostname, title: '', summary: '', date: '', icon: sourceIcon(url) }
   }
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (!root.contains(anchor)) continue
     const matched = match(anchor)
     if (!matched) continue
+    const brackets = citationBrackets(anchor)
+    if (brackets) {
+      brackets.before.data = brackets.before.data.trimEnd().slice(0, -1)
+      brackets.after.data = brackets.after.data.trimStart().slice(1)
+    }
+    anchor.classList.remove('chat-inline-link')
     const first = withLinkTitle(matched, anchor)
     const group = [first]
     let sibling = anchor.nextSibling

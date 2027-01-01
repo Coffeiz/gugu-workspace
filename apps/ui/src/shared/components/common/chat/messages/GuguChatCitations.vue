@@ -73,7 +73,7 @@ function showLoadedImage(event: Event) {
 }
 const decorated = computed(() => {
   const html = props.html
-  return !props.presenting && (props.sources?.length || /(?:来源|Sources?)/iu.test(html))
+  return !props.presenting && (props.sources?.length || /(?:来源|出处|参考链接|参考资料|Sources?|\[\^\d|<a\s)/iu.test(html))
     ? decorateChatSources(html, props.sources ?? [])
     : { html, groups: [] }
 })
@@ -350,11 +350,42 @@ onBeforeUnmount(close)
 <style scoped>
 .chat-assistant-content :deep(.md-view a.chat-source-pill) {
   display: inline-flex; align-items: center; gap: 0.35em;
-  max-width: min(100%, 12em); box-sizing: border-box; padding: 0.08em 0.62em; margin-inline-start: 0.25em;
+  max-width: min(100%, 12em); box-sizing: border-box; padding: 0.08em 0.62em; margin-inline: 0.12em;
   border: 1px solid var(--action-outline); border-radius: var(--radius-pill);
   background: var(--action-soft); color: var(--content-primary);
-  font-size: 0.85em; font-weight: var(--font-weight-medium); line-height: 1.55; vertical-align: middle; text-decoration: none;
+  font-size: 0.85em; font-weight: var(--font-weight-medium); line-height: 1.4; vertical-align: middle; position: relative; top: -0.1em; text-decoration: none;
   transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);
+}
+.chat-assistant-content :deep(.md-view :is(.chat-source-line,.chat-note)) {
+  color: var(--content-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
+}
+.chat-assistant-content :deep(.md-view p.chat-source-line) {
+  margin-block: var(--space-xs) var(--space-sm);
+}
+.chat-assistant-content :deep(.md-view .chat-source-line a.chat-source-pill) {
+  color: var(--content-secondary);
+  font-size: inherit;
+  border-color: transparent;
+  font-weight: inherit;
+  margin-inline: 0;
+  top: auto;
+}
+.chat-assistant-content :deep(.md-view .chat-note-number) {
+  color: var(--content-secondary);
+  font-size: 0.8em;
+  line-height: 0;
+  /* 取消全局 sup 的相对偏移，只按正文基线抬升一次。 */
+  position: static;
+  margin-inline: 0.06em;
+  vertical-align: 0.32em;
+}
+.chat-assistant-content :deep(.md-view .chat-note > .chat-note-number) {
+  font-size: inherit;
+  vertical-align: baseline;
+  font-weight: var(--font-weight-medium);
 }
 .chat-assistant-content :deep(.md-view a.chat-source-pill:is(:hover, :focus-visible)) {
   background: var(--action-soft-hover); border-color: var(--action-primary); opacity: 1;

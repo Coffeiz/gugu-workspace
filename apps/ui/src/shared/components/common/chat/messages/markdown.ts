@@ -71,6 +71,13 @@ function renderInlineLocalPaths(raw: string): string {
 marked.use({
   extensions: [svgExtension('block'), svgExtension('inline')],
   breaks: true, gfm: true,
+  // 数字脚注交给聊天引用层配对，避免把简短注释误当作 Markdown 链接地址。
+  tokenizer: {
+    def(src) {
+      if (!/^ {0,3}\[\^\d{1,6}\]:/u.test(src)) return false
+      return undefined
+    },
+  },
   renderer: (() => {
     const r = new marked.Renderer()
     // 原始 HTML 不得冒充智能视图生成的交互入口。
