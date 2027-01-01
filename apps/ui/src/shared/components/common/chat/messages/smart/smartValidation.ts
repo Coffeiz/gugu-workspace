@@ -2,7 +2,11 @@ import { resolveSmartIcon } from './smartIcons'
 import type { branches } from './smartTree'
 import { isSmartColor } from './smartColors'
 
-export type SmartWarning = { kind: 'layout'; line: number; field: string } | { kind: 'icon' | 'color'; line: number } | { kind: 'row'; line: number; hint?: Hint; params?: Record<string, string> }
+export type SmartWarning =
+  | { kind: 'recovery'; line: number; omitted: number[] }
+  | { kind: 'layout'; line: number; field: string }
+  | { kind: 'icon' | 'color'; line: number }
+  | { kind: 'row'; line: number; hint?: Hint; params?: Record<string, string> }
 export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
   | 'rowParentHint' | 'rowRootHint' | 'itemOwnerHint' | 'itemLeafHint'

@@ -331,7 +331,7 @@ test('按网格自身宽度切换，只有显式双列允许补位', async ({pag
   }
 })
 
-test('局部警告跟随表格右上角，键盘展开时位置稳定', async ({page}) => {
+test('缺失内容在表格前提示，键盘展开时位置稳定', async ({page}) => {
   await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({
     json: new URL(route.request().url()).pathname.endsWith('/auth/me')
       ? {id:1, username:'demo', timezone:'UTC'} : {},
@@ -344,11 +344,33 @@ test('局部警告跟随表格右上角，键盘展开时位置稳定', async ({
   await warning.scrollIntoViewIfNeeded()
   const button = (await warning.boundingBox())!
   const title = (await preview.locator('caption').boundingBox())!
-  expect(button.x).toBeGreaterThanOrEqual(title.x + title.width)
-  expect(button.y).toBeLessThan(title.y + title.height)
+  await expect(warning).toContainText('部分内容无法展示')
+  expect(button.y + button.height).toBeLessThanOrEqual(title.y + 1)
   await warning.focus()
   await page.keyboard.press('Enter')
-  await expect(preview.locator('details[open] > div')).toHaveText((await warning.getAttribute('title'))!)
+  await expect(preview.locator('details[open] > div')).toContainText('第 3 行')
   await expect(preview.locator('tbody tr')).toHaveCount(2)
   expect((await warning.boundingBox())!.y).toBeCloseTo(button.y, 0)
+})
+
+test('布局恢复提示靠右，指标在宽屏同行、窄屏换行', async ({page}) => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({
+    json: new URL(route.request().url()).pathname.endsWith('/auth/me')
+      ? {id:1, username:'demo', timezone:'UTC'} : {},
+  }))
+  await page.goto('/design')
+  const guide = page.locator('#gugu-ui')
+  await guide.getByText('布局恢复', {exact:true}).click()
+  const preview = guide.locator('.preview')
+  const metrics = preview.locator('.chat-smart-metric')
+  await expect(metrics).toHaveCount(3)
+  await expect(preview.locator('li')).toHaveCount(2)
+  const warning = preview.locator('details[data-smart-warning] > summary')
+  await expect(warning).toHaveAccessibleName(/部分布局已自动调整/)
+  expect((await warning.boundingBox())!.x).toBeGreaterThan((await metrics.last().boundingBox())!.x)
+  const rows = () => metrics.evaluateAll(nodes => new Set(nodes.map(node => node.getBoundingClientRect().top)).size)
+  await expect.poll(rows).toBe(1)
+  await page.setViewportSize({width:390,height:850})
+  await expect.poll(rows).toBeGreaterThan(1)
+  expect(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 })

@@ -68,8 +68,25 @@ const examples = [
 }`,
   },
   {
+    key: 'recovery', label: '布局恢复',
+    body: `@panel {
+  @header {
+    @text("交付概览", variant: title)
+    @metric("设计稿", 24, unit: "份")
+    @metric("已确认", 18, unit: "份")
+    @metric("待确认", 6, unit: "份")
+  }
+  @unknownLayout {
+    @section("待确认事项") {
+      @item("导览页", detail: "复核文字与配色")
+      @item("邀请函", detail: "核对印刷尺寸")
+    }
+  }
+}`,
+  },
+  {
     key: 'diagnostic', label: '局部警告',
-    body: `@table("行校验示例", detail: "第二条记录缺列。悬停或展开警告查看原因。", columns: [交付件,数量]) {
+    body: `@table("行校验示例", detail: "第二条记录缺列。展开警告查看原因。", columns: [交付件,数量]) {
   @row("海报",8)
   @row(values: ["缺少数量"])
   @row("邀请函",12)
@@ -151,6 +168,7 @@ const html = computed(() => renderMd(text.value))
       {{ showSource ? '返回预览' : '查看源码' }}
     </ActionButton>
   </div>
+  <p v-if="selected === 'recovery'">此例故意使用未知容器，演示如何按原顺序保留只读内容。编写视图时请用 @stack 或 @grid(2)。</p>
   <div v-show="!showSource" class="preview" :inert="selected === 'objects'">
     <GuguChatCitations :key="selected" :text="text" :html="html" :presenting="false" />
   </div>

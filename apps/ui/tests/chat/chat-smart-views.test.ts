@@ -1278,15 +1278,16 @@ it('装饰图标只映射受控别名，未知图标保留正文和操作，独�
   expect(host.querySelector('[data-smart-id="11"]')?.textContent).toContain('打开')
   expect(host.querySelectorAll('[data-smart-warning~="icon"]')).toHaveLength(2)
   const merged = host.querySelector('[data-smart-warning~="color"][data-smart-warning~="icon"]')
-  expect(merged?.querySelector('summary')?.title).toContain('teal')
-  expect(merged?.querySelector('summary')?.title).toContain('check')
+  expect(merged?.querySelector('summary')?.title).toBe(i18n.global.t('smartView.styleAdjusted'))
+  expect(merged?.textContent).toContain('teal')
+  expect(merged?.textContent).toContain('check')
   expect(host.querySelectorAll('[data-smart-warning]')).toHaveLength(2)
   expect(host.querySelector('[data-smart-error="iconHint"]')?.textContent).toContain('check')
   expect(host.innerHTML).not.toContain('notKnown')
   expect(renderMdStream('```gugu-ui\n'+body+'\n')).not.toContain('data-smart-warning')
 })
 
-it('连续对象行保持独立，指标不会自动转换为多列', () => {
+it('连续对象行保持独立，指标组不改变正文列数', () => {
   const host = render(`@row {
   @note(1)
   @note(2)
@@ -1511,7 +1512,8 @@ it('错行只产生可展开的局部诊断，合法表格、图表和列表条�
   const warnings = host.querySelectorAll('details[data-smart-warning="row"]')
   expect(warnings).toHaveLength(3)
   const summary = warnings[0]!.querySelector('summary')!
-  expect(summary.title).toContain(i18n.global.t('smartView.columnsHint',{expected:'2',actual:'1'}))
+  expect(summary.textContent).toContain(i18n.global.t('smartView.contentLost'))
+  expect(warnings[0]!.textContent).toContain(i18n.global.t('smartView.columnsHint',{expected:'2',actual:'1'}))
   expect(summary.getAttribute('aria-label')).toBe(summary.title)
   expect(warnings[0]!.hasAttribute('open')).toBe(false)
   summary.click()
@@ -1552,4 +1554,113 @@ it('图表与短指标默认纵排并保留阅读顺序，条件隐藏的指标�
   const hidden = render('@state(show: false)\n'+chart+'\n@metric("通过", 2, when: "show:true")')
   expect(hidden.querySelector('[hidden] .chat-smart-metric')).not.toBeNull()
   expect(hidden.querySelector('[data-columns="2"]')).toBeNull()
+})
+
+it('未知多层容器恢复四区十七项，保留原序，不解释比例或注册列表', () => {
+  const groups = [4,6,4,3].map((count,i) => [
+    `@section("主题${i}") {`, `@list(id: group${i}) {`,
+    ...Array.from({length:count},(_,j)=>`@item("记录${i}-${j}", detail: "说明")`), '}', '}',
+  ].join('\n'))
+  const source = `@panel {
+@header {
+@row {
+@stack {
+@text("概览")
+}
+@metric("发射",99)
+@metric("企业",4100)
+@metric("芯片",300)
+}
+}
+@split("60:40") {
+@primary {
+${groups.slice(0,2).join('\n')}
+}
+@secondary {
+${groups.slice(2).join('\n')}
+}
+}
+}`
+  const host = render(source)
+  expect(host.querySelectorAll('.smart-metrics > .chat-smart-metric')).toHaveLength(3)
+  expect(host.querySelectorAll('.chat-smart-section')).toHaveLength(4)
+  expect(host.querySelectorAll('li')).toHaveLength(17)
+  expect([...host.querySelectorAll('li')].at(-1)?.textContent).toContain('记录3-2')
+  expect(host.querySelector('[data-columns="2"],[data-smart-list],[data-smart-error]')).toBeNull()
+  expect(host.querySelectorAll('details')).toHaveLength(1)
+  expect(host.querySelector('summary')?.title).toBe(i18n.global.t('smartView.layoutRecovered'))
+  expect(renderMdStream(fence(source).slice(0,-3))).not.toContain('data-smart-warning')
+})
+
+it('未知包装只恢复静态内容，不提升状态、条件、链接、对象和操作', () => {
+  const source = `@unknown("privateValue") {
+@box {
+@text("[静态](https://example.org)")
+@project(1)
+@file("/personal/demo")
+@image(src: "/personal/demo.png", alt: "示例")
+@item("操作", open: "project:1")
+@button("跳转", url: "https://example.org")
+@slider("控制",id:x,min:0,max:10,value:1)
+@metric("绑定", bind:x)
+@state(x:true)
+@hidden(when: "x:true") {
+@text("隐藏正文")
+}
+@option("条件项") {
+@text("隐藏选项")
+}
+}
+}
+@text("后文")`
+  for (const html of [dsl(source),renderMdStream(fence(source).slice(0,-3))]) {
+    const host = document.createElement('div')
+    host.innerHTML = html
+    expect(host.textContent).toContain('静态')
+    expect(host.textContent).toContain('后文')
+    expect(host.innerHTML).not.toMatch(/privateValue|隐藏正文|隐藏选项/)
+    expect(host.querySelector('input,a,button,[data-smart-objects],[data-smart-state],[data-smart-kind]')).toBeNull()
+  }
+  expect(render(source).querySelector('summary')?.textContent).toContain(i18n.global.t('smartView.contentLost'))
+})
+
+it('静态指标按连续区间分组，显式布局和绑定中断分组', () => {
+  const host = render(`@metric("甲",1)
+@metric("乙",2)
+@slider("选择",id:x,min:0,max:10,value:1)
+@metric("联动",bind:x)
+@metric("丙",3)
+@metric("丁",4,span:2)
+@grid(2) {
+@metric("戊",5)
+@metric("己",6)
+}`)
+  expect(host.querySelectorAll('.smart-metrics')).toHaveLength(1)
+  expect(host.querySelectorAll('.smart-metrics > .chat-smart-metric')).toHaveLength(2)
+  expect(host.querySelectorAll('.chat-smart-metric')).toHaveLength(7)
+})
+
+it('未知容器中静态图表和表格仍须校验，越界和筛选分支整组隔离', () => {
+  const host = render(`@unknown {
+  @chart("统计", kind: bar) {
+    @point("正常值",3)
+  }
+  @table(columns: ["项","数量"]) {
+    @row("有效",2)
+    @row("缺列")
+  }
+  @chart("条件图",kind: bar,filter: gte(x)) {
+    @point("不可见",4)
+  }
+  @box {
+    ${Array.from({length:25},()=> '@text("越界")').join('\n')}
+  }
+  @text("末尾")
+}`)
+  expect(host.querySelectorAll('[data-smart-point]')).toHaveLength(1)
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(1)
+  expect(host.textContent).toContain('有效')
+  expect(host.textContent).toContain('末尾')
+  expect(host.textContent).not.toMatch(/缺列|条件图|不可见|越界/)
+  expect(host.querySelector('[data-smart-filter]')).toBeNull()
 })

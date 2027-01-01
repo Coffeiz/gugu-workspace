@@ -47,5 +47,6 @@ export type SmartTree = {
   layout: SmartNode
   state: Record<string, SmartStateValue>
   lines: WeakMap<object, number>
+  plainText: WeakSet<SmartNode>
   warnings: WeakMap<SmartNode, SmartWarning[]>
 }

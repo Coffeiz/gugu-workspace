@@ -19,6 +19,7 @@ export function smartHeading(node: SmartNode, tag: 'h4' | 'figcaption' | 'captio
 }
 
 // 诊断来自已转义的翻译文本，仅包含白名单字段与行号。原生 details 支持触屏、键盘和无脚本预览。
-export function smartNotice(kind: 'error' | 'warning', reason: Hint | SmartWarning['kind'][], message: string) {
-  return `<details class="smart-diagnostic" data-smart-${kind}="${Array.isArray(reason) ? reason.join(' ') : reason}"><summary title="${message}" aria-label="${message}"><span aria-hidden="true">!</span></summary><div>${message}</div></details>`
+export function smartNotice(kind: 'error' | 'warning', reason: Hint | SmartWarning['kind'][], summary: string, message: string, lost = kind === 'error') {
+  const label = lost ? `<b>${summary}</b>` : ''
+  return `<details class="smart-diagnostic" data-smart-${kind}="${Array.isArray(reason) ? reason.join(' ') : reason}"><summary title="${summary}" aria-label="${summary}"><span aria-hidden="true">!</span>${label}</summary><div>${message}</div></details>`
 }

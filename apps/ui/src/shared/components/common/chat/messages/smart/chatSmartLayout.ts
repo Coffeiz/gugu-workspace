@@ -1,3 +1,4 @@
+import { metricGroup } from './smartMetrics'
 import { iconSlot, smartHeading, smartNotice } from './smartPresentation'
 import { iconExamples } from './smartIcons'
 import { svgSlot } from '@/utils/chart/chatSvg'
@@ -73,7 +74,7 @@ function actionTarget(value: unknown) {
   return { tag: 'button' as const, attrs: ` type="button" data-smart-kind="${action.kind}" data-smart-id="${action.id}"` }
 }
 
-export function renderSmartLayout({ layout, state: initialState, lines, warnings }: SmartTree, t: Translate, partial = false): string {
+export function renderSmartLayout({ layout, state: initialState, lines, warnings, plainText }: SmartTree, t: Translate, partial = false): string {
   let count = 0
   let objects = 0
   const state = new Map(Object.entries(initialState))
@@ -106,7 +107,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     const line = issue?.line ?? lines.get(entry)
     const reason = issue?.hint ?? 'syntaxHint'
     const message = line ? t('invalidLine', { line }) : t('invalidRegion')
-    return smartNotice('error', reason, message + ' ' + t(reason, issue?.params))
+    return smartNotice('error', reason, t('contentLost'), message + ' ' + t(reason, issue?.params))
   }
   function registerControl(component: SmartNode) {
     const key = component.id
@@ -116,7 +117,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     controlIds.add(key)
     return key
   }
-  function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false) {
+  function renderGroup(children: SmartNode[] | undefined, columns: number, depth: number, inline = false, groupMetrics = true) {
     if (partial && children == null) return ''
     if (!Array.isArray(children)) throw new SmartIssue('childrenHint')
     const items = children
@@ -143,7 +144,14 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       dependentBlocks.length = previousDependencies
       if (!partial) parts.push(failure(child, issue))
     }
-    const html = parts.join('')
+    let html = ''
+    for (let i = 0; i < parts.length;) {
+      const metrics = !partial && groupMetrics && metricGroup(items, parts, i)
+      if (metrics) {
+        html += metrics.html
+        i = metrics.end
+      } else html += parts[i++]
+    }
     if (inline) return html
     return html ? `<div class="chat-smart-layout" data-columns="${columns}">${html}</div>` : ''
   }
@@ -157,6 +165,11 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
     const notices = warnings.get(component)
     if (html && !partial && notices?.length) {
       const diagnostics: string[] = []
+      const recovery = notices.find(issue => issue.kind === 'recovery')
+      if (recovery) {
+        diagnostics.push(t('recoveryHint', { line: recovery.line }))
+        if (recovery.omitted.length) diagnostics.push(t('omittedHint', { lines: recovery.omitted.join(', ') }))
+      }
       const ignored = notices.flatMap(issue => issue.kind === 'layout' ? [issue.field] : [])
       if (ignored.length) diagnostics.push(t('layoutWarning', { line: lines.get(component), fields: ignored.join(', ') }))
       for (const kind of ['color', 'icon', 'row'] as const) {
@@ -173,7 +186,9 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
         diagnostics.push(...messages)
       }
       const kinds = [...new Set(notices.map(issue => issue.kind))]
-      html = `<div class="smart-with-notices">${smartNotice('warning', kinds, diagnostics.join(' '))}${html}</div>`
+      const lost = kinds.includes('row') || recovery?.omitted.length
+      const summary = t(lost ? 'contentLost' : recovery ? 'layoutRecovered' : 'styleAdjusted')
+      html = `<div class="smart-with-notices">${smartNotice('warning', kinds, summary, diagnostics.join(' '), Boolean(lost))}${html}</div>`
     }
     let result = html && component.when != null ? `<div${condition(component.when)}>${html}</div>` : html
     if (!result) return result
@@ -269,7 +284,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'toolbar': {
         const orientation = component.orientation ?? 'horizontal'
         if (orientation !== 'horizontal' && orientation !== 'vertical') throw new Error()
-        const children = renderGroup(component.children, 1, depth, true)
+        const children = renderGroup(component.children, 1, depth, true, false)
         const groupAttrs = component.label == null ? '' : ` role="group" aria-label="${text(component.label)}"`
         return children ? `<div class="chat-smart-toolbar" data-smart-orientation="${orientation}"${groupAttrs}>${children}</div>` : ''
       }
@@ -355,7 +370,7 @@ export function renderSmartLayout({ layout, state: initialState, lines, warnings
       case 'grid': {
         if (component.type === 'grid' && !partial && !component.children?.length) throw new SmartIssue('gridHint')
         const columns = component.type === 'grid' && component.columns === 2 ? 2 : 1
-        const group = renderGroup(component.children, columns, depth)
+        const group = renderGroup(component.children, columns, depth, false, component.type !== 'grid')
         if (!group) return ''
         if (component.type !== 'section') return group
         const heading = smartHeading(component)

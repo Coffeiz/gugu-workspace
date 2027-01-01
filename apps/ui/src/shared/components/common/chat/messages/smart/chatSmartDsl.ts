@@ -4,6 +4,7 @@ import { escapeHtml } from '@/utils/escapeHtml'
 import { renderSmartLayout } from './chatSmartLayout'
 import { objectKinds, type ObjectKind } from './objectBlock'
 import { branches, type Branches, type SmartNode, type SmartTree } from './smartTree'
+import { recoverDisplay } from './smartRecovery'
 import { parseLines, scalar, type Line } from './smartSyntax'
 
 type DslFields = Record<string, unknown>
@@ -50,6 +51,10 @@ function isSlot(name: string): name is Slot {
 
 function isComponent(name: string): name is keyof typeof branches {
   return Object.hasOwn(branches, name)
+}
+
+function unknownWrapper(name: string) {
+  return Boolean(name) && !isComponent(name) && !references.has(name) && !dslRows.has(name) && !isSlot(name) && name !== 'state'
 }
 
 function invalidDsl(): never { throw new Error('智能视图语法无效') }
@@ -104,6 +109,8 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
   const state: SmartTree['state'] = Object.create(null)
   const lines = new WeakMap<object, number>()
   const warnings = new WeakMap<SmartNode, SmartWarning[]>()
+  const plainText = new WeakSet<SmartNode>()
+  let recovering = false
   function build(line: Line, parent?: string): SmartNode {
     let node: SmartNode
     try {
@@ -111,7 +118,18 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
       if (dslRows.has(line.content) || (line.content==='row' && line.args.some(a=>a.key==='values' || (!a.key && Array.isArray(a.value))))) {
         throw rowIssue(line,parent)
       }
-      node = parseComponent(line, notices)
+      if (!recovering && unknownWrapper(line.content) && line.children.length) {
+        const { children, omitted } = recoverDisplay(line, unknownWrapper)
+        if (!children.length) throw new SmartIssue('syntaxHint', line.index)
+        recovering = true
+        try {
+          node = { type: 'stack', children: sequence(children, 'stack') }
+        } finally { recovering = false }
+        notices.push({ kind: 'recovery', line: line.index, omitted })
+      } else {
+        node = parseComponent(line, notices)
+        if (recovering) plainText.add(node)
+      }
       if (notices.length) warnings.set(node, notices)
     } catch (error) {
       const issue = error instanceof SmartIssue ? error : new SmartIssue('syntaxHint')
@@ -245,7 +263,7 @@ function compileSmartDsl(source: string, partial = false): SmartTree {
 
   const nodes = sequence(parseLines(source, partial))
   if (!nodes.length) invalidDsl()
-  return { state, lines, warnings, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
+  return { state, lines, warnings, plainText, layout: nodes.length === 1 ? nodes[0]! : { type: 'stack', children: nodes } }
 }
 
 export function renderSmartDsl(source: string, partial = false) {
