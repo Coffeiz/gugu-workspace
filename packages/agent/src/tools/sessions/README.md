@@ -104,9 +104,11 @@ Desktop 和 Web 共用[回执转换](../agents/receipt.ts)。八个公开工具�
 - `RUN_NOT_FOUND` 时通过 agent_list 核对原会话及编号。`WAIT_NOT_ALLOWED` 时查看进展，勿重复派单。`SESSION_NOT_RESUMABLE` 表示已失败或取消，先核对原因再决定是否另建任务。
 - 对单个子任务的默认等待沿用原后台回投。空对象保留后台 Shell 等待。多个目标支持 any、all，on_interaction 默认 return。
 - 内置普通会话之间可在支持恢复的运行中登记 wake。来源成功收尾时持久化等待组，领取和加密收件箱写入共用事务。来源忙碌时保留回执。持久登记成环时后登记方收到一次 `cycle` 回执。桌面主会话及已验证的 IM 主人可混合等待咕咕和四种外部会话。`agent_wait` 仅支持后台唤醒登记：`ready` 表示条件已满足，`registered` 表示本轮应结束，等待系统恢复（默认 deadline 为当前时间 + 10 分钟）。无法登记时返回 `unsupported`，请改用 `agent_read` 查看进度。不要重新派发或重复等待。外部 MCP 的工具定义开放 wake（即具备 `external_wake` 授权）时才开放 `agent_wait`，登记续跑沿用发起会话的审批模式。登记完成后即使连接关闭，宿主也会保存结果。宿主在结果到达时复核账号、会话绑定、审批版本与额度，复核通过后无需再次审批。外部回执作为协作资料进入会话，自动续跑产生的新一轮不继承续跑额度。停止跟踪仅停止通知。
-- 用 `agent_read` 获取 `pending_interaction`。仅在 `can_respond` 为真时使用其中的 `request_id`。凭据、要求本地处理的请求和多题表单走原入口。
+- 只查待答用 `agent_read({"target":"session:42","view":"interaction"})`。该视图不带历史、分页或执行编号，不接受 child 目标。没有待答时返回 `pending_interaction: null`，不轮询。`status` 表示执行状态，`interaction_status` 为 `pending` 或 `none`，`has_pending_interaction` 标记是否存在当前可见请求。执行完成后仍可有待答。`agent_set.capabilities.interaction_kinds` 只列可回答的类型，`question_initiation` 为 `unknown` 时须由目标确认可用工具，`unsupported` 表示该通道不支持发起问答。默认历史页也会附上待答。
+- 按 `pending_interaction.response_format` 填写 `response`，尖括号内容需替换。选项 ID 是从 `"1"` 开始的字符串，每题独立编号，仅当前请求有效。不要提交标签、原生编号或自行拆分 ID。仅在 `can_respond` 为真时使用其中的 `request_id`。异步问题在运行中和空闲时都可能出现。凭据及本地专属请求走原入口。`agent_set` 只报告交互能力，不提交答案。
 - 外部智能体请求读取其他会话历史或登记等待续跑时，可由咕咕在主人私聊发起一次性确认。先读取当前请求，再调用 `agent_respond` 生成确认卡。仅口头同意不会提交决定。其他外部智能体不能代批这两种请求。
-- `agent_respond` 必填 `target`、`request_id`、`response`。响应四种写法为 `{"decision":"allow_once"}`、`{"decision":"deny"}`、`{"text":"继续"}`、`{"option_ids":["a"]}`。一次只能选一种，权限仅限本次。宿主按策略审批并复核当前请求后才提交，成功返回 `status: "submitted"`，执行进展用 `agent_wait` 核对。
+- `agent_respond` 必填 `target`、`request_id`、`response`。单题或权限响应为 `{"decision":"allow_once"}`、`{"decision":"deny"}`、`{"text":"继续"}`、`{"option_ids":["1"]}`。一次只能选一种，权限仅限本次。宿主按策略审批并复核当前请求后才提交，成功返回 `status: "submitted"`。外部答复的 `delivery_status` 区分已提交（submitted）、原生接收确认（confirmed）和送达未知（unknown）。确认接收不保证模型采用了答案。用交互视图或目标历史核对，不重发。
+- 外部会话返回 `already_submitted` 时停止提交，`outcome_unknown` 时只核对。已失效的编号返回 `expired`，题目已变更返回 `stale_request`，当前来源查不到的编号返回 `not_found`。均按 `code` 判断，不能据此推断其他来源的记录。
 - 已验证 IM 主人可在私聊和群聊直接完成确认（群聊回调严格绑定发起者，仅展示操作范围摘要，审批仍绑定完整参数与版本）。外部 MCP 支持向可远程处理的外部会话提交答复，咕咕目标请由咕咕会话处理。
 
 ## 识别会话与操作范围
@@ -155,6 +157,8 @@ IM 按本轮发送者核验主人身份。已验证主人在群聊与私聊使�
 - `INVALID_RESOURCE_REFS` 表示引用不适用或未获授权。桌面也接受与本轮附件精确匹配的文件链接。`open_item(reference_only=true)` 单独生成的链接不会授予委派权限。请让用户随本轮消息附带文件，不要传裸路径或文件夹链接。需要读取会话时使用 `agent_read`，无需文件时省略 `resource_refs`。
 - DSH 的完整模型 ID 是字符串，例如 `{"model_id":"[\"example-account\",\"flash\"]"}`。只有一个账号匹配时也可传 `"flash"`。查询和回读以完整 ID 为准。DSH 新建从客户端独立目录取值，已有会话使用该会话的模型目录。切换保存下一轮偏好，发送前由实际连接核验完整 ID，不能切换时停止发送，不能改用其他账号。
 - 对其他桌面咕咕会话，先查空闲状态和 `capabilities.change_workspace`，再单独提交工作区变更。目标可能在确认期间启动。收到 `busy` 或 `stale_target` 且 `changed:false` 时，本次没有切换。收到 `unknown` 时先回读，禁止直接重发。提交成功后只传 `target` 查询，核对 `workspace_id`。
+- 多题 `questions` 按返回顺序一次答全，例如 `{"answers":[{"question_id":"q1","option_ids":["1"]},{"question_id":"q2","text":"蓝色"}]}`。遵守各题的 `selection_mode` 和 `allow_custom_answer`。过期时重新核对当前题，投递结果未知时不要重发。
+- `stepwise=true` 表示按步提交。首步按单选处理，后续仅在客户端给出时展示 `selected` 和 `control`。例如先选图像，拿到新请求后按新编号选音频，再在新一步选择 `control=submit`。每步均需核对当前选项，提交回执已有下一题时直接使用，否则按需只查待答。不要自动勾选、代为提交或把取消当作普通答案。
 - 读取 `pending_interaction.kind`。单选 `choice` 只提交一个有效 ID，多选 `multi_choice` 可提交多个不同的有效 ID。单选误传多项会收到 `invalid_answer`，重新读取仍有效的请求后再答复。
 
 ### 如何解释权限查询

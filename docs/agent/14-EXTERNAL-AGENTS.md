@@ -31,7 +31,7 @@ flowchart TD
 | 已建会话换工作区 | 支持 | 支持 | 不支持 | 不支持 | 暂不支持（草稿可切） |
 | 推理设置 | 每轮传入 | 模型变体 | 模型变体 | 配置项 | 配置项 |
 | 持续计时 | 选中 persistent 的运行 | 无 | 无 | 无 | 无 |
-| 原生问答能力声明 | 有 | 有 | 无 | 无 | 待握手确认 |
+| 原生问答能力声明 | 有 | 单选及自填 | 多题及多选 | 当前 ACP 不支持 | 原生问卷 |
 | 用量类型与默认刷新间隔 | 额度 120 秒 | 额度 300 秒 | 不轮询 | 余额 180 秒 | 不轮询 |
 
 五者均有模型选择、停止、审批模式和可选咕咕 MCP 接入（Codex、Antigravity、WorkBuddy 和 DSH 支持原生删除，MiniMax Code 暂不启用）。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
@@ -50,6 +50,16 @@ Codex 将已用百分比转为剩余百分比，额外积分和重置券分别�
 2. [注册表](../../packages/external-agents/src/server/store.ts)关联咕咕会话和原生身份。[服务](../../packages/external-agents/src/server/index.ts)检查工作区、排队和当轮权限。WorkBuddy 和 DSH 可延迟创建原生会话，空建成功不代表模型已启动。
 3. 以 DSH 为例，同名模型用账号和模型组成的完整目录 ID 选择，如 `["account-a","flash"]`。切换后重读可用档位。名称重复时请用户选择准确 ID，禁止猜测付费变体。
 4. [驱动](../../packages/external-agents/src/server/drivers/)把原生事件映射到[共享消息结构](../../packages/external-agents/src/shared/ir.ts)。[桌面界面](../../apps/ui/src/desktop/external-agents/)展示消息、工具、引用和交互。持续计时取活动轮次的开始时间，切换下一轮模型不会改写正在执行的轮次。
+
+## 外部智能体提问
+
+MiniMax 选答后立即显示摘要，多选在后续步骤合并。Antigravity 的待答单题可点选或自填。WorkBuddy 支持一次提交多题、多选或跳过。跨会话用 `agent_read` 加 `view: "interaction"` 只查待答卡，即使会话仍在运行或已空闲。MiniMax 每步只选一项，按回执或重新读取的新题确认已选项和提交按钮。每步使用新请求及对应编号。仅在 `can_respond=true` 时用 `agent_respond` 提交当前请求，多选传 `option_ids`，多题按原顺序传 `answers`。敏感问题需回原会话处理。重复点击不会再次提交。刷新或重启后，已答内容以原生历史为准，缺少题目或结果时保留原消息。DSH 当前 ACP 通道仅提供授权，普通文字问题请直接回复。
+
+`agent_set` 的 `interaction_kinds` 说明可答题型，`question_initiation` 表示发起能力。用 `interaction_status` 和 `pending_interaction` 判断是否待答。运行结束后仍可能有待答题。提交后用 `delivery_status` 核对原生接收状态，未知时勿重发。
+
+### Codex 提问
+
+Codex 原生选择题和自由回答复用聊天交互卡，多题逐项填写后统一提交。普通 Markdown 列表保持只读。同步审批和原生表单依赖原连接。普通动态 `ask_user` 在原轮结束前仍未答复时，可在原线程续接，刷新或重启后重新核对授权。异步问题不阻塞当前任务，可从原生历史恢复，已答只显示摘要。运行中追加到当前轮次，空闲时续接原线程。投递结果未知时不会自动重发。详见[共享提问协议](../../packages/external-agents/README.md#原生问答)。
 
 ## 进程生命周期
 

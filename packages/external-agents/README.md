@@ -6,7 +6,7 @@
 
 ## 使用
 
-1. [Codex CLI](https://developers.openai.com/codex/cli/) 使用本机 `codex login`。安装 [Antigravity CLI](https://antigravity.google/) 后，在咕咕「智能体」页点击「Google 登录」。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。使用 MiniMax Code 时，请安装 `@minimax-ai/code` 并运行 `mcode login`（启动 `mcode acp`）。
+1. [Codex CLI](https://developers.openai.com/codex/cli/) 使用本机 `codex login`。安装 [Antigravity CLI](https://antigravity.google/) 后，在咕咕「智能体」页点击「Google 登录」。使用 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 时，请安装本机命令 `dsh` 并配置其 ACP 模型。使用 MiniMax Code 时，请安装 `@minimax-ai/code` 并运行 `mcode login --profile gugu`（启动 `mcode acp --profile gugu`）。
 2. 新建会话，选择可用客户端和已授权工作区，Codex 和 Antigravity 立即建立原生会话。DeepSeek Harness 和 WorkBuddy 先保存本地草稿，首次发送时才在最终选定的目录中创建原生会话。创建成功后即使没有发送消息，重启后也能重新打开。文件操作和命令在原生客户端的权限范围内执行，内容可能发送到对应服务。
 3. 点击模型名选择模型和推理强度。首次发送前，可点击顶栏工作区切换目录。原生会话创建后，Codex 和 Antigravity 支持在同一个会话内切换目录，并保留历史和模型偏好，自动批准恢复为「请求确认」。WorkBuddy 和 DeepSeek Harness 已绑定的原生会话只能在原工作区继续，换目录请新建会话。
    WorkBuddy 的预览、创建与草稿恢复优先使用当前账号已加载的原生会话模型目录。没有可用会话目录时，只能预览 CLI 帮助中列出的 ID。确认时区分同名模型的完整 ID，首发前再由目标原生会话核验，禁止改用默认模型或同名付费模型。
@@ -23,7 +23,7 @@
 | Codex | 在原生客户端登录或换号，回到设置点击「重新检测」 | 剩余百分比、重置倒计时、额外积分和可用重置券 |
 | Antigravity | 在咕咕中使用 Google 登录。切换账号会先退出当前独立登录，再打开授权页。取消新授权后需重新登录 | 按模型组展示原生额度窗口和停用状态 |
 | DSH | 在原生配置中更换凭据，再点击「重新检测」 | 按币种展示充值余额和赠金 |
-| MiniMax Code | 运行 `mcode login` 后点击「重新检测」（基于 `~/.minimax` 目录识别本机配置） | 不显示 |
+| MiniMax Code | 运行 `mcode login --profile gugu` 后点击「重新检测」（通过 `session/list` 核对独立配置的登录态） | 不显示 |
 | WorkBuddy | 点击「微信登录」，授权过期后重新登录。当前客户端未提供可用的 ACP 退出接口 | 不显示 |
 
 「在侧栏显示额度」只控制侧栏的圆环或钱包。停用客户端前请先结束正在运行的任务。确认停用后，咕咕会断开连接并隐藏该客户端和会话，保留原生历史。重新启用并连接原账号即可再次查看。停用或退出独立登录时会撤销该客户端的咕咕 MCP 授权，自动批准恢复为请求确认。
@@ -69,7 +69,7 @@ flowchart TB
 
 - [桌面页面](../../apps/ui/src/desktop/external-agents/) 复用共享控件和 Markdown 渲染。桌面主进程的[宿主适配](../../apps/desktop/src/main/modules/external-agents/)提供可信目录和账号。渲染进程不能传入任意 CLI 命令或原生会话 ID。
 - [契约](src/shared/) 与[清单](src/manifest.ts)不依赖 Node 驱动。主窗口就绪后后台探测客户端。仅展示本机显式绑定的会话。原生目录只用于匹配已有 ID，不导入其他会话。
-- [服务](src/server/index.ts)按原生身份和目录授权复核绑定。[账本](src/server/store.ts)先登记再投递，相同请求不会重发。正文和工具卡可从原生历史恢复，交互表单仅在当前连接有效。回答不写入本机账本。
+- [服务](src/server/index.ts)按原生身份和目录授权复核绑定。[账本](src/server/store.ts)先登记再投递，相同请求不会重发。正文和工具卡可从原生历史恢复，同步 RPC 仅在原连接有效。Codex 异步问题从原生线程恢复，未答的普通动态题可在原轮结束后续接。回答不写入本机账本。
 - [独立迁移](../database/src/sqlite/external-agents.ts)沿用 SQLite 逻辑迁移与结构校验，数据位于账号目录的 `external-agents.db`。不占用 Core 主库，也不进入同步、记忆和检索。
 - 删除与解绑遵循[外部会话删除规范](#外部会话删除规范)。后台目录核对只处理已确认缺失的绑定。
 - 断线后撤销未答授权。读取待核对会话时自动查询，运行中断后延迟补查一次。并发读取共享查询，自动查询按投递限频，不重发请求。Codex 按原生会话和轮次编号确认终态。
@@ -182,7 +182,7 @@ src/server/drivers/acp/
 | 创建与恢复 | `thread/start`、`thread/resume`、`thread/read` | `session/new`、`session/load` |
 | 模型 | `model/list`，按轮次指定模型 | 从会话读取模型，通过 `session/set_config_option` 核对模型和推理档 |
 | 发送与停止 | `turn/start`、`turn/interrupt`，等待轮次终态 | `session/prompt`、`session/cancel`，检查停止原因 |
-| 交互 | 命令和文件审批、用户输入、单题工具 | 单次权限、单字段表单、待答的 `ask_question` 单题 |
+| 交互 | 命令和文件审批、同步与异步问卷、单题工具 | 单次权限、单字段表单、待答的 `ask_question` 单题 |
 
 跨会话投递统一使用 `[agent_message]`，包含发送方、会话编号、发送时的标题和时间。回复时直接取来源编号，仍受工具授权限制。原生历史只有与当前账号、目标会话的投递摘要匹配时才恢复来源，用户手写同名标签不能获得智能体身份。
 
@@ -294,6 +294,30 @@ Codex 的写锁仍在独立目录内生效。原生应用打开自己的同名�
 WorkBuddy 通过 `session/set_mode` 在 `default` 和 `auto` 之间切换，自动模式仍可能要求用户审批。DSH 保留原生沙箱，仅在操作范围明确且提供 `allow_once` 时自动应答，不选择永久许可。请求中缺少标题时，先核对命令、网址或文件路径，也可按同轮工具 ID 关联操作。无法识别范围时只提供拒绝并说明原因。
 
 自动批准需要明确确认。运行中切回请求确认也从下一轮生效。如需立即结束当前授权下的执行，请停止任务。重启桌面服务后保留选择。切换工作区、退出或切换桌面账号、检测到对应外部客户端退出或更换账号时恢复请求确认。原生提问需手动回答。未知请求不自动批准。
+
+### 原生问答
+
+`agent_set` 的 `capabilities.can_respond` 和 `interaction_kinds` 描述可答范围。主动提问能力另见 `question_initiation`。当前 DSH 的 ACP 通道为 `unsupported`，其余驱动缺少会话级工具发现证据时返回 `unknown`。以 `agent_read.pending_interaction.can_respond` 为准，运行中和空闲时也可读取 Codex 异步问题。权限请求始终需要主人确认，凭据、本地专属请求不暴露题目和可提交编号。跨会话请求绑定来源及目标版本，确认后重新核对，不能代答自身。投递未知不重发。
+
+多题通过 `agent_respond` 提交 `response.answers`，按原序每题给 `question_id` 和 `option_ids` 或 `text`。单题多选直接用 `response.option_ids`。MiniMax 每次只接受一个当前编号。只查问题用 `agent_read` 的 `view: "interaction"`，不传分页、运行或投递编号。普通选项按本题从 1 编号，不公开原生授权标记。依据 `selection_mode`、`max_selections` 和 `response_format` 提交，权限请求只用 `decision`。详见[协作工具示例](../agent/src/tools/sessions/README.md)。
+
+[共享提问适配](src/server/drivers/questions.ts)校验题号、选项编号、单选与多选约束。所有客户端复用聊天交互卡。跨会话答复也走原卡片校验与提交路径。每次作答绑定当前会话、投递和请求，验证通过后先事务消费，再回传原客户端。过期、跳过和拒绝不生成已答摘要。原生送达未确认时显示核对提示，不自动补发。实时摘要在内存中展示，重启按原生历史重建，不额外存储答案正文。仅能恢复已记录的内容，不能重建已断开的同步请求。
+
+- [MiniMax](src/server/drivers/acp/minimax/questions.ts) 通过权限通道下发问卷，按原始选项编号作答。首步无法区分单选和多选，按 `stepwise` 每步选一项。原生续步提供已选项时展示 `selected`，提交、跳过等操作标记为 `control`。同一投递已有下一步时提交回执附上新请求，否则按需读取。旧编号不会自动提交到下一步，重放收据不携带旧题。收到同组多选续步后收回前一步摘要，提交或选完时合并已选项。原生 Cancel 只取消问卷。提供 Reply in chat instead 时，自定义回复先结束问卷，再作为普通消息发送。历史根据原生 `<questionnaire-response>` 和问答摘要恢复。
+- [Antigravity](src/server/drivers/acp/antigravity/questions.ts) 在原轮结束后显示待答的 `ask_question` 单选题，点击选项或填写文本后在原会话续发。回放只将紧邻待答工具且匹配选项的用户文本还原为问答，自填文字保留原文。
+- [WorkBuddy](src/server/drivers/acp/workbuddy/questions.ts) 仅依据原生工具元数据 `codebuddy.ai/toolName=AskUserQuestion` 接入。通过 `_codebuddy.ai/resolveInterruption` 按会话和工具编号提交 `q_0` 等答案，跳过用 `deny`。仅接受已处理且未排队的确认，随后关闭原权限请求，不再授予权限。历史必须有对应工具编号的完整题目和完成结果。
+- DeepSeek Harness 的原生问题通过 `user-questions/request` 交给宿主，SDK JSON-RPC 使用 `user-question/ask`。已检查的 ACP 实现只转发 `approval/request`，没有接入上述问题通道。保持权限卡语义，不根据文本推断问卷。
+
+### Codex 提问与回答
+
+[Codex 适配](src/server/drivers/codex/questions.ts)只识别结构化问题，普通项目符号列表保留原样。单题可点选，允许自填时可输入文本，多题逐题填写后一次提交。同步问题的选项说明仅供展示。敏感问题不接入普通表单。
+
+- 同步 `item/tool/requestUserInput` 按原问题 ID 回写 `answers`。新线程的动态 `ask_user` 接受 `question` 和可选的 `options` 字符串数组（单选至少两项，文本题省略），通过原 RPC 返回 `inputText`。优先使用原生异步提问。动态工具尚在执行时继续等待同一调用。多题按原题顺序一次提交。
+- 普通动态题在等待登记事务内暂存，原轮正常结束或重启核对为空闲后，未认领的题目可由桌面或跨会话在原线程续接。续接使用普通问答消息，不伪造异步题号。原始 RPC、审批、凭据、已超时或取消的请求均不恢复。核对账号、原生线程、目录身份、配置版本和授权绑定；切换绑定后旧题不可提交。
+- [问答账本](src/server/question-ledger.ts)对普通题目及来源限定的请求索引设置 24 小时有效期，启动和登记时清理过期记录。认领与清除题面同事务，不另存回答正文。动态题核对原生调用号和工具成功结果，缺少确认时原轮结束标记 `delivery_status=unknown`。续接和异步回答复用投递去重键。提交、确认、未知均不得自动补发。跨会话错误码详见[协作工具](../agent/src/tools/sessions/README.md)。
+- 异步 `agentMessage` 必须同时具有 `delivery=async`、原生 ID 和有效的 `questions`。不阻塞当前轮次，已有同步卡优先。回答正文用 `<send_user_message_question_reply>` 包裹 JSON 数组，每项含 `questionItemId`、`question`、`answer`。编号为 `JSON.stringify(["request_user_input_async", item.id, 从零开始的题号])`。运行中用 `turn/steer` 指定当前轮次，空闲时用 `turn/start` 续接原线程。
+- 刷新和重启按线程历史配对原题与回答，已答显示问答摘要。会话与原生问题 ID 生成稳定投递键，发出前事务登记，重复点击和结果未知均不重发。明确拒绝追加时释放该键，不改动普通消息队列。未提交草稿不写入账本。
+
 
 请求确认不保证每条命令弹窗。原生客户端可直接执行或自行拒绝操作。本轮生效的权限和审批记录在会话详情查看。可远程处理的问答与确认可由主人经咕咕私聊处理，仅限本地的请求仍须在桌面端或原生客户端处理。
 
@@ -440,7 +464,7 @@ WorkBuddy 的 ACP 有时仅返回通用异常。仅在协议未能分类时，�
 | `agent_read` | `status`、`rounds`、`has_more`、`next_cursor`、`failure` 或 `snapshot` | 按轮次分页读历史（`limit` 默认 5、上限 20，每轮含 `messages` 与 `tool_summary`；`elapsed_ms`/`wall_ms` 缺测时省略），或指定 `delivery_id`、`run_id` 之一核对单轮状态 |
 | `agent_send` | `target`、`delivery_id`、`run_id`、`dispatch`、`replayed` | `queued` 已排队，`started` 已启动，`reported` 仅为内部回报。复用收据时 `replayed=true`，原派发状态未知时先核对 |
 | `agent_wait` | `state`、`wait_id`、`results`、`pending` | 每次等待传 `targets` 数组。后台等待可能直接 `ready`，仅 `registered` 表示已登记。详见[会话协作契约](../agent/src/tools/sessions/README.md) |
-| `agent_respond` | 当前请求的 `target`、`request_id`、`status` | 从 `agent_read` 取 `pending_interaction.request_id`。提交一种 `response`（`decision: allow_once/deny`、`text` 或 `option_ids`），经主人确认后送回目标。咕咕目标请从咕咕会话处理 |
+| `agent_respond` | 当前请求的 `target`、`request_id`、`status` | 从 `agent_read` 取 `pending_interaction.request_id`。提交一种 `response`（`decision: allow_once/deny`、`text`、`option_ids` 或 `answers`），按来源权限确认后送回目标。咕咕目标请从咕咕会话处理 |
 | `agent_set` | 只传 `target` 查询模型、档位、工作区 ID 与名称、排队数和变更能力。可用 `list_models: true` 列出模型 | 更新时传 `model_id`、`reasoning_effort` 或单独传 `workspace_id`。宿主负责审批和并发校验 |
 
 会话列表默认每页 10 条，历史默认每页 20 条，两者最多每页 50 条。历史每条最多 1,200 个 Unicode 码点。咕咕沿用数据库消息编号和序号，原生客户端按可见消息顺序编号。请在同一会话中使用游标，原生历史变化后重新定位。

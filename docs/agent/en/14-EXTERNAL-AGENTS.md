@@ -31,7 +31,7 @@ The matrix describes the paths implemented by the [driver registry](../../../pac
 | Switch an existing workspace | Yes | Yes | No | No | Draft only |
 | Reasoning selection | Per turn | Model variant | Model variant | Config option | Config option |
 | Persistent timer | Runs with persistent effort | No | No | No | No |
-| Native question capability | Yes | Yes | No | No | Pending handshake verification |
+| Native question capability | Yes | Single choice or text | Multiple questions and selections | Unavailable over ACP | Native questionnaires |
 | Usage and default refresh interval | Quota, 120 s | Quota, 300 s | No polling | Balance, 180 s | No polling (session-only `usage_update`) |
 
 All five implement model selection, cancellation, approval modes and optional Gugu MCP access (Codex, Antigravity, WorkBuddy and DSH support native deletion; MiniMax Code does not yet). Questions and permission requests are separate. Verify native identity and outcome when deleting. Choosing a draft folder differs from moving an existing session. Check media support against the connection and model. ACP reads `promptCapabilities` during the handshake.
@@ -51,6 +51,16 @@ Visible panels update locally. The tool fixes the countdown at query time for st
 3. With DSH, select the full catalog ID for a model shared across accounts, for example `["account-a","flash"]`. Read effort options again after switching. Ask for the exact ID on a label collision to avoid selecting a paid variant.
 4. [Drivers](../../../packages/external-agents/src/server/drivers/) map native events to the [shared message model](../../../packages/external-agents/src/shared/ir.ts). The [Desktop UI](../../../apps/ui/src/desktop/external-agents/) presents messages, tools, references and interactions. The persistent timer uses the active turn’s start time. Changing the next model leaves that turn intact.
 
+
+## Native questions
+
+MiniMax shows answers immediately and combines successive selections. Antigravity supports choosing an option or replying in text. WorkBuddy supports multi-question forms, multiple selections and skipping. Use `agent_read` with `view: "interaction"` to check pending questions without history, even while a session is running or idle. MiniMax accepts one selection per step. Use the next request from the receipt or read it again. Check the current selection and submit control. Option IDs start at "1" and apply only to that question. Only use `agent_respond` when `can_respond=true`. Send `option_ids` for multiple selections or `answers` in question order for a form. Answer sensitive questions locally. Duplicate submissions are blocked. After restart, summaries depend on the original client's recorded history. DSH exposes approvals over ACP. Reply to plain text questions in chat.
+
+`interaction_kinds` describes supported replies. Check `question_initiation` separately. A completed turn may still have a question. Read `interaction_status` and `pending_interaction` to find it. Check `delivery_status` after submitting. Never resend an unconfirmed reply.
+
+### Codex questions
+
+Codex uses the shared chat card for choices and free text. Multi-question forms submit all answers together. Markdown lists stay read-only. Synchronous approvals and native forms require their original connection. Unanswered ordinary dynamic `ask_user` questions can resume in the same thread after the turn ends. Reloading or restarting checks the binding again. Asynchronous questions do not block a turn and can be restored from thread history. Answered questions appear as summaries. Replies steer the active turn or start another turn in the same thread. An uncertain delivery is never automatically retried.
 
 ## Process lifecycle
 
