@@ -495,7 +495,7 @@ onUnmounted(() => {
   flex-shrink:0;
 }
 .terminal-item {
-  --status-dot:7px;
+  --status-dot:8px;
   --action-width:22px;
   /* 圆点隐藏后仍占位，按钮只需额外让出差额。 */
   --row-action-space:calc(3 * var(--action-width) + var(--space-xs) - var(--status-dot) - var(--space-sm));
@@ -535,8 +535,10 @@ onUnmounted(() => {
   .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del, .terminal-item .terminal-toggle { opacity:1; pointer-events:auto; }
 }
 .terminal-item-copy small { color:var(--content-tertiary); font-size:var(--font-size-xs); }
-.terminal-status { width:var(--status-dot); height:var(--status-dot); flex:none; border-radius:50%; background:var(--content-tertiary); }
-.terminal-status.running { background:var(--success-fg); }
+.terminal-status { box-sizing:border-box; width:var(--status-dot); height:var(--status-dot); flex:none; border-radius:50%; background:var(--content-tertiary); }
+.terminal-status.running { background:var(--status-success); filter:saturate(2.5); }
+.terminal-status:is(.terminated,.exited) { background:transparent; border:1.5px solid var(--content-tertiary); }
+.terminal-status.waiting_confirm { background:var(--status-warning); }
 .terminal-status.failed { background:var(--danger-fg); }
 .terminal-page-error { margin:0 0 var(--space-md); padding:var(--space-sm) var(--space-md); color:var(--danger-fg); font:var(--font-size-sm)/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
 .terminal-main-head h2 { display:flex; align-items:center; min-width:0; max-width:100%; margin:0; }
