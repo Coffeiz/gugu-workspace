@@ -3,20 +3,22 @@ import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
 
-it.each(['top', 'bottom'] as const)('向 %s 展开的菜单按按钮中心定位，靠边时限制在视口内', async placement => {
+it.each([
+  ['top', 'center', '160px'], ['bottom', 'center', '160px'], ['auto', 'end', '120px'],
+] as const)('向 %s 展开的菜单按 %s 定位，靠边时限制在视口内', async (placement, horizontalAlign, expected) => {
   const host = document.createElement('div')
   const anchor = document.createElement('button')
   document.body.append(host, anchor)
   const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(120)
   let left = 200
   anchor.getBoundingClientRect = () => new DOMRect(left, 200, 40, 30)
-  const app = createApp({ render: () => h(PopupMenu, { show: true, anchor, placement }) })
+  const app = createApp({ render: () => h(PopupMenu, { show: true, anchor, placement, horizontalAlign }) })
   try {
     app.mount(host)
     await nextTick()
     await nextTick()
     const popup = document.querySelector<HTMLElement>('.popup-menu-host')!
-    expect(popup.style.left).toBe('160px')
+    expect(popup.style.left).toBe(expected)
     left = 8
     window.dispatchEvent(new Event('resize'))
     await nextTick()

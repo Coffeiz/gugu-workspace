@@ -92,7 +92,7 @@ test('认证 WebSocket 建立真实 PTY 会话、转发输入控制和 Base64 �
     const closed = once(client, 'close')
     await within(Promise.race([once(client, 'open'), once(client, 'error').then(([error]) => { throw error })]), 'open')
     const ready = JSON.parse(String((await readyPromise)[0]))
-    assert.deepEqual(ready, { type: 'ready', terminalId: 'term-ws', mode: 'interactive-pty', cols: 120, rows: 32 })
+    assert.deepEqual(ready, { type: 'ready', fresh: true, terminalId: 'term-ws', mode: 'interactive-pty', cols: 120, rows: 32 })
     output.push(Buffer.from('prompt'))
     const frame = JSON.parse(String((await within(once(client, 'message'), 'output frame'))[0]))
     assert.deepEqual(frame, { type: 'output', data: Buffer.from('prompt').toString('base64') })
@@ -163,7 +163,7 @@ test('Vite 将终端 Cookie WebSocket 转发到 Node，并保留同源检查', a
     client = new WebSocket(socketUrl, { headers: { cookie, origin: browserOrigin } })
     const [firstFrame] = await within(once(client, 'message'), '同源终端就绪')
     assert.deepEqual(JSON.parse(String(firstFrame)), {
-      type: 'ready', terminalId: 'term-ws', mode: 'interactive-pty', cols: 80, rows: 24,
+      type: 'ready', fresh: true, terminalId: 'term-ws', mode: 'interactive-pty', cols: 80, rows: 24,
     })
     assert.deepEqual(calls, ['read', 'start'])
   } finally {

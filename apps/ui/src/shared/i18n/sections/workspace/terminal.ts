@@ -1,9 +1,10 @@
 export const terminalUi = {
   'zh-CN': {
     runCode: '运行',
-    reviewCode: '在新终端中运行',
+    reviewCode: '选择终端',
+    newTerminal: '新建终端',
     runWarning: '请核对命令和工作目录。命令将以当前终端权限执行，可能修改文件或访问网络。',
-    confirmRun: '运行命令',
+    confirmRun: '新建并运行',
     startFailed: '未能启动命令，请检查终端和工作目录。',
     notSent: '未确认命令送达，请检查终端。不会自动重发。',
     directory: '工作目录',
@@ -17,9 +18,10 @@ export const terminalUi = {
     desktopSystemShell: '本机系统 Shell', desktopDeleteMessage: '关闭并移除终端「{name}」？屏幕输出将清除。', desktopResetMessage: '重新启动终端「{name}」？当前进程和屏幕输出将清除，工作区文件会保留。', desktopNative: '请在咕咕桌面应用中启动本地终端。', characters: '字符', errorLabel: '错误', autoStartError: '终端自动开启失败', readError: '终端读取失败', eventsError: '终端事件读取失败', cancelError: '命令取消失败', createError: '终端创建失败', defaultName: '终端 {number}', connecting: '正在连接…', disconnected: '连接已断开，{seconds} 秒后重连…', exited: '终端已退出', retryConnection: '重试连接', connectionFailed: '终端连接失败', invalidOutput: '终端输出格式无效', interactiveLabel: '交互式终端', ptyUnavailable: '交互式 PTY 已被管理员关闭' },
   'ja-JP': {
     runCode: '実行',
-    reviewCode: '新しいターミナルで実行',
+    reviewCode: 'ターミナルを選択',
+    newTerminal: '新しいターミナル',
     runWarning: 'コマンドと作業フォルダを確認してください。ターミナルの権限でファイルの変更や通信が可能です。',
-    confirmRun: 'コマンドを実行',
+    confirmRun: '新規作成して実行',
     startFailed: 'ターミナルと作業フォルダを確認してください。',
     notSent: '送信を確認できません。自動再送しません。ターミナルを確認してください。',
     directory: '作業フォルダ',
@@ -33,9 +35,10 @@ export const terminalUi = {
     desktopSystemShell: 'システムシェル', desktopDeleteMessage: 'ターミナル「{name}」を閉じて削除しますか？画面出力は消去されます。', desktopResetMessage: 'ターミナル「{name}」を再起動しますか？現在のプロセスと画面出力は消去され、作業フォルダーのファイルは保持されます。', desktopNative: 'GUGU デスクトップアプリでローカルターミナルを起動してください。', characters: '文字', errorLabel: 'エラー', autoStartError: 'ターミナルの自動起動に失敗しました', readError: 'ターミナルの読み込みに失敗しました', eventsError: 'ターミナルイベントの読み込みに失敗しました', cancelError: 'コマンドのキャンセルに失敗しました', createError: 'ターミナルの作成に失敗しました', defaultName: 'ターミナル {number}', connecting: '接続中…', disconnected: '接続が切断されました。{seconds} 秒後に再接続…', exited: 'ターミナルが終了しました', retryConnection: '再接続', connectionFailed: 'ターミナルの接続に失敗しました', invalidOutput: 'ターミナル出力の形式が無効です', interactiveLabel: 'インタラクティブターミナル', ptyUnavailable: 'インタラクティブ PTY は管理者によって無効化されています' },
   'en-US': {
     runCode: 'Run',
-    reviewCode: 'Run in a new terminal',
+    reviewCode: 'Choose a terminal',
+    newTerminal: 'New terminal',
     runWarning: 'Check the command and working directory. This runs with terminal permissions and may change files or access the network.',
-    confirmRun: 'Run command',
+    confirmRun: 'Create and run',
     startFailed: 'Could not start the command. Check the terminal and working directory.',
     notSent: 'Delivery unconfirmed. Check the terminal. The command will not be resent.',
     directory: 'Working directory',

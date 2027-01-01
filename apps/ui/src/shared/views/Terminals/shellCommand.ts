@@ -1,3 +1,4 @@
+import type { TerminalItem } from '@/services/api'
 import type { Router } from 'vue-router'
 
 // 只接受原文中显式标记、已闭合的单行代码块。语言自动探测和 HTML 都不能授予运行入口。
@@ -23,10 +24,16 @@ export function shellCommands(source: string, windows: boolean): Set<string> {
 }
 
 // 路由仅携带一次性随机标识，命令不写入 URL、浏览器历史或终端配置。
-const drafts = new WeakMap<Router, { key: string; command: string }>()
-export async function openShellCommand(router: Router, command: string) {
+export type ShellTarget = { directory: string; id?: string }
+export const desktopTerminals = new WeakMap<Router, () => TerminalItem[]>()
+export function canStart(item: TerminalItem) {
+  return item.source === 'user' && item.mode === 'interactive-pty' && !item.sessionId && !item.runId
+    && ['terminated', 'exited'].includes(item.status)
+}
+const drafts = new WeakMap<Router, { key: string; command: string; target: ShellTarget }>()
+export async function openShellCommand(router: Router, command: string, target: ShellTarget) {
   const key = crypto.randomUUID()
-  drafts.set(router, { key, command })
+  drafts.set(router, { key, command, target })
   try {
     const result = await router.push({ name: router.hasRoute('terminals') ? 'terminals' : 'Terminals', query: { shellDraft: key } })
     if (result || router.currentRoute.value.query.shellDraft !== key) throw new Error('终端未打开')
@@ -36,7 +43,7 @@ export async function openShellCommand(router: Router, command: string) {
 }
 export function takeShellCommand(router: Router, key: unknown) {
   const draft = drafts.get(router)
-  if (!draft || draft.key !== key) return ''
+  if (!draft || draft.key !== key) return
   drafts.delete(router)
-  return draft.command
+  return draft
 }

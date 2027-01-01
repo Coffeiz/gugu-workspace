@@ -895,6 +895,9 @@ it('生成时智能视图提前排版来源与脚注，保留展开状态，收�
 
 it('助手代码块只在输出结束后提供运行入口，路由中不放命令', async () => {
   const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { terminalsApi } = await import('@/services/api')
+  const previousLocale = i18n.global.locale.value
+  const list = vi.spyOn(terminalsApi, 'list').mockResolvedValue({ enabled: true, ptyEnabled: true, items: [] })
   const { takeShellCommand } = await import('@/views/Terminals/shellCommand')
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: {} }, { path: '/terminals', name: 'Terminals', component: {} },
@@ -915,13 +918,46 @@ it('助手代码块只在输出结束后提供运行入口，路由中不放命�
     await nextTick()
     expect(host.querySelectorAll('.md-copy-btn')).toHaveLength(2)
     expect(host.querySelectorAll('.md-run-btn')).toHaveLength(1)
+    for (const [locale, label] of [['en-US', 'Run'], ['ja-JP', '実行'], ['zh-CN', '运行']] as const) {
+      i18n.global.locale.value = locale
+      await nextTick()
+      expect(host.querySelector('.md-run-btn')?.textContent).toBe(label)
+    }
     host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe('echo sample'), { timeout: 8000 })
+    expect(router.currentRoute.value.path).toBe('/')
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-cancel')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.confirm-dialog-confirm')).toBeNull())
+    expect(router.currentRoute.value.path).toBe('/')
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-targets button')?.disabled).toBe(false), { timeout: 8000 })
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')?.disabled).toBe(false))
+    expect(list).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
     expect(router.currentRoute.value.fullPath).not.toContain('sample')
     const key = router.currentRoute.value.query.shellDraft
-    expect(takeShellCommand(router, key)).toBe('echo sample')
-    expect(takeShellCommand(router, key)).toBe('')
+    expect(takeShellCommand(router, key)).toEqual({ key, command: 'echo sample', target: { directory: 'personal' } })
+    expect(takeShellCommand(router, key)).toBeUndefined()
+    await router.push('/')
+    list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: [{
+      id: 'live', mode: 'interactive-pty', source: 'user', status: 'running', name: '本地服务', workspaceId: null,
+    } as import('@/services/api').TerminalItem] })
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+    const running = document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!
+    expect(document.querySelector('.shell-targets')?.textContent?.replace(/\s+/g, '')).toBe('新建终端本地服务')
+    expect(running.title).toContain('个人文件')
+    running.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.target).toEqual({ id: 'live', directory: 'personal' })
   } finally {
+    i18n.global.locale.value = previousLocale
+    list.mockRestore()
     app.unmount()
     vi.unstubAllGlobals()
   }

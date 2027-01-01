@@ -17,9 +17,10 @@
           <p>{{ active.message }}</p>
         </div>
       </div>
+      <slot />
       <div class="confirm-dialog-actions app-card-actions">
         <button type="button" class="confirm-dialog-cancel" @click="settle(false)">{{ active.cancelText }}</button>
-        <button type="button" class="confirm-dialog-confirm" @click="settle(true)">{{ active.confirmText }}</button>
+        <button type="button" class="confirm-dialog-confirm" :disabled="confirmDisabled" @click="settle(true)">{{ active.confirmText }}</button>
       </div>
     </div>
   </BaseModal>
@@ -30,7 +31,7 @@ import BaseModal from './BaseModal.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 
-const props = defineProps<{ teleportTo?: string; scope?: ReturnType<typeof useConfirmDialog> }>()
+const props = defineProps<{ confirmDisabled?: boolean; teleportTo?: string; scope?: ReturnType<typeof useConfirmDialog> }>()
 const { active, settle } = props.scope ?? useConfirmDialog()
 </script>
 
