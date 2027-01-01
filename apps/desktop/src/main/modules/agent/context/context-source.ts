@@ -3,7 +3,7 @@ import { createAgentRagContextBuilder } from '@gugu/core/agent/rag'
 import { createImMemoryContextSource } from '@gugu/core/im/memory-source'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import type { ImActor } from '@gugu/core/im/access'
-import { imCanUseGroupOwnerMemory } from '@gugu/agent/scenes/im/index'
+import { imCanUseGroupOwnerMemory, projectImPromptFacts, type ImPromptFacts } from '@gugu/agent/scenes/im/index'
 import { desktopGroupMemoryContext } from '../memory/im-memory-context.js'
 import type { AgentRuntimeOptions } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
@@ -38,6 +38,7 @@ interface DesktopContextState {
   ownerMemory: Awaited<ReturnType<typeof readSqliteAgentMemory>>['memory'] | undefined
   stylePreferences: Record<string, Json>
   filesOverview: Record<string, Json>
+  imFacts?: ImPromptFacts
   imChannels: Record<string, boolean> | undefined
   memoryRevision: string | number
   contextRevision: number
@@ -89,7 +90,7 @@ export function createDesktopContextSource(options: {
       const knowledgeRows = Array.isArray(data.knowledge)
         ? data.knowledge.filter((item): item is Record<string, Json> => !!item && typeof item === 'object' && !Array.isArray(item))
         : []
-      const snapshotContext = formatSqliteAgentOverview(contextState.overviewData, formatAgentMemory(contextState.ownerMemory, Date.now()), contextState.filesOverview, knowledgeRows, contextState.imChannels)
+      const snapshotContext = formatSqliteAgentOverview(contextState.overviewData, formatAgentMemory(contextState.ownerMemory, Date.now()), contextState.filesOverview, knowledgeRows, contextState.imChannels, contextState.imFacts?.platform)
       contextState.systemPrompt = buildSystemPrompt(preferences)
       return { systemPrompt: contextState.systemPrompt, snapshotContext, sessionInfo: { stylePreferences: preferences }, userTimezone: data.userTimezone, locale: selection.locale }
     },
@@ -173,7 +174,7 @@ export function createDesktopRunContextLoader(options: {
   source: ReturnType<typeof createCanonicalSourceLoader>
   contextBuilder: ContextSourcePorts['builder']
   sessionSource: Pick<ContextSourcePorts, 'currentTurn'>
-  privateImChat: boolean
+  imPlatform: ImPromptFacts['platform'] | undefined
   groupChat: boolean
   canDelegate: boolean
   desktopPrivateImOwner: (identity: RunIdentity, signal?: AbortSignal) => Promise<unknown>
@@ -195,15 +196,32 @@ export function createDesktopRunContextLoader(options: {
   readMcpServices: (ownerId: string) => Promise<Parameters<typeof mcpServiceReminder>[0]>
   digest: (value: unknown) => string
 }) {
-  const { db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat, groupChat, canDelegate,
+  const { db, ownerId, contextState, selection, source, contextBuilder, sessionSource, imPlatform, groupChat, canDelegate,
     desktopPrivateImOwner, authorizeContext, readImChannels, readRequestReminders, hostRequest, preferenceFiles,
     preferences, embedding, memoryFiles, resolveProxy, recordMemoryRevision, buildSystemPrompt, sceneBuiltins,
     configuredTools, groupSkillRegistry, loadMailPrompt, readMcpServices, digest } = options
+  // 绑定当前运行，恢复请求也须重建。不能从同一群上一条消息的快照继承发言人。
+  async function prepareIm(identity: RunIdentity, signal?: AbortSignal) {
+    if (!imPlatform) return
+    if (!await authorizeContext(identity)) throw new CoreError('conflict', 'IM 运行已变化')
+    let actor: Pick<ImActor, 'role' | 'verifiedOwner'>
+    if (groupChat) {
+      const receipt = await desktopImGroupRunEvent(db, identity)
+      const scope = receipt && desktopGroupMemoryContext(
+        await hostRequest('agent.im.readGroupMemoryContext', { ...receipt, ownerId }, signal), ownerId)
+      actor = scope?.platform === imPlatform ? scope.actor : { role: 'unknown', verifiedOwner: false }
+    } else {
+      if (!await desktopPrivateImOwner(identity, signal)) throw new CoreError('conflict', 'IM 私聊绑定已变更')
+      actor = { role: 'owner', verifiedOwner: true }
+    }
+    const chatType = groupChat ? 'group' : 'c2c'
+    const format = imPlatform === 'qq' ? await hostRequest('agent.im.qqFormat', { chatType }, signal) : undefined
+    contextState.imFacts = projectImPromptFacts({ ...actor, platform: imPlatform, chatType }, format)
+  }
   const load: AgentRuntimeOptions['context']['load'] = async (identity, signal) => {
     return observeContextLoad(identity, signal, options.observation, async timed => {
       contextState.boundIdentity = identity
-      if (privateImChat && !await timed('im_owner_ms', () => desktopPrivateImOwner(identity, signal)))
-        throw new CoreError('conflict', 'IM 私聊绑定已变更')
+      if (imPlatform) await timed('im_owner_ms', () => prepareIm(identity, signal))
       if (groupChat) {
         contextState.stylePreferences = await readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles, true)
         if (contextState.stylePreferences.group_personality_preference_enabled) {
@@ -277,6 +295,7 @@ export function createDesktopRunContextLoader(options: {
   const prepareRequest: NonNullable<AgentRuntimeOptions['context']['prepareRequest']> = async (identity, signal, context) => {
     const snapshot = context?.sourceEffects?.sessionSnapshot.state
     if (!snapshot) throw new Error('运行缺少会话快照')
+    if (imPlatform && !contextState.imFacts) await prepareIm(identity, signal)
     const prepared = contextBuilder.buildRequest(readSessionSnapshot(snapshot), selection, identity)
     const prefix = buildFixedRequestPrefix(prepared)
     const reminders = await readRequestReminders(identity, signal)

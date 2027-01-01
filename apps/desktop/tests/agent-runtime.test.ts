@@ -486,6 +486,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.files.resolve' && withFile && params.path === '/personal/资料.md') {
         return { root: directory, relativePath: '资料.md', name: '资料.md', text: true, extensionless: false, extension: 'md' }
       }
+      if (method === 'agent.im.qqFormat') return 'markdown'
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
       if (method === 'agent.schedules.im.deliver' || method === 'agent.im.replyWake') outbound.push(params)
       if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
@@ -796,6 +797,8 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.im.readGroupMemoryContext') return null
+      if (method === 'agent.im.qqFormat') return 'compat'
       if (method === 'agent.im.authorizeGroupTool') return false
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
@@ -1250,6 +1253,7 @@ data: [DONE]
       if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       if (method === 'agent.log.append') return null
+      if (method === 'agent.im.qqFormat') return 'compat'
       if (method === 'agent.im.authorizeGroupTool') return ['list_scheduled_tasks', 'create_scheduled_task', 'update_scheduled_task'].includes(String(params?.name))
       if (method === 'agent.im.readGroupMemoryContext')
         return { actor, groupMemoryEnabled: false, groupOwnerMemoryEnabled: false, memberMemoryEnabled: false }
@@ -1318,6 +1322,7 @@ data: [DONE]
       if (method === 'agent.files.overview') return { total:0, folders:[], files:[], partial:false }
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.qqFormat') return 'compat'
       if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
         && ['agent_set','agent_send','agent_inspect','get_current_time'].includes(String(params.name))
       if (method === 'agent.schedules.im.privateTarget') return privateTarget
@@ -1411,6 +1416,7 @@ data: [DONE]
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.external.sessions') return ['gugu']
       if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.qqFormat') return 'compat'
       if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
         ? ['shell', 'generate_image', 'get_current_time'].includes(String(params.name)) : params.name === 'get_current_time'
       if (method === 'agent.files.workspaceRoot') {
@@ -1541,6 +1547,12 @@ data: [DONE]
       if (method === 'agent.tools.policy') return { disabledTools: [
         'list_trash', 'restore_item', 'permanent_delete',
       ] }
+      if (method === 'agent.im.readGroupMemoryContext') return {
+        actor: resolveImActor({ ownerId, botId: 'synthetic-bot', platform: 'qq', chatType: 'group', chatId: 'synthetic-group',
+          platformUserId: 'synthetic-member', botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: [] })),
+        groupMemoryEnabled: false, groupOwnerMemoryEnabled: false, memberMemoryEnabled: false,
+      }
+      if (method === 'agent.im.qqFormat') return params.chatType === 'group' ? 'compat' : 'markdown'
       if (method === 'agent.schedules.im.privateTarget') return privateBound ? privateTarget : null
       if (method === 'agent.im.authorizeGroupTool')
         return params?.name === 'group_context_search' ? groupHistoryAllowed
@@ -1621,6 +1633,12 @@ data: [DONE]
     expect(JSON.stringify(toolReplies.find(reply => reply.tool_call_id === 'synthetic-call-4')?.content)).toContain('tool_unsupported_in_scene')
     expect(JSON.stringify(toolReplies.find(reply => reply.tool_call_id === 'synthetic-call-5')?.content)).toContain('tool_not_found')
     expect(JSON.stringify(toolReplies.find(reply => reply.tool_call_id === 'synthetic-call-6')?.content)).toContain('tool_not_allowed')
+    const groupRequest = JSON.stringify(requests[0]?.messages)
+    expect(groupRequest).toContain('平台：QQ。会话：群聊')
+    expect(groupRequest).toContain('当前发言人：普通成员')
+    expect(groupRequest).toContain('Markdown：未启用')
+    expect(groupRequest).toContain('群聊通用规则')
+    expect(groupRequest).not.toContain('当前 IM 状态')
     expect(hostCalls).not.toContain('agent.im.snapshot')
     expect(hostCalls).not.toContain('agent.files.overview')
     expect((await sql`SELECT 1 FROM desktop_agent_reflection_jobs`.execute(runtime.db)).rows).toEqual([])
@@ -1658,6 +1676,11 @@ data: [DONE]
       expect.objectContaining({ function: expect.objectContaining({ name: 'generate_image' }) }),
     ]))
     expect(JSON.stringify(requests[0]?.messages)).toContain('当前 Shell 为本机模式')
+    const privateRequest = JSON.stringify(requests[0]?.messages)
+    expect(privateRequest).toContain('平台：QQ。会话：私聊')
+    expect(privateRequest).toContain('当前发言人：已验证的主人')
+    expect(privateRequest).toContain('Markdown：已启用')
+    expect(privateRequest).not.toContain('群聊通用规则')
     privateBound = false
     requests.length = 0
     const revoked = await runs.start(privateTurn.sessionId, '绑定已撤销', 'synthetic-revoked', privateModel, undefined, true)
@@ -1707,6 +1730,7 @@ data: [DONE]
         modelResolutions++
         return config
       }
+      if (method === 'agent.im.qqFormat') return 'compat'
       if (method === 'agent.im.readGroupMemoryContext') return {
         actor, ownerPlatformUserId: 'synthetic-owner', groupMemoryEnabled: true, groupOwnerMemoryEnabled: false, memberMemoryEnabled: true,
       }
@@ -2354,6 +2378,7 @@ it.each(['私聊外部后台等待', '群聊外部后台等待', '同会话外�
     if (method === 'agent.external.sessions') return ['gugu']
     if (method === 'agent.tools.policy') return { disabledTools: [] }
     if (method === 'agent.log.append') return null
+    if (method === 'agent.im.qqFormat') return 'markdown'
     if (method === 'agent.schedules.im.privateTarget') return { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' }
     if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
     if (method === 'agent.files.workspaceRoot') {

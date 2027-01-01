@@ -37,3 +37,7 @@ export function readAgentPromptSet(overrides?: string) {
 export function readAgentSmartViewPrompt(scene: AgentScene = 'default', overrides?: string): string | undefined {
   return sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', overrides) : undefined
 }
+
+export function readImGroupRules(groupChat: boolean, overrides?: string): string | undefined {
+  return groupChat ? readAgentPrompt('im/group_chat.md', overrides) : undefined
+}

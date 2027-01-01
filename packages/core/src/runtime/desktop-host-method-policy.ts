@@ -42,6 +42,7 @@ const desktopHostMethods = {
   'agent.im.wakeStream': 'worker',
   'agent.im.sendPrompt': 'worker',
   'agent.im.resolveGroupTarget': 'worker',
+  'agent.im.qqFormat': 'worker',
   'agent.im.snapshot': 'worker',
   'agent.log.append': 'worker',
   'agent.media.generateCloudImage': 'worker',

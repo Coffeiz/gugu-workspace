@@ -1,3 +1,4 @@
+import { imPlatformNames } from './prompt.js'
 import { asAgentContextRecord, formatAgentDynamicSnapshotInput, formatAgentSource } from '../../context/prompt-format.js'
 import { createAgentContextBuilder, type AgentContextBuilderPorts } from '../../context/builder.js'
 import type { ContextData, ContextSourceSelection, RunIdentity } from '../../models.js'
@@ -18,8 +19,6 @@ import { imOwnerCanReadGroupMemory } from './owner/memory.js'
 
 const blacklist = new Set(['smart_view', 'app_svg'])
 export function imAllowsPrompt(block: string): boolean { return !blacklist.has(block) }
-
-export const imChannelInstruction = '## 当前渠道\n当前会话是即时通讯。使用当前渠道支持的 Markdown、链接和原生附件。图表和公式按渠道能力交付，缺少渲染能力时使用文字或表格。不输出 gugu-ui 围栏。'
 
 export function imActorContextPolicy(actor: ImActor, memoryEnabled: boolean, bindingMatches = true) {
   return agentContextPolicy({ source: actor.platform,
@@ -68,6 +67,9 @@ export function createImAgentContextBuilder(actor: ImActor, ports: Omit<AgentCon
     dynamic(data, selection, identity) {
       const value = ports.dynamic ? ports.dynamic(data, selection, identity)
         : formatAgentDynamicSnapshotInput(data, selection.contextPolicy, actor.platform, ports.now!())
+      // 群聊和受限私聊没有账号渠道清单，不能把不可见的渠道说成未连接。
+      if (!selection.contextPolicy.loadOwnerContext)
+        return { ...value, sourceBlock: '本次对话来自：' + imPlatformNames[actor.platform] }
       const channels = asAgentContextRecord(data.imChannels, 'IM 渠道状态')
       return { ...value, sourceBlock: formatAgentSource(actor.platform,
         Object.fromEntries(['feishu', 'qq', 'wechat', 'telegram'].map(name => [name, channels[name] === true]))) }

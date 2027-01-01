@@ -38,7 +38,7 @@ test('IM生产formatter投影群公开记忆和真实平台来源，不把owner�
   const snapshot = f.builder.buildSnapshot(f.data, f.selection, identity)
   assert.match(snapshot.snapshotContext, /群公开摘要/)
   assert.match(snapshot.snapshotContext, /Telegram/)
-  assert.doesNotMatch(snapshot.snapshotContext, /owner-|成员个人|group-private-memory|web-source/)
+  assert.doesNotMatch(snapshot.snapshotContext, /owner-|成员个人|group-private-memory|web-source|当前 IM 状态|未连/)
   assert.equal(snapshot.sessionInfo.source, 'telegram')
   assert.deepEqual(snapshot.imMemory, { group: { summary: '群公开摘要', profile: '群公开资料' } })
   assert.equal((f.data.imMemory as Record<string, unknown>).platform_user !== undefined, true)

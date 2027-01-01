@@ -30,7 +30,7 @@ import { createDesktopRecordingTranscriber } from './modules/agent/voice-recordi
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './modules/im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
+import { readDesktopQqFormat, createDesktopQqPairing } from './modules/im/connect/platforms/qq/index.js'
 import { createDesktopFeishuPairing } from './modules/im/connect/platforms/feishu/index.js'
 import { createDesktopWechatPairing } from './modules/im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
@@ -938,6 +938,7 @@ else {
           const groupGateway = params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : params.platform === 'qq' ? qqGateway : undefined
           return groupGateway && 'readGroupMemoryContext' in groupGateway ? groupGateway.readGroupMemoryContext(params, signal) : null
         },
+        'agent.im.qqFormat': params => readDesktopQqFormat(qqPairing, params.chatType),
         'agent.im.snapshot': async params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           // 单个 IM 通道凭据损坏或为旧格式时仅将该通道视为未连接，避免阻塞对话 prepare 阶段。

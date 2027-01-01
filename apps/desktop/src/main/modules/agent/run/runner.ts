@@ -21,7 +21,7 @@ import {
 import {
   createCoreAgentSessionSearchPort, createSessionPins, createSqlAgentPendingQueue, readAgentSessionContext,
 } from '@gugu/core/agent-sessions'
-import { readAgentPrompt, readAgentPromptSet, readAgentSmartViewPrompt } from '@gugu/agent/context/prompts'
+import { readAgentPrompt, readAgentPromptSet, readAgentSmartViewPrompt, readImGroupRules } from '@gugu/agent/context/prompts'
 import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '@gugu/core/agent/knowledge/local-write'
 import { createAgentKnowledgeOverview } from '@gugu/agent/knowledge/overview'
 import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
@@ -516,13 +516,16 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const fileSkills = scheduled ? [] : (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
       mapPath: path => path, isEnabled: isFileSkillEnabled })).definitions
     const fileSkillIndex = formatFileSkillIndex(fileSkills, { includePath: true })
+    const imPlatform = desktopScheduleImPlatforms.find(value => value === imSession?.platform)
+    if (imSession && !imPlatform) throw new CoreError('conflict', 'IM 平台无效')
+    const imGroupRules = readImGroupRules(groupChat, promptDirectory)
     const smartView = readAgentSmartViewPrompt(scene, promptDirectory)
     let availableMailPrompt = ''
     const shellSession = sessionId !== null && !scheduled ? sessionId : null
     const effectiveShellWorkspaceId = shellWorkspaceId ?? (shellSession !== null ? 'personal' : undefined)
     const readShellMode = shellSession === null ? undefined : () => manageDesktopSessionShellMode(db, ownerId, shellSession)
     const buildSystemPrompt = (preferences: Record<string, Json>, skillIndex = groupChat ? '' : [formatBuiltinSkillIndex(sceneBuiltins), fileSkillIndex].filter(Boolean).join('\n\n')) => [buildAgentStaticPrompt({
-      ...prompts, smartView,
+      ...prompts, smartView, imGroupRules, imFacts: contextState.imFacts,
       chatFileWorkspace: projectChatFileWorkspace(selection),
       skillIndex, scene,
       locale: selection.locale, timezone: contextState.timezone, now: new Date(), groupChat,
@@ -576,7 +579,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       return desktopPrivateImBinding(identity, signal)
     }
     async function desktopPrivateImBinding(identity: RunIdentity, signal?: AbortSignal) {
-      const platform = desktopScheduleImPlatforms.find(value => value === imSession?.platform)
+      const platform = imPlatform
       if (!platform || imChatType !== 'c2c') return null
       const target = await privateScheduleImTarget(platform, identity, signal)
       if (!target || target.chatType !== 'c2c' || target.platform !== platform || target.recipient !== target.boundUserId) return null
@@ -897,7 +900,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         core, ownerId, databasePath, interactive, authorizeWrite, resolveProxy, getRuntime: () => mcpRuntime,
       })
     const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
-      imPlatform: desktopScheduleImPlatforms.find(value => value === imSession?.platform),
+      imPlatform,
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
       authorizeGroupImTool, prepareBatch, resolveSendPath, isHostFilePath, authorizeHostFile, sendItemConfirmation,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,
@@ -1410,7 +1413,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       credential: describeSqliteMcpCredential, authorization: unavailable,
     }, askUserPolicy))
     const runContext = createDesktopRunContextLoader({
-      db, ownerId, observation, contextState, selection, source, contextBuilder, sessionSource, privateImChat: imChatType === 'c2c',
+      db, ownerId, observation, contextState, selection, source, contextBuilder, sessionSource, imPlatform,
       groupChat: Boolean(groupTools), canDelegate: Boolean(delegation), desktopPrivateImOwner, authorizeContext,
       readImChannels, hostRequest, preferenceFiles, preferences, embedding, memoryFiles,
       async readRequestReminders(identity, signal) {

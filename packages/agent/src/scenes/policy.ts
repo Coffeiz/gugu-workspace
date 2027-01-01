@@ -1,9 +1,10 @@
+import { formatImChannelPrompt, type ImPromptFacts } from './im/prompt.js'
 import type { ToolDefinition } from '../tools/contracts.js'
-import { imAllowsPrompt, imChannelInstruction } from './im/context.js'
+import { imAllowsPrompt } from './im/context.js'
 import { imAllowsBuiltinSkill, imAllowsTool } from './im/tools.js'
 
 export type AgentScene = 'default' | 'im'
-const sceneVersions = { default: 1, im: 2 } as const
+const sceneVersions = { default: 1, im: 3 } as const
 
 export function agentSceneFingerprint(scene: AgentScene = 'default') {
   return [scene, sceneVersions[scene]] as const
@@ -21,8 +22,8 @@ export function sceneAllowsBuiltinSkill(scene: AgentScene, key: string): boolean
   return scene !== 'im' || imAllowsBuiltinSkill(key)
 }
 
-export function sceneChannelPrompt(scene: AgentScene, smartView?: string): string | undefined {
-  return scene === 'im' ? imChannelInstruction : smartView?.trim()
+export function sceneChannelPrompt(scene: AgentScene, smartView?: string, facts?: ImPromptFacts): string | undefined {
+  return scene === 'im' ? formatImChannelPrompt(facts) : smartView?.trim()
 }
 
 const imDeliveryChannels = new Set(['im', 'qq', 'wechat', 'feishu', 'telegram'])
