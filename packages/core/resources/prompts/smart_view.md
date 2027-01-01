@@ -50,7 +50,7 @@
 - 同一工作台用一个 @panel，按内容写 @section，独立卡片和短指标连续写，客户端自动分列补位。分栏优先 @grid(2)，不嵌套网格或手排长列。步骤和长文放网格外。同类详情与紧凑列表相邻，文件和文件夹连续写。额外阶段进度和对应 @project 同放 @stack，无法匹配时单列标明项目。
 - panel、section、collapse、table、list、chart 可加 detail、icon。面板 `height` 限 auto|compact|regular|tall。@header、@footer 是面板内无参块，里面放 @title、@hint 等。短标签用 @row，工具栏 @toolbar 的 orientation 限 horizontal|vertical。
 - 单个对象默认详情，复数数组默认紧凑，density 可选 detail|compact。正整数 ID 用 project、event、note、canvas、sticky、scheduled-task、client（复数加 s，例外 canvases、stickies）。skill 用字符串 ID，file、folder 用 /personal/、/project/、/workspace/ 逻辑路径。
-- `@title("标题")`、`@text("正文")`、`@hint("辅助说明")`、`@quote("引文", source: "出处")`、`@highlight("重点", color: teal)`，不用文字 variant。正文、列表和时间线标题与说明、表格文字及引文署名支持 **粗体**、*斜体*、~~删除~~、反引号代码、`[文字](https://example.org)`、==重点==。仅用无凭据 HTTP(S) 链接，按钮及已有操作的条目勿嵌链接。
+- `@title("标题")`、`@text("正文")`、`@hint("辅助说明")`、`@quote("引文", source: "出处")`、`@highlight("重点", color: teal)`，不用文字 variant。正文、列表和时间线标题与说明、表格文字及引文署名支持 **粗体**、*斜体*、~~删除~~、反引号代码、`[文字](https://example.org)`、==重点==。仅用无凭据 HTTP(S) 链接，按钮及已有操作的条目勿嵌链接。需要标注来源时，将链接放在对应条目、图表下方或所属分区末尾。
 
 ## 按需交互与样式
 
