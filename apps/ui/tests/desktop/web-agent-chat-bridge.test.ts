@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest'
 import type { DesktopAgentChatEvent, DesktopAgentHistoryPage, DesktopAgentSessionCommand } from '@gugu/core/desktop'
 import { createDesktopChatEventStream, desktopHistoryToWebShape, getDesktopChatHistory, getDesktopChatHistoryThroughMessage } from '../../src/desktop/shell/agent-chat'
 import { createDesktopChatCommandAccess, listDesktopChatCommands } from '../../src/desktop/shell/chat-command-access'
-import { subscribeDesktopAgentRunChanges } from '../../src/desktop/shell/agent-session-transport'
+import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../../src/desktop/shell/agent-session-transport'
 import { requestDesktopAgentModel, requestDesktopAuxiliaryModel } from '../../src/desktop/account/agent-model-transport'
 import { downloadDesktopAgentAttachment, uploadDesktopAgentAttachment } from '../../src/desktop/shell/agent-attachment-transport'
 
@@ -599,4 +599,21 @@ it('智能体列表在连续输出期间显示运行，收到回复后按终态�
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }
+})
+
+it('桌面并发读取按会话合并，副本互不影响，完成后重新读取', async () => {
+  const agentSessions = vi.fn(async (command: DesktopAgentSessionCommand) => ({
+    ok: true, result: command.action === 'list' ? [{ id: 1, title: '原始' }] : { messages: [] },
+  }))
+  vi.stubGlobal('guguDesktop', { agentSessions })
+  try {
+    const list = () => requestDesktopAgentSessions({ action: 'list' })
+    const history = (id: number) => requestDesktopAgentSessions({ action: 'history', id })
+    const [a, b] = await Promise.all([list(), list(), list(), history(1), history(1), history(2)] as const)
+    expect(agentSessions).toHaveBeenCalledTimes(3)
+    a[0]!.title = '本地修改'
+    expect(b[0]!.title).toBe('原始')
+    await list()
+    expect(agentSessions).toHaveBeenCalledTimes(4)
+  } finally { vi.unstubAllGlobals() }
 })

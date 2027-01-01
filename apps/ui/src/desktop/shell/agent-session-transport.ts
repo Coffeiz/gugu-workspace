@@ -1,10 +1,14 @@
 import { agentChatSessionReceiptSchema } from '@gugu/core/contracts'
 import { createAgentChatSseDecoder } from '@gugu/agent/chat-sse'
 import type { DesktopAgentChatEvent, DesktopAgentMessage, DesktopAgentSession, DesktopBridge, DesktopReply } from '@gugu/core/desktop'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { getLocale } from '@/i18n'
 import { DesktopBridgeError } from '@desktop/bridge/bridge'
 
 import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
+
+// 只合并同时发起的读取。会话变更和账号切换后的请求必须重新读取。
+const pendingReads = new Map<string, Promise<unknown>>()
 
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
@@ -35,6 +39,25 @@ export function requestDesktopAgentSessions(command: { action: 'cancel'; id: num
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'create' | 'rename' }>): Promise<DesktopAgentSession>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'delete' }>): Promise<null>
 export async function requestDesktopAgentSessions(command: Parameters<DesktopBridge['agentSessions']>[0]) {
+  const key = command.action === 'list' ? 'list'
+    : command.action === 'history' && command.before === undefined ? 'history-' + command.id : null
+  if (!key) {
+    if (command.action !== 'history') pendingReads.clear()
+    return sendSessionCommand(command)
+  }
+  const scoped = getAccountBoundaryEpoch() + '-' + key
+  const pending = pendingReads.get(scoped)
+  if (pending) return structuredClone(await pending)
+  const request = sendSessionCommand(command)
+  pendingReads.set(scoped, request)
+  try {
+    return await request
+  } finally {
+    if (pendingReads.get(scoped) === request) pendingReads.delete(scoped)
+  }
+}
+
+async function sendSessionCommand(command: Parameters<DesktopBridge['agentSessions']>[0]) {
   const native = (window as DesktopWindow).guguDesktop
   if (native) {
     if (typeof native.agentSessions !== 'function')
@@ -77,7 +100,10 @@ let previewRunStream: { listeners: Set<RunChangeListener>; stop: () => void } | 
 
 export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): () => void {
   const native = (window as DesktopWindow).guguDesktop
-  if (native) return native.onAgentRunChanged?.(listener) ?? (() => {})
+  if (native) return native.onAgentRunChanged?.((...args) => {
+    pendingReads.clear()
+    listener(...args)
+  }) ?? (() => {})
   if (!isDesktopSessionPreview()) return () => {}
 
   // 浏览器预览共享同一条 watchRuns SSE，避免多处订阅耗尽 HTTP/1.1 同源并发连接上限。
@@ -107,6 +133,7 @@ export function subscribeDesktopAgentRunChanges(listener: RunChangeListener): ()
               }
               if (event.type === 'run_changed' && typeof event.session_id === 'number'
                 && Number.isSafeInteger(event.session_id) && event.session_id > 0) {
+                pendingReads.clear()
                 const changed = event.interaction_changed === true ? true : undefined
                 for (const cb of [...listeners]) cb(event.session_id, changed)
               }

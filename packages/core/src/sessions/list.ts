@@ -59,6 +59,22 @@ export function readAgentSessionContext(value: unknown, backend: 'postgres' | 's
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+// 一次提取列表与历史首屏需要的字段，避免把整段会话记忆带入每条结果。
+export const sqliteSessionSummary = sql`CASE WHEN s.session_context IS NULL THEN NULL
+  WHEN json_valid(s.session_context) THEN json_extract(s.session_context,
+    '$.goal_text','$.goal_status','$.goal_mode','$.workspace_binding.workspace_name','$.workspace_binding.directory_id')
+  ELSE 'invalid' END`
+
+export function readSqliteSessionSummary(raw: unknown) {
+  if (raw === 'invalid') throw new CoreError('storage_error', '会话上下文数据格式无效')
+  const [goal_text, goal_status, goal_mode, name, directory] = typeof raw === 'string' ? JSON.parse(raw) : []
+  return {
+    ...projectAgentSessionGoal({ goal_text, goal_status, goal_mode }),
+    workspaceName: typeof name === 'string' ? name : null,
+    workspaceId: typeof directory === 'string' ? directory : 'personal',
+  }
+}
+
 /** 状态、安全能力由可信 Host 注入；读取不声明跨 Redis 和数据库的原子快照。 */
 export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres' | 'sqlite', runtime: AgentSessionListRuntime) {
   const key = (owner: string) => backend === 'sqlite' ? owner.replaceAll('-', '') : owner
@@ -90,9 +106,10 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const imJoin = desktopIm ? sql`LEFT JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id` : sql``
     const userSessionFilter = backend === 'sqlite' ? sqliteUserSessionFilter(owner) : sql`s.source IS DISTINCT FROM 'subagent'`
     const desktopAccessible = desktopIm ? sql`AND (s.source IS NULL OR s.source='web')` : sql``
+    const context = backend === 'sqlite' ? sqliteSessionSummary : sql`s.session_context`
     const load = async (connection: Kysely<any> | Transaction<any>, web: boolean) => {
       const source = web ? sql`(${sessionSource} IS NULL OR ${sessionSource}='web')` : sql`(${sessionSource} IS NOT NULL AND ${sessionSource}<>'web')`
-      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,s.session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM agent_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userSessionFilter} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
+      return (await sql<Row>`SELECT s.id,s.title,${titleBot} AS title_bot_id,${sessionSource} AS source,${chatType} AS chat_type,${workspaceName} AS workspace_name,${context} AS session_context,${updated} AS updated_at_iso,${created} AS created_at_iso,${bound} AS unavailable_workspace_bound FROM agent_sessions s ${workspaceJoin} ${imJoin} WHERE s.user_id=${owner} AND ${userSessionFilter} ${desktopAccessible} AND ${source} ORDER BY s.updated_at DESC LIMIT 50`.execute(connection)).rows
     }
     const [web, im] = backend === 'sqlite'
       ? await db.transaction().execute(async tx => {
@@ -131,10 +148,13 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     ])
     const last = new Map(replies.map(row => [row.session_id, row.id]))
     return sessions.map(session => {
-      const state = readAgentSessionContext(session.session_context, backend), row: Record<string, unknown> = {
+      const summary = backend === 'sqlite' ? readSqliteSessionSummary(session.session_context) : null
+      const row: Record<string, unknown> = {
         id: session.id, title: session.title_bot_id ? replacePlatformMentionIds(session.title, new Map([[session.title_bot_id, '咕咕']])) : session.title, source: session.source, chatType: session.chat_type,
         workspaceName: session.workspace_name,
-        ...projectAgentSessionGoal(state),
+        ...(summary ? { goalActive: summary.goalActive, goalStatus: summary.goalStatus }
+          : projectAgentSessionGoal(readAgentSessionContext(session.session_context, backend))),
+        ...(desktopIm && summary ? summary : {}),
         updatedAt: isoUtc(session.updated_at_iso), createdAt: isoUtc(session.created_at_iso), isRunning: phases.get(session.id) === 'idle' ? false : running.get(session.id),
         executionPhase: phases.get(session.id) ?? (running.get(session.id) ? 'running' : 'idle'),
       }

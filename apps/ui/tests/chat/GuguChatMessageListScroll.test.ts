@@ -127,3 +127,26 @@ it('视口缩短时保持贴底，用户向上阅读后不夺回滚动位置', a
     expect(el.scrollTop).toBe(560)
   } finally { app.unmount() }
 })
+
+it('切回已缓存会话时，历史校准期间持续显示目标消息', async () => {
+  const id = ref(1)
+  const list = ref<InstanceType<typeof ChatMessageList> | null>(null)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp(defineComponent({ setup: () => () => h(ChatMessageList, {
+    ref: list, messages: [{ id: id.value, role: 'user', text: '测试消息' + id.value, time: '12:00' }],
+    sessionId: id.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: id.value === 2,
+  }) }))
+  app.mount(host)
+  try {
+    await nextTick()
+    id.value = 2
+    await nextTick()
+    await nextTick()
+    expect(host.querySelector('.is-switch-buffered')).toBeNull()
+    expect(host.textContent).toContain('测试消息2')
+    expect(host.querySelector('.chat-switch-loading')).toBeNull()
+  } finally { app.unmount(); host.remove() }
+})

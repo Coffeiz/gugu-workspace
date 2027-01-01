@@ -677,12 +677,15 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
   expandedTurnKeys.value = new Set()
   selectionActive.value = false
   pinnedSelectionIds.value = null
-  // 统一咕咕与外部会话的切换缓冲策略：仅在沉降态或有待加载的智能对象卡片时才缓冲隐藏，
-  // 避免已缓存且可直接展示的会话出现“先隐藏再闪现”。
-  const shouldBuffer = () => props.sessionSettling || Boolean(
+  // 在新行挂载前清理旧尺寸，保留新行首次测量的真实高度。
+  virtualizer.value.measure()
+  // 已挂载的目标快照可立即阅读，交互与续流仍等待本轮历史校验。
+  const cached = props.sessionSettling && props.messages.length > 0
+  const shouldBuffer = () => !cached && (props.sessionSettling || Boolean(
     messagesEl.value?.querySelector('[data-smart-objects] [aria-busy="true"]'),
-  )
-  switchBuffered.value = scope != null && props.sessionSettling
+  ))
+  const bufferedHistory = scope != null && props.sessionSettling && !cached
+  switchBuffered.value = bufferedHistory
 
   let frame = 0
   let deadline: ReturnType<typeof setTimeout> | undefined
@@ -701,7 +704,6 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
 
   void nextTick(() => {
     if (cancelled) return
-    virtualizer.value.measure()
     updateScrollPosition()
     if (scope == null || !shouldBuffer()) {
       reveal()
@@ -717,7 +719,7 @@ watch(effectiveScopeKey, (scope, _previous, onCleanup) => {
         '[data-smart-objects] [aria-busy="true"]',
       )
       const size = virtualTotalSize.value
-      if (!props.sessionSettling && !pendingCard && size === previousSize) {
+      if (!props.sessionSettling && !pendingCard && (previousSize === size || bufferedHistory)) {
         reveal()
         return
       }

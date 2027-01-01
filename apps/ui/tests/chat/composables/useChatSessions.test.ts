@@ -294,7 +294,7 @@ describe('会话加载代次', () => {
     }
   })
 
-  it('切回缓存会话时，合并历史并校准位置后才展示消息', async () => {
+  it('切回缓存会话先定位快照，合并历史后校准阅读位置', async () => {
     const { scope, sessions, messages, sessionSettling, captureScrollAnchor, restoreScrollPosition } = createSessionManager()
     const response = (id: number, content: string): Awaited<ReturnType<typeof agentApi.getMessages>> => ({
       messages: [{ id, role: 'user', content, createdAt: '2026-10-15T00:00:00Z' }],
@@ -311,15 +311,15 @@ describe('会话加载代次', () => {
       const layout = deferred<void>()
       vi.mocked(agentApi.getMessages).mockReturnValueOnce(history.promise)
       restoreScrollPosition.mockClear()
-      restoreScrollPosition.mockReturnValueOnce(layout.promise)
+      restoreScrollPosition.mockResolvedValueOnce(undefined).mockReturnValueOnce(layout.promise)
       const loading = sessions.loadSession(101)
       try {
         expect(sessionSettling.value).toBe(true)
         expect(messages.value.map(message => message.text)).toEqual(['缓存消息'])
-        expect(restoreScrollPosition).not.toHaveBeenCalled()
+        expect(restoreScrollPosition).toHaveBeenCalledWith(anchor, false)
 
         history.resolve(response(103, '新消息'))
-        await vi.waitFor(() => expect(restoreScrollPosition).toHaveBeenCalledOnce())
+        await vi.waitFor(() => expect(restoreScrollPosition).toHaveBeenCalledTimes(2))
         expect(sessionSettling.value).toBe(true)
         expect(restoreScrollPosition).toHaveBeenLastCalledWith(anchor, true)
         expect(messages.value.map((message) => message.text)).toEqual(['缓存消息', '新消息'])
@@ -420,7 +420,7 @@ describe('会话加载代次', () => {
 
     expect(sessionList.value.find(session => session.id === 101)?.isRunning).toBe(false)
     expect(resumeStream).toHaveBeenCalledTimes(0)
-    expect(restoreScrollPosition).toHaveBeenCalledOnce()
+    expect(restoreScrollPosition).toHaveBeenLastCalledWith(null, true)
     scope.stop()
   })
 })

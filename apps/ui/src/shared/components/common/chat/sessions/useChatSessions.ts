@@ -1,9 +1,10 @@
-import { nextTick, computed, onScopeDispose, watch, type Ref } from 'vue'
+import { nextTick, computed, onScopeDispose, type Ref } from 'vue'
 import { i18n } from '@/i18n'
 import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { agentApi } from '@/services/api'
-import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
+import { useSessionSnapshots } from './useSessionSnapshots'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import type { ChatMessage, ChatSession, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import type ChatComposer from '../composer/ChatComposer.vue'
 import { createSessionMessageSynchronizer, mapSessionMessageDelta, mergeSessionMessageDelta } from './sessionMessageSync'
@@ -17,8 +18,6 @@ interface CachedSessionSnapshot {
   isGroupSession: boolean
   pagination: { hasMore?: boolean; hasNewer?: boolean; oldestId?: number | null }
   scrollAnchor: SessionScrollAnchor | null
-  accountEpoch: number
-  savedAt: number
 }
 
 /**
@@ -93,10 +92,7 @@ export function useChatSessions(options: {
 
   // 切回近期会话时按服务端历史校准内存快照，再恢复阅读位置。只保留少量会话，
   // 排除一次性交互 token；带稳定事件身份的流中消息也缓存，供 resumeStream 接续前恢复画面。
-  const sessionSnapshots = new Map<number, CachedSessionSnapshot>()
-  const snapshotTtlMs = 5 * 60_000
-  const maxSessionSnapshots = 4
-  watch(accountBoundaryEpoch, () => sessionSnapshots.clear())
+  const sessionSnapshots = useSessionSnapshots<number, CachedSessionSnapshot>(4, 5 * 60_000)
 
   function disconnectViewStream() {
     const controller = options.abortCtrl.value
@@ -121,34 +117,13 @@ export function useChatSessions(options: {
         return { ...message }
       })
     if (!stableMessages.length) return
-    sessionSnapshots.delete(id)
     sessionSnapshots.set(id, {
       messages: stableMessages,
       ownerPlatformUserId: options.ownerPlatformUserId.value,
       isGroupSession: options.isGroupSession.value,
       pagination: { ...pagination },
       scrollAnchor,
-      accountEpoch: getAccountBoundaryEpoch(),
-      savedAt: Date.now(),
     })
-    while (sessionSnapshots.size > maxSessionSnapshots) {
-      const oldest = sessionSnapshots.keys().next().value
-      if (oldest == null) break
-      sessionSnapshots.delete(oldest)
-    }
-  }
-
-  function getCachedSessionSnapshot(id: number) {
-    const snapshot = sessionSnapshots.get(id)
-    if (!snapshot) return null
-    if (snapshot.accountEpoch !== getAccountBoundaryEpoch() || Date.now() - snapshot.savedAt > snapshotTtlMs) {
-      sessionSnapshots.delete(id)
-      return null
-    }
-    // Map 的插入顺序作为 LRU 次序。
-    sessionSnapshots.delete(id)
-    sessionSnapshots.set(id, snapshot)
-    return snapshot
   }
 
   let disposed = false
@@ -311,7 +286,7 @@ export function useChatSessions(options: {
         previousScrollAnchor,
       )
     }
-    const cachedSnapshot = force ? null : getCachedSessionSnapshot(id)
+    const cachedSnapshot = force ? null : sessionSnapshots.get(id)
     let loadingHistory = true
     options.setSessionSettling(true)
     disconnectViewStream()
@@ -324,6 +299,8 @@ export function useChatSessions(options: {
     options.isGroupSession.value = cachedSnapshot?.isGroupSession ?? (sessions.value.find(session => session.id === id)?.chatType === 'group')
     if (cachedSnapshot) {
       options.onHistoryLoaded?.(cachedSnapshot.pagination)
+      // 在目标快照挂载的同一轮更新中定位，历史请求并行校准。
+      void options.restoreScrollPosition(cachedSnapshot.scrollAnchor ?? null, false)
     } else options.onHistoryReset?.()
     try {
       const platformHistory = options.historyAccess && !options.historyAccess.readFirstPage
@@ -373,7 +350,7 @@ export function useChatSessions(options: {
       // 从会话行状态恢复「正在整理上下文」提示，否则用户看到的就是静默卡死。
       const compacting = !shouldResume && data.executionState === 'baseline_updating'
       if (compacting) options.setStatus(options.contextCompactingItem())
-      // 最终历史合并后只定位一次。没有阅读锚点时也必须按最终布局贴底。
+      // 最终历史合并后校准位置。没有阅读锚点时也必须按最终布局贴底。
       await options.restoreScrollPosition(cachedSnapshot?.scrollAnchor ?? null, true)
       if (viewGeneration !== options.getViewGeneration() || accountEpoch !== getAccountBoundaryEpoch()) return 'superseded'
       options.setSessionSettling(false)
@@ -439,7 +416,7 @@ export function useChatSessions(options: {
 
   function currentScrollPosition() {
     const id = sessionId.value
-    return id === null ? null : getCachedSessionSnapshot(id)?.scrollAnchor ?? null
+    return id === null ? null : sessionSnapshots.get(id)?.scrollAnchor ?? null
   }
 
   async function newSession() {

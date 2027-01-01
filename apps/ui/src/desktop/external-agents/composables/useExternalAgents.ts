@@ -3,6 +3,8 @@ import { confirmAutomaticApproval } from '../utils/approval'
 import { displayTurn, isExternalRunActive, nativeDrivers, nativeProviders } from '@gugu/external-agents/contracts'
 import { useExternalDrafts } from './useExternalDrafts'
 import { label, local } from '../utils/locale'
+import { useSessionSnapshots } from '@/components/common/chat/sessions/useSessionSnapshots'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { useSessionListRefresh, type SidebarPhase } from '@/components/common/chat/sessions/sessionLifecycle'
 import { useWebSessionBadges } from '@/components/common/chat/sessions/useWebSessionBadges'
 import type { ChatSession, ChatSessionBadge } from '@/components/common/chat/chatTypes'
@@ -183,12 +185,13 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
+  const detailSnapshots = useSessionSnapshots<string, ExternalSessionDetail>(24)
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const dirty = new Set<string>()
   function update(detail: ExternalSessionDetail) {
     if (disposed) return
-    if (!isGuguSessionId(detail.id)) rememberDetailSnapshot(detail)
+    if (detail.id && !detail.draftSession && !isGuguSessionId(detail.id)) detailSnapshots.set(detail.id, detail)
     upsertSummary(detail)
     if (selectedSessionId.value === detail.id) {
       selectedDetail.value = detail
@@ -380,7 +383,6 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   onScopeDispose(() => {
     unsubscribeGugu?.()
     disposed = true
-    detailSnapshots.clear()
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
     nativeDrivers.forEach(clearUsageTimer)
@@ -503,18 +505,6 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     }
   }
 
-  const DETAIL_SNAPSHOT_LIMIT = 24
-  const detailSnapshots = new Map<string, ExternalSessionDetail>()
-  function rememberDetailSnapshot(detail: ExternalSessionDetail) {
-    if (!detail?.id || detail.draftSession) return
-    detailSnapshots.delete(detail.id)
-    detailSnapshots.set(detail.id, detail)
-    while (detailSnapshots.size > DETAIL_SNAPSHOT_LIMIT) {
-      const oldest = detailSnapshots.keys().next()
-      if (oldest.done) break
-      detailSnapshots.delete(oldest.value)
-    }
-  }
   async function selectSession(sessionId: string, options: { openOnNarrow?: boolean } = {}) {
     const target = sessions.value.find(s => s.id === sessionId)
     if (target && target.driverId !== 'gugu') {
@@ -526,6 +516,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
       if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
       return
     }
+    const epoch = getAccountBoundaryEpoch()
     const cachedSnapshot = detailSnapshots.get(sessionId)
     selectedSessionId.value = sessionId
     if (options.openOnNarrow !== false) showDetailOnNarrow.value = true
@@ -550,7 +541,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         ? await getRealGuguSession(sessionId)
         : await service.detail({ action: 'read', id: sessionId })
       // 读取原生历史时可能已自动核对投递。只更新仍在列表中的会话，避免迟到的读取复活已删除项。
-      if (disposed) return
+      if (disposed || epoch !== getAccountBoundaryEpoch()) return
       if (isGuguSessionId(sessionId) || !target) {
         if (selectedSessionId.value === sessionId) {
           selectedDetail.value = detail
@@ -560,9 +551,9 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         update(detail)
       }
     } catch (error) {
-      if (!cachedSnapshot) showAppError(errorMessage(error))
+      if (!disposed && epoch === getAccountBoundaryEpoch() && !cachedSnapshot) showAppError(errorMessage(error))
     } finally {
-      if (selectedSessionId.value === sessionId) detailLoading.value = false
+      if (epoch === getAccountBoundaryEpoch() && selectedSessionId.value === sessionId) detailLoading.value = false
     }
   }
 
