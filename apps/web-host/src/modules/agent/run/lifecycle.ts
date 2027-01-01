@@ -3,7 +3,7 @@ import { createSessionAttachmentCleanup } from '../attachments/retention.js'
 import { sessionModelChoice } from '../../byok/model-catalog.js'
 import { withBorrowedAgentPostgres } from '@gugu/core/data'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
-import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
+import { createSessionWorker, type SessionWorker } from '../../../workers/admission.js'
 import { randomUUID } from 'node:crypto'
 import { createAgentDispatchRuntime } from '@gugu/agent/worker'
 import { createAgentInbox, createAgentRunStateReader, createSubagentDeliveryStore, flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline, writeBackgroundWakeAnchor } from '@gugu/core/agent'
@@ -32,7 +32,7 @@ export function createWebAgentRunLifecycle(options: {
   background?: Pick<import('@gugu/core/agent').BackgroundShell, 'startRecovery'>
   subagents?: Pick<ReturnType<typeof import('@gugu/core/agent').createSubagentService>, 'cancelChildren'>
   observation?: AgentObservationPort
-  runAgent?: SerialWorker
+  runAgent?: SessionWorker
   storageRoot?: string
   redisUrl: string
   automaticModeEnabled?: boolean
@@ -69,7 +69,7 @@ export function createWebAgentRunLifecycle(options: {
     observation: options.observation,
   })
   const cancellation = createRedisAgentRunCancellationPort(redis, subscribe)
-  const runAgent = options.runAgent ?? createSerialWorker()
+  const runAgent = options.runAgent ?? createSessionWorker()
   async function isChild(owner: string, session: string) {
     if (!options.reconstructChild) return false
     const result = await options.pool.query("SELECT 1 FROM agent_sessions WHERE user_id=$1 AND id=$2 AND source='subagent'", [owner, session])
@@ -125,7 +125,7 @@ export function createWebAgentRunLifecycle(options: {
       },
       async runExclusive(task, owner, session) {
         if (await isChild(owner, session)) return task()
-        return runAgent(task)
+        return runAgent(task, owner, session)
       },
       async afterSettled(owner, session) {
         await history?.afterSettled(owner, session, () => options.diagnose('worker_failed'))
@@ -143,7 +143,7 @@ export function createWebAgentRunLifecycle(options: {
           try { await enqueueWake(candidate) } catch { options.diagnose('scan_failed') }
         }
       },
-      concurrency: options.reconstructChild ? 8 : 1, publish: redis.publish, subscribe, diagnose: options.diagnose,
+      concurrency: 8, publish: redis.publish, subscribe, diagnose: options.diagnose,
     },
     chat: {
       cancellation: {

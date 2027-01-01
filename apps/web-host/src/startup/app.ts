@@ -18,7 +18,7 @@ import { createSessionApprovalCommand, createTrackingCommand, startSessionTracki
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
-import { createSerialWorker } from '../workers/admission.js'
+import { createSessionWorker } from '../workers/admission.js'
 import { shutdownStep } from '../shared/shutdown.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
 import { createGatewayConfigChangePublisher } from '../modules/im/gateway/bot-config.js'
@@ -356,7 +356,7 @@ export async function createWebUiApp(
     removeSession(ownerId: string, sessionId: number, ports: AgentSessionDeletePorts, legacy: () => Promise<boolean>): Promise<boolean>
   },
 ): Promise<{ app: ReturnType<typeof createApp>; startWorkers(): Promise<void>; startScheduledWorkers(): Promise<void>
-  runAgent: ReturnType<typeof createSerialWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/core/agent').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imHarnessSandbox?: import('../modules/im/gateway/agent/execute.js').ImHarnessSandbox; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
+  runAgent: ReturnType<typeof createSessionWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/core/agent').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imHarnessSandbox?: import('../modules/im/gateway/agent/execute.js').ImHarnessSandbox; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
   await migrateWebSkillOwners(core, config.storageLocalPath)
   const publisher = redisEvents ?? noRedisEvents
   const byokMasterKeys: Readonly<Record<string, string>> = await readConfiguredByokMasterKeys(env).catch(() => Object.freeze({}))
@@ -818,7 +818,7 @@ export async function createWebUiApp(
     wait: waitForMemoryIndexRebuild,
     now: Date.now,
   })
-  const runAgent = createSerialWorker()
+  const runAgent = createSessionWorker()
   async function notifySessionOwner(source:number,text:string,ownerId:string,sourceRun:string) {
     const binding = await sessionRecipient(pool, source, ownerId, sourceRun)
     if (!binding) return false

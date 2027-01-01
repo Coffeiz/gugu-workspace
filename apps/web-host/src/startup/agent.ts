@@ -39,7 +39,7 @@ import { createPostgresAgentRunLeasePort } from '../modules/agent/run/lease.js'
 import { recordAgentUsage } from '../modules/agent/run/usage.js'
 import { mcpServiceReminder } from '@gugu/core/mcp/tool-directory'
 import { canvasConfirmationLabels, createPresentFileTool, createSaveAttachmentTool } from '@gugu/core/tools'
-import { type SerialWorker } from '../workers/admission.js'
+import { type SessionWorker } from '../workers/admission.js'
 import { createOwnerFileTools } from '../modules/agent/tools/owner.js'
 import { createAgentToolBrief } from '@gugu/agent/capabilities/brief'
 import type { ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
@@ -195,7 +195,7 @@ export interface AgentDependencies {
   scheduledAttachments: ReturnType<typeof createWebScheduledAttachmentResources>
   downloadAttachment: Parameters<typeof createWebAgentSaveAttachmentPort>[0]["downloadAttachment"]
   scheduledTaskWriteOptions: TaskWriteOptions
-  runAgent: SerialWorker
+  runAgent: SessionWorker
   scheduledWorkers(): { once: boolean; repeating: boolean }
   refreshScheduledWorkers(): Promise<void>
   readStateLabelOverrides: ReturnType<typeof createAgentStateLabelOverrides>

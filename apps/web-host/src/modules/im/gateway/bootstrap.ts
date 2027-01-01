@@ -6,7 +6,7 @@ import { sql } from 'kysely'
 import { createLocalAgentRememberPort } from '../../agent/tools/memory/write.js'
 import { loadAgentMemoryContext } from '@gugu/agent/memory/context'
 import { createLocalAgentMemoryRagStore } from '../../agent/rag/memory.js'
-import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
+import { AGENT_SESSION_CONCURRENCY, createSessionWorker, type SessionWorker } from '../../../workers/admission.js'
 import { createMcpManagementTool, forgetMemoryEdit } from '@gugu/core/tools'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSettingsReader } from '../../mcp/status.js'
@@ -99,7 +99,7 @@ export interface NodeImHostOptions {
   onReflection?(service: ImReflectionService): void
   observation?: AgentObservationPort
   log?: AgentRunLogPort
-  runAgent?: SerialWorker
+  runAgent?: SessionWorker
   diagnose(code: string, error?: unknown): void
   /** 隔离整链路测试只替换平台/Provider网络，不替换业务resources、权限或持久化。 */
   testing?: { platform?: Pick<Parameters<typeof createPlatformConnections>[0], 'transport' | 'resolve' | 'qqSocket' | 'feishuNetwork' | 'createFeishuSdk'>
@@ -108,7 +108,7 @@ export interface NodeImHostOptions {
 
 /** 仅启用消费时装配平台网关和后台任务。 */
 export function createNodeImHostRuntime(options: NodeImHostOptions) {
-  const runAgent = options.runAgent ?? createSerialWorker()
+  const runAgent = options.runAgent ?? createSessionWorker()
   let reflection: ImReflectionService | undefined, lastIssue: string | null = null
   let sessionDelete:ReturnType<typeof createImSessionDelete>|undefined
   const report = (code: string, error?: unknown) => { lastIssue = code; try { options.diagnose(code, error) } catch { /* 诊断不能改变持久消息语义。 */ } }
@@ -415,7 +415,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         }, diagnose: report,
       })
       const dispatchWorker = createAgentDispatchWorker({ dispatch, reconstruct, failStart: dispatch.failStart, runExclusive: runAgent })
-      const scans = createImHostScans({ pool: options.pool, secretKey: options.secretKey, kick: dispatchWorker.kick, concurrency: 1, diagnose: report,
+      const scans = createImHostScans({ pool: options.pool, secretKey: options.secretKey, kick: dispatchWorker.kick, concurrency: AGENT_SESSION_CONCURRENCY, diagnose: report,
         async recover(identity, input, signal) {
           const route = await readRoute(identity), actorInput = imActorInputForDispatch({ identity, input }, route), snapshot = await access.snapshot(actorInput), actor = snapshot.actor(actorInput)
           const resources = await createImProductionDelivery(production, { identity, input, route, actor })

@@ -83,6 +83,9 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       if (!owned.rowCount) sessionId = null
     }
     if (!sessionId) {
+      // 仅同账号的 Web 新建请求排队，不持有已有会话锁，保留与 IM 淘汰竞争时的快速失败。
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify(['agent-web-create', ownerId])])
       sessionId = await ports.createSession(client, ownerId, Array.from(input.message).slice(0, 50).join(''))
       isNew = true
       const owned = await client.query('SELECT id FROM agent_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE', [sessionId, ownerId])
