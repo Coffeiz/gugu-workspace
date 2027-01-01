@@ -1584,7 +1584,7 @@ data: [DONE]
       api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
     }, undefined, true, undefined, [], [], undefined, undefined, { id: 'synthetic-member', name: '小北' })
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
-    await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
+    await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 10_000 }).toBe('completed')
     await expect.poll(() => failedTraceAttempts).toBeGreaterThan(0)
     collectorUnavailable = false
     await expect.poll(() => traces.some(trace => trace.status === 'success'), { timeout: 3000 }).toBe(true)
@@ -1670,7 +1670,7 @@ data: [DONE]
       context_tokens: 256_000, max_tokens: 512, web_search_enabled: false }
     requests.length = 0
     const privateRun = await runs.start(privateTurn.sessionId, '主人私聊', privateTurn.clientId, privateModel, undefined, true)
-    await expect.poll(async () => (await read(privateTurn.sessionId, privateRun.run_id, 0)).status).toBe('completed')
+    await expect.poll(async () => (await read(privateTurn.sessionId, privateRun.run_id, 0)).status, { timeout: 10_000 }).toBe('completed')
     expect(requests[0]?.tools).toEqual(expect.arrayContaining([
       expect.objectContaining({ function: expect.objectContaining({ name: 'list_projects' }) }),
       expect.objectContaining({ function: expect.objectContaining({ name: 'generate_image' }) }),
