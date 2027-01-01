@@ -43,6 +43,27 @@
 [custom_answer]请附说明
 ```
 
+### agent_usage 额度快照
+
+只读工具仅在宿主注入端口且有在线支持驱动时可用，不对外部 MCP 开放。不得强制刷新、查询其他账号或用零填补缺失值。没有可用快照时区分 `pending`、`unsupported`、`unavailable`，已缓存的实际零值必须保留。
+
+- [共享额度契约](../../../model-gateway/src/providers/usage-quota.ts)用 `window_minutes` 标记完整周期，`remaining_percent` 是 0–100 的剩余百分比。`reset_at` 为 UTC ISO 时间。禁止用剩余百分比除以周期分钟数。
+- 工具在执行时固定 `queried_at`，按该时刻计算 `reset_in`。日时、时分、分秒、秒分别写作 `6d16h`、`2h05m`、`3m08s`、`42s`。`due` 只表示已到重置时间，不能推断额度已恢复。`updated_at` 是快照更新时间。过期、刷新中和刷新失败标志仅为真时显示。
+- `credits` 为额外积分余额或 `unlimited`，只有可用性时展示 `has_credits`。`reset_credits` 为可用重置券次数。钱包保留币种、余额和赠金标志。禁止根据说明文字推算积分或把积分换算成金额。
+- 单驱动展开，多个驱动按 `items` 隔离。将各模型组的窗口展开为 `windows`，交给通用自适应列表处理。停用窗口带 `disabled`，不能作为可用额度。以下为合成数据节选。
+
+```text
+[driver]codex
+[status]ok
+[credits]120
+[reset_credits]2
+[windows:2]
+window|remaining|reset_in|reset_at
+5h|85%|2h35m|2027-01-01T12:23:00Z
+7d|70%|6d16h|2027-01-08T02:29:00Z
+[queried_at]2027-01-01T09:48:00Z
+```
+
 ### 自适应列表
 
 Desktop、Web 的模型请求和咕咕对外 MCP 文本共用[列表格式化器](../providers/tool-table.ts)。先授权、脱敏和投影，再按每个数组单独判断。工具只返回已授权的结构化数据，无需自行拼表或添加模板。以下为合成回执。

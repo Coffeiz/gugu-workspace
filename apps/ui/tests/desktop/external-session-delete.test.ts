@@ -1,3 +1,4 @@
+import HarnessUsageIndicator from '@desktop/external-agents/components/HarnessUsageIndicator.vue'
 // @vitest-environment jsdom
 import { local } from '@desktop/external-agents/utils/locale'
 import AgentSettings from '@desktop/external-agents/components/AgentSettings.vue'
@@ -516,8 +517,8 @@ it('额度环按当前模型组显示最少剩余量，悬停后可固定，外�
     connections: [{
       ...createGuguConnection(), driverId: 'antigravity', displayName: 'Antigravity',
       usageState: { nextAt: 0, failed: false, expired: false, refreshing: false, usage: { type: 'quota', groups: [
-        { name: 'Gemini Models', windows: [{ minutes: 300, remaining: 90 }] },
-        { name: 'Claude and GPT models', windows: [{ minutes: 300, remaining: 55 }, { minutes: 10080, remaining: 12 }] },
+        { name: 'Gemini Models', windows: [{ window_minutes: 300, remaining_percent: 90 }] },
+        { name: 'Claude and GPT models', windows: [{ window_minutes: 300, remaining_percent: 55 }, { window_minutes: 10080, remaining_percent: 12 }] },
       ] } },
     }],
     selected: { id: 'one', driverId: 'antigravity', selectedModelId: 'claude-test', approval: 'confirm',
@@ -936,5 +937,34 @@ it.each([
   } finally {
     app.unmount()
     vi.unstubAllGlobals()
+  }
+})
+
+it('额度详情区分积分和重置券，停用窗口不参与百分比，倒计时到期后停止', async () => {
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  const state = { nextAt: 0, failed: false, expired: false, refreshing: false, usage: {
+    type: 'quota' as const, credits: { balance: '0.00' }, reset_credits: 2, groups: [{ name: 'Codex', windows: [
+      { window_minutes: 300, remaining_percent: 70, reset_at: new Date(Date.now() + 2000).toISOString() },
+      { window_minutes: 10080, remaining_percent: 12, disabled: true },
+    ] }],
+  } }
+  const app = createApp(() => h(HarnessUsageIndicator, { inline: true, state, wallet: false, name: 'Codex' })).use(i18n)
+  try {
+    app.mount(host)
+    expect(host.textContent).toContain('70%')
+    expect(host.textContent).not.toContain('12%')
+    expect(host.textContent).toContain(local('已停用', 'Disabled', '無効'))
+    expect(host.textContent).toContain(local('额外积分', 'Credits', 'クレジット') + '0.00')
+    expect(host.textContent).toContain(local('可用重置券', 'Available resets', 'リセット可能回数') + '2')
+    const countdown = host.querySelector('small')!.textContent
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(host.querySelector('small')!.textContent).not.toBe(countdown)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(host.textContent).toContain(local('已到重置时间', 'Reset due', 'リセット時刻に到達'))
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
   }
 })

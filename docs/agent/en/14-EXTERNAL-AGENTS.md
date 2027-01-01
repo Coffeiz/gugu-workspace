@@ -36,6 +36,14 @@ The matrix describes the paths implemented by the [driver registry](../../../pac
 
 All five implement model selection, cancellation, approval modes and optional Gugu MCP access (Codex, Antigravity, WorkBuddy and DSH support native deletion; MiniMax Code does not yet). Questions and permission requests are separate. Verify native identity and outcome when deleting. Choosing a draft folder differs from moving an existing session. Check media support against the connection and model. ACP reads `promptCapabilities` during the handshake.
 
+## Usage snapshots
+
+[Native readers](../../../packages/external-agents/src/server/drivers/usage.ts) feed a [per-connection cache](../../../packages/external-agents/src/server/usage-cache.ts). The sidebar, personal settings and built-in `agent_usage` tool share the [quota contract and time units](../../../packages/model-gateway/src/providers/usage-quota.ts). Switching accounts clears the snapshot. Failed refreshes retain the last successful reading with a failure flag. Snapshots expire after 15 minutes.
+
+Codex reports the percentage used. Gugu displays the remaining percentage and keeps extra credits separate from available resets. Partial window notifications can reuse missing credit fields within the same refresh interval without postponing the next full read. Antigravity groups windows by model and excludes disabled windows from the sidebar ring. DSH keeps paid and bonus balances by currency.
+
+Visible panels update locally. The tool fixes the countdown at query time for stable history replay. See the [tool conventions](../../../packages/agent/src/tools/README.md#agent_usage-额度快照).
+
 ## Trace a turn
 
 1. The [Desktop entry point](../../../apps/desktop/src/main/modules/external-agents/index.ts) opens the service for a trusted account. [Connection management](../../../packages/external-agents/src/server/connection-manager.ts) distinguishes missing, incompatible, signed out, available and failed probes. Switching accounts revalidates the instance and preserves old bindings.

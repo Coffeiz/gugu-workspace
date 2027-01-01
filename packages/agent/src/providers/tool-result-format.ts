@@ -1,3 +1,4 @@
+import { quotaPercent, resetDuration, windowDuration } from '@gugu/model-gateway/providers/usage-quota'
 import { discoveryText } from '../tools/meta/parameter-summary.js'
 import { tableSegments, supportsTables, tableField } from './tool-table.js'
 import { stableJson, textFence } from '@gugu/model-gateway/projection'
@@ -29,6 +30,51 @@ function numberedNoteDetail(value: Json): Json {
 function shellReceipt(fields: Fields): Fields {
   const { run_id, tool_call_id, max_runtime_seconds, idle_timeout_seconds, ...task } = fields
   return task
+}
+
+// 仅投影本次查询记录的时间。历史重放不能用当前时钟重新计算。
+function usageFields(fields: Fields): Fields {
+  const { items, ...meta } = fields
+  if (!Array.isArray(items)) return fields
+  const now = typeof meta.queried_at === 'string' ? Date.parse(meta.queried_at) : NaN
+  const rows = items.map(item => {
+    const row = object(item)
+    if (!row) return item
+    const { usage, ...out } = row
+    for (const key of ['expired', 'refreshing', 'failed']) if (out[key] === false) delete out[key]
+    const data = object(usage)
+    if (!data) return out
+    if (data.type === 'balance' && Array.isArray(data.wallets)) return { ...out, wallets: data.wallets }
+    if (data.type !== 'quota' || !Array.isArray(data.groups)) return row
+    const credits = object(data.credits)
+    if (credits?.unlimited === true) out.credits = 'unlimited'
+    else if (credits?.balance != null) out.credits = credits.balance
+    else if (typeof credits?.has_credits === 'boolean') out.has_credits = credits.has_credits
+    if (data.reset_credits != null) out.reset_credits = data.reset_credits
+    const windows: Fields[] = []
+    for (const group of data.groups) {
+      const g = object(group)
+      if (!g || !Array.isArray(g.windows) || typeof g.name !== 'string') return row
+      for (const window of g.windows) {
+        const w = object(window)
+        if (!w || typeof w.window_minutes !== 'number' || typeof w.remaining_percent !== 'number') return row
+        const entry: Fields = {}
+        if (g.name.toLowerCase() !== row.driver || data.groups.length > 1) entry.group = g.name
+        entry.window = windowDuration(w.window_minutes)
+        entry.remaining = quotaPercent(w.remaining_percent)
+        if (w.disabled) entry.disabled = true
+        if (typeof w.reset_at === 'string' && Number.isFinite(Date.parse(w.reset_at))) {
+          if (Number.isFinite(now)) entry.reset_in = resetDuration(w.reset_at, now)
+          entry.reset_at = w.reset_at
+        }
+        windows.push(entry)
+      }
+    }
+    if (windows.length) out.windows = windows
+    return out
+  })
+  const single = rows.length === 1 && object(rows[0])
+  return single ? { ...single, ...meta } : { ...meta, items: rows }
 }
 
 // 按工具和明确的路径裁剪。批量子项、外部工具和业务正文中的同名字段有独立含义。
@@ -142,7 +188,7 @@ function scalar(value: Json, prefix: string, lines: string[]): void {
 }
 
 // 只展开协作工具的成功协议外壳。嵌套业务 data、第三方工具和错误详情保持原样。
-const collaborationTools = new Set(['agent_create', 'agent_list', 'agent_read', 'agent_send',
+const collaborationTools = new Set(['agent_usage', 'agent_create', 'agent_list', 'agent_read', 'agent_send',
   'agent_wait', 'agent_cancel', 'agent_respond', 'agent_set'])
 
 export function formatReceiptFields(fields: Record<string, unknown>): string {
@@ -265,7 +311,9 @@ function projectText(name: string, content: Json, isError: boolean, hostProjecte
   const lines = ['[tool_result]' + name + ' · ' + outcome]
   const payload = !failed && collaborationTools.has(name) && fields?.ok === true && Object.keys(fields).length === 2
     ? object(fields.data) : undefined
-  const visible = payload ?? (projected && builtin ? visibleFields(name, projected, failed, outcome) : value)
+  const visible = name === 'agent_usage' && builtin && !failed && fields
+    ? usageFields(payload ?? fields)
+    : payload ?? (projected && builtin ? visibleFields(name, projected, failed, outcome) : value)
   const tables = (builtin || hostProjected) && !failed && supportsTables(name)
     && state !== 'failed' && state !== 'error' && fields?.success !== false && fields?.ok !== false
     && fields?.delivery_status !== 'failed' && fields?.delivery_status !== 'unknown'

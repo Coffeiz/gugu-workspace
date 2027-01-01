@@ -1,3 +1,4 @@
+import { UsageCache } from '../src/server/usage-cache.js'
 import { nativeModelError, resolveInitialNativeModel, resolveNativeModel } from '../src/server/drivers/models.js'
 import { ConnectionManager } from '../src/server/connection-manager.js'
 import { agyUsage } from '../src/server/drivers/acp/antigravity/usage.js'
@@ -2031,19 +2032,56 @@ it('DSH 原生会话锁定目录，自动批准和删除均要求显式授权，
 
 it('原生额度只展示实际返回的周期，区分已用百分比与剩余比例，保留真实零值', () => {
   expect(codexUsage({ rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 100, resetsAt: 99 } } }))
-    .toEqual({ type: 'quota', groups: [{ name: 'Codex', windows: [{ minutes: 10080, remaining: 0, resetsAt: 99000 }] }] })
+    .toEqual({ type: 'quota', groups: [{ name: 'Codex', windows: [{ window_minutes: 10080, remaining_percent: 0, reset_at: '1970-01-01T00:01:39.000Z' }] }] })
   expect(codexUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: -1 } } })).toBeUndefined()
   expect(agyUsage({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [
     { window: 'weekly', remaining_fraction: 1.0024725198745728 }, { window: '5h', remaining_fraction: 0.9564 },
     { window: '5h' },
   ] }] } } })).toEqual({ type: 'quota', groups: [{ name: 'Gemini Models', windows: [
-    { minutes: 300, remaining: 95.64 }, { minutes: 10080, remaining: 100 },
+    { window_minutes: 300, remaining_percent: 95.64 }, { window_minutes: 10080, remaining_percent: 100 },
   ] }] })
   expect(dshUsage({ normal: [{ currency: 'CNY', balance: '0' }], bonus: [{ currency: 'USD', balance: '0.0234' }] }))
     .toEqual({ type: 'balance', wallets: [
       { currency: 'CNY', balance: 0, bonus: false }, { currency: 'USD', balance: 0.0234, bonus: true },
     ] })
   expect(dshUsage({ normal: [{ currency: 'CNY', balance: '' }] })).toBeUndefined()
+})
+
+it('积分和重置券只采集白名单字段，保留零值和无限状态，独立于额度百分比', () => {
+  expect(codexUsage({ rateLimits: { credits: { balance: '0.00', unlimited: false, hasCredits: false, extra: 'private' } },
+    rateLimitResetCredits: { availableCount: 0, credits: [{ id: 'private' }] } }))
+    .toEqual({ type: 'quota', groups: [], credits: { balance: '0.00', unlimited: false, has_credits: false }, reset_credits: 0 })
+  expect(codexUsage({ rateLimits: { credits: { unlimited: true, balance: null } } }))
+    .toEqual({ type: 'quota', groups: [], credits: { unlimited: true } })
+  expect(codexUsage({ rateLimits: { credits: { balance: 'NaN' } }, rateLimitResetCredits: { availableCount: -1 } }))
+    .toBeUndefined()
+  expect(agyUsage({ command: { data: { groups: [{ name: '示例', buckets: [
+    { window: '5h', remaining_fraction: 0.7, disabled: true, description: 'AI credits 100' },
+  ] }] } } })).toEqual({ type: 'quota', groups: [{ name: '示例', windows: [
+    { window_minutes: 300, remaining_percent: 70, disabled: true },
+  ] }] })
+})
+
+it('同一连接的窗口推送不丢重置券，完整查询失败保留快照，关闭后清除', async () => {
+  vi.useFakeTimers()
+  const full = codexUsage({ rateLimits: { credits: { balance: '23' } }, rateLimitResetCredits: { availableCount: 2 } })!
+  const update = codexUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: 30 } } })!
+  const load = vi.fn(async () => full).mockRejectedValueOnce(new Error('超时'))
+  const cache = new UsageCache(120000, load, () => {})
+  try {
+    cache.publish(full)
+    const deadline = cache.snapshot().nextAt
+    await vi.advanceTimersByTimeAsync(1000)
+    cache.publish(update)
+    expect(cache.read()).toMatchObject({ nextAt: deadline, usage: { ...update, reset_credits: 2, credits: { balance: '23' } } })
+    expect(load).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(119000)
+    cache.read()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cache.snapshot()).toMatchObject({ failed: true, refreshing: false, usage: { ...update, reset_credits: 2, credits: { balance: '23' } } })
+    cache.close()
+    expect(cache.snapshot().usage).toBeUndefined()
+  } finally { vi.useRealTimers() }
 })
 
 it('额度合并读取，换账号后丢弃旧响应，额度失败不改变可用状态', async () => {

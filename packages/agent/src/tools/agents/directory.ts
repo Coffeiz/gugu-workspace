@@ -1,3 +1,4 @@
+import { agentUsageDescription, agentUsageInputSchema } from './usage.js'
 import { transferDescription, transferItems } from '../../attachments/transfer.js'
 import { agentFields, delegationReceipt, nextAgentAction } from './receipt.js'
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
@@ -45,7 +46,7 @@ const about = {
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一：撤回排队项返回 state: removed，此前已结束返回 state: already_terminal。子任务传 run_id 请求停止当前执行，回执返回 status: cancelling，需再用 agent_read 核对最终 status: cancelled。',
   agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
   agent_set: '查询或修改会话模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。',
-  agent_usage: '只读查询已连接外部 Agent 的额度或余额缓存快照。driver 复用 agent_list 输出的 driver 字段，省略则返回所有在线且支持的驱动。冷启动返回 status=pending 与刷新提示，不支持或掉线时不返回 0。不会触发强制刷新。',
+  agent_usage: agentUsageDescription,
 }
 type Name = keyof typeof about
 type Row = Record<string, unknown>
@@ -171,9 +172,7 @@ add('agent_set', 'setSessionWorkspace', z.strictObject({ target: session, worksp
   v => ({ ...scoped(v), action: 'set' }))
 add('agent_set', 'renameSession', z.strictObject({ target: session, title: text(200) }),
   v => ({ ...scoped(v), action: 'rename' }))
-add('agent_usage', 'getAgentUsage', z.strictObject({
-  driver: z.union([text(64), z.array(text(64)).min(1).max(16)]).optional(),
-}), (v) => v)
+add('agent_usage', 'getAgentUsage', agentUsageInputSchema, v => v)
 add('agent_cancel', 'cancelSubagent', z.strictObject({ target: child, run_id: ref }), v => ({
   childId: childId(v), runId: v.run_id,
 }))
@@ -468,7 +467,7 @@ function publicFields(source: Row, keys: readonly string[]): Row {
 
 // 统一公开收据。历史和交互恢复仍按原操作核对，不能把投递成功当成运行完成。
 export function projectAgentResult(name: string, value: unknown, input?: unknown): unknown {
-  if (!Object.hasOwn(about, name)) return value
+  if (name === 'agent_usage' || !Object.hasOwn(about, name)) return value
   const result = projectReceipt(name, value, input)
   if (!result || typeof result !== 'object' || Array.isArray(result)) return result
   const row = agentFields(result as Row)

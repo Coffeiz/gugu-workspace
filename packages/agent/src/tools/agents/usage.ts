@@ -1,26 +1,16 @@
+import type { HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
+export type { HarnessUsage as AgentUsageData, QuotaWindow as UsageQuotaWindow } from '@gugu/model-gateway/providers/usage-quota'
 import { z } from 'zod'
 import type { PreparedToolDefinition, RunIdentity, ToolResult } from '../../models.js'
 import type { ToolDefinition } from '../contracts.js'
 import { collaborationText } from './input.js'
-
-/** 额度时间窗口，字段口径与 @gugu/external-agents 的 QuotaWindow 保持一致。 */
-export type UsageQuotaWindow = {
-  minutes: number
-  remaining: number
-  resetsAt?: number
-}
-
-/** 驱动额度或钱包余额，字段口径与 @gugu/external-agents 的 HarnessUsage 双分支联合类型一致。 */
-export type AgentUsageData =
-  | { type: 'quota'; groups: { name: string; windows: UsageQuotaWindow[] }[] }
-  | { type: 'balance'; wallets: { currency: 'CNY' | 'USD'; balance: number; bonus: boolean }[] }
 
 export type AgentUsageStatus = 'ok' | 'pending' | 'unavailable' | 'unsupported'
 
 export interface AgentUsageItem {
   driver: string
   status: AgentUsageStatus
-  usage?: AgentUsageData
+  usage?: HarnessUsage
   updated_at?: string
   expired?: boolean
   refreshing?: boolean
@@ -51,13 +41,15 @@ export type AgentUsageInput = z.infer<typeof agentUsageInputSchema>
 
 export const AGENT_USAGE_PENDING_MESSAGE = '正在刷新，请稍后重试'
 
+export const agentUsageDescription = '只读查询外部 Agent 额度缓存。driver 取自 agent_list，省略查全部在线支持的驱动。remaining 是剩余百分比，window 是周期，reset_in 是查询时距重置的时长，reset_at 是绝对时间。credits 是积分，reset_credits 是重置券次数，钱包按币种计。缺失不代表零，pending 请稍后再查，不强制刷新。'
+
 export const agentUsageDefinition: PreparedToolDefinition = {
   name: 'agent_usage',
   schema: {
     type: 'function',
     function: {
       name: 'agent_usage',
-      description: '只读查询已连接外部 Agent 的额度或余额缓存快照。driver 复用 agent_list 输出的 driver 字段，省略则返回所有在线且支持的驱动。冷启动返回 status=pending 与刷新提示，不支持或掉线时不返回 0。不会触发强制刷新。',
+      description: agentUsageDescription,
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -117,12 +109,14 @@ export function createAgentUsageTool(port: AgentUsagePort): ToolDefinition {
       scope.signal.throwIfAborted()
       const result = await port.read(scope.identity, parsed.data, scope.signal)
       scope.signal.throwIfAborted()
+      const items = result.items.map(normalizeAgentUsageItem)
       return {
         kind: 'completed',
         successful: true,
         mutated: false,
         value: {
-          items: result.items.map(normalizeAgentUsageItem),
+          items,
+          ...(items.some(item => item.usage?.type === 'quota') && { queried_at: new Date().toISOString() }),
         },
       }
     },

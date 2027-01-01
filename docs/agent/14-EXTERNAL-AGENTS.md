@@ -36,6 +36,14 @@ flowchart TD
 
 五者均有模型选择、停止、审批模式和可选咕咕 MCP 接入（Codex、Antigravity、WorkBuddy 和 DSH 支持原生删除，MiniMax Code 暂不启用）。问答与权限请求分开处理。删除前仍需核对原生身份和操作结果。草稿选目录与迁移已建会话是两种操作。图片和音频按当前连接与模型判断，ACP 读握手中的 `promptCapabilities`，不可从厂商名推断。
 
+## 额度查询
+
+[驱动采集](../../packages/external-agents/src/server/drivers/usage.ts) → [连接级缓存](../../packages/external-agents/src/server/usage-cache.ts) → 侧栏、个人设置和内置 `agent_usage`。各入口复用[额度契约和时间拆分](../../packages/model-gateway/src/providers/usage-quota.ts)。切换账号时丢弃旧快照。刷新失败保留最近成功值并标记失败，15 分钟后标记过期。
+
+Codex 将已用百分比转为剩余百分比，额外积分和重置券分别取自 `rateLimits.credits` 和 `rateLimitResetCredits.availableCount`。同一连接在刷新周期内收到缺少积分或券的窗口推送时沿用已有读数，不延后完整查询。Antigravity 按模型组转换剩余比例，停用窗口不参与侧栏圆环计算。DSH 展示分币种钱包。
+
+可见面板本地更新倒计时，不增加网络请求。工具按查询时刻固定倒计时，重放历史时保持不变。字段和示例见[工具规范](../../packages/agent/src/tools/README.md#agent_usage-额度快照)。
+
 ## 跟踪一次发送
 
 1. [桌面入口](../../apps/desktop/src/main/modules/external-agents/index.ts)从可信账号建立服务。[连接管理](../../packages/external-agents/src/server/connection-manager.ts)区分未安装、版本不兼容、待登录、可用和探测失败。切换账号后重新核对实例，保留旧绑定。

@@ -1,3 +1,5 @@
+import { formatToolResult, formatToolResults } from '../dist/providers/tool-result-format.js'
+import { resetDuration } from '@gugu/model-gateway/providers/usage-quota'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareRunCapabilities } from '../dist/context/prepare.js'
@@ -30,7 +32,7 @@ test('agent_usage 透传 quota / 真实 balance / pending / unavailable / unsupp
           failed: false,
           usage: {
             type: 'quota',
-            groups: [{ name: 'Codex', windows: [{ minutes: 300, remaining: 64.5, resetsAt: 1798670000000 }] }],
+            groups: [{ name: 'Codex', windows: [{ window_minutes: 300, remaining_percent: 64.5, reset_at: '2026-12-30T23:00:00.000Z' }] }],
           },
         },
         {
@@ -65,7 +67,7 @@ test('agent_usage 透传 quota / 真实 balance / pending / unavailable / unsupp
   assert.equal(items.length, 5)
   assert.deepEqual(items[0]?.usage, {
     type: 'quota',
-    groups: [{ name: 'Codex', windows: [{ minutes: 300, remaining: 64.5, resetsAt: 1798670000000 }] }],
+    groups: [{ name: 'Codex', windows: [{ window_minutes: 300, remaining_percent: 64.5, reset_at: '2026-12-30T23:00:00.000Z' }] }],
   })
   // DSH 真实 USD/CNY 余额不脱敏
   assert.deepEqual(items[1]?.usage, {
@@ -230,4 +232,46 @@ test('契约整理 B/C/D/E：driver 统一、长度 32000、minimax 枚举、公
   assert.equal(projected.driver, 'codex')
   assert.equal(Object.hasOwn(projected, 'platform'), false)
   assert.equal((projected.capabilities as Record<string, unknown>)?.rename, true)
+})
+
+test('额度窗口明确百分比、周期和重置倒计时，模型与详情共用表格，历史重放不读取当前时间', () => {
+  const value = { queried_at: '2027-01-01T09:48:00Z', items: [{
+    driver: 'codex', status: 'ok', expired: false, failed: false, refreshing: true,
+    usage: { type: 'quota', credits: { balance: '0', unlimited: false }, reset_credits: 0,
+      groups: [{ name: 'Codex', windows: [
+        { window_minutes: 300, remaining_percent: 85, reset_at: '2027-01-01T12:23:00Z' },
+        { window_minutes: 10080, remaining_percent: 70, reset_at: '2027-01-08T02:29:00Z' },
+      ] }] },
+  }] }
+  const raw = JSON.stringify(value)
+  const text = formatToolResult('agent_usage', raw, false)
+  assert.match(text, /\[windows:2\]\nwindow\|remaining\|reset_in\|reset_at\n5h\|85%\|2h35m\|.*\n7d\|70%\|6d16h\|2027-01-08T02:29:00Z/)
+  assert.match(text, /\[credits\]0\n\[reset_credits\]0/)
+  assert.match(text, /\[refreshing\]true/)
+  assert.doesNotMatch(text, /expired|failed|minutes|agent_wait/)
+  const projected = projectAgentResult('agent_usage', value)
+  assert.equal(formatToolResults([{ role: 'tool', tool_name: 'agent_usage', content: JSON.stringify(projected) }])[0]?.content, text)
+  const wrapped = JSON.stringify({ ok: true, data: projected })
+  assert.equal(formatToolResult('agent_usage', wrapped, false), text)
+  assert.equal(JSON.stringify(value), raw)
+})
+
+test('多个驱动保留分组、停用、真实余额和未知状态，不把无限积分当成零', () => {
+  const text = formatToolResult('agent_usage', JSON.stringify({ items: [
+    { driver: 'codex', status: 'ok', usage: { type: 'quota', credits: { unlimited: true, balance: '0' }, groups: [] } },
+    { driver: 'antigravity', status: 'ok', usage: { type: 'quota', groups: [
+      { name: '测试组', windows: [{ window_minutes: 300, remaining_percent: 0, disabled: true }] },
+    ] } },
+    { driver: 'dsh', status: 'ok', usage: { type: 'balance', wallets: [{ currency: 'USD', balance: 0, bonus: false }] } },
+    { driver: 'other', status: 'pending' },
+  ] }), false)
+  for (const part of ['[credits]unlimited', '[group]测试组', '[disabled]true', '[remaining]0%', '[currency]USD',
+    '[balance]0', '[status]pending']) assert.ok(text.includes(part), part)
+  assert.doesNotMatch(text, /reset_credits|reset_in/)
+})
+
+test('倒计时在日、时、分、秒和到期边界使用明确单位', () => {
+  for (const [seconds, expected] of [[86400, '1d00h'], [86399, '23h59m'], [3600, '1h00m'], [3599, '59m59s'],
+    [60, '1m00s'], [42, '42s'], [0, 'due'], [-1, 'due']] as const)
+    assert.equal(resetDuration(new Date(seconds * 1000).toISOString(), 0), expected)
 })

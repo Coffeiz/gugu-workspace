@@ -1,3 +1,5 @@
+import type { HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
+export { quotaPercent, resetParts, windowDuration, type QuotaWindow, type HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
 import type { ApprovalMode, MediaContent } from './ir.js'
 import type { DisplayReference } from './turn-context.js'
 export { displayTurn, splitTurnContext, turnContextSuffix } from './turn-context.js'
@@ -71,11 +73,6 @@ export interface ExternalAgentCapabilities {
   audio: boolean
   embeddedContext: boolean
 }
-
-export type QuotaWindow = { minutes: number; remaining: number; resetsAt?: number }
-export type HarnessUsage =
-  | { type: 'quota'; groups: { name: string; windows: QuotaWindow[] }[] }
-  | { type: 'balance'; wallets: { currency: 'CNY' | 'USD'; balance: number; bonus: boolean }[] }
 
 export interface UsageSnapshot {
   usage?: HarnessUsage
