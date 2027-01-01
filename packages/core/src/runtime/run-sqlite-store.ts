@@ -2,7 +2,7 @@ import { bindConsumedReports } from '../sessions/reports.js'
 import { wakeSessionTracking } from '../sessions/tracking.js'
 import { finishWorkspaceChange } from '../sessions/workspace-change.js'
 import { randomUUID } from 'node:crypto'
-import { registerBackgroundWait } from '@gugu/subagent-store/background-wait'
+import { registerBackgroundWait } from '@gugu/subagent-store/ports'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
@@ -80,7 +80,7 @@ export function createSqliteAgentRunStore<C>(
   const checkpoints = createBackgroundCheckpointCodec(secret)
   // 读端口按 @gugu/agent 声明的状态端口装配，宿主不再直接依赖 core 的实现形状。
   const deliveries: SubagentDeliveryStatePort<Transaction<Database>, Kysely<Database>> =
-    createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
+    createSubagentDeliveryStore(db, secret, undefined, 'sqlite')
   const inbox: SubagentInboxStatePort<Kysely<Database>> = createAgentInbox(db, secret)
   const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
@@ -226,29 +226,16 @@ export function createSqliteAgentRunStore<C>(
         if (change.steeredInputKeys?.length)
           await pendingQueue.consumeSteered(tx, identity.ownerId, Number(identity.sessionId), run, change.steeredInputKeys,
             (messageId, ids) => claimDesktopChatAttachments(tx, identity.ownerId, messageId, ids, Number(identity.sessionId)))
-        if (change.agentInboxWaiting === true) await sql`
-          INSERT INTO agent_inbox_waits(owner_id,session_id,run_id) VALUES(${identity.ownerId},${identity.sessionId},${run})
-          ON CONFLICT(owner_id,session_id,run_id) DO NOTHING`.execute(tx)
-        else if (change.agentInboxWaiting === false) await sql`DELETE FROM agent_inbox_waits
-          WHERE owner_id=${identity.ownerId} AND session_id=${identity.sessionId} AND run_id=${run}`.execute(tx)
-        if (change.subagentWaitChildId === null) await sql`DELETE FROM agent_subagent_waits
-          WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}`.execute(tx)
-        else if (change.subagentWaitChildId !== undefined) await sql`
-          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id)
-          SELECT owner_id,parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries
-          WHERE owner_id=${identity.ownerId} AND parent_session_id=${identity.sessionId} AND parent_run_id=${run}
-            AND substr(child_id,1,8)=${change.subagentWaitChildId}
-          ORDER BY CASE WHEN status IN ('queued','running') THEN 0 ELSE 1 END, updated_at DESC,child_id DESC LIMIT 1
-          ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id`.execute(tx)
-        for (const childId of new Set(change.subagentFinalIds ?? []))
-          if (!await deliveries.markConsumed(tx, identity, childId, checkpoint.version))
-            throw new RunStoreRejected('conflict')
+        if (change.agentInboxWaiting !== undefined)
+          await inbox.setInboxWait(tx, identity, change.agentInboxWaiting)
+        if (change.subagentWaitChildId !== undefined)
+          await deliveries.setChildWait(tx, identity, change.subagentWaitChildId, checkpoint.subagentWaitDeadline ?? null)
+        if (change.subagentFinalIds?.length &&
+          !await deliveries.markConsumedBatch(tx, identity, change.subagentFinalIds, checkpoint.version))
+          throw new RunStoreRejected('conflict')
         const messages = [...new Set(change.inboxMessageIds ?? [])]
         if (messages.length) {
-          const consumed = await sql`UPDATE agent_inbox_messages SET consumed_checkpoint_version=${checkpoint.version}
-            WHERE owner_id=${identity.ownerId} AND recipient_session_id=${identity.sessionId}
-              AND message_id IN (${sql.join(messages)}) AND consumed_checkpoint_version IS NULL RETURNING message_id`.execute(tx)
-          if (consumed.rows.length !== messages.length) throw new RunStoreRejected('conflict')
+          if (!await inbox.consumeMessages(tx, identity, messages, checkpoint.version)) throw new RunStoreRejected('conflict')
           await bindConsumedReports(tx, identity, messages)
         }
         const terminal = change.subagentTerminalDelivery

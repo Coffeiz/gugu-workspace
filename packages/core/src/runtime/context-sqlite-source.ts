@@ -1,5 +1,5 @@
 import { transferTurn } from '@gugu/agent/attachments/transfer'
-import { backgroundWaitAnchorKind } from '@gugu/subagent-store/wake-anchor'
+import { backgroundWaitAnchorKind } from '@gugu/subagent-store/ports'
 import { parseAgentCommand } from '@gugu/agent/commands/menu'
 import { GOAL_DONE_MARKER } from '@gugu/agent/run/lifecycle'
 import { readAgentSessionContext, projectAgentSessionGoal } from '../sessions/list.js'

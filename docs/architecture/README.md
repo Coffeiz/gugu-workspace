@@ -210,16 +210,16 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 
 ### Subagent 状态端口归属
 
-子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/subagent-store`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/subagent-store` 的[端口护栏](../../packages/subagent-store/src/ports.ts)与服务装配在编译期断言实现满足端口，桌面（SQLite）与 Web Host（PostgreSQL）只装配端口实例。
+子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/subagent-store`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/subagent-store` 的[端口护栏](../../packages/subagent-store/src/ports.ts)装配等待、锚点和清理端口。宿主在检查点事务内调用交付与收件箱端口，冲突时整体回滚。SQLite 由 [Core 准入适配器](../../packages/core/src/runtime/sqlite-admission.ts) 登记运行。PostgreSQL 使用宿主登记回调，检查点写入借用外层连接的 SQL 执行器。
 
 | 端口声明（`@gugu/agent`） | 实现（`@gugu/subagent-store`） | 事务形态 |
 | --- | --- | --- |
-| `subagent/state/delivery.ts` | `subagent/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumed` 可加入外层事务；`admit`、`continueChildSession`、`complete`、`repairTerminalDeliveries` 自持事务 |
-| `subagent/state/inbox.ts` | `subagent/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait` 可加入外层事务；`send` 自持事务 |
-| `subagent/state/background-wait.ts` | `subagent/background-wait.ts` | `registerBackgroundWait`、`claimBackgroundWait` 可加入外层事务；`dispatchBackgroundWait`、`flushBackgroundWaits` 自持事务 |
-| `subagent/state/peer-wait.ts` | `subagent/peer-wait.ts` | `registerPeerWait` 可加入外层事务；`flushPeerWaits` 自持事务 |
-| `subagent/state/wake-anchor.ts` | `subagent/wake-anchor.ts` | `writeBackgroundWakeAnchor` 可加入外层事务 |
-| `subagent/state/retention.ts` | `subagent/retention.ts` | `cleanupSubagentSessions` 自持事务；PostgreSQL 保留策略另自建连接 |
+| `subagent/state/delivery.ts` | `packages/subagent-store/src/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumedBatch`、`setChildWait` 可加入外层事务；`admit`、`continueChildSession` 自持事务。`complete` 在 SQLite 开事务，在 PostgreSQL 直接更新。`repairTerminalDeliveries` 逐条修复 |
+| `subagent/state/inbox.ts` | `packages/subagent-store/src/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait`、`consumeMessages`、`setInboxWait` 可加入外层事务；`send` 自持事务 |
+| `subagent/state/background-wait.ts` | `packages/subagent-store/src/background-wait.ts` | `registerBackgroundWait`、`claimBackgroundWait` 可加入外层事务；`dispatchBackgroundWait`、`flushBackgroundWaits` 自持事务 |
+| `subagent/state/peer-wait.ts` | `packages/subagent-store/src/peer-wait.ts` | `registerPeerWait` 可加入外层事务；`flushPeerWaits` 自持事务 |
+| `subagent/state/wake-anchor.ts` | `packages/subagent-store/src/wake-anchor.ts` | `writeBackgroundWakeAnchor` 可加入外层事务 |
+| `subagent/state/retention.ts` | `packages/subagent-store/src/retention.ts` | `cleanupSubagentSessions` 自持事务；PostgreSQL 保留策略另自建连接 |
 | `subagent/ports.ts`（编排端口） | 由 `createSubagentService` 消费 | 编排层不持有事务，只调用端口 |
 
 ## IM 确认门

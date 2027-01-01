@@ -295,7 +295,7 @@ flowchart TB
 提示词里的工具名、入参和语义依据当前源码，工具或语义变更后需同步本节：
 
 - `packages/agent/src/tools/agents/directory.ts` —— 公开目录族 `agent_list` / `agent_create` / `agent_read` / `agent_send` / `agent_wait` / `agent_cancel` / `agent_respond` / `agent_set` / `agent_usage` 的入参 schema，以及它们到宿主的 handler 映射。
-- `packages/core/src/subagent/tools.ts` —— subagent 原生族 `agent_message` / `agent_wait` / `agent_cancel` / `agent_inspect`、子任务回报父会话，以及错误码与 `next_action`。
+- `packages/agent/src/subagent/tools.ts` —— subagent 原生族 `agent_message` / `agent_wait` / `agent_cancel` / `agent_inspect`、子任务回报父会话，以及错误码与 `next_action`。
 - `packages/agent/src/tools/agents/wait.ts` —— 等待语义、约 600 秒截止时间，以及 `cycle` / `not_found` / `target_unavailable` / `delivery_not_found` / `unsupported` / `reference_mismatch`。
 - `packages/agent/src/subagent/searcher/definition.ts` —— `builtin:searcher`、`allowedParentAgentIds: ['builtin:main']`、`toolNames: ['global_search', 'web_search', 'http_get']`。
 
@@ -347,3 +347,9 @@ flowchart TB
 3. 未覆盖项：列出没跑或跑不了的用例及原因（工具不存在、宿主不支持后台唤醒、缺授权引用、为避免改动用户会话而主动跳过 agent_set 与 agent_respond 写入等），不要用「应该能过」代替。
 4. 一句话结论：本次 agent 交互与工具链路是否可用，以及最严重的一个问题（如果有）。
 ```
+
+## 阶段 D、E、F 收尾
+
+- 检查点等待和消费通过交付、收件箱事务端口执行，保留宿主的提交顺序、回报绑定与冲突判定。
+- 公共数据类型归入 `subagent/state/common.ts`。SQLite 运行登记回到 Core，子会话与普通会话共用同一个登记实现。方言和后台等待功能开关分开传递。
+- 编排入口直接来自 `@gugu/agent`。等待、唤醒和清理通过 `@gugu/subagent-store/ports` 装配。迁移前的路径和统计数字仅供基线对照，当前实现见[架构说明](../architecture/README.md)。

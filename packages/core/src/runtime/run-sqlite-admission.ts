@@ -1,6 +1,5 @@
-import { readBackgroundWakeCandidates } from '@gugu/subagent-store/background-wait'
-import { writeBackgroundWakeAnchor } from '@gugu/subagent-store/wake-anchor'
-import { registerSqliteAgentRun, sessionScope } from '@gugu/subagent-store/sqlite-admission'
+import { readBackgroundWakeCandidates, writeBackgroundWakeAnchor } from '@gugu/subagent-store/ports'
+import { registerSqliteAgentRun, sessionScope } from './sqlite-admission.js'
 export { registerSqliteAgentRun }
 import { selectionSnapshotSchema } from '@gugu/agent/sessions/selection-reference'
 import { agentChatReceiptKey, readAgentChatReceipt, writeAgentChatReceipt } from './run-chat-receipt.js'
@@ -113,7 +112,7 @@ export async function admitSqliteBackgroundWake(tx: Transaction<Database>, ident
   const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
   const current = await readSession(tx, owner, session)
   if (!current || current.active_run_id !== null || current.execution_state !== 'idle') return null
-  const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)
+  const [candidate] = await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId, 'sqlite')
   if (!candidate) return null
   const now = nowUtc()
   const sequence = current.last_message_seq + 1

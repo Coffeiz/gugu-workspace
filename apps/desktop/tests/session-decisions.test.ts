@@ -780,10 +780,10 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       })).rejects.toThrow('合成入箱故障')
       expect(await inbox.pending(parent)).toHaveLength(0)
       expect(await Promise.all([flush(), flush()])).toEqual(expect.arrayContaining([1, 0]))
-      expect(await readBackgroundWakeCandidates(db, ownerId)).toContainEqual(parent)
+      expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).toContainEqual(parent)
       expect(await inbox.pending(parent)).toHaveLength(1)
       await sql`UPDATE agent_sessions SET source='qq',chat_type='group' WHERE id=${source.id}`.execute(db)
-      expect(await readBackgroundWakeCandidates(db, ownerId)).toContainEqual(parent)
+      expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).toContainEqual(parent)
       const imWake = { ...wake, waitId: 'im-wake', toolCallId: 'im-wake' }
       await db.transaction().execute(tx => registerBackgroundWait(tx, parent, imWake))
       expect(await flush()).toBe(1)
@@ -813,7 +813,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
       await db.transaction().execute(tx => registerBackgroundWait(tx, removed, { ...wake, waitId: 'removed' }))
       await sql`DELETE FROM agent_sessions WHERE id=${deleted.id}`.execute(db)
       expect(await flush()).toBe(0)
-      expect(await readBackgroundWakeCandidates(db,ownerId)).not.toContainEqual(removed)
+      expect(await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')).not.toContainEqual(removed)
     } finally {
       await runtime.close()
     }

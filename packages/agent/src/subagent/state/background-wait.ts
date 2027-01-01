@@ -1,5 +1,5 @@
 import type { RunCheckpoint, RunIdentity } from '../../models.js'
-import type { SubagentDeliveryStatus } from '../ports.js'
+import type { SubagentDeliveryStatus } from './common.js'
 import type { SubagentDialect } from './common.js'
 import type { ExternalWaitReader } from './peer-wait.js'
 

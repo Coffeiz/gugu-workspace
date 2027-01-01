@@ -1,7 +1,7 @@
 import {activityRecord} from '@gugu/core/agent'
 import { createAgentInbox, createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait, RunStoreRejected } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
-import { Kysely, PostgresDialect, type Transaction } from 'kysely'
+import { Kysely, PostgresDialect, type QueryExecutorProvider } from 'kysely'
 import type { Database } from '@gugu/core/data'
 import type { SubagentDeliveryStatePort } from '@gugu/agent/subagent/state/delivery'
 import type { SubagentInboxStatePort } from '@gugu/agent/subagent/state/inbox'
@@ -164,7 +164,7 @@ export function createPostgresAgentRunStore<C>(
   // 读端口按连接池取连接（方言与借用连接同为 PostgresDialect）；写侧仍借用外层事务连接，保持与父 Run 终态同事务。
   // 入参只保证 connect / query，读路径只用这两项，故按 pg.Pool 交给 Kysely 驱动。
   const stateDb = new Kysely<Database>({ dialect: new PostgresDialect({ pool: pool as Pool }) })
-  const deliveries: SubagentDeliveryStatePort<Transaction<Database>, Kysely<Database>> =
+  const deliveries: SubagentDeliveryStatePort<QueryExecutorProvider, Kysely<Database>> =
     createSubagentDeliveryStore(stateDb, secretKey, undefined, 'postgres')
   const inbox: SubagentInboxStatePort<Kysely<Database>> = createAgentInbox(stateDb, secretKey)
   function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
@@ -335,36 +335,24 @@ export function createPostgresAgentRunStore<C>(
         if (encrypted.context) await writeCheckpointContext(client, scope, encrypted.context)
         else if (encrypted.contextVersion === undefined && (!lastCommit || lastCommit.contextVersion !== undefined))
           await client.query('DELETE FROM agent_run_checkpoint_context WHERE user_id=$1 AND session_id=$2 AND run_id=$3', scope)
-        if (change.agentInboxWaiting === true) await client.query(`
-          INSERT INTO agent_inbox_waits(owner_id,session_id,run_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-        [identity.ownerId, identity.sessionId, identity.runId])
-        else if (change.agentInboxWaiting === false) await client.query(`DELETE FROM agent_inbox_waits
-          WHERE owner_id=$1 AND session_id=$2 AND run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
-        if (change.subagentWaitChildId === null) await client.query(`DELETE FROM agent_subagent_waits
-          WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
-        else if (change.subagentWaitChildId !== undefined) await client.query(`
-          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id,deadline_ms)
-          SELECT $1,$2,$3,d.child_id,$5 FROM agent_subagent_deliveries d
-          WHERE d.owner_id=$1 AND d.parent_session_id=$2 AND d.parent_run_id=$3 AND substr(d.child_id,1,8)=$4
-          ORDER BY CASE WHEN d.status IN ('queued','running') THEN 0 ELSE 1 END, d.updated_at DESC, d.child_id DESC LIMIT 1
-          ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id, deadline_ms=excluded.deadline_ms`,
-        [identity.ownerId, identity.sessionId, identity.runId, change.subagentWaitChildId, change.checkpoint.subagentWaitDeadline ?? null])
+        const { agentInboxWaiting, subagentWaitChildId } = change
+        if (agentInboxWaiting !== undefined || subagentWaitChildId !== undefined) {
+          await withBorrowedAgentPostgres(client, async tx => {
+            if (agentInboxWaiting !== undefined) await inbox.setInboxWait(tx, identity, agentInboxWaiting)
+            if (subagentWaitChildId !== undefined)
+              await deliveries.setChildWait(tx, identity, subagentWaitChildId, change.checkpoint.subagentWaitDeadline ?? null)
+          })
+        }
         if (options.trackSubagentExecution && current.rows[0].status === 'preparing' && change.checkpoint.status === 'running')
           await withBorrowedAgentPostgres(client, tx => markSubagentExecutionRunning(tx, identity, new Date().toISOString()))
         const waits = change.checkpoint.backgroundWaits
         if (change.checkpoint.status === 'completed' && waits?.length) await withBorrowedAgentPostgres(client, async tx => {
           for (const wait of waits) await registerBackgroundWait(tx, identity, wait)
         })
-        const delivered = [...new Set(change.subagentFinalIds ?? [])]
-        if (delivered.length) {
-          const consumed = await client.query(`UPDATE agent_subagent_deliveries
-            SET consumed_checkpoint_version=coalesce(consumed_checkpoint_version,$5)
-            WHERE owner_id=$1 AND parent_session_id=$2 AND payload IS NOT NULL
-              AND ((parent_run_id=$3 AND child_id=ANY($4::text[]))
-                OR (consumed_checkpoint_version IS NULL AND ('run:' || child_run_id)=ANY($4::text[])))`,
-          [identity.ownerId, identity.sessionId, identity.runId, delivered, change.checkpoint.version])
-          if (consumed.rowCount !== delivered.length) throw new RunStoreRejected('conflict')
-        }
+        const delivered = change.subagentFinalIds
+        if (delivered?.length && !await withBorrowedAgentPostgres(client, tx =>
+          deliveries.markConsumedBatch(tx, identity, delivered, change.checkpoint.version)))
+          throw new RunStoreRejected('conflict')
         const messages = [...new Set(change.inboxMessageIds ?? [])]
         const steeredInputKeys = change.steeredInputKeys
         if (steeredInputKeys?.length) await withBorrowedAgentPostgres(client, tx =>
@@ -376,20 +364,19 @@ export function createPostgresAgentRunStore<C>(
               return rows.map(projectOwnedChatAttachment)
             }))
         if (messages.length) {
-          const consumed = await client.query(`UPDATE agent_inbox_messages SET consumed_checkpoint_version=$4
-            WHERE owner_id=$1 AND recipient_session_id=$2
-              AND message_id=ANY($3::text[]) AND consumed_checkpoint_version IS NULL`,
-          [identity.ownerId, identity.sessionId, messages, change.checkpoint.version])
-          if (consumed.rowCount !== messages.length) throw new RunStoreRejected('conflict')
-          if (messages.some(id => id.startsWith('report:'))) await withBorrowedAgentPostgres(client, tx => bindConsumedReports(tx, identity, messages))
+          await withBorrowedAgentPostgres(client, async tx => {
+            if (!await inbox.consumeMessages(tx, identity, messages, change.checkpoint.version))
+              throw new RunStoreRejected('conflict')
+            if (messages.some(id => id.startsWith('report:'))) await bindConsumedReports(tx, identity, messages)
+          })
         }
         const terminal = change.subagentTerminalDelivery
         if (terminal) {
           const { parent, outcome } = terminal
           if (parent.ownerId !== identity.ownerId) throw new RunStoreRejected('conflict')
-          // 借用连接已在本事务内，等价于事务句柄；子交付终态与父 Run 终态同事务提交。
+          // 复用外层事务的 SQL 执行器，子交付与运行终态一同提交。
           const committed = await withBorrowedAgentPostgres(client, tx =>
-            deliveries.commitTerminal(tx as Transaction<Database>, identity, parent, outcome))
+            deliveries.commitTerminal(tx, identity, parent, outcome))
           if (!committed) throw new RunStoreRejected('conflict')
         }
         const cursor = await insertEvents(client, codec, identity, change.events,

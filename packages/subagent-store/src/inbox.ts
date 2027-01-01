@@ -6,11 +6,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
 import type { Database } from '@gugu/database/schema'
 import type { RunIdentity } from '@gugu/agent/models'
-import type { AgentInboxTarget } from '@gugu/agent/subagent/ports'
+import type { AgentInboxTarget } from '@gugu/agent/subagent/state/common'
 import type { BackgroundWaitWake } from '@gugu/agent/subagent/state/background-wait'
 import { assertRunIdentity, createAgentRunCodec } from '@gugu/agent/run/codec'
 
-export type { AgentInboxTarget } from '@gugu/agent/subagent/ports'
+export type { AgentInboxTarget } from '@gugu/agent/subagent/state/common'
 export type AgentInboxRow = { message_id: string; sender_session_id: string; sender_run_id: string; nonce: Buffer; payload: Buffer }
 export const inboxBatchSize = 16
 export const reportDelayMs = 800
@@ -47,6 +47,25 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
     return Number(inserted.rows[0]!.sequence)
   }
   return {
+    async setInboxWait(tx: Kysely<Database>, recipient: RunIdentity, waiting: boolean) {
+      if (waiting) {
+        await sql`INSERT INTO agent_inbox_waits(owner_id,session_id,run_id)
+          VALUES(${recipient.ownerId},${recipient.sessionId},${recipient.runId})
+          ON CONFLICT DO NOTHING`.execute(tx)
+      } else {
+        await sql`DELETE FROM agent_inbox_waits WHERE owner_id=${recipient.ownerId}
+          AND session_id=${recipient.sessionId} AND run_id=${recipient.runId}`.execute(tx)
+      }
+    },
+    async consumeMessages(tx: Kysely<Database>, recipient: RunIdentity, ids: readonly string[], version: number) {
+      const unique = [...new Set(ids)]
+      if (!unique.length) return true
+      const result = await sql`UPDATE agent_inbox_messages SET consumed_checkpoint_version=${version}
+        WHERE owner_id=${recipient.ownerId} AND recipient_session_id=${recipient.sessionId}
+          AND message_id IN (${sql.join(unique)}) AND consumed_checkpoint_version IS NULL
+        RETURNING message_id`.execute(tx)
+      return result.rows.length === unique.length
+    },
     enqueueSession,
     async enqueueReport(tx: Kysely<Database>, sender: RunIdentity, recipient: RunIdentity, id: string, text: string, files?: TransferFile[]) {
       await enqueueSession(tx,sender,recipient,'report:'+id,

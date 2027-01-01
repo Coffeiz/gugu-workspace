@@ -122,7 +122,7 @@ export async function readNextBackgroundWaitDeadline(db: Kysely<Database>, owner
 }
 
 /** 待交付的回执和超时后到达的正文都可唤醒空闲会话。 */
-export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId?: string, engine: SubagentDialect = 'sqlite') {
+export async function readBackgroundWakeCandidates(db: Kysely<Database>, ownerId: string | null, sessionId: string | undefined, engine: SubagentDialect) {
   const { rows } = await sql<{ owner_id: string; session_id: string; run_id: string }>`
     WITH candidates AS (
     SELECT w.owner_id,w.parent_session_id AS session_id,w.waiting_run_id AS run_id

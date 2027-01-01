@@ -527,7 +527,7 @@ export function createDesktopSubagentWake(options: {
         const secret = await loadSqliteAgentRunSecret(db, databasePath)
         const inbox = createAgentInbox(db, secret)
         const count = await flushBackgroundWaits(db, ownerId, Date.now(), inbox.enqueueBackgroundWait, options.readExternal)
-        const pendingRuns = await readBackgroundWakeCandidates(db, ownerId)
+        const pendingRuns = await readBackgroundWakeCandidates(db, ownerId, undefined, 'sqlite')
         for (const identity of pendingRuns) {
           if (signal.aborted) break
           await startBackgroundWake(identity, signal)

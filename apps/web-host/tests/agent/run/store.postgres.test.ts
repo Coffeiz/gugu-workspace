@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { Kysely, PostgresDialect } from 'kysely'
+import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import test from 'node:test'
 import { createAgentInbox, createSubagentDeliveryStore, RunStoreRejected } from '@gugu/core/agent'
@@ -12,6 +12,7 @@ import { subagentConversations } from '../../../../../packages/database/src/post
 import { subagentContinuations } from '../../../../../packages/database/src/postgres/test-fixtures/0034_subagent_continuations.js'
 import { subagentExecutions } from '../../../../../packages/database/src/postgres/test-fixtures/0035_subagent_executions.js'
 import { subagentSessions } from '../../../../../packages/database/src/postgres/test-fixtures/0029_subagent_sessions.js'
+import { subagentWaitSchema } from '../../../../../packages/database/src/shared/subagent-waits.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
 import { subagentLaunches } from '../../../../../packages/database/src/postgres/test-fixtures/0030_subagent_launches.js'
 import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
@@ -503,6 +504,8 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     ])
     assert.equal((await pool.query('SELECT child_run_id FROM agent_subagent_execution_sessions')).rowCount, 0)
     await pool.query(agentInboxSchema('bytea'))
+    await pool.query(subagentWaitSchema)
+    await pool.query('ALTER TABLE agent_subagent_waits ADD COLUMN deadline_ms bigint')
     const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
     for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits])
       for (const statement of migration.build(db)) await statement.execute()
@@ -541,6 +544,26 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     assert.deepEqual(await store.readSubagentFinals?.(identity), [
       { childId: child.childId, deliveryRunId: child.runId, status: 'completed', finalMessage: '合成结果' },
     ])
+    await db.transaction().execute(async tx => {
+      await deliveries.setChildWait(tx, identity, child.childId, 1000)
+      await deliveries.setChildWait(tx, identity, child.childId, 5000)
+      const wait = await sql<{ deadline_ms: string }>`SELECT deadline_ms FROM agent_subagent_waits
+        WHERE parent_run_id=${identity.runId}`.execute(tx)
+      assert.equal(Number(wait.rows[0]?.deadline_ms), 5000)
+      await deliveries.setChildWait(tx, identity, null, null)
+    })
+    // 模拟消费批次含无效消息，检查等待、交付和收件箱能否随检查点一同回滚。
+    await assert.rejects(store.commit({
+      identity, expectedVersion: 0, lease, checkpoint: { ...checkpoint(1, 2, null), subagentWaitDeadline: 5000 },
+      events: [event(2)], history: null, interactionReceipt: null,
+      agentInboxWaiting: true, subagentWaitChildId: child.childId,
+      subagentFinalIds: [child.childId], inboxMessageIds: [message.messageId, 'missing'],
+    }), (error: unknown) => error instanceof RunStoreRejected && error.code === 'conflict')
+    assert.equal((await store.read(identity))?.version, 0)
+    assert.equal((await deliveries.read(identity, child.childId))?.consumed, false)
+    assert.equal((await store.readAgentInbox?.(identity))?.length, 1)
+    assert.equal((await pool.query('SELECT 1 FROM agent_inbox_waits WHERE run_id=$1', [identity.runId])).rowCount, 0)
+    assert.equal((await pool.query('SELECT 1 FROM agent_subagent_waits WHERE parent_run_id=$1', [identity.runId])).rowCount, 0)
     // 租约释放按 session → lease 加锁；并发终态提交不得先持有 lease 等待 session。
     const competing = await pool.connect()
     await competing.query('BEGIN')

@@ -2,7 +2,7 @@ import type { RunIdentity } from '../../models.js'
 import type { RunStore, SubagentFinal } from '../../ports.js'
 import type { TransferDeliveryPort } from '../../attachments/transfer.js'
 import type { DelegatedAgentOutcome } from '../contracts.js'
-import type { SubagentDeliveryEntry, SubagentDeliveryStatus, SubagentDeliveryView, SubagentSavedLaunch } from '../ports.js'
+import type { SubagentDeliveryEntry, SubagentDeliveryStatus, SubagentDeliveryView, SubagentSavedLaunch } from './common.js'
 
 /**
  * 子运行准入登记：与派单落库同事务，由宿主按自身存储登记子运行。
@@ -35,7 +35,8 @@ export interface SubagentDeliveryReadPort<TDb = unknown> {
 export interface SubagentDeliveryTransactionalPort<TTx = unknown> {
   commitTerminal(tx: TTx, child: RunIdentity, parent: RunIdentity, outcome: DelegatedAgentOutcome): Promise<boolean>
   pruneConsumed(tx: TTx, parent: RunIdentity, throughCheckpointVersion: number): Promise<number>
-  markConsumed(tx: TTx, parent: RunIdentity, childId: string, checkpointVersion: number): Promise<boolean>
+  markConsumedBatch(tx: TTx, parent: RunIdentity, ids: readonly string[], checkpointVersion: number): Promise<boolean>
+  setChildWait(tx: TTx, parent: RunIdentity, childId: string | null, deadline: number | null): Promise<void>
 }
 
 /** 自持事务：实现自行开启事务边界，调用方不得传入外层事务。 */

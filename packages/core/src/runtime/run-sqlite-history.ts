@@ -1,4 +1,4 @@
-import { backgroundWaitAnchorKind } from '@gugu/subagent-store/wake-anchor'
+import { backgroundWaitAnchorKind } from '@gugu/subagent-store/ports'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { databaseTime, nowUtc } from '../data/codec.js'
 import type { Database } from '../data/schema.js'

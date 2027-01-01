@@ -10,7 +10,7 @@ export { desktopFileReferenceKey, droppedFileReferenceId, readDesktopTurnReferen
 export { sessionWorkspaceDirectories, createDesktopAgentSession, createSqliteAgentExecutionPhaseReader, listDesktopAgentSessions, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage } from '../sessions/desktop.js'
 export { canRegisterPeerWait, createSqlAgentSessionDirectoryReader, desktopSessionDeliveryTarget, boundPostgresSession } from '../sessions/session-tools.js'
 export { type DelegatedAgentLaunch } from '@gugu/agent/subagent/contracts'
-export { cleanupSubagentSessions } from '@gugu/subagent-store/retention'
+export { cleanupSubagentSessions } from '@gugu/subagent-store/ports'
 export { createDelegatedAgentHarness, delegatedTerminalOutcome } from '@gugu/agent/subagent/runner'
 export {sessionSettings,type SessionSettings,type SessionSettingsInput} from '../sessions/model-settings.js'
 export { sessionWorkspaceChange, finishWorkspaceChange, workspaceChangeRejection } from '../sessions/workspace-change.js'
