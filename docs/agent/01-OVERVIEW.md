@@ -54,7 +54,7 @@ flowchart TD
 | --- | --- | --- |
 | 找到另一段对话中的原话 | `agent_list` 定位，再用 `agent_read` 按目标和游标翻页 | 来源 Run 获得可见消息，不启动目标 Run |
 | 把新任务交给已有会话 | `agent_send` 投递带来源的消息 | 目标会话独立处理，来源获得投递回执 |
-| 委派研究子任务 | [子 Agent 服务](../../packages/agent/src/subagent/service.ts)管理内部子会话 | 父运行通过[收件箱](../../packages/subagent-store/src/inbox.ts)接收结果 |
+| 委派研究子任务 | [子 Agent 服务](../../packages/agent/src/subagent/service.ts)管理内部子会话 | 父运行通过[收件箱](../../packages/agent-store/src/subagent/inbox.ts)接收结果 |
 
 委派时单独检查角色允许的工具、传入的资料和授权引用。子会话保留独立历史。详见[子 Agent 架构](13-SUBAGENT.md)。
 

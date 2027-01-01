@@ -2,6 +2,8 @@
 
 [目录](00-INDEX.md) · [English](en/09-MESSAGE-PROTOCOL.md)
 
+终态事件负载中的 `notification` 取 `reply` 或 `none`。它表达业务资格。SSE 和桌面事件流的实时、补读与快照标记决定能否发起展示。重放的 done、error 和旧历史不能再次发声。旧实时版本走兼容通道。桌面 `eventsOnly` 只在完整转发成功终态后跳过末次历史读，等待、缺失或中断仍补读。
+
 ## 重连时如何补读
 
 ```mermaid
@@ -25,7 +27,7 @@ sequenceDiagram
     end
 ```
 
-[事件流](../../packages/agent/src/run/event-stream.ts)要求下一条事件属于同一运行且序号恰好加一。假设已经应用到 41，收到 43 时不能跳过 42。读到 `final` 直接结束，图中后续状态检查只用于尚未读到最终事件的情况。启动失败和重建受阻另有状态投影。
+[事件流](../../packages/agent/src/harness/events/event-stream.ts)要求下一条事件属于同一运行且序号恰好加一。假设已经应用到 41，收到 43 时不能跳过 42。读到 `final` 直接结束，图中后续状态检查只用于尚未读到最终事件的情况。启动失败和重建受阻另有状态投影。
 
 切换会话时将游标与对应 Run 一起保存。历史回放用于还原当前界面，工具开始事件不能再次触发执行。遇到 `waiting` 时保留待处理项，提交有效交互后再接续观察。
 
@@ -61,4 +63,4 @@ sequenceDiagram
 
 对照帧格式、持久事件序号和展示投影。
 
-[`chat-sse.ts`](../../packages/agent/src/chat-sse.ts) → [`run/event-stream.ts`](../../packages/agent/src/run/event-stream.ts) → [`run/event-projection.ts`](../../packages/agent/src/run/event-projection.ts)
+[`chat-sse.ts`](../../packages/agent/src/chat-sse.ts) → [`harness/events/event-stream.ts`](../../packages/agent/src/harness/events/event-stream.ts) → [`harness/events/event-projection.ts`](../../packages/agent/src/harness/events/event-projection.ts)

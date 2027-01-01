@@ -8,7 +8,7 @@
 
 ## 当前目录职责映射
 
-2026-11-14 按 Python 原模块职责直接重整。原 `agent/harness/` 及旧包导出已删除，入口为 `@gugu/core/agent`；不保留兼容转发。下表与 JSON 更新实现和测试路径，保留既有 Python 基准和验收缺口，目录调整不升级功能完成状态。
+当前执行、存储、装配与业务分别归 `@gugu/agent`、`@gugu/agent-store`、`@gugu/agent-host` 和 `@gugu/core`。历史行为基准保留，移动路径不改变验收结论。详见[结构与运行边界](../agent/02-ARCHITECTURE.md)。
 
 | 当前位置 | Python 生产链及 pytest 契约 |
 | --- | --- |

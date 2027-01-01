@@ -6,6 +6,8 @@
 
 第一次阅读，按[一次请求](01-OVERVIEW.md) → [宿主边界](02-ARCHITECTURE.md) → [模型循环](03-AGENT-LOOP.md)建立全貌。想复算结果，可直接查看[预压缩阈值](04-CONTEXT-ENGINEERING.md)、[检索评分](06-RAG-AND-KNOWLEDGE.md)、[记忆合并](07-MEMORY-AND-REFLECTION.md)与[群聊准入](12-GROUP-AUTO-REPLY-ALGORITHM.md)。
 
+排查回复收尾时，先看[提交与存储边界](02-ARCHITECTURE.md)，再对照[终态和重放](09-MESSAGE-PROTOCOL.md)、[故障恢复](10-RELIABILITY.md)与[性能测量](17-HARNESS-PERFORMANCE.md)。[开发记录](../devlog/2027-01-02-Harness与Core收敛.md)列出双端样本及限制。
+
 ## 阅读顺序
 
 1. [01-OVERVIEW.md](./01-OVERVIEW.md)：系统定位、能力范围和主要组成。

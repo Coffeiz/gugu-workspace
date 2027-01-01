@@ -5,6 +5,7 @@
 Web 和桌面使用共享聊天用例。QQ、微信、飞书与 Telegram 由[网关包](../../packages/gateway/)和宿主适配器对接。平台能力不同，消息接收、引用解析、流式显示和附件投递按各渠道处理。
 排查多人协作时，先区分[内部收件与用户答复](15-AGENT-COLLABORATION.md#群里没有收到消息时)。私聊和群聊都由来源智能体汇总，只有渠道出站回执能反映平台处理结果。
 
+**实时提醒与渠道送达分开核对。** 实时、成功且有可见文本的本地聊天或已核验 IM 主人回复才有成功提醒资格。普通成员、被动入库、子任务回报和后台唤醒不能凭 session 类型推断主人资格。桌面 [投递处理](../../packages/agent-host/src/sqlite/effects.ts) 会重新读取授权和绑定。Web 由渠道网关维护原有的投递与确认。重连补读不会重发声音。
 
 ## 渠道适配矩阵
 
@@ -102,4 +103,4 @@ flowchart TD
 
 从场景追到 Run 终态。平台实际投递还需检查宿主回执。
 
-[`scenes/im/`](../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`run/finalization.ts`](../../packages/agent/src/run/finalization.ts)
+[`scenes/im/`](../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`harness/lifecycle/finalization.ts`](../../packages/agent/src/harness/lifecycle/finalization.ts)

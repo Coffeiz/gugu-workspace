@@ -14,7 +14,7 @@ flowchart TD
 
 图中只画通过校验的路径。排查时对照原始参数、归一化记录与执行参数。例如 `session_id` 从数字字符串转换为整数时，目标解析与摘要必须使用一致的规范值。无法解析、越权或目标变化时停止执行。
 
-[调用计划](../../packages/agent/src/runner/tool-plan.ts)负责同轮的串并行分组。[持久投影](../../packages/agent/src/runner/tool-projection.ts)决定哪些参数与结果可以保存。模型输入、用户看到的摘要及业务回执可能不同，核对副作用时以业务记录为准。
+[调用计划](../../packages/agent/src/harness/execution/tool-plan.ts)负责同轮的串并行分组。[持久投影](../../packages/agent/src/harness/execution/tool-projection.ts)决定哪些参数与结果可以保存。模型输入、用户看到的摘要及业务回执可能不同，核对副作用时以业务记录为准。
 
 ## 从注册到执行
 
@@ -121,7 +121,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 从注册表的 plan 与 dispatch 跟到单次调用。
 
-[`tools/registry.ts`](../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../packages/agent/src/runner/tool-execution.ts)
+[`tools/registry.ts`](../../packages/agent/src/tools/registry.ts) → [`harness/execution/tool-plan.ts`](../../packages/agent/src/harness/execution/tool-plan.ts) → [`harness/execution/tool-execution.ts`](../../packages/agent/src/harness/execution/tool-execution.ts)
 
 ### 业务对象展示
 

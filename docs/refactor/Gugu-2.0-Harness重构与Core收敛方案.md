@@ -1,6 +1,6 @@
 # Gugu 2.0 Harness 重构与 Core 收敛方案
 
-> **待评审，尚未实施** · 2027-01-01 · 适用 Desktop、WebHost、共享 UI 与内置 Agent
+> **主体迁移完成，保留待验收项，尚未合并** · 2027-01-02 · 适用 Desktop、WebHost、共享 UI 与内置 Agent
 >
 > 本文统一规划 Agent 迁出、执行生命周期、双端持久化、完成通知与 SQLite 性能治理。全部工作共用一套任务编号和一次最终验收。执行时只在第 8 节勾选进度。
 
@@ -23,24 +23,24 @@
 
 **不改变**：用户模型与权限、工具审批、IM 主人与普通成员边界、外部 Agent 原生会话、上下文缓存策略、已有生成动画和用户通知偏好。独立分布式部署、业务域独立拆包、新提醒品类上线均不纳入本次验收。独立数据库 Worker 仅在第 7 节条件满足后另行决策。
 
-## 2. 现状与证据
+## 2. 重构前现状与证据
 
 ### 2.1 基线
 
-盘点基于 `5446fa6f3` 及当时工作区，包括尚未提交的终态优化。提交本身不含全部下述行为。实际开工要冻结相关 diff、构建产物和测试环境，区分其他并行工作。早期迁出盘点基于 `1c396fd2b`，数值只用于查漏。已完成的[子 Agent 存储迁出](Gugu-2.0-Subagent-迁出方案.md)是现有基础。
+盘点基于 `5446fa6f3` 及当时工作区，包括尚未提交的终态优化。提交本身不含全部下述行为。本轮实测基线取 `977f6aeab` 和共同基线修复，详见第 8 节。早期迁出盘点基于 `1c396fd2b`，数值只用于查漏。已完成的[子 Agent 存储迁出](Gugu-2.0-Subagent-迁出方案.md)是现有基础。
 
 | 现行入口 | 已有能力 | 待处理问题 |
 | --- | --- | --- |
-| [runtime.ts](../../packages/agent/src/runtime.ts)、[runner.ts](../../packages/agent/src/runner.ts)、[core.ts](../../packages/agent/src/core.ts) | 组装 Provider、上下文、工具执行与 Runner | 入口和转发散落，调用者难判断应依赖哪层 |
-| [runner/loop.ts](../../packages/agent/src/runner/loop.ts) | 约 1,616 行，主循环、状态变更、提交、发布、恢复以及成功提醒条件 | 提醒判断依赖历史结果和载荷，运行规则与副作用交叉 |
-| [run/finalization.ts](../../packages/agent/src/run/finalization.ts)、[context/assemble.ts](../../packages/agent/src/context/assemble.ts) | `finishForRun` 构造终态、准备历史、提交后等待 `afterFinal`，转入宿主完成处理与压缩维护 | 已提交与调用栈返回有时间差，后处理对上下文生命周期有依赖 |
-| [SQLite Store](../../packages/core/src/runtime/run-sqlite-store.ts)、[PostgreSQL Store](../../apps/web-host/src/modules/agent/run/store.ts) | 租约、版本、检查点、事件、历史与会话释放。工作区已共享历史投影并增加分段计时 | 两端分别维护阶段顺序与方言实现，通用规则容易漂移 |
+| [runtime.ts](../../packages/agent/src/runtime.ts)、[runner.ts](../../packages/agent/src/harness/create-harness.ts)、[core.ts](../../packages/agent/src/harness/index.ts) | 组装 Provider、上下文、工具执行与 Runner | 入口和转发散落，调用者难判断应依赖哪层 |
+| [runner/loop.ts](../../packages/agent/src/harness/execution/coordinator.ts) | 约 1,616 行，主循环、状态变更、提交、发布、恢复以及成功提醒条件 | 提醒判断依赖历史结果和载荷，运行规则与副作用交叉 |
+| [run/finalization.ts](../../packages/agent/src/harness/lifecycle/finalization.ts)、[context/assemble.ts](../../packages/agent/src/context/assemble.ts) | `finishForRun` 构造终态、准备历史、提交后等待 `afterFinal`，转入宿主完成处理与压缩维护 | 已提交与调用栈返回有时间差，后处理对上下文生命周期有依赖 |
+| [SQLite Store](../../packages/agent-store/src/run/sqlite/store.ts)、[PostgreSQL Store](../../packages/agent-store/src/run/postgres/store.ts) | 租约、版本、检查点、事件、历史与会话释放。工作区已共享历史投影并增加分段计时 | 两端分别维护阶段顺序与方言实现，通用规则容易漂移 |
 | [桌面 Runner](../../apps/desktop/src/main/modules/agent/run/runner.ts)、[Web 重建](../../apps/web-host/src/modules/agent/run/reconstruct.ts) | 桌面约 1,838 行，绑定宿主、IM、反思、提醒。Web 通过重建入口注入运行能力 | 业务策略、数据库依赖和平台适配混在装配过程 |
-| [桌面 IPC](../../apps/desktop/src/main/modules/agent/ipc.ts)、[Web 流](../../apps/web-host/src/modules/agent/run/stream.ts) | 桌面已支持 `eventsOnly`。明确转发未中断 done 且 completed 才跳过尾部历史查询 | 旧客户端、缺少用户消息回执、等待交互、中断及断线恢复仍需补齐 |
+| [桌面 IPC](../../apps/desktop/src/main/modules/agent/ipc.ts)、[Web 流](../../packages/agent-host/src/postgres/stream.ts) | 桌面已支持 `eventsOnly`。明确转发未中断 done 且 completed 才跳过尾部历史查询 | 旧客户端、缺少用户消息回执、等待交互、中断及断线恢复仍需补齐 |
 | [主进程](../../apps/desktop/src/main/index.ts)、[useChatSession](../../apps/ui/src/shared/components/common/chat/sessions/useChatSession.ts)、[chatReplySound](../../apps/ui/src/shared/utils/chatReplySound.ts) | 桌面按焦点选窗，`nativeReplyEvents` 避免流式声音重复，UI 按焦点和偏好展示，实例内缓存 256 个 Run ID | 通知与订阅、组件挂载、窗口刷新耦合。Web、多窗口与其他会话缺少统一解释入口 |
 | [SQLite 打开](../../packages/core/src/data/sqlite.ts)、[驱动配置](../../packages/database/src/sqlite/driver.ts) | 可选 EXCLUSIVE，数据库由打开连接的 Runtime 管理 | 同步提交与维护可能阻塞所属 Worker，另开连接不一定可行 |
 
-### 2.2 一次回复现在如何结束
+### 2.2 重构前一次回复如何结束
 
 ```text
 最终可见增量 → 模型结束本轮 → 检查工具、重试、交互和后台等待
@@ -134,6 +134,29 @@ flowchart TD
 | 项目、日历、笔记、知识库、记忆、RAG、MCP、技能、偏好 | 继续归 Core 相应领域 | Harness 仅通过已有能力端口访问 |
 
 同库场景由 Store 开启一次事务，Host 将同一连接的事务范围绑定给业务端口。禁止端口另开事务、在事务内调用网络或把数据库对象带进 Harness。按签名把每个入口分为同进程事务参与者、自持事务命令、跨进程粗粒度命令。未来远程执行只传带授权、版本与幂等键的命令和回执。无法保持原子性的写入先留在同一数据库所有者内。
+
+### 3.4 实施后的存储与事务清单
+
+下表按可写状态分组，同行的表共用一个事务边界或由同组端口协调。**双端**表示 SQLite 与 PostgreSQL 均实现相应职责。模块相对 [Store](../../packages/agent-store/src/) 列出，业务路径单独注明。SQLite 的本地 owner 取自已打开的资料库，PostgreSQL 的 owner 取自认证上下文或已认领任务。任何来自模型、请求体或重放的会话号都要重新匹配。私有数据只在同一身份下解密。
+
+| 表或持久状态 | 方言与调用链 | 事务边界和核验 |
+| --- | --- | --- |
+| `agent_run_admissions`、`desktop_agent_run_models` | SQLite，桌面派发 → [createSqliteSessionDispatch](../../packages/agent-store/src/run/sqlite/session-dispatch.ts)、[createSqliteAgentAdmission](../../packages/agent-store/src/run/sqlite/admission.ts)、registerSqliteAgentRun | 准入绑定 owner、session、run 与已选模型。后台唤醒重验父轮，不能抢占当前会话 |
+| `agent_run_startups`、`agent_chat_receipts` | PostgreSQL，[registerAgentRunStartupLocked](../../packages/agent-store/src/run/postgres/start.ts)、[postgresAgentChatReceipts](../../packages/agent-store/src/run/postgres/receipt.ts) | 调用者持有连接及会话锁。按 owner 与请求身份复用启动回执，不能用同一请求重复派发 |
+| `agent_run_dispatch`、`agent_run_controls` | PostgreSQL 的 [createPostgresAgentDispatch](../../packages/agent-store/src/run/postgres/dispatch.ts)、[取消与唤醒](../../packages/agent-store/src/run/postgres/control.ts)，SQLite 的 [createSqliteAgentRunCoordination](../../packages/agent-store/src/run/sqlite/coordination.ts) | 认领和控制命令分事务。按所属会话、轮次及当前序号比较更新。事务内调用 Locked 版本，不嵌套连接 |
+| `agent_run_leases` | 双端，执行 Worker → [SQLite 租约](../../packages/agent-store/src/run/sqlite/store.ts)、[PostgreSQL 租约](../../packages/agent-store/src/run/postgres/lease.ts) | 获取、续租与释放按持有者核验。提交时仍检查有效租约，旧 Worker 不能覆盖接管者 |
+| `agent_run_checkpoints`、`agent_run_events`、`agent_run_rounds`、`agent_run_interaction_receipts` | 双端，[createSqliteAgentRunStore](../../packages/agent-store/src/run/sqlite/store.ts)、[createPostgresAgentRunStore](../../packages/agent-store/src/run/postgres/store.ts) | 以 owner、session、run、预期版本和事件序号为约束。检查点、事件、历史和必要意图共用提交。按序号回放，不重新提交 |
+| `desktop_agent_checkpoint_context`、`desktop_agent_continuations`、`agent_run_checkpoint_context` | SQLite [createDesktopContinuationStore](../../packages/agent-store/src/run/sqlite/continuation.ts)，PostgreSQL [checkpoint](../../packages/agent-store/src/run/postgres/checkpoint.ts) | 同事务保存私有内容。身份、配置、引用或有效期变化时重新核验。清理限定同一 owner 和会话，保留当前轮与仍需恢复的历史 |
+| `agent_sessions`、`agent_messages` 与批次、用量、活动及推理记录 | 双端，Host 注入 [SQLite 历史](../../packages/core/src/sessions/sqlite-history.ts) 或 [PostgreSQL 历史](../../packages/core/src/sessions/postgres-history.ts)，Store 封装 run 下两端的 usage | 业务历史使用调用方事务，核对所属用户、锚点、消息序号和当前 Run。活动或用量不能替代成功回执。批次及可见性由业务端口决定 |
+| `interaction_prompts`、`interaction_actions`、`agent_interaction_bindings` | 双端，[激活、消费、投影和凭据](../../packages/agent-store/src/interaction/)，PostgreSQL 另有 [Locked 方法](../../packages/agent-store/src/interaction/postgres/) | 先验证 owner、请求、来源和动作。过期或已消费不再执行。投影不含凭据，密钥更新与动作状态同事务 |
+| `agent_interaction_intents`、`agent_interaction_resumes`、`desktop_agent_credential_intents`、`mcp_secret_inputs` | Web [createPostgresTrustedIntentStore](../../packages/agent-store/src/interaction/postgres/intents.ts)、[claimInteractionResumeLocked](../../packages/agent-store/src/interaction/postgres/resume.ts)，桌面 [credential](../../packages/agent-store/src/interaction/credential.ts) | 使用受信身份、绑定和凭据配置版本。恢复任务与派发在同一连接内协调，秘密只对相应消费入口可见 |
+| `agent_subagent_bindings`、`agent_subagent_executions`、`agent_subagent_deliveries`、`agent_subagent_waits` | 双端，[createSubagentDeliveryStore](../../packages/agent-store/src/subagent/delivery-store.ts)、[registration](../../packages/agent-store/src/subagent/registration.ts) | 按父 owner、父会话、子标识、轮次和投递身份核对。续聊可复用目标，每轮保留独立回执。等待与取消不得串轮 |
+| `agent_subagent_background_waits`、`agent_peer_waits`、`agent_shell_background_waits` | 双端，[后台等待](../../packages/agent-store/src/subagent/background-wait.ts)、[对端等待](../../packages/agent-store/src/subagent/peer-wait.ts)，Shell 由终端业务端口衔接 | 在事务中登记、认领或标记已唤醒。重验父目标和等待条件，远端调用在事务外 |
+| `agent_inbox_calls`、`agent_inbox_messages`、`agent_inbox_deliveries`、`agent_inbox_waits` | 双端，[createAgentInbox](../../packages/agent-store/src/subagent/inbox.ts)、[回报与回执](../../packages/agent-store/src/sessions/reports.ts)、[原生投递](../../packages/agent-store/src/sessions/native-inbox.ts) | 验证发送与接收身份、授权来源、调用标识和投递编号。收到回报不等同于父会话完成。事务内保留投递与查重记录 |
+| `agent_session_notifications`、`desktop_agent_reflection_jobs`、`web_reflection_intervals` | SQLite [stageSessionEffect 与队列](../../packages/agent-store/src/effects/sqlite.ts)，Web [反思区间](../../apps/web-host/src/modules/agent/memory/reflection/intervals.ts) | 历史事务完成资格判断并登记任务。独立消费者认领后重验归属。发送进入未知状态时不自动重发。客户端播放不写本表 |
+| IM 绑定、入站回执、附件、模型偏好、知识和索引 | 双端，Host 注入 [会话装配](../../packages/agent-host/src/sessions/) 和具体域端口，Core 负责 [Session](../../packages/core/src/sessions/) 及各自业务数据 | 仅在归属已验证时读取。会话清理通过 [resetRunState 与 pruneSettledPrompts](../../packages/agent-store/src/sessions/lifecycle.ts) 参与原事务。网络发送、索引消费和反思计算在提交后执行 |
+
+**准入和恢复之外的直接读取**包括审批描述、会话活动、工具事件详情、附件来源与知识检索授权。这些读取保留在使用它的业务域，不能据此取得写入权。守护测试见 [Worker 边界](../../packages/agent-host/tests/worker.test.ts) 与 [Core 运行测试](../../packages/core/tests/agent/run/)。数据库迁移由原数据库包管理，本次没有新增或重排迁移。
 
 ## 4. 目标目录与迁移映射
 
@@ -374,88 +397,104 @@ SQLite 默认自动检查点阈值约为 1,000 页，跨越阈值的提交可能
 
 ## 8. 执行清单
 
-按 H0 → H1 → H2 → H3 → H4 → H5 → H6 → H7 → H8 执行。每阶段以之前阶段的退出条件为前置。以同一分支的可复现版本保存阶段对照，逻辑切换与纯搬迁分开审查。阶段通过不代表独立上线。涉及尚未切换的消费者时允许临时单向 re-export，始终只有一个写入实现和一个实际通知者。
+### 2027-01-02 实施结果
+
+[开发记录与完整数据](../devlog/2027-01-02-Harness与Core收敛.md)列出双端测量方法、真实模型和固定回放、数据库实验、客户端验证及例外。第 2 节保留原始基线，第 3.4 节为实际表与端口归属。第 4 节是设计时的映射，实际入口以本表和[架构索引](../architecture/README.md)为准。已核对开发分支，独立工作树保留，不合并。
+
+| 阶段 | 实施结果 | 核查入口或限制 |
+| --- | --- | --- |
+| H0 | 隔离两端对照，梳理表、权限、租约和终态来源 | 第 3.4、6.2 节和下方验收表 |
+| H1 | 轮次推进、工具调用、可见结果、提交回执及投影分离 | [Harness](../../packages/agent/src/harness/) 下的 execution、lifecycle、persistence、events |
+| H2 | 双端运行存储、互动凭据、上下文和子任务归 Store | [存储包](../../packages/agent-store/src/)，业务端口留在 [Core 会话域](../../packages/core/src/sessions/) |
+| H3 | 宿主装配、Worker 及观测独立，调度契约共享 | [Host](../../packages/agent-host/src/)、[调度](../../packages/agent/src/harness/scheduling/)。Win 打包及完整 Web 镜像仍须独立验证 |
+| H4 | 提交与消费解耦，沿用事务意图和原渠道队列，按租约认领并核对未知结果 | [副作用](../../packages/agent/src/harness/effects/) 与 [持久状态](../../packages/agent-store/src/effects/)，未向真实 IM 账号发送 |
+| H5 | 统一终态通知策略、选窗和多标签去重，保留旧事件补读和流式展示 | [策略](../../packages/agent/src/harness/notifications/policy.ts)，五种外部来源走契约测试，Electron 核对播放请求 |
+| H6 | 已评估额外刷页并按 H6.4 撤回，保留自动检查点 | 并发回放的超标项仅记录，不改变持久性或增加数据库 Worker |
+| H7 | 移除 Core 旧 Agent 导出、双端重复实现与反向依赖 | [包边界与入口](../agent/00-INDEX.md)，同步构建、监听、打包和回归清单 |
+| H8 | 已做双端回归、真实模型、固定回放及同库双向回退 | 第 9.2 节区分可重复结果、环境限制和未验证项，未满足全部归档条件 |
+
+勾选表示本轮完成相应实现或实验。尚需平台实测、发布制品或跨日观测的整项保留未勾选。H6.2 已按 H6.4 的预设退出条件关闭，后续若有新的阻塞证据再评估。
 
 ### H0 · 锁定基线和数据边界
 
-- [ ] **H0.1** 记录版本、已有差异、包清单、构建入口和工作区所有权。核对实际源码、导出、Worker 产物、测试与文档链接，隔离无关修改。
-- [ ] **H0.2** 按第 3.3 节逐表列出读写函数、SQL 方言、owner 条件、事务范围、调用方和目标端口。逐个复核原存储包的事务首参、自持事务与跨表访问。将新增例外和裁定补在本节。
-- [ ] **H0.3** 枚举每个终态生产者和消费者，覆盖执行、取消、启动失败、恢复、人工确认、外部 Agent、IM、后台唤醒。为通知矩阵、事件顺序、事务回滚和重放编写行为测试。
-- [ ] **H0.4** 用第 9 节方法采集两端原始分布，标注冷轮、缓存、磁盘压力和缺失事件。记录当前跳过与失败项及原因。
+- [x] **H0.1** 记录版本、已有差异、包清单、构建入口和工作区所有权。核对实际源码、导出、Worker 产物、测试与文档链接，隔离无关修改。
+- [x] **H0.2** 按第 3.3 节逐表列出读写函数、SQL 方言、owner 条件、事务范围、调用方和目标端口。逐个复核原存储包的事务首参、自持事务与跨表访问。将新增例外和裁定补在本节。
+- [x] **H0.3** 枚举每个终态生产者和消费者，覆盖执行、取消、启动失败、恢复、人工确认、外部 Agent、IM、后台唤醒。为通知矩阵、事件顺序、事务回滚和重放编写行为测试。
+- [x] **H0.4** 用第 9 节方法采集两端原始分布，标注冷轮、缓存、磁盘压力和缺失事件。记录当前跳过与失败项及原因。
 
 **退出条件**：每条关键写路径有唯一责任方，基线可重跑，错误通知、跨账号投递和遗漏历史能让对应测试失败。
 
 ### H1 · 确立共享提交与事件契约
 
-- [ ] **H1.1** 在 Harness 定义结果、提交计划、持久化回执和投影契约。建立终态转换表，区分工具回合、等待交互、后台等待、终态和未知结果。
-- [ ] **H1.2** 从 `loop.ts` 提取状态推进、`resolveCompletion` 与 Finalizer。复用现有编码、历史投影和事件 ID，旧 Runtime 入口仅调用新实现。
-- [ ] **H1.3** 以现有两端 Store 为适配器验证同一提交计划。加入阶段观测、老事件缺字段解码及提交失败注入。新通知策略先比对决策，禁止并行发声。
-- [ ] **H1.4** 对照历史、用量、审批、游标、模型绑定和恢复结果。测试提交不明时禁止再次执行，提交后通知异常仍可读到最终消息。
+- [x] **H1.1** 在 Harness 定义结果、提交计划、持久化回执和投影契约。建立终态转换表，区分工具回合、等待交互、后台等待、终态和未知结果。
+- [x] **H1.2** 从 `loop.ts` 提取状态推进、`resolveCompletion` 与 Finalizer。复用现有编码、历史投影和事件 ID，旧 Runtime 入口仅调用新实现。
+- [x] **H1.3** 以现有两端 Store 为适配器验证同一提交计划。加入阶段观测、老事件缺字段解码及提交失败注入。新通知策略先比对决策，禁止并行发声。
+- [x] **H1.4** 对照历史、用量、审批、游标、模型绑定和恢复结果。测试提交不明时禁止再次执行，提交后通知异常仍可读到最终消息。
 
 **退出条件**：一条权威终态路径可同时驱动两端，旧客户端仍可恢复，数据库结构与前端可观察行为保持兼容。
 
 ### H2 · 一次迁出双端状态存储
 
-- [ ] **H2.1** 将 `subagent-store` 改名为 `agent-store`，保留所有子 Agent 存储、传输、授权和服务契约。同步 workspace、依赖、锁文件、exports、构建及开发监听，验证现有端口护栏。
-- [ ] **H2.2** 迁入 SQLite 准入、租约、协调、历史、Outbox、续接、恢复和保留策略。把工作区、附件、消息写入和索引调用改成注入端口，保持锚点与同事务约束。
-- [ ] **H2.3** 同步迁入 PostgreSQL 实现。分离 PoolClient 事务、唯一冲突映射、用量与授权，不让共享层持有 WebHost 配置。运行两方言同一契约测试。
-- [ ] **H2.4** 迁入交互确认、凭据消费、上下文源和概览。验证拒绝、过期、重复确认、撤权以及缺少后端时拒绝执行。逐一清理跨域直接 SQL。
-- [ ] **H2.5** 用注入端口改造 Core 的 `sessions/{reports,native-inbox,interaction-history,session-tools,activity}`；确认旧路径只做单向转出，禁止宿主间复制 Store。
+- [x] **H2.1** 将 `subagent-store` 改名为 `agent-store`，保留所有子 Agent 存储、传输、授权和服务契约。同步 workspace、依赖、锁文件、exports、构建及开发监听，验证现有端口护栏。
+- [x] **H2.2** 迁入 SQLite 准入、租约、协调、历史、Outbox、续接、恢复和保留策略。把工作区、附件、消息写入和索引调用改成注入端口，保持锚点与同事务约束。
+- [x] **H2.3** 同步迁入 PostgreSQL 实现。分离 PoolClient 事务、唯一冲突映射、用量与授权，不让共享层持有 WebHost 配置。运行两方言同一契约测试。
+- [x] **H2.4** 迁入交互确认、凭据消费、上下文源和概览。验证拒绝、过期、重复确认、撤权以及缺少后端时拒绝执行。逐一清理跨域直接 SQL。
+- [x] **H2.5** 用注入端口改造 Core 的 `sessions/{reports,native-inbox,interaction-history,session-tools,activity}`；确认旧路径只做单向转出，禁止宿主间复制 Store。
 
 **退出条件**：两端写入经新 Store 完成，事务冲突和故障注入下无部分提交。旧数据库可原样打开，历史会话、子 Agent 回执和模型续接可恢复。
 
 ### H3 · 统一宿主装配与 Worker
 
-- [ ] **H3.1** 建立 `agent-host`，接管 Worker 协议、命令分发、外部读取、工具所有者、场景装配和 LoopScope 桥。将业务目录调用逐一改到公开子路径。
-- [ ] **H3.2** 拆分桌面 Runner 和 Web 运行重建。切换桌面 `run/{runner,session-runs,subagent-runtime}` 与 Web `startup/agent.ts`、`run/{runtime,lifecycle,reconstruct}` 的实际构造入口。
-- [ ] **H3.3** 统一同会话互斥、跨会话有界调度及恢复策略，复用原有并发预算。区分线程入口与纯调度逻辑，确保长任务不阻塞取消、审批或输入反馈。
+- [x] **H3.1** 建立 `agent-host`，接管 Worker 协议、命令分发、外部读取、工具所有者、场景装配和 LoopScope 桥。将业务目录调用逐一改到公开子路径。
+- [x] **H3.2** 拆分桌面 Runner 和 Web 运行重建。切换桌面 `run/{runner,session-runs,subagent-runtime}` 与 Web `startup/agent.ts`、`run/{runtime,lifecycle,reconstruct}` 的实际构造入口。
+- [x] **H3.3** 统一同会话互斥、跨会话有界调度及恢复策略，复用原有并发预算。区分线程入口与纯调度逻辑，确保长任务不阻塞取消、审批或输入反馈。
 - [ ] **H3.4** 核对消息编解码、进程启动和关闭、意外退出、旧客户端协商、开发热更新、Web 镜像及桌面 sidecar。运行真实双端入口的冒烟测试。
 
 **退出条件**：Desktop、WebHost 和 Worker 使用同一装配契约。无宿主反向依赖、无凭据进入事件、无过期进程仍认领新任务。
 
 ### H4 · 解耦后处理与可靠投递
 
-- [ ] **H4.1** 拆解 `context.afterFinal` 与宿主完成回调，逐项登记业务结果、触发资格、重试、取消、恢复和最小数据需求。区分必须保存的压缩状态与可重建维护。
-- [ ] **H4.2** 验证已有 Outbox、IM、Inbox 和反思队列能否承载必要意图。缺少同事务记录或幂等键时先解决存储契约，禁止以丢弃 Promise 代替可靠入队。
-- [ ] **H4.3** 按目标串行认领投递，按资源版本合并可替代维护。隔离消费者故障、限制并发、处理结果未知和重启扫描。记录积压年龄和退避。
-- [ ] **H4.4** 注入 IM 超时、反思失败、提交后进程退出、远端已收但 ACK 丢失。核实用户可继续对话，任务可核对，模型和工具不重跑。移除同步阻塞的旧回调。
+- [x] **H4.1** 拆解 `context.afterFinal` 与宿主完成回调，逐项登记业务结果、触发资格、重试、取消、恢复和最小数据需求。区分必须保存的压缩状态与可重建维护。
+- [x] **H4.2** 验证已有 Outbox、IM、Inbox 和反思队列能否承载必要意图。缺少同事务记录或幂等键时先解决存储契约，禁止以丢弃 Promise 代替可靠入队。
+- [x] **H4.3** 按目标串行认领投递，按资源版本合并可替代维护。隔离消费者故障、限制并发、处理结果未知和重启扫描。记录积压年龄和退避。
+- [x] **H4.4** 注入 IM 超时、反思失败、提交后进程退出、远端已收但 ACK 丢失。核实用户可继续对话，任务可核对，模型和工具不重跑。移除同步阻塞的旧回调。
 
 **退出条件**：慢网络不进入终态关键路径，可靠意图可恢复，通知与业务投递互不改变对方结果。
 
 ### H5 · 统一通知与客户端状态
 
-- [ ] **H5.1** 落地第 6 节纯函数和拒绝原因。将 `onReplyCommitted`、`desktopReply` 中的业务判断切到唯一入口。旧信号仅作为版本兼容的传输适配。
-- [ ] **H5.2** Desktop 分离状态广播与选窗提醒。Web 对齐 SSE、快照、恢复标记和多标签去重。接入应用级协调器，注销账号与窗口监听器。
-- [ ] **H5.3** 核对五种外部 Agent 的原生结果、IM 入站、父子回报和后台唤醒。每个来源只注册一个有效提醒生产者，缺失可信标识时不猜测成功。
-- [ ] **H5.4** 保留 `eventsOnly`、回执缺失补读及旧客户端路径。验证页面重挂载、分离面板切换、生成动画、长列表、工具摘要、链接胶囊与滚动位置。
-- [ ] **H5.5** 通过矩阵后删除重复的声音入口、组件内业务判断和旧去重状态。记录提醒候选数、抑制原因及最终播放请求数。
+- [x] **H5.1** 落地第 6 节纯函数和拒绝原因。将 `onReplyCommitted`、`desktopReply` 中的业务判断切到唯一入口。旧信号仅作为版本兼容的传输适配。
+- [x] **H5.2** Desktop 分离状态广播与选窗提醒。Web 对齐 SSE、快照、恢复标记和多标签去重。接入应用级协调器，注销账号与窗口监听器。
+- [x] **H5.3** 核对五种外部 Agent 的原生结果、IM 入站、父子回报和后台唤醒。每个来源只注册一个有效提醒生产者，缺失可信标识时不猜测成功。
+- [x] **H5.4** 保留 `eventsOnly`、回执缺失补读及旧客户端路径。验证页面重挂载、分离面板切换、生成动画、长列表、工具摘要、链接胶囊与滚动位置。
+- [x] **H5.5** 通过矩阵后删除重复的声音入口、组件内业务判断和旧去重状态。记录提醒候选数、抑制原因及最终播放请求数。
 
 **退出条件**：合资格的实时完成只请求一次，静默、取消、重放和其他账号不误响。关闭提醒不影响消息、状态或 IM。
 
 ### H6 · 治理存储峰值
 
-- [ ] **H6.1** 单独冻结本阶段前版本，标定实际 WAL 参数、页大小、自动检查点、RPC 排队、长读者与其他写入负载。用隔离副本交替对照，确认提交峰值的触发条件。
-- [ ] **H6.2** 在通用 SQLite Runtime 注册单一维护调度器。按第 7.1 节实施空闲合并、压力升级、忙退避、关闭注销及可回退配置。保留原持久性等级。
-- [ ] **H6.3** 分别测试长读者、连续写入、跨阈值、低磁盘空间、取消、正常关闭与异常重启。验证完整性、下一轮延迟和 WAL 增长，避免把等待转移到下一次输入。
-- [ ] **H6.4** 对照 WebHost 池等待与事务延迟，确认共享提交计划没有引入额外往返。若 SQLite 方案无稳定收益，撤掉无效调度，记录是否需要独立数据库 Worker 及未达指标。
+- [x] **H6.1** 单独冻结本阶段前版本，标定实际 WAL 参数、页大小、自动检查点、RPC 排队、长读者与其他写入负载。用隔离副本交替对照，确认提交峰值的触发条件。
+- [x] **H6.2** 已按 H6.4 撤回。隔离验证空闲维护方案后保留现有 SQLite 自动检查点。未在产品注册新调度器，第 7.1 节参数仅供实验。
+- [x] **H6.3** 分别测试长读者、连续写入、跨阈值、低磁盘空间、取消、正常关闭与异常重启。验证完整性、下一轮延迟和 WAL 增长，避免把等待转移到下一次输入。
+- [x] **H6.4** 对照 WebHost 池等待与事务延迟，确认共享提交计划没有引入额外往返。若 SQLite 方案无稳定收益，撤掉无效调度，记录是否需要独立数据库 Worker 及未达指标。
 
 **退出条件**：有可复验的因果证据与保护策略。若尾延迟仍不达标，保留阻塞项，不以平均值或关闭自动检查点结项。
 
 ### H7 · 删除旧路径与收紧依赖
 
-- [ ] **H7.1** 按第 4 节逐项核对迁移映射。迁走剩余 `run/`、`runner/`、`runner.ts` 和 `core.ts` 中的执行逻辑。核实 `runtime.ts` 仍需的辅助调用。零消费者后删除旧入口。
-- [ ] **H7.2** 移除 Core 中 Agent 实现和 `host/{run,context,scenes,memory,tools}` 的 Agent 转出，保留真实业务导出。删除旧 `./agent` 子路径前核对 apps、测试、脚本、插件、构建和发布制品。
-- [ ] **H7.3** 审核 `sessions/{decisions,approval,interaction-history,activity,tool-event-details}` 与 memory、RAG、MCP、技能、知识库。按写入所有权处理，不因文件名含 agent 就搬走领域工具。清除 Core 对 Store、Host 的依赖。
-- [ ] **H7.4** 更新依赖边界测试、测试元数据、包图、导出声明、生产入口、监听与打包清单。排除旧 dist 和工作区软链接导致的假通过。
+- [x] **H7.1** 按第 4 节逐项核对迁移映射。迁走剩余 `run/`、`runner/`、`runner.ts` 和 `core.ts` 中的执行逻辑。核实 `runtime.ts` 仍需的辅助调用。零消费者后删除旧入口。
+- [x] **H7.2** 移除 Core 中 Agent 实现和 `host/{run,context,scenes,memory,tools}` 的 Agent 转出，保留真实业务导出。删除旧 `./agent` 子路径前核对 apps、测试、脚本、插件、构建和发布制品。
+- [x] **H7.3** 审核 `sessions/{decisions,approval,interaction-history,activity,tool-event-details}` 与 memory、RAG、MCP、技能、知识库。按写入所有权处理，不因文件名含 agent 就搬走领域工具。清除 Core 对 Store、Host 的依赖。
+- [x] **H7.4** 更新依赖边界测试、测试元数据、包图、导出声明、生产入口、监听与打包清单。排除旧 dist 和工作区软链接导致的假通过。
 
 **退出条件**：干净安装与构建通过，旧包名、临时 re-export、重复 SQL、旧通知入口无运行时消费者。没有双写、双订阅或循环依赖。
 
 ### H8 · 一次统一验收
 
 - [ ] **H8.1** 跑第 9 节自动化、双端真实入口、IM 与外部 Agent 验收，关联每项失败、跳过、复测结果和责任模块。
-- [ ] **H8.2** 使用 H0 与最终产物复测全部性能指标，附 H6 独立对照。复核追踪脱敏、动画和长期运行资源占用。
-- [ ] **H8.3** 演练第 10 节回退和在途恢复。核对数据库、队列、历史、权限与重复通知。
-- [ ] **H8.4** 更新架构、双语专题、开发规范、测试索引与 devlog。补上最终目录、实际偏差和证据链接，复核每个任务后按目录规范归档。
+- [ ] **H8.2** 双端对照与 H6 实验已完成，跨日观测待验证。使用 H0 与最终产物复测全部性能指标，附 H6 独立对照。复核追踪脱敏、动画和长期运行资源占用。
+- [x] **H8.3** 演练第 10 节回退和在途恢复。核对数据库、队列、历史、权限与重复通知。
+- [ ] **H8.4** 文档与清单已更新，待联合验收后归档。更新架构、双语专题、开发规范、测试索引与 devlog。补上最终目录、实际偏差和证据链接，复核每个任务后按目录规范归档。
 
 **退出条件**：必做任务全部有证据，无未解决的权限、数据、功能或性能阻塞。验收与生产发布分别记录。
 
@@ -488,12 +527,12 @@ SQLite 默认自动检查点阈值约为 1,000 页，跨越阈值的提交可能
 
 | 验收项 | 基线 | 候选 | 证据与结论 |
 | --- | --- | --- | --- |
-| 双端自动化与架构边界 | H0 采集 | 待执行 | 待核验 |
-| Desktop 首轮、连续轮与 WAL 压力 | H0、H6 采集 | 待执行 | 待核验 |
-| WebHost 并发、事务和队列 | H0 采集 | 待执行 | 待核验 |
-| 通知、动画、输入和多端恢复 | H0 采集 | 待执行 | 待核验 |
-| IM、子 Agent、外部 Agent 与崩溃恢复 | H0 采集 | 待执行 | 待核验 |
-| 干净构建、打包与回退演练 | H0 采集 | 待执行 | 待核验 |
+| 双端自动化与架构边界 | 对齐共同基线失败与分支修复 | Core 3,119、桌面 598、共享 UI 专项 783 项通过 | 平台补测、失败项和跳过见[回归记录](../devlog/2027-01-02-Harness与Core收敛.md#客户端和回归) |
+| Desktop 连续轮 | 236 / 425 / 360 ms | 27 / 23 / 24 ms | 真实 MiniMax 1、3、5 并发，模型结束至提交中位数 |
+| WebHost 连续轮 | 315 / 667 / 953 ms | 31 / 26 / 48 ms | 同口径。固定回放 5 并发连续轮 P50 为 85 ms，记录偏差 |
+| 通知、动画、输入 | 播放请求 1 / 5 / 9 | 0 / 2 / 4 | 焦点会话静默，后台各请求一次。保留动画，输入到双帧 P95 不超过 13.3 ms |
+| IM、子任务与外部 Agent | 保留授权与独立回执 | 自动化覆盖来源与重放 | 未验证真实渠道外发及全部外部账号原生重连 |
+| 交付与回退 | 旧版隔离库各 500 条历史 | 新旧互读，桌面 506、WebHost 510 条 | 两端同库回退通过。Windows 交付、跨日长稳与全套镜像不作通过声明 |
 
 ### 9.3 责任文档
 
@@ -513,4 +552,4 @@ SQLite 默认自动检查点阈值约为 1,000 页，跨越阈值的提交可能
 
 **回退演练顺序**：停止新认领 → 记录活动租约、游标和队列水位 → 排空或安全暂停 → 验证前一版本能读取新记录 → 整套切回 → 核验历史、通知去重和待投递回执 → 恢复准入。未确认兼容时保持暂停并人工核对，禁止以恢复旧快照覆盖最新用户写入。
 
-**当前结论**：设计与清单待评审。只有 H0–H8 完成、实测证据齐备并经确认后，才能按[重构文档规范](README.md)归档。独立远程 Worker 和业务域拆包继续作为未来架构选项，当前不宣称已实现。
+**当前结论**　独立工作树已完成主体迁移和性能对照。H6 的附加刷页方案已撤回。未验证的发布平台、长稳及真实渠道验收保留在 H3、H8，不将本次结果作为发布批准。按[重构文档规范](README.md)暂留本目录。独立远程 Worker 和业务域拆包属于未来选项。

@@ -7,6 +7,10 @@ description: 前端开发约定。Vue 3 script setup、TypeScript 严格模式�
 
 排查首屏、切页、滚动或输入卡顿时，按[性能技能](../performance/SKILL.md)选择前端对照，保留交互和动画语义。
 
+## Agent 终态展示
+
+实时提醒复用 `chatReplySound`。按账号、平台、会话、Run 或投递和交互 ID 合并。窗口和账号变化时注销旧视图。快照、补读和重连不重播声音。测试同时覆盖当前聚焦视图、后台会话、分离窗口、旧事件与跨标签重复投递。不要用最后一个文本增量、附件加载或动画结束来推断 Run 已提交。
+
 ## Agent 会话命名
 
 GuguChat 当前会话编排使用 `sessions/useChatSession`，列表和切换使用 `sessions/useChatSessions`，执行流放在 `run/`，展示与消息操作放在 `messages/`。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。

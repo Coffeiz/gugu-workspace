@@ -24,8 +24,8 @@ flowchart TB
 ```
 
 - **桌面**由 [启动模块](../../../apps/desktop/src/main/startup/agent.ts) 在已有账号子进程内创建 Worker。独占实例才恢复中断的 Run。并发恢复共用一次执行，失败可重试。关停拒绝新请求，等待接单结束，再由宿主停止在途运行。
-- **Web Host** 由 [运行生命周期](../../../apps/web-host/src/modules/agent/run/lifecycle.ts) 直接装配 [持久调度器](../../../packages/agent/src/worker/dispatch.ts)。业务库未就绪时保留管理入口。恢复完成后开始调度。PostgreSQL 保存执行事实和租约，Redis 传递唤醒，丢失通知仍能补读。
-- **传输**沿用桌面 RPC 和 Web 持久调度。可选的 [JSONL 入口](../../../packages/agent/src/worker/stdio.ts) 另行验证握手、账号授权、代次、幂等、事件续订和排空。它的进程内事件缓存不能代替持久事件库。两端均未另起独立 JSONL 服务。
+- **Web Host** 由 [运行生命周期](../../../apps/web-host/src/modules/agent/run/lifecycle.ts) 直接装配 [持久调度器](../../../packages/agent-host/src/worker/dispatch.ts)。业务库未就绪时保留管理入口。恢复完成后开始调度。PostgreSQL 保存执行事实和租约，Redis 传递唤醒，丢失通知仍能补读。
+- **传输**沿用桌面 RPC 和 Web 持久调度。可选的 [JSONL 入口](../../../packages/agent-host/src/worker/stdio.ts) 另行验证握手、账号授权、代次、幂等、事件续订和排空。它的进程内事件缓存不能代替持久事件库。两端均未另起独立 JSONL 服务。
 - **业务边界**见 [Agent 包](../../../packages/agent/README.md)。模型运行、可移植工具及权限策略归 Agent，宿主注入各域服务，Core 持有事务、权限与操作收据。旧目录和临时转发文件已删除。
 
 ### 故障验收与回退
@@ -33,7 +33,7 @@ flowchart TB
 | 场景 | 验收证据 |
 | --- | --- |
 | 桌面并发与接管 | [WAL 双连接](../../../packages/core/tests/agent/run/sqlite-run-store.test.ts) 验证同一运行只能取得一份租约、过期接管及旧租约迟到释放。仅在事务开始前遇到锁竞争时返回未认领，事务内错误继续上抛。 |
-| 启动和关闭 | [接单与恢复](../../../packages/agent/tests/worker.test.ts)、[并发启停](../../../packages/core/tests/agent/run/dispatch-supervisor.test.ts) 覆盖并发启动、恢复重试、停止接单和重启。桌面运行时、会话流及账号工作区通过本地测试。 |
+| 启动和关闭 | [接单与恢复](../../../packages/agent-host/tests/worker.test.ts)、[并发启停](../../../packages/core/tests/agent/run/dispatch-supervisor.test.ts) 覆盖并发启动、恢复重试、停止接单和重启。桌面运行时、会话流及账号工作区通过本地测试。 |
 | 多实例与断线 | [Web 运行测试](../../../apps/web-host/tests/agent/run) 和 [IM 恢复](../../../apps/web-host/tests/im/gateway/interactions/recover.test.ts) 在隔离 PostgreSQL 与 Redis 上通过，覆盖租约竞争、通知丢失、重放、取消、停机和确认恢复。 |
 | 构建 | 删除隔离环境中 Agent 与业务契约的构建产物后从 Core 重建成功。脚本、宿主类型、依赖边界与测试登记均需随入口变动复查。 |
 

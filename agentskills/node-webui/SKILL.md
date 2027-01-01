@@ -9,6 +9,11 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 调整准入、RPC、缓存或持久化性能时，按[性能技能](../performance/SKILL.md)核对共享层和宿主差异，保持授权、事务与恢复语义。
 
+## Harness 写入边界
+
+- 执行、终态和通知资格进 `packages/agent/src/harness/`。租约、版本、事件、交互消费与协作回执进 `packages/agent-store/`。进程协议、调度、渠道与事务端口装配进 `packages/agent-host/`。Core 维护业务操作，禁止反向依赖 Store 或 Host，也不恢复旧转出。
+- 跨域的历史和必要投递意图必须用调用者的同一事务。先核对 owner、锚点和执行版本，提交成功后才发布。远端结果未知时先核对回执，不能重新执行或盲发。详见[架构边界](../../docs/agent/02-ARCHITECTURE.md)。
+
 ## Agent 会话命名
 
 Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读取使用 `SessionDirectoryPort`，跨会话搜索使用 `SessionSearchPort`。平台私聊和群聊使用 `ImConversationScope`。迁移 0080 后只使用 `agent_sessions`、`agent_messages.message_seq` 等新表列。检索来源与导出格式独立于表名。参见[会话架构](../../docs/agent/02-ARCHITECTURE.md)。
@@ -38,13 +43,13 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 
 | 契约 | 复用入口 |
 |---|---|
-| PostgreSQL 事务、唯一键错误 | `apps/web-host/src/adapters/database/postgres-transaction.ts`：`withPostgresTransaction`；`apps/web-host/src/adapters/database/postgres-errors.ts`：`isPostgresUniqueViolation` |
+| PostgreSQL 事务、唯一键错误 | `apps/web-host/src/adapters/database/postgres-transaction.ts`：`withPostgresTransaction`；`packages/database/src/postgres/errors.ts`：`isPostgresUniqueViolation` |
 | 路径包含判断、owner ID 规范化、提交后 best-effort | `apps/web-host/src/shared/path-safety.ts`：`isPathWithin`；`apps/web-host/src/shared/owner-context.ts`：`normalizeOwnerId`；`apps/web-host/src/shared/best-effort.ts`：`runBestEffort` |
 | Cookie 解析、请求元数据 | `apps/web-host/src/http/cookies.ts`：`parseCookieHeader`；`apps/web-host/src/http/request.ts`：`writeRequestMetadata`（`limitHeaders` 用于 trim 并限制文件写入头长） |
 | 日期键与 UTC 时间格式化 | `apps/web-host/src/shared/date-time.ts`：`dateKeyInTimeZone`、`addUtcDaysToDateKey`、`startOfDateKeyInTimeZone`、`toUtcIsoWithOffset` |
 | Admin HTTP 错误、通用密钥遮蔽 | `apps/web-host/src/modules/admin/errors.ts`；`@gugu/core/shared/secret-mask`：`maskSecret` |
-| Agent 媒体载荷清理 | `packages/core/src/agent/context/messages/`：`sanitizeMediaPayload` |
-| Agent 持久 Run 与交互 | `@gugu/core/agent` 提供 `createAgentRunReconstructor` 和 `createAgentRunEventStream`，持久动作消费使用 `@gugu/core/agent/interactions/consume-action`。Host 提供可信来源和身份、owner 查询、事务、租约及唤醒端口。 |
+| Agent 媒体载荷清理 | `packages/agent/src/context/messages/`：`sanitizeMediaPayload` |
+| Agent 持久 Run 与交互 | `@gugu/agent/harness/lifecycle/reconstruct` 和 `@gugu/agent/harness/events/event-stream` 分别提供重建与按游标订阅，持久动作消费使用 `@gugu/agent/interactions/consume-action`。Host 提供可信来源和身份、owner 查询、事务、租约及唤醒端口。 |
 | 文件 owner 校验、正向 Undo 写入、项目查询与时间戳格式化 | `apps/web-host/src/modules/files/store.ts`；`apps/web-host/src/modules/undo/record.ts`；`apps/web-host/src/modules/projects/store.ts`：`readProjectFileCount`、`projectExistsForOwner`、`projectTimestamp` |
 | 日历事件投影与持有查询 | `packages/core/src/calendar/event-projection.ts`：数据库行、DTO 与 Undo 快照投影；Core 日历读写端口执行 owner 限定查询 |
 | 项目公开 DTO 与时间投影 | `packages/core/src/projects/project-projection.ts`：`projectResponse`，读写与恢复事件共同复用；`packages/core/src/shared/timestamps.ts`：严格 UTC 微秒解析，`data/codec.ts`保留兼容出口，公开 ISO 与数据库/Undo 编码分开 |
@@ -56,14 +61,14 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 | 普通笔记生命周期 | `packages/core/src/mind/note-lifecycle.ts`：精确软删/恢复与最近gugu目标解析；`note-mutations-sql.ts`：共享CAS/Undo和借用事务，快照保留非零微秒；回执复用note-read的detail投影 |
 | 画布放置与几何 | `packages/core/src/mind/canvas-layout.ts`：世界坐标/端点纯规则；`canvas-placement.ts`：借用事务创建canvas_note、引用和视图，复用原SQL服务，不在工具里复制数据库业务 |
 | Agent画布批量编辑 | `packages/core/src/mind/canvas-edits.ts`：布局、视图移除、画布便签字段更新复用原SQL服务和外层事务；工具组持久收据与Undo共同提交，事件在提交后发布 |
-| Agent画布候选和技能元数据目录 | `packages/core/src/mind/canvas-read.ts`：owner限定候选检索及旧分页探测；`packages/core/src/agent/skills/user-read.ts`：Markdown head定义和含停用项的用户Skill元数据，不使用可加载catalog替代管理目录 |
-| 用户 Skill 写入 | `packages/core/src/agent/tools/skill-management/file-port.ts` 将文件技能变更纳入 Run 收据事务；REST 使用同一文件文档与文件撤销存储。Host 提供当前租约的授权、文件操作和提交后通知。 |
+| Agent画布候选和技能元数据目录 | `packages/core/src/mind/canvas-read.ts`：owner限定候选检索及旧分页探测；`packages/agent/src/skills/user-read.ts`：Markdown head定义和含停用项的用户Skill元数据，不使用可加载catalog替代管理目录 |
+| 用户 Skill 写入 | `packages/core/src/skills/tools-file-port.ts` 将文件技能变更纳入 Run 收据事务；REST 使用同一文件文档与文件撤销存储。Host 提供当前租约的授权、文件操作和提交后通知。 |
 | Unicode 数字分类与转换 | `packages/core/src/shared/unicode-decimal.ts`：固定 Unicode 16 分类，区分 Nd 十进制和更宽泛的数字字符；工具整数/日期/行号与项目编号共用，不使用 Node 较新 Unicode 属性扩大可接受输入；Python 格式的代码生成脚本仅为维护工具，不是运行依赖 |
 
 | IM 身份与入站规则 | `packages/core/src/im/access.ts`、`inbound-preflight.ts`、`inbound-batch.ts`、`shortcut.ts`：可信 Bot 对照后的角色/工具/上下文、控制消息优先、批次排序和快捷意图；Host 必须提供当前权限、冻结的取消目标和真实消费事务，不能把纯规则当认证 |
-| IM 场景权限 | `packages/core/src/agent/scenes/im/`：`tools.ts` 统一工具策略，`owner/`、`member/` 放角色权限，`memory.ts` 统一记忆检索范围；Host 提供可信身份/配置并执行 owner 限定的数据访问，不能复制 Core 的角色/范围决策 |
+| IM 场景权限 | `packages/agent/src/scenes/im/`：`tools.ts` 统一工具策略，`owner/`、`member/` 放角色权限，`memory.ts` 统一记忆检索范围；Host 提供可信身份/配置并执行 owner 限定的数据访问，不能复制 Core 的角色/范围决策 |
 | IM 上下文、引用与检索 | `apps/web-host/src/modules/im/gateway/context-services.ts`、`context-reference-codec.ts`、`memory-search.ts`、`group-context.ts`：真实业务来源、附件归属、当前Run租约及群/记忆scope；检索Schema与执行复用同一ToolRegistry，成员白名单不能因端口可用而扩大 |
-| IM 注意力与成功送达 | `packages/core/src/im/attention/directive.ts`、`im/run-delivery.ts`：冻结决策/回复门与可携带证据的投递契约；Host `attention-runtime.ts`、`pending-ask-dispatch.ts`、`attention-ledger.ts` 提供真实覆盖/当前策略/内部唤醒/原子accepted事实，不能用assistant历史、入站布尔或缺失Redis证明补齐 |
+| IM 注意力与成功送达 | `packages/agent/src/shared/im-attention.ts`、`im/run-delivery.ts`：冻结决策/回复门与可携带证据的投递契约；Host `attention-runtime.ts`、`pending-ask-dispatch.ts`、`attention-ledger.ts` 提供真实覆盖/当前策略/内部唤醒/原子accepted事实，不能用assistant历史、入站布尔或缺失Redis证明补齐 |
 | IM 持久流式 | `gateway/platforms/feishu/persistent.ts`、`platforms/qq/persistent.ts`、`platforms/telegram/persistent.ts` 共用Run投递器及 `delivery/store.ts` 平台独立加密/CAS；QQ只用可信Markdown＋开关，不能在旧正文/流收据未决时切换发送器。TG draft不等同最终送达，保活与外层收据SQL共用FIFO，Host在释放投递租约前close排空。未知副作用不重发；投递表由统一数据库迁移显式创建，启动仅检查 |
 | IM 即时反馈与成员恢复 | Core `im/shortcut.ts` 即时表情及 `im/access.ts` 展示策略；Host `connections.ts` 只在新鲜永久准入后反馈，QQ附件按可信群策略/格式与Bot目标冷却，失败不吞消息。`production-reflection-bindings.ts:rebuildMemberSnapshot` 仅从真实owned checkpoint按原member scope恢复，公开group无快照仍defer，不能借owner权限 |
 | Web / IM Provider 配置 | `apps/web-host/src/modules/agent/llm/settings.ts`：固定提示词、版本密钥和有效模型解析；来源各自绑定访问范围，IM 不复用 Web 的 owner/私聊特例 |
@@ -73,7 +78,7 @@ Agent 持久化会话使用 `Session`，一次执行使用 `Run`，列表和读�
 | IM daily沉淀 | Core `memory/im-group-daily-compaction.ts` / `owner-daily-compaction.ts`：群100条、owner50条触发，冻结旧尾部、最旧100条批次、不同日期保留规则与有界历史参考；Host `gateway/memory/daily.ts` / `memory/owner.ts` / `memory/files.ts`：独立真实Provider、前后授权、CAS和逐响应用量。持久调度复用`memory/jobs.ts`，不得把群私人召回开关当作owner学习禁令、借主快照/工具补造维护输入、丢掉坏JSON已产生的数值用量或把缺报当零 |
 | IM owner周期维护 | Core `memory/owner-periodic.ts`：profile/pattern独立100/+30/7天/失败1小时门限及输出校验；Host `gateway/memory/periodic.ts` / `memory/files.ts`：正式提示词、最多一次结构纠正、列表和metadata CAS。复用加密Job和owner锁；仅活跃owner反思后登记，不新增全局模型扫描。无计划的未知请求结果不重发，数据库已有计划优先恢复，费用共用`reflection-usage.ts`，不得以缺报冒充零 |
 | Redis RESP 与连接规则 | `apps/web-host/src/adapters/cache/redis-protocol.ts`：有界 RESP、命令编码、URL/TCP/TLS；订阅使用 `redis-live-subscription.ts`，IM Streams 使用 `redis-stream-commands.ts`，未知写结果不得自动重发 |
-| 凭据交互提交事务 | `apps/web-host/src/modules/agent/interactions/secrets.ts`：`consumeSecretInteractionLocked` 借用同一事务；Web 全字段和 IM 私聊逐字段输入均复用校验/加密/恢复门 |
+| 凭据交互提交事务 | `packages/agent-store/src/interaction/postgres/secrets.ts`：`consumeSecretInteractionLocked` 借用同一事务；Web 全字段和 IM 私聊逐字段输入均复用校验/加密/恢复门 |
 
 新增稳定复用入口时，在本节补充契约与路径；删除或迁移入口时同步更新，避免清单过期。
 

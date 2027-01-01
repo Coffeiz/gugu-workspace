@@ -6,6 +6,8 @@ This document describes the **shared session rendering architecture and interact
 
 For wire events and persisted history, see [Message protocol](09-MESSAGE-PROTOCOL.md). For client drivers and process lifecycle, see [External agents](14-EXTERNAL-AGENTS.md).
 
+[Core](../../../packages/core/src/sessions/) owns messages and user anchors. [Store](../../../packages/agent-store/src/run/) owns run versions, event sequences, continuation and deduplication. Restore reading position on remount, reconcile snapshots and advance live events by cursor. Recovery cannot create another success notification.
+
 ## Turn rendering structure
 
 ```mermaid
@@ -80,6 +82,6 @@ Items placed in Artifacts are hidden from the regular tool list so they are neve
 | Work Summary, allowlist & trailing replies | [turnSummary.ts](../../../apps/ui/src/shared/components/common/chat/messages/tools/turnSummary.ts) | [turn-summary.test.ts](../../../apps/ui/tests/chat/turn-summary.test.ts) |
 | Collapse animation & reading anchor | [useTurnCollapse.ts](../../../apps/ui/src/shared/components/common/chat/messages/tools/useTurnCollapse.ts) | [turn-summary.test.ts](../../../apps/ui/tests/chat/turn-summary.test.ts) |
 | Timeline container & rendering | [ChatMessageList.vue](../../../apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue) | — |
-| Artifacts & image-gen placeholder | [turnArtifacts.ts](../../../apps/ui/src/shared/components/common/chat/messages/artifacts/turnArtifacts.ts) | — |
+| Artifacts & image-gen placeholder | [turnArtifacts.ts](../../../apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts) | — |
 | Composer, attachments & approval menu | [ChatComposer.vue](../../../apps/ui/src/shared/components/common/chat/composer/ChatComposer.vue) | [approval-mode.test.ts](../../../packages/external-agents/tests/approval-mode.test.ts) |
 | Approval IR & driver declarations | [ir.ts](../../../packages/external-agents/src/shared/ir.ts) / [ui.ts](../../../packages/external-agents/src/shared/ui.ts) | [approval-mode.test.ts](../../../packages/external-agents/tests/approval-mode.test.ts) |

@@ -6,6 +6,8 @@
 
 后端事件流与持久化历史见[消息协议](09-MESSAGE-PROTOCOL.md)，客户端驱动与进程生命周期见[桌面外部智能体](14-EXTERNAL-AGENTS.md)。
 
+会话消息与用户锚点由 [Core](../../packages/core/src/sessions/) 管理。运行版本、事件序号、续接和去重由 [Store](../../packages/agent-store/src/run/) 管理。重挂载先恢复阅读位置并校准快照。实时事件按游标推进，补读不得产生新的成功提醒。
+
 ## 一轮对话的渲染结构
 
 ```mermaid
@@ -80,6 +82,6 @@ flowchart TD
 | 工作摘要区、白名单与连续正文保留 | [turnSummary.ts](../../apps/ui/src/shared/components/common/chat/messages/tools/turnSummary.ts) | [turn-summary.test.ts](../../apps/ui/tests/chat/turn-summary.test.ts) |
 | 收起动画与阅读位置保护 | [useTurnCollapse.ts](../../apps/ui/src/shared/components/common/chat/messages/tools/useTurnCollapse.ts) | [turn-summary.test.ts](../../apps/ui/tests/chat/turn-summary.test.ts) |
 | 会话时间线容器与渲染编排 | [ChatMessageList.vue](../../apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue) | — |
-| 产物区与生图状态占位 | [turnArtifacts.ts](../../apps/ui/src/shared/components/common/chat/messages/artifacts/turnArtifacts.ts) | — |
+| 产物区与生图状态占位 | [turnArtifacts.ts](../../apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts) | — |
 | 输入框、附件态与授权菜单 | [ChatComposer.vue](../../apps/ui/src/shared/components/common/chat/composer/ChatComposer.vue) | [approval-mode.test.ts](../../packages/external-agents/tests/approval-mode.test.ts) |
 | 授权 IR 定义与驱动声明 | [ir.ts](../../packages/external-agents/src/shared/ir.ts) / [ui.ts](../../packages/external-agents/src/shared/ui.ts) | [approval-mode.test.ts](../../packages/external-agents/tests/approval-mode.test.ts) |

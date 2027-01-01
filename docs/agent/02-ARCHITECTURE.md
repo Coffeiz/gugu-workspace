@@ -2,11 +2,24 @@
 
 [目录](00-INDEX.md) · [English](en/02-ARCHITECTURE.md)
 
+共享 Harness 负责执行循环、终态提交与实时提醒判断。`@gugu/agent-store` 负责 SQLite 和 PostgreSQL 检查点事务。`@gugu/agent-host` 装配桌面运行时与双端 Worker 入口。Core 提供事务内业务操作。直接从所属包导入，原 `@gugu/core/agent` 已移除。
+
 同一条消息从网页或桌面发出时，宿主负责核验身份和保存数据，Agent 负责组织模型与工具调用。沿这条边界可以定位两端行为差异。
 Web Host 与桌面共享内置 Agent 和协作契约。桌面另装配原生客户端。按改动范围阅读以下专题。
 
 [子 Agent](13-SUBAGENT.md) · [外部智能体](14-EXTERNAL-AGENTS.md) · [多智能体协作](15-AGENT-COLLABORATION.md)
 
+## 按写入职责定位
+
+| 要改什么 | 从哪里开始 | 需要保持的条件 |
+| --- | --- | --- |
+| 模型回合、工具调度和终态 | [execution](../../packages/agent/src/harness/execution/) → [lifecycle](../../packages/agent/src/harness/lifecycle/) → [persistence](../../packages/agent/src/harness/persistence/) | 纯决策不持有数据库、IPC 和客户端设置。发布前先等持久化回执 |
+| Run、续接、交互、协作投递 | [agent-store](../../packages/agent-store/src/) 的 run、interaction、subagent、sessions、effects | 按受信身份校验 owner、会话、执行版本和租约。只有当前写事务能确认结果 |
+| 消息、历史、附件、业务索引 | [Core 会话域](../../packages/core/src/sessions/) 和实际业务模块 | 同库写入用传入的事务和已复核的用户锚点。Core 不反向引用 Store 或 Host |
+| 桌面进程、Web 派发和关闭 | [agent-host](../../packages/agent-host/src/) 的 desktop、sqlite、postgres、worker | 宿主提供账户、模型、文件和渠道能力。按会话互斥，跨会话有界并发 |
+| 用户看到和听到的结果 | [通知策略](../../packages/agent/src/harness/notifications/policy.ts) → [客户端协调器](../../apps/ui/src/shared/utils/chatReplySound.ts) | 服务端决定资格，桌面主进程选窗，展示时核对当前账号、焦点和设置 |
+
+桌面开发与生产都从 `@gugu/agent-host/desktop/stdio` 和 `desktop/worker` 加载协议。Web [运行重建](../../apps/web-host/src/modules/agent/run/reconstruct.ts)注入 PostgreSQL、Redis、身份和渠道能力。生产构建先编译 Agent、Store 与 Core，再编译 Host。业务侧通过 [agent-ports.ts](../../packages/core/src/sessions/agent-ports.ts) 注入协作和会话操作。
 
 ## 会话与执行的命名
 
@@ -48,12 +61,15 @@ flowchart TD
 | --- | --- |
 | [Web Host](../../apps/web-host/src/) | Fastify 路由、会话认证、PostgreSQL 事务、Redis 协调和服务启停。`modules/agent/` 连接聊天用例，`modules/im/` 连接网关。 |
 | [Desktop](../../apps/desktop/src/main/) | Electron 主进程与本地 Core 宿主负责可信账号、SQLite、本机文件和平台权限。渲染层通过受限接口调用。 |
-| [Agent](../../packages/agent/src/) | `runtime.ts` 装配运行依赖，`chat-service.ts` 编排聊天，`runner.ts` 准备本轮执行，`runner/loop.ts` 推进模型循环，`run/` 管理事件、租约、检查点与恢复。 |
+| [Harness](../../packages/agent/src/harness/) | `runtime.ts` 连接上下文和 Provider，`chat-service.ts` 编排聊天，`create-harness.ts` 装配执行器，`execution/coordinator.ts` 协调各轮。终态只走同一个提交协议。 |
+| [Agent Store](../../packages/agent-store/src/) | 按方言管理准入、租约、检查点、Outbox、续接、交互与子任务。会话域在同一事务写入业务历史。 |
+| [Agent Host](../../packages/agent-host/src/) | 绑定平台凭据、执行端口、跟踪与调度，承载桌面 Worker 的 IPC 和标准输入输出。 |
+| [Core](../../packages/core/src/) | 管理业务实体、会话历史和资源授权，通过注入端口读取运行状态。 |
 | [Gateway](../../packages/gateway/) | 适配平台消息与投递，结合宿主核验过的身份和 [IM 场景](../../packages/agent/src/scenes) 参与运行。 |
 
 ## 对话中的文件产物
 
-[共享运行层](../../packages/agent/src/runner/loop.ts)将工具返回且已校验的文件、文件夹引用写入助手展示事件的 `files`。每项带有类型、名称、引用和来源工具调用编号。它们只用于展示，不进入待投递附件队列。实时事件与恢复后的时间线使用相同结构。
+[共享运行层](../../packages/agent/src/harness/execution/coordinator.ts)将工具返回且已校验的文件、文件夹引用写入助手展示事件的 `files`。每项带有类型、名称、引用和来源工具调用编号。它们只用于展示，不进入待投递附件队列。实时事件与恢复后的时间线使用相同结构。
 
 [共享产物提取](../../apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts)优先采用来源调用对应的引用，IM 批量回执只收集明确发送成功的项。按引用、附件编号或完整路径去重，同名文件可并存。正文网页链接只做导航，智能视图使用结构化对象引用，不扫描 HTML 重建旧卡，不迁移历史消息。
 
@@ -74,13 +90,13 @@ flowchart TD
 
 ## 跨会话投递的事务边界
 
-[共享工具](../../packages/agent/src/tools/agents/directory.ts)校验输入，[会话读取器](../../packages/core/src/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/modules/agent/run/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
+[共享工具](../../packages/agent/src/tools/agents/directory.ts)校验输入，[会话读取器](../../packages/agent-store/src/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts)，再由[本地调度](../../packages/agent-host/src/sqlite/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
 
 ## 源码入口
 
 核对聊天用例与宿主注入的端口。
 
-[`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`runtime.ts`](../../packages/agent/src/runtime.ts) → [`run/tool-ports.ts`](../../packages/agent/src/run/tool-ports.ts)
+[`chat-service.ts`](../../packages/agent/src/chat-service.ts) → [`runtime.ts`](../../packages/agent/src/runtime.ts) → [`harness/execution/tool-ports.ts`](../../packages/agent/src/harness/execution/tool-ports.ts)
 
 ## 从入口追踪运行与维护
 
@@ -94,7 +110,7 @@ flowchart TD
 | 子 Agent | 父运行委托与子会话身份，提交子运行结果 | 父会话唤醒由持久状态驱动 |
 | 跨会话投递 | 同一账号的目标会话，事务写入消息及待处理状态 | 按目标会话唤醒，不重复写入 |
 
-[调度执行器](../../packages/agent/src/run/dispatch-worker.ts)通过端口接收执行与恢复能力。[历史维护](../../packages/core/src/sessions/retention.ts)在事务内复核账号、来源、空闲、待处理消息和摘要窗口。维护异常不改变已提交的回答。补扫沿用相同规则。记忆提取与历史裁剪独立，检索共用[六类关系数据源](../../packages/core/src/rag/host-sources.ts)，记忆和知识的存储由宿主注入。
+[调度执行器](../../packages/agent/src/harness/scheduling/dispatch-worker.ts)通过端口接收执行与恢复能力。[历史维护](../../packages/core/src/sessions/retention.ts)在事务内复核账号、来源、空闲、待处理消息和摘要窗口。维护异常不改变已提交的回答。补扫沿用相同规则。记忆提取与历史裁剪独立，检索共用[六类关系数据源](../../packages/core/src/rag/host-sources.ts)，记忆和知识的存储由宿主注入。
 
 ### 智能视图与对象引用
 

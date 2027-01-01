@@ -19,6 +19,10 @@ LoopScope 是 Gugu 的开发、回归和运行排障工具，不是普通业务�
 - Gugu bridge 上报 trace 到 Collector 不需要把 Gugu 登录 Token 写入每条 Run。
 - Collector 默认绑定 `127.0.0.1`。如果部署到非本机网络，必须在部署层增加独立认证、来源限制和网络访问控制。
 
+## Harness 收尾观测
+
+用最后一个成功的 provider timing、`run.committed`、`run.published` 和 `notification.decided` 区分模型、事务、发布和展示资格。请求播放、客户端收到和真实音频输出要分别取证。队列记录只看类型、次数、年龄、退避与结果。不得记录消息、目标地址和原始异常。详见[测量边界](../../docs/agent/11-LOOPSCOPE.md)。
+
 ## 实现边界
 
 - token 数量仅来自 Provider usage。禁止引入本地 LLM tokenizer 或字符换算；缺失用量时不生成 token 指标。结构诊断可以记录字节数、字符数、消息数和摘要。

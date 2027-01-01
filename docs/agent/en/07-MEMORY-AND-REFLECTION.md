@@ -89,4 +89,4 @@ For example, “send weekly report” matches “send weekly report on Friday”
 
 Distinguish explicit edits, reflection and local file persistence.
 
-[`memory/remember.ts`](../../../packages/agent/src/memory/remember.ts) → [`memory/reflection.ts`](../../../packages/agent/src/memory/reflection.ts) → [`memory/desktop-files.ts`](../../../packages/core/src/memory/agent-desktop-files.ts)
+[`memory/remember.ts`](../../../packages/agent/src/memory/remember.ts) → [`memory/reflection.ts`](../../../packages/agent/src/memory/reflection.ts) → [`memory/agent-desktop-files.ts`](../../../packages/core/src/memory/agent-desktop-files.ts)

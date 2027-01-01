@@ -7,6 +7,10 @@ description: 排查 Gugu Desktop、WebHost 与共享层的启动慢、切页白�
 
 先写清用户在等什么。预览窗口可关闭、正文可读、交互流畅是三个终点。仅调查时给出证据和未确认项，用户要求修复时再修改代码。已有授权范围内复测，性能排查本身不授权使用真实账号、付费模型、生产数据或触发 CI。
 
+## Harness 计时
+
+从 `packages/agent/src/harness/persistence/commit.ts` 与 `packages/agent-store/src/run/{sqlite,postgres}/store.ts` 对齐事务边界。分开统计末次模型结束、提交完成、终态投影和客户端展示。重放、实际网络、并发编译与磁盘维护分组记录。SQLite 的 PASSIVE 也可能阻塞同步驱动，只有提前维护能稳定降低真实会话尾延迟且不转移到下一轮，才应默认启用。
+
 ## 选择排查入口
 
 从最贴近现象的一行开始。只有证据指向另一层时才增加阅读范围。

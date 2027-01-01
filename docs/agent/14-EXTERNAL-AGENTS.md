@@ -16,6 +16,8 @@ flowchart TD
   I --> V[桌面时间线与确认界面]
 ```
 
+五种驱动共用 [useExternalAgents](../../apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts)。全量列表只校准状态。增量刷新需看到相同 `deliveryId` 从运行态转为完成，待答还要有独立 `interactionId`。草稿、标识缺失和迟到快照不触发声音。未读状态独立维护。
+
 ## 驱动能力矩阵
 
 下表按[驱动声明](../../packages/external-agents/src/shared/ui.ts)、[连接探测](../../packages/external-agents/src/server/connection-manager.ts)和[原生适配器](../../packages/external-agents/src/server/drivers/native.ts)整理。它描述仓库支持的路径。现场还要核对当前版本握手、登录身份、模型目录和会话授权。
