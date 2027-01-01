@@ -40,11 +40,11 @@
       </template>
     </div>
     <div v-if="images.length && !hideViewedImages" class="viewed-images">
-      <button type="button" class="viewed-summary" :aria-expanded="imagesOpen" @click="imagesOpen = !imagesOpen">
-        <Icon name="file.image" :size="14" />
-        {{ t('chatUi.viewedImages', { count: images.length }) }}
+      <ChatActivityLine button class="viewed-summary" :aria-expanded="imagesOpen"
+        :label="t('chatUi.viewedImages', { count: images.length })" @click="imagesOpen = !imagesOpen">
+        <template #symbol><Icon name="file.image" :size="14" /></template>
         <FlipChevron :open="imagesOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
-      </button>
+      </ChatActivityLine>
       <Transition
         :css="false"
         @before-enter="prepareRevealEnter"
@@ -343,13 +343,6 @@ onScopeDispose(() => {
   inline-size: var(--chat-assistant-bubble-max-width, 88%);
   color: var(--content-secondary);
 }
-.viewed-summary {
-  display: inline-flex; align-items: center; gap: var(--space-xs); padding: 0 var(--space-sm);
-  min-height: var(--gugu-chat-tool-capsule-min-height); cursor: pointer;
-  background: transparent; border: 0; border-radius: var(--radius-sm);
-  color: var(--content-secondary); font-size: var(--font-size-xs);
-}
-.viewed-summary:hover { background: var(--surface-soft-hover); }
 .viewed-strip {
   display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-xs) 0 6px 14px;
   padding-inline-start: 12px; border-inline-start: 1px solid var(--panel-divider);

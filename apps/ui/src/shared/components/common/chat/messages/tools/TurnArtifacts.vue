@@ -19,11 +19,11 @@
       </template>
     </div>
     <div v-if="viewedItems.length" class="turn-artifacts-viewed">
-      <button type="button" class="viewed-summary" :aria-expanded="viewedOpen" @click="viewedOpen = !viewedOpen">
-        <Icon name="file.image" :size="14" />
-        {{ t('chatUi.viewedImages', { count: viewedItems.length }) }}
+      <ChatActivityLine button class="viewed-summary" :aria-expanded="viewedOpen"
+        :label="t('chatUi.viewedImages', { count: viewedItems.length })" @click="viewedOpen = !viewedOpen">
+        <template #symbol><Icon name="file.image" :size="14" /></template>
         <FlipChevron :open="viewedOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
-      </button>
+      </ChatActivityLine>
       <Transition
         :css="false"
         @before-enter="prepareEnter"
@@ -66,6 +66,7 @@ import ChatGeneratedImage from '../ChatGeneratedImage.vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import ArtifactFileCard from './ArtifactFileCard.vue'
 import type { TurnArtifactItem } from './turnArtifacts'
+import ChatActivityLine from './ChatActivityLine.vue'
 import ChatViewedImage from './ChatViewedImage.vue'
 import { useCollapseReveal } from './useCollapseReveal'
 
@@ -123,24 +124,6 @@ const sentItems = computed(() => props.artifacts.filter(
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-xs);
-}
-
-.viewed-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--content-secondary);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-}
-
-.viewed-summary:hover {
-  color: var(--content-primary);
 }
 
 .viewed-reveal {
@@ -150,6 +133,8 @@ const sentItems = computed(() => props.artifacts.filter(
 }
 
 .viewed-strip {
+  /* 将展开间距纳入裁剪层的高度，收起到 0 时一起消失。 */
+  padding-block-start: var(--space-xs);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);

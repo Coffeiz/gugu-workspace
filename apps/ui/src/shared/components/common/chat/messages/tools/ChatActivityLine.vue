@@ -2,8 +2,10 @@
   <component :is="button ? 'button' : 'div'" class="activity-line"
     :class="{ 'activity-summary': button }" :type="button ? 'button' : undefined">
     <span class="activity-symbol" :class="{ 'is-running': indicator === 'running' }" aria-hidden="true">
-      <span v-if="indicator === 'dots'" class="activity-dots"><i v-for="dot in 3" :key="dot" /></span>
-      <svg v-else-if="indicator === 'arrow'" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v6h8M9 6l3 3-3 3" /></svg>
+      <slot name="symbol">
+        <span v-if="indicator === 'dots'" class="activity-dots"><i v-for="dot in 3" :key="dot" /></span>
+        <svg v-else-if="indicator === 'arrow'" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v6h8M9 6l3 3-3 3" /></svg>
+      </slot>
     </span>
     <span class="activity-text" role="status" :aria-live="typing ? 'off' : undefined">
       <span v-if="typewritten" :key="motionKey" class="activity-label">
@@ -32,9 +34,10 @@ const props = withDefaults(defineProps<{
   reveal?: boolean
   motionKey?: string
   label: string
-  indicator: 'dots' | 'running' | 'arrow'
+  indicator?: 'dots' | 'running' | 'arrow'
 }>(), {
   reveal: undefined,
+  indicator: 'arrow',
 })
 
 const sweepStepMs = 35
