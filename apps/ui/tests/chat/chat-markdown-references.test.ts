@@ -222,7 +222,7 @@ it.each(['', '查看 @合成项目'])('正文为 %j 时保留未写进正文的�
   expect(chips.map(chip => findClickedChatReference(chip, references))).toEqual(references)
 })
 
-it('联网引用仅合并紧邻的匹配链接，普通网页链接保留，旧协议降为文本', () => {
+it('联网引用独立显示相邻的匹配链接，普通网页链接保留，旧协议降为文本', () => {
   const sources = readChatSources({ organic: [
     { link: 'https://a.example.test/a', site_name: '示例甲', title: '甲标题', snippet: '甲摘要' },
     { url: 'https://b.example.test/b', title: '乙标题', content: '乙摘要' },
@@ -232,9 +232,9 @@ it('联网引用仅合并紧邻的匹配链接，普通网页链接保留，旧�
   const decorated = decorateChatSources(renderChatMd(markdown), sources)
   const host = document.createElement('div')
   host.innerHTML = sanitizeChatHtml(decorated.html)
-  expect([...host.querySelectorAll('a')].map(anchor => anchor.textContent)).toEqual(['甲 +1', '普通', '另一篇'])
-  expect(decorated.groups.map(group => group.map(item => item.title))).toEqual([['甲标题', '乙标题'], ['另一篇']])
-  expect(decorated.groups.map(group => group.map(item => item.summary))).toEqual([['甲摘要', '乙摘要'], ['']])
+  expect([...host.querySelectorAll('a')].map(anchor => anchor.textContent)).toEqual(['甲', '乙', '普通', '另一篇'])
+  expect(decorated.links.map(item => item.title)).toEqual(['甲标题', '乙标题', '另一篇'])
+  expect(decorated.links.map(item => item.summary)).toEqual(['甲摘要', '乙摘要', ''])
 })
 
 it('主要来源独占一段时，下一段逐行排列的链接都显示为胶囊', () => {
@@ -290,7 +290,7 @@ it('来源段的未匹配网页链接使用简版胶囊，保留正文链接和�
   expect([...host.querySelectorAll('.chat-source-pill')].map(link => link.textContent)).toEqual(['已匹配', '补充报道', '带用户名', '带密码'])
   expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(link => link.textContent))
     .toEqual(['普通链接'])
-  expect(decorated.groups.map(([source]) => [source?.title, source?.site, source?.summary]))
+  expect(decorated.links.map((source) => [source?.title, source?.site, source?.summary]))
     .toEqual([['搜索标题', 'example.test', '搜索摘要'], ['补充报道', 'example.test', ''], ['带用户名', 'example.test', ''], ['带密码', 'example.test', '']])
 })
 
@@ -755,7 +755,7 @@ it('仅目标草稿可独立开启持续模式，无常规档位也能选择，�
   } finally { app.unmount(); host.remove() }
 })
 
-it('段后来源单独成行并合并相邻引用，换行前后的导航链接保持原位', () => {
+it('段后来源单独成行并独立显示相邻引用，换行前后的导航链接保持原位', () => {
   const host = document.createElement('div')
   const result = decorateChatSources(renderChatMd([
     '参见 [帮助](https://example.test/help)。',
@@ -763,8 +763,8 @@ it('段后来源单独成行并合并相邻引用，换行前后的导航链接�
     '下一步 [导航](https://example.test/next)。',
   ].join('\n')), [])
   host.innerHTML = sanitizeChatHtml(result.html)
-  expect(result.groups.map(group => group.map(source => source.title))).toEqual([['甲','乙']])
-  expect(host.querySelector('.chat-source-line')?.textContent?.trim()).toBe('来源：甲 +1')
+  expect(result.links.map(source => source.title)).toEqual(['甲', '乙', '甲'])
+  expect(host.querySelector('.chat-source-line')?.textContent?.trim()).toBe('来源：甲 乙 甲')
   expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(a => a.textContent)).toEqual(['帮助','导航'])
 })
 
@@ -999,18 +999,18 @@ it.each([true, false])('加粗来源标题单换行后十个全角竖线分隔�
     title: '搜索标题', snippet: '搜索摘要',
   }))) : []
   const row = urls.map((url, i) => `[报道${i}](${url})`).join('｜')
-  const { html, groups } = decorateChatSources(renderChatMd('**来源**：\n' + row + '\n继续阅读 [目录](https://example.test/index)'), sources)
+  const { html, links } = decorateChatSources(renderChatMd('**来源**：\n' + row + '\n继续阅读 [目录](https://example.test/index)'), sources)
   const host = document.createElement('div')
   host.innerHTML = sanitizeChatHtml(html)
   expect([...host.querySelectorAll<HTMLAnchorElement>('.chat-source-pill')].map(a => a.href)).toEqual(urls)
-  expect(groups.flat()[6]).toMatchObject({ title: '报道6', summary: '', url: urls[6] })
-  expect(groups.flat()[7]?.summary).toBe(withSearch ? '搜索摘要' : '')
+  expect(links[6]).toMatchObject({ title: '报道6', summary: '', url: urls[6] })
+  expect(links[7]?.summary).toBe(withSearch ? '搜索摘要' : '')
   expect(host.querySelector('a:not(.chat-source-pill)')?.textContent).toBe('目录')
 })
 
 it('跨段标题可跟加粗链接或多行引用，正文和下一段恢复导航样式', () => {
   const md = '### 参考文献\n\n**[甲](https://example.test/a)** ｜ [乙](https://example.test/b)\n[丙](https://example.test/c)\n\n[普通](https://example.test/d)'
-  expect(decorateChatSources(renderChatMd(md), []).groups.flat().map(s => s.title)).toEqual(['甲', '乙', '丙'])
+  expect(decorateChatSources(renderChatMd(md), []).links.map(s => s.title)).toEqual(['甲', '乙', '丙'])
 })
 
 it('纯链接行可由相邻的已知来源带出简版胶囊，不扩散至操作、正文或无证据的导航组', () => {
@@ -1019,8 +1019,8 @@ it('纯链接行可由相邻的已知来源带出简版胶囊，不扩散至操�
     '[甲](https://example.test/a)｜[下载](https://example.test/d)',
     '点这里 [甲](https://example.test/a)｜[帮助](https://example.test/help)',
     '[目录](https://example.test/index)｜[设置](https://example.test/settings)'].join('\n\n')
-  const { groups } = decorateChatSources(renderChatMd(md), sources)
-  expect(groups.flat().map(s => s.title)).toEqual(['左', '甲', '右', '甲', '甲'])
+  const { links } = decorateChatSources(renderChatMd(md), sources)
+  expect(links.map(s => s.title)).toEqual(['左', '甲', '右', '甲', '甲'])
 })
 
 it('追踪参数只影响外观匹配，业务参数、片段和原始目标保留，摘要只给精确网址', () => {
@@ -1029,9 +1029,9 @@ it('追踪参数只影响外观匹配，业务参数、片段和原始目标保�
   const sources = readChatSources([{ url: exact, title: '原始标题', snippet: '摘要', date: '2026-01-01' }])
   const hrefs = [exact, page + '?id=42', page + '?gclid=x&id=42', page + '?id=43', page, page + '?id=42#section', page + '?id=42&path=other']
   const md = hrefs.map((url, i) => `查看 [链接${i}](${url})`).join('\n\n')
-  const { groups } = decorateChatSources(renderChatMd(md), sources)
-  expect(groups.flat().map(s => s.url)).toEqual(hrefs.slice(0, 3))
-  expect(groups.flat().map(s => [s.title, s.summary, s.date])).toEqual([
+  const { links } = decorateChatSources(renderChatMd(md), sources)
+  expect(links.map(s => s.url)).toEqual(hrefs.slice(0, 3))
+  expect(links.map(s => [s.title, s.summary, s.date])).toEqual([
     ['原始标题', '摘要', '2026-01-01'], ['链接1', '', ''], ['链接2', '', ''],
   ])
 })

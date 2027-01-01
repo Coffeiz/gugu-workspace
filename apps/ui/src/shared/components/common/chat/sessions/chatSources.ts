@@ -239,7 +239,7 @@ function citationBrackets(anchor: Element) {
 }
 
 export function decorateChatSources(html: string, sources: readonly ChatSource[], { streamingSmart = false } = {}) {
-  const groups: ChatSource[][] = []
+  const links: ChatSource[] = []
   const root = document.createElement('div')
   root.innerHTML = sanitizeChatHtml(html)
   for (const element of root.querySelectorAll('[data-chat-source], .chat-source-pill')) {
@@ -319,19 +319,7 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
     }
     anchor.classList.remove('chat-inline-link')
     const first = withLinkTitle(matched, anchor)
-    const group = [first]
-    let sibling = anchor.nextSibling
-    while (sibling) {
-      const separator = sibling.nodeType === Node.TEXT_NODE && !sibling.textContent?.trim() ? sibling : null
-      const candidate = (separator ? separator.nextSibling : sibling) as Element | null
-      const source = match(candidate)
-      if (!source || !candidate) break
-      if (!group.some(item => item.url === source.url)) group.push(withLinkTitle(source, candidate))
-      sibling = candidate.nextSibling
-      candidate.remove()
-      separator?.parentNode?.removeChild(separator)
-    }
-    anchor.dataset.chatSource = String(groups.push(group) - 1)
+    anchor.dataset.chatSource = String(links.push(first) - 1)
     anchor.classList.add('chat-source-pill')
     const label = document.createElement('span')
     label.className = 'chat-source-title'
@@ -354,22 +342,15 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
       icon.append(image)
     }
     anchor.replaceChildren(icon, label)
-    if (group.length > 1) {
-      const count = document.createElement('span')
-      count.className = 'chat-source-count'
-      count.textContent = ` +${group.length - 1}`
-      anchor.append(count)
-    }
-    if (group.length > 1) anchor.setAttribute('aria-haspopup', 'dialog')
   }
-  if (streamingSmart) return { html: root.innerHTML, groups }
+  if (streamingSmart) return { html: root.innerHTML, links }
   // 普通链接只绑定预览，不折叠、不改变导航。动作组件不属于富文本。
   for (const anchor of root.querySelectorAll<HTMLAnchorElement>('.chat-smart-view .smart-rich a[href]:not([data-chat-source])')) {
     if (anchor.closest('pre, code, button, summary') || anchor.querySelector('img')) continue
     const url = sourceUrl(anchor.getAttribute('href'))
     if (!url) continue
     const source = linkSource(url)
-    anchor.dataset.chatSource = String(groups.push([withLinkTitle(source, anchor)]) - 1)
+    anchor.dataset.chatSource = String(links.push(withLinkTitle(source, anchor)) - 1)
   }
-  return { html: root.innerHTML, groups }
+  return { html: root.innerHTML, links }
 }
