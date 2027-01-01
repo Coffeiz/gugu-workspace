@@ -1,5 +1,6 @@
 import type { HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
 export { quotaPercent, resetParts, windowDuration, type QuotaWindow, type HarnessUsage } from '@gugu/model-gateway/providers/usage-quota'
+export { workspaceIdentity, sameWorkspaceIdentity, type WorkspaceStat } from './workspace-identity.js'
 import type { ApprovalMode, MediaContent } from './ir.js'
 import type { DisplayReference } from './turn-context.js'
 export { displayTurn, splitTurnContext, turnContextSuffix } from './turn-context.js'

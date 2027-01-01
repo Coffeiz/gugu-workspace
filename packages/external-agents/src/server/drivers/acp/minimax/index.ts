@@ -1,11 +1,11 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { realpath, stat } from 'node:fs/promises'
 import { LoginRequired } from '../../../codex-home.js'
 import { Rejected } from '../../../rpc.js'
 import type { AcpProvider } from '../providers.js'
 import { backgroundTaskNotice } from './notice.js'
 import { questionnaireHistory, questionnairePrompt } from './questions.js'
+import { readLocalProfileIdentity } from '../local-profile.js'
 
 const MINIMAX_PROFILE = 'gugu'
 
@@ -37,9 +37,6 @@ export const minimax: AcpProvider = {
         throw error
       }
     }
-    const root = join(homedir(), `.minimax-${MINIMAX_PROFILE}`)
-    const info = await stat(root, { bigint: true }).catch(() => null)
-    if (!info?.isDirectory()) throw new LoginRequired()
-    return JSON.stringify([await realpath(root), String(info.dev), String(info.ino), String(info.birthtimeNs)])
+    return readLocalProfileIdentity(join(homedir(), `.minimax-${MINIMAX_PROFILE}`))
   },
 }

@@ -27,6 +27,7 @@ import { Rpc, Frames, UnloadedThread, WriterBusy, Rejected } from '../src/server
 import { SessionModels } from '../src/server/drivers/models.js'
 import { pendingQuestion } from '../src/server/drivers/acp/antigravity/questions.js'
 import { interaction } from '../src/server/drivers/interaction.js'
+import { workspaceIdentity } from '../src/shared/workspace-identity.js'
 
 function mockCodexHistory(proto: NativeDriverClient) {
   vi.spyOn(proto, 'readCodexHistory').mockImplementation(async function (this: NativeDriverClient, ref) {
@@ -55,6 +56,35 @@ function fixture(file = ':memory:') {
   return { db, store, id, binding }
 }
 describe('本机投递与授权', () => {
+  it('系统升级改变设备号后仍识别原工作区，目录被替换时保持拒绝', async () => {
+    const { store, binding } = fixture()
+    const legacy = store.create({
+      ...binding, directory: 'first', workspace: '/合成/工作区', identity: '16777229.364381421', native: crypto.randomUUID(),
+    })
+    const replaced = store.create({
+      ...binding, directory: 'second', workspace: '/合成/工作区', identity: '16777229.364381421', native: crypto.randomUUID(),
+    })
+    const dirs: Record<string, { path: string; identity: string }> = {
+      first: { path: '/合成/工作区', identity: workspaceIdentity({ ino: 364381421n, birthtimeNs: 1700000000000000000n }) },
+      second: { path: '/合成/工作区', identity: workspaceIdentity({ ino: 364381429n, birthtimeNs: 1700000000000000000n }) },
+    }
+    const service = new ExternalService(store, async id => dirs[id]!, () => {})
+    const proto = NativeDriverClient.prototype
+    vi.spyOn(proto, 'probe').mockResolvedValue({ instance: binding.instance, version: '1' })
+    vi.spyOn(proto, 'verify').mockResolvedValue()
+    vi.spyOn(proto, 'readMessages').mockResolvedValue({ items: [] })
+    mockCodexHistory(proto)
+    try {
+      const ok = await service.invoke({ action: 'read', id: legacy.id }) as import('../src/shared/ui.js').ExternalSessionDetail
+      expect(ok.lastError).toBeUndefined()
+      const denied = await service.invoke({ action: 'read', id: replaced.id }) as import('../src/shared/ui.js').ExternalSessionDetail
+      expect(denied.lastError).toBeTruthy()
+    } finally {
+      service.close()
+      vi.restoreAllMocks()
+    }
+  })
+
   it('冷读取只返回本机摘要，空白或失效的目录不得触发原生投递', async () => {
     const { store, id } = fixture()
     let checks = 0

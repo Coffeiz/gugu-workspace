@@ -6,7 +6,7 @@ import { codexCatalog, validNativeId, type Presence } from '../catalog.js'
 import { openMcp, type McpBridge, type McpAccess } from '../mcp.js'
 import { toolUpdate, mergeTool, toolIdentity, dshHistoryTool } from './tools.js'
 import { execFile } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { Discovery } from '../discovery/index.js'
 import { nodeEntry } from '../discovery/executable.js'
 export { Missing } from '../discovery/index.js'
@@ -26,6 +26,9 @@ import { nativeProviders } from '../../shared/ui.js'
 import { SessionModels } from './models.js'
 import { PermissionStats, type Decision } from '../permissions.js'
 import { bridgePermission, interaction } from './interaction.js'
+import { acpInstance, fingerprint } from './acp/instance.js'
+
+export { fingerprint }
 
 // Codex 消息时间为毫秒，轮次时间为秒。ACP 回放可能完全没有消息时间。
 export function historyMessageTime(item: Frame, turn?: Frame): string | undefined {
@@ -48,7 +51,6 @@ export function historyMessageTime(item: Frame, turn?: Frame): string | undefine
   }
 }
 
-export const fingerprint = (value: string) => createHash('sha256').update(value).digest('hex')
 export { LoginRequired } from '../codex-home.js'
 export { Unsupported }
 export class NotActivated extends Error {}
@@ -287,12 +289,21 @@ export class NativeDriverClient implements AgentDriver {
     this.accountLabel = email ? email[1] + '***@' + email[2] : undefined
     const profile = this.provider?.profile?.() ?? this.accountScope
     const legacy = this.discovery.cache.instance(this.driver, this.binary, identity, profile)
-    if (this.driver !== 'antigravity' && this.driver !== 'dsh') return legacy
     const profiles = this.discovery.profiles
-    const instance = fingerprint(JSON.stringify(['acp-v2', this.driver, legacy,
-      this.driver === 'antigravity' ? profiles.agy : profiles.sessions]))
-    if (!this.instance && !this.closed) await profiles.migrate(this.driver, legacy, instance)
-    return instance
+    const knownLegacy = Object.values(this.discovery.cache.read(this.driver).aliases)
+    if (this.driver === 'antigravity' || this.driver === 'dsh') {
+      const instance = acpInstance(this.driver, legacy,
+        this.driver === 'antigravity' ? profiles.agy : profiles.sessions)
+      if (!this.instance && !this.closed) {
+        await profiles.migrate(this.driver, legacy, instance)
+        if (this.driver === 'dsh')
+          await profiles.reconcileLocalProfile('dsh', { identity, profile, binary: this.binary, instance, knownLegacy })
+      }
+      return instance
+    }
+    if (this.driver === 'minimax' && !this.instance && !this.closed)
+      await profiles.reconcileLocalProfile('minimax', { identity, profile, binary: this.binary, instance: legacy, knownLegacy })
+    return legacy
   }
   async verify(instance: string) {
     if (this.activation && !(await this.activation.ready())) throw new NotActivated()

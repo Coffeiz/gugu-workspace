@@ -170,9 +170,26 @@ export class Registry {
     this.db.prepare('UPDATE external_sessions SET instance=? WHERE owner=? AND id=? AND driver=? AND native=? AND instance=?')
       .run(instance, this.owner, b.id, b.driver, b.native, b.instance)
   }
+  moveInstances(driver: NativeDriver, from: readonly string[], instance: string) {
+    if (!from.length) return 0
+    const placeholders = from.map(() => '?').join(',')
+    const result = this.db.prepare(
+      `UPDATE external_sessions SET instance=? WHERE owner=? AND driver=? AND instance IN (${placeholders})`,
+    ).run(instance, this.owner, driver, ...from)
+    return Number(result.changes)
+  }
   hasInstance(driver: NativeDriver, instance: string) {
     return !!this.db.prepare('SELECT 1 FROM external_sessions WHERE owner=? AND driver=? AND instance=? LIMIT 1')
       .get(this.owner, driver, instance)
+  }
+  // 旧版工作区身份包含设备号，只用于核对同一目录的旧实例，不能用于生成新身份。
+  legacyWorkspaceDevices() {
+    const rows = this.db.prepare('SELECT DISTINCT identity FROM external_sessions WHERE owner=?')
+      .all(this.owner) as { identity: string }[]
+    return [...new Set(rows.flatMap(({ identity }) => {
+      const match = /^(\d+)\.(\d+)$/.exec(identity)
+      return match ? [match[1]!] : []
+    }))]
   }
   list() {
     return (this.db.prepare(select + ' ORDER BY s.updated DESC').all(this.owner) as unknown as Binding[]).map(displayBinding)

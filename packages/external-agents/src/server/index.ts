@@ -35,6 +35,7 @@ import type {
 import { Registry, waitBinding, deliveryFailure, blocked, draftSession, type Binding, type WorkspaceChange, type ExternalWait } from './store.js'
 import { canResumeAcp, NativeDriverClient, fingerprint } from './drivers/native.js'
 import { MissingHistory, Rejected, UnloadedThread, WriterBusy, str } from './rpc.js'
+import { sameWorkspaceIdentity } from '../shared/workspace-identity.js'
 export { Registry }
 export { ExternalDirectory, type LocalTools } from './directory.js'
 type Directory = { path: string; identity: string; name?: string }
@@ -448,7 +449,7 @@ export class ExternalService {
   }
   async root(b: Binding) {
     const dir = await this.directory(b.directory)
-    if (this.closed || dir.path !== b.workspace || dir.identity !== b.identity) throw new Error()
+    if (this.closed || dir.path !== b.workspace || !sameWorkspaceIdentity(b.identity, dir.identity)) throw new Error()
     return dir.path
   }
   // 仅读取当前投递的缓存卡片，禁止触发原生历史加载或返回标题、参数、输出。
@@ -816,7 +817,7 @@ export class ExternalService {
   async workspaceName(b: Binding) {
     if (b.directory === 'personal') return '个人文件'
     const current = await this.directory(b.directory)
-    if (current.identity !== b.identity || current.path !== b.workspace) throw new Error('工作区已变化')
+    if (!sameWorkspaceIdentity(b.identity, current.identity) || current.path !== b.workspace) throw new Error('工作区已变化')
     return current.name
   }
   async requestWorkspace(b: Binding, directory: string, self: boolean, request: string,

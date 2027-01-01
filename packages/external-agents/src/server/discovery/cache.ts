@@ -5,6 +5,10 @@ import type { ApprovalMode } from '../../shared/ir.js'
 import { normalizeApprovalMode, type NativeDriver } from '../../shared/ui.js'
 
 const hash = (parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+export const profileInstance = (id: NativeDriver, identity: string, profile: string) =>
+  hash(['profile-v1', id, identity, profile])
+export const legacyInstance = (id: NativeDriver, binary: string, identity: string) =>
+  hash([id, binary, identity])
 type RecordState = {
   enabled?: boolean
   showUsage?: boolean
@@ -58,11 +62,11 @@ export class DiscoveryCache {
   }
 
   instance(id: NativeDriver, binary: string, identity: string, profile: string) {
-    const stable = hash(['profile-v1', id, identity, profile])
+    const stable = profileInstance(id, identity, profile)
     const { aliases } = this.read(id)
     if (aliases[stable]) return aliases[stable]
     // 仅承接旧算法精确命中的绑定。一个旧实例不能由另一个账号或配置目录再次认领。
-    const old = hash([id, binary, identity])
+    const old = legacyInstance(id, binary, identity)
     if (this.bound(id, old) && !Object.values(aliases).includes(old)) {
       this.save(id, { aliases: { ...aliases, [stable]: old } })
       return old

@@ -1,11 +1,10 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { realpath, stat } from 'node:fs/promises'
-import { LoginRequired } from '../../../codex-home.js'
 import type { AgentMessage } from '../../../../shared/ir.js'
 import { runDshPlugin } from './plugin.js'
 import { readWallet } from './usage.js'
 import type { AcpProvider } from '../providers.js'
+import { readLocalProfileIdentity } from '../local-profile.js'
 
 export const dsh: AcpProvider = {
   requireReplay: false,
@@ -36,9 +35,6 @@ export const dsh: AcpProvider = {
   args: () => ['--profile', 'acp'],
   async identity() {
     // ACP 不返回云端账号。使用本机默认配置目录的身份，不读取模型凭据。
-    const root = join(homedir(), '.dsh')
-    const info = await stat(root, { bigint: true })
-    if (!info.isDirectory()) throw new LoginRequired()
-    return JSON.stringify([await realpath(root), String(info.dev), String(info.ino), String(info.birthtimeNs)])
+    return readLocalProfileIdentity(join(homedir(), '.dsh'))
   },
 }

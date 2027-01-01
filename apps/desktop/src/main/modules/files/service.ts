@@ -23,6 +23,7 @@ import { isRemoteFilesystem } from '../../platform/remote-filesystem.js'
 import { projectTarget, resolveProjectFileRoot, stageDesktopProjectDirectory, type ReadProjectFilesMetadata } from './project-root.js'
 import type { DesktopFileDirectory } from '@gugu/core/desktop'
 import { decodeFileReferenceId, encodeFileReferenceId } from '@gugu/core/file-reference'
+import { workspaceIdentity } from '@gugu/external-agents/contracts'
 
 export function encodeWorkspaceFileReferenceId(file: { directoryId: DesktopFileDirectory; relativePath: string }) {
   return encodeFileReferenceId(file)
@@ -2215,7 +2216,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const path = await workspaces.resolveRoot(binding)
       const info = await lstat(path, { bigint: true })
       if (!info.isDirectory() || info.isSymbolicLink()) throw new DesktopError('forbidden', '工作区目录已变化')
-      return { path, identity: `${info.dev}.${info.ino}`, name: binding.name }
+      return { path, identity: workspaceIdentity(info), name: binding.name }
     },
     async agentWorkspaceInstructions(directoryId: string) {
       try {
