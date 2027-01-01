@@ -6,7 +6,7 @@
 
 布局只遵循本轮规范，忽略历史示例中的其他布局写法。按内容写 `@section`，独立卡片直接连续写，客户端自动分列、补位与跨列。需要分栏时只写 `@grid(2)`，不手工分左右长列或嵌套网格。连续短指标直接写在同一层，客户端自动分组换行，不要逐个包裹。
 
-每行一个 `@组件(位置参数, 字段: 值)`，文本用双引号，数字裸写，逗号分隔。无参可省圆括号。子项放花括号内，右花括号独占一行。分区等组件的标题用首个参数或 `label`，勿写 `title:` 字段。禁止 JSON、HTML、脚本。每围栏最多 7 层、80 组件、30 对象引用，每组最多 24 项。
+每个 `@组件(位置参数, 字段: 值)` 另起一行，数字裸写，文本用双引号且不拆行。长参数可在逗号后换行，括号要配对。无参可省圆括号。子项放花括号内，右花括号独占一行。分区等组件的标题用首个参数或 `label`，勿写 `title:` 字段。禁止 JSON、HTML、脚本。每围栏最多 7 层、80 组件、30 对象引用，每组最多 24 项。
 
 ```gugu-ui
 @metric("交付总数", 24, unit: "件")
@@ -46,8 +46,8 @@
 - 单项详情、复数数组默认紧凑，可加 `density: detail/compact`。正整数 ID 用 `project`、`event`、`note`、`canvas`、`sticky`、`scheduled-task`、`client`（复数加 `s`，例外 `canvases`、`stickies`）；`skill` 用字符串 ID，`file`/`folder` 用 `/personal/`、`/project/`、`/workspace/` 逻辑路径。
 - 同一工作台用一个围栏和一个 `@panel`，内部用组件分区，不混排 Markdown。panel、section、collapse、table、list、chart 首参数都是可选标题，也可用 `label`，二选一。说明用 `detail`，图标用 `icon`。表格列名只用 `columns`，最多 8 列、24 行，每行值与列数相同。
 - 步骤、长文按顺序纵排，有先后关系的内容放在网格外。同类详情和紧凑列表相邻，文件与文件夹连续写。关联控件连续写，两个数字输入紧跟绑定它们的 ratio 指标，自动并排换行。短标签和按钮可用 `@row`。`@panel` 可加 `@header`、`@footer`（均须用花括号包裹子项且 `}` 独占一行，勿写 `@header("...")`）。
-- 普通 `@item("标题", detail: "说明")` 在顶层及 `@section`、`@stack`、`@collapse`、`@option` 内连续写即成列表；仅 `@grid`、`@row` 内须用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。
-- `@title("标题")`、`@text("正文")`、`@hint("辅助说明")`、`@quote("引文", source: "出处")`。行内可用 `**粗体**`、`*斜体*`、`~~删除~~`、反引号代码、`[文字](https://example.org)`、`==重点==`，独立高亮用 `@highlight("重点", color: teal)`。不写文字 variant。
+- 普通 `@item("标题", detail: "说明")` 在顶层及 `@section`、`@stack`、`@collapse`、`@option` 内连续写即成列表；仅 `@grid`、`@row` 内须用 `@list("标题")` 包裹，筛选/计数须显式 `@list(id: rows)`。长说明放 detail；列表行距可在 @list 上选 density: compact 或 detail，默认省略。
+- `@title("标题")`、`@text("正文")`、`@hint("辅助说明")`、`@quote("引文", source: "出处")`。行内可用 `**粗体**`、`*斜体*`、`~~删除~~`、反引号代码、`[文字](https://example.org)`、`==重点==`，独立高亮用 `@highlight("重点", color: teal)`。不写文字 variant。列表、时间线的标题与说明、表格文字和引文署名也支持行内格式。链接仅用无凭据的 HTTP(S)，按钮和已有操作的条目勿嵌链接。
 - `@metric("数量", 3)`、`@progress("进度", 3, max: 5)`（默认满值 100）。`@timeline("里程碑")` 下写 `@item("评审", when: "10:30")`。默认自适应，宽窗 2–5 个短节点横排，长内容或窄窗纵排；需要时指定 `orientation: vertical` 或 `horizontal`。
 - `@chart("销量", kind: bar)` 下写 `@point("周一", 3)`（`line` 同理，`pie` 非负）。折线、柱状概览加 `compact: true`，需刻度或明细时省略。多系列 `bar`/`line` 加横轴刻度 `labels: ["1月","2月"]`（不是系列名），下写 `@series("销量", [2,3])`，`values` 须与 `labels` 等长，缺值用 `null`，不混用 `point`/`filter`。
 - `color` 默认自动，限 `amber`/`sage`/`teal`/`sky`/`indigo`/`lavender`/`rose` 或 `accent`/`info`/`success`/`warning`/`danger`。多系列写在 `series`，饼图写在 `point`。

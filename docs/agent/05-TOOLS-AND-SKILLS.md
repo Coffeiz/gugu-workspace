@@ -119,9 +119,13 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 ### 业务对象展示
 
-咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。面板用 `@header` 和 `@footer`。
+咕咕和外部智能体 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。面板用 `@header` 和 `@footer`。
 
 文字用 `@title("交付进度")`、`@text("正文")`、`@hint("今日更新")`，替代原来的文字 `variant` 写法。引用用 `@quote("保留暖光", source: "策展人", color: teal)`，署名可省略。文字字符串内可用 `**粗体**`、`*斜体*`、`~~删除线~~`、反引号代码、`[说明](https://example.org)` 和 `==重点==`。独立高亮用 `@highlight("已确认", color: teal)`。仅显式书写且不含账号密码的 HTTP(S) 链接可点击。HTML 和 Markdown 图片按原文显示。
+
+行内格式也适用于列表和时间线的标题与说明、表头、单元格及引文署名。按钮、徽标、指标名、清单和已有操作的条目只保留链接文字。数值、标识符与绑定不解析富文本。仅链接文字计入显示长度，地址单独限制为 4096 个字符。常规条目标题建议不超过 160 字，说明和单元格不超过 320 字，正文不超过 1000 字。超出时仍保留全文，普通文字提供展开按钮，操作行直接换行。整个围栏仍受原有容量限制。
+
+列表默认使用标准间距。`@list("摘要", density: compact)` 收紧行距，`density: detail` 加大行距。无效密度回到默认值并提示。不要给每条 `@item` 单独配置密度。可在参考页「文字测试台」对照三档行距与行内格式。
 
 **普通列表**　在围栏顶层、`@section` 或 `@stack` 直接连续写 `@item`，每段自动形成一个列表。其他组件会结束当前列表。说明文字用 `detail`，不需要填充数值。网格单元中直接放列表时用 `@list("标题")`。筛选和计数用显式 `@list(id: rows)`，筛选项提供数值 `value`。`checked` 属于 `@checklist`，`when`、`status` 属于 `@timeline`，`scores` 属于 `@ranking`。
 
@@ -176,7 +180,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 `@metric("数量", bind: count(rows))` 可前向引用同视图的 `@list(id: rows, filter: lte(x))`，其中 x 是滑块 id，每个 item 提供数值 value。统计的是当前通过筛选的行数。checklist 的 count 和 sum 统计已勾选项。比例 `bind: ratio(x,y)` 支持滑块与数字输入，分母为零时显示破折号。缺失引用会提示修正，不按邻近关系推断。
 
-先写摘要，随后用 `gugu-ui` 围栏。每行一个组件，圆括号传参，花括号包裹子项，右花括号独占一行，缩进只影响阅读。多根纵排，主对象用 `@project(11)`，同类列表用 `@projects([11,12])`，可加 `density: detail`。步骤、长文和宽表保持单列。将独立分区直接放入双列网格，避免手动分组为左右两栏。`switch` 使用 2–6 个短标题选项。文件用 `@file("/personal/评审/清单.pdf")`，文件夹列表用 `@folders(["/personal/评审"])`。跳转用 `@button("查看", open: "project:11")`，扫码用 `bind-im: qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。
+先写摘要，随后用 `gugu-ui` 围栏。每个组件另起一行，圆括号内的参数、数组和绑定可跨行，允许尾逗号和右圆括号单独成行。双引号字符串本身不可跨行。流式按完整调用显示，错误定位到调用起始行。终稿仅为单字符串展示文字补缺失的右括号，恢复为纯文本，动作、条件和引用不补全。列表或时间线的无效外链禁用并提示。花括号包裹子项，右花括号独占一行，缩进只影响阅读。多根纵排，主对象用 `@project(11)`，同类列表用 `@projects([11,12])`，可加 `density: detail`。步骤、长文和宽表保持单列。将独立分区直接放入双列网格，避免手动分组为左右两栏。`switch` 使用 2–6 个短标题选项。文件用 `@file("/personal/评审/清单.pdf")`，文件夹列表用 `@folders(["/personal/评审"])`。跳转用 `@button("查看", open: "project:11")`，扫码用 `bind-im: qq`。禁止拼接应用协议链接。`open_item` 的 `kind` 和 `referenceId` 供宿主打开文件，不能替代智能视图的逻辑路径。实际发送仍调用 `send_item`，避免重复展示。IM 使用渠道支持的正文和附件。
 
 `color` 可选项目色 `amber / sage / teal / sky / indigo / lavender / rose` 或主题语义色 `accent / info / success / warning / danger`。文本、指标、进度条、滑块及单系列折线图或柱图直接设置。多系列图逐个写 `@series("计划", [2,3], color: indigo)`，饼图逐个写 `@point("已完成", 6, color: teal)`。同类跨图可显式复用同色。省略或未知颜色按默认规则处理，筛选不改变扇区与图例的对应关系。详见[组件和示例](../../packages/core/resources/prompts/smart_view.md)。
 
