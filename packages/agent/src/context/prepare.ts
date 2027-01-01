@@ -5,7 +5,7 @@ import { projectAgentToolBrief } from '../capabilities/brief.js'
 import type { CanonicalMessage,CanonicalSourceLoaderResult,CapabilityCatalog,ContextData,ContextLoadPolicy,CurrentTurnSources,HistoryIdentity,Json,PreparationIdentity,PreparedToolDefinition,RunCapabilities,RunIdentity,SessionSnapshotState } from '../models.js'
 import { AgentRunError,isEarlyExit } from '../models.js'
 import { recordAgentObservation } from '../observation.js'
-import type { AgentObservationPort } from '../observation.js'
+import type { AgentObservationPort, ContextTimer } from '../observation.js'
 import { copy,portableSnapshot,stableJson } from './history/canonical-history.js'
 import { loadSessionHistory } from './history/ordering.js'
 import type { CanonicalContextPorts,CanonicalRunPreparationPorts,CapabilityPreparationPorts,ContextDataPorts,ContextServices,ContextSourcePorts,PreparationPorts,SessionSnapshotPorts } from '../ports.js'
@@ -13,9 +13,16 @@ import { buildRunRagContext,currentRunQuery } from './assemble.js'
 
 /** 权限策略由可信Host计算；受限群成员只能读取自己的scope记忆与时区，不能触碰owner域。 */
 interface ContextSourceTrace {
+  timed?: ContextTimer
   identity: RunIdentity
   observation?: AgentObservationPort
   now(): number
+}
+
+const sourceStages: Record<string, `${string}_ms`> = {
+  loadTimezone: 'timezone_ms', loadProjects: 'projects_ms', loadEvents: 'events_ms', loadNotes: 'notes_ms',
+  loadFilesOverview: 'files_ms', loadStylePreferences: 'preferences_ms', loadImChannels: 'channels_ms',
+  loadMemory: 'memory_source_ms', loadImMemory: 'im_memory_ms', loadKnowledge: 'knowledge_ms',
 }
 
 const contextSourceNames: Record<string, string> = {
@@ -55,7 +62,8 @@ function loadContextSource<T extends Json>(trace: ContextSourceTrace | undefined
 export async function loadContextData(identity: HistoryIdentity, policy: ContextLoadPolicy, ports: ContextDataPorts, signal?: AbortSignal, query = '', trace?: ContextSourceTrace): Promise<ContextData> {
   signal?.throwIfAborted()
   const read = <T extends Json>(loader: string, input: Record<string, unknown>, load: () => Promise<T>, sourceSignal = signal): Promise<T> =>
-    loadContextSource(trace, loader, input, load, sourceSignal)
+    loadContextSource(trace, loader, input, () => trace?.timed
+      ? trace.timed(sourceStages[loader]!, load) : load(), sourceSignal)
   const userTimezone = await read('loadTimezone', {}, () => ports.loadTimezone(identity, signal))
   signal?.throwIfAborted()
   if (!policy.loadOwnerContext) {
@@ -121,9 +129,9 @@ export async function loadContextData(identity: HistoryIdentity, policy: Context
  * RAG由prepareContext在相同有效历史与排他水位上构建一次，不在来源阶段重复召回。
  */
 export function createCanonicalSourceLoader(ports: ContextSourcePorts, observation?: AgentObservationPort): {
-  load(identity: RunIdentity, signal: AbortSignal): Promise<CanonicalSourceLoaderResult>
+  load(identity: RunIdentity, signal: AbortSignal, timed?: ContextTimer): Promise<CanonicalSourceLoaderResult>
 } {
-  return { load: (identity, signal) => prepareRunContextSources(identity, ports, signal, observation) }
+  return { load: (identity, signal, timed) => prepareRunContextSources(identity, ports, signal, observation, timed) }
 }
 
 /** 供可信 Host 与来源加载器共用；scope key 不得包含凭据或明文隐私。 */
@@ -134,7 +142,7 @@ export function contextAccessScopeHash(identity: HistoryIdentity, selection: Pic
     scene: agentSceneFingerprint(selection.scene), scope_key: selection.contextScopeKey ?? 'owner', load_owner_context: selection.contextPolicy.loadOwnerContext, memory_enabled: selection.contextPolicy.memoryEnabled })
 }
 
-export async function prepareRunContextSources(identity: RunIdentity, ports: ContextSourcePorts, signal?: AbortSignal, observation?: AgentObservationPort): Promise<CanonicalSourceLoaderResult> {
+export async function prepareRunContextSources(identity: RunIdentity, ports: ContextSourcePorts, signal?: AbortSignal, observation?: AgentObservationPort, timed?: ContextTimer): Promise<CanonicalSourceLoaderResult> {
   const scope = copy(identity)
   signal?.throwIfAborted()
   const original = await ports.readSnapshot(copy(scope), signal)
@@ -149,7 +157,8 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
   let currentTurnPromise: Promise<CurrentTurnSources> | null = null
   const readCurrentTurn = (requestSignal?: AbortSignal) => currentTurnPromise ??= (() => {
     const startedAt = ports.now()
-    return ports.currentTurn(copy(scope), requestSignal ?? signal).then(value => {
+    const turn = () => ports.currentTurn(copy(scope), requestSignal ?? signal)
+    return (timed ? timed('current_input_ms', turn) : turn()).then(value => {
       const endedAt = ports.now()
       recordAgentObservation(observation, {
         identity: scope, kind: 'context', name: 'Current message and attachment preparation',
@@ -185,7 +194,7 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
         const current = await readCurrentTurn(requestSignal)
         requestSignal?.throwIfAborted()
         const data = await loadContextData(copy(scope), selection.contextPolicy, ports.data, requestSignal,
-          current.currentUser?.rawText ?? current.query ?? '', { identity: scope, observation, now: ports.now })
+          current.currentUser?.rawText ?? current.query ?? '', { identity: scope, observation, now: ports.now, timed })
         requestSignal?.throwIfAborted()
         const payload = ports.builder.buildSnapshot(copy(data), copy(selection), copy(scope))
         const assembledAt = ports.now()
@@ -233,7 +242,8 @@ export async function prepareRunContextSources(identity: RunIdentity, ports: Con
   try {
     history = await loadSessionHistory(scope, {
       read: async (_, requestSignal) => {
-        const read = await ports.historyReader.read(copy(scope), requestSignal, baseline)
+        const readHistory = () => ports.historyReader.read(copy(scope), requestSignal, baseline)
+        const read = await (timed ? timed('history_ms', readHistory) : readHistory())
         return { ...read, baselineSeq: Math.max(read.baselineSeq, baseline) }
       },
       ...(ports.historyReader.hydrateReferences ? { hydrateReferences: (_, rows, requestSignal) => ports.historyReader.hydrateReferences!(copy(scope), rows, requestSignal) } : {}),

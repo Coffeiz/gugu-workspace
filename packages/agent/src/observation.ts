@@ -28,3 +28,31 @@ export function recordAgentObservation(port: AgentObservationPort | undefined, e
   if (!port) return
   try { port.record(event) } catch { /* 观测失败不能影响 Agent Run。 */ }
 }
+
+export type ContextTimer = <T>(stage: `${string}_ms`, load: () => Promise<T>) => Promise<T>
+
+/** 每次加载独立计时。只记录阶段耗时，并行项不可相加。 */
+export async function observeContextLoad<T>(identity: RunIdentity, signal: AbortSignal, port: AgentObservationPort | undefined,
+  operation: (timed: ContextTimer) => Promise<T>): Promise<T> {
+  if (!port) return operation((_, load) => load())
+  const startedAt = Date.now()
+  const durations: Record<string, number> = {}
+  const timed: ContextTimer = async (stage, load) => {
+    const start = performance.now()
+    try { return await load() }
+    finally { durations[stage] = Math.round(performance.now() - start) }
+  }
+  let status = 'success'
+  try { return await operation(timed) }
+  catch (error) {
+    status = signal.aborted ? 'cancelled' : 'error'
+    throw error
+  } finally {
+    const at = Date.now()
+    recordAgentObservation(port, {
+      identity, kind: 'context', name: 'Agent context load', at, startedAt, endedAt: at,
+      spanId: identity.runId + ':context-load', parentSpanId: identity.runId,
+      durationMs: Math.max(0, at - startedAt), status, attributes: durations,
+    })
+  }
+}

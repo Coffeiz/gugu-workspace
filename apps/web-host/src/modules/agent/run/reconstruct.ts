@@ -1,3 +1,4 @@
+import { observeContextLoad } from '@gugu/agent/observation'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
 import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWaitAnchorKind, builtinSubagentCatalog } from '@gugu/core/agent'
 import { canonicalAgentToolName } from '@gugu/core/agent'
@@ -325,14 +326,16 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
             builder: resources.source.builder,
           }) } : {}),
           preparation: { ...resources.context.preparation, buildRag: resources.ragContext }, async load(identity, signal) {
-            const loaded = await source.load(identity, signal)
-            if (delegation && (await delegation.capabilities(identity)).some(tool => tool.name === 'agent_message')) {
-              loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
-            }
-            const instructions = await options.readWorkspaceInstructions?.(lease, signal)
-            signal?.throwIfAborted()
-            if (instructions) loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
-            return loaded
+            return observeContextLoad(identity, signal, options.observation, async timed => {
+              const loaded = await timed('source_ms', () => source.load(identity, signal, timed))
+              if (delegation && (await timed('tools_ms', () => delegation.capabilities(identity))).some(tool => tool.name === 'agent_message')) {
+                loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
+              }
+              const instructions = options.readWorkspaceInstructions ? await timed('instructions_ms', () => options.readWorkspaceInstructions!(lease, signal)) : undefined
+              signal?.throwIfAborted()
+              if (instructions) loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
+              return loaded
+            })
           } }, runPreparation: preparation,
         runtime: { ...resources.runtime, tools,
           async publish(event, signal) {
