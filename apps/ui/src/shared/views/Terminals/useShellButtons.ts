@@ -1,11 +1,11 @@
 import { getCurrentInstance, shallowRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { shellCommands } from './shellCommand'
+import { shellCommands, type ShellSelection } from './shellCommand'
 
 export function useShellButtons(root: Ref<HTMLElement | undefined>, markup: Ref<unknown>, props: { text: string; presenting: boolean }) {
   const router = getCurrentInstance()?.appContext.config.globalProperties.$router
   const { t } = useI18n({ useScope: 'global' })
-  const pending = shallowRef<{ command: string; anchor: HTMLButtonElement }>()
+  const pending = shallowRef<{ command: ShellSelection; anchor: HTMLButtonElement }>()
   if (!router?.hasRoute || document.documentElement.dataset.desktopChatPanel === 'true') return pending
   const desktop = router.hasRoute('terminals')
   if (!desktop && !router.hasRoute('Terminals')) return pending
@@ -14,9 +14,10 @@ export function useShellButtons(root: Ref<HTMLElement | undefined>, markup: Ref<
     const commands = shellCommands(props.text, desktop && /^Win/i.test(navigator.platform))
     const buttons: HTMLButtonElement[] = []
     for (const block of root.value.querySelectorAll('.md-code-block')) {
-      const command = block.querySelector(':scope > pre > code')?.textContent
+      const source = block.querySelector(':scope > pre > code')?.textContent
       const copy = block.querySelector(':scope > .md-code-header > .md-copy-btn')
-      if (!copy || !command || !commands.has(command)) continue
+      const command = source && commands.get(source)
+      if (!copy || !command) continue
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'md-run-btn'

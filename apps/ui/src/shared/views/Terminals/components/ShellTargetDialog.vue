@@ -1,25 +1,46 @@
 <template>
   <PopupMenu :show="!creating && !sent" :anchor="anchor.parentElement ?? anchor" placement="auto" horizontal-align="end"
-    :style="{ width: 'max-content', maxWidth: 'min(var(--popup-anchor-width), 260px, 100vw - 12px)' }">
-    <div ref="menu" class="shell-targets">
-      <button type="button" class="popup-menu-item shell-new" :disabled="!available" @click="create">
-        <Icon name="action.add" size="sm" />{{ t('terminalUi.newTerminal') }}
-      </button>
-      <small v-if="loaded && !available">{{ t('terminalUi.ptyUnavailable') }}</small>
-      <template v-if="available && choices.length">
-        <div class="popup-menu-sep" role="separator" />
-        <button v-for="item in choices" :key="item.id" type="button" class="popup-menu-item"
-          :title="description(item)" :aria-label="description(item)" :disabled="!eligible(item)" @click="choose({ id: item.id, directory: directories.value(item) })">
-          <Icon name="admin.terminal" size="sm" />
-          <span class="shell-name">{{ item.name }}</span>
-          <span class="terminal-status" :class="item.status" aria-hidden="true"></span>
+    :style="{ width: 'max-content', maxWidth: multiple ? 'min(var(--popup-anchor-width), 360px, 100vw - 12px)' : 'min(var(--popup-anchor-width), 260px, 100vw - 12px)' }">
+    <div :key="String(selecting)" ref="menu" class="shell-targets">
+      <template v-if="selecting">
+        <button type="button" class="popup-menu-item" @click="selected = command.all">
+          <Icon name="action.play" size="sm" />{{ t('terminalUi.runAll') }}
         </button>
+        <small v-if="command.partial">{{ t('terminalUi.partialCommands') }}</small>
+        <div v-if="command.lines.length" class="popup-menu-sep" role="separator" />
+        <small v-if="command.lines.length">{{ t('terminalUi.selectCommand') }}</small>
+        <button v-for="(line, index) in command.lines" :key="index" type="button"
+          class="popup-menu-item shell-line" @click="selected = line">
+          <span class="shell-number">{{ index + 1 }}</span><code dir="ltr">{{ line }}</code>
+        </button>
+      </template>
+      <template v-else>
+        <template v-if="multiple">
+          <button type="button" class="popup-menu-item shell-back" @click="selected = ''">
+            <Icon name="action.chevron-back" size="sm" />{{ t('terminalUi.selectCommand') }}
+          </button>
+          <code class="shell-preview" dir="ltr" tabindex="0">{{ selected }}</code>
+          <div class="popup-menu-sep" role="separator" />
+        </template>
+        <button type="button" class="popup-menu-item shell-new" :disabled="!available" @click="create">
+          <Icon name="action.add" size="sm" />{{ t('terminalUi.newTerminal') }}
+        </button>
+        <small v-if="loaded && !available">{{ t('terminalUi.ptyUnavailable') }}</small>
+        <template v-if="available && choices.length">
+          <div class="popup-menu-sep" role="separator" />
+          <button v-for="item in choices" :key="item.id" type="button" class="popup-menu-item"
+            :title="description(item)" :aria-label="description(item)" :disabled="!eligible(item)" @click="choose({ id: item.id, directory: directories.value(item) })">
+            <Icon name="admin.terminal" size="sm" />
+            <span class="shell-name">{{ item.name }}</span>
+            <span class="terminal-status" :class="item.status" aria-hidden="true"></span>
+          </button>
+        </template>
       </template>
     </div>
   </PopupMenu>
   <ConfirmDialog :scope="dialog" teleport-to="body" :confirm-disabled="!available || !option || sent">
     <div class="shell-picker">
-      <code dir="ltr">{{ command }}</code>
+      <code dir="ltr">{{ selected }}</code>
       <div class="shell-directory">
         <span>{{ t('terminalUi.directory') }}</span>
         <WorkspaceSelectPopup :groups="directories.groups.value" :model-value="directory"
@@ -45,9 +66,12 @@ import { showAppError } from '@/composables/core/useAppToast'
 import { terminalsApi, type TerminalItem } from '@/services/api'
 import { localPtyAccessKey } from '../localPtyAccess'
 import { useTerminalDirectories } from '../useTerminalDirectories'
-import { desktopTerminals, openShellCommand, type ShellTarget } from '../shellCommand'
+import { desktopTerminals, openShellCommand, terminalInput, type ShellTarget, type ShellSelection } from '../shellCommand'
 
-const props = defineProps<{ command: string; anchor: HTMLButtonElement }>()
+const props = defineProps<{ command: ShellSelection; anchor: HTMLButtonElement }>()
+const multiple = computed(() => props.command.lines.length > 1 || props.command.all.includes('\n') || props.command.partial)
+const selected = ref(multiple.value ? '' : props.command.all)
+const selecting = computed(() => !selected.value)
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const router = useRouter()
@@ -91,7 +115,7 @@ async function choose(target: ShellTarget) {
   if (disposed || sent.value || !available.value) return
   sent.value = true
   dialog.cancelAll()
-  try { await openShellCommand(router, props.command, target) }
+  try { await openShellCommand(router, terminalInput(selected.value, props.command.interpreter), target) }
   catch { showAppError(t('terminalUi.startFailed')) }
   finally { emit('close') }
 }
@@ -139,10 +163,20 @@ onBeforeUnmount(() => {
 }
 .shell-directory :deep(.workspace-select-trigger-main) { gap:var(--space-xs); }
 .shell-picker small { color:var(--content-secondary); }
-.shell-targets { min-width:min(120px, var(--popup-anchor-width) - 2 * var(--popup-surface-padding) - 2px, 100vw - 14px - 2 * var(--popup-surface-padding)); max-height:40vh; overflow:auto; }
+.shell-targets { min-width:min(120px, var(--popup-anchor-width) - 2 * var(--popup-surface-padding) - 2px, 100vw - 14px - 2 * var(--popup-surface-padding)); max-height:60vh; overflow:auto; }
 .shell-targets .popup-menu-item { justify-content:flex-start; gap:var(--space-xs); }
 
 .shell-targets small { color:var(--content-secondary); font-size:var(--font-size-xs); flex:none; }
 .shell-targets > small { display:block; padding:var(--space-xs) var(--space-sm); }
+.shell-targets .shell-back { color:var(--content-secondary); }
+.shell-preview, .shell-line code { font:var(--font-size-sm)/var(--line-height-ui) var(--font-mono); }
+.shell-preview {
+  display:block; margin:var(--space-xs); padding:var(--space-sm);
+  max-height:14vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
+  background:var(--surface-soft); border-radius:var(--radius-compact);
+}
+.shell-number { min-width:2ch; font-size:var(--font-size-xs); color:var(--content-secondary); font-variant-numeric:tabular-nums; }
+.shell-targets .shell-line { padding-block:var(--space-sm); align-items:baseline; }
+.shell-line code { white-space:pre-wrap; overflow-wrap:anywhere; text-align:left; min-width:0; }
 .shell-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>

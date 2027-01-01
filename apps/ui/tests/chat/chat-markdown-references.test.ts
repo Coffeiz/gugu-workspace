@@ -898,16 +898,16 @@ it('助手代码块只在输出结束后提供运行入口，路由中不放命�
   const { terminalsApi } = await import('@/services/api')
   const previousLocale = i18n.global.locale.value
   const list = vi.spyOn(terminalsApi, 'list').mockResolvedValue({ enabled: true, ptyEnabled: true, items: [] })
-  const { takeShellCommand } = await import('@/views/Terminals/shellCommand')
+  const { takeShellCommand, terminalInput } = await import('@/views/Terminals/shellCommand')
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: {} }, { path: '/terminals', name: 'Terminals', component: {} },
   ] })
   await router.push('/')
-  const text = ['```sh', 'echo sample', '```', '', '```js', 'echo other', '```'].join('\n')
+  const source = shallowRef(['```sh', 'echo sample', '```', '', '```js', 'echo other', '```'].join('\n'))
   const presenting = shallowRef(true)
   const host = document.createElement('div')
   const app = createApp({ render: () => h(GuguChatCitations, {
-    html: renderChatMd(text), text, presenting: presenting.value,
+    html: renderChatMd(source.value), text: source.value, presenting: presenting.value,
   }) }).use(i18n).use(createPinia()).use(router)
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   try {
@@ -955,6 +955,34 @@ it('助手代码块只在输出结束后提供运行入口，路由中不放命�
     running.click()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
     expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.target).toEqual({ id: 'live', directory: 'personal' })
+    await router.push('/')
+    source.value = '```sh\npwd  # 目录\necho "hello world"\n```'
+    await nextTick()
+    for (const [choice, expected] of [['.shell-line', 'pwd'], ['button', terminalInput('pwd  # 目录\necho "hello world"')]] as const) {
+      host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+      await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(2))
+      document.querySelector<HTMLButtonElement>('.shell-targets ' + choice)!.click()
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets button:last-child')?.textContent).toBe('本地服务'))
+      document.querySelector<HTMLButtonElement>('.shell-targets button:last-child')!.click()
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+      expect(takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command).toBe(expected)
+      await router.push('/')
+      await vi.waitFor(() => expect(document.querySelector('.shell-targets')).toBeNull())
+    }
+    const loop = 'for p in a b; do\n  echo "$p"\ndone'
+    source.value = '```sh\n' + loop + '\n```'
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(document.querySelectorAll('.shell-line')).toHaveLength(1))
+    document.querySelector<HTMLButtonElement>('.shell-targets button')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('.shell-new')?.disabled).toBe(false))
+    document.querySelector<HTMLButtonElement>('.shell-new')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.shell-picker code')?.textContent).toBe(loop))
+    document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    const input = takeShellCommand(router, router.currentRoute.value.query.shellDraft)?.command
+    expect(input).toContain('for p in a b')
+    expect(input).not.toMatch(/[\r\n]/)
   } finally {
     i18n.global.locale.value = previousLocale
     list.mockRestore()
