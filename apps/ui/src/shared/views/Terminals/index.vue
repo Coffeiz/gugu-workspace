@@ -12,11 +12,19 @@
     <template v-else>
       <div v-if="error && !selected" class="terminal-page-error" role="alert">{{ error }}</div>
       <aside class="terminal-list terminal-panel glass-card">
-        <button v-for="item in terminals" :key="item.id" type="button" class="terminal-item selectable-list-card" :aria-pressed="item.id === selectedId" :title="item.name" @click="select(item.id)">
-          <span class="terminal-item-icon"><Icon name="admin.terminal" :size="15" /></span>
-          <span class="terminal-item-copy"><b>{{ item.name }}</b><small>{{ item.source === 'agent' ? t('terminals.agentSource') : directories.label(item) }} · {{ statusLabel(item.status) }}</small></span>
+        <div v-for="item in terminals" :key="item.id" class="terminal-item selectable-list-card"
+          :class="{ selected: item.id === selectedId }" @click="select(item.id)">
+          <button type="button" class="terminal-item-icon" :aria-label="item.name" :aria-pressed="item.id === selectedId">
+            <Icon name="admin.terminal" :size="15" />
+          </button>
+          <div class="terminal-item-copy">
+            <SessionTitleEdit :title="item.name" :max-length="200" :on-rename="renameHandler(item.id)" />
+            <small>{{ item.source === 'agent' ? t('terminals.agentSource') : directories.label(item) }} · {{ statusLabel(item.status) }}</small>
+          </div>
           <span class="terminal-status" :class="item.status"></span>
-        </button>
+          <button type="button" class="exp-session-del" :title="t('terminals.delete')" :aria-label="t('terminals.deleteTitle') + ' ' + item.name"
+            @click.stop="deleteTerminal(item)"><Icon name="action.delete" :size="12" /></button>
+        </div>
         <ActionButton class="terminal-add" variant="secondary" fit :disabled="!ptyEnabled" @click="createTerminal">
           <Icon class="terminal-add-icon" name="action.add" :size="20" />{{ t('terminals.add') }}
         </ActionButton>
@@ -24,9 +32,11 @@
       <main class="terminal-main terminal-panel glass-card">
         <div v-if="selected" class="terminal-main-head">
           <div class="terminal-title">
-            <input v-if="renaming" v-model="renameValue" class="terminal-rename" maxlength="200" @keydown.enter="saveRename" @keydown.esc="cancelRename" />
-            <div v-else class="terminal-heading">
-              <h2>{{ selected.name }}</h2>
+            <div class="terminal-heading">
+              <h2>
+                <SessionTitleEdit :key="selected.id" header :title="selected.name" :max-length="200"
+                  tabindex="0" :aria-label="t('terminals.rename')" :on-rename="renameHandler(selected.id)" />
+              </h2>
               <WorkspaceSelectPopup
                 v-if="selected.source === 'user' && selected.mode === 'interactive-pty' && !selected.sessionId && !selected.runId"
                 class="chat-workspace-picker terminal-directory"
@@ -47,13 +57,9 @@
             <small v-if="selected.sessionId || selected.runId" class="terminal-associations">{{ t('terminals.session') }} {{ selected.sessionId ?? '—' }} · Run {{ selected.runId ?? '—' }}</small>
           </div>
           <div class="terminal-actions" :inert="desktop && !ptyEnabled">
-            <ActionButton v-if="renaming" fit @click="saveRename">{{ t('terminals.save') }}</ActionButton>
-            <ActionButton v-if="renaming" variant="secondary" fit @click="cancelRename">{{ t('terminals.cancel') }}</ActionButton>
-            <ActionButton v-else variant="secondary" fit @click="startRename"><Icon name="action.edit" :size="14" />{{ t('terminals.rename') }}</ActionButton>
             <ActionButton v-if="selected.status !== 'terminated' && selected.status !== 'exited'" variant="secondary" fit @click="terminate"><Icon name="action.stop" :size="16" />{{ t('terminals.stop') }}</ActionButton>
             <ActionButton v-else variant="secondary" fit @click="reopenTerminal"><Icon name="action.play" :size="16" />{{ t('terminals.start') }}</ActionButton>
             <ActionButton variant="secondary" fit @click="resetSelected"><Icon name="action.refresh" :size="14" />{{ t('terminals.reset') }}</ActionButton>
-            <ActionButton variant="danger" fit @click="deleteSelected"><Icon name="action.delete" :size="14" />{{ t('terminals.delete') }}</ActionButton>
           </div>
         </div>
         <template v-if="desktop && ptyEnabled">
@@ -116,6 +122,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { useRoute, useRouter } from 'vue-router'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
+import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import InteractivePtyTerminal from './components/InteractivePtyTerminal.vue'
 import { replaceOrAppendTerminalEvent, type TerminalEventView } from './terminalEvents'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
@@ -140,8 +147,6 @@ const outputRef = ref<HTMLElement | null>(null)
 const commandInput = ref<HTMLInputElement | null>(null)
 const command = ref('')
 const ptyRevisions = ref<Record<string, number>>({})
-const renaming = ref(false)
-const renameValue = ref('')
 let streamGeneration = 0
 let eventsAbortController: AbortController | null = null
 const route = useRoute()
@@ -253,12 +258,7 @@ watch(() => live.resourceEvent, (event) => {
     return
   }
   if (event.operation === 'delete') {
-    terminals.value = terminals.value.filter(item => item.id !== terminalId)
-    if (selectedId.value === terminalId) {
-      eventsAbortController?.abort()
-      selectedId.value = terminals.value[0]?.id ?? null
-      events.value = []
-    }
+    removeTerminal(terminalId)
     return
   }
   const terminal = payload?.terminal as TerminalItem | undefined
@@ -275,18 +275,14 @@ watch(() => live.resourceEvent, (event) => {
     void nextTick(() => { if (outputRef.value) outputRef.value.scrollTop = outputRef.value.scrollHeight })
   }
 })
-function startRename() { if (selected.value) { renameValue.value = selected.value.name; renaming.value = true } }
-function cancelRename() { renaming.value = false; renameValue.value = '' }
-async function saveRename() {
-  if (!selected.value || !renameValue.value.trim()) return
+const renameHandler = (id: string) => (name: string) => renameTerminal(id, name)
+async function renameTerminal(id: string, name: string) {
   try {
-    const item = props.desktop
-      ? { ...selected.value, name: renameValue.value.trim() }
-      : await terminalsApi.rename(selected.value.id, renameValue.value.trim())
-    const index = terminals.value.findIndex(value => value.id === item.id)
-    if (index >= 0) terminals.value[index] = item
-    cancelRename()
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('terminals.renameError') }
+    const saved = props.desktop ? name : (await terminalsApi.rename(id, name)).name
+    // 只改名称，保留请求期间收到的进程状态和目录变更。
+    const item = terminals.value.find(row => row.id === id)
+    if (item) item.name = saved
+  } catch { showAppError(t('terminals.renameError')) }
 }
 async function submitCommand() {
   if (!selected.value || !command.value.trim() || selected.value.status === 'terminated' || selected.value.status === 'exited') return
@@ -404,9 +400,17 @@ async function resetSelected() {
     bumpPtyRevision(item.id)
   } catch (cause) { error.value = cause instanceof Error ? cause.message : t('terminals.resetError') }
 }
-async function deleteSelected() {
-  if (!selected.value) return
-  const target = selected.value
+function removeTerminal(id: string) {
+  terminals.value = terminals.value.filter(item => item.id !== id)
+  delete ptyRevisions.value[id]
+  if (selectedId.value !== id) return
+  eventsAbortController?.abort()
+  events.value = []
+  const next = props.desktop ? terminals.value.at(-1) : terminals.value[0]
+  if (next) select(next.id)
+  else selectedId.value = null
+}
+async function deleteTerminal(target: TerminalItem) {
   if (!await confirmDialog({
     title: t('terminals.deleteTitle'),
     message: t(props.desktop ? 'terminalUi.desktopDeleteMessage' : 'terminals.deleteMessage', { name: target.name }),
@@ -414,16 +418,9 @@ async function deleteSelected() {
     confirmText: t('terminals.delete'),
   })) return
   try {
-    if (props.desktop) {
-      terminals.value = terminals.value.filter(item => item.id !== target.id)
-      const { [target.id]: _revision, ...remaining } = ptyRevisions.value
-      ptyRevisions.value = remaining
-      if (selectedId.value === target.id) selectedId.value = terminals.value.at(-1)?.id ?? null
-      return
-    }
-    await terminalsApi.delete(target.id)
-    await load()
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('terminals.deleteError') }
+    if (!props.desktop) await terminalsApi.delete(target.id)
+    removeTerminal(target.id)
+  } catch { showAppError(t('terminals.deleteError')) }
 }
 function statusLabel(status: string) { return t(`terminals.statuses.${status}`, status) }
 function formatTime(value: string) { return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }
@@ -467,6 +464,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped src="@/components/common/chat/sessions/workspace-picker.css"></style>
+<style scoped src="@/components/common/chat/sessions/session-row-actions.css"></style>
 <style scoped src="./terminal-layout.css"></style>
 <style scoped>
 .terminals-page:has(.terminal-page-error):not(:has(.terminal-state)) { grid-template-rows:auto minmax(0, 1fr); }
@@ -496,15 +494,21 @@ onUnmounted(() => {
   filter:none;
 }
 .terminal-add-icon { opacity:.5; }
-.terminal-item-icon { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
-.terminal-item-copy { min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
-.terminal-item-copy b { font-size:var(--font-size-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.terminal-item-icon { border:0; padding:0; cursor:pointer; display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
+.terminal-item-copy { position:static; min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
+.terminal-item-copy :deep(.exp-session-title) { font-weight:var(--font-weight-medium); }
+.terminal-item:is(:hover,:focus-within,:has(.is-editing)) .terminal-status { visibility:hidden; }
+@media (hover:none) {
+  .terminal-item .terminal-status { visibility:hidden; }
+  .terminal-item :deep(.exp-session-title-wrap) { padding-inline-end:52px; }
+  .terminal-item :deep(.exp-session-rename-btn), .terminal-item .exp-session-del { opacity:1; pointer-events:auto; }
+}
 .terminal-item-copy small { color:var(--content-tertiary); font-size:var(--font-size-xs); }
 .terminal-status { width:7px; height:7px; flex:none; border-radius:50%; background:var(--content-tertiary); }
 .terminal-status.running { background:var(--success-fg); }
 .terminal-status.failed { background:var(--danger-fg); }
 .terminal-page-error { margin:0 0 var(--space-md); padding:var(--space-sm) var(--space-md); color:var(--danger-fg); font:var(--font-size-sm)/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
-.terminal-main-head h2 { margin:0; color:var(--content-primary); font-size:var(--font-size-md); overflow-wrap:anywhere; }
+.terminal-main-head h2 { display:flex; align-items:center; min-width:0; max-width:100%; margin:0; }
 .terminal-title > span { color:var(--content-tertiary); font-size:var(--font-size-xs); }
 .terminal-output { min-height:0; flex:1; display:flex; flex-direction:column; overflow:auto; padding:var(--page-content-inset); background:#101319; color:#e7edf7; font:var(--font-size-ui)/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.01em; }
 .terminal-output-empty { color:#778196; }
@@ -520,7 +524,7 @@ onUnmounted(() => {
 .terminal-cancel { margin-left:var(--space-sm); }
 .terminal-exit-code { margin-left:var(--space-sm); color:var(--content-tertiary); }
 .terminal-title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-xs) var(--space-sm); min-width:0; max-width:100%; }
-.terminal-heading { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
+.terminal-heading { min-width:0; max-width:100%; display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
 .terminal-directory-heading {
   padding:var(--space-xs) 10px;
   color:var(--popup-item-fg-muted);
@@ -529,12 +533,9 @@ onUnmounted(() => {
 }
 .terminal-directory { max-width:min(220px,100%); font-size:var(--font-size-sm); }
 .terminal-item-copy small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.terminal-rename { box-sizing:border-box; width:min(320px, 45vw); height:var(--control-height-sm); padding:var(--space-xs) var(--space-sm); border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); font:inherit; line-height:calc(var(--control-height-sm) - 2px); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-input input { min-width:0; flex:1; border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); padding:var(--space-sm) var(--space-sm); font:var(--font-size-sm) ui-monospace,SFMono-Regular,Menlo,monospace; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
-.terminal-rename:focus,
 .terminal-input input:focus { background:var(--input-bg-focus); border-color:var(--input-border-focus); }
 
-.terminal-rename::selection,
 .terminal-input input::selection { background:var(--selection-bg); color:var(--selection-fg); }
 .terminal-associations { color:var(--content-tertiary); font-size:var(--font-size-xs); overflow-wrap:anywhere; }
 

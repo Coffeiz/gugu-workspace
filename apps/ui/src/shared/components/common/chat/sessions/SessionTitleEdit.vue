@@ -17,7 +17,7 @@
     spellcheck="false"
     @click="!editing && startEdit()"
     @blur="commit"
-    v-enter.prevent="commit"
+    v-enter.prevent="onHeaderEnter"
     @keydown.esc.prevent="cancel"
   ></span>
   <!-- 侧边栏模式：编辑态用文件重命名样式（.rename-input-inline），按钮原地变勾选确认。
@@ -30,6 +30,7 @@
         ref="inputRef"
         v-model="draft"
         class="rename-input-inline"
+        :maxlength="maxLength"
         :placeholder="title"
         @blur="commit"
         v-enter.prevent="commit"
@@ -85,6 +86,7 @@ const props = defineProps<{
   onRename: (title: string) => void
   /** 顶部标题栏模式：单击标题进入编辑，不显示重命名按钮 */
   header?: boolean
+  maxLength?: number
   /** 会话运行时启用逐字波浪动画。 */
   running?: boolean
 }>()
@@ -116,6 +118,11 @@ async function startEdit() {
   }
 }
 
+function onHeaderEnter() {
+  if (editing.value) commit()
+  else startEdit()
+}
+
 function commit() {
   if (!editing.value) return
   // 读 textContent 而不是 innerText：两者在浏览器里等价，但 innerText 是「渲染后文本」，
@@ -127,7 +134,8 @@ function commit() {
   // 先把编辑态里残留的输入还原成当前标题：改名成功后父级会用新标题再写一次，
   // 没改名成功（接口失败/标题没变）时标题栏就保持原样，不会留着用户敲的半截字。
   if (props.header) resetHeaderText()
-  if (trimmed && trimmed !== props.title) props.onRename(trimmed)
+  const name = props.maxLength ? trimmed.slice(0, props.maxLength).trimEnd() : trimmed
+  if (name && name !== props.title) props.onRename(name)
 }
 
 function cancel() {

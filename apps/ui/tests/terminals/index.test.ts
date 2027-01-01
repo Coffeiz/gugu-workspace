@@ -1,19 +1,21 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { installEnterDirective } from '@/directives/enter'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref } from 'vue'
 import Terminals from '@/views/Terminals/index.vue'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), events: vi.fn() }))
+const api = vi.hoisted(() => ({ list: vi.fn(), rename: vi.fn(), delete: vi.fn(), terminate: vi.fn(async () => {}), events: vi.fn() }))
 vi.mock('@/composables/core/useAppToast', () => ({ showAppError: vi.fn() }))
 vi.mock('@/services/api', () => ({ terminalsApi: api }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('zh-CN') }) }))
 vi.mock('@/stores/live', () => ({ useLiveStore: () => ({ resourceEvent: null }) }))
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: vi.fn() }))
-vi.mock('@/views/Terminals/components/InteractivePtyTerminal', () => ({ default: { render: () => null } }))
+vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/icons/Icon.vue', () => ({ default: { render: () => null } }))
 
 let cleanup: (() => void) | undefined
-afterEach(() => { cleanup?.(); vi.clearAllMocks() })
+beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }) })
+afterEach(() => { cleanup?.(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
 it('事件流持续连接时列表加载仍结束并展示终端', async () => {
   api.list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: [{
@@ -27,6 +29,7 @@ it('事件流持续连接时列表加载仍结束并展示终端', async () => {
   document.body.append(host)
   const app = createApp(Terminals)
   cleanup = () => { app.unmount(); host.remove() }
+  installEnterDirective(app)
   app.mount(host)
   expect(host.querySelector('[role="status"]')).not.toBeNull()
   await nextTick()
@@ -50,6 +53,7 @@ it('桌面终端只列进行中项目，取消后不改目录，确认后恢复�
     app.provide(projectAccessKey, { list: async () => board } as unknown as import('@/api/projects').ProjectAccess)
     app.provide(localDirectoriesKey, async () => ({ scope: 'synthetic', workspaces: [{ id: 'desktop:test', name: '开发目录' }] }))
     app.provide(localPtyAccessKey, vi.fn())
+    installEnterDirective(app)
     app.mount(host)
     cleanup = () => { app.unmount(); host.remove(); localStorage.removeItem(storage) }
     return app
@@ -71,12 +75,61 @@ it('桌面终端只列进行中项目，取消后不改目录，确认后恢复�
     expect(trigger().textContent).toContain(confirm ? '进行中甲' : 'filesUi.personalFiles')
     await vi.waitFor(() => expect(document.querySelector('.popup-menu-item')).toBeNull())
   }
+  const title = host.querySelector<HTMLElement>('.terminal-heading .is-header')!
+  title.click()
+  await nextTick()
+  title.textContent = '  本地开发  '
+  title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  await nextTick()
+  expect(api.rename).not.toHaveBeenCalled()
   app.unmount()
   const second = mount()
   await vi.waitFor(() => expect(trigger()?.textContent).toContain('进行中甲'))
+  expect(host.querySelector('.terminal-heading .is-header')?.textContent).toBe('本地开发')
   second.unmount()
   board[0]!.status = 'done'
   mount()
   await vi.waitFor(() => expect(trigger()?.textContent).toContain('filesUi.personalFiles'))
   expect(localStorage.getItem(storage)).not.toContain('project:1')
+})
+
+it('侧栏编辑和删除其他终端不切换当前终端，取消不写入', async () => {
+  const { confirmDialog } = await import('@/composables/core/useConfirmDialog')
+  api.list.mockResolvedValue({ enabled: true, ptyEnabled: true, items: ['甲', '乙'].map(id => ({
+    id, name: id, source: 'user', mode: 'interactive-pty', status: 'running', outputChars: 0,
+  })) })
+  api.rename.mockResolvedValue({ name: '新名称' })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(Terminals)
+  installEnterDirective(app)
+  cleanup = () => { app.unmount(); host.remove() }
+  app.mount(host)
+  const title = () => host.querySelector('.terminal-heading .is-header')?.textContent
+  await vi.waitFor(() => expect(title()).toBe('甲'))
+  const row = host.querySelectorAll('.terminal-item')[1]!
+  for (const key of ['Escape', 'Enter']) {
+    row.querySelector<HTMLButtonElement>('.exp-session-rename-btn')!.click()
+    await nextTick()
+    const input = row.querySelector('input')!
+    input.value = '新名称'
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key }))
+    await nextTick()
+    expect(api.rename).toHaveBeenCalledTimes(key === 'Escape' ? 0 : 1)
+    expect(title()).toBe('甲')
+  }
+  expect(api.rename).toHaveBeenCalledWith('乙', '新名称')
+  for (const confirm of [false, true]) {
+    vi.mocked(confirmDialog).mockResolvedValueOnce(confirm)
+    row.querySelector<HTMLButtonElement>('.exp-session-del')!.click()
+    await nextTick()
+    await nextTick()
+    expect(api.delete).toHaveBeenCalledTimes(confirm ? 1 : 0)
+    await vi.waitFor(() => expect(row.isConnected).toBe(!confirm))
+    expect(title()).toBe('甲')
+  }
+  expect(api.delete).toHaveBeenCalledWith('乙')
+  expect(api.terminate).not.toHaveBeenCalled()
+  expect(api.list).toHaveBeenCalledOnce()
 })

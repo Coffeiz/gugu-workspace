@@ -108,7 +108,7 @@ it('启动时偏好读取失败仍进入项目页，同时显示错误', async (
 
 it('离开终端页再返回时，保留所有终端、当前选择和终端视图实例', async () => {
   const { host, router, cleanup } = await mountShell('terminals', { clients: async () => ok([]) })
-  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item')]
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item-icon')]
   const ptys = () => [...host.querySelectorAll('[data-test-pty]')]
   try {
     const add = await vi.waitFor(() => {
@@ -125,6 +125,14 @@ it('离开终端页再返回时，保留所有终端、当前选择和终端视�
     const previousRows = rows()
     const previousPtys = ptys()
     expect(previousPtys).toHaveLength(3)
+    const title = host.querySelector<HTMLElement>('.terminal-heading .is-header')!
+    title.click()
+    await nextTick()
+    title.textContent = '开发服务'
+    title.dispatchEvent(new Event('blur'))
+    await nextTick()
+    expect(rows()[1]?.getAttribute('aria-label')).toBe('开发服务')
+    expect(ptys()[1]).toBe(previousPtys[1])
     expect(previousRows[1]?.getAttribute('aria-pressed')).toBe('true')
 
     await router.push({ name: 'contacts' })
