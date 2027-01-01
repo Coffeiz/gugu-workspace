@@ -15,7 +15,7 @@ import { desktopShellPlatform } from '@gugu/sandbox/desktop'
 import { ExecutionError } from '@gugu/sandbox/contracts'
 import { createDesktopAgentShellTool, type AgentShellInput, type DesktopShellInput } from '@gugu/agent/tools/shell/index'
 import { actionApprovalMode } from '@gugu/agent/tools/confirmation'
-import type { createSqliteToolConfirmation } from './interaction-sqlite-confirmation.js'
+import type { DesktopConfirmationGate } from '../sessions/confirmation-description.js'
 import type { ToolResult } from '@gugu/agent/models'
 
 const hostGrants = createHostShellGrants(30 * 60 * 1000)
@@ -44,7 +44,7 @@ export function isAmbiguousWindowsShellWorkdir(workdir: string) {
 
 export async function createDesktopShellTool(
   db: Kysely<Database>,
-  confirmation: ReturnType<typeof createSqliteToolConfirmation>,
+  confirmation: DesktopConfirmationGate,
   digest: (value: unknown) => string,
   resolveAccess: (scope: import('@gugu/agent/tools/contracts').ToolScope) => Promise<DesktopHostAccess | null>,
   readSharedWorkspace?: () => Promise<{ path: string; identity: string } | null>,

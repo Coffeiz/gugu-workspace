@@ -1,9 +1,11 @@
-import {createAgentRunCodec} from '@gugu/agent/run/codec'
+import { cancelDispatchAtSequence } from '@gugu/agent-store/run/postgres/control'
+import {createAgentRunCodec} from '@gugu/agent/harness/persistence/codec'
 import type {Pool,PoolClient} from 'pg'
 import {deleteAgentSessionLocked,cleanupDeletedAgentSession,type AgentSessionDeletePorts} from '@gugu/core/agent-sessions'
-import type {CancellationPort,RunIdentity} from '@gugu/core/agent'
+import type { CancellationPort } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 import {normalizeOwnerId} from '../../../../shared/owner-context.js'
-import {decryptAgentDispatchInput,type ImAgentDispatchInput} from '../../../agent/run/dispatch.js'
+import {decryptAgentDispatchInput,type ImAgentDispatchInput} from '@gugu/agent-store/run/postgres/dispatch'
 import {createImInboundEnvelope} from '../inbound/envelope.js'
 import {createImRetiredInbound} from '../inbound/retired.js'
 import {enqueueCleanupLocked} from '../memory/history.js'
@@ -100,10 +102,7 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
    if(terminals.includes(row.status))continue
    const identity={ownerId,sessionId:String(sessionId),runId:row.run_id}
    try{await prove(client,identity,row)}catch{throw new ImSessionDeleteBusy()}
-   await client.query(`UPDATE agent_run_dispatch d SET cancel_requested=true,
-    state=CASE WHEN d.state='done' THEN CASE WHEN EXISTS(SELECT 1 FROM agent_run_dispatch other WHERE other.user_id=d.user_id AND other.session_id=d.session_id AND other.state='selected') THEN 'queued' ELSE 'selected' END ELSE d.state END,
-    token=CASE WHEN d.state='done' THEN NULL ELSE d.token END,lease_expires_at=CASE WHEN d.state='done' THEN NULL ELSE d.lease_expires_at END
-    WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3 AND d.sequence=$4`,[ownerId,sessionId,row.run_id,row.sequence])
+   if (!await cancelDispatchAtSequence(client, identity, row.sequence)) throw new ImSessionDeleteBusy()
    cancel.push(identity)
   }
   if(cancel.length){await client.query(`UPDATE agent_sessions SET pending_message_count=(SELECT count(*) FROM agent_run_dispatch WHERE user_id=$1 AND session_id=$2 AND state='queued') WHERE user_id=$1 AND id=$2`,[ownerId,sessionId]);return{kind:'busy',cancel}}

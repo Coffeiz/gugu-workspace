@@ -1,6 +1,6 @@
 import { formatImChoiceText } from '../../runtime/delivery/prompt.js'
 import { prepareQqText, completeQqLines, prepareQqLinkButtonMessage, type QqLinkButton } from '@gugu/core/im/qq-text'
-import { validateLinkButtons } from '@gugu/core/tools'
+import { validateLinkButtons } from '@gugu/agent/tools/im/link-buttons'
 import { setTimeout as delay } from 'node:timers/promises'
 import { QqApiError, type createQqClient } from './client.js'
 import { z } from 'zod'

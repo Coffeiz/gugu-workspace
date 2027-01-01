@@ -15,12 +15,7 @@
     <Transition name="citation-preview">
       <aside v-if="active && source" ref="card" class="chat-citation-preview" role="dialog" :aria-label="t('chatUi.citationPreview')"
         tabindex="-1" :style="{ ...position, zIndex: previewZ }" @pointerenter="cancelClose" @pointerleave="scheduleClose"
-        @focusin="cancelClose" @focusout="scheduleClose" @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
-        <div v-if="active.sources.length > 1" class="citation-controls">
-          <button type="button" :aria-label="t('chatUi.citationPrevious')" :disabled="index === 0" @click="step(-1)">←</button>
-          <button type="button" :aria-label="t('chatUi.citationNext')" :disabled="index === active.sources.length - 1" @click="step(1)">→</button>
-          <span>{{ index + 1 }} / {{ active.sources.length }}</span>
-        </div>
+        @focusin="cancelClose" @focusout="scheduleClose">
         <div class="citation-site">
           <span class="chat-source-icon" aria-hidden="true">
             <img v-if="source.icon" :key="source.icon" :src="source.icon" alt="" referrerpolicy="no-referrer"
@@ -84,13 +79,13 @@ const decorated = computed(() => {
   if (props.presenting) {
     return html.includes('chat-smart-layout-view') && /<a\s|\[\^\d/u.test(html)
       ? decorateChatSources(html, props.sources ?? [], { streamingSmart: true })
-      : { html, groups: [] }
+      : { html, links: [] }
   }
   return (props.sources?.length || /(?:来源|出处|参考链接|参考资料|Sources?|\[\^\d|<a\s)/iu.test(html))
     ? decorateChatSources(html, props.sources ?? [])
-    : { html, groups: [] }
+    : { html, links: [] }
 })
-const siteNames = useCitationSiteNames(() => props.presenting ? [] : decorated.value.groups.flat())
+const siteNames = useCitationSiteNames(() => props.presenting ? [] : decorated.value.links)
 
 function siteName(item: ChatSource) {
   return item.needsSiteName ? siteNames.value.get(new URL(item.url).origin) ?? item.site : item.site
@@ -139,7 +134,7 @@ onUpdated(publishMarkup)
 watch([renderedBlocks, siteNames], () => {
   if (!siteNames.value.size) return
   for (const anchor of messageContent.value?.querySelectorAll<HTMLAnchorElement>('a.chat-source-pill[data-chat-source]') ?? []) {
-    const item = decorated.value.groups[Number(anchor.dataset.chatSource)]?.[0]
+    const item = decorated.value.links[Number(anchor.dataset.chatSource)]
     const label = anchor.querySelector('.chat-source-title.is-site-name')
     if (!item || !label) continue
     const name = siteName(item)
@@ -239,12 +234,11 @@ function onSmartInput(event: Event) {
   if (event.target instanceof HTMLInputElement) updateSmartViewControl(event.target)
 }
 
-const active = shallowRef<{ anchor: HTMLAnchorElement; sources: ChatSource[] }>()
+const active = shallowRef<{ anchor: HTMLAnchorElement; source: ChatSource }>()
 const card = ref<HTMLElement>()
 const previewZ = ref(0)
-const index = ref(0)
 const source = computed(() => {
-  const item = active.value?.sources[index.value]
+  const item = active.value?.source
   return item && { ...item, site: siteName(item) }
 })
 const citationTitle = computed(() => {
@@ -272,8 +266,8 @@ function scheduleClose() {
 function citation(target: EventTarget | null) {
   if (props.presenting) return
   const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[data-chat-source]') : null
-  const sources = anchor && decorated.value.groups[Number(anchor.dataset.chatSource)]
-  return anchor && sources && anchor.href === sources[0]?.url ? { anchor, sources } : undefined
+  const source = anchor && decorated.value.links[Number(anchor.dataset.chatSource)]
+  return anchor && source && anchor.href === source.url ? { anchor, source } : undefined
 }
 function updatePosition() {
   const target = active.value?.anchor
@@ -291,7 +285,6 @@ async function open(entry: NonNullable<ReturnType<typeof citation>>, focus = fal
   cancelClose()
   if (active.value?.anchor !== entry.anchor) {
     position.value = { left: '0px', top: '0px', visibility: 'hidden' }
-    index.value = 0
     previewZ.value = nextZ()
     active.value = entry
   }
@@ -321,14 +314,9 @@ function onFocus(event: FocusEvent) {
 function onClick(event: MouseEvent) {
   const entry = citation(event.target)
   if (!entry?.anchor.classList.contains('chat-source-pill')) return
-  if (entry.sources.length === 1 && !(event instanceof PointerEvent && event.pointerType === 'touch')) return
+  if (!(event instanceof PointerEvent && event.pointerType === 'touch')) return
   event.preventDefault()
   void open(entry, true)
-}
-function step(delta: number) {
-  if (!active.value) return
-  index.value = Math.min(active.value.sources.length - 1, Math.max(0, index.value + delta))
-  void nextTick(updatePosition)
 }
 function onEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !active.value) return
@@ -413,7 +401,6 @@ onBeforeUnmount(close)
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon img.is-loaded), .chat-source-icon img.is-loaded { visibility: visible; }
 .chat-assistant-content :deep(.md-view .chat-source-title) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-assistant-content :deep(.md-view .chat-source-count) { flex: none; color: var(--content-secondary); }
 .chat-citation-preview {
   position: fixed;
   box-sizing: border-box; width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto;
@@ -424,16 +411,11 @@ onBeforeUnmount(close)
 }
 .chat-citation-preview a { color: inherit; text-decoration: none; }
 .chat-citation-preview a:hover { text-decoration: underline; }
-.chat-citation-preview p, .citation-site, .citation-date, .citation-controls { color: var(--content-secondary); font-size: var(--font-size-xs); }
+.chat-citation-preview p, .citation-site, .citation-date { color: var(--content-secondary); font-size: var(--font-size-xs); }
 .citation-site { display: flex; align-items: center; gap: 0.4em; }
 .chat-citation-preview p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.citation-controls { display: flex; align-items: center; gap: var(--space-xs); }
 .citation-url { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--font-size-xs); color: var(--content-secondary); }
 .citation-url a { flex: 1; min-width: 0; }
-.citation-controls span { margin-inline-start: auto; }
-.citation-controls button { padding: 2px 6px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; cursor: pointer; }
-.citation-controls button:disabled { opacity: 0.45; cursor: default; }
-.citation-controls button:hover:not(:disabled) { background: var(--surface-soft-hover); }
 .citation-preview-enter-active, .citation-preview-leave-active { transition: opacity var(--motion-hover-control) var(--motion-ease-standard); }
 .citation-preview-enter-from, .citation-preview-leave-to { opacity: 0; }
 </style>

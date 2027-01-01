@@ -1,6 +1,6 @@
 {
   "name": "@gugu/web-host",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-rc.1",
   "private": true,
   "files": ["dist", "deploy/production-entry.mjs"],
   "type": "module",
@@ -30,6 +30,8 @@
     "@gugu/charts": "workspace:*",
     "@gugu/sync": "workspace:*",
     "@gugu/agent": "workspace:*",
+    "@gugu/agent-host": "workspace:*",
+    "@gugu/agent-store": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/database": "workspace:*",
     "@gugu/email": "workspace:*",

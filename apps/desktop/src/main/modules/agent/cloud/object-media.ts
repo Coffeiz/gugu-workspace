@@ -4,7 +4,7 @@ import { ProviderError } from '@gugu/model-gateway/providers'
 import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers'
 import { createNodeProviderTransport } from '@gugu/model-gateway/providers/transport/node'
 import { cloudObjectUploadUrl } from '@gugu/core/desktop/model-transport'
-import type { Block } from '@gugu/core/agent'
+import type { Block } from '@gugu/agent/models'
 
 export async function uploadCloudObject(
   config: ProviderConfig, presetId: string, factory: ProviderTransportFactory, file: FileHandle,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '@gugu/core/data'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { ConfirmedMemoryTurn, MemoryTurn } from './history.js'
 
 type Backend = 'sqlite' | 'postgres'

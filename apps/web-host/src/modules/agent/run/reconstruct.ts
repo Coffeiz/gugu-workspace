@@ -1,9 +1,18 @@
+import { readPostgresMessageAnchor } from '@gugu/core/sessions/postgres-canonical'
 import { observeContextLoad } from '@gugu/agent/observation'
 import { collaborationDirectory } from '@gugu/agent/tools/agents/directory'
-import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWaitAnchorKind, builtinSubagentCatalog } from '@gugu/core/agent'
-import { canonicalAgentToolName } from '@gugu/core/agent'
-import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
-import type { AgentObservationPort, AgentProviderAuxiliaryPorts, AgentRunBinding, AgentRuntimeOptions, CanonicalContextPorts, CanonicalRunContext, CanonicalRunPreparationPorts, ContextDataPorts, ContextSourcePorts, CurrentTurnSources, RunIdentity, HistoryIdentity } from '@gugu/core/agent'
+import { appendWorkspaceAgentInstructions } from '@gugu/agent/context/modules/workspace-instructions'
+import { assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/agent/context/modules/subagent-catalog'
+import { backgroundWaitAnchorKind } from '@gugu/agent-store/subagent/ports'
+import { canonicalAgentToolName } from '@gugu/agent/tools/configuration'
+import { AgentRunReconstructionVersionError as AgentReconstructionVersionError } from '@gugu/agent/harness/scheduling/dispatch-worker'
+import { createAgentCompactionPort, createLazyAgentCompactionPort } from '@gugu/agent/context/compaction-runtime'
+import { createAgentRunReconstructor, restoreAgentRequestPrefix } from '@gugu/agent/harness/lifecycle/reconstruct'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { AgentProviderAuxiliaryPorts, AgentRuntimeOptions } from '@gugu/agent/runtime'
+import type { AgentRunBinding } from '@gugu/agent/harness/lifecycle/reconstruct'
+import type { CanonicalContextPorts, CanonicalRunPreparationPorts, ContextDataPorts, ContextSourcePorts } from '@gugu/agent/ports'
+import type { CanonicalRunContext, CurrentTurnSources, RunIdentity, HistoryIdentity } from '@gugu/agent/models'
 import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createProviderReasoningPersistence } from './reasoning/active.js'
@@ -11,13 +20,13 @@ import type { OwnedCurrentMessage } from '../context/source.js'
 import type { AgentChatInput } from '../chat/routes.js'
 import { resolveAgentChatReferences } from '../context/references.js'
 import { createPostgresCurrentTurnReader, createWebAgentSourceLoader } from '../context/source.js'
-import { createPersistentAgentRuntime, type PersistentAgentRuntimeOptions } from './runtime.js'
-import { createPostgresAgentRunStore } from './store.js'
-import { acceptsWebAgentDispatchInput, type AgentDispatchLease } from './dispatch.js'
-import type { AgentUsageConfig } from './usage.js'
+import { createPersistentAgentRuntime, type PersistentAgentRuntimeOptions } from '@gugu/agent-host/postgres/runtime'
+import { createPostgresAgentRunStore } from '@gugu/agent-host/postgres/store'
+import { acceptsWebAgentDispatchInput, type AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
+import type { AgentUsageConfig } from '@gugu/agent-store/run/postgres/usage'
 import { persistRunCompaction, type StageCompactedReflection } from '../chat/compact.js'
-import { createCanonicalHistoryWriter } from '../chat/write.js'
-import { recordAgentUsage } from './usage.js'
+import { createCanonicalHistoryWriter } from '@gugu/agent-host/postgres/history'
+import { recordAgentUsage } from '@gugu/agent-store/run/postgres/usage'
 import type { AgentToolRegistryOptions, createAgentToolRegistry } from '../tools/registry.js'
 import { bindWebChatMcp, createWebAgentToolPorts } from '../tools/chat.js'
 import type { AgentMcpToolPortsOptions } from '../tools/mcp/ports.js'
@@ -25,7 +34,7 @@ import { createAgentContextSources, type AgentContextAssemblyOptions } from '../
 import { createAuthorizedWebAgentProductionRagRunPorts } from '../rag/production.js'
 import { createWebAgentMcpRunPreparation } from '../tools/mcp/prepare.js'
 import { createAgentMemoryVectorSearchFactory } from '../memory/vectors.js'
-import { createWebAgentReflectionFinalizer, type AgentReflectionTurn } from '../memory/reflection/queue.js'
+import { stageWebReflection, type StageWebReflection } from '../memory/reflection/queue.js'
 import { formatAgentHistoryMessageTime } from '../context/time.js'
 
 /** 不含密钥、配置版本或底层异常的可公开错误类型。 */
@@ -36,9 +45,10 @@ export interface WebAgentBinding extends AgentRunBinding {
 
 /** 从与 Provider 相同的原子绑定中取非密钥用量配置，禁止按模型身份字符串推断。 */
 export function createWebAgentBindingHistory(lease: AgentDispatchLease, binding: WebAgentBinding,
-  commitContinuation?: NonNullable<Parameters<typeof createCanonicalHistoryWriter>[1]>['commitContinuation']): PersistentAgentRuntimeOptions['history'] {
+  commitContinuation?: NonNullable<Parameters<typeof createCanonicalHistoryWriter>[1]>['commitContinuation'],
+  afterSuccess?: StageWebReflection): PersistentAgentRuntimeOptions['history'] {
   const identity = Object.freeze({ ...lease.identity })
-  const writer = createCanonicalHistoryWriter(async () => binding.usageConfig, { postCommitCompaction: true, commitContinuation })
+  const writer = createCanonicalHistoryWriter(async () => binding.usageConfig, { postCommitCompaction: true, commitContinuation, afterSuccess })
   return {
     writeHistory: async (client, candidate, history, checkpoint, projection) => {
       if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId
@@ -55,6 +65,7 @@ export function createWebAgentBindingHistory(lease: AgentDispatchLease, binding:
   }
 }
 export interface WebAgentReconstructionResources {
+  stageReflection?: StageWebReflection
   /** 每个业务数据源均为真实服务；没有服务应返回 null，不得提供假空值。 */
   source: Omit<ContextSourcePorts, 'readSnapshot' | 'historyReader' | 'currentTurn' | 'select' | 'digest' | 'nextId' | 'data'> & { data: Omit<ContextSourcePorts['data'], 'loadImMemory'>; skillDataRoot?: string }
   context: Omit<CanonicalContextPorts, 'load'>
@@ -107,7 +118,7 @@ export function createWebAgentRagResources(options: {
   compactionInstruction?: string
   /** Web 私聊反思与 Host Node 消费者共享签名模型范围。 */
   writeSessionTitle?: (lease: AgentDispatchLease, reply: string, complete: (prompt: string) => Promise<string>) => Promise<void>
-  reflection?: { enqueue(input: AgentReflectionTurn): Promise<boolean>; enabled?(): boolean; diagnose(): void; stageCompaction?: StageCompactedReflection }
+  reflection?: { enqueue?: Parameters<typeof stageWebReflection>[0]; enabled?(): boolean; stageCompaction?: StageCompactedReflection }
   mcpConfirmation?(lease: AgentDispatchLease): AgentMcpToolPortsOptions['confirmation']
   remaining: Omit<WebAgentReconstructionResources, 'source' | 'ragContext' | 'toolRegistry' | 'preparation'> & {
     preparation: Omit<WebAgentReconstructionResources['preparation'], 'configuration'>
@@ -117,11 +128,6 @@ export function createWebAgentRagResources(options: {
     ? createAgentMemoryVectorSearchFactory({ storageRoot: options.source.memoryStorageRoot, embedding: options.rag.embedding })
     : undefined)
   const source = createAgentContextSources({ ...options.source, ...(memoryVectorSearch ? { memoryVectorSearch } : {}) })
-  const reflectionFinalizer = options.reflection ? createWebAgentReflectionFinalizer({
-    pool: options.rag.pool,
-    enqueue: options.reflection.enqueue,
-    diagnose: options.reflection.diagnose,
-  }) : null
   return async (lease: AgentDispatchLease, binding: WebAgentBinding): Promise<WebAgentReconstructionResources> => {
     const { toolPorts: createToolPorts, ...ragOptions } = options.rag
     const toolPorts = await createToolPorts?.(lease, binding, { loadTimezone: source.data.loadTimezone }) ?? {}
@@ -208,17 +214,15 @@ export function createWebAgentRagResources(options: {
     const context: WebAgentReconstructionResources['context'] = {
       ...options.remaining.context,
       ...(writeSessionTitle ? { writeSessionTitle: (input, complete) => writeSessionTitle(lease, input.text, complete) } : {}),
-      finalization: { async complete(input) {
-        await options.remaining.context.finalization.complete(input)
-        await reflectionFinalizer?.(input, reflectionEnabled())
-      } },
       compaction: compactionPort,
       async persistCompaction(state) {
         if (options.compactionPool) await persistRunCompaction(options.compactionPool, state, lease.input.userMessageId, undefined,
           reflectionEnabled() ? options.reflection?.stageCompaction : undefined, options.delegateCompaction)
       },
     }
-    return { ...options.remaining, mcp, context, source, ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,
+    return { ...options.remaining, mcp, context, source,
+      stageReflection: options.reflection?.enqueue && stageWebReflection(options.reflection.enqueue, reflectionEnabled),
+      ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,
       preparation: { ...options.remaining.preparation, configuration },
       async bindProvider(provider, selected) {
         providerBinding = { provider, selected }
@@ -243,17 +247,13 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
   const store = createPostgresAgentRunStore<CanonicalRunContext>(options.pool, options.secretKey, options.history)
   return createAgentRunReconstructor<AgentDispatchLease, WebAgentBinding, WebAgentReconstructionResources>({
     acceptsInput: acceptsWebAgentDispatchInput,
-    async hasAnchor(identity, userMessageId) {
-      const anchor = await options.pool.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
-        WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
-          AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
-      [identity.ownerId, identity.sessionId, userMessageId, identity.runId, backgroundWaitAnchorKind])
-      return anchor.rowCount === 1
+    async readAnchor(identity, userMessageId) {
+      return readPostgresMessageAnchor(options.pool, identity, userMessageId, backgroundWaitAnchorKind)
     },
     readCheckpoint: store.read,
     bind: options.bind,
     resources: options.resources,
-    createRuntime(lease, binding, resources, checkpoint) {
+    createRuntime(lease, binding, resources, checkpoint, anchor) {
       const id = lease.identity
       const selection = binding.selection
       const source = createWebAgentSourceLoader(options.pool, { ...resources.source, data: { ...resources.source.data, loadImMemory: createWebImMemoryLoader(lease) }, digest: resources.context.digest, nextId: resources.context.nextId,
@@ -302,7 +302,8 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
         })
       }
       const history = options.historyForBinding?.(lease, binding) ?? createWebAgentBindingHistory(lease, binding,
-        authorize ? async (client, _identity, context) => (await reasoningFor()).commitSuccess(client, context) : undefined)
+        authorize ? async (client, _identity, context) => (await reasoningFor()).commitSuccess(client, context) : undefined,
+        resources.stageReflection)
       const instance = createPersistentAgentRuntime({ pool: options.pool, secretKey: options.secretKey, redis: options.redis, subscribe: options.subscribe, history: { ...history, backgroundWaitEnabled: Boolean(delegation),
           ...(authorize ? { async persistPrivateContext(client, identity, next, previous) {
             await history.persistPrivateContext?.(client, identity, next, previous)
@@ -316,7 +317,7 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
             const resolved = await resolveAgentChatReferences(options.pool, identity.ownerId, {
               message: text, references: references as AgentChatInput['references'],
             }, resources.source.skillDataRoot)
-            return (resolved ?? text) as import('@gugu/core/agent').Json
+            return (resolved ?? text) as import('@gugu/agent/models').Json
           },
           ...(authorize ? { async initializeContinuation(context, signal, areaDigest) {
             return (await reasoningFor(signal)).initialize(context, signal, areaDigest)
@@ -338,14 +339,13 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
             })
           } }, runPreparation: preparation,
         runtime: { ...resources.runtime, tools,
+          // 本轮已核验的消息锚点随重建传入，发布时不再重复读取或猜测来源。
+          runOrigin: anchor === 'background' ? 'agent_inbox' : lease.input.source === 'web' ? 'chat' : 'unknown',
+          replyRoute: anchor === 'user' && lease.input.source === 'web' ? 'local' : 'remote',
           async publish(event, signal) {
             await resources.runtime.publish(event, signal)
             if (!options.publishBackgroundRun || (event.type !== 'run_started' && event.type !== 'final')) return
-            const anchor = await options.pool.query(`SELECT 1 FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
-              WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.run_id=$4
-                AND m.role='system' AND m.content_json->>'kind'=$5`,
-            [id.ownerId, id.sessionId, lease.input.userMessageId, id.runId, backgroundWaitAnchorKind])
-            if (anchor.rowCount === 1) await options.publishBackgroundRun(id,
+            if (anchor === 'background') await options.publishBackgroundRun(id,
               event.type === 'run_started' ? 'running' : event.payload.status === 'completed' ? 'completed' : 'failed')
           },
         }, executor: resources.executor,

@@ -1,12 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import {
-announcesIntent,classifyReply,couldBeToolProgress,createPortableReplyPolicy,
-decideReply,
-endsWithColon,getGuardLocale,
-initialReplyState,
-isToolProgressOnly,isVerifyPlaceholder,looksLikeNarration,
-toolReplyProgress
-} from "../../../src/runtime/agent-index.js"
+import { announcesIntent, classifyReply, couldBeToolProgress, createPortableReplyPolicy, decideReply, endsWithColon, getGuardLocale, initialReplyState, isToolProgressOnly, isVerifyPlaceholder, looksLikeNarration, toolReplyProgress } from '@gugu/agent/harness/lifecycle/transition'
 
 describe('真实文字分类与语言策略', () => {
   it('将来行动宣告触发意图跟进，征询问题不能变成执行授权', () => {

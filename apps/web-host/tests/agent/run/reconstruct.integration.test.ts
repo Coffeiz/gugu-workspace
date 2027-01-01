@@ -2,7 +2,7 @@ import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { compileLogicalMigrations } from '../../../../../packages/database/src/migrations/plan.js'
 import { agentActivity } from '../../../../../packages/database/src/migrations/0100_agent_activity.js'
 import { agentRunRounds } from '../../../../../packages/database/src/migrations/0103_agent_run_rounds.js'
-import { enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
+import { enqueueMissingAgentRagBaselines } from '@gugu/core/rag'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -11,19 +11,20 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
-import { contextAccessScopeHash, stableJson } from '@gugu/core/agent'
+import { contextAccessScopeHash } from '@gugu/agent/context/prepare'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { createPostgresRuntime, tablesSql, type Database, type SqlDataRuntime } from '@gugu/core/data'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { createRedisAgentCancellationCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createRedisLiveSubscription } from '../../../src/adapters/cache/redis-live-subscription.js'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
-import { createAgentDispatchWorker } from '@gugu/agent/worker'
+import { createAgentDispatchWorker } from '@gugu/agent-host/worker'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { createWebAgentReconstructor, createWebImMemoryLoader, type WebAgentReconstructionResources } from '../../../src/modules/agent/run/reconstruct.js'
-import { createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
-import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createSessionRagSource } from '@gugu/core/agent/rag'
-import { createSqlRagRebuildWorker } from '@gugu/core/agent/rag'
+import { createPostgresAgentDispatch, enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
+import { lockAgentRunSession } from '@gugu/agent-store/run/postgres/lock'
+import { createSessionRagSource } from '@gugu/core/rag'
+import { createSqlRagRebuildWorker } from '@gugu/core/rag'
 import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 import { createLocalAgentRememberPort } from '../../../src/modules/agent/tools/memory/write.js'
 import { createWebAgentConfirmationAuthorization } from '../../../src/modules/agent/tools/confirm.js'
@@ -173,7 +174,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
             }
             return { status: 200, headers: {}, body: (async function* () { yield new TextEncoder().encode('data: {"choices":[{"delta":{"content":"完成"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') })(), cancel: async () => {} }
           } catch (error) { providerAssertion = error; throw error } } } },
-          bindProvider(provider: import('@gugu/core/agent').AgentProviderAuxiliaryPorts) {
+          bindProvider(provider: import('@gugu/agent/runtime').AgentProviderAuxiliaryPorts) {
             assert.equal(typeof provider.branchProvider, 'function')
             assert.equal(typeof provider.summaryProjection, 'function')
             providerBindings++
@@ -348,21 +349,21 @@ test('Web 重建器分别校验队列 contextScopeKey 与 Core checkpoint access
           builder: { buildSnapshot: () => ({ systemPrompt: '系统', snapshotContext: '', sessionInfo: {}, userTimezone: 'UTC' }),
             buildRequest: () => ({ systemPrompt: '系统', systemInMessages: false, fixedPrefix: [] }) } },
         context: { digest, nextId: randomUUID, preparation: { buildRag: async () => ({ tail: [] }) },
-          prepareRequest: async () => ({ prefix: [], dynamicTail: [] }), references: { dehydrate: async (entry: import('@gugu/core/agent').MessageEntry) => entry.message, hydrate: async (entry: import('@gugu/core/agent').MessageEntry) => entry.message },
+          prepareRequest: async () => ({ prefix: [], dynamicTail: [] }), references: { dehydrate: async (entry: import('@gugu/agent/models').MessageEntry) => entry.message, hydrate: async (entry: import('@gugu/agent/models').MessageEntry) => entry.message },
           compaction: { summarize: async () => '' }, finalization: { complete: async () => {} }, currentRequest: () => null,
           stageContinuation: async () => 'unused', releaseContinuations: async () => {}, diagnoseCompactionFailure() {} },
         ragContext: async () => ({ tail: [] }),
-        preparation: { configuration: async (id: import('@gugu/core/agent').RunIdentity) => ({ identity: { ownerId: id.ownerId, subject: { kind: 'session', id: id.sessionId }, workspaceId: null }, source: 'web', toolNames: [] }),
+        preparation: { configuration: async (id: import('@gugu/agent/models').RunIdentity) => ({ identity: { ownerId: id.ownerId, subject: { kind: 'session', id: id.sessionId }, workspaceId: null }, source: 'web', toolNames: [] }),
           capabilities: { workspaceSupported: false, filterConfigured: async (values: readonly string[]) => values, shellPolicy: async () => ({ allowed: false, needsConfirmation: false }),
             shellState: async () => null, appendShellProtocol: (value: string) => value, catalog: async () => null }, formatPrefix: () => [] },
         toolRegistry: createAgentToolRegistry({ core: {} as SqlDataRuntime, authorize: async () => false }),
-        materialize: async (_id: import('@gugu/core/agent').RunIdentity, message: import('../../../src/modules/agent/context/source.js').OwnedCurrentMessage) => ({ currentUser: { persistedMessageId: message.id, message: { role: 'user', content: message.content } } }),
+        materialize: async (_id: import('@gugu/agent/models').RunIdentity, message: import('../../../src/modules/agent/context/source.js').OwnedCurrentMessage) => ({ currentUser: { persistedMessageId: message.id, message: { role: 'user', content: message.content } } }),
         executor: { authorize: async () => { throw new Error('不应执行') }, executor: { execute: async () => { throw new Error('不应执行') } } },
-        runtime: { clock: { now: () => new Date(0).toISOString() }, interactions: { activate: async (_id: import('@gugu/core/agent').RunIdentity, request: import('@gugu/core/agent').PendingInteraction) => request },
+        runtime: { clock: { now: () => new Date(0).toISOString() }, interactions: { activate: async (_id: import('@gugu/agent/models').RunIdentity, request: import('@gugu/agent/models').PendingInteraction) => request },
           sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError: () => ({ code: 'failed', text: '失败' }),
           presentToolResult: async (value: unknown) => value, publish: async () => {}, diagnose: () => {} },
         provider: { transport: { request: async () => { throw new Error('不应请求 Provider') } } },
-        bindProvider(provider: import('@gugu/core/agent').AgentProviderAuxiliaryPorts) {
+        bindProvider(provider: import('@gugu/agent/runtime').AgentProviderAuxiliaryPorts) {
           assert.equal(typeof provider.branchProvider, 'function')
           assert.equal(typeof provider.reflectionProvider, 'function')
           assert.equal(typeof provider.summaryProjection, 'function')

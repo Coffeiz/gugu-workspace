@@ -1,16 +1,7 @@
 import { connectRedisSocket, encodeCommand, parseResp, redisEndpoint, type RespValue, type RedisSocket } from './redis-protocol.js'
 
-export interface LiveSubscriptionMessage {
-  channel: string
-  data: string
-}
-
-export interface LiveSubscription {
-  next(signal: AbortSignal): Promise<LiveSubscriptionMessage | null>
-  close(): Promise<void>
-}
-
-export type LiveSubscriptionFactory = (channels: readonly string[]) => Promise<LiveSubscription>
+import type { LiveSubscriptionMessage, LiveSubscription, LiveSubscriptionFactory } from '@gugu/agent-host/postgres/transport'
+export type { LiveSubscriptionMessage, LiveSubscription, LiveSubscriptionFactory } from '@gugu/agent-host/postgres/transport'
 
 /** 不暴露 Redis 地址、响应内容或服务端错误文本。 */
 export class RedisLiveSubscriptionError extends Error {

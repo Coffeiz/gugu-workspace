@@ -1,1 +1,1 @@
-export { isIsolatedWorkspaceWrite } from '@gugu/core/agent'
+export { isIsolatedWorkspaceWrite } from '@gugu/agent/security/workspace-write'

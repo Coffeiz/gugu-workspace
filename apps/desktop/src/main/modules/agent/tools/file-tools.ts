@@ -1,24 +1,24 @@
 import { deliveryFile, parseDeliveryFile } from '@gugu/agent/tools/files/delivery-file'
 import { downloadCandidates } from '@gugu/agent/shared/library-paths'
 import type { PrepareSendBatch, ResolveSendPath } from '@gugu/agent/tools/files/send-file'
-import { confirmBatch } from '@gugu/core/agent'
-import { trashApprovalMode } from '@gugu/core/agent'
-import { dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, normalizeDeleteItemTargets } from '@gugu/core/agent'
+import { confirmBatch } from '@gugu/agent/tools/confirmation'
+import { trashApprovalMode } from '@gugu/agent/tools/confirmation'
+import { dedupeDeleteItemTargets, deleteItemInputSchema, deleteItemParameters, normalizeDeleteItemTargets } from '@gugu/agent/tools/files/delete-item'
 import { isAbsolute } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { RunIdentity, ToolCall, ToolResult } from '@gugu/core/agent'
-import type { ToolDefinition, ToolScope } from '@gugu/core/tools'
-import type { createOwnerToolRegistry } from '@gugu/core/tools/owner'
+import type { RunIdentity, ToolCall, ToolResult } from '@gugu/agent/models'
+import type { ToolDefinition, ToolScope } from '@gugu/agent/tools/contracts'
+import type { createOwnerToolRegistry } from '@gugu/agent-host/tools/owner'
 import type { desktopTrashTarget } from '@gugu/core/host/storage'
 import { readDesktopTurnReferences, workspaceFileReferenceId } from '@gugu/core/host/sessions'
-import { classifyHostFilePath, isLibraryLogicalPath } from '@gugu/core/host/tools'
+import { classifyHostFilePath, isLibraryLogicalPath } from '@gugu/agent/security/host-file-policy'
 import { createDesktopShellTool, desktopHostAuthorization } from '@gugu/core/host/storage'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
 
 export async function createDesktopFileTools(options: {
   db: SqlDataRuntime['db']
-  background?: import('@gugu/core/agent').BackgroundShell
+  background?: import('@gugu/agent-host/sessions/shell').BackgroundShell
   interactive: boolean
   workspaceDirectoryId?: string
   authorizeTrash(identity: RunIdentity, signal: AbortSignal): Promise<boolean>

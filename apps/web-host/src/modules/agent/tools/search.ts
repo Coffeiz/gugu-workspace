@@ -12,16 +12,19 @@ import { openLocalFile } from '@gugu/fs/node'
 import { isOwnedFilePath } from '../../files/store.js'
 import { adminSearchTestSettings } from '../../admin/search.js'
 import { deepResearchProbe, normalizedApiKey, searchImages, imageSearchError, imageSearchProvider, type ProviderTransport } from '@gugu/model-gateway/providers'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { ToolScope } from '@gugu/core/tools'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { ToolScope } from '@gugu/agent/tools/contracts'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES as MAX_SEARCH_IMAGE_BYTES, type DesktopDeepResearchInput, type DesktopImageSearchInput } from '@gugu/agent/search-contracts'
 import type { SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'
-import { createAgentHttpGetPort, createDeepResearchTool, createDurableAgentPaidSearch, createImageSearchTool, createWebSearchTool, type HttpGetPort, type ToolDefinition } from '@gugu/core/tools'
+import { createAgentHttpGetPort } from '@gugu/agent/tools/web/http-get'
+import { createDeepResearchTool, createDurableAgentPaidSearch, createImageSearchTool, createWebSearchTool } from '@gugu/core/tools'
+import { type HttpGetPort } from '@gugu/agent/tools/web/index'
+import { type ToolDefinition } from '@gugu/agent/tools/contracts'
 import { dateKeyInTimeZone, startOfDateKeyInTimeZone } from '../../../shared/date-time.js'
 import { createPublicAgentEgress } from '../../../adapters/network/safe-egress-proxy.js'
 import type { WebAgentBinding } from '../run/reconstruct.js'
 
-export { createAgentHttpGetPort as createWebAgentHttpGetPort } from '@gugu/core/tools'
+export { createAgentHttpGetPort as createWebAgentHttpGetPort } from '@gugu/agent/tools/web/http-get'
 
 interface DesktopRemoteSearchOptions {
   core: SqlDataRuntime

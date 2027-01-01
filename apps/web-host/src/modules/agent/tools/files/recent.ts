@@ -1,7 +1,7 @@
-import { projectRecentAttachments, type RecentAttachmentRow } from '@gugu/core/agent'
+import { projectRecentAttachments, type RecentAttachmentRow } from '@gugu/agent/attachments/recent'
 import type { RecentAttachmentsPort } from '@gugu/core/tools'
 import type { Pool, QueryResultRow } from 'pg'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 interface AttachmentRow extends QueryResultRow, RecentAttachmentRow {}
 

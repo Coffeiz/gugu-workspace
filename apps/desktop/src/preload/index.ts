@@ -140,6 +140,11 @@ const bridge: DesktopBridge = Object.freeze({
   },
   auxiliaryModel: (command: Parameters<DesktopBridge['auxiliaryModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.auxiliaryModel, command),
   agentModel: (command: Parameters<DesktopBridge['agentModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.agentModel, command),
+  onAgentReplyCommitted: (callback: Parameters<NonNullable<DesktopBridge['onAgentReplyCommitted']>>[0]) => {
+    const listener = (_event: Electron.IpcRendererEvent, sessionId: number, runId: string) => callback(sessionId, runId)
+    ipcRenderer.on(DESKTOP_CHANNELS.agentReplyCommitted, listener)
+    return () => ipcRenderer.removeListener(DESKTOP_CHANNELS.agentReplyCommitted, listener)
+  },
   onAgentRunChanged: (callback: Parameters<NonNullable<DesktopBridge['onAgentRunChanged']>>[0]) => {
     const listener = (_event: Electron.IpcRendererEvent, sessionId: number, interactionChanged?: true, replyRunId?: string) => callback(sessionId, interactionChanged, replyRunId)
     ipcRenderer.on(DESKTOP_CHANNELS.agentRunChanged, listener)

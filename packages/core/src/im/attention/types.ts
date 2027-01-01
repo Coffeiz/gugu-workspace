@@ -3,8 +3,8 @@ export const ATTENTION_ALGORITHM_VERSION = 'attention-v3.0.7'
 export const MEMBER_ACTIVE_TTL_MS = 180_000
 export const ATTENTION_THRESHOLDS = Object.freeze({ quiet: 85, natural: 65, active: 55 })
 
-export type AttentionMode = 'quiet' | 'natural' | 'active' | 'autonomous'
-export type AttentionKind = 'ALLOW_RUN' | 'DIRECT' | 'CONTINUE' | 'CAPABILITY_ACTION' | 'MEMBER_ACTIVE' | 'PROACTIVE' | 'EXCLUDED' | 'PASSIVE'
+import type { AttentionKind } from '@gugu/agent/shared/im'
+export type { AttentionMode, AttentionKind } from '@gugu/agent/shared/im'
 
 export interface AttentionMessage {
   eventId: string

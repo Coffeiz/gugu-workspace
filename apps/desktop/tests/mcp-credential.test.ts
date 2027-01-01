@@ -39,7 +39,7 @@ it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', 
     })
     const model = createDesktopAgentModelService(store)
     await model.save({ baseUrl: `http://127.0.0.1:${port}/v1`, model: 'test-model', apiKey: 'synthetic-model-key' })
-    host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+    host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
       join(directory, 'core.db'), undefined, 15_000, undefined, undefined, resolve(import.meta.dirname, '../.tools/agent/runtime.mjs'))
     host.setHostRequestHandler(async ({ method, params }) => {
       if (method === 'agent.log.append') return { recorded: true }

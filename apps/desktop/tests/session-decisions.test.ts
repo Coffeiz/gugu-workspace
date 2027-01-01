@@ -1,5 +1,6 @@
 import { createDesktopSessionDelivery } from '../src/main/modules/agent/sessions/session-delivery.js'
-import { registerBackgroundWait,flushBackgroundWaits,readBackgroundWakeCandidates,createAgentInbox } from '@gugu/core/agent'
+import { registerBackgroundWait, flushBackgroundWaits, readBackgroundWakeCandidates } from '@gugu/agent-store/subagent/ports'
+import { createAgentInbox } from '@gugu/agent-store/subagent/inbox'
 import { waitForAgents } from '@gugu/agent/tools/agents/wait'
 import { collaborationInputError, collaborationDirectory,resolveAgentAction,collaborationCall,collaborationEventName,projectAgentResult } from '@gugu/agent/tools/agents/directory'
 import { createSessionApprovalCommand } from '@gugu/core/agent-sessions'
@@ -11,12 +12,16 @@ import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { collectSessionEvents, createDesktopAgentSession, startSessionTracking, subscribeSession, wakeSessionTracking, createTrackingCommand } from '@gugu/core/host/sessions'
-import { createSqliteAgentAdmission } from '@gugu/core/host/run'
-import type { RunCheckpoint } from '@gugu/core/agent'
-import { createSqliteAgentRunStore, createSqliteAgentRunLeasePort } from '@gugu/core/agent'
-import { loadSqliteAgentRunSecret } from '@gugu/core/agent'
-import { sessionShellGrants } from '@gugu/core/agent'
-import { inheritedSessionApproval, isOrdinarySessionQuestion, createSqliteToolConfirmation, sessionAutomatic, withSessionDecisions, createSqlAgentSessionDirectoryReader } from '@gugu/core/host/sessions'
+import { createSqliteAgentAdmission } from '@gugu/agent-host/sqlite/admission'
+import type { RunCheckpoint } from '@gugu/agent/models'
+import { createSqliteAgentRunStore } from '@gugu/agent-host/sqlite/store'
+import { createSqliteAgentRunLeasePort } from '@gugu/agent-store/run/sqlite/store'
+import { loadSqliteAgentRunSecret } from '@gugu/agent-host/sqlite/secret'
+import { sessionShellGrants } from '@gugu/agent/security/shell-policy'
+import { inheritedSessionApproval, isOrdinarySessionQuestion, sessionAutomatic } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
+import { withSessionDecisions } from '@gugu/agent-host/sessions/desktop'
+import { createSqlAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 
 it('自动模式下修改自身权限强制确认且不会串到其他运行', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-searcher-mcp-'))
@@ -386,7 +391,7 @@ it('输入栏与执行器按会话取权限，拒绝跨用户、旧版本和被�
 })
 
 it.each(['c2c','group'] as const)('主人 %s 派单核验原连接，外部运行只获得内部会话身份', async chatType => {
-  const { admitDesktopImEvent, prepareDesktopImEvent } = await import('@gugu/core/host/im')
+  const { admitDesktopImEvent, prepareDesktopImEvent } = await import('@gugu/agent-host/sessions/im')
   const { desktopScheduleImConnection } = await import('@gugu/core/host/tasks')
   const { ownerImReplySource } = await import('@gugu/core/host/sessions')
   const dir = await mkdtemp(join(tmpdir(), 'gugu-im-reply-'))
@@ -747,7 +752,7 @@ it('统一协作只投影活动，创建确认重放不重复建会话', async (
           expect(await status()).toMatchObject({ snapshot: { status: 'cancelled' } })
         }
       }
-      const { cancelVerifiedDesktopSession } = await import('@gugu/core/host/sessions')
+      const { cancelVerifiedDesktopSession } = await import('@gugu/agent-host/sessions/desktop')
       await expect(cancelVerifiedDesktopSession(db, ownerId, session.id, identity.runId,
         cancellation.revision, scope.signal)).resolves.toBe('stale_target')
       expect((await sql`SELECT 1 FROM agent_run_controls
@@ -918,7 +923,7 @@ it.each(['completed','failed'])('外部会话两次投递登记后重启，后�
       })
       expect(await flush()).toBe(0)
       second = outcome
-      const { expediteExternalWaits } = await import('@gugu/core/agent')
+      const { expediteExternalWaits } = await import('@gugu/agent-store/subagent/ports')
       expect(await expediteExternalWaits(db, 'other', Number(target.slice(8)))).toBe(false)
       expect(await expediteExternalWaits(db, ownerId, Number(target.slice(8)) + 1)).toBe(false)
       expect(await expediteExternalWaits(db, ownerId, Number(target.slice(8)))).toBe(true)
@@ -937,7 +942,7 @@ it.each(['completed','failed'])('外部会话两次投递登记后重启，后�
 })
 
 it('原生历史补载改变下标时，翻页仍从原锚点向前且不能跨会话', async () => {
-  const { historyPage } = await import('@gugu/core/host/tools')
+  const { historyPage } = await import('@gugu/agent/sessions/history-page')
   const rows = (names: string[]) => names.map((item, index) => ({
     item, time: 1, key: String(index).padStart(12, '0') + ':2:' + item,
   }))
@@ -1418,7 +1423,7 @@ it('等待和时间线读取共享失败原因，过滤驱动自报字段且不�
 })
 
 it('失败筛选保留当前空闲状态，并排除成功或从未运行的会话', async () => {
-  const { mergeSessionDirectory } = await import('@gugu/core/host/tools')
+  const { mergeSessionDirectory } = await import('@gugu/agent/tools/meta/external')
   const input = {type:'session',status:'failed',limit:50}
   const args = resolveAgentAction('agent_list',input,['agent_list'])?.args
   expect(args).toMatchObject({status:'failed',persistent_only:true})

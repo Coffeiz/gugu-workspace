@@ -4,7 +4,7 @@
 
 | 数据 | 用途 | 维护入口 |
 | --- | --- | --- |
-| 会话历史和摘要 | 恢复当前对话、控制上下文长度 | [run/](../../packages/agent/src/run) 与 [context/](../../packages/agent/src/context) |
+| 会话历史和摘要 | 恢复当前对话、控制上下文长度 | [run/](../../packages/agent/src/harness) 与 [context/](../../packages/agent/src/context) |
 | 记忆 | 在授权范围内保留偏好和有用事实 | [memory/](../../packages/agent/src/memory) |
 | 知识 | 保存可追溯的文档及元数据 | [knowledge/](../../packages/agent/src/knowledge) |
 | 检索投影 | 按请求选择相关片段 | [rag/](../../packages/agent/src/rag/) |
@@ -101,4 +101,4 @@ flowchart TD
 
 区分显式编辑、反思和本机文件落盘。
 
-[`memory/remember.ts`](../../packages/agent/src/memory/remember.ts) → [`memory/reflection.ts`](../../packages/agent/src/memory/reflection.ts) → [`memory/desktop-files.ts`](../../packages/core/src/memory/agent-desktop-files.ts)
+[`memory/remember.ts`](../../packages/agent/src/memory/remember.ts) → [`memory/reflection.ts`](../../packages/agent/src/memory/reflection.ts) → [`memory/agent-desktop-files.ts`](../../packages/core/src/memory/agent-desktop-files.ts)

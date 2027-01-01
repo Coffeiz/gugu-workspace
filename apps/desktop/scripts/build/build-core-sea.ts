@@ -9,14 +9,14 @@ export async function buildCoreSea({ payload, temp, node }) {
   const exe = join(payload, 'gugu-core.exe')
   const main = join(temp, 'main.cjs')
   const config = join(temp, 'sea.json')
-  const source = join(payload, 'host/dist/runtime/transport/stdio.js')
+  const source = join(payload, 'host/dist/desktop/stdio.js')
   const worker = join(payload, 'host/core-worker.mjs')
   const chart = join(payload, 'host/node_modules/@gugu/charts/dist/worker.js')
   const image = join(payload, 'host/node_modules/@gugu/gateway/dist/runtime/media/image-worker.js')
   const silk = join(payload, 'host/node_modules/@gugu/gateway/dist/runtime/media/silk-worker.js')
   const bundled = await build({
     entryPoints: {
-      'core-worker': join(payload, 'host/dist/runtime/worker.js'),
+      'core-worker': join(payload, 'host/dist/desktop/worker.js'),
     },
     outdir: join(payload, 'host'),
     outExtension: { '.js': '.mjs' },

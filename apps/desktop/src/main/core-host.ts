@@ -60,14 +60,14 @@ export async function verifyArtifact(
     typeof manifest.nodeAbi !== 'string' ||
     !/^\d+$/.test(manifest.nodeAbi) ||
     manifest.executable !== executable ||
-    manifest.entry !== 'host/dist/runtime/transport/stdio.js' ||
+    manifest.entry !== 'host/dist/desktop/stdio.js' ||
     !manifest.files ||
     Array.isArray(manifest.files)
   )
     throw new DesktopError('artifact_invalid', 'Node 制品与宿主、协议或数据版本不匹配')
-  const workerEntry = manifest.workerEntry ?? 'host/dist/runtime/worker.js'
+  const workerEntry = manifest.workerEntry ?? 'host/dist/desktop/worker.js'
   const agentRuntimeModule = manifest.agentRuntimeModule
-  if (workerEntry !== 'host/dist/runtime/worker.js' && workerEntry !== 'host/desktop-agent-worker.mjs'
+  if (workerEntry !== 'host/dist/desktop/worker.js' && workerEntry !== 'host/desktop-agent-worker.mjs'
     && !(sea && workerEntry === 'host/core-worker.mjs'))
     throw new DesktopError('artifact_invalid', 'Node 制品的桌面 Worker 入口无效')
   if (agentRuntimeModule !== 'host/agent/runtime.mjs')

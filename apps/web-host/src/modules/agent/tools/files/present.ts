@@ -3,7 +3,7 @@ import { createDiskFileSearchSources } from '../../../search/files.js'
 import type { Pool } from 'pg'
 import type { FilePresentationPort } from '@gugu/core/tools'
 import { createMindFileReferences } from '../../../mind/file-references.js'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 /** 直接从当前用户的文件树签发路径引用。 */
 export function createWebAgentFilePresentPort(options: {

@@ -492,6 +492,9 @@ export class ExternalService {
         this.active.get(b.id)?.delivery === b.latest ? b.latest ?? undefined : undefined,
       titleSync: cached?.titleSync ?? preview?.titleSync,
       draftSession: draftSession(b),
+      ...(b.latest ? { deliveryId: b.latest } : {}),
+      ...(b.state === 'waiting' && cached?.pendingInteraction && cached.pendingInteraction.deliveryId === b.latest
+        ? { interactionId: cached.pendingInteraction.requestId } : {}),
       sessionNumber: b.number + 2147483647,
       driverId: b.driver,
       workspace: b.workspace,

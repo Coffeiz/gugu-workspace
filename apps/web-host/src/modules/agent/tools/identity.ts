@@ -1,6 +1,5 @@
-export type ConfirmationTargetId = string | number | bigint
-
-export type ConfirmationContext = Readonly<Record<string, string | number | bigint | boolean | null>>
+import type { ConfirmationContext, ConfirmationTargetId } from '@gugu/agent/interactions/intent'
+export type { ConfirmationContext, ConfirmationTargetId } from '@gugu/agent/interactions/intent'
 
 interface TypedTargetId {
   type: 'int' | 'str'

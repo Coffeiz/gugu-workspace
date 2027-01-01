@@ -1,6 +1,7 @@
-import { mergeSessionDirectory } from '@gugu/core/host/tools'
-import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/core/host/tools'
-import { canRegisterPeerWait, subscribeSession, type ownerImReplySource } from '@gugu/core/host/sessions'
+import { mergeSessionDirectory } from '@gugu/agent/tools/meta/external'
+import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/agent/tools/sessions/directory'
+import { canRegisterPeerWait } from '@gugu/agent-store/sessions/session-tools'
+import { subscribeSession, type ownerImReplySource } from '@gugu/core/host/sessions'
 import type { SqlDataRuntime } from '@gugu/core/data'
 type Request = (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 const external = (id: number) => id > 2147483647

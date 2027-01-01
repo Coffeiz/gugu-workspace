@@ -4,6 +4,12 @@
 
 任务中断后，先区分显示断开、执行暂停和写入结果未知。恢复的目标是继续原任务，同时避免重复产生副作用。
 
+## 提交后恢复
+
+桌面在历史事务中登记必要的投递意图，使用既有 `agent_session_notifications`。共享 [Worker](../../packages/agent/src/harness/effects/worker.ts) 有界认领，[SQLite 队列](../../packages/agent-store/src/effects/sqlite.ts) 按会话和类型排序。发送前失败按次数退避，进入发送后丢失 ACK 的记录进入 unknown，先核对再处理。恢复只读已提交的结果并复验目标，不重新生成。私聊反思任务和 Web 反思区间与历史一起落库。协议发布、提示音和唤醒失败不会撤销已提交的回复。
+
+检查 [SQLite 恢复测试](../../packages/core/tests/agent/run/sqlite-run-store.test.ts) 与 [PostgreSQL 运行测试](../../apps/web-host/tests/agent/run/)。数据库完整性、幂等键、身份隔离、游标顺序和未决投递都要独立验证。
+
 ## 执行恢复与界面重连
 
 ```mermaid
@@ -12,7 +18,7 @@ flowchart TD
   A["中断"] --> E["执行者中断"] --> F["重新取得租约"] --> G["重建与校验"] --> H["核对在途调用"] --> I["继续或报告阻塞"]
 ```
 
-[重建逻辑](../../packages/agent/src/run/reconstruct.ts)核验持久快照、授权版本和模型绑定范围。若请求前缀无法按原快照重建，先检查阻塞原因。擅自换账号或换模型再接着执行会改变原任务的授权或输入。
+[重建逻辑](../../packages/agent/src/harness/lifecycle/reconstruct.ts)核验持久快照、授权版本和模型绑定范围。若请求前缀无法按原快照重建，先检查阻塞原因。擅自换账号或换模型再接着执行会改变原任务的授权或输入。
 
 | 隔离验证 | 预期结果 |
 | --- | --- |
@@ -43,7 +49,7 @@ HTTP 200 只表明请求已被接收。流开始后遇到 `api_error` 或 HTTP 2
 
 ## 取消与恢复
 
-[运行层](../../packages/agent/src/run)的 `lifecycle.ts`、`cancellation.ts`、`dispatch-worker.ts`、`checkpoint-worker.ts`、`reconstruct.ts` 与 `finalization.ts` 分别管理运行推进、取消、派发、检查点、重建与收束。宿主实现数据库和平台操作。执行权丢失后，旧执行者不能继续提交结果。进程退出要停止接收新工作、处理尚在执行的任务并释放资源。
+[运行层](../../packages/agent/src/harness)的 `lifecycle.ts`、`cancellation.ts`、`dispatch-worker.ts`、`checkpoint-worker.ts`、`reconstruct.ts` 与 `finalization.ts` 分别管理运行推进、取消、派发、检查点、重建与收束。宿主实现数据库和平台操作。执行权丢失后，旧执行者不能继续提交结果。进程退出要停止接收新工作、处理尚在执行的任务并释放资源。
 
 恢复必须核对 owner、会话、运行标识、当前租约和检查点状态。交互恢复还要确认提示是否仍有效。删除会话时需要检查待处理消息、活动任务和外部引用。不能通过清空数据库或 Redis 消除表面错误。
 
@@ -59,4 +65,4 @@ HTTP 200 只表明请求已被接收。流开始后遇到 `api_error` 或 HTTP 2
 
 按调度、重建与终结的顺序定位最后一次成功提交。
 
-[`run/dispatch-worker.ts`](../../packages/agent/src/run/dispatch-worker.ts) → [`run/reconstruct.ts`](../../packages/agent/src/run/reconstruct.ts) → [`run/finalization.ts`](../../packages/agent/src/run/finalization.ts)
+[`harness/scheduling/dispatch-worker.ts`](../../packages/agent/src/harness/scheduling/dispatch-worker.ts) → [`harness/lifecycle/reconstruct.ts`](../../packages/agent/src/harness/lifecycle/reconstruct.ts) → [`harness/lifecycle/finalization.ts`](../../packages/agent/src/harness/lifecycle/finalization.ts)

@@ -5,7 +5,7 @@ import type { JsonObject, ProtocolDriver, ProviderConfig, ProviderDriverDependen
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { endpoint, requestEvents, requestJson } from '../http.js'
 import { MODEL_UNSUPPORTED_IMAGE_PLACEHOLDER } from '../../projection.js'
-import { mergeOpenaiSystemMessages, prepareOpenAiCache, projectOpenai, sanitizeOpenaiToolHistory, transformOpenaiWireHistory } from './history.js'
+import { prepareOpenaiRows, prepareOpenAiCache, projectOpenai, transformOpenaiWireHistory } from './history.js'
 import { array, clone, finite, record, reportUsage, text } from '../values.js'
 
 function official(config: ProviderConfig): boolean {
@@ -58,11 +58,7 @@ export function openaiHttpRequest(input: ProviderInvocation, body: JsonObject, p
 
 function requestBody(input: ProviderInvocation, deps: ProviderDriverDependencies, streaming: boolean) {
   const stableSize = input.stableHistoryCount ?? input.history.length
-  const stable = sanitizeOpenaiToolHistory(input.history.slice(0, stableSize))
-  const dynamic = sanitizeOpenaiToolHistory(input.history.slice(stableSize))
-  const history = mergeOpenaiSystemMessages([...stable, ...dynamic], input.system)
-  // 独立分支会在没有历史时仍新增基础system；它属于固定前缀，不是动态任务。
-  const stableCount = mergeOpenaiSystemMessages(stable, input.system).length
+  const { history, stableCount } = prepareOpenaiRows(input.history, stableSize, input.system)
   const capabilities = input.policy.capabilities(input.config)
   const enabled = (kind: 'image' | 'audio' | 'video') => (input.config.capability_overrides?.[kind] ?? input.config[kind] ?? capabilities[kind]) === true
   const imageEnabled = enabled('image')

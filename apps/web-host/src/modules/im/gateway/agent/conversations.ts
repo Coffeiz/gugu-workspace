@@ -1,14 +1,15 @@
 import { replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool, PoolClient } from 'pg';
-import { normalizePersistentArtifact, stableJson } from '@gugu/core/agent';
-import type { RunIdentity } from '@gugu/core/agent';
+import { normalizePersistentArtifact } from '@gugu/agent/context/history/attachment-refs';
+import { stableJson } from '@gugu/agent/context/history/canonical-history';
+import type { RunIdentity } from '@gugu/agent/models';
 import { aggregateImInboundPayloads, partitionImInboundBatch } from '@gugu/core/im/inbound-batch';
 import { normalizeOwnerId } from '../../../../shared/owner-context.js';
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js';
 import { createImInboundEnvelope } from '../inbound/envelope.js';
 import type { NodeImBotBinding } from '../inbound/inbox.js';
 import { imConversationEventId, imConversationDigest, imConversationFingerprint, imConversationScopeHash } from './identity.js';
-import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/core/im/attention/directive';
+import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/agent/shared/im-attention';
 import type { ImRetiredInboundKey } from '../inbound/retired.js';
 
 type Payload = Record<string, unknown>;

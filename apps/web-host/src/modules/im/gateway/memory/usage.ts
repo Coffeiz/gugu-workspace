@@ -1,4 +1,4 @@
-import type {Json} from '@gugu/core/agent'
+import type { Json } from '@gugu/agent/models'
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 export function reportedReflectionUsage(value:Json):Json|null{
  if(value===null)return null

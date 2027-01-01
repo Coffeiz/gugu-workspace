@@ -650,7 +650,7 @@
   "apps/web-host/tests/im/gateway/interactions/secret.test.ts": {
     "domain": "im",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/agent/interactions/im-secret.ts",
+    "owner": "packages/agent-store/src/interaction/postgres/im-secret.ts",
     "productionEntry": "统一prompt激活→IM私聊secret stage→既有secret提交和恢复事务",
     "keyBehavior": "完整scope私聊逐字段加密、旧事件幂等、取消和终态不复活、秘密不进入普通历史",
     "ci": "web-host"

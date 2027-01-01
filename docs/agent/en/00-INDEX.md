@@ -6,6 +6,8 @@ For a research task, start with [Subagents](13-SUBAGENT.md). For a new client, c
 
 For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries](02-ARCHITECTURE.md) and the [model loop](03-AGENT-LOOP.md). For worked examples, see [compaction](04-CONTEXT-ENGINEERING.md), [ranking](06-RAG-AND-KNOWLEDGE.md), [memory merging](07-MEMORY-AND-REFLECTION.md) and [group admission](12-GROUP-AUTO-REPLY-ALGORITHM.md).
 
+For a slow or missing completion, trace the [commit boundary](02-ARCHITECTURE.md), [terminal events](09-MESSAGE-PROTOCOL.md), [recovery](10-RELIABILITY.md) and [measurement](17-HARNESS-PERFORMANCE.md). The [engineering log](../../devlog/2027-01-02-Harness与Core收敛.md) records samples and limitations for both hosts.
+
 ## Reading Order
 
 1. [01-OVERVIEW.md](01-OVERVIEW.md) — system purpose, scope, and major services.

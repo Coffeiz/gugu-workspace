@@ -1,7 +1,7 @@
-import { createDesktopAgentWorker } from '@gugu/agent/worker'
+import { createDesktopAgentWorker } from '@gugu/agent-host/worker'
 import { followProviderList } from '@gugu/model-gateway/providerlist'
 import { fileURLToPath } from 'node:url'
-import type { DesktopAgentRuntimeModule } from '@gugu/core/host/storage'
+import type { DesktopAgentRuntimeModule } from '@gugu/agent-host/desktop/agent-port'
 import { CoreError } from '@gugu/core/contracts'
 import { createDesktopAgentRuns as createRuns } from '../modules/agent/run/runner.js'
 

@@ -17,6 +17,7 @@ if (appIndex >= 0 && (!executable || !existsSync(executable)))
   throw new Error('打包应用路径无效')
 const temporary = mkdtempSync(join(tmpdir(), 'gugu-electron-smoke-'))
 writeFileSync(join(temporary, '.gugu-smoke'), 'gugu-desktop-smoke-v1')
+console.log('冒烟阶段：准备隔离应用')
 let isolatedExecutable: string | undefined
 if (executable) {
   const source = resolve(executable)
@@ -46,6 +47,28 @@ if (executable) {
 }
 let application: ElectronApplication | undefined
 const failures: string[] = []
+async function closeApplication() {
+  const current = application
+  application = undefined
+  if (!current) return
+  // Electron 主进程的优雅退出可能等不到响应，给测试专属进程设置退出期限。
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      current.close(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Electron 冒烟应用退出超时（30 秒）')), 30_000)
+      }),
+    ])
+  } catch (error) {
+    const child = current.process()
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function launch() {
   const env: Record<string, string> = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -77,6 +100,7 @@ async function launch() {
   return page
 }
 try {
+  console.log('冒烟阶段：启动并检查渲染隔离')
   const page = await launch()
   const boundary = await page.evaluate(() => ({
     node: typeof (globalThis as Record<string, unknown>).require,
@@ -90,6 +114,7 @@ try {
     process: 'undefined',
     bridge: expect.arrayContaining(['clients', 'createClient', 'createProject', 'projectBoard', 'receipt', 'sandboxStatus']),
   })
+  console.log('冒烟阶段：创建项目和联系人')
   const created = await page.evaluate(async () => {
     const bridge = (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop!
     return {
@@ -101,14 +126,14 @@ try {
     project: { ok: true, result: { name: '本地回归项目😀' } },
     contact: { ok: true, result: { name: '合成联系人小北' } },
   })
-  await page.evaluate(() => {
-    window.open('https://example.invalid/')
-  })
+  console.log('冒烟阶段：验证渲染器无法打开应用内弹窗')
+  // 使用不会转交系统浏览器的目标，仍验证 Electron 窗口拦截。
+  expect(await page.evaluate(() => window.open('about:blank') === null)).toBe(true)
   expect(application!.windows()).toHaveLength(1)
   mkdirSync(join(desktop, '.tools'), { recursive: true })
   await page.screenshot({ path: join(desktop, '.tools/electron-smoke.png') })
-  await application!.close()
-  application = undefined
+  console.log('冒烟阶段：关闭首次启动的应用')
+  await closeApplication()
   const { local } = JSON.parse(readFileSync(join(temporary, 'workspace-registry.json'), 'utf8')) as { local: string }
   expect(existsSync(join(temporary, 'Gugu-data', 'local', '.agent', 'memories'))).toBe(true)
   const db = new DatabaseSync(join(temporary, local, 'core.db'), { readOnly: true })
@@ -124,6 +149,7 @@ try {
   } finally {
     db.close()
   }
+  console.log('冒烟阶段：重启并核对持久化与回执')
   const reopened = await launch()
   const restored = await reopened.evaluate(async () => {
     const bridge = (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop!
@@ -149,6 +175,8 @@ try {
     },
   })
   expect(failures).toEqual([])
+  console.log('冒烟阶段：关闭重启后的应用')
+  await closeApplication()
   console.log(
     JSON.stringify({
       status: 'passed',
@@ -165,12 +193,13 @@ try {
     }),
   )
 } finally {
-  await application?.close()
-  if (dirname(temporary) !== tmpdir()) throw new Error('冒烟清理范围无效')
-  rmSync(temporary, {
-    recursive: true,
-    force: true,
-    maxRetries: 10,
-    retryDelay: 150,
-  })
+  try { await closeApplication() } finally {
+    if (dirname(temporary) !== tmpdir()) throw new Error('冒烟清理范围无效')
+    rmSync(temporary, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 150,
+    })
+  }
 }

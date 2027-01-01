@@ -2,8 +2,10 @@ import { readTrustedQqMessageFormat } from '../reply-settings.js'
 import { projectSkillDirectoryEntry } from '@gugu/core/skills'
 import { readAgentPrompt, readAgentPromptSet, readImGroupRules } from '@gugu/agent/context/prompts'
 import type { Pool } from 'pg'
-import { agentCurrentTimeReminder, asAgentContextRecord, resolveSessionTurnScene, type AgentStaticPromptInput, type CanonicalContextPorts,
-  type ContextDataPorts, type ContextSourcePorts, type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/core/agent'
+import { agentCurrentTimeReminder, asAgentContextRecord, type AgentStaticPromptInput } from '@gugu/agent/context/prompt-format'
+import { resolveSessionTurnScene } from '@gugu/agent/scenes/policy'
+import { type CanonicalContextPorts, type ContextDataPorts, type ContextSourcePorts } from '@gugu/agent/ports'
+import { type ContextSourceSelection, type HistoryIdentity, type Json, type RunIdentity } from '@gugu/agent/models'
 import { type ImActor } from '@gugu/core/im/access'
 import { imActorContextPolicy, imCanUseTool, projectImPromptFacts } from '@gugu/agent/scenes/im/index'
 import { formatPlatformUserMemory } from '@gugu/core/im/memory-context'
@@ -13,15 +15,15 @@ import { createLocalPreferenceTextFiles } from '../../../preferences/persistence
 import { createAgentPreferenceContextSources } from '../../../agent/context/preferences.js'
 import { createAgentOverviewSources } from '../../../agent/context/overview.js'
 import { createAgentImChannelLoader, type AgentImPlatform } from '../../../agent/context/channels.js'
-import type { AgentContextBuilderPorts } from '@gugu/core/agent'
+import type { AgentContextBuilderPorts } from '@gugu/agent/context/builder'
 import { createAgentMemoryContextLoader, type AgentMemoryVectorSearchFactory } from '../../../agent/memory/context.js'
 import { createAgentKnowledgeOverviewLoader } from '../../../agent/tools/knowledge/list.js'
 import { createLocalAgentKnowledgeReadStore } from '../../../agent/rag/knowledge.js'
-import { agentContextSnapshotPrefix } from '@gugu/core/agent'
+import { agentContextSnapshotPrefix } from '@gugu/agent/context/builder'
 
 /** Provider恢复正式固定前缀；优先本Run冻结效果，已提交后按相同访问版本读取权威快照。 */
 export async function readImFrozenRequestPrefix(pool: Pick<Pool, 'query'>, identity: RunIdentity,
-  context: import('@gugu/core/agent').CanonicalRunContext) {
+  context: import('@gugu/agent/models').CanonicalRunContext) {
   if (context.identity.ownerId !== identity.ownerId || context.identity.sessionId !== identity.sessionId || context.identity.runId !== identity.runId)
     throw new ImContextServicesError('invalid_scope')
   let snapshot = context.sourceEffects?.sessionSnapshot.state.context

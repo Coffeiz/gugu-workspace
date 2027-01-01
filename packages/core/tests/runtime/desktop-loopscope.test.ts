@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createDesktopAgentSession } from '../../src/sessions/desktop.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import { createDesktopLoopScope } from '../../src/runtime/desktop-loopscope.js'
+import { createDesktopLoopScope } from '@gugu/agent-host/desktop/loopscope'
 
 it('独立采集 Worker 保留授权会话信息与终态，并注明超出输入预算的事件', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-loopscope-'))

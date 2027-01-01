@@ -13,14 +13,22 @@ flowchart TB
   UI -->|IPC| D[Electron 主进程]
   UI -->|HTTP| W[Fastify Web Host]
   GW --> H[接入该渠道的宿主]
-  D --> C[宿主内的 Core 实例]
-  W --> C
-  H --> C
-  C --> A[Agent 运行时]
-  A -->|已授权工具| B[项目、文件与笔记用例]
-  C -->|直接操作| B
-  B --> P[当前宿主的存储端口]
+  D --> AH[Agent Host]
+  W --> AH
+  H --> AH
+  AH --> A[共享 Harness]
+  AH --> S[Agent Store]
+  AH --> C[Core 业务端口]
+  D -->|直接操作| C
+  W -->|直接操作| C
+  A -->|调用已授权工具| C
+  A -->|提交计划| S
+  S -->|同事务历史端口| C
+  C --> P[当前宿主的持久化]
+  S --> P
 ```
+
+图中箭头表示运行时调用。编译时 Core 不依赖 Agent Host 或 Agent Store。Host 在同一数据库事务中装配会话历史、运行检查点和必要的投递意图。共享 Harness 只接收端口和回执。入口与恢复路径见[运行边界](../agent/02-ARCHITECTURE.md)和[可靠性](../agent/10-RELIABILITY.md)。
 
 用户在界面修改项目时直接调用业务用例。让 Agent 整理项目时，运行时先选择上下文和模型，按[工具权限](PERMISSIONS.md)调用同一组业务能力。临时任务可委派给[子 Agent](../agent/13-SUBAGENT.md)，持久任务可交给[外部智能体](../agent/14-EXTERNAL-AGENTS.md)。派单与回报见[多智能体协作](../agent/15-AGENT-COLLABORATION.md)。MCP 和技能的接入方式见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)。
 
@@ -49,7 +57,7 @@ flowchart TD
   Host --> JSON[版本化 JSON 和退出码]
 ```
 
-[工具目录](../../packages/agent/src/tools/meta/external.ts)限定对外工具和参数。[桌面宿主](../../apps/desktop/src/main/modules/external-agents/local-tools.ts)从当前账号取得可信身份，原生调用在返回前再次核对授权。[Core 读取入口](../../packages/core/src/runtime/external-read.ts)复用项目、普通笔记、日历、画布、定时任务和普通会话读取器。笔记在查询阶段就排除正文匹配，返回字段在离开 Worker 前裁剪。
+[工具目录](../../packages/agent/src/tools/meta/external.ts)限定对外工具和参数。[桌面宿主](../../apps/desktop/src/main/modules/external-agents/local-tools.ts)从当前账号取得可信身份，原生调用在返回前再次核对授权。[Core 读取入口](../../packages/agent-host/src/desktop/external-read.ts)复用项目、普通笔记、日历、画布、定时任务和普通会话读取器。笔记在查询阶段就排除正文匹配，返回字段在离开 Worker 前裁剪。
 
 [会话目录](../../packages/external-agents/src/server/directory.ts)合并有权查看的会话，并将写入交给目标服务。[结果格式化](../../packages/agent/src/providers/tool-result-format.ts)只接收允许展示的数据，不承担授权判断。[MCP 出口](../../packages/external-agents/src/server/mcp.ts)保留工具发现的结构化 Schema，业务结果按原名输出。CLI 继续通过本机服务访问业务能力，不解析模型文本。详见[字段表](../../packages/external-agents/README.md#对外工具的参数和结果)与[实施清单](../prds/PRD-CLI-1-多端命令行与外部Agent接入.md)。
 
@@ -115,7 +123,7 @@ flowchart TB
 | `packages/auth/` | 登录、会话状态校验和撤销流程，远程登录客户端与协议契约 |
 | `packages/users/` | 资料字段校验与归一化，资料和头像服务契约 |
 | `packages/database/` | Kysely 装配、共享表类型、引擎原语和迁移 |
-| [`packages/subagent-store/`](../../packages/subagent-store/README.md) | 子 Agent 协作的持久化实现：交付、收件箱、等待、唤醒锚点与清理的 SQL、方言与加密 |
+| [`packages/agent-store/`](../../packages/agent-store/README.md) | 子 Agent 协作的持久化实现：交付、收件箱、等待、唤醒锚点与清理的 SQL、方言与加密 |
 | `packages/gateway/` | IM 协议适配、消息归一化及两端可复用的收发逻辑 |
 | `packages/desktop-contracts/` | Desktop 窗口与能力桥接契约 |
 | [`packages/fs/`](../../packages/fs/README.md)、`packages/sandbox/` | 文件系统操作与沙箱执行基础能力 |
@@ -187,22 +195,22 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 
 ### 跨会话收件箱
 
-桌面 SQLite 和 Web Host PostgreSQL 都调用 [Core 投递策略](../../packages/core/src/sessions/reports.ts)。宿主负责锁定目标、检查可投递性和启动普通任务。Core 验证同一所有者、原始派单与调用身份，按调用键重放，并对同来源、同目标的相同内容做十分钟去重。回报的内容去重额外限定发送运行。普通派单可排队、取消和跟踪，回报不再登记独立派单。
+桌面 SQLite 和 Web Host PostgreSQL 都调用 [Core 投递策略](../../packages/agent-store/src/sessions/reports.ts)。宿主负责锁定目标、检查可投递性和启动普通任务。Core 验证同一所有者、原始派单与调用身份，按调用键重放，并对同来源、同目标的相同内容做十分钟去重。回报的内容去重额外限定发送运行。普通派单可排队、取消和跟踪，回报不再登记独立派单。
 
 | 存储 | 负责的状态 |
 | --- | --- |
 | `agent_inbox_calls` | 来源会话、运行、轮次和工具调用组成幂等键。多次重试可以指向同一投递 |
 | `agent_inbox_deliveries` | 每次实际投递一行。保存目标、历史消息、派单状态，或回报的收件箱 ID、到期时间和消费运行 |
 | `agent_messages` | 展示消息和来源。回报的历史行带 `report:` 前缀，避免再次作为用户输入拼入模型历史 |
-| `agent_inbox_messages` | [共享收件箱](../../packages/subagent-store/src/inbox.ts)按原运行身份加密的消息、顺序和消费版本 |
+| `agent_inbox_messages` | [共享收件箱](../../packages/agent-store/src/subagent/inbox.ts)按原运行身份加密的消息、顺序和消费版本 |
 
-普通任务沿用宿主运行准入。反向回报在同一事务写入历史、收件箱和投递关系，提交后通知调度器。原运行可在轮次边界批量消费。原运行完成后，由[后台调度](../../packages/subagent-store/src/background-wait.ts)按首条回报到期时间唤醒空闲会话，持锁复查后写入带原运行标识的内部锚点。解密使用原身份，检查点与消费运行绑定在同一事务提交。重启扫描未消费记录，无关运行读不到这批回报。确认和取消依赖真实派单，回报 ID 不授予对原运行的控制权。
+普通任务沿用宿主运行准入。反向回报在同一事务写入历史、收件箱和投递关系，提交后通知调度器。原运行可在轮次边界批量消费。原运行完成后，由[后台调度](../../packages/agent-store/src/subagent/background-wait.ts)按首条回报到期时间唤醒空闲会话，持锁复查后写入带原运行标识的内部锚点。解密使用原身份，检查点与消费运行绑定在同一事务提交。重启扫描未消费记录，无关运行读不到这批回报。确认和取消依赖真实派单，回报 ID 不授予对原运行的控制权。
 
 [迁移 0105](../../packages/database/src/migrations/0105_agent_inbox_deliveries.ts)将旧表的非重放行迁入投递表，将全部调用迁入调用表。复合外键核对重放指向，保留原消息和运行 ID。迁移在事务内删除旧表并更新历史结构指纹。升级不重投历史消息，不把既有排队任务追溯改判为回报。升级前应停止旧进程并备份，旧版不支持直接打开新库。
 
 #### 原生会话的投递与恢复
 
-桌面端由 [Core](../../packages/core/src/sessions/native-inbox.ts) 在事务内固定批次，[原生调度器](../../packages/external-agents/src/server/inbox.ts)复核绑定、工作区和原运行，按批次号去重。重启遇到已登记批次时核对消费状态，不重复派发。Web Host 不装配原生驱动。合并规则、等待和 IM 边界见[收件箱与恢复](../agent/15-AGENT-COLLABORATION.md#收件箱与恢复)。
+桌面端由 [Agent Store](../../packages/agent-store/src/sessions/native-inbox.ts) 在事务内固定批次，[原生调度器](../../packages/external-agents/src/server/inbox.ts)复核绑定、工作区和原运行，按批次号去重。重启遇到已登记批次时核对消费状态，不重复派发。Web Host 不装配原生驱动。合并规则、等待和 IM 边界见[收件箱与恢复](../agent/15-AGENT-COLLABORATION.md#收件箱与恢复)。
 
 [迁移 0106](../../packages/database/src/migrations/0106_native_inbox.ts) 仅调整桌面 SQLite 的投递与调用表，保留原投递、重放引用和消费关系，扩展原生归属与批次字段。历史原生请求仍按原键查询，不补发也不猜测旧任务的关联。PostgreSQL 无需原生账本。
 
@@ -210,16 +218,16 @@ Database 管理物理表和数据库约束。领域定义 IR、字段语义和�
 
 ### Subagent 状态端口归属
 
-子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/subagent-store`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/subagent-store` 的[端口护栏](../../packages/subagent-store/src/ports.ts)装配等待、锚点和清理端口。宿主在检查点事务内调用交付与收件箱端口，冲突时整体回滚。SQLite 由 [Core 准入适配器](../../packages/core/src/runtime/sqlite-admission.ts) 登记运行。PostgreSQL 使用宿主登记回调，检查点写入借用外层连接的 SQL 执行器。
+子 Agent 的契约、编排与端口声明归 `@gugu/agent`，SQL、方言与加密归 `@gugu/agent-store`，表结构与迁移在 `@gugu/database`。端口上的 `tx` 与连接是不透明泛型，不携带密钥，也不暴露数据库类型；「可加入外层事务」与「自持事务」分成不同接口，方言参数必须显式传递，运行时适配器探测留在实现侧。`@gugu/agent-store` 的[端口护栏](../../packages/agent-store/src/subagent/ports.ts)装配等待、锚点和清理端口。宿主在检查点事务内调用交付与收件箱端口，冲突时整体回滚。SQLite 由 [Core 准入适配器](../../packages/agent-store/src/run/sqlite/register.ts) 登记运行。PostgreSQL 使用宿主登记回调，检查点写入借用外层连接的 SQL 执行器。
 
-| 端口声明（`@gugu/agent`） | 实现（`@gugu/subagent-store`） | 事务形态 |
+| 端口声明（`@gugu/agent`） | 实现（`@gugu/agent-store`） | 事务形态 |
 | --- | --- | --- |
-| `subagent/state/delivery.ts` | `packages/subagent-store/src/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumedBatch`、`setChildWait` 可加入外层事务；`admit`、`continueChildSession` 自持事务。`complete` 在 SQLite 开事务，在 PostgreSQL 直接更新。`repairTerminalDeliveries` 逐条修复 |
-| `subagent/state/inbox.ts` | `packages/subagent-store/src/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait`、`consumeMessages`、`setInboxWait` 可加入外层事务；`send` 自持事务 |
-| `subagent/state/background-wait.ts` | `packages/subagent-store/src/background-wait.ts` | `registerBackgroundWait`、`claimBackgroundWait` 可加入外层事务；`dispatchBackgroundWait`、`flushBackgroundWaits` 自持事务 |
-| `subagent/state/peer-wait.ts` | `packages/subagent-store/src/peer-wait.ts` | `registerPeerWait` 可加入外层事务；`flushPeerWaits` 自持事务 |
-| `subagent/state/wake-anchor.ts` | `packages/subagent-store/src/wake-anchor.ts` | `writeBackgroundWakeAnchor` 可加入外层事务 |
-| `subagent/state/retention.ts` | `packages/subagent-store/src/retention.ts` | `cleanupSubagentSessions` 自持事务；PostgreSQL 保留策略另自建连接 |
+| `subagent/state/delivery.ts` | `packages/agent-store/src/subagent/delivery-store.ts` | `commitTerminal`、`pruneConsumed`、`markConsumedBatch`、`setChildWait` 可加入外层事务；`admit`、`continueChildSession` 自持事务。`complete` 在 SQLite 开事务，在 PostgreSQL 直接更新。`repairTerminalDeliveries` 逐条修复 |
+| `subagent/state/inbox.ts` | `packages/agent-store/src/subagent/inbox.ts` | `enqueueSession`、`enqueueReport`、`enqueueShell`、`enqueueBackgroundWait`、`consumeMessages`、`setInboxWait` 可加入外层事务；`send` 自持事务 |
+| `subagent/state/background-wait.ts` | `packages/agent-store/src/subagent/background-wait.ts` | `registerBackgroundWait`、`claimBackgroundWait` 可加入外层事务；`dispatchBackgroundWait`、`flushBackgroundWaits` 自持事务 |
+| `subagent/state/peer-wait.ts` | `packages/agent-store/src/subagent/peer-wait.ts` | `registerPeerWait` 可加入外层事务；`flushPeerWaits` 自持事务 |
+| `subagent/state/wake-anchor.ts` | `packages/agent-store/src/subagent/wake-anchor.ts` | `writeBackgroundWakeAnchor` 可加入外层事务 |
+| `subagent/state/retention.ts` | `packages/agent-store/src/subagent/retention.ts` | `cleanupSubagentSessions` 自持事务；PostgreSQL 保留策略另自建连接 |
 | `subagent/ports.ts`（编排端口） | 由 `createSubagentService` 消费 | 编排层不持有事务，只调用端口 |
 
 ## IM 确认门

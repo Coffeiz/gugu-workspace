@@ -1,0 +1,7 @@
+export { agentProjectDispatchKey } from '../projects/agent-creation-port.js'
+export { agentProjectDetail, listAgentProjects } from '../projects/agent-tools.js'
+export { desktopProjectFields, getDesktopProject, listDesktopProjects, purgeDesktopProject, setDesktopProjectDeleted } from '../projects/desktop-board.js'
+export { deleteDesktopProjectWithUndo, readProjectDeletion } from '../projects/desktop-delete-undo.js'
+export { desktopProjectSync } from '../projects/desktop-sync.js'
+export { projectResponse } from '../projects/project-projection.js'
+export { createKyselyProjectUpdateTransaction } from '../projects/update-store.js'

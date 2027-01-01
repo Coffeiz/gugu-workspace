@@ -1,4 +1,4 @@
-import type { HistoryIdentity } from '@gugu/core/agent'
+import type { HistoryIdentity } from '@gugu/agent/models'
 
 /** 来源类型由 Host 绑定。SQL 片段来自固定表，ID 始终作为参数绑定。 */
 export function agentContextSubject(kind: 'chat' | 'scheduled_task', identity: HistoryIdentity) {

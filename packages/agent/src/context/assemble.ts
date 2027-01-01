@@ -7,7 +7,7 @@ import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { collaborationCall } from '../tools/agents/directory.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
-import { hasOnlyLegacyTimeContext,isInternalUserMessage,isOwnerMemoryRecall,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
+import { copyHistoryRows,hasOnlyLegacyTimeContext,isInternalUserMessage,isOwnerMemoryRecall,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
 import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayedImageKey,replayHistoricalImages } from './history/image-replay.js'
 
 const replayedImageRefsByArea = new WeakMap<MessageArea, Map<string, string[]>>()
@@ -201,7 +201,7 @@ export async function buildRunRagContext(input: PrepareContextInput, ports: Prep
   }
   const rag = input.preparedRag ?? await ports.buildRag({
     ownerId: input.ownerId, sessionId: input.sessionId,
-    query: currentRunQuery(input), history: copy(history), beforeMessageId: currentId, snapshotText: input.snapshotText ?? ''
+    query: currentRunQuery(input), history: copyHistoryRows(history), beforeMessageId: currentId, snapshotText: input.snapshotText ?? ''
   }, signal)
   signal?.throwIfAborted()
   return rag
@@ -565,7 +565,8 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
       mark('load')
       if (isEarlyExit(received))
         return received
-      const loaded = copy(received)
+      const loaded = copy({ ...received, input: { ...received.input, history: [] as PersistedHistoryRow[] } })
+      loaded.input.history = copyHistoryRows(received.input.history)
       if (loaded.capabilities)
         assertRunCapabilities(loaded.capabilities)
       const accessScopeHash = loaded.accessScopeHash ?? loaded.sourceEffects?.sessionSnapshot.state.context?.access_scope_hash
@@ -615,9 +616,11 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     },
     async afterRound(state, result, round) {
       const prepared = await restore(state)
-      // 捕获的是模型实际读取的前缀，不能在追加回复后再把回复重复附加一次。
-      const frozen = frozenRequest(state, prepared)
-      mainRequests.set(key(state.identity), frozen ?? { prepared, request: null })
+      // 只为明确需要原始投影的消费者保留模型实际读取的前缀。压缩分支仍独立校验冻结请求。
+      if (ports.finalization.requestMode !== 'summary') {
+        const frozen = frozenRequest(state, prepared)
+        mainRequests.set(key(state.identity), frozen ?? { prepared, request: null })
+      }
       if (result.consumedInitialMedia) {
         const effect = result.consumedInitialMedia
         if (round !== 1 || effect.expectedRevision !== prepared.area.revision || !Array.isArray(effect.entryIds)
@@ -774,16 +777,19 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     async afterFinal(identity, state, outcome) {
       const main = mainRequests.get(key(identity))
       const hasQuestionAnswer = state.prepared.area.entries.some(isRunQuestionAnswer)
-      await ports.finalization.complete({
-        identity, modelIdentity: state.modelIdentity,
-        accessScopeHash: state.accessScopeHash,
-        request: hasQuestionAnswer ? null : main?.prepared ?? null,
-        projection: hasQuestionAnswer ? null : main?.request?.projection ?? null,
-        requestSystemPrompt: main?.request?.systemPrompt ?? '', requestTools: main?.request?.tools ?? [],
-        text: hasQuestionAnswer ? '' : outcome.text, providerContextInput: state.currentProviderInput,
-        providerCompacted: state.compactions.length > 0 || state.overflowTrimmed === true, hadTools: outcome.hadTools,
-      })
-      if (state.compactions.length || state.overflowTrimmed) await ports.persistCompaction?.(state)
+      try {
+        await ports.finalization.complete({
+          identity, modelIdentity: state.modelIdentity,
+          accessScopeHash: state.accessScopeHash,
+          request: hasQuestionAnswer ? null : main?.prepared ?? null,
+          projection: hasQuestionAnswer ? null : main?.request?.projection ?? null,
+          requestSystemPrompt: main?.request?.systemPrompt ?? '', requestTools: main?.request?.tools ?? [],
+          text: hasQuestionAnswer ? '' : outcome.text, providerContextInput: state.currentProviderInput,
+          providerCompacted: state.compactions.length > 0 || state.overflowTrimmed === true, hadTools: outcome.hadTools,
+        })
+      } finally {
+        if (state.compactions.length || state.overflowTrimmed) await ports.persistCompaction?.(state)
+      }
     },
     async release(identity) {
       requests.delete(key(identity))

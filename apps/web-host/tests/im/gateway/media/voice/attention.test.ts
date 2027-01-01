@@ -16,7 +16,8 @@ import {createImQuotedVoiceProof} from '../../../../../src/modules/im/gateway/at
 import {createImMessageMaterializer} from '../../../../../src/modules/im/gateway/inbound/message.js'
 import type {ImVoiceRunProof} from '../../../../../src/modules/im/gateway/attention/voice.js'
 import type {ImVoiceSelection} from '../../../../../src/modules/im/gateway/media/config.js'
-import type {ContextReferenceCodec,MessageEntry} from '@gugu/core/agent'
+import type { ContextReferenceCodec } from '@gugu/agent/ports'
+import type { MessageEntry } from '@gugu/agent/models'
 
 function wav(){
  const b=Buffer.alloc(16044);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16)

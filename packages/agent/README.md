@@ -17,7 +17,7 @@ Desktop、Web Host 与外部 Agent MCP 共用授权目录检索和结果投影�
 | `@gugu/agent` | `dist/index.js` | 运行时工厂（`createAgentRuntime`）及工具注册聚合，只依赖端口与契约 |
 | `@gugu/agent/tools` | `dist/tools/index.js` | 工具注册表（`AgentToolRegistry`）与业务切片工具（项目、联系人、日历、笔记、画布及定时任务） |
 | `@gugu/agent/protocol` | `dist/protocol/index.js` | **纯协议定义与 JSONL 帧编解码**；禁止引入 `@gugu/core`、数据库驱动、Electron、Fastify、`node:fs`/`http`/`child_process` |
-| `@gugu/agent/worker` | `dist/worker/index.js` | 统一 Agent Worker 运行器（`createAgentWorker`）与显式启动的 stdio 传输循环（`runAgentWorkerStdio`） |
+| `@gugu/agent-host/worker` | `dist/worker/index.js` | 统一 Agent Worker 运行器（`createAgentWorker`）与显式启动的 stdio 传输循环（`runAgentWorkerStdio`） |
 
 ## 主要目录
 
@@ -29,10 +29,9 @@ packages/agent/
 ├── src/
 │   ├── index.ts              根入口：运行时工厂与装配
 │   ├── protocol/             纯协议、版本协商、事件序号与编解码
-│   ├── worker/               统一 Worker 生命周期、排空、健康检查与 stdio/IPC 传输
 │   ├── ports/                纯端口契约（业务、模型、存储、沙箱、宿主能力）
 │   ├── tools/                工具注册表、能力发现与各域工具定义（经 @gugu/business-contracts 调用 Core）
-│   ├── run/ 和 runner/       运行循环、调度、取消与恢复
+│   ├── harness/              运行循环、提交、事件、通知、调度与恢复
 │   ├── context/              规范化历史、压缩、前缀缓存锚点
 │   ├── interactions/         提问、确认门与一次性消费契约
 │   ├── sessions/             会话目录与状态投影
@@ -50,6 +49,7 @@ packages/agent/
 ```text
 Desktop / Web Host
         │
+        ├── @gugu/agent-host ──► @gugu/agent-store ──► @gugu/database
         ├── @gugu/agent ──► @gugu/business-contracts
         │       └──► @gugu/model-gateway
         │
@@ -61,6 +61,8 @@ Desktop / Web Host
 - 外部智能体（Codex / Antigravity / Claude Code）原生会话与驱动由 `@gugu/external-agents` 独立管理，不混入本包。
 
 ## 宿主接入
+
+[统一宿主](../agent-host/README.md)持有 Worker 入口。[运行存储](../agent-store/README.md)实现双端事务。执行层只依赖端口。
 
 新增或调整工具时遵循[工具开发规范](src/tools/README.md)，批量写入复用统一的确认流程。
 

@@ -1,9 +1,10 @@
 import { visiblePendingQueueItems } from '@gugu/core/agent-sessions'
-import { projectAgentSessionGoal } from '@gugu/core/agent'
+import { projectAgentSessionGoal } from '@gugu/core/host/sessions'
 import { replacePlatformMentionIds } from '@gugu/agent/context/messages/index'
 import type { Pool } from 'pg'
-import type { RunCheckpoint } from '@gugu/core/agent'
-import { projectAgentHistoryPage, projectAgentMessageBodiesWithMentions, projectAgentTimelineEvents, type AgentInteractionHistoryWindow, type AgentMessageProjectionRow } from '@gugu/core/agent-sessions'
+import type { RunCheckpoint } from '@gugu/agent/models'
+import { projectAgentHistoryPage, projectAgentMessageBodiesWithMentions, projectAgentTimelineEvents, type AgentMessageProjectionRow } from '@gugu/core/agent-sessions'
+import { type AgentInteractionHistoryWindow } from '@gugu/agent-store/sessions/interaction-history'
 import { loadGroupMentionNames } from './mentions.js'
 
 export class AgentSessionNotFoundError extends Error {

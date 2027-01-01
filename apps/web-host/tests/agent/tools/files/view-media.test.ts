@@ -4,8 +4,11 @@ import { mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createToolRegistry } from '@gugu/core/tools'
-import { assertDurableCanonical, createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
+import { assertDurableCanonical, createToolResultCheckpoint } from '@gugu/agent/context/history/attachment-refs'
+import { createViewMediaTool as createCoreViewMediaTool } from '@gugu/agent/tools/files/view-media'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
+import { type ContextReferenceCodec } from '@gugu/agent/ports'
 import { renderOpenaiHistory } from '@gugu/model-gateway/providers/openai/history'
 import { projectAnthropicHistory } from '@gugu/model-gateway/providers/anthropic/history'
 import { adapterFor } from '@gugu/model-gateway/providers'
@@ -46,7 +49,7 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     assert.equal(restored.kind, 'completed')
     if (restored.kind !== 'completed') return
     const body = renderOpenaiHistory([{ role: 'user', content: [{
-      type: 'tool_result', tool_call_id: call.id, content: restored.modelValue as import('@gugu/core/agent').Json,
+      type: 'tool_result', tool_call_id: call.id, content: restored.modelValue as import('@gugu/agent/models').Json,
     }] }])
     assert.ok(stableJson(body).includes(`data:${mime};base64,${bytes.toString('base64')}`))
     const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]

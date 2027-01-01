@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Pool } from 'pg'
-import { createPostgresAgentOrphanRecovery } from '../../../src/modules/agent/run/recovery.js'
+import { createPostgresAgentOrphanRecovery } from '@gugu/agent-store/run/postgres/recovery'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const ownerId = '00000000-0000-4000-8000-000000000091'

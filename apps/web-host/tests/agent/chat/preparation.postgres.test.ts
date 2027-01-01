@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { Pool } from 'pg'
 import { migratePostgres } from '@gugu/database/postgres'
-import { registerAgentRunStartupLocked } from '../../../src/modules/agent/run/start.js'
+import { registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
 import { createPostgresAgentChatPreparation, createPostgresWebChatSession, type AgentChatPreparationPorts } from '../../../src/modules/agent/chat/prepare.js'
-import { decryptAgentDispatchInput, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
+import { decryptAgentDispatchInput, enqueueAgentRunLocked } from '@gugu/agent-store/run/postgres/dispatch'
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
 test('隔离 PG 新会话和问候先于用户消息提交，附件或队列失败回滚所有数据', { skip: !url && '需要隔离 PostgreSQL' }, async () => {

@@ -1087,6 +1087,22 @@ describe('useChatStream 展示事件与生命周期', () => {
       else expect(options.playIncomingMessageSfx).not.toHaveBeenCalled()
     })
 
+  it.each([
+    { notification: 'reply', replayed: false, sounds: 1 },
+    { notification: 'none', replayed: false, sounds: 0 },
+    { notification: 'reply', replayed: true, sounds: 0 },
+    { notification: undefined, replayed: true, sounds: 0 },
+  ])('成功提醒只接收实时合资格回执，保留重放内容 $notification / $replayed', async ({ notification, replayed, sounds }) => {
+    const options = createOptions([])
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'display_event', replayed, item: item('synthetic-reply', 'assistant', 1, { text: '合成回复' }) },
+      { type: 'done', replayed, notification, run_id: 'run-a' },
+    ])))
+    await useChatStream(options).resumeStream(42, 'run-a')
+    expect(options.messages.value[0]?.text).toBe('合成回复')
+    expect(options.playIncomingMessageSfx).toHaveBeenCalledTimes(sounds)
+  })
+
   it.each(['failed', 'unknown', 'interrupted'])('流终态按明确结果提醒（%s）', async status => {
     const options = createOptions([])
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([

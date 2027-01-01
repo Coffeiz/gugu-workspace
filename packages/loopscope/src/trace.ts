@@ -354,6 +354,8 @@ function updateRun(run: Run, event: LoopScopeTraceEvent, priorRun?: Run) {
     if (span) {
       const timings = span.attributes.request_timings ??= []
       timings.push(cloneSafe(event.attributes ?? {}))
+      // 模型流闭合与持久化 round_end 是独立的时刻。后者还包含引用固化、检查点等工作。
+      if (event.attributes?.outcome === 'completed') span.attributes.provider_round_finished_at_ms = event.at
     }
     return
   }
@@ -607,6 +609,9 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
   if (typeof transport?.request !== 'function') throw new TypeError('LoopScope 安全传输不可用')
   const runs = new Map<string, Run>(), queue = new Map<string, Snapshot>()
   const queueSizes = new Map<string, number>(), terminal = new Map<string, Record<string, TraceJson>>()
+  // 只保留每个活跃 Run 的一次定时刷新。所有观测先同步写入已脱敏的 Run，
+  // 连续事件共用一次完整快照与字节计算，终态在下一个事件循环刷新。
+  const dirty = new Map<string, ReturnType<typeof setTimeout>>()
   let queuedBytes = 0
   let pumping = false, closed = false
   const request = async (path: string, body: Fields) => {
@@ -643,7 +648,7 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
           }
           if (finishId && finish && !queue.has(finishId)) {
             await request(`runs/${encodeURIComponent(finishId)}/finish`, finish)
-            terminal.delete(finishId)
+            if (terminal.get(finishId) === finish) terminal.delete(finishId)
           }
         } catch {
           // spans 快照必须先成功落库，之后才能提交结束摘要。否则 runs 表会显示
@@ -652,7 +657,7 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
           if (id && payload && !queue.has(id)) {
             queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
           }
-          if (finishId && finish) terminal.set(finishId, finish)
+          if (finishId && finish && !terminal.has(finishId)) terminal.set(finishId, finish)
           await new Promise(resolve => setTimeout(resolve, 300))
           const retry = setTimeout(() => { void pump() }, 500)
           retry.unref?.()
@@ -661,15 +666,49 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
       }
     } finally { pumping = false }
   }
+  function enqueue(id: string, run: Run) {
+    const payload = snapshot(run)
+    let size = jsonByteLength(payload)
+    if (size > maxTraceBytes) size = truncateTrace(run, payload, size, maxTraceBytes)
+    queue.delete(id); queuedBytes -= queueSizes.get(id) ?? 0
+    queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
+    if (payload.ended_at !== null) terminal.set(id, {
+      id: payload.id, session_key: payload.session_key, external_session_id: payload.external_session_id,
+      source: payload.source, started_at: payload.started_at, status: payload.status,
+      ended_at: payload.ended_at, duration_ms: payload.duration_ms,
+    })
+    while (queue.size > maxQueue || queuedBytes > maxQueueBytes) {
+      // 结束快照承载最终状态和 Final response；队列压力下只淘汰仍在运行的快照。
+      // 已结束的快照数量由 maxRuns 限制，短暂超出队列字节预算优于丢失最终 trace。
+      const oldest = [...queue.keys()].find(queuedId => !terminal.has(queuedId))
+      if (!oldest) break
+      queue.delete(oldest); queuedBytes -= queueSizes.get(oldest) ?? 0; queueSizes.delete(oldest)
+      const dropped = runs.get(oldest)
+      if (dropped) dropped.attributes.observation_queue_dropped = true
+    }
+    void pump()
+  }
   return {
     record(event) {
       if (closed || !event?.identity || !finite(event.at)) return
       const id = `run-${safeId(event.identity.runId)}`
       let run = runs.get(id)
       if (!run) {
+        // 重启扫描和延迟回执只能补充已知记录，不能覆盖 Collector 已结束的运行。
+        if (event.kind === 'state' && event.name.startsWith('effects.')) return
         if (runs.size >= maxRuns) {
-          const oldest = runs.keys().next().value
-          if (oldest) { runs.delete(oldest); queue.delete(oldest); queuedBytes -= queueSizes.get(oldest) ?? 0; queueSizes.delete(oldest); terminal.delete(oldest) }
+          // 优先淘汰已完成上报的历史，不能让旧记录挤掉刚刚结束、还没发送的快照。
+          const oldest = [...runs].find(([key, entry]) => entry.ended_at !== null
+            && !dirty.has(key) && !queue.has(key) && !terminal.has(key))?.[0] ?? runs.keys().next().value
+          if (oldest) {
+            clearTimeout(dirty.get(oldest))
+            dirty.delete(oldest)
+            runs.delete(oldest)
+            queue.delete(oldest)
+            queuedBytes -= queueSizes.get(oldest) ?? 0
+            queueSizes.delete(oldest)
+            terminal.delete(oldest)
+          }
         }
         run = createRun(event, source, maxSpans); runs.set(id, run)
       }
@@ -683,34 +722,34 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
       }
       updateRun(run, event, priorRun)
       if (event.attributes?.observation_queue_dropped === true) run.attributes.observation_queue_dropped = true
-      const payload = snapshot(run)
-      let size = jsonByteLength(payload)
-      if (size > maxTraceBytes) size = truncateTrace(run, payload, size, maxTraceBytes)
-      queue.delete(id); queuedBytes -= queueSizes.get(id) ?? 0
-      queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
-      if (payload.ended_at !== null) terminal.set(id, {
-        id: payload.id, session_key: payload.session_key, external_session_id: payload.external_session_id,
-        source: payload.source, started_at: payload.started_at, status: payload.status,
-        ended_at: payload.ended_at, duration_ms: payload.duration_ms,
-      })
-      while (queue.size > maxQueue || queuedBytes > maxQueueBytes) {
-        // 结束快照承载最终状态和 Final response；队列压力下只淘汰仍在运行的快照。
-        // 已结束的快照数量由 maxRuns 限制，短暂超出队列字节预算优于丢失最终 trace。
-        const oldest = [...queue.keys()].find(queuedId => !terminal.has(queuedId))
-        if (!oldest) break
-        queue.delete(oldest); queuedBytes -= queueSizes.get(oldest) ?? 0; queueSizes.delete(oldest)
-        const dropped = runs.get(oldest)
-        if (dropped) dropped.attributes.observation_queue_dropped = true
-      }
-      void pump()
+      if (dirty.has(id) && run.ended_at === null) return
+      clearTimeout(dirty.get(id))
+      const timer = setTimeout(() => {
+        dirty.delete(id)
+        if (closed || runs.get(id) !== run) return
+        try { enqueue(id, run) }
+        catch { run.attributes.observation_queue_dropped = true }
+      }, run.ended_at === null ? 100 : 0)
+      timer.unref?.()
+      dirty.set(id, timer)
     },
     async close(drainMs = 2000) {
       const until = Date.now() + Math.max(0, drainMs)
+      for (const [id, timer] of dirty) {
+        clearTimeout(timer)
+        const run = runs.get(id)
+        if (!run || drainMs <= 0) continue
+        try { enqueue(id, run) }
+        catch { run.attributes.observation_queue_dropped = true }
+      }
+      dirty.clear()
       while (Date.now() < until) {
         if (!pumping && (queue.size || terminal.size)) void pump()
         if (!pumping && !queue.size && !terminal.size) break
         await new Promise(resolve => setTimeout(resolve, 20))
       }
+      for (const timer of dirty.values()) clearTimeout(timer)
+      dirty.clear()
       closed = true; queue.clear(); queueSizes.clear(); queuedBytes = 0; terminal.clear(); runs.clear()
     },
   }

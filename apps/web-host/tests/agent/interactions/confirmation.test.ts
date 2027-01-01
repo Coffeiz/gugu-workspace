@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
 
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: '7', runId: 'run-a' }

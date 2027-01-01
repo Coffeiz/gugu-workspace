@@ -10,7 +10,7 @@ import { listProviderModels,type ProviderTransport } from '@gugu/model-gateway/p
 
 import { createNodeProviderTransport } from '@gugu/model-gateway/node'
 
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 
 import { readConfigOverride,type ConfigDocument } from '../../adapters/config/config-override-file.js'
 

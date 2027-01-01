@@ -393,6 +393,24 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
       expect((f.requests[0]!.body as Record<string, unknown>).response_format).toEqual(hasHistory ? undefined : { type: 'json_object' })
     }
   })
+  it('稳定历史与动态消息合并后，出站缓存标签和嵌套正文始终与原投影隔离', async () => {
+    const f = transport({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] })
+    const history: JsonObject[] = [
+      { role: 'system', content: '固定规则' },
+      { role: 'user', content: [{ type: 'text', text: '历史' }] },
+      { role: 'user', content: [{ type: 'text', text: '动态', cache_control: { type: 'ephemeral' } }] },
+    ]
+    const before = structuredClone(history)
+    await openaiDriver.complete(invocation({ purpose: 'branch', history, stableHistoryCount: 2 }), f.deps)
+    const rows = (f.requests[0]!.body as JsonObject).messages as JsonObject[]
+    expect(rows).toHaveLength(3)
+    expect(rows[2]!.content).toEqual([{ type: 'text', text: '动态' }])
+    for (const row of rows.slice(1)) {
+      const part = (row.content as JsonObject[])[0]!
+      part.text = '传输端修改'
+    }
+    expect(history).toEqual(before)
+  })
   it('无历史追加分支仍标记新增基础system，动态任务不进入缓存锚点且无空tools', async () => {
     const f = transport({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] })
     await openaiDriver.complete(invocation({ purpose: 'branch', history: [{ role: 'user', content: '动态任务' }], stableHistoryCount: 0, hasHistory: false }), f.deps)

@@ -179,7 +179,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/desktop",
-    "productionEntry": "packages/core/src/runtime/interaction-sqlite-consume.ts；packages/core/src/data/sqlite.ts；packages/core/src/runtime/interaction-sqlite-activate.ts",
+    "productionEntry": "packages/agent-store/src/interaction/consume.ts；packages/core/src/data/sqlite.ts；packages/agent-store/src/interaction/activate.ts",
     "keyBehavior": "桌面 Agent 邮件宿主端口；重启后按账户、邮箱及 UIDVALIDITY 复用正文，加载图片时不重新读取邮箱；只返回脱敏账户信息，绑定账户版本并按尝试 ID 阻止重复发送",
     "ci": "desktop-node"
   },

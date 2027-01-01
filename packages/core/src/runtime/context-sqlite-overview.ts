@@ -8,7 +8,7 @@ import { normalizePreferenceResponse, normalizePreferenceText, readPreferenceDoc
 import type { PreferenceTextFiles } from '../preferences/service.js'
 import type { RunIdentity } from '@gugu/agent/models'
 import type { Json } from '@gugu/agent/models'
-import { sqliteAgentRunScope } from './run-sqlite-store.js'
+import { sqliteAgentRunScope } from '@gugu/agent/harness/persistence/identity'
 import { buildAgentDynamicSnapshot, formatAgentProjects, formatAgentSource } from '@gugu/agent/context/prompt-format'
 
 export interface SqliteAgentOverviewData {

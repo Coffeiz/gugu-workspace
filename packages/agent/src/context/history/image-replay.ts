@@ -297,6 +297,7 @@ export function withHistoryImageReferences(
 ): ContextReferenceCodec {
   if (!replayImages) return base
   return {
+    mediaOnly: base.mediaOnly,
     dehydrate: base.dehydrate.bind(base),
     ...(base.dehydrateBatch ? { dehydrateBatch: base.dehydrateBatch.bind(base) } : {}),
     async hydrate(entry, identity: HistoryIdentity, signal?: AbortSignal) {

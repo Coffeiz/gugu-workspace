@@ -1,3 +1,4 @@
+import { copyMessageRow } from '@gugu/model-gateway/projection'
 import { formatToolResults } from './tool-result-format.js'
 import { placeToolReminder } from '../context/assemble.js'
 import { canonicalEventStats, isRunQuestionAnswer, stableJson } from '../context/history/canonical-history.js'
@@ -317,21 +318,26 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const continuation = request.persistentStandard && record(stored).state_kind === 'responses_persistent_v1' ? undefined : stored
     const privateRun = request.persistentUntil !== undefined || context.prepared.area.entries.some(isRunQuestionAnswer)
     if (privateRun) this.#requests.delete(this.#key(identity))
-    const stableMessages = [...area.requestPrefix, ...area.messages]
-    const allMessages = [...stableMessages, ...area.dynamicTail]
+    // 同一请求只展开一份有序消息。引用恢复仅替换消息内容，条目身份和来源仍取对应检查点。
+    const prefixMessages = area.requestPrefix
+    const messages = area.messages
+    const dynamicTail = area.dynamicTail
+    const stableMessages = [...prefixMessages, ...messages]
+    const allMessages = [...stableMessages, ...dynamicTail]
     const { messages: boundedMessages } = limitRequestImages(allMessages, resolveMaxImagesPerRequest(config))
-    const boundedStable = boundedMessages.slice(0, stableMessages.length)
-    const initialImages = request.round === 1 ? area.entries.flatMap((entry, index) => {
-      if (!Array.isArray(entry.message.content) || !hasInitialInlineImage(entry.message.content)) return []
-      const sent = boundedMessages[area.requestPrefix.length + index]
+    const initialImages = request.round === 1 ? messages.flatMap((message, index) => {
+      if (!Array.isArray(message.content) || !hasInitialInlineImage(message.content)) return []
+      const sent = boundedMessages[prefixMessages.length + index]
       // 仅当该条消息的图片全部进入裁剪后的请求时才标记消费，避免未发送的图片被折叠成已查看。
-      return sent && Array.isArray(sent.content) && countImageBlocks(sent.content) === countImageBlocks(entry.message.content)
-        ? [entry.entryId] : []
+      return sent && Array.isArray(sent.content) && countImageBlocks(sent.content) === countImageBlocks(message.content)
+        ? [context.prepared.area.entries[index]!.entryId] : []
     }) : []
-    const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: area.dynamicTail.length }
-    const stableHistory = driver.project(formatToolResults(boundedStable), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
+    const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: dynamicTail.length }
     let historySanitization: HistorySanitization | undefined
     const history = driver.project(formatToolResults(boundedMessages), config, policy, { ...projectionOptions, onSanitization: value => { historySanitization = value } })
+    // 无动态尾段时直接使用同一份投影，避免两次规范化。
+    const stableHistory = dynamicTail.length === 0 ? history : driver.project(
+      formatToolResults(boundedMessages.slice(0, stableMessages.length)), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
     const storedAnchor = record(context.sourceEffects?.sessionSnapshot.state.context?.provider_cache_anchor)
     const tools = providerToolSchemas(context.capabilities)
     const cacheScope = driver.protocol === 'anthropic' ? this.options.digest({ accessScopeHash, config, systemPrompt, tools }) : undefined
@@ -372,7 +378,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           let protectedPrefixRowCount: number | undefined
           const same = (left: unknown, right: unknown) => this.options.digest(comparableWire((left ?? null) as Json)) === this.options.digest(comparableWire((right ?? null) as Json))
           if (!privateRun && Array.isArray(rawRows)) {
-            const prefix = driver.project(formatToolResults(area.requestPrefix), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
+            const prefix = driver.project(formatToolResults(prefixMessages), config, policy, { digest: this.options.digest, preserveNativeThinking: true })
             const prefixRows = driver.protocol === 'responses' ? prefix.filter(row => row.role !== 'system')
               : record(driver.buildRequest({ ...input, history: prefix, continuation: undefined, stableHistoryCount: prefix.length }, dependencies, true).body).messages
             protectedPrefixRowCount = Array.isArray(prefixRows) && same(rawRows.slice(0, prefixRows.length), prefixRows) ? prefixRows.length : undefined
@@ -388,18 +394,23 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           let diagnosticStableRows: number | undefined
           if (!privateRun && Array.isArray(rows)) {
             const wireSystem = body.system ?? body.instructions
-            const stableBody = record(driver.buildRequest({ ...input, history: stableHistory, stableHistoryCount: stableHistory.length }, dependencies, true).body)
-            const stableRows = stableBody.messages ?? stableBody.input
-            const stableSystem = stableBody.system ?? stableBody.instructions
-            const stableRowCount = Array.isArray(stableRows) && stableRows.length <= rows.length
-              && same(rows.slice(0, stableRows.length), stableRows) && same(wireSystem, stableSystem) ? stableRows.length : null
+            // 流式请求与 buildRequest 使用同一构造器。没有动态尾段时，真实出站行即完整稳定区。
+            // 动态系统消息、非流式恢复和重试仍要另建稳定体，验证不可拆分的系统提示与行边界。
+            let stableRowCount: number | null = rows.length
+            if (history !== stableHistory || body.stream !== true || retryAttempt !== 0) {
+              const stableBody = record(driver.buildRequest({ ...input, history: stableHistory, stableHistoryCount: stableHistory.length }, dependencies, true).body)
+              const stableRows = stableBody.messages ?? stableBody.input
+              const stableSystem = stableBody.system ?? stableBody.instructions
+              stableRowCount = Array.isArray(stableRows) && stableRows.length <= rows.length
+                && same(rows.slice(0, stableRows.length), stableRows) && same(wireSystem, stableSystem) ? stableRows.length : null
+            }
             diagnosticStableRows = stableRowCount ?? undefined
-            const projection: ProviderProjection = { ...area.identity(context.modelIdentity), dynamicTailSize: area.dynamicTail.length, wire: { protocol: driver.protocol, provider: policy.name, identity: { ownerId: identity.ownerId, sessionId: identity.sessionId }, accessScopeHash, messages: clone(rows) as JsonObject[], ...(stableRowCount === null ? {} : { stableRowCount }), ...(protectedPrefixRowCount === undefined ? {} : { protectedPrefixRowCount }), ...(wireSystem === undefined ? {} : { system: clone(wireSystem) as Json }) } }
+            const projection: ProviderProjection = { ...area.identity(context.modelIdentity), dynamicTailSize: dynamicTail.length, wire: { protocol: driver.protocol, provider: policy.name, identity: { ownerId: identity.ownerId, sessionId: identity.sessionId }, accessScopeHash, messages: (rows as JsonObject[]).map(copyMessageRow), ...(stableRowCount === null ? {} : { stableRowCount }), ...(protectedPrefixRowCount === undefined ? {} : { protectedPrefixRowCount }), ...(wireSystem === undefined ? {} : { system: clone(wireSystem) as Json }) } }
             this.#requests.delete(this.#key(identity))
             // 动态系统内容若已并入稳定wire且无法证明分界，不伪造可复用快照。
             if (stableRowCount !== null) this.#requests.set(this.#key(identity), {
               sourceCheckpointDigest: context.prepared.digest, accessScopeHash: context.accessScopeHash,
-              area: area.snapshot(), requestPrefix: area.requestPrefix, dynamicTail: area.dynamicTail, projection,
+              area: area.checkpointSnapshot(), requestPrefix: prefixMessages, dynamicTail, projection,
               systemPrompt,
               tools: clone(Array.isArray(body.tools) ? body.tools : input.tools) as Json[],
             })
@@ -419,32 +430,33 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             })
             preparationObserved = true
           }
-          const observedAt = this.#now()
-          const roundSpanId = `${identity.runId}:round:${request.round}`
-          const toolDiagnostics = providerCacheDiagnostics(body as JsonObject, this.options.digest, {
-            cacheSupported: policy.capabilities(config).cache_mode === 'active', stableRowCount: diagnosticStableRows,
-          })
-          const canonicalStats = canonicalEventStats(area.messages)
-          if (!privateRun) recordProviderBoundaryObservations({
-            observation: this.options.observation, identity, round: request.round, at: observedAt,
-            roundSpanId, protocol: driver.protocol, body: body as JsonObject,
-            capabilities: context.capabilities, tools: input.tools,
-            area: { revision: area.revision, digest: area.digest(), entries: area.entries, dynamicTail: area.dynamicTail },
-            historySanitization, digest: this.options.digest, toolDiagnostics, canonicalStats,
-          })
-          recordAgentObservation(this.options.observation, {
-            identity, kind: 'provider', name: 'request', at: observedAt, round: request.round,
-            spanId: `${identity.runId}:round:${request.round}:provider`, parentSpanId: roundSpanId,
-            status: 'sent', ...(privateRun ? {} : { input: clone(body) }),
-            attributes: {
-              protocol: driver.protocol, provider: policy.name, model: config.model,
-              ...(privateRun ? {} : { cache_diagnostics: toolDiagnostics }),
-              ...(!privateRun && driver.protocol === 'anthropic' && Array.isArray(rows)
-                ? { request_structure: anthropicRequestStructure(rows, this.options.digest) } : {}),
-              ...(actualCacheAnchor === undefined ? {} : { cache_anchor: clone(actualCacheAnchor) }),
-              ...(historySanitization ? { history_sanitization: clone(historySanitization) } : {}),
-            },
-          })
+          if (this.options.observation) {
+            const observedAt = this.#now()
+            const roundSpanId = `${identity.runId}:round:${request.round}`
+            const toolDiagnostics = privateRun ? undefined : providerCacheDiagnostics(body as JsonObject, this.options.digest, {
+              cacheSupported: policy.capabilities(config).cache_mode === 'active', stableRowCount: diagnosticStableRows,
+            })
+            if (toolDiagnostics) recordProviderBoundaryObservations({
+              observation: this.options.observation, identity, round: request.round, at: observedAt,
+              roundSpanId, protocol: driver.protocol, body: body as JsonObject,
+              capabilities: context.capabilities, tools: input.tools,
+              area: { revision: area.revision, digest: area.digest(), entries: context.prepared.area.entries, dynamicTail },
+              historySanitization, digest: this.options.digest, toolDiagnostics, canonicalStats: canonicalEventStats(messages),
+            })
+            recordAgentObservation(this.options.observation, {
+              identity, kind: 'provider', name: 'request', at: observedAt, round: request.round,
+              spanId: `${identity.runId}:round:${request.round}:provider`, parentSpanId: roundSpanId,
+              status: 'sent', ...(privateRun ? {} : { input: clone(body) }),
+              attributes: {
+                protocol: driver.protocol, provider: policy.name, model: config.model,
+                ...(privateRun ? {} : { cache_diagnostics: toolDiagnostics }),
+                ...(!privateRun && driver.protocol === 'anthropic' && Array.isArray(rows)
+                  ? { request_structure: anthropicRequestStructure(rows, this.options.digest) } : {}),
+                ...(actualCacheAnchor === undefined ? {} : { cache_anchor: clone(actualCacheAnchor) }),
+                ...(historySanitization ? { history_sanitization: clone(historySanitization) } : {}),
+              },
+            })
+          }
           responseStatus = undefined
           try {
             const timing: NonNullable<typeof attemptTiming> = { requestStartMs: performance.now() - streamStarted }
@@ -704,7 +716,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
 export type ProviderFactoryContext = Omit<CanonicalContextPorts, 'currentRequest' | 'stageContinuation' | 'releaseContinuations'>
 function connectedContext(context: ProviderFactoryContext, runtime: ProviderRuntime) {
   return { provider: runtime, context: { ...context, prepareRequest: runtime.prepareRequest, rememberPreparedRequest: runtime.rememberPreparedRequest, currentRequest: runtime.currentRequest, stageContinuation: runtime.stageContinuation, releaseContinuations: runtime.releaseContinuations,
-    finalization: { async complete(input) {
+    finalization: { requestMode: context.finalization.requestMode, async complete(input) {
       try { await context.finalization.complete(input) }
       finally {
         runtime.finishRun(input.identity)

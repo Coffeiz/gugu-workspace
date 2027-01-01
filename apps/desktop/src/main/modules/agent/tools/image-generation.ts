@@ -1,10 +1,10 @@
-import { confirmBatch, batchApprovalMode } from '@gugu/core/agent'
+import { confirmBatch, batchApprovalMode } from '@gugu/agent/tools/confirmation'
 import { desktopDownloadWriter } from '@gugu/core/host/storage'
-import { saveAgentDownloadTo } from '@gugu/core/host/tools'
+import { saveAgentDownloadTo } from '@gugu/agent/tools/web/download-to-disk'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createImageGenerationTool, imageGenerationConfirmationSummary, imageGenerationDestination, inspectGenerationImage, type ImageGenerationPorts } from '@gugu/agent/tools/media-generation/index'
 import { CoreError } from '@gugu/core/contracts'
-import { createSqliteToolConfirmation } from '@gugu/core/host/sessions'
+import { createSqliteToolConfirmation } from '@gugu/agent-host/sqlite/confirmation'
 
 export async function bindDesktopImageGeneration(options: {
   core: SqlDataRuntime

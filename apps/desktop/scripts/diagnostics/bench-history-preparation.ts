@@ -9,7 +9,7 @@ import { sql } from 'kysely'
 import type { AgentObservation } from '@gugu/agent/observation'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
 import { createDesktopAgentSession } from '@gugu/core/host/sessions'
-import { createDesktopAgentEventReader } from '@gugu/core/host/storage'
+import { createDesktopAgentEventReader } from '@gugu/agent-host/desktop/agent-events'
 import { createDesktopAgentRuns } from '../../.tools/agent/runtime.mjs'
 import { closeHttpServer } from '../../tests/support/http-server.ts'
 

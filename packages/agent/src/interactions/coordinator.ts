@@ -4,7 +4,7 @@ import type { InteractionResolution,ResolutionClosure,RunEvent } from '../models
 import { AgentRunError } from '../models.js'
 import { portableSnapshot } from '../context/history/canonical-history.js'
 import type { RunCoordination } from '../ports.js'
-import { terminalRunStates } from '../run/lifecycle.js'
+import { terminalRunStates } from '../harness/lifecycle/transition.js'
 import { recordAgentRunLog } from '../logging.js'
 
 export async function activateNextInteractionForRun<C>(scope: RunCoordination<C>): Promise<RunEvent | null> {

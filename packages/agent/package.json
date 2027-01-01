@@ -11,12 +11,9 @@
     "./tools": "./dist/tools/index.js",
     "./tools/*": "./dist/tools/*.js",
     "./protocol": "./dist/protocol/index.js",
-    "./worker": "./dist/worker/index.js",
     "./ports/*": "./dist/ports/*.js",
     "./models": "./dist/models.js",
     "./ports": "./dist/ports.js",
-    "./core": "./dist/core.js",
-    "./runner": "./dist/runner.js",
     "./runtime": "./dist/runtime.js",
     "./observation": "./dist/observation.js",
     "./logging": "./dist/logging.js",
@@ -38,12 +35,11 @@
     "./rag/*": "./dist/rag/*.js",
     "./sessions/*": "./dist/sessions/*.js",
     "./subagent/*": "./dist/subagent/*.js",
-    "./run/*": "./dist/run/*.js",
-    "./runner/*": "./dist/runner/*.js",
     "./memory/*": "./dist/memory/*.js",
     "./memory-clear": "./dist/memory-clear.js",
     "./knowledge/*": "./dist/knowledge/*.js",
-    "./skills/*": "./dist/skills/*.js"
+    "./skills/*": "./dist/skills/*.js",
+    "./harness/*": "./dist/harness/*.js"
   },
   "files": [
     "dist"

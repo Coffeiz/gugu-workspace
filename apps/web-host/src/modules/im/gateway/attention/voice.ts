@@ -1,4 +1,4 @@
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImActor } from '@gugu/core/im/access'
 import type { ImAudioInput } from '../inbound/message.js'
 import type { ImAttachmentScope } from '../inbound/attachments.js'

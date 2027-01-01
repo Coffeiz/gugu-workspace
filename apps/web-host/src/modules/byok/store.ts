@@ -1,7 +1,7 @@
 import { imageGenerationDestination } from '@gugu/agent/tools/media-generation/index'
 import { dataContext, CoreError } from '@gugu/core/contracts'
 import { allowsEmptyByokKey, supportsByokWebSearch, canReuseByokKeyForDestination, BYOK_DESTINATION_MISMATCH_MESSAGE } from '@gugu/core/byok/policy'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import type { Pool, PoolClient } from 'pg'
 import { normalizeOwnerId } from '../../shared/owner-context.js'
 import { sql, type Kysely } from 'kysely'

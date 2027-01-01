@@ -1,8 +1,3 @@
-export { createLocalAgentKnowledgeReadStore } from '@gugu/agent/knowledge/local-store'
 export { createOwnerAgentKnowledgeReadPort } from '../knowledge/read-port.js'
 export { createSqliteAgentMemoryRagStorage, createSqliteAgentMemoryRagVectors, createSqliteMemorySearch, createSqliteRememberMemory, readSqliteAgentMemory, readSqliteAgentMemorySnapshot } from '../memory/agent-sqlite.js'
-export { buildDocuments } from '@gugu/agent/rag/adapters/base'
-export { createRagLexicalIndex } from '@gugu/agent/rag/lexical-index'
-export { groupScopePrefix } from '@gugu/agent/rag/memory-loader'
 export { createSqlRagPersistentIndexWriter } from '../rag/persistent-writer.js'
-export { configureRagJieba, tokenizeRaw } from '@gugu/agent/rag/tokenizer'

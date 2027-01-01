@@ -3,23 +3,66 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { dataContext } from '@gugu/core/contracts'
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { Json, RunIdentity } from '@gugu/core/agent'
-import type { AgentObservationPort } from '@gugu/core/agent'
-import type { AgentProviderAuxiliaryPorts } from '@gugu/core/agent'
-import type { ContextSourcePorts } from '@gugu/core/agent'
-import type { DesktopMemoryFiles } from '@gugu/core/agent/memory/desktop-files'
-import { applyReflectionFileWrite, IM_REFLECTION_IDLE_SECONDS, PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/agent/memory/reflection/window'
+import type { Json, RunIdentity } from '@gugu/agent/models'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { AgentProviderAuxiliaryPorts } from '@gugu/agent/runtime'
+import type { ContextSourcePorts } from '@gugu/agent/ports'
+import type { DesktopMemoryFiles } from '@gugu/core/memory/desktop-files'
+import { applyReflectionFileWrite, IM_REFLECTION_IDLE_SECONDS, PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/agent/memory/reflection/window'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
 import { desktopGroupMemoryContext } from './im-memory-context.js'
 import { dateKeyInTimeZone } from '@gugu/core/date-time'
 import { readSqliteAgentMemorySnapshot } from '@gugu/core/host/memory'
 import { readAgentPrompt } from '@gugu/agent/context/prompts'
-import { formatOwnerReflectionEvidence } from '@gugu/core/agent'
-import { runPrivateReflection } from '@gugu/core/agent'
-import { applyOwnerReflectionOutput } from '@gugu/core/agent'
+import { formatOwnerReflectionEvidence } from '@gugu/agent/scenes/reflection/index'
+import { runPrivateReflection } from '@gugu/agent/memory/reflection'
+import { applyOwnerReflectionOutput } from '@gugu/agent/memory/owner-reflection'
 import { applyImMaintenanceOutput } from '@gugu/core/im-memory-maintenance-apply'
 import { imMemberCanReflectMemory, imOwnerCanReadGroupMemory, imOwnerMemoryMaintenanceAllowed } from '@gugu/agent/scenes/im/index'
-import { enqueueAgentRagRebuildInTransaction } from '@gugu/core/agent/rag'
+import { enqueueAgentRagRebuildInTransaction } from '@gugu/core/rag'
+
+/** 崩溃恢复与实时唤醒共用，先按来源重新校验群权限，再创建按范围幂等的反思任务。 */
+export async function stageGroupReflection(options: {
+  db: SqlDataRuntime['db']
+  hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
+  scheduleReflectionRecovery(delay: number): void
+}, identity: RunIdentity, modelIdentity: string, signal: AbortSignal) {
+  const { db, hostRequest, scheduleReflectionRecovery } = options
+  const { ownerId } = identity
+  const receipt = await desktopImGroupRunEvent(db, identity, 'completed')
+  if (!receipt) return
+  const authorization = desktopGroupMemoryContext(await hostRequest('agent.im.readGroupMemoryContext',
+    { ...receipt, ownerId }, signal), ownerId)
+  if (!authorization) return
+  const actor = authorization.actor
+  if (!imOwnerMemoryMaintenanceAllowed(actor.role, actor.verifiedOwner)) return
+  const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
+  const { rows: [source] } = await sql<{ id: number; platform_user_id: string | null; content: string }>`
+    SELECT m.id,m.platform_user_id,m.content FROM agent_run_admissions a
+    JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
+    WHERE a.user_id=${owner} AND a.session_id=${Number(identity.sessionId)} AND a.run_id=${identity.runId}`.execute(db)
+  if (!source || source.platform_user_id !== actor.platformUserId || source.content.length > 32_000) return
+  const scopes: Array<{ type: 'owner' | 'group' | 'platform-user'; id: string }> = []
+  if (authorization.groupMemoryEnabled) scopes.push({ type: 'group', id: actor.chatId! })
+  if (imMemberCanReflectMemory(actor.role, authorization.memberMemoryEnabled))
+    scopes.push({ type: 'platform-user', id: `${actor.chatId}:${actor.platformUserId}` })
+  if (imOwnerCanReadGroupMemory(actor.role, actor.verifiedOwner, authorization.groupOwnerMemoryEnabled))
+    scopes.push({ type: 'owner', id: owner })
+  const observedAt = Date.now()
+  if (!scopes.length) return
+  const idleDue = observedAt + IM_REFLECTION_IDLE_SECONDS * 1000
+  await db.transaction().execute(async tx => {
+    for (const scope of scopes) await sql`INSERT INTO desktop_im_reflection_jobs
+      (owner_id,session_id,run_id,user_message_id,platform,connection_id,event_key,scope_type,scope_id,model_identity,status,attempts,created_at_ms)
+      VALUES(${owner},${Number(identity.sessionId)},${identity.runId},${source.id},${receipt.platform},${receipt.connectionId},${receipt.eventKey},
+        ${scope.type},${scope.id},${modelIdentity},'queued',0,${observedAt})
+      ON CONFLICT(owner_id,session_id,run_id,scope_type,scope_id) DO NOTHING`.execute(tx)
+    await sql`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,idle_due_at_ms)
+      VALUES(${owner},${Number(identity.sessionId)},${idleDue})
+      ON CONFLICT(owner_id,session_id) DO UPDATE SET idle_due_at_ms=excluded.idle_due_at_ms`.execute(tx)
+  })
+  scheduleReflectionRecovery(IM_REFLECTION_IDLE_SECONDS * 1000)
+}
 
 export function createDesktopReflectionWork(options: {
   db: SqlDataRuntime['db']
@@ -35,61 +78,12 @@ export function createDesktopReflectionWork(options: {
   sessionSource: Pick<ContextSourcePorts, 'currentTurn'>
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
   reflection: { signal: AbortSignal }
-  scheduleReflectionRecovery: (delay: number) => void
   getProvider: () => AgentProviderAuxiliaryPorts | undefined
   runAccessScope: (identity: RunIdentity) => string
   digest: (value: unknown) => string
 }) {
   const { db, ownerId, sessionId, modelId, modelIdentity, timezone, promptDirectory, groupChat, memoryFiles,
-    observation, sessionSource, hostRequest, reflection, scheduleReflectionRecovery, getProvider, runAccessScope, digest } = options
-  async function enqueueReflection(identity: RunIdentity, text: string, modelIdentity: string, hadTools: boolean) {
-    if (!text.trim() || text.length > 1_000_000) return
-    const turn = await sessionSource.currentTurn(identity)
-    if (!turn.currentUser || !qualifiesReflectionTurn({ userMessage: turn.currentUser.rawText ?? '', usedTools: hadTools })) return
-    const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
-    await sql`INSERT INTO desktop_agent_reflection_jobs
-      (user_id,session_id,run_id,user_message_id,model_identity,assistant_text,status,attempts,created_at_ms)
-      VALUES(${owner},${Number(identity.sessionId)},${identity.runId},${Number(turn.currentUser.persistedMessageId)},
-        ${modelIdentity},${text},'queued',0,${Date.now()})
-      ON CONFLICT(user_id,session_id,run_id) DO NOTHING`.execute(db)
-    scheduleReflectionRecovery(PRIVATE_REFLECTION_IDLE_SECONDS * 1000)
-  }
-  async function enqueueImReflection(identity: RunIdentity, text: string, modelIdentity: string) {
-    if (!groupChat || !memoryFiles || !text.trim() || text.length > 1_000_000) return
-    const receipt = await desktopImGroupRunEvent(db, identity, 'completed')
-    if (!receipt) return
-    const authorization = desktopGroupMemoryContext(await hostRequest('agent.im.readGroupMemoryContext',
-      { ...receipt, ownerId }, reflection.signal), ownerId)
-    if (!authorization) return
-    const actor = authorization.actor
-    if (!imOwnerMemoryMaintenanceAllowed(actor.role, actor.verifiedOwner)) return
-    const owner = dataContext(identity.ownerId).ownerId.replaceAll('-', '')
-    const { rows: [source] } = await sql<{ id: number; platform_user_id: string | null; content: string }>`
-      SELECT m.id,m.platform_user_id,m.content FROM agent_run_admissions a
-      JOIN agent_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id AND m.role='user'
-      WHERE a.user_id=${owner} AND a.session_id=${Number(identity.sessionId)} AND a.run_id=${identity.runId}`.execute(db)
-    if (!source || source.platform_user_id !== actor.platformUserId || source.content.length > 32_000) return
-    const scopes: Array<{ type: 'owner' | 'group' | 'platform-user'; id: string }> = []
-    if (authorization.groupMemoryEnabled) scopes.push({ type: 'group', id: actor.chatId! })
-    if (imMemberCanReflectMemory(actor.role, authorization.memberMemoryEnabled))
-      scopes.push({ type: 'platform-user', id: `${actor.chatId}:${actor.platformUserId}` })
-    if (imOwnerCanReadGroupMemory(actor.role, actor.verifiedOwner, authorization.groupOwnerMemoryEnabled))
-      scopes.push({ type: 'owner', id: owner })
-    const observedAt = Date.now()
-    if (!scopes.length) return
-    const idleDue = observedAt + IM_REFLECTION_IDLE_SECONDS * 1000
-    await db.transaction().execute(async tx => {
-      for (const scope of scopes) await sql`INSERT INTO desktop_im_reflection_jobs
-        (owner_id,session_id,run_id,user_message_id,platform,connection_id,event_key,scope_type,scope_id,model_identity,status,attempts,created_at_ms)
-        VALUES(${owner},${Number(identity.sessionId)},${identity.runId},${source.id},${receipt.platform},${receipt.connectionId},${receipt.eventKey},
-          ${scope.type},${scope.id},${modelIdentity},'queued',0,${observedAt})
-        ON CONFLICT(owner_id,session_id,run_id,scope_type,scope_id) DO NOTHING`.execute(tx)
-      await sql`INSERT INTO desktop_im_reflection_triggers(owner_id,session_id,idle_due_at_ms)
-        VALUES(${owner},${Number(identity.sessionId)},${idleDue})
-        ON CONFLICT(owner_id,session_id) DO UPDATE SET idle_due_at_ms=excluded.idle_due_at_ms`.execute(tx)
-    })
-    scheduleReflectionRecovery(IM_REFLECTION_IDLE_SECONDS * 1000)
-  }
+    observation, sessionSource, hostRequest, reflection, getProvider, runAccessScope, digest } = options
   async function drainImReflections(signal = reflection.signal) {
     const provider = getProvider()
     if (!provider || !memoryFiles || !groupChat) return
@@ -503,7 +497,7 @@ export function createDesktopReflectionWork(options: {
     }
     await drainImReflections(signal)
   }
-  return { enqueueReflection, enqueueImReflection, drainReflections }
+  return { drainReflections }
 }
 
 export function createDesktopReflectionRecovery(options: {

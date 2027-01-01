@@ -1,4 +1,5 @@
 
+import { copyMessageRow } from '@gugu/model-gateway/projection'
 import { contentText,formatCompactedSummary } from '../compaction.js'
 import type { Block,CanonicalMessage,CurrentUser,HistoryEnvelope,HistoryIdentity,HistoryRenderOptions,Json,PersistedHistoryRow } from '../../models.js'
 import type { HistoryReaderPort } from '../../ports.js'
@@ -59,6 +60,10 @@ export function validateHistoryRows(identity: HistoryIdentity, rows: readonly Pe
   }
 }
 
+export function copyHistoryRows(rows: readonly PersistedHistoryRow[]): PersistedHistoryRow[] {
+  return rows.map(copyMessageRow)
+}
+
 export function selectSessionHistory(identity: HistoryIdentity, rows: readonly PersistedHistoryRow[], baselineSeq: number): {
   rows: PersistedHistoryRow[]
   effectiveBaselineSeq: number
@@ -75,7 +80,7 @@ export function selectSessionHistory(identity: HistoryIdentity, rows: readonly P
     .map(row => ({ row, key: historyOrderKey(row) }))
     .sort((a, b) => compareHistoryKeys(a.key, b.key))
     .map(({ row }) => row)
-  return { rows: copy(summary ? [summary, ...history] : history), effectiveBaselineSeq }
+  return { rows: copyHistoryRows(summary ? [summary, ...history] : history), effectiveBaselineSeq }
 }
 
 export async function loadSessionHistory(identity: HistoryIdentity, port: HistoryReaderPort, signal?: AbortSignal): Promise<{
@@ -93,10 +98,12 @@ export async function loadSessionHistory(identity: HistoryIdentity, port: Histor
   const selected = selectSessionHistory(identity, read.rows, read.baselineSeq)
   signal?.throwIfAborted()
   if (port.hydrateReferences) {
-    const hydrated = await port.hydrateReferences(identity, copy(selected.rows), signal)
+    // selected 已与原始读取结果隔离，只单独保留恢复端口不得改写的边界。
+    const anchors = selected.rows.map(({ id, messageSeq }) => ({ id, messageSeq }))
+    const hydrated = await port.hydrateReferences(identity, selected.rows, signal)
     signal?.throwIfAborted()
     validateHistoryRows(identity, hydrated)
-    if (hydrated.length !== selected.rows.length || hydrated.some((row, index) => row.id !== selected.rows[index]!.id || row.messageSeq !== selected.rows[index]!.messageSeq))
+    if (hydrated.length !== anchors.length || hydrated.some((row, index) => row.id !== anchors[index]!.id || row.messageSeq !== anchors[index]!.messageSeq))
       throw new Error('引用恢复改变了历史边界')
     selected.rows = hydrated
   }
@@ -112,7 +119,8 @@ export function normalizePersistedRow(row: PersistedHistoryRow): HistoryEnvelope
 }
 
 export function restoreHistoryMessage(row: PersistedHistoryRow): CanonicalMessage {
-  const cleanRow = copy(row)
+  // 媒体处理和规范化均构造新值，下面只替换顶层字段。
+  const cleanRow = { ...row }
   if (cleanRow.contentJson != null)
     cleanRow.contentJson = stripHistoryMedia(cleanRow.contentJson)
   if (Array.isArray(cleanRow.contentJson))

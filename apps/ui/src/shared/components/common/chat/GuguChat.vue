@@ -321,6 +321,9 @@ watch(audioPlaying, (playing) => {
   else { rippleTimeout = setTimeout(() => { rippleActive.value = false }, 3600) }
 })
 
+const badgeAuth = useAuthStore()
+const pinAccountKey = computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id)
+
 // 窗口尺寸、层级与通知锚点由 useChatWindow 管理。
 const windowRef = ref<InstanceType<typeof GuguChatWindow> | null>(null)
 // 把 GuguChatWindow 暴露的 DOM/组件引用包装成 useChatSession / useChatWindow 需要的形态。
@@ -338,8 +341,10 @@ const {
   onSyncSmallH, enableCompactGrowth,
   SESSION_KEY, LAST_SESSION_KEY,
 } = useChatWindow({
+  ownerScope: () => pinAccountKey.value,
   windowRef: windowElRef,
-  nativeResize: props.standalone,
+  standalone: props.standalone,
+  currentSessionId: () => sessionId.value,
   messagesEl,
 })
 
@@ -656,8 +661,7 @@ const activeSession = useChatSession({
   refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
   draftApproval: () => approval.draftMode(),
-  playIncomingMessageSfx: (id, runId, kind) => playIncomingMessageSfx(runId, id === sessionId.value, id,
-    () => void openReply(id), props.standalone, kind),
+  playIncomingMessageSfx: (id, runId, kind) => playIncomingMessageSfx(runId, id, () => void openReply(id), kind),
   onSyncSmallH,
   onQueuePersistenceError: () => showAppError(t('chatUi.pendingQueuePersistFailed')),
   onQueueDispatchError: () => showAppError(t('chatUi.networkError')),
@@ -699,8 +703,6 @@ watch(streaming, active => {
   if (active && open.value && !expanded.value) enableCompactGrowth()
 })
 
-const badgeAuth = useAuthStore()
-const pinAccountKey = computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id)
 const pinScrollPositions = shallowReactive(new Map<number, number>())
 watch(pinAccountKey, () => pinScrollPositions.clear(), { flush: 'sync' })
 const pinScrollTop = computed({

@@ -1,4 +1,5 @@
-import type { ContextDataPorts, RunIdentity } from '@gugu/core/agent'
+import type { ContextDataPorts } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { ImActor } from '@gugu/core/im/access'
 import { createImMemoryContextSource, imMemoryScopeFileKey, ImMemorySourceError,
   type ImMemoryReadAuthorization, type ImMemoryScopeFile } from '@gugu/core/im/memory-source'

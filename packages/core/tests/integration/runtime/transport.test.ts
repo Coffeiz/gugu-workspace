@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { LocalRuntime } from '../../../dist/runtime/local.js'
-import { attachIpcTransport } from '../../../src/runtime/transport/ipc.js'
+import { LocalRuntime } from '@gugu/agent-host/desktop/local'
+import { attachIpcTransport } from '@gugu/agent-host/desktop/ipc'
 
 it('注入的真实 IPC 端口保留同样的身份、收据和命令契约，关闭释放 Worker', async () => {
   const root = mkdtempSync(join(tmpdir(), 'gugu-ipc-port-')),

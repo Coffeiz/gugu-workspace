@@ -37,7 +37,7 @@ it('桌面聊天选择模型只更新指定会话', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-session-model-'))
   let host: CoreHost | undefined
   try {
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     host = await launchCoreHost(process.execPath, entry, join(directory, 'core.db'))
     const listForChat = vi.fn(async () => ({
       defaultId: 'model-default', items: [{ id: 'model-a' }, { id: 'model-b' }],
@@ -396,7 +396,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       ...preset, provider: 'minimax', apiFormat: 'anthropic', baseUrl: 'https://api.minimax.cn/anthropic', apiKey: '',
     } })).rejects.toMatchObject({ message: '请填写此接口的 API Key' })
     const model = createDesktopAgentModelService(createDesktopAgentModelStore(directory, encryption))
-    const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+    const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
     runtime = await launchCoreHost(process.execPath, entry, join(directory, 'chat.db'))
     const sessionHandler = (host: CoreHost) => {
       const skillFiles = desktopFiles(join(directory, host.ownerId!))

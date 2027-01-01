@@ -1,9 +1,9 @@
-import type { AuthorizedMemoryScope, MemorySearchSnapshot } from '@gugu/core/agent/rag'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { AuthorizedMemoryScope, MemorySearchSnapshot } from '@gugu/core/rag'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import type { createAgentToolRegistry } from '../tools/registry.js'
-import type { CanonicalRunPreparationPorts } from '@gugu/core/agent'
+import type { CanonicalRunPreparationPorts } from '@gugu/agent/ports'
 
 type Registry = Pick<ReturnType<typeof createAgentToolRegistry>, 'capabilities'>
 type Preparation = Pick<CanonicalRunPreparationPorts, 'configuration'>

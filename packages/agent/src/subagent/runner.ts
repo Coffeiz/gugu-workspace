@@ -1,6 +1,6 @@
 import { createAgentCompactionPort, createLazyAgentCompactionPort, type AgentCompactionOptions } from '../context/compaction-runtime.js'
 import { collaborationDirectory } from '../tools/agents/directory.js'
-import { createCanonicalRunner } from '../runner.js'
+import { createCanonicalRunner } from '../harness/create-harness.js'
 import type { RunCheckpoint, PrepareContextInput, RunCapabilities } from '../models.js'
 import type { DelegatedAgentLaunch, DelegatedAgentOutcome } from './contracts.js'
 

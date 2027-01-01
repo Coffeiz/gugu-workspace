@@ -96,7 +96,7 @@ async function prepareSidecar() {
   await buildDesktopAgentRuntime()
   const { CORE_SCHEMA_VERSION } = await import('@gugu/core/desktop')
   const host = join(stage, 'host')
-  await runPnpm(['--filter', '@gugu/core', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', host])
+  await runPnpm(['--filter', '@gugu/agent-host', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', host])
   // deploy 的模块结构必须自包含，禁止把工作区链接带进安装包。
   const expanded = join(stage, 'runtime')
   cpSync(host, expanded, { recursive: true, dereference: true })
@@ -178,7 +178,7 @@ async function prepareSidecar() {
       afterBytes: pruned.after,
     }),
   )
-  let runtime = { executable, workerEntry: 'host/dist/runtime/worker.js' }
+  let runtime = { executable, workerEntry: 'host/dist/desktop/worker.js' }
   if (sea) {
     const buildRoot = mkdtempSync(join(desktop, '.tools', 'sea-build-'))
     try {
@@ -220,7 +220,7 @@ async function prepareSidecar() {
     schema: CORE_SCHEMA_VERSION,
     executable: runtime.executable,
     ...(sea ? { runtimeMode: 'sea' } : {}),
-    entry: 'host/dist/runtime/transport/stdio.js',
+    entry: 'host/dist/desktop/stdio.js',
     workerEntry: runtime.workerEntry,
     agentRuntimeModule: 'host/agent/runtime.mjs',
     dependencies: [...dependencies.values()],

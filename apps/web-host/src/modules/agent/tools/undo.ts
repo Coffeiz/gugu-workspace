@@ -1,6 +1,6 @@
 import { createAgentUndoLastActionPort } from '@gugu/core/tools'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import type { createHostCoreUndoOperations } from '../../undo/service.js'
 
 type UndoOperations = ReturnType<typeof createHostCoreUndoOperations>

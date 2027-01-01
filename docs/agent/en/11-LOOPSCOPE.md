@@ -4,6 +4,8 @@
 
 LoopScope is a development and regression observability tool for Agent Runs. It records comparable Run, Round, Span, context provenance, provider usage, prefix changes, and code-location diagnostics without becoming a business source of truth.
 
+Use [milestones.ts](../../../packages/agent/src/harness/observation/milestones.ts) to separate `run.finalization_started`, `run.committed`, `run.published` or `run.publish_failed`, `notification.decided` and `notification.requested`. Track delivery with `effects.claimed` and `effects.settled`. Keep only type, version, reason, age and retry metadata. Audible latency requires client measurements.
+
 ## Tracing one tool call
 
 ```mermaid
@@ -43,4 +45,4 @@ Development traces may contain controlled input/output for diagnosis, but tokens
 
 Start with observation contracts and runner instrumentation.
 
-[`observation.ts`](../../../packages/agent/src/observation.ts) → [`runner/observation.ts`](../../../packages/agent/src/runner/observation.ts)
+[`observation.ts`](../../../packages/agent/src/observation.ts) → [`harness/observation/lifecycle.ts`](../../../packages/agent/src/harness/observation/lifecycle.ts)

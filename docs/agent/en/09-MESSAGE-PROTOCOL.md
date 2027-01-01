@@ -4,6 +4,8 @@
 
 Admission receipts identify replay by owner, session scope and client message ID. A message may contain only attachments or references. Durable Run events record progress, model output, tools, interactions and final state. [Canonical history](../../../packages/agent/src/context/history) preserves roles, order and tool pairing independently of collapsed UI rows.
 
+The terminal payload carries `notification` as `reply` or `none`. This is eligibility. Live, replay and snapshot markers determine whether a client can present it. Replayed done, error and historical data stay silent. Older live clients use the compatibility path. Desktop `eventsOnly` skips the trailing history read only after successful terminal delivery. Waiting, missing or interrupted receipts still trigger a read.
+
 ## Reconnecting to a Run
 
 ```mermaid
@@ -27,7 +29,7 @@ sequenceDiagram
     end
 ```
 
-The [event stream](../../../packages/agent/src/run/event-stream.ts) requires the same Run identity and a sequence increment of exactly one. After 41, never skip 42 to apply 43. A `final` event returns immediately, bypassing the state check above. Startup failures and blocked reconstruction have separate status projections.
+The [event stream](../../../packages/agent/src/harness/events/event-stream.ts) requires the same Run identity and a sequence increment of exactly one. After 41, never skip 42 to apply 43. A `final` event returns immediately, bypassing the state check above. Startup failures and blocked reconstruction have separate status projections.
 
 Keep the cursor with its Run across session switches. Replay restores display state and must never execute a tool again. Preserve pending interactions at `waiting` and resume observation after an accepted answer.
 
@@ -49,4 +51,4 @@ Models receive an `[agent_message]` with `[from]`, `[session_id]`, `[session_tit
 
 Compare framing, committed sequence numbers and display projections.
 
-[`chat-sse.ts`](../../../packages/agent/src/chat-sse.ts) → [`run/event-stream.ts`](../../../packages/agent/src/run/event-stream.ts) → [`run/event-projection.ts`](../../../packages/agent/src/run/event-projection.ts)
+[`chat-sse.ts`](../../../packages/agent/src/chat-sse.ts) → [`harness/events/event-stream.ts`](../../../packages/agent/src/harness/events/event-stream.ts) → [`harness/events/event-projection.ts`](../../../packages/agent/src/harness/events/event-projection.ts)

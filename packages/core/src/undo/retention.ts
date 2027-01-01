@@ -40,3 +40,17 @@ export async function removeHeldUndoSkill(ownerDirectory: string, operationId: s
 }
 
 export const skillArtifactsCleaned = 'retention_skill_artifacts_cleaned'
+
+/** 文件清理可重试。标记时再次限定所有者和过期状态，不改写并发恢复的记录。 */
+export async function cleanupExpiredSkillArtifacts(db: Kysely<Database>, ownerId: string, ownerFilesRoot: string) {
+  const parked = await db.selectFrom('undo_operations').select('id')
+    .where('user_id', '=', ownerId.replaceAll('-', '')).where('status', '=', 'expired')
+    .where('resource', '=', 'skills').where('action', 'in', ['install', 'remove'])
+    .where(eb => eb.or([eb('failure_code', 'is', null), eb('failure_code', '!=', skillArtifactsCleaned)]))
+    .orderBy('created_at', 'asc').limit(100).execute()
+  for (const { id } of parked) {
+    await removeHeldUndoSkill(ownerFilesRoot, id)
+    await db.updateTable('undo_operations').set({ failure_code: skillArtifactsCleaned })
+      .where('user_id', '=', ownerId.replaceAll('-', '')).where('id', '=', id).where('status', '=', 'expired').execute()
+  }
+}

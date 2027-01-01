@@ -1,6 +1,7 @@
-import { downloadSendFileImage, type LinkButton } from '@gugu/core/tools'
+import { downloadSendFileImage } from '@gugu/agent/tools/files/send-file-image'
+import { type LinkButton } from '@gugu/agent/tools/im/link-buttons'
 import type { DesktopAppearancePreferences } from '@gugu/core/desktop'
-import type { RunEvent } from '@gugu/core/agent'
+import type { RunEvent } from '@gugu/agent/models'
 import type { safeStorage } from 'electron'
 import { createImEventReply, imOutboundMediaLimits, parseImReceivedMessage, sendImMedia, sendImLinkButtons, type ImConnectionIdentity, type ImLinkButtonWire } from '@gugu/gateway'
 import { readDesktopAgentAttachmentContent } from '../../../agent/attachments.js'
@@ -58,6 +59,8 @@ export function createDesktopImAttachmentSender(directory: string,
         || typeof text !== 'string' || !text.trim() || text.length > 8192) return 'rejected'
       const id = key(platform, connectionId)
       const route = routes.get(id)
+      // 重启扫描可能早于路由注册，只有明确未开始发送时才允许队列重试。
+      if (!route && params.recoverable === true && !signal.aborted) return 'unavailable'
       if (!route?.sendReply || signal.aborted || route.signal.aborted) return 'rejected'
       const sealed = await encryption.decryptStringAsync(Buffer.from(sealedEvent, 'base64'))
       const envelope = JSON.parse(sealed.result) as { event: unknown; replyContext?: unknown }

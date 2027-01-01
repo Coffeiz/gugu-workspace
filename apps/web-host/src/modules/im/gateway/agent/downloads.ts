@@ -1,6 +1,6 @@
 import { attachmentIssue, saveSizeIssue, type AttachmentCode } from '@gugu/agent/attachments/issues'
 import { openAnchoredLocalFile } from '@gugu/fs/node'
-import type { ToolDefinition } from '@gugu/core/tools'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
 import { z } from 'zod'
 import { saveAgentDownload, agentDownloadsLimit } from '../../../agent/tools/files/downloads.js'
 import { isOwnedFilePath } from '../../../files/store.js'

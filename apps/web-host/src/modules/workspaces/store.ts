@@ -3,7 +3,7 @@ import { createWorkspaceLister, type WorkspaceListReadPort, type WorkspaceListRo
 import type { Pool, PoolClient } from 'pg'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
 import { createWorkspaceDeclarationCreator, createWorkspaceDeclarationUpdater, WorkspaceUpdateError } from '@gugu/core/workspace-declarations'
-import { isPostgresUniqueViolation } from '../../adapters/database/postgres-errors.js'
+import { isPostgresUniqueViolation } from '@gugu/database/postgres/errors'
 import { enqueueScheduledTaskRagRebuild } from '../scheduled-tasks/store.js'
 
 export type { WorkspaceListRuntime, WorkspaceListRuntimeSettings, WorkspaceListTerminalMode } from '@gugu/core'

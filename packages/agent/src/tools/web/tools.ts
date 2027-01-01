@@ -20,9 +20,12 @@ function publicProxyError(error: unknown) {
     return { error_code: 'proxy_unavailable', error: '当前目标没有可用的出站代理' }
 }
 
+const maxHttpGetUrls = 10
+const httpGetUrlsHint = `每次最多提供 ${maxHttpGetUrls} 个不重复的 URL，超过时请分批调用。`
+
 const schema = z.object({
   url: z.string().optional(),
-  urls: z.array(z.string().min(1)).min(1).max(5).optional(),
+  urls: z.array(z.string().min(1)).min(1).max(maxHttpGetUrls).optional(),
   use_proxy: z.boolean().optional(),
   max_chars: z.number().int().optional(),
   headers: z.unknown().optional(),
@@ -204,9 +207,9 @@ async function fetchOne(port: HttpGetPort, identity: ToolScope['identity'], url:
 export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
   return {
     definition: { name: 'http_get', schema: { type: 'function', function: { name: 'http_get',
-      description: '读取 HTTP(S) 正文，桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP；单次最多并行读取 5 个 URL，不跟随重定向。引用远程 Markdown 图片时保留返回的完整 HTTPS 图片地址，不输出相对路径。',
+      description: `读取 HTTP(S) 正文。可传 url 或 urls。${httpGetUrlsHint} 桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP。不跟随重定向。引用远程 Markdown 图片时保留返回的完整 HTTPS 图片地址，不输出相对路径。`,
       parameters: { type: 'object', properties: {
-        url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 5, uniqueItems: true },
+        url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: maxHttpGetUrls, uniqueItems: true, description: httpGetUrlsHint },
         use_proxy: proxyParameter,
         max_chars: { type: 'integer' }, headers: { type: 'object', additionalProperties: { type: 'string' } },
       }, anyOf: [{ required: ['url'], not: { required: ['urls'] } }, { required: ['urls'], not: { required: ['url'] } }] },

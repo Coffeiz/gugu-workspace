@@ -1,4 +1,6 @@
-import type { AgentObservationPort, CanonicalRunPreparationPorts, RunIdentity } from '@gugu/core/agent'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { CanonicalRunPreparationPorts } from '@gugu/agent/ports'
+import type { RunIdentity } from '@gugu/agent/models'
 import type { AgentMcpToolPortsOptions } from './ports.js'
 
 type Configuration = Awaited<ReturnType<CanonicalRunPreparationPorts['configuration']>>

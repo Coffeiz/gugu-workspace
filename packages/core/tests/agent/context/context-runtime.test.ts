@@ -1,10 +1,16 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { formatAgentHistoryMessageTime } from '@gugu/agent/context/history/time'
-import { createHash } from 'node:crypto'
+import { canonicalHistoryDigest } from '@gugu/agent/context/history/digest'
 import { describe,expect,it,vi } from 'vitest'
 import { Executor } from "@gugu/sandbox/executor"
-import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/runtime/agent-index.js"
-import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/runtime/agent-index.js"
+import type { CanonicalContextPorts, AgentRunnerPorts, RunStore } from '@gugu/agent/ports'
+import type { CanonicalRunContext, CanonicalMessage, RunCheckpoint, RunEvent } from '@gugu/agent/models'
+import { createCanonicalContextPort } from '@gugu/agent/context/assemble'
+import { createCanonicalRunner } from '@gugu/agent/harness/create-harness'
+import { createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import { isEarlyExit } from '@gugu/agent/models'
+import { restorePreparedContext } from '@gugu/agent/context/history/attachment-refs'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
 import { loadedSkills } from '@gugu/agent/context/loaded-skills'
 
 const identity = { ownerId: '小北', sessionId: 'session-1', runId: 'run-1' }
@@ -12,7 +18,7 @@ const signal = () => new AbortController().signal
 function fixture() {
   let id = 0
   const services = {
-    digest: (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex'),
+    digest: canonicalHistoryDigest,
     nextId: () => `entry-${++id}`
   }
   const accessScopeHash = services.digest({ ...identity, access: 'owner' })
@@ -57,6 +63,121 @@ function fixture() {
 const call = { id: 'tool-1', name: 'synthetic_tool', input: { text: '合成参数' } }
 
 describe('Canonical上下文与Run运行时组合', () => {
+  it('同版本的摘要不受外部副本影响，追加、修订和替换基线后立即失效', () => {
+    const { services } = fixture()
+    const area = new MessageArea(services)
+    const old = area.digest()
+    const entry = area.append({ role: 'user', content: '初始问题' })
+    const added = area.digest()
+    expect(added).not.toBe(old)
+    entry.message.content = '外部改写'
+    expect(area.digest()).toBe(added)
+    area.reviseEntry(entry.entryId, { role: 'user', content: '修订问题' }, area.revision)
+    const revised = area.digest()
+    expect(revised).not.toBe(added)
+    area.replaceBaseline([{ role: 'user', content: '全新基线' }], area.revision)
+    expect(area.digest()).not.toBe(revised)
+    expect(MessageArea.restore(services, area.snapshot()).digest()).toBe(area.digest())
+    const forged = area.snapshot()
+    forged.entries[0]!.message.content = '篡改历史'
+    expect(() => MessageArea.restore(services, forged)).toThrow(/指纹/)
+  })
+
+  it('多次追加后的冻结快照与全量编码一致，恢复、修订及换基线均保持批次和历史签名', () => {
+    const { services } = fixture()
+    let area = new MessageArea(services)
+    const verify = () => {
+      const sealed = area.checkpointSnapshot()
+      const rows = area.entries.map(({ sequence, message }) => ({ sequence, message }))
+      expect(sealed.digest).toBe(canonicalHistoryDigest(rows))
+      expect(sealed).toEqual(area.snapshot())
+      expect(MessageArea.restore(services, structuredClone(sealed)).snapshot()).toEqual(sealed)
+      return sealed
+    }
+    const empty = verify()
+    area = MessageArea.restore(services, empty)
+    const first = area.append({ role: 'user', content: '第一行\n"特殊字符"\\尾部' })
+    const previous = verify()
+    area = MessageArea.restore(services, previous)
+    area.appendBatch([
+      { message: { role: 'assistant', content: [{ type: 'text', text: '结果🔍' }] }, source: 'tool_round' },
+      { message: { role: 'user', content: '追问' }, source: 'user' },
+    ], { detail: { value: '第一批', valid: true } })
+    area.append({ role: 'assistant', content: '第二批' })
+    const saved = verify()
+    expect(previous.entries).toHaveLength(1)
+    expect(saved.batches).toHaveLength(1)
+    area.reviseEntry(first.entryId, { role: 'user', content: '修订开头' }, area.revision)
+    area.append({ role: 'user', content: '修订后续问' })
+    verify()
+    expect(saved.entries[0]!.message).toEqual(first.message)
+    area.replaceBaseline([{ role: 'user', content: '新基线' }], area.revision)
+    area.append({ role: 'assistant', content: '新结果' })
+    expect(verify().batches).toHaveLength(0)
+  })
+
+  it('进程内检查点不可变，重载后重验摘要、归属和自定义摘要服务', async () => {
+    const { context, ports } = fixture()
+    const { prepared } = await context.prepare(identity, signal())
+    const old = prepared.area.entries[0]!.message.content
+    expect(() => { prepared.area.entries[0]!.message.content = '改写历史' }).toThrow()
+    expect(prepared.area.entries[0]!.message.content).toEqual(old)
+    const reloaded = structuredClone(prepared)
+    const restored = await restorePreparedContext(reloaded, identity, ports, ports.references, signal())
+    expect(restored.area.digest()).toBe(prepared.area.digest)
+    reloaded.area.entries[0]!.message.content = '伪造的内容'
+    await expect(restorePreparedContext(reloaded, identity, ports, ports.references, signal())).rejects.toThrow(/指纹/)
+    await expect(restorePreparedContext(prepared, { ...identity, ownerId: '小南' }, ports, ports.references, signal())).rejects.toThrow(/归属/)
+    await expect(restorePreparedContext(prepared, identity, { ...ports, digest: () => '不同摘要' }, ports.references, signal())).rejects.toThrow(/指纹/)
+  })
+
+  it('仅媒体编解码可跳过纯文本，批量检查和工具授权不能绕过', async () => {
+    const { context, ports } = fixture()
+    const hydrate = vi.fn(ports.references.hydrate)
+    const dehydrate = vi.fn(ports.references.dehydrate)
+    ports.references = { mediaOnly: true, hydrate, dehydrate }
+    const initial = await context.prepare(identity, signal())
+    await restorePreparedContext(initial.prepared, identity, ports, ports.references, signal())
+    expect(hydrate).not.toHaveBeenCalled()
+    expect(dehydrate).not.toHaveBeenCalled()
+    const planned = await context.afterRound(initial, { text: '', calls: [call] }, 1)
+    const next = await context.afterTool(planned, call, { kind: 'completed', successful: true, mutated: false, value: '已完成' }, 1)
+    expect(dehydrate).toHaveBeenCalled()
+    hydrate.mockRejectedValueOnce(new Error('引用已撤权'))
+    await expect(restorePreparedContext(next.prepared, identity, ports, ports.references, signal())).rejects.toThrow('引用已撤权')
+    ports.references = { ...ports.references, dehydrateBatch: async () => { throw new Error('批量校验拒绝') } }
+    await expect(context.prepare(identity, signal())).rejects.toThrow('批量校验拒绝')
+  })
+
+  it('摘要型终态不冻结完整请求，仍重验快照和逐条引用授权', async () => {
+    const { context, ports } = fixture()
+    ports.finalization = { requestMode: 'summary', complete: vi.fn(async () => undefined) }
+    ports.currentRequest = vi.fn(() => { throw new Error('摘要模式不应复制投影') })
+    const current = await context.prepare(identity, signal())
+    const original = structuredClone(current)
+    const hydrate = vi.spyOn(ports.references, 'hydrate')
+    const forged = structuredClone(current)
+    forged.prepared.area.entries[0]!.message.content = '篡改历史'
+    await expect(context.afterRound(forged, { text: '结果', calls: [] }, 1)).rejects.toThrow(/指纹/)
+    expect(hydrate).not.toHaveBeenCalled()
+    const state = await context.afterRound(current, { text: '结果', calls: [], contextInput: 10 }, 1)
+    expect(current).toEqual(original)
+    expect(hydrate).toHaveBeenCalledTimes(current.prepared.area.entries.length)
+    await context.afterFinal!(identity, state, {
+      status: 'completed', text: '结果', roundTexts: ['结果'],
+      usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, contextInput: 10 }, hadTools: false, displayTimeline: []
+    })
+    expect(ports.finalization.complete).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      request: null, projection: null, text: '结果', providerContextInput: 10, identity,
+    }))
+    expect(ports.currentRequest).not.toHaveBeenCalled()
+  })
+
+  it('稳定序列化保持嵌套、空字段、数字键和字符串转义的原有顺序', () => {
+    expect(stableJson({ b: undefined, a: [{ 9: '九', 10: '十', z: null }, '换行\n', false, 0], 'a"': '' }))
+      .toBe(JSON.stringify({ a: ['位置', '换行\n', false, 0], 'a"': '' }).replace('"位置"', '{"10":"十","9":"九","z":null}'))
+  })
+
   it.each([false, true])('上下文准备拆分召回和历史恢复，已有召回结果=%s', async prepared => {
     const { context, ports } = fixture()
     const record = vi.fn()
@@ -278,7 +399,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     const { ports } = fixture()
     const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }
     const reference = { type: 'attachment_ref', attach_id: 'synthetic-image' }
-    const replace = (value: import('../../../src/runtime/agent-index.js').Json, hydrate: boolean): import('../../../src/runtime/agent-index.js').Json => {
+    const replace = (value: import('@gugu/agent/models').Json, hydrate: boolean): import('@gugu/agent/models').Json => {
       if (Array.isArray(value)) return value.map(item => replace(item, hydrate))
       if (!value || typeof value !== 'object') return value
       if (!hydrate && value.type === 'image') return reference

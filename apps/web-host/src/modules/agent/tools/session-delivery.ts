@@ -1,14 +1,15 @@
-import { transferDigest, withTransferStorage } from '@gugu/core/host/sessions'
-import { boundPostgresSession, inboxReceipt, prepareInboxDelivery, saveInboxDelivery, saveSessionReport } from '@gugu/core/host/sessions'
+import { transferDigest, withTransferStorage } from '@gugu/agent-store/subagent/transfer'
+import { boundPostgresSession } from '@gugu/agent-store/subagent/session-binding'
+import { inboxReceipt, prepareInboxDelivery, saveInboxDelivery, saveSessionReport } from '@gugu/agent-store/sessions/reports'
 import { subscribeSession } from '@gugu/core/agent-sessions'
 import { randomUUID } from 'node:crypto'
 import type { Pool } from 'pg'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/core/tools'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { SessionDirectoryPort, SessionSendGatePort } from '@gugu/agent/tools/sessions/directory'
 import type { Database } from '@gugu/core/data'
 import type { Kysely } from 'kysely'
-import { enqueueAgentRunLocked, type RunModelPin } from '../run/dispatch.js'
-import { agentRunTransactionQuery, registerAgentRunStartupLocked } from '../run/start.js'
+import { enqueueAgentRunLocked, type RunModelPin } from '@gugu/agent-store/run/postgres/dispatch'
+import { agentRunTransactionQuery, registerAgentRunStartupLocked } from '@gugu/agent-store/run/postgres/start'
 
 export function createPostgresSessionDelivery(options: {
   pool: Pick<Pool, 'query'>

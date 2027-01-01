@@ -220,6 +220,9 @@ export interface MessageOrigin {
 }
 
 export interface ExternalSessionSummary {
+  /** 已绑定的原生投递及当前阻塞的交互。旧快照缺失时只恢复画面。 */
+  deliveryId?: string
+  interactionId?: string
   draftSession?: boolean
   sessionNumber?: number
   id: string

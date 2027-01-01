@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
-import type { HistoryReaderPort, Json } from '@gugu/core/agent'
+import type { HistoryReaderPort } from '@gugu/agent/ports'
+import type { Json } from '@gugu/agent/models'
 import { resolveAgentChatReferences } from './references.js'
 
 /** 旧历史仅在读取时补全引用块，不写回记录；每次均重新验证 owner 和对象权限。 */

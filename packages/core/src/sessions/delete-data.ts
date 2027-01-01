@@ -1,7 +1,7 @@
 import { clearSessionTasks } from './task-cleanup.js'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import type { Pool, PoolClient } from 'pg'
-import { withBorrowedAgentPostgres } from '../data/borrowed-postgres.js'
+import { withBorrowedAgentPostgres } from '@gugu/database/postgres/borrowed'
 import type { Database } from '../data/schema.js'
 import { dataContext } from '../contracts/index.js'
 import type { AgentSessionDeleteRepository } from '@gugu/agent/sessions/delete'
@@ -70,12 +70,14 @@ async function deleteSession(tx: Kysely<any>, rawOwnerId: string, sessionId: num
   return { storageKeys }
 }
 
-export function resetPostgresImSessionLocked(client: PoolClient, ownerId: string, sessionId: number) {
-  return withBorrowedAgentPostgres(client, db => resetAgentSessionContext(db, 'postgres', ownerId, sessionId))
+export type ResetRunState = (tx: Kysely<Database>, owner: string, sessionId: number) => Promise<void>
+
+export function resetPostgresImSessionLocked(resetRunState: ResetRunState, client: PoolClient, ownerId: string, sessionId: number) {
+  return withBorrowedAgentPostgres(client, db => resetAgentSessionContext(resetRunState, db, 'postgres', ownerId, sessionId))
 }
 
 /** 调用方须先在同一事务确认 IM 会话归属。保留会话标识、授权和工作区绑定。 */
-export async function resetAgentSessionContext(tx: Kysely<Database>, backend: 'postgres' | 'sqlite', rawOwnerId: string, sessionId: number) {
+export async function resetAgentSessionContext(resetRunState: ResetRunState, tx: Kysely<Database>, backend: 'postgres' | 'sqlite', rawOwnerId: string, sessionId: number) {
   const canonical = dataContext(rawOwnerId).ownerId
   const owner = backend === 'sqlite' ? canonical.replaceAll('-', '') : canonical
   const scope = sql`user_id=${owner} AND id=${sessionId}`
@@ -92,8 +94,7 @@ export async function resetAgentSessionContext(tx: Kysely<Database>, backend: 'p
   const { rows: files } = await sql<{ storage_key: string }>`DELETE FROM chat_attachments
     WHERE user_id=${owner} AND message_id IN (SELECT id FROM agent_messages WHERE session_id=${sessionId})
     RETURNING storage_key`.execute(tx)
-  await sql`DELETE FROM interaction_prompts WHERE user_id=${owner} AND session_id=${sessionId}`.execute(tx)
-  await sql`DELETE FROM agent_run_checkpoints WHERE user_id=${owner} AND session_id=${sessionId}`.execute(tx)
+  await resetRunState(tx, owner, sessionId)
   await sql`DELETE FROM agent_messages WHERE session_id=${sessionId}`.execute(tx)
   await enqueueAgentRagRebuildInTransaction(tx, backend, canonical, 'conversation')
   const indexSession = backend === 'sqlite' ? sql`json_extract(metadata_json,'$.session_id')` : sql`metadata_json->>'session_id'`

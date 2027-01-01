@@ -30,7 +30,7 @@ export async function buildDesktopAgentRuntime() {
     }],
   })
   const source = readFileSync(outfile, 'utf8')
-  const coreRequire = createRequire(resolve(core, 'package.json'))
+  const hostRequire = createRequire(resolve(root, 'packages/agent-host/package.json'))
   const modules = new Map([...source.matchAll(/(?:from\s*|import\s*)['"]([^.'"/][^'"]*)['"]/gu)]
     .map(match => match[1])
     .filter(name => !name.startsWith('node:'))
@@ -38,7 +38,7 @@ export async function buildDesktopAgentRuntime() {
   const nodeModules = resolve(desktop, '.tools/agent/node_modules')
   mkdirSync(nodeModules, { recursive: true })
   for (const [name, specifier] of modules) {
-    const resolved = (name === '@gugu/gateway' ? desktopRequire : coreRequire).resolve(specifier)
+    const resolved = (name === '@gugu/gateway' ? desktopRequire : hostRequire).resolve(specifier)
     let directory = dirname(resolved)
     while (directory !== dirname(directory)) {
       const packagePath = resolve(directory, 'package.json')

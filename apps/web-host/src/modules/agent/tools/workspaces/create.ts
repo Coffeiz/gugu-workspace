@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { DatabaseError, type Pool } from 'pg'
-import type { RunIdentity, ToolResult } from '@gugu/core/agent'
+import type { RunIdentity, ToolResult } from '@gugu/agent/models'
 import { CoreError, dataContext } from '@gugu/core'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { WorkspaceCreateInput, WorkspaceCreatePort } from '@gugu/core/tools'
 import type { AgentWorkspacePayload } from '@gugu/core/workspaces'
 import { diagLogRaw } from '../../../../shared/log-files.js'
-import type { AgentDispatchLease } from '../../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 export interface WebAgentWorkspaceCreateOptions {
   core: SqlDataRuntime

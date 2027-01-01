@@ -183,7 +183,8 @@ const sessionAccess: ChatSessionAccess = {
         ...(workspaceId === PERSONAL_WORKSPACE_ID ? { workspaceAction: 'unlink' } : { workspaceAction: 'bind', directoryId: workspaceId }) })
     },
   },
-  nativeReplyEvents: Boolean(fileBridge()?.onAgentRunChanged),
+  nativeReplyEvents: Boolean(fileBridge()?.onAgentReplyCommitted || fileBridge()?.onAgentRunChanged),
+  subscribeReplies: fileBridge()?.onAgentReplyCommitted,
   subscribeRunChanges: subscribeDesktopAgentRunChanges,
   run: {
     createSession: createDesktopChatSession,

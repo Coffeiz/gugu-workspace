@@ -5,7 +5,7 @@ import { backup, DatabaseSync } from 'node:sqlite'
 import type { RemoteSession } from '@gugu/auth/contracts'
 import { openLocalFile } from '@gugu/fs/node'
 import { maxMemoryValueBytes, personalMemoryFiles } from '@gugu/sync/memory/records'
-import { listDesktopImMemoryPaths } from '@gugu/core/agent/memory/desktop-files'
+import { listDesktopImMemoryPaths } from '@gugu/core/memory/desktop-files'
 import { DesktopError, type CoreHost } from '../../core-host.js'
 
 type Source = { database: string; uid: string; files: string }

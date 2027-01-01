@@ -14,7 +14,7 @@ flowchart TD
 
 The chart shows accepted paths. Compare raw input, recorded adaptations and executed values. For example, when a numeric string becomes an integer `session_id`, target lookup and any summary must use the same canonical value. Stop on invalid input, revoked access or a changed target.
 
-[Planning](../../../packages/agent/src/runner/tool-plan.ts) groups calls for serial or parallel work. [Projection](../../../packages/agent/src/runner/tool-projection.ts) controls persisted input and output. Model input, displayed summaries and business receipts serve different purposes. Verify side effects against business records.
+[Planning](../../../packages/agent/src/harness/execution/tool-plan.ts) groups calls for serial or parallel work. [Projection](../../../packages/agent/src/harness/execution/tool-projection.ts) controls persisted input and output. Model input, displayed summaries and business receipts serve different purposes. Verify side effects against business records.
 
 ## Discovery and dispatch
 
@@ -103,7 +103,7 @@ Authorized internal assignments and linked reports commit directly. External his
 
 Follow plan and dispatch from the registry to one invocation.
 
-[`tools/registry.ts`](../../../packages/agent/src/tools/registry.ts) → [`runner/tool-plan.ts`](../../../packages/agent/src/runner/tool-plan.ts) → [`runner/tool-execution.ts`](../../../packages/agent/src/runner/tool-execution.ts)
+[`tools/registry.ts`](../../../packages/agent/src/tools/registry.ts) → [`harness/execution/tool-plan.ts`](../../../packages/agent/src/harness/execution/tool-plan.ts) → [`harness/execution/tool-execution.ts`](../../../packages/agent/src/harness/execution/tool-execution.ts)
 
 ### Object presentation
 

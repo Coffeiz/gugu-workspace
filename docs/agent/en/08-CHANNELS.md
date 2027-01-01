@@ -5,6 +5,7 @@
 Web and Desktop use the shared chat service. QQ, WeChat, Feishu and Telegram use [Gateway](../../../packages/gateway/) and host adapters for platform transport, quotes, attachments and delivery.
 When debugging a handoff, separate [internal receipt from the user reply](15-AGENT-COLLABORATION.md#when-a-group-sees-no-reply). The source agent summarizes for both direct and group chats. Use the outbound channel receipt to check the platform outcome.
 
+**Track presentation and channel delivery separately.** A live success with visible text is eligible for a local chat or a verified IM owner. Membership, passive history, child reports and background wakes cannot imply owner status. Desktop [delivery](../../../packages/agent-host/src/sqlite/effects.ts) rechecks binding and authorization. The Web gateway handles channel delivery and acknowledgement. Catch-up reads stay silent.
 
 ## Channel adapters
 
@@ -94,4 +95,4 @@ The Desktop [runner](../../../apps/desktop/src/main/modules/agent/run/runner.ts)
 
 Trace the scene to the final Run state. Check host receipts for platform delivery.
 
-[`scenes/im/`](../../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`run/finalization.ts`](../../../packages/agent/src/run/finalization.ts)
+[`scenes/im/`](../../../packages/agent/src/scenes/im) → [`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`harness/lifecycle/finalization.ts`](../../../packages/agent/src/harness/lifecycle/finalization.ts)

@@ -1,7 +1,10 @@
-import { backgroundWaitAnchorKind, createCanonicalSourceLoader } from '@gugu/core/agent'
-import type { AgentObservationPort, ContextSourcePorts, CurrentTurnSources, Json, RunIdentity, SessionSnapshotState } from '@gugu/core/agent'
+import { backgroundWaitAnchorKind } from '@gugu/agent-store/subagent/ports'
+import { createCanonicalSourceLoader } from '@gugu/agent/context/prepare'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { ContextSourcePorts } from '@gugu/agent/ports'
+import type { CurrentTurnSources, Json, RunIdentity, SessionSnapshotState } from '@gugu/agent/models'
 import type { Pool } from 'pg'
-import { createPostgresCanonicalHistoryReader } from '../chat/canonical.js'
+import { createPostgresCanonicalHistoryReader } from '@gugu/core/sessions/postgres-canonical'
 import { withAgentHistoryReferences } from './history.js'
 
 interface SnapshotRow {

@@ -17,7 +17,7 @@ type Entry = { id: number; title: string; version: number; contentMd?: string; d
 
 it.skipIf(!origin)('日历、笔记和画布共用同步游标、离线队列与并发规则', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-workspace-sync-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   const open = () => CoreHost.launch(process.execPath, entry, join(root, 'desktop.db'))
   let desktop = await open()
   try {

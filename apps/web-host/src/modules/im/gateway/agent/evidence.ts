@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { PortableValue } from '@gugu/core/agent'
+import type { PortableValue } from '@gugu/agent/models'
 import type { ImAttachmentScope } from '../inbound/attachments.js'
 
 export interface ImAcceptedSource {

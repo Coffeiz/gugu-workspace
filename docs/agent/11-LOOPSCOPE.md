@@ -10,6 +10,8 @@ LoopScope 是 Gugu 的 AgentLoop 开发观测工具。它不参与业务决策�
 - 某个 Prompt、Memory、RAG、Schema 或历史包装来自哪里，改动后是否进入了本轮？
 - 一个问题是在 Agent 内部发生，还是在渠道、事件、数据库或外部 Provider 边界发生？
 
+用 [milestones.ts](../../packages/agent/src/harness/observation/milestones.ts) 的 `run.finalization_started`、`run.committed`、`run.published` 或 `run.publish_failed`、`notification.decided` 和 `notification.requested` 区分提交、发布与宿主请求。投递另查 `effects.claimed` 和 `effects.settled`。只记类型、版本、原因、年龄与重试计数。可听时间需要客户端测量。
+
 ## 一次工具调用的观测路径
 
 ```mermaid
@@ -398,4 +400,4 @@ Prefix Diff 相关回归至少覆盖：
 
 先查观测端口和运行侧采集位置。
 
-[`observation.ts`](../../packages/agent/src/observation.ts) → [`runner/observation.ts`](../../packages/agent/src/runner/observation.ts)
+[`observation.ts`](../../packages/agent/src/observation.ts) → [`harness/observation/lifecycle.ts`](../../packages/agent/src/harness/observation/lifecycle.ts)

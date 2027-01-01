@@ -141,7 +141,7 @@ it('定时任务表单请求桌面渠道，并把所选微信和 QQ 交给任务
 
 it('单个 IM 渠道读取失败时仍能创建桌面提醒并执行到期清理', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-channels-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   let host: CoreHost | undefined
   try {
     host = await CoreHost.launch(process.execPath, entry, join(directory, 'core.db'))
@@ -166,7 +166,7 @@ it('单个 IM 渠道读取失败时仍能创建桌面提醒并执行到期清理
 
 it('桌面任务通过宿主模型目录验证并保存所选模型', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-model-'))
-  const entry = fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio'))
+  const entry = fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio'))
   let host: CoreHost | undefined
   try {
     host = await CoreHost.launch(process.execPath, entry, join(directory, 'core.db'))

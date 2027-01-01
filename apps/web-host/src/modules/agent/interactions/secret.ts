@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 import { parseRequestInteger } from '../../../http/request.js'
-import { SecretInteractionError } from './secrets.js'
+import { SecretInteractionError } from '@gugu/agent-store/interaction/postgres/secrets'
 
 export interface AgentSecretInteractionService {
   consume(ownerId: string, promptId: number, values: Record<string, string> | null): Promise<{ ok: boolean; prompt_id: number; status?: string }>

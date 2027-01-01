@@ -6,8 +6,8 @@ import { sql, Kysely, SqliteDialect } from 'kysely'
 import Database from 'better-sqlite3'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
-import type { SqlDataRuntime } from '../../../src/data/runtime.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
+import type { SqlDataRuntime } from '@gugu/core/host/worker-data'
 import { createAgentCalendarReader } from '../../../src/calendar/application/event-read.js'
 import { createKyselyCalendarAgentReadPort } from '../../../src/calendar/read-store.js'
 import { createAgentWorkspaceQueries } from '../../../src/workspaces/workspace-list.js'
@@ -124,7 +124,7 @@ it('三个工具经过实际Agent循环和SQLite，结果进入Provider续轮而
 })
 
 it('外部索引先按同一账号与条件检索再限制条数，丢弃任务指令、提醒和画布数据', async () => {
-  const { readExternalTool } = await import('../../../src/runtime/external-read.js')
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
   const read = (name: string, args = {}) => readExternalTool(core, owner, { name, args }, scope().signal)
   await core.transaction(dataContext(owner), async data => {
     for (let n = 0; n < 55; n++) await data.projects.create({ name: '新增' + n })
@@ -178,8 +178,8 @@ it('外部索引先按同一账号与条件检索再限制条数，丢弃任务�
 })
 
 it('MCP 与内置会话共享消息序列、来源与截断，排除 IM、摘要及其他账号', async () => {
-  const { readExternalTool } = await import('../../../src/runtime/external-read.js')
-  const { createSqlAgentSessionDirectoryReader } = await import('../../../src/sessions/session-tools.js')
+  const { readExternalTool } = await import('@gugu/agent-host/desktop/external-read')
+  const { createSqlAgentSessionDirectoryReader } = await import('@gugu/agent-store/sessions/session-tools')
   const read = (name: string, args = {}) => readExternalTool(core, owner, { name, args }, scope().signal)
   const key = owner.replaceAll('-', '')
   for (const id of [1, 2]) await sql`INSERT INTO agent_sessions(id,user_id,title,source,summary,title_locked,context_epoch,last_message_seq,created_at,updated_at)

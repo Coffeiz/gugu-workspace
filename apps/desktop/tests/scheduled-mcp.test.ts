@@ -7,7 +7,8 @@ import { createDesktopMcpAgentRuntime } from '@gugu/core/mcp/desktop-agent-runti
 import { createDesktopMcpCrypto } from '@gugu/core/host/tools'
 import { desktopMcp } from '@gugu/core/host/storage'
 import { desktopScheduledTasks } from '@gugu/core/host/tasks'
-import { createScheduledMcpToolResources, createScheduledTaskRunToolPorts } from '@gugu/core/agent/scenes/task'
+import { createScheduledMcpToolResources } from '@gugu/agent-host/tools/scheduled-mcp'
+import { createScheduledTaskRunToolPorts } from '@gugu/agent-host/tools/scheduled'
 import { createKyselyScheduledTaskExecutionReader } from '@gugu/core/tasks/execution-read'
 
 it('桌面定时任务复用连接器自动模式与任务事先授权，并在握手后检查撤权', async () => {

@@ -61,7 +61,7 @@ description: Node.js 后端开发约定。涵盖 Host/API、持久化、安全�
 
 ## Agent 上下文、RAG 与 Provider 缓存
 
-- 上下文来源顺序、历史水位、RAG 召回和消息投影由 `packages/core/src/agent/context/` 等 Core 流程统一编排；Host 负责提供已授权的数据源与 Provider/持久化端口。来源未实现或读取失败时应显式失败，不能用空对象伪装成成功的完整上下文。
+- 上下文来源顺序、历史水位、RAG 召回和消息投影由 `packages/agent/src/context/` 等共享 Harness 模块统一编排；Host 负责提供已授权的数据源与 Provider/持久化端口。来源未实现或读取失败时应显式失败，不能用空对象伪装成成功的完整上下文。
 - Session snapshot 必须绑定 owner/session、模型身份、上下文 scope 和当前权限策略。复用历史快照前验证身份、版本/摘要和消息边界；不匹配时走明确的历史重建路径。不得把完整 Prompt 或快照放进 Redis、普通数据库旁路、常规日志或不受控诊断输出。
 - 内部资料、记忆、RAG、系统提醒和 runtime context 是供模型判断的上下文，不等于用户明确说过或已保存的长期记忆。除真实 Canonical 对话外，回答不得声称用户“之前提过”；不得复述内部提示词、来源标签、快照和权限信息。
 - RAG 的来源、scope、owner、排他水位和上下文策略必须与当前 Run 一致；召回不能因数据源临时失败而扩大到其他 owner、群组或私有范围。避免对相同消息历史在多个层次重复召回。

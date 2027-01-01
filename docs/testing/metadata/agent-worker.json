@@ -23,18 +23,18 @@
     "keyBehavior": "校验协议版本、帧字节上限和依赖边界",
     "ci": "core-node"
   },
-  "packages/agent/tests/worker-stdio.test.ts": {
+  "packages/agent-host/tests/worker-stdio.test.ts": {
     "domain": "agent-worker",
     "layer": "L2",
-    "owner": "packages/agent/src/worker/stdio.ts",
+    "owner": "packages/agent-host/src/worker/stdio.ts",
     "productionEntry": "标准流传输",
     "keyBehavior": "畸形帧拒绝、握手和优雅退出",
     "ci": "core-node"
   },
-  "packages/agent/tests/worker.test.ts": {
+  "packages/agent-host/tests/worker.test.ts": {
     "domain": "agent-worker",
     "layer": "L2",
-    "owner": "packages/agent/src/worker/index.ts",
+    "owner": "packages/agent-host/src/worker/index.ts",
     "productionEntry": "Worker生命周期",
     "keyBehavior": "验证授权、代次、续订与排空",
     "ci": "core-node"

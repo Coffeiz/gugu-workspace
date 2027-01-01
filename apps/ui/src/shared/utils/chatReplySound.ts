@@ -1,3 +1,4 @@
+import { getAccountBoundaryEpoch } from './accountBoundary'
 type Setting = 'sound' | 'system'
 const key = (kind: Setting) => 'gugu:chat-reply:' + kind
 type PermissionState = NotificationPermission | 'unsupported'
@@ -63,7 +64,29 @@ function currentLocale() {
   return (typeof document !== 'undefined' && document.documentElement.lang) || (typeof navigator !== 'undefined' && navigator.language) || 'zh-CN'
 }
 
-type Reply = { id: number | string; locale: string; open: () => void; title?: string }
+type Reply = {
+  platform?: string
+  interactionId?: string
+  id: number | string
+  locale: string
+  open: () => void
+  title?: string
+}
+
+type ReplyOwner = number | string
+interface ReplyView {
+  id: Reply['id'] | null
+  platform?: string
+  panel?: HTMLElement | null
+  standalone?: boolean
+}
+
+// 浮窗和内嵌会话可同时订阅同一事件。按展示时的实际焦点判断，不能由最先收到事件的组件决定。
+const views = new Set<(owner: ReplyOwner, reply: Reply) => boolean>()
+function viewingReply(owner: ReplyOwner, reply: Reply) {
+  for (const matches of views) if (matches(owner, reply)) return true
+  return false
+}
 
 export function createBackgroundNotices(channel: 'inbox' | 'reply') {
   const active = new Map<number | string, Notification>()
@@ -101,33 +124,112 @@ export function createBackgroundNotices(channel: 'inbox' | 'reply') {
 // 诊断只记录固定枚举，不带会话、运行标识、正文或异常。
 export function traceChatSound(kind: 'message' | 'error' | 'transport',
   decision: 'duplicate' | 'focused' | 'muted' | 'requested' | 'checking' | 'resuming' | 'settled' | 'unconfirmed') {
+  if (decision in counts) counts[decision as keyof typeof counts]++
   console.debug('[聊天音效]', kind, decision)
 }
 
+const counts = { candidates: 0, duplicate: 0, focused: 0, muted: 0, requested: 0, expired: 0 }
+export function notificationMetrics() { return { ...counts } }
+
+const seen = new Set<string>()
+let epoch = getAccountBoundaryEpoch()
+
+export function decideNotificationPresentation(input: {
+  focused: boolean; viewing: boolean; sound: boolean; system: boolean; error: boolean
+}) {
+  const suppressed = input.focused && input.viewing
+  return {
+    sound: !suppressed && input.sound,
+    badge: !suppressed && !input.error,
+    system: !input.focused && !input.error && input.system,
+    reason: suppressed ? 'focused' : input.sound ? 'requested' : 'muted',
+  } as const
+}
+
+// 同源标签通过 Web Locks 串行认领，存储只保留短期指纹。桌面由主进程选窗。
+async function claimBrowserReply(key: string, valid: () => boolean) {
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
+    const fingerprint = Array.from(new Uint8Array(bytes, 0, 16), b => b.toString(16).padStart(2, '0')).join('')
+    return await navigator.locks.request('gugu:reply:claim', () => {
+      if (!valid()) return false
+      const key = 'gugu:reply:recent'
+      const now = Date.now()
+      const stored: unknown = JSON.parse(localStorage.getItem(key) || '[]')
+      const recent = Array.isArray(stored) ? stored.filter(row => Array.isArray(row)
+        && typeof row[0] === 'string' && typeof row[1] === 'number' && now >= row[1] && now - row[1] < 60_000) : []
+      if (recent.some(row => row[0] === fingerprint)) return false
+      localStorage.setItem(key, JSON.stringify([...recent.slice(-255), [fingerprint, now]]))
+      return true
+    })
+  } catch {
+    // 浏览器禁用持久化时仍保留当前应用的去重。
+    return true
+  }
+}
+
 // 同一运行的流和账号事件共享一次提醒机会，聚焦或静音时也标记为已处理。
-export function createChatReplySound(play: (kind: 'message' | 'error') => void) {
-  const seen = new Set<string>()
+export function createChatReplySound(play: (kind: 'message' | 'error') => void, options: {
+  ownerScope?: () => ReplyOwner | undefined
+  view?: () => ReplyView | null
+} = {}) {
+  const ownerScope = options.ownerScope ?? (() => 'desktop-local')
+  const matches = (owner: ReplyOwner, reply: Reply) => {
+    if (ownerScope() !== owner) return false
+    const view = options.view?.()
+    if (!view || view.id !== reply.id || (view.platform ?? 'gugu') !== (reply.platform ?? 'gugu')) return false
+    return !!view.standalone || !!view.panel?.contains(document.activeElement)
+  }
+  if (options.view) views.add(matches)
+  let generation = 0
+  let disposed = false
   const browser = createBackgroundNotices('reply')
-  function notify(runId: string, visible: boolean, panel: HTMLElement | null, standalone = false, reply?: Reply, kind: 'message' | 'error' = 'message') {
-    if (runId) {
-      if (seen.has(runId)) return traceChatSound(kind, 'duplicate')
-      seen.add(runId)
-      if (seen.size > 256) seen.delete(seen.values().next().value!)
+  function notify(runId: string, reply: Reply, kind: 'message' | 'error' = 'message') {
+    const owner = ownerScope()
+    if (!runId || owner == null || disposed) return
+    const ticket = generation
+    const current = getAccountBoundaryEpoch()
+    if (epoch !== current) {
+      seen.clear()
+      epoch = current
     }
-    const focused = !document.hidden && document.hasFocus()
-    if (focused && visible && (standalone || panel?.contains(document.activeElement)))
-      return traceChatSound(kind, 'focused')
-    const enabled = replyEnabled('sound')
-    traceChatSound(kind, enabled ? 'requested' : 'muted')
-    if (enabled) play(kind)
-    if (kind === 'error') return
-    if (focused || !reply || !replyEnabled('system')) return
-    const { id, locale, open, title } = reply
-    const host = nativeHost()
-    if (host?.notifyReply && typeof id === 'number') host.notifyReply(id, locale)
-    else browser(id, title ?? replyText(locale), open)
+    counts.candidates++
+    // 同轮成功和失败互斥，交互按请求逐个提醒。仅指纹可跨标签，不用时间或正文猜身份。
+    const key = JSON.stringify([owner, reply.platform ?? 'gugu', reply.id, runId,
+      reply.interactionId ? 'attention' : 'result', reply.interactionId])
+    if (seen.has(key)) return traceChatSound(kind, 'duplicate')
+    seen.add(key)
+    if (seen.size > 256) seen.delete(seen.values().next().value!)
+    const valid = () => !disposed && generation === ticket && current === getAccountBoundaryEpoch() && ownerScope() === owner
+    const present = () => {
+      if (!valid()) { counts.expired++; return }
+      const focused = !document.hidden && document.hasFocus()
+      const decision = decideNotificationPresentation({
+        focused, viewing: focused && viewingReply(owner, reply),
+        error: kind === 'error', sound: replyEnabled('sound'), system: replyEnabled('system'),
+      })
+      traceChatSound(kind, decision.reason)
+      if (decision.sound) play(kind)
+      if (!decision.system) return
+      const { id, locale, open, title } = reply
+      const host = nativeHost()
+      if (host?.notifyReply && typeof id === 'number') host.notifyReply(id, locale)
+      else browser(id, title ?? replyText(locale), open)
+    }
+    if (!nativeHost() && typeof navigator.locks?.request === 'function' && globalThis.crypto?.subtle) {
+      void claimBrowserReply(key, valid).then(accepted => {
+        if (accepted) present()
+        else traceChatSound(kind, 'duplicate')
+      })
+    } else present()
+  }
+  notify.dispose = () => {
+    disposed = true
+    views.delete(matches)
+    browser.clear()
   }
   notify.clear = () => {
+    generation++
     browser.clear()
     seen.clear()
   }

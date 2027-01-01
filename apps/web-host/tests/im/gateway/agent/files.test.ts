@@ -9,7 +9,8 @@ import {createImFileTools} from '../../../../src/modules/im/gateway/agent/files.
 import {createImSaveAttachmentTool} from '../../../../src/modules/im/gateway/agent/downloads.js'
 import {personalFileRootPath} from '../../../../src/modules/workspaces/roots.js'
 import {createPostgresFileReadOperations} from '../../../../src/modules/files/browse.js'
-import {createImSendFileTool,createToolRegistry} from '@gugu/core/tools'
+import { createImSendFileTool } from '@gugu/agent/tools/files/send-file'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import {imAttachmentScopeKey} from '../../../../src/modules/im/gateway/inbound/attachments.js'
 import {context,receipt,platform,temporary,owner,other,data,stored} from '../run-sender.fixtures.js'
 

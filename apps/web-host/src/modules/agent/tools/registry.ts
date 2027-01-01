@@ -1,7 +1,8 @@
-import { createOwnerToolRegistry, type OwnerToolOptions } from '@gugu/core/tools/owner'
+import { createOwnerToolRegistry, type OwnerToolOptions } from '@gugu/agent-host/tools/owner'
 import type { PoolClient } from 'pg'
-import type { AgentPromptDescriptionPorts, AgentRunBinding } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentPromptDescriptionPorts } from '@gugu/agent/interactions/prompt-description'
+import type { AgentRunBinding } from '@gugu/agent/harness/lifecycle/reconstruct'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 
 export type AgentToolRegistryOptions = OwnerToolOptions
 export { createOwnerToolRegistry as createAgentToolRegistry }

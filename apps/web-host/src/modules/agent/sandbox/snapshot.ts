@@ -1,4 +1,5 @@
-import { userFileScopeEnabled, type RunIdentity } from '@gugu/core/agent'
+import { userFileScopeEnabled } from '@gugu/agent/security/shell-policy'
+import { type RunIdentity } from '@gugu/agent/models'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'

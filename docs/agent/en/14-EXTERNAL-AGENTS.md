@@ -16,6 +16,8 @@ flowchart TD
   I --> V[Desktop timeline and approval UI]
 ```
 
+All five drivers use [useExternalAgents](../../../apps/ui/src/desktop/external-agents/composables/useExternalAgents.ts). Full lists establish a baseline. A delta needs an active-to-completed transition with matching `deliveryId`. Attention requires an `interactionId`. Drafts, missing identities and stale snapshots stay silent. Unread state is maintained separately.
+
 ## Driver capability matrix
 
 The matrix describes the paths implemented by the [driver registry](../../../packages/external-agents/src/shared/ui.ts), [connection probes](../../../packages/external-agents/src/server/connection-manager.ts) and [native adapter](../../../packages/external-agents/src/server/drivers/native.ts). Check the installed version’s handshake, active identity, model catalog and session grants before relying on a feature.

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { memoryDeviceAuthorized, memoryTransaction } from '#memory-transaction'
-import { contentText, type Json } from '@gugu/core/agent'
+import { contentText } from '@gugu/agent/context/compaction'
+import { type Json } from '@gugu/agent/models'
 import type { MemoryCompactionPayload } from '@gugu/sync/memory/compaction'
 
 type MemoryMessage = { role: 'user' | 'assistant' | 'tool'; content: string; contentJson?: unknown; displayTimeline?: unknown; display?: boolean }

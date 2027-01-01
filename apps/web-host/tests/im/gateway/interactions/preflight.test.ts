@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash } from 'node:crypto'
-import { consumeInteractionText } from '@gugu/core/agent'
+import { consumeInteractionText } from '@gugu/agent/interactions/consume-text'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { createImTextChoiceConsumer, type ScopedImTextPrompt } from '@gugu/gateway'
 import { consumeInteractionAction, type InteractionPromptRecord, type InteractionActionRecord,

@@ -10,7 +10,7 @@
 
 Python `backend/agent/tools/base.py::SkillRegistry.dispatch` 在 handler、进度声明和确认前调用 `tool_contract.normalize_and_validate_tool_input`：限定顶层 object → 解匹配工具 envelope/arguments 包装 → 已知旧输入适配 → 按 schema 归一 → 缓存 Draft 2020-12 validator 校验。另有 `resolve_tool_call` 处理最多四层 `call_tool` Adapter。归一成功仍须校验，不能用兼容层补业务信息或授权。
 
-Node `packages/core/src/agent/tools/registry.ts` 先保存调用与可信身份快照，按名称/配置/最新权限过滤，再经统一有限归一及每工具实际validator。失败返回安全tool_input_invalid/issues；成功执行后按结果类型补错误增强或修复回执。各工具多数为Zod safeParse，时间工具手工验证object；Provider仅解析JSON不能替代这些边界。Node尚无完整call_tool递归Adapter，危险工具仍不开放。
+Node `packages/agent/src/tools/registry.ts` 先保存调用与可信身份快照，按名称/配置/最新权限过滤，再经统一有限归一及每工具实际validator。失败返回安全tool_input_invalid/issues；成功执行后按结果类型补错误增强或修复回执。各工具多数为Zod safeParse，时间工具手工验证object；Provider仅解析JSON不能替代这些边界。Node尚无完整call_tool递归Adapter，危险工具仍不开放。
 
 ## 初始九工具逐项差异
 

@@ -1,4 +1,4 @@
-import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/core/agent'
+import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/agent/security/shell-policy'
 import type { TerminalListItem } from '@gugu/core/terminals/list'
 import type { PtyLaunchSpec } from '@gugu/sandbox/contracts'
 import type { ShellMountPlan } from '../sandbox/bubblewrap.js'

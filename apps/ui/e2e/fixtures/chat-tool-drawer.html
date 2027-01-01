@@ -10,6 +10,10 @@ import { installOverlayScrollbars } from '/src/shared/utils/overlayScrollbars.ts
 import { createBottomFollow } from '/src/shared/components/common/chat/messages/bottomFollow.ts'
 import Activity from '/src/shared/components/common/chat/messages/tools/ChatToolActivity.vue'
 
+import TurnWorkSummary from '/src/shared/components/common/chat/messages/tools/TurnWorkSummary.vue'
+import TurnArtifacts from '/src/shared/components/common/chat/messages/tools/TurnArtifacts.vue'
+
+const viewed = new URLSearchParams(location.search).has('viewed')
 const tools = [1, 2].map(id => ({ id, role: 'assistant', toolName: 'read_file', toolStatus: 'success' }))
 createApp({
   setup() {
@@ -31,10 +35,16 @@ createApp({
       style: 'height: 300px; overflow-y: auto; overflow-anchor: none; padding: var(--space-md)',
     }, h('div', { ref: content }, [
       h('div', { style: 'height: 800px' }),
-      h(Activity, {
+      ...(viewed ? [
+        h(TurnWorkSummary, { label: '工作过程', expanded: false }),
+        h(TurnArtifacts, { artifacts: [{ kind: 'viewed', key: 'viewed', file: {
+          name: '合成图片.png', mime: 'image/png', size_bytes: 1,
+        } }] }),
+        h('div', { class: 'fixture-reply' }, '合成回复'),
+      ] : [h(Activity, {
         tools, sessionId: null, expanded: expanded.value, expandedTools: new Set(),
         awaitingReply: true, replyStatus: '思考中', onToggle: () => { expanded.value = !expanded.value },
-      }),
+      })]),
     ]))
   },
 }).use(createI18n({ legacy: false, missingWarn: false, fallbackWarn: false })).mount('#app')

@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { sql } from 'kysely'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dataContext } from '../../src/contracts/index.js'
-import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
-import type { AgentUsagePort } from '../../src/runtime/agent-tools-index.js'
-import { createOwnerToolRegistry } from '../../src/runtime/agent-tools-owner.js'
-import { withSessionDecisions } from '../../src/sessions/decisions.js'
+import { initializeSqlite, openSqliteRuntime } from '@gugu/core/host/worker-data'
+import type { AgentUsagePort } from '@gugu/agent/tools/agents/usage'
+import { createOwnerToolRegistry } from '@gugu/agent-host/tools/owner'
+import { withSessionDecisions } from '@gugu/agent-host/sessions/desktop'
 import { renameDesktopAgentSession } from '../../src/sessions/desktop.js'
-import { createSqlAgentSessionDirectoryReader } from '../../src/sessions/session-tools.js'
+import { createSqlAgentSessionDirectoryReader } from '@gugu/agent-store/sessions/session-tools'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {

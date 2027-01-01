@@ -1,6 +1,6 @@
 import { projectFileDirectory, safeName } from '@gugu/core/project-file-paths'
 import { sandboxTarget } from '../workspaces/roots.js'
-import type { ResolvedObjectPath } from '@gugu/core/agent'
+import type { ResolvedObjectPath } from '@gugu/agent/sessions/reference-context'
 import { CoreError } from '@gugu/core'
 import type { PoolClient } from 'pg'
 

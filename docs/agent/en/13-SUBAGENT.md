@@ -15,6 +15,8 @@ flowchart TB
   I --> R[Main agent summarizes and replies]
 ```
 
+The [Store collaboration layer](../../../packages/agent-store/src/subagent/) owns per-run receipts, waits and wakes. [Desktop composition](../../../packages/agent-host/src/sqlite/subagent-runtime.ts) supplies runtime ports. Read results by delivery and run identity. A child completion cannot directly produce a parent success notification.
+
 ## Choosing a conversation
 
 Choose a [persistent session](15-AGENT-COLLABORATION.md) for ongoing work or a [native client](14-EXTERNAL-AGENTS.md) for a specific driver. For a temporary check use the example below. The returned `child:0123abcd` resolves only within its parent and stays out of the persistent session list.
@@ -111,9 +113,9 @@ The app shows delegation activity and separate reports. IM delivers the main age
 - [Tools and input limits](../../../packages/agent/src/subagent/tools.ts)
 - [Role preset](../../../packages/agent/src/subagent/searcher/definition.ts)
 - [Delegation and follow-ups](../../../packages/agent/src/subagent/service.ts)
-- [Delivery and wait targets](../../../packages/subagent-store/src/delivery-store.ts)
-- [Run loop](../../../packages/agent/src/runner/loop.ts)
-- [Background waits](../../../packages/subagent-store/src/background-wait.ts)
-- [Retention checks](../../../packages/subagent-store/src/retention.ts)
+- [Delivery and wait targets](../../../packages/agent-store/src/subagent/delivery-store.ts)
+- [Run loop](../../../packages/agent/src/harness/execution/coordinator.ts)
+- [Background waits](../../../packages/agent-store/src/subagent/background-wait.ts)
+- [Retention checks](../../../packages/agent-store/src/subagent/retention.ts)
 - [Web Host integration](../../../apps/web-host/src/startup/agent.ts)
-- [Desktop scheduling](../../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)
+- [Desktop scheduling](../../../packages/agent-host/src/sqlite/subagent-runtime.ts)

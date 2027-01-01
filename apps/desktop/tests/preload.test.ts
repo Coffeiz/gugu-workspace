@@ -105,6 +105,7 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'moveDroppedFiles',
     'notes',
     'onAgentChatEvent',
+    'onAgentReplyCommitted',
     'onAgentRunChanged',
     'onCalendarSyncChanged',
     'onClientsChanged',
@@ -219,6 +220,14 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   expect(changed).toHaveBeenCalledWith()
   stop()
   expect(spies.removeListener).toHaveBeenCalledWith(channel, listener)
+  const committed = vi.fn()
+  const stopReply = bridge.onAgentReplyCommitted(committed)
+  const [replyChannel, replyListener] = spies.on.mock.calls.at(-1)!
+  expect(replyChannel).toBe('gugu:agent:reply-committed')
+  replyListener({ sender: '仅供主进程使用' }, 42, 'run-b')
+  expect(committed).toHaveBeenCalledWith(42, 'run-b')
+  stopReply()
+  expect(spies.removeListener).toHaveBeenCalledWith(replyChannel, replyListener)
   const runChanged = vi.fn()
   const stopRunChanges = bridge.onAgentRunChanged(runChanged)
   const [runChannel, runListener] = spies.on.mock.calls.at(-1)!
@@ -287,4 +296,17 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   await bridge.deleteNote(9)
   expect(spies.invoke).toHaveBeenCalledWith('gugu:mind:notes:delete', 9)
   expect(Object.isFrozen(bridge)).toBe(true)
+})
+
+it('主进程选定一个窗口消费已提交回复，主窗重建或切换焦点不重发', async () => {
+  const { createDesktopReplyRouter } = await import('../src/main/chat-runtime')
+  const route = createDesktopReplyRouter()
+  const main = vi.fn(), panel = vi.fn()
+  route(7, 'synthetic-a', false, main, panel)
+  route(7, 'synthetic-a', true, main, panel)
+  route(7, 'synthetic-b', true, main, panel)
+  route(7, 'synthetic-b', false, main, panel)
+  route(7, 'synthetic-c', false, undefined, panel)
+  expect(main).toHaveBeenCalledOnce()
+  expect(panel).toHaveBeenCalledTimes(2)
 })

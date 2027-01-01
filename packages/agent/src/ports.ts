@@ -1,3 +1,5 @@
+import type { CommitPlan } from './harness/persistence/contracts.js'
+import type { RunOrigin } from './harness/contracts.js'
 import type { TransferFile } from './attachments/transfer.js'
 
 import type { ExecutionRequest,ExecutionResult } from '@gugu/sandbox/contracts'
@@ -50,6 +52,8 @@ export interface HistoryReaderPort {
 }
 
 export interface ContextReferenceCodec {
+  /** 仅处理媒体块时可声明纯文本原样通过。含授权、批量检查或文本改写的端口不得声明。 */
+  readonly mediaOnly?: true
   /** 必须用可信owner恢复/验证稳定引用；缺失附件不能以空正文伪装成功。 */
   dehydrate(entry: MessageEntry, identity: HistoryIdentity, signal?: AbortSignal): Promise<CanonicalMessage>
   /** 按输入顺序校验整份检查点的引用。 */
@@ -260,6 +264,8 @@ export interface BranchPorts<Wire> extends ContextServices {
 }
 
 export interface CanonicalFinalizationPort {
+  /** 仅需要身份和结果的消费者不复制完整请求。未指定时仍保留冻结请求与投影。 */
+  readonly requestMode?: 'summary' | 'full'
   complete(input: CanonicalCompletionInput): Promise<void>
 }
 
@@ -285,6 +291,8 @@ export interface StreamSanitizer {
 export type SubagentFinal = { childId: string; deliveryRunId?: string } & import('./subagent/contracts.js').DelegatedAgentOutcome
 
 export interface RunStore<C> {
+  /** 只限在每次写事务内校验 owner、令牌、代次和有效期的存储实现。 */
+  readonly validatesLeaseOnCommit?: true
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
   readAgentInbox?(identity: RunIdentity): Promise<readonly { target?: import('./subagent/state/common.js').AgentInboxTarget; id: string; message: string; files?: TransferFile[] }[]>
   hasPendingShell?(identity: RunIdentity): Promise<boolean>
@@ -300,38 +308,7 @@ export interface RunStore<C> {
 
   read(identity: RunIdentity): Promise<RunCheckpoint<C> | null>
   create(checkpoint: RunCheckpoint<C>, lease: Lease, events: readonly RunEvent[]): Promise<void>
-  commit(change: {
-    readonly identity: RunIdentity
-    /** 只在终态且开启观测时记录相邻阶段耗时，不进入检查点。 */
-    readonly markFinalStage?: (stage: `${string}_ms`) => void
-    readonly expectedVersion: number
-    readonly lease: Lease
-    readonly checkpoint: RunCheckpoint<C>
-    /** 本次状态变更沿用上一提交的不可变上下文，存储端可复用对应密文。 */
-    readonly reuseCheckpointContext?: boolean
-    /** 单个输出增量对应的累积展示正文起点，使用 JavaScript 字符串偏移。 */
-    readonly displayTextOffset?: number
-    readonly events: readonly RunEvent[]
-    /**
-     * null只保存Run checkpoint/outbox，不物化Canonical历史或summary baseline。
-     * success同事务应用Canonical delta、usage及C中的pending compaction；
-     * interruption仅中断delta，不前移summary水位；failed不写history/effects。
-     */
-    readonly history: {
-      readonly outcome: 'success' | 'interruption' | 'silent'
-      readonly context: C
-      readonly text: string
-    } | null
-    /** 与新 checkpoint 同事务消费，禁止同一回答重放。 */
-    readonly interactionReceipt: string | null
-    /** 与父 checkpoint 同一事务消费的子 Run 交付。 */
-    readonly subagentFinalIds?: readonly string[]
-    readonly inboxMessageIds?: readonly string[]
-    readonly steeredInputKeys?: readonly number[]
-    readonly agentInboxWaiting?: boolean
-    readonly subagentTerminalDelivery?: { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome }
-    readonly subagentWaitChildId?: string | null
-  }): Promise<void>
+  commit(change: CommitPlan<C>): Promise<void>
   /** 在终态事务外准备持久化所需的宿主状态。 */
   prepareFinalHistory?(identity: RunIdentity, lease: Lease, history: NonNullable<Parameters<RunStore<C>['commit']>[0]['history']>): Promise<(() => void) | undefined>
   /** 查询已提交 outbox；发布失败后下次恢复可补送，不重新执行业务。 */
@@ -467,6 +444,8 @@ export interface ReplyPolicy<C> {
 
 export interface AgentRunnerPorts<C> {
   /** 仅实时成功回复在持久化后触发，不随 outbox 重放。 */
+  readonly runOrigin?: RunOrigin
+  replyRoute?: import('./harness/contracts.js').ReplyRoute
   onReplyCommitted?(identity: RunIdentity): void
   acceptsAgentInbox?: boolean
   subagentTerminalDelivery?(checkpoint: RunCheckpoint<C>): { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome } | undefined

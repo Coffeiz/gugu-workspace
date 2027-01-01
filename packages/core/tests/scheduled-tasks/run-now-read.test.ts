@@ -9,7 +9,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../src/data/runtime.js'
 import { createKyselyScheduledTaskExecutionReader, createKyselyScheduledTaskRunNowReader } from '../../src/tasks/run-now-read.js'
 import { createSqlImPushWriter } from '../../src/sessions/im-push.js'
-import { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from '../../src/sessions/retention.js'
+import { createSqlSessionHistoryTrimmer, createSessionHistoryMaintenance } from '@gugu/agent-host/sessions/retention'
 
 let directory: string
 let runtime: SqlDataRuntime

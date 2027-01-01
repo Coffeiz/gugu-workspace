@@ -33,7 +33,6 @@ import type {
   NativeDriver,
   ExternalAgentConnection,
   ExternalAgentDriverId,
-  ExternalDeliveryState,
   ExternalSessionDetail,
   ExternalSessionSummary,
 } from '../types'
@@ -271,18 +270,24 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
   const loggingIn = ref<ExternalAgentDriverId | null>(null)
   const probing = new Set<ExternalAgentDriverId>()
   // 复用共享层的声音与系统通知（不向系统通知传正文），所有外部智能体驱动统一走此处。
-  const notifyExternalReply = createChatReplySound(() => playGuguSfx('message'))
-  const previousStates = new Map<string, ExternalDeliveryState>()
+  const notifyExternalReply = createChatReplySound(() => playGuguSfx('message'), {
+    view: () => {
+      if (!pageActive.value || !selectedSessionId.value) return null
+      const row = sessions.value.find(item => item.id === selectedSessionId.value)
+      return row && row.driverId !== 'gugu' ? { platform: row.driverId, id: row.id, standalone: true } : null
+    },
+  })
+  const previousStates = new Map<string, Pick<ExternalSessionSummary, 'state' | 'deliveryId' | 'interactionId'>>()
   function syncExternalStates(rows: ExternalSessionSummary[], notify: boolean) {
     const nextIds = new Set<string>()
     for (const row of rows) {
       if (row.driverId === 'gugu') continue
       nextIds.add(row.id)
       const prev = previousStates.get(row.id)
-      previousStates.set(row.id, row.state)
+      previousStates.set(row.id, { state: row.state, deliveryId: row.deliveryId, interactionId: row.interactionId })
       if (!notify || prev === undefined) continue
-      const finished = isExternalRunActive(prev) && row.state === 'completed'
-      const needsInput = prev !== 'waiting' && row.state === 'waiting'
+      const finished = isExternalRunActive(prev.state) && row.state === 'completed'
+      const needsInput = row.state === 'waiting' && (prev.state !== 'waiting' || prev.interactionId !== row.interactionId)
       if (!finished && !needsInput) continue
       const agent = driverLabel(row.driverId)
       const locale = document.documentElement.lang || 'zh-CN'
@@ -295,7 +300,10 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
         next.add(row.id)
         externalUnread.value = next
       }
-      notifyExternalReply(`${row.id}:${row.state}:${row.updatedAt}`, visible, null, visible, {
+      if (!row.deliveryId || row.draftSession || (finished && prev.deliveryId !== row.deliveryId)
+        || (needsInput && !row.interactionId)) continue
+      notifyExternalReply(row.deliveryId, {
+        platform: row.driverId, interactionId: needsInput ? row.interactionId : undefined,
         id: row.id,
         locale,
         title,
@@ -386,7 +394,7 @@ export function useExternalAgents(service = createExternalClient(), settingsOnly
     document.removeEventListener('visibilitychange', foreground)
     nativeDrivers.forEach(clearUsageTimer)
     clearTimeout(timer)
-    notifyExternalReply.clear()
+    notifyExternalReply.dispose()
     previousStates.clear()
     externalUnread.value = new Set()
     unsubscribe?.()

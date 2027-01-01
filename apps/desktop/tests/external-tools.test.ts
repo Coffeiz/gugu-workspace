@@ -188,7 +188,7 @@ it('隔离桌面 Core 经 MCP stdio 返回共享结果，CLI 保持 JSON，撤�
   const { desktopCliSettings, startDesktopCli } = await import('../src/main/desktop-cli.js')
   const root = await mkdtemp(join(tmpdir(), 'gugu-external-read-'))
   onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 5 }))
-  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
     join(root, 'core.db'), undefined, undefined, undefined, undefined,
     fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url)))
   onTestFinished(() => host.close())
@@ -529,7 +529,7 @@ it('五个业务域在隔离 Core 写入，保留版本、原文、画布原子�
   const { CoreHost } = await import('../src/main/core-host.js')
   const root = await mkdtemp(join(tmpdir(), 'external-write-'))
   onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 5 }))
-  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
     join(root, 'core.db'), undefined, undefined, undefined, undefined,
     fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url)))
   onTestFinished(() => host.close())
@@ -686,7 +686,7 @@ it('真实 Core 管道传递超帧原图，按预算生成预览且原件可完�
   const { requestInbox, withTransferTicket } = await import('../src/main/modules/external-agents/transfer-ipc.js')
   const root = await mkdtemp(join(tmpdir(), 'external-preview-'))
   onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 5 }))
-  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/core/desktop/stdio')),
+  const host = await CoreHost.launch(process.execPath, fileURLToPath(import.meta.resolve('@gugu/agent-host/desktop/stdio')),
     join(root, 'core.db'), undefined, undefined, undefined, undefined,
     fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url)))
   onTestFinished(() => host.close())

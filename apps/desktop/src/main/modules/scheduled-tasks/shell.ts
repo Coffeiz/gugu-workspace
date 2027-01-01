@@ -1,7 +1,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { executeDesktopHostShell } from '@gugu/core/host/storage'
-import type { ScheduledShellBinding } from '@gugu/core/host/scenes'
+import type { ScheduledShellBinding } from '@gugu/agent/scenes/task/shell'
 import type { ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
 
 export function createDesktopScheduledShellBinding(

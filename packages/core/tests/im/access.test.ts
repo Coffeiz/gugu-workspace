@@ -1,5 +1,5 @@
 import { imLocalReadPermission } from '@gugu/agent/scenes/im/owner/tools'
-import { sceneAllowsTool } from '../../src/runtime/scenes-index.js'
+import { sceneAllowsTool } from '@gugu/agent/scenes/policy'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { classifyImGroupInbound, defaultImTools, imActorInputFromPayload, imDisplayPolicy, resolveImAccess, resolveImActor } from '../../src/im/access.js'

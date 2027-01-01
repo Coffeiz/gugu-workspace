@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { createSessionHistoryMaintenance } from '@gugu/core/agent-sessions'
+import { createSessionHistoryMaintenance } from '@gugu/agent-host/sessions/retention'
 import { createSessionAttachmentCleanup } from '../../../src/modules/agent/attachments/retention.js'
 import { createImProductionFixture } from '../../im/gateway/production.fixtures.js'
 

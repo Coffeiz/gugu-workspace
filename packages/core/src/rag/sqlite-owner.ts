@@ -33,7 +33,7 @@ function createCorpus(db: Database, ownerId: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const stop = new AbortController()
   const { signal } = stop
-  const worker = new Worker(join(dirname(createRequire(import.meta.url).resolve('@gugu/core/agent/rag')), 'owner-worker.js'),
+  const worker = new Worker(join(dirname(createRequire(import.meta.url).resolve('@gugu/core/rag')), 'owner-worker.js'),
     { workerData: { owner: ownerId }, execArgv: [] })
   let rejectCurrent: ((error: Error) => void) | undefined
   let failed = false

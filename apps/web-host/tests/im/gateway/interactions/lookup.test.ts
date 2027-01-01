@@ -5,7 +5,7 @@ import { Pool, type PoolClient } from 'pg'
 import type { ImPreflightScope } from '@gugu/gateway'
 import { createAgentInteractionRespondService } from '../../../../src/modules/agent/interactions/respond.js'
 import { consumeInteractionAction } from '@gugu/agent/interactions/consume-action'
-import { createPostgresInteractionConsumeStore } from '../../../../src/modules/agent/interactions/consume.js'
+import { createPostgresInteractionConsumeStore } from '@gugu/agent-store/interaction/postgres/consume'
 import { createPostgresImTextChoiceConsumer, ImInteractionLookupError, type ImInteractionTarget } from '../../../../src/modules/im/gateway/interactions/lookup.js'
 
 const owner = '11111111-1111-4111-8111-111111111111'

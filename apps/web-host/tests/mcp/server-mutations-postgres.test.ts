@@ -6,7 +6,8 @@ import { createPostgresRuntime } from '@gugu/core/data'
 import { CoreError } from '@gugu/core'
 import { createMcpServerMutations } from '@gugu/core/mcp/server-mutations'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
-import { createMcpManagementEditOperations, createMcpManagementTool, createToolRegistry, type ClientDeleteConfirmationPort } from '@gugu/core/tools'
+import { createMcpManagementEditOperations, createMcpManagementTool, type ClientDeleteConfirmationPort } from '@gugu/core/tools'
+import { createToolRegistry } from '@gugu/agent/tools/registry'
 import { createWebAgentConfirmationAuthorization } from '../../src/modules/agent/tools/confirm.js'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL

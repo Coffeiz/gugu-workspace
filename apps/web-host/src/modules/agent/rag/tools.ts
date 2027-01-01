@@ -1,8 +1,10 @@
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { AgentObservationPort, RunIdentity } from '@gugu/core/agent'
-import type { AuthorizedMemoryScope, MemorySearchSnapshot, RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { AuthorizedMemoryScope, MemorySearchSnapshot, RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import type { ProviderTransport } from '@gugu/model-gateway/providers'
-import type { SessionSearchPort, MemorySearchPort } from '@gugu/core/tools'
+import type { SessionSearchPort } from '@gugu/agent/tools/sessions/index'
+import type { MemorySearchPort } from '@gugu/agent/tools/memory/index'
 import { createWebOwnerMemorySearchPort } from '../tools/memory/search.js'
 import { createCoreAgentSessionSearchPort } from '../tools/sessions.js'
 

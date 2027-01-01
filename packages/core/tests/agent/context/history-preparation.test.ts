@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { Block,CanonicalMessage,PersistedHistoryRow,PreparationPorts,PrepareContextInput } from "../../../src/runtime/agent-index.js"
-import { buildRunRagContext,canonicalToolRound,compactContext,formatAttachmentReferences,formatGroupMessage,formatHistoricalText,inlineMessageTime,loadSessionHistory,normalizeHistoryMessage,prepareContext,protectedMessageIds,renderCanonicalEvents,restoreHistoryMessage,selectSessionHistory,stableJson } from "../../../src/runtime/agent-index.js"
+import type { Block, CanonicalMessage, PersistedHistoryRow, PrepareContextInput } from '@gugu/agent/models'
+import type { PreparationPorts } from '@gugu/agent/ports'
+import { buildRunRagContext, inlineMessageTime, prepareContext } from '@gugu/agent/context/assemble'
+import { canonicalToolRound, normalizeHistoryMessage, renderCanonicalEvents, stableJson } from '@gugu/agent/context/history/canonical-history'
+import { compactContext } from '@gugu/agent/context/compaction'
+import { formatAttachmentReferences, formatGroupMessage, formatHistoricalText, loadSessionHistory, protectedMessageIds, restoreHistoryMessage, selectSessionHistory } from '@gugu/agent/context/history/ordering'
 const identity = { ownerId: 'owner', sessionId: 'session' }
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
 function row(id: number, extra: Partial<PersistedHistoryRow> = {}): PersistedHistoryRow {
@@ -208,6 +212,16 @@ describe('历史加载的水位、所有权与顺序', () => {
     expect(selected.effectiveBaselineSeq).toBe(expected)
     expect(selected.rows[0]!.role).toBe('summary')
     expect(selected.rows.slice(1).every(item => item.messageSeq > expected)).toBe(true)
+  })
+  it('选出的文本行、空附件列表与嵌套记录互相隔离', () => {
+    const attachment = { attach_id: 'synthetic', kind: 'text', ext: 'md' }
+    const original = [row(1, { files: [] }), row(2, { files: [attachment] })]
+    const before = structuredClone(original)
+    const selected = selectSessionHistory(identity, original, 0)
+    selected.rows[0]!.content = '改写'
+    selected.rows[0]!.files!.push(attachment)
+    Object.assign(selected.rows[1]!.files![0] as object, { ext: 'pdf' })
+    expect(original).toEqual(before)
   })
   it('连续正文无100/500条上限，不恢复尚未消费的早落库用户', () => {
     const rows = Array.from({ length: 601 }, (_, index) => row(index + 1))

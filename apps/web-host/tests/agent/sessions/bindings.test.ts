@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { MessageArea, stableJson } from '@gugu/core/agent'
-import type { CanonicalRunContext, RunCheckpoint } from '@gugu/core/agent'
-import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
-import type { AgentRunHistoryWrite } from '../../../src/modules/agent/run/store.js'
+import { MessageArea, stableJson } from '@gugu/agent/context/history/canonical-history'
+import type { CanonicalRunContext, RunCheckpoint } from '@gugu/agent/models'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
+import type { AgentRunHistoryWrite } from '@gugu/agent-store/run/postgres/store'
 import { createWebAgentBindingHistory, type WebAgentBinding } from '../../../src/modules/agent/run/reconstruct.js'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')

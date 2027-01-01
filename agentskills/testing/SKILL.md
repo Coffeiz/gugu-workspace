@@ -56,6 +56,10 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 - 删除或合并前，确认目标回归已有其他层级的有效覆盖，并遵守下文“测试失败时”的断言保护和数据安全要求。不同责任层的测试即使验证相似结果，也可能分别保护 API 契约、领域规则和用户路径。
 - 对高风险规则可抽样做变异验证或手动故障注入，确认行为被破坏时测试确实失败；这属于质量抽查，不改变下文规定的变异测试运行周期，也不自动接入 CI。
 
+## Harness 回归入口
+
+共享执行改动同时检查 `packages/agent/tests`、`packages/agent-host/tests`、`packages/core/tests/agent/run` 和 `apps/web-host/tests/agent/run`。对照两种数据库的提交、回滚、未知结果、重放和身份隔离。终态展示还需验证实时提醒只请求一次、回放静音、窗口切换和逐帧滚动。环境缺项、定向复测和全量结果分别列出。具体命令见[性能指南](../../docs/agent/17-HARNESS-PERFORMANCE.md)。
+
 ## Node 后端回归
 
 - Web Host 测试位于 `apps/web-host/tests/`，由 `@gugu/web-host` 的 Node test runner 执行：`corepack pnpm --filter ./apps/web-host test`。变更涉及 Core、Gateway 等工作区依赖时按需构建依赖包；Host 测试脚本会执行自身的前置构建。

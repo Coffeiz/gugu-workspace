@@ -78,7 +78,8 @@ describe('聊天窗口尺寸切换的底部锚点', () => {
       setup() {
         controls = useChatWindow({
           windowRef: ref(shell),
-          nativeResize,
+          standalone: nativeResize,
+          currentSessionId: () => 1,
           messagesEl: computed(() => el),
         })
         return () => null

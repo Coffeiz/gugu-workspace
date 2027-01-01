@@ -11,6 +11,14 @@ test('trace gate accepts enabled values and rejects disabled values', () => {
   for (const value of [undefined, '', '0', 'false', 'enabled']) assert.equal(loopScopeTraceEnabled(value), false)
 })
 
+test('重启后的队列回执不能为历史任务创建一条空运行', async () => {
+  const sent = []
+  const trace = createLoopScopeTrace({ endpoint: 'https://example.invalid', transport: { async request(request) { sent.push(request); return response() } } })
+  trace.record({ identity, kind: 'state', name: 'effects.settled', at: tick(), attributes: { reason: 'accepted' } })
+  await trace.close()
+  assert.equal(sent.length, 0)
+})
+
 test('Core observations replay as Collector snapshots with request context, usage, tools, and terminal status', async () => {
   const sent = []
   const trace = createLoopScopeTrace({ endpoint: 'http://127.0.0.1:4320', transport: { async request(request) { sent.push(request); return response() } } })
@@ -188,4 +196,26 @@ test('首轮诊断对比同一会话上一轮运行的最后一次请求', async
     previous_round: 2, matched_message_count: 1, compared_message_count: 1,
   })
   assert.deepEqual(diagnostic('run-different-owner'), { stable: null })
+})
+
+test('密集状态合并快照，关闭前保留所有跨度及终态，脱敏后先写快照再通知结束', async () => {
+  const sent = []
+  const trace = createLoopScopeTrace({ endpoint: 'http://127.0.0.1:4320', transport: {
+    async request(request) { sent.push(request); return response() },
+  } })
+  trace.record({ identity, at: tick(), kind: 'run', name: 'started', status: 'running' })
+  const input = { details: { authorization: 'synthetic-credential', count: 1 } }
+  for (let i = 0; i < 25; i++)
+    trace.record({ identity, at: tick(), kind: 'state', name: '阶段' + i, spanId: 'span-' + i, input })
+  input.details.count = 2
+  trace.record({ identity, at: tick(), kind: 'run', name: 'finished', status: 'completed' })
+  await trace.close()
+  const runs = sent.filter(request => request.url.endsWith('/runs'))
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].body.status, 'success')
+  const stages = runs[0].body.spans.filter(span => span.name.startsWith('阶段'))
+  assert.equal(stages.length, 25)
+  assert.equal(stages[0].input.details.count, 1)
+  assert.doesNotMatch(JSON.stringify(sent), /synthetic-credential/u)
+  assert.equal(sent.at(-1).url.endsWith('/finish'), true)
 })

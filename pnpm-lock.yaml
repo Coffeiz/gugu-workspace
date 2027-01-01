@@ -221,6 +221,12 @@ importers:
       '@changesets/read':
         specifier: 1.1.0
         version: 1.1.0
+      '@gugu/agent-host':
+        specifier: workspace:*
+        version: link:packages/agent-host
+      '@gugu/agent-store':
+        specifier: workspace:*
+        version: link:packages/agent-store
       '@manypkg/get-packages':
         specifier: 3.1.0
         version: 3.1.0
@@ -255,6 +261,12 @@ importers:
       '@gugu/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@gugu/agent-host':
+        specifier: workspace:*
+        version: link:../../packages/agent-host
+      '@gugu/agent-store':
+        specifier: workspace:*
+        version: link:../../packages/agent-store
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -607,6 +619,12 @@ importers:
       '@gugu/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@gugu/agent-host':
+        specifier: workspace:*
+        version: link:../../packages/agent-host
+      '@gugu/agent-store':
+        specifier: workspace:*
+        version: link:../../packages/agent-store
       '@gugu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -896,6 +914,83 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  packages/agent-host:
+    dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@gugu/agent-store':
+        specifier: workspace:*
+        version: link:../agent-store
+      '@gugu/charts':
+        specifier: workspace:*
+        version: link:../charts
+      '@gugu/core':
+        specifier: workspace:*
+        version: link:../core
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../database
+      '@gugu/fs':
+        specifier: workspace:*
+        version: link:../fs
+      '@gugu/log':
+        specifier: workspace:*
+        version: link:../log
+      '@gugu/loopscope':
+        specifier: workspace:*
+        version: link:../loopscope
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      '@gugu/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
+      '@gugu/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
+      '@gugu/search':
+        specifier: workspace:*
+        version: link:../search
+      kysely:
+        specifier: 0.29.8
+        version: 0.29.8
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/agent-store:
+    dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../database
+      '@gugu/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      kysely:
+        specifier: 0.29.8
+        version: 0.29.8
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   packages/auth:
     dependencies:
       '@gugu/database':
@@ -985,9 +1080,6 @@ importers:
       '@gugu/log':
         specifier: workspace:*
         version: link:../log
-      '@gugu/loopscope':
-        specifier: workspace:*
-        version: link:../loopscope
       '@gugu/model-gateway':
         specifier: workspace:*
         version: link:../model-gateway
@@ -1000,9 +1092,6 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../search
-      '@gugu/subagent-store':
-        specifier: workspace:*
-        version: link:../subagent-store
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -1185,6 +1274,9 @@ importers:
 
   packages/gateway:
     dependencies:
+      '@gugu/agent':
+        specifier: workspace:*
+        version: link:../agent
       '@gugu/core':
         specifier: workspace:*
         version: link:../core
@@ -1293,33 +1385,11 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  packages/subagent-store:
+  packages/sync:
     dependencies:
       '@gugu/agent':
         specifier: workspace:*
         version: link:../agent
-      '@gugu/database':
-        specifier: workspace:*
-        version: link:../database
-      '@gugu/model-gateway':
-        specifier: workspace:*
-        version: link:../model-gateway
-      kysely:
-        specifier: 0.29.8
-        version: 0.29.8
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.6
-        version: 26.6.6
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
-      typescript:
-        specifier: 6.0.3
-        version: 6.0.3
-
-  packages/sync:
-    dependencies:
       '@gugu/core':
         specifier: workspace:*
         version: link:../core

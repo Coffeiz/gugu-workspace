@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '@gugu/agent/worker'
+import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '@gugu/agent-host/worker'
 
 describe('Core Agent dispatch recovery supervisor', () => {
   it('订阅失败后仍扫描持久队列并重新订阅', async () => {

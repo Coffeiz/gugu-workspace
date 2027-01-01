@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalRunPreparationPorts,ContextSourcePorts,Json,PreparationPorts,SessionSnapshotState } from "../../../src/runtime/agent-index.js"
-import { DEFAULT_IDLE_TTL_MS,contextAccessScopeHash,updateBaselineSnapshot,createCanonicalRunLoader,createCanonicalSourceLoader,prepareContext,prepareRunContextSources,stableJson } from "../../../src/runtime/agent-index.js"
+import type { CanonicalRunPreparationPorts, ContextSourcePorts, PreparationPorts } from '@gugu/agent/ports'
+import type { Json, SessionSnapshotState } from '@gugu/agent/models'
+import { DEFAULT_IDLE_TTL_MS, contextAccessScopeHash, updateBaselineSnapshot, createCanonicalRunLoader, createCanonicalSourceLoader, prepareRunContextSources } from '@gugu/agent/context/prepare'
+import { prepareContext } from '@gugu/agent/context/assemble'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 const identity = { ownerId: 'owner', sessionId: 'session', runId: 'run' }
 function fixture() {
   let id = 0, now = 0, builds = 0, ragCalls = 0

@@ -1,4 +1,4 @@
-import { normalizeUserSkill } from '@gugu/core/host/tools'
+import { normalizeUserSkill } from '@gugu/agent/skills/user-validation'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'

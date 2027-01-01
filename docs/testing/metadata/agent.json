@@ -114,7 +114,7 @@
   "apps/web-host/tests/agent/run/persistent-runtime.integration.test.ts": {
     "domain": "agent-runtime",
     "layer": "L2",
-    "owner": "packages/core/src/agent",
+    "owner": "packages/agent/src",
     "productionEntry": "持久 Run、Web 交互响应与 Core 删除及邮件工具",
     "keyBehavior": "隔离 PostgreSQL 与 Redis 验证事件重放、交互恢复、MCP 删除与新增及轮换私密凭据、技能及知识删除、定时邮件预授权与邮件发送的可信确认、跨用户拒绝、取消、版本冲突、索引、收据与结果续轮",
     "ci": "web-host"
@@ -178,7 +178,7 @@
   "apps/web-host/tests/agent/run/recovery.test.ts": {
     "domain": "agent",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/agent/run/recovery.ts",
+    "owner": "packages/agent-store/src/run/postgres/recovery.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "恢复时PG与Redis租约交错防误清",
     "ci": "web-host"
@@ -186,7 +186,7 @@
   "apps/web-host/tests/agent/run/recovery.redis.integration.test.ts": {
     "domain": "agent",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/agent/run/lease.ts",
+    "owner": "packages/agent-store/src/run/postgres/lease.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "Redis原子比较清理保护新运行租约",
     "ci": "web-host"
@@ -370,8 +370,8 @@
   "packages/core/tests/agent/run/canonical-cancel.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/core/src/agent",
-    "productionEntry": "packages/agent/src/runner.ts",
+    "owner": "packages/agent/src",
+    "productionEntry": "packages/agent/src/harness/create-harness.ts",
     "keyBehavior": "真实Canonical取消保留完整工具pair与部分正文、不推进摘要水位，下一Run按持久顺序回放",
     "ci": "core-node"
   },
@@ -403,7 +403,7 @@
     "domain": "agent-harness",
     "layer": "L1",
     "owner": "packages/core/src/runtime",
-    "productionEntry": "packages/agent/src/core.ts",
+    "productionEntry": "packages/agent/src/harness/index.ts",
     "keyBehavior": "工具卡安全结果详情、递归媒体占位、error脱敏而正常正文不误删、制品仅持久化稳定引用",
     "ci": "core-node"
   },
@@ -411,22 +411,22 @@
     "domain": "agent-harness",
     "layer": "L0",
     "owner": "packages/agent/src/scenes/policy.ts",
-    "productionEntry": "packages/agent/src/run/lifecycle.ts",
+    "productionEntry": "packages/agent/src/harness/lifecycle/transition.ts",
     "keyBehavior": "中英日真实语义分类、问句和第三方事实不误判、QQ引用隔离、显式decision opt-in与当轮requiresTools元数据",
     "ci": "core-node"
   },
   "packages/core/tests/agent/core/portable-boundary.test.ts": {
     "domain": "security",
     "layer": "L0",
-    "owner": "packages/core/src/agent",
-    "productionEntry": "packages/core/src/runtime/agent-index.ts",
+    "owner": "packages/agent/src",
+    "productionEntry": "packages/agent/src/harness/index.ts",
     "keyBehavior": "通过AST遍历运行依赖闭包，防止可移植Harness入口隐式装载Node平台、数据库驱动或原生SDK",
     "ci": "core-node"
   },
   "packages/core/tests/agent/run/execution.test.ts": {
     "domain": "security",
     "layer": "L1",
-    "owner": "packages/core/src/agent",
+    "owner": "packages/agent/src",
     "productionEntry": "packages/sandbox/src/executor.ts",
     "keyBehavior": "可信Run身份、每调用授权、Executor确认和隔离、未知副作用不重放、取消和错误脱敏",
     "ci": "core-node"
@@ -434,7 +434,7 @@
   "packages/core/tests/agent/context/preparation.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/core/src/agent",
+    "owner": "packages/agent/src",
     "productionEntry": "packages/agent/src/context/prepare.ts",
     "keyBehavior": "MCP与RAG并行准备失败取消收尾、Shell状态仅system、保留会话或任务授权主体和目录边界",
     "ci": "core-node"
@@ -450,7 +450,7 @@
   "packages/core/tests/agent/context/context-runtime.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/core/src/agent",
+    "owner": "packages/agent/src",
     "productionEntry": "packages/agent/src/context/assemble.ts",
     "keyBehavior": "Canonical与Run真实组合、持久化先于final、交互结果唯一、冻结前缀与续接材料隔离、滚动压缩水位",
     "ci": "core-node"
@@ -482,8 +482,8 @@
   "packages/core/tests/agent/run/shell-steering.test.ts": {
     "domain": "agent-harness",
     "layer": "L2",
-    "owner": "packages/agent/src/runner/tool-execution.ts",
-    "productionEntry": "packages/agent/src/runner/loop.ts",
+    "owner": "packages/agent/src/harness/execution/tool-execution.ts",
+    "productionEntry": "packages/agent/src/harness/execution/coordinator.ts",
     "keyBehavior": "引导打断当前前台命令，进程清理后继续运行，后台任务和子智能体不受影响",
     "ci": "core-node"
   },
@@ -491,15 +491,15 @@
     "domain": "agent-harness",
     "layer": "L1",
     "owner": "packages/core/src/runtime",
-    "productionEntry": "packages/agent/src/run/lifecycle.ts",
+    "productionEntry": "packages/agent/src/harness/lifecycle/transition.ts",
     "keyBehavior": "Run启动恢复、并行工具仅在真正开始后查回执、旧排队 checkpoint 可续跑、持久化先于final、取消中断历史、错误终态、owner隔离、背压和未知结果禁止重放",
     "ci": "core-node"
   },
   "packages/core/tests/agent/run/tool-ports.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/agent/src/run/tool-ports.ts",
-    "productionEntry": "packages/agent/src/run/tool-ports.ts",
+    "owner": "packages/agent/src/harness/execution/tool-ports.ts",
+    "productionEntry": "packages/agent/src/harness/execution/tool-ports.ts",
     "keyBehavior": "工具按可信 Run 当前配置发现；确认后入口或目标撤权时禁止转发及读取收据，Provider 调用 ID 保留",
     "ci": "core-node"
   },
@@ -515,15 +515,15 @@
     "domain": "agent-harness",
     "layer": "L1",
     "owner": "packages/core/src/runtime",
-    "productionEntry": "packages/agent/src/run/lifecycle.ts",
+    "productionEntry": "packages/agent/src/harness/lifecycle/transition.ts",
     "keyBehavior": "空回复重试额度、工具进展重置、回复守卫优先序、旁白和冒号续轮抑制",
     "ci": "core-node"
   },
   "packages/core/tests/agent/core/display.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/core/src/agent",
-    "productionEntry": "packages/agent/src/core.ts + run/finalization.ts",
+    "owner": "packages/agent/src",
+    "productionEntry": "packages/agent/src/harness/index.ts + run/finalization.ts",
     "keyBehavior": "展示事件稳定身份和顺序、工具状态原位置更新、耗时排除排队与确认等待、取消封存打开气泡、工具用量按首次出现去重并排除静默选择",
     "ci": "core-node"
   },
@@ -531,7 +531,7 @@
     "domain": "agent-harness",
     "layer": "L1",
     "owner": "packages/core/src/runtime",
-    "productionEntry": "packages/agent/src/run/streaming.ts",
+    "productionEntry": "packages/agent/src/harness/execution/streaming.ts",
     "keyBehavior": "有界并发、模型顺序提交、失败隔离、共享取消等待已启动工具清理和未启动任务延后",
     "ci": "core-node"
   },
@@ -555,15 +555,15 @@
     "domain": "agent-harness",
     "layer": "L1",
     "owner": "packages/core/src/runtime",
-    "productionEntry": "packages/agent/src/core.ts",
+    "productionEntry": "packages/agent/src/harness/index.ts",
     "keyBehavior": "Run启动恢复、并行工具仅在真正开始后查回执、旧排队 checkpoint 可续跑、持久化先于final、取消中断历史、错误终态、owner隔离、背压和未知结果禁止重放",
     "ci": "core-node"
   },
   "packages/core/tests/agent/run/lifecycle.test.ts": {
     "domain": "agent-harness",
     "layer": "L1",
-    "owner": "packages/agent/src/run/lifecycle.ts",
-    "productionEntry": "packages/agent/src/runner.ts",
+    "owner": "packages/agent/src/harness/lifecycle/transition.ts",
+    "productionEntry": "packages/agent/src/harness/create-harness.ts",
     "keyBehavior": "终态不得重开，准备、交互等待和恢复不能绕过合法状态转换",
     "ci": "core-node"
   },
@@ -899,7 +899,7 @@
     "domain": "agent-run",
     "layer": "L1",
     "owner": "packages/agent/src/run",
-    "productionEntry": "packages/agent/src/run/codec.ts",
+    "productionEntry": "packages/agent/src/harness/persistence/codec.ts",
     "keyBehavior": "检查点及事件加密兼容、运行身份绑定与篡改拒绝",
     "ci": "core-node"
   },
@@ -1282,7 +1282,7 @@
   "apps/web-host/tests/agent/rag/jobs.postgres.test.ts": {
     "domain": "agent-rag",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/agent/rag/jobs.ts",
+    "owner": "packages/core/src/rag/postgres-jobs.ts",
     "productionEntry": "Web 用户消息准备与 Canonical 历史写入事务 → owner 级 conversation RAG 持久任务",
     "keyBehavior": "隔离 PostgreSQL 验证全来源重建合并、generation 使旧租约失效，以及队列与会话事务一同回滚",
     "ci": "web-host"
@@ -1530,7 +1530,7 @@
   "apps/web-host/tests/agent/run/event-stream.test.ts": {
     "domain": "agent-runtime",
     "layer": "L2",
-    "owner": "packages/agent/src/run/event-stream.ts + apps/web-host/src/modules/agent/run/stream.ts",
+    "owner": "packages/agent/src/harness/events/event-stream.ts + packages/agent-host/src/postgres/stream.ts",
     "productionEntry": "Web Host Run 事件读取",
     "keyBehavior": "从持久序号重放并跨页读取，拒绝异主事件，丢失通知后再次读取，暂态重建提示保留持久序号",
     "ci": "web-host"
@@ -1562,7 +1562,7 @@
   "apps/web-host/tests/agent/run/dispatch.postgres.test.ts": {
     "domain": "agent-runtime",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/agent/run/dispatch.ts",
+    "owner": "packages/agent-store/src/run/postgres/dispatch.ts",
     "productionEntry": "Core dispatch worker → PostgreSQL owner/session/run fencing lease → Core Harness resume",
     "keyBehavior": "刷新恢复与 SSE 使用同一账号的活跃 Run。交互只随原运行的有效租约恢复，收到回执或运行终结前不释放后续消息。终态提交后进程中断，仅在租约过期时释放对应会话。",
     "ci": "web-host"
@@ -1570,7 +1570,7 @@
   "packages/core/tests/agent/run/dispatch-worker.test.ts": {
     "domain": "agent-runtime",
     "layer": "L1",
-    "owner": "packages/agent/src/run/dispatch-worker.ts",
+    "owner": "packages/agent/src/harness/scheduling/dispatch-worker.ts",
     "productionEntry": "Core Agent dispatch execution ports",
     "keyBehavior": "阻止版本不兼容运行、保留不可重建任务、按取消/恢复顺序执行 Harness、租约失效时释放资源并合并同会话唤醒",
     "ci": "core-node"
@@ -1578,7 +1578,7 @@
   "packages/core/tests/agent/run/dispatch-supervisor.test.ts": {
     "domain": "agent-runtime",
     "layer": "L1",
-    "owner": "packages/agent/src/run/dispatch-supervisor.ts",
+    "owner": "packages/agent/src/harness/scheduling/dispatch-supervisor.ts",
     "productionEntry": "Core Agent 持久调度 Runtime 与恢复扫描",
     "keyBehavior": "订阅失败时继续扫描并重试，并发启动只保留一个订阅，关闭等待在途启动并释放订阅",
     "ci": "core-node"
@@ -1586,7 +1586,7 @@
   "packages/core/tests/agent/run/event-stream.test.ts": {
     "domain": "agent-runtime",
     "layer": "L1",
-    "owner": "packages/agent/src/run/event-stream.ts",
+    "owner": "packages/agent/src/harness/events/event-stream.ts",
     "productionEntry": "Core Agent Run 事件流的状态读取",
     "keyBehavior": "保留 checkpoint 的序号和终态，仅在进行中投影重建暂态；读取故障继续传播",
     "ci": "core-node"
@@ -1594,7 +1594,7 @@
   "packages/core/tests/agent/run/reconstruct.test.ts": {
     "domain": "agent-runtime",
     "layer": "L1",
-    "owner": "packages/agent/src/run/reconstruct.ts",
+    "owner": "packages/agent/src/harness/lifecycle/reconstruct.ts",
     "productionEntry": "Web Host 持久 Run 重建入口",
     "keyBehavior": "拒绝不可信来源、无属主锚点和授权范围失配；缺资源保留队列，正常关闭与失败均释放绑定",
     "ci": "core-node"
@@ -1723,7 +1723,7 @@
     "domain": "agent-sessions",
     "layer": "L2",
     "owner": "packages/core/src/sessions",
-    "productionEntry": "packages/core/src/runtime/agent-tools-owner.ts",
+    "productionEntry": "packages/agent-host/src/tools/owner.ts",
     "keyBehavior": "宿主注入才注册用量工具，会话改名按来源隔离，外部会话回传 title_sync",
     "ci": "core-node"
   },

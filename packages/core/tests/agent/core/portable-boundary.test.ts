@@ -56,28 +56,28 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
       }
       expect(dependency, relative(source, file)).toMatch(/^\./)
       const target = resolve(dirname(file), dependency.replace(/\.js$/, '.ts'))
-      const within = [agent, sandbox, models].find(root => file.startsWith(root + sep)) ?? source
+      const within = [agent, sandbox, models, resolve(source, '../../agent-host/src/worker')].find(root => file.startsWith(root + sep)) ?? source
       expect(relative(within, target).startsWith('..')).toBe(false)
       if (within === sandbox)
         expect(relative(sandbox, target).replaceAll('\\', '/')).not.toMatch(/^(linux|mxc|macos|windows)\//)
       if (within === source)
         expect(relative(source, target).replaceAll('\\', '/')).not.toMatch(/^(data|runtime)\//)
       if (relative(agent, file).replaceAll('\\', '/').startsWith('context/history/'))
-        expect(relative(agent, target).replaceAll('\\', '/')).not.toMatch(/^(core\.ts$|run\/|interactions\/)/)
+        expect(relative(agent, target).replaceAll('\\', '/')).not.toMatch(/^(harness\/|interactions\/)/)
       inspect(target)
     }
   }
   const entries = [
     'runtime.ts',
     'chat-service.ts',
-    'run/dispatch-worker.ts',
-    'run/dispatch-supervisor.ts',
-    'run/reconstruct.ts',
-    'run/event-stream.ts',
+    'harness/scheduling/dispatch-worker.ts',
+    'harness/scheduling/dispatch-supervisor.ts',
+    'harness/lifecycle/reconstruct.ts',
+    'harness/events/event-stream.ts',
     'providers/index.ts',
     'skills/runtime.ts',
-    'worker/dispatch.ts',
-    'worker/lifecycle.ts',
+    '../../agent-host/src/worker/dispatch.ts',
+    '../../agent-host/src/worker/lifecycle.ts',
   ]
   for (const entry of entries) inspect(resolve(agent, entry))
   for (const entry of ['contracts', 'executor', 'policy']) inspect(resolve(sandbox, entry + '.ts'))

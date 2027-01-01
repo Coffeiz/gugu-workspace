@@ -1,7 +1,9 @@
 import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/agent/memory/reflection/window'
 import { createHash, randomUUID } from 'node:crypto'
-import type { CanonicalCompletionInput, RunIdentity } from '@gugu/core/agent'
-import type { Pool } from 'pg'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { PoolClient } from 'pg'
+import type { StagePostgresHistory } from '@gugu/agent-host/postgres/history'
+import { prepareReflectionTurn } from '@gugu/agent/harness/effects/plan'
 import type { createReflectionModelScope } from '../../llm/recovery.js'
 
 const namespace = 'agent:reflection:owner'
@@ -166,32 +168,16 @@ export function createRedisAgentReflectionInbox(options: {
   }
 }
 
-/** 收尾读取本次已提交的 owner 消息，拒绝将其他会话或临时消息排入反思队列。 */
-export function createWebAgentReflectionFinalizer(options: {
-  pool: Pick<Pool, 'query'>
-  enqueue(input: AgentReflectionTurn): Promise<boolean>
-  diagnose(): void
-}) {
-  return async function complete(input: CanonicalCompletionInput, enabled: boolean): Promise<void> {
-    if (!enabled || !input.text.trim()) return
-    const identity = input.identity
-    const anchor = [...(input.request?.area.entries ?? [])].reverse().find(entry => entry.source === 'user'
-      && entry.persistencePolicy === 'already_persisted' && entry.persistedMessageId)
-    if (!anchor?.persistedMessageId) return
-    try {
-      const result = await options.pool.query<{ content: string }>(
-        `SELECT m.content FROM agent_messages m
-         JOIN agent_sessions s ON s.id=m.session_id AND s.user_id=$1
-         WHERE s.id=$2 AND m.id=$3 AND m.role='user' AND m.run_id=$4`,
-        [identity.ownerId, identity.sessionId, anchor.persistedMessageId, identity.runId],
-      )
-      const row = result.rows[0]
-      if (!row || typeof row.content !== 'string') throw new Error('反思用户消息不可用')
-      await options.enqueue({ identity, userMessageId: anchor.persistedMessageId, modelIdentity: input.modelIdentity,
-        accessScopeHash: input.accessScopeHash, userMessage: row.content, usedTools: input.hadTools })
-    } catch {
-      // 反思队列失败不改变已提交的聊天结果。
-      options.diagnose()
-    }
+export type StageWebReflection = StagePostgresHistory
+
+/** 复用历史事务内确认的锚点。队列只保存引用，后台提取、授权复查和重试与运行解耦。 */
+export function stageWebReflection(
+  enqueue: (input: AgentReflectionTurn, client: PoolClient) => Promise<boolean>,
+  enabled: () => boolean,
+): StageWebReflection {
+  return async (client, identity, history, checkpoint, anchor) => {
+    if (!enabled()) return
+    const turn = prepareReflectionTurn(identity, history, checkpoint, anchor)
+    if (turn) await enqueue(turn, client)
   }
 }

@@ -1,6 +1,6 @@
 import { wechatEventId } from '@gugu/gateway'
 import { createHmac } from 'node:crypto'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import type { NodeImBotBinding } from '../inbound/inbox.js'
 
 /** 与现有入站收据保持同一HMAC契约；不得改作日志指纹或输出原生事件/凭据。 */

@@ -8,7 +8,7 @@ import { CoreError,dataContext } from '@gugu/core/contracts'
 
 import type { Database,SqlDataRuntime } from '@gugu/core/data'
 
-import { embedRagQuery,enqueueAgentRagRebuildInTransaction,invalidateAgentMemoryRagInTransaction,type RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import { embedRagQuery,enqueueAgentRagRebuildInTransaction,invalidateAgentMemoryRagInTransaction,type RagQueryEmbeddingSettings } from '@gugu/core/rag'
 
 import { createUserLongMemoryVectorRefresher,createUserPatternVectorRefresher } from '@gugu/core/byok/vector-rebuild'
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { embedRagQuery } from '@gugu/core/agent/rag'
+import { embedRagQuery } from '@gugu/core/rag'
 import { createAgentRagEmbeddingTransport, createAgentRagEmbeddingTransportFactory } from '../../src/modules/agent/rag/transport.js'
 import { createOwnerAgentRagVectorResolver } from '../../src/modules/agent/rag/vectors.js'
 

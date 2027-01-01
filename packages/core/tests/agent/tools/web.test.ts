@@ -136,13 +136,22 @@ it('http_get 补全默认 HTTPS，并在 Host 网络端口前拒绝 URL 凭据',
   expect(calls).toEqual(['https://example.test', 'https://ftp://example.test'])
 })
 
+it('http_get 接受 10 个 URL 并按原顺序返回每项结果', async () => {
+  const urls = Array.from({ length: 10 }, (_, index) => `https://example.test/page-${index}`)
+  const get = vi.fn(async ({ url }: { url: string }) => ({ ...httpResponse('正文'), url }))
+  const { registry, scope } = mount({ get })
+  const result = await registry.tools.dispatch({ id: 'batch', name: 'http_get', input: { urls } }, scope())
+  expect(result).toMatchObject({ successful: true, value: { results: urls.map(url => ({ url, status: 200 })) } })
+  expect(get).toHaveBeenCalledTimes(10)
+})
+
 it('http_get 拒绝混用 URL 形式、重复或超量批量输入，并在撤权时不请求', async () => {
   const get = vi.fn(async ({ url }: { url: string }) => ({ ...httpResponse(''), url }))
   const { registry, scope } = mount({ get })
   for (const input of [
     { url: 'https://one.test', urls: ['https://two.test'] },
     { urls: ['https://one.test', 'https://one.test'] },
-    { urls: Array.from({ length: 6 }, (_, index) => `https://${index}.test`) },
+    { urls: Array.from({ length: 11 }, (_, index) => `https://${index}.test`) },
   ]) {
     expect(await registry.tools.dispatch({ id: 'invalid', name: 'http_get', input }, scope())).toMatchObject({ successful: false, executed: false })
   }

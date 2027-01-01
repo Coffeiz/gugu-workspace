@@ -5,23 +5,26 @@ import { pathToFileURL } from 'node:url'
 function stripPackage(manifestPath) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   delete manifest.dependencies?.['@gugu/loopscope']
-  delete manifest.exports?.['./desktop/loopscope-worker']
+  delete manifest.exports?.['./observation/loopscope-worker']
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
 }
 
 // 仅处理发布暂存目录。开发制品仍保留原有观测能力。
 export function stripCoreLoopScope(core) {
-  const runtime = join(core, 'dist/runtime')
-  writeFileSync(join(runtime, 'desktop-loopscope.js'), 'export function createDesktopLoopScope() {}\n')
-  for (const file of ['desktop-loopscope.d.ts', 'desktop-loopscope-worker.js', 'desktop-loopscope-worker.d.ts']) {
-    rmSync(join(runtime, file), { force: true })
+  const runtime = join(core, 'dist/desktop')
+  writeFileSync(join(runtime, 'loopscope.js'), 'export function createDesktopLoopScope() {}\n')
+  rmSync(join(runtime, 'loopscope.d.ts'), { force: true })
+  for (const file of ['loopscope', 'loopscope-worker']) {
+    for (const suffix of ['.js', '.d.ts', '.js.map', '.d.ts.map']) {
+      rmSync(join(core, 'dist/observation', file + suffix), { force: true })
+    }
   }
   stripPackage(join(core, 'package.json'))
   rmSync(join(core, 'node_modules/@gugu/loopscope'), { recursive: true, force: true })
 }
 
 export function stripWebLoopScope(workspace) {
-  stripCoreLoopScope(join(workspace, 'packages/core'))
+  stripCoreLoopScope(join(workspace, 'packages/agent-host'))
   const host = join(workspace, 'apps/web-host')
   const modules = join(host, 'dist/modules/loopscope')
   rmSync(modules, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createWebAgentToolPorts } from '../../../../src/modules/agent/run/reconstruct.js'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: '12', runId: 'run-a' }
 const lease = { identity, input: { v: 2, source: 'web', userMessageId: '1' } } as never

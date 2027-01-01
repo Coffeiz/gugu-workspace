@@ -1,8 +1,8 @@
 import { normalizeUserBotTools } from './user-bots.js'
 
-export type ImPlatform = 'feishu' | 'qq' | 'wechat' | 'telegram'
+import type { ImPlatform, ImChatType } from '@gugu/agent/shared/im'
+export type { ImPlatform, ImChatType } from '@gugu/agent/shared/im'
 export type ImRole = 'owner' | 'member' | 'unknown'
-export type ImChatType = 'c2c' | 'group'
 /** 群回应模式由Host当前Bot配置提供；不采用消息正文或模型给出的策略。 */
 export function classifyImGroupInbound(input: { platform: ImPlatform; chatType: ImChatType; chatId: string | null;
   groupMentioned: boolean; mentionsOtherBot: boolean }, settings: { readOnly: boolean; requiresAt: boolean }): 'reply' | 'passive' | null {

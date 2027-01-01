@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Pool } from 'pg'
-import type { HistoryReaderPort } from '@gugu/core/agent'
+import type { HistoryReaderPort } from '@gugu/agent/ports'
 import { createUserSkillBundle } from '@gugu/core/skills'
 import { withAgentHistoryReferences } from '../../../src/modules/agent/context/history.js'
 

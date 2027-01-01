@@ -7,6 +7,8 @@
 <script type="module">
 import { KeepAlive, createApp, h, ref, nextTick } from 'vue'
 import { createPinia } from 'pinia'
+// 使用产品的间距和行高，避免状态文字入场位移越过缺失的底部留白。
+import '/src/shared/assets/styles/global.css'
 import { i18n } from '/src/shared/i18n/index.ts'
 import { useChatSession } from '/src/shared/components/common/chat/sessions/useChatSession.ts'
 import List from '/src/shared/components/common/chat/messages/ChatMessageList.vue'
@@ -45,7 +47,7 @@ const Panel = { setup() {
     key: external.value ? scope.value : 'native', ref: list, messages: native ? chat.messages.value : messages.value,
     scopeKey: external.value ? scope.value : undefined,
     sessionId: native ? chat.sessionId.value : external.value ? null : scope.value, sessionSettling: native ? chat.sessionSettling.value : settling.value,
-    expanded: true, resizing: false, streaming: native ? chat.streaming.value : generating.value, statusKind: status.value || 'hide', statusTyped: '',
+    expanded: true, resizing: false, streaming: native ? chat.streaming.value : generating.value, statusKind: status.value, statusTyped: '',
     isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null, voicePlayingId: null, voiceBars: [],
   })
 } }
@@ -137,6 +139,9 @@ window.switchPage = async (atBottom) => {
 window.returnToMiddle = async (continueReading = false) => {
   await chat.loadSession(11)
   const el = list.value.el
+  // 等待首次定位后再模拟用户向上阅读，避免把初始滚动误作人工滚动。
+  await frame()
+  el.dispatchEvent(new WheelEvent('wheel', { deltaY: -300 }))
   el.scrollTop = Math.floor(el.scrollHeight / 2)
   for (let i = 0; i < 8; i++) await frame()
   const anchor = list.value.captureScrollAnchor()

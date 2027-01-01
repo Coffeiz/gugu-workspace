@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readSessionSnapshot, type ContextData, type ContextSourceSelection, type SnapshotPayload } from '@gugu/core/agent'
+import { readSessionSnapshot } from '@gugu/agent/context/prepare'
+import { type ContextData, type ContextSourceSelection, type SnapshotPayload } from '@gugu/agent/models'
 import { resolveImActor } from '@gugu/core/im/access'
 import { createImAgentContextBuilder } from '@gugu/agent/scenes/im/index'
 

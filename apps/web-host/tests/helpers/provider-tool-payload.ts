@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type { ToolResult } from '@gugu/core/agent'
+import type { ToolResult } from '@gugu/agent/models'
 
 /** 验证真实缓存投影和 checkpoint 信封后读取工具结果，不绕过 Provider wire。 */
 export function providerToolPayload(message: { tool_call_id?: string; content?: unknown },

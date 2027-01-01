@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
-import type { RunIdentity, PortableValue } from '@gugu/core/agent'
+import type { RunIdentity, PortableValue } from '@gugu/agent/models'
 import type { ImAttentionAcceptedFacts } from './snapshot.js'
 import type { BotReplyFact } from '@gugu/core/im/attention/types'
 

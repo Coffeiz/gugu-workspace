@@ -201,7 +201,7 @@ it('桌面独占句柄内查询复用同一连接，不另开数据库句柄', a
 it('共享历史正文工具使用正式 SQLite，按 owner 和最近顺序读取且不暴露结构化消息',async()=>{
  const {createSqlAgentSessionSearchSources}=await import('../../../src/sessions/data.js')
  const {createSessionReadTool,createSessionListTool}=await import('@gugu/agent/tools/sessions/directory')
- const {createSqlAgentSessionDirectoryReader}=await import('../../../src/sessions/session-tools.js')
+ const {createSqlAgentSessionDirectoryReader}=await import('@gugu/agent-store/sessions/session-tools')
  const {createSessionSearchTool}=await import('@gugu/agent/tools/sessions/index')
  const {createToolRegistry}=await import('@gugu/agent/tools/registry')
  const dir=await mkdtemp(join(tmpdir(),'gugu-conversation-read-')),path=join(dir,'core.db')

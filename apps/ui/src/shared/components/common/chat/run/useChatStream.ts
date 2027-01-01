@@ -247,6 +247,8 @@ export function useChatStream(options: {
     // 多 round 流中 aiIdx 会在 round_start 时归零；它只表示“当前气泡”，不能用来
     // 判断整条流是否已经收到过正文。否则第一轮有回复、第二轮空回合时会误加兜底气泡。
     let receivedAssistantContent = false
+    // 老服务端只对实时新增正文保留原有提示，重放的历史不能作为完成凭据。
+    let liveAssistantContent = false
     let sid = ownerSid           // 本流归属的会话（新对话在 session_id 事件前为 null）
     let outcomeMessageDbId: number | null = null
     let detached = false         // 一旦用户切到别的会话，本流永久脱离、不再污染当前视图
@@ -481,6 +483,7 @@ export function useChatStream(options: {
             } else if (item.kind === 'assistant') {
               if (item.roundId === awaitingProviderRound) awaitingProviderRound = ''
               receivedAssistantContent = true
+              if (evt.replayed !== true) liveAssistantContent = true
               options.clearStatus()
             }
             const delta = mapStreamDisplayEvent(item, mkid, evt.replayed === true)
@@ -580,10 +583,10 @@ export function useChatStream(options: {
             const session = sessions.value.find(item => item.id === sid)
             if (session && !evt.waiting_for_interaction && !evt.background_wait) session.persistentUntil = undefined
             interruptedDelivery = undefined
-            if (sid != null && !sawStreamError && !interactionPaused && !evt.interrupted &&
+            if (sid != null && evt.replayed !== true && !evt.remote_status_unknown && !sawStreamError && !interactionPaused && !evt.interrupted &&
               !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply) {
               if (evt.run_outcome) notifyFailure(evt.run_outcome)
-              else if (receivedAssistantContent)
+              else if (evt.notification === 'reply' || (evt.notification === undefined && liveAssistantContent))
                 options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
             }
             if (evt.command_reply === true) receivedAssistantContent = true
@@ -640,7 +643,7 @@ export function useChatStream(options: {
               awaitingProviderRound = ''
               options.clearStatus()
               // 连接错误、可恢复提示和结果未知都不能证明运行失败。
-              notifyFailure(evt.run_outcome)
+              if (evt.replayed !== true) notifyFailure(evt.run_outcome)
               if (evt.run_outcome && typeof evt.run_outcome === 'object') {
                 const outcome = evt.run_outcome as NonNullable<ChatMessage['runOutcome']>
                 const applied = applyRunOutcome(

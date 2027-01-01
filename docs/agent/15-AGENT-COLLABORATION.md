@@ -10,6 +10,8 @@
 | 持续交接 | `session:42` 代表有权限访问的持久会话，保留独立历史 | [内置运行](03-AGENT-LOOP.md)或[桌面驱动](14-EXTERNAL-AGENTS.md) |
 | 向原聊天答复 | 由宿主绑定原始入站与平台身份，协作方不能指定群地址 | [消息渠道](08-CHANNELS.md) |
 
+[会话端口](../../packages/core/src/sessions/agent-ports.ts)连接业务目录与 [Host 装配](../../packages/agent-host/src/sessions/)。将跨会话消息、子任务回报、等待和原生读回区分记录。每次查询都沿用可信 owner、目标和独立投递回执，不从当前选中会话推导来源。
+
 ## 从派单到汇总
 
 ```mermaid
@@ -57,15 +59,15 @@ flowchart TD
 | 撤回自派排队项、停止自派独立运行 | 使用来源会话本轮的有效模式。后台续跑可管理同一会话早先的派单。 |
 | 其他来源、归属不明、已共享的原运行、代批权限 | 强制确认。没有确认通道时拒绝。追加投递号不能停止共享运行。 |
 
-[Core 归属检查](../../packages/core/src/sessions/cancellation.ts)按账号、来源会话、目标与编号核对唯一派单收据。`reported` 不授予控制权。[会话决策](../../packages/core/src/sessions/decisions.ts)在提交事务内复核自动授权。[原生目录](../../packages/external-agents/src/server/directory.ts)将派单归属和共享状态绑定到操作版本，外部 MCP 使用绑定运行的审批模式。确认期间发生领取、换轮或追加时，旧计划失效。
+[Core 归属检查](../../packages/agent-store/src/sessions/cancellation.ts)按账号、来源会话、目标与编号核对唯一派单收据。`reported` 不授予控制权。[会话决策](../../packages/core/src/sessions/decisions.ts)在提交事务内复核自动授权。[原生目录](../../packages/external-agents/src/server/directory.ts)将派单归属和共享状态绑定到操作版本，外部 MCP 使用绑定运行的审批模式。确认期间发生领取、换轮或追加时，旧计划失效。
 
 内置工具按宿主装配。外部 MCP 只操作授权的持久目标，不能枚举 IM 或改审批模式。CLI 通过[本机服务](../../packages/cli/README.md)使用命令支持的子集，缺少可信运行时不推断回报关系。
 
 ## 收件箱与恢复
 
-[共享收件箱](../../packages/subagent-store/src/inbox.ts)按账号、目标与来源运行隔离。调用记录防止重放产生第二次投递。内置运行可在轮次边界消费回报，保存检查点时同时登记消费。原运行成功结束后，未读回报可唤醒空闲来源。子任务终态报告另受父子绑定约束。
+[共享收件箱](../../packages/agent-store/src/subagent/inbox.ts)按账号、目标与来源运行隔离。调用记录防止重放产生第二次投递。内置运行可在轮次边界消费回报，保存检查点时同时登记消费。原运行成功结束后，未读回报可唤醒空闲来源。子任务终态报告另受父子绑定约束。
 
-[原生领取](../../packages/core/src/sessions/native-inbox.ts)在事务中固定批次，[桌面调度](../../packages/external-agents/src/server/inbox.ts)按目标串行处理。普通派单独立执行。关联回报按目标、原运行和绑定合并，用户输入优先。假设来源空闲且原运行已成功结束，首条在 0 毫秒到达，第二条在 700 毫秒到达，最早 800 毫秒即可领取，第二条不重置计时。领取时有 17 条同组回报，首批最多 16 条，余下 1 条留待下批。
+[原生领取](../../packages/agent-store/src/sessions/native-inbox.ts)在事务中固定批次，[桌面调度](../../packages/external-agents/src/server/inbox.ts)按目标串行处理。普通派单独立执行。关联回报按目标、原运行和绑定合并，用户输入优先。假设来源空闲且原运行已成功结束，首条在 0 毫秒到达，第二条在 700 毫秒到达，最早 800 毫秒即可领取，第二条不重置计时。领取时有 17 条同组回报，首批最多 16 条，余下 1 条留待下批。
 
 ```mermaid
 flowchart TD
@@ -76,7 +78,7 @@ flowchart TD
   C -->|unknown| F[保留原记录并核对历史]
 ```
 
-[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、600 秒。批量等待可混合已授权的子任务和会话执行，顶层 `timeout` 只限制等待时间。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/subagent-store/src/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
+[在线等待](../../packages/agent/src/tools/agents/wait.ts)默认 `any`、600 秒。批量等待可混合已授权的子任务和会话执行，顶层 `timeout` 只限制等待时间。显式目标 1–8 个，超时为 1–600 整数秒。超时不会取消目标。支持[后台等待](../../packages/agent-store/src/subagent/peer-wait.ts)时，`registered` 表示结束本轮等待唤醒，`ready` 表示条件已满足。`cycle` 阻止自等、重复或成环等待，不禁止后续派单。`reference_mismatch` 请核对编号，`outcome_unknown` 先查原收据与历史，禁止盲重试。
 
 ## 群里没有收到消息时
 

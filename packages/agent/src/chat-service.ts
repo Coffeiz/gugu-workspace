@@ -78,7 +78,7 @@ export function createAgentChatService<C, I>(ports: AgentChatServicePorts<C, I>)
         if (event.type === 'interaction_resolved') waiting = false
         if (event.type === 'final') finalized = true
         for (const item of await ports.project(event))
-          yield replaying && item.type === 'display_event' ? { ...item, replayed: true } : item
+          yield replaying && (item.type === 'display_event' || item.type === 'done' || item.type === 'error') ? { ...item, replayed: true } : item
       }
       if (waiting && !finalized) yield { type: 'done', waiting_for_interaction: true }
     })()

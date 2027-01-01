@@ -1,5 +1,5 @@
 import { CoreError } from '@gugu/core'
-import { createScheduledSendFileTool } from '@gugu/core/tools'
+import { createScheduledSendFileTool } from '@gugu/agent/tools/files/send-file'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
 import { ChatAttachmentCapacityError } from '@gugu/agent/attachments/staging'
 import { mkdtemp, rm, writeFile, type FileHandle } from 'node:fs/promises'

@@ -10,6 +10,8 @@ A user asks Gugu to have two assistants check some material and return one concl
 | Hand off ongoing work | `session:42` identifies an accessible persistent session with its own history | [Built-in loop](03-AGENT-LOOP.md) or [Desktop driver](14-EXTERNAL-AGENTS.md) |
 | Reply to the original chat | Host binds the inbound message and identity. Helpers cannot select a group address. | [Channels](08-CHANNELS.md) |
 
+[Session ports](../../../packages/core/src/sessions/agent-ports.ts) connect the domain directory to [Host composition](../../../packages/agent-host/src/sessions/). Keep cross-session messages, child reports, waits and native reads distinct. Resolve each query by trusted owner, target and delivery receipt independently of the currently selected session.
+
 ## From dispatch to summary
 
 ```mermaid
@@ -57,15 +59,15 @@ Enable background waiting only when supported. On `registered`, end the turn and
 | Withdraw your own queued delivery or stop your own independent run | Apply the source session’s current run policy, including when a later run resumes the work. |
 | Other or unknown sources, the original run after a join, or permission decisions | Require confirmation. Deny if no confirmation channel exists. A joined delivery cannot stop the shared run. |
 
-[Core](../../../packages/core/src/sessions/cancellation.ts) checks for a unique dispatch receipt matching the account, source session, target and reference. A report grants no control. [Session decisions](../../../packages/core/src/sessions/decisions.ts) recheck automatic approval in the commit transaction. The [native directory](../../../packages/external-agents/src/server/directory.ts) binds ownership and sharing to the plan revision. MCP applies the bound run’s policy. A queue claim, a new run or a join invalidates the previous plan.
+[Core](../../../packages/agent-store/src/sessions/cancellation.ts) checks for a unique dispatch receipt matching the account, source session, target and reference. A report grants no control. [Session decisions](../../../packages/core/src/sessions/decisions.ts) recheck automatic approval in the commit transaction. The [native directory](../../../packages/external-agents/src/server/directory.ts) binds ownership and sharing to the plan revision. MCP applies the bound run’s policy. A queue claim, a new run or a join invalidates the previous plan.
 
 Built-in tools depend on host wiring. External MCP operates on authorized persistent targets only. It cannot enumerate IM chats or change approval mode. The CLI exposes a subset via the [local service](../../../packages/cli/README.md). Without a trusted run, the host does not infer a reporting relationship.
 
 ## Inbox and recovery
 
-The [shared inbox](../../../packages/subagent-store/src/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
+The [shared inbox](../../../packages/agent-store/src/subagent/inbox.ts) scopes data by account, target and originating run. Call records prevent replay from creating another delivery. Built-in runs can consume reports between rounds and record consumption with the checkpoint. After a successful finish, unread reports can wake an idle source. Child results also require the parent binding.
 
-[Native claiming](../../../packages/core/src/sessions/native-inbox.ts) freezes a batch transactionally. The [Desktop scheduler](../../../packages/external-agents/src/server/inbox.ts) serializes each target. Assignments run separately. Reports group by target, original run and binding. User input has priority. Suppose the original run finished successfully and the source is idle. Reports arriving at 0 and 700 ms are eligible together from 800 ms. The second does not restart the timer. Of 17 matching reports at claim time, up to 16 enter the first batch and one remains.
+[Native claiming](../../../packages/agent-store/src/sessions/native-inbox.ts) freezes a batch transactionally. The [Desktop scheduler](../../../packages/external-agents/src/server/inbox.ts) serializes each target. Assignments run separately. Reports group by target, original run and binding. User input has priority. Suppose the original run finished successfully and the source is idle. Reports arriving at 0 and 700 ms are eligible together from 800 ms. The second does not restart the timer. Of 17 matching reports at claim time, up to 16 enter the first batch and one remains.
 
 ```mermaid
 flowchart TD
@@ -76,7 +78,7 @@ flowchart TD
   C -->|unknown| F[Keep receipt and reconcile history]
 ```
 
-[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 600 seconds. A group can include authorized child and session executions. Set `timeout` at the top level. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/subagent-store/src/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
+[Online waits](../../../packages/agent/src/tools/agents/wait.ts) default to `any` and 600 seconds. A group can include authorized child and session executions. Set `timeout` at the top level. Supply 1–8 explicit targets and an integer timeout of 1–600 seconds. Timing out leaves targets running. With [background waits](../../../packages/agent-store/src/subagent/peer-wait.ts), end the turn on `registered` and handle results immediately on `ready`. A `cycle` prevents self, duplicate or cyclic waits while allowing future dispatches. Check identifiers for `reference_mismatch`. Reconcile receipts and history before retrying an `outcome_unknown`.
 
 ## When a group sees no reply
 

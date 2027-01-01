@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it } from 'vitest'
-import type { CanonicalMessage,ContextServices,Json,OpaqueProviderProjection,SummaryGenerationPorts } from "../../../src/runtime/agent-index.js"
-import {
-MessageArea,applyCompaction,compactContext,createAgentCompactionPort,createLazyAgentCompactionPort,createCompactionSummarizer,deterministicSummary,enforceProviderOverflow,formatCompactedSummary,isContextOverflowError,
-matchedAtomicUnits,providerInputTokens,runReflection,resolveCompactionLimits,shouldCompact,stableJson,stripToolCallInputs,summaryOutputExhausted,toolCallIds,toolResultIds,trimOldestHistory,validateCompactSummary
-} from "../../../src/runtime/agent-index.js"
-import type { AgentProviderAuxiliaryPorts } from "../../../src/runtime/agent-index.js"
-import { projectDurableHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix } from '@gugu/agent/run/history-compaction'
+import type { CanonicalMessage, Json, OpaqueProviderProjection } from '@gugu/agent/models'
+import type { ContextServices, SummaryGenerationPorts } from '@gugu/agent/ports'
+import { MessageArea, stableJson, toolCallIds, toolResultIds } from '@gugu/agent/context/history/canonical-history'
+import { applyCompaction, compactContext, createCompactionSummarizer, deterministicSummary, formatCompactedSummary, matchedAtomicUnits, resolveCompactionLimits, stripToolCallInputs, summaryOutputExhausted, trimOldestHistory, validateCompactSummary } from '@gugu/agent/context/compaction'
+import { createAgentCompactionPort, createLazyAgentCompactionPort } from '@gugu/agent/context/compaction-runtime'
+import { enforceProviderOverflow, isContextOverflowError, providerInputTokens, shouldCompact } from '@gugu/agent/context/budget'
+import { runReflection } from '@gugu/agent/memory/reflection'
+import type { AgentProviderAuxiliaryPorts } from '@gugu/agent/runtime'
+import { projectDurableHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix } from '@gugu/agent/harness/persistence/history-compaction'
 import type { CanonicalRunContext, PersistedHistoryRow } from '@gugu/agent/models'
 import { selectSessionHistory } from '@gugu/agent/context/history/ordering'
 

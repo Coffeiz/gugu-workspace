@@ -8,7 +8,7 @@
 
 优先使用 [package.json](package.json) 已声明的领域入口。宿主专用组合接口由 [src/host](src/host/) 集中导出，通过 `@gugu/core/host/<领域>` 引用。新增入口时同时验证构建产物、类型声明和两端消费者，运行 `corepack pnpm check:shared-ts` 检查依赖边界。
 
-[运行调度](../agent/src/run/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
+[运行调度](../agent/src/harness/scheduling/dispatch-worker.ts) 只在结算成功后通知维护。两端使用[会话历史维护](src/sessions/retention.ts) 在事务内复核归属、执行身份和待处理消息。定期补扫使用同一资格判定，维护失败不重放模型或工具。
 
 ## Core 与各端 Host 的职责边界
 

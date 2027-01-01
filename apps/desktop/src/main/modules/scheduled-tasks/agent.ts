@@ -4,22 +4,27 @@ import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/mode
 import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transport'
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '@gugu/core/contracts'
-import { stableJson } from '@gugu/core/agent'
+import { stableJson } from '@gugu/agent/context/history/canonical-history'
 import { readAgentPromptSet } from '@gugu/agent/context/prompts'
-import { agentPromptPreferenceFields } from '@gugu/core/agent'
-import { createWebAgentContextBuilder } from '@gugu/core/agent'
+import { agentPromptPreferenceFields } from '@gugu/agent/context/prompt-format'
+import { createWebAgentContextBuilder } from '@gugu/agent/context/builder'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
 import { ProviderError, providerErrorMessage } from '@gugu/model-gateway/providers'
 import { ProviderStreamSanitizer, stripThinking } from '@gugu/model-gateway/providers'
 import { type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '@gugu/core/host/tasks'
 import type { ScheduledTaskExecutionPlan } from '@gugu/core/tasks/execution-read'
-import type { ToolDefinition } from '@gugu/core/tools'
-import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '@gugu/core/agent/scenes/task'
-import type { RunIdentity } from '@gugu/core/agent'
-import type { DesktopAgentRuntimePort } from '@gugu/core/host/storage'
-import type { AgentObservationPort } from '@gugu/core/agent'
-import type { CanonicalRunContext } from '@gugu/core/agent'
+import type { ToolDefinition } from '@gugu/agent/tools/contracts'
+import { createScheduledMcpToolResources } from '@gugu/agent-host/tools/scheduled-mcp'
+import { createScheduledTaskContextLoader } from '@gugu/agent/scenes/task/owner-context'
+import { createScheduledTaskAgentAttempt, createScheduledTaskExecution } from '@gugu/agent/scenes/task/execute'
+import { createScheduledTaskHarness } from '@gugu/agent/scenes/task/agent-harness'
+import { createScheduledTaskRunToolPorts } from '@gugu/agent-host/tools/scheduled'
+import { createScheduledTaskSkillRuntime } from '@gugu/agent/scenes/task/skills'
+import type { RunIdentity } from '@gugu/agent/models'
+import type { DesktopAgentRuntimePort } from '@gugu/agent-host/desktop/agent-port'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { CanonicalRunContext } from '@gugu/agent/models'
 import type { SqlDataRuntime } from '@gugu/core/data'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -119,7 +124,7 @@ export function createDesktopScheduledAgent(options: {
               return context
             },
             references: { async dehydrate(entry) { return entry.message }, async hydrate(entry) { return entry.message } },
-            finalization: { async complete() {} },
+            finalization: { requestMode: 'summary', async complete() {} },
             preparation: { async buildRag() { return { tail: [] } } },
             prepareRequest: unavailable, compaction: { summarize: unavailable }, currentRequest: () => null,
             stageContinuation: unavailable, async releaseContinuations() {}, diagnoseCompactionFailure() {},

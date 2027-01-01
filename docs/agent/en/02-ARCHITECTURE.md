@@ -2,11 +2,24 @@
 
 [Index](00-INDEX.md) · [简体中文](../02-ARCHITECTURE.md)
 
+The shared Harness owns the execution loop, final commit and live reply decision. `@gugu/agent-store` owns SQLite and PostgreSQL checkpoint transactions. `@gugu/agent-host` assembles the desktop runtime and both Worker entry points. Core supplies business operations through transaction-bound ports. Import the owning package directly. The former `@gugu/core/agent` export has been removed.
+
 For a message sent from Web or Desktop, the host validates identity and stores data. Agent coordinates model and tool calls. Follow this boundary when host behavior differs.
 Web Host and Desktop share the built-in runtime and collaboration contracts. Desktop also loads native clients. Choose a guide by the boundary you are changing.
 
 [Subagents](13-SUBAGENT.md) · [External agents](14-EXTERNAL-AGENTS.md) · [Collaboration](15-AGENT-COLLABORATION.md)
 
+## Locate the write owner
+
+| Change | Start here | Invariant |
+| --- | --- | --- |
+| Model turns, tools and completion | [execution](../../../packages/agent/src/harness/execution/) → [lifecycle](../../../packages/agent/src/harness/lifecycle/) → [persistence](../../../packages/agent/src/harness/persistence/) | Pure decisions have no database, IPC or UI dependencies. Wait for commit before publishing |
+| Runs, continuation, interactions and delegation | [agent-store](../../../packages/agent-store/src/) under run, interaction, subagent, sessions and effects | Verify owner, session, version and lease. Only the current transaction can confirm a write |
+| Messages, history, attachments and indexes | [Core sessions](../../../packages/core/src/sessions/) and the relevant domain | Use the supplied transaction and verified user anchor. Core imports neither Store nor Host |
+| Desktop processes, Web dispatch and shutdown | [agent-host](../../../packages/agent-host/src/) under desktop, sqlite, postgres and worker | The host supplies account, model, file and channel capabilities. Serialize per session and bound concurrency across sessions |
+| Visible and audible feedback | [Policy](../../../packages/agent/src/harness/notifications/policy.ts) → [presentation](../../../apps/ui/src/shared/utils/chatReplySound.ts) | The server determines eligibility. Desktop picks a window. Recheck account, focus and preferences at presentation time |
+
+Desktop development and production load `@gugu/agent-host/desktop/stdio` and `desktop/worker`. Web [reconstruction](../../../apps/web-host/src/modules/agent/run/reconstruct.ts) supplies PostgreSQL, Redis, identity and channel capabilities. Build Agent, Store and Core before Host. Core receives session and collaboration operations through [agent-ports.ts](../../../packages/core/src/sessions/agent-ports.ts).
 
 ## Sessions and runs
 
@@ -37,7 +50,7 @@ flowchart TD
 
 Each host supplies one store. Web queue notifications and desktop scans schedule work. Client subscriptions track display progress separately. Locate a checkpoint by account, session and Run, then compare committed sequence numbers with the client cursor.
 
-Both hosts use [Agent](../../../packages/agent/src/). `runtime.ts` composes dependencies, `chat-service.ts` orchestrates chat, `runner.ts` prepares execution and `runner/loop.ts` advances model rounds. `run/` owns lifecycle, events, leases, checkpoints and recovery.
+Both clients use [Harness](../../../packages/agent/src/harness/). `runtime.ts` connects the provider and context. `create-harness.ts` composes execution and `execution/coordinator.ts` drives each round. [Agent Store](../../../packages/agent-store/src/) owns leases, checkpoints, the outbox, continuations, interactions and delegated work. [Agent Host](../../../packages/agent-host/src/) connects the worker transports, tools, observations and scheduling. [Core](../../../packages/core/src/) owns session messages and business authorization. Its history writer joins the store transaction on the same connection.
 
 | Boundary | Responsibility |
 | --- | --- |
@@ -50,7 +63,7 @@ Keep common invariants, validation and lifecycle rules in Agent. Inject storage,
 
 ## Cross-session transaction boundaries
 
-[Shared tools](../../../packages/agent/src/tools/agents/directory.ts) validate input. The [reader](../../../packages/core/src/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) first. Its [scheduler](../../../apps/desktop/src/main/modules/agent/run/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
+[Shared tools](../../../packages/agent/src/tools/agents/directory.ts) validate input. The [reader](../../../packages/agent-store/src/sessions/session-tools.ts) scopes access by owner. [Web Host](../../../apps/web-host/src/modules/agent/tools/session-delivery.ts) writes the message, registers and queues the Run, and records the receipt in one transaction before notifying listeners. Desktop [persists delivery](../../../apps/desktop/src/main/modules/agent/sessions/session-delivery.ts) first. Its [scheduler](../../../packages/agent-host/src/sqlite/session-runs.ts) checks that the target is idle before starting a Run. Inspect the receipt and target Run before retrying.
 
 ## Example: a shared project with an inaccessible file
 
@@ -60,7 +73,7 @@ Check project ownership and the current account, then resolve the workspace on e
 
 Check the chat use case and the ports supplied by the host.
 
-[`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`runtime.ts`](../../../packages/agent/src/runtime.ts) → [`run/tool-ports.ts`](../../../packages/agent/src/run/tool-ports.ts)
+[`chat-service.ts`](../../../packages/agent/src/chat-service.ts) → [`runtime.ts`](../../../packages/agent/src/runtime.ts) → [`harness/execution/tool-ports.ts`](../../../packages/agent/src/harness/execution/tool-ports.ts)
 
 ## Host lifecycle
 

@@ -17,6 +17,8 @@ flowchart TB
   I --> R[主 Agent 汇总结论并回复用户]
 ```
 
+子会话的每轮回执、等待和唤醒归 [Store 协作模块](../../packages/agent-store/src/subagent/)。[桌面装配](../../packages/agent-host/src/sqlite/subagent-runtime.ts)持有运行端口。回报按投递与 run 标识取回，禁止将子轮完成直接投影为父会话的成功提醒。
+
 ## 如何选择协作方式
 
 需要独立长期历史或原生客户端时，选[持久会话](15-AGENT-COLLABORATION.md)或[外部智能体](14-EXTERNAL-AGENTS.md)。临时核对资料可用下例。返回的 `child:0123abcd` 只在父会话内解析，不进入持久会话侧栏。投递、等待和 IM 权限见[多智能体协作](15-AGENT-COLLABORATION.md)。
@@ -116,9 +118,9 @@ Desktop 继续观察处于内部等待的 Run，直到终态、需要用户处�
 - [工具与输入限制](../../packages/agent/src/subagent/tools.ts)
 - [角色预设](../../packages/agent/src/subagent/searcher/definition.ts)
 - [委派与续聊](../../packages/agent/src/subagent/service.ts)
-- [交付与等待目标](../../packages/subagent-store/src/delivery-store.ts)
-- [运行循环](../../packages/agent/src/runner/loop.ts)
-- [后台等待](../../packages/subagent-store/src/background-wait.ts)
-- [清理条件](../../packages/subagent-store/src/retention.ts)
+- [交付与等待目标](../../packages/agent-store/src/subagent/delivery-store.ts)
+- [运行循环](../../packages/agent/src/harness/execution/coordinator.ts)
+- [后台等待](../../packages/agent-store/src/subagent/background-wait.ts)
+- [清理条件](../../packages/agent-store/src/subagent/retention.ts)
 - [服务端装配](../../apps/web-host/src/startup/agent.ts)
-- [桌面调度](../../apps/desktop/src/main/modules/agent/run/subagent-runtime.ts)
+- [桌面调度](../../packages/agent-host/src/sqlite/subagent-runtime.ts)

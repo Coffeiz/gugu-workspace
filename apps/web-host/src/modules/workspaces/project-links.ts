@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '@gugu/core/data'
 import { CoreError } from '@gugu/core'
-import type { RunIdentity } from '@gugu/core/agent'
+import type { RunIdentity } from '@gugu/agent/models'
 import { sandboxTarget, workspaceDirectoryPath } from './roots.js'
 
 export function createWebProjectWorkspaceBinding(

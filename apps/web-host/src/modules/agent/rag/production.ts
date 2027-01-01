@@ -1,9 +1,11 @@
 import type { SqlDataRuntime } from '@gugu/core/data'
-import type { AgentObservationPort, CanonicalRunPreparationPorts, ContextSourceSelection, RunIdentity } from '@gugu/core/agent'
+import type { AgentObservationPort } from '@gugu/agent/observation'
+import type { CanonicalRunPreparationPorts } from '@gugu/agent/ports'
+import type { ContextSourceSelection, RunIdentity } from '@gugu/agent/models'
 import type { ProviderTransport } from '@gugu/model-gateway/providers'
-import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
+import type { RagQueryEmbeddingSettings } from '@gugu/core/rag'
 import type { Pool } from 'pg'
-import type { AgentDispatchLease } from '../run/dispatch.js'
+import type { AgentDispatchLease } from '@gugu/agent-store/run/postgres/dispatch'
 import type { createAgentToolRegistry } from '../tools/registry.js'
 import { createAgentToolRegistry as createRegistry } from '../tools/registry.js'
 import type { AgentToolRegistryOptions } from '../tools/registry.js'
@@ -64,7 +66,7 @@ export function createWebAgentProductionRagContextBuilder(options: {
     resolve(ownerId: string, signal?: AbortSignal): Promise<RagQueryEmbeddingSettings | null>
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
   }
-  sessionMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: import('@gugu/agent/models').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   return createWebAgentRagContextBuilder(options)
 }
@@ -123,7 +125,7 @@ export function createWebAgentProductionRagRunPorts(options: Omit<AgentToolRegis
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
   }
   observation?: AgentObservationPort
-  sessionMessageTime?(identity: import('@gugu/core/agent').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
+  sessionMessageTime?(identity: import('@gugu/agent/models').HistoryIdentity, timestamp: string, signal?: AbortSignal): Promise<string>
 }) {
   return {
     toolRegistry: createWebAgentProductionToolRegistry(options),

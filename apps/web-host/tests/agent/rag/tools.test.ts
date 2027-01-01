@@ -9,10 +9,12 @@ import { sql } from 'kysely'
 import { dataContext } from '@gugu/core'
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import { databaseTime, initializeSqlite, openSqliteRuntime, projectRecord } from '@gugu/core/data'
-import { createConfirmationGate, createProjectDeleteTool, type ConfirmationIntent, type ProjectDeleteRuntime } from '@gugu/core/tools'
-import type { InteractionResolution } from '@gugu/core/agent'
+import { createConfirmationGate, type ConfirmationIntent } from '@gugu/agent/tools/confirmation'
+import { createProjectDeleteTool, type ProjectDeleteRuntime } from '@gugu/core/tools'
+import type { InteractionResolution } from '@gugu/agent/models'
 import { createAgentMindReader, createAgentPlaceableSearch, createSqlMindCanvasReader } from '@gugu/core/mind'
-import { createCanvasCreationPort, createClientDeletePort, createDurableProjectMutationPort, createWebLinkButtonDeliveryPort, createWorkspaceMutationPort } from '@gugu/core/tools'
+import { createCanvasCreationPort, createClientDeletePort, createDurableProjectMutationPort, createWorkspaceMutationPort } from '@gugu/core/tools'
+import { createWebLinkButtonDeliveryPort } from '@gugu/agent/tools/im/link-buttons'
 import type { ClientDeleteConfirmationPort } from '@gugu/core/tools'
 import { createWebAgentCanvasMutationPorts } from '../../../src/modules/agent/tools/canvas.js'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
@@ -31,7 +33,7 @@ import { createWebAgentRagContextBuilder } from '../../../src/modules/agent/rag/
 import { createSqlRagPersistentIndexWriter } from '@gugu/core/host/memory'
 import { createGlobalSearchOperations } from '@gugu/search'
 import { createKyselySqliteGlobalSearchSources } from '@gugu/core/search/sqlite'
-import { buildRunRagContext } from '@gugu/core/agent'
+import { buildRunRagContext } from '@gugu/agent/context/assemble'
 import { recordForwardUndoOperation } from '@gugu/core/host/storage'
 
 test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner memory 搜索', async () => {
@@ -1293,7 +1295,7 @@ test('Web 自动 RAG 从正式索引召回 owner 内容并排除历史已注入�
     assert.equal(expiredLeaseResult.injected, false)
     assert.equal(expiredLeaseResult.reason, 'no_eligible_scope')
 
-    const block = (first.tail[0]!.content as import('@gugu/core/agent').Json[])[0]!
+    const block = (first.tail[0]!.content as import('@gugu/agent/models').Json[])[0]!
     const second = await buildRunRagContext({ ...input, history: [{
       ownerId, sessionId: identity.sessionId, id: '3', messageSeq: 3, role: 'user', content: [],
       contentJson: [block],

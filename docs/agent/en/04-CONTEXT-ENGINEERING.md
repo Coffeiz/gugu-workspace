@@ -4,6 +4,8 @@
 
 [Core context](../../../packages/agent/src/context) compiles trusted host inputs. For missing information, check the available sources, selected fragments and actual provider request separately.
 
+The [history layer](../../../packages/agent/src/context/history/) reuses digests and encoded prefixes by message area. A snapshot requires sealed rows, the standard digest and the same revision. Revalidate on edits, replacement, compaction or reload. Isolate nested media and tool results from mutable inputs and retain attachment and durability checks. Measure provider cache hits separately from local reuse.
+
 ## Request assembly and compaction
 
 ```mermaid
