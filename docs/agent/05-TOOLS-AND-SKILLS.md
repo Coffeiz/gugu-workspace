@@ -121,6 +121,8 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 
 咕咕、Codex、Antigravity、DSH 和 WorkBuddy 在应用内统一使用 `gugu-ui` 围栏中的括号式 DSL。JSON 和旧围栏均不能生成智能视图。组件树仅在客户端内部使用。专用数据行必须放在对应组件下，例如 `@point`、`@series` 属于 `@chart`，`@option` 属于 `@switch`，`@step` 属于 `@wizard`，带 `values` 的 `@row` 属于 `@table`。面板用 `@header` 和 `@footer`。
 
+文字用 `@title("交付进度")`、`@text("正文")`、`@hint("今日更新")`，替代原来的文字 `variant` 写法。引用用 `@quote("保留暖光", source: "策展人", color: teal)`，署名可省略。文字字符串内可用 `**粗体**`、`*斜体*`、`~~删除线~~`、反引号代码、`[说明](https://example.org)` 和 `==重点==`。独立高亮用 `@highlight("已确认", color: teal)`。仅显式书写且不含账号密码的 HTTP(S) 链接可点击。HTML 和 Markdown 图片按原文显示。
+
 **普通列表**　在围栏顶层、`@section` 或 `@stack` 直接连续写 `@item`，每段自动形成一个列表。其他组件会结束当前列表。说明文字用 `detail`，不需要填充数值。网格单元中直接放列表时用 `@list("标题")`。筛选和计数用显式 `@list(id: rows)`，筛选项提供数值 `value`。`checked` 属于 `@checklist`，`when`、`status` 属于 `@timeline`，`scores` 属于 `@ranking`。
 
 ```gugu-ui
@@ -130,14 +132,20 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
 }
 ```
 
-**容器参数**　`@panel`、`@section`、`@collapse`、`@table`、`@list`、`@chart` 共用可选的首参数标题或 `label`，不要重复传入。用 `detail` 补充说明，`icon` 选择内置图标。表格用 `@table("抽检", columns: ["项目","数量"])`。默认单列。独立卡片可直接放入 `@grid(2)`，内容区至少 720px 时按顺序补入较短列。悬停或展开警告可定位被忽略的字段和数据行。
+**容器参数**　`@panel`、`@section`、`@collapse`、`@table`、`@list`、`@chart` 共用可选的首参数标题或 `label`，不要重复传入。用 `detail` 补充说明，`icon` 选择内置图标。表格用 `@table("抽检", columns: ["项目","数量"])`。按主题写分区，直接连续放入独立详情卡即可自动排版。也可用 `@grid(2)` 表达分栏意图。容器达到 720px 后按实际空间选择对齐、短列补位或跨列，窄窗恢复单列。悬停或展开警告可定位被忽略的字段和数据行。
+
+**时间线与控件组合**　`@timeline("里程碑")` 默认 `orientation: auto`。容器宽度达到 720px，且有 2–5 个短节点时等距横排，间距不表示时长。日期、标题各不超过 16 个字符，说明不超过 28 个字符。`orientation: horizontal` 可放宽文字长度限制，窄窗或节点数超出范围仍纵排。`orientation: vertical` 始终纵排。
+
+双列内的普通卡片栈可以拆分补位。同类详情卡后紧跟紧凑列表时优先相邻，双列可错开补位，窄窗恢复原顺序，连续文件与文件夹可以整行展示。带条件、外观或阅读顺序要求的内容应保留在各自分区或面板内。环形进度和图表按实际高度补位，短时间线、视图切换和换算组可跨列。相邻的两个数字输入和绑定它们的 `@metric`（`bind: ratio(done,total)`）自动组合。滑块、绑定阈值、筛选列表和列表计数按此顺序连续写，宽窗下两项指标并排。缩放、切换与筛选只改变布局，保留输入。参考页的「项目看板」可验证自动排版，「交互控件」和「完整工作台」分别演示横排和纵排。
 
 **按需增强**　基础与增强写法共用 [智能视图提示词](../../packages/core/resources/prompts/smart_view.md)。先给摘要，常用信息直接展示，低频明细放在默认关闭的 `@collapse("交付明细")` 中。折叠只改变展示，不能用来隐藏敏感数据。普通回答无需围栏。IM 私聊和群聊不注入这份提示词。
 
 - 样式只接受令牌名。背景 `surface: none/soft/card/accent`，描边 `border: none/subtle/strong`，圆角 `radius: none/xs/sm/md/lg/full`。`padding`、`gap` 使用 `none/xs/sm/md/lg`，`align: start/center/end`，`size: xs/sm/md/lg/xl/2xl`，`weight: normal/medium/bold`。`@grid(2)` 的直接子项可用 `span: 2` 占整行。业务引用的展示字段不参与对象读取。
 - `hero` 默认使用卡片底色、细描边和中等圆角。首项 `image` 或 `svg` 作居中裁切的横幅，宽屏建议 4:1。连续的直接子项 `badge` 自动横排换行。无框展示用 `surface: none, border: none`。分区默认用间距，显式分隔用 `divider`。`row` 横排并自动换行，`divider` 分隔。`badge`、`avatar` 使用 `label`，头像取首字符。`@icon("clock")` 与 `@callout(icon: clock)` 使用内置图标，提示内容放在 callout 块内。常用名称有 clock、calendar-blank、map-pin、trend-up、info、check、warning 和 user。
 - `@image(src: "/personal/封面.png", alt: "海岸")` 只读授权文件库缩略图，支持 PNG、JPEG、GIF、WebP、AVIF、SVG。图片与业务引用共用 30 项上限。不可用时显示替代文本。禁止外链、HTML、脚本及自定义 CSS。
-- `@ring("进度", 3, max: 4)` 与 progress 共用范围检查。`@sparkline(values: [2,4,3], labels: ["甲","乙","丙"])` 接受 2–40 个数值，可选等长标签，显示末值。`@table(columns: ["步骤","数量"])` 下写 `@row(values: ["打样",2])`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
+- 趋势概览用 `@chart("累计交付", kind: line, compact: true)`，子项写 `@point("周一", 2)`。折线和柱状图都支持紧凑模式，展示首尾标签和每个系列最后一个可见的非空值。保留悬停读数与配色，需要完整坐标轴和数据明细时省略 `compact`。多系列仍用 `labels` 与 `@series`，筛选仅用于单系列 `@point`。饼图不支持紧凑模式。
+- 在 UI 开发服务打开[智能视图参考页](../../apps/ui/references/smart-compare.html)，所有场景在同一页居中连续排列，顶部目录只做页内定位。每个样板可查看并复制完整 DSL。窄窗切换作用于整页，保留已输入的值和筛选状态。
+- `@ring("进度", 3, max: 4)` 与 progress 共用范围检查。`@table(columns: ["步骤","数量"])` 下写 `@row(values: ["打样",2])`，最多 8 列、24 行，每行须与列数相同，只能填文本或数字。表内 row 是数据行，表外 row 是布局容器。
 
 **图标与排版**　`@callout(icon: check, color: success)` 分别指定图标和颜色。`success`、`error` 用作图标时分别映射为 `check`、`warning`。未知装饰图标仅省略图标，保留正文和操作，并按行提示可用名称。独立 `@icon` 缺少有效图标时仍报错。`@row` 横排短标签和按钮。汇总与样本分开统计，阶段进度和对应项目放在同一 `@stack`。建议与事实分开，缺少计划和截止日时不凭完成率断言延期。
 
@@ -152,7 +160,7 @@ Desktop 和 Web 的 IM 按调用投递。同批次仅对成功或结果未知的
       <path d="M0 60L360 180L800 80V200H0Z" fill="token:indigo"/>
     </svg>
   }
-  @text("沿海采风", size: lg, weight: bold)
+  @title("沿海采风", size: lg, weight: bold)
 }
 ```
 
