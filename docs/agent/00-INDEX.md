@@ -24,6 +24,7 @@
 14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — 桌面驱动能力矩阵、登录、模型、原生会话和故障恢复。
 15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — 八个协作工具、投递回执、收件箱、权限和 IM 答复。
 16. [16-AGENT-SESSION.md](16-AGENT-SESSION.md) — 会话时间线折叠、产物区、工具行、三档审批与滚动跟随策略。
+17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — 双端运行路径、性能参数、缓存失效、诊断与回归。
 
 ## 参考文档
 
@@ -47,6 +48,7 @@
 | 现象 | 先查 | 再查 |
 | --- | --- | --- |
 | 一直显示执行中 | [循环阶段和等待对象](03-AGENT-LOOP.md) | [租约和恢复](10-RELIABILITY.md) |
+| 首字慢、切页重载或输入卡顿 | [分段定位](17-HARNESS-PERFORMANCE.md) | [观测与前缀对照](11-LOOPSCOPE.md) |
 | 模型遗漏资料 | [检索命中](06-RAG-AND-KNOWLEDGE.md) | [请求预算](04-CONTEXT-ENGINEERING.md)与[实际请求](11-LOOPSCOPE.md) |
 | 页面有回复，群里没有 | [渠道回执](08-CHANNELS.md) | [群聊静默条件](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
 | 切换会话后重复显示 | [事件游标](09-MESSAGE-PROTOCOL.md) | [工具调用与业务回执](05-TOOLS-AND-SKILLS.md) |

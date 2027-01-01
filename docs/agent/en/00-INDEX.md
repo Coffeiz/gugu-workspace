@@ -24,6 +24,7 @@ For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries]
 14. [14-EXTERNAL-AGENTS.md](14-EXTERNAL-AGENTS.md) — Desktop driver matrix, login, models, native sessions and recovery.
 15. [15-AGENT-COLLABORATION.md](15-AGENT-COLLABORATION.md) — eight tools, receipts, inbox, permissions and IM replies.
 16. [16-AGENT-SESSION.md](16-AGENT-SESSION.md) — turn folding, artifacts region, tool rows, three-tier approvals and scroll policy.
+17. [17-HARNESS-PERFORMANCE.md](17-HARNESS-PERFORMANCE.md) — host paths, performance defaults, cache invalidation, diagnosis and regression checks.
 
 ## Reference
 
@@ -38,6 +39,7 @@ The English files are kept in sync with the current implementation. Historical p
 | Symptom | Start with | Then check |
 | --- | --- | --- |
 | Run appears stuck | [Phase and wait target](03-AGENT-LOOP.md) | [Lease and recovery](10-RELIABILITY.md) |
+| Slow first text, page reload or typing lag | [Locate the wait](17-HARNESS-PERFORMANCE.md) | [Tracing and prefix comparison](11-LOOPSCOPE.md) |
 | Missing evidence | [Retrieval hits](06-RAG-AND-KNOWLEDGE.md) | [Budget](04-CONTEXT-ENGINEERING.md) and [actual request](11-LOOPSCOPE.md) |
 | Reply visible only in the UI | [Delivery receipts](08-CHANNELS.md) | [Group silence policy](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
 | Duplicate display after switching sessions | [Event cursor](09-MESSAGE-PROTOCOL.md) | [Tool calls and receipts](05-TOOLS-AND-SKILLS.md) |
