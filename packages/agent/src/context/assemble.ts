@@ -7,7 +7,7 @@ import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { collaborationCall } from '../tools/agents/directory.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
-import { hasOnlyLegacyTimeContext,isInternalUserMessage,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
+import { hasOnlyLegacyTimeContext,isInternalUserMessage,isOwnerMemoryRecall,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
 import { countImageBlocks,MAX_IMAGES_PER_REQUEST,replayedImageKey,replayHistoricalImages } from './history/image-replay.js'
 
 const replayedImageRefsByArea = new WeakMap<MessageArea, Map<string, string[]>>()
@@ -257,8 +257,10 @@ export async function prepareContext(input: PrepareContextInput, ports: Preparat
       source: 'stance', persistencePolicy: 'commit_on_success',
       message: { role: 'user', content: [{ type: 'stance-context', digest: stanceDigest, text: `[system-reminder]\n${input.stance}\n[/system-reminder]` }] }
     })
-  for (const message of rag.tail)
-    entries.push({ message, source: 'rag', persistencePolicy: 'commit_on_success' })
+  for (const message of rag.tail) {
+    const persistencePolicy = blocks(message.content).some(isOwnerMemoryRecall) ? 'request_only' : 'commit_on_success'
+    entries.push({ message, source: 'rag', persistencePolicy })
+  }
   if (!input.resumeInteraction && !input.currentUsersInHistory) {
     const users = input.currentUsers?.length ? input.currentUsers : input.currentUser ? [input.currentUser] : []
     for (const user of users) {

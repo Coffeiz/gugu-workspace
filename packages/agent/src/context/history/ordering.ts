@@ -126,9 +126,19 @@ export function restoreHistoryMessage(row: PersistedHistoryRow): CanonicalMessag
   }
 }
 
+// 自动召回的个人记忆只供当前请求。旧历史用来源行识别含记忆的召回块。
+export function isOwnerMemoryRecall(block: Block) {
+  return block.type === 'knowledge-context' && block.scope === 'owner-rag'
+    && typeof block.text === 'string' && /^\[\d+\] memory \/ /mu.test(block.text)
+}
+
 /** 在Harness中重建引用/发言人/消息时间语义；Provider adapter只需处理协议wire。 */
 export function restoreHistoryForRequest(row: PersistedHistoryRow, options: HistoryRenderOptions): CanonicalMessage | null {
-  const message = restoreHistoryMessage(row)
+  const restored = restoreHistoryMessage(row)
+  const original = blocks(restored.content)
+  const retained = original.filter(block => !isOwnerMemoryRecall(block))
+  if (original.length && !retained.length) return null
+  const message = retained.length === original.length ? restored : { ...restored, content: retained }
   if (row.role === 'summary')
     return { ...message, role: 'user', content: formatCompactedSummary(contentText(message.content)) }
   const values = blocks(message.content)
