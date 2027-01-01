@@ -59,7 +59,7 @@ import { observeSmartLayout } from './smart/smartLayoutFlow'
 import SmartObjects from './smart/SmartObjects.vue'
 import { parseObjectBlock, type ObjectBlock } from './smart/objectBlock'
 
-const props = defineProps<{ html: string; text: string; presenting: boolean; sources?: readonly ChatSource[] }>()
+const props = defineProps<{ html: string; streamBlocks?: readonly string[]; text: string; presenting: boolean; sources?: readonly ChatSource[] }>()
 const emit = defineEmits<{ 'body-click': [event: MouseEvent] }>()
 function onMessageClick(event: MouseEvent) {
   if (selectSmartViewOption(event.target) || handleSmartInteractiveClick(event.target)) return
@@ -82,7 +82,11 @@ const decorated = computed(() => {
 const blocks = computed(() => {
   const { html } = decorated.value
   const original: { html: string; smart: boolean }[] = [{ html, smart: false }]
-  if (!html.includes('chat-smart-view')) return original
+  if (!html.includes('chat-smart-view')) {
+    if (props.presenting && props.streamBlocks && props.streamBlocks.length > 1)
+      return props.streamBlocks.map(html => ({ html, smart: false }))
+    return original
+  }
   const content = document.createElement('template')
   content.innerHTML = html
   const result: typeof original = []

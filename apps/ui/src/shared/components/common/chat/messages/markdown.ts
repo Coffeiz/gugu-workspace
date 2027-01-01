@@ -343,11 +343,8 @@ function isSmartFence(info?: string) {
 }
 
 // 流式渲染保留普通代码块，并为未完成的智能界面显示占位。
-let _mdStreamCache: { text: string; locale: string; html: string } | null = null
 export function renderMdStream(text: string) {
   if (!text) return ''
-  const locale = i18n.global.locale.value
-  if (_mdStreamCache?.text === text && _mdStreamCache.locale === locale) return _mdStreamCache.html
   const lines = text.split('\n')
   const { openFence } = scanChatMarkdownFences(lines)
   let staged = ''
@@ -366,6 +363,33 @@ export function renderMdStream(text: string) {
   const html = isSmartFence(openFence?.info)
     ? prose + staged + `<section class="chat-smart-view chat-smart-view-generating"><span role="status">${escapeHtml(i18n.global.t('smartView.generating'))}</span></section>`
     : prose + staged
-  _mdStreamCache = { text, locale, html }
   return html
+}
+
+// 每条回复独立缓存。只在顶层标题前或无缩进的普通段落间切分，
+// 跨段结构、引用定义和智能视图仍由完整解析器处理。
+export function createStreamMarkdownRenderer() {
+  let prefix = ''
+  let locale = ''
+  const completed: string[] = []
+  return (text: string) => {
+    const language = i18n.global.locale.value
+    const whole = /(?:^|\n) {0,3}(?:`{3}|~{3}|\[[^\n]+\]:)|<\/?[a-z!]|\$\$|\\\[|gugu-ui/iu.test(text)
+    if (whole || language !== locale || !text.startsWith(prefix)) {
+      prefix = ''
+      completed.length = 0
+      locale = language
+    }
+    if (whole) return [renderMdStream(text)]
+    let tail = text.slice(prefix.length)
+    while (tail.length >= 1024) {
+      const boundary = tail.slice(1024).search(/\n\n(?=#{1,6}[ \t]|\p{L})/u)
+      if (boundary < 0) break
+      const chunk = tail.slice(0, 1024 + boundary + 2)
+      completed.push(renderMdStream(chunk))
+      prefix += chunk
+      tail = tail.slice(chunk.length)
+    }
+    return [...completed, renderMdStream(tail)]
+  }
 }

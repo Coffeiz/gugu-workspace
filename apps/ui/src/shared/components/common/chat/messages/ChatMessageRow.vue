@@ -87,7 +87,7 @@
     </template>
   </div>
   <GuguChatCitations v-if="msg.role === 'ai' && (msg.text?.trim() || msg.html?.trim())"
-    :html="assistantHtml" :text="displayed" :presenting="presenting" :sources="sources"
+    :html="assistantHtml" :stream-blocks="streamBlocks" :text="displayed" :presenting="presenting" :sources="sources"
     @body-click="onBodyClick" />
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
@@ -243,7 +243,7 @@ const isQqAttachmentPlaceholder = computed(() =>
 )
 const canQuoteMessage = computed(() => (props.msg.role === 'ai' || props.msg.role === 'user') && !props.msg.streaming && Boolean(props.msg.text?.trim()))
 const showCopy = computed(() => props.msg.role !== 'tool' && props.msg.role !== 'interaction' && Boolean(props.msg.text?.trim()))
-const { displayed, presenting, assistantHtml } = useAssistantMarkdown(() => ({
+const { displayed, presenting, assistantHtml, streamBlocks } = useAssistantMarkdown(() => ({
   key: `${props.scopeKey ?? props.sessionId}:${props.msg._syncKey ?? props.msg.id}`,
   text: props.msg.role === 'ai' ? props.msg.text ?? '' : '',
   streaming: props.msg.role === 'ai' && Boolean(props.msg.streaming),

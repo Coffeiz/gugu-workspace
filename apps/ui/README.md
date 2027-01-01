@@ -2,6 +2,8 @@
 
 浏览器工作台和 Electron 渲染进程共用 Vue 组件、业务视图与交互逻辑。先看[前端架构](../../docs/frontend/ARCHITECTURE.md)，再按运行环境选择入口。
 
+咕咕和外部智能体共用 [流式 Markdown 展示](src/shared/components/common/chat/run/useStreamText.ts)。长回复合并相邻刷新，已完成的普通段落分块复用。遇到代码围栏、引用定义或智能视图时整段解析，展示结束后释放临时分块，使用完整渲染结果。
+
 | 入口 | 职责 |
 | --- | --- |
 | [共享层](src/shared/) | 项目、文件、Agent 会话等视图与通用交互 |
