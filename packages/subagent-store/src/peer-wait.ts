@@ -1,5 +1,5 @@
 import { publicRunFailure, type RunFailure } from '@gugu/model-gateway/run-failure'
-import { waitState } from '@gugu/agent/tools/agents/wait'
+import { isWaitTerminal, waitState } from '@gugu/agent/tools/agents/wait'
 import { boundPostgresSession } from './session-binding.js'
 import { deliveryPhase } from './activity.js'
 import { PostgresAdapter, sql, type Kysely } from 'kysely'
@@ -59,7 +59,20 @@ export async function registerPeerWait(tx: Db, identity: RunIdentity, wait: Peer
 }
 
 // 只观察注册时核验的那一次执行。替换、删除或撤权不得跟随到新运行。
-async function inspect(tx: Db, owner: string, ref: Ref) {
+async function inspect(tx: Db, source: Row, ref: Ref) {
+  const owner = source.owner_id
+  if (ref.target.startsWith('child:')) {
+    if (!ref.run_id) return { ...ref, status: 'unknown' }
+    // 短号在父会话内稳定，续聊会切换 current_run_id。只读取登记时绑定的执行。
+    const { rows: [delivery] } = await sql<{ status: string }>`
+      SELECT d.status FROM agent_subagent_deliveries d
+      JOIN agent_subagent_executions e ON e.child_run_id=d.child_run_id
+      JOIN agent_subagent_bindings b ON b.child_session_id=e.child_session_id
+        AND b.owner_id=d.owner_id AND b.parent_session_id=d.parent_session_id
+      WHERE d.owner_id=${owner} AND d.parent_session_id=${String(source.source_id)}
+        AND b.child_id=${ref.target.slice(6)} AND d.child_run_id=${ref.run_id}`.execute(tx)
+    return { ...ref, status: delivery?.status ?? 'unknown' }
+  }
   const id = Number(ref.target.slice(8))
   const backend = tx.getExecutor()?.adapter instanceof PostgresAdapter || tx.getExecutor()?.adapter?.supportsTransactionalDdl ? 'postgres' : 'sqlite'
   const key = backend === 'postgres' ? owner : owner.replaceAll('-', '')
@@ -115,7 +128,7 @@ export async function flushPeerWaits(
     const failures = new Map<Ref, RunFailure>()
     if (!cycle && owner !== null && !(db.getExecutor()?.adapter instanceof PostgresAdapter || db.getExecutor()?.adapter?.supportsTransactionalDdl)) {
       await Promise.all(targets.map(async ref => {
-        if (Number(ref.target.slice(8)) <= 2147483647) return
+        if (!ref.target.startsWith('session:') || Number(ref.target.slice(8)) <= 2147483647) return
         // 临时断线留待下次核对，删除或撤权时停止续跑。
         const binding = bindings?.[ref.target]
         const status = binding && readExternal
@@ -144,8 +157,8 @@ export async function flushPeerWaits(
         return false
       }
       const results = cycle ? [] : await Promise.all(targets.map(ref => external.has(ref)
-        ? { ...ref, status: external.get(ref)!, ...(failures.has(ref) && {failure: failures.get(ref)}) } : inspect(tx, row.owner_id, ref)))
-      const pending = targets.filter((_, index) => !['completed','failed','cancelled'].includes(results[index]?.status ?? 'unknown'))
+        ? { ...ref, status: external.get(ref)!, ...(failures.has(ref) && {failure: failures.get(ref)}) } : inspect(tx, row, ref)))
+      const pending = targets.filter((_, index) => !isWaitTerminal(results[index]?.status ?? 'unknown'))
       const state = cycle ? 'cycle' : waitState(results, mode, onInteraction, now >= Number(row.deadline_ms))
       if (!state) return false
       await sql`UPDATE agent_peer_waits SET resolution=${state} WHERE wait_id=${row.wait_id}`.execute(tx)

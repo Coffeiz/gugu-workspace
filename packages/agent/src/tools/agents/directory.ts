@@ -3,7 +3,7 @@ import { agentFields, delegationReceipt, nextAgentAction } from './receipt.js'
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { approveBatchWrite } from '../confirmation.js'
 import { collaborationText as text } from './input.js'
-import { waitSchema } from './wait.js'
+import { waitSchema, waitTimeout } from './wait.js'
 import { z } from 'zod'
 import type { Json, PreparedToolDefinition, ToolCall } from '../../models.js'
 import { invalidInputResult } from '../input-errors.js'
@@ -33,7 +33,7 @@ const filter = {
 }
 const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编号>' }] }
 const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
-const waitGuide = `单任务也用 targets 数组。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
+const waitGuide = `单任务也用 targets 数组。顶层 timeout 为 1–600 整数秒，默认 600，超时不取消任务。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
 const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
 const about = {
@@ -184,10 +184,11 @@ add(
   z.strictObject({
     targets: z.array(z.strictObject({ target: child, run_id: z.string().uuid().optional() })).length(1),
     mode: z.enum(['any', 'all']).optional(),
+    timeout: waitTimeout,
   }),
   (v) => {
     const target = (v.targets as Row[])[0]!
-    return { childId: childId(target), ...(typeof target.run_id === 'string' && { runId: target.run_id }) }
+    return { childId: childId(target), ...(v.timeout !== undefined && { timeout: v.timeout }), ...(typeof target.run_id === 'string' && { runId: target.run_id }) }
   },
 )
 
@@ -240,7 +241,6 @@ const createSchemas = [false, true].map(external => [false, true].map(canSend =>
   const many = batch(item)
   return external ? z.union([item, many]) : z.union([item.extend({ type: sessionType }), many.extend({ type: sessionType })])
 }))
-const resumable = waitSchema(false, true)
 add('agent_wait', 'waitForSessions', waitSchema(false), (v) => v)
 add('agent_wait', 'waitForMixedTargets', waitSchema(true), (v) => v)
 // 旧会话工具名已统一到 agent_*，出现在协作调用里一律拒绝，避免透传到执行端。
@@ -281,8 +281,6 @@ function available(grants: readonly string[], external = false) {
           const canSend = grants.includes('agent_send') && !grants.includes('deny:agent_send')
           return { ...r, schema: createSchemas[Number(external)]![Number(canSend)]! }
         }
-        case 'waitForSessions':
-          return grants.includes(external ? 'external_wake' : 'agent_wait') ? { ...r, schema: resumable } : r
         default:
           return r
       }

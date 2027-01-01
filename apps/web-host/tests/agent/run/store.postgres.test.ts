@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import test from 'node:test'
-import { createAgentInbox, createSubagentDeliveryStore, RunStoreRejected } from '@gugu/core/agent'
+import { agentPeerWaits } from '../../../../../packages/database/src/migrations/0101_agent_peer_waits.js'
+import { subagentBackgroundWaits } from '../../../../../packages/database/src/migrations/0061_subagent_background_waits.js'
+import { registerBackgroundWait, flushBackgroundWaits, createAgentInbox, createSubagentDeliveryStore, RunStoreRejected } from '@gugu/core/agent'
 import type { Lease, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/core/agent'
 import type { Database } from '@gugu/core/data'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
@@ -507,7 +509,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await pool.query(subagentWaitSchema)
     await pool.query('ALTER TABLE agent_subagent_waits ADD COLUMN deadline_ms bigint')
     const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
-    for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits])
+    for (const migration of [backgroundShell, backgroundSlots, shellBackgroundWaits, agentPeerWaits, subagentBackgroundWaits])
       for (const statement of migration.build(db)) await statement.execute()
     const deliveries = createSubagentDeliveryStore(db, 'synthetic-secret-key', undefined, 'postgres')
     const launch = { input: { task: '合成输入' }, modelIdentity: '合成模型' }
@@ -597,6 +599,21 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     await assert.rejects(store.read({ ...identity, ownerId: secondOwner }), /无法安全处理/)
     await store.acknowledgeEvents(identity, ['event-1'])
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-2'])
+    // 批量等待不重复消费已交付的结果，领取和收件箱写入同时回滚。
+    await db.transaction().execute(tx => registerBackgroundWait(tx, identity, {
+      toolCallId: '批量等待', waitId: randomUUID(), deadlineMs: Date.now() + 60000,
+      mode: 'all', onInteraction: 'return', targets: [{ target: 'child:' + child.childId, run_id: child.runId }],
+    }))
+    const flush = (abort = false) => flushBackgroundWaits(db, null, Date.now(), async (tx, wake) => {
+      assert.ok('peer' in wake && wake.peer.state === 'ready')
+      await inbox.enqueueBackgroundWait(tx, wake)
+      if (abort) throw new Error('合成回滚')
+    })
+    await assert.rejects(flush(true), /合成回滚/)
+    assert.deepEqual(await inbox.pending(identity), [])
+    assert.deepEqual((await Promise.all([flush(), flush()])).sort(), [0, 1])
+    assert.equal((await inbox.pending(identity)).length, 1)
+    assert.deepEqual(await store.readSubagentFinals?.(identity), [])
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)

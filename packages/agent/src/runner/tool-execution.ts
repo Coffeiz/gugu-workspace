@@ -131,7 +131,11 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
             if (waitBindings[watch.target] && waitBindings[watch.target] !== binding) return null
             waitBindings[watch.target] = binding
           }
-          return item.snapshot ?? (child ? item.run ?? null : null)
+          if (!child) return item.snapshot ?? null
+          // statusOnly 已经由 resolveWaitTarget 检查父会话与跨轮授权。沿用该快照，避免两次读取间目标转为终态。
+          const snapshot = item.snapshot
+          if (!snapshot?.run_id) return null
+          return { ...snapshot, can_wake: !!ports.store.readBackgroundWaitTarget }
         },grants.includes('agent_inspect')&&grants.includes('agent_wait'),!!ports.store.readBackgroundWaitTarget&&grants.includes('agent_wait')).then<ToolResult>(value=>({
           kind:'completed',successful:!('error' in value),mutated:false,value,
           ...(Object.keys(waitBindings).length && { waitBindings }),

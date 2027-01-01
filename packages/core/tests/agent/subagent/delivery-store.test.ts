@@ -554,6 +554,9 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
               ...checkpoint,
               identity: execution,
               round,
+              childFollowups: execution.runId === b.runId ? [{
+                text: '补充要求', id: 'm1', round, displayIndex: 1, createdAt: '2026-01-01T00:00:01Z',
+              }] : [],
               status: 'waiting',
               phase: 'tools',
               pending: { kind: 'question', id: '合成私密交互', toolCall: { id: 'secret', name: 'ask_user', input: {} } },
@@ -571,7 +574,7 @@ it('同短编号优先匹配父运行，状态快照隐藏工具输入、输出�
       await expect(service.history(first, b.childId, 20))
         .resolves.toMatchObject({ rounds:[{ messages:[{ type:'message', role:'user', content:'合成任务甲' }], tool_summary: { total: 2, active: 2, unknown: 0, tools: [{ name: 'shell', count: 1 }, { name: 'tool', count: 1 }] } }], has_more: false, next_cursor: null })
       await expect(service.history(second, b.childId, 20))
-        .resolves.toMatchObject({ rounds:[{ messages:[{ type:'message', role:'user', content:'合成任务乙' }], tool_summary: { total: 2, active: 2, unknown: 0, tools: [{ name: 'shell', count: 1 }, { name: 'tool', count: 1 }] } }], has_more: false, next_cursor: null })
+        .resolves.toMatchObject({ rounds:[{ messages:[{ type:'message', role:'user', content:'合成任务乙' }, { role:'user', source:'parent_agent', message_id:'m1', content:'补充要求' }], tool_summary: { total: 2, active: 2, unknown: 0, tools: [{ name: 'shell', count: 1 }, { name: 'tool', count: 1 }] } }], has_more: false, next_cursor: null })
       const one = await service.inspectStatus(first, b.childId)
       expect(one).toMatchObject({ snapshot: {
         round: 3, status: 'waiting_input', phase: 'waiting', active_count: 2,
@@ -717,6 +720,25 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     await db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
       toolCallId: 'waiting', childParentRunId: parent.runId, childId: key!.deliveryKey!, deadlineMs: null,
     }))
+    const now = Date.now()
+    const group = {
+      toolCallId: '混合等待', waitId: '组一', deadlineMs: now + 60000, mode: 'all', onInteraction: 'return',
+      targets: [{ target: 'child:' + id, run_id: second.run_id }, { target: 'session:2147483649', delivery_id: '投递' }],
+      bindings: { 'session:2147483649': '合成绑定' },
+    } as const
+    await db.transaction().execute(async tx => {
+      await registerBackgroundWait(tx, parent, group)
+      await registerBackgroundWait(tx, parent, { ...group, waitId: '组二', toolCallId: '超时', deadlineMs: now })
+    })
+    const flush = (time: number) => flushBackgroundWaits(db, ownerId, time, async (_tx, wake) => {
+      expect(wake).toMatchObject(wake.toolCallId === '超时'
+        ? { peer: { state: 'timed_out', timed_out: true } }
+        : { peer: { state: 'ready', results: [{ run_id: second.run_id, status: 'completed' }, { status: 'completed' }] } })
+    }, async ref => {
+      expect(ref.target).toBe('session:2147483649')
+      return 'completed'
+    })
+    expect(await flush(now)).toBe(1)
     await deliveries.complete(parent, second.run_id, { status: 'completed', finalMessage: '第二答' })
     modelIdentity = '合成模型乙'
     const third = await send('第三问')
@@ -728,6 +750,8 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     expect(await service.wait(parent, id, signal)).toMatchObject({ run_id: third.run_id, status: 'queued' })
     expect(await db.transaction().execute(tx => claimBackgroundWait(tx, parent, 'waiting', Date.now())))
       .toMatchObject({ child_run_id: second.run_id, status: 'completed' })
+    expect(await flush(now + 1100)).toBe(1)
+    expect(await flush(now + 2200)).toBe(0)
     await expect(service.cancel(parent, id, undefined, second.run_id)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
     expect(await service.wait(later, id, signal, second.run_id)).toMatchObject({ run_id: second.run_id, finalMessage: '第二答' })
     await expect(service.wait(later, id, signal, '无效运行')).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
@@ -739,6 +763,13 @@ it('同一父运行连续交办保留子会话，重放、等待、取消和历�
     await deliveries.complete(parent, third.run_id, { status: 'failed', reasonCode: 'input_rejected' })
     expect(await service.wait(later, id, signal)).toMatchObject({ run_id: third.run_id, reasonCode: 'input_rejected' })
     await expect(send('第四问')).rejects.toMatchObject({ code: 'SESSION_NOT_RESUMABLE' })
+    // 续聊后仍能单独查看旧执行，未知编号不得泄露当前轮次。
+    expect(await service.history(parent, id, 20, undefined, second.run_id)).toMatchObject({
+      run_id: third.run_id, rounds: [{ run_id: second.run_id }],
+    })
+    expect(await service.history(parent, id, 20, undefined, crypto.randomUUID())).toMatchObject({
+      stale: true, status: 'unknown', rounds: [],
+    })
     const page = await service.history(parent, id, 20)
     if (!('rounds' in page)) throw new Error('缺少历史轮次')
     expect(page.model).toEqual({ id: '合成模型乙', selection: 'inherited' })

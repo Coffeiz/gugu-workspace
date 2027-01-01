@@ -2,12 +2,7 @@ import { formatReceiptFields } from '../providers/tool-result-format.js'
 import { agentFields } from '../tools/agents/receipt.js'
 import { collaborationInputError, collaborationCall, projectAgentResult, collaborationEventName } from '../tools/agents/directory.js'
 import { repeatedInputHint, repeatedSearchHint } from '../tools/input-errors.js'
-import { z as _waitZ } from 'zod'
-const waitInput = _waitZ.strictObject({
-  runId: _waitZ.string().uuid().optional(),
-  childId: _waitZ.string().regex(/^[0-9a-f]{8}$/u),
-  timeout: _waitZ.number().int().min(1).max(600).optional(),
-})
+import { waitDeadline, waitInput } from '../tools/agents/wait.js'
 import { ProviderError, providerFailureFields } from '@gugu/model-gateway/providers/errors'
 import { mergeUsage } from '../context/budget.js'
 import type { DisplayItem,DispatchOutcome,InteractionResolution,Lease,ProviderCursor,ReplyChoice,ReplyGateCall,RunCheckpoint,RunEvent,AgentRunner,RunIdentity,SanitizerCheckpoint,ToolCall,ToolPlan,ToolResult } from '../models.js'
@@ -56,7 +51,7 @@ function artifactFiles(artifact: ReturnType<typeof portableSnapshot>) {
 function backgroundWaitKey(wait: NonNullable<RunCheckpoint<unknown>['backgroundWaits']>[number]) {
   if ('waitId' in wait) return 'peer:' + JSON.stringify([
     wait.targets.map(item => [item.target, item.run_id ?? null, item.delivery_id ?? null]).sort(),
-    wait.mode,
+    wait.mode, wait.onInteraction,
   ])
   if ('shell' in wait) return 'shell'
   return 'child:' + wait.childParentRunId + ':' + wait.childId
@@ -346,12 +341,18 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       const backgroundWait = peer ? {
         toolCallId:call.id,waitId:String(peer.wait_id),deadlineMs:Date.parse(String(peer.deadline)),
         ...(result.waitBindings && { bindings: result.waitBindings }),
-        targets:watch.targets,mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
+        targets: watch.targets.map((target, index) => {
+          if (!target.target.startsWith('child:')) return target
+          const result = 'results' in peer && Array.isArray(peer.results) ? peer.results[index] : undefined
+          if (result?.target !== target.target || typeof result.run_id !== 'string')
+            throw new AgentRunError('invalid_state', '等待缺少子运行绑定')
+          return { target: target.target, run_id: result.run_id }
+        }), mode:watch.mode??'any',onInteraction:watch.on_interaction??'return',
       } : shellWait ? { shell: true as const, toolCallId: call.id } : wait?.success && waitTarget ? {
         toolCallId: call.id, childId: waitTarget.deliveryKey ?? wait.data.childId, childParentRunId: waitTarget.parentRunId,
-        deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
+        deadlineMs: waitDeadline(Date.parse(ports.clock.now()), wait.data.timeout),
       } : null
-      const repeatedWait = Boolean(backgroundWait && pendingWaits.some(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait)))
+      const repeatedWait = backgroundWait && pendingWaits.find(item => backgroundWaitKey(item) === backgroundWaitKey(backgroundWait))
       // 子任务、会话间与后台 Shell 等待共用同一回执：标明已登记，命中 registered 的 next_action，避免就绪轮询。
       if (backgroundWait && result.value && typeof result.value === 'object' && !Array.isArray(result.value)) {
         result = { ...result, value: {
@@ -359,6 +360,9 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           ...(peer ? {} : { state: 'registered' }),
           background_wait: true,
           ...(repeatedWait && { already_registered: true }),
+          ...(repeatedWait && 'waitId' in repeatedWait && {
+            wait_id: repeatedWait.waitId, deadline: new Date(repeatedWait.deadlineMs).toISOString(),
+          }),
         } }
       }
       const unified=(state.context as {capabilities?:{collaborationGrants?:readonly string[]}}|null)?.capabilities?.collaborationGrants
@@ -575,7 +579,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               continue
             }
             yield (await commit({ status: 'waiting', subagentWaitChildId: childId,
-              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 },
+              subagentWaitDeadline: waitDeadline(Date.parse(ports.clock.now()), timeout) },
               'tool_call', { toolCallId: id, name: call.name, status: 'running' }))!
             return
           }

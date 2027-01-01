@@ -924,7 +924,7 @@ it('协作按已授权分支转换整数和布尔值，保留正文和目标引�
   const grants = ['agent_list', 'agent_read', 'agent_set', 'agent_send', 'agent_wait', 'agent_message']
   const target = 'session:42'
   const targets = [{ target, run_id:'run' }]
-  expect(resolveAgentAction('agent_wait', { targets, timeout:'10' }, grants)).toBeNull()
+  expect(resolveAgentAction('agent_wait', { targets, timeout:'10' }, grants)?.args.timeout).toBe(10)
   expect(resolveAgentAction('agent_wait', { targets, background:true }, grants)).toBeNull()
   expect(resolveAgentAction('agent_wait', { targets }, grants)?.args).toMatchObject({ targets })
   expect(resolveAgentAction('agent_set', { target, list_models:'false' }, grants)?.args.list_models).toBe(false)
@@ -1032,7 +1032,8 @@ it('同一外部会话按投递编号分别等待，内置和 MCP 共用判重�
   for (const external of [false, true]) {
     expect(resolveAgentAction('agent_wait', input, grants, external)?.args.targets).toEqual(targets)
     expect(resolveAgentAction('agent_wait', { ...input, background: false }, grants, external)).toBeNull()
-    expect(resolveAgentAction('agent_wait', { ...input, timeout: 300 }, grants, external)).toBeNull()
+    expect(resolveAgentAction('agent_wait', { ...input, timeout: 300 }, grants, external)?.args.timeout).toBe(300)
+    for (const timeout of [0, 601, 1.5]) expect(resolveAgentAction('agent_wait', { ...input, timeout }, grants, external)).toBeNull()
   }
   expect(await waitForAgents(input, 'test', 'session:1', signal, read)).toMatchObject({
     state: 'ready', pending: [targets[1]],
@@ -1048,6 +1049,15 @@ it('同一外部会话按投递编号分别等待，内置和 MCP 共用判重�
     async watch => ({ ...watch, status: 'completed' }))).toMatchObject({ state: 'ready', pending: [] })
   const child = { target: 'child:abcd1234' }
   expect(resolveAgentAction('agent_wait', { targets: [child, child] }, grants)).toBeNull()
+  expect(resolveAgentAction('agent_wait', { targets: [child], timeout: 5 }, grants)?.args)
+    .toEqual({ childId: 'abcd1234', timeout: 5 })
+  const before = Date.now()
+  const mixed = await waitForAgents({ targets: [child, targets[1]], mode: 'all', timeout: 5 }, 'test', 'session:1', signal,
+    async ref => ref.target === child.target ? { status: 'partial', run_id: '原执行' } : read(ref), true, true)
+  expect(mixed).toMatchObject({ state: 'registered', pending: [targets[1]], results: [{ run_id: '原执行' }, { status: 'running' }] })
+  if (!mixed.deadline) throw new Error('缺少等待截止时间')
+  expect(Date.parse(mixed.deadline)).toBeGreaterThanOrEqual(before + 5000)
+  expect(Date.parse(mixed.deadline)).toBeLessThanOrEqual(Date.now() + 5000)
   expect(resolveAgentAction('agent_wait', { targets: [targets[0], { target, run_id: 'first' }] }, grants)).toBeNull()
 })
 
@@ -1197,7 +1207,11 @@ it('公开协作工具的分支拒绝未声明字段与空值', () => {
     const cursor = 'x'.repeat(count)
     expect(!!resolveAgentAction('agent_read', { target, cursor }, grants)).toBe(valid)
   }
-  for (const extra of [{ timeout: 1 }, { timeout: 600 }, { background: true }, { background: false }]) {
+  for (const timeout of [1, 600]) {
+    expect(resolveAgentAction('agent_wait', { timeout, targets: [{ target, run_id: 'r' }] }, grants)?.args.timeout).toBe(timeout)
+    expect(resolveAgentAction('agent_wait', { timeout }, grants)).toBeNull()
+  }
+  for (const extra of [{ timeout: null }, { background: true }, { background: false }]) {
     expect(resolveAgentAction('agent_wait', { ...extra, targets: [{ target, run_id: 'r' }] }, grants)).toBeNull()
   }
 })

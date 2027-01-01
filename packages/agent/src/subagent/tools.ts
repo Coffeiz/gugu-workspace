@@ -1,3 +1,4 @@
+import { waitInput } from '../tools/agents/wait.js'
 import { transferItems, prepareTransfer, type TransferItems, type SubagentTransferPort, type TransferDeliveryPort } from '../attachments/transfer.js'
 import { z } from 'zod'
 import type { Json, ToolResult } from '../models.js'
@@ -6,7 +7,7 @@ import type { ToolDefinition, ToolScope } from '../tools/contracts.js'
 
 const childId = z.string().regex(/^[0-9a-f]{8}$/u)
 const childInput = z.strictObject({ childId })
-export const waitInput = childInput.extend({ runId: z.string().uuid().optional(), timeout: z.number().int().min(1).max(600).optional().describe('最多等待的秒数') })
+export { waitInput }
 const inboxWaitInput = waitInput.partial({ childId: true }).refine(input => input.childId !== undefined || (input.timeout === undefined && input.runId === undefined))
 const inspectInput = z.union([z.strictObject({include_creators:z.boolean().optional(),limit:z.number().int().min(1).max(50).optional(),cursor:z.string().min(1).max(256).optional()}),
   z.strictObject({childId,history:z.literal(true),limit:z.number().int().min(1).max(50).default(20),cursor:z.string().max(1024).optional(),runId:z.string().min(1).max(256).optional()}), z.strictObject({childId,statusOnly:z.literal(true)}), z.strictObject({ childId, round: z.number().int().min(1) }),

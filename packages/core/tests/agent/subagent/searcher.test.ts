@@ -327,7 +327,7 @@ it.each(['指定子终态', '空参数收件箱', '后台派单', '登记后释�
     expect(detachedContext).not.toContain(finalMessage)
     expect(completedHistory).toBe('success')
     expect(started).toMatchObject({ status: 'completed', backgroundWaits: [{
-      childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: null,
+      childId, childParentRunId: identity.runId, toolCallId: 'wait', deadlineMs: now + 600_000,
     }] })
     expect(started.displayTimeline).toEqual(expect.arrayContaining([
       expect.objectContaining({ toolName: 'agent_wait',
@@ -480,4 +480,43 @@ it('父指令在正文后同批到达，回复分段交付一次，续聊保留�
     ...launch, previousRunId: child.runId, identity: next, input: { task: '继续' },
   }, configured).start(next))).state.status).toBe('completed')
   expect(delivered).toEqual(['首答\n\n增补', '续答'])
+})
+
+it('批量等待已结束与运行中的子任务，检查点锁定原执行并合并重复登记', async () => {
+  const targets = [{ target: 'child:00000001' }, { target: 'child:00000002' }]
+  const options = runtime({
+    async dispatch(call) {
+      const first = JSON.stringify(call.input).includes('00000001')
+      return { kind: 'completed', successful: true, mutated: false, value: {
+        snapshot: { status: first ? 'completed' : 'running', run_id: first ? '甲' : '乙' },
+      } }
+    },
+    async reconcile() { return { kind: 'unknown' } },
+  }, {
+    async *stream({ round }) {
+      yield* round <= 2 ? events('', [{ id: '批次' + round, name: 'agent_wait', input: { targets, mode: 'all', timeout: 5 } }]) : events('已登记')
+    },
+  }, async candidate => {
+    const { tools, grants } = collaborationDirectory(['agent_wait', 'agent_read', 'agent_inspect'].map(name => ({ name, schema: {} })))
+    return { modelIdentity: '合成模型', contextWindow: 8000, accessScopeHash: '合成授权',
+      input: { ...candidate, fixedPrefix: [], history: [] },
+      capabilities: { tools, collaborationGrants: grants, toolNames: tools.map(item => item.name) } }
+  })
+  const before = Date.now()
+  const harness = createCanonicalRunner({ ...options, runtime: { ...options.runtime, store: {
+    ...options.runtime.store,
+    async readBackgroundWaitTarget() { return null },
+  } } })
+  const { state } = await collect(harness.start(identity))
+  expect(state.status).toBe('completed')
+  expect(state.backgroundWaits).toMatchObject([{ mode: 'all', targets: [
+    { target: targets[0]!.target, run_id: '甲' }, { target: targets[1]!.target, run_id: '乙' },
+  ] }])
+  expect(state.backgroundWaits?.[0]).toHaveProperty('deadlineMs', expect.any(Number))
+  const wait = state.backgroundWaits?.[0]
+  if (!wait || !('waitId' in wait)) throw new Error('缺少批量登记')
+  expect(wait.deadlineMs).toBeGreaterThanOrEqual(before + 5000)
+  expect(wait.deadlineMs).toBeLessThanOrEqual(Date.now() + 5000)
+  expect(state.displayTimeline.filter(item => item.toolName === 'agent_wait').map(item => item.toolResult))
+    .toMatchObject([{ wait_id: wait.waitId }, { already_registered: true, wait_id: wait.waitId }])
 })
