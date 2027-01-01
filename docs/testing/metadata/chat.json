@@ -182,5 +182,21 @@
     "productionEntry": "apps/ui/src/shared/components/common/chat/messages/tools/turnArtifacts.ts",
     "keyBehavior": "send_item 回执按文件库引用去重并区分文件与文件夹，批量部分失败只保留已发送项",
     "ci": "frontend"
+  },
+  "apps/ui/tests/chat/composables/useSessionSnapshots.test.ts": {
+    "domain": "chat",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/components/common/chat/sessions/useSessionSnapshots.ts",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/sessions/useSessionSnapshots.ts",
+    "keyBehavior": "会话快照缓存与账号隔离",
+    "ci": "ui"
+  },
+  "apps/ui/tests/chat/streamPerformance.test.ts": {
+    "domain": "chat",
+    "layer": "L2",
+    "owner": "apps/ui/src/shared/components/common/chat/",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/",
+    "keyBehavior": "流式渲染、工具行与表格更新的性能边界",
+    "ci": "ui"
   }
 }

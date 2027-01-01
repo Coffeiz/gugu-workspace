@@ -22,5 +22,21 @@
     "productionEntry": "apps/ui/src/shared/components/common/chat/messages/ChatMessageList.vue",
     "keyBehavior": "整轮工作过程自动收纳后最终答复与正在阅读的消息保持稳定，减少动态效果时直接展示摘要",
     "ci": "e2e"
+  },
+  "apps/ui/e2e/chat-session-scroll.spec.ts": {
+    "domain": "ui",
+    "layer": "L3",
+    "owner": "apps/ui/src/shared/components/common/chat/",
+    "productionEntry": "apps/ui/src/shared/components/common/chat/",
+    "keyBehavior": "会话切换后恢复滚动并显示消息",
+    "ci": "e2e"
+  },
+  "apps/ui/e2e/preview-window-boot.spec.ts": {
+    "domain": "ui",
+    "layer": "L3",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "预览窗口启动并展示内容",
+    "ci": "e2e"
   }
 }

@@ -126,5 +126,13 @@
     "productionEntry": "packages/external-agents/src/server/session-pool.ts",
     "keyBehavior": "外部智能体会话池 TTL 过期与回收",
     "ci": "manual"
+  },
+  "packages/external-agents/tests/questions.test.ts": {
+    "domain": "external-agents",
+    "layer": "L2",
+    "owner": "packages/external-agents/src/server/drivers/",
+    "productionEntry": "packages/external-agents/src/server/drivers/",
+    "keyBehavior": "外部智能体提问适配、响应及状态",
+    "ci": "runtime"
   }
 }

@@ -262,5 +262,21 @@
     "productionEntry": "apps/desktop/scripts/build/build-agent-runtime.ts",
     "keyBehavior": "agent 运行时对 gateway 的引用都落在 sidecar 随包的 media 子路径内",
     "ci": "desktop"
+  },
+  "apps/ui/tests/desktop/codex-questions.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "Codex 提问卡展示与提交",
+    "ci": "ui"
+  },
+  "apps/ui/tests/desktop/session-list-recovery.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/",
+    "productionEntry": "apps/ui/src/desktop/",
+    "keyBehavior": "桌面会话列表恢复与账号切换",
+    "ci": "ui"
   }
 }

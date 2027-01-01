@@ -1734,5 +1734,21 @@
     "productionEntry": "packages/agent/src/tools/files/send-file.ts",
     "keyBehavior": "IM 按序逐项发送并保留部分失败与未知状态，越界批次在首项发送前拒绝，受限 IM 不获得本机路径权限",
     "ci": "core-node"
+  },
+  "packages/agent/tests/im-prompt.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "packages/agent/src/scenes/im/prompt.ts",
+    "productionEntry": "packages/agent/src/scenes/im/prompt.ts",
+    "keyBehavior": "按 IM 渠道能力投影场景提示",
+    "ci": "core"
+  },
+  "packages/core/tests/agent/rag/session-index-plan.test.ts": {
+    "domain": "agent",
+    "layer": "L2",
+    "owner": "packages/core/src/rag/persistent-writer.ts",
+    "productionEntry": "packages/core/src/rag/persistent-writer.ts",
+    "keyBehavior": "SQLite 会话索引查询计划与持久化写入",
+    "ci": "core"
   }
 }
