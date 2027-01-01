@@ -40,6 +40,24 @@ The [registry](../../../packages/agent/src/tools/registry.ts) classifies each ca
 
 For six eligible lookups and one `ask_user`, at most five lookups run concurrently by default. The sixth waits for a slot and the question stays in the serial set. An entirely serial set produces a serial plan. If an action depends on a lookup, obtain its result before requesting the action in another round.
 
+## Answers to ask_user
+
+Desktop, WebHost and IM share the same model projection. Single and multiple selections use `[option_ids]` and `[text]`. Additional input appears once under `[custom_answer]`. Free text uses `[text]`. A single submission can include several questions.
+
+```text
+[tool_result]ask_user · success
+[answers]
+  [1]
+    [question_id]color
+    [option_ids]blue
+    [text]Blue
+  [2]
+    [question_id]note
+    [text]Include a description
+```
+
+The model receives answers without internal interaction IDs or redundant status fields. Interaction recovery still uses the original receipt. See the [tool conventions](../../../packages/agent/src/tools/README.md#ask_user-答案投影).
+
 ## File skills
 
 [Skills](../../../packages/core/resources/skills/README.md) use `SKILL.md` frontmatter for discovery and `use_skill` to load authorized instructions. `related_tools` grants no permissions. Under the account data root, user packages live in `.agent/skills/user/<slug>/` and market packages in `.agent/skills/clawhub/<slug>/`. Web Shell sees a read-only `/skills/user/` or `/skills/clawhub/` path. Desktop uses the actual account directory. Group chat must not load private owner file skills.

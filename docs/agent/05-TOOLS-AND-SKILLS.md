@@ -49,6 +49,24 @@ Desktop、Web 和 IM 使用同一套[中英文检索规则](../../packages/agent
 
 例如同一轮包含 6 个符合并行条件的查询和 1 个 `ask_user`。默认配置下最多同时执行 5 个查询，第六个等待空位，提问留在串行集合。只有串行项时整轮采用串行计划。若后一个调用依赖前一次读取结果，应先取得该结果再发起下一轮。
 
+## 提问后模型看到什么
+
+`ask_user` 等待用户提交后，桌面端、WebHost 和 IM 通过共享模型投影读取答案。单选与多选统一使用 `[option_ids]` 和 `[text]`，补充说明单独放在 `[custom_answer]`。自由回答只需正文。多题一次回传，示例如下。
+
+```text
+[tool_result]ask_user · success
+[answers]
+  [1]
+    [question_id]color
+    [option_ids]blue
+    [text]蓝色
+  [2]
+    [question_id]note
+    [text]请附说明
+```
+
+模型无需处理内部交互 ID 或重复状态。原始回执仍用于恢复交互。详见[工具规范](../../packages/agent/src/tools/README.md#ask_user-答案投影)。
+
 ## 技能来源与目录
 
 [技能规范](../../packages/core/resources/skills/README.md)约定内置技能随 Core 发布。文件技能以 `SKILL.md` 为入口，通过 frontmatter 声明 `name`、`description` 等信息。`use_skill` 按需读取已授权正文；`related_tools` 提供提示，不能授权工具。
