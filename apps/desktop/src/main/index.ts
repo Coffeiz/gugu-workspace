@@ -223,7 +223,7 @@ else {
     closeApplication()
   })
   app.on('window-all-closed', () => {
-    if (!desktopPlatform().mac && !tray && !transitioning && !applicationClosing) app.quit()
+    if ((smoke || !desktopPlatform().mac) && !tray && !transitioning && !applicationClosing) app.quit()
   })
   app.on('second-instance', () => activateWorkspace())
 
@@ -1088,7 +1088,7 @@ else {
             if (boundsTimer !== undefined) { clearTimeout(boundsTimer); boundsTimer = undefined }
           })
         }
-        if (desktopPlatform().mac) {
+        if (!smoke && desktopPlatform().mac) {
           window.on('close', event => {
             if (closing || quitting || transitioning || applicationClosing || window !== mainWindow) return
             event.preventDefault()

@@ -51,17 +51,21 @@ async function closeApplication() {
   const current = application
   application = undefined
   if (!current) return
-  // Electron 主进程的优雅退出可能等不到响应，给测试专属进程设置退出期限。
+  const child = current.process()
+  if (child.exitCode !== null || child.signalCode !== null) return
+  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
+  // 通过窗口关闭触发主进程自身的退出清理，避免 Playwright 等待主进程调试句柄时卡住。
+  void Promise.allSettled(current.windows().map(page => page.close({ runBeforeUnload: false })))
+  // 主进程清理卡住时自身会限时结束；测试进程再保留一个总超时兜底。
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      current.close(),
+      exited,
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(new Error('Electron 冒烟应用退出超时（30 秒）')), 30_000)
       }),
     ])
   } catch (error) {
-    const child = current.process()
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
     throw error
   } finally {
