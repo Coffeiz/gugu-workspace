@@ -44,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import { useShellButtons } from '@/views/Terminals/useShellButtons'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, render, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
@@ -127,6 +128,7 @@ const messageContent = ref<HTMLElement>()
 // MarkdownView 在子组件的指令钩子中写入 HTML。父级 post watcher 可能先于指令执行，
 // 因此等子树完成更新后再发布本轮挂载点；Teleport 自身更新不会改变 blocks。
 const renderedBlocks = shallowRef<typeof blocks.value>()
+useShellButtons(messageContent, renderedBlocks, props)
 function publishMarkup() { renderedBlocks.value = blocks.value }
 onMounted(publishMarkup)
 onUpdated(publishMarkup)

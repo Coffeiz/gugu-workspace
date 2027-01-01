@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+import { showAppError } from '@/composables/core/useAppToast'
 import { inject, onActivated, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from 'xterm'
@@ -21,6 +22,7 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps({
   terminalId: { type: String, required: true },
   restartToken: Number,
+  takeCommand: Function as import('vue').PropType<(id: string) => string | undefined>,
   directoryId: String,
   desktop: Boolean,
   paused: Boolean,
@@ -50,6 +52,29 @@ let userInputSinceConnect = false
 let terminalResizeObserver: ResizeObserver | null = null
 let resizeFrame: number | null = null
 let viewActive = true
+
+// 只从新实例领取一次。任何首次连接失败、切换、重连都不得重放输入。
+let initialCommand = props.takeCommand?.(props.terminalId)
+const commandTimer = initialCommand ? window.setTimeout(cancelInitial, 15000) : undefined
+function cancelInitial() {
+  if (!initialCommand) return
+  initialCommand = undefined
+  window.clearTimeout(commandTimer)
+  showAppError(t('terminalUi.notSent'))
+}
+function submitInitial() {
+  if (!initialCommand) return
+  if (!viewActive || !props.active || props.paused || (!desktopTransport && socket?.readyState !== WebSocket.OPEN)) {
+    cancelInitial()
+    return
+  }
+  const data = initialCommand + '\r'
+  initialCommand = undefined
+  window.clearTimeout(commandTimer)
+  userInputSinceConnect = true
+  try { send({ type: 'input', data }) }
+  catch { showAppError(t('terminalUi.notSent')) }
+}
 
 function socketUrl(id: string): string {
   const configured = import.meta.env.VITE_API_URL ?? '/api/v1'
@@ -99,15 +124,18 @@ function connectDesktop() {
     ready() {
       connected.value = true
       statusText.value = ''
+      submitInitial()
       emit('status', { terminalId: props.terminalId })
       if (props.active) resize()
     },
     exit() {
+      cancelInitial()
       connected.value = false
       statusText.value = t('terminalUi.exited')
       emit('exit', props.terminalId)
     },
     error(cause) {
+      cancelInitial()
       connected.value = false
       statusText.value = cause instanceof Error ? cause.message : t('terminalUi.connectionFailed')
       retryAvailable.value = true
@@ -157,6 +185,7 @@ function connect(forcePromptRecovery = false) {
         if (shouldRecover) send({ type: 'input', data: '\u000c' })
       }, 700)
     }
+    submitInitial()
     hasEstablishedConnection = true
   }
   current.onmessage = (event) => {
@@ -170,20 +199,23 @@ function connect(forcePromptRecovery = false) {
         if (message.type === 'ready') acceptReady()
         emit('status', { terminalId: props.terminalId, cols: message.cols, rows: message.rows })
       } else if (message.type === 'exit') {
+        cancelInitial()
         if (outputDecoder) terminal?.write(outputDecoder.decode())
         outputDecoder = null
         statusText.value = t('terminalUi.exited'); connected.value = false; intentionalClose = true; emit('exit', props.terminalId)
       }
       else if (message.type === 'error') {
+        cancelInitial()
         const detail = message.message ?? t('terminalUi.connectionFailed')
         if (message.errorCode === 'pty_setup_failed') startupError = detail
         emit('error', detail)
       }
     } catch { emit('error', t('terminalUi.invalidOutput')) }
   }
-  current.onerror = () => { if (isCurrent()) connected.value = false }
+  current.onerror = () => { if (isCurrent()) { cancelInitial(); connected.value = false } }
   current.onclose = (event) => {
     if (!isCurrent()) return
+    cancelInitial()
     if (promptRecoveryTimer !== null) { window.clearTimeout(promptRecoveryTimer); promptRecoveryTimer = null }
     socket = null
     connected.value = false
@@ -286,10 +318,11 @@ watch(connected, (ready) => {
   if (!ready) terminal.blur()
 })
 onActivated(() => { viewActive = true; activateTerminal() })
-watch(() => props.active, active => { if (active) activateTerminal() }, { flush: 'post' })
-onDeactivated(() => { viewActive = false })
+watch(() => props.active, active => { if (active) activateTerminal(); else cancelInitial() }, { flush: 'post' })
+onDeactivated(() => { viewActive = false; cancelInitial() })
 watch(() => [props.terminalId, props.restartToken, props.paused], ([terminalId, restartToken, paused], previous) => {
   if (terminalId === previous?.[0] && restartToken === previous?.[1] && paused === previous?.[2]) return
+  cancelInitial()
   void desktopTransport?.close()
   desktopTransport = undefined
   intentionalClose = true
@@ -306,6 +339,7 @@ watch(() => [props.terminalId, props.restartToken, props.paused], ([terminalId, 
   connect()
 })
 onUnmounted(() => {
+  cancelInitial()
   void desktopTransport?.close()
   desktopTransport = undefined
   intentionalClose = true

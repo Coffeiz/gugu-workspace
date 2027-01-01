@@ -153,7 +153,7 @@ html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-co
   letter-spacing: 0.04em;
   user-select: none;
 }
-:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-copy-btn {
+:is(.md-view, .md-preview, .ne-body .ProseMirror) :is(.md-copy-btn, .md-run-btn) {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-primary);
@@ -164,7 +164,7 @@ html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-co
   opacity: 0.7;
   transition: opacity 0.15s;
 }
-:is(.md-view, .md-preview, .ne-body .ProseMirror) .md-copy-btn:hover { opacity: 1; }
+:is(.md-view, .md-preview, .ne-body .ProseMirror) :is(.md-copy-btn, .md-run-btn):hover { opacity: 1; }
 :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-code-block pre {
   margin: 0;
   padding: 9px 12px;
@@ -277,3 +277,5 @@ html[data-theme='dark'] :is(.md-view, .md-preview, .ne-body .ProseMirror) .md-co
 .cm-content .document-find-current {
   background-color: color-mix(in srgb, var(--status-warning) 64%, transparent);
 }
+
+.md-code-header .md-run-btn { margin-inline-end:var(--space-md); }

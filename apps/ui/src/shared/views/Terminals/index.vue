@@ -38,6 +38,19 @@
         </ActionButton>
       </aside>
       <main class="terminal-main terminal-panel glass-card">
+        <ConfirmDialog v-if="draft" :scope="runDialog" teleport-to="body" :confirm-disabled="!draftOption || !ptyEnabled">
+          <div class="shell-draft">
+            <code dir="ltr">{{ draft }}</code>
+            <div class="shell-draft-actions">
+              <span>{{ t('terminalUi.directory') }}</span>
+              <WorkspaceSelectPopup :groups="directories.groups.value" :model-value="draftDirectory"
+                :selected-label="draftOption?.label" :placeholder="t('terminalUi.directory')" :aria-label="t('terminalUi.directory')"
+                @open="directories.refresh" @update:model-value="draftDirectory = $event"
+                @add-workspace="addDraftDirectory" @add-error="showAppError(t('terminalUi.directoryError'))" />
+            </div>
+            <small v-if="draftDirectory.startsWith('project:')">{{ t('terminalUi.projectWarning') }}</small>
+          </div>
+        </ConfirmDialog>
         <div v-if="selected" class="terminal-main-head">
           <div class="terminal-title">
             <div class="terminal-heading">
@@ -74,7 +87,7 @@
         </div>
         <InteractivePtyTerminal v-for="item in mountedPtys" v-show="item.id === selectedId" :key="item.id"
           :desktop="desktop" :directory-id="item.directoryId" :active="item.id === selectedId" :terminal-id="item.id"
-          :paused="stopped(item)" :restart-token="ptyRevisions[item.id] ?? 0"
+          :take-command="takeInitialCommand" :paused="stopped(item)" :restart-token="ptyRevisions[item.id] ?? 0"
           @status="handlePtyStatus" @exit="handlePtyExit" @error="error = $event" />
         <FirstUseEmptyState v-if="selected?.mode === 'interactive-pty' && !ptyEnabled" :title="t(desktop ? 'terminalUi.desktopNative' : 'terminalUi.ptyUnavailable')">
           <template #icon><Icon name="admin.terminal" :size="22" /></template>
@@ -111,11 +124,12 @@
 <script setup lang="ts">
 import WorkspaceSelectPopup from '@/components/common/controls/WorkspaceSelectPopup.vue'
 import { showAppError } from '@/composables/core/useAppToast'
+import { takeShellCommand } from './shellCommand'
 import { useTerminalDirectories } from './useTerminalDirectories'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
 import TerminalSkeleton from './components/TerminalSkeleton.vue'
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onDeactivated, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -123,7 +137,8 @@ import OverflowFadeText from '@/components/common/OverflowFadeText.vue'
 import SessionTitleEdit from '@/components/common/chat/sessions/SessionTitleEdit.vue'
 import InteractivePtyTerminal from './components/InteractivePtyTerminal.vue'
 import { replaceOrAppendTerminalEvent, type TerminalEventView } from './terminalEvents'
-import { confirmDialog } from '@/composables/core/useConfirmDialog'
+import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import { confirmDialog, createConfirmDialogScope } from '@/composables/core/useConfirmDialog'
 import { terminalsApi, type TerminalEventItem, type TerminalItem } from '@/services/api'
 import { useLiveStore } from '@/stores/live'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
@@ -154,6 +169,67 @@ const { t, locale } = useI18n()
 const directories = useTerminalDirectories(props.desktop, terminals, selectedId, bumpPtyRevision)
 const selected = computed(() => terminals.value.find(item => item.id === selectedId.value) ?? null)
 
+const draft = ref('')
+const draftDirectory = ref('personal')
+const draftOption = computed(() => directories.options.value.find(row => row.value === draftDirectory.value))
+const runDialog = createConfirmDialogScope()
+let initial: { id: string; command: string } | undefined
+function takeInitialCommand(id: string) {
+  if (initial?.id !== id) return
+  const command = initial.command
+  initial = undefined
+  return command
+}
+watch(() => route.query.shellDraft, key => {
+  draft.value = takeShellCommand(router, key)
+  draftDirectory.value = 'personal'
+}, { immediate: true })
+onDeactivated(() => { draft.value = ''; initial = undefined })
+watch([draft, loading], ([command, busy], _, cleanup) => {
+  if (!command || busy) return
+  if (!enabled.value || !ptyEnabled.value) {
+    showAppError(t('terminalUi.ptyUnavailable'))
+    draft.value = ''
+    return
+  }
+  cleanup(() => runDialog.cancelAll())
+  void runDraft(command)
+}, { flush: 'post' })
+async function addDraftDirectory(id: string) {
+  await directories.refresh()
+  draftDirectory.value = id
+}
+
+async function runDraft(command: string) {
+  const key = route.query.shellDraft
+  const confirmed = await runDialog.confirm({
+    title: t('terminalUi.reviewCode'), message: t('terminalUi.runWarning'), tone: 'warning',
+    confirmText: t('terminalUi.confirmRun'),
+  })
+  if (disposed || route.query.shellDraft !== key || command !== draft.value) return
+  const option = draftOption.value
+  draft.value = ''
+  if (!confirmed || !option || !ptyEnabled.value) return
+  const valid = () => !disposed && route.query.shellDraft === key && ptyEnabled.value
+  try {
+    let item: TerminalItem
+    if (props.desktop) {
+      item = { ...newDesktopTerminal('idle'), directoryId: option.value }
+    } else {
+      item = await terminalsApi.create({ name: t('terminalUi.defaultName', { number: terminals.value.length + 1 }), mode: 'interactive-pty' })
+      if (!valid() || item.mode !== 'interactive-pty' || item.source !== 'user' || connectedIds.value.has(item.id)) throw new Error()
+      if (option.value !== 'personal') item = await terminalsApi.bindDirectory(item.id, option.value)
+      if (!valid() || connectedIds.value.has(item.id)) throw new Error()
+    }
+    initial = { id: item.id, command }
+    terminals.value = upsertById(terminals.value, item)
+    select(item.id)
+    await nextTick()
+    if (initial) showAppError(t('terminalUi.startFailed'))
+  } catch { showAppError(t('terminalUi.startFailed')) }
+  finally { initial = undefined }
+}
+
 async function load(options: { autoOpen?: boolean } = {}) {
   try {
     const data = await terminalsApi.list()
@@ -162,7 +238,7 @@ async function load(options: { autoOpen?: boolean } = {}) {
     terminals.value = data.items
     const requestedId = typeof route.query.terminalId === 'string' ? route.query.terminalId : null
     if (requestedId && terminals.value.some(item => item.id === requestedId)) selectedId.value = requestedId
-    else if (!selectedId.value || !terminals.value.some(item => item.id === selectedId.value)) selectedId.value = terminals.value[0]?.id ?? null
+    else if (!selectedId.value || !terminals.value.some(item => item.id === selectedId.value)) selectedId.value = draft.value ? null : terminals.value[0]?.id ?? null
     const current = selected.value
     if (options.autoOpen && current?.source === 'user' && current.mode === 'interactive-pty' && ['terminated', 'exited'].includes(current.status)) {
       try {
@@ -458,7 +534,7 @@ let directoryTimer: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   if (!props.desktop) {
     void directories.refresh()
-    void load({ autoOpen: true })
+    void load({ autoOpen: !draft.value })
     return
   }
   await directories.refresh()
@@ -541,6 +617,9 @@ onUnmounted(() => {
 .terminal-status.waiting_confirm { background:var(--status-warning); }
 .terminal-status.failed { background:var(--danger-fg); }
 .terminal-page-error { margin:0 0 var(--space-md); padding:var(--space-sm) var(--space-md); color:var(--danger-fg); font:var(--font-size-sm)/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.shell-draft { display:grid; gap:var(--space-sm); min-width:0; }
+.shell-draft code { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25vh; overflow:auto; background:var(--surface-soft); border-radius:var(--radius-compact); padding:var(--space-sm); }
+.shell-draft-actions { display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap; }
 .terminal-main-head h2 { display:flex; align-items:center; min-width:0; max-width:100%; margin:0; }
 .terminal-title > span { color:var(--content-tertiary); font-size:var(--font-size-xs); }
 .terminal-output { min-height:0; flex:1; display:flex; flex-direction:column; overflow:auto; padding:var(--page-content-inset); background:#101319; color:#e7edf7; font:var(--font-size-ui)/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.01em; }

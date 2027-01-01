@@ -892,3 +892,37 @@ it('生成时智能视图提前排版来源与脚注，保留展开状态，收�
     expect(host.querySelectorAll('.chat-source-pill')).toHaveLength(2)
   } finally { app.unmount() }
 })
+
+it('助手代码块只在输出结束后提供运行入口，路由中不放命令', async () => {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { takeShellCommand } = await import('@/views/Terminals/shellCommand')
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/terminals', name: 'Terminals', component: {} },
+  ] })
+  await router.push('/')
+  const text = ['```sh', 'echo sample', '```', '', '```js', 'echo other', '```'].join('\n')
+  const presenting = shallowRef(true)
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatCitations, {
+    html: renderChatMd(text), text, presenting: presenting.value,
+  }) }).use(i18n).use(createPinia()).use(router)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  try {
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelector('.md-run-btn')).toBeNull()
+    presenting.value = false
+    await nextTick()
+    expect(host.querySelectorAll('.md-copy-btn')).toHaveLength(2)
+    expect(host.querySelectorAll('.md-run-btn')).toHaveLength(1)
+    host.querySelector<HTMLButtonElement>('.md-run-btn')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('Terminals'))
+    expect(router.currentRoute.value.fullPath).not.toContain('sample')
+    const key = router.currentRoute.value.query.shellDraft
+    expect(takeShellCommand(router, key)).toBe('echo sample')
+    expect(takeShellCommand(router, key)).toBe('')
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})

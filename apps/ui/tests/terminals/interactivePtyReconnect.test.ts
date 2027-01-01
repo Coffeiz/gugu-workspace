@@ -47,10 +47,10 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup?.(); cleanup = undefined; vi.unstubAllGlobals(); vi.useRealTimers() })
 
-function render() {
+function render(takeCommand?: () => string) {
   const host = document.createElement('div')
   document.body.append(host)
-  const app = createApp(InteractivePtyTerminal, { terminalId: 'synthetic-terminal' })
+  const app = createApp(InteractivePtyTerminal, { terminalId: 'synthetic-terminal', takeCommand })
   app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { terminalUi: terminalUi['zh-CN'] } } }))
   app.mount(host)
   cleanup = () => { app.unmount(); host.remove() }
@@ -83,4 +83,21 @@ it('连接持续中断时自动重试次数有上限', async () => {
   }
   expect(Socket.connections).toHaveLength(6)
   expect(host.querySelector('button')?.textContent).toContain('重试连接')
+})
+
+it.each([true, false])('首次连接就绪为 %s 时，断线重连不重发代码块命令', async ready => {
+  render(() => 'echo sample')
+  const first = Socket.connections[0]!
+  first.receive({ type: 'status' })
+  expect(first.sent).toEqual([])
+  if (ready) {
+    first.receive({ type: 'ready' })
+    first.receive({ type: 'ready' })
+  }
+  first.end(1006)
+  await vi.advanceTimersByTimeAsync(5000)
+  const second = Socket.connections[1]!
+  second.receive({ type: 'ready' })
+  const inputs = Socket.connections.flatMap(socket => socket.sent).filter((data: any) => data.type === 'input')
+  expect(inputs).toEqual(ready ? [{ type: 'input', data: 'echo sample\r' }] : [])
 })
