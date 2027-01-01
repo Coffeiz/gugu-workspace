@@ -28,10 +28,6 @@ export function handleSmartInteractiveClick(target: EventTarget | null) {
   if (!(target instanceof Element)) return false
   const button = target.closest<HTMLButtonElement>('.chat-smart-layout-view button')
   if (!button) return false
-  if (button.hasAttribute('data-smart-expand')) {
-    button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'))
-    return true
-  }
   if (button.dataset.smartSet) {
     const view = button.closest<HTMLElement>('.chat-smart-layout-view')
     if (!view?.dataset.smartState) return false

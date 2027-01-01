@@ -24,7 +24,7 @@ const inline = new Marked({
   }],
 })
 
-export type RichText = (value: unknown, field: string, limit: number, owner?: object, interactive?: boolean) => string
+export type RichText = (value: unknown, field: string, owner?: object, interactive?: boolean) => string
 
 // 只统计实际展示的文字。链接目标不占正文额度，也不会被拼进提示或属性。
 export function renderSmartInline(value: string, links: boolean) {
@@ -55,7 +55,7 @@ export function renderSmartInline(value: string, links: boolean) {
     }
   }
   const html = new Lexer(inline.defaults).inlineTokens(value).map(t => fragment(t, links, 0)).join('')
-  return { html, length: Array.from(plain).length, plain }
+  return { html, plain }
 }
 
 // 属性只接收可见文字，不能复用含标签的 HTML。

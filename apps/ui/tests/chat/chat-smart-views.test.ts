@@ -1903,28 +1903,19 @@ it('操作行、按钮、标签和恢复内容不激活内链，普通列表拒�
   expect(host.querySelector('td')?.textContent).toBe(link)
 })
 
-it('长文本按可见字符计算，同类提示聚合，展开只影响当前条目且保留原文', async () => {
-  const {handleSmartInteractiveClick} = await import('@/components/common/chat/messages/smart/chatSmartInteractive')
+it('长标题和说明直接显示全文，不增加字数警告或折叠操作', () => {
   const title = '展'.repeat(161)
-  const host = render(`@list("说明", density: dense) {
-  @item("**${title}**")
-  @item("${title}")
-  @item("${'🟢'.repeat(160)}")
+  const detail = '长说明'.repeat(120) + '末尾'
+  const host = render(`@list("说明") {
+  @item("**${title}**", detail: "${detail}")
 }`)
-  expect(host.querySelectorAll('.chat-smart-row')).toHaveLength(3)
-  expect(host.querySelector('[data-smart-density]')).toBeNull()
-  const warning = host.querySelector('[data-smart-warning]')!
-  expect(host.querySelectorAll('[data-smart-warning]')).toHaveLength(1)
-  for (const part of ['2, 3','label','161','160']) expect(warning.textContent).toContain(part)
-  expect(warning.textContent).toContain('density')
-  const buttons = host.querySelectorAll('button[data-smart-expand]')
-  expect(buttons).toHaveLength(2)
-  for (const expanded of ['true','false']) {
-    expect(handleSmartInteractiveClick(buttons[0]!)).toBe(true)
-    expect(buttons[0]!.getAttribute('aria-expanded')).toBe(expanded)
-    expect(buttons[1]!.getAttribute('aria-expanded')).toBe('false')
-    expect(host.querySelector('.chat-smart-row strong strong')?.textContent).toBe(title)
-  }
+  expect(host.querySelector('.chat-smart-row strong strong')?.textContent).toBe(title)
+  expect(host.querySelector('.chat-smart-list-detail')?.textContent).toBe(detail)
+  expect(host.querySelector('[data-smart-warning],button')).toBeNull()
+  const invalid = render(`@list("说明", density: dense) {
+  @item("${title}")
+}`)
+  expect(invalid.querySelector('[data-smart-warning]')?.textContent).toContain('density')
 })
 
 it('已知行样式降级保留内容，错误行为字段仍然隔离，超限地址只保留文字', () => {

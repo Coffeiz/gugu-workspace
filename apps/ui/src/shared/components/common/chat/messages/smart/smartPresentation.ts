@@ -10,8 +10,8 @@ export function iconSlot(value: unknown) {
 
 // 标题使用所在组件的语义标签。所有文字都经过转义，不接收模型生成的 HTML。
 export function smartHeading(node: SmartNode, rich: RichText, tag: 'h4' | 'figcaption' | 'caption' | 'summary' = 'h4', fallback = '') {
-  const label = typeof node.label === 'string' ? rich(node.label, 'label', 160, node, tag === 'summary') : fallback
-  const detail = typeof node.detail === 'string' ? rich(node.detail, 'detail', 320, node, tag === 'summary') : ''
+  const label = typeof node.label === 'string' ? rich(node.label, 'label', node, tag === 'summary') : fallback
+  const detail = typeof node.detail === 'string' ? rich(node.detail, 'detail', node, tag === 'summary') : ''
   if (!label && !detail) return ''
   const arrow = tag === 'summary' ? '<span data-smart-chevron aria-hidden="true"></span>' : ''
   const description = detail ? `<span class="smart-heading-detail">${detail}</span>` : ''

@@ -6,7 +6,7 @@ import { isSmartColor } from './smartColors'
 export type SmartWarning =
   | { kind: 'recovery'; line: number; omitted: number[] }
   | { kind: 'layout'; line: number; field: string }
-  | { kind: 'icon' | 'color' | 'length' | 'syntax' | 'link'; line: number }
+  | { kind: 'icon' | 'color' | 'syntax' | 'link'; line: number }
   | { kind: 'row'; line: number; hint?: Hint; params?: Record<string, string> }
 export type Hint = 'iconHint' | 'svgHint' | 'countHint' | 'syntaxHint' | 'whenHint' | 'referenceHint' | 'gridHint'
   | 'actionHint' | 'idHint' | 'filterHint' | 'sourceHint' | 'bindingHint' | 'sumHint' | 'stateHint'
