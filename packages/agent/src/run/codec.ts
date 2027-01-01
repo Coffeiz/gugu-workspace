@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import type { RunCheckpoint, RunEvent, RunIdentity } from '../models.js'
 
+const maxPackedContextBytes = 32 * 1024 * 1024
 const encryptionInfo = Buffer.from('gugu-agent-run-store-v1', 'utf8')
 export function assertRunIdentity(identity: RunIdentity): void {
   if (!identity.ownerId || !identity.runId || identity.runId.length > 128) throw new TypeError('Agent run 身份无效')
@@ -26,13 +28,23 @@ function deriveKey(secretKey: string): Buffer {
 export function createAgentRunCodec(secretKey: string) {
   if (!secretKey) throw new TypeError('Agent run 加密密钥不能为空')
   const key = deriveKey(secretKey)
-  function encrypt(identity: RunIdentity, kind: PayloadKind, id: string, value: unknown) {
+  function encrypt(identity: RunIdentity, kind: PayloadKind, id: string, value: unknown, compress = false) {
     assertRunIdentity(identity)
     const json = JSON.stringify(value)
     if (json === undefined) throw new TypeError('Agent run 状态无法序列化')
     const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce)
     cipher.setAAD(aad(identity, kind, id))
-    return { nonce, payload: Buffer.concat([cipher.update(json, 'utf8'), cipher.final(), cipher.getAuthTag()]) }
+    // 仅桌面检查点后台线程启用。小记录和超出解压预算的记录沿用原格式。
+    let packed: Buffer | undefined
+    if (compress && json.length >= 16_384) {
+      const bytes = Buffer.byteLength(json)
+      if (bytes <= maxPackedContextBytes) {
+        const candidate = gzipSync(json, { level: 1 })
+        if (candidate.length < bytes) packed = candidate
+      }
+    }
+    const ciphertext = packed ? cipher.update(packed) : cipher.update(json, 'utf8')
+    return { nonce, payload: Buffer.concat([ciphertext, cipher.final(), cipher.getAuthTag()]) }
   }
   function decrypt<T>(identity: RunIdentity, kind: PayloadKind, id: string, nonce: Uint8Array, payload: Uint8Array): T {
     assertRunIdentity(identity)
@@ -40,14 +52,17 @@ export function createAgentRunCodec(secretKey: string) {
     try {
       const input = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength), decipher = createDecipheriv('aes-256-gcm', key, nonce)
       decipher.setAAD(aad(identity, kind, id)); decipher.setAuthTag(input.subarray(-16))
-      const plaintext = decipher.update(input.subarray(0, -16))
+      let plaintext = decipher.update(input.subarray(0, -16))
       decipher.final() // GCM 校验通过后才能解析明文。
+      // gzip 魔数不可能是 JSON 开头，旧库可以直接读取。先认证再解压。
+      if (kind === 'checkpoint_context' && plaintext[0] === 0x1f && plaintext[1] === 0x8b)
+        plaintext = gunzipSync(plaintext, { maxOutputLength: maxPackedContextBytes })
       return JSON.parse(plaintext.toString('utf8')) as T
     } catch { throw new Error('Agent run 状态无法安全解密') }
   }
   return {
-    encryptCheckpointContext(identity: RunIdentity, version: number, value: unknown) {
-      return encrypt(identity, 'checkpoint_context', String(version), value)
+    encryptCheckpointContext(identity: RunIdentity, version: number, value: unknown, compress = false) {
+      return encrypt(identity, 'checkpoint_context', String(version), value, compress)
     },
     decryptCheckpointContext<T>(identity: RunIdentity, version: number, nonce: Uint8Array, payload: Uint8Array): T {
       return decrypt<T>(identity, 'checkpoint_context', String(version), nonce, payload)

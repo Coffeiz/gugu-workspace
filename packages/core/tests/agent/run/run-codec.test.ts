@@ -56,3 +56,20 @@ describe('Agent Run codec', () => {
     expect(() => createAgentRunCodec('错误密钥').decryptCheckpoint(identity, 2, state.nonce, state.payload)).toThrow('无法安全解密')
   })
 })
+
+it('桌面大上下文后台压缩后可恢复，兼容旧密文并拒绝篡改与跨版本读取', async () => {
+  const background = createBackgroundCheckpointCodec(secret)
+  const codec = createAgentRunCodec(secret)
+  const context = { history: '合成上下文'.repeat(20000) }
+  const old = legacy(context, 'checkpoint_context', '2')
+  const packed = await background.encryptContext(identity, 2, context, true)
+  expect(packed.payload.byteLength).toBeLessThan(old.payload.byteLength)
+  for (const entry of [packed, old]) {
+    expect(codec.decryptCheckpointContext(identity, 2, entry.nonce, entry.payload)).toEqual(context)
+    expect(() => codec.decryptCheckpointContext(identity, 3, entry.nonce, entry.payload)).toThrow('无法安全解密')
+  }
+  const head = await background.encrypt({ ...checkpoint, sqliteContextVersion: 2 } as RunCheckpoint<unknown>)
+  expect((await background.decrypt(identity, 2, head.nonce, head.payload, packed)).context).toEqual(context)
+  packed.payload[0] = packed.payload[0]! ^ 1
+  await expect(background.decrypt(identity, 2, head.nonce, head.payload, packed)).rejects.toThrow('无法安全处理')
+})

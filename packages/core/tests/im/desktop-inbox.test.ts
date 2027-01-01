@@ -825,3 +825,30 @@ it.each(['c2c', 'group'])('%s 重启后只允许原发起人的新消息取消�
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it('桌面历史先排除内部消息再分页，跨页不重不漏且不越过账号范围', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-history-page-'))
+  const path = join(directory, 'test.db')
+  try {
+    await initializeSqlite(path)
+    const { ownerId, runtime } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成分页'))
+      const read = (before?: number) => readDesktopAgentHistoryPage(db, ownerId, session.id, before)
+      expect((await read()).messages).toEqual([])
+      await sql`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<45)
+        INSERT INTO agent_messages(session_id,message_seq,role,content,created_at)
+        SELECT ${session.id},i,CASE WHEN i%2=0 THEN 'system' ELSE 'user' END,cast(i AS TEXT),datetime('now')
+        FROM n ORDER BY i DESC`.execute(db)
+      const first = await read()
+      expect(first.pagination).toMatchObject({ oldestId: 7, hasMore: true })
+      expect(first.messages.map(m => m.text)).toEqual(Array.from({ length: 20 }, (_, i) => String(7 + 2 * i)))
+      const second = await read(first.pagination.oldestId!)
+      expect(second.messages.map(m => m.text)).toEqual(['1', '3', '5'])
+      expect(second.pagination.hasMore).toBe(false)
+      await expect(readDesktopAgentHistoryPage(db, '11111111-1111-4111-8111-111111111111', session.id))
+        .rejects.toMatchObject({ code: 'not_found' })
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

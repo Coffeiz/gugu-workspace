@@ -124,7 +124,7 @@ export function createSqliteAgentRunStore<C>(
     const shell = { ...checkpoint, context: null, sqliteContextVersion: contextVersion }
     const [record, context] = await Promise.all([
       checkpoints.encrypt(shell),
-      reusedVersion === undefined ? checkpoints.encryptContext(checkpoint.identity, contextVersion, checkpoint.context) : undefined,
+      reusedVersion === undefined ? checkpoints.encryptContext(checkpoint.identity, contextVersion, checkpoint.context, true) : undefined,
     ])
     return { ...record, context, contextVersion }
   }

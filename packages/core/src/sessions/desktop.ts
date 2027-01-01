@@ -312,13 +312,17 @@ export async function readDesktopAgentHistoryPage(
       m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status,
       json_extract(CASE WHEN json_valid(m.run_outcome) THEN m.run_outcome END,'$.errorCode') AS error_code
     FROM selected s
-    LEFT JOIN agent_messages m ON m.session_id = s.id
-      AND ${desktopDisplayMessage}
-      AND (${before ?? null} IS NULL OR m.message_seq < ${before ?? null})
+    -- 先按会话序号倒序取一页及探测行，避免把全部历史关联运行记录后再排序。
+    LEFT JOIN agent_messages m ON m.id IN (
+      SELECT m.id FROM agent_messages m
+      WHERE m.session_id = s.id AND ${desktopDisplayMessage}
+        ${before === undefined ? sql`` : sql`AND m.message_seq < ${before}`}
+      ORDER BY m.message_seq DESC LIMIT 21
+    )
     LEFT JOIN agent_run_admissions a ON a.user_id=s.user_id AND a.session_id=s.id AND a.user_message_id=m.id
     LEFT JOIN agent_run_checkpoints c ON (c.user_id,c.session_id,c.run_id)=(a.user_id,a.session_id,a.run_id)
     LEFT JOIN agent_run_controls d ON (d.user_id,d.session_id,d.run_id)=(a.user_id,a.session_id,a.run_id)
-    ORDER BY m.message_seq DESC LIMIT 21`.execute(db)
+    ORDER BY m.message_seq DESC`.execute(db)
   if (!result.rows.length) throw new CoreError('not_found', '会话不存在')
   const page = result.rows.slice(0, 20)
   const mentionNames = new Map<string, string>()
