@@ -1,3 +1,4 @@
+import { recordAgentObservation } from '@gugu/agent/observation'
 import { createAgentRagContextBuilder } from '@gugu/core/agent/rag'
 import { createImMemoryContextSource } from '@gugu/core/im/memory-source'
 import { desktopImGroupRunEvent } from '@gugu/core/host/im'
@@ -164,6 +165,7 @@ export function createDesktopContextSource(options: {
 }
 
 export function createDesktopRunContextLoader(options: {
+  observation: AgentObservationPort | undefined
   db: SqlDataRuntime['db']
   ownerId: string
   contextState: DesktopContextState
@@ -198,8 +200,16 @@ export function createDesktopRunContextLoader(options: {
     preferences, embedding, memoryFiles, resolveProxy, recordMemoryRevision, buildSystemPrompt, sceneBuiltins,
     configuredTools, groupSkillRegistry, loadMailPrompt, readMcpServices, digest } = options
   const load: AgentRuntimeOptions['context']['load'] = async (identity, signal) => {
+    const startedAt = Date.now()
+    const durations: Record<string, number> = {}
+    const timed = async <T>(name: string, operation: () => Promise<T>) => {
+      if (!options.observation) return operation()
+      const start = performance.now()
+      try { return await operation() }
+      finally { durations[name] = Math.round(performance.now() - start) }
+    }
     contextState.boundIdentity = identity
-    if (privateImChat && !await desktopPrivateImOwner(identity, signal))
+    if (privateImChat && !await timed('im_owner_ms', () => desktopPrivateImOwner(identity, signal)))
       throw new CoreError('conflict', 'IM 私聊绑定已变更')
     if (groupChat) {
       contextState.stylePreferences = await readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles, true)
@@ -221,19 +231,19 @@ export function createDesktopRunContextLoader(options: {
       return { ...loaded, capabilities: { toolNames: visible.map(tool => tool.name), tools:visible, collaborationGrants:grants },
         input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
     }
-    const turn = await sessionSource.currentTurn(identity, signal)
+    const turn = await timed('turn_ms', () => sessionSource.currentTurn(identity, signal))
     // 并行读取彼此独立的上下文段（记忆、概览、偏好、IM 渠道与邮箱提示），缩短首轮准备耗时。
     const [memoryResult, overviewData, stylePreferences, imChannels, mailPrompt] = await Promise.all([
-      readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy),
-      readSqliteAgentOverviewData(db, identity, contextState.timezone, signal),
-      readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles),
+      timed('memory_ms', () => readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy)),
+      timed('overview_ms', () => readSqliteAgentOverviewData(db, identity, contextState.timezone, signal)),
+      timed('style_ms', () => readSqliteAgentStylePreferences(db, identity, signal, preferenceFiles)),
       selection.contextPolicy.loadOwnerContext
         ? (async () => {
           if (!await authorizeContext(identity)) throw new CoreError('conflict', '当前运行无权读取 IM 渠道')
-          return readImChannels(signal)
+          return timed('im_ms', () => readImChannels(signal))
         })()
         : Promise.resolve(undefined),
-      loadMailPrompt(identity, signal),
+      timed('mail_ms', () => loadMailPrompt(identity, signal)),
     ])
     const { memory, revision } = memoryResult
     recordMemoryRevision(revision)
@@ -245,12 +255,12 @@ export function createDesktopRunContextLoader(options: {
     contextState.contextRevision = Number.parseInt(digest([revision, mailPrompt, contextState.overviewData, contextState.filesOverview, contextState.stylePreferences, contextState.imChannels, contextState.timezone]).slice(0, 12), 16)
     const directoryId = selection.workspaceBinding?.directory_id
     const [loaded, instructions, tools, reminders] = await Promise.all([
-      source.load(identity, signal),
+      timed('source_ms', () => source.load(identity, signal)),
       typeof directoryId === 'string'
-        ? hostRequest('agent.files.workspaceInstructions', { directoryId }, signal)
+        ? timed('instructions_ms', () => hostRequest('agent.files.workspaceInstructions', { directoryId }, signal))
         : Promise.resolve(undefined),
-      configuredTools(identity),
-      readRequestReminders(identity, signal),
+      timed('tools_ms', () => configuredTools(identity)),
+      timed('reminders_ms', () => readRequestReminders(identity, signal)),
     ])
     signal?.throwIfAborted()
     if (typeof instructions === 'string')
@@ -260,8 +270,16 @@ export function createDesktopRunContextLoader(options: {
       loaded.input.systemPrompt = assembleSubagentCatalog(loaded.input.systemPrompt, builtinSubagentCatalog)
     }
     const mcpReminder = ['search_tools', 'call_tool'].every(name => toolNames.includes(name))
-      ? mcpServiceReminder(await readMcpServices(identity.ownerId)) : ''
+      ? mcpServiceReminder(await timed('mcp_ms', () => readMcpServices(identity.ownerId))) : ''
     const { capabilities, visible } = projectToolCatalog(preferences, tools, mcpReminder)
+    if (options.observation) {
+      const at = Date.now()
+      recordAgentObservation(options.observation, {
+        identity, kind: 'context', name: 'Desktop context load', at, startedAt, endedAt: at,
+        durationMs: Math.max(0, at - startedAt), status: 'success', attributes: durations,
+        spanId: identity.runId + ':desktop-load', parentSpanId: identity.runId,
+      })
+    }
     return { ...loaded, capabilities, input: {
       ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders],
       ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),

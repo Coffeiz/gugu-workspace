@@ -783,6 +783,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             continue
           }
         }
+        const roundStarted = state.phase === 'idle' && ports.observation ? observedAt() : undefined
         if (state.phase === 'tools') {
           try {
             await checkCancellation()
@@ -995,6 +996,15 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           continue
         }
         if (state.phase === 'idle') {
+          let previous = roundStarted
+          const timings: Record<string, number> = {}
+          const mark = (key: string) => {
+            if (previous === undefined) return
+            const now = observedAt()
+            timings[key] = Math.max(0, now - previous)
+            previous = now
+          }
+          mark('cancel_lease_ms')
           if (state.maxRounds !== null && state.round >= state.maxRounds) {
             logRun(identity, 'warn', 'agent.run.round_limit', state.round, { used: state.round, limit: state.maxRounds })
             yield await finish('failed', 'round_limit', '运行已达到执行轮次上限。')
@@ -1073,14 +1083,18 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             else if (adjusted.context !== state.context)
               await commit({ context: adjusted.context })
           }
+          mark('compaction_ms')
           let nextContext: C = state.context
           const steered = ports.context.appendSteeredInput
             ? await ports.store.readSteeredInput?.(identity) ?? [] : []
+          mark('steering_ms')
           const finals = queuedFinals ?? (state.acceptsSubagentFinals ? await ports.store.readSubagentFinals?.(identity) : undefined) ?? []
           queuedFinals = undefined
+          mark('subagent_ms')
           // 已登记的回执由宿主按会话鉴权。后续禁用等待工具也必须消费，避免反复唤醒。
           const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox || ports.store.readBackgroundWaitTarget ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
           queuedInbox = undefined
+          mark('inbox_ms')
           if ((finals.length || messages.length) && !ports.context.appendReminder)
             throw new AgentRunError('invalid_state', '运行不支持追加消息')
           const followups = [...(state.childFollowups ?? [])]
@@ -1113,11 +1127,19 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               toolResult: projectPersistentToolResult({ ...result, ...(deliveryRunId && { run_id: deliveryRunId }) }, true),
             }, { anchorMessageId: state.anchorMessageId, now: ports.clock.now() })
           }
-          yield (await commit({ context: nextContext, displayTimeline, ...(followups.length && { childFollowups: followups }), phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
+          mark('append_ms')
+          // 空轮次只更新状态和事件，复用已持久化的上下文密文。追加输入时仍原子提交新上下文。
+          const changed = steered.length || messages.length || finals.length
+          const roundEvent = (await commit({ ...(changed ? { context: nextContext } : {}), displayTimeline, ...(followups.length && { childFollowups: followups }), phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
             ...(state.persistentUntil && { persistentUntil: state.round === 0 || state.persistentRenewal ? null : state.persistentUntil }),
             ...(finals.length ? { subagentDisplays: displayTimeline.slice(state.displayTimeline.length) } : {}),
             ...(steered.length ? { steered: steered.map(({ key, text }) => ({ key, text })) } : {}),
           }, null, null, finals.map(result => result.deliveryRunId ? `run:${result.deliveryRunId}` : result.childId), messages.map(item => item.id), steered.map(item => item.key)))!
+          mark('commit_publish_ms')
+          yield roundEvent
+          mark('consumer_ms')
+          if (roundStarted !== undefined)
+            observePhase(identity, 'Agent round preparation', roundStarted, roundEvent.round, 'success', timings)
           providerRecovery = false
         }
         const providerLifetime = providerStreamLifetime(controller.signal)

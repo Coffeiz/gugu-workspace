@@ -297,11 +297,14 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     try {
       const base = target.base.replace('http:', 'https:')
       await expect(requestJson(deps(transport), { url: base, method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).resolves.toEqual({ tls: true })
-      const pooled = { url: base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
+      const timings: ProviderConnectionTiming[] = []
+      const pooled = { onTiming: (value: ProviderConnectionTiming) => timings.push(value), url: base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
       for (let i = 0; i < 3; i++) {
         await expect(requestJson(deps(transport), pooled, new AbortController().signal)).resolves.toEqual({ tls: true })
       }
       expect(connects).toBe(2)
+      expect(timings.filter(value => value.dnsLoopActiveMs !== undefined)).toHaveLength(3)
+      expect(timings.filter(value => value.tunnelLoopActiveMs !== undefined)).toHaveLength(1)
       // 通过真实 CONNECT 验证网页抓取和下载保留签名，普通模型请求仍拒绝同一地址。
       const signed = '/detail?token=a%2Fb%3D&acToken=sample&dep=SHA'
       const url = base + signed

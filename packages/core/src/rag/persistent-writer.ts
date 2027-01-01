@@ -92,6 +92,17 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
     if(row){
      // 相同投影不推进索引水位，也不触发快照失效。
      if(sameProjection(row,projection,backend))continue
+     // SQLite 会话追加消息不应重写全历史。这里保留消息投影生成时的会话时间，
+     // 列表和搜索的当前时间由 agent_sessions 提供。仍逐字段校验正文、上下文与授权。
+     if(backend==='sqlite' && sourceType==='conversation' && doc.metadata?.kind==='message'
+       && row.deleted_at===null && row.metadata_json!==projection.metadata_json){
+      let prior: { session_updated_at?: unknown } | null = null
+      try { prior=JSON.parse(row.metadata_json) }
+      catch { /* 无法核对旧元数据时，按下方正常写入完整投影。 */ }
+      if(typeof prior?.session_updated_at==='string' && sameProjection(row,{
+       ...projection,metadata_json:JSON.stringify({...doc.metadata,session_updated_at:prior.session_updated_at}),
+      },backend))continue
+     }
      await trx.updateTable('knowledge_index_entries').set({...projection,deleted_at:null,indexed_at:stamp})
       .where('id','=',row.id).where('owner_user_id','=',owner).execute()
      updated++

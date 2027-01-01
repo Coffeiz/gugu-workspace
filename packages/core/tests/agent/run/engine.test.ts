@@ -14,6 +14,22 @@ import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
 describe('Harness Run生命周期与持久化边界', () => {
+  it('无追加输入时沿用已提交上下文，首轮准备耗时不包含模型生成', async () => {
+    const f = fixture()
+    const record = vi.fn()
+    f.ports.observation = { record }
+    const result = await collect(createAgentRunner(f.ports).start(identity))
+    expect(result.state.status).toBe('completed')
+    const start = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) =>
+      change.events.some(event => event.type === 'round_start'))?.[0]
+    expect(start?.reuseCheckpointContext).toBe(true)
+    expect(start?.checkpoint.context).toEqual(vi.mocked(f.ports.provider.stream).mock.calls[0]?.[0].context)
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Agent round preparation', round: 1,
+      attributes: expect.objectContaining({ inbox_ms: expect.any(Number), commit_publish_ms: expect.any(Number) }),
+    }))
+  })
+
   it('引导提前结束慢模型输出，并在同一运行的下一轮读入', async () => {
     const f = fixture()
     const input = { key: 1, text: '调整方向', attachments: [], references: [] }
@@ -39,6 +55,9 @@ describe('Harness Run生命周期与持久化边界', () => {
       },
     }))
     const result = await collect(f.harness.start(identity))
+    const steered = vi.mocked(f.ports.store.commit).mock.calls.find(([change]) => change.steeredInputKeys?.includes(input.key))?.[0]
+    expect(steered?.reuseCheckpointContext).toBe(false)
+    expect(steered?.checkpoint.context).toContain(input.text)
     expect(aborted).toBe(true)
     expect(result.state.status).toBe('completed')
     expect(result.events.filter(event => event.type === 'round_start').at(-1)?.payload.steered)

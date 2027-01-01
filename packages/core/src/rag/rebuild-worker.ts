@@ -5,7 +5,7 @@ import { dataContext } from '../contracts/index.js'
 import { createSqlRagPersistentIndexWriter } from './persistent-writer.js'
 import type { RagDocument } from '@gugu/agent/rag/contracts'
 
-export type RagRebuildSource = (owner:string,sourceId:string|null,signal?:AbortSignal)=>Promise<readonly RagDocument[]>
+export type RagRebuildSource = (owner:string,sourceId:string|null,signal?:AbortSignal,reportSnapshot?:(revision:string)=>void)=>Promise<readonly RagDocument[]>
 type Job={id:number;user_id:string;source_type:string;source_id:string;pending_source_ids:unknown;generation:number;attempts:number;lease_until:string}
 function ids(value:unknown):string[] {
  const parsed=typeof value==='string'?JSON.parse(value):value
@@ -39,7 +39,11 @@ export function createSqlRagRebuildWorker(db:Kysely<any>,backend:'postgres'|'sql
   const owner=backend==='sqlite'&&/^[0-9a-f]{32}$/iu.test(rawOwner)?rawOwner.replace(/^(........)(....)(....)(....)(............)$/u,'$1-$2-$3-$4-$5'):rawOwner
   try{
    const sourceId=ids(job.pending_source_ids)[0]||job.source_id||null
-   const documents=await sources[job.source_type]!(owner,sourceId,signal)
+   let snapshotRevision: string | undefined
+   const source = sources[job.source_type]!
+   const documents = backend === 'sqlite' && job.source_type === 'memory'
+     ? await source(owner, sourceId, signal, revision => { snapshotRevision = revision })
+     : await source(owner, sourceId, signal)
    signal?.throwIfAborted()
    // Memory rebuild reads the complete owner index, so its write must replace the whole
    // owner/source projection even when an upstream event carries one leaf source id.
@@ -55,7 +59,9 @@ export function createSqlRagRebuildWorker(db:Kysely<any>,backend:'postgres'|'sql
      const finish=stamp(clock())
      if(finish>=lease)throw new Error('RAG 任务租约已失效')
      const pending=ids(job.pending_source_ids).filter(id=>id!==sourceId),next=pending.length?'queued':'ready'
-     await sql`UPDATE rag_index_jobs SET status=${next},completed_generation=${job.generation},pending_source_ids=${JSON.stringify(pending)},next_attempt_at=${pending.length?finish:null},lease_until=NULL,last_error_code=NULL,last_succeeded_at=${finish},updated_at=${finish} WHERE id=${job.id} AND generation=${job.generation}`.execute(tx)
+     // 只在同一份快照的投影和任务收据共同提交时记录版本；失败、过期或撤回不发布。
+     const snapshot = snapshotRevision === undefined ? sql`` : sql`version=${snapshotRevision},`
+     await sql`UPDATE rag_index_jobs SET ${snapshot} status=${next},completed_generation=${job.generation},pending_source_ids=${JSON.stringify(pending)},next_attempt_at=${pending.length?finish:null},lease_until=NULL,last_error_code=NULL,last_succeeded_at=${finish},updated_at=${finish} WHERE id=${job.id} AND generation=${job.generation}`.execute(tx)
     },
    },signal)
    return 'ready'
@@ -109,6 +115,18 @@ export async function enqueueAgentRagRebuildInTransaction(db:Kysely<any>,backend
  const owner=backend==='sqlite'?normalized.replaceAll('-',''):normalized
  if(!REBUILDABLE_AGENT_RAG_SOURCES.has(sourceType))throw new Error('RAG 索引来源无效')
  await enqueueAgentRagRebuildTx(db,owner,sourceType)
+}
+
+// 仅用于运行时观察到的本地记忆快照。显式修改、撤回与忘记仍走原来的即时失效事务。
+export async function reconcileSqliteMemoryIndex(tx: Transaction<any>, rawOwner: string, revision: string | number, warmVectors: boolean) {
+ const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
+ const { rows } = await sql`SELECT 1 FROM rag_index_jobs WHERE user_id=${owner} AND source_type='memory'
+   AND status='ready' AND generation=completed_generation AND version=${String(revision)} AND version<>''`.execute(tx)
+ if (!rows.length) return enqueueAgentRagRebuildTx(tx, owner, 'memory')
+ // 向量配置变化只需要预热；相同版本的词法投影在此期间仍有效。
+ if (warmVectors) await sql`UPDATE rag_index_jobs SET status='queued',generation=generation+1,
+   next_attempt_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,attempts=0
+   WHERE user_id=${owner} AND source_type='memory'`.execute(tx)
 }
 
 /** 普通回复只重建发生变化的会话。首次建库和已排队的完整重建必须覆盖所有会话。 */

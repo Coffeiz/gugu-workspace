@@ -206,8 +206,8 @@ const timingOutcome: Record<string, string> = {
 const timingFields = [
   ['requestStartMs', '进入模型流程至本次请求'], ['proxyResolutionMs', '代理选择（含宿主往返）'],
   ['proxyLoopActiveMs', '其中请求线程事件循环活跃'],
-  ['dnsMs', 'DNS 解析与校验'], ['poolWaitMs', '连接池等待'],
-  ['proxyTunnelMs', '代理隧道建立（含握手）'], ['tcpConnectMs', 'TCP 建连'], ['tlsHandshakeMs', 'TLS 握手'],
+  ['dnsMs', 'DNS 解析与校验'], ['dnsLoopActiveMs', 'DNS 期间事件循环活跃'], ['poolWaitMs', '连接池等待'],
+  ['proxyTunnelMs', '代理隧道建立（含握手）'], ['tunnelLoopActiveMs', '隧道建立期间事件循环活跃'], ['tcpConnectMs', 'TCP 建连'], ['tlsHandshakeMs', 'TLS 握手'],
   ['responseHeadersMs', '请求至响应头'], ['firstStreamEventMs', '请求至首个流事件'],
   ['firstThinkingMs', '请求至首次思考'], ['firstVisibleTokenMs', '请求至首个可见文本'], ['streamEndMs', '请求至流处理结束'],
 ] as const

@@ -179,26 +179,23 @@ export function createSqliteAgentMemoryVectorSearch(ownerId: string, patterns: M
 }
 
 /** 桌面本地 RAG 的受限记忆文件投影；只映射固定目标，不接受任意路径。 */
-export function createSqliteAgentMemoryRagStorage(db: Kysely<Database>, disk?: DesktopMemoryFiles) {
+export async function createSqliteAgentMemoryRagStorage(db: Kysely<Database>, owner: string, signal?: AbortSignal, disk?: DesktopMemoryFiles) {
+  const ownerId = dataContext(owner).ownerId
+  const snapshot = await readSqliteAgentMemorySnapshot(db, ownerId, signal, disk)
   const files = new Map([
     ['profile.json', 'profile'], ['pattern.json', 'pattern'], ['facts.json', 'facts'],
     ['memory.md', 'memory'], ['daily.md', 'daily'],
   ])
   return {
+    revision: snapshot.revision,
     async readText(input: { ownerId: string; key: string; maxChars: number; signal?: AbortSignal }): Promise<string | null> {
       input.signal?.throwIfAborted()
-      const ownerId = dataContext(input.ownerId).ownerId
+      if (dataContext(input.ownerId).ownerId !== ownerId) return null
       const prefix = `${input.ownerId}/.agent/memories/`
       if (!input.key.startsWith(prefix)) return null
       const target = files.get(input.key.slice(prefix.length))
       if (!target) return null
-      const { rows } = await sql<{ body: string }>`SELECT body FROM desktop_agent_memory
-        WHERE user_id=${ownerId.replaceAll('-', '')} AND target=${target}
-        UNION ALL
-        SELECT body FROM desktop_agent_memory_documents
-        WHERE user_id=${ownerId.replaceAll('-', '')} AND target=${target} LIMIT 1`.execute(db)
-      input.signal?.throwIfAborted()
-      return (rows[0]?.body ?? (disk?.ownerId === ownerId ? await disk.readTarget(target) : undefined))?.slice(0, input.maxChars) ?? null
+      return snapshot.files[target]?.slice(0, input.maxChars) ?? null
     },
   }
 }

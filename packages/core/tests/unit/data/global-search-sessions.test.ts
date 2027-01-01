@@ -862,6 +862,16 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
    const aborted=new AbortController();aborted.abort();await expect(source(ownerId,null,aborted.signal)).rejects.toThrow()
    expect((await sql<{status:string}>`SELECT status FROM rag_index_jobs WHERE source_type='conversation'`.execute(runtime.db)).rows[0]?.status).toBe('ready')
    const refresh = createSqlRagRebuildWorker(runtime.db, 'sqlite', { conversation: source })
+   // 只改变会话更新时间，不应重写所有消息分块。后续编辑和压缩仍要更新邻接上下文。
+   const messageStamps = async () => (await sql`SELECT source_id,indexed_at FROM knowledge_index_entries
+     WHERE source_id IN ('302','303') AND deleted_at IS NULL ORDER BY source_id`.execute(runtime.db)).rows
+   const before = await messageStamps()
+   await runtime.db.transaction().execute(async tx => {
+    await sql`UPDATE agent_sessions SET updated_at='2026-01-02 00:00:00.000000' WHERE id=31`.execute(tx)
+    await enqueueSqliteSessionIndex(tx, ownerId, 31, 1)
+   })
+   expect(await refresh()).toBe('ready')
+   expect(await messageStamps()).toEqual(before)
    await runtime.db.transaction().execute(async tx => {
     await sql`UPDATE agent_sessions SET baseline_message_seq=2 WHERE id=31`.execute(tx)
     await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)

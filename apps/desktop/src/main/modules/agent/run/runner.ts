@@ -33,7 +33,7 @@ import {
 import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import {
-  cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId,
+  cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, desktopModelIdleMs, isCloudModelId,
   isDesktopByokModelId, isDesktopHttpModelGateway,
 } from '@gugu/core/desktop/model-transport'
 import { readSqliteOwnerStylePreferences } from '@gugu/core/host/context'
@@ -170,7 +170,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   promptDirectory: string) {
   const { db } = core
   // 仅在同一桌面账号工作区中复用静态凭据的传输；账号切换关闭整个旧工作区。
-  const workspaceTransportPool = new ProviderClientPool<ProviderTransport & { close(): Promise<void> }>({ idleCloseMs: 30_000 })
+  const workspaceTransportPool = new ProviderClientPool<ProviderTransport & { close(): Promise<void> }>({ idleCloseMs: desktopModelIdleMs })
   const preferenceFiles = createLocalPreferenceTextFiles(dirname(databasePath))
   const moveShellTargetToTrash = (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) =>
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
@@ -1409,7 +1409,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       credential: describeSqliteMcpCredential, authorization: unavailable,
     }, askUserPolicy))
     const runContext = createDesktopRunContextLoader({
-      db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat: imChatType === 'c2c',
+      db, ownerId, observation, contextState, selection, source, contextBuilder, sessionSource, privateImChat: imChatType === 'c2c',
       groupChat: Boolean(groupTools), canDelegate: Boolean(delegation), desktopPrivateImOwner, authorizeContext,
       readImChannels, hostRequest, preferenceFiles, preferences, embedding, memoryFiles,
       async readRequestReminders(identity, signal) {
@@ -1437,7 +1437,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const embeddingChanged = ragWorker.updateEmbedding(embedding, resolveProxy)
           if (ragWorker.lastMemoryRevision !== revision || embeddingChanged) {
             // 这里只登记运行时发现的刷新需求，显式记忆写入仍在原事务更新持久队列。
-            runMemoryRebuild = { revision, generation: embeddingGenerationAtStart }
+            runMemoryRebuild = { revision, generation: embeddingGenerationAtStart, warmVectors: embeddingChanged }
           }
         }
       },

@@ -3,6 +3,8 @@ import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
 import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
 
+// 工作区与代理套接字共用同一空闲期限。服务端可提前关闭，切换账号仍立即释放。
+export const desktopModelIdleMs = 180_000
 export const desktopCloudInferencePath = '/api/v1/desktop/inference/v1'
 
 export function cloudModelPresetId(value: unknown): string | undefined {
@@ -51,7 +53,12 @@ export function createDesktopRunModelTransport(
   // 直连网关前由宿主校验当前账号和完整请求地址。
   const directRelay = isDesktopHttpModelGateway(modelId, endpoint)
   const base = createNodeProviderTransportFactory(directRelay
-    ? desktopTransportOptions(true) : { ...desktopModelTransportOptions(config, resolveProxy), ...(accountRef ? { allowLocal: true } : {}) })
+    ? desktopTransportOptions(true)
+    : {
+        ...desktopModelTransportOptions(config, resolveProxy),
+        ...(accountRef ? { allowLocal: true } : {}),
+        ...(!cloudModel && !accountRef ? { idleTimeoutMs: desktopModelIdleMs } : {}),
+      })
   if (!modelId || (!cloudModel && !accountRef)) return base
   return {
     snapshot(selected) {
