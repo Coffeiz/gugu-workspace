@@ -105,7 +105,7 @@ export async function applyProjectUndo(tx: ProjectUndoTransaction, owner: string
         }
         for (const field of ['name', 'summary', 'status', 'start_date', 'deadline', 'color', 'progress', 'current_stage', 'priority', 'archived', 'done_at', 'deleted_at']) if (field in target) updates[field] = target[field]
         if ('client' in target) Object.assign(updates, { contact_name: target.client, contact_id: target.contact_id ?? null })
-        updates.stages_json = JSON.stringify(target.stages ?? [])
+        if ('stages' in target) updates.stages_json = JSON.stringify(target.stages)
       } else throw new UndoAdapterUnsupported('undo.unsupported', '项目操作类型尚未支持撤回')
     } else if (kind === 'file' && operation.action === 'delete') {
       const file = { ...row, user_id: owner } as unknown as ProjectTrashFile

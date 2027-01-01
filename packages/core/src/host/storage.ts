@@ -1,3 +1,4 @@
+export { compactUndoSnapshots } from '../undo/snapshots.js'
 export { recordForwardUndoOperation } from '../data/undo.js'
 export { createDesktopAgentEventReader } from '../runtime/desktop-agent-events.js'
 export { type DesktopAgentRuntimeModule, type DesktopAgentRuntimePort } from '../runtime/desktop-agent-port.js'

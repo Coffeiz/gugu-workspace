@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, type Clock } from '../data/codec.js'
 import type { Backend } from '../data/repositories.js'
 import type { Database } from '../data/schema.js'
+import { mindNotePlainText } from './note-create.js'
 import { enqueueMindRagIndex } from './rag-index-job.js'
 
 type Snapshot = Record<string, unknown>
@@ -41,7 +43,7 @@ async function applyMindUndoWork(tx: Kysely<Database>, backend: Backend, rawOwne
 }, mode: 'undo' | 'redo', clock: Clock = nowUtc): Promise<{ versions: Record<string, unknown>; events: Array<Record<string, unknown>> }> {
   const canonical = dataContext(rawOwner).ownerId, owner = backend === 'sqlite' ? canonical.replaceAll('-', '') : canonical
   const after = operation.after_state.items ?? {}, before = operation.before_state.items ?? {}
-  const loaded = new Map<string, { spec: typeof kinds[keyof typeof kinds]; id: number }>()
+  const loaded = new Map<string, { spec: typeof kinds[keyof typeof kinds]; id: number; row: Snapshot }>()
   for (const [key, snapshot] of Object.entries(after)) {
     const match = /^(canvas|canvas_item|relation|note|canvas_note|ref_node):(\d+)$/.exec(key)
     if (!match) throw new MindUndoUnsupported()
@@ -57,18 +59,22 @@ async function applyMindUndoWork(tx: Kysely<Database>, backend: Backend, rawOwne
     if (mode === 'redo' && spec.table === 'mind_nodes') {
       if (Number(row.version ?? 1) !== Number(expected ?? -1)) throw new MindUndoConflict()
     } else {
+      if (spec.table === 'mind_nodes' && typeof snapshot.version === 'number'
+        && Number(row.version) !== snapshot.version) throw new MindUndoConflict()
       if (!expected || typeof expected !== 'object') throw new MindUndoConflict()
       const previous = expected as Snapshot
-      if (spec.compare.some(field => !isDeepStrictEqual(comparable(row[field], field), comparable(previous[field], field)))) throw new MindUndoConflict()
+      if (spec.compare.some(field => field in previous && !isDeepStrictEqual(comparable(row[field], field), comparable(previous[field], field)))) throw new MindUndoConflict()
     }
-    loaded.set(key, { spec, id })
+    loaded.set(key, { spec, id, row })
   }
   const versions: Record<string, unknown> = {}, now = databaseTime(clock(), backend)
   const changedNoteIds = new Set<string>(), changedCanvasIds = new Set<string>()
-  for (const [key, { spec, id }] of loaded) {
+  for (const [key, { spec, id, row }] of loaded) {
     if (mode === 'redo' && operation.action !== 'create' && operation.action !== 'delete' && !(key in before)) continue
     const snapshot = after[key]!
-    const target: Snapshot = mode === 'redo' ? snapshot : operation.action === 'create' ? { ...snapshot, deleted_at: now } : operation.action === 'delete' ? before[key] ?? { ...snapshot, deleted_at: null } : before[key] ?? snapshot
+    const target: Snapshot = { ...(mode === 'redo' ? snapshot : operation.action === 'create' ? { ...snapshot, deleted_at: now } : operation.action === 'delete' ? before[key] ?? { ...snapshot, deleted_at: null } : before[key] ?? snapshot) }
+    if (spec.table === 'mind_nodes' && typeof target.content_md === 'string' && !('content_plain' in target))
+      target.content_plain = mindNotePlainText(target.content_md)
     const fields = [...spec.update.filter(field => field in target), 'deleted_at']
     const assignments = fields.map(field => {
       let value = target[field] ?? null
@@ -77,6 +83,10 @@ async function applyMindUndoWork(tx: Kysely<Database>, backend: Backend, rawOwne
       if (value !== null && field === 'ref_snapshot' && typeof value !== 'string') value = JSON.stringify(value)
       return sql`${sql.ref(field)} = ${value}`
     })
+    if (spec.table === 'mind_nodes' && typeof target.content_plain === 'string'
+      && (target.content_md !== row.content_md || target.content_plain !== row.content_plain)) {
+      assignments.push(sql`indexed_at=NULL`, sql`indexed_hash=${createHash('sha256').update(target.content_plain).digest('hex')}`)
+    }
     if (spec.table === 'mind_nodes') assignments.push(sql`version = COALESCE(version, 1) + 1`)
     assignments.push(sql`updated_at = ${now}`)
     const precise = backend === 'postgres' ? sql.raw(`, to_char(deleted_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US') || '+00:00' AS deleted_at`) : sql``
@@ -90,7 +100,7 @@ async function applyMindUndoWork(tx: Kysely<Database>, backend: Backend, rawOwne
       for (const row of canvasIds.rows) changedCanvasIds.add(String(row.canvas_id))
     }
     if (spec.table === 'mind_nodes') versions[key] = Number(result.version ?? 1)
-    else versions[key] = Object.fromEntries(['id', ...spec.compare].map(field => [field, result[field] ?? null]))
+    else versions[key] = Object.fromEntries(['id', ...spec.compare.filter(field => field in snapshot)].map(field => [field, result[field] ?? null]))
   }
   for (const id of changedNoteIds) await enqueueMindRagIndex(tx, backend, owner, 'note', id, now, 'update')
   if (changedCanvasIds.size) await enqueueMindRagIndex(tx, backend, owner, 'canvas', '', now, 'update')

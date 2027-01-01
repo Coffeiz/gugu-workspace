@@ -1,3 +1,4 @@
+import { purgeUndoSnapshots, removeHeldUndoSkill, skillArtifactsCleaned } from '../undo/retention.js'
 import { externalCanvasBatch, canvasOperationReceipt } from '../mind/external-batch.js'
 import { applyCanvasEditBatch } from '../mind/canvas-edits.js'
 import { initializeManualApproval, createSessionApprovalCommand, initializeSessionApproval } from '../sessions/approval.js'
@@ -297,6 +298,24 @@ try {
   function recoverStartup() {
     if (config.exclusive) return agentRuns?.reconcileInterruptedRuns()
   }
+  const cleanupUndo = async () => {
+    await purgeUndoSnapshots(runtime.db, runtime.backend)
+    if (!ownerFilesRoot) return
+    const parked = await runtime.db.selectFrom('undo_operations').select('id')
+      .where('user_id', '=', ownerId.replaceAll('-', '')).where('status', '=', 'expired')
+      .where('resource', '=', 'skills').where('action', 'in', ['install', 'remove'])
+      .where(eb => eb.or([eb('failure_code', 'is', null), eb('failure_code', '!=', skillArtifactsCleaned)]))
+      .orderBy('created_at', 'asc').limit(100).execute()
+    for (const { id } of parked) {
+      await removeHeldUndoSkill(ownerFilesRoot, id)
+      await runtime.db.updateTable('undo_operations').set({ failure_code: skillArtifactsCleaned })
+        .where('id', '=', id).where('status', '=', 'expired').execute()
+    }
+  }
+  if (config.exclusive) await cleanupUndo().catch(() => { console.warn('撤销快照清理失败，将在下次定时维护时重试') })
+  const undoRetentionTimer = config.exclusive ? setInterval(() => {
+    queue = queue.then(cleanupUndo).catch(() => { console.warn('撤销快照清理失败，将在下次定时维护时重试') })
+  }, 60 * 60_000).unref() : undefined
   port.on('message', (message: Job | HostResponse) => {
     if ('event' in message) {
       if (message.event !== 'host_response') return
@@ -312,6 +331,7 @@ try {
     queue = queue.then(async () => {
       try {
         if (job.method === 'runtime.close') {
+          clearInterval(undoRetentionTimer)
           for (const operation of compactions.values()) operation.controller.abort()
           await Promise.allSettled([...compactions.values()].map(operation => operation.done))
           try { await agentRuns?.close() } finally { await loopScope?.close() }

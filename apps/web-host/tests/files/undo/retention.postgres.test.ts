@@ -29,9 +29,11 @@ test('Undo 保留清理删除到期正文与旧错位目录，并保留未到期
     await pool.query(`
       CREATE TABLE undo_operations (
         id text PRIMARY KEY, user_id uuid NOT NULL, artifact_refs jsonb NOT NULL,
-        status text NOT NULL, expires_at timestamptz, failure_code text
+        status text NOT NULL, expires_at timestamptz, failure_code text, resource text, action text,
+        before_state json NOT NULL DEFAULT '{}', after_state json NOT NULL DEFAULT '{}', base_versions json NOT NULL DEFAULT '{}'
       );
     `)
+    await pool.query('CREATE TABLE project_undo_journals (user_id uuid,operation_id text)')
     await pool.query(`
       INSERT INTO undo_operations (id,user_id,artifact_refs,status,expires_at,failure_code) VALUES
         ($1,$2,$3::jsonb,'active',CURRENT_TIMESTAMP - INTERVAL '1 minute',NULL),
@@ -132,4 +134,34 @@ test('Undo artifact 删除失败时保留记录与引用，后续清理可重试
   assert.equal(row.status, 'expired')
   assert.equal(row.failure_code, 'retention_expired')
   assert.deepEqual(row.artifact_refs, {})
+})
+
+test('统一清理仅在文件副本清理成功后释放快照，失败保留重试', { skip: !databaseUrl }, async () => {
+  const schema = `undo_payload_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: databaseUrl })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` })
+  try {
+    await pool.query(`CREATE TABLE undo_operations (id text PRIMARY KEY,user_id uuid NOT NULL, status text NOT NULL,
+      expires_at timestamptz,failure_code text,artifact_refs json NOT NULL,before_state json NOT NULL,
+      after_state json NOT NULL,base_versions json NOT NULL,resource text,action text)`)
+    await pool.query('CREATE TABLE project_undo_journals (user_id uuid,operation_id text)')
+    await pool.query(`INSERT INTO undo_operations (id,user_id,status,expires_at,failure_code,artifact_refs,before_state,after_state,base_versions) VALUES
+      ('inline',$1,'expired',NULL,'retention_group_limit','{}','{"old":1}','{"new":2}','{"version":1}'),
+      ($2,$1,'expired',NULL,'retention_account_budget','{"file:5":{"before_key":"opaque"}}','{"old":1}','{"new":2}','{"version":1}'),
+      ('live',$1,'active',now()+interval '1 day',NULL,'{}','{"old":1}','{"new":2}','{"version":1}'),
+      ('journal',$1,'active',now()-interval '1 day',NULL,'{}','{"old":1}','{"new":2}','{"version":1}')`, [ownerId, `op-${'a'.repeat(32)}`])
+    await pool.query("INSERT INTO project_undo_journals VALUES($1,'journal')", [ownerId])
+    let fail = true
+    const storage = { async removePrefix() { if (fail) throw new Error('临时不可用'); return 1 } }
+    assert.deepEqual(await cleanupExpiredUndoArtifacts(pool, storage, new Date()), { expired: 1, artifacts: 0, failed: 1 })
+    assert.deepEqual((await pool.query("SELECT before_state FROM undo_operations WHERE id='inline'")).rows[0]?.before_state, {})
+    fail = false
+    assert.deepEqual(await cleanupExpiredUndoArtifacts(pool, storage, new Date()), { expired: 1, artifacts: 1, failed: 0 })
+    assert.deepEqual((await pool.query("SELECT before_state FROM undo_operations WHERE id='live'")).rows[0]?.before_state, {old:1})
+    assert.deepEqual(await cleanupExpiredUndoArtifacts(pool, storage, new Date()), { expired: 0, artifacts: 0, failed: 0 })
+    assert.equal((await pool.query("SELECT status FROM undo_operations WHERE id='journal'")).rows[0]?.status, 'active')
+    await pool.query('DELETE FROM project_undo_journals')
+    assert.deepEqual(await cleanupExpiredUndoArtifacts(pool, storage, new Date()), { expired: 1, artifacts: 0, failed: 0 })
+  } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })

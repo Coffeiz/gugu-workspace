@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
+import { compactUndoSnapshots } from '@gugu/core/host/storage'
 
 export interface ForwardUndoOperation {
   operationId?: string
@@ -34,6 +35,7 @@ export async function recordForwardUndoOperation(
      WHERE user_id = $1 AND undo_context_id = $2 AND actor_type = 'web' AND status = 'undone'`,
     [record.userId, record.contextId],
   )
+  const { beforeState, afterState } = compactUndoSnapshots(record.resource, record.action, record.beforeState, record.afterState)
   await client.query(
     `INSERT INTO undo_operations (
        id, user_id, undo_context_id, group_id, resource, action, target_refs,
@@ -46,7 +48,7 @@ export async function recordForwardUndoOperation(
      )`,
     [
       record.operationId ?? undoId('op'), record.userId, record.contextId, undoId('group'), record.resource, record.action,
-      serialize(record.targetRefs), serialize(record.beforeState), serialize(record.afterState),
+      serialize(record.targetRefs), serialize(beforeState), serialize(afterState),
       serialize(record.baseVersions),
     ],
   )

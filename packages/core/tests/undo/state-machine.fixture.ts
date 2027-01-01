@@ -1,3 +1,6 @@
+import { recordForwardUndoOperation } from '../../src/data/undo.js'
+import { createSqlMindNoteMutator } from '../../src/mind/note-mutations-sql.js'
+import { purgeUndoSnapshots } from '../../src/undo/retention.js'
 import assert from 'node:assert/strict'
 import { sql, type Kysely } from 'kysely'
 import { type Database } from '../../src/data/schema.js'
@@ -111,4 +114,99 @@ export async function contract(db: Kysely<Database>, backend: Backend, owner = d
   assert.equal((await db.selectFrom('undo_operations').select('status').where('id', '=', 'receipt-conflict').executeTakeFirstOrThrow()).status, 'conflicted')
   assert.equal(JSON.parse((await db.selectFrom('core_operation_receipts').select('result_json').where('operation_id', '=', 'receipt-conflict').executeTakeFirstOrThrow()).result_json).error.code, 'undo.conflict')
 
+}
+
+
+export async function retainedUndoContract(db: Kysely<Database>, backend: Backend, owner: string, port: UndoTransactionPort) {
+  const key = backend === 'sqlite' ? owner.replaceAll('-', '') : owner
+  let now = new Date('2030-01-01T00:00:00Z').getTime()
+  const clock = () => new Date(now).toISOString()
+  const tick = () => { now += 1000 }
+  const api = createUndoStateMachine(port, async () => {}, clock)
+  const notes = createSqlMindNoteMutator(db, backend, clock)
+  const seed = { user_id: key, kind: 'note', title: '原标题', content_md: '**独立正文**', content_plain: '独立正文',
+    color: null, ref_type: null, ref_id: null, ref_snapshot: null, origin: 'user', indexed_at: null, indexed_hash: null,
+    version: 1, captured_at: stamp, created_at: stamp, updated_at: stamp, deleted_at: null }
+  await db.insertInto('mind_nodes').values([{ ...seed, id: 501 }, { ...seed, id: 502 }]).execute()
+  const get = (id = 501) => db.selectFrom('mind_nodes').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
+  for (let i = 1; i <= 12; i++) {
+    tick()
+    await notes.update(owner, 501, { version: i, title: '标题 ' + i }, 'editing')
+  }
+  const rows = await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'editing').orderBy('created_at').execute()
+  assert.equal(rows.filter(row => row.status === 'active').length, 10)
+  assert.ok(rows.slice(0, 2).every(row => row.status === 'expired' && !JSON.stringify(row.before_state).includes('原标题')))
+  assert.ok(rows.every(row => !JSON.stringify(row.after_state).includes('独立正文')))
+  for (let i = 12; i >= 3; i--) {
+    tick()
+    const { undo } = await api.preview(owner, 'editing')
+    assert.ok(undo)
+    await api.apply(owner, 'editing', undo.operation_id, 'undo')
+    assert.equal((await get()).title, '标题 ' + (i - 1))
+  }
+  assert.equal((await api.preview(owner, 'editing')).available, false)
+  for (let i = 3; i <= 12; i++) {
+    tick()
+    const { redo } = await api.preview(owner, 'editing')
+    assert.ok(redo)
+    await api.apply(owner, 'editing', redo.operation_id, 'redo')
+    assert.equal((await get()).title, '标题 ' + i)
+  }
+  assert.equal((await get()).content_md, seed.content_md)
+
+  tick()
+  const before = await Promise.all([get(), get(502)])
+  const items = (updated: boolean) => Object.fromEntries(before.map(row => ['note:' + row.id,
+    { version: Number(row.version) + Number(updated), deleted_at: null, title: updated ? '批量标题' : row.title }]))
+  await db.transaction().execute(async tx => {
+    await tx.updateTable('mind_nodes').set({ title: '批量标题', version: sql`version+1` }).where('id', 'in', [501, 502]).execute()
+    await recordForwardUndoOperation(tx, backend, { userId: owner, contextId: 'batch', resource: 'mind', action: 'update',
+      targetRefs: [{ kind: 'note', id: 501 }, { kind: 'note', id: 502 }], beforeState: { items: items(false) },
+      afterState: { items: items(true) }, baseVersions: {} }, clock)
+  })
+  const batch = (await api.preview(owner, 'batch')).undo!
+  assert.equal(batch.target_count, 2)
+  await api.apply(owner, 'batch', batch.operation_id, 'undo')
+  assert.deepEqual([(await get()).title, (await get(502)).title], ['标题 12', '原标题'])
+  await api.apply(owner, 'batch', batch.operation_id, 'redo')
+  assert.deepEqual([(await get()).title, (await get(502)).title], ['批量标题', '批量标题'])
+  // 独立入口以新版本改其中一个目标，整批旧撤销不能复原任何一条。
+  await notes.update(owner, 502, { version: Number((await get(502)).version), title: '另一端' }, 'other')
+  await assert.rejects(api.apply(owner, 'batch', batch.operation_id, 'undo'), { code: 'undo.conflict' })
+  assert.deepEqual([(await get()).title, (await get(502)).title], ['批量标题', '另一端'])
+
+  tick()
+  await db.transaction().execute(tx => recordForwardUndoOperation(tx, backend, {
+    userId: owner, contextId: 'oversized', resource: 'mind', action: 'create', targetRefs: [],
+    beforeState: {}, afterState: { filler: 'x'.repeat(16 * 1024 * 1024) }, baseVersions: {},
+  }, clock))
+  assert.equal((await api.preview(owner, 'oversized')).available, false)
+  assert.equal((await api.preview(owner, 'editing')).available, true)
+
+  tick()
+  const last = (await api.preview(owner, 'other')).undo!
+  await api.apply(owner, 'other', last.operation_id, 'undo')
+  tick()
+  await notes.update(owner, 502, { version: Number((await get(502)).version), title: '新分支' }, 'other')
+  const discarded = await db.selectFrom('undo_operations').selectAll().where('id', '=', last.operation_id).executeTakeFirstOrThrow()
+  assert.equal(discarded.status, 'expired')
+  assert.deepEqual(typeof discarded.after_state === 'string' ? JSON.parse(discarded.after_state) : discarded.after_state, {})
+  assert.equal((await api.preview(owner, 'other')).redo_available, false)
+
+  now += 31 * 86_400_000
+  assert.equal((await api.preview(owner, 'editing')).available, false)
+  await purgeUndoSnapshots(db, backend, clock)
+  assert.equal((await db.selectFrom('undo_operations').select('status').where('undo_context_id', '=', 'editing')
+    .where('status', '=', 'active').execute()).length, 0)
+  for (const name of ['quota-a', 'quota-b']) {
+    tick()
+    await db.transaction().execute(tx => recordForwardUndoOperation(tx, backend, {
+      userId: owner, contextId: name, resource: 'mind', action: 'create', targetRefs: [],
+      beforeState: {}, afterState: { filler: 'x'.repeat(9 * 1024 * 1024) }, baseVersions: {},
+    }, clock))
+  }
+  assert.equal((await api.preview(owner, 'quota-a')).available, false)
+  assert.equal((await api.preview(owner, 'quota-b')).available, true)
+  const oldQuota = await db.selectFrom('undo_operations').select('after_state').where('undo_context_id', '=', 'quota-a').executeTakeFirstOrThrow()
+  assert.deepEqual(typeof oldQuota.after_state === 'string' ? JSON.parse(oldQuota.after_state) : oldQuota.after_state, {})
 }

@@ -7,7 +7,7 @@ import { tablesSql } from '../../src/data/schema.js'
 import { createPostgresRuntime } from '../../src/data/postgres.js'
 import { createRuntimeUndoTransactionPort } from '../../src/undo/state-machine.js'
 import { runtimeOperationContract } from './runtime-operation.fixture.js'
-import { contract } from './state-machine.fixture.js'
+import { contract, retainedUndoContract } from './state-machine.fixture.js'
 
 test('PostgreSQL Mind Undo 状态机和跨资源预览', async () => {
   const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
@@ -58,4 +58,32 @@ test('PostgreSQL 写入或提交失败回滚，通知失败后重试不重复通
     assert.equal((await api.apply(owner, 'ctx', 'failure', 'undo')).idempotent, true)
     assert.equal(notifications, 1)
   } finally { await runtime.close(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
+})
+
+
+test('执行真实 PostgreSQL 迁移后复用撤销限额、连续双向操作与批量冲突', async () => {
+  const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
+  if (!url) throw new Error('须提供隔离的 PostgreSQL 测试库')
+  const { migratePostgres, postgresMigrations, runPostgresMigrations } = await import('@gugu/database/postgres')
+  const admin = new pg.Pool({ connectionString: url }), schema = `gugu_undo_${randomUUID().replaceAll('-', '')}`
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  try {
+    assert.equal(await runPostgresMigrations(pool, 'apply', postgresMigrations.slice(0, -1)), 'applied')
+    const owner = '11111111-1111-4111-8111-111111111111'
+    await pool.query("INSERT INTO users(id,username,email,hashed_password) VALUES($1,'undo-fixture','undo@example.invalid','fixture')", [owner])
+    const snapshot = (title: string, version: number) => ({items: {'note:5': {title, version, content_md: '**原文**', content_plain:'原文'}}})
+    await pool.query(`INSERT INTO undo_operations (id,user_id,undo_context_id,group_id,resource,action,target_refs,
+      before_state,after_state,base_versions,artifact_refs,actor_type,status,created_at,expires_at)
+      VALUES ('old',$1,'migration','old','mind','update','[]',$2,$3,'{}','{}','web','active',now(),now()+interval '10 days')`,
+      [owner, JSON.stringify(snapshot('前', 1)), JSON.stringify(snapshot('后', 2))])
+    assert.equal(await migratePostgres(pool, 'apply'), 'applied')
+    assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    const migrated = (await pool.query("SELECT status,after_state FROM undo_operations WHERE id='old'")).rows[0]
+    assert.deepEqual(migrated, { status: 'active', after_state: { items: { 'note:5': { title:'后', version:2 } } } })
+    const runtime = await createPostgresRuntime({ url, schema })
+    try {
+      await retainedUndoContract(runtime.db, 'postgres', owner, createRuntimeUndoTransactionPort(runtime))
+    } finally { await runtime.close() }
+  } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })

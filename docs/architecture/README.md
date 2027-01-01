@@ -99,7 +99,7 @@ flowchart TB
 
 | 变更 | 先检查 | 回归边界 |
 | --- | --- | --- |
-| 项目、文件或笔记 | Core 用例和宿主的存储端口 | Web 与桌面的归属、撤销、跨账号隔离 |
+| 项目、文件或笔记 | Core 用例和宿主的存储端口 | Web 与桌面的归属、[持久撤销](UNDO.md)、跨账号隔离 |
 | 模型、工具或 IM | [工具注册](../agent/05-TOOLS-AND-SKILLS.md)与 [Gateway](../../packages/gateway/README.md) | 普通会话、IM 主人、普通成员分别能发现和实际执行什么 |
 | 登录与同步 | [账户 API](ACCOUNTS.md)、[同步协议](../../packages/sync/README.md) | 离线写入、重连重放、切换账号与权限撤销 |
 | 安装与更新 | [发布流程](../ops/release.md)、[更新器](../../packages/updater/README.md) | 桌面附件与多架构容器索引分别校验 |

@@ -1,3 +1,4 @@
+import { databaseTime, nowUtc } from '../data/codec.js'
 import { createHash } from 'node:crypto'
 import { dataContext } from '../contracts/index.js'
 import type { SqlDataRuntime } from '../data/runtime.js'
@@ -42,6 +43,7 @@ export function createAgentUndoLastActionPort(options: AgentUndoLastActionOption
         let query = tx.selectFrom('undo_operations').select(['id', 'resource'])
           .where('user_id', '=', owner).where('undo_context_id', '=', undoContextId)
           .where('actor_type', '=', 'web').where('status', '=', 'active')
+          .where(eb => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', databaseTime(nowUtc(), options.core.backend))]))
           .orderBy('created_at', 'desc').orderBy('id', 'desc')
         if (options.core.backend === 'postgres') query = query.forUpdate()
         const row = await query.executeTakeFirst()
