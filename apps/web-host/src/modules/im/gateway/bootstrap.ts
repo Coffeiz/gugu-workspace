@@ -75,6 +75,7 @@ import { createImAttentionVoiceSource } from './attention/transcript.js'
 import { createImVoiceTranscriber } from './media/voice.js'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import type { ImReflectionService } from './memory/contracts.js'
+import { createModelTransportPool } from '@gugu/model-gateway/providers/client-pool'
 import { createImProductionResources, createImProductionDelivery, createImProductionHistory, createImProductionReflectionBindings, imProductionProvider, type ImProductionResourcesOptions } from './agent/resources.js'
 import type { AgentObservationPort, AgentRunLogPort } from '@gugu/core/agent'
 
@@ -242,6 +243,8 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         },
         dispatch: dispatchMcp,
       } : undefined
+      const sharedTransportPool = createModelTransportPool()
+      cleanup.push(() => sharedTransportPool.close())
       const production: Omit<ImProductionResourcesOptions, 'reflection'> = {
         harnessSandbox: options.harnessSandbox,
         filesystemAuthorizationEnabled: () => options.filesystemAuthorization?.enabled() === true,
@@ -404,7 +407,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       cleanup.push(async () => { options.registerImSubagentParentBinder?.(undefined) })
       const bindingStore = createImRuntimeBindingStore(options.pool, options.secretKey)
       const reconstruct = createImAgentReconstructor({ pool: options.pool, deliveryPool: options.deliveryPool, secretKey: options.secretKey, redis, subscribe,
-        access, readRoute, readReconstructionStatus: dispatch.readReconstructionStatus, history, resources: createImProductionResources({ ...production, reflection }),
+        access, readRoute, readReconstructionStatus: dispatch.readReconstructionStatus, history, resources: createImProductionResources({ ...production, reflection, sharedTransportPool }),
         verifyPendingAsk: ingress.verifyPendingAskRun, observation: options.observation, log: options.log,
         async bind(lease, actor, checkpoint) {
           const bot = await access.readBot(actor); if (!bot) return null

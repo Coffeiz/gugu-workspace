@@ -607,7 +607,9 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
   const node = createNodeProviderTransportFactory({
     environment: () => environment, allowLocal: true, resolve: async () => [{ address: '127.0.0.1', family: 4 }],
   })
+  const guards = new Set<symbol>()
   async function run(ownerId: string, apiKey: string) {
+    const lease = Symbol()
     const runtime = new ProviderRuntime({
       digest, nextId: () => `合成编号-${++serial}`,
       prepareRequest: async () => ({ prefix: [], dynamicTail: [] }),
@@ -616,6 +618,12 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
         config: { provider: 'local', model: 'synthetic', base_url: test.base, api_key: apiKey } }),
       transportFactory: node,
       sharedTransportPool: pool,
+      bindTransport: transport => ({
+        request(request, signal) {
+          guards.add(lease)
+          return transport.request(request, signal)
+        },
+      }),
     })
     try {
       expect(await runtime.completeText({ ownerId, sessionId: 'session', runId: `run-${++serial}` },
@@ -630,6 +638,7 @@ it('工作区连接池跨 Run 复用，按 owner、凭据和网络快照隔离',
     environment = { NO_PROXY: 'second.example' }
     await run('合成账号甲', 'synthetic-key-a')
     expect(sockets[1] === sockets[0]).toBe(true)
+    expect(guards.size).toBe(5)
     expect(new Set([sockets[0], ...sockets.slice(2)]).size).toBe(4)
   } finally { await pool.close(); await close(test.value) }
 })
@@ -651,4 +660,18 @@ it('宿主代理查询失败时仍记录等待和事件循环耗时，不转为�
     expect(timing.proxyLoopActiveMs).toBeGreaterThanOrEqual(0)
     expect(timing.proxied).toBeUndefined()
   } finally { await transport.close() }
+})
+
+it('跨轮池按账号和总容量限制租用，容量打满时不关闭在用连接', async () => {
+  const pool = new ProviderClientPool({ maxEntries: 2, maxPerOwner: 1 })
+  const close = vi.fn(async () => {})
+  const create = () => ({ close })
+  const a = pool.acquire('first', 'a', 'config', create)
+  expect(pool.acquire('second', 'a', 'config', create)).toBe(a)
+  expect(pool.acquire('third', 'a', 'other', create)).toBeUndefined()
+  expect(pool.acquire('fourth', 'b', 'config', create)).not.toBe(a)
+  expect(pool.acquire('fifth', 'c', 'config', create)).toBeUndefined()
+  expect(close).not.toHaveBeenCalled()
+  await pool.close()
+  expect(close).toHaveBeenCalledTimes(2)
 })

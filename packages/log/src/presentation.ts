@@ -63,6 +63,7 @@ const shutdownPhases = new Map(Object.entries({
   agent_runs: '运行中的任务',
   mcp: 'MCP 连接',
   embedding_rebuild: '向量重建',
+  model_transports: '模型服务连接',
   embedding_transport: '向量服务连接',
   loopscope: 'LoopScope',
   loopscope_transport: 'LoopScope 连接',

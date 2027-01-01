@@ -830,7 +830,7 @@ export async function createWebUiApp(
       || send.recipient.puid !== binding.platform_user_id) return false
     return await send() === '已发送'
   }
-  const { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
+  const { sharedTransportPool, scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
     notifySessionOwner,
     publishPersonalMemoryChanged,
@@ -1836,6 +1836,7 @@ export async function createWebUiApp(
       await shutdownStep(runtimeLog, 'scheduled_runs', () => scheduledRunNow.drain())
       await shutdownStep(runtimeLog, 'mcp', () => mcpRuntime.close())
       await shutdownStep(runtimeLog, 'embedding_rebuild', () => embeddingRebuildRuntime.close())
+      await shutdownStep(runtimeLog, 'model_transports', () => sharedTransportPool.close())
       await shutdownStep(runtimeLog, 'embedding_transport', () => embeddingTransport.close?.())
       if (loopScopeTrace) await shutdownStep(runtimeLog, 'loopscope', () => loopScopeTrace.close())
       await shutdownStep(runtimeLog, 'loopscope_transport', () => loopScopeTransport.close?.())

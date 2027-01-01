@@ -16,7 +16,7 @@ export type RuntimeEvent =
   | 'sandbox.probe_failed' | 'sandbox.command_failed' | 'sandbox.system_completed'
 
 export type ShutdownPhase = 'http' | 'gateway' | 'account_memory' | 'web_push' | 'workers' | 'scheduled_runs' | 'agent_runs'
-  | 'mcp' | 'embedding_rebuild' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
+  | 'mcp' | 'embedding_rebuild' | 'model_transports' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
   | 'im_delivery_pool' | 'project_journal_pool' | 'core' | 'postgres_pool'
 
 export type RuntimeLog = (event: RuntimeEvent, details?: {
@@ -102,7 +102,7 @@ const migrationEvents = new Set(['host.rag_unavailable', 'host.trash_purge_unava
 
 const shutdownPhases = new Set([
   'http', 'gateway', 'account_memory', 'web_push', 'workers', 'scheduled_runs', 'agent_runs', 'mcp',
-  'embedding_rebuild', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
+  'embedding_rebuild', 'model_transports', 'embedding_transport', 'loopscope', 'loopscope_transport', 'im_transports',
   'im_delivery_pool', 'project_journal_pool', 'core', 'postgres_pool',
 ])
 const signals = new Set(['SIGINT', 'SIGTERM'])

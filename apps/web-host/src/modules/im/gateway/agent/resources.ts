@@ -20,6 +20,7 @@ import type { SqlDataRuntime } from '@gugu/core/data'
 import { buildAgentStaticPrompt, createCompactionSummarizer, projectPersistentToolResult, redactToolError, stableJson,
   type AgentObservationPort, type PreparedToolDefinition, type CanonicalRunContext, type CanonicalRunPreparationPorts, type RunIdentity, type Json } from '@gugu/core/agent'
 import { ProviderError, ProviderStreamSanitizer, adapterFor, stripThinking, type ProviderWire, type ProviderTransport } from '@gugu/model-gateway/providers'
+import { modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 import { createNodeProviderTransportFactory } from '@gugu/model-gateway/node'
 import { imDisplayPolicy, imActorInputFromPayload, type ImActor } from '@gugu/core/im/access'
 import type { ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
@@ -83,7 +84,7 @@ const transcriptBooleanFields=new Set(['qq_face','quoted','upload'])
 
 /** 模型真实HTTP前复核当前权限；协议projection/资源构造仍可供已取消Run安全收尾。 */
 export function imProductionProvider(options: Pick<ImProductionResourcesOptions, 'provider' | 'environment' | 'diagnose'>,
-  authorize: () => Promise<boolean>): ImAgentReconstructionResources['provider'] {
+  authorize: () => Promise<boolean>, sharedTransportPool?: ImProductionResourcesOptions['sharedTransportPool']): ImAgentReconstructionResources['provider'] {
   const wrap = (transport: ProviderTransport): ProviderTransport => ({ async request(request, signal) {
     signal.throwIfAborted()
     if (!await authorize()) throw new ProviderError('cancelled')
@@ -95,6 +96,12 @@ export function imProductionProvider(options: Pick<ImProductionResourcesOptions,
     const actual = configured.createTransport!(config), guarded = wrap(actual)
     return { ...guarded, close: () => actual.close() }
   }, diagnose: () => options.diagnose('im_provider_failed') }
+  // 媒体与测试自定义传输沿用独立授权。生产模型只复用裸连接，不能缓存上一轮的授权闭包。
+  if (sharedTransportPool && !configured.transportFactory) return {
+    ...configured, sharedTransportPool, bindTransport: wrap,
+    transportFactory: createNodeProviderTransportFactory({ ...modelNetwork(options.environment), idleTimeoutMs: modelConnectionIdleMs }),
+    diagnose: () => options.diagnose('im_provider_failed'),
+  }
   const factory = configured.transportFactory ?? createNodeProviderTransportFactory(modelNetwork(options.environment))
   return { ...configured, transportFactory: { snapshot(config) {
     const actual = factory.snapshot(config)
@@ -128,6 +135,7 @@ export interface ImProductionResourcesOptions {
   serverTimezone?: string
   observation?: AgentObservationPort
   /** 默认真实受控Provider transport；隔离整链路测试仅在这一网络边界替换。 */
+  sharedTransportPool?: NonNullable<ImAgentReconstructionResources['provider']>['sharedTransportPool']
   provider?: ImAgentReconstructionResources['provider']
   diagnose(code: 'im_runtime_event_pending' | 'im_compaction_failed' | 'im_provider_failed' | 'im_run_failed' | 'im_voice_failed' | 'im_video_failed' | 'im_rag_timeout' | 'im_rag_late_completion', error?: unknown): void
 }
@@ -542,7 +550,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
               entityId: identity.sessionId, payload: { messages_changed: true } })) options.diagnose('im_runtime_event_pending')
         }, diagnose: (_code, failure) => options.diagnose('im_run_failed', failure?.error),
       },
-      provider: { ...imProductionProvider(options, authorizeCurrent), async ensureContinuation(context, signal) {
+      provider: { ...imProductionProvider(options, authorizeCurrent, options.sharedTransportPool), async ensureContinuation(context, signal) {
         if (!reasoning) throw unavailable()
         await reasoning.ensure(context, signal)
       }, async invalidateContinuation(context, signal) {

@@ -2,9 +2,8 @@ import { desktopByokInferenceRoot, desktopByokRefHeader, desktopByokModelIdPatte
 import { ProviderError } from '@gugu/model-gateway/providers/errors'
 import type { ProviderConfig, ProviderTransportFactory } from '@gugu/model-gateway/providers/contracts'
 import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '@gugu/model-gateway/providers/transport/node'
+import { modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 
-// 工作区与代理套接字共用同一空闲期限。服务端可提前关闭，切换账号仍立即释放。
-export const desktopModelIdleMs = 180_000
 export const desktopCloudInferencePath = '/api/v1/desktop/inference/v1'
 
 export function cloudModelPresetId(value: unknown): string | undefined {
@@ -57,7 +56,7 @@ export function createDesktopRunModelTransport(
     : {
         ...desktopModelTransportOptions(config, resolveProxy),
         ...(accountRef ? { allowLocal: true } : {}),
-        ...(!cloudModel && !accountRef ? { idleTimeoutMs: desktopModelIdleMs } : {}),
+        ...(!cloudModel && !accountRef ? { idleTimeoutMs: modelConnectionIdleMs } : {}),
       })
   if (!modelId || (!cloudModel && !accountRef)) return base
   return {

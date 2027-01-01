@@ -121,6 +121,7 @@ import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createWebMediaReaders, createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
+import { createModelTransportPool, modelConnectionIdleMs } from '@gugu/model-gateway/providers/client-pool'
 import { type ProviderRuntimeOptions } from '@gugu/agent/providers/index'
 import { adapterFor } from '@gugu/model-gateway/providers'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
@@ -215,6 +216,7 @@ export async function createAgentServices(options: AgentDependencies) {
     bindImSubagentParent = binder
     wakeImSubagentParent = wake
   }
+  const sharedTransportPool = createModelTransportPool()
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
@@ -980,8 +982,9 @@ export async function createAgentServices(options: AgentDependencies) {
           } },
           runPreparation: preparation, runtime: { ...runtime, tools }, executor: noUnisolatedExecution,
           provider: {
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !model.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !model.usageConfig.isByok,
             }),
             diagnose() { writeTimestampedAgentDiagnostic('定时任务模型调用失败') },
           },
@@ -1279,8 +1282,8 @@ export async function createAgentServices(options: AgentDependencies) {
               contextWindow: binding.contextWindow, capabilities: { tools: available, toolNames: available.map(tool => tool.name) } }
           },
           async prepareRequest() { return { prefix: [], dynamicTail: [] } },
-        }, { resolve, continuationStore: providerContinuationStore, transportFactory: createNodeProviderTransportFactory({
-          ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+        }, { resolve, sharedTransportPool, continuationStore: providerContinuationStore, transportFactory: createNodeProviderTransportFactory({
+          ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
         }) })
         const cancellation = {
           ...childCancellation,
@@ -1352,8 +1355,9 @@ export async function createAgentServices(options: AgentDependencies) {
           runtime: { ...resources.runtime, toolLabelOverride: createAgentToolLabelPicker(() => labels) },
           provider: {
             ...resources.provider,
+            sharedTransportPool,
             transportFactory: createNodeProviderTransportFactory({
-              ...modelNetwork(env), allowLocal: !binding.usageConfig.isByok,
+              ...modelNetwork(env), idleTimeoutMs: modelConnectionIdleMs, allowLocal: !binding.usageConfig.isByok,
             }),
           },
         }
@@ -1414,6 +1418,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { sharedTransportPool, scheduledAttempt, agentRunLifecycle, background, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

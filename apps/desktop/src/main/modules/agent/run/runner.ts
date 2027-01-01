@@ -33,7 +33,7 @@ import {
 import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
 import type { Database, SqlDataRuntime } from '@gugu/core/data'
 import {
-  cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, desktopModelIdleMs, isCloudModelId,
+  cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId,
   isDesktopByokModelId, isDesktopHttpModelGateway,
 } from '@gugu/core/desktop/model-transport'
 import { readSqliteOwnerStylePreferences } from '@gugu/core/host/context'
@@ -74,8 +74,7 @@ import {
 import { createKyselyProjectCreateRuntime } from '@gugu/core/project-create-data'
 import type { ProviderRuntime } from '@gugu/agent/providers/index'
 import type { ProviderConfig } from '@gugu/model-gateway/providers'
-import type { ProviderTransport } from '@gugu/model-gateway/providers/contracts'
-import { ProviderClientPool } from '@gugu/model-gateway/providers/client-pool'
+import { createModelTransportPool } from '@gugu/model-gateway/providers/client-pool'
 import {
   adapterFor, ProviderError, providerErrorMessage, ProviderStreamSanitizer, readSearchResponse, stripThinking,
   supportsCrossRunProviderReasoning,
@@ -170,7 +169,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   promptDirectory: string) {
   const { db } = core
   // 仅在同一桌面账号工作区中复用静态凭据的传输；账号切换关闭整个旧工作区。
-  const workspaceTransportPool = new ProviderClientPool<ProviderTransport & { close(): Promise<void> }>({ idleCloseMs: desktopModelIdleMs })
+  const workspaceTransportPool = createModelTransportPool()
   const preferenceFiles = createLocalPreferenceTextFiles(dirname(databasePath))
   const moveShellTargetToTrash = (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) =>
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)

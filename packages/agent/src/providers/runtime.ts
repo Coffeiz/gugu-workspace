@@ -47,6 +47,8 @@ export interface ProviderRuntimeOptions extends ContextServices {
   readonly transport?: ProviderTransport
   readonly createTransport?: (config: ProviderConfig) => ProviderTransport & { close(): Promise<void> }
   readonly transportFactory?: ProviderTransportFactory
+  /** 每次租用后绑定本轮授权，池中永远只保存底层连接。 */
+  readonly bindTransport?: (transport: ProviderTransport) => ProviderTransport
   /** 可选宿主连接池。宿主负责关闭，运行时只借用传输，协议上下文仍由 Run 私有。 */
   readonly sharedTransportPool?: ProviderClientPool<ProviderTransport & { close(): Promise<void> }>
   readonly networkIdentity?: string
@@ -164,9 +166,9 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const snapshot = this.options.transportFactory?.snapshot(config)
     const key = providerConfigKey(policy.protocol(config), { baseUrl: policy.baseUrl(config), apiKey: config.api_key ?? '', headers: policy.headers(config), timeout: config.timeout_ms, networkIdentity: snapshot?.networkIdentity ?? this.options.networkIdentity }, this.options.digest)
     const create = () => snapshot ? snapshot.create() : this.options.createTransport!(config)
-    if (this.options.sharedTransportPool)
-      return this.options.sharedTransportPool.get(this.#sharedScope, this.options.digest([identity.ownerId, key]), create)
-    return this.#pool.get(scope, key, create)
+    const transport = this.options.sharedTransportPool?.acquire(this.#sharedScope, identity.ownerId, key, create)
+      ?? this.#pool.get(scope, key, create)
+    return this.options.bindTransport?.(transport) ?? transport
   }
   async #shortCall(identity: RunIdentity, config: ProviderConfig, policy: ProviderInvocation['policy'], operation: (dependencies: ProviderDriverDependencies) => Promise<ProviderCompletion>, dynamicRows = 0): Promise<ProviderCompletion> {
     const scope = `short:${this.options.nextId()}`
