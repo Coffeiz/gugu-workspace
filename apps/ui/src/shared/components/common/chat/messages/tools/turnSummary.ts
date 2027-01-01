@@ -102,6 +102,9 @@ export function planChatWorkSummaries(rows: readonly TurnArtifactRow[], active: 
       subagentOutput: Boolean(msg.subagentOutput),
       resolvedConfirm,
     })
+    // 正在输出的助手行使本轮不可折叠，不订阅每个正文增量。终态再按完整内容判定。
+    if (role === 'assistant' && msg.streaming)
+      return { key: String(msg.id ?? msg.dbId ?? idx), role, streaming: true }
     const toolInterrupted = Boolean(row.tools?.some(t => t.toolStatus === 'waiting'))
     return {
       key: String(msg.id ?? msg.dbId ?? idx),

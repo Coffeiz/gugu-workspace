@@ -94,7 +94,7 @@
           {{ msg.text }}
         </div>
         <div v-else :class="['msg', msg.agentMessage ? 'member' : msg.role]" :data-db-id="msg.dbId || ''" :data-subagent-id="msg.subagentChildId || undefined"
-           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg.text, msg.html, msg.streaming, msg._revealOnArrival, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
+           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.agentMessage, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id),  msg.speakerLabel, msg, msg.streaming ? undefined : msg.text, msg.streaming ? undefined : msg.html, msg.streaming, msg._revealOnArrival, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.referenceId ?? f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <ChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
             :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :scope-key="effectiveScopeKey" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
@@ -166,7 +166,7 @@ import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
 import { chatSubagentLinkKey, chatToolDetailsKey } from '../messages/chatPresentationAccess'
-import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
+import { imageGenerationCallKey, needsSubagentDetails, createChatRowProjector } from './tools/toolActivity'
 import ChatMessageRow from './ChatMessageRow.vue'
 import ChatEmptyHero from './ChatEmptyHero.vue'
 import { chatViewportKey, useChatViewport } from './useChatViewport'
@@ -383,7 +383,8 @@ const emailTools = computed(() => new Map(props.messages.flatMap(message =>
   message.toolName === 'send_email' && message.toolCallId ? [[message.toolCallId, {
     status: message.toolStatus, result: message.toolResult,
   }] as const] : [])))
-const projection = computed(() => projectChatRows(props.messages))
+const projectRows = createChatRowProjector()
+const projection = computed(() => projectRows(props.messages))
 const turnPlans = computed(() => planChatWorkSummaries(projection.value.rows, props.streaming))
 const preservingReading = ref(false)
 let readingFrame = 0

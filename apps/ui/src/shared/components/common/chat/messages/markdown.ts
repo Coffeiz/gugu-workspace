@@ -359,17 +359,46 @@ export function renderMdStream(text: string) {
   return html
 }
 
+// 普通竖线表格每行独立。保留已换行的行，未完成行始终交给同一个 Markdown 解析器。
+// 只缓存这条回复的最后一张表；原始 HTML、跨行标记、换语言和回写一律放弃复用。
+function createTableTailRenderer() {
+  let cached: { source: string; header: string; html: string } | undefined
+  const ending = '</tbody></table>\n'
+  return (text: string): string => {
+    const previous = cached
+    cached = undefined
+    const reuse = previous && text.startsWith(previous.source) ? previous : undefined
+    const delta = reuse ? text.slice(reuse.source.length) : text
+    if ((!reuse && text.length < 512) || /[<>\x60$\\*\[\]\r]/.test(delta)) return renderMdStream(text)
+    const source = reuse ? reuse.header + delta : text
+    const match = /(?:^|\n\n)(\|[^\n]+\n\|[-: |]+\n)(?:\|[^\n]*\n)*(\|[^\n]*)?$/.exec(source)
+    if (!match || !isTableDelimiter(match[1].split('\n')[1])) return renderMdStream(text)
+    const rendered = renderMdStream(source)
+    const start = rendered.lastIndexOf('<tbody>')
+    if (start < 0 || !rendered.endsWith(ending)) return reuse ? renderMdStream(text) : rendered
+    const html = reuse ? reuse.html + rendered.slice(start + '<tbody>'.length) : rendered
+    const partial = match[2] ?? ''
+    const end = partial ? html.lastIndexOf('<tr>') : html.length - ending.length
+    if (end > html.lastIndexOf('<tbody>')) {
+      cached = { source: text.slice(0, text.length - partial.length), header: match[1], html: html.slice(0, end) }
+    }
+    return html
+  }
+}
+
 // 每条回复独立缓存。只在顶层标题前或无缩进的普通段落间切分，
 // 跨段结构、引用定义和智能视图仍由完整解析器处理。
 export function createStreamMarkdownRenderer() {
   let prefix = ''
   let locale = ''
+  let renderTail = createTableTailRenderer()
   const completed: string[] = []
   return (text: string) => {
     const language = i18n.global.locale.value
     const whole = /(?:^|\n) {0,3}(?:`{3}|~{3}|\[[^\n]+\]:)|<\/?[a-z!]|\$\$|\\\[|gugu-ui/iu.test(text)
     if (whole || language !== locale || !text.startsWith(prefix)) {
       prefix = ''
+      renderTail = createTableTailRenderer()
       completed.length = 0
       locale = language
     }
@@ -383,6 +412,6 @@ export function createStreamMarkdownRenderer() {
       prefix += chunk
       tail = tail.slice(chunk.length)
     }
-    return [...completed, renderMdStream(tail)]
+    return [...completed, renderTail(tail)]
   }
 }

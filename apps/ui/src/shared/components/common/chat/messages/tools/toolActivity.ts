@@ -1,3 +1,4 @@
+import { computed, isReactive, type ComputedRef } from 'vue'
 import { isSubagentTool, readImageGenerationOutcome, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/agent/sessions/tool-labels'
 import { describeShellActivity } from '@gugu/agent/shell-activity'
 import type { ImageGenerationState } from '@/components/common/models/ImageGenerationStatus.vue'
@@ -35,7 +36,25 @@ export function imageGenerationCallKey(message: ChatMessage, callId?: string) {
     ? JSON.stringify([message.runId, message.roundId, callId]) : undefined
 }
 
-export function projectChatRows(messages: readonly ChatMessage[]) {
+function hasBody(msg: ChatMessage) {
+  return Boolean(msg.text.trim() || msg.html?.trim())
+}
+
+// 正文从空变为非空才改变分组边界。每个列表独立缓存，替换消息或卸载列表后释放。
+export function createChatRowProjector() {
+  const bodies = new WeakMap<ChatMessage, ComputedRef<boolean>>()
+  return (messages: readonly ChatMessage[]) => projectChatRows(messages, msg => {
+    if (!msg.streaming || !isReactive(msg)) return hasBody(msg)
+    let visible = bodies.get(msg)
+    if (!visible) {
+      visible = computed(() => hasBody(msg))
+      bodies.set(msg, visible)
+    }
+    return visible.value
+  })
+}
+
+export function projectChatRows(messages: readonly ChatMessage[], bodyVisible = hasBody) {
   const rows: { msg: ChatMessage; messageIndex: number; tools?: ChatMessage[]; elapsedMs?: number }[] = []
   const rowIndexByMessageIndex: number[] = []
   const runs = new Map<string, { user?: ChatMessage; last: ChatMessage; lastToolRow?: number; splitAtImage?: boolean }>()
@@ -92,7 +111,7 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
     }
     const creditFailure = msg.runId && creditFailures.get(msg.runId)
     // 历史回填后以持久化终态为准，也不为模型的空助手占位创建消息行。
-    if (msg.role === 'ai' && !msg.text.trim() && !msg.html?.trim()
+    if (msg.role === 'ai' && !bodyVisible(msg)
       && !msg.files?.length && !msg.linkButtons?.buttons.length && !msg.references?.length
       && (!msg.runOutcome || (creditFailure && msg.runOutcome.errorCode === 'insufficient_credits'))) {
       rowIndexByMessageIndex.push(Math.max(0, rows.length - 1))

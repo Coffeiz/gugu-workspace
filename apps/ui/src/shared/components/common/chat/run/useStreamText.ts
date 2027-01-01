@@ -1,4 +1,6 @@
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { chatPageActiveKey } from '../sessions/sessionLifecycle'
+import { composingRecently, queueStreamPaint, trackStreamInput } from './streamPaint'
+import { computed, getCurrentInstance, inject, onScopeDispose, shallowRef, watch } from 'vue'
 import { markdownStreamMotionDuration } from '../../content/markdownStreamMotion'
 import { createStreamMarkdownRenderer, scanChatMarkdownFences } from '../messages/markdown'
 
@@ -25,8 +27,15 @@ export function useStreamText(source: () => {
   hasFollowingMessage: boolean
   revealOnArrival?: boolean
 }) {
+  const mounted = !!getCurrentInstance()
+  const pageActive = mounted ? inject(chatPageActiveKey, null) : null
+  let cancelPaint: (() => void) | undefined
+  let paused = false
   const displayed = shallowRef('')
   const presenting = shallowRef(false)
+  if (mounted) watch(() => presenting.value && pageActive?.value !== false, (active, _, cleanup) => {
+    if (active) cleanup(trackStreamInput())
+  })
   let key: string | undefined
   let target = ''
   let batchSize = graphemesPerReveal
@@ -36,6 +45,8 @@ export function useStreamText(source: () => {
   let finishTimer: ReturnType<typeof setTimeout> | undefined
 
   function stopTimer() {
+    cancelPaint?.()
+    cancelPaint = undefined
     clearTimeout(timer)
     timer = undefined
   }
@@ -63,22 +74,37 @@ export function useStreamText(source: () => {
       return
     }
     stopFinishTimer()
-    if (timer !== undefined) return
+    if (timer !== undefined || cancelPaint) return
     // 长回复合并相邻增量，保持字速和每批淡入时长。
     const visibleLength = displayed.value.length - smartRanges.reduce((sum, range) =>
       sum + Math.max(0, Math.min(range.end, displayed.value.length) - range.start), 0)
-    const cadence = visibleLength >= 2048 && streaming ? 2 : 1
-    timer = setTimeout(() => {
-      timer = undefined
+    const typing = streaming && mounted && composingRecently() && typeof requestAnimationFrame === 'function'
+    const cadence = typing ? 3 : visibleLength >= 2048 && streaming ? 2 : 1
+    const commit = () => {
+      cancelPaint = undefined
       const start = displayed.value.length
       const next = prefixEnd(target, start, batchSize * cadence)
       const smartRange = smartRanges.find(range => range.start < next && range.end > start)
       displayed.value = target.slice(0, Math.max(next, smartRange?.end ?? 0))
       schedule()
+    }
+    timer = setTimeout(() => {
+      timer = undefined
+      if (typing && !document.hidden) cancelPaint = queueStreamPaint(commit)
+      else commit()
     }, revealInterval * cadence)
   }
 
-  watch(source, current => {
+  watch(() => pageActive?.value === false ? null : source(), current => {
+    if (!current) {
+      paused = true
+      stopTimer()
+      stopFinishTimer()
+      return
+    }
+    // 恢复时直接对齐后台累计的正文，后续增量继续播放。
+    const resumed = paused
+    paused = false
     // 整段到达的新回复也可分批展示，执行状态仍以真实事件为准。
     const reveal = key === undefined && current.revealOnArrival && !!current.text
     const replaced = key !== undefined && key !== current.key
@@ -88,7 +114,7 @@ export function useStreamText(source: () => {
     target = current.text
     smartRanges = target.includes('gugu-ui') ? scanChatMarkdownFences(target.split('\n')).smartRanges : []
     streaming = current.streaming
-    if (replaced || !append || current.hasFollowingMessage
+    if (resumed || replaced || !append || current.hasFollowingMessage
       || ((streaming || wasStreaming || reveal) && typeof window !== 'undefined'
         && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) {
       settle()

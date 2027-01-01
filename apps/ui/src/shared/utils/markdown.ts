@@ -134,7 +134,7 @@ export function sanitizeChatHtml(html: string): string {
 }
 
 function ensureExternalLinksOpenInNewTab(html: string, chat = false): string {
-  if (typeof document === 'undefined' || !html) return html
+  if (typeof document === 'undefined' || !html || !/<a[\s>]/i.test(html)) return html
   const root = document.createElement('template')
   root.innerHTML = html
   root.content.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {

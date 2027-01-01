@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import MarkdownImage from './MarkdownImage.vue'
 import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
@@ -62,8 +62,8 @@ function wrapMarkdownTables(): void {
   if (!root.value || !tableHost.value) return
   wrapMarkdownTablesForScroll(root.value)
   if (root.value.querySelector('.md-table-scroll > table')) {
-    tableControls ??= createMarkdownTableViewport(tableHost.value, root.value)
-    tableControls.refresh()
+    if (tableControls) tableControls.refresh()
+    else tableControls = createMarkdownTableViewport(tableHost.value, root.value)
   } else {
     tableControls?.dispose()
     tableControls = undefined
@@ -183,7 +183,6 @@ const vMarkdownHtml = {
     updateMarkup(element, value)
     syncImages(element)
     syncDrawings(element)
-    if (props.streamMotion) clearStreamMotion = updateStreamMotion(element, true)
   },
   updated(element: HTMLElement, { value, oldValue }: { value: string; oldValue: string }) {
     if (value === oldValue) return
@@ -232,6 +231,8 @@ watch([rendered, locale, () => props.renderMath, () => props.streamMotion], asyn
   if (props.renderMath) await renderMarkdownMath(root.value, createMathLabels())
   await renderMermaidBlocks()
 }, { flush: 'post' })
+
+onActivated(() => tableControls?.invalidateViewport())
 
 onMounted(() => {
   wrapMarkdownTables()

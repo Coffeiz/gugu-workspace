@@ -111,11 +111,17 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   const observedTables = new Set<HTMLTableElement>()
   let tables: HTMLTableElement[] = []
   let shownHeader: HTMLTableElement | undefined
+  let headerKey = ''
+  let viewportDirty = false
   let scroller: HTMLElement | undefined
   let frame = 0
   function update() {
     frame = 0
     if (!host.isConnected) return
+    if (viewportDirty || !viewport.contains(content)) {
+      syncViewport()
+      viewportDirty = false
+    }
     const bounds = viewport.getBoundingClientRect()
     const origin = overlayHost.getBoundingClientRect()
     // DOMRect 使用屏幕坐标，浮层和滚动条使用布局坐标。聊天窗口过渡期间两者可能有缩放差。
@@ -140,7 +146,11 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     header.hidden = !pinned
     if (pinned) {
       const wrapper = pinned.parentElement!
-      if (shownHeader !== pinned) {
+      // 表体变高不必克隆表头。列宽、表头内容、主题或视口变化时再同步。
+      const key = [pinned.tHead!.innerHTML, pinned.getBoundingClientRect().width / scaleX,
+        ...Array.from(pinned.tHead!.querySelectorAll('th,td'), cell => cell.getBoundingClientRect().width / scaleX)].join('|')
+      if (shownHeader !== pinned || key !== headerKey) {
+        headerKey = key
         header.replaceChildren(cloneHeader(pinned, scaleX))
         applyTableBackdrop(header, pinned)
       }
@@ -188,7 +198,8 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     }
   }
   function refresh() {
-    syncViewport()
+    // KeepAlive 移动和重新挂载时重新定位，普通增量不在 DOM 写入阶段强制计算样式。
+    if (viewport !== document.documentElement && !viewport.contains(content)) viewportDirty = true
     tables = Array.from(content.querySelectorAll<HTMLTableElement>('table'))
       .filter(table => !table.closest('.md-floating-table-head') && table.parentElement?.matches('.md-table-scroll'))
     for (const table of observedTables) {
@@ -203,7 +214,6 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
         observedTables.add(table)
       }
     }
-    shownHeader = undefined
     if (!overlayHost.contains(header)) overlayHost.append(header, scrollbar)
     schedule()
   }
@@ -211,22 +221,30 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     if (scroller && scrollbar.scrollLeft !== scroller.scrollLeft) scroller.scrollLeft = scrollbar.scrollLeft
   }
 
-  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refresh) : null
+  function invalidateViewport() {
+    viewportDirty = true
+    headerKey = ''
+    schedule()
+  }
+  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries => {
+    if (entries.some(entry => entry.target === viewport)) invalidateViewport()
+    else schedule()
+  }) : null
   const themeObserver = typeof MutationObserver !== 'undefined'
-    ? new MutationObserver(() => { shownHeader = undefined; schedule() })
+    ? new MutationObserver(invalidateViewport)
     : null
   resize?.observe(content)
   if (content !== viewport) resize?.observe(viewport)
   themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-family'] })
   document.addEventListener('scroll', schedule, { capture: true, passive: true })
-  window.addEventListener('resize', refresh)
+  window.addEventListener('resize', invalidateViewport)
   document.addEventListener('transitionend', schedule, true)
   scrollbar.addEventListener('scroll', syncScroll, { passive: true })
   refresh()
-  return { refresh, dispose() {
+  return { refresh, invalidateViewport, dispose() {
     resize?.disconnect()
     themeObserver?.disconnect()
-    window.removeEventListener('resize', refresh)
+    window.removeEventListener('resize', invalidateViewport)
     document.removeEventListener('transitionend', schedule, true)
     document.removeEventListener('scroll', schedule, true)
     if (frame) cancelAnimationFrame(frame)

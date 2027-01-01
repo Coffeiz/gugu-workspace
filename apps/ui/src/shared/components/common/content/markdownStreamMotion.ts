@@ -46,8 +46,11 @@ type Reveal = { start: number; end: number; time: number }
 export function createMarkdownStreamMotion() {
   let previousText = ''
   let pending: Reveal[] = []
+  let fragments = new Map<string, HTMLSpanElement>()
 
   return (root: HTMLElement, animate: boolean): (() => void) | undefined => {
+    const previous = fragments
+    fragments = new Map()
     const raw = root.textContent ?? ''
     const text = raw.trimEnd()
     const start = previousText.length
@@ -90,19 +93,22 @@ export function createMarkdownStreamMotion() {
         const to = Math.min(entry.end, batch.end) - entry.start
         const chunk = entry.node.data.slice(from, to)
         if (from >= to || !chunk.trim()) continue
-        const range = document.createRange()
-        range.setStart(entry.node, from)
-        range.setEnd(entry.node, to)
-        const span = document.createElement('span')
-        // 相对定位让行内片段上移，保留中文自然换行，避免 inline-block 收尾重排。
+        // 复用仍在播放的片段，避免每批增量重新创建整条高光尾迹的动画。
+        const key = `${batch.time}:${entry.start + from}:${entry.start + to}`
+        const existing = previous.get(key)
+        const span = existing ?? document.createElement('span')
         span.style.position = 'relative'
-        range.surroundContents(span)
+        // 从右向左拆分，较早片段的偏移不变，整段命中时无需拆分。
+        if (to < entry.node.length) entry.node.splitText(to)
+        const part = from ? entry.node.splitText(from) : entry.node
+        part.before(span)
+        span.replaceChildren(part)
+        fragments.set(key, span)
         wrappers.push(span)
-        animateStreamFade(span, now - batch.time)
+        if (!existing) animateStreamFade(span, now - batch.time)
       }
     }
 
-    // surroundContents 会把单个文本节点拆成前段、动画 span 和后段。
     // 下一次按快照索引更新之前，只撤销本轮动画创建的包装，保留原有行内元素。
     return () => {
       const parents = new Set<Node>()
