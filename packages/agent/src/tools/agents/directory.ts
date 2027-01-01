@@ -3,7 +3,7 @@ import { transferDescription, transferItems } from '../../attachments/transfer.j
 import { agentFields, delegationReceipt, nextAgentAction } from './receipt.js'
 import { publicRunFailure } from '@gugu/model-gateway/run-failure'
 import { approveBatchWrite } from '../confirmation.js'
-import { collaborationText as text } from './input.js'
+import { collaborationText as text, sessionAnswers } from './input.js'
 import { waitSchema, waitTimeout } from './wait.js'
 import { z } from 'zod'
 import type { Json, PreparedToolDefinition, ToolCall } from '../../models.js'
@@ -36,16 +36,16 @@ const waitExample = { targets: [{ target: 'session:42', delivery_id: '<投递编
 const waitBatch = { targets: [...waitExample.targets, { target: 'session:42', delivery_id: '<另一投递编号>' }], mode: 'all' }
 const waitGuide = `单任务也用 targets 数组。顶层 timeout 为 1–600 整数秒，默认 600，超时不取消任务。单条 ${JSON.stringify(waitExample)}，多条 ${JSON.stringify(waitBatch)}。编号取自实际派单收据。`
 const listGuide = '会话摘要默认每页 10 条，按 driver、query 或 status=failed 筛选。用 next_cursor 续查，只使用返回的 target。'
-const externalReadGuide = '按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
+const externalReadGuide = '只查待答用 target 和 view=interaction，不带分页参数。待答看 pending_interaction，status 表示运行状态。按轮次分页读取历史、状态和交互，统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；单查某轮时传 target 和 delivery_id 或 run_id，查看 snapshot.failure。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。'
 const about = {
   agent_create: '创建智能体，批量持久会话用 type=session 和 items（1–8 项），省略 driver 时使用咕咕。子任务按目录 agent_id 委派，resource_refs 使用本轮用户附带的文件引用键，不能用裸路径或会话 ID，独立后台报告可设 allow_background_report。',
   agent_send: `向智能体派单或回报。${transferDescription}，任一不可用则不发送。回报用 if_busy=queue。reported 仅表示内部收件，无需等待。回报仅交给派单会话，由咕咕汇总，不直接发送到 IM。派单后需要结果用 agent_wait 登记后台等待；要对方主动回报，在 message 里写明回报方式。`,
-  agent_read: '按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；session: 目标单查某轮时传 target 和 delivery_id 或 run_id，child: 目标可传可选 run_id 过滤指定执行（查不到时返回 stale: true）。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
+  agent_read: '只查待答用 target 和 view=interaction，不带分页参数。待答看 pending_interaction，status 表示运行状态。按轮次分页读取历史、状态和交互（内置咕咕、外部会话和 child: 子智能体均统一返回 rounds 与 tool_summary，limit 计轮次数，默认 5、上限 20；每轮含 messages 与 tool_summary，不逐条返回工具；单条正文上限 4000 字）。所有时间字段（created_at/sent_at/updated_at/observed_at/started_at/ended_at）均为 UTC（ISO 8601 Z），展示给用户前请按本地时区换算。tool_summary 中 elapsed_ms（累计）、wall_ms（墙钟）与 started_at/ended_at 仅在有实测数据时返回，缺失时省略（不以 0 冒充）。失败时查看 failure；session: 目标单查某轮时传 target 和 delivery_id 或 run_id，child: 目标可传可选 run_id 过滤指定执行（查不到时返回 stale: true）。cursor 只传返回的 next_cursor（更早轮次）或 next_content_cursor（同一条外部消息的后续正文）。content_tail 为末尾预览。',
   agent_list: listGuide + '子任务只传 type=subagent 和可选 include_creators、limit、cursor，按返回的 status 判断失败。',
   agent_wait: '登记后台等待（1–8 个 target，mode=any/all）后回执标明已登记：请直接向用户汇报当前进展并结束本轮回复，不要再次调用 agent_wait 或 agent_read 查看同一目标；回执到达后自动唤醒续跑。目标已结束或需审批时直接返回当前结果。不等就结束本轮则对方产出不会自动回到本会话。无法登记时用 agent_read 查询。内置空对象用于等待后台收件箱。',
   agent_cancel: '必填 target。会话另传 delivery_id 撤回排队项，或传 run_id 停止运行，二选一：撤回排队项返回 state: removed，此前已结束返回 state: already_terminal。子任务传 run_id 请求停止当前执行，回执返回 status: cancelling，需再用 agent_read 核对最终 status: cancelled。',
-  agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。choice 只能选一项，multi_choice 可选多项。仅等待或口头同意不会生成确认卡。',
-  agent_set: '查询或修改会话模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。',
+  agent_respond: '用 agent_read 中 can_respond=true 的 request_id 提交答复。普通问答遵循来源权限，权限请求须经主人确认。response 仅选一种：权限用 decision，文本用 text，choice 每步只给一个当前编号，multi_choice 可给多个，均用 option_ids，多题用 answers 数组，按原顺序每题传 question_id 和 option_ids 或 text。按 response_format 作答，逐步选择后查看新请求，结果未知不重发。',
+  agent_set: 'interaction_kinds 仅表示可回答类型，主动提问看 question_initiation，unknown 须由目标确认。查询交互能力、查看或修改模型、推理档位、工作区或重命名（title，1–200 字符且不能与模型/工作区混传；IM 来源的内置会话不支持改名，外部会话回传 title_sync）。每次只提交一组变更。回答问题用 agent_respond。',
   agent_usage: agentUsageDescription,
 }
 type Name = keyof typeof about
@@ -144,6 +144,7 @@ add('agent_send', 'sendToSession', z.strictObject(send), scoped)
 const historyInput = { limit: readLimit, cursor: text(1024).optional() }
 add('agent_read', 'readSessionHistory', z.strictObject({ target: session, ...historyInput }),
   v => ({ ...scoped(v), view: 'timeline' }))
+add('agent_read', 'readSessionHistory', z.strictObject({ target: session, view: z.literal('interaction') }), scoped)
 // 精确查某次投递只读状态，不把最新一轮的历史拼到旧回执上。
 for (const field of ['delivery_id', 'run_id'] as const)
   add('agent_read', 'readSessionHistory', z.strictObject({ target: session, [field]: ref, limit: readLimit }),
@@ -156,12 +157,13 @@ add('agent_respond', 'respondToSession', z.strictObject({
   response: z.union([
     z.strictObject({ decision: z.enum(['allow_once', 'deny']) }),
     z.strictObject({ text: text(240) }),
+    z.strictObject({ answers: sessionAnswers }),
     z.strictObject({ option_ids: z.array(ref).min(1).max(100).refine(ids => new Set(ids).size === ids.length, { params: { constraint: 'unique_options' } }) }),
   ]),
 }), v => {
   const response = v.response as Row
   return { session_id: Number(String(v.target).slice(8)), action: 'respond', interaction_id: v.request_id,
-    decision: response.decision, answer: response.text, option_ids: response.option_ids }
+    decision: response.decision, answer: response.text, option_ids: response.option_ids, answers: response.answers }
 })
 add('agent_set', 'getSessionSettings', z.strictObject({ target: session, list_models: z.boolean().optional() }),
   v => ({ ...scoped(v), action: 'get' }))
@@ -396,7 +398,7 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
       best.value.example = { type: 'subagent' }
       best.value.usage_hint = '列出子任务只传 type=subagent 和可选 include_creators、limit、cursor。移除 status，按返回状态筛选。'
     } else if (name === 'agent_read' && fields && Object.hasOwn(fields, 'view')) {
-      best.value.usage_hint = '移除 view。传 target 读取历史，可选 limit 和 cursor。单查某轮状态时只追加 delivery_id 或 run_id。'
+      best.value.usage_hint = '只查待答用 target 和 view=interaction。移除 view 后传 target 读取历史，可选 limit 和 cursor。单查某轮状态时只追加 delivery_id 或 run_id。'
     } else if (name === 'agent_list' && fields && Object.hasOwn(fields, 'lifecycle')) {
       best.value.usage_hint = external ? '移除 lifecycle。传 {} 列出会话。' : '移除 lifecycle。持久会话用 type=session，子任务用 type=subagent。'
     } else if (route.action === 'cancelSession') {
@@ -404,7 +406,7 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
     } else if (route.action === 'waitForSessions' || route.action === 'waitForMixedTargets') {
       best.value.usage_hint = '每项 session 必须提供 run_id 或 delivery_id，二选一。同一会话可等待不同执行编号，同一子任务只能出现一次。'
     } else if (name === 'agent_respond') {
-      best.value.usage_hint = 'response 只传一种答复，使用 decision（allow_once 或 deny）、text 或 option_ids。'
+      best.value.usage_hint = 'response 只传一种答复，使用 decision（allow_once 或 deny）、text、option_ids 或 answers。'
     } else if (name === 'agent_set') {
       best.value.usage_hint = '查询只传 target 和可选 list_models。模型与档位可一起改，workspace_id 单独修改。'
     }
@@ -447,14 +449,35 @@ export function collaborationCall(call: ToolCall, grants?: readonly string[]): T
 export function publicPendingInteraction(value: Row) {
   if (value.status !== 'waiting' || typeof value.kind !== 'string') return undefined
   const { kind, title, summary, expires_at } = value
-  const can_respond = typeof value.interaction_id === 'string' && value.can_respond !== false && kind !== 'questions'
+  const can_respond = typeof value.interaction_id === 'string' && value.can_respond !== false
   if (!can_respond) return { kind, can_respond }
-  const options = Array.isArray(value.options)
-    ? value.options.flatMap(({ id, label, kind }: Row) =>
-        typeof id === 'string' && typeof label === 'string'
-          ? [{ id, label, ...(typeof kind === 'string' && { kind }) }] : [])
-    : []
-  return { kind, can_respond, request_id: value.interaction_id, options,
+  const choices = (q: Row, multiple: boolean) => {
+    const options = Array.isArray(q.options) ? q.options.flatMap(({id,label,control}: Row) =>
+      typeof id === 'string' && typeof label === 'string'
+        ? [{ id, label, ...((control === 'submit' || control === 'skip' || control === 'cancel' || control === 'reply_in_chat') && { control }) }] : []) : []
+    return { options, selection_mode: multiple ? 'multiple' : options.length ? 'single' : 'text',
+      max_selections: multiple ? options.length : Math.min(1, options.length) }
+  }
+  const base = { kind, can_respond, request_id: value.interaction_id }
+  const text = { text: '<答复>' }
+  const selection = { option_ids: ['<当前选项ID>'] }
+  if (kind === 'questions') {
+    if (!Array.isArray(value.questions) || !value.questions.length) return { kind, can_respond: false }
+    const questions = value.questions.map((q: Row) => ({
+      id: q.id, title: q.title, ...(typeof q.body === 'string' && { body: q.body }),
+      ...choices(q, q.selection_mode === 'multiple'), allow_custom_answer: q.allow_custom_answer !== false,
+    }))
+    return { ...base, questions, response_format: { answers: questions.map(q => ({
+      question_id: q.id, ...(q.options.length ? selection : text),
+    })) } }
+  }
+  const permission = kind === 'permission'
+  return { ...base, ...(permission ? { response_format: { decision: '<主人决定>' }, allowed_decisions: ['allow_once', 'deny'] } : {
+      ...choices(value, kind === 'multi_choice'), response_format: kind === 'text' ? text : selection,
+      ...(value.stepwise === true && { stepwise: true }),
+      ...(typeof value.selected === 'string' && { selected: value.selected }),
+      ...(typeof value.allow_custom_answer === 'boolean' && { allow_custom_answer: value.allow_custom_answer }),
+    }),
     ...(typeof title === 'string' && { title }),
     ...(typeof summary === 'string' && { summary }),
     ...(typeof expires_at === 'string' && { expires_at }) }
@@ -533,7 +556,20 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
       replayed: v.dispatch === 'replayed',
     }
   }
-  if (name === 'agent_respond' && typeof v.session_id === 'number') return { target: 'session:' + String(v.session_id), request_id: v.interaction_id, status: v.status }
+  if (name === 'agent_read' && v.view === 'interaction') return {
+    target: 'session:' + String(v.session_id), status: v.status ?? v.execution_phase, view: v.view,
+    has_pending_interaction: !!v.pending_interaction,
+    interaction_status: v.pending_interaction ? 'pending' : 'none',
+    ...(typeof v.delivery_status === 'string' && { delivery_status: v.delivery_status }),
+    pending_interaction: v.pending_interaction ?? null,
+  }
+  if (name === 'agent_respond' && typeof v.session_id === 'number') return {
+    target: 'session:' + String(v.session_id), request_id: v.interaction_id, status: v.status,
+    ...(typeof v.delivery_status === 'string' && { delivery_status: v.delivery_status }),
+    ...(v.resumed === true && { resumed: true }),
+    ...(v.stepwise === true && { stepwise: true }), ...(!!v.pending_interaction && !v.replayed && { pending_interaction: v.pending_interaction }),
+    ...(v.replayed === true && { replayed: true }),
+  }
   if (name === 'agent_set') {
     if (!v.model || !v.capabilities || typeof v.capabilities !== 'object') {
       const { version, ...settings } = v
@@ -541,9 +577,9 @@ function projectReceipt(name: string, value: unknown, input?: unknown): unknown 
     }
     return project({
       ...publicFields(v, ['session_id', 'driver', 'title', 'source', 'chat_type', 'execution_phase',
-        'status', 'queued_count', 'workspace_id', 'workspace_name', 'model', 'available_models']),
+        'status', 'queued_count', 'workspace_id', 'workspace_name', 'model', 'available_models', 'supports_remote_interaction']),
       capabilities: publicFields(v.capabilities as Row,
-        ['change_workspace', 'change_model', 'change_reasoning', 'rename', 'restriction_reason']),
+        ['change_workspace', 'change_model', 'change_reasoning', 'rename', 'restriction_reason', 'can_respond', 'interaction_kinds', 'question_initiation']),
     })
   }
   if (name === 'agent_wait' && Array.isArray(v.finals)) return { ...v, finals: v.finals.map(agentFields) }

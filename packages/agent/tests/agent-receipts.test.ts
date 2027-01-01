@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatToolResult, formatReceiptFields } from '../dist/providers/tool-result-format.js'
-import { collaborationCall, collaborationInputError, externalAgentTools, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
+import { publicPendingInteraction, collaborationCall, collaborationInputError, externalAgentTools, projectAgentResult, resolveAgentAction, resolveExternalAgentAction } from '../dist/tools/agents/directory.js'
 
 const run = { childId: 'a', agentId: 'builtin:searcher', runId: 'r', updatedAt: 'now', status: 'queued' }
 function receipt(name: string, result: object, input?: object) {
@@ -168,4 +168,52 @@ test('call_tool 包装的协作调用归一为处理器直连形态，不把内�
   // 非协作工具仍保留 call_tool 包装，交给宿主自己的转发解析。
   const business = { id: 'c2', name: 'call_tool', input: { tool_name: 'lookup', arguments: { query: 'x' } } }
   assert.deepEqual(collaborationCall(business, grants), business)
+})
+
+test('整组答案严格校验，原生与外部调用共用参数，题目只投影可见字段', () => {
+  const answers = [{ question_id: 'q1', option_ids: ['1','0'] }, { question_id: 'q2', text: '备注' }]
+  const input = { target: 'session:42', request_id: 'request', response: { answers } }
+  const resolve = (response: object) => resolveAgentAction('agent_respond', { ...input, response }, ['session_interact'])
+  assert.deepEqual(resolve(input.response)?.args.answers, answers)
+  assert.deepEqual(resolveExternalAgentAction('agent_respond', input, false)?.args.answers, answers)
+  for (const group of [[], [answers[0], answers[0]], [{ question_id:'q', option_ids:['1','1'] }],
+    [{ question_id:'q', option_ids:['1'], text:'a' }], [{ question_id:'q', text:' ' }]]) {
+    assert.equal(resolve({ answers: group }), null)
+  }
+  assert.equal(resolve({ answers, decision: 'allow_once' }), null)
+  assert.equal(resolveAgentAction('agent_respond', input, ['agent_read']), null)
+  const pending = { status: 'waiting', interaction_id: 'request', kind: 'questions',
+    questions: [{ id:'q1', title:'配色', selection_mode:'multiple', options:[{ id:'1', label:'蓝', token:'private' }] },
+      { id:'q2', title:'说明' }] }
+  assert.deepEqual(publicPendingInteraction({ ...pending, can_respond:false }), { kind:'questions', can_respond:false })
+  const result = publicPendingInteraction(pending)
+  assert.equal(result?.can_respond, true)
+  assert.equal(JSON.stringify(result).includes('private'), false)
+  const settings = receipt('agent_set', { session_id:42, model:{}, capabilities:{
+    can_respond:true, interaction_kinds:['choice','questions'], change_approval_mode:true } })
+  assert.deepEqual(settings.capabilities, { can_respond:true, interaction_kinds:['choice','questions'] })
+})
+
+test('交互视图不返回历史，连续选择提示只使用当前请求，重放不附旧题', () => {
+  const input = {target:'session:42',view:'interaction'}
+  assert.deepEqual(resolveAgentAction('agent_read', input, ['agent_read'])?.args,{session_id:42,view:'interaction'})
+  assert.deepEqual(resolveExternalAgentAction('agent_read',input,false)?.args,{session_id:42,view:'interaction'})
+  assert.equal(resolveAgentAction('agent_read',{...input,cursor:'old'},['agent_read']),null)
+  const question = publicPendingInteraction({status:'waiting',kind:'choice',interaction_id:'step2',stepwise:true,
+    selected:'图像',options:[{id:'1',kind:'allow_once',label:'音频'},{id:'2',control:'submit',label:'提交所选'}]})
+  assert.ok(question && 'max_selections' in question)
+  assert.equal(question.max_selections,1)
+  const row = receipt('agent_read',{view:'interaction',session_id:42,rounds:[{content:'历史正文'}],pending_interaction:question})
+  assert.doesNotMatch(JSON.stringify(row),/历史正文|allow_once/)
+  assert.equal(row.has_pending_interaction,true)
+  assert.equal(row.interaction_status,'pending')
+  assert.equal(receipt('agent_read',{view:'interaction',session_id:42,status:'completed',pending_interaction:question}).status,'completed')
+  const unknown = receipt('agent_read',{view:'interaction',session_id:42,status:'completed',delivery_status:'unknown'})
+  assert.equal(unknown.interaction_status,'none')
+  assert.equal(unknown.delivery_status,'unknown')
+  assert.equal(receipt('agent_respond',{session_id:42,interaction_id:'step1',status:'submitted',delivery_status:'confirmed'}).delivery_status,'confirmed')
+  assert.equal((row.pending_interaction as {request_id:string}).request_id,'step2')
+  const result = {session_id:42,interaction_id:'step1',status:'submitted',pending_interaction:question}
+  assert.deepEqual(receipt('agent_respond',result).pending_interaction,question)
+  assert.equal(receipt('agent_respond',{...result,replayed:true}).pending_interaction,undefined)
 })

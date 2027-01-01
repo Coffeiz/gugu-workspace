@@ -32,6 +32,7 @@ export function delegationReceipt(run: Row, input: unknown): Row {
 export function nextAgentAction(name: string, row: Row): string {
   const snapshot = row.snapshot as Row | undefined
   const status = snapshot?.status ?? row.status
+  if (row.delivery_status === 'unknown') return '先核对原会话，答复送达未确认，不要重发。'
   if (row.error || row.code === 'outcome_unknown' || row.state === 'unknown' || snapshot?.stale || status === 'unknown' || row.dispatch === 'unknown')
     return '先核对目标和原回执，结果未确认前不要重复提交。'
   if (row.state === 'already_terminal') return '目标此前已结束，核对原结果即可，无需再次取消。'
@@ -42,15 +43,27 @@ export function nextAgentAction(name: string, row: Row): string {
   if (row.timed_out || row.state === 'timed_out') return '等待超时不会取消任务。可继续其他工作，稍后用 agent_read 核对进展。'
   if (row.already_registered) return '该目标已在后台等待中，无需再等待或查看；请直接向用户汇报并结束本轮回复，完成或失败后会自动唤醒续跑。'
   if (row.state === 'registered') return '已登记后台等待：请现在向用户汇报当前进展并结束本轮回复，不要再次调用 agent_wait 或 agent_read 查看该目标；任务完成、失败或需要处理时会自动唤醒续跑。'
+  if (name === 'agent_read' && row.view === 'interaction' && !row.pending_interaction)
+    return '当前没有可转交的请求，不要猜测答案或循环查询。'
+  if (name === 'agent_respond' && row.replayed && status === 'submitted')
+    return '该次答复已提交，无需重复发送。需要下一题时用 agent_read 的 view=interaction 核对。'
   if (row.state === 'interaction' || row.pending_interaction || status === 'waiting' || status === 'waiting_confirmation') {
     const pending = row.pending_interaction as Row | undefined
     if (pending?.can_respond === false) return '请主人在原会话处理请求，不要代答。'
+    if (pending?.can_respond === true) {
+      if (pending.kind === 'permission') return '权限决定须主人确认，不得自行批准。'
+      if (pending.stepwise) return '本步仅选一个当前编号。核对 selected，全部选好后选 control=submit 的当前编号，勿复用旧编号。'
+      if (pending.kind === 'text') return '当前为自由文本题，使用 response.text 回复，不要猜测选项。'
+      if (pending.kind === 'questions') return '按 response_format 的题号和顺序用 answers 一次答全，每题只传 option_ids 或 text。'
+      return '按 response_format 用 agent_respond 回答当前 request_id。choice 仅选一个编号，允许自填时可改用 text。'
+    }
     return '用 agent_read 核对待处理请求，仅在允许时用 agent_respond 转交，权限决定须主人确认。'
   }
   if (status === 'failed' || row.dispatch_error || status === 'partial' || row.created === false)
     return '核对失败原因及已成功的项目，不要重复创建或派发。'
   if (name === 'agent_list') return row.next_cursor ? '使用返回的 target 操作，更多结果用 next_cursor 翻页。' : '仅使用列表返回的 target，不要猜测目标。'
-  if (name === 'agent_respond') return '核对请求状态，提交答复不代表执行完成。'
+  if (name === 'agent_respond' && row.stepwise) return '本步已提交。需要继续时用 agent_read 的 view=interaction 获取下一步，勿重复提交。'
+  if (name === 'agent_respond') return '提交不代表模型已消费。用 agent_read 核对原会话，勿重发。'
   if (name === 'agent_set') return '核对返回的设置和可修改范围，修改后留意生效时机。'
   if (name === 'agent_cancel') return status === 'cancelled' ? '任务已取消。' : '用 agent_read 核对最终状态，取消请求不代表已经停止。'
   if (name === 'agent_wait') {

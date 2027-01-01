@@ -410,6 +410,8 @@ export function sessionQueries(db: Kysely<any>, backend: 'postgres' | 'sqlite',
       const session = await sessionOf(owner, input.session_id)
       if (!session) return null
       const phase = (await directoryPhases([session.id], identity.ownerId))?.get(session.id)
+      if (input.view === 'interaction') return { ...sessionEntry({...session,summary:null},phase),
+        view: 'interaction', messages: [], has_more: false }
       const snapshot=input.view&&input.view!=='history'||input.include_tools
         ? await readActivity(db,backend,owner,input.session_id,phase??'idle',input.run_id??input.delivery_id,input.view!=='timeline'):undefined
       if (input.view === 'timeline') {

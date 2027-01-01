@@ -1,9 +1,9 @@
 import { transferDescription, transferItems, prepareTransfer, type TransferItems, type TransferFile, type ReadTransfer } from '../../attachments/transfer.js'
-import { collaborationText } from '../agents/input.js'
+import { collaborationText, sessionAnswers } from '../agents/input.js'
 import {controlRequest,type ControlRequest} from '../agents/directory.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { PreparedToolDefinition, RunIdentity, ToolResult } from '../../models.js'
+import type { Json, PreparedToolDefinition, RunIdentity, ToolResult } from '../../models.js'
 import type { ToolDefinition } from '../contracts.js'
 import { normalizeToolInput } from '../normalize-input.js'
 
@@ -47,7 +47,7 @@ export interface SessionMessageEntry {
 }
 
 export interface SessionReadInput {
-  view?: 'status'|'summary'|'history'|'timeline'
+  view?: 'status'|'summary'|'history'|'timeline'|'interaction'
   cursor?: string
   include_tools?: boolean
   run_id?:string
@@ -74,6 +74,7 @@ interface SessionPermissionStats {
 }
 
 export interface SessionReadResult {
+  view?: 'interaction'
   pending_interaction?: unknown
   snapshot?:Record<string,unknown>
   items?:unknown[]
@@ -202,7 +203,7 @@ const sessionListSchema = z.strictObject({
 
 const sessionReadSchema = z
   .strictObject({
-    view:z.enum(['status','summary','history','timeline']).optional(),
+    view:z.enum(['status','summary','history','timeline','interaction']).optional(),
     cursor:collaborationText(1024).optional(),
     include_tools:z.boolean().optional(),
     run_id:collaborationText(256).optional(),
@@ -316,7 +317,7 @@ const sessionReadDefinition: PreparedToolDefinition = {
         additionalProperties: false,
         properties: {
           session_id: { type: 'integer', minimum: 1 },
-          view:{type:'string',enum:['status','summary','history']},include_tools:{type:'boolean'},
+          view:{type:'string',enum:['status','summary','history','timeline','interaction']},include_tools:{type:'boolean'},
           run_id:{type:'string'},delivery_id:{type:'string'},
           query: { type: 'string', maxLength: 500 },
           role: { type: 'string', enum: ['all', 'user', 'assistant'], default: 'all' },
@@ -464,9 +465,10 @@ const interactionSchema = z.strictObject({
   option_id: reference.optional(),
   option_ids: z.array(reference).min(1).max(100).refine(ids => new Set(ids).size === ids.length).optional(),
   answer: collaborationText(8000).optional(),
+  answers: sessionAnswers.optional(),
 }).refine(v => {
   if (v.run_id && (v.delivery_id || v.action !== 'get')) return false
-  const count = [v.decision, v.option_id, v.option_ids, v.answer].filter(x => x !== undefined).length
+  const count = [v.decision, v.option_id, v.option_ids, v.answer, v.answers].filter(x => x !== undefined).length
   return v.action === 'get' ? count === 0 : !!v.interaction_id && count === 1
 })
 export type SessionInteractionInput = z.infer<typeof interactionSchema>
@@ -482,6 +484,7 @@ export function createSessionInteractTool(port: SessionDirectoryPort): ToolDefin
           revision:{type:'string'},delivery_id: { type: 'string' }, interaction_id: { type: 'string' }, option_id: { type: 'string' },
           option_ids: { type: 'array', items: { type: 'string' }, uniqueItems: true },
           answer: { type: 'string', maxLength: 8000 },
+          answers: z.toJSONSchema(sessionAnswers, { target: 'draft-7' }) as Json,
         } },
     } } },
     effect: 'write', destructive: true, requiresInteraction: true, confirmationReplay: true,

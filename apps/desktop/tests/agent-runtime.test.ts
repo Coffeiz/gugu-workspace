@@ -207,7 +207,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
   })
 
-  it.each(['权限','单选','多选','文本','整组','明确代答','跨会话自动多选','跨会话','跨会话多选','跨会话单选误传多项'])('会话交互保持设置隔离和主人确认（%s）', { timeout: 25_000 }, async mode => {
+  it.each(['权限','单选','多选','文本','整组','明确代答','跨会话自动多选','跨会话','跨会话多选','跨会话整组','跨会话单选误传多项'])('会话交互保持设置隔离和主人确认（%s）', { timeout: 25_000 }, async mode => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -222,7 +222,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const singleOverflow = mode === '跨会话单选误传多项'
     let explained = false
     const question = {title:'选择主题',body:'喜欢哪种颜色',options:[{id:'a',label:'蓝色'},{id:'b',label:'绿色'}]}
-    const ask = mode === '整组' ? {kind:'questions',title:'选择主题',questions:[{...question,id:'q1'},{title:'补充',id:'q2'}]}
+    const ask = mode.endsWith('整组') ? {kind:'questions',title:'选择主题',questions:[{...question,id:'q1'},{title:'补充',id:'q2'}]}
       : mode === '文本' ? {kind:'question',title:'主题',body:'请输入颜色'}
       : {...question,kind:'choice',selection_mode:mode === '多选' || mode.endsWith('多选') ? 'multiple':'single'}
     const answer = mode === '整组' ? {answer:JSON.stringify([{question_id:'q1',option_ids:['a']},{question_id:'q2',text:'蓝色'}])}
@@ -238,10 +238,12 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       const tool = round === 1 && mode !== '权限' ? {name:'ask_user',arguments:JSON.stringify(ask)}
         : round === 1 ? { name:'call_tool', arguments:JSON.stringify({tool_name:'agent_set',arguments:{target:'session:'+target.id}}) }
         : round === 2 && mode !== '权限' ? {name:'search_tools',arguments:JSON.stringify({names:cross ? [toolName, 'agent_read'] : [toolName]})}
-        : cross && round === 3 ? { name:'call_tool', arguments:JSON.stringify({tool_name:'agent_read',arguments:{target:'session:'+target.id}}) }
+        : cross && round === 3 ? { name:'call_tool', arguments:JSON.stringify({tool_name:'agent_read',arguments:{target:'session:'+target.id,...(mode === '跨会话整组' && {view:'interaction'})}}) }
         : round === (mode === '权限' ? 2 : cross ? 4 : 3) ? { name:'call_tool', arguments:JSON.stringify({
           tool_name:toolName,arguments:mode === '权限' ? {target:'session:'+target.id,revision,action:'set',approval_mode:'auto',approval_scope:'session'}
-          : cross ? {target:'session:'+target.id,request_id:interaction,response:{option_ids:mode === '跨会话' ? ['a'] : ['a','b']}}
+          : cross ? {target:'session:'+target.id,request_id:interaction,response:mode === '跨会话整组'
+            ? {answers:[{question_id:'q1',option_ids:['2']},{question_id:'q2',text:'绿色'}]}
+            : {option_ids:mode === '跨会话' ? ['1'] : ['1','2']}}
           : {target:'session:'+target.id,revision,action:'respond',interaction_id:interaction,...answer}
         }) } : undefined
       response.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -308,6 +310,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         expect(readPublishedRequest).toBe(true)
         expect((await read(target.id))[0]?.resolved).not.toBe(true)
         const [confirmation] = await read(source.id)
+        if (mode === '跨会话整组') expect(JSON.stringify(confirmation)).toContain('绿色')
         const approve = confirmation!.options.find(option => option.id === 'confirm')!
         await runs.respond(source.id,confirmation!.run_id!,confirmation!.id,randomUUID(),{token:approve.token},config)
         await expect.poll(async () => (await read(target.id))[0]?.resolved,{timeout:5000}).toBe(true)
