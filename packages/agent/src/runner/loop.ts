@@ -214,9 +214,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             ? { persistentUntil: next.persistentUntil } : {}),
           ...(sealedTools.length ? { sealedTools } : {}) }),
       }) : null
+      const timing = type === 'final' ? observation.finalCommit(identity, next.round) : undefined
       try {
         const subagentTerminalDelivery = terminalRunStates.has(next.status) ? ports.subagentTerminalDelivery?.(next) : undefined
         await ports.store.commit({ identity, expectedVersion: state.version, lease, checkpoint: next,
+          ...(timing && { markFinalStage: timing.mark }),
           reuseCheckpointContext: !('context' in patch), displayTextOffset,
           events: event ? [event] : [], history, interactionReceipt, ...(subagentFinalIds?.length ? { subagentFinalIds } : {}),
           ...(inboxMessageIds?.length ? { inboxMessageIds } : {}),
@@ -226,6 +228,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           ...(patch.subagentWaitChildId !== undefined ? { subagentWaitChildId: patch.subagentWaitChildId } : {}) })
       }
       catch (error) {
+        timing?.finish('error')
         try { ports.diagnose('run_failed', { identity, phase: next.phase, error }) }
         catch { /* 持久化故障仍按原错误退出。 */ }
         if (error instanceof RunStoreRejected) {
@@ -237,6 +240,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         controller.abort()
         throw new AgentRunError('persistence_unknown', '运行提交结果未知，请重新查询状态', { cause: error })
       }
+      timing?.finish('success')
       const previousContext = state.context
       state = next
       if (patch.context !== undefined && patch.context !== null && patch.context !== previousContext) {
@@ -248,6 +252,12 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         })
       }
       if (event) observeEvent(event)
+      if (event?.type === 'final' && history?.outcome === 'success' && payload.backgroundWait !== true) {
+        try { ports.onReplyCommitted?.(identity) }
+        catch {
+          try { ports.diagnose('publish_failed') } catch { /* 完成提醒失败不能阻断终态发布。 */ }
+        }
+      }
       if (event)
         await publish(event, controller.signal)
       return event

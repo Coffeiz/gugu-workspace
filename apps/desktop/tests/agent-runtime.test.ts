@@ -2150,6 +2150,18 @@ it.each(['无模型', 'Anthropic', 'Responses'] as const)('桌面私有续接按
         expect(await continuation.readPrevious(next)).not.toHaveProperty('payload.history_response_blocks_by_tool_id')
         expect(await continuation.readPrevious({ ...next, accessScopeHash: 'different' })).toBeNull()
         expect(await createDesktopContinuationStore(db, secret, { ...replay, configuration: 'different' }).readPrevious(next)).toBeNull()
+        // 其他会话完成不能清除此会话的续接。当前会话的新一轮完成后才回收旧引用。
+        const other = await db.transaction().execute(tx => createDesktopAgentSession(tx, second.ownerId, '独立会话'))
+        const finish = async (sessionId: string) => {
+          const target = { ...next.identity, sessionId }
+          await db.transaction().execute(tx => continuation.persist(tx, target, {
+            ...checkpoint, identity: target, status: 'completed', phase: 'idle', context: null,
+          }, null))
+        }
+        await finish(String(other.id))
+        expect(await continuation.readPrevious(next)).not.toBeNull()
+        await finish(identity.sessionId)
+        expect(await continuation.readPrevious(next)).toBeNull()
       } else {
         expect(await continuation.store.read(scope, reference)).toBeNull()
         expect(await continuation.readPrevious(next)).toBeNull()

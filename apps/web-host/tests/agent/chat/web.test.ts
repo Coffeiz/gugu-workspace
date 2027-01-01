@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import type { PoolClient } from 'pg'
 import { createPostgresWebAgentChatPreparation } from '../../../src/modules/agent/chat/web.js'
 
+const testOwner = '00000000-0000-4000-8000-000000000071'
+
 function fixture(options: { attachmentClaimFails?: boolean; project?: Record<string, unknown> | null; mcp?: Record<string, unknown> | null } = {}) {
   const statements: Array<{ sql: string; values: unknown[] }> = []
   let attachmentState = 'draft'
@@ -42,12 +44,12 @@ function fixture(options: { attachmentClaimFails?: boolean; project?: Record<str
 
 test('Web 准备工厂在同一事务内按 owner 解析并 claim 附件，再持久化 dispatch', async () => {
   const value = fixture()
-  const result = await value.prepare('owner-a', { message: '继续', attachments: ['owned-file', 'foreign-or-missing'] }, 'run-a', {
+  const result = await value.prepare(testOwner, { message: '继续', attachments: ['owned-file', 'foreign-or-missing'] }, 'run-a', {
     mode: 'dispatch', origin: null, accessVersion: 'a'.repeat(64), ttlSeconds: 60,
   })
   assert.deepEqual(result, { sessionId: 7, userMessageId: 55, isNew: true, runId: 'run-a' })
   const attachmentRead = value.statements.find(item => item.sql.includes('FROM chat_attachments WHERE'))!
-  assert.deepEqual(attachmentRead.values, ['owner-a', ['owned-file', 'foreign-or-missing']])
+  assert.deepEqual(attachmentRead.values, [testOwner, ['owned-file', 'foreign-or-missing']])
   const message = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   const cards = JSON.parse(String(message.values[4])) as Array<Record<string, unknown>>
   assert.deepEqual(cards, [{ attach_id: 'owned-file', name: '计划', ext: 'txt', size_bytes: '12', kind: 'text', mime: 'text/plain', qq_face: true, quoted: false, upload: true, duration: null, img_width: null, img_height: null }])
@@ -60,7 +62,7 @@ test('Web 准备工厂在同一事务内按 owner 解析并 claim 附件，再�
 
 test('附件在 claim 前失效时 Web 消息及 dispatch 不提交', async () => {
   const value = fixture({ attachmentClaimFails: true })
-  await assert.rejects(value.prepare('owner-a', { message: '继续', attachments: ['owned-file'] }, 'run-b', {
+  await assert.rejects(value.prepare(testOwner, { message: '继续', attachments: ['owned-file'] }, 'run-b', {
     mode: 'dispatch', origin: null, accessVersion: 'b'.repeat(64), ttlSeconds: 60,
   }), /附件已失效/)
   assert.ok(value.statements.some(item => item.sql === 'ROLLBACK'))
@@ -70,11 +72,11 @@ test('附件在 claim 前失效时 Web 消息及 dispatch 不提交', async () =
 
 test('Web 消息通过同一 owner 事务解析引用正文，并保留独立展示引用', async () => {
   const value = fixture({ project: { id: 4, name: '项目甲', status: 'active', contact_name: null, progress: 35, current_stage: null } })
-  await value.prepare('owner-a', { message: '进展如何？', references: [{ type: 'project', id: 4, label: '展示标题' }] }, 'run-c', {
+  await value.prepare(testOwner, { message: '进展如何？', references: [{ type: 'project', id: 4, label: '展示标题' }] }, 'run-c', {
     mode: 'dispatch', origin: null, accessVersion: 'c'.repeat(64), ttlSeconds: 60,
   })
   const lookup = value.statements.find(item => item.sql.includes('FROM projects WHERE'))!
-  assert.deepEqual(lookup.values, [4, 'owner-a'])
+  assert.deepEqual(lookup.values, [4, testOwner])
   const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.deepEqual(JSON.parse(String(insert.values[5])), [{ type: 'project', id: 4, label: '展示标题' }])
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ type: string; scope?: string; text?: string }>
@@ -87,11 +89,11 @@ test('Web 消息通过同一 owner 事务解析引用正文，并保留独立展
 
 test('其他 owner 或已删除的业务引用不会进入 Web 消息上下文', async () => {
   const value = fixture()
-  await value.prepare('owner-a', { message: '读取项目', references: [{ type: 'project', id: 404 }] }, 'run-d', {
+  await value.prepare(testOwner, { message: '读取项目', references: [{ type: 'project', id: 404 }] }, 'run-d', {
     mode: 'dispatch', origin: null, accessVersion: 'd'.repeat(64), ttlSeconds: 60,
   })
   const lookup = value.statements.find(item => item.sql.includes('FROM projects WHERE'))!
-  assert.deepEqual(lookup.values, [404, 'owner-a'])
+  assert.deepEqual(lookup.values, [404, testOwner])
   const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.equal(insert.values[6], null)
   assert.deepEqual(JSON.parse(String(insert.values[5])), [{ type: 'project', id: 404 }])
@@ -100,11 +102,11 @@ test('其他 owner 或已删除的业务引用不会进入 Web 消息上下文',
 test('MCP 引用只返回 owner/platform 元数据，不暴露 endpoint 或凭据', async () => {
   const id = '018f2a10-aaaa-7bbb-8ccc-0123456789ab'
   const value = fixture({ mcp: { id, name: '知识服务', scope: 'user', enabled: false, tool_allowlist: ['lookup'] } })
-  await value.prepare('owner-a', { message: '这个服务做什么？', references: [{ type: 'mcp', id: id.toUpperCase() }] }, 'run-e', {
+  await value.prepare(testOwner, { message: '这个服务做什么？', references: [{ type: 'mcp', id: id.toUpperCase() }] }, 'run-e', {
     mode: 'dispatch', origin: null, accessVersion: 'e'.repeat(64), ttlSeconds: 60,
   })
   const lookup = value.statements.find(item => item.sql.includes('FROM user_mcp_servers WHERE'))!
-  assert.deepEqual(lookup.values, [id, 'owner-a'])
+  assert.deepEqual(lookup.values, [id, testOwner])
   assert.match(lookup.sql, /scope='user'.*scope='platform'/)
   assert.doesNotMatch(lookup.sql, /endpoint|credential|secret/i)
   const insert = value.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
@@ -119,18 +121,18 @@ test('MCP 引用只返回 owner/platform 元数据，不暴露 endpoint 或凭�
 test('foreign user MCP 引用按 owner 隔离，platform MCP 引用可读', async () => {
   const id = '018f2a10-aaaa-7bbb-8ccc-0123456789ab'
   const foreign = fixture()
-  await foreign.prepare('owner-a', { message: '查看 MCP', references: [{ type: 'mcp', id }] }, 'run-f', {
+  await foreign.prepare(testOwner, { message: '查看 MCP', references: [{ type: 'mcp', id }] }, 'run-f', {
     mode: 'dispatch', origin: null, accessVersion: 'f'.repeat(64), ttlSeconds: 60,
   })
   const foreignMessage = foreign.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   assert.equal(foreignMessage.values[6], null)
 
   const platform = fixture({ mcp: { id, name: '平台服务', scope: 'platform', enabled: true, tool_allowlist: [] } })
-  await platform.prepare('owner-a', { message: '查看平台 MCP', references: [{ type: 'mcp', id }] }, 'run-g', {
+  await platform.prepare(testOwner, { message: '查看平台 MCP', references: [{ type: 'mcp', id }] }, 'run-g', {
     mode: 'dispatch', origin: null, accessVersion: '1'.repeat(64), ttlSeconds: 60,
   })
   const lookup = platform.statements.find(item => item.sql.includes('FROM user_mcp_servers WHERE'))!
-  assert.deepEqual(lookup.values, [id, 'owner-a'])
+  assert.deepEqual(lookup.values, [id, testOwner])
   const insert = platform.statements.find(item => item.sql.includes('INSERT INTO agent_messages'))!
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ text?: string }>
   assert.match(canonical[0]?.text ?? '', /平台服务/)

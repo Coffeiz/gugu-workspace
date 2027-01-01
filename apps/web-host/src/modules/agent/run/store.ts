@@ -1,3 +1,4 @@
+import type { HistoryProjection } from '@gugu/agent/run/history-projection'
 import {activityRecord} from '@gugu/core/agent'
 import { createAgentInbox, createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait, RunStoreRejected } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
@@ -39,11 +40,13 @@ export interface AgentRunStoreOptions<C> {
     checkpoint: RunCheckpoint<C>,
   ): Promise<void>
   /** Canonical history, usage and pending compaction must share the checkpoint transaction. */
+  projectHistory?(identity: RunIdentity, history: AgentRunHistoryWrite<C>, checkpoint: RunCheckpoint<C>): HistoryProjection
   writeHistory(
     client: PoolClient,
     identity: RunIdentity,
     history: AgentRunHistoryWrite<C>,
     checkpoint: RunCheckpoint<C>,
+    projection?: HistoryProjection,
   ): Promise<void>
 }
 
@@ -287,6 +290,9 @@ export function createPostgresAgentRunStore<C>(
         snapshots.encode(change.checkpoint, change.reuseCheckpointContext ? lastCommit?.contextVersion : undefined),
         needsPrevious ? lastCommit?.checkpoint.deref() ?? readCheckpoint(identity) : null,
       ])
+      change.markFinalStage?.('checkpoint_ms')
+      const projection = change.history ? options.projectHistory?.(identity, change.history, change.checkpoint) : undefined
+      change.markFinalStage?.('projection_ms')
       const token = await withPostgresTransaction(pool, async (client) => {
         // 与租约获取和释放保持一致的 session → lease → checkpoint 锁顺序。
         if (!await lockAgentRunSession(client, identity)) throw new RunStoreRejected('lease_lost')
@@ -379,22 +385,28 @@ export function createPostgresAgentRunStore<C>(
             deliveries.commitTerminal(tx, identity, parent, outcome))
           if (!committed) throw new RunStoreRejected('conflict')
         }
+        change.markFinalStage?.('transaction_setup_ms')
         const cursor = await insertEvents(client, codec, identity, change.events,
           { offset: change.displayTextOffset, cursor: lastCommit?.token })
+        change.markFinalStage?.('outbox_ms')
         if (change.checkpoint.context !== null && options.applyPreparedContext) {
           if (previous?.context === null)
             await options.applyPreparedContext(client, identity, change.checkpoint.context)
         }
         await options.persistPrivateContext?.(client, identity, change.checkpoint, previous)
+        change.markFinalStage?.('continuation_ms')
         if (change.history !== null)
-          await options.writeHistory(client, identity, change.history, change.checkpoint)
+          await options.writeHistory(client, identity, change.history, change.checkpoint, projection)
         else if (['completed', 'failed', 'cancelled', 'unknown'].includes(change.checkpoint.status))
           await options.recordTerminalUsage?.(client, identity, change.checkpoint)
+        change.markFinalStage?.('history_ms')
         if (['completed', 'failed', 'cancelled', 'unknown'].includes(change.checkpoint.status))
           await withBorrowedAgentPostgres(client, tx => finishWorkspaceChange(tx, 'postgres', identity.ownerId,
             sessionNumber(identity.sessionId), identity.runId))
+        change.markFinalStage?.('release_ms')
         return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
+      change.markFinalStage?.('commit_ms')
       remember(change.checkpoint, encrypted.contextVersion, token)
       if (['waiting','completed','cancelled','failed','unknown'].includes(change.checkpoint.status))
         wakeSessionTracking('postgres')

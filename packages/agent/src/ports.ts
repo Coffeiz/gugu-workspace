@@ -302,6 +302,8 @@ export interface RunStore<C> {
   create(checkpoint: RunCheckpoint<C>, lease: Lease, events: readonly RunEvent[]): Promise<void>
   commit(change: {
     readonly identity: RunIdentity
+    /** 只在终态且开启观测时记录相邻阶段耗时，不进入检查点。 */
+    readonly markFinalStage?: (stage: `${string}_ms`) => void
     readonly expectedVersion: number
     readonly lease: Lease
     readonly checkpoint: RunCheckpoint<C>
@@ -464,6 +466,8 @@ export interface ReplyPolicy<C> {
 }
 
 export interface AgentRunnerPorts<C> {
+  /** 仅实时成功回复在持久化后触发，不随 outbox 重放。 */
+  onReplyCommitted?(identity: RunIdentity): void
   acceptsAgentInbox?: boolean
   subagentTerminalDelivery?(checkpoint: RunCheckpoint<C>): { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome } | undefined
   /** 独立执行场景的轮次上限和可信收件箱。 */

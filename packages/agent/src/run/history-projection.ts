@@ -6,6 +6,8 @@ import type { RunStore } from '../ports.js'
 
 export type CanonicalRunHistory = NonNullable<Parameters<RunStore<CanonicalRunContext>['commit']>[0]['history']>
 
+export type HistoryProjection = ReturnType<typeof projectCanonicalRunHistory>
+
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 
 export function projectCanonicalRunHistory(
@@ -18,8 +20,8 @@ export function projectCanonicalRunHistory(
   const area = MessageArea.restore({ digest, nextId: randomUUID }, history.context.prepared.area)
   const failed = checkpoint.status === 'failed' || checkpoint.status === 'unknown'
   const delta = area.persistenceDelta(failed ? 'failure' : history.outcome === 'interruption' ? 'interruption' : 'success')
-  const anchorEntry = [...area.entries].reverse().find(entry =>
-    entry.persistedMessageId != null && ['user', 'reference', 'attachment'].includes(entry.source))
+  const anchorEntry = delta.userAnchorSequence === null ? undefined
+    : structuredClone(history.context.prepared.area.entries.findLast(entry => entry.sequence === delta.userAnchorSequence))
   const groups = delta.batches.map(batch => ({ entries: batch.entries, metadata: batch.metadata }))
   groups.push(...delta.entries.filter(entry => !entry.batchId).map(entry => ({ entries: [entry], metadata: { kind: entry.source } })))
   groups.sort((a, b) => a.entries[0]!.sequence - b.entries[0]!.sequence)

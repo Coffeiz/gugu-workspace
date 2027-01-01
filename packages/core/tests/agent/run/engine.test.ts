@@ -534,6 +534,22 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.reconcileAfterUnknown).toHaveBeenCalledExactlyOnceWith(toolCall, { ...identity, roundId: 'run-synthetic:1' }, expect.any(AbortSignal))
   })
 
+  it('实时回复只在历史提交后通知一次，不等待反思、不随恢复重放', async () => {
+    const f = fixture()
+    const gate = deferred<void>()
+    const entered = deferred<void>()
+    f.ports.onReplyCommitted = vi.fn(() => { f.order.push('reply') })
+    f.ports.context.afterFinal = async () => { entered.resolve(); await gate.promise }
+    const run = collect(f.harness.start(identity))
+    try {
+      await entered.promise
+      expect(f.order.filter(item => item === 'history' || item === 'reply')).toEqual(['history', 'reply'])
+    } finally { gate.resolve() }
+    await run
+    await collect(createAgentRunner(f.ports).resume(identity))
+    expect(f.ports.onReplyCommitted).toHaveBeenCalledExactlyOnceWith(identity)
+  })
+
   it('成功提交与发布后才安排反思，hook失败保持权威终态且不重放业务；error/cancel不反思', async () => {
     const f = fixture()
     f.ports.context.afterFinal = vi.fn(async () => {
@@ -550,8 +566,10 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.context.afterFinal).toHaveBeenCalledTimes(1)
     expect(f.ports.provider.stream).toHaveBeenCalledTimes(1)
     const error = fixture([[{ type: 'error', error: new Error('合成错误') }]])
+    error.ports.onReplyCommitted = vi.fn()
     error.ports.context.afterFinal = vi.fn()
     await collect(error.harness.start(identity))
+    expect(error.ports.onReplyCommitted).not.toHaveBeenCalled()
     expect(error.ports.context.afterFinal).not.toHaveBeenCalled()
   })
 

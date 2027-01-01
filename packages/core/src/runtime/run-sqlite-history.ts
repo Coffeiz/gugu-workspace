@@ -45,9 +45,9 @@ export class SqliteAgentHistoryAnchorMismatch extends Error {}
 /** 在 RunStore 终态事务中保存续聊批次和用户可见的回复。 */
 export async function writeSqliteAgentHistory(
   tx: Transaction<Database>, identity: RunIdentity, history: CanonicalRunHistory, checkpoint: RunCheckpoint<CanonicalRunContext>,
+  projection = projectCanonicalRunHistory(identity, history, checkpoint),
   stageSharedCompaction?: (tx: Transaction<Database>, session: number, throughRun: string) => Promise<void>,
 ) {
-  const projection = projectCanonicalRunHistory(identity, history, checkpoint)
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const { rows } = await sql<{ last_message_seq: number; baseline_message_seq: number; user_message_id: number; anchor_sequence: number; anchor_role: string }>`
     SELECT s.last_message_seq,s.baseline_message_seq,a.user_message_id,m.message_seq AS anchor_sequence,m.role AS anchor_role

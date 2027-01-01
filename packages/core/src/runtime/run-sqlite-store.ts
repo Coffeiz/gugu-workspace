@@ -1,3 +1,4 @@
+import type { HistoryProjection } from '@gugu/agent/run/history-projection'
 import { bindConsumedReports } from '../sessions/reports.js'
 import { wakeSessionTracking } from '../sessions/tracking.js'
 import { finishWorkspaceChange } from '../sessions/workspace-change.js'
@@ -70,7 +71,8 @@ export function createSqliteAgentRunStore<C>(
     onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
     applyPreparedContext?: (tx: Transaction<Database>, identity: RunIdentity, context: C) => Promise<void>
     persistPrivateContext?: (tx: Transaction<Database>, identity: RunIdentity, next: RunCheckpoint<C>, previous: PreviousSqliteCheckpoint | null) => Promise<void | boolean>
-    writeHistory: (tx: Transaction<Database>, identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>) => Promise<void>
+    projectHistory?: (identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>) => HistoryProjection
+    writeHistory: (tx: Transaction<Database>, identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>, projection?: HistoryProjection) => Promise<void>
   },
 ): RunStore<C> & Required<Pick<RunStore<C>, 'isSubagentPending'>> & {
   readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>
@@ -199,6 +201,9 @@ export function createSqliteAgentRunStore<C>(
         ?? (readContext?.version === expectedVersion && sameRunIdentity(readContext.identity, identity) ? readContext.contextVersion : undefined)
       const { nonce, payload, context, contextVersion } = await encode(checkpoint,
         change.reuseCheckpointContext ? cachedContextVersion : undefined)
+      change.markFinalStage?.('checkpoint_ms')
+      const projection = change.history ? options.projectHistory?.(identity, change.history, change.checkpoint) : undefined
+      change.markFinalStage?.('projection_ms')
       const token = await transaction(async tx => {
         await assertLease(tx, identity, change.lease, now())
         const { rows: [current] } = await sql<Pick<CheckpointRow, 'status' | 'version' | 'sequence'>>`
@@ -241,23 +246,29 @@ export function createSqliteAgentRunStore<C>(
         const terminal = change.subagentTerminalDelivery
         if (terminal && !await deliveries.commitTerminal(tx, identity, terminal.parent, terminal.outcome))
           throw new RunStoreRejected('conflict')
+        change.markFinalStage?.('transaction_setup_ms')
         const cursor = await outbox.append(tx, identity, change.events, change.displayTextOffset, previousCommit?.token)
+        change.markFinalStage?.('outbox_ms')
         let retainContinuation = false
         if (previous) {
           if (!previous.hasContext && checkpoint.context !== null)
             await options.applyPreparedContext?.(tx, identity, checkpoint.context)
           retainContinuation = await options.persistPrivateContext?.(tx, identity, checkpoint, previous) === true
         }
-        if (change.history !== null) await options.writeHistory(tx, identity, change.history, checkpoint)
+        change.markFinalStage?.('continuation_ms')
+        if (change.history !== null) await options.writeHistory(tx, identity, change.history, checkpoint, projection)
         if (terminalRunStates.has(checkpoint.status)) {
+          change.markFinalStage?.('history_ms')
           await finishWorkspaceChange(tx, 'sqlite', owner, session, run)
           if (!retainContinuation) await sql`DELETE FROM desktop_agent_continuations
             WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
           await sql`UPDATE agent_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
         }
+        change.markFinalStage?.('release_ms')
         return cursor
       })
+      change.markFinalStage?.('commit_ms')
       remember(checkpoint, contextVersion, token)
       if (checkpoint.status === 'waiting' || terminalRunStates.has(checkpoint.status)) wakeSessionTracking('sqlite')
       if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)

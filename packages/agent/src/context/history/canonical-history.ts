@@ -179,7 +179,7 @@ export class MessageArea {
         digest: this.services.digest({ messages: batchEntries.map(entry => entry.message), metadata })
       }
     })
-    const anchor = [...this.#entries].reverse().find(entry => entry.persistedMessageId != null && ['user', 'reference', 'attachment'].includes(entry.source))
+    const anchor = this.#entries.findLast(entry => entry.persistedMessageId != null && ['user', 'reference', 'attachment'].includes(entry.source))
     return {
       entries: copy(entries), revision: this.#revision,
       digest: this.services.digest(entries.map(entry => ({ sequence: entry.sequence, message: entry.message }))),

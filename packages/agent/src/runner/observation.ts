@@ -60,6 +60,23 @@ export function createRunnerObservation<C>(ports: AgentRunnerPorts<C>) {
       durationMs: Math.max(0, endedAt - startedAt), attributes,
     })
   }
+  // 同一次提交的相邻边界。只记录数值，事务内不发送观测事件。
+  function finalCommit(identity: RunIdentity, round: number) {
+    if (!ports.observation) return
+    const started = observedAt()
+    const durations: Record<string, number> = {}
+    let previous = performance.now()
+    return {
+      mark(stage: `${string}_ms`) {
+        const at = performance.now()
+        durations[stage] = Math.round(at - previous)
+        previous = at
+      },
+      finish(status: 'success' | 'error') {
+        observePhase(identity, 'Agent final commit', started, round, status, durations)
+      },
+    }
+  }
   const logRun = (identity: RunIdentity, level: 'info' | 'warn' | 'error', event: AgentRunLogEventName,
     round?: number, attributes?: Readonly<Record<string, string | number | boolean | null>>) => recordAgentRunLog(ports.log, {
     identity, at: observedAt(), level, event, ...(round === undefined ? {} : { round }), ...(attributes ? { attributes } : {}),
@@ -141,5 +158,5 @@ export function createRunnerObservation<C>(ports: AgentRunnerPorts<C>) {
         })
     }
   }
-  return { observedAt, observePhase, logRun, recordToolSchemaFailure, recordToolInvocation, observeEvent }
+  return { observedAt, observePhase, finalCommit, logRun, recordToolSchemaFailure, recordToolInvocation, observeEvent }
 }

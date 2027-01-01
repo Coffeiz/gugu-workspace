@@ -40,12 +40,12 @@ export function createWebAgentBindingHistory(lease: AgentDispatchLease, binding:
   const identity = Object.freeze({ ...lease.identity })
   const writer = createCanonicalHistoryWriter(async () => binding.usageConfig, { postCommitCompaction: true, commitContinuation })
   return {
-    writeHistory: async (client, candidate, history, checkpoint) => {
+    writeHistory: async (client, candidate, history, checkpoint, projection) => {
       if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId
         || history.context.identity.ownerId !== identity.ownerId || history.context.identity.sessionId !== identity.sessionId
         || history.context.identity.runId !== identity.runId || history.context.modelIdentity !== binding.selection.modelIdentity)
         throw new Error('Agent 用量配置身份不匹配')
-      await writer(client, candidate, history, checkpoint)
+      await writer(client, candidate, history, checkpoint, projection)
     },
     recordTerminalUsage: async (client, candidate, checkpoint) => {
       if (candidate.ownerId !== identity.ownerId || candidate.sessionId !== identity.sessionId || candidate.runId !== identity.runId)

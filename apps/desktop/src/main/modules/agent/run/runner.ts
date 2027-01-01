@@ -1575,11 +1575,6 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
               },
             })
           }
-          if (desktopReply) {
-            void hostRequest('agent.chat.reply', {
-              sessionId: Number(input.identity.sessionId), runId: input.identity.runId,
-            }).catch(() => {})
-          }
           if (groupChat) await enqueueImReflection(input.identity, input.text, input.modelIdentity)
           else await enqueueReflection(input.identity, input.text, input.modelIdentity, input.hadTools)
           if (groupChat) reflectionWork = reflectionWork.then(() => drainReflections()).then(() => memoryFiles?.flush()).catch(() => {})
@@ -1601,6 +1596,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
         presentError: error => error instanceof ProviderError ? { code: error.code, text: providerErrorMessage(error) }
           : { code: 'agent_failed', text: '生成失败，请稍后重试' },
+        onReplyCommitted(identity) {
+          if (desktopReply) void hostRequest('agent.chat.reply', {
+            sessionId: Number(identity.sessionId), runId: identity.runId,
+          }).catch(() => {})
+        },
         presentToolResult: async value => value, publish: async event => {
           notify(sessionId, event.identity.runId, undefined, event.type === 'token' ? true : undefined)
         },

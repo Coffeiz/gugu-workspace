@@ -32,9 +32,10 @@ export function createCanonicalHistoryWriter(resolveConfig: (identity: RunIdenti
   commitContinuation?(client: PoolClient, identity: RunIdentity, context: CanonicalRunContext): Promise<void>
   afterSuccess?(client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>): Promise<void>
 }) {
-  return async (client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>): Promise<void> => {
+  return async (client: PoolClient, identity: RunIdentity, history: AgentRunHistoryWrite<CanonicalRunContext>, checkpoint: RunCheckpoint<CanonicalRunContext>,
+    projection = projectCanonicalRunHistory(identity, history, checkpoint)): Promise<void> => {
     const context = history.context
-    const { delta, failed, anchorEntry, batches, display, outcome, receipt: receiptDigest } = projectCanonicalRunHistory(identity, history, checkpoint)
+    const { delta, failed, anchorEntry, batches, display, outcome, receipt: receiptDigest } = projection
     // 原生续接引用属于本次运行，由 Provider 管理，聊天历史仅提交可持久化的消息。
     const config = await resolveConfig(identity, context.modelIdentity, client)
     if (context.continuationRef && history.outcome === 'success') await options?.commitContinuation?.(client, identity, context)
