@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import { tablesSql } from '@gugu/core/data'
-import { enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
+import { createSessionRagSource, createSqlRagRebuildWorker, enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
 import { enqueueCalendarRagIndex } from '@gugu/core/calendar'
 import { enqueueMindRagIndex } from '@gugu/core/host/mind'
 import { createProjectPostCommitPublisher } from '../../../src/modules/projects/update.js'
@@ -145,5 +145,56 @@ test('日历、笔记和项目的增量写入保留待执行的全来源重建',
     })))
   } finally {
     await db.destroy()
+  }
+})
+
+test('会话增量合并保留最低水位和其他会话，时间变化不重写历史，压缩撤回旧行', {
+  skip: !databaseUrl && '需要隔离 PostgreSQL',
+}, async () => {
+  const isolated = 'session_delta_' + randomUUID().replaceAll('-', '')
+  const root = new Pool({ connectionString: databaseUrl })
+  const local = new Pool({ connectionString: databaseUrl, options: `-c search_path=${isolated}` })
+  const db = new Kysely({ dialect: new PostgresDialect({ pool: local }) })
+  try {
+    await root.query(`CREATE SCHEMA "${isolated}"`)
+    await local.query(tablesSql('postgres').ragIndexEntries)
+    await local.query(tablesSql('postgres').ragJobs)
+    await local.query(`CREATE TABLE agent_sessions (id bigint PRIMARY KEY, user_id uuid, title text, summary text,
+      source text, bot_id text, chat_id text, chat_type text, updated_at timestamptz DEFAULT now(), baseline_message_seq bigint DEFAULT 0);
+      CREATE TABLE agent_messages (id bigint PRIMARY KEY, session_id bigint, message_seq bigint, role text,
+      history_anchor_seq bigint, content text, created_at timestamptz DEFAULT now(), sent_at timestamptz DEFAULT now())`)
+    const owner = randomUUID()
+    await local.query('INSERT INTO agent_sessions(id,user_id) VALUES (1,$1),(2,$1),(3,$2)', [owner, randomUUID()])
+    await local.query(`INSERT INTO agent_messages(id,session_id,message_seq,role,content)
+      VALUES (11,1,1,'user','第一段'),(12,1,2,'assistant','第二段'),(21,2,1,'user','另一条'),(31,3,1,'user','其他账号')`)
+    const enqueue = (sessionId: number, previousBaseline = 0) => withPostgresTransaction(local, client =>
+      enqueuePostgresAgentRagRebuild(client, owner, 'conversation', { sessionId, previousBaseline }))
+    const work = createSqlRagRebuildWorker(db, 'postgres', { conversation: createSessionRagSource(db, 'postgres') })
+    const rows = () => local.query('SELECT source_id,indexed_at FROM knowledge_index_entries WHERE deleted_at IS NULL ORDER BY source_id')
+    await enqueue(1)
+    await enqueue(2)
+    assert.equal(await work(), 'ready')
+    const initial = (await rows()).rows
+    assert.deepEqual(initial.map(r => r.source_id), ['11', '12', '21'])
+    await local.query('UPDATE agent_sessions SET updated_at=now() WHERE id=1')
+    await Promise.all([enqueue(1), enqueue(2)])
+    assert.equal(await work(), 'ready')
+    assert.equal(await work(), 'idle')
+    assert.deepEqual((await rows()).rows, initial)
+    await local.query("UPDATE agent_messages SET content='两会话同时更新' WHERE id IN (12,21)")
+    await Promise.all([enqueue(2),enqueue(1)])
+    assert.equal(await work(), 'ready')
+    assert.equal(await work(), 'idle')
+    assert.deepEqual((await local.query("SELECT source_id FROM knowledge_index_entries WHERE deleted_at IS NULL AND content LIKE '%两会话同时更新%' ORDER BY source_id")).rows.map(row=>row.source_id), ['12','21'])
+    await local.query('UPDATE agent_sessions SET baseline_message_seq=1 WHERE id=1')
+    await enqueue(1, 0)
+    await enqueue(1, 1)
+    assert.equal(await work(), 'ready')
+    assert.equal(await work(), 'idle')
+    assert.deepEqual((await rows()).rows.map(r => r.source_id), ['12', '21'])
+  } finally {
+    await db.destroy()
+    await root.query(`DROP SCHEMA IF EXISTS "${isolated}" CASCADE`)
+    await root.end()
   }
 })

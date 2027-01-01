@@ -7,7 +7,7 @@ import { sanitizeMediaPayload } from '@gugu/agent/context/messages/media'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/agent/models'
 import { hasDurableHistoryCompaction, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, type HistoryCompactionRow } from '@gugu/agent/run/history-compaction'
 import { projectCanonicalRunHistory, type CanonicalRunHistory } from '@gugu/agent/run/history-projection'
-import { enqueueSqliteSessionIndex } from '../rag/rebuild-worker.js'
+import { enqueueSessionIndex } from '../rag/rebuild-worker.js'
 import { sqliteAgentRunScope } from './run-sqlite-store.js'
 
 async function readCompactionRows(connection: Kysely<Database>, session: number, baselineSeq: number) {
@@ -126,6 +126,6 @@ export async function writeSqliteAgentHistory(
   if (total) {
     await sql`UPDATE agent_sessions SET last_message_seq=${sequence},updated_at=${at}
       WHERE id=${session} AND user_id=${owner}`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, identity.ownerId, session, current.baseline_message_seq ?? 0)
+    await enqueueSessionIndex(tx, 'sqlite', identity.ownerId, session, current.baseline_message_seq ?? 0)
   }
 }

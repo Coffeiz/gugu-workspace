@@ -829,7 +829,7 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
 
 it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
  const {createSessionRagSource}=await import('../../../src/rag/session-index-source.js')
- const {createSqlRagRebuildWorker,enqueueSqliteSessionIndex}=await import('../../../src/rag/rebuild-worker.js')
+ const {createSqlRagRebuildWorker,enqueueSessionIndex}=await import('../../../src/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-conversation-index-')),path=join(dir,'core.db')
  try{
   await initializeSqlite(path);const {runtime,ownerId}=await openSqliteRuntime(path)
@@ -868,7 +868,7 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
    const before = await messageStamps()
    await runtime.db.transaction().execute(async tx => {
     await sql`UPDATE agent_sessions SET updated_at='2026-01-02 00:00:00.000000' WHERE id=31`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, ownerId, 31, 1)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 1)
    })
    expect(await refresh()).toBe('ready')
    expect(await messageStamps()).toEqual(before)
@@ -876,10 +876,10 @@ it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 W
     await sql`UPDATE agent_sessions SET baseline_message_seq=2 WHERE id=31`.execute(tx)
     await sql`INSERT INTO agent_messages(id,session_id,message_seq,role,content,created_at)
       VALUES(305,31,5,'user','新消息',${stamp})`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, ownerId, 31, 1)
-    await enqueueSqliteSessionIndex(tx, ownerId, 31, 2)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 1)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 31, 2)
     await sql`UPDATE agent_messages SET content='群内新回答' WHERE id=322`.execute(tx)
-    await enqueueSqliteSessionIndex(tx, ownerId, 32, 0)
+    await enqueueSessionIndex(tx, 'sqlite', ownerId, 32, 0)
    })
    expect(await refresh()).toBe('ready')
    const active = await sql<{source_id:string; metadata_json:string}>`SELECT source_id,metadata_json

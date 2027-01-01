@@ -31,11 +31,11 @@ const key = (source:string, version:string, chunk:number) => JSON.stringify([sou
 
 /** 索引是可重建投影；来源及其授权必须由可信调用方提供。 */
 export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgres'|'sqlite') {
- async function write(rawOwner:string,sourceType:string,sourceId:string|null,documents:readonly RagDocument[],signal?:AbortSignal,fence?:RagIndexWriteFence) {
+ async function write(rawOwner:string,sourceType:string,sourceId:string|null,documents:readonly RagDocument[],signal?:AbortSignal,fence?:RagIndexWriteFence, batch?:Transaction<any>) {
   signal?.throwIfAborted()
   const normalized=dataContext(rawOwner).ownerId,owner=backend==='sqlite'?normalized.replaceAll('-',''):normalized
   if(!sourceType || sourceType==='file')throw new Error('RAG 索引来源无效')
-  const sessionTarget = backend === 'sqlite' && sourceType === 'conversation' && fence
+  const sessionTarget = sourceType === 'conversation' && fence
    ? sessionIndexTarget(sourceId) : undefined
   const unique=new Set<string>()
   for(const doc of documents){
@@ -47,9 +47,9 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
    if(unique.has(item))throw new Error('RAG 索引文档重复')
    unique.add(item)
   }
-  return db.transaction().execute(async trx=>{
+  const apply = async (trx:Transaction<any>) => {
    signal?.throwIfAborted()
-   if(fence)await fence.before(trx)
+   if(fence && !batch)await fence.before(trx)
    // 同一 owner 的来源共用游标；提交必须串行并保证时间水位单调推进。
    if(backend==='postgres')await sql`SELECT pg_advisory_xact_lock(hashtextextended(${owner},0))`.execute(trx)
    const stampResult=backend==='postgres'
@@ -63,12 +63,12 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
    }
    if(!stamp)throw new Error('RAG 索引时间无效')
    // 消息 ID 全局唯一。按所属会话查出旧版本，包含压缩水位以前需要撤回的消息。
-   const whereSource = sessionTarget ? sql`AND source_id IN (
+   // 摘要独立匹配，避免 PostgreSQL 对每条旧投影重复执行带 UNION ALL 的消息子查询。
+   const whereSource = sessionTarget ? sql`AND (source_id=${sessionTarget.sessionId + ':summary'} OR source_id IN (
      SELECT CAST(m.id AS TEXT) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
      WHERE s.id=${Number(sessionTarget.sessionId)} AND s.user_id=${owner}
        AND m.message_seq>${sessionTarget.baseline}
-     UNION ALL SELECT ${sessionTarget.sessionId + ':summary'}
-   )` : sourceId===null?sql``:sql`AND source_id=${sourceId}`
+   ))` : sourceId===null?sql``:sql`AND source_id=${sourceId}`
    const sourceUpdatedAt=backend==='postgres'
     ? sql`replace(to_char(source_updated_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),'.000000','') || '+00:00'`
     : sql`source_updated_at`
@@ -92,9 +92,9 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
     if(row){
      // 相同投影不推进索引水位，也不触发快照失效。
      if(sameProjection(row,projection,backend))continue
-     // SQLite 会话追加消息不应重写全历史。这里保留消息投影生成时的会话时间，
+     // 会话追加消息不应重写全历史。这里保留消息投影生成时的会话时间，
      // 列表和搜索的当前时间由 agent_sessions 提供。仍逐字段校验正文、上下文与授权。
-     if(backend==='sqlite' && sourceType==='conversation' && doc.metadata?.kind==='message'
+     if(sourceType==='conversation' && doc.metadata?.kind==='message'
        && row.deleted_at===null && row.metadata_json!==projection.metadata_json){
       let prior: { session_updated_at?: unknown } | null = null
       try { prior=JSON.parse(row.metadata_json) }
@@ -120,11 +120,22 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
     }
    }
    signal?.throwIfAborted()
-   if(fence)await fence.after(trx)
+   if(fence && !batch)await fence.after(trx)
    return {inserted,updated,deleted}
-  })
+  }
+  return batch ? apply(batch) : db.transaction().execute(apply)
  }
  return {
+  async replaceSessionBatch(owner:string, targets:readonly { id:string; documents:readonly RagDocument[] }[], fence:RagIndexWriteFence, signal?:AbortSignal) {
+   return db.transaction().execute(async tx => {
+    await fence.before(tx)
+    for (const target of targets) {
+     if (!sessionIndexTarget(target.id)) throw new Error('会话索引范围无效')
+     await write(owner,'conversation',target.id,target.documents,signal,fence,tx)
+    }
+    await fence.after(tx)
+   })
+  },
   replaceSource:(owner:string,sourceType:string,documents:readonly RagDocument[],signal?:AbortSignal)=>write(owner,sourceType,null,documents,signal),
   replaceDocument:(owner:string,sourceType:string,sourceId:string,documents:readonly RagDocument[],signal?:AbortSignal)=>{
    if(!sourceId)throw new Error('RAG 索引来源 ID 无效')

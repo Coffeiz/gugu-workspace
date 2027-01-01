@@ -149,7 +149,7 @@ export function createPostgresImCompact(options: {
             await client.query("DELETE FROM agent_messages WHERE session_id=$1 AND role='summary'",[receipt.session_id])
             await client.query(`INSERT INTO agent_messages(session_id,message_seq,role,content,covers_until_seq,created_at) VALUES($1,$2,'summary',$3,$4,clock_timestamp())`,[receipt.session_id,Number(fresh.last_message_seq)+1,text,baseline])
             await client.query(`UPDATE agent_sessions SET last_message_seq=last_message_seq+1,baseline_message_seq=$3,baseline_message_hash=$4,session_context=${sessionSnapshotContextSql},context_epoch=$6,snapshot_hash=$7,snapshot_expires_at=$8 WHERE user_id=$1 AND id=$2`,[scope.ownerId,receipt.session_id,baseline,hash,snapshot?JSON.stringify(snapshot.context):null,snapshot?.contextEpoch??session.context_epoch,snapshot?.snapshotHash??null,snapshot?.snapshotExpiresAt?new Date(snapshot.snapshotExpiresAt):null])
-            await enqueuePostgresAgentRagRebuild(client, scope.ownerId, 'conversation');state='compacted'
+            await enqueuePostgresAgentRagRebuild(client, scope.ownerId, 'conversation', { sessionId: Number(receipt.session_id), previousBaseline: Number(session.baseline_message_seq) });state='compacted'
           }
           await runtime!.recordUsage(client)
           await client.query('UPDATE gugu_im_compact_commands SET state=$3,updated_at=clock_timestamp() WHERE user_id=$1 AND event_hash=$2',[scope.ownerId,eventHash,state]);await release(client,scope.ownerId,receipt)

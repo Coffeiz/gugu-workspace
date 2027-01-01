@@ -106,7 +106,7 @@ export function createCanonicalHistoryWriter(resolveConfig: (identity: RunIdenti
       WHERE id = $1 AND user_id = $2`, [identity.sessionId, identity.ownerId, JSON.stringify(context.providerCacheAnchor.anchor)])
     const source = typeof options?.usageSource === 'function' ? await options.usageSource(identity, client) : options?.usageSource ?? 'web'
     await recordAgentUsage(client, identity, checkpoint.totalUsage, config, checkpoint.providerRounds, canonicalToolsUsed(checkpoint, delta.entries), { scenario: 'chat', source })
-    if (total > 0) await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')
+    if (total > 0) await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation', { sessionId: Number(identity.sessionId), previousBaseline: context.historyBaseline?.baselineSeq ?? 0 })
     if (history.outcome === 'success') await options?.afterSuccess?.(client, identity, history, checkpoint)
   }
 }

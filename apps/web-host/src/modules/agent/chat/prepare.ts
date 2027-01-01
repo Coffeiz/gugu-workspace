@@ -112,14 +112,14 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const attachments = await ports.resolveAttachments(client, ownerId, input)
     const referenceContent = await ports.resolveReferences(client, ownerId, input)
     const count = greeting ? 2 : 1
-    const allocation = await client.query<{ last_message_seq: string | number }>('UPDATE agent_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq', [sessionId, ownerId, count])
+    const allocation = await client.query<{ last_message_seq: string | number; baseline_message_seq: string | number }>('UPDATE agent_sessions SET last_message_seq = last_message_seq + $3 WHERE id = $1 AND user_id = $2 RETURNING last_message_seq, baseline_message_seq', [sessionId, ownerId, count])
     const end = Number(allocation.rows[0]?.last_message_seq)
     if (!Number.isSafeInteger(end) || end < count) throw new Error('会话消息序号分配失败')
     if (greeting) await client.query("INSERT INTO agent_messages (session_id, message_seq, role, content, created_at, sent_at) VALUES ($1,$2,'assistant',$3,clock_timestamp(),clock_timestamp())", [sessionId, end - 1, greeting])
     const inserted = await client.query<{ id: string | number }>("INSERT INTO agent_messages (session_id, message_seq, role, content, client_message_id, files, references_json, content_json, created_at, sent_at) VALUES ($1,$2,'user',$3,$4,$5::json,$6::json,$7::json,clock_timestamp(),clock_timestamp()) RETURNING id", [sessionId, end, input.message, input.client_message_id ?? null, attachments.cards.length ? JSON.stringify(attachments.cards) : null, input.references?.length ? JSON.stringify(input.references) : null, referenceContent === null ? null : JSON.stringify(referenceContent)])
     const messageId = Number(inserted.rows[0]?.id)
     if (!Number.isSafeInteger(messageId) || messageId < 1) throw new Error('用户消息创建失败')
-    await enqueuePostgresAgentRagRebuild(client, ownerId, 'conversation')
+    await enqueuePostgresAgentRagRebuild(client, ownerId, 'conversation', { sessionId: Number(sessionId), previousBaseline: Number(allocation.rows[0]!.baseline_message_seq ?? 0) })
     await ports.claimAttachments(client, ownerId, messageId, attachments.attachIds)
     await ports.bindQueue(client, ownerId, sessionId, isNew, input)
     observe('Message persistence and attachment claim', messageStartedAt,

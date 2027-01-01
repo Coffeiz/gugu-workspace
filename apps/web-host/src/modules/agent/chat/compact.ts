@@ -90,7 +90,7 @@ export async function persistRunCompaction(pool: Pick<Pool, 'query' | 'connect'>
       SELECT id,last_message_seq,'summary',$3,$4,clock_timestamp() FROM agent_sessions WHERE id=$1 AND user_id=$2`,
     [identity.sessionId, identity.ownerId, summary, baseline])
     await stageReflection?.(client, identity, anchors)
-    await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')
+    await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation', { sessionId: Number(identity.sessionId), previousBaseline: context.historyBaseline.baselineSeq })
     await client.query('COMMIT')
     return true
   }

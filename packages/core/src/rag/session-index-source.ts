@@ -27,7 +27,7 @@ export function createSessionRagSource(db:Kysely<any>,backend:'postgres'|'sqlite
  return async(rawOwner,sourceId,signal)=>{
   signal?.throwIfAborted()
   const owner=dataContext(rawOwner).ownerId,ownerKey=backend==='sqlite'?owner.replaceAll('-',''):owner
-  const sessionTarget = backend === 'sqlite' ? sessionIndexTarget(sourceId) : undefined
+  const sessionTarget = sessionIndexTarget(sourceId)
   if(sourceId!==null&&!sessionTarget&&!/^(?:[1-9]\d*|[1-9]\d*:summary)$/u.test(sourceId))throw new Error('RAG 对话来源标识无效')
   const summaryId=sourceId?.endsWith(':summary')?sourceId:null
   const singleSession=sessionTarget?.sessionId ?? (summaryId?summaryId.slice(0,-8):null)
