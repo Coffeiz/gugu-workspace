@@ -1,3 +1,4 @@
+import { providerCacheDiagnostics } from '@gugu/model-gateway/providers/cache-probe'
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanonicalMessage, ProviderEvent } from '@gugu/agent/models'
@@ -896,4 +897,31 @@ it('检索结果变化时仍在已验证的固定前缀末尾保留缓存标记'
   expect((first.messages[1]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
   expect((first.messages[2]!.content as JsonObject[])[0]).not.toHaveProperty('cache_control')
   expect((first.messages[3]!.content as JsonObject[])[0]).toHaveProperty('cache_control')
+})
+
+it('MiniMax 跨历史图片延续断点，图片变化后丢弃旧断点，动态尾部不参与缓存', () => {
+  const config = { provider: 'minimax', model: 'MiniMax-M3' }
+  const { dependencies: { digest } } = fixture([])
+  const history = (data: string): JsonObject[] => [
+    { role: 'user', content: '固定前缀' },
+    { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] },
+    { role: 'assistant', content: '上轮回复' },
+    { role: 'user', content: '追问' },
+    { role: 'user', content: '动态提醒' },
+  ]
+  const old = prepareAnthropicCache(history('AAAA'), minimaxPolicy, config, digest, 3, undefined, undefined, true, 1)
+  const next = (data: string) => prepareAnthropicCache(history(data), minimaxPolicy, config, digest, 4, old.anchor, undefined, true, 1).messages
+  const rows = next('AAAA')
+  expect(rows[1]).toEqual(history('AAAA')[1])
+  const fixed = prepareAnthropicCache(history('AAAA'), minimaxPolicy, config, digest, 4, undefined, undefined, true, 2)
+  expect(fixed.messages[1]).toEqual(history('AAAA')[1])
+  expect(providerCacheDiagnostics({ messages: rows }, digest)).toMatchObject({
+    stable_message_count: 4, volatile_image_first_index: 1, cache_anchor_last_index: 3,
+  })
+  expect(providerCacheDiagnostics({ messages: rows }, digest, { stableRowCount: 3 }).stable_message_count).toBe(3)
+  expect(rows[2]).toHaveProperty('content.0.cache_control')
+  expect(rows[3]).toHaveProperty('content.0.cache_control')
+  expect(rows[4]).toEqual(history('AAAA')[4])
+  expect(next('BBBB')[2]).toEqual(history('BBBB')[2])
+  expect(prepareAnthropicCache(history('AAAA'), anthropicPolicy, config, digest, 4).messages[3]).toEqual(history('AAAA')[3])
 })
