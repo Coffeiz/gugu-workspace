@@ -512,7 +512,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'tracking'; id: number; command: import('../sessions/tracking.js').TrackingCommand }
   | { action: 'backgroundTask'; id: number; query: Record<string, unknown> }
   | { action: 'subagentSnapshot'; id: number; runId: string; childId: string }
-  | { action: 'resume'; id: number; runId: string; operationId: string }
+  | { action: 'resume'; id: number; runId: string; operationId: string; eventsOnly?: boolean }
   | { action: 'disconnect'; operationId: string }
   | { action: 'cancelRun'; id: number; runId: string }
   | ({ action: 'respond'; id: number; runId: string; promptId: number } &
@@ -527,7 +527,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
   | { action: 'check-send-credits'; id?: number; modelId?: string }
-  | { action: 'send'; stream?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
+  | { action: 'send'; stream?: boolean; eventsOnly?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
   contextTokens?: number

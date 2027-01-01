@@ -217,8 +217,8 @@ export function createDesktopChatEventStream(
       connection.addEventListener('abort', onAbort, { once: true })
       void (async () => {
         try {
-          const messages = await streamDesktopAgentMessage(
-            command,
+          const result = await streamDesktopAgentMessage(
+            { ...command, eventsOnly: true },
             text => {
               contentReceived = true
               push({ type: 'content', text })
@@ -248,6 +248,9 @@ export function createDesktopChatEventStream(
             },
           )
           if (closed || terminalForwarded) return
+          // 原生推送可能晚于 RPC 返回。只有缺失回执时才补读持久历史。
+          const missingReceipt = command.action === 'send' && !sessionConfirmed && terminal && !result.length
+          const messages = missingReceipt ? await requestDesktopAgentSessions({ action: 'messages', id: command.id }) : result
           const clientMessageId = command.action === 'send' ? command.clientMessageId : undefined
           const persistedUser = clientMessageId ? messages.find(message => message.role === 'user'
             && message.clientMessageId === clientMessageId) : undefined
