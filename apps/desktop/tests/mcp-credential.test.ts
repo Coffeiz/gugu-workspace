@@ -77,6 +77,6 @@ it('确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据', 
     await host?.close()
     provider.closeAllConnections()
     await new Promise<void>(resolve => provider.close(() => resolve()))
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
