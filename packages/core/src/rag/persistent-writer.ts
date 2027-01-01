@@ -10,6 +10,10 @@ type Projection = {
  document_id: string; parent_document_id: string; chunk_count: number; title: string; summary: string
  content: string; content_hash: string; metadata_json: string; source_updated_at: string | null
 }
+type NewEntry = Projection & {
+ owner_user_id:string; source_type:string; source_id:string; document_version:string; chunk_index:number
+ indexed_at:string; deleted_at:null
+}
 type Existing = Projection & { id:number; source_id:string; document_version:string; chunk_index:number; deleted_at:unknown }
 
 function sameProjection(row: Existing, projection: Projection, backend: 'postgres' | 'sqlite'): boolean {
@@ -54,7 +58,17 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
    if(backend==='postgres')await sql`SELECT pg_advisory_xact_lock(hashtextextended(${owner},0))`.execute(trx)
    const stampResult=backend==='postgres'
     ? await sql<{stamp:string}>`SELECT to_char(GREATEST(clock_timestamp(),COALESCE(MAX(indexed_at)+interval '1 microsecond','epoch'::timestamptz)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') || '+00:00' AS stamp FROM knowledge_index_entries WHERE owner_user_id=${owner}`.execute(trx)
-    : await sql<{stamp:string}>`SELECT MAX(indexed_at) AS stamp FROM knowledge_index_entries WHERE owner_user_id=${owner}`.execute(trx)
+    // SQLite 联合索引的中间列是来源类型。逐类跳到下一种类型，再取每类最后的时间，
+    // 包含墓碑和未知来源，避免每次增量更新都遍历账号下所有索引项。
+    : await sql<{stamp:string | null}>`WITH RECURSIVE sources(kind) AS (
+      SELECT MIN(source_type) FROM knowledge_index_entries WHERE owner_user_id=${owner}
+      UNION ALL
+      SELECT (SELECT MIN(source_type) FROM knowledge_index_entries
+        WHERE owner_user_id=${owner} AND source_type>sources.kind)
+      FROM sources WHERE kind IS NOT NULL
+    )
+    SELECT MAX((SELECT MAX(indexed_at) FROM knowledge_index_entries
+      WHERE owner_user_id=${owner} AND source_type=sources.kind)) AS stamp FROM sources`.execute(trx)
    let stamp=stampResult.rows[0]?.stamp
    if(backend==='sqlite'){
     const previous=stamp?Date.parse(`${String(stamp).replace(' ','T').replace(/Z$/,'')}Z`):0
@@ -63,12 +77,18 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
    }
    if(!stamp)throw new Error('RAG 索引时间无效')
    // 消息 ID 全局唯一。按所属会话查出旧版本，包含压缩水位以前需要撤回的消息。
-   // 摘要独立匹配，避免 PostgreSQL 对每条旧投影重复执行带 UNION ALL 的消息子查询。
-   const whereSource = sessionTarget ? sql`AND (source_id=${sessionTarget.sessionId + ':summary'} OR source_id IN (
-     SELECT CAST(m.id AS TEXT) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
-     WHERE s.id=${Number(sessionTarget.sessionId)} AND s.user_id=${owner}
-       AND m.message_seq>${sessionTarget.baseline}
-   ))` : sourceId===null?sql``:sql`AND source_id=${sourceId}`
+   let whereSource = sourceId===null ? sql`` : sql`AND source_id=${sourceId}`
+   if (sessionTarget) {
+    const summary = sessionTarget.sessionId + ':summary'
+    const messages = sql`SELECT CAST(m.id AS TEXT) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id
+      WHERE s.id=${Number(sessionTarget.sessionId)} AND s.user_id=${owner}
+        AND m.message_seq>${sessionTarget.baseline}`
+    // SQLite 用单个 IN 命中 owner、类型、来源三列索引，避免 OR 扫描整个账号。
+    // PostgreSQL 保留独立摘要条件，避免对每条旧投影重复执行联合子查询。
+    whereSource = backend === 'sqlite'
+      ? sql`AND source_id IN (SELECT ${summary} UNION ALL ${messages})`
+      : sql`AND (source_id=${summary} OR source_id IN (${messages}))`
+   }
    const sourceUpdatedAt=backend==='postgres'
     ? sql`replace(to_char(source_updated_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),'.000000','') || '+00:00'`
     : sql`source_updated_at`
@@ -80,6 +100,15 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
     FROM knowledge_index_entries WHERE owner_user_id=${owner} AND source_type=${sourceType} ${whereSource}`.execute(trx)
    const existing=new Map(result.rows.map(row=>[key(row.source_id,row.document_version,Number(row.chunk_index)),row]))
    let inserted=0,updated=0,deleted=0
+   // 每行 22 个参数，32 行仍低于 SQLite 旧版的 999 参数限制。批次共用事务和水位。
+   const additions: NewEntry[] = []
+   async function flushAdditions() {
+    if (!additions.length) return
+    signal?.throwIfAborted()
+    await trx.insertInto('knowledge_index_entries').values(additions).execute()
+    inserted += additions.length
+    additions.length = 0
+   }
    for(const doc of documents){
     signal?.throwIfAborted()
     const row=existing.get(key(doc.source_id!,doc.document_version!,doc.chunk_index!)),content=doc.content??''
@@ -107,17 +136,22 @@ export function createSqlRagPersistentIndexWriter(db:Kysely<any>,backend:'postgr
       .where('id','=',row.id).where('owner_user_id','=',owner).execute()
      updated++
     }else{
-     await trx.insertInto('knowledge_index_entries').values({...projection,owner_user_id:owner,source_type:sourceType,
-      source_id:doc.source_id!,document_version:doc.document_version!,chunk_index:doc.chunk_index!,indexed_at:stamp,deleted_at:null}).execute()
-     inserted++
+     additions.push({...projection,owner_user_id:owner,source_type:sourceType,
+      source_id:doc.source_id!,document_version:doc.document_version!,chunk_index:doc.chunk_index!,indexed_at:stamp,deleted_at:null})
+     if (additions.length === 32) await flushAdditions()
     }
    }
+   await flushAdditions()
+   const removed = []
    for(const [item,row] of existing){
-    if(!unique.has(item)&&row.deleted_at===null){
-     signal?.throwIfAborted()
-     await sql`UPDATE knowledge_index_entries SET deleted_at=${stamp},indexed_at=${stamp} WHERE id=${row.id} AND owner_user_id=${owner}`.execute(trx)
-     deleted++
-    }
+    if(!unique.has(item) && row.deleted_at===null) removed.push(row.id)
+   }
+   for(let i=0;i<removed.length;i+=256){
+    signal?.throwIfAborted()
+    const ids = removed.slice(i,i+256)
+    await sql`UPDATE knowledge_index_entries SET deleted_at=${stamp},indexed_at=${stamp}
+      WHERE owner_user_id=${owner} AND id IN (${sql.join(ids)})`.execute(trx)
+    deleted += ids.length
    }
    signal?.throwIfAborted()
    if(fence && !batch)await fence.after(trx)
