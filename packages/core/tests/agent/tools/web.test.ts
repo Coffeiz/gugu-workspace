@@ -626,3 +626,31 @@ it('图片搜索按服务开放文字与区域，严格拒绝歧义输入，旧�
   await expect(registry.tools.dispatch({ name: 'image_search', id: 'image-query-region',
     input: { query: '猫', max_results: '3', region: stringRegion } }, scope())).resolves.toMatchObject({ successful: false, executed: false })
 })
+
+it('批量读取远程 Markdown 按各自原文地址展开图片，普通链接、示例和非文档保持原样', async () => {
+  const markdown = [
+    '![图](../img/a.png "说明") ![图](<./图 片.png>) ![根](/cover.png)',
+    '![引用][id] [链接][id] `![代码](x)`',
+    '', '[id]: ./ref.png', '', '~~~md', '![代码](example.png)', '~~~',
+  ].join('\n')
+  const get = vi.fn(async () => httpResponse(markdown))
+  const { registry, scope } = mount({ get })
+  const urls = ['https://a.example/repo/docs/README.md?rev=1', 'https://b.example/index.md', 'https://a.example/data.txt']
+  const result = await registry.tools.dispatch({ id: 'markdown', name: 'http_get', input: { urls } }, scope())
+  const { results } = completedValue(result) as { results: { body: string }[] }
+  expect(results[0]?.body).toBe(markdown.replace('../img/', 'https://a.example/repo/img/')
+    .replace('<./图 片.png>', 'https://a.example/repo/docs/%E5%9B%BE%20%E7%89%87.png')
+    .replace('/cover.png', 'https://a.example/cover.png')
+    .replace('![引用][id]', '![引用](https://a.example/repo/docs/ref.png)'))
+  expect(results[1]?.body).toContain('https://b.example/img/a.png')
+  expect(results[2]?.body).toBe(markdown)
+  expect(get).toHaveBeenCalledTimes(3)
+})
+
+it('无扩展名按 Markdown MIME 展开，私网、签名和非安全基址不派生图片请求', async () => {
+  const { registry, scope } = mount({ async get() { return httpResponse('![图](a.png)', 'text/markdown') } })
+  for (const url of ['https://example.test/doc', 'https://127.0.0.1/doc', 'https://example.test/doc?token=test', 'http://example.test/doc']) {
+    const result = await registry.tools.dispatch({ id: url, name: 'http_get', input: { url } }, scope())
+    expect(completedValue(result)).toMatchObject({ body: url === 'https://example.test/doc' ? '![图](https://example.test/a.png)' : '![图](a.png)' })
+  }
+})

@@ -1,6 +1,9 @@
 <template>
   <div ref="tableHost" class="md-table-host">
     <div ref="root" class="md-view" :data-mermaid-ready="mermaidReady ? 'true' : 'false'" v-markdown-html="rendered" @click="copyCodeBlock" />
+    <Teleport v-for="image in images" :key="image.key" :to="image.target">
+      <MarkdownImage :src="image.src" :alt="image.alt" :title="image.title" />
+    </Teleport>
     <Teleport v-for="(slot, index) in drawings" :key="index" :to="slot.target">
       <ChatSvg :source="slot.source" :smart-alt="slot.smartAlt" :streaming="streamMotion" />
     </Teleport>
@@ -9,6 +12,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import MarkdownImage from './MarkdownImage.vue'
 import ChatSvg from './ChatSvg.vue'
 import { useI18n } from 'vue-i18n'
 import { handleMarkdownCodeCopyClick } from './markdownCodeBlock'
@@ -78,10 +82,27 @@ async function renderMermaidBlocks(): Promise<void> {
   }
 }
 // html 预渲染 prop 同样不可信（来自后端/流式），也必须消毒——不能因「已是 HTML」就跳过
-const rendered = computed(() =>
-  props.html != null
-    ? (props.chat ? sanitizeChatHtml(props.html) : sanitizeHtml(props.html))
-    : renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text))
+const rendered = computed(() => {
+  const html = props.html ?? renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text)
+  if (!props.chat) return props.html == null ? html : sanitizeHtml(html)
+  return sanitizeChatHtml(html)
+})
+
+// 在惰性模板内替换图片，避免先由浏览器发起一次请求，再由组件重复加载。
+const images = shallowRef<{ target: HTMLElement; key: number; src?: string; alt: string; title?: string }[]>([])
+const imageKeys = new WeakMap<HTMLElement, number>()
+let imageKey = 0
+function syncImages(element: HTMLElement) {
+  if (!props.chat) { images.value = []; return }
+  const slots = element.querySelectorAll<HTMLElement>('span[data-md-image-slot]')
+  if (!slots.length && !images.value.length) return
+  images.value = Array.from(slots, target => {
+    const key = imageKeys.get(target) ?? ++imageKey
+    imageKeys.set(target, key)
+    return { target, key, src: target.dataset.mdImageSlot || undefined,
+      alt: target.dataset.alt ?? '', title: target.dataset.title }
+  })
+}
 
 // 用上一份已消毒的 HTML 快照做增量 patch：
 // 1. preserveSmartBlocks：保留图表、输入框和展开区域的实时 DOM 状态；
@@ -160,6 +181,7 @@ function syncDrawings(element: HTMLElement) {
 const vMarkdownHtml = {
   mounted(element: HTMLElement, { value }: { value: string }) {
     updateMarkup(element, value)
+    syncImages(element)
     syncDrawings(element)
     if (props.streamMotion) clearStreamMotion = updateStreamMotion(element, true)
   },
@@ -168,6 +190,7 @@ const vMarkdownHtml = {
     clearStreamMotion?.()
     clearStreamMotion = undefined
     updateMarkup(element, value)
+    syncImages(element)
     syncDrawings(element)
     wrapMarkdownTables()
     // 在本次 DOM 写入后附加动画，避免指令随后替换刚创建的动画节点。
@@ -175,13 +198,23 @@ const vMarkdownHtml = {
   },
 }
 function updateMarkup(element: HTMLElement, value: string) {
-  if (!props.preserveSmartBlocks && !props.streamMotion) {
+  if (!props.preserveSmartBlocks && !props.streamMotion && !(props.chat && /<img[\s>]/i.test(value))) {
     element.innerHTML = value
     previousMarkup = undefined
     return
   }
   const next = document.createElement('template')
   next.innerHTML = value
+  if (props.chat) {
+    for (const image of next.content.querySelectorAll('img')) {
+      if (image.parentElement?.classList.contains('chat-source-icon')) continue
+      const slot = document.createElement('span')
+      slot.dataset.mdImageSlot = image.getAttribute('src') ?? ''
+      slot.dataset.alt = image.alt
+      if (image.title) slot.dataset.title = image.title
+      image.replaceWith(slot)
+    }
+  }
   if (previousMarkup) patchMarkdownChildren(element, previousMarkup.content, next.content)
   else element.replaceChildren(next.content.cloneNode(true))
   previousMarkup = next

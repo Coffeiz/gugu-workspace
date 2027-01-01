@@ -1,3 +1,4 @@
+import { remoteMarkdownImage } from '@gugu/agent/shared/markdown-image'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -111,9 +112,25 @@ export function sanitizeMarkdownPreviewHtml(html: string): string {
 }
 
 export function sanitizeChatHtml(html: string): string {
-  return ensureExternalLinksOpenInNewTab(DOMPurify.sanitize(String(html ?? ''), {
-      ADD_ATTR: ['target', 'loading', 'decoding', 'referrerpolicy'],
-    }), true)
+  const clean = DOMPurify.sanitize(String(html ?? ''), {
+    ADD_ATTR: ['target'],
+    FORBID_ATTR: ['srcset', 'data-md-image-slot'],
+    FORBID_TAGS: ['source', 'image'],
+  })
+  if (!/<img[\s>]/i.test(clean)) return ensureExternalLinksOpenInNewTab(clean, true)
+  const template = document.createElement('template')
+  template.innerHTML = clean
+  for (const image of template.content.querySelectorAll('img')) {
+    const src = remoteMarkdownImage(image.getAttribute('src') ?? '')
+    image.removeAttribute('crossorigin')
+    image.removeAttribute('attributionsrc')
+    image.setAttribute('loading', 'lazy')
+    image.setAttribute('decoding', 'async')
+    image.setAttribute('referrerpolicy', 'no-referrer')
+    if (src) image.setAttribute('src', src)
+    else image.removeAttribute('src')
+  }
+  return ensureExternalLinksOpenInNewTab(template.innerHTML, true)
 }
 
 function ensureExternalLinksOpenInNewTab(html: string, chat = false): string {

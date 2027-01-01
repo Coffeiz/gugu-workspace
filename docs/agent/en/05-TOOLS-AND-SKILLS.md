@@ -68,6 +68,12 @@ Verify discovery, schema, execution and revocation across hosts and IM identitie
 
 Use `view_media` for existing media. Transcription depends on host configuration. Image generation uses `generate_image` and requires an available image model. If the tool is missing, check the account’s active model, host capabilities and session permissions. Reference images require access to the attachment or file.
 
+### Remote Markdown images
+
+Desktop and WebHost share `http_get`. For successful Markdown responses and Markdown files served as plain text or generic binary data, the tool resolves inline and reference images within the visible excerpt against each source URL. Links, code examples, source files and stored replies stay intact. The tool neither downloads images nor forwards request headers. The model should preserve full HTTPS image URLs.
+
+Chat loads eligible HTTPS images without a referrer. Relative paths, IP literals, local domain suffixes, user info and common credential parameters yield a text placeholder. URL checks do not perform DNS lookups or replace host egress controls. Users can retry failed loads manually. Read the original document again for older replies without provenance. File previews keep their own local resource rules.
+
 ### Batch file delivery
 
 For an explicit delivery request, call `send_item` with `{"items":[{"attach_id":"att_1"},{"path":"/personal/report.pdf"},{"url":"https://example.com/chart.png"}]}`. Use 1–10 ordered items, one allowed source per item, with no other top-level arguments. Existing single calls remain valid. App chats use paths for cards. IM can mix sources according to the session schema. Scheduled tasks with an attachment port prepare files for later delivery. One call can produce several messages. Desktop uses the same local file permissions as single sends and requests one approval before delivery when needed. Desktop IM rejects draft attachments.

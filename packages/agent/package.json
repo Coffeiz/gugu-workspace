@@ -60,6 +60,7 @@
     "@gugu/sandbox": "workspace:*",
     "@gugu/scheduler": "workspace:*",
     "@gugu/search": "workspace:*",
+    "@lezer/markdown": "1.7.2",
     "@node-rs/jieba": "2.0.1",
     "image-size": "2.0.4",
     "parse5": "8.0.1",

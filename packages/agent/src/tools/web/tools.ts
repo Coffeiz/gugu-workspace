@@ -1,3 +1,4 @@
+import { resolveMarkdownImages } from './markdown-images.js'
 const attachmentFolderPathSchema = z.string().trim().min(1).max(2048).refine(path => !path.startsWith('/') && !path.includes('\\')
   && !/[\x00-\x1f]/u.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..'))
 import { z } from 'zod'
@@ -166,6 +167,9 @@ async function httpGetResult(url: string, maxChars: number, response: Awaited<Re
     if (text.length < minExtractedHtmlChars) return { status: response.status, url,
       error: '抓到了但没读出正文，可能是空页、错误页或纯 JS 渲染页面；请改用搜索或其他来源' }
   }
+  if (response.status >= 200 && response.status < 300 && !looksHtml) {
+    text = resolveMarkdownImages(text, url, contentType, maxChars)
+  }
   return { status: response.status, url, content_type: contentType, body: text.slice(0, maxChars), truncated: text.length > maxChars, total_chars: text.length }
 }
 
@@ -200,7 +204,7 @@ async function fetchOne(port: HttpGetPort, identity: ToolScope['identity'], url:
 export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
   return {
     definition: { name: 'http_get', schema: { type: 'function', function: { name: 'http_get',
-      description: '读取 HTTP(S) 正文，桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP；单次最多并行读取 5 个 URL，不跟随重定向。',
+      description: '读取 HTTP(S) 正文，桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP；单次最多并行读取 5 个 URL，不跟随重定向。引用远程 Markdown 图片时保留返回的完整 HTTPS 图片地址，不输出相对路径。',
       parameters: { type: 'object', properties: {
         url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 5, uniqueItems: true },
         use_proxy: proxyParameter,
