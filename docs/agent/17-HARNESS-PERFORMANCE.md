@@ -78,6 +78,16 @@ Web / IM → PostgreSQL 调度 → 按会话准入 → 租约 ────┴→
 | [checkpoint-worker.ts](../../packages/agent/src/run/checkpoint-worker.ts) · [codec.ts](../../packages/agent/src/run/codec.ts) · [run-sqlite-store.ts](../../packages/core/src/runtime/run-sqlite-store.ts) · [agent/run/store.ts](../../apps/web-host/src/modules/agent/run/store.ts) | `createBackgroundCheckpointCodec` 将上下文编码放入 Worker。`createAgentRunCodec` 在启用压缩、JSON.length ≥ 16,384 且 UTF-8 ≤ 32 MiB 时尝试 gzip 级别 1，仅保留更小结果。旧格式可读，认证后限额解压。异常、身份错配和超限不得绕过验证。 | [run-codec.test.ts](../../packages/core/tests/agent/run/run-codec.test.ts) · [sqlite-run-store.test.ts](../../packages/core/tests/agent/run/sqlite-run-store.test.ts) |
 | [loop.ts](../../packages/agent/src/runner/loop.ts) · [event-stream.ts](../../packages/agent/src/run/event-stream.ts) | 文本累计到 256 个字符串单位或 200 ms 即触发 `flushPendingToken`，推进用量游标前先提交正文。`createAgentRunEventStream` 按序号读取，依赖唤醒并默认每 10 s 轮询补查。恢复应覆盖断连、游标重复和最终小块。 | [stream-commit.test.ts](../../packages/core/tests/agent/run/stream-commit.test.ts) · [core/tests/agent/run/event-stream.test.ts](../../packages/core/tests/agent/run/event-stream.test.ts) · [web-host/tests/agent/run/event-stream.test.ts](../../apps/web-host/tests/agent/run/event-stream.test.ts) |
 
+### 最后一段文本到完成通知
+
+最后一个文本增量不代表成功。共享 Runner 在 `packages/agent/src/runner/loop.ts` 等待终态事务成功，再对实时成功回复调用一次 `onReplyCommitted`。桌面在 `apps/desktop/src/main/modules/agent/run/runner.ts` 请求播放提示音，不再等待 IM 投递。Web 继续消费已提交的终态事件。静默、后台等待、失败、取消和历史重放不触发这条成功通知。通知失败不回滚结果，IM 仍走原有投递与重试流程。
+
+- `packages/agent/src/run/history-projection.ts` 按持久化增量的锚点序号读取单条记录。桌面 `packages/core/src/runtime/run-sqlite-store.ts` 和 Web `apps/web-host/src/modules/agent/run/store.ts` 在进入写事务前准备本次投影，不跨提交缓存。租约、版本、锚点核对与历史、检查点、outbox 写入仍在事务内。桌面 `desktop-continuation.ts` 从同一用户和会话的旧续接记录反查已完成的检查点，保留当前轮。
+- 桌面 `agent/ipc.ts` 只在客户端显式请求 `eventsOnly`、已经转发未中断的 done 且状态为 completed 时省略末尾历史查询。等待交互、缺失终态、旧客户端保留历史路径。生成动画独立消费增量。
+- 用 LoopScope 对齐最后一轮 llm 结束与 Run 结束，再查看 `Agent final commit`。其相邻阶段耗时依次为检查点准备、历史投影、事务准备、事件写入、续接、历史写入、释放和提交返回。按以下字段区分锁内工作与数据库提交。该指标不含实际音频播放延迟。
+
+`checkpoint_ms` → `projection_ms` → `transaction_setup_ms` → `outbox_ms` → `continuation_ms` → `history_ms` → `release_ms` → `commit_ms`
+
 ## 8. 索引与记忆写入
 
 | 实现位置 | 核心逻辑、参数与失效条件 | 回归入口 |
@@ -124,6 +134,8 @@ Web / IM → PostgreSQL 调度 → 按会话准入 → 租约 ────┴→
 | [runtime.ts](../../packages/agent/src/providers/runtime.ts) · [cache-probe.ts](../../packages/model-gateway/src/providers/cache-probe.ts) | 模型慢时核对连接复用、代理、DNS、隧道、事件循环活跃时间、响应头、思考、可见首字与流结束。多个相对请求起点的累计时间不能相加。Collector 不可用时仍应完成运行。 | [trace.test.ts](../../packages/loopscope/trace.test.ts) · [transport.test.ts](../../packages/core/tests/agent/providers/transport.test.ts) |
 
 ## 13. 回归与性能对照
+
+桌面端排查排队超时时，分开统计正文增量与会话状态通知。只有纯 token 跳过列表广播，IPC 观察者和 IM 继续按游标拉取事件。分别测量模型输出期间的列表、队列和事件读取次数，以及输出结束后的终态可见时间和索引维护时间。后者可能晚于回复显示。见[桌面 Core Worker 对照记录](../devlog/2027-01-01-Core-Worker流式与收尾.md)。
 
 ### 从仓库根目录选择测试
 

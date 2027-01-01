@@ -78,6 +78,16 @@ The 5 minute UI snapshot, 30 minute context, 180 second transport and server-sid
 | [checkpoint-worker.ts](../../../packages/agent/src/run/checkpoint-worker.ts) · [codec.ts](../../../packages/agent/src/run/codec.ts) · [run-sqlite-store.ts](../../../packages/core/src/runtime/run-sqlite-store.ts) · [agent/run/store.ts](../../../apps/web-host/src/modules/agent/run/store.ts) | `createBackgroundCheckpointCodec` moves context encoding to a Worker. With compression enabled `createAgentRunCodec` tries gzip level 1 at JSON.length ≥ 16,384 and UTF-8 ≤ 32 MiB. Keep only smaller output. Read legacy records and authenticate before bounded decompression. Reject invalid identity or oversized decoded data. | [run-codec.test.ts](../../../packages/core/tests/agent/run/run-codec.test.ts) · [sqlite-run-store.test.ts](../../../packages/core/tests/agent/run/sqlite-run-store.test.ts) |
 | [loop.ts](../../../packages/agent/src/runner/loop.ts) · [event-stream.ts](../../../packages/agent/src/run/event-stream.ts) | `flushPendingToken` commits buffered text at 256 string units or 200 ms. Flush before advancing the usage cursor. `createAgentRunEventStream` reads by sequence with wakeups and a default 10 s recovery poll. Exercise disconnects, repeated cursors and the last partial batch. | [stream-commit.test.ts](../../../packages/core/tests/agent/run/stream-commit.test.ts) · [core/tests/agent/run/event-stream.test.ts](../../../packages/core/tests/agent/run/event-stream.test.ts) · [web-host/tests/agent/run/event-stream.test.ts](../../../apps/web-host/tests/agent/run/event-stream.test.ts) |
 
+### From final text to completion notification
+
+The final delta does not establish success. After the terminal transaction succeeds, `packages/agent/src/runner/loop.ts` invokes `onReplyCommitted` once for a live successful reply. Desktop requests audio in `apps/desktop/src/main/modules/agent/run/runner.ts` without waiting for IM delivery. Web consumes the committed terminal event. Silent replies, background waits, failures, cancellations and replay do not trigger this success hook. Notification failure cannot undo the commit. IM delivery and retries remain separate.
+
+- `packages/agent/src/run/history-projection.ts` selects a single anchor by delta sequence. Desktop `packages/core/src/runtime/run-sqlite-store.ts` and Web `apps/web-host/src/modules/agent/run/store.ts` prepare a fresh projection before each write transaction. Lease, version and anchor checks, history, checkpoint and outbox writes remain atomic. Desktop `desktop-continuation.ts` checks older continuation rows against completed checkpoints within the same owner and session, excluding the current run.
+- Desktop `agent/ipc.ts` skips the trailing history query only for explicit `eventsOnly` callers after forwarding an uninterrupted done with completed status. Pending interactions, missing terminal events and legacy clients keep the history path. Streaming animations consume deltas independently.
+- Compare the last llm end with Run end in LoopScope, then inspect `Agent final commit`. The adjacent intervals cover checkpoint preparation, projection, transaction setup, event writes, continuation, history writes, release and commit return respectively. They do not measure audible playback.
+
+`checkpoint_ms` → `projection_ms` → `transaction_setup_ms` → `outbox_ms` → `continuation_ms` → `history_ms` → `release_ms` → `commit_ms`
+
 ## 8. Index and memory writes
 
 | Implementation | Behavior, defaults and invalidation | Regression entry points |
@@ -124,6 +134,8 @@ The 5 minute UI snapshot, 30 minute context, 180 second transport and server-sid
 | [runtime.ts](../../../packages/agent/src/providers/runtime.ts) · [cache-probe.ts](../../../packages/model-gateway/src/providers/cache-probe.ts) | For slow model calls inspect reuse, proxy, DNS, tunnel, event-loop active time, headers, reasoning, visible output and end of stream. Never add cumulative offsets from the same request start. The run must survive an unavailable collector. | [trace.test.ts](../../../packages/loopscope/trace.test.ts) · [transport.test.ts](../../../packages/core/tests/agent/providers/transport.test.ts) |
 
 ## 13. Regression and performance comparisons
+
+For desktop queue timeouts, count text deltas separately from session notifications. Only token-only updates skip the list broadcast. IPC observers and IM still read events by cursor. Count list, queue and event reads during streaming, then measure visible completion and index maintenance separately. Maintenance may continue after the reply appears. See the [Core Worker measurements](../../devlog/2027-01-01-Core-Worker流式与收尾.md).
 
 ### Select tests from the repository root
 
