@@ -189,19 +189,29 @@ export function createPostgresAgentActiveStatusReader(pool: Pick<Pool, 'query'>,
   }
 }
 
-/** 会话执行阶段：存在未处理的交互提问时为等待确认，否则有当前运行即运行中。 */
+function boundInteraction(condition: string) {
+  return `EXISTS (
+    SELECT 1 FROM agent_interaction_bindings b
+    JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+    WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=selected.run_id
+      AND (${condition}))`
+}
+
+const activeInteraction = boundInteraction("p.status='active' AND p.expires_at>statement_timestamp()")
+
+/** 会话执行阶段：等待交互已经到期时，结算前也投影为空闲。 */
 export function createPostgresAgentExecutionPhaseReader(pool: Pick<Pool, 'query'>) {
   return async (sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>> => {
     if (!sessionIds.length) return new Map()
     const { rows } = await pool.query<{ id: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>(
       `SELECT s.id, CASE
+         WHEN EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
+           AND c.run_id=selected.run_id AND c.status='waiting')
+           AND ${boundInteraction("p.status='expired' OR (p.status='active' AND p.expires_at<=statement_timestamp())")}
+           AND NOT ${activeInteraction} THEN 'idle'
          WHEN EXISTS (SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id
            AND d.run_id=selected.run_id AND d.cancel_requested) THEN 'stopping'
-         WHEN EXISTS (
-           SELECT 1 FROM agent_interaction_bindings b
-           JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
-           WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=selected.run_id
-             AND p.status='active' AND p.expires_at > clock_timestamp()) THEN 'waiting_confirmation'
+         WHEN ${activeInteraction} THEN 'waiting_confirmation'
          WHEN selected.run_id IS NOT NULL THEN 'running'
          WHEN EXISTS (SELECT 1 FROM agent_run_dispatch d WHERE d.user_id=s.user_id AND d.session_id=s.id
            AND d.state='queued' AND NOT d.cancel_requested AND d.request_expires_at>clock_timestamp())

@@ -135,7 +135,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
         id: session.id, title: session.title_bot_id ? replacePlatformMentionIds(session.title, new Map([[session.title_bot_id, '咕咕']])) : session.title, source: session.source, chatType: session.chat_type,
         workspaceName: session.workspace_name,
         ...projectAgentSessionGoal(state),
-        updatedAt: isoUtc(session.updated_at_iso), createdAt: isoUtc(session.created_at_iso), isRunning: running.get(session.id),
+        updatedAt: isoUtc(session.updated_at_iso), createdAt: isoUtc(session.created_at_iso), isRunning: phases.get(session.id) === 'idle' ? false : running.get(session.id),
         executionPhase: phases.get(session.id) ?? (running.get(session.id) ? 'running' : 'idle'),
       }
       if (!session.source || session.source === 'web') row.lastAssistantId = last.get(session.id) ?? 0

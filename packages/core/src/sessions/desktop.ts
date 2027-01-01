@@ -47,21 +47,34 @@ const isRunning = sql<boolean>`((s.execution_state='baseline_updating' AND s.act
       )))
 ))`
 
+function boundInteraction(condition: ReturnType<typeof sql>) {
+  return sql`EXISTS (
+    SELECT 1 FROM agent_interaction_bindings b
+    JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+    WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
+      AND (${condition}))`
+}
+
+const activeInteraction = boundInteraction(sql`p.status='active' AND julianday(p.expires_at)>julianday('now')`)
+// 等待中的交互到期即停止展示运行态，结算仍由运行所有者按租约完成。
+const expiredInteraction = sql`EXISTS (
+  SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=s.user_id AND c.session_id=s.id
+    AND c.run_id=${currentRun} AND c.status='waiting')
+  AND ${boundInteraction(sql`p.status='expired' OR (p.status='active' AND julianday(p.expires_at)<=julianday('now'))`)}
+  AND NOT ${activeInteraction}`
+
 /** 桌面会话工具和列表共用当前运行与有效确认的阶段口径。 */
 export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
   return async (ids: number[], owner: string, queued?: Map<number, number>) => {
     if (!ids.length) return new Map<number, 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation'>()
     const user = dataContext(owner).ownerId.replaceAll('-', '')
     const { rows } = await sql<{ id: number; queued_count: number; phase: 'idle' | 'running' | 'queued' | 'stopping' | 'waiting_confirmation' }>`
-      SELECT s.id, coalesce(q.total, 0) AS queued_count, CASE WHEN EXISTS (
+      SELECT s.id, coalesce(q.total, 0) AS queued_count, CASE
+      WHEN ${expiredInteraction} THEN 'idle'
+      WHEN EXISTS (
         SELECT 1 FROM agent_run_controls c WHERE c.user_id=s.user_id AND c.session_id=s.id
           AND c.run_id=${currentRun} AND c.cancel_requested=1
-      ) THEN 'stopping' WHEN EXISTS (
-        SELECT 1 FROM agent_interaction_bindings b
-        JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
-        WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
-          AND p.status='active' AND julianday(p.expires_at)>julianday('now')
-      ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
+      ) THEN 'stopping' WHEN ${activeInteraction} THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running'
       WHEN q.total > 0 THEN 'queued' ELSE 'idle' END AS phase
       FROM agent_sessions s LEFT JOIN (
         SELECT target_session_id, count(*) AS total FROM agent_inbox_deliveries

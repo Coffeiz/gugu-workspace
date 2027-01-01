@@ -10,7 +10,7 @@ import { renderMd } from '../messages/markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
 import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
 import {
-  acceptsSidebarRunStatus, setSidebarPhase, sidebarPhaseKey, useSessionListRefresh, hasPendingMessageMarkdown, waitForSessionSettlement,
+  acceptsSidebarRunStatus, setSidebarPhase, sidebarPhase, sidebarPhaseKey, useSessionListRefresh, hasPendingMessageMarkdown, waitForSessionSettlement,
   type SessionScrollAnchor, type SidebarRunStatus,
 } from './sessionLifecycle'
 import { type ChatQueueAccess, type ChatRunAccess, useChatStream } from '../run/useChatStream'
@@ -236,6 +236,7 @@ export function useChatSession(options: {
   const sessionsLoading = ref(false)
   const sessionsLoadFailed = ref(false)
   let desktopListRequest: { epoch: number; done: Promise<void> } | undefined
+  let expiredCardRefresh: { id: number; epoch: number } | undefined
   async function fetchSessions() {
     const version = ++sessionsFetchVersion
     const epoch = getAccountBoundaryEpoch()
@@ -257,7 +258,15 @@ export function useChatSession(options: {
         })
       }
       const result = await request
-      if (isCurrent()) sessions.value = result.filter(session => !sessionsApi.isSessionHidden(session.id))
+      if (isCurrent() && !disposed) {
+        sessions.value = result.filter(session => !sessionsApi.isSessionHidden(session.id))
+        const refresh = expiredCardRefresh
+        expiredCardRefresh = undefined
+        if (refresh?.epoch === epoch) {
+          const session = sessions.value.find(item => item.id === refresh.id)
+          if (session) syncParentPhase?.(session.id, sidebarPhase(session))
+        }
+      }
     } catch {
       if (isCurrent()) sessionsLoadFailed.value = true
     } finally {
@@ -781,6 +790,15 @@ export function useChatSession(options: {
     } catch {
       // 会话切换或下一条状态事件重新读取。
     }
+  })
+  // 卡片可在客户端先到期，此时可能尚无运行结算事件。用列表快照校准两个侧栏。
+  watch([sessionId, () => {
+    const interaction = messages.value.findLast(message => message.interaction)?.interaction
+    return interaction?.expired ? interaction.promptId : undefined
+  }], ([id, expiredPromptId]) => {
+    if (id == null || expiredPromptId === undefined) return
+    expiredCardRefresh = { id, epoch: getAccountBoundaryEpoch() }
+    void fetchSessions()
   })
   const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged, replyRunId) => {
     if (id != null && replyRunId) {

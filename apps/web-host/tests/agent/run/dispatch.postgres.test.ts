@@ -536,8 +536,21 @@ test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !u
     await pool.query("UPDATE interaction_prompts SET kind='choice',schema_json=$1",[{context:{tool_name:'ask_user'}}])
     assert.deepEqual((await reader.list(identity,{status:'waiting_input',limit:10},signal)).map(r=>r.session_id),[1])
     assert.equal((await reader.list(identity,{status:'waiting_confirmation',limit:10},signal)).length,0)
-    await pool.query("UPDATE interaction_prompts SET expires_at=now()-interval '1 minute'")
-    assert.equal((await reader.list(identity, { status: 'running', limit: 10 }, signal))[0]?.session_id, 1)
+    await pool.query("DELETE FROM agent_run_dispatch")
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,'synthetic','selected',false,now()+interval '5 minutes')",[ownerId])
+    const phases = createPostgresAgentExecutionPhaseReader(pool)
+    await pool.query("INSERT INTO agent_run_checkpoints VALUES ($1,1,'synthetic','waiting',now())", [ownerId])
+    for (const kind of ['choice', 'question', 'confirm']) {
+      await pool.query("UPDATE agent_run_checkpoints SET status='waiting'")
+      await pool.query("UPDATE agent_run_dispatch SET cancel_requested=false")
+      await pool.query("UPDATE interaction_prompts SET kind=$1,status='active',expires_at=now()-interval '1 second'", [kind])
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+      await pool.query("UPDATE interaction_prompts SET status='expired'")
+      await pool.query("UPDATE agent_run_dispatch SET cancel_requested=true")
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+      await pool.query("UPDATE agent_run_checkpoints SET status='failed'")
+      assert.equal((await phases([1], ownerId)).get(1), 'idle', kind)
+    }
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
