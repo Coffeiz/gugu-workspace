@@ -251,11 +251,6 @@ const schemas = new Map<z.ZodType, Json>()
 function parameters(r: Route) {
   if (!schemas.has(r.schema)) {
     const { $schema, ...p } = z.toJSONSchema(r.schema, { io: 'input' })
-    // MCP 客户端从根对象枚举参数，保留各分支互斥和逐项授权约束。
-    if (r.action === 'createSession' && Array.isArray(p.anyOf)) {
-      p.type = 'object'
-      p.properties = Object.assign({}, ...p.anyOf.map(branch => typeof branch === 'object' ? branch.properties : {}))
-    }
     schemas.set(r.schema, p as Json)
   }
   return schemas.get(r.schema)!
@@ -306,6 +301,7 @@ function publicAgentTools(grants: readonly string[], external: boolean): Prepare
   const enabled = available(grants, external)
   for (const name of Object.keys(about) as Name[]) {
     const branches = enabled.filter(route => route.name === name).map(parameters)
+      .flatMap(p => p && typeof p === 'object' && !Array.isArray(p) && !p.properties && Array.isArray(p.anyOf) ? p.anyOf : [p])
     if (!branches.length) continue
     const parametersSchema = branches.length === 1 ? branches[0]! : { type: 'object', anyOf: branches }
     const description = name === 'agent_wait' && enabled.some(r => r.action === 'waitForSessions')
@@ -409,6 +405,13 @@ function agentInputError(name: string, input: unknown, grants: readonly string[]
       best.value.usage_hint = 'response 只传一种答复，使用 decision（allow_once 或 deny）、text、option_ids 或 answers。'
     } else if (name === 'agent_set') {
       best.value.usage_hint = '查询只传 target 和可选 list_models。模型与档位可一起改，workspace_id 单独修改。'
+    } else if (name === 'agent_create') {
+      best.value.usage_hint = external
+        ? '单条创建传 driver/title/task/workspace_id/model_id/reasoning_effort；批量创建传 items（1–8 项）。driver、title、task 不能与 items 同时使用。'
+        : '三种合法形态互斥：① 单条会话 {type:"session", driver, title, task}；② 批量会话 {type:"session", items:[{driver, title, task}]}；③ 子智能体 {type:"subagent", agent_id, task}。driver、title、task 不能与 items 同时使用。'
+      best.value.example = external
+        ? { driver: 'codex', title: '会话标题', task: '任务说明' }
+        : { type: 'session', driver: 'codex', title: '会话标题', task: '任务说明' }
     }
     for (const key of ['status', 'limit', 'timeout']) {
       const value = fields?.[key]
