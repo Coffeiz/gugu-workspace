@@ -8,6 +8,7 @@ import { resolveImActor } from '@gugu/core/im/access'
 import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupFileToolsAllowed } from '@gugu/core/im/user-bots'
 import { createHash } from 'node:crypto'
 import { desktopTransportOptions } from '@gugu/model-gateway/node'
+import { stripThinking } from '@gugu/model-gateway/providers'
 import type { NodeProviderTransportOptions } from '@gugu/model-gateway/node'
 import { isExplicitImCancel, parseImControlCommand } from '@gugu/core/im/shortcut'
 import { appendQqQuotedMediaNotices, describeQqMedia, type QqQuotedMediaFailure, type QqMediaRequirement, createQqInboundPreparation, createQqFaceResolver, processQqMedia, handleQqBinding, formatQqInlineImages, parseQqMessage, QqMediaIngressError } from '@gugu/gateway/qq'
@@ -46,7 +47,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
     async connect(bot, signal) {
       const connection = { platform: 'qq', ownerId: 'desktop', botId: bot.appId } as const
       const client = createQqClient({ appId: bot.appId, appSecret: bot.appSecret, sandbox: false, transport: transport(), resolveGateway: resolve, resolveProxy })
-      const sender = createQqSender({ botId: bot.appId, client, sanitizeText: text => text,
+      const sender = createQqSender({ botId: bot.appId, client, sanitizeText: stripThinking,
         observeTextFailure: runtime?.observeTextFailure,
         sequences: {
           async nextPassive({ messageId, maxReplies }) {
