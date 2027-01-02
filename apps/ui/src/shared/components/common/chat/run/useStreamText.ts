@@ -106,8 +106,9 @@ export function useStreamText(source: () => {
     const resumed = paused
     paused = false
     // 整段到达的新回复也可分批展示，执行状态仍以真实事件为准。
-    const reveal = key === undefined && current.revealOnArrival && !!current.text
-    const replaced = key !== undefined && key !== current.key
+    const isInitial = key === undefined
+    const reveal = isInitial && current.revealOnArrival && !!current.text
+    const replaced = !isInitial && key !== current.key
     const append = current.text.startsWith(target)
     const wasStreaming = streaming
     key = current.key
@@ -115,6 +116,7 @@ export function useStreamText(source: () => {
     smartRanges = target.includes('gugu-ui') ? scanChatMarkdownFences(target.split('\n')).smartRanges : []
     streaming = current.streaming
     if (resumed || replaced || !append || current.hasFollowingMessage
+      || (isInitial && !reveal && !!current.text)
       || ((streaming || wasStreaming || reveal) && typeof window !== 'undefined'
         && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) {
       settle()

@@ -220,6 +220,7 @@ export function externalChatMessages(
   imageRefs?: ReadonlyMap<string, string>,
   imageThumbs?: ReadonlyMap<string, string>,
   arrivingReplyId?: string,
+  liveToolIds?: ReadonlySet<string>,
 ) {
   const chat: ChatMessage[] = []
   const inputHistory: ChatMessage[] = []
@@ -229,6 +230,7 @@ export function externalChatMessages(
       const id = chat.length + 1
       const item = toolMessage(tool, id, imageRefs, imageThumbs)
       item._syncKey = `${msg.id}:tool:${tool.toolId ?? tIdx}`
+      item._replayedTool = !liveToolIds?.has(item._syncKey)
       sourceById.set(id, msg)
       chat.push(item)
     }

@@ -236,12 +236,35 @@ const isBusy = computed(() =>
   Boolean(props.detail && isExternalRunActive(props.detail.state)),
 )
 
-// ACP 可能在同一次刷新中送达正文和终态。仅为当前会话执行期间新增的末条回复播放动效。
-// 从内存快照静默回填最新历史时（wasFromCache），不把已结束的回复误判为实时到达。
+// ACP 可能在同一次刷新中送达正文和终态。仅为当前会话执行期间新增的末条回复/工具播放动效。
+// 从内存快照静默回填最新历史时（wasFromCache），不把已结束的回复或工具误判为实时到达。
 const arrivingReplyId = ref<string>()
+const liveToolIds = ref(new Set<string>())
+function collectToolKeys(messages: readonly ExternalMessage[]) {
+  const keys = new Set<string>()
+  for (const msg of messages) {
+    for (const [tIdx, tool] of (msg.tools ?? []).entries()) {
+      keys.add(`${msg.id}:tool:${tool.toolId ?? tIdx}`)
+    }
+  }
+  return keys
+}
 watch([() => props.detail, isBusy, () => props.detailFromCache], ([detail], [previous, wasBusy, wasFromCache]) => {
   arrivingReplyId.value = undefined
-  if (!detail || !previous || previous.id !== detail.id || !wasBusy || wasFromCache) return
+  if (!detail || !previous || previous.id !== detail.id) {
+    if (liveToolIds.value.size) liveToolIds.value = new Set()
+    return
+  }
+  if (!wasBusy || wasFromCache) return
+  const previousTools = collectToolKeys(previous.messages)
+  let nextLiveTools: Set<string> | undefined
+  for (const key of collectToolKeys(detail.messages)) {
+    if (!previousTools.has(key) && !liveToolIds.value.has(key)) {
+      nextLiveTools ??= new Set(liveToolIds.value)
+      nextLiveTools.add(key)
+    }
+  }
+  if (nextLiveTools) liveToolIds.value = nextLiveTools
   const last = detail.messages.at(-1)
   if (last?.role === 'assistant' && last.text && !last.streaming && !previous.messages.some(m => m.id === last.id))
     arrivingReplyId.value = last.id
@@ -359,7 +382,7 @@ function openViewedImageFile(file: ChatFile & { reference?: string }) {
 }
 
 const projected = computed(() =>
-  externalChatMessages(props.detail?.messages ?? [], currentViewedImageRefs.value, currentViewedImageThumbs.value, arrivingReplyId.value),
+  externalChatMessages(props.detail?.messages ?? [], currentViewedImageRefs.value, currentViewedImageThumbs.value, arrivingReplyId.value, liveToolIds.value),
 )
 </script>
 

@@ -12,7 +12,8 @@
       </button>
     </div>
     <div class="msg-virtual-spacer" :class="{ 'is-gathering': isGathering }" :style="{
-      height: Math.max(0, virtualTotalSize - statusHeight) + 'px',
+      height: isGathering ? Math.max(0, virtualTotalSize - statusHeight) + 'px' : undefined,
+      minHeight: isGathering ? undefined : Math.max(0, virtualTotalSize - statusHeight) + 'px',
       paddingTop: (virtualRows[0]?.start ?? 0) + 'px',
     }">
       <!-- 只定位连续窗口的首行，后续行按实际高度排版，测量前也不覆盖下一条消息。 -->
@@ -288,7 +289,7 @@ async function runFileMenu(containingFolder: boolean) {
 }
 const positions = inject(externalScrollKey, null)
 const positionKey = typeof props.scopeKey === 'string' && positions ? props.scopeKey : undefined
-const opening = ref(positionKey !== undefined && props.messages.length > 0)
+const opening = ref(props.messages.length > 0)
 const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
 // 虚拟行进入窗口后才能量出行内偏移。定位期间保留布局，不为缓存额外显示加载提示。
@@ -526,7 +527,10 @@ function onSelectionPointerCancel() {
 }
 
 watch(() => props.sessionSettling, settling => {
-  if (!settling) anchorPending.value = false
+  if (!settling) {
+    anchorPending.value = false
+    if (positionKey === undefined && opening.value) opening.value = false
+  }
 })
 function reconcileBottom() {
   if (!props.resizing && !preservingReading.value) reconcile()
@@ -807,7 +811,10 @@ onMounted(() => {
   window.addEventListener('pointerup', onSelectionPointerEnd)
   window.addEventListener('pointercancel', onSelectionPointerCancel)
   nextTick(() => {
-    if (positionKey === undefined && !props.sessionSettling && props.messages.length) scrollToBottom()
+    if (positionKey === undefined && !props.sessionSettling) {
+      if (props.messages.length) scrollToBottom()
+      opening.value = false
+    }
   })
 })
 onUnmounted(() => {
@@ -903,10 +910,9 @@ defineExpose({
 .chat-message-viewport > .document-find-bar { z-index: calc(var(--scrollbar-overlay-z-index) + 2); }
 .chat-message-viewport { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; container-type: size; }
 .chat-messages { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; position: relative; overflow-anchor: none; }
-/* 测量和收纳期间限制临时溢出，避免提前改变滚动范围。 */
-.msg-virtual-spacer { overflow: clip; position: relative; width: 100%; box-sizing: border-box; }
+.msg-virtual-spacer { position: relative; width: 100%; box-sizing: border-box; }
 /* 自动收纳从下沿排版，摘要高度过渡时最终答复不跟着上移。 */
-.msg-virtual-spacer.is-gathering { display: flex; flex-direction: column; justify-content: flex-end; }
+.msg-virtual-spacer.is-gathering { overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; }
 .msg-virtual-row { flex: none; position: relative; display: flow-root; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
 .chat-generation-status { padding: 0 var(--chat-message-inset, var(--space-md)) var(--space-xs); }
 .msg-virtual-row > .turn-work-summary + .turn-artifacts { margin-block-start: var(--space-xs); }
