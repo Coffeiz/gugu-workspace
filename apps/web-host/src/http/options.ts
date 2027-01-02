@@ -80,10 +80,6 @@ import { type LlmPresetSelectionOptions } from '../modules/admin/llm.js'
 import { type LlmCapabilityOverrideOptions } from '../modules/admin/llm-probe.js'
 import { type LlmPresetMutationOptions } from '../modules/admin/llm-settings.js'
 import { type ModelDirectoryRouteOptions } from '../modules/admin/llm.js'
-import { type AdminRecentMisreadOptions } from '../modules/admin/perception.js'
-import { type AdminPerceptionExportOptions } from '../modules/admin/perception.js'
-import { type AdminMisreadExportOptions } from '../modules/admin/perception.js'
-import { type AdminPerceptionStatsOptions } from '../modules/admin/perception.js'
 import { registerAdminOpsSummaryRoute } from '../modules/admin/runtime.js'
 import { type createEmbeddingFileProbe } from '../modules/admin/embedding-probe.js'
 import { type AdminMediaProbePreview } from '../modules/admin/llm-probe.js'
@@ -409,10 +405,6 @@ export interface WebUiOptions {
   llmCapabilityOverrides?: Omit<LlmCapabilityOverrideOptions, 'requireAdmin'>
   llmPresetMutations?: Omit<LlmPresetMutationOptions, 'requireAdmin'>
   modelDirectory?: Omit<ModelDirectoryRouteOptions, 'requireAdmin'>
-  adminRecentMisread?: Omit<AdminRecentMisreadOptions, 'requireAdmin'>
-  adminPerceptionExport?: Omit<AdminPerceptionExportOptions, 'requireAdmin'>
-  adminMisreadExport?: Omit<AdminMisreadExportOptions, 'requireAdmin'>
-  adminPerceptionStats?: Omit<AdminPerceptionStatsOptions, 'requireAdmin'>
   adminOpsSummary?: Omit<Parameters<typeof registerAdminOpsSummaryRoute>[1], 'requireAdmin'>
   adminEmbeddingProbe?: { probe: ReturnType<typeof createEmbeddingFileProbe> }
   adminMediaProbePreview?: { probe: AdminMediaProbePreview }

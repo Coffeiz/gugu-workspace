@@ -43,11 +43,6 @@ import { createLlmModelDirectory } from '@gugu/agent/config/llm-model-directory'
 import { createAdminModelDirectory } from '@gugu/agent/config/admin-model-directory'
 import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/model-gateway/providers/transport/node'
 import { createLlmStrategyFileMutator } from '../modules/admin/llm-strategy.js'
-import { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
-import { createPerceptionEventExporter } from '@gugu/core/perception-export'
-import { createMisreadMarkdownExporter } from '@gugu/core/perception-misread-export'
-import { createLocalMisreadTextReader } from '../modules/admin/perception.js'
-import { createPerceptionStatsReader } from '@gugu/core/perception-stats'
 import { createSecretPromptCancellation } from '@gugu/agent-store/interaction/secret-cancel'
 import { createRedisHashReader } from '../adapters/cache/redis-events.js'
 import { createRedisListReader } from '../adapters/cache/redis-events.js'
@@ -1461,10 +1456,6 @@ export async function createWebUiApp(
     llmCapabilityOverrides: { set: createLlmCapabilityOverrideSetter(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmPresetMutations: { operations: createLlmPresetMutations(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db), () => `p_${randomUUID().replaceAll('-', '').slice(0, 8)}`) },
     modelDirectory: { operations: createAdminModelDirectory(() => readConfigOverride(resolveConfigOverridePath(env)), createLlmModelDirectory(() => modelTransport(modelNetwork(env), true))) },
-    adminRecentMisread: { available: () => Boolean(config.redisUrl), read: createAdminMisreadReader(core.db, createRedisListReader(config.redisUrl ?? '')) },
-    adminPerceptionExport: { available: () => Boolean(config.redisUrl), read: createPerceptionEventExporter(createRedisListReader(config.redisUrl ?? '')) },
-    adminMisreadExport: { read: createMisreadMarkdownExporter(createLocalMisreadTextReader(config.storageLocalPath)) },
-    adminPerceptionStats: { available: () => Boolean(config.redisUrl), read: createPerceptionStatsReader(core.db, createRedisListReader(config.redisUrl ?? '')) },
     adminOpsSummary: { hgetall: createRedisHashReader(config.redisUrl ?? '') },
     secretPromptCancel: { cancel: createSecretPromptCancellation(core.db) },
     adminEmbeddingProbe: { probe: createEmbeddingFileProbe(env, resolveConfigOverridePath(env)) },

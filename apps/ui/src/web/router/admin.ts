@@ -34,12 +34,6 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'admin.usage' },
       },
       {
-        path: 'perception',
-        name: 'AdminPerception',
-        component: () => import('@web/views/Admin/Perception/index.vue'),
-        meta: { title: 'admin.perception' },
-      },
-      {
         path: 'agent',
         name: 'AdminAgent',
         component: () => import('@web/views/Admin/Agent/index.vue'),

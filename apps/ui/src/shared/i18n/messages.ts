@@ -15,7 +15,6 @@ import { adminUsageUi } from './sections/admin/usage'
 import { profileGuguUi } from './sections/account/gugu'
 import { chatUi, chatComposer, chatMessages, imageGenerationStatus } from './sections/agent/chat'
 import { toolNames } from './sections/agent/toolNames'
-import { perceptionUi, perceptionMessages } from './sections/agent/perception'
 import { memorySettingsUi, memoryMaintenanceUi } from './sections/agent/memorySettings'
 import { configUi, configExtraUi, adminConfigMessages } from './sections/admin/configuration'
 import { adminExtraUi } from './sections/admin/extra'
@@ -54,7 +53,6 @@ function composeLocale<Locale extends SupportedLocale>(locale: Locale) {
     ...calendarMessages[locale],
     ...scheduleMessages[locale],
     ...fileMessages[locale],
-    ...perceptionMessages[locale],
     ...adminNavigationMessages[locale],
     ...adminAgentSettingsMessages[locale],
     ...adminOperationsMessages[locale],
@@ -73,7 +71,6 @@ function composeLocale<Locale extends SupportedLocale>(locale: Locale) {
     profileDataUi: profileDataUi[locale],
     chatUi: { ...chatUi[locale], imageGeneration: imageGenerationStatus[locale] },
     chatComposer: chatComposer[locale],
-    perceptionUi: perceptionUi[locale],
     mindEditorUi: mindEditorUi[locale],
     memorySettingsUi: memorySettingsUi[locale],
     memoryMaintenanceUi: memoryMaintenanceUi[locale],
