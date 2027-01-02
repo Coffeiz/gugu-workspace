@@ -231,6 +231,7 @@ import {
   allowCustomBaseUrlFromSnapshot,
   endpointPresetForInterface,
   endpointPresetsFromSnapshot,
+  localizeEndpointPresets,
   needsApiKeyReentry,
   selectedEndpointPresetId as resolveEndpointPresetId,
   type EndpointPresetOption,
@@ -319,7 +320,8 @@ function displayInterfaceFor(item: Pick<Item, 'provider' | 'api_format'>) {
   return t('profileByokUi.autoProtocol')
 }
 function endpointPresetsFor(draft: Pick<Editor, 'capability' | 'provider' | 'api_format' | 'base_url'>): readonly EndpointPresetOption[] {
-  return draft.capability === 'llm' ? endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider) : []
+  if (draft.capability !== 'llm') return []
+  return localizeEndpointPresets(draft.provider, endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider), key => t(key), key => te(key))
 }
 function allowCustomBaseUrlFor(draft: Pick<Editor, 'capability' | 'provider'>): boolean {
   return draft.capability === 'llm' ? allowCustomBaseUrlFromSnapshot(capabilitySnapshot.value, draft.provider) : true
@@ -357,7 +359,7 @@ function applyInterface(draft: Editor, value: string) {
 
   syncNewWebSearchDefault(draft)
 }
-const { t } = useI18n()
+const { t, te } = useI18n()
 const desktop = useDesktopProfile()
 const props = defineProps({
   compact: { type: Boolean, default: false },

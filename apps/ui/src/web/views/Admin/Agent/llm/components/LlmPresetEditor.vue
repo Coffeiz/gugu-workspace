@@ -138,6 +138,7 @@ import {
   allowCustomBaseUrlFromSnapshot,
   endpointPresetForInterface,
   endpointPresetsFromSnapshot,
+  localizeEndpointPresets,
   needsApiKeyReentry,
   selectedEndpointPresetId,
   type EndpointPresetOption,
@@ -167,7 +168,7 @@ const props = defineProps<{
   capabilityLoading: boolean; capabilityResults: Record<string, { status?: string; detail?: string }>; modelLoading: boolean; modelError: string
   modelMenuOpen: boolean; modelOptions: string[]; probingDim: string | null
 }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const adminStore = useAdminStore()
 const capabilitySnapshot = ref<Record<string, any> | null>(null)
 const capabilitySnapshotKey = ref('')
@@ -237,7 +238,7 @@ watch(() => [props.visible, props.draft?.id], ([visible]) => {
   }
 }, { immediate: true })
 function endpointPresetsFor(draft: LlmPresetDraft): readonly EndpointPresetOption[] {
-  return endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider)
+  return localizeEndpointPresets(draft.provider, endpointPresetsFromSnapshot(capabilitySnapshot.value, draft.provider), key => t(key), key => te(key))
 }
 function allowCustomBaseUrlFor(draft: LlmPresetDraft): boolean {
   return allowCustomBaseUrlFromSnapshot(capabilitySnapshot.value, draft.provider)

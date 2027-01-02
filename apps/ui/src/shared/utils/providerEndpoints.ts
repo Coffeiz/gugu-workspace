@@ -22,6 +22,19 @@ export function endpointUrlOrigin(value: string): string | null {
   }
 }
 
+export function localizeEndpointPresets(
+  provider: string,
+  presets: readonly EndpointPresetOption[],
+  translate: (key: string) => string,
+  hasKey: (key: string) => boolean = () => true,
+): EndpointPresetOption[] {
+  const normalized = sameProviderFamily(provider, 'glm') ? 'glm' : provider
+  return presets.map(preset => {
+    const key = `endpointPresets.${normalized}.${preset.id}`
+    return hasKey(key) ? { ...preset, label: translate(key) } : preset
+  })
+}
+
 export function endpointPresetsFromSnapshot(
   snapshot: Record<string, any> | null,
   provider: string,
