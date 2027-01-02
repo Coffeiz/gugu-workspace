@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { RemoteCreditBalances } from '@gugu/auth/contracts'
 
-const cachedBalances = new WeakMap<() => Promise<RemoteCreditBalances | null>, { epoch: number; data: RemoteCreditBalances }>()
+let cachedBalances: { epoch: number; data: RemoteCreditBalances } | null = null
 </script>
 
 <script setup lang="ts">
@@ -13,8 +13,7 @@ import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 
 const props = defineProps<{ load: () => Promise<RemoteCreditBalances | null> }>()
 const { t, locale } = useI18n()
-const initial = cachedBalances.get(props.load)
-const initialData = initial?.epoch === getAccountBoundaryEpoch() ? initial.data : null
+const initialData = cachedBalances?.epoch === getAccountBoundaryEpoch() ? cachedBalances.data : null
 const balances = shallowRef<RemoteCreditBalances | null>(initialData)
 const state = ref<'loading' | 'ready' | 'error' | 'unavailable'>(initialData ? 'ready' : 'loading')
 let active = true
@@ -34,10 +33,10 @@ async function refresh() {
     if (!active || epoch !== getAccountBoundaryEpoch()) return
     balances.value = result
     if (result) {
-      cachedBalances.set(props.load, { epoch, data: result })
+      cachedBalances = { epoch, data: result }
       state.value = 'ready'
     } else {
-      cachedBalances.delete(props.load)
+      cachedBalances = null
       state.value = 'unavailable'
     }
   } catch {

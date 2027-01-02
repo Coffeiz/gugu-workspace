@@ -7,6 +7,13 @@
             <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="md" /></div>
             <div class="pm-user-info"><div class="pm-name">{{ desktopDisplayName || t('navigation.localUser') }}</div></div>
           </div>
+          <div v-else-if="hasExternalUser" class="pm-user-block">
+            <span class="pm-avatar avatar--fallback">{{ initial }}</span>
+            <div class="pm-user-info">
+              <div class="pm-name">{{ displayLabel }}</div>
+              <div class="pm-email">{{ userEmail }}</div>
+            </div>
+          </div>
           <div v-else class="pm-user-block">
             <div class="pm-avatar" :class="{ uploading: avatarUploading, 'avatar--fallback': !authStore.user?.avatarUrl }" @click="triggerAvatarUpload" :title="t('sharedUi.changeAvatar')">
               <img v-if="authStore.user?.avatarUrl" :src="authStore.user.avatarUrl" class="pm-avatar-img" />
@@ -51,8 +58,8 @@
           </template>
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
           <template v-else-if="activeNav === 'account'">
-            <ProfileAccountPane :change-password="desktopChangePassword" />
-            <template v-if="!desktop || desktopDelete">
+            <ProfileAccountPane :password-only="passwordOnly" :change-password="changePasswordHandler ?? desktopChangePassword" />
+            <template v-if="deleteAccountHandler || !desktop || desktopDelete">
               <div class="pm-sep" aria-hidden="true" />
               <ProfileDeleteAccountCard
                 :description="deleteDescription"
@@ -64,7 +71,8 @@
           <template v-else-if="activeNav !== 'data'">
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'notifications' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
               <KeepAlive>
-                <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
+                <slot v-if="activeNav === 'info' && $slots['profile-info']" name="profile-info" />
+                <ProfileInfoPane v-else-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
                 <ProfileByokPane v-else-if="activeNav === 'byok'" />
                 <ProfileToolPermissionsPane v-else-if="activeNav === 'tools'" />
@@ -76,7 +84,7 @@
                 <ProfileNotificationsPane v-else-if="activeNav === 'notifications'" :desktop="!!desktop">
                   <template #email-subscription><slot name="email-subscription" /></template>
                 </ProfileNotificationsPane>
-                <ProfilePreferencesPane v-else-if="activeNav === 'prefs'">
+                <ProfilePreferencesPane v-else-if="activeNav === 'prefs'" :saas="simplifiedPreferences">
                   <template #desktop-file-settings><slot name="desktop-file-settings" /></template>
                 </ProfilePreferencesPane>
               </KeepAlive>
@@ -120,7 +128,7 @@
     </Transition>
   </Teleport>
 
-  <AvatarCropper v-if="!desktop" :show="cropperShow" :file="cropFile" @close="closeCropper" @crop="onCropped" />
+  <AvatarCropper v-if="!desktop && !hasExternalUser" :show="cropperShow" :file="cropFile" @close="closeCropper" @crop="onCropped" />
 </template>
 
 <script setup lang="ts">
@@ -155,7 +163,25 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useI18n } from 'vue-i18n'
 import type { DesktopImSettingsAdapter } from '@/im/connect/desktopAdapter'
 
-const props = defineProps({ show: Boolean, desktop: Boolean, desktopDisplayName: String, desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>, connectTelegram: Function as PropType<(token: string) => Promise<void>>, initialNav: { type: String, default: 'info' }, refreshImportedData: Function as PropType<() => void>, desktopLogout: Function as PropType<() => Promise<void>>, desktopDelete: Function as PropType<(password: string) => Promise<void>>, desktopChangePassword: Function as PropType<(current: string, next: string) => Promise<void>> })
+const props = defineProps({
+  show: Boolean,
+  desktop: Boolean,
+  navKeys: Array as PropType<string[]>,
+  externalUser: Object as PropType<{ displayName?: string | null; username?: string; email?: string } | null>,
+  passwordOnly: Boolean,
+  simplifiedPreferences: Boolean,
+  logoutHandler: Function as PropType<() => Promise<void>>,
+  deleteAccountHandler: Function as PropType<(password: string) => Promise<void>>,
+  changePasswordHandler: Function as PropType<(current: string, next: string) => Promise<void>>,
+  desktopDisplayName: String,
+  desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>,
+  connectTelegram: Function as PropType<(token: string) => Promise<void>>,
+  initialNav: { type: String, default: 'info' },
+  refreshImportedData: Function as PropType<() => void>,
+  desktopLogout: Function as PropType<() => Promise<void>>,
+  desktopDelete: Function as PropType<(password: string) => Promise<void>>,
+  desktopChangePassword: Function as PropType<(current: string, next: string) => Promise<void>>,
+})
 provide(desktopProfileKey, props.desktop)
 const emit = defineEmits(['close', 'open-security'])
 const router = useRouter()
@@ -163,7 +189,12 @@ const syncingLocal = ref(false)
 const archiveBusy = ref(false)
 const authStore = useAuthStore()
 const { t } = useI18n()
-const displayLabel = computed(() => authStore.user?.displayName || authStore.user?.username || '—')
+const hasExternalUser = computed(() => props.externalUser !== undefined)
+const displayLabel = computed(() => {
+  const user = hasExternalUser.value ? props.externalUser : authStore.user
+  return user?.displayName || user?.username || '—'
+})
+const userEmail = computed(() => (hasExternalUser.value ? props.externalUser?.email : authStore.user?.email) ?? '')
 const initial = computed<string>(() => (displayLabel.value.charAt(0) || '?').toUpperCase())
 
 type ProfileNavItem = { key?: string; label?: string; icon?: string; divider?: boolean; desktopOnly?: boolean }
@@ -183,7 +214,13 @@ const profileNavItems: ProfileNavItem[] = [
   { key: 'workspaces', label: 'filesUi.workEnvironment', icon: 'admin.folder' },
   { key: 'logs', label: 'desktopSettings.logs', icon: 'admin.wrench', desktopOnly: true },
 ]
-const navItems = computed(() => profileNavItems.filter(item => props.desktop || !item.desktopOnly))
+const navItems = computed(() => {
+  if (props.navKeys) {
+    const allowed = new Set(props.navKeys)
+    return profileNavItems.filter(item => !item.divider && item.key && allowed.has(item.key))
+  }
+  return profileNavItems.filter(item => props.desktop || !item.desktopOnly)
+})
 const activeNav = ref(props.initialNav || 'info')
 watch(activeNav, nav => { if (props.desktop && nav === 'account') emit('open-security') })
 function navLabel(item?: ProfileNavItem) {
@@ -245,8 +282,11 @@ async function logout() {
   if (accountActionBusy.value) return
   accountActionBusy.value = true
   try {
-    if (props.desktop) await props.desktopLogout?.()
-    else {
+    if (props.logoutHandler) {
+      await props.logoutHandler()
+    } else if (props.desktop) {
+      await props.desktopLogout?.()
+    } else {
       if (!await authStore.logout()) throw new Error(t('errors.requestFailed'))
       await router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
       emit('close')
@@ -267,13 +307,13 @@ const confirmingDelete = ref(false)
 let deleteTarget: ((password: string) => Promise<void>) | undefined
 async function openDeleteAccount() {
   if (confirmingDelete.value || deleting.value || showDeleteAccount.value) return
-  const target = props.desktopDelete
-  if (props.desktop && !target) return
+  const target = props.deleteAccountHandler ?? props.desktopDelete
+  if ((props.desktop || props.deleteAccountHandler) && !target) return
   confirmingDelete.value = true
   try {
     const accepted = await confirmDialog({ title: t('sharedUi.confirmDeleteAccount'), message: deleteDescription.value,
       tone: 'danger', confirmText: t('common.actions.confirm') })
-    if (!accepted || !props.show || activeNav.value !== 'account' || (props.desktop && props.desktopDelete !== target)) return
+    if (!accepted || !props.show || activeNav.value !== 'account' || ((props.desktop || props.deleteAccountHandler) && (props.deleteAccountHandler ?? props.desktopDelete) !== target)) return
     deleteTarget = target
     showDeleteAccount.value = true
   } finally {
@@ -301,7 +341,10 @@ async function doDeleteAccount() {
   try {
     const password = deletePwd.value
     deletePwd.value = ''
-    if (props.desktop) {
+    if (props.deleteAccountHandler) {
+      if (!deleteTarget || props.deleteAccountHandler !== deleteTarget) throw new Error(t('auth.operationFailed'))
+      await deleteTarget(password)
+    } else if (props.desktop) {
       if (!deleteTarget || props.desktopDelete !== deleteTarget) throw new Error(t('auth.operationFailed'))
       await deleteTarget(password)
     } else {

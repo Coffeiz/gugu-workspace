@@ -1,14 +1,21 @@
+<script lang="ts">
+import type { OnlineDevices } from '@gugu/auth/contracts'
+
+type CachedDevice = Omit<OnlineDevices['items'][number], 'last_seen_at'> & { last_seen_at: string | null }
+type DeviceCacheEntry = { epoch: number; devices: CachedDevice[]; total: number; page: number; pageSize: number; localOnly: boolean }
+let cachedDevices: DeviceCacheEntry | null = null
+</script>
+
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlineDevicesSchema, type DeviceListResult, type OnlineDevices } from '@gugu/auth/contracts'
+import { onlineDevicesSchema, type DeviceListResult } from '@gugu/auth/contracts'
 import { request } from '@/api/client'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { fmtLocalDateTime } from '@/utils/dateAttribution'
-
-type Device = Omit<OnlineDevices['items'][number], 'last_seen_at'> & { last_seen_at: string | null }
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 
 const props = defineProps<{
   loadDevices?: (page: number) => Promise<DeviceListResult>
@@ -16,33 +23,36 @@ const props = defineProps<{
 const { t } = useI18n()
 const headingId = useId()
 const platformLabels = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' } as const
-const devices = ref<Device[]>([])
-const total = ref(0)
-const page = ref(1)
-const pageSize = ref(50)
+const initial = cachedDevices?.epoch === getAccountBoundaryEpoch() ? cachedDevices : null
+const devices = ref<CachedDevice[]>(initial?.devices ?? [])
+const total = ref(initial?.total ?? 0)
+const page = ref(initial?.page ?? 1)
+const pageSize = ref(initial?.pageSize ?? 50)
 const pages = computed(() => Math.ceil(total.value / pageSize.value))
-const loading = ref(true)
+const loading = ref(!initial)
 const failed = ref(false)
-const localOnly = ref(false)
+const localOnly = ref(initial?.localOnly ?? false)
 let timer: number | undefined
 let pending: AbortController | undefined
 
 async function load(next = page.value) {
+  const epoch = getAccountBoundaryEpoch()
   pending?.abort()
   const controller = new AbortController()
   pending = controller
-  loading.value = true
+  if (!devices.value.length) loading.value = true
   failed.value = false
   try {
     const result = props.loadDevices
       ? await props.loadDevices(next)
       : onlineDevicesSchema.parse(await request('GET', '/auth/online-devices?page=' + next, null, false, controller.signal))
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted || epoch !== getAccountBoundaryEpoch()) return
     if ('localDevice' in result) {
       localOnly.value = true
       devices.value = [{ ...result.localDevice, client: 'desktop', current: true, last_seen_at: null }]
       total.value = 1
       page.value = 1
+      cachedDevices = { epoch, devices: devices.value, total: total.value, page: page.value, pageSize: pageSize.value, localOnly: true }
       return
     }
     localOnly.value = false
@@ -54,8 +64,9 @@ async function load(next = page.value) {
     }
     devices.value = result.items
     page.value = result.page
+    cachedDevices = { epoch, devices: devices.value, total: total.value, page: page.value, pageSize: pageSize.value, localOnly: false }
   } catch {
-    if (!controller.signal.aborted) {
+    if (!controller.signal.aborted && !devices.value.length) {
       devices.value = []
       total.value = 0
       localOnly.value = false
@@ -67,9 +78,6 @@ async function load(next = page.value) {
 }
 
 function reloadAccount() {
-  devices.value = []
-  total.value = 0
-  localOnly.value = false
   page.value = 1
   void load(1)
 }

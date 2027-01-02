@@ -1,9 +1,9 @@
 <template>
   <form class="pm-section" @submit.prevent="save">
     <div class="pm-section-label">{{ t('profileAccountUi.changePassword') }}</div>
-    <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.currentPassword') }}</span><input v-model="currentPwd" :aria-label="t('profileAccountUi.currentPassword')" type="password" class="form-input" autocomplete="current-password" :disabled="saving || !passwordAvailable" /></div>
-    <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.newPassword') }}</span><input v-model="newPwd" :aria-label="t('profileAccountUi.newPassword')" type="password" class="form-input" autocomplete="new-password" :placeholder="t('auth.passwordRule')" :disabled="saving || !passwordAvailable" /></div>
-    <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.confirmPassword') }}</span><input v-model="confirmPwd" :aria-label="t('profileAccountUi.confirmPassword')" type="password" class="form-input" autocomplete="new-password" :disabled="saving || !passwordAvailable" /></div>
+    <div class="account-field"><span class="form-field-title">{{ t('profileAccountUi.currentPassword') }}</span><input v-model="currentPwd" :aria-label="t('profileAccountUi.currentPassword')" type="password" class="form-input" autocomplete="current-password" :disabled="saving || !passwordAvailable" /></div>
+    <div class="account-field"><span class="form-field-title">{{ t('profileAccountUi.newPassword') }}</span><input v-model="newPwd" :aria-label="t('profileAccountUi.newPassword')" type="password" class="form-input" autocomplete="new-password" :placeholder="t('auth.passwordRule')" :disabled="saving || !passwordAvailable" /></div>
+    <div class="account-field"><span class="form-field-title">{{ t('profileAccountUi.confirmPassword') }}</span><input v-model="confirmPwd" :aria-label="t('profileAccountUi.confirmPassword')" type="password" class="form-input" autocomplete="new-password" :disabled="saving || !passwordAvailable" /></div>
     <p v-if="desktop && !passwordAvailable" class="pm-field-hint">{{ t('auth.accountSecuritySignIn') }}</p>
     <p v-else-if="desktop" class="pm-field-hint">{{ t('auth.passwordChangeSignInAgain') }}</p>
     <div class="pm-footer">
@@ -17,8 +17,8 @@
   <div v-if="showEmailChange" class="pm-sep" />
   <div v-if="showEmailChange" class="pm-section email-change-section">
     <div class="pm-section-label">{{ t('emailChangeUi.title') }}</div>
-    <div class="pm-field"><label>{{ t('emailChangeUi.newEmail') }}</label><input v-model="newEmail" type="email" class="form-input" :placeholder="t('emailChangeUi.newEmailPlaceholder')" autocomplete="email" :disabled="emailSaving" /></div>
-    <div class="pm-field"><label>{{ t('emailChangeUi.currentPassword') }}</label><input v-model="emailCurrentPwd" type="password" class="form-input" :placeholder="t('emailChangeUi.currentPasswordPlaceholder')" autocomplete="current-password" :disabled="emailSaving" /></div>
+    <div class="account-field"><label class="form-field-title">{{ t('emailChangeUi.newEmail') }}</label><input v-model="newEmail" type="email" class="form-input" :placeholder="t('emailChangeUi.newEmailPlaceholder')" autocomplete="email" :disabled="emailSaving" /></div>
+    <div class="account-field"><label class="form-field-title">{{ t('emailChangeUi.currentPassword') }}</label><input v-model="emailCurrentPwd" type="password" class="form-input" :placeholder="t('emailChangeUi.currentPasswordPlaceholder')" autocomplete="current-password" :disabled="emailSaving" /></div>
     <div class="pm-footer">
       <span v-if="emailMsg" class="pm-msg" :class="emailMsgType">{{ emailMsg }}</span>
       <div v-if="emailPending" class="email-change-actions">
@@ -159,6 +159,8 @@ async function cancelEmailChange() {
 </script>
 
 <style scoped>
+.account-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.account-field .form-input { width: 100%; box-sizing: border-box; }
 .email-change-actions { display: flex; gap: var(--space-xs); justify-content: flex-end; }
 .email-change-hint { margin: var(--space-sm) 0 0; color: var(--content-tertiary); font-size: var(--font-size-sm); }
 </style>

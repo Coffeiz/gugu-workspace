@@ -26,7 +26,7 @@
           <div class="pm-field-desc"><span class="pm-field-name">{{ translate('preferences.deadlineNotice') }}</span><span class="pm-field-hint">{{ translate('preferences.deadlineNoticeHint') }}</span></div>
           <div class="pm-coming">{{ translate('preferences.unavailable') }}</div>
         </div>
-        <div v-if="!desktop" class="pm-field-row">
+        <div v-if="!desktop && !$slots['email-subscription']" class="pm-field-row">
           <div class="pm-field-desc"><span class="pm-field-name">{{ translate('subscriptionUi.preferenceLabel') }}</span><span class="pm-field-hint">{{ translate('subscriptionUi.hint') }}</span></div>
           <ToggleSwitch :model-value="!!auth.user?.emailSubscribed" :aria-label="translate('subscriptionUi.preferenceLabel')"
             @update:model-value="auth.updateProfilePreference({ emailSubscribed: $event }, 'emailSubscribed')" />
