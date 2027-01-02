@@ -2,12 +2,11 @@ import type { QqTarget } from './sender.js'
 
 export type QqNoticeKind = 'reply' | 'intermediate' | 'tool' | 'compaction'
 
-/** 原始消息 ID 由宿主按会话范围读取，过程通知优先使用被动回复，发送时再检查时效。 */
+/** 原始消息 ID 由宿主按会话范围读取；工具回执优先走被动回复，其余通知与最终回复直接走主动消息。 */
 export function resolveQqNoticeTarget(kind: QqNoticeKind, originalMessageId?: string, receivedAtMs?: number) {
-  if (kind === 'compaction') return { mode: 'active' as const }
+  if (kind !== 'tool') return { mode: 'active' as const }
   if (!originalMessageId?.trim()) return { mode: 'rejected' as const }
-  return { mode: 'passive' as const, messageId: originalMessageId,
-    ...(kind === 'intermediate' || kind === 'tool' ? { processNotice: { kind, receivedAtMs } } : {}) }
+  return { mode: 'passive' as const, messageId: originalMessageId, processNotice: { kind, receivedAtMs } }
 }
 
 const qqPassiveWindowMs = 60 * 60_000
@@ -92,7 +91,7 @@ export function createQqNoticePolicy() {
   }
 
   function toolText(original: QqTarget, actual: QqTarget, text: string) {
-    if (!original.processNotice) return text
+    if (original.processNotice?.kind !== 'tool') return text
     if (!actual.messageId && usage(actual).length >= toolThreshold) {
       merge(original, text)
       return null

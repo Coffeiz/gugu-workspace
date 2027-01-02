@@ -450,15 +450,20 @@ test('QQ 被动工具不占主动窗口，主动文字、媒体、按钮和流�
   assert.deepEqual(f.calls.at(-1)?.body.markdown, { content: '工具回执 ×7\n被动回执' })
 })
 
-test('QQ 仅在被动额度被拒收后降级主动，且工具与中间消息共用同一合并策略', async t => {
+test('QQ 仅工具回执优先被动并按主动窗口合并，中间与最终消息直接走主动', async t => {
   const f = fixture(), now = 1_800_000_000_000
   t.mock.timers.enable({ apis: ['Date'], now })
   const tool = notice(now)
-  // 超过 1 小时但未被 QQ 拒收时仍优先尝试被动回复
+  // 超过 1 小时但未被 QQ 拒收时工具回执仍优先尝试被动回复
   const old = notice(now - 3_600_000)
   assert.equal((await f.sender.text(old, '超一小时仍被动')).outcome, 'accepted')
   assert.equal(f.calls[0]?.body.msg_id, target.messageId)
-  // 重置并模拟真实 40034128 拒收触发降级主动
+  // 中间消息和最终回复直接走主动，不占用被动额度
+  const intermediatePolicy = resolveQqNoticeTarget('intermediate', target.messageId, now)
+  const replyPolicy = resolveQqNoticeTarget('reply', target.messageId, now)
+  assert.equal(intermediatePolicy.mode, 'active')
+  assert.equal(replyPolicy.mode, 'active')
+  // 重置并模拟真实 40034128 拒收触发工具降级主动与合并
   f.calls.length = 0
   f.setHandler(async () => {
     if (f.calls.length === 1) throw new QqApiError('message', 400, 40034128)
@@ -471,13 +476,13 @@ test('QQ 仅在被动额度被拒收后降级主动，且工具与中间消息�
   assert.equal((await f.sender.text({ ...tool, id: 'another' }, '其他会话')).outcome, 'accepted')
   await f.sender.text({ ...target, messageId: 'another' }, '其他任务')
   assert.equal(f.calls.length, 20)
-  await f.sender.text(notice(now, 'intermediate'), '中间正文')
+  await f.sender.text({ ...target, messageId: undefined }, '中间正文')
   assert.equal((await f.sender.text(target, '最终正文')).outcome, 'accepted')
-  assert.deepEqual(f.calls.slice(-2).map(call => call.body.markdown), [
-    { content: '最终正文' }, { content: '✅ 列出智能体 ×2\n⚠️ 查看智能体\n中间正文' },
+  assert.deepEqual(f.calls.slice(-3).map(call => call.body.markdown), [
+    { content: '中间正文' }, { content: '最终正文' }, { content: '✅ 列出智能体 ×2\n⚠️ 查看智能体' },
   ])
   await f.sender.flushToolSummary(target)
-  assert.equal(f.calls.length, 22)
+  assert.equal(f.calls.length, 23)
 })
 
 test('QQ 被动降级也受主动窗口约束，额度恢复后仅合并本任务的回执', async t => {
