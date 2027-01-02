@@ -103,7 +103,7 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import { showAppNotice } from '@/composables/core/useAppToast'
+import { showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { fmtLocalDateTime } from '@/utils/dateAttribution'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
@@ -171,9 +171,16 @@ async function loadHistory() {
 
 async function deleteRecord(id: number) {
   try {
-    await admin.authFetch(`/api/v1/admin/notifications/history/${id}`, { method: 'DELETE' })
+    const res = await admin.authFetch(`/api/v1/admin/notifications/history/${id}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      showAppError(body?.detail || body?.error?.message || t('errors.requestFailed'))
+      return
+    }
     history.value = history.value.filter(n => n.id !== id)
-  } catch {}
+  } catch {
+    showAppError(t('errors.requestFailed'))
+  }
 }
 
 function fmtTime(iso: string) {
