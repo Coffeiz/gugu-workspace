@@ -5,6 +5,7 @@ import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/br
 import type { RemoteAccountState, RemoteCreditBalances } from '@gugu/auth/contracts'
 import { showAppError } from '@/composables/core/useAppToast'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import AccountUsageSummary from '@/components/common/profile/AccountUsageSummary.vue'
 import AccountPopup from '@/components/common/layout/AccountPopup.vue'
 import FeedbackModal from '@/components/common/feedback/FeedbackModal.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
@@ -224,10 +225,7 @@ onUnmounted(() => {
     </ActionButton>
     <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction" @open="loadSummary">
       <template v-if="managedKey" #summary>
-        <strong v-if="summary">{{ summary.plan && summary.plan !== 'free' ? summary.plan.toUpperCase() : t('auth.freeMembership') }}</strong>
-        <span>{{ t('auth.creditBalance') }} {{ summary
-          ? (summary.freeRemaining + summary.paid).toLocaleString(undefined, { maximumFractionDigits: 1 })
-          : t(summaryLoading ? 'auth.creditBalanceLoading' : 'auth.creditBalanceUnavailable') }}</span>
+        <AccountUsageSummary :summary="summary" :loading="summaryLoading" />
       </template>
       <span class="settings-avatar" aria-hidden="true"><Icon name="user.default" size="sm" tone="inherit" /></span>
       <span class="settings-label">{{ label }}</span>

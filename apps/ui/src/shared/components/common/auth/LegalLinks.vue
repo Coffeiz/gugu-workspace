@@ -54,7 +54,7 @@ function show(page: LegalPage) {
 }
 .legal-inline :deep(a), .legal-inline :deep(button) { font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
 .legal-inline :deep(a:hover), .legal-inline :deep(button:hover) { text-decoration-color: currentColor; }
-.legal-links { display: flex; gap: var(--space-sm, 8px); font-size: var(--font-size-ui); margin: var(--space-lg) var(--space-xl); flex-wrap: wrap; }
+.legal-links { display: flex; gap: var(--space-sm, 8px); font-size: var(--font-size-ui); margin: 0; flex-wrap: wrap; }
 .legal-links a { text-decoration: none; }
 .legal-links :is(a, button) { flex: 1 1 120px; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); transition: background-color var(--motion-hover-control) var(--motion-ease-standard); }
 .legal-links :is(a, button):hover { background-color: var(--action-soft); }

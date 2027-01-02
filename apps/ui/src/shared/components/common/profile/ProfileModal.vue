@@ -54,21 +54,11 @@
             <ProfileAccountPane :change-password="desktopChangePassword" />
             <template v-if="!desktop || desktopDelete">
               <div class="pm-sep" aria-hidden="true" />
-              <section class="pm-section" aria-labelledby="pm-delete-account-title">
-                <div class="pm-delete-account">
-                  <div class="pm-delete-account-copy">
-                    <span class="pm-delete-account-icon"><Icon name="user.remove" size="md" /></span>
-                    <div class="pm-field-desc">
-                      <h3 id="pm-delete-account-title">{{ t('sharedUi.deleteAccount') }}</h3>
-                      <p id="pm-delete-account-description">{{ deleteDescription }}</p>
-                    </div>
-                  </div>
-                  <ActionButton size="sm" fit variant="danger" aria-describedby="pm-delete-account-description"
-                    :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal" @click="openDeleteAccount">
-                    {{ t('sharedUi.deleteAccount') }}
-                  </ActionButton>
-                </div>
-              </section>
+              <ProfileDeleteAccountCard
+                :description="deleteDescription"
+                :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal"
+                @delete="openDeleteAccount"
+              />
             </template>
           </template>
           <template v-else-if="activeNav !== 'data'">
@@ -96,7 +86,10 @@
               <div class="pm-sep" aria-hidden="true" />
               <slot name="device-info"><ProfileDevicePane v-if="!desktop" /></slot>
               <slot v-if="desktop" name="desktop-update" />
-              <LegalLinks :desktop="!!desktop" />
+              <div class="pm-sep" aria-hidden="true" />
+              <section class="pm-section">
+                <LegalLinks :desktop="!!desktop" />
+              </section>
             </template>
           </template>
           <KeepAlive>
@@ -132,6 +125,7 @@
 
 <script setup lang="ts">
 import LegalLinks from '@/components/common/auth/LegalLinks.vue'
+import ProfileDeleteAccountCard from './ProfileDeleteAccountCard.vue'
 import { computed, provide, ref, watch, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -327,51 +321,6 @@ async function doDeleteAccount() {
 </script>
 
 <style src="./profile-layout.css"></style>
-
-<style scoped>
-.pm-delete-account,
-.pm-delete-account-copy {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-}
-.pm-delete-account {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  padding: var(--space-md);
-  border: 1px solid var(--danger-button-border);
-  border-radius: var(--card-radius);
-  background: var(--danger-button-bg);
-}
-.pm-delete-account-copy {
-  flex: 1 1 20rem;
-  min-width: 0;
-  align-items: flex-start;
-}
-.pm-delete-account-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: var(--radius-xs);
-  background: var(--status-danger-bg);
-  color: var(--status-danger);
-}
-.pm-delete-account h3,
-.pm-delete-account p { margin: 0; }
-.pm-delete-account h3 {
-  color: var(--content-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-ui);
-}
-.pm-delete-account p {
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-body);
-}
-</style>
 
 <style>
 .pm-avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
