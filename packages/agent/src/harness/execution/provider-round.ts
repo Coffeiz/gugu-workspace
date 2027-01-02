@@ -239,7 +239,7 @@ export async function* runProviderRound<C>(scope: ActiveRound<C>): RoundStep {
         yield* flushPendingToken(pendingTokenCursor)
         const tail = sanitizer.flush()
         sanitizerFlushed = true
-        if (!item.calls.length && (item.sawPseudoToolCall || sanitizer.sawPseudoToolCall) && !scope.state.pseudoToolRetryPending && (scope.state.pseudoToolRetries ?? 0) < 3 && ports.context.appendReminder && scope.state.context) {
+        if (!item.calls.length && (item.sawPseudoToolCall || sanitizer.sawPseudoToolCall) && !scope.state.pseudoToolRetryPending && ports.context.appendReminder && scope.state.context) {
           const attempt = (scope.state.pseudoToolRetries ?? 0) + 1
           logRun(identity, 'warn', 'agent.provider.pseudo_tool_retry', scope.state.round, { attempt })
           const corrected = await ports.context.appendReminder(
